@@ -8,9 +8,9 @@ from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
-from fastapi.testclient import TestClient
+from fastapi import HTTPException
 
+from tests.vibeservatory.backend.helpers import create_test_client
 from vibeservatory.backend.dashboard_backend.policy_dashboard.router import (
     _agent_indices_from_tags,
     _default_winner_policy_version_id,
@@ -83,9 +83,7 @@ def test_default_dashboard_data_returns_404_when_default_policy_missing(monkeypa
         fake_db_session,
     )
 
-    app = FastAPI()
-    app.include_router(create_policy_dashboard_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_policy_dashboard_router())
 
     response = client.get("/policy-dashboard/v1/policies/versions/default/data")
 
@@ -267,9 +265,7 @@ def test_dashboard_data_builds_commissioner_with_season_id(
         fake_db_session,
     )
 
-    app = FastAPI()
-    app.include_router(create_policy_dashboard_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_policy_dashboard_router())
 
     response = client.get(f"/policy-dashboard/v1/policies/versions/{policy_version_id}/data")
     default_response = client.get("/policy-dashboard/v1/policies/versions/default/data")
@@ -366,9 +362,7 @@ def test_dashboard_data_embeds_role_percentiles_when_requested(monkeypatch: Any)
         fake_db_session,
     )
 
-    app = FastAPI()
-    app.include_router(create_policy_dashboard_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_policy_dashboard_router())
 
     response = client.get(
         f"/policy-dashboard/v1/policies/versions/{policy_version_id}/data?include=role_percentiles,diagnose_runs"
@@ -453,9 +447,7 @@ def test_role_percentiles_uses_first_pool_with_data(monkeypatch: Any) -> None:
         fake_compute_policy_role_percentiles,
     )
 
-    app = FastAPI()
-    app.include_router(create_policy_dashboard_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_policy_dashboard_router())
 
     response = client.get(f"/policy-dashboard/v1/policies/versions/{policy_version_id}/role-percentiles")
     assert response.status_code == 200
@@ -477,9 +469,7 @@ def test_dashboard_analysis_uses_bedrock_without_request_key(monkeypatch: Any) -
         fake_require_policy_version,
     )
 
-    app = FastAPI()
-    app.include_router(create_policy_dashboard_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_policy_dashboard_router())
 
     response = client.post(f"/policy-dashboard/v1/policies/versions/{uuid4()}/analysis")
     assert response.status_code == 418
@@ -495,9 +485,7 @@ def test_dashboard_analysis_accepts_request_scoped_api_key(monkeypatch: Any) -> 
         fake_require_policy_version,
     )
 
-    app = FastAPI()
-    app.include_router(create_policy_dashboard_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_policy_dashboard_router())
 
     response = client.post(
         f"/policy-dashboard/v1/policies/versions/{uuid4()}/analysis",

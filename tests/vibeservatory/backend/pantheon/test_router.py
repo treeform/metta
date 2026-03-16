@@ -4,9 +4,8 @@ import json
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
+from tests.vibeservatory.backend.helpers import create_test_client
 from vibeservatory.backend.dashboard_backend.config import settings
 from vibeservatory.backend.dashboard_backend.pantheon.router import create_pantheon_router
 
@@ -21,9 +20,7 @@ def test_pantheon_router_returns_seeded_stories_when_no_files(
 ) -> None:
     monkeypatch.setattr(settings, "DASHBOARD_PANTHEON_ROOT", str(tmp_path))
 
-    app = FastAPI()
-    app.include_router(create_pantheon_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_pantheon_router())
 
     response = client.get("/pantheon/v1/stories")
     assert response.status_code == 200
@@ -72,9 +69,7 @@ def test_pantheon_router_prefers_filesystem_stories(
     )
     monkeypatch.setattr(settings, "DASHBOARD_PANTHEON_ROOT", str(tmp_path))
 
-    app = FastAPI()
-    app.include_router(create_pantheon_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_pantheon_router())
 
     response = client.get("/pantheon/v1/stories")
     assert response.status_code == 200
@@ -120,9 +115,7 @@ def test_pantheon_router_skips_invalid_files_and_stories(
     (stories_dir / "bad.json").write_text("{ definitely-not-json", encoding="utf-8")
     monkeypatch.setattr(settings, "DASHBOARD_PANTHEON_ROOT", str(tmp_path))
 
-    app = FastAPI()
-    app.include_router(create_pantheon_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_pantheon_router())
 
     response = client.get("/pantheon/v1/stories")
     assert response.status_code == 200
@@ -140,9 +133,7 @@ def test_pantheon_router_requires_softmax_auth_when_dev_bypass_disabled(
     monkeypatch.setattr(settings, "DASHBOARD_PANTHEON_ROOT", str(tmp_path))
     monkeypatch.setattr(settings, "DASHBOARD_DEV_AUTH_BYPASS", False)
 
-    app = FastAPI()
-    app.include_router(create_pantheon_router())
-    client = TestClient(app, base_url="http://dashboard.example.com")
+    client = create_test_client(create_pantheon_router(), base_url="http://dashboard.example.com")
 
     response = client.get("/pantheon/v1/stories")
     assert response.status_code == 401

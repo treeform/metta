@@ -5,10 +5,10 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import vibeservatory.backend.dashboard_backend.role_stats.router as role_stats_router
+from tests.vibeservatory.backend.helpers import create_test_client
 from vibeservatory.backend.dashboard_backend.config import settings
 from vibeservatory.backend.dashboard_backend.role_stats.router import create_role_stats_router
 
@@ -17,9 +17,7 @@ from vibeservatory.backend.dashboard_backend.role_stats.router import create_rol
 def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(settings, "DASHBOARD_DEV_AUTH_BYPASS", False)
     monkeypatch.setattr(settings, "DASHBOARD_AUTH_SECRET", "test-secret")
-    app = FastAPI()
-    app.include_router(create_role_stats_router())
-    return TestClient(app, base_url="http://localhost")
+    return create_test_client(create_role_stats_router())
 
 
 @pytest.fixture

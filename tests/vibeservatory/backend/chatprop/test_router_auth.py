@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
+from tests.vibeservatory.backend.helpers import create_test_client
 from vibeservatory.backend.dashboard_backend.chatprop.router import create_chatprop_router
 from vibeservatory.backend.dashboard_backend.config import settings
 
@@ -23,9 +22,7 @@ def test_chatprop_api_requires_auth(
     monkeypatch.setattr(settings, "DASHBOARD_DEV_AUTH_BYPASS", False)
     monkeypatch.setattr(settings, "DASHBOARD_AUTH_SECRET", "test-secret")
 
-    app = FastAPI()
-    app.include_router(create_chatprop_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_chatprop_router())
 
     response = client.request(method, path)
     assert response.status_code == 401
@@ -37,9 +34,7 @@ def test_chatprop_api_rejects_non_softmax_users(
     monkeypatch.setattr(settings, "DASHBOARD_DEV_AUTH_BYPASS", False)
     monkeypatch.setattr(settings, "DASHBOARD_AUTH_SECRET", "test-secret")
 
-    app = FastAPI()
-    app.include_router(create_chatprop_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_chatprop_router())
 
     response = client.get(
         "/chatprop/api/catalog",
@@ -59,9 +54,7 @@ def test_chatprop_api_allows_softmax_users(
     monkeypatch.setattr(settings, "DASHBOARD_DEV_AUTH_BYPASS", False)
     monkeypatch.setattr(settings, "DASHBOARD_AUTH_SECRET", "test-secret")
 
-    app = FastAPI()
-    app.include_router(create_chatprop_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_chatprop_router())
 
     response = client.get(
         "/chatprop/api/health",

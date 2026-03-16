@@ -6,9 +6,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
+from tests.vibeservatory.backend.helpers import create_test_client
 from vibeservatory.backend.dashboard_backend.config import settings
 from vibeservatory.backend.dashboard_backend.diagnose import router as diagnose_router
 from vibeservatory.backend.dashboard_backend.diagnose.router import (
@@ -105,9 +104,7 @@ def test_diagnose_router_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr(settings, "DASHBOARD_COGAMES_DIAGNOSE_ROOT", str(tmp_path))
 
-    app = FastAPI()
-    app.include_router(create_diagnose_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_diagnose_router())
 
     runs_response = client.get("/diagnose/v1/runs")
     assert runs_response.status_code == 200
@@ -208,9 +205,7 @@ def test_diagnose_router_rejects_manifest_without_artifact_files(
 
     monkeypatch.setattr(settings, "DASHBOARD_COGAMES_DIAGNOSE_ROOT", str(tmp_path))
 
-    app = FastAPI()
-    app.include_router(create_diagnose_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_diagnose_router())
 
     manifest_response = client.get(f"/diagnose/v1/runs/{run_id}/manifest")
     assert manifest_response.status_code == 200
@@ -231,9 +226,7 @@ def test_diagnose_router_upload_bundle_imports_run(
 
     monkeypatch.setattr(settings, "DASHBOARD_COGAMES_DIAGNOSE_ROOT", str(tmp_path))
 
-    app = FastAPI()
-    app.include_router(create_diagnose_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_diagnose_router())
 
     with bundle_path.open("rb") as bundle_file:
         upload_response = client.post(
@@ -312,9 +305,7 @@ def test_diagnose_router_upload_bundle_keeps_existing_run_when_import_fails(
 
     monkeypatch.setattr(diagnose_router.shutil, "copyfileobj", _failing_copyfileobj)
 
-    app = FastAPI()
-    app.include_router(create_diagnose_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_diagnose_router())
 
     with bundle_path.open("rb") as bundle_file:
         upload_response = client.post(
@@ -348,9 +339,7 @@ def test_diagnose_router_upload_bundle_streams_large_artifacts(
     monkeypatch.setattr(zipfile.ZipFile, "read", _guarded_read)
     monkeypatch.setattr(settings, "DASHBOARD_COGAMES_DIAGNOSE_ROOT", str(tmp_path))
 
-    app = FastAPI()
-    app.include_router(create_diagnose_router())
-    client = TestClient(app, base_url="http://localhost")
+    client = create_test_client(create_diagnose_router())
 
     with bundle_path.open("rb") as bundle_file:
         upload_response = client.post(
