@@ -419,7 +419,7 @@ def job_dispatched_queue_stuck_monitor() -> dict:
         ),
         "tags": ["env:production", "team:infra", "managed-by:code", "service:tournament"],
         "priority": 2,
-        "thresholds": {"critical": 25, "warning": 10},
+        "thresholds": {"critical": 100, "warning": 50},
         "options": {
             "notify_no_data": False,
             "renotify_interval": 30,
@@ -587,7 +587,7 @@ def tournament_unscored_completed_matches_monitor() -> dict:
         ),
         "tags": ["env:production", "team:infra", "managed-by:code", "service:tournament"],
         "priority": 2,
-        "thresholds": {"critical": 10, "warning": 3},
+        "thresholds": {"critical": 80, "warning": 50},
         "options": {
             "notify_no_data": False,
             "renotify_interval": 30,

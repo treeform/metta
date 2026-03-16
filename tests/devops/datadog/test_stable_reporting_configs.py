@@ -64,13 +64,13 @@ def test_tournament_progress_monitors_config() -> None:
     assert dispatched_queue["type"] == "query alert"
     assert "job.outstanding_count" in dispatched_queue["query"]
     assert "status:dispatched" in dispatched_queue["query"]
-    assert dispatched_queue["thresholds"]["critical"] == 25
+    assert dispatched_queue["thresholds"]["critical"] == 100
     assert monitors.WEBHOOK_TOURNAMENT_ALERTS in dispatched_queue["message"]
 
     unscored = monitors.tournament_unscored_completed_matches_monitor()
     assert unscored["type"] == "query alert"
     assert "tournament.unscored_completed_matches" in unscored["query"]
-    assert unscored["thresholds"]["critical"] == 10
+    assert unscored["thresholds"]["critical"] == 80
     assert monitors.WEBHOOK_TOURNAMENT_ALERTS in unscored["message"]
 
     compat = monitors.latest_compat_runner_stale_monitor()
