@@ -2990,7 +2990,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.3.3,<3" },
     { name = "pettingzoo", specifier = ">=1.25" },
     { name = "protobuf", specifier = ">=6.31.1" },
-    { name = "pufferlib-core", specifier = ">=3.0.20" },
+    { name = "pufferlib-core", specifier = ">=3.0.21" },
     { name = "pydantic", specifier = ">=2.12.2" },
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "requests", specifier = ">=2.32.0" },
@@ -4123,7 +4123,7 @@ wheels = [
 
 [[package]]
 name = "pufferlib-core"
-version = "3.0.20"
+version = "3.0.21"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "gymnasium" },
@@ -4136,10 +4136,10 @@ dependencies = [
     { name = "setuptools" },
     { name = "torch" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9a/d2/0fcd59bb36069028a8dfb6a3c73efb4e50afe440ca9a810c8be42871ce2a/pufferlib_core-3.0.20.tar.gz", hash = "sha256:2d9e36184ec5dc05ca8eab661a3572f15cb44ecf709c16e35915e71aa24170e4", size = 67670, upload-time = "2026-03-16T18:50:03.776Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/09/36/0c5cc86c5643ec618e00c1baf1d60cc3996eacc2fed48e48271370e1a36a/pufferlib_core-3.0.21.tar.gz", hash = "sha256:bd3e9eea99b9c08594dcb46e223f3615d466e28cabd9069c876e160374b0fcf9", size = 67838, upload-time = "2026-03-16T21:13:20.512Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1f/fb/894e3b01369820324fcea8eb34662620b2ba92323c2c71eed188780bea42/pufferlib_core-3.0.20-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:3892faf33995dcf0acb5857b6cc40232ac55f42a7ad3b19f90ec9dec875f70e1", size = 90320, upload-time = "2026-03-16T18:49:59.638Z" },
-    { url = "https://files.pythonhosted.org/packages/44/32/1330814c455a5a34c353ae989abf2e5123a4db945789b91cd699e65bc910/pufferlib_core-3.0.20-cp312-cp312-manylinux_2_34_x86_64.whl", hash = "sha256:1cf050abd38f3ce3f8faca608b971ea9680c74c8804ae8a645c9e7391ded6f43", size = 5483874, upload-time = "2026-03-16T18:50:02.201Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/08/f34660f14658026e2fe04cdfd8016d7dcf657a1ba6ea0daa7304a8c8ee2e/pufferlib_core-3.0.21-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:b123f6395bcb228f237204efdf59ca06057b789b8e17282be2a492269c273e20", size = 90485, upload-time = "2026-03-16T21:13:16.991Z" },
+    { url = "https://files.pythonhosted.org/packages/e8/14/dccfd6dfd96d3bb168a193095d37f3660ed866ee6876890dcc8b19da20fd/pufferlib_core-3.0.21-cp312-cp312-manylinux_2_34_x86_64.whl", hash = "sha256:db261b06a7285a2d1b0778870685dd002d5e29d324c8002d376090980513dfa5", size = 5484036, upload-time = "2026-03-16T21:13:18.835Z" },
 ]
 
 [[package]]
