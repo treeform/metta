@@ -10,6 +10,9 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = ["cog-cyborg", "cogames", "mettagrid", "mettagrid-sdk", "pydantic>=2.12.2"]
 
+[project.scripts]
+cyborg-debug-play = "cog_cognition.debug_play:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["cog_cognition", "cog_cognition.*"]

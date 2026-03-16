@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from mettagrid_sdk.sdk import (
@@ -24,6 +23,7 @@ from cog_cyborg.runtime.anthropic_pilot import (
     build_pilot_memory_store,
     coerce_bool_arg,
 )
+from cog_cyborg.runtime.artifacts import resolve_debug_artifact_root
 from mettagrid.policy.policy import AgentPolicy
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 
@@ -582,7 +582,7 @@ class AnthropicCyborgPolicy(MettagridSemanticPolicy):
         **kwargs: Any,
     ) -> None:
         super().__init__(policy_env_info, device=device)
-        self._artifact_root = None if kwargs.get("artifact_dir") is None else Path(str(kwargs["artifact_dir"]))
+        self._artifact_root = resolve_debug_artifact_root(kwargs.get("artifact_dir"))
         self._shared_pilot_context = SharedPilotContext()
         self._pilot_sessions: dict[int, AnthropicPilotSession] = {}
         self._pilot_session_kwargs = {

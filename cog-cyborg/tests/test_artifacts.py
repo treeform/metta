@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from cog_cyborg.memory import MemoryStore
-from cog_cyborg.runtime.artifacts import ArtifactStore
+from cog_cyborg.runtime.artifacts import ArtifactStore, render_debug_artifact_summary
 from cog_cyborg.runtime.execution import PolicyExecutionRecord, PolicyExecutionResult
 from cog_cyborg.runtime.models import ExperienceTraceRecord, PolicyGenerationRecord, ReviewDecisionRecord
 from mettagrid_sdk.sdk import GridPosition, LogRecord, MemoryQuery
@@ -320,3 +320,27 @@ def test_artifact_store_appends_log_text(tmp_path: Path) -> None:
 
     assert "step=1 policy compiled" in store.read_log_tail()
     assert "step=2 review requested" in store.read_log_tail()
+
+
+def test_render_debug_artifact_summary_surfaces_transcript_errors(tmp_path: Path) -> None:
+    transcript_path = tmp_path / "agent-0" / "review_transcript.log"
+    transcript_path.parent.mkdir(parents=True, exist_ok=True)
+    transcript_path.write_text(
+        "\n".join(
+            [
+                "## Step 25 Agent 0 runtime -> llm",
+                "error: TypeError: 'SemanticEntity' object is not subscriptable",
+                "## Step 26 Agent 0 runtime -> llm",
+                "error: ValueError: boom",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    summary = render_debug_artifact_summary(tmp_path, tail_lines=10)
+
+    assert "Policy Debug Artifacts" in summary
+    assert "agent-0 errors" in summary
+    assert "SemanticEntity" in summary
+    assert "error: ValueError: boom" in summary
+    assert "transcript tail" not in summary

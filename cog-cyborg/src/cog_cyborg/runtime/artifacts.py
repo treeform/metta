@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import tempfile
 import threading
 import weakref
 from pathlib import Path
@@ -17,6 +19,64 @@ CODE_MODE_MEMORY_FILE = "memory.md"
 CODE_MODE_EXPERIENCE_FILE = "experience_trace.jsonl"
 CODE_MODE_DECISION_FILE = "decision_log.jsonl"
 CODE_MODE_TRANSCRIPT_FILE = "review_transcript.log"
+DEBUG_ARTIFACT_DIR_ENV = "COG_CYBORG_DEBUG_ARTIFACT_DIR"
+_DEBUG_ARTIFACT_PREFIX = "cog-cyborg-debug-"
+_DEBUG_ERROR_PREFIXES = ("error:", "policy_update_error:", "review_error:")
+
+
+def prepare_debug_artifact_root(root: Path | None) -> Path:
+    if root is None:
+        return Path(tempfile.mkdtemp(prefix=_DEBUG_ARTIFACT_PREFIX))
+    resolved_root = root.expanduser().resolve()
+    resolved_root.mkdir(parents=True, exist_ok=True)
+    return resolved_root
+
+
+def resolve_debug_artifact_root(root: str | Path | None) -> Path | None:
+    if root is not None:
+        return prepare_debug_artifact_root(Path(root))
+    env_root = os.environ.get(DEBUG_ARTIFACT_DIR_ENV)
+    if env_root is None:
+        return None
+    return prepare_debug_artifact_root(Path(env_root))
+
+
+def render_debug_artifact_summary(artifact_root: Path, *, tail_lines: int) -> str:
+    lines = ["Policy Debug Artifacts", str(artifact_root)]
+    agent_roots = sorted(path for path in artifact_root.glob("agent-*") if path.is_dir())
+    if not agent_roots:
+        lines.append("No policy debug artifacts were written. The active policy may not support artifact_dir.")
+        return "\n".join(lines)
+
+    found_error = False
+    found_transcript = False
+    for agent_root in agent_roots:
+        transcript_path = agent_root / CODE_MODE_TRANSCRIPT_FILE
+        if not transcript_path.exists():
+            continue
+        found_transcript = True
+        transcript_lines = transcript_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        error_lines = [line for line in transcript_lines if line.startswith(_DEBUG_ERROR_PREFIXES)]
+        if not error_lines:
+            continue
+        found_error = True
+        lines.extend(["", f"{agent_root.name} errors", str(transcript_path), *error_lines[-tail_lines:]])
+    if found_error:
+        return "\n".join(lines)
+
+    for agent_root in agent_roots:
+        transcript_path = agent_root / CODE_MODE_TRANSCRIPT_FILE
+        if not transcript_path.exists():
+            continue
+        transcript_lines = transcript_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        tail = transcript_lines[-tail_lines:]
+        if not tail:
+            continue
+        lines.extend(["", f"{agent_root.name} transcript tail", str(transcript_path), *tail])
+
+    if not found_transcript:
+        lines.append("No review transcripts were written yet.")
+    return "\n".join(lines)
 
 
 class ArtifactStore:

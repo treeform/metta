@@ -16,6 +16,7 @@ from cog_cyborg.policy.anthropic_pilot import (
     build_pilot_memory_store,
 )
 from cog_cyborg.runtime import ArtifactStore
+from cog_cyborg.runtime.artifacts import DEBUG_ARTIFACT_DIR_ENV
 from mettagrid_sdk.sdk import (
     GridPosition,
     LogRecord,
@@ -684,6 +685,24 @@ def test_anthropic_pilot_session_persists_per_agent_artifacts(tmp_path: Path) ->
     assert (agent_root / "pilot_execution.jsonl").exists()
     assert (agent_root / "review_transcript.log").exists()
     assert "initial_generation" in (agent_root / "review_transcript.log").read_text(encoding="utf-8")
+
+
+def test_anthropic_cyborg_policy_uses_debug_artifact_dir_from_env(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv(DEBUG_ARTIFACT_DIR_ENV, str(tmp_path))
+    mission = make_cogsguard_mission(num_agents=1, max_steps=20)
+    env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env())
+    sim = Simulation(mission.make_env())
+    policy = AnthropicCyborgPolicy(
+        env_info,
+        model="fake",
+        client=_FakeClient(_review_response(_directive_policy_source(note="opening coverage"))),
+    )
+
+    policy.agent_policy(0).step(sim.agent(0).observation)
+
+    transcript_path = tmp_path / "agent-0" / "review_transcript.log"
+    assert transcript_path.exists()
+    assert "initial_generation" in transcript_path.read_text(encoding="utf-8")
 
 
 def test_anthropic_pilot_session_exposes_live_plan_helpers_to_generated_policy(tmp_path: Path) -> None:
