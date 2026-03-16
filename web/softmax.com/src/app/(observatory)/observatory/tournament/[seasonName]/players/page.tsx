@@ -255,6 +255,7 @@ export default async function PlayersPage({
     ? poolNames.map((poolName) => ({
         key: poolName,
         label: stageLabelByPool.get(poolName) ?? poolName,
+        selected: selectedDisplayStage === poolName,
       }))
     : [];
   const stageColumns = shouldRenderPlayerTable

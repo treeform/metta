@@ -12,6 +12,7 @@ import { useFocusedPolicies } from "./useFocusedPolicies";
 type ChartStage = {
   key: string;
   label: string;
+  selected: boolean;
 };
 
 type PolicyStagePoint = {
@@ -325,6 +326,17 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
         categories: stages.map((stage) => stage.label),
         lineColor: "var(--border-subtle)",
         tickColor: "var(--border-subtle)",
+        plotBands: stages
+          .map((stage, i) =>
+            stage.selected
+              ? {
+                  from: i - 0.5,
+                  to: i + 0.5,
+                  color: "rgba(59, 130, 246, 0.08)",
+                }
+              : null,
+          )
+          .filter(Boolean) as Highcharts.XAxisPlotBandsOptions[],
         labels: {
           y: 18,
           style: {
