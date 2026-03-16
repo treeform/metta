@@ -54,6 +54,8 @@ POLICIES_UNDER_TEST: tuple[PolicyUnderTest, ...] = (
     PolicyUnderTest("nlanky", requires_nim=True, supports_supervisor=True),
     PolicyUnderTest("teacher", requires_nim=True, supports_supervisor=True),
     PolicyUnderTest("starter"),
+    PolicyUnderTest("buggy"),
+    PolicyUnderTest("cranky"),
     PolicyUnderTest(
         "cogames_agents.policy.nim_agents.agents.ThinkyAgentsMultiPolicy",
         requires_nim=True,
