@@ -4,9 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from metta.trainingboard.models import LLMTaskScores, ResearchPaperRecord, TaskExecutionScores
 from metta.trainingboard.pipeline_metrics import (
-    WandbRunSample,
     _extract_assignment_int,
     build_research_funnel_snapshot,
     build_training_pipeline_snapshot_from_samples,
@@ -14,41 +12,35 @@ from metta.trainingboard.pipeline_metrics import (
 )
 
 
-def test_research_funnel_snapshot_tracks_paper_repo_impl_stages() -> None:
+def test_research_funnel_snapshot_tracks_paper_repo_impl_stages(
+    make_execution_scores,
+    make_llm_scores,
+    make_paper,
+) -> None:
     papers = [
-        ResearchPaperRecord(
-            gid="task-paper-only",
+        make_paper(
+            "task-paper-only",
             title="Paper only",
-            notes="",
-            permalink_url="https://example.com/1",
             custom_fields={"Implementation Status": "Not Started"},
             paper_links=["https://arxiv.org/abs/1111.11111"],
-            recommendations=[],
-            inferred_axis_scores={},
         ),
-        ResearchPaperRecord(
-            gid="task-paper-repo",
+        make_paper(
+            "task-paper-repo",
             title="Paper + repo",
             notes="Author repo https://github.com/org/repo",
-            permalink_url="https://example.com/2",
             custom_fields={"Implementation Status": "In Progress"},
             paper_links=["https://openreview.net/forum?id=abc"],
-            recommendations=[],
-            inferred_axis_scores={},
         ),
-        ResearchPaperRecord(
-            gid="task-paper-repo-done",
+        make_paper(
+            "task-paper-repo-done",
             title="Paper + repo + done",
             notes="https://github.com/org/repo2",
-            permalink_url="https://example.com/3",
             custom_fields={"Implementation Status": "Completed"},
             paper_links=["https://arxiv.org/abs/2222.22222"],
-            recommendations=[],
-            inferred_axis_scores={},
         ),
     ]
     llm_scores = {
-        "task-paper-only": LLMTaskScores(
+        "task-paper-only": make_llm_scores(
             axis_scores={
                 "experience_parallelism": 0.8,
                 "experience_quality": 0.2,
@@ -57,7 +49,7 @@ def test_research_funnel_snapshot_tracks_paper_repo_impl_stages() -> None:
                 "parameter_parallelism": 0.05,
                 "hyperparameter_quality": 0.1,
             },
-            execution_scores=TaskExecutionScores(
+            execution_scores=make_execution_scores(
                 simplicity=0.8,
                 time_to_implement=0.7,
                 failure_likelihood=0.2,
@@ -66,7 +58,6 @@ def test_research_funnel_snapshot_tracks_paper_repo_impl_stages() -> None:
                 reversibility=0.8,
             ),
             evidence_confidence=0.6,
-            rationale="",
         )
     }
 
@@ -86,10 +77,10 @@ def test_research_funnel_snapshot_tracks_paper_repo_impl_stages() -> None:
     assert snapshot.stages.repo_to_impl_conversion == 0.5
 
 
-def test_training_pipeline_snapshot_computes_concurrency_and_meaningful_rate() -> None:
+def test_training_pipeline_snapshot_computes_concurrency_and_meaningful_rate(make_wandb_sample) -> None:
     now = datetime(2026, 3, 5, 17, 0, tzinfo=UTC)
     finished_samples = [
-        WandbRunSample(
+        make_wandb_sample(
             run_id=f"run-finished-{index}",
             display_name=f"alpha.exp.{index + 2}",
             state="finished",
@@ -99,27 +90,24 @@ def test_training_pipeline_snapshot_computes_concurrency_and_meaningful_rate() -
         for index, value in enumerate([0.31, 0.32, 0.33, 0.35, 0.36, 0.37, 0.39, 0.5])
     ]
     samples = [
-        WandbRunSample(
+        make_wandb_sample(
             run_id="run-running-recent",
             display_name="alpha.exp.1",
             state="running",
             created_at=datetime(2026, 3, 4, 17, 0, tzinfo=UTC),
-            summary_metrics={},
         ),
-        WandbRunSample(
+        make_wandb_sample(
             run_id="run-running-stale",
             display_name="beta.exp.1",
             state="running",
             created_at=datetime(2026, 2, 10, 17, 0, tzinfo=UTC),
-            summary_metrics={},
         ),
         *finished_samples,
-        WandbRunSample(
+        make_wandb_sample(
             run_id="run-crashed-1",
             display_name="gamma.exp.1",
             state="crashed",
             created_at=datetime(2026, 3, 2, 17, 0, tzinfo=UTC),
-            summary_metrics={},
         ),
     ]
 
@@ -142,15 +130,14 @@ def test_training_pipeline_snapshot_computes_concurrency_and_meaningful_rate() -
     assert snapshot.assessments.meaningful_result_cadence.status in {"good", "thin"}
 
 
-def test_training_pipeline_snapshot_leaves_primary_metric_empty_when_unlogged() -> None:
+def test_training_pipeline_snapshot_leaves_primary_metric_empty_when_unlogged(make_wandb_sample) -> None:
     now = datetime(2026, 3, 5, 17, 0, tzinfo=UTC)
     samples = [
-        WandbRunSample(
+        make_wandb_sample(
             run_id=f"run-finished-{index}",
             display_name=f"family.exp.{index}",
             state="finished",
             created_at=now - timedelta(days=index),
-            summary_metrics={},
         )
         for index in range(10)
     ]

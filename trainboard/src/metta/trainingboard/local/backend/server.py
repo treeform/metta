@@ -265,9 +265,11 @@ def _wandb_per_state_limit() -> int:
 
 def build_pipeline_snapshot() -> dict:
     if not _wandb_metrics_enabled():
-        return TrainingPipelineSnapshot.unavailable(
+        return TrainingPipelineSnapshot(
+            generated_at=datetime.now(tz=UTC).isoformat(),
+            available=False,
             source="wandb_state_samples",
-            note=f"Set {WANDB_ENABLE_ENV}=1 (or unset it) to enable live pipeline metrics.",
+            notes=[f"Set {WANDB_ENABLE_ENV}=1 (or unset it) to enable live pipeline metrics."],
         ).model_dump()
 
     entity = os.environ.get(WANDB_ENTITY_ENV, WANDB_DEFAULT_ENTITY)
@@ -292,9 +294,11 @@ def build_pipeline_snapshot() -> dict:
         )
         payload = build_training_pipeline_snapshot_from_samples(samples).model_dump()
     except Exception as exc:
-        payload = TrainingPipelineSnapshot.unavailable(
+        payload = TrainingPipelineSnapshot(
+            generated_at=datetime.now(tz=UTC).isoformat(),
+            available=False,
             source="wandb_state_samples",
-            note=f"Pipeline metrics unavailable: {type(exc).__name__}: {exc}",
+            notes=[f"Pipeline metrics unavailable: {type(exc).__name__}: {exc}"],
         ).model_dump()
 
     _pipeline_cache_payload = payload

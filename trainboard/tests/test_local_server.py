@@ -18,7 +18,6 @@ from metta.trainingboard.local.backend.server import (
     parse_args,
     task_ranking_llm_cache_path_for_state_dir,
 )
-from metta.trainingboard.models import LLMTaskScores, ResearchPaperRecord, TaskExecutionScores
 
 
 def test_parse_args_defaults() -> None:
@@ -61,37 +60,14 @@ def test_build_dashboard_for_state_dir_works_without_cache(monkeypatch, tmp_path
     assert payload["llm_coverage"] == 0.0
 
 
-def test_build_dashboard_for_state_dir_marks_llm_only_when_scores_exist(monkeypatch, tmp_path: Path) -> None:
-    paper = ResearchPaperRecord(
-        gid="task-1",
-        title="Opaque task",
-        notes="",
-        permalink_url="https://example.com/task-1",
-        custom_fields={},
-        paper_links=[],
-        recommendations=[],
-        inferred_axis_scores={},
-    )
-    llm_scores = LLMTaskScores(
-        axis_scores={
-            "experience_parallelism": 0.8,
-            "experience_quality": 0.0,
-            "loss_parallelism": 0.0,
-            "loss_signal_quality": 0.0,
-            "parameter_parallelism": 0.0,
-            "hyperparameter_quality": 0.0,
-        },
-        execution_scores=TaskExecutionScores(
-            simplicity=0.6,
-            time_to_implement=0.6,
-            failure_likelihood=0.3,
-            dependency_load=0.2,
-            measurement_speed=0.5,
-            reversibility=0.6,
-        ),
-        evidence_confidence=0.75,
-        rationale="",
-    )
+def test_build_dashboard_for_state_dir_marks_llm_only_when_scores_exist(
+    monkeypatch,
+    tmp_path: Path,
+    make_llm_scores,
+    make_paper,
+) -> None:
+    paper = make_paper("task-1", title="Opaque task")
+    llm_scores = make_llm_scores(evidence_confidence=0.75)
     monkeypatch.setattr(
         server_module,
         "_load_board_inputs_for_state_dir",

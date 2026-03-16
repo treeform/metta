@@ -162,7 +162,7 @@ def test_rank_tasks_rejects_negative_values(flag: str, value: str, message: str)
     assert message in result.output
 
 
-def test_rank_tasks_llm_mode_uses_llm_scores(monkeypatch, tmp_path: Path) -> None:
+def test_rank_tasks_llm_mode_uses_llm_scores(monkeypatch, tmp_path: Path, make_paper) -> None:
     captured: dict[str, object] = {}
 
     class FakeSummary:
@@ -175,18 +175,7 @@ def test_rank_tasks_llm_mode_uses_llm_scores(monkeypatch, tmp_path: Path) -> Non
                 "task_limit": 1,
             }
 
-    records = [
-        ResearchPaperRecord(
-            gid="task-1",
-            title="Task one",
-            notes="",
-            permalink_url="https://example.com/task-1",
-            custom_fields={},
-            paper_links=[],
-            recommendations=[],
-            inferred_axis_scores={},
-        )
-    ]
+    records = [make_paper("task-1", title="Task one")]
 
     def fake_resolve_openai_api_key(*, explicit_key: str, token_env: str) -> str:
         captured["explicit_key"] = explicit_key

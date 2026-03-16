@@ -7,48 +7,10 @@ from metta.trainingboard.llm_scoring import (
     score_tasks_with_openai,
     write_llm_score_cache,
 )
-from metta.trainingboard.models import LLMTaskScoreCacheEntry, LLMTaskScores, ResearchPaperRecord, TaskExecutionScores
+from metta.trainingboard.models import LLMTaskScoreCacheEntry, LLMTaskScores
 
 
-def _record(gid: str, modified_at: str = "2026-03-04T00:00:00Z") -> ResearchPaperRecord:
-    return ResearchPaperRecord(
-        gid=gid,
-        title=f"Task {gid}",
-        notes="",
-        permalink_url=f"https://example.com/{gid}",
-        created_at="",
-        modified_at=modified_at,
-        custom_fields={},
-        paper_links=[],
-        recommendations=[],
-        inferred_axis_scores={},
-    )
-
-
-def _llm_scores() -> LLMTaskScores:
-    return LLMTaskScores(
-        axis_scores={
-            "experience_parallelism": 0.5,
-            "experience_quality": 0.4,
-            "loss_parallelism": 0.3,
-            "loss_signal_quality": 0.2,
-            "parameter_parallelism": 0.1,
-            "hyperparameter_quality": 0.05,
-        },
-        execution_scores=TaskExecutionScores(
-            simplicity=0.6,
-            time_to_implement=0.65,
-            failure_likelihood=0.2,
-            dependency_load=0.25,
-            measurement_speed=0.7,
-            reversibility=0.75,
-        ),
-        evidence_confidence=0.8,
-        rationale="cached",
-    )
-
-
-def test_score_tasks_with_openai_reuses_cache(monkeypatch, tmp_path: Path) -> None:
+def test_score_tasks_with_openai_reuses_cache(monkeypatch, tmp_path: Path, make_llm_scores, make_paper) -> None:
     cache_path = tmp_path / "llm_cache.ndjson"
     model = "gpt-4.1-mini"
     cached = LLMTaskScoreCacheEntry(
@@ -57,7 +19,7 @@ def test_score_tasks_with_openai_reuses_cache(monkeypatch, tmp_path: Path) -> No
         model=model,
         rubric_version=LLM_RUBRIC_VERSION,
         scored_at="2026-03-04T01:00:00+00:00",
-        scores=_llm_scores(),
+        scores=make_llm_scores(rationale="cached"),
     )
     write_llm_score_cache(cache_path, {"task-1": cached})
 
@@ -66,7 +28,7 @@ def test_score_tasks_with_openai_reuses_cache(monkeypatch, tmp_path: Path) -> No
 
     monkeypatch.setattr("metta.trainingboard.llm_scoring._score_task_with_openai", fail_if_called)
     scores, summary = score_tasks_with_openai(
-        [_record("task-1")],
+        [make_paper("task-1", modified_at="2026-03-04T00:00:00Z")],
         model=model,
         api_key="key-1",
         cache_path=cache_path,
@@ -82,15 +44,15 @@ def test_score_tasks_with_openai_reuses_cache(monkeypatch, tmp_path: Path) -> No
     assert summary.task_limit == 1
 
 
-def test_score_tasks_with_openai_writes_new_scores(monkeypatch, tmp_path: Path) -> None:
+def test_score_tasks_with_openai_writes_new_scores(monkeypatch, tmp_path: Path, make_llm_scores, make_paper) -> None:
     cache_path = tmp_path / "llm_cache.ndjson"
 
     def fake_score(*args, **kwargs) -> LLMTaskScores:  # noqa: ARG001
-        return _llm_scores()
+        return make_llm_scores(rationale="cached")
 
     monkeypatch.setattr("metta.trainingboard.llm_scoring._score_task_with_openai", fake_score)
     scores, summary = score_tasks_with_openai(
-        [_record("task-1"), _record("task-2")],
+        [make_paper("task-1"), make_paper("task-2")],
         model="gpt-4.1-mini",
         api_key="key-1",
         cache_path=cache_path,
@@ -107,15 +69,15 @@ def test_score_tasks_with_openai_writes_new_scores(monkeypatch, tmp_path: Path) 
     assert "task-1" in reloaded_cache
 
 
-def test_score_tasks_with_openai_respects_offset(monkeypatch, tmp_path: Path) -> None:
+def test_score_tasks_with_openai_respects_offset(monkeypatch, tmp_path: Path, make_llm_scores, make_paper) -> None:
     cache_path = tmp_path / "llm_cache.ndjson"
 
     def fake_score(*args, **kwargs) -> LLMTaskScores:  # noqa: ARG001
-        return _llm_scores()
+        return make_llm_scores(rationale="cached")
 
     monkeypatch.setattr("metta.trainingboard.llm_scoring._score_task_with_openai", fake_score)
     scores, summary = score_tasks_with_openai(
-        [_record("task-1"), _record("task-2"), _record("task-3")],
+        [make_paper("task-1"), make_paper("task-2"), make_paper("task-3")],
         model="gpt-4.1-mini",
         api_key="key-1",
         cache_path=cache_path,

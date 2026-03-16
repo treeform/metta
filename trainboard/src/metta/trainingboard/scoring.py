@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Optional
 
 from metta.trainingboard.keyword_match import count_keyword_hits, matching_keywords
@@ -17,6 +19,7 @@ from metta.trainingboard.models import (
     TaskExecutionScores,
     TaskRankingSnapshot,
 )
+from metta.trainingboard.normalized_cache import load_normalized_records
 
 AXIS_SPECS: list[AxisSpec] = [
     AxisSpec(
@@ -351,30 +354,21 @@ def _bounded(value: float) -> float:
     return round(max(0.0, min(1.0, value)), 3)
 
 
-def _execution_text(record: ResearchPaperRecord) -> str:
+def _score_execution_metrics(record: ResearchPaperRecord) -> TaskExecutionScores:
     custom_field_text = "\n".join(f"{key} {value}" for key, value in record.custom_fields.items())
     recommendation_text = "\n".join(record.recommendations)
-    return f"{record.title}\n{record.notes}\n{custom_field_text}\n{recommendation_text}".lower()
-
-
-def _complexity_adjustment(record: ResearchPaperRecord) -> float:
+    text = f"{record.title}\n{record.notes}\n{custom_field_text}\n{recommendation_text}".lower()
     complexity_text = " ".join(
         value.lower() for key, value in record.custom_fields.items() if "complexity" in key.lower()
     )
-    if not complexity_text:
-        return 0.0
-    if count_keyword_hits(complexity_text, ["very high", "high", "hard", "advanced", "complex"]) > 0:
-        return -0.18
-    if count_keyword_hits(complexity_text, ["intermediate", "medium", "moderate"]) > 0:
-        return -0.06
-    if count_keyword_hits(complexity_text, ["low", "easy", "simple"]) > 0:
-        return 0.16
-    return 0.0
-
-
-def _score_execution_metrics(record: ResearchPaperRecord) -> TaskExecutionScores:
-    text = _execution_text(record)
-    complexity_adjustment = _complexity_adjustment(record)
+    complexity_adjustment = 0.0
+    if complexity_text:
+        if count_keyword_hits(complexity_text, ["very high", "high", "hard", "advanced", "complex"]) > 0:
+            complexity_adjustment = -0.18
+        elif count_keyword_hits(complexity_text, ["intermediate", "medium", "moderate"]) > 0:
+            complexity_adjustment = -0.06
+        elif count_keyword_hits(complexity_text, ["low", "easy", "simple"]) > 0:
+            complexity_adjustment = 0.16
 
     simple_hits = count_keyword_hits(text, SIMPLE_POSITIVE_KEYWORDS)
     complex_hits = count_keyword_hits(text, SIMPLE_NEGATIVE_KEYWORDS)
@@ -408,25 +402,24 @@ def _score_execution_metrics(record: ResearchPaperRecord) -> TaskExecutionScores
     )
 
 
-def _task_axis_scores(record: ResearchPaperRecord) -> dict[AxisId, float]:
-    signals = _axis_signals(record)
-    axis_scores: dict[AxisId, float] = {}
-    for spec in AXIS_SPECS:
-        if spec.axis_id in signals:
-            axis_scores[spec.axis_id] = round(signals[spec.axis_id], 3)
-        else:
-            axis_scores[spec.axis_id] = 0.0
-    return axis_scores
+def _build_ranked_task(record: ResearchPaperRecord, llm_scores: Optional[LLMTaskScores] = None) -> RankedTask:
+    if llm_scores is None:
+        signals = _axis_signals(record)
+        axis_scores = {spec.axis_id: round(signals.get(spec.axis_id, 0.0), 3) for spec in AXIS_SPECS}
+        execution_scores = _score_execution_metrics(record)
+        axis_coverage = sum(1 for score in axis_scores.values() if score > 0.0)
+        evidence_confidence = _bounded(
+            0.42 + axis_coverage * 0.06 + len(record.paper_links) * 0.05 + len(record.recommendations) * 0.03
+        )
+    else:
+        axis_scores = {spec.axis_id: round(llm_scores.axis_scores[spec.axis_id], 3) for spec in AXIS_SPECS}
+        execution_scores = llm_scores.execution_scores
+        evidence_confidence = _bounded(llm_scores.evidence_confidence)
 
-
-def _task_impact_score(axis_scores: dict[AxisId, float]) -> float:
-    return _bounded(sum(axis_scores[spec.axis_id] * AXIS_IMPACT_WEIGHTS[spec.axis_id] for spec in AXIS_SPECS))
-
-
-def _task_feasibility_score(execution_scores: TaskExecutionScores) -> float:
+    impact_score = _bounded(sum(axis_scores[spec.axis_id] * AXIS_IMPACT_WEIGHTS[spec.axis_id] for spec in AXIS_SPECS))
     success_likelihood = 1.0 - execution_scores.failure_likelihood
     low_dependency_load = 1.0 - execution_scores.dependency_load
-    return _bounded(
+    feasibility_score = _bounded(
         execution_scores.simplicity * 0.22
         + execution_scores.time_to_implement * 0.22
         + success_likelihood * 0.24
@@ -434,30 +427,7 @@ def _task_feasibility_score(execution_scores: TaskExecutionScores) -> float:
         + execution_scores.measurement_speed * 0.12
         + execution_scores.reversibility * 0.08
     )
-
-
-def _task_evidence_confidence(record: ResearchPaperRecord, axis_scores: dict[AxisId, float]) -> float:
-    axis_coverage = sum(1 for score in axis_scores.values() if score > 0.0)
-    return _bounded(0.42 + axis_coverage * 0.06 + len(record.paper_links) * 0.05 + len(record.recommendations) * 0.03)
-
-
-def _task_priority_score(impact_score: float, feasibility_score: float, evidence_confidence: float) -> float:
-    return _bounded((impact_score * 0.65 + feasibility_score * 0.35) * evidence_confidence)
-
-
-def _build_ranked_task(record: ResearchPaperRecord, llm_scores: Optional[LLMTaskScores] = None) -> RankedTask:
-    if llm_scores is None:
-        axis_scores = _task_axis_scores(record)
-        execution_scores = _score_execution_metrics(record)
-        evidence_confidence = _task_evidence_confidence(record, axis_scores)
-    else:
-        axis_scores = {spec.axis_id: round(llm_scores.axis_scores[spec.axis_id], 3) for spec in AXIS_SPECS}
-        execution_scores = llm_scores.execution_scores
-        evidence_confidence = _bounded(llm_scores.evidence_confidence)
-
-    impact_score = _task_impact_score(axis_scores)
-    feasibility_score = _task_feasibility_score(execution_scores)
-    priority_score = _task_priority_score(impact_score, feasibility_score, evidence_confidence)
+    priority_score = _bounded((impact_score * 0.65 + feasibility_score * 0.35) * evidence_confidence)
     top_axes = [
         axis_id for axis_id, score in sorted(axis_scores.items(), key=lambda item: item[1], reverse=True) if score > 0.0
     ][:2]
@@ -476,42 +446,27 @@ def _build_ranked_task(record: ResearchPaperRecord, llm_scores: Optional[LLMTask
     )
 
 
-def _dedupe_title_key(title: str, gid: str) -> str:
-    normalized = title.strip().lower()
-    if not normalized:
-        return f"gid:{gid}"
-    if normalized.startswith("http://") or normalized.startswith("https://"):
-        return normalized.split("?", 1)[0]
-    tokens = TITLE_TOKEN_PATTERN.findall(normalized)
-    if not tokens:
-        return normalized
-    filtered_tokens = [token for token in tokens if token not in DEDUP_TITLE_STOPWORDS]
-    key_tokens = filtered_tokens if filtered_tokens else tokens
-    return " ".join(key_tokens[:6])
-
-
 def _dedupe_ranked_tasks(ranked_tasks: list[RankedTask]) -> list[RankedTask]:
     deduped: list[RankedTask] = []
     seen_keys: set[str] = set()
     for task in ranked_tasks:
-        key = _dedupe_title_key(task.title, task.gid)
+        normalized = task.title.strip().lower()
+        if not normalized:
+            key = f"gid:{task.gid}"
+        elif normalized.startswith("http://") or normalized.startswith("https://"):
+            key = normalized.split("?", 1)[0]
+        else:
+            tokens = TITLE_TOKEN_PATTERN.findall(normalized)
+            if not tokens:
+                key = normalized
+            else:
+                filtered_tokens = [token for token in tokens if token not in DEDUP_TITLE_STOPWORDS]
+                key = " ".join((filtered_tokens if filtered_tokens else tokens)[:6])
         if key in seen_keys:
             continue
         seen_keys.add(key)
         deduped.append(task)
     return deduped
-
-
-def _axis_signal_for_dashboard(
-    record: ResearchPaperRecord,
-    axis_id: AxisId,
-    llm_scores_by_gid: Optional[dict[str, LLMTaskScores]],
-) -> float:
-    if llm_scores_by_gid is None:
-        return _axis_signals(record).get(axis_id, 0.0)
-    if record.gid not in llm_scores_by_gid:
-        return 0.0
-    return _bounded(llm_scores_by_gid[record.gid].axis_scores[axis_id])
 
 
 def _build_axis_panel(
@@ -521,7 +476,12 @@ def _build_axis_panel(
 ) -> AxisPanel:
     scored_papers: list[tuple[ResearchPaperRecord, float]] = []
     for paper in papers:
-        signal = _axis_signal_for_dashboard(paper, spec.axis_id, llm_scores_by_gid)
+        if llm_scores_by_gid is None:
+            signal = _axis_signals(paper).get(spec.axis_id, 0.0)
+        elif paper.gid in llm_scores_by_gid:
+            signal = _bounded(llm_scores_by_gid[paper.gid].axis_scores[spec.axis_id])
+        else:
+            signal = 0.0
         if signal <= 0.0:
             continue
         scored_papers.append((paper, signal))
@@ -556,7 +516,14 @@ def build_dashboard_snapshot(
 ) -> DashboardSnapshot:
     panels = [_build_axis_panel(spec, papers, llm_scores_by_gid=llm_scores_by_gid) for spec in AXIS_SPECS]
     # Keep board order stable at axes 1..6 for wall-screen readability.
-    return DashboardSnapshot.build(ranked_axes=panels)
+    return DashboardSnapshot(generated_at=datetime.now(tz=UTC).isoformat(), ranked_axes=panels)
+
+
+def build_dashboard_snapshot_from_cache(
+    cache_path: Path,
+    llm_scores_by_gid: Optional[dict[str, LLMTaskScores]] = None,
+) -> DashboardSnapshot:
+    return build_dashboard_snapshot(load_normalized_records(cache_path), llm_scores_by_gid=llm_scores_by_gid)
 
 
 def build_task_ranking_snapshot(
@@ -588,7 +555,8 @@ def build_task_ranking_snapshot(
     if limit is not None:
         ranked_tasks = ranked_tasks[: max(0, limit)]
 
-    return TaskRankingSnapshot.build(
+    return TaskRankingSnapshot(
+        generated_at=datetime.now(tz=UTC).isoformat(),
         tasks_scored=len(ranked_tasks) if require_llm_scores else len(papers),
         impact_metrics=[spec.axis_id for spec in AXIS_SPECS],
         execution_metrics=EXECUTION_METRICS,
@@ -617,3 +585,19 @@ def build_task_leaderboards(
         )
         top_by_axis[axis_id] = axis_tasks[:capped_top_n]
     return {"top_overall": top_overall, "top_by_axis": top_by_axis}
+
+
+def build_task_ranking_snapshot_from_cache(
+    cache_path: Path,
+    limit: Optional[int] = 50,
+    llm_scores_by_gid: Optional[dict[str, LLMTaskScores]] = None,
+    dedupe_titles: bool = True,
+    require_llm_scores: bool = False,
+) -> TaskRankingSnapshot:
+    return build_task_ranking_snapshot(
+        load_normalized_records(cache_path),
+        limit=limit,
+        llm_scores_by_gid=llm_scores_by_gid,
+        dedupe_titles=dedupe_titles,
+        require_llm_scores=require_llm_scores,
+    )
