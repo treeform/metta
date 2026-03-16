@@ -101,5 +101,5 @@ def test_ensure_pufferlib_advantage_op_registered_raises_when_registration_still
     monkeypatch.setattr(advantage_module, "_has_pufferlib_advantage_op", lambda: False)
     monkeypatch.setattr(advantage_module.importlib, "import_module", lambda _name: object())
 
-    with pytest.raises(RuntimeError, match="pufferlib._C"):
+    with pytest.raises(RuntimeError, match="pufferlib Torch op registration missing"):
         advantage_module._ensure_pufferlib_advantage_op_registered()

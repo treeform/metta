@@ -19,14 +19,19 @@ def _ensure_pufferlib_advantage_op_registered() -> None:
     if _has_pufferlib_advantage_op():
         return
 
-    importlib.import_module("pufferlib._C")
-    if _has_pufferlib_advantage_op():
-        return
+    try:
+        importlib.import_module("pufferlib._C")
+    except ImportError as err:
+        raise RuntimeError(
+            "Training requires the pufferlib._C extension, which could not be loaded "
+            "(likely missing CUDA runtime). Install CUDA torch or build pufferlib-core from source."
+        ) from err
 
-    raise RuntimeError(
-        "pufferlib Torch op registration missing: expected "
-        "torch.ops.pufferlib.compute_puff_advantage after importing pufferlib._C"
-    )
+    if not _has_pufferlib_advantage_op():
+        raise RuntimeError(
+            "pufferlib Torch op registration missing: expected "
+            "torch.ops.pufferlib.compute_puff_advantage after importing pufferlib._C"
+        )
 
 
 def td_lambda_reverse_scan_pytorch(delta: Tensor, mask_next: Tensor, gamma_lambda: float) -> Tensor:
@@ -110,14 +115,14 @@ def compute_advantage(
         )
 
     # CUDA implementation using custom kernel
+    _ensure_pufferlib_advantage_op_registered()
+
     tensors = [values, rewards, dones, importance_sampling_ratio, advantages]
     tensors = [t.to(device) for t in tensors]
     values, rewards, dones, importance_sampling_ratio, advantages = tensors
 
-    # Create context manager that only applies CUDA device context if needed
     device_context = torch.cuda.device(device) if device.type == "cuda" else nullcontext()
     with device_context:
-        _ensure_pufferlib_advantage_op_registered()
         torch.ops.pufferlib.compute_puff_advantage(
             values,
             rewards,

@@ -83,6 +83,7 @@ dependencies = [
   "wandb>=0.23.0",
   "alembic>=1.17.0",
   "datadog-api-client>=2.44.0",
+  "tomlkit>=0.13.3",
 ]
 name = "metta"
 version = "0.1"
