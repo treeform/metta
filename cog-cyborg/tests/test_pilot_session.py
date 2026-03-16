@@ -6,103 +6,13 @@ from pathlib import Path
 import pytest
 from cog_cyborg.providers import CodeReviewResponse
 from cog_cyborg.runtime import (
-    ArtifactStore,
     BoundedPolicyError,
     LivePolicyBundleSession,
     PolicyGenerationRecord,
 )
-from cog_cyborg.scratchpad import SCRATCHPAD_LINE_RE, parse_scratchpad_value, render_scratchpad_value
-from mettagrid_sdk.sdk import (
-    ActionCatalog,
-    ActionDescriptor,
-    GridPosition,
-    LogRecord,
-    MemoryQuery,
-    MemoryRecord,
-    MettagridSDK,
-    MettagridState,
-    RetrievedMemoryRecord,
-    ReviewRequest,
-    ReviewTrigger,
-    SelfState,
-    StateHelperCatalog,
-    TeamSummary,
-)
-
-
-class _MemoryStub:
-    def __init__(self) -> None:
-        self._scratchpad = "Hold east."
-
-    def recent_records(self, limit: int = 10) -> list[MemoryRecord]:
-        return [MemoryRecord(record_id="evt-1", kind="event", summary="opening")]
-
-    def retrieve(self, query: MemoryQuery, limit: int = 10) -> list[RetrievedMemoryRecord]:
-        del query
-        return [
-            RetrievedMemoryRecord(
-                record=MemoryRecord(record_id="evt-1", kind="event", summary="opening"),
-                score=1.0,
-                relevance_score=1.0,
-                recency_score=0.0,
-                importance_score=0.0,
-            )
-        ][:limit]
-
-    def render_prompt_context(self, query: MemoryQuery, limit: int = 6) -> str:
-        del query, limit
-        return "=== RETRIEVED SEMANTIC MEMORY ===\n  - [event] opening"
-
-    def read_scratchpad(self) -> str:
-        return self._scratchpad
-
-    def replace_scratchpad(self, text: str) -> None:
-        self._scratchpad = text
-
-    def append_scratchpad(self, text: str) -> None:
-        self._scratchpad += text
-
-    def get(self, key: str, default: object = None) -> object:
-        for line in self._scratchpad.splitlines():
-            match = SCRATCHPAD_LINE_RE.match(line)
-            if match is not None and match.group("key") == key:
-                return parse_scratchpad_value(match.group("value"))
-        return default
-
-    def __contains__(self, key: object) -> bool:
-        return isinstance(key, str) and self.get(key, None) is not None
-
-    def __getitem__(self, key: str) -> object:
-        value = self.get(key, None)
-        if value is None:
-            raise KeyError(key)
-        return value
-
-    def __setitem__(self, key: str, value: object) -> None:
-        lines = []
-        replaced = False
-        for line in self._scratchpad.splitlines():
-            match = SCRATCHPAD_LINE_RE.match(line)
-            if match is not None and match.group("key") == key:
-                lines.append(f"{key}: {render_scratchpad_value(value)}")
-                replaced = True
-            else:
-                lines.append(line)
-        if not replaced:
-            lines.append(f"{key}: {render_scratchpad_value(value)}")
-        self._scratchpad = "\n".join(lines)
-
-
-class _LogStub:
-    def __init__(self) -> None:
-        self.records: list[LogRecord] = []
-        self.triggers: list[ReviewTrigger] = []
-
-    def write(self, record: LogRecord) -> None:
-        self.records.append(record)
-
-    def register_review_trigger(self, trigger: ReviewTrigger) -> None:
-        self.triggers.append(trigger)
+from mettagrid_sdk.sdk import ReviewTrigger
+from runtime_test_support import build_artifact_store, build_sdk, build_state
+from runtime_test_support import review_log as _review_log
 
 
 class _FakeCodeBackend:
@@ -132,49 +42,18 @@ class _BlockingCodeBackend:
         return self._response
 
 
-def _build_sdk(*, step: int = 5) -> MettagridSDK:
-    state = MettagridState(
-        game="cogsguard",
-        step=step,
-        self_state=SelfState(
-            entity_id="agent-0",
-            entity_type="agent",
-            position=GridPosition(x=0, y=0),
-            attributes={"agent_id": 0},
-        ),
-        team_summary=TeamSummary(
-            team_id="cogs",
+def _build_sdk(*, step: int = 5):
+    return build_sdk(
+        state=build_state(
+            step=step,
             shared_inventory={"carbon": 4},
             shared_objectives=["missing_resource:oxygen"],
-        ),
-    )
-    return MettagridSDK(
-        state=state,
-        actions=ActionCatalog([ActionDescriptor(name="return_macro_directive", description="return a directive")]),
-        helpers=StateHelperCatalog(state),
-        memory=_MemoryStub(),
-        log=_LogStub(),
-    )
-
-
-def _review_log(
-    *,
-    trigger_name: str,
-    prompt: str,
-    step: int,
-    message: str,
-) -> LogRecord:
-    return LogRecord(
-        level="info",
-        message=message,
-        step=step,
-        review=ReviewRequest(trigger_name=trigger_name, prompt=prompt),
-    )
+        )
+    )[0]
 
 
 def test_artifact_store_writes_and_reads_generation_records(tmp_path: Path) -> None:
-    generation_file = tmp_path / "generation.jsonl"
-    store = ArtifactStore(generation_file=generation_file)
+    store = build_artifact_store(tmp_path)
 
     store.append_generation_record(
         PolicyGenerationRecord(
@@ -198,16 +77,7 @@ def test_artifact_store_writes_and_reads_generation_records(tmp_path: Path) -> N
 
 
 def test_live_policy_bundle_session_writes_initial_policy_once(tmp_path: Path) -> None:
-    store = ArtifactStore(
-        main_file=tmp_path / "main.py",
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        log_file=tmp_path / "transcript.log",
-        experience_file=tmp_path / "experience.jsonl",
-        decision_file=tmp_path / "decisions.jsonl",
-        generation_file=tmp_path / "generation.jsonl",
-        execution_file=tmp_path / "execution.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     backend = _FakeCodeBackend(
         [
             CodeReviewResponse(
@@ -228,16 +98,7 @@ def test_live_policy_bundle_session_writes_initial_policy_once(tmp_path: Path) -
 
 
 def test_live_policy_bundle_session_rewrites_policy_and_scratchpad(tmp_path: Path) -> None:
-    store = ArtifactStore(
-        main_file=tmp_path / "main.py",
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        log_file=tmp_path / "transcript.log",
-        experience_file=tmp_path / "experience.jsonl",
-        decision_file=tmp_path / "decisions.jsonl",
-        generation_file=tmp_path / "generation.jsonl",
-        execution_file=tmp_path / "execution.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     backend = _FakeCodeBackend(
         [
             CodeReviewResponse(
@@ -294,15 +155,7 @@ def test_live_policy_bundle_session_rewrites_policy_and_scratchpad(tmp_path: Pat
 
 
 def test_live_policy_bundle_session_supports_external_review_rewrites(tmp_path: Path) -> None:
-    store = ArtifactStore(
-        main_file=tmp_path / "main.py",
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        experience_file=tmp_path / "experience.jsonl",
-        decision_file=tmp_path / "decisions.jsonl",
-        generation_file=tmp_path / "generation.jsonl",
-        execution_file=tmp_path / "execution.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     backend = _FakeCodeBackend(
         [
             CodeReviewResponse(
@@ -347,17 +200,9 @@ def test_live_policy_bundle_session_supports_external_review_rewrites(tmp_path: 
 
 
 def test_live_policy_bundle_session_can_skip_step_trace_artifacts(tmp_path: Path) -> None:
-    execution_file = tmp_path / "execution.jsonl"
-    experience_file = tmp_path / "experience.jsonl"
-    store = ArtifactStore(
-        main_file=tmp_path / "main.py",
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        experience_file=experience_file,
-        decision_file=tmp_path / "decisions.jsonl",
-        generation_file=tmp_path / "generation.jsonl",
-        execution_file=execution_file,
-    )
+    store = build_artifact_store(tmp_path)
+    assert store.execution_file is not None
+    assert store.experience_file is not None
     backend = _FakeCodeBackend(
         [
             CodeReviewResponse(
@@ -372,21 +217,13 @@ def test_live_policy_bundle_session_can_skip_step_trace_artifacts(tmp_path: Path
 
     assert result.success is True
     assert result.return_value == {"role": "miner"}
-    assert not execution_file.exists()
-    assert not experience_file.exists()
+    assert not store.execution_file.exists()
+    assert not store.experience_file.exists()
     assert store.read_recent_generation_records(max_entries=1)[0].success is True
 
 
 def test_live_policy_bundle_session_preserves_review_hook_flags_on_scratchpad_replace(tmp_path: Path) -> None:
-    store = ArtifactStore(
-        main_file=tmp_path / "main.py",
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        experience_file=tmp_path / "experience.jsonl",
-        decision_file=tmp_path / "decisions.jsonl",
-        generation_file=tmp_path / "generation.jsonl",
-        execution_file=tmp_path / "execution.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     store.replace_scratchpad("phase: resource_coverage\nreview_hooks_ready: true\nhooks_ready: true")
     backend = _FakeCodeBackend(
         [
@@ -419,15 +256,7 @@ def test_live_policy_bundle_session_preserves_review_hook_flags_on_scratchpad_re
 
 
 def test_live_policy_bundle_session_preserves_typed_runtime_keys_on_scratchpad_replace(tmp_path: Path) -> None:
-    store = ArtifactStore(
-        main_file=tmp_path / "main.py",
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        experience_file=tmp_path / "experience.jsonl",
-        decision_file=tmp_path / "decisions.jsonl",
-        generation_file=tmp_path / "generation.jsonl",
-        execution_file=tmp_path / "execution.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     store.replace_scratchpad("phase: resource_coverage\ndeposit_cycles: 2\nreview_hooks_ready: true")
     backend = _FakeCodeBackend(
         [
@@ -458,15 +287,7 @@ def test_live_policy_bundle_session_preserves_typed_runtime_keys_on_scratchpad_r
 
 
 def test_live_policy_bundle_session_uses_typed_review_requests_inside_log_records(tmp_path: Path) -> None:
-    store = ArtifactStore(
-        main_file=tmp_path / "main.py",
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        experience_file=tmp_path / "experience.jsonl",
-        decision_file=tmp_path / "decisions.jsonl",
-        generation_file=tmp_path / "generation.jsonl",
-        execution_file=tmp_path / "execution.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     backend = _FakeCodeBackend(
         [
             CodeReviewResponse(
@@ -508,15 +329,7 @@ def test_live_policy_bundle_session_uses_typed_review_requests_inside_log_record
 
 
 def test_live_policy_bundle_session_uses_returned_objective_in_same_step_review_metadata(tmp_path: Path) -> None:
-    store = ArtifactStore(
-        main_file=tmp_path / "main.py",
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        experience_file=tmp_path / "experience.jsonl",
-        decision_file=tmp_path / "decisions.jsonl",
-        generation_file=tmp_path / "generation.jsonl",
-        execution_file=tmp_path / "execution.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     backend = _FakeCodeBackend(
         [
             CodeReviewResponse(
@@ -560,15 +373,7 @@ def test_live_policy_bundle_session_uses_returned_objective_in_same_step_review_
 
 
 def test_live_policy_bundle_session_can_suppress_selected_review_request(tmp_path: Path) -> None:
-    store = ArtifactStore(
-        main_file=tmp_path / "main.py",
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        experience_file=tmp_path / "experience.jsonl",
-        decision_file=tmp_path / "decisions.jsonl",
-        generation_file=tmp_path / "generation.jsonl",
-        execution_file=tmp_path / "execution.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     backend = _FakeCodeBackend(
         [
             CodeReviewResponse(
@@ -616,16 +421,7 @@ def test_live_policy_bundle_session_can_suppress_selected_review_request(tmp_pat
 
 
 def test_live_policy_bundle_session_treats_failed_reviews_as_noops(tmp_path: Path) -> None:
-    store = ArtifactStore(
-        main_file=tmp_path / "main.py",
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        log_file=tmp_path / "transcript.log",
-        experience_file=tmp_path / "experience.jsonl",
-        decision_file=tmp_path / "decisions.jsonl",
-        generation_file=tmp_path / "generation.jsonl",
-        execution_file=tmp_path / "execution.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     backend = _FakeCodeBackend(
         [
             CodeReviewResponse(
@@ -692,13 +488,7 @@ def test_live_policy_bundle_session_debug_snapshot_tracks_registered_trigger_nam
 
 
 def test_live_policy_bundle_session_keeps_plan_and_scratchpad_when_initial_policy_update_fails(tmp_path: Path) -> None:
-    store = ArtifactStore(
-        main_file=tmp_path / "main.py",
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        log_file=tmp_path / "transcript.log",
-        generation_file=tmp_path / "generation.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     backend = _FakeCodeBackend(
         [
             CodeReviewResponse(
@@ -730,13 +520,7 @@ def test_live_policy_bundle_session_keeps_plan_and_scratchpad_when_initial_polic
 def test_live_policy_bundle_session_rolls_back_partial_policy_artifacts_when_generation_write_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    store = ArtifactStore(
-        main_file=tmp_path / "main.py",
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        log_file=tmp_path / "transcript.log",
-        generation_file=tmp_path / "generation.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     backend = _FakeCodeBackend(
         [
             CodeReviewResponse(
@@ -847,14 +631,7 @@ def test_live_policy_bundle_session_debug_snapshot_captures_log_triggered_review
 
 
 def test_live_policy_bundle_session_skips_note_only_runtime_transcript_updates(tmp_path: Path) -> None:
-    store = ArtifactStore(
-        main_file=tmp_path / "main.py",
-        log_file=tmp_path / "transcript.log",
-        experience_file=tmp_path / "experience.jsonl",
-        decision_file=tmp_path / "decisions.jsonl",
-        generation_file=tmp_path / "generation.jsonl",
-        execution_file=tmp_path / "execution.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     backend = _FakeCodeBackend(
         [
             CodeReviewResponse(

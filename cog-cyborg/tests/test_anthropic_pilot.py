@@ -15,16 +15,14 @@ from cog_cyborg.policy.anthropic_pilot import (
     build_pilot_artifact_store,
     build_pilot_memory_store,
 )
-from cog_cyborg.runtime import ArtifactStore
 from mettagrid_sdk.sdk import (
     GridPosition,
     LogRecord,
-    MettagridState,
     ReviewRequest,
-    SelfState,
     SemanticEvent,
-    TeamSummary,
 )
+from runtime_test_support import build_artifact_store
+from runtime_test_support import build_state as _support_build_state
 
 from cogames.games.cogs_vs_clips.missions.machina_1 import make_cogsguard_mission
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
@@ -165,19 +163,13 @@ def _build_state(
     shared_inventory: dict[str, int] | None = None,
     inventory: dict[str, int] | None = None,
     recent_events: list[SemanticEvent] | None = None,
-) -> MettagridState:
-    return MettagridState(
-        game="cogsguard",
+):
+    return _support_build_state(
         step=step,
-        self_state=SelfState(
-            entity_id=f"agent-{agent_id}",
-            entity_type="agent",
-            position=GridPosition(x=0, y=0),
-            attributes={"agent_id": agent_id, "team": "cogs"},
-            inventory={} if inventory is None else inventory,
-        ),
-        team_summary=TeamSummary(team_id="cogs", shared_inventory={} if shared_inventory is None else shared_inventory),
-        recent_events=[] if recent_events is None else recent_events,
+        agent_id=agent_id,
+        shared_inventory=shared_inventory,
+        inventory=inventory,
+        recent_events=recent_events,
     )
 
 
@@ -621,15 +613,7 @@ def test_anthropic_pilot_initial_generation_prompt_requires_set_policy() -> None
 
 
 def test_anthropic_pilot_prompt_includes_current_plan_without_duplication(tmp_path: Path) -> None:
-    store = ArtifactStore(
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        main_file=tmp_path / "main.py",
-        experience_file=tmp_path / "experience.jsonl",
-        decision_file=tmp_path / "decisions.jsonl",
-        generation_file=tmp_path / "generation.jsonl",
-        execution_file=tmp_path / "execution.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     store.replace_plan("# Plan\n- Open with miners")
     fake_client = _FakeClient(_review_response(_directive_policy_source(note="opening coverage")))
     session = AnthropicPilotSession(client=fake_client, model="fake", artifact_store=store)
@@ -702,15 +686,7 @@ def test_anthropic_pilot_session_persists_per_agent_artifacts(tmp_path: Path) ->
 
 
 def test_anthropic_pilot_session_exposes_live_plan_helpers_to_generated_policy(tmp_path: Path) -> None:
-    store = ArtifactStore(
-        strategy_file=tmp_path / "plan.md",
-        scratchpad_file=tmp_path / "memory.md",
-        main_file=tmp_path / "main.py",
-        experience_file=tmp_path / "experience.jsonl",
-        decision_file=tmp_path / "decisions.jsonl",
-        generation_file=tmp_path / "generation.jsonl",
-        execution_file=tmp_path / "execution.jsonl",
-    )
+    store = build_artifact_store(tmp_path)
     fake_client = _FakeClient(
         _review_response(
             "\n".join(

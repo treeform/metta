@@ -12,165 +12,16 @@ from cog_cyborg.runtime import (
     execute_compiled_policy,
     render_sdk_reference,
 )
-from cog_cyborg.scratchpad import SCRATCHPAD_LINE_RE, parse_scratchpad_value, render_scratchpad_value
 from mettagrid_sdk.sdk import (
     ActionCatalog,
     ActionDescriptor,
-    GridPosition,
     HelperCapability,
     HelperCatalog,
     KnownWorldState,
-    LogRecord,
-    MemoryQuery,
     MemoryRecord,
     MettagridSDK,
-    MettagridState,
-    RetrievedMemoryRecord,
-    ReviewTrigger,
-    SelfState,
-    SemanticEntity,
-    TeamSummary,
 )
-
-
-class MemoryStub:
-    def __init__(self) -> None:
-        self._records = [
-            MemoryRecord(
-                record_id="evt-1",
-                kind="event",
-                summary="Saw neutral junction.",
-                game="cogsguard",
-                step=10,
-                role_context="aligner",
-                tags=["junction", "neutral", "aligner"],
-                importance=0.8,
-            )
-        ]
-        self._scratchpad = "Capture neutral junctions with hearts."
-
-    def recent_records(self, limit: int = 10) -> list[MemoryRecord]:
-        return self._records[:limit]
-
-    def retrieve(self, query: MemoryQuery, limit: int = 10) -> list[RetrievedMemoryRecord]:
-        return [
-            RetrievedMemoryRecord(
-                record=self._records[0],
-                score=0.92,
-                relevance_score=0.85,
-                recency_score=0.9,
-                importance_score=0.8,
-            )
-        ][:limit]
-
-    def render_prompt_context(self, query: MemoryQuery, limit: int = 6) -> str:
-        return "=== RETRIEVED SEMANTIC MEMORY ===\n  - [event] step=10 Saw neutral junction."
-
-    def read_scratchpad(self) -> str:
-        return self._scratchpad
-
-    def replace_scratchpad(self, text: str) -> None:
-        self._scratchpad = text
-
-    def append_scratchpad(self, text: str) -> None:
-        self._scratchpad += text
-
-    def get(self, key: str, default: object = None) -> object:
-        for line in self._scratchpad.splitlines():
-            match = SCRATCHPAD_LINE_RE.match(line)
-            if match is not None and match.group("key") == key:
-                return parse_scratchpad_value(match.group("value"))
-        return default
-
-    def __contains__(self, key: object) -> bool:
-        return isinstance(key, str) and self.get(key, None) is not None
-
-    def __getitem__(self, key: str) -> object:
-        value = self.get(key, None)
-        if value is None:
-            raise KeyError(key)
-        return value
-
-    def __setitem__(self, key: str, value: object) -> None:
-        lines = []
-        replaced = False
-        for line in self._scratchpad.splitlines():
-            match = SCRATCHPAD_LINE_RE.match(line)
-            if match is not None and match.group("key") == key:
-                lines.append(f"{key}: {render_scratchpad_value(value)}")
-                replaced = True
-            else:
-                lines.append(line)
-        if not replaced:
-            lines.append(f"{key}: {render_scratchpad_value(value)}")
-        self._scratchpad = "\n".join(lines)
-
-
-class LogStub:
-    def __init__(self) -> None:
-        self.records: list[LogRecord] = []
-        self.triggers: list[ReviewTrigger] = []
-
-    def write(self, record: LogRecord) -> None:
-        self.records.append(record)
-
-    def register_review_trigger(self, trigger: ReviewTrigger) -> None:
-        self.triggers.append(trigger)
-
-
-def _build_sdk() -> tuple[MettagridSDK, LogStub]:
-    log = LogStub()
-    sdk = MettagridSDK(
-        state=MettagridState(
-            game="cogsguard",
-            step=12,
-            self_state=SelfState(
-                entity_id="agent-0",
-                entity_type="agent",
-                position=GridPosition(x=0, y=0),
-                role="aligner",
-                inventory={"energy": 90, "heart": 1},
-                labels=["friendly"],
-                status=["has_heart"],
-                attributes={"team": "cogs"},
-            ),
-            visible_entities=[
-                SemanticEntity(
-                    entity_id="junction@1,0",
-                    entity_type="junction",
-                    position=GridPosition(x=1, y=0),
-                    labels=["neutral"],
-                    attributes={"owner": "neutral"},
-                )
-            ],
-            known_world=KnownWorldState(explored_regions=["spawn"], frontier_regions=["east_lane"]),
-            team_summary=TeamSummary(team_id="cogs"),
-        ),
-        actions=ActionCatalog(
-            [
-                ActionDescriptor(
-                    name="capture_junction",
-                    description="Capture a neutral junction when carrying a heart.",
-                    preconditions=["adjacent_to_junction", "inventory.heart>0"],
-                    terminal_reasons=["success", "missing_heart"],
-                )
-            ]
-        ),
-        helpers=cast(
-            Any,
-            HelperCatalog(
-                [
-                    HelperCapability(
-                        name="select_nearest_junction",
-                        description="Return the nearest visible neutral junction.",
-                    )
-                ]
-            ),
-        ),
-        memory=MemoryStub(),
-        log=log,
-    )
-    return sdk, log
+from runtime_test_support import ScratchpadMemoryStub, build_sdk, build_state, neutral_junction
 
 
 def _execute_policy_source(
@@ -299,7 +150,7 @@ def test_execute_compiled_policy_supports_sdk_scratchpad_helpers() -> None:
 def test_execute_compiled_policy_supports_scratchpad_memory_access() -> None:
     sdk, _log = _build_sdk()
     sdk.memory.replace_scratchpad("# World Model\nphase: resource_coverage")
-    memory = cast(MemoryStub, sdk.memory)
+    memory = cast(ScratchpadMemoryStub, sdk.memory)
 
     result = _execute_policy_source(
         (
@@ -436,3 +287,58 @@ def test_render_sdk_reference_includes_actions_helpers_and_memory() -> None:
     assert "SCRATCHPAD" in rendered
     assert "Capture neutral junctions with hearts." in rendered
     assert "Saw neutral junction." in rendered
+
+
+def _build_sdk() -> tuple[MettagridSDK, object]:
+    return build_sdk(
+        state=build_state(
+            step=12,
+            role="aligner",
+            inventory={"energy": 90, "heart": 1},
+            labels=["friendly"],
+            status=["has_heart"],
+            visible_entities=[neutral_junction()],
+            known_world=KnownWorldState(explored_regions=["spawn"], frontier_regions=["east_lane"]),
+        ),
+        actions=ActionCatalog(
+            [
+                ActionDescriptor(
+                    name="capture_junction",
+                    description="Capture a neutral junction when carrying a heart.",
+                    preconditions=["adjacent_to_junction", "inventory.heart>0"],
+                    terminal_reasons=["success", "missing_heart"],
+                )
+            ]
+        ),
+        helpers=cast(
+            Any,
+            HelperCatalog(
+                [
+                    HelperCapability(
+                        name="select_nearest_junction",
+                        description="Return the nearest visible neutral junction.",
+                    )
+                ]
+            ),
+        ),
+        memory=ScratchpadMemoryStub(
+            records=[
+                MemoryRecord(
+                    record_id="evt-1",
+                    kind="event",
+                    summary="Saw neutral junction.",
+                    game="cogsguard",
+                    step=10,
+                    role_context="aligner",
+                    tags=["junction", "neutral", "aligner"],
+                    importance=0.8,
+                )
+            ],
+            scratchpad="Capture neutral junctions with hearts.",
+            prompt_context="=== RETRIEVED SEMANTIC MEMORY ===\n  - [event] step=10 Saw neutral junction.",
+            retrieved_score=0.92,
+            relevance_score=0.85,
+            recency_score=0.9,
+            importance_score=0.8,
+        ),
+    )
