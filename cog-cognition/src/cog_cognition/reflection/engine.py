@@ -73,38 +73,17 @@ def _lane_contested_beliefs(
     min_importance: float,
     min_event_count: int,
 ) -> list[TacticalBelief]:
-    grouped_events = defaultdict(list)
-    for record in event_records:
-        if record.event_type not in {"enemy_seen", "junction_owner_changed", "region_unsafe"}:
-            continue
-        if record.importance < min_importance:
-            continue
-        region_key = _region_key(record)
-        if region_key is None:
-            continue
-        grouped_events[region_key].append(record)
-
-    beliefs = []
-    for region_key, grouped in grouped_events.items():
-        if len(grouped) < min_event_count:
-            continue
-        evidence_ids = [record.record_id for record in grouped]
-        avg_importance = sum(record.importance for record in grouped) / len(grouped)
-        confidence = min(0.95, round(0.45 + 0.15 * len(grouped) + 0.2 * avg_importance, 2))
-        beliefs.append(
-            TacticalBelief(
-                belief_type="lane_contested",
-                summary=f"{region_key} is contested after repeated enemy pressure and ownership churn.",
-                confidence=confidence,
-                evidence_ids=evidence_ids,
-                tags=sorted({state.self_state.role or "unknown", region_key, "contest", "enemy", "junction"}),
-                role_context=state.self_state.role,
-                importance=min(1.0, round(avg_importance, 2)),
-                region_id=region_key,
-                location=grouped[-1].location,
-            )
-        )
-    return beliefs
+    return _regional_beliefs(
+        state,
+        event_records,
+        min_importance=min_importance,
+        min_event_count=min_event_count,
+        belief_type="lane_contested",
+        event_types={"enemy_seen", "junction_owner_changed", "region_unsafe"},
+        summary_template="{region_key} is contested after repeated enemy pressure and ownership churn.",
+        tag_suffixes={"contest", "enemy", "junction"},
+        confidence_base=0.45,
+    )
 
 
 def _region_path_risky_beliefs(
@@ -113,31 +92,44 @@ def _region_path_risky_beliefs(
     min_importance: float,
     min_event_count: int,
 ) -> list[TacticalBelief]:
-    grouped_events = defaultdict(list)
-    for record in event_records:
-        if record.event_type not in {"path_blocked", "region_unsafe", "junction_not_reachable"}:
-            continue
-        if record.importance < min_importance:
-            continue
-        region_key = _region_key(record)
-        if region_key is None:
-            continue
-        grouped_events[region_key].append(record)
+    return _regional_beliefs(
+        state,
+        event_records,
+        min_importance=min_importance,
+        min_event_count=min_event_count,
+        belief_type="region_path_risky",
+        event_types={"path_blocked", "region_unsafe", "junction_not_reachable"},
+        summary_template="{region_key} pathing is risky after repeated blocked or unsafe movement signals.",
+        tag_suffixes={"path", "risky", "unsafe"},
+        confidence_base=0.4,
+    )
 
+
+def _regional_beliefs(
+    state: MettagridState,
+    event_records: list[EventMemoryRecord],
+    *,
+    min_importance: float,
+    min_event_count: int,
+    belief_type: str,
+    event_types: set[str],
+    summary_template: str,
+    tag_suffixes: set[str],
+    confidence_base: float,
+) -> list[TacticalBelief]:
     beliefs = []
-    for region_key, grouped in grouped_events.items():
+    role = state.self_state.role or "unknown"
+    for region_key, grouped in _group_region_events(event_records, event_types, min_importance).items():
         if len(grouped) < min_event_count:
             continue
-        evidence_ids = [record.record_id for record in grouped]
         avg_importance = sum(record.importance for record in grouped) / len(grouped)
-        confidence = min(0.95, round(0.4 + 0.15 * len(grouped) + 0.2 * avg_importance, 2))
         beliefs.append(
             TacticalBelief(
-                belief_type="region_path_risky",
-                summary=f"{region_key} pathing is risky after repeated blocked or unsafe movement signals.",
-                confidence=confidence,
-                evidence_ids=evidence_ids,
-                tags=sorted({state.self_state.role or "unknown", region_key, "path", "risky", "unsafe"}),
+                belief_type=belief_type,
+                summary=summary_template.format(region_key=region_key),
+                confidence=min(0.95, round(confidence_base + 0.15 * len(grouped) + 0.2 * avg_importance, 2)),
+                evidence_ids=[record.record_id for record in grouped],
+                tags=sorted({role, region_key, *tag_suffixes}),
                 role_context=state.self_state.role,
                 importance=min(1.0, round(avg_importance, 2)),
                 region_id=region_key,
@@ -145,6 +137,22 @@ def _region_path_risky_beliefs(
             )
         )
     return beliefs
+
+
+def _group_region_events(
+    event_records: list[EventMemoryRecord],
+    event_types: set[str],
+    min_importance: float,
+) -> defaultdict[str, list[EventMemoryRecord]]:
+    grouped_events: defaultdict[str, list[EventMemoryRecord]] = defaultdict(list)
+    for record in event_records:
+        if record.event_type not in event_types or record.importance < min_importance:
+            continue
+        region_key = _region_key(record)
+        if region_key is None:
+            continue
+        grouped_events[region_key].append(record)
+    return grouped_events
 
 
 def _aligner_requires_heart_beliefs(

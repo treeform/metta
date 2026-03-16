@@ -375,15 +375,14 @@ def _preferred_frontier_region(
 
 
 def _risky_regions(supporting_memory: list[RetrievedMemoryRecord]) -> set[str]:
-    risky_regions = set()
-    for item in supporting_memory:
-        record = item.record
-        if not isinstance(record, BeliefMemoryRecord):
-            continue
-        if "contested" not in record.belief_type and "risky" not in record.belief_type:
-            continue
-        risky_regions.update(tag for tag in record.tags if tag.endswith("_lane") or tag.endswith("_region"))
-    return risky_regions
+    return {
+        tag
+        for item in supporting_memory
+        if isinstance(item.record, BeliefMemoryRecord)
+        if "contested" in item.record.belief_type or "risky" in item.record.belief_type
+        for tag in item.record.tags
+        if tag.endswith("_lane") or tag.endswith("_region")
+    }
 
 
 def _matching_entities(
@@ -406,9 +405,7 @@ def _entity_matches_team(entity: SemanticEntity, team_id: str) -> bool:
     entity_team = entity.attributes["owner"] if "owner" in entity.attributes else entity.attributes["team"]
     if "friendly" in entity.labels:
         return entity_team == team_id
-    if "enemy" in entity.labels:
-        return entity_team != team_id
-    return True
+    return "enemy" not in entity.labels or entity_team != team_id
 
 
 def _nearest_entity(state: MettagridState, entities: list[SemanticEntity]) -> SemanticEntity | None:
@@ -423,9 +420,7 @@ def _nearest_entity(state: MettagridState, entities: list[SemanticEntity]) -> Se
 
 
 def _inventory_count(state: MettagridState, item: str) -> int:
-    if item not in state.self_state.inventory:
-        return 0
-    return state.self_state.inventory[item]
+    return int(state.self_state.inventory[item]) if item in state.self_state.inventory else 0
 
 
 def _carried_resource_total(state: MettagridState) -> int:
@@ -488,10 +483,7 @@ def _target_entity(state: MettagridState, current_plan: AgendaPlan) -> SemanticE
     target_entity_id = current_plan.active_subtask.target_entity_id
     if target_entity_id is None:
         return None
-    for entity in state.visible_entities:
-        if entity.entity_id == target_entity_id:
-            return entity
-    return None
+    return next((entity for entity in state.visible_entities if entity.entity_id == target_entity_id), None)
 
 
 def _note_summaries(supporting_memory: list[RetrievedMemoryRecord]) -> list[str]:

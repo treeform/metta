@@ -28,7 +28,7 @@ from cog_cyborg.evals import (
 )
 from cog_cyborg.policy import MettagridSemanticPolicy
 from mettagrid_sdk.games.cogsguard import CogsguardScenarioBuilder
-from mettagrid_sdk.sdk import MacroDirective
+from mettagrid_sdk.sdk import GridPosition, MacroDirective, SemanticEntity
 
 
 def test_semantic_eval_public_exports() -> None:
@@ -174,6 +174,34 @@ def test_interview_probe_picks_best_teammate_to_deposit(cogsguard_env_info) -> N
 
     assert answer.subject_entity_id == "agent-2"
     assert "carrying 5 resources" in answer.answer
+
+
+def test_interview_probe_skips_friendly_carrier_missing_team(cogsguard_env_info) -> None:
+    harness = _harness(cogsguard_env_info)
+    builder = CogsguardScenarioBuilder()
+    answer = harness.answer_probe(
+        SemanticInterviewProbeRequest(
+            question_type="best_teammate_to_deposit_now",
+            state=builder.state(
+                step=80,
+                role="aligner",
+                heart=0,
+                visible_entities=[
+                    builder.friendly_hub(),
+                    SemanticEntity(
+                        entity_id="agent-2",
+                        entity_type="agent",
+                        position=GridPosition(x=1, y=0),
+                        labels=["agent", "friendly"],
+                        attributes={"role": "miner", "agent_id": 2, "global_x": 1, "global_y": 0, "oxygen": 5},
+                    ),
+                ],
+            ),
+        )
+    )
+
+    assert answer.subject_entity_id is None
+    assert answer.reasons == ["no_visible_friendly_carrier"]
 
 
 def test_interview_probe_breaks_deposit_ties_by_numeric_self_distance(cogsguard_env_info) -> None:
