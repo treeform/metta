@@ -11,7 +11,7 @@ CVC_PAIRING_CONFIGURATIONS: tuple[tuple[int, ...], ...] = (
 )
 DEFAULT_CVC_SELF_PLAY_DESCRIPTION = "Self-play matches on CogsGuard Machina1"
 DEFAULT_CVC_PAIRING_DESCRIPTION = (
-    "Pairwise matchups on CogsGuard Machina1 with varied agent splits (1+4, 4+1, 2+3); "
+    "Pairwise matchups on CogsGuard Machina1 with varied agent splits (1+4, 4+1, 2+3, 3+2); "
     "scored by participation-weighted average"
 )
 

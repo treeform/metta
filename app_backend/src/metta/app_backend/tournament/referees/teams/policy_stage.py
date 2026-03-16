@@ -30,7 +30,7 @@ def _generate_combos(
 
 class PolicyStageReferee(RefereeBase):
     game: GameEnvGenerator
-    description: str = "Exhaustive team evaluation: all combinations of given team size"
+    description: str = "Exhaustive policy evaluation: all combinations of given policies-per-team size"
 
     def __init__(
         self,

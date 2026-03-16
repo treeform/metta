@@ -414,7 +414,7 @@ async def _resolve_canonical_season_by_id_or_404(
     if not season:
         raise HTTPException(status_code=404, detail="Season not found")
     if not season.canonical:
-        raise HTTPException(status_code=400, detail="Rolling a season version is not supported")
+        raise HTTPException(status_code=400, detail="Only the canonical season version can be rolled")
     if season.name not in tournament_registry.SEASONS:
         raise HTTPException(status_code=404, detail="Season not found")
     return season.name, season
