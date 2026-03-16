@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from collections import Counter
 from dataclasses import dataclass, field
 
@@ -132,6 +133,7 @@ class TrajectoryMilestones(BaseModel):
 
 class TrajectoryReport(BaseModel):
     policy_name: str
+    policy_identity: str
     mission_name: str
     seed: int
     steps: int
@@ -715,6 +717,7 @@ def analyze_cogsguard_policy(
     team_prefix = sampler.team_id
     report = TrajectoryReport(
         policy_name=policy_spec.name,
+        policy_identity=_policy_identity(policy_spec),
         mission_name=mission_name,
         seed=seed,
         steps=rollout._sim.current_step,
@@ -732,6 +735,10 @@ def analyze_cogsguard_policy(
     )
     report.insights.extend(_derive_cogsguard_insights(report))
     return report
+
+
+def _policy_identity(policy_spec: PolicySpec) -> str:
+    return json.dumps(policy_spec.model_dump(mode="json"), sort_keys=True)
 
 
 def compare_cogsguard_policies(

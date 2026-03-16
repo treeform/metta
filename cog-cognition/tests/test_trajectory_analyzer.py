@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from cog_cognition.analysis import analyze_cogsguard_policy as exported_analyze_cogsguard_policy
 from cog_cognition.analysis.trajectory import (
     AgentMotifSummary,
@@ -64,6 +66,7 @@ def _report(**overrides: object) -> TrajectoryReport:
     return TrajectoryReport(
         **{
             "policy_name": "test",
+            "policy_identity": "test",
             "mission_name": "machina_1",
             "seed": 42,
             "steps": 1000,
@@ -95,6 +98,11 @@ def test_analyze_cogsguard_policy_returns_live_checkpoints() -> None:
     )
 
     assert report.steps == 40
+    assert json.loads(report.policy_identity) == {
+        "class_path": "cog_cyborg.policy.semantic_cog.MettagridSemanticPolicy",
+        "data_path": None,
+        "init_kwargs": {},
+    }
     assert [checkpoint.step for checkpoint in report.checkpoints] == [1, 20, 40]
     assert report.checkpoints[-1].aligned_junction_held >= 0.0
     assert report.milestones.first_miner_gear_step is not None

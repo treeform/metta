@@ -654,6 +654,16 @@ describe('DashboardClient', () => {
     mockDashboardLoad(response, { path: '/?policyVersionId=policy-pantheon&tab=pantheon' })
     vi.mocked(api.fetchPantheonStories).mockResolvedValue({
       generated_at: '2026-03-05T00:10:30Z',
+      title: 'Pantheon Trajectory Bank',
+      description: 'Replay-mined motifs that explain policy behavior above aggregate scores.',
+      summary: {
+        story_count: 1,
+        hall_counts: { fame: 1, same: 0, lame: 0 },
+        policy_count: 1,
+        replay_linked_count: 1,
+        trajectory_story_count: 1,
+        learning_target_count: 2,
+      },
       stories: [
         {
           story_id: 'motif-1',
@@ -665,6 +675,17 @@ describe('DashboardClient', () => {
           created_at: '2026-03-05T00:10:10Z',
           source: 'seeded',
           tags: ['junction-control'],
+          trajectory: {
+            map_name: 'frozen_junction',
+            role: 'aligner',
+            objective: 'junction-hold',
+            outcome: 'win',
+            duration_ticks: 284,
+          },
+          beats: [{ label: 'Stabilize west lane', summary: 'Defenders held the west route.', tick: 34 }],
+          evidence: [{ label: 'Control window', detail: 'Held three junctions for 141 ticks.' }],
+          learning_targets: ['closing discipline', 'support rotation'],
+          replay_url: 'https://example.com/replay',
         },
       ],
     })
@@ -676,6 +697,92 @@ describe('DashboardClient', () => {
     })
     expect(screen.getByText('Frozen Junction Hold')).toBeTruthy()
     expect(screen.getByText('Hall of Fame')).toBeTruthy()
+    expect(screen.getByText('Trajectory-backed')).toBeTruthy()
+    expect(screen.getByText('Stabilize west lane')).toBeTruthy()
+  })
+
+  it('derives Pantheon summary details from legacy responses without summary metadata', async () => {
+    const response: DashboardResponse = {
+      policy: { id: 'policy-pantheon-legacy', name: 'glanky', version: 13, rank: 1, score: 3.2, matches: 19 },
+      episodes: [],
+      season: 'beta-cvc',
+      generated_at: '2026-03-05T00:11:00Z',
+      derived: {
+        kpis: {},
+        failures: {},
+        opponent_metrics: {},
+      },
+      selection: {
+        sampled_episode_count: 0,
+      },
+    }
+
+    vi.mocked(api.fetchDashboardData).mockResolvedValueOnce(response)
+    vi.mocked(api.fetchDashboardRolePercentiles).mockResolvedValueOnce({
+      pool_id: 'pool-1',
+      pool_name: 'default',
+      roles: {},
+      rows: [],
+    })
+    vi.mocked(api.fetchDiagnoseRuns).mockResolvedValue({ runs: [] })
+    vi.mocked(api.fetchPantheonStories).mockResolvedValue({
+      generated_at: '2026-03-05T00:11:30Z',
+      stories: [
+        {
+          story_id: 'legacy-story',
+          hall: 'fame',
+          title: 'Legacy Story',
+          motif: 'Legacy motif',
+          summary: 'Legacy summary.',
+          policy: ' policy-a ',
+          created_at: '2026-03-05T00:11:10Z',
+          replay_url: 'https://example.com/replay',
+          learning_targets: ['rotation discipline'],
+        },
+      ],
+    })
+
+    window.history.replaceState({}, '', '/?policyVersionId=policy-pantheon-legacy&tab=pantheon')
+    render(<DashboardClient />)
+
+    expect(await screen.findByText('Legacy Story')).toBeTruthy()
+    expect(screen.getByText('Pantheon Trajectory Bank')).toBeTruthy()
+    expect(screen.getByText('Policies Covered').closest('article')?.textContent).toContain('1')
+    expect(screen.getByText('Replay-linked').closest('article')?.textContent).toContain('1')
+  })
+
+  it('hides Pantheon KPI cards when the Pantheon fetch fails', async () => {
+    const response: DashboardResponse = {
+      policy: { id: 'policy-pantheon-error', name: 'glanky', version: 14, rank: 1, score: 3.3, matches: 20 },
+      episodes: [],
+      season: 'beta-cvc',
+      generated_at: '2026-03-05T00:12:00Z',
+      derived: {
+        kpis: {},
+        failures: {},
+        opponent_metrics: {},
+      },
+      selection: {
+        sampled_episode_count: 0,
+      },
+    }
+
+    vi.mocked(api.fetchDashboardData).mockResolvedValueOnce(response)
+    vi.mocked(api.fetchDashboardRolePercentiles).mockResolvedValueOnce({
+      pool_id: 'pool-1',
+      pool_name: 'default',
+      roles: {},
+      rows: [],
+    })
+    vi.mocked(api.fetchDiagnoseRuns).mockResolvedValue({ runs: [] })
+    vi.mocked(api.fetchPantheonStories).mockRejectedValue(new Error('401: Failed to authenticate'))
+
+    window.history.replaceState({}, '', '/?policyVersionId=policy-pantheon-error&tab=pantheon')
+    render(<DashboardClient />)
+
+    expect(await screen.findByText(/Failed to authenticate/)).toBeTruthy()
+    expect(screen.queryByText('Policies Covered')).toBeNull()
+    expect(screen.queryByText('Trajectory-backed')).toBeNull()
   })
 
   it('does not refetch parse percentiles when switching non-coordination tabs', async () => {

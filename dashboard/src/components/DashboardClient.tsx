@@ -26,6 +26,7 @@ import {
   type DiagnoseDoctorNote,
   type DiagnoseManifest,
   type DiagnoseRunSummary,
+  type PantheonStoriesResponse,
   type PantheonStory,
   fetchDiagnoseDoctorNote,
   fetchDiagnoseManifest,
@@ -83,6 +84,32 @@ const PANTHEON_HALL_LABELS: Record<(typeof PANTHEON_HALLS)[number], string> = {
   same: 'Hall of Same',
   lame: 'Hall of Lame',
 }
+function pantheonSummaryFromStories(stories: PantheonStory[]): NonNullable<PantheonStoriesResponse['summary']> {
+  const hall_counts = { fame: 0, same: 0, lame: 0 }
+  const policies = new Set<string>()
+  const learningTargets = new Set<string>()
+  let replayLinkedCount = 0
+  let trajectoryStoryCount = 0
+
+  for (const story of stories) {
+    hall_counts[story.hall] += 1
+    if (story.replay_url?.trim()) replayLinkedCount += 1
+    if (story.trajectory || story.beats?.length || story.evidence?.length) trajectoryStoryCount += 1
+    if (story.policy.trim()) policies.add(story.policy.trim())
+    for (const target of story.learning_targets ?? []) {
+      if (target.trim()) learningTargets.add(target.trim())
+    }
+  }
+
+  return {
+    story_count: stories.length,
+    hall_counts,
+    policy_count: policies.size,
+    replay_linked_count: replayLinkedCount,
+    trajectory_story_count: trajectoryStoryCount,
+    learning_target_count: learningTargets.size,
+  }
+}
 
 const DASHBOARD_FEEDBACK_ISSUE_URL = 'https://github.com/Metta-AI/metta/issues/new'
 const DEFAULT_DASHBOARD_CACHE_KEY = '__default__'
@@ -129,6 +156,94 @@ const SORT_HEADER_BUTTON_STYLE: CSSProperties = {
   color: 'inherit',
   fontSize: 12,
   fontWeight: 600,
+}
+
+function pantheonTrajectoryFields(story: PantheonStory): string[] {
+  const trajectory = story.trajectory
+  if (!trajectory) return []
+  return [
+    trajectory.map_name ? `map ${trajectory.map_name}` : null,
+    trajectory.role ? `role ${trajectory.role}` : null,
+    trajectory.objective ? `objective ${trajectory.objective}` : null,
+    trajectory.outcome ? `outcome ${trajectory.outcome}` : null,
+    trajectory.duration_ticks != null ? `${trajectory.duration_ticks} ticks` : null,
+  ].filter((value): value is string => value !== null)
+}
+
+function PantheonStoryCard({ story }: { story: PantheonStory }) {
+  const trajectory = pantheonTrajectoryFields(story)
+  return (
+    <article className="pantheon-story-card">
+      <div className="pantheon-story-head">
+        <strong>{story.title}</strong>
+        <span>{story.source ?? 'unknown'}</span>
+      </div>
+      <p style={{ margin: 0 }}>{story.motif}</p>
+      <p style={{ margin: 0, color: '#5b7294', fontSize: 13 }}>{story.summary}</p>
+      <p className="pantheon-story-meta">
+        policy <code>{story.policy}</code>
+        {story.run_id ? (
+          <>
+            {' '}
+            · run <code>{story.run_id}</code>
+          </>
+        ) : null}
+        {story.episode_id ? (
+          <>
+            {' '}
+            · episode <code>{story.episode_id}</code>
+          </>
+        ) : null}
+      </p>
+      {trajectory.length > 0 ? <p className="pantheon-story-meta">{trajectory.join(' · ')}</p> : null}
+      {story.beats && story.beats.length > 0 ? (
+        <section className="pantheon-story-section">
+          <strong>Trajectory beats</strong>
+          <div className="pantheon-story-list">
+            {story.beats.map((beat) => (
+              <p key={`${story.story_id}-${beat.label}-${beat.tick ?? 'na'}`} style={{ margin: 0 }}>
+                <span className="pantheon-story-emphasis">{beat.label}</span>
+                {beat.tick != null ? ` · tick ${beat.tick}` : ''}
+                {`: ${beat.summary}`}
+              </p>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {story.evidence && story.evidence.length > 0 ? (
+        <section className="pantheon-story-section">
+          <strong>Evidence</strong>
+          <div className="pantheon-story-list">
+            {story.evidence.map((item) => (
+              <p key={`${story.story_id}-${item.label}`} style={{ margin: 0 }}>
+                <span className="pantheon-story-emphasis">{item.label}</span>
+                {`: ${item.detail}`}
+              </p>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {story.learning_targets && story.learning_targets.length > 0 ? (
+        <div className="pantheon-chip-row">
+          {story.learning_targets.map((target) => (
+            <span key={`${story.story_id}-${target}`} className="pantheon-chip">
+              {target}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {Array.isArray(story.tags) && story.tags.length > 0 ? (
+        <p className="pantheon-story-tags">
+          tags: <code>{story.tags.join(', ')}</code>
+        </p>
+      ) : null}
+      {story.replay_url ? (
+        <a href={story.replay_url} target="_blank" rel="noreferrer">
+          Open replay
+        </a>
+      ) : null}
+    </article>
+  )
 }
 
 type OpponentSummaryRow = {
@@ -1076,8 +1191,8 @@ export function DashboardClient() {
   const replaySpotlightContainerRef = useRef<HTMLDivElement | null>(null)
   const diagnoseRunsCacheRef = useRef<DiagnoseRunSummary[] | null>(null)
   const diagnoseRunsRequestRef = useRef<Promise<DiagnoseRunSummary[]> | null>(null)
-  const pantheonStoriesCacheRef = useRef<PantheonStory[] | null>(null)
-  const pantheonStoriesRequestRef = useRef<Promise<PantheonStory[]> | null>(null)
+  const pantheonResponseCacheRef = useRef<PantheonStoriesResponse | null>(null)
+  const pantheonResponseRequestRef = useRef<Promise<PantheonStoriesResponse> | null>(null)
 
   const [selectedTrendMetric, setSelectedTrendMetric] = useState('score')
   const [showAnalysis, setShowAnalysis] = useState(true)
@@ -1085,7 +1200,7 @@ export function DashboardClient() {
   const [selectedDiagnoseRunId, setSelectedDiagnoseRunId] = useState<string | null>(null)
   const [diagnoseManifest, setDiagnoseManifest] = useState<DiagnoseManifest | null>(null)
   const [diagnoseNote, setDiagnoseNote] = useState<DiagnoseDoctorNote | null>(null)
-  const [pantheonStories, setPantheonStories] = useState<PantheonStory[]>([])
+  const [pantheonResponse, setPantheonResponse] = useState<PantheonStoriesResponse | null>(null)
   const [pantheonLoading, setPantheonLoading] = useState(false)
   const [pantheonError, setPantheonError] = useState<string | null>(null)
 
@@ -1202,24 +1317,29 @@ export function DashboardClient() {
     return request
   }, [])
 
-  const prefetchPantheonStories = useCallback((): Promise<PantheonStory[]> => {
-    if (pantheonStoriesCacheRef.current) {
-      return Promise.resolve(pantheonStoriesCacheRef.current)
+  const prefetchPantheonStories = useCallback((): Promise<PantheonStoriesResponse> => {
+    if (pantheonResponseCacheRef.current) {
+      return Promise.resolve(pantheonResponseCacheRef.current)
     }
-    if (pantheonStoriesRequestRef.current) {
-      return pantheonStoriesRequestRef.current
+    if (pantheonResponseRequestRef.current) {
+      return pantheonResponseRequestRef.current
     }
     const request = fetchPantheonStories()
       .then((response) => {
-        pantheonStoriesCacheRef.current = [...response.stories]
-        return pantheonStoriesCacheRef.current
+        pantheonResponseCacheRef.current = response
+        return response
       })
       .finally(() => {
-        pantheonStoriesRequestRef.current = null
+        pantheonResponseRequestRef.current = null
       })
-    pantheonStoriesRequestRef.current = request
+    pantheonResponseRequestRef.current = request
     return request
   }, [])
+
+  const pantheonStories = pantheonResponse?.stories ?? []
+  const pantheonSummary = pantheonResponse
+    ? (pantheonResponse.summary ?? pantheonSummaryFromStories(pantheonStories))
+    : null
 
   const episodes = useMemo(() => (Array.isArray(data?.episodes) ? data.episodes : []), [data])
   const completedEpisodes = useMemo(() => episodes.filter((episode) => episode.status === 'completed'), [episodes])
@@ -1916,13 +2036,13 @@ export function DashboardClient() {
     setPantheonError(null)
 
     void prefetchPantheonStories()
-      .then((stories) => {
+      .then((response) => {
         if (cancelled) return
-        setPantheonStories(stories)
+        setPantheonResponse(response)
       })
       .catch((err: unknown) => {
         if (cancelled) return
-        setPantheonStories([])
+        setPantheonResponse(null)
         setPantheonError(err instanceof Error ? err.message : String(err))
       })
       .finally(() => {
@@ -2215,14 +2335,6 @@ export function DashboardClient() {
           lame: [] as PantheonStory[],
         }
       ),
-    [pantheonStories]
-  )
-  const pantheonPolicyCount = useMemo(() => {
-    const policies = new Set(pantheonStories.map((story) => story.policy).filter((value) => value.trim().length > 0))
-    return policies.size
-  }, [pantheonStories])
-  const pantheonReplayLinkedCount = useMemo(
-    () => pantheonStories.filter((story) => Boolean(story.replay_url)).length,
     [pantheonStories]
   )
   const autoTrainingCommand = useMemo(() => {
@@ -4073,44 +4185,58 @@ export function DashboardClient() {
           )}
           {activeTab === 'pantheon' && (
             <section className="grid" style={{ gap: 10 }}>
-              <section className="grid kpi-grid" style={{ gap: 10 }}>
-                <KPIStatCard
-                  label="Motif Stories"
-                  value={String(pantheonStories.length)}
-                  detail="Curated Hall of Fame/Lame/Same snippets"
-                  severity={pantheonStories.length >= 6 ? 'good' : pantheonStories.length > 0 ? 'warn' : 'bad'}
-                />
-                <KPIStatCard
-                  label="Policies Covered"
-                  value={String(pantheonPolicyCount)}
-                  detail="Distinct policies represented in this dataset"
-                  severity={pantheonPolicyCount >= 3 ? 'good' : pantheonPolicyCount > 0 ? 'warn' : 'bad'}
-                />
-                <KPIStatCard
-                  label="Replay-linked"
-                  value={String(pantheonReplayLinkedCount)}
-                  detail={`${pantheonStories.length} total stories`}
-                  severity={
-                    pantheonStories.length > 0 && pantheonReplayLinkedCount === pantheonStories.length
-                      ? 'good'
-                      : pantheonReplayLinkedCount > 0
-                        ? 'warn'
-                        : 'bad'
-                  }
-                />
-                <KPIStatCard
-                  label="Supervised Seed"
-                  value="v0"
-                  detail="Bootstrapped motifs while replay-mining pipeline lands"
-                  severity="warn"
-                />
-              </section>
+              {pantheonSummary && !pantheonLoading && !pantheonError ? (
+                <section className="grid kpi-grid pantheon-kpi-grid" style={{ gap: 10 }}>
+                  <KPIStatCard
+                    label="Motif Stories"
+                    value={String(pantheonSummary.story_count)}
+                    detail="Curated Hall of Fame/Lame/Same snippets"
+                    severity={
+                      pantheonSummary.story_count >= 6 ? 'good' : pantheonSummary.story_count > 0 ? 'warn' : 'bad'
+                    }
+                  />
+                  <KPIStatCard
+                    label="Policies Covered"
+                    value={String(pantheonSummary.policy_count)}
+                    detail="Distinct policies represented in this dataset"
+                    severity={
+                      pantheonSummary.policy_count >= 3 ? 'good' : pantheonSummary.policy_count > 0 ? 'warn' : 'bad'
+                    }
+                  />
+                  <KPIStatCard
+                    label="Replay-linked"
+                    value={String(pantheonSummary.replay_linked_count)}
+                    detail={`${pantheonSummary.story_count} total stories`}
+                    severity={
+                      pantheonSummary.story_count > 0 &&
+                      pantheonSummary.replay_linked_count === pantheonSummary.story_count
+                        ? 'good'
+                        : pantheonSummary.replay_linked_count > 0
+                          ? 'warn'
+                          : 'bad'
+                    }
+                  />
+                  <KPIStatCard
+                    label="Trajectory-backed"
+                    value={String(pantheonSummary.trajectory_story_count)}
+                    detail={`${pantheonSummary.learning_target_count} learning targets`}
+                    severity={
+                      pantheonSummary.story_count > 0 &&
+                      pantheonSummary.trajectory_story_count === pantheonSummary.story_count
+                        ? 'good'
+                        : pantheonSummary.trajectory_story_count > 0
+                          ? 'warn'
+                          : 'bad'
+                    }
+                  />
+                </section>
+              ) : null}
 
               <section className="card grid" style={{ gap: 8 }}>
-                <h2 style={{ margin: 0 }}>Pantheon</h2>
+                <h2 style={{ margin: 0 }}>{pantheonResponse?.title ?? 'Pantheon Trajectory Bank'}</h2>
                 <p style={{ margin: 0 }}>
-                  Replay motif stories grouped as fame/lame/same. This is the supervised seed set for future behavior
-                  learning.
+                  {pantheonResponse?.description ??
+                    'Replay-mined motifs grouped into fame, same, and lame so trajectory analysis can explain behavior above aggregate scores.'}
                 </p>
               </section>
 
@@ -4138,39 +4264,7 @@ export function DashboardClient() {
                       </div>
                       <div className="grid" style={{ gap: 8 }}>
                         {pantheonStoriesByHall[hall].map((story) => (
-                          <article key={story.story_id} className="pantheon-story-card">
-                            <div className="pantheon-story-head">
-                              <strong>{story.title}</strong>
-                              <span>{story.source ?? 'unknown'}</span>
-                            </div>
-                            <p style={{ margin: 0 }}>{story.motif}</p>
-                            <p style={{ margin: 0, color: '#5b7294', fontSize: 13 }}>{story.summary}</p>
-                            <p className="pantheon-story-meta">
-                              policy <code>{story.policy}</code>
-                              {story.run_id ? (
-                                <>
-                                  {' '}
-                                  · run <code>{story.run_id}</code>
-                                </>
-                              ) : null}
-                              {story.episode_id ? (
-                                <>
-                                  {' '}
-                                  · episode <code>{story.episode_id}</code>
-                                </>
-                              ) : null}
-                            </p>
-                            {Array.isArray(story.tags) && story.tags.length > 0 ? (
-                              <p className="pantheon-story-tags">
-                                tags: <code>{story.tags.join(', ')}</code>
-                              </p>
-                            ) : null}
-                            {story.replay_url ? (
-                              <a href={story.replay_url} target="_blank" rel="noreferrer">
-                                Open replay
-                              </a>
-                            ) : null}
-                          </article>
+                          <PantheonStoryCard key={story.story_id} story={story} />
                         ))}
                       </div>
                     </article>

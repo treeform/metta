@@ -71,6 +71,12 @@ Environment:
 - `DASHBOARD_PANTHEON_ROOT` (optional; defaults to `outputs/pantheon` when repo root is discoverable)
 - `ANTHROPIC_API_KEY` (optional, for analysis endpoint)
 
+Populate `outputs/pantheon` with trajectory-derived stories via:
+
+```bash
+uv run python -m pantheon.exporter --policy <policy-spec> --output-root outputs/pantheon
+```
+
 ## Standalone Frontend
 
 What it does:
@@ -82,7 +88,7 @@ What it does:
   - `Performance`: per-episode filters/export, replay links, health KPIs, failure/crash summaries, and tag inventory
   - `Coordination`: teammate-pairing diagnosis, teammate/composition slice tables, and role-percentile parses
   - `Capabilities`: unified capability tree plus diagnose run selector, stage gates, probes, symptoms, and prescriptions
-  - `Pantheon`: hall-of-fame/lame/same motif stories from replay-derived behavior snippets (v0 includes seeded examples)
+  - `Pantheon`: hall-of-fame/lame/same motif stories from replay-derived behavior snippets and trajectory-exported bundles
 
 Run:
 

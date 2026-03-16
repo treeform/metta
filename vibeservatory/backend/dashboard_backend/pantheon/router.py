@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from metta.app_backend.route_logger import timed_http_handler
 from vibeservatory.backend.dashboard_backend.auth import SoftmaxUser
@@ -13,7 +13,37 @@ from vibeservatory.backend.dashboard_backend.config import settings
 
 _REPO_SENTINEL = "pnpm-workspace.yaml"
 _HALL_ORDER = {"fame": 0, "same": 1, "lame": 2}
+_DEFAULT_PANTHEON_TITLE = "Pantheon Trajectory Bank"
+_DEFAULT_PANTHEON_DESCRIPTION = (
+    "Replay-mined motifs grouped into fame, same, and lame so trajectory analysis can explain behavior above "
+    "aggregate scores and seed future supervised or retrieval-based learning."
+)
 _LOG = logging.getLogger(__name__)
+
+
+class PantheonHallCounts(BaseModel):
+    fame: int = 0
+    same: int = 0
+    lame: int = 0
+
+
+class PantheonTrajectory(BaseModel):
+    map_name: str | None = None
+    role: str | None = None
+    objective: str | None = None
+    outcome: str | None = None
+    duration_ticks: int | None = None
+
+
+class PantheonBeat(BaseModel):
+    label: str
+    summary: str
+    tick: int | None = None
+
+
+class PantheonEvidence(BaseModel):
+    label: str
+    detail: str
 
 
 class PantheonStory(BaseModel):
@@ -28,11 +58,49 @@ class PantheonStory(BaseModel):
     replay_url: str | None = None
     source: str = "seeded"
     tags: list[str] = Field(default_factory=list)
+    trajectory: PantheonTrajectory | None = None
+    beats: list[PantheonBeat] = Field(default_factory=list)
+    evidence: list[PantheonEvidence] = Field(default_factory=list)
+    learning_targets: list[str] = Field(default_factory=list)
     created_at: str
+
+    @field_validator("created_at")
+    @classmethod
+    def _validate_created_at(cls, value: str) -> str:
+        normalized = value.replace("Z", "+00:00")
+        parsed = datetime.fromisoformat(normalized)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return _isoformat_utc(parsed)
+
+
+class PantheonSummary(BaseModel):
+    story_count: int
+    hall_counts: PantheonHallCounts
+    policy_count: int
+    replay_linked_count: int
+    trajectory_story_count: int
+    learning_target_count: int
 
 
 class PantheonStoriesResponse(BaseModel):
     generated_at: str
+    title: str = _DEFAULT_PANTHEON_TITLE
+    description: str = _DEFAULT_PANTHEON_DESCRIPTION
+    summary: PantheonSummary
+    source_root: str | None = None
+    stories: list[PantheonStory] = Field(default_factory=list)
+
+
+class PantheonStoryBundle(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    stories: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class PantheonBankSnapshot(BaseModel):
+    title: str = _DEFAULT_PANTHEON_TITLE
+    description: str = _DEFAULT_PANTHEON_DESCRIPTION
     source_root: str | None = None
     stories: list[PantheonStory] = Field(default_factory=list)
 
@@ -74,6 +142,36 @@ def _seeded_pantheon_stories() -> list[PantheonStory]:
             replay_url="https://metta-ai.github.io/metta/mettascope/mettascope.html",
             source="seeded",
             tags=["junction-control", "coordination", "closing-discipline"],
+            trajectory=PantheonTrajectory(
+                map_name="frozen_junction",
+                role="aligner",
+                objective="junction-hold",
+                outcome="win",
+                duration_ticks=284,
+            ),
+            beats=[
+                PantheonBeat(
+                    label="Stabilize west lane",
+                    summary="Two defenders alternated on the west approach without giving up support coverage.",
+                    tick=34,
+                ),
+                PantheonBeat(
+                    label="Close with rotation discipline",
+                    summary="A support unit rotated late to preserve route pressure and prevent a back-cap.",
+                    tick=172,
+                ),
+            ],
+            evidence=[
+                PantheonEvidence(
+                    label="Control window",
+                    detail="Held three junctions for 141 ticks after the first decisive flip.",
+                ),
+                PantheonEvidence(
+                    label="Support continuity",
+                    detail="No defender left the lane unsupported while the team converted the closeout.",
+                ),
+            ],
+            learning_targets=["closing discipline", "support rotation"],
             created_at="2026-03-01T04:18:00Z",
         ),
         PantheonStory(
@@ -91,6 +189,37 @@ def _seeded_pantheon_stories() -> list[PantheonStory]:
             replay_url="https://metta-ai.github.io/metta/mettascope/mettascope.html",
             source="seeded",
             tags=["stall", "resource-loop", "timing-failure"],
+            trajectory=PantheonTrajectory(
+                map_name="ore_spine",
+                role="miner",
+                objective="economy-bootstrap",
+                outcome="loss",
+                duration_ticks=301,
+            ),
+            beats=[
+                PantheonBeat(
+                    label="Cargo loop forms",
+                    summary=(
+                        "A miner and aligner kept shuttling between home base and one extractor "
+                        "without deposit pressure."
+                    ),
+                    tick=58,
+                ),
+                PantheonBeat(
+                    label="Scramble punish lands",
+                    summary="The stalled economy left the team exposed when the opponent opened a fast scramble lane.",
+                    tick=204,
+                ),
+            ],
+            evidence=[
+                PantheonEvidence(
+                    label="Missed timing",
+                    detail=(
+                        "Enemy pressure window opened while both local units stayed committed to low-value shuttling."
+                    ),
+                )
+            ],
+            learning_targets=["pressure windows", "conversion discipline"],
             created_at="2026-03-01T04:23:00Z",
         ),
         PantheonStory(
@@ -108,6 +237,32 @@ def _seeded_pantheon_stories() -> list[PantheonStory]:
             replay_url="https://metta-ai.github.io/metta/mettascope/mettascope.html",
             source="seeded",
             tags=["meta", "opener", "high-frequency"],
+            trajectory=PantheonTrajectory(
+                map_name="junction_mirror",
+                role="multi-role",
+                objective="opening-split",
+                outcome="common-pattern",
+                duration_ticks=112,
+            ),
+            beats=[
+                PantheonBeat(
+                    label="Shared opener appears",
+                    summary=(
+                        "Multiple policies independently converged on the same early lane split and extractor order."
+                    ),
+                    tick=19,
+                )
+            ],
+            evidence=[
+                PantheonEvidence(
+                    label="Cross-policy recurrence",
+                    detail=(
+                        "Observed across multiple policies and seasons, making it a useful "
+                        "baseline motif for comparison."
+                    ),
+                )
+            ],
+            learning_targets=["baseline opener", "policy comparison"],
             created_at="2026-03-01T04:27:00Z",
         ),
     ]
@@ -148,39 +303,68 @@ def _read_json(path: Path) -> Any:
         return json.load(file)
 
 
-def _story_payloads(payload: Any, *, file_path: Path) -> list[dict[str, Any]]:
+def _story_payloads(payload: Any, *, file_path: Path) -> tuple[list[dict[str, Any]], PantheonStoryBundle | None]:
     if isinstance(payload, list):
         if not all(isinstance(entry, dict) for entry in payload):
             raise ValueError(f"Pantheon story list must contain objects: {file_path}")
-        return payload
+        return payload, None
     if not isinstance(payload, dict):
         raise ValueError(f"Pantheon story payload must be an object or list: {file_path}")
+    if "stories" in payload or set(payload.keys()) <= {"title", "description"}:
+        bundle = PantheonStoryBundle.model_validate(payload)
+        if not all(isinstance(entry, dict) for entry in bundle.stories):
+            raise ValueError(f"Pantheon stories field must contain objects: {file_path}")
+        return bundle.stories, bundle
 
-    nested_stories = payload.get("stories")
-    if nested_stories is None:
-        return [payload]
-    if not isinstance(nested_stories, list):
-        raise ValueError(f"Pantheon stories field must be a list: {file_path}")
-    if not all(isinstance(entry, dict) for entry in nested_stories):
-        raise ValueError(f"Pantheon stories field must contain objects: {file_path}")
-    return nested_stories
+    return [payload], None
 
 
-def _load_file_backed_stories(root: Path) -> list[PantheonStory]:
-    stories: list[PantheonStory] = []
+def _normalized_optional_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    return stripped or None
+
+
+def _merge_bundle_metadata(snapshot: PantheonBankSnapshot, *, bundle: PantheonStoryBundle, file_path: Path) -> None:
+    for field_name, default_value in (
+        ("title", _DEFAULT_PANTHEON_TITLE),
+        ("description", _DEFAULT_PANTHEON_DESCRIPTION),
+    ):
+        incoming_value = _normalized_optional_text(getattr(bundle, field_name))
+        if incoming_value is None:
+            continue
+        current_value = getattr(snapshot, field_name)
+        if current_value == default_value:
+            setattr(snapshot, field_name, incoming_value)
+            continue
+        if current_value != incoming_value:
+            _LOG.warning(
+                "Ignoring conflicting Pantheon %s from %s; keeping %r over %r",
+                field_name,
+                file_path,
+                current_value,
+                incoming_value,
+            )
+
+
+def _load_file_backed_bank(root: Path) -> PantheonBankSnapshot:
+    snapshot = PantheonBankSnapshot(source_root=str(root))
     for file_path in _story_files(root):
         try:
             payload = _read_json(file_path)
-            story_payloads = _story_payloads(payload, file_path=file_path)
+            story_payloads, bundle = _story_payloads(payload, file_path=file_path)
         except Exception as error:
             _LOG.warning("Skipping invalid Pantheon file %s: %s", file_path, error)
             continue
 
+        if bundle is not None:
+            _merge_bundle_metadata(snapshot, bundle=bundle, file_path=file_path)
+
         for story_index, raw_story in enumerate(story_payloads):
-            story_payload = {**raw_story}
-            story_payload.setdefault("source", "filesystem")
+            story_payload = {**raw_story, "source": raw_story["source"] if "source" in raw_story else "filesystem"}
             try:
-                stories.append(PantheonStory.model_validate(story_payload))
+                snapshot.stories.append(PantheonStory.model_validate(story_payload))
             except Exception as error:
                 _LOG.warning(
                     "Skipping invalid Pantheon story %s[%d]: %s",
@@ -188,19 +372,55 @@ def _load_file_backed_stories(root: Path) -> list[PantheonStory]:
                     story_index,
                     error,
                 )
-    return stories
+    return snapshot
 
 
-def load_pantheon_stories() -> tuple[list[PantheonStory], str | None]:
+def _story_has_trajectory(story: PantheonStory) -> bool:
+    return story.trajectory is not None or bool(story.beats) or bool(story.evidence)
+
+
+def _summarize_stories(stories: list[PantheonStory]) -> PantheonSummary:
+    hall_counts = PantheonHallCounts()
+    replay_linked_count = 0
+    trajectory_story_count = 0
+    policies: set[str] = set()
+    learning_targets: set[str] = set()
+    for story in stories:
+        if story.hall == "fame":
+            hall_counts.fame += 1
+        elif story.hall == "same":
+            hall_counts.same += 1
+        else:
+            hall_counts.lame += 1
+        if _normalized_optional_text(story.replay_url) is not None:
+            replay_linked_count += 1
+        if _story_has_trajectory(story):
+            trajectory_story_count += 1
+        policy = story.policy.strip()
+        if policy:
+            policies.add(policy)
+        learning_targets.update(target.strip() for target in story.learning_targets if target.strip())
+    return PantheonSummary(
+        story_count=len(stories),
+        hall_counts=hall_counts,
+        policy_count=len(policies),
+        replay_linked_count=replay_linked_count,
+        trajectory_story_count=trajectory_story_count,
+        learning_target_count=len(learning_targets),
+    )
+
+
+def load_pantheon_bank() -> PantheonBankSnapshot:
     pantheon_root = _resolve_pantheon_root()
     seeded = _sorted_stories(_seeded_pantheon_stories())
     if pantheon_root is None:
-        return seeded, None
+        return PantheonBankSnapshot(stories=seeded)
 
-    stories = _load_file_backed_stories(pantheon_root)
-    if stories:
-        return _sorted_stories(stories), str(pantheon_root)
-    return seeded, str(pantheon_root)
+    snapshot = _load_file_backed_bank(pantheon_root)
+    if snapshot.stories:
+        snapshot.stories = _sorted_stories(snapshot.stories)
+        return snapshot
+    return PantheonBankSnapshot(source_root=str(pantheon_root), stories=seeded)
 
 
 def create_pantheon_router() -> APIRouter:
@@ -209,11 +429,14 @@ def create_pantheon_router() -> APIRouter:
     @router.get("/stories")
     @timed_http_handler
     async def get_stories(user: SoftmaxUser) -> PantheonStoriesResponse:
-        stories, source_root = load_pantheon_stories()
+        bank = load_pantheon_bank()
         return PantheonStoriesResponse(
             generated_at=_isoformat_utc(datetime.now(UTC)),
-            source_root=source_root,
-            stories=stories,
+            title=bank.title,
+            description=bank.description,
+            summary=_summarize_stories(bank.stories),
+            source_root=bank.source_root,
+            stories=bank.stories,
         )
 
     return router

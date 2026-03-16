@@ -29,5 +29,8 @@ describe('Pantheon theme styles', () => {
     expect(rootStyle.getPropertyValue('--lame-surface').trim()).toBe('#2b1519')
     expect(rootStyle.getPropertyValue('--story-surface').trim()).toBe('#172133')
     expect(rootStyle.getPropertyValue('--muted-fg').trim()).toBe('#9db0cc')
+    expect(rootStyle.getPropertyValue('--detail-fg').trim()).toBe('#bfd3f6')
+    expect(rootStyle.getPropertyValue('--chip-surface').trim()).toBe('#102743')
+    expect(rootStyle.getPropertyValue('--chip-fg').trim()).toBe('#dbeafe')
   })
 })

@@ -12,11 +12,26 @@
 - Route entrypoints:
   - `pantheon/src/app/page.tsx`
   - `pantheon/src/app/v0/page.tsx`
+- Trajectory bundle exporter lives in `pantheon/exporter.py`.
 
 ## Backend (Vibeservatory)
 
 - Canonical API route: `/pantheon/v1/stories`
 - Backend implementation: `vibeservatory/backend/dashboard_backend/pantheon/router.py`
+
+## Generating Story Bundles
+
+The backend reads file-backed stories from `outputs/pantheon/stories.json` when present.
+
+Generate a bundle from trajectory analysis with:
+
+```bash
+uv run python -m pantheon.exporter \
+  --policy cog_cyborg.policy.semantic_cog.MettagridSemanticPolicy \
+  --mission machina_1 \
+  --steps 1000 \
+  --output-root outputs/pantheon
+```
 
 ## Deployment Model
 

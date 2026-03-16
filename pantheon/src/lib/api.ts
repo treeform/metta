@@ -148,11 +148,42 @@ export type PantheonStory = {
   replay_url?: string | null
   source?: string
   tags?: string[]
+  trajectory?: {
+    map_name?: string | null
+    role?: string | null
+    objective?: string | null
+    outcome?: string | null
+    duration_ticks?: number | null
+  } | null
+  beats?: Array<{
+    label: string
+    summary: string
+    tick?: number | null
+  }>
+  evidence?: Array<{
+    label: string
+    detail: string
+  }>
+  learning_targets?: string[]
   created_at: string
 }
 
 export type PantheonStoriesResponse = {
   generated_at: string
+  title?: string
+  description?: string
+  summary?: {
+    story_count: number
+    hall_counts: {
+      fame: number
+      same: number
+      lame: number
+    }
+    policy_count: number
+    replay_linked_count: number
+    trajectory_story_count: number
+    learning_target_count: number
+  }
   source_root?: string | null
   stories: PantheonStory[]
 }
