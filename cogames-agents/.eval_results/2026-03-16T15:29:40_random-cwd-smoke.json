@@ -1,0 +1,15 @@
+{
+  "missions": [
+    {
+      "mission_name": "cogsguard_machina_1.basic",
+      "mission_summary": {
+        "episodes": 2,
+        "policy_summaries": [
+          { "agent_count": 8, "avg_agent_metrics": { "heart.gained": 2.0, "heart.lost": 1.0 }, "action_timeouts": 3 }
+        ],
+        "avg_game_stats": { "cogs/aligned.junction.held": 150.0, "cogs/aligned.junction.gained": 4.0 },
+        "per_episode_per_policy_avg_rewards": { "0": [1.0], "1": [3.0] }
+      }
+    }
+  ]
+}

@@ -314,6 +314,7 @@ export class Repo {
     try {
       response = await fetch(`${this.baseUrl}${endpoint}`, {
         headers: this.getHeaders(),
+        next: { revalidate: 5 },
       });
     } catch (err: unknown) {
       this.rethrowFetchError(endpoint, "GET", startTime, err);
