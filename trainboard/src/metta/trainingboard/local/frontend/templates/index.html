@@ -5,8 +5,55 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="trainboard-base-path" content="__TRAINBOARD_BASE_PATH__" />
     <title>trainingboard flywheel dashboard</title>
+    <script>
+      (() => {
+        const root = document.documentElement;
+        const params = new URLSearchParams(window.location.search);
+        const theme = params.get("theme");
+        if (theme === "dark" || theme === "light") {
+          root.setAttribute("data-theme", theme);
+          return;
+        }
+        if (theme === "system") {
+          root.removeAttribute("data-theme");
+        }
+      })();
+    </script>
     <style>
       :root {
+        color-scheme: light;
+        --bg: #e6eef8;
+        --bg-panel: rgba(255, 255, 255, 0.94);
+        --bg-soft: rgba(243, 248, 253, 0.92);
+        --line: #b7cadf;
+        --line-soft: #d6e1ee;
+        --text: #102033;
+        --muted: #4b617d;
+        --focus: #15765d;
+        --focus-2: #1d70b8;
+        --focus-3: #a46a1c;
+        --danger: #b84c65;
+        --page-glow-a: #bdd8f5;
+        --page-glow-b: #d8e4f5;
+        --page-gradient-top: #f8fbff;
+        --page-gradient-bottom: #e6eef8;
+        --legend-bg: rgba(245, 249, 253, 0.94);
+        --pill-bg-start: rgba(255, 255, 255, 0.98);
+        --pill-bg-end: rgba(236, 244, 251, 0.96);
+        --pill-accent-border: #8fb4d9;
+        --pill-accent-text: #18466d;
+        --bet-column-bg-start: rgba(255, 255, 255, 0.98);
+        --bet-column-bg-end: rgba(239, 246, 253, 0.96);
+        --bet-now-border: #4d9978;
+        --bet-next-border: #4a7fb8;
+        --bet-later-border: #a17a43;
+        --list-bg: rgba(250, 253, 255, 0.98);
+        --progress-track-bg: rgba(216, 228, 241, 0.96);
+        --progress-fill-start: #4f97df;
+        --progress-fill-end: #36b889;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
         --bg: #040a13;
         --bg-panel: rgba(11, 21, 34, 0.93);
         --bg-soft: rgba(7, 14, 23, 0.88);
@@ -18,6 +65,58 @@
         --focus-2: #6ec4ff;
         --focus-3: #ffc46a;
         --danger: #ff9aac;
+        --page-glow-a: #154367;
+        --page-glow-b: #365982;
+        --page-gradient-top: #071220;
+        --page-gradient-bottom: #040a13;
+        --legend-bg: rgba(8, 16, 25, 0.9);
+        --pill-bg-start: rgba(20, 36, 54, 0.95);
+        --pill-bg-end: rgba(13, 27, 43, 0.95);
+        --pill-accent-border: #4f7aa8;
+        --pill-accent-text: #d6ebff;
+        --bet-column-bg-start: rgba(14, 28, 45, 0.95);
+        --bet-column-bg-end: rgba(8, 18, 29, 0.95);
+        --bet-now-border: #3a9f77;
+        --bet-next-border: #3d78b4;
+        --bet-later-border: #8f6d42;
+        --list-bg: rgba(7, 14, 23, 0.95);
+        --progress-track-bg: rgba(19, 34, 49, 0.95);
+        --progress-fill-start: #5fb9ff;
+        --progress-fill-end: #6af0bd;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme]) {
+          color-scheme: dark;
+          --bg: #040a13;
+          --bg-panel: rgba(11, 21, 34, 0.93);
+          --bg-soft: rgba(7, 14, 23, 0.88);
+          --line: #31537a;
+          --line-soft: #20374f;
+          --text: #eef6ff;
+          --muted: #a8bfd7;
+          --focus: #6af0bd;
+          --focus-2: #6ec4ff;
+          --focus-3: #ffc46a;
+          --danger: #ff9aac;
+          --page-glow-a: #154367;
+          --page-glow-b: #365982;
+          --page-gradient-top: #071220;
+          --page-gradient-bottom: #040a13;
+          --legend-bg: rgba(8, 16, 25, 0.9);
+          --pill-bg-start: rgba(20, 36, 54, 0.95);
+          --pill-bg-end: rgba(13, 27, 43, 0.95);
+          --pill-accent-border: #4f7aa8;
+          --pill-accent-text: #d6ebff;
+          --bet-column-bg-start: rgba(14, 28, 45, 0.95);
+          --bet-column-bg-end: rgba(8, 18, 29, 0.95);
+          --bet-now-border: #3a9f77;
+          --bet-next-border: #3d78b4;
+          --bet-later-border: #8f6d42;
+          --list-bg: rgba(7, 14, 23, 0.95);
+          --progress-track-bg: rgba(19, 34, 49, 0.95);
+          --progress-fill-start: #5fb9ff;
+          --progress-fill-end: #6af0bd;
+        }
       }
       * {
         box-sizing: border-box;
@@ -28,9 +127,9 @@
         min-height: 100%;
         color: var(--text);
         background:
-          radial-gradient(1300px 840px at 0% -25%, #154367 0%, transparent 68%),
-          radial-gradient(960px 720px at 100% -5%, #365982 0%, transparent 61%),
-          linear-gradient(180deg, #071220, var(--bg));
+          radial-gradient(1300px 840px at 0% -25%, var(--page-glow-a) 0%, transparent 68%),
+          radial-gradient(960px 720px at 100% -5%, var(--page-glow-b) 0%, transparent 61%),
+          linear-gradient(180deg, var(--page-gradient-top), var(--page-gradient-bottom));
         font-family: "Sora", "Space Grotesk", "Avenir Next", "Segoe UI", sans-serif;
       }
       main {
@@ -82,7 +181,7 @@
         color: var(--muted);
         border: 1px solid var(--line-soft);
         border-radius: 999px;
-        background: rgba(8, 16, 25, 0.9);
+        background: var(--legend-bg);
         padding: 4px 8px;
         font-size: clamp(10px, 0.74vw, 12px);
         letter-spacing: 0.01em;
@@ -91,7 +190,7 @@
       .pill {
         border: 1px solid var(--line);
         border-radius: 999px;
-        background: linear-gradient(180deg, rgba(20, 36, 54, 0.95), rgba(13, 27, 43, 0.95));
+        background: linear-gradient(180deg, var(--pill-bg-start), var(--pill-bg-end));
         padding: 5px 8px;
         font-size: clamp(11px, 0.85vw, 14px);
       }
@@ -99,8 +198,8 @@
         color: var(--focus);
       }
       .pill-accent {
-        border-color: #4f7aa8;
-        color: #d6ebff;
+        border-color: var(--pill-accent-border);
+        color: var(--pill-accent-text);
       }
       .status-inline {
         color: var(--muted);
@@ -131,17 +230,17 @@
       .bet-column {
         border: 1px solid var(--line);
         border-radius: 14px;
-        background: linear-gradient(180deg, rgba(14, 28, 45, 0.95), rgba(8, 18, 29, 0.95));
+        background: linear-gradient(180deg, var(--bet-column-bg-start), var(--bet-column-bg-end));
         padding: 10px;
       }
       .bet-column.now {
-        border-color: #3a9f77;
+        border-color: var(--bet-now-border);
       }
       .bet-column.next {
-        border-color: #3d78b4;
+        border-color: var(--bet-next-border);
       }
       .bet-column.later {
-        border-color: #8f6d42;
+        border-color: var(--bet-later-border);
       }
       .bet-column h3 {
         margin: 0 0 8px;
@@ -159,7 +258,7 @@
       .bet-list li {
         border: 1px solid var(--line-soft);
         border-radius: 10px;
-        background: rgba(7, 14, 23, 0.95);
+        background: var(--list-bg);
         padding: 8px;
       }
       .bet-axis {
@@ -196,7 +295,7 @@
       .metric-pill {
         border: 1px solid var(--line-soft);
         border-radius: 999px;
-        background: rgba(8, 16, 25, 0.95);
+        background: var(--legend-bg);
         padding: 2px 6px;
         display: inline-flex;
         align-items: baseline;
@@ -268,7 +367,7 @@
       .evidence-chip {
         border: 1px solid var(--line-soft);
         border-radius: 999px;
-        background: rgba(8, 16, 25, 0.86);
+        background: var(--legend-bg);
         padding: 3px 7px;
         max-width: 100%;
         overflow: hidden;
@@ -290,7 +389,7 @@
       .wins li {
         border: 1px solid var(--line-soft);
         border-radius: 10px;
-        background: rgba(7, 14, 23, 0.9);
+        background: var(--list-bg);
         padding: 6px 7px;
         font-size: clamp(11px, 0.85vw, 14px);
         display: flex;
@@ -338,7 +437,7 @@
       .health-card {
         border: 1px solid var(--line-soft);
         border-radius: 12px;
-        background: rgba(7, 14, 23, 0.92);
+        background: var(--list-bg);
         padding: 9px;
       }
       .health-label {
@@ -361,7 +460,7 @@
       .assessment-card {
         border: 1px solid var(--line-soft);
         border-radius: 12px;
-        background: rgba(7, 14, 23, 0.92);
+        background: var(--list-bg);
         padding: 10px;
       }
       .assessment-title {
@@ -401,7 +500,7 @@
       .system-panel {
         border: 1px solid var(--line-soft);
         border-radius: 12px;
-        background: rgba(7, 14, 23, 0.92);
+        background: var(--list-bg);
         padding: 10px;
       }
       .system-panel h3 {
@@ -440,7 +539,7 @@
       .funnel-stage {
         border: 1px solid var(--line-soft);
         border-radius: 10px;
-        background: rgba(7, 14, 23, 0.95);
+        background: var(--list-bg);
         padding: 8px;
       }
       .funnel-stage-head {
@@ -463,13 +562,13 @@
         margin-top: 6px;
         height: 7px;
         border-radius: 999px;
-        background: rgba(19, 34, 49, 0.95);
+        background: var(--progress-track-bg);
         overflow: hidden;
       }
       .funnel-progress > span {
         display: block;
         height: 100%;
-        background: linear-gradient(90deg, #5fb9ff, #6af0bd);
+        background: linear-gradient(90deg, var(--progress-fill-start), var(--progress-fill-end));
       }
       @media (max-width: 1380px) {
         .hero {

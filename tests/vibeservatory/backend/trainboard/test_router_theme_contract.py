@@ -1,0 +1,18 @@
+from __future__ import annotations
+
+from tests.vibeservatory.backend.helpers import create_test_client
+from vibeservatory.backend.dashboard_backend.trainboard.router import create_trainboard_router
+
+
+def test_trainboard_index_serves_theme_bootstrap_contract() -> None:
+    client = create_test_client(create_trainboard_router())
+
+    response = client.get("/train-board")
+
+    assert response.status_code == 200
+    assert 'params.get("theme")' in response.text
+    assert 'setAttribute("data-theme", theme)' in response.text
+    assert 'removeAttribute("data-theme")' in response.text
+    assert ':root[data-theme="dark"]' in response.text
+    assert "@media (prefers-color-scheme: dark)" in response.text
+    assert ":root:not([data-theme])" in response.text

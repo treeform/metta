@@ -19,13 +19,31 @@ export const metadata: Metadata = {
   description: 'Between-episode policy lobby for Observatory',
 }
 
+const THEME_BOOTSTRAP_SCRIPT = `
+(() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(window.location.search);
+  const theme = params.get('theme');
+  if (theme === 'dark' || theme === 'light') {
+    root.setAttribute('data-theme', theme);
+    return;
+  }
+  if (theme === 'system') {
+    root.removeAttribute('data-theme');
+  }
+})();
+`
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={`${display.variable} ${mono.variable}`}>
+    <html lang="en" className={`${display.variable} ${mono.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
+      </head>
       <body>{children}</body>
     </html>
   )
