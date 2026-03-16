@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 import threading
 from pathlib import Path
 from typing import Any
@@ -18,8 +17,8 @@ from mettagrid_sdk.sdk import (
 )
 
 from cog_cyborg.memory.retrieval import render_retrieved_context, retrieve_records
+from cog_cyborg.scratchpad import SCRATCHPAD_LINE_RE, parse_scratchpad_value, render_scratchpad_value
 
-_SCRATCHPAD_LINE_RE = re.compile(r"^(?P<prefix>\s*(?:-\s*)?)(?P<key>[A-Za-z0-9_.-]+)\s*(?P<sep>:|=)\s*(?P<value>.*)$")
 _MISSING = object()
 
 
@@ -240,13 +239,13 @@ class MemoryStore:
     def __setitem__(self, key: str, value: Any) -> None:
         if self._scratchpad_file is None:
             return
-        rendered_value = _render_scratchpad_value(value)
+        rendered_value = render_scratchpad_value(value)
         with self._scratchpad_lock():
             lines = self.read_scratchpad().splitlines()
             updated_lines: list[str] = []
             replaced = False
             for line in lines:
-                match = _SCRATCHPAD_LINE_RE.match(line)
+                match = SCRATCHPAD_LINE_RE.match(line)
                 if match is None or match.group("key") != key:
                     updated_lines.append(line)
                     continue
@@ -259,10 +258,10 @@ class MemoryStore:
 
     def _scratchpad_value(self, key: str) -> Any:
         for line in reversed(self.read_scratchpad().splitlines()):
-            match = _SCRATCHPAD_LINE_RE.match(line)
+            match = SCRATCHPAD_LINE_RE.match(line)
             if match is None or match.group("key") != key:
                 continue
-            return _parse_scratchpad_value(match.group("value"))
+            return parse_scratchpad_value(match.group("value"))
         return _MISSING
 
     def _write_scratchpad(self, text: str) -> None:
@@ -293,19 +292,3 @@ def _parse_record(payload: dict[str, Any]) -> MemoryRecord:
     if kind == "belief":
         return BeliefMemoryRecord.model_validate(payload)
     return MemoryRecord.model_validate(payload)
-
-
-def _parse_scratchpad_value(text: str) -> Any:
-    candidate = text.strip()
-    if not candidate:
-        return ""
-    try:
-        return json.loads(candidate)
-    except json.JSONDecodeError:
-        return candidate
-
-
-def _render_scratchpad_value(value: Any) -> str:
-    if isinstance(value, str):
-        return value
-    return json.dumps(value, sort_keys=True)

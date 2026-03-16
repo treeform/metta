@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 import threading
 from collections.abc import Callable, Iterable
 from typing import Any
@@ -27,17 +26,17 @@ from cog_cyborg.runtime.models import (
     PolicyGenerationRecord,
     ReviewDecisionRecord,
 )
+from cog_cyborg.scratchpad import SCRATCHPAD_LINE_RE, scratchpad_key_lines, scratchpad_line_value
 
 _MAX_DEBUG_EVENTS = 24
 _MAX_RAW_RESPONSE_CHARS = 4000
 _MAX_DEBUG_TRANSCRIPT_CHARS = 200_000
-_SCRATCHPAD_LINE_RE = re.compile(r"^(?P<prefix>\s*(?:-\s*)?)(?P<key>[A-Za-z0-9_.-]+)\s*(?P<sep>:|=)\s*(?P<value>.*)$")
 _PROTECTED_SCRATCHPAD_KEYS = frozenset({"review_hooks_ready", "hooks_ready"})
 
 
 def _merge_protected_scratchpad_keys(current_text: str, updated_text: str) -> str:
-    current_values = _scratchpad_key_lines(current_text.splitlines())
-    updated_values = _scratchpad_key_lines(updated_text.splitlines())
+    current_values = scratchpad_key_lines(current_text.splitlines())
+    updated_values = scratchpad_key_lines(updated_text.splitlines())
     preserved_by_key = {
         key: current_values[key]
         for key in sorted(_PROTECTED_SCRATCHPAD_KEYS)
@@ -57,7 +56,7 @@ def _merge_protected_scratchpad_keys(current_text: str, updated_text: str) -> st
     merged_lines: list[str] = []
     restored_keys: set[str] = set()
     for line in updated_text.splitlines():
-        match = _SCRATCHPAD_LINE_RE.match(line)
+        match = SCRATCHPAD_LINE_RE.match(line)
         if match is None:
             merged_lines.append(line)
             continue
@@ -74,33 +73,10 @@ def _merge_protected_scratchpad_keys(current_text: str, updated_text: str) -> st
     return "\n".join(merged_lines)
 
 
-def _scratchpad_key_lines(lines: list[str]) -> dict[str, str]:
-    keyed_lines: dict[str, str] = {}
-    for line in lines:
-        match = _SCRATCHPAD_LINE_RE.match(line)
-        if match is None:
-            continue
-        keyed_lines[match.group("key")] = line
-    return keyed_lines
-
-
 def _should_preserve_typed_scratchpad_line(current_line: str, updated_line: str) -> bool:
-    current_value = _scratchpad_line_value(current_line)
-    updated_value = _scratchpad_line_value(updated_line)
+    current_value = scratchpad_line_value(current_line)
+    updated_value = scratchpad_line_value(updated_line)
     return not isinstance(current_value, str) and isinstance(updated_value, str)
-
-
-def _scratchpad_line_value(line: str) -> Any:
-    match = _SCRATCHPAD_LINE_RE.match(line)
-    if match is None:
-        return ""
-    candidate = match.group("value").strip()
-    if not candidate:
-        return ""
-    try:
-        return json.loads(candidate)
-    except json.JSONDecodeError:
-        return candidate
 
 
 def _merge_review_metadata(

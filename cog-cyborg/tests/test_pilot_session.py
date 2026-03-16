@@ -11,6 +11,7 @@ from cog_cyborg.runtime import (
     LivePolicyBundleSession,
     PolicyGenerationRecord,
 )
+from cog_cyborg.scratchpad import SCRATCHPAD_LINE_RE, parse_scratchpad_value, render_scratchpad_value
 from mettagrid_sdk.sdk import (
     ActionCatalog,
     ActionDescriptor,
@@ -62,10 +63,10 @@ class _MemoryStub:
         self._scratchpad += text
 
     def get(self, key: str, default: object = None) -> object:
-        prefix = f"{key}: "
         for line in self._scratchpad.splitlines():
-            if line.startswith(prefix):
-                return line[len(prefix) :]
+            match = SCRATCHPAD_LINE_RE.match(line)
+            if match is not None and match.group("key") == key:
+                return parse_scratchpad_value(match.group("value"))
         return default
 
     def __contains__(self, key: object) -> bool:
@@ -78,17 +79,17 @@ class _MemoryStub:
         return value
 
     def __setitem__(self, key: str, value: object) -> None:
-        prefix = f"{key}: "
         lines = []
         replaced = False
         for line in self._scratchpad.splitlines():
-            if line.startswith(prefix):
-                lines.append(f"{key}: {value}")
+            match = SCRATCHPAD_LINE_RE.match(line)
+            if match is not None and match.group("key") == key:
+                lines.append(f"{key}: {render_scratchpad_value(value)}")
                 replaced = True
             else:
                 lines.append(line)
         if not replaced:
-            lines.append(f"{key}: {value}")
+            lines.append(f"{key}: {render_scratchpad_value(value)}")
         self._scratchpad = "\n".join(lines)
 
 

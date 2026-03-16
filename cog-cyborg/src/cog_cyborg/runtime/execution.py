@@ -110,8 +110,7 @@ class BufferedLogSink:
             **kwargs,
         )
         self.review_triggers.append(resolved_trigger)
-        if hasattr(self._downstream, "register_review_trigger"):
-            self._downstream.register_review_trigger(resolved_trigger)
+        self._downstream.register_review_trigger(resolved_trigger)
 
 
 def compile_policy(policy_update: PolicyUpdate) -> CompiledPolicy:
@@ -182,9 +181,7 @@ def render_sdk_reference(sdk: MettagridSDK, *, memory_limit: int = 5) -> str:
         ]
     if not memory_lines:
         memory_lines = ["- none"]
-    scratchpad_text = ""
-    if hasattr(sdk.memory, "read_scratchpad"):
-        scratchpad_text = sdk.memory.read_scratchpad().strip()
+    scratchpad_text = sdk.memory.read_scratchpad().strip()
     return "\n".join(
         [
             "METTAGRID SDK",

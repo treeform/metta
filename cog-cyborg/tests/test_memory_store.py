@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from cog_cyborg.memory import MemoryStore
+from cog_cyborg.scratchpad import parse_scratchpad_value, render_scratchpad_value
 from mettagrid_sdk.sdk import GridPosition, SemanticEvent
 
 
@@ -123,3 +124,10 @@ def test_memory_store_reads_scratchpad_explicitly(tmp_path: Path) -> None:
     assert scratchpad.split("\n")[0] == "phase: resource_coverage"
     assert scratchpad.splitlines()[-1] == "note: hold east"
     assert scratchpad.strip().startswith("phase:")
+
+
+def test_scratchpad_helpers_parse_and_render_typed_values() -> None:
+    assert parse_scratchpad_value('{"carbon": 1}') == {"carbon": 1}
+    assert parse_scratchpad_value("false") is False
+    assert parse_scratchpad_value("plain text") == "plain text"
+    assert render_scratchpad_value({"silicon": 2, "carbon": 1}) == '{"carbon": 1, "silicon": 2}'

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import threading
 from typing import Any, cast
 
@@ -13,6 +12,7 @@ from cog_cyborg.runtime import (
     execute_compiled_policy,
     render_sdk_reference,
 )
+from cog_cyborg.scratchpad import SCRATCHPAD_LINE_RE, parse_scratchpad_value, render_scratchpad_value
 from mettagrid_sdk.sdk import (
     ActionCatalog,
     ActionDescriptor,
@@ -75,11 +75,11 @@ class MemoryStub:
     def append_scratchpad(self, text: str) -> None:
         self._scratchpad += text
 
-    def get(self, key: str, default=None):
-        prefix = f"{key}: "
+    def get(self, key: str, default: object = None) -> object:
         for line in self._scratchpad.splitlines():
-            if line.startswith(prefix):
-                return _parse_scratchpad_value(line[len(prefix) :])
+            match = SCRATCHPAD_LINE_RE.match(line)
+            if match is not None and match.group("key") == key:
+                return parse_scratchpad_value(match.group("value"))
         return default
 
     def __contains__(self, key: object) -> bool:
@@ -92,17 +92,17 @@ class MemoryStub:
         return value
 
     def __setitem__(self, key: str, value: object) -> None:
-        prefix = f"{key}: "
         lines = []
         replaced = False
         for line in self._scratchpad.splitlines():
-            if line.startswith(prefix):
-                lines.append(f"{key}: {_render_scratchpad_value(value)}")
+            match = SCRATCHPAD_LINE_RE.match(line)
+            if match is not None and match.group("key") == key:
+                lines.append(f"{key}: {render_scratchpad_value(value)}")
                 replaced = True
             else:
                 lines.append(line)
         if not replaced:
-            lines.append(f"{key}: {_render_scratchpad_value(value)}")
+            lines.append(f"{key}: {render_scratchpad_value(value)}")
         self._scratchpad = "\n".join(lines)
 
 
@@ -171,19 +171,6 @@ def _build_sdk() -> tuple[MettagridSDK, LogStub]:
         log=log,
     )
     return sdk, log
-
-
-def _parse_scratchpad_value(text: str) -> Any:
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        return text
-
-
-def _render_scratchpad_value(value: Any) -> str:
-    if isinstance(value, str):
-        return value
-    return json.dumps(value)
 
 
 def _execute_policy_source(
