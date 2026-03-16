@@ -52,6 +52,17 @@ MOVE_DELTAS = {
 }
 
 
+def _gear_role_stats() -> dict[str, object]:
+    return {
+        "agents": set(),
+        "gear_seen": False,
+        "gear_station_uses": 0,
+        "gear_acquired": 0,
+        "gear_attempts_with_resources": 0,
+        "gear_attempts_without_resources": 0,
+    }
+
+
 def run_rollout(
     *,
     steps: int,
@@ -86,60 +97,17 @@ def run_rollout(
     expected_roles = {"miner", "scout", "aligner", "scrambler"}
     observed_roles: set[str] = set()
     prereq_trace_lines: list[str] = []
-    prereq_stats = {
-        "aligner": {"attempts": 0, "missing_gear": 0, "missing_heart": 0},
-        "scrambler": {"attempts": 0, "missing_gear": 0, "missing_heart": 0},
-    }
+    prereq_stats = {role: {"attempts": 0, "missing_gear": 0, "missing_heart": 0} for role in ("aligner", "scrambler")}
     role_counts_history: list[dict[str, int]] = []
     role_transitions: list[tuple[str, str]] = []
     role_trace_lines: list[str] = []
     last_role_by_agent: dict[int, str] = {}
 
-    role_stats = {
-        "miner": {
-            "agents": set(),
-            "gear_seen": False,
-            "gear_station_uses": 0,
-            "gear_acquired": 0,
-            "gear_attempts_with_resources": 0,
-            "gear_attempts_without_resources": 0,
-            "mine_attempts": 0,
-            "mine_mismatches": 0,
-            "deposit_attempts": 0,
-        },
-        "scout": {
-            "agents": set(),
-            "gear_seen": False,
-            "gear_station_uses": 0,
-            "gear_acquired": 0,
-            "gear_attempts_with_resources": 0,
-            "gear_attempts_without_resources": 0,
-            "unique_positions": {},
-            "max_structures_seen": 0,
-        },
-        "aligner": {
-            "agents": set(),
-            "gear_seen": False,
-            "gear_station_uses": 0,
-            "gear_acquired": 0,
-            "gear_attempts_with_resources": 0,
-            "gear_attempts_without_resources": 0,
-            "align_attempts": 0,
-            "align_mismatches": 0,
-            "align_cogs_targets": 0,
-        },
-        "scrambler": {
-            "agents": set(),
-            "gear_seen": False,
-            "gear_station_uses": 0,
-            "gear_acquired": 0,
-            "gear_attempts_with_resources": 0,
-            "gear_attempts_without_resources": 0,
-            "scramble_attempts": 0,
-            "scramble_mismatches": 0,
-            "scramble_cogs_targets": 0,
-        },
-    }
+    role_stats = {role: _gear_role_stats() for role in expected_roles}
+    role_stats["miner"] |= {"mine_attempts": 0, "mine_mismatches": 0, "deposit_attempts": 0}
+    role_stats["scout"] |= {"unique_positions": {}, "max_structures_seen": 0}
+    role_stats["aligner"] |= {"align_attempts": 0, "align_mismatches": 0, "align_cogs_targets": 0}
+    role_stats["scrambler"] |= {"scramble_attempts": 0, "scramble_mismatches": 0, "scramble_cogs_targets": 0}
 
     last_pending_action: dict[int, str | None] = {}
     last_cargo: dict[int, int] = {}
@@ -181,16 +149,15 @@ def run_rollout(
             role = state.role.value if hasattr(state.role, "value") else str(state.role)
             if role in role_stats:
                 station_type = ROLE_TO_STRUCTURE_TYPE.get(role_enum) if role in GEAR_COSTS else None
+                station = state.get_structure_position(station_type) if station_type is not None else None
                 observed_roles.add(role)
                 role_stats[role]["agents"].add(agent_id)
                 role_counts_step[role] += 1
                 if state.has_gear():
                     role_stats[role]["gear_seen"] = True
 
-                if station_type is not None:
-                    station = state.get_structure_position(station_type)
-                    if station and is_adjacent((state.row, state.col), station):
-                        adjacent_by_role[role] = True
+                if station is not None and is_adjacent((state.row, state.col), station):
+                    adjacent_by_role[role] = True
 
                 gear_snapshot = last_gear.get(agent_id, {})
                 current_gear = {
@@ -203,11 +170,10 @@ def run_rollout(
                     role_stats[role]["gear_acquired"] += 1
 
                 action_name = state.last_action.name if state.last_action else ""
-                if state.using_object_this_step and action_name in MOVE_DELTAS and station_type is not None:
+                if state.using_object_this_step and action_name in MOVE_DELTAS and station is not None:
                     dr, dc = MOVE_DELTAS[action_name]
                     target = (state.row + dr, state.col + dc)
-                    station = state.get_structure_position(station_type)
-                    if station and target == station:
+                    if target == station:
                         role_stats[role]["gear_station_uses"] += 1
                         station_uses_step[role] += 1
                         if gear_resources_available.get(role, False):

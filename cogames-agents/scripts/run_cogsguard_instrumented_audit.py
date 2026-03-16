@@ -86,17 +86,15 @@ def run_audit(
 
             role_enum = state.role if isinstance(state.role, Role) else None
             station_type = ROLE_TO_STRUCTURE_TYPE.get(role_enum) if role in GEAR_COSTS else None
-            if station_type is not None:
-                station = state.get_structure_position(station_type)
-                if station and is_adjacent((state.row, state.col), station):
-                    adjacent_roles[role] = True
+            station = state.get_structure_position(station_type) if station_type is not None else None
+            if station is not None and is_adjacent((state.row, state.col), station):
+                adjacent_roles[role] = True
 
             action_name = state.last_action.name if state.last_action else ""
-            if state.using_object_this_step and action_name in MOVE_DELTAS and station_type is not None:
+            if state.using_object_this_step and action_name in MOVE_DELTAS and station is not None:
                 dr, dc = MOVE_DELTAS[action_name]
                 target = (state.row + dr, state.col + dc)
-                station = state.get_structure_position(station_type)
-                if station and target == station:
+                if target == station:
                     station_uses[role] += 1
                     if available_roles.get(role, False):
                         station_uses_with_resources[role] += 1
