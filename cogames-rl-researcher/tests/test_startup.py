@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 
 import cogames_rl_researcher.startup as startup_module
-from cogames_rl_researcher.startup import StartupConfig, run_startup
+import pytest
+from cogames_rl_researcher.startup import AuditBundle, StartupConfig, run_startup
 
 
 def _write_fake_cogames(path: Path) -> None:
@@ -116,27 +117,49 @@ sys.exit(1)
     path.chmod(0o755)
 
 
-def test_startup_workflow_success(tmp_path: Path, monkeypatch) -> None:
+def _prepare_fake_cogames(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    state_name: str = "state.json",
+    auth_fail_once: bool = False,
+) -> tuple[Path, Path]:
     fake_cogames = tmp_path / "fake_cogames.py"
     _write_fake_cogames(fake_cogames)
 
-    state_path = tmp_path / "state.json"
+    state_path = tmp_path / state_name
     monkeypatch.setenv("FAKE_COGAMES_STATE", str(state_path))
+    if auth_fail_once:
+        monkeypatch.setenv("FAKE_AUTH_FAIL_ONCE", "1")
+    else:
+        monkeypatch.delenv("FAKE_AUTH_FAIL_ONCE", raising=False)
+    return fake_cogames, state_path
 
-    bundle = run_startup(
-        StartupConfig(
-            policy="metta://policy/role_py",
-            policy_name="test-policy",
-            season="beta-cogsguard",
-            mission="cogsguard_arena.basic",
-            episodes=2,
-            steps=100,
-            output_root=tmp_path / "artifacts",
-            cogames_bin=str(fake_cogames),
-            detect_idle_seconds=10,
-            max_step_seconds=30,
-        )
-    )
+
+def _startup_config(tmp_path: Path, fake_cogames: Path, **overrides: object) -> StartupConfig:
+    config: dict[str, object] = {
+        "policy": "metta://policy/role_py",
+        "policy_name": "test-policy",
+        "season": "beta-cogsguard",
+        "mission": "cogsguard_arena.basic",
+        "episodes": 1,
+        "steps": 50,
+        "output_root": tmp_path / "artifacts",
+        "cogames_bin": str(fake_cogames),
+        "detect_idle_seconds": 10,
+        "max_step_seconds": 30,
+    }
+    config.update(overrides)
+    return StartupConfig(**config)
+
+
+def _run_fake_startup(tmp_path: Path, fake_cogames: Path, **overrides: object) -> AuditBundle:
+    return run_startup(_startup_config(tmp_path, fake_cogames, **overrides))
+
+
+def test_startup_workflow_success(tmp_path: Path, monkeypatch) -> None:
+    fake_cogames, state_path = _prepare_fake_cogames(tmp_path, monkeypatch)
+    bundle = _run_fake_startup(tmp_path, fake_cogames, episodes=2, steps=100)
 
     assert bundle.status == "success"
     assert bundle.leaderboard_rank == 1
@@ -173,29 +196,8 @@ def test_startup_workflow_success(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_startup_recovers_auth_failure(tmp_path: Path, monkeypatch) -> None:
-    fake_cogames = tmp_path / "fake_cogames.py"
-    _write_fake_cogames(fake_cogames)
-
-    state_path = tmp_path / "state.json"
-    monkeypatch.setenv("FAKE_COGAMES_STATE", str(state_path))
-    monkeypatch.setenv("FAKE_AUTH_FAIL_ONCE", "1")
-
-    bundle = run_startup(
-        StartupConfig(
-            policy="metta://policy/role_py",
-            policy_name="test-policy",
-            season="beta-cogsguard",
-            mission="cogsguard_arena.basic",
-            episodes=1,
-            steps=50,
-            output_root=tmp_path / "artifacts",
-            cogames_bin=str(fake_cogames),
-            detect_idle_seconds=10,
-            max_step_seconds=30,
-            max_recoveries=2,
-            allow_interactive_login=True,
-        )
-    )
+    fake_cogames, state_path = _prepare_fake_cogames(tmp_path, monkeypatch, auth_fail_once=True)
+    bundle = _run_fake_startup(tmp_path, fake_cogames, max_recoveries=2, allow_interactive_login=True)
 
     assert bundle.status == "success"
     assert any(incident.incident_type == "auth_expired" for incident in bundle.incidents)
@@ -209,28 +211,8 @@ def test_startup_recovers_auth_failure(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_startup_fails_when_run_fails(tmp_path: Path, monkeypatch) -> None:
-    fake_cogames = tmp_path / "fake_cogames.py"
-    _write_fake_cogames(fake_cogames)
-
-    state_path = tmp_path / "state.json"
-    monkeypatch.setenv("FAKE_COGAMES_STATE", str(state_path))
-    monkeypatch.setenv("FAKE_AUTH_FAIL_ONCE", "1")
-
-    bundle = run_startup(
-        StartupConfig(
-            policy="metta://policy/role_py",
-            policy_name="test-policy",
-            season="beta-cogsguard",
-            mission="cogsguard_arena.basic",
-            episodes=1,
-            steps=50,
-            output_root=tmp_path / "artifacts",
-            cogames_bin=str(fake_cogames),
-            detect_idle_seconds=10,
-            max_step_seconds=30,
-            max_recoveries=0,
-        )
-    )
+    fake_cogames, _ = _prepare_fake_cogames(tmp_path, monkeypatch, auth_fail_once=True)
+    bundle = _run_fake_startup(tmp_path, fake_cogames, max_recoveries=0)
 
     assert bundle.status == "failed"
     assert bundle.gates is not None
@@ -242,29 +224,13 @@ def test_startup_fails_when_run_fails(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_startup_neophyte_profile_applies_stricter_gate_budgets(tmp_path: Path, monkeypatch) -> None:
-    fake_cogames = tmp_path / "fake_cogames.py"
-    _write_fake_cogames(fake_cogames)
-
-    state_path = tmp_path / "state.json"
-    monkeypatch.setenv("FAKE_COGAMES_STATE", str(state_path))
-    monkeypatch.setenv("FAKE_AUTH_FAIL_ONCE", "1")
-
-    bundle = run_startup(
-        StartupConfig(
-            policy="metta://policy/role_py",
-            policy_name="test-policy",
-            season="beta-cogsguard",
-            mission="cogsguard_arena.basic",
-            episodes=1,
-            steps=50,
-            output_root=tmp_path / "artifacts",
-            cogames_bin=str(fake_cogames),
-            detect_idle_seconds=10,
-            max_step_seconds=30,
-            max_recoveries=2,
-            researcher_profile="neophyte",
-            allow_interactive_login=True,
-        )
+    fake_cogames, _ = _prepare_fake_cogames(tmp_path, monkeypatch, auth_fail_once=True)
+    bundle = _run_fake_startup(
+        tmp_path,
+        fake_cogames,
+        max_recoveries=2,
+        researcher_profile="neophyte",
+        allow_interactive_login=True,
     )
 
     assert bundle.status == "success"
@@ -277,50 +243,28 @@ def test_startup_neophyte_profile_applies_stricter_gate_budgets(tmp_path: Path, 
 
 
 def test_startup_escalates_after_consecutive_failed_gate_runs(tmp_path: Path, monkeypatch) -> None:
-    fake_cogames = tmp_path / "fake_cogames.py"
-    _write_fake_cogames(fake_cogames)
-
+    fake_cogames, _ = _prepare_fake_cogames(tmp_path, monkeypatch, auth_fail_once=True)
     output_root = tmp_path / "artifacts"
-    monkeypatch.setenv("FAKE_AUTH_FAIL_ONCE", "1")
-
     monkeypatch.setenv("FAKE_COGAMES_STATE", str(tmp_path / "state_first.json"))
-    first_bundle = run_startup(
-        StartupConfig(
-            policy="metta://policy/role_py",
-            policy_name="test-policy",
-            season="beta-cogsguard",
-            mission="cogsguard_arena.basic",
-            episodes=1,
-            steps=50,
-            output_root=output_root,
-            cogames_bin=str(fake_cogames),
-            detect_idle_seconds=10,
-            max_step_seconds=30,
-            max_recoveries=2,
-            researcher_profile="neophyte",
-            allow_interactive_login=True,
-        )
+    first_bundle = _run_fake_startup(
+        tmp_path,
+        fake_cogames,
+        output_root=output_root,
+        max_recoveries=2,
+        researcher_profile="neophyte",
+        allow_interactive_login=True,
     )
     assert first_bundle.gates is not None
     assert first_bundle.gates.overall_status == "fail"
 
     monkeypatch.setenv("FAKE_COGAMES_STATE", str(tmp_path / "state_second.json"))
-    second_bundle = run_startup(
-        StartupConfig(
-            policy="metta://policy/role_py",
-            policy_name="test-policy",
-            season="beta-cogsguard",
-            mission="cogsguard_arena.basic",
-            episodes=1,
-            steps=50,
-            output_root=output_root,
-            cogames_bin=str(fake_cogames),
-            detect_idle_seconds=10,
-            max_step_seconds=30,
-            max_recoveries=2,
-            researcher_profile="neophyte",
-            allow_interactive_login=True,
-        )
+    second_bundle = _run_fake_startup(
+        tmp_path,
+        fake_cogames,
+        output_root=output_root,
+        max_recoveries=2,
+        researcher_profile="neophyte",
+        allow_interactive_login=True,
     )
 
     assert second_bundle.gates is not None
@@ -332,42 +276,14 @@ def test_startup_escalates_after_consecutive_failed_gate_runs(tmp_path: Path, mo
 
 
 def test_startup_tracks_experiment_family_breadth_across_runs(tmp_path: Path, monkeypatch) -> None:
-    fake_cogames = tmp_path / "fake_cogames.py"
-    _write_fake_cogames(fake_cogames)
-
+    fake_cogames, _ = _prepare_fake_cogames(tmp_path, monkeypatch)
     output_root = tmp_path / "artifacts"
 
     monkeypatch.setenv("FAKE_COGAMES_STATE", str(tmp_path / "state_a.json"))
-    first_bundle = run_startup(
-        StartupConfig(
-            policy="metta://policy/role_py",
-            policy_name="family-a-v1",
-            season="beta-cogsguard",
-            mission="cogsguard_arena.basic",
-            episodes=1,
-            steps=50,
-            output_root=output_root,
-            cogames_bin=str(fake_cogames),
-            detect_idle_seconds=10,
-            max_step_seconds=30,
-        )
-    )
+    first_bundle = _run_fake_startup(tmp_path, fake_cogames, output_root=output_root, policy_name="family-a-v1")
 
     monkeypatch.setenv("FAKE_COGAMES_STATE", str(tmp_path / "state_b.json"))
-    second_bundle = run_startup(
-        StartupConfig(
-            policy="metta://policy/role_py",
-            policy_name="family-b-v1",
-            season="beta-cogsguard",
-            mission="cogsguard_arena.basic",
-            episodes=1,
-            steps=50,
-            output_root=output_root,
-            cogames_bin=str(fake_cogames),
-            detect_idle_seconds=10,
-            max_step_seconds=30,
-        )
-    )
+    second_bundle = _run_fake_startup(tmp_path, fake_cogames, output_root=output_root, policy_name="family-b-v1")
 
     assert first_bundle.submit_coverage_index.experiment_family_breadth == 1
     assert second_bundle.submit_coverage_index.experiment_family_breadth >= 2
@@ -395,22 +311,8 @@ def test_startup_noninteractive_mode_fails_without_saved_token(tmp_path: Path, m
 
 
 def test_startup_neophyte_profile_rejects_non_happy_path_config(tmp_path: Path, monkeypatch) -> None:
-    fake_cogames = tmp_path / "fake_cogames.py"
-    _write_fake_cogames(fake_cogames)
-
-    state_path = tmp_path / "state.json"
-    monkeypatch.setenv("FAKE_COGAMES_STATE", str(state_path))
-
-    bundle = run_startup(
-        StartupConfig(
-            policy="metta://policy/role_py",
-            policy_name="test-policy",
-            output_root=tmp_path / "artifacts",
-            cogames_bin=str(fake_cogames),
-            run_submit=False,
-            researcher_profile="neophyte",
-        )
-    )
+    fake_cogames, _ = _prepare_fake_cogames(tmp_path, monkeypatch)
+    bundle = _run_fake_startup(tmp_path, fake_cogames, run_submit=False, researcher_profile="neophyte")
 
     assert bundle.status == "failed"
     guard_step = next(step for step in bundle.steps if step.step_name == "neophyte_happy_path_guard")
@@ -421,37 +323,17 @@ def test_startup_neophyte_profile_rejects_non_happy_path_config(tmp_path: Path, 
 
 
 def test_startup_trend_gates_fail_when_reliability_and_friction_regress(tmp_path: Path, monkeypatch) -> None:
-    fake_cogames = tmp_path / "fake_cogames.py"
-    _write_fake_cogames(fake_cogames)
-
+    fake_cogames, _ = _prepare_fake_cogames(tmp_path, monkeypatch)
     output_root = tmp_path / "artifacts"
 
     monkeypatch.setenv("FAKE_COGAMES_STATE", str(tmp_path / "state_baseline.json"))
-    baseline = run_startup(
-        StartupConfig(
-            policy="metta://policy/role_py",
-            policy_name="test-policy",
-            season="beta-cogsguard",
-            output_root=output_root,
-            cogames_bin=str(fake_cogames),
-            allow_interactive_login=True,
-        )
-    )
+    baseline = _run_fake_startup(tmp_path, fake_cogames, output_root=output_root, allow_interactive_login=True)
     assert baseline.gates is not None
     assert baseline.gates.overall_status == "pass"
 
     monkeypatch.setenv("FAKE_COGAMES_STATE", str(tmp_path / "state_regressed.json"))
     monkeypatch.setenv("FAKE_AUTH_FAIL_ONCE", "1")
-    regressed = run_startup(
-        StartupConfig(
-            policy="metta://policy/role_py",
-            policy_name="test-policy",
-            season="beta-cogsguard",
-            output_root=output_root,
-            cogames_bin=str(fake_cogames),
-            allow_interactive_login=True,
-        )
-    )
+    regressed = _run_fake_startup(tmp_path, fake_cogames, output_root=output_root, allow_interactive_login=True)
 
     assert regressed.history_comparison is not None
     assert regressed.history_comparison.baseline_run_id == baseline.run_id

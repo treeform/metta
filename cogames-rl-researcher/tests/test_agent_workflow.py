@@ -12,16 +12,24 @@ from cogames_rl_researcher.agent_workflow import (
     run_agent_workflow_until_report,
 )
 
+CODEX_EXEC_COMMAND = ["codex", "exec", "--dangerously-bypass-approvals-and-sandbox", "-"]
 
-def test_prompt_path_for_profile_resolves_expected_file(tmp_path: Path) -> None:
+
+def _write_prompts(tmp_path: Path, *, neophyte: str = "run workflow", experienced: str = "unused") -> str:
     prompts_dir = tmp_path / "cogames-rl-researcher" / "prompts"
     prompts_dir.mkdir(parents=True)
-    expected = prompts_dir / "run-neophyte-workflow.md"
-    expected.write_text("prompt", encoding="utf-8")
-    (prompts_dir / "run-experienced-workflow.md").write_text("prompt2", encoding="utf-8")
+    (prompts_dir / "run-neophyte-workflow.md").write_text(neophyte, encoding="utf-8")
+    (prompts_dir / "run-experienced-workflow.md").write_text(experienced, encoding="utf-8")
+    return neophyte
+
+
+def test_prompt_path_for_profile_resolves_expected_file(tmp_path: Path) -> None:
+    prompt_text = _write_prompts(tmp_path, neophyte="prompt", experienced="prompt2")
+    expected = tmp_path / "cogames-rl-researcher" / "prompts" / "run-neophyte-workflow.md"
 
     resolved = prompt_path_for_profile("neophyte", repo_root=tmp_path)
     assert resolved == expected
+    assert expected.read_text(encoding="utf-8") == prompt_text
 
 
 def test_agent_command_for_codex_and_claude() -> None:
@@ -32,11 +40,7 @@ def test_agent_command_for_codex_and_claude() -> None:
 
 
 def test_run_agent_workflow_invokes_subprocess_with_prompt(monkeypatch, tmp_path: Path) -> None:
-    prompts_dir = tmp_path / "cogames-rl-researcher" / "prompts"
-    prompts_dir.mkdir(parents=True)
-    prompt_text = "run workflow"
-    (prompts_dir / "run-neophyte-workflow.md").write_text(prompt_text, encoding="utf-8")
-    (prompts_dir / "run-experienced-workflow.md").write_text("unused", encoding="utf-8")
+    prompt_text = _write_prompts(tmp_path)
 
     seen: dict[str, object] = {}
 
@@ -53,7 +57,7 @@ def test_run_agent_workflow_invokes_subprocess_with_prompt(monkeypatch, tmp_path
 
     result = run_agent_workflow(profile="neophyte", agent="codex", repo_root=tmp_path)
     assert result.returncode == 0
-    assert seen["command"] == ["codex", "exec", "--dangerously-bypass-approvals-and-sandbox", "-"]
+    assert seen["command"] == CODEX_EXEC_COMMAND
     assert seen["input"] == prompt_text
     assert seen["cwd"] == tmp_path
     assert seen["capture_output"] is False
@@ -67,10 +71,7 @@ def test_report_path_for_profile_resolves_expected_artifact(tmp_path: Path) -> N
 
 
 def test_run_agent_workflow_until_report_retries_with_fresh_agent_runs(monkeypatch, tmp_path: Path) -> None:
-    prompts_dir = tmp_path / "cogames-rl-researcher" / "prompts"
-    prompts_dir.mkdir(parents=True)
-    (prompts_dir / "run-neophyte-workflow.md").write_text("run workflow", encoding="utf-8")
-    (prompts_dir / "run-experienced-workflow.md").write_text("unused", encoding="utf-8")
+    _write_prompts(tmp_path)
 
     report_path = tmp_path / "artifacts" / "ai_researcher" / "neophyte_workflow_report.md"
     seen_commands: list[list[str]] = []
@@ -85,15 +86,11 @@ def test_run_agent_workflow_until_report_retries_with_fresh_agent_runs(monkeypat
     monkeypatch.setattr("cogames_rl_researcher.agent_workflow.subprocess.run", _fake_run)
     exit_code = run_agent_workflow_until_report(profile="neophyte", agent="codex", repo_root=tmp_path, max_attempts=2)
     assert exit_code == 0
-    assert seen_commands[0] == ["codex", "exec", "--dangerously-bypass-approvals-and-sandbox", "-"]
-    assert seen_commands[1] == ["codex", "exec", "--dangerously-bypass-approvals-and-sandbox", "-"]
+    assert seen_commands == [CODEX_EXEC_COMMAND, CODEX_EXEC_COMMAND]
 
 
 def test_run_agent_workflow_until_report_fails_when_report_missing(monkeypatch, tmp_path: Path) -> None:
-    prompts_dir = tmp_path / "cogames-rl-researcher" / "prompts"
-    prompts_dir.mkdir(parents=True)
-    (prompts_dir / "run-neophyte-workflow.md").write_text("run workflow", encoding="utf-8")
-    (prompts_dir / "run-experienced-workflow.md").write_text("unused", encoding="utf-8")
+    _write_prompts(tmp_path)
 
     def _fake_run(command, *, input=None, cwd, capture_output, text, check):
         return subprocess.CompletedProcess(args=command, returncode=0)
