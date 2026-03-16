@@ -32,7 +32,7 @@ env:
   RESULTS_S3_BUCKET: "observatory-private"
   LOGIN_SERVICE_URL: http://softmax-com-frontend.softmax-com.svc.cluster.local
   POLICY_SECRETS_BUCKET: "cogames-secrets"
-  POLICY_SECRETS_KMS_KEY_ID: "" # set to policy_secrets_kms_key_arn output after terraform apply
+  POLICY_SECRETS_KMS_KEY_ID: "arn:aws:kms:us-east-1:751442549699:key/157cc2b3-ecff-4fd6-92a5-943f5171c112"
 
 secrets:
   machineToken: "machine-token-secret"
