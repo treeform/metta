@@ -6,6 +6,7 @@ POLL_INTERVAL_SECONDS: float = 30.0
 POLL_INTERVAL_FAST_SECONDS: float = 2.0
 MAX_OUTSTANDING_MATCHES_PER_SEASON: int = 100
 PROMOTION_MIN_SCORE: float = 0.1
+SCORING_GRACE_PERIOD_SECONDS: int = 30 * 60  # 30 minutes to receive episode metrics
 
 # Job timeout for episode runner k8s jobs. Worst case: 10k steps, 4 agents in
 # sequence, 250ms each = 10k seconds (~2.8h), so 3h gives some headroom.

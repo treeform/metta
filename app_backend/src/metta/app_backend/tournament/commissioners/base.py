@@ -50,6 +50,7 @@ from metta.app_backend.tournament.settings import (
     MAX_OUTSTANDING_MATCHES_PER_SEASON,
     POLL_INTERVAL_FAST_SECONDS,
     POLL_INTERVAL_SECONDS,
+    SCORING_GRACE_PERIOD_SECONDS,
     settings,
 )
 from metta.common.compat_version import get_compat_version
@@ -537,8 +538,26 @@ class CommissionerBase(ABC):
 
         if updated > 0:
             logger.info(f"Updated {updated} match player scores")
+
+        # Fail matches that have been completed but unscored past the grace period.
+        # These will never receive metrics — the episode runner finished without
+        # writing reward data (internal crash, metrics ingestion failure, etc.).
+        now = datetime.now(UTC)
+        failed = 0
+        for match, episode_id in matches_needing_scores:
+            if any(mp.score is None for mp in match.players) and match.completed_at is not None:
+                age = (now - match.completed_at).total_seconds()
+                if age > SCORING_GRACE_PERIOD_SECONDS:
+                    match.status = MatchStatus.failed
+                    failed += 1
+                    logger.warning(
+                        f"Failing unscorable match {match.id} (completed {age:.0f}s ago, episode={episode_id})"
+                    )
+        if failed > 0:
+            logger.info(f"Failed {failed} unscorable matches past grace period")
+
         await session.commit()
-        return updated > 0
+        return updated > 0 or failed > 0
 
     async def _get_pool_players(self, pool_id: UUID) -> list[PoolPlayer]:
         session = get_db()
