@@ -13,15 +13,16 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Optional
+from typing import Optional, cast
 
-from metta.trainingboard.llm_scoring import default_llm_cache_path, load_llm_score_cache
+from metta.trainingboard.llm_scoring import default_llm_cache_path, load_llm_scores_by_gid
 from metta.trainingboard.models import (
     CogsguardTrainDefaultsAudit,
     LaunchReliabilityAudit,
     LLMTaskScores,
     LossInventoryAudit,
     MultiPolicySupportAudit,
+    RankedTask,
     ResearchPaperRecord,
     TrainingPipelineAuditSnapshot,
     TrainingPipelineSnapshot,
@@ -147,33 +148,21 @@ def _prefer_newer_cache(state_path: Path, repo_path: Path) -> Path:
 
 
 def dashboard_cache_path_for_state_dir(state_dir: Path) -> Path:
-    state_cache_path = cache_path_for_state_dir(state_dir)
-    repo_cache_path = default_repo_cache_path(state_dir)
-    return _prefer_newer_cache(state_cache_path, repo_cache_path)
+    return _prefer_newer_cache(cache_path_for_state_dir(state_dir), default_repo_cache_path(state_dir))
 
 
 def task_ranking_llm_cache_path_for_state_dir(state_dir: Path) -> Path:
-    state_llm_cache_path = llm_cache_path_for_state_dir(state_dir)
-    repo_llm_cache_path = default_repo_llm_cache_path(state_dir)
-    return _prefer_newer_cache(state_llm_cache_path, repo_llm_cache_path)
-
-
-def _load_llm_scores_for_state_dir(state_dir: Path) -> tuple[dict[str, LLMTaskScores], Path]:
-    llm_cache_path = task_ranking_llm_cache_path_for_state_dir(state_dir)
-    if not llm_cache_path.is_file():
-        return {}, llm_cache_path
-    return (
-        {gid: cache_entry.scores for gid, cache_entry in load_llm_score_cache(llm_cache_path).items()},
-        llm_cache_path,
-    )
+    return _prefer_newer_cache(llm_cache_path_for_state_dir(state_dir), default_repo_llm_cache_path(state_dir))
 
 
 def _load_board_inputs_for_state_dir(
     state_dir: Path,
 ) -> tuple[list[ResearchPaperRecord], dict[str, LLMTaskScores], Path]:
+    llm_cache_path = task_ranking_llm_cache_path_for_state_dir(state_dir)
     return (
         load_normalized_records(dashboard_cache_path_for_state_dir(state_dir)),
-        *_load_llm_scores_for_state_dir(state_dir),
+        load_llm_scores_by_gid(llm_cache_path),
+        llm_cache_path,
     )
 
 
@@ -212,12 +201,12 @@ def build_task_ranking_payload(
     payload = full_snapshot.model_dump()
     if leaderboard_top_n is not None:
         leaderboards = build_task_leaderboards(full_snapshot.ranked_tasks, top_n=leaderboard_top_n)
+        top_overall = cast(list[RankedTask], leaderboards["top_overall"])
+        top_by_axis = cast(dict[str, list[RankedTask]], leaderboards["top_by_axis"])
         payload["ranked_tasks"] = payload["ranked_tasks"][: max(0, limit)]
         payload["leaderboards"] = {
-            "top_overall": [task.model_dump() for task in leaderboards["top_overall"]],
-            "top_by_axis": {
-                axis_id: [task.model_dump() for task in tasks] for axis_id, tasks in leaderboards["top_by_axis"].items()
-            },
+            "top_overall": [task.model_dump() for task in top_overall],
+            "top_by_axis": {axis_id: [task.model_dump() for task in tasks] for axis_id, tasks in top_by_axis.items()},
         }
     payload["llm_cache_path"] = str(llm_cache_path)
     return payload

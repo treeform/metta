@@ -47,11 +47,10 @@ def test_resolve_frontend_target_blocks_traversal(tmp_path: Path) -> None:
 
 
 def test_build_dashboard_for_state_dir_works_without_cache(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(server_module, "load_normalized_records", lambda _path: [])
     monkeypatch.setattr(
         server_module,
-        "_load_llm_scores_for_state_dir",
-        lambda _state_dir: ({}, tmp_path / "llm.ndjson"),
+        "_load_board_inputs_for_state_dir",
+        lambda _state_dir: ([], {}, tmp_path / "llm.ndjson"),
     )
     payload = build_dashboard_for_state_dir(tmp_path)
     assert "ranked_axes" in payload
@@ -93,11 +92,10 @@ def test_build_dashboard_for_state_dir_marks_llm_only_when_scores_exist(monkeypa
         evidence_confidence=0.75,
         rationale="",
     )
-    monkeypatch.setattr(server_module, "load_normalized_records", lambda _path: [paper])
     monkeypatch.setattr(
         server_module,
-        "_load_llm_scores_for_state_dir",
-        lambda _state_dir: ({"task-1": llm_scores}, tmp_path / "task_llm_scores.ndjson"),
+        "_load_board_inputs_for_state_dir",
+        lambda _state_dir: ([paper], {"task-1": llm_scores}, tmp_path / "task_llm_scores.ndjson"),
     )
 
     payload = build_dashboard_for_state_dir(tmp_path)
@@ -117,8 +115,7 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    normalized_record_calls: list[Path] = []
-    llm_score_calls: list[Path] = []
+    board_input_calls: list[Path] = []
     server_module._pipeline_cache_payload = None
     server_module._pipeline_cache_key = None
     server_module._pipeline_cache_expires_at = 0.0
@@ -126,13 +123,8 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
     server_module._pipeline_audit_cache_expires_at = 0.0
     monkeypatch.setattr(
         server_module,
-        "load_normalized_records",
-        lambda cache_path: (normalized_record_calls.append(cache_path), [])[1],
-    )
-    monkeypatch.setattr(
-        server_module,
-        "_load_llm_scores_for_state_dir",
-        lambda state_dir: (llm_score_calls.append(state_dir), ({}, tmp_path / "task_llm_scores.ndjson"))[1],
+        "_load_board_inputs_for_state_dir",
+        lambda state_dir: (board_input_calls.append(state_dir), ([], {}, tmp_path / "task_llm_scores.ndjson"))[1],
     )
     pipeline_payload = {"available": True, "experiments": {"running_now": 2}}
     monkeypatch.setattr(server_module, "build_pipeline_snapshot", lambda: pipeline_payload)
@@ -151,8 +143,7 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
     assert "scoring_source" in payload["dashboard"]
     assert "ranked_tasks" in payload["task_ranking"]
     assert payload["pipeline_audit"]["supports_multi_policy_training"] is True
-    assert len(normalized_record_calls) == 1
-    assert len(llm_score_calls) == 1
+    assert len(board_input_calls) == 1
 
 
 def test_pipeline_and_funnel_routes_respect_base_path(monkeypatch, tmp_path: Path) -> None:

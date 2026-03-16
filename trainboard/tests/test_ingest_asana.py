@@ -1,4 +1,8 @@
-import json
+from json import loads
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
 
 from metta.trainingboard.ingest import asana as asana_ingest
 from metta.trainingboard.ingest.asana import (
@@ -9,17 +13,6 @@ from metta.trainingboard.ingest.asana import (
     parse_project_and_section_from_url,
     sync_project_research,
 )
-
-
-def _read_ndjson(path) -> list[dict]:
-    records: list[dict] = []
-    with path.open(encoding="utf-8") as handle:
-        for raw_line in handle:
-            line = raw_line.strip()
-            if not line:
-                continue
-            records.append(json.loads(line))
-    return records
 
 
 def test_parse_project_and_section_from_url() -> None:
@@ -49,6 +42,20 @@ def test_extractors_find_research_links_and_recommendations() -> None:
     assert recommendations
     assert "loss_signal_quality" in axis_scores
     assert "loss_parallelism" in axis_scores
+
+
+def test_extractors_dedupe_repeated_links_and_recommendations() -> None:
+    chunks = [
+        "Read https://arxiv.org/abs/1234.5678). Then re-read https://arxiv.org/abs/1234.5678.",
+        "- Recommendation: consider actor sharding across GPUs.",
+        "* recommendation: consider actor sharding across GPUs.",
+    ]
+
+    paper_links = asana_ingest.extract_paper_links(chunks)
+    recommendations = asana_ingest.extract_recommendations(chunks)
+
+    assert paper_links == ["https://arxiv.org/abs/1234.5678"]
+    assert recommendations == ["Recommendation: consider actor sharding across GPUs."]
 
 
 def test_infer_axis_scores_respects_keyword_boundaries() -> None:
@@ -122,9 +129,10 @@ def test_sync_project_research_writes_raw_and_normalized_cache(tmp_path, monkeyp
     assert summary.paper_link_count >= 1
     assert summary.recommendation_count >= 1
 
-    raw_cache_payload = json.loads(raw_cache_path.read_text(encoding="utf-8"))
-    normalized_payload = _read_ndjson(output_path)
+    raw_cache_payload = loads(raw_cache_path.read_text(encoding="utf-8"))
+    normalized_payload = [loads(line) for line in output_path.read_text(encoding="utf-8").splitlines() if line]
 
+    assert isinstance(raw_cache_payload, dict)
     assert raw_cache_payload["source_key"] == "project-123:all"
     assert "tasks" in raw_cache_payload
     assert normalized_payload[0]["paper_links"]
@@ -186,6 +194,15 @@ def test_sync_project_research_reuses_story_cache_when_task_unchanged(tmp_path, 
     assert second_summary.story_reuse_count == 1
 
 
+def test_load_raw_cache_raises_for_literal_json_null(tmp_path: Path) -> None:
+    raw_cache_path = tmp_path / "cache" / "asana_research_raw_cache_project-123_all.json"
+    raw_cache_path.parent.mkdir(parents=True, exist_ok=True)
+    raw_cache_path.write_text("null\n", encoding="utf-8")
+
+    with pytest.raises(ValidationError):
+        asana_ingest._load_raw_cache("project-123", None, raw_cache_path)
+
+
 def test_sync_project_research_uses_section_fetch_and_merges_output(tmp_path, monkeypatch) -> None:
     def fake_fetch_project_tasks(project_gid: str, token: str, include_completed: bool = True):
         assert project_gid == "project-a"
@@ -242,7 +259,7 @@ def test_sync_project_research_uses_section_fetch_and_merges_output(tmp_path, mo
     assert not summary_b.used_project_fallback
     assert summary_b.output_records_total == 2
 
-    payload = _read_ndjson(output_path)
+    payload = [loads(line) for line in output_path.read_text(encoding="utf-8").splitlines() if line]
     assert {record["gid"] for record in payload} == {"task-a", "task-b"}
 
 

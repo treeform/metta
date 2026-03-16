@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import argparse
 import json
 import os
 from pathlib import Path
-from types import SimpleNamespace
 
 import click
 
@@ -14,7 +14,7 @@ from metta.trainingboard.ingest.asana import (
 )
 from metta.trainingboard.llm_scoring import (
     DEFAULT_OPENAI_MODEL,
-    load_llm_score_cache,
+    load_llm_scores_by_gid,
     resolve_openai_api_key,
     score_tasks_with_openai,
 )
@@ -45,7 +45,7 @@ def main() -> None:
 @click.option("--base-path", default="", help="Serve the UI/API under this URL path prefix.")
 def serve(host: str, port: int, state_dir: str, base_path: str) -> None:
     """Run local six-panel dashboard server."""
-    run_server(SimpleNamespace(host=host, port=port, state_dir=state_dir, base_path=base_path))
+    run_server(argparse.Namespace(host=host, port=port, state_dir=state_dir, base_path=base_path))
 
 
 @main.command(name="ingest-asana")
@@ -88,7 +88,7 @@ def ingest_asana(
         project_gid, section_gid = parse_project_and_section_from_url(source_url)
     if not project_gid:
         raise click.ClickException("Missing Asana source. Set --project-gid or --source-url.")
-    section_gid = section_gid.strip() or None
+    resolved_section_gid: str | None = section_gid.strip() or None
 
     resolved_state_dir = Path(state_dir).expanduser()
     if output:
@@ -100,14 +100,14 @@ def ingest_asana(
     raw_cache_path = (
         Path(raw_cache).expanduser()
         if raw_cache
-        else default_raw_cache_path(resolved_state_dir, project_gid=project_gid, section_gid=section_gid)
+        else default_raw_cache_path(resolved_state_dir, project_gid=project_gid, section_gid=resolved_section_gid)
     )
     _, summary = sync_project_research(
         project_gid=project_gid,
         token=access_token,
         raw_cache_path=raw_cache_path,
         output_path=output_path,
-        section_gid=section_gid,
+        section_gid=resolved_section_gid,
         include_completed=include_completed,
         merge_output=merge_output,
         story_worker_count=max(1, story_workers),
@@ -193,7 +193,7 @@ def rank_tasks(
         )
         llm_summary_payload = llm_summary.model_dump()
 
-    llm_scores_by_gid = {gid: entry.scores for gid, entry in load_llm_score_cache(llm_cache_path).items()}
+    llm_scores_by_gid = load_llm_scores_by_gid(llm_cache_path)
     payload = build_task_ranking_payload(
         papers,
         llm_scores_by_gid=llm_scores_by_gid,

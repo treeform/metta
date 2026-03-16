@@ -50,7 +50,7 @@ def _install_rank_tasks_cache_mocks(
     )
     monkeypatch.setattr(
         cli_module,
-        "load_llm_score_cache",
+        "load_llm_scores_by_gid",
         lambda cache_path: (captured.setdefault("loaded_llm_cache_path", cache_path), llm_scores)[1],
     )
 
@@ -112,7 +112,7 @@ def test_rank_tasks_uses_cache_and_prints_json(monkeypatch, tmp_path: Path) -> N
         tmp_path,
         captured,
         records=[],
-        llm_scores={"task-1": SimpleNamespace(scores="llm-score")},
+        llm_scores={"task-1": "llm-score"},
     )
 
     def fake_build_task_ranking_payload(
@@ -198,7 +198,7 @@ def test_rank_tasks_llm_mode_uses_llm_scores(monkeypatch, tmp_path: Path) -> Non
         tmp_path,
         captured,
         records=records,
-        llm_scores={"task-1": SimpleNamespace(scores="cached-llm-score")},
+        llm_scores={"task-1": "cached-llm-score"},
         cache_name="tasks.ndjson",
     )
 

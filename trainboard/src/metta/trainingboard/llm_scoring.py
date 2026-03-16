@@ -40,25 +40,24 @@ def resolve_openai_api_key(explicit_key: str = "", token_env: str = "OPENAI_API_
 def load_llm_score_cache(cache_path: Path) -> dict[str, LLMTaskScoreCacheEntry]:
     if not cache_path.is_file():
         return {}
-
-    entries: dict[str, LLMTaskScoreCacheEntry] = {}
     with cache_path.open(encoding="utf-8") as handle:
-        for raw_line in handle:
-            line = raw_line.strip()
-            if not line:
-                continue
-            entry = LLMTaskScoreCacheEntry.model_validate_json(line)
-            entries[entry.gid] = entry
-    return entries
+        return {
+            entry.gid: entry
+            for raw_line in handle
+            if (line := raw_line.strip())
+            for entry in [LLMTaskScoreCacheEntry.model_validate_json(line)]
+        }
+
+
+def load_llm_scores_by_gid(cache_path: Path) -> dict[str, LLMTaskScores]:
+    return {gid: entry.scores for gid, entry in load_llm_score_cache(cache_path).items()}
 
 
 def write_llm_score_cache(cache_path: Path, entries: dict[str, LLMTaskScoreCacheEntry]) -> None:
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
     sorted_entries = sorted(entries.values(), key=lambda entry: (entry.scored_at, entry.gid), reverse=True)
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
     with cache_path.open("w", encoding="utf-8") as handle:
-        for entry in sorted_entries:
-            handle.write(entry.model_dump_json())
-            handle.write("\n")
+        handle.writelines(f"{entry.model_dump_json()}\n" for entry in sorted_entries)
 
 
 def _truncate_text(text: str, max_chars: int) -> str:
@@ -199,6 +198,7 @@ def score_tasks_with_openai(
             and not force_refresh
         )
         if is_cache_hit:
+            assert cache_entry is not None
             selected_scores[paper.gid] = cache_entry.scores
             reused_count += 1
             continue

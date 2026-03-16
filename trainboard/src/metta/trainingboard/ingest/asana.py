@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from itertools import repeat
 from pathlib import Path
-from typing import Optional
+from typing import Optional, cast
 from urllib.parse import urlparse
 
 import asana as asana_sdk
@@ -144,7 +145,7 @@ def fetch_project_tasks(project_gid: str, token: str, include_completed: bool = 
     tasks_api = asana_sdk.TasksApi(client)
     params = {"opt_fields": ASANA_TASK_FIELDS}
     params["completed_since"] = "1970-01-01T00:00:00Z" if include_completed else "now"
-    raw_tasks = list(tasks_api.get_tasks_for_project(project_gid, params))
+    raw_tasks = cast(Iterable[object], tasks_api.get_tasks_for_project(project_gid, params))
     return [RawAsanaTask.model_validate(raw_task) for raw_task in raw_tasks]
 
 
@@ -165,7 +166,7 @@ def fetch_task_stories(task_gid: str, token: str) -> list[RawAsanaStory]:
     client = asana_client(token)
     stories_api = asana_sdk.StoriesApi(client)
     params = {"opt_fields": ASANA_STORY_FIELDS}
-    raw_stories = list(stories_api.get_stories_for_task(task_gid, params))
+    raw_stories = cast(Iterable[object], stories_api.get_stories_for_task(task_gid, params))
     return [RawAsanaStory.model_validate(raw_story) for raw_story in raw_stories]
 
 
@@ -266,6 +267,15 @@ def _empty_raw_cache(key: str, project_gid: str, section_gid: Optional[str]) -> 
     )
 
 
+def _load_json_payload(path: Path) -> object:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _write_json_payload(path: Path, payload: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
 def _record_from_cache_entry(entry: AsanaTaskCacheEntry) -> ResearchPaperRecord:
     task = entry.task
     custom_fields = _custom_field_map(task)
@@ -294,8 +304,7 @@ def _load_raw_cache(project_gid: str, section_gid: Optional[str], raw_cache_path
     key = source_key(project_gid, section_gid)
     if not raw_cache_path.is_file():
         return _empty_raw_cache(key=key, project_gid=project_gid, section_gid=section_gid)
-
-    raw_payload = json.loads(raw_cache_path.read_text(encoding="utf-8"))
+    raw_payload = _load_json_payload(raw_cache_path)
     cache = AsanaProjectRawCache.model_validate(raw_payload)
     if cache.source_key != key:
         return _empty_raw_cache(key=key, project_gid=project_gid, section_gid=section_gid)
@@ -392,8 +401,7 @@ def sync_project_research(
     source_records = sorted(source_records, key=_record_sort_key, reverse=True)
     records = _merge_records(load_normalized_records(output_path), source_records) if merge_output else source_records
 
-    raw_cache_path.parent.mkdir(parents=True, exist_ok=True)
-    raw_cache_path.write_text(json.dumps(raw_cache.model_dump(), indent=2) + "\n", encoding="utf-8")
+    _write_json_payload(raw_cache_path, raw_cache.model_dump())
     write_normalized_records(output_path, records)
 
     summary = ResearchSyncSummary(
