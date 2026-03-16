@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from mettagrid_sdk.games.cogsguard.learnings import render_cogsguard_learnings
+from mettagrid_sdk.games.cogsguard.scenarios import CogsguardScenarioPresets
 from mettagrid_sdk.sdk import MettagridState
+from mettagrid_sdk.sdk.progress import ProgressSnapshot
 
 _COGSGUARD_SKILLS = (
     (
@@ -95,6 +98,26 @@ class CogsguardPromptAdapter:
                 *(f"- {line}" for line in _COGSGUARD_BEST_PRACTICES),
             ]
         )
+
+    def render_reference_notes(self, *, objective: str, progress: ProgressSnapshot | None = None) -> str:
+        return "\n".join(
+            [
+                "SCENARIO_PRESETS",
+                *(f"- {name}: {summary}" for name, summary in CogsguardScenarioPresets.library()),
+                "TACTICAL_LEARNINGS",
+                render_cogsguard_learnings(objective=objective, progress=progress, limit=4),
+            ]
+        )
+
+    def _shared_inventory_text(self, state: MettagridState) -> str:
+        if state.team_summary is None:
+            return "none"
+        return _format_mapping(state.team_summary.shared_inventory)
+
+    def _shared_objectives_text(self, state: MettagridState) -> str:
+        if state.team_summary is None or not state.team_summary.shared_objectives:
+            return "none"
+        return ", ".join(state.team_summary.shared_objectives)
 
 
 def _format_mapping(values: dict[str, str | int | float | bool]) -> str:

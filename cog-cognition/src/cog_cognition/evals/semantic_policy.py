@@ -16,6 +16,8 @@ _NON_RESOURCE_ITEMS = {
     "agent_id",
     "aligner",
     "energy",
+    "global_x",
+    "global_y",
     "heart",
     "miner",
     "owner",

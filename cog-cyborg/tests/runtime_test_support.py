@@ -15,6 +15,7 @@ from mettagrid_sdk.sdk import (
     MemoryRecord,
     MettagridSDK,
     MettagridState,
+    ProgressSnapshot,
     RetrievedMemoryRecord,
     ReviewRequest,
     ReviewTrigger,
@@ -143,6 +144,7 @@ def build_sdk(
     helpers: object | None = None,
     memory: object | None = None,
     log: RecordingLogSink | None = None,
+    progress: ProgressSnapshot | None = None,
 ) -> tuple[MettagridSDK, RecordingLogSink]:
     resolved_state = state or build_state(
         step=5,
@@ -158,6 +160,7 @@ def build_sdk(
             helpers=StateHelperCatalog(resolved_state) if helpers is None else helpers,
             memory=ScratchpadMemoryStub() if memory is None else memory,
             log=resolved_log,
+            progress=progress,
         ),
         resolved_log,
     )

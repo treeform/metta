@@ -36,6 +36,9 @@ Higher-level cyborg runtimes are the porcelain layer. They can:
 Game-specific skill summaries, helper guidance, and semantic control primitives belong here so every runtime can share
 one agent-facing contract instead of drifting into parallel prompt surfaces.
 
+It can also carry deterministic semantic scenarios for pause-and-review, eval, and interview-style probing. Those
+presets belong beside the game adapter instead of being rebuilt as private test fixtures in each higher-level runtime.
+
 ## Agent Contract
 
 Higher-level policy code should target one interface:
@@ -92,3 +95,11 @@ For Cogsguard, the SDK should help the model stay strategic:
 - use `resource_bias` only as a preference over viable extractor choices
 - use `shared_inventory()` and `recent_event_types()` as progress signals before changing phases
 - keep `step(sdk)` focused on directive choice and logging, not low-level movement or mining loops
+
+For deterministic semantic situations, `mettagrid_sdk.games.cogsguard` also exposes:
+
+- `CogsguardScenarioBuilder` for constructing typed `MettagridState` snapshots and common entities
+- `CogsguardScenarioPresets` for reusable role workflow sequences like aligner capture, miner deposit, and scrambler
+  neutralization
+- `select_cogsguard_learnings(...)` and `CogsguardPromptAdapter.render_reference_notes(...)` for compact tactical
+  learnings and scenario references that higher-level runtimes can reuse in prompts or SDK docs

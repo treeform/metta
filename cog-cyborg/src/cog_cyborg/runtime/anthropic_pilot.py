@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from mettagrid_sdk.games.cogsguard import CogsguardPromptAdapter
+from mettagrid_sdk.games.cogsguard import CogsguardProgressTracker, CogsguardPromptAdapter
 from mettagrid_sdk.sdk import (
     ActionCatalog,
     ActionDescriptor,
@@ -407,6 +407,7 @@ class AnthropicPilotSession:
             should_process_review_request=self._should_process_execution_review_request,
         )
         self._shared_context = shared_context or SharedPilotContext()
+        self._progress_tracker = CogsguardProgressTracker()
         self._current_objective = "resource_coverage"
         self._generation_count = 0
         self._last_generation_step: int | None = None
@@ -452,6 +453,7 @@ class AnthropicPilotSession:
     def reset(self) -> None:
         self._live_policy.reset()
         self._shared_context.reset()
+        self._progress_tracker.reset()
         self._current_objective = "resource_coverage"
         self._generation_count = 0
         self._last_generation_step = None
@@ -558,6 +560,12 @@ class AnthropicPilotSession:
             }
         )
         augmented_state = state.model_copy(update={"team_summary": augmented_team_summary})
+        progress = self._progress_tracker.snapshot(
+            augmented_state,
+            objective=self._current_objective,
+            seen_resources=self._shared_context.seen_resources,
+            missing_resources=missing_resources,
+        )
         return MettagridSDK(
             state=augmented_state,
             actions=ActionCatalog(
@@ -574,6 +582,7 @@ class AnthropicPilotSession:
             memory=memory,
             log=_PilotLogSink(),
             plan=self._artifact_store,
+            progress=progress,
         )
 
     def _update_seen_resources(self, state: MettagridState) -> None:

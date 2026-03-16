@@ -10,10 +10,12 @@ from dataclasses import replace
 from types import MappingProxyType
 from typing import Any, cast
 
+from mettagrid_sdk.games.cogsguard import CogsguardPromptAdapter
 from mettagrid_sdk.sdk import LogRecord, MemoryQuery, MettagridSDK, ReviewRequest, ReviewTrigger
 from pydantic import BaseModel, Field
 
 _DEADLINE_CHECK_NAME = "policy_check_deadline"
+_COGSGUARD_PROMPT_ADAPTER = CogsguardPromptAdapter()
 _SAFE_BUILTINS = MappingProxyType(
     {
         "abs": abs,
@@ -182,6 +184,14 @@ def render_sdk_reference(sdk: MettagridSDK, *, memory_limit: int = 5) -> str:
     if not memory_lines:
         memory_lines = ["- none"]
     scratchpad_text = sdk.memory.read_scratchpad().strip()
+    progress_lines = ["- none"] if sdk.progress is None else sdk.progress.render(max_metrics=None).splitlines()
+    cogsguard_notes = []
+    if state.game == "cogsguard":
+        objective = "" if sdk.progress is None else sdk.progress.objective
+        cogsguard_notes = _COGSGUARD_PROMPT_ADAPTER.render_reference_notes(
+            objective=objective,
+            progress=sdk.progress,
+        ).splitlines()
     return "\n".join(
         [
             "METTAGRID SDK",
@@ -199,6 +209,10 @@ def render_sdk_reference(sdk: MettagridSDK, *, memory_limit: int = 5) -> str:
             "- target_entity_id: exact focus lock for one visible extractor, junction, or other known entity",
             "- target_region: broader lane or region steering when one exact entity should not be pinned yet",
             "- resource_bias: resource-type preference only; not a hard lock on one extractor",
+            "PROGRESS",
+            *progress_lines,
+            "COGSGUARD NOTES",
+            *(cogsguard_notes or ["- none"]),
             "MEMORY",
             *memory_lines,
             "SCRATCHPAD",

@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from mettagrid_sdk.sdk.actions import MettagridActions
 from mettagrid_sdk.sdk.helpers import MettagridHelpers
 from mettagrid_sdk.sdk.log import LogSink
+from mettagrid_sdk.sdk.progress import ProgressSnapshot
 from mettagrid_sdk.sdk.state import GridPosition, MettagridState
 
 
@@ -116,6 +117,7 @@ class MettagridSDK:
     memory: MemoryView
     log: LogSink
     plan: PlanView | None = None
+    progress: ProgressSnapshot | None = None
 
     @property
     def scratchpad(self) -> str:
