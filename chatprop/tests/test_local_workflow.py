@@ -11,8 +11,8 @@ from metta.chatprop.local.workflow import (
 )
 
 
-def _write_jsonl(path: Path, rows: list[dict[str, object]]) -> None:
-    payload = "\n".join(json.dumps(row) for row in rows) + "\n"
+def _write_jsonl(path: Path, rows: list[object]) -> None:
+    payload = "\n".join(row if isinstance(row, str) else json.dumps(row) for row in rows) + "\n"
     path.write_text(payload, encoding="utf-8")
 
 
@@ -63,6 +63,8 @@ def test_analyze_session_feature_chunks_splits_planning_vs_revision(
     _write_jsonl(
         transcript,
         [
+            [],
+            '"not-an-object"',
             {
                 "timestamp": "2026-02-27T10:00:00Z",
                 "type": "event_msg",

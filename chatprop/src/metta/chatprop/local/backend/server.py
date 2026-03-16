@@ -20,8 +20,21 @@ from typing import Any
 
 from metta.chatprop.analyze import build_analysis_context, run_analysis
 from metta.chatprop.config import ChatpropConfig, load_config
-from metta.chatprop.local.archive_support import parse_archived_session_id, read_json_dict
-from metta.chatprop.local.flowchart_core import (
+from metta.chatprop.local.archive_support import (
+    format_utc_datetime,
+    iter_jsonl_dicts,
+    parse_archived_session_id,
+    parse_utc_datetime,
+    write_json_text,
+)
+from metta.chatprop.local.archive_support import (
+    read_json_dict as _read_json_dict,
+)
+from metta.chatprop.local.flowchart import (
+    DEFAULT_FLOWCHART_MAX_EDGES,
+    DEFAULT_FLOWCHART_MAX_NODES,
+    DEFAULT_FLOWCHART_MIN_EDGE_COUNT,
+    DEFAULT_FLOWCHART_MIN_NODE_COUNT,
     build_flowchart_payload,
     write_flowchart_outputs,
 )
@@ -47,10 +60,6 @@ CATALOG_JOB_TTL = timedelta(hours=2)
 DEFAULT_GH_AUTHOR = "relh"
 MERGED_PR_CACHE_SCOPE = "author_all_repos_v2"
 DEFAULT_GRAPHITE_CLOSED_REPO = "Metta-AI/metta"
-DEFAULT_FLOWCHART_MIN_NODE_COUNT = 1
-DEFAULT_FLOWCHART_MIN_EDGE_COUNT = 1
-DEFAULT_FLOWCHART_MAX_NODES = 120
-DEFAULT_FLOWCHART_MAX_EDGES = 350
 DEFAULT_FLOWCHART_EXPORT_RELATIVE_MERMAID = Path("exports/chatprop_flowchart.mmd")
 DEFAULT_FLOWCHART_EXPORT_RELATIVE_JSON = Path("exports/chatprop_flowchart.json")
 UPLOADED_SNAPSHOT_STORE_RELATIVE = Path("cache/uploaded_snapshots.json")
@@ -173,6 +182,23 @@ def _parse_output_path(raw_value: Any) -> Path | None:
     return Path(text).expanduser().resolve()
 
 
+def _resolve_output_path_value(
+    raw_value: Any,
+    *,
+    default: Path | None,
+    field_name: str,
+    blank_uses_default: bool,
+) -> tuple[Path | None, str | None]:
+    path = _parse_output_path(raw_value)
+    if path is not None:
+        return path, None
+    if raw_value is None:
+        return default, None
+    if isinstance(raw_value, str) and not raw_value.strip():
+        return (default if blank_uses_default else None), None
+    return None, f"{field_name} must be a path string"
+
+
 def _resolve_frontend_target(base: Path, file_name: str) -> Path | None:
     target = (base / file_name).resolve()
     try:
@@ -187,7 +213,7 @@ def _uploaded_snapshot_store_path(config: ChatpropConfig) -> Path:
 
 
 def _read_uploaded_snapshot_records(config: ChatpropConfig) -> list[dict[str, Any]]:
-    payload = read_json_dict(_uploaded_snapshot_store_path(config))
+    payload = _read_json_dict(_uploaded_snapshot_store_path(config))
     snapshots = payload.get("snapshots")
     if not isinstance(snapshots, list):
         return []
@@ -203,13 +229,13 @@ def _read_uploaded_snapshot_records(config: ChatpropConfig) -> list[dict[str, An
 
 
 def _write_uploaded_snapshot_records(config: ChatpropConfig, snapshots: list[dict[str, Any]]) -> None:
-    path = _uploaded_snapshot_store_path(config)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "updated_at": _iso_utc(datetime.now(tz=UTC)),
-        "snapshots": snapshots,
-    }
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    write_json_text(
+        _uploaded_snapshot_store_path(config),
+        {
+            "updated_at": format_utc_datetime(datetime.now(tz=UTC)),
+            "snapshots": snapshots,
+        },
+    )
 
 
 def _workflow_graph_from_snapshot(snapshot: dict[str, Any]) -> dict[str, Any] | None:
@@ -337,7 +363,7 @@ def _store_uploaded_snapshot(config: ChatpropConfig, payload: dict[str, Any]) ->
 
     with _uploaded_snapshots_lock:
         records = _read_uploaded_snapshot_records(config)
-        now = _iso_utc(datetime.now(tz=UTC))
+        now = format_utc_datetime(datetime.now(tz=UTC))
         source_key = normalized.get("source_key")
         target = None
         if isinstance(source_key, str):
@@ -397,80 +423,41 @@ def _store_uploaded_snapshot(config: ChatpropConfig, payload: dict[str, Any]) ->
         return _uploaded_snapshot_summary(target)
 
 
-def _parse_datetime(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    normalized = value.strip()
-    if not normalized:
-        return None
-    if normalized.endswith("Z"):
-        normalized = normalized[:-1] + "+00:00"
-    try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC)
-
-
-def _iso_utc(value: datetime) -> str:
-    return value.astimezone(UTC).isoformat()
-
-
 def _extract_session_window(path: Path) -> tuple[str, str]:
     first_timestamp: datetime | None = None
     last_timestamp: datetime | None = None
 
-    with path.open("r", encoding="utf-8", errors="replace") as handle:
-        for raw_line in handle:
-            line = raw_line.strip()
-            if not line:
-                continue
-            try:
-                payload = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            timestamp = payload.get("timestamp")
-            if not isinstance(timestamp, str):
-                continue
-            parsed = _parse_datetime(timestamp)
-            if parsed is None:
-                continue
-            if first_timestamp is None:
-                first_timestamp = parsed
-            last_timestamp = parsed
+    for payload in iter_jsonl_dicts(path):
+        timestamp = payload.get("timestamp")
+        if not isinstance(timestamp, str):
+            continue
+        parsed = parse_utc_datetime(timestamp)
+        if parsed is None:
+            continue
+        if first_timestamp is None:
+            first_timestamp = parsed
+        last_timestamp = parsed
 
     if first_timestamp and last_timestamp:
-        return _iso_utc(first_timestamp), _iso_utc(last_timestamp)
+        return format_utc_datetime(first_timestamp), format_utc_datetime(last_timestamp)
 
     stat = path.stat()
     fallback = datetime.fromtimestamp(stat.st_mtime, tz=UTC)
-    fallback_iso = _iso_utc(fallback)
+    fallback_iso = format_utc_datetime(fallback)
     return fallback_iso, fallback_iso
 
 
 def _mtime_window(path: Path) -> tuple[str, str]:
     fallback = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
-    fallback_iso = _iso_utc(fallback)
+    fallback_iso = format_utc_datetime(fallback)
     return fallback_iso, fallback_iso
 
 
 def _extract_session_cwd(path: Path, *, max_lines: int = 500) -> str | None:
-    with path.open("r", encoding="utf-8", errors="replace") as handle:
-        for index, raw_line in enumerate(handle, start=1):
-            if index > max_lines:
-                break
-            line = raw_line.strip()
-            if not line:
-                continue
-            try:
-                payload = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            cwd = payload.get("cwd")
-            if isinstance(cwd, str) and cwd.strip():
-                return cwd.strip()
+    for payload in iter_jsonl_dicts(path, max_lines=max_lines):
+        cwd = payload.get("cwd")
+        if isinstance(cwd, str) and cwd.strip():
+            return cwd.strip()
     return None
 
 
@@ -523,7 +510,7 @@ def _read_archive_metadata_windows(
 
     windows: dict[str, tuple[str, str]] = {}
     for metadata_path in metadata_root.glob("*.json"):
-        payload = read_json_dict(metadata_path)
+        payload = _read_json_dict(metadata_path)
         session_id = payload.get("session_id")
         started_at = payload.get("started_at")
         ended_at = payload.get("ended_at")
@@ -540,7 +527,7 @@ def _read_archive_metadata_windows(
 def _read_archive_index(config: ChatpropConfig) -> dict[Path, set[str]]:
     index_path = config.state_dir.expanduser() / "archive" / "index.json"
     archive_root = config.state_dir.expanduser() / "archive"
-    payload = read_json_dict(index_path)
+    payload = _read_json_dict(index_path)
     branches = payload.get("branches")
     if not isinstance(branches, dict):
         return {}
@@ -639,7 +626,7 @@ def _merged_pr_cache_path(config: ChatpropConfig) -> Path:
 def _load_merged_pr_cache(
     config: ChatpropConfig,
 ) -> tuple[str | None, list[dict[str, Any]], str | None]:
-    payload = read_json_dict(_merged_pr_cache_path(config))
+    payload = _read_json_dict(_merged_pr_cache_path(config))
     updated_at_raw = payload.get("updated_at")
     updated_at = updated_at_raw if isinstance(updated_at_raw, str) and updated_at_raw.strip() else None
     scope_raw = payload.get("scope")
@@ -665,16 +652,16 @@ def _write_merged_pr_cache(
     path = _merged_pr_cache_path(config)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        "updated_at": _iso_utc(datetime.now(tz=UTC)),
+        "updated_at": format_utc_datetime(datetime.now(tz=UTC)),
         "scope": MERGED_PR_CACHE_SCOPE,
         "author": author,
         "merged_prs": merged_prs,
     }
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    write_json_text(path, payload)
 
 
 def _merged_since_date(updated_at: str | None) -> str | None:
-    parsed = _parse_datetime(updated_at)
+    parsed = parse_utc_datetime(updated_at)
     if parsed is None:
         return None
     return parsed.date().isoformat()
@@ -1063,7 +1050,7 @@ def _branch_cache_path(config: ChatpropConfig) -> Path:
 
 
 def _load_branch_cache(config: ChatpropConfig) -> dict[str, dict[str, Any]]:
-    payload = read_json_dict(_branch_cache_path(config))
+    payload = _read_json_dict(_branch_cache_path(config))
     entries = payload.get("branches")
     if not isinstance(entries, dict):
         return {}
@@ -1078,14 +1065,14 @@ def _write_branch_cache(config: ChatpropConfig, entries: dict[str, dict[str, Any
     path = _branch_cache_path(config)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        "updated_at": _iso_utc(datetime.now(tz=UTC)),
+        "updated_at": format_utc_datetime(datetime.now(tz=UTC)),
         "branches": entries,
     }
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    write_json_text(path, payload)
 
 
 def _cached_outcome_is_fresh(entry: dict[str, Any]) -> bool:
-    fetched_at = _parse_datetime(entry.get("fetched_at") if isinstance(entry.get("fetched_at"), str) else None)
+    fetched_at = parse_utc_datetime(entry.get("fetched_at") if isinstance(entry.get("fetched_at"), str) else None)
     if fetched_at is None:
         return False
     return datetime.now(tz=UTC) - fetched_at <= CATALOG_CACHE_TTL
@@ -1132,7 +1119,7 @@ def _get_branch_outcome(
         include_commit_lookup=refresh,
         merged_pr_lookup=merged_pr_lookup,
     )
-    outcome["fetched_at"] = _iso_utc(datetime.now(tz=UTC))
+    outcome["fetched_at"] = format_utc_datetime(datetime.now(tz=UTC))
     cache[branch] = outcome
     return outcome
 
@@ -1140,7 +1127,7 @@ def _get_branch_outcome(
 def _clean_catalog_jobs(now: datetime) -> None:
     stale_job_ids: list[str] = []
     for job_id, job in _catalog_jobs.items():
-        updated_at = _parse_datetime(job["updated_at"])
+        updated_at = parse_utc_datetime(job["updated_at"])
         if updated_at is None:
             stale_job_ids.append(job_id)
             continue
@@ -1156,12 +1143,12 @@ def _set_catalog_job_state(job_id: str, updates: dict[str, Any]) -> None:
         if job is None:
             return
         job.update(updates)
-        job["updated_at"] = _iso_utc(datetime.now(tz=UTC))
+        job["updated_at"] = format_utc_datetime(datetime.now(tz=UTC))
 
 
 def _create_catalog_job(refresh: bool) -> dict[str, Any]:
     job_id = uuid.uuid4().hex
-    now = _iso_utc(datetime.now(tz=UTC))
+    now = format_utc_datetime(datetime.now(tz=UTC))
     job = {
         "job_id": job_id,
         "status": "running",
@@ -1423,13 +1410,13 @@ def _build_catalog(
                 if isinstance(repo_counts, dict):
                     repo_counts[repo] = int(repo_counts.get(repo, 0)) + 1
 
-            first_seen = _parse_datetime(row["first_seen_at"])
-            current_start = _parse_datetime(started_at)
+            first_seen = parse_utc_datetime(row["first_seen_at"])
+            current_start = parse_utc_datetime(started_at)
             if first_seen and current_start and current_start < first_seen:
                 row["first_seen_at"] = started_at
 
-            last_seen = _parse_datetime(row["last_seen_at"])
-            current_end = _parse_datetime(ended_at)
+            last_seen = parse_utc_datetime(row["last_seen_at"])
+            current_end = parse_utc_datetime(ended_at)
             if last_seen and current_end and current_end > last_seen:
                 row["last_seen_at"] = ended_at
 
@@ -1448,7 +1435,7 @@ def _build_catalog(
         started_at = session.get("started_at")
         if not isinstance(started_at, str):
             continue
-        parsed_start = _parse_datetime(started_at)
+        parsed_start = parse_utc_datetime(started_at)
         if parsed_start is None:
             continue
         if earliest_session_start is None or parsed_start < earliest_session_start:
@@ -1685,22 +1672,14 @@ def _build_catalog(
     total_session_count = len(sessions) + uploaded_session_count
     total_branch_count = len(branches_sorted) + uploaded_branch_count
 
-    flowchart_options = {
-        "min_node_count": DEFAULT_FLOWCHART_MIN_NODE_COUNT,
-        "min_edge_count": DEFAULT_FLOWCHART_MIN_EDGE_COUNT,
-        "max_nodes": DEFAULT_FLOWCHART_MAX_NODES,
-        "max_edges": DEFAULT_FLOWCHART_MAX_EDGES,
-    }
     flowchart_payload = build_flowchart_payload(
         workflow_graph,
-        **flowchart_options,
         session_count=total_session_count,
         branch_count=total_branch_count,
-        options=flowchart_options,
     )
 
     return {
-        "generated_at": _iso_utc(datetime.now(tz=UTC)),
+        "generated_at": format_utc_datetime(datetime.now(tz=UTC)),
         "session_count": total_session_count,
         "branch_count": total_branch_count,
         "local_session_count": len(sessions),
@@ -1948,62 +1927,62 @@ class ChatPropHandler(BaseHTTPRequestHandler):
 
         return workflow_graph, catalog
 
-    def _serve_flowchart_render(self) -> None:
+    def _read_flowchart_request(
+        self,
+        *,
+        config: ChatpropConfig | None = None,
+    ) -> tuple[dict[str, Any], dict[str, int], dict[str, Any], dict[str, Any] | None] | None:
         payload = self._read_json_body()
         if payload is None:
-            return
+            return None
 
         options = _flowchart_options_from_payload(payload)
         if options is None:
             self.send_error(400, "Invalid flowchart options")
-            return
+            return None
 
-        resolved = self._resolve_flowchart_graph(payload.get("workflow_graph"))
+        resolved = self._resolve_flowchart_graph(payload.get("workflow_graph"), config=config)
         if resolved is None:
-            return
+            return None
         workflow_graph, catalog = resolved
-        rendered = build_flowchart_payload(workflow_graph, **options, catalog=catalog, options=options)
+        return payload, options, workflow_graph, catalog
+
+    def _serve_flowchart_render(self) -> None:
+        request = self._read_flowchart_request()
+        if request is None:
+            return
+        _, options, workflow_graph, catalog = request
+        rendered = build_flowchart_payload(workflow_graph, catalog=catalog, options=options)
         self._serve_json(rendered)
 
     def _serve_flowchart_save(self) -> None:
-        payload = self._read_json_body()
-        if payload is None:
-            return
-
-        options = _flowchart_options_from_payload(payload)
-        if options is None:
-            self.send_error(400, "Invalid flowchart options")
-            return
-
         config = load_config()
-        resolved = self._resolve_flowchart_graph(payload.get("workflow_graph"), config=config)
-        if resolved is None:
+        request = self._read_flowchart_request(config=config)
+        if request is None:
             return
-        workflow_graph, catalog = resolved
-        rendered = build_flowchart_payload(workflow_graph, **options, catalog=catalog, options=options)
+        payload, options, workflow_graph, catalog = request
+        rendered = build_flowchart_payload(workflow_graph, catalog=catalog, options=options)
 
         export_root = config.state_dir.expanduser() / "cache"
-        default_mermaid_path = export_root / DEFAULT_FLOWCHART_EXPORT_RELATIVE_MERMAID
-        default_json_path = export_root / DEFAULT_FLOWCHART_EXPORT_RELATIVE_JSON
-        mermaid_path_raw = payload.get("mermaid_path")
-        json_path_raw = payload.get("json_path")
+        mermaid_path, mermaid_error = _resolve_output_path_value(
+            payload.get("mermaid_path"),
+            default=export_root / DEFAULT_FLOWCHART_EXPORT_RELATIVE_MERMAID,
+            field_name="mermaid_path",
+            blank_uses_default=True,
+        )
+        if mermaid_error is not None:
+            self.send_error(400, mermaid_error)
+            return
 
-        mermaid_path = _parse_output_path(mermaid_path_raw)
-        if mermaid_path is None:
-            if mermaid_path_raw is not None and not (
-                isinstance(mermaid_path_raw, str) and not mermaid_path_raw.strip()
-            ):
-                self.send_error(400, "mermaid_path must be a path string")
-                return
-            mermaid_path = default_mermaid_path
-
-        json_path = _parse_output_path(json_path_raw)
-        if json_path is None:
-            if json_path_raw is None:
-                json_path = default_json_path
-            elif not (isinstance(json_path_raw, str) and not json_path_raw.strip()):
-                self.send_error(400, "json_path must be a path string")
-                return
+        json_path, json_error = _resolve_output_path_value(
+            payload.get("json_path"),
+            default=export_root / DEFAULT_FLOWCHART_EXPORT_RELATIVE_JSON,
+            field_name="json_path",
+            blank_uses_default=False,
+        )
+        if json_error is not None:
+            self.send_error(400, json_error)
+            return
 
         write_flowchart_outputs(payload=rendered, mermaid_path=mermaid_path, json_path=json_path)
         self._serve_json(

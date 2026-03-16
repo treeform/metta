@@ -6,11 +6,12 @@ import json
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import UTC, datetime
-from itertools import pairwise
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from metta.chatprop.local.archive_support import parse_utc_datetime
+from metta.chatprop.local.flowchart import render_mermaid_graph
 from metta.chatprop.local.indexer import BranchSegment
 
 _MAX_EVENT_TEXT_CHARS = 4000
@@ -103,23 +104,6 @@ class _Event:
     text: str
 
 
-def _parse_datetime(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    normalized = value.strip()
-    if not normalized:
-        return None
-    if normalized.endswith("Z"):
-        normalized = normalized[:-1] + "+00:00"
-    try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC)
-
-
 def _extract_text_parts(value: Any) -> list[str]:
     if isinstance(value, str):
         stripped = value.strip()
@@ -156,7 +140,7 @@ def _collapse_text(parts: list[str]) -> str:
 def _extract_event_from_payload(obj: dict[str, Any], order: int) -> list[_Event]:
     timestamp_raw = obj.get("timestamp")
     timestamp_text = timestamp_raw if isinstance(timestamp_raw, str) else None
-    timestamp = _parse_datetime(timestamp_text)
+    timestamp = parse_utc_datetime(timestamp_text)
     msg_type = obj.get("type")
     events: list[_Event] = []
 
@@ -497,8 +481,8 @@ def analyze_session_feature_chunks(
     analyzed: list[dict[str, Any]] = []
 
     for chunk in chunks:
-        start = _parse_datetime(chunk.get("started_at"))
-        end = _parse_datetime(chunk.get("ended_at"))
+        start = parse_utc_datetime(chunk.get("started_at"))
+        end = parse_utc_datetime(chunk.get("ended_at"))
         chunk_events = [event for event in events if _event_in_window(event, start=start, end=end)]
 
         chunk_users = [event for event in chunk_events if event.role == "user"]
@@ -808,10 +792,10 @@ class SkillGraphAccumulator:
                 example=f"{session_id}:{chunk.get('branch')}",
             )
 
-        for source, target in pairwise(planning_skills):
+        for source, target in zip(planning_skills, planning_skills[1:], strict=False):
             if isinstance(source, str) and isinstance(target, str):
                 self._record_edge(source, target, phase="planning")
-        for source, target in pairwise(revision_skills):
+        for source, target in zip(revision_skills, revision_skills[1:], strict=False):
             if isinstance(source, str) and isinstance(target, str):
                 self._record_edge(source, target, phase="revision")
 
@@ -1108,10 +1092,6 @@ def merge_workflow_graphs(
     }
 
 
-def _escape_mermaid(value: str) -> str:
-    return value.replace('"', "'")
-
-
 def build_skill_dendrogram(
     explicit_skills: list[str],
     *,
@@ -1164,18 +1144,11 @@ def build_skill_dendrogram(
         node_meta.keys(),
         key=lambda node_id: (int(node_meta[node_id]["depth"]), node_id),
     )
-    node_alias = {node_id: f"d{index}" for index, node_id in enumerate(ordered_ids)}
 
     nodes_out: list[dict[str, Any]] = []
-    lines = ["graph TD"]
-    lines.append("classDef root fill:#1f2937,stroke:#93c5fd,color:#e5e7eb;")
-    lines.append("classDef group fill:#0f172a,stroke:#64748b,color:#cbd5e1;")
-    lines.append("classDef skill fill:#111827,stroke:#34d399,color:#d1fae5;")
-    lines.append("classDef group_skill fill:#1f2937,stroke:#f59e0b,color:#fef3c7;")
-
+    mermaid_nodes: list[dict[str, str]] = []
     for node_id in ordered_ids:
         info = node_meta[node_id]
-        alias = node_alias[node_id]
         if node_id == "":
             kind = "root"
             output_id = "root"
@@ -1194,8 +1167,7 @@ def build_skill_dendrogram(
         count = int(info["count"])
         if kind in {"skill", "group_skill"} and count > 0:
             label = f"{label}<br/>count={count}"
-        lines.append(f'{alias}["{_escape_mermaid(label)}"]')
-        lines.append(f"class {alias} {kind};")
+        mermaid_nodes.append({"id": output_id, "label": label, "class_name": kind})
 
         output_node: dict[str, Any] = {
             "id": output_id,
@@ -1212,7 +1184,6 @@ def build_skill_dendrogram(
         source_id = "root" if source == "" else source
         target_id = target
         edges_out.append({"source": source_id, "target": target_id})
-        lines.append(f"{node_alias[source]} --> {node_alias[target]}")
 
     return {
         "skill_count": len(skills),
@@ -1220,5 +1191,16 @@ def build_skill_dendrogram(
         "edge_count": len(edges_out),
         "nodes": nodes_out,
         "edges": edges_out,
-        "mermaid": "\n".join(lines) + "\n",
+        "mermaid": render_mermaid_graph(
+            direction="TD",
+            alias_prefix="d",
+            class_definitions=[
+                "classDef root fill:#1f2937,stroke:#93c5fd,color:#e5e7eb;",
+                "classDef group fill:#0f172a,stroke:#64748b,color:#cbd5e1;",
+                "classDef skill fill:#111827,stroke:#34d399,color:#d1fae5;",
+                "classDef group_skill fill:#1f2937,stroke:#f59e0b,color:#fef3c7;",
+            ],
+            nodes=mermaid_nodes,
+            edges=edges_out,
+        ),
     }

@@ -7,14 +7,8 @@ from metta.chatprop.local.indexer import (
 )
 
 
-def _write_jsonl(path: Path, lines: list[str]) -> None:
-    serialized: list[str] = []
-    for line in lines:
-        if isinstance(line, str):
-            serialized.append(line)
-        else:
-            serialized.append(str(line))
-    path.write_text("\n".join(serialized) + "\n", encoding="utf-8")
+def _write_jsonl(path: Path, rows: list[str]) -> None:
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 
 def test_extract_work_branches_treats_main_as_prelude(tmp_path: Path) -> None:

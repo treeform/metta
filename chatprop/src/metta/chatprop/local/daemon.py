@@ -7,12 +7,13 @@ import os
 import shutil
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from metta.chatprop.config import ChatpropConfig
-from metta.chatprop.local.archive_support import archive_root, read_json_dict
+from metta.chatprop.local.archive_support import format_utc_datetime, iter_jsonl_dicts
+from metta.chatprop.local.archive_support import read_json_dict as _read_json_dict
 from metta.chatprop.local.indexer import add_transcript_to_index, extract_branches_from_transcript
 from metta.chatprop.local.models import BranchIndex, ManifestEntry, TranscriptMetadata, TranscriptSource, utc_now_iso
 
@@ -35,12 +36,16 @@ class DaemonStatus:
     manifest_entry_count: int
 
 
+def _archive_root(config: ChatpropConfig) -> Path:
+    return config.state_dir.expanduser() / "archive"
+
+
 def _manifest_path(config: ChatpropConfig) -> Path:
     return config.state_dir.expanduser() / "manifest.json"
 
 
 def _index_path(config: ChatpropConfig) -> Path:
-    return archive_root(config) / "index.json"
+    return _archive_root(config) / "index.json"
 
 
 def _archive_transcript_key(source: TranscriptSource, session_id: str, mtime_ns: int) -> str:
@@ -69,7 +74,7 @@ def _write_json_atomic(path: Path, payload: dict[str, object]) -> None:
 
 def _read_index(config: ChatpropConfig) -> BranchIndex:
     path = _index_path(config)
-    payload = read_json_dict(path)
+    payload = _read_json_dict(path)
     branches_raw = payload.get("branches")
     branches: dict[str, list[str]] = {}
     if isinstance(branches_raw, dict):
@@ -87,12 +92,12 @@ def _read_index(config: ChatpropConfig) -> BranchIndex:
 
 def _write_index(config: ChatpropConfig, index: BranchIndex) -> None:
     path = _index_path(config)
-    _write_json_atomic(path, index.to_dict())
+    _write_json_atomic(path, asdict(index))
 
 
 def _read_manifest(config: ChatpropConfig) -> dict[str, ManifestEntry]:
     manifest_path = _manifest_path(config)
-    raw = read_json_dict(manifest_path)
+    raw = _read_json_dict(manifest_path)
 
     entries: dict[str, ManifestEntry] = {}
     for transcript_path, payload in raw.items():
@@ -123,14 +128,14 @@ def _read_manifest(config: ChatpropConfig) -> dict[str, ManifestEntry]:
 
 def _write_manifest(config: ChatpropConfig, entries: dict[str, ManifestEntry]) -> None:
     manifest_path = _manifest_path(config)
-    payload = {path: entry.to_dict() for path, entry in sorted(entries.items())}
+    payload = {path: asdict(entry) for path, entry in sorted(entries.items())}
     _write_json_atomic(manifest_path, payload)
 
 
 def _write_metadata(config: ChatpropConfig, metadata: TranscriptMetadata) -> None:
     key = _archive_metadata_key(metadata.session_id)
-    path = archive_root(config) / key
-    _write_json_atomic(path, metadata.to_dict())
+    path = _archive_root(config) / key
+    _write_json_atomic(path, asdict(metadata))
 
 
 def _archive_transcript(
@@ -141,7 +146,7 @@ def _archive_transcript(
     transcript_path: Path,
 ) -> str:
     key = _archive_transcript_key(source, session_id, mtime_ns)
-    target = archive_root(config) / key
+    target = _archive_root(config) / key
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(transcript_path, target)
     return key
@@ -158,10 +163,6 @@ def _iter_source_files(config: ChatpropConfig):
             yield source, path
 
 
-def _timestamp_to_iso(timestamp: float) -> str:
-    return datetime.fromtimestamp(timestamp, tz=UTC).isoformat()
-
-
 def _mtime_ns_from_stat(stat: os.stat_result) -> int:
     mtime_ns = getattr(stat, "st_mtime_ns", None)
     if isinstance(mtime_ns, int):
@@ -174,31 +175,22 @@ def _extract_session_details(path: Path) -> tuple[str, str, str]:
     first_timestamp: str | None = None
     last_timestamp: str | None = None
 
-    with path.open("r", encoding="utf-8", errors="replace") as handle:
-        for raw_line in handle:
-            line = raw_line.strip()
-            if not line:
-                continue
-            try:
-                payload = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+    for payload in iter_jsonl_dicts(path):
+        timestamp = payload.get("timestamp")
+        if isinstance(timestamp, str):
+            if first_timestamp is None:
+                first_timestamp = timestamp
+            last_timestamp = timestamp
 
-            timestamp = payload.get("timestamp")
-            if isinstance(timestamp, str):
-                if first_timestamp is None:
-                    first_timestamp = timestamp
-                last_timestamp = timestamp
-
-            if payload.get("type") == "session_meta":
-                item_payload = payload.get("payload")
-                if isinstance(item_payload, dict):
-                    candidate_id = item_payload.get("id")
-                    if isinstance(candidate_id, str) and candidate_id.strip():
-                        session_id = candidate_id.strip()
+        if payload.get("type") == "session_meta":
+            item_payload = payload.get("payload")
+            if isinstance(item_payload, dict):
+                candidate_id = item_payload.get("id")
+                if isinstance(candidate_id, str) and candidate_id.strip():
+                    session_id = candidate_id.strip()
 
     stat = path.stat()
-    fallback = _timestamp_to_iso(stat.st_mtime)
+    fallback = format_utc_datetime(datetime.fromtimestamp(stat.st_mtime, tz=UTC))
     return session_id, first_timestamp or fallback, last_timestamp or fallback
 
 
@@ -321,9 +313,9 @@ def upload_session(config: ChatpropConfig, session_id: str) -> TranscriptMetadat
 def get_status(config: ChatpropConfig) -> DaemonStatus:
     manifest = _read_manifest(config)
     index = _read_index(config)
-    archive_root_path = archive_root(config)
-    transcripts_root = archive_root_path / "transcripts"
-    metadata_root = archive_root_path / "metadata"
+    archive_root = _archive_root(config)
+    transcripts_root = archive_root / "transcripts"
+    metadata_root = archive_root / "metadata"
     transcript_count = len(list(transcripts_root.rglob("*.jsonl"))) if transcripts_root.is_dir() else 0
     metadata_count = len(list(metadata_root.glob("*.json"))) if metadata_root.is_dir() else 0
     return DaemonStatus(

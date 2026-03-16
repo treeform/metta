@@ -22,16 +22,6 @@ class TranscriptMetadata:
     transcript_path: str
     size_bytes: int
 
-    def to_dict(self) -> dict[str, str | int]:
-        return {
-            "session_id": self.session_id,
-            "source": self.source,
-            "started_at": self.started_at,
-            "ended_at": self.ended_at,
-            "transcript_path": self.transcript_path,
-            "size_bytes": self.size_bytes,
-        }
-
 
 @dataclass(frozen=True)
 class ManifestEntry:
@@ -42,21 +32,8 @@ class ManifestEntry:
     uploaded_at: str
     transcript_path_key: str
 
-    def to_dict(self) -> dict[str, str | int]:
-        return {
-            "source": self.source,
-            "transcript_path": self.transcript_path,
-            "mtime_ns": self.mtime_ns,
-            "size_bytes": self.size_bytes,
-            "uploaded_at": self.uploaded_at,
-            "transcript_path_key": self.transcript_path_key,
-        }
-
 
 @dataclass(frozen=True)
 class BranchIndex:
     updated_at: str
     branches: dict[str, list[str]]
-
-    def to_dict(self) -> dict[str, object]:
-        return {"updated_at": self.updated_at, "branches": self.branches}

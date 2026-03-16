@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 import subprocess
 import sys
@@ -13,6 +12,7 @@ import click
 
 from metta.chatprop.analyze import build_analysis_context, run_analysis
 from metta.chatprop.config import ChatpropConfig, default_config_path, load_config
+from metta.chatprop.local.archive_support import write_json_text
 from metta.chatprop.local.backend.server import build_catalog_snapshot
 from metta.chatprop.local.backend.server import run_server as run_local_server
 from metta.chatprop.local.daemon import get_status, run_daemon_forever, run_daemon_once, upload_session
@@ -53,10 +53,6 @@ def _render_local_config_toml(
     )
 
 
-def _has_transcript_content(paths: list[Path]) -> bool:
-    return any(read_transcript(path).strip() for path in paths)
-
-
 def _current_branch() -> str:
     result = subprocess.run(
         ["git", "rev-parse", "--abbrev-ref", "HEAD"],
@@ -83,7 +79,7 @@ def _echo_match_summary(branch_list: list[str], matches: list[TranscriptFile], *
 
 
 def _validate_match_content_or_exit(matches: list[TranscriptFile]) -> None:
-    if _has_transcript_content([tf.path for tf in matches]):
+    if any(read_transcript(tf.path).strip() for tf in matches):
         return
     click.echo("Matched transcripts contain no parseable conversation/tool data. Aborting.")
     sys.exit(1)
@@ -389,8 +385,7 @@ def snapshot(config_path: str, refresh: bool, output_path: str) -> None:
         "workflow_graph": workflow_graph,
     }
     path = Path(output_path).expanduser()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    write_json_text(path, payload)
     click.echo(f"snapshot exported: {path.resolve()}")
 
 

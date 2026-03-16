@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from metta.chatprop.local.archive_support import iter_jsonl_dicts
 from metta.chatprop.local.models import BranchIndex, utc_now_iso
 
 MAIN_LIKE_BRANCHES = {"main", "master", "head"}
@@ -121,33 +122,24 @@ def extract_branch_segments_from_transcript(path: Path) -> list[BranchSegment]:
         return []
 
     segments: list[BranchSegment] = []
-    with path.open("r", encoding="utf-8", errors="replace") as handle:
-        for raw_line in handle:
-            line = raw_line.strip()
-            if not line:
-                continue
-            try:
-                payload = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+    for payload in iter_jsonl_dicts(path):
+        timestamp_raw = payload.get("timestamp")
+        timestamp = timestamp_raw if isinstance(timestamp_raw, str) and timestamp_raw.strip() else None
 
-            timestamp_raw = payload.get("timestamp")
-            timestamp = timestamp_raw if isinstance(timestamp_raw, str) and timestamp_raw.strip() else None
-
-            branches = [_normalize_branch_name(branch) for branch in _iter_branch_fields(payload)]
-            branches.extend(_normalize_branch_name(branch) for branch in _extract_branches_from_payload(payload))
-            for branch in branches:
-                if not branch:
-                    continue
-                if not segments or segments[-1].branch != branch:
-                    segments.append(BranchSegment(branch=branch, started_at=timestamp, ended_at=timestamp))
-                    continue
-                last = segments[-1]
-                segments[-1] = BranchSegment(
-                    branch=last.branch,
-                    started_at=last.started_at,
-                    ended_at=timestamp or last.ended_at,
-                )
+        branches = [_normalize_branch_name(branch) for branch in _iter_branch_fields(payload)]
+        branches.extend(_normalize_branch_name(branch) for branch in _extract_branches_from_payload(payload))
+        for branch in branches:
+            if not branch:
+                continue
+            if not segments or segments[-1].branch != branch:
+                segments.append(BranchSegment(branch=branch, started_at=timestamp, ended_at=timestamp))
+                continue
+            last = segments[-1]
+            segments[-1] = BranchSegment(
+                branch=last.branch,
+                started_at=last.started_at,
+                ended_at=timestamp or last.ended_at,
+            )
     return segments
 
 

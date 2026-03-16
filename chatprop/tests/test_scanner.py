@@ -21,8 +21,7 @@ def test_find_transcripts_uses_archive_index(tmp_path: Path, make_chatprop_confi
                 "updated_at": "2026-01-01T00:00:00+00:00",
                 "branches": {"feature/x": ["transcripts/codex/session-x-123.jsonl"]},
             }
-        )
-        + "\n",
+        ),
         encoding="utf-8",
     )
 

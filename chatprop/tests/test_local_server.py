@@ -373,7 +373,9 @@ def test_store_uploaded_snapshot_replaces_existing_source_key(tmp_path: Path, ma
 
 
 def test_build_catalog_keeps_single_indexed_branch_feature_chunk(
-    tmp_path: Path, monkeypatch, make_chatprop_config
+    tmp_path: Path,
+    monkeypatch,
+    make_chatprop_config,
 ) -> None:
     config = make_chatprop_config(tmp_path)
     transcript_path = tmp_path / "session.jsonl"
@@ -434,7 +436,9 @@ def test_build_catalog_keeps_single_indexed_branch_feature_chunk(
 
 
 def test_build_catalog_loads_explicit_skills_from_repo_root_not_cwd(
-    tmp_path: Path, monkeypatch, make_chatprop_config
+    tmp_path: Path,
+    monkeypatch,
+    make_chatprop_config,
 ) -> None:
     config = make_chatprop_config(tmp_path)
     fake_cwd = tmp_path / "chatprop"
@@ -462,7 +466,9 @@ def test_build_catalog_loads_explicit_skills_from_repo_root_not_cwd(
 
 
 def test_build_catalog_merges_uploaded_snapshots_when_local_archive_is_empty(
-    tmp_path: Path, monkeypatch, make_chatprop_config
+    tmp_path: Path,
+    monkeypatch,
+    make_chatprop_config,
 ) -> None:
     config = make_chatprop_config(tmp_path)
 

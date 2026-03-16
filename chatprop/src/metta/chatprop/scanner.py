@@ -1,13 +1,17 @@
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
 from metta.chatprop.config import ChatpropConfig
-from metta.chatprop.local.archive_support import archive_root, parse_archived_session_id, read_json_dict
+from metta.chatprop.local.archive_support import (
+    archive_root,
+    iter_jsonl_dicts,
+    parse_archived_session_id,
+    read_json_dict,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -156,36 +160,28 @@ def _grep_file_for_branches(path: Path, branch_names: list[str]) -> list[str]:
 
 def read_transcript(path: Path) -> str:
     lines = []
-    with open(path, errors="replace") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            msg_type = obj.get("type")
-            if msg_type == "user" or msg_type == "assistant":
-                content = _extract_content(obj)
-                if content:
-                    role = "USER" if msg_type == "user" else "ASSISTANT"
-                    lines.append(f"[{role}]: {content}")
-            elif msg_type == "event_msg":
-                content = _extract_event_message(obj)
-                if content:
-                    lines.append(content)
-            elif msg_type == "response_item":
-                lines.extend(_extract_response_item_lines(obj))
-            elif msg_type == "progress":
-                data = obj.get("data", {})
-                tool_name = data.get("toolName", "")
-                tool_input = data.get("input", "")
-                tool_output = data.get("output", "")
-                if tool_name:
-                    lines.append(f"[TOOL:{tool_name}]: input={_truncate(str(tool_input), 500)}")
-                    if tool_output:
-                        lines.append(f"[TOOL_RESULT]: {_truncate(str(tool_output), 500)}")
+    for obj in iter_jsonl_dicts(path):
+        msg_type = obj.get("type")
+        if msg_type == "user" or msg_type == "assistant":
+            content = _extract_content(obj)
+            if content:
+                role = "USER" if msg_type == "user" else "ASSISTANT"
+                lines.append(f"[{role}]: {content}")
+        elif msg_type == "event_msg":
+            content = _extract_event_message(obj)
+            if content:
+                lines.append(content)
+        elif msg_type == "response_item":
+            lines.extend(_extract_response_item_lines(obj))
+        elif msg_type == "progress":
+            data = obj.get("data", {})
+            tool_name = data.get("toolName", "")
+            tool_input = data.get("input", "")
+            tool_output = data.get("output", "")
+            if tool_name:
+                lines.append(f"[TOOL:{tool_name}]: input={_truncate(str(tool_input), 500)}")
+                if tool_output:
+                    lines.append(f"[TOOL_RESULT]: {_truncate(str(tool_output), 500)}")
     return "\n".join(lines)
 
 
