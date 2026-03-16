@@ -55,14 +55,20 @@ class PolicyRow(Ownable):
     version_count: int
 
     @classmethod
-    def from_model(cls, policy: Policy) -> "PolicyRow":
+    def from_model(
+        cls,
+        policy: Policy,
+        version_count: int | None = None,
+    ) -> "PolicyRow":
         return cls(
             id=policy.id,
             name=policy.name,
             created_at=policy.created_at,
             user_id=policy.user_id,
             attributes=policy.attributes or {},
-            version_count=len(policy.versions) if policy.versions else 0,
+            version_count=(
+                version_count if version_count is not None else (len(policy.versions) if policy.versions else 0)
+            ),
         )
 
 
@@ -570,7 +576,7 @@ def create_stats_router() -> APIRouter:
             visible_to_user_id=user.id if user else None,
             filter_visibility=filter_visibility,
         )
-        entries = [PolicyRow.from_model(p) for p in policies]
+        entries = [PolicyRow.from_model(policy, version_count) for policy, version_count in policies]
         await fill_user_data(entries, current_user=user)
         return PoliciesResponse(entries=entries, total_count=total_count)
 

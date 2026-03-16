@@ -6,7 +6,7 @@ from typing import Literal
 from uuid import UUID
 
 import boto3
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func
@@ -92,8 +92,8 @@ def _agent_idx_from_filename(filename: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
-async def get_session():
-    async with db_session() as session:
+async def get_session(request: Request):
+    async with db_session(read_only=request.method == "GET") as session:
         yield session
 
 

@@ -96,7 +96,7 @@ async def _get_latest_policy_version_internal(session: AsyncSession, policy_id: 
     ).scalar_one_or_none()
 
 
-@with_db
+@with_db(read_only=True)
 async def get_policy_version_with_name(
     policy_version_id: UUID,
     visible_to_user_id: str | None = None,
@@ -114,7 +114,7 @@ async def get_policy_version_with_name(
     return (await session.execute(query)).scalar_one_or_none()
 
 
-@with_db
+@with_db(read_only=True)
 async def get_policies(
     name_exact: str | None = None,
     name_fuzzy: str | None = None,
@@ -122,15 +122,27 @@ async def get_policies(
     offset: int = 0,
     visible_to_user_id: str | None = None,
     filter_visibility: bool = False,
-) -> tuple[list[Policy], int]:
+) -> tuple[list[tuple[Policy, int]], int]:
     session = get_db()
 
-    query = select(Policy)
+    version_counts = (
+        select(
+            col(PolicyVersion.policy_id).label("policy_id"),
+            func.count(col(PolicyVersion.id)).label("version_count"),
+        )
+        .group_by(col(PolicyVersion.policy_id))
+        .subquery()
+    )
+
+    query = select(
+        Policy,
+        func.coalesce(version_counts.c.version_count, 0).label("version_count"),
+    ).outerjoin(version_counts, version_counts.c.policy_id == col(Policy.id))
     count_query = select(func.count()).select_from(Policy)
 
     if name_exact:
-        query = query.filter_by(name=name_exact)
-        count_query = count_query.filter_by(name=name_exact)
+        query = query.where(Policy.name == name_exact)
+        count_query = count_query.where(Policy.name == name_exact)
 
     if name_fuzzy:
         query = query.where(col(Policy.name).ilike(f"%{name_fuzzy}%"))
@@ -147,23 +159,13 @@ async def get_policies(
 
     total = (await session.execute(count_query)).scalar_one()
 
-    policies = list(
-        (
-            await session.execute(
-                query.order_by(col(Policy.created_at).desc())
-                .limit(limit)
-                .offset(offset)
-                .options(selectinload(Policy.versions))
-            )
-        )
-        .scalars()
-        .all()
-    )
+    rows = await session.execute(query.order_by(col(Policy.created_at).desc()).limit(limit).offset(offset))
+    policies = [(policy, int(version_count)) for policy, version_count in rows.all()]
 
     return policies, total
 
 
-@with_db
+@with_db(read_only=True)
 async def get_policy_versions(
     name_exact: str | None = None,
     name_fuzzy: str | None = None,
@@ -229,7 +231,7 @@ async def get_policy_versions(
     return versions, total
 
 
-@with_db
+@with_db(read_only=True)
 async def count_policy_submissions_for_user(user_id: str) -> int:
     session = get_db()
     return (

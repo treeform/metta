@@ -339,7 +339,7 @@ def create_job_router() -> APIRouter:
         limit: int = Query(default=100, ge=1, le=1000),
         offset: int = Query(default=0, ge=0),
     ) -> list[JobRequestResponse]:
-        async with db_session() as session:
+        async with db_session(read_only=True) as session:
             id_query = select(JobRequest.id).order_by(col(JobRequest.created_at).desc()).offset(offset).limit(limit)
             if job_id:
                 id_query = id_query.where(JobRequest.id == job_id)
