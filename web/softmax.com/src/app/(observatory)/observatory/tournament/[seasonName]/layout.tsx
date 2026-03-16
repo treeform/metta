@@ -35,12 +35,10 @@ const SEASON_STATUS_BADGE_CLASSES: Record<SeasonDetail["status"], string> = {
     "border-blue-500/40 text-blue-700 dark:text-blue-300 bg-transparent",
 };
 
-const formatCreatedAt = (iso: string) => {
-  const createdAt = parseDatetime(iso);
-  if (!createdAt) {
-    return "—";
-  }
-  return createdAt.toLocaleString(undefined, {
+const formatTimestamp = (iso: string) => {
+  const dt = parseDatetime(iso);
+  if (!dt) return "—";
+  return dt.toLocaleString(undefined, {
     dateStyle: "medium",
     timeStyle: "short",
   });
@@ -86,8 +84,8 @@ const SeasonDetails: FC<{ seasonName: string }> = async ({ seasonName }) => {
             : ""}
         </span>
         <span>Stages: {season.stage_count}</span>
-        {season.created_at && (
-          <span>Created at: {formatCreatedAt(season.created_at)}</span>
+        {season.started_at && (
+          <span>Started at: {formatTimestamp(season.started_at)}</span>
         )}
         <TournamentDescriptionMeta season={season} />
       </div>
