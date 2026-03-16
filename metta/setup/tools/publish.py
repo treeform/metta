@@ -23,11 +23,13 @@ DISCORD_CHANNEL_WEBHOOK_URL_SECRET_NAME = "discord/channel-webhook/updates"
 class Package(StrEnum):
     COGAMES = "cogames"
     METTAGRID = "mettagrid"
+    PUFFERLIB_CORE = "pufferlib-core"
 
 
 _RELEASE_WORKFLOW_URL_FOR_PACKAGE = {
     Package.COGAMES: "https://github.com/Metta-AI/metta/actions/workflows/release-cogames.yml",
     Package.METTAGRID: "https://github.com/Metta-AI/metta/actions/workflows/release-mettagrid.yml",
+    Package.PUFFERLIB_CORE: "https://github.com/Metta-AI/metta/actions/workflows/release-pufferlib-core.yml",
 }
 
 
@@ -107,9 +109,24 @@ def _bump_last_part_of_version(version: str, /) -> str:
     return ".".join(bumped)
 
 
+# Packages that manage their own version in pyproject.toml rather than following COMPAT_VERSION.
+_SELF_VERSIONED_PACKAGES = {Package.PUFFERLIB_CORE}
+
+
+def _read_pyproject_version(package: str) -> str:
+    pyproject_path = Path(get_repo_root()) / "packages" / package / "pyproject.toml"
+    import tomlkit  # noqa: PLC0415
+
+    doc = tomlkit.parse(pyproject_path.read_text())
+    version = doc["project"]["version"]
+    if not VERSION_PATTERN.match(version):
+        error(f"Version '{version}' in {pyproject_path} does not match expected format.")
+        raise typer.Exit(1)
+    return version
+
+
 def _get_next_version(*, package: str, version_override: Optional[str]) -> str:
     tag_prefix = _tag_prefix_for_package(package)
-    compat = get_compat_version()
 
     if version_override is not None:
         if not VERSION_PATTERN.match(version_override):
@@ -118,29 +135,42 @@ def _get_next_version(*, package: str, version_override: Optional[str]) -> str:
                 "(3-4 dot-separated integers)."
             )
             raise typer.Exit(1)
-        override_compat = parse_compat_version(version_override)
-        if override_compat != compat:
-            error(
-                f"Version override '{version_override}' has compat {override_compat}, but COMPAT_VERSION is {compat}."
-            )
-            raise typer.Exit(1)
+        if package not in _SELF_VERSIONED_PACKAGES:
+            compat = get_compat_version()
+            override_compat = parse_compat_version(version_override)
+            if override_compat != compat:
+                error(
+                    f"Version override '{version_override}' has compat {override_compat}, "
+                    f"but COMPAT_VERSION is {compat}."
+                )
+                raise typer.Exit(1)
         if gitta.resolve_git_ref(f"{tag_prefix}{version_override}"):
             error(f"Tag '{tag_prefix}{version_override}' already exists.")
             raise typer.Exit(1)
 
         return version_override
 
-    else:
-        latest_version = _get_latest_version_for_compat(package, compat)
-        if latest_version is None:
-            next_version = f"{compat}.0"
-        else:
-            next_version = _bump_last_part_of_version(latest_version)
-
-        assert VERSION_PATTERN.match(next_version)
-        assert not gitta.resolve_git_ref(f"{tag_prefix}{next_version}")
-
+    if package in _SELF_VERSIONED_PACKAGES:
+        next_version = _read_pyproject_version(package)
+        if gitta.resolve_git_ref(f"{tag_prefix}{next_version}"):
+            error(
+                f"Tag '{tag_prefix}{next_version}' already exists. "
+                f"Bump the version in packages/{package}/pyproject.toml first."
+            )
+            raise typer.Exit(1)
         return next_version
+
+    compat = get_compat_version()
+    latest_version = _get_latest_version_for_compat(package, compat)
+    if latest_version is None:
+        next_version = f"{compat}.0"
+    else:
+        next_version = _bump_last_part_of_version(latest_version)
+
+    assert VERSION_PATTERN.match(next_version)
+    assert not gitta.resolve_git_ref(f"{tag_prefix}{next_version}")
+
+    return next_version
 
 
 def _pin_dependency_versions(*, package: str, pins: dict[str, str], dry_run: bool) -> None:
