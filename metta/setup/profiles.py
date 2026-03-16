@@ -2,7 +2,13 @@ from enum import Enum
 
 from typing_extensions import NotRequired, TypedDict
 
-from metta.common.util.constants import METTA_AWS_ACCOUNT_ID, METTA_AWS_REGION, METTA_SKYPILOT_URL, METTA_WANDB_ENTITY
+from metta.common.util.constants import (
+    METTA_ARGOCD_SERVER,
+    METTA_AWS_ACCOUNT_ID,
+    METTA_AWS_REGION,
+    METTA_SKYPILOT_URL,
+    METTA_WANDB_ENTITY,
+)
 
 
 class UserType(Enum):
@@ -53,6 +59,7 @@ PROFILE_DEFINITIONS: dict[UserType, ProfileConfig] = {
             "wandb": {"enabled": False},
             "skypilot": {"enabled": False},
             "tailscale": {"enabled": False},
+            "argocd": {"enabled": False},
             "scratchpad": {"enabled": True},
             "pr-similarity": {"enabled": False},
         }
@@ -71,6 +78,7 @@ PROFILE_DEFINITIONS: dict[UserType, ProfileConfig] = {
             "wandb": {"enabled": True},
             "skypilot": {"enabled": True},
             "tailscale": {"enabled": False},
+            "argocd": {"enabled": False},
             "scratchpad": {"enabled": True},
             "pr-similarity": {"enabled": False},
         }
@@ -89,6 +97,7 @@ PROFILE_DEFINITIONS: dict[UserType, ProfileConfig] = {
             "wandb": {"enabled": True, "expected_connection": METTA_WANDB_ENTITY},
             "skypilot": {"enabled": False},
             "tailscale": {"enabled": False},
+            "argocd": {"enabled": False},
             "scratchpad": {"enabled": False},
             "pr-similarity": {"enabled": False},
             "binary-symlinks": {"enabled": True},
@@ -108,6 +117,7 @@ PROFILE_DEFINITIONS: dict[UserType, ProfileConfig] = {
             "wandb": {"enabled": True},
             "skypilot": {"enabled": False},
             "tailscale": {"enabled": False},
+            "argocd": {"enabled": False},
             "scratchpad": {"enabled": True},
             "pr-similarity": {"enabled": False},
         }
@@ -129,6 +139,7 @@ PROFILE_DEFINITIONS: dict[UserType, ProfileConfig] = {
             "wandb": {"enabled": True, "expected_connection": METTA_WANDB_ENTITY},
             "skypilot": {"enabled": True, "expected_connection": METTA_SKYPILOT_URL},
             "tailscale": {"enabled": False, "expected_connection": "@stem.ai"},
+            "argocd": {"enabled": True, "expected_connection": METTA_ARGOCD_SERVER},
             "scratchpad": {"enabled": True},
             "helm": {"enabled": True},
             "docker-compose": {"enabled": True},

@@ -12,7 +12,6 @@ spec:
   source:
     path: devops/argocd/app-manifests
     repoURL: git@github.com:Metta-AI/metta.git
-    targetRevision: 03-09-argocd # FIXME
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd

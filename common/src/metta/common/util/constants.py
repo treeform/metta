@@ -20,6 +20,7 @@ METTA_GITHUB_REPO = "metta"
 METTA_AWS_ACCOUNT_ID = "751442549699"
 METTA_AWS_REGION = "us-east-1"
 METTA_SKYPILOT_URL = "skypilot-api.softmax-research.net"
+METTA_ARGOCD_SERVER = "argocd.softmax-research.net"
 SKYPILOT_LAUNCH_PATH = str(REPO_ROOT / "devops" / "skypilot" / "launch.py")
 METTA_ENV_FILE = LazyPath(os.path.expanduser("~/.metta_env_path"))
 SOFTMAX_S3_BUCKET = "softmax-public"
