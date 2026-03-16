@@ -115,10 +115,10 @@ async def test_admin_routes_allow_admin_flag(test_client, softmax_headers: dict[
                 "is_softmax_admin": True,
                 "discord_id": None,
                 "created_at": "2026-02-01T10:00:00Z",
-                "first_policy_upload_at": "2026-03-01T12:00:00",
-                "last_policy_upload_at": "2026-03-05T18:30:00",
-                "first_tournament_submission_at": "2026-03-02T09:30:00",
-                "last_tournament_submission_at": "2026-03-08T11:45:00",
+                "first_policy_upload_at": "2026-03-01T12:00:00Z",
+                "last_policy_upload_at": "2026-03-05T18:30:00Z",
+                "first_tournament_submission_at": "2026-03-02T09:30:00Z",
+                "last_tournament_submission_at": "2026-03-08T11:45:00Z",
             },
             {
                 "id": "u2",
@@ -261,35 +261,35 @@ async def test_admin_user_detail_returns_submitted_policies(test_client, softmax
             "is_softmax_admin": True,
             "discord_id": None,
             "created_at": "2026-02-01T10:00:00Z",
-            "first_policy_upload_at": "2026-03-01T12:00:00",
-            "last_policy_upload_at": "2026-03-07T09:00:00",
-            "first_tournament_submission_at": "2026-03-02T09:30:00",
-            "last_tournament_submission_at": "2026-03-08T11:45:00",
+            "first_policy_upload_at": "2026-03-01T12:00:00Z",
+            "last_policy_upload_at": "2026-03-07T09:00:00Z",
+            "first_tournament_submission_at": "2026-03-02T09:30:00Z",
+            "last_tournament_submission_at": "2026-03-08T11:45:00Z",
         },
         "submitted_policies": [
             {
                 "id": str(beta.id),
                 "name": "beta-policy",
-                "created_at": "2026-03-04T16:00:00",
+                "created_at": "2026-03-04T16:00:00Z",
                 "version_count": 1,
                 "seasons": [
                     {
                         "season_name": "team-trial",
                         "season_version": 1,
-                        "submitted_at": "2026-03-08T11:45:00",
+                        "submitted_at": "2026-03-08T11:45:00Z",
                     }
                 ],
             },
             {
                 "id": str(alpha.id),
                 "name": "alpha-policy",
-                "created_at": "2026-03-01T12:00:00",
+                "created_at": "2026-03-01T12:00:00Z",
                 "version_count": 2,
                 "seasons": [
                     {
                         "season_name": "beta-cvc",
                         "season_version": 3,
-                        "submitted_at": "2026-03-02T09:30:00",
+                        "submitted_at": "2026-03-02T09:30:00Z",
                     }
                 ],
             },

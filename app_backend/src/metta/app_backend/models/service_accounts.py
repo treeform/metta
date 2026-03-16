@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import text
+from sqlalchemy import TIMESTAMP, text
 from sqlmodel import Field, SQLModel, UniqueConstraint
 
 
@@ -30,7 +30,9 @@ class ServiceAccount(SQLModel, table=True):
     token_preview: str  # Publicly safe snippet of actual token
     token_prefix: str = Field(default=TokenPrefixType.SOFTMAX, sa_column_kwargs={"server_default": text("'ssa_'")})
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")}
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
     )
 
     __table_args__ = (UniqueConstraint("name", "user_id", name="unique_user_sa_name"),)

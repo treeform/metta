@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Column, ForeignKey, Index, Integer, Uuid, text
+from sqlalchemy import TIMESTAMP, Column, ForeignKey, Index, Integer, Uuid, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -31,7 +31,9 @@ class Episode(SQLModel, table=True):
         default=None, sa_column=Column(Uuid, ForeignKey("policy_versions.id", ondelete="CASCADE"), nullable=True)
     )
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")}
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
     )
 
     episode_policies: list["EpisodePolicy"] = Relationship(back_populates="episode")

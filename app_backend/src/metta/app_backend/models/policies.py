@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Column, ForeignKey, Index, UniqueConstraint, Uuid, text
+from sqlalchemy import TIMESTAMP, Column, ForeignKey, Index, UniqueConstraint, Uuid, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -20,7 +20,9 @@ class Policy(SQLModel, table=True):
     user_id: str
     attributes: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")}
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
     )
 
     versions: list["PolicyVersion"] = Relationship(back_populates="policy")
@@ -50,7 +52,9 @@ class PolicyVersion(SQLModel, table=True):
     policy_spec: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))  # deprecated
     attributes: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")}
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
     )
 
     policy: Policy = Relationship(back_populates="versions")

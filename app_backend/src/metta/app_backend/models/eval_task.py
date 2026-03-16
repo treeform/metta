@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from sqlalchemy import Column, ForeignKey, Integer, text
+from sqlalchemy import TIMESTAMP, Column, ForeignKey, Integer, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
@@ -25,7 +25,9 @@ class EvalTask(SQLModel, table=True):
         default=None, sa_column=Column(Integer, ForeignKey("task_attempts.id", ondelete="CASCADE"), nullable=True)
     )
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")}
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
     )
 
 
@@ -38,7 +40,7 @@ class TaskAttempt(SQLModel, table=True):
     status: str = Field(default="unprocessed", sa_column_kwargs={"server_default": text("'unprocessed'::text")})
     status_details: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
     assignee: str | None = None
-    assigned_at: datetime | None = None
-    started_at: datetime | None = None
-    finished_at: datetime | None = None
+    assigned_at: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
+    started_at: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
+    finished_at: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
     output_log_path: str | None = None

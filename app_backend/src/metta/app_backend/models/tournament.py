@@ -4,7 +4,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any, Literal, Optional
 from uuid import UUID, uuid4
 
-from sqlalchemy import Column, ForeignKey, Index, UniqueConstraint, Uuid, text
+from sqlalchemy import TIMESTAMP, Column, ForeignKey, Index, UniqueConstraint, Uuid, text
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import ARRAY, INTEGER, JSONB
 from sqlmodel import Field, Relationship, SQLModel
@@ -56,7 +56,9 @@ class MettagridEnvConfig(SQLModel, table=True):
     git_commit: str | None = Field(default=None)
     num_agents: int | None = Field(default=None)
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")}
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
     )
 
     def generate_with_map_seed(self, map_seed: int) -> dict[str, Any]:
@@ -81,14 +83,16 @@ class Season(SQLModel, table=True):
     name: str = Field(index=True)
     version: int = Field(default=1, sa_column_kwargs={"server_default": text("1")})
     canonical: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})
-    disabled_at: datetime | None = Field(default=None)
+    disabled_at: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
     compat_version: str | None = Field(default=None)
-    started_at: datetime | None = Field(default=None)
+    started_at: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
     public: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})
     description: str | None = None
     team_tournament_config: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB, nullable=True))
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")}
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
     )
 
     pools: list["Pool"] = Relationship(back_populates="season")
@@ -124,7 +128,9 @@ class Pool(SQLModel, table=True):
     )
     name: str | None = None
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")}
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
     )
 
     season: Season | None = Relationship(back_populates="pools")
@@ -161,7 +167,9 @@ class PoolPlayer(SQLModel, table=True):
     )
     retired: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")}
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
     )
 
     pool: "Pool" = Relationship(back_populates="players")
@@ -182,7 +190,9 @@ class Team(SQLModel, table=True):
     eliminated: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})
     score: float | None = None
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")}
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
     )
 
     pool: Pool = Relationship()
@@ -240,9 +250,11 @@ class Match(SQLModel, table=True):
         sa_column_kwargs={"server_default": text("'pending'::match_status")},
     )
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")}
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
     )
-    completed_at: datetime | None = None
+    completed_at: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
 
     pool: Pool = Relationship(back_populates="matches")
     players: list["MatchPlayer"] = Relationship(back_populates="match", sa_relationship_kwargs={"lazy": "selectin"})
@@ -281,7 +293,9 @@ class MembershipChange(SQLModel, table=True):
     action: MembershipAction = Field(sa_type=SQLEnum(MembershipAction, name="membership_action"))
     notes: str | None = None
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")}
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
     )
 
     pool_player: PoolPlayer = Relationship(back_populates="membership_changes")
