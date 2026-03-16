@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from typing import cast
+from typing import Any
 
 from mettagrid_sdk.sdk import (
+    ActionCatalog,
     ActionDescriptor,
     ActionOutcome,
     GridPosition,
     HelperCapability,
+    HelperCatalog,
     KnownWorldState,
     LogRecord,
     MacroDirective,
@@ -25,100 +27,22 @@ from mettagrid_sdk.sdk import (
     TeamSummary,
 )
 
-
-class FakeActions:
-    def __init__(self) -> None:
-        self._actions = [
-            ActionDescriptor(
-                name="pickup_heart",
-                description="Acquire a heart from the nearest valid site.",
-                preconditions=["adjacent_to_heart_source"],
-                terminal_reasons=["success", "no_heart_available"],
-            )
-        ]
-
-    def list_actions(self) -> list[ActionDescriptor]:
-        return self._actions
-
-
-class FakeHelpers:
-    def __init__(self) -> None:
-        self._capabilities = [
-            HelperCapability(name="resolve_target", description="Select the best current semantic target.")
-        ]
-
-    def list_capabilities(self) -> list[HelperCapability]:
-        return self._capabilities
-
-    def render_capability_summary(self, max_items: int | None = None) -> str:
-        capabilities = self._capabilities if max_items is None else self._capabilities[:max_items]
-        return "\n".join(f"- {item.name}: {item.description}" for item in capabilities)
-
-    def agent_id(self) -> int:
-        return 1
-
-    def shared_inventory(self) -> dict[str, int]:
-        return {"heart": 1}
-
-    def shared_objectives(self) -> list[str]:
-        return ["capture_more_junctions"]
-
-    def seen_resources(self) -> list[str]:
-        return ["carbon"]
-
-    def missing_resources(self) -> list[str]:
-        return ["oxygen"]
-
-    def self_attribute(
-        self,
-        name: str,
-        default: str | int | float | bool | None = None,
-    ) -> str | int | float | bool | None:
-        if name == "agent_id":
-            return 1
-        return default
-
-    def position(self) -> tuple[int, int]:
-        return (0, 0)
-
-    def visible_entity_counts(self) -> dict[str, int]:
-        return {"junction": 1}
-
-    def recent_event_types(self) -> list[str]:
-        return ["heart_acquired"]
-
-    def visible_entities(
-        self,
-        entity_type: str | None = None,
-        label: str | None = None,
-        max_distance: int | None = None,
-    ) -> list[SemanticEntity]:
-        return []
-
-    def visible_entity_ids(
-        self,
-        entity_type: str | None = None,
-        label: str | None = None,
-        max_distance: int | None = None,
-    ) -> list[str]:
-        return []
-
-    def entity_by_id(self, entity_id: str) -> SemanticEntity | None:
-        return None
-
-    def nearest_visible_entity(
-        self,
-        entity_type: str | None = None,
-        label: str | None = None,
-        max_distance: int | None = None,
-    ) -> SemanticEntity | None:
-        return None
-
-    def distance_to_entity(self, entity_id: str) -> int | None:
-        return None
+_ACTIONS = ActionCatalog(
+    [
+        ActionDescriptor(
+            name="pickup_heart",
+            description="Acquire a heart from the nearest valid site.",
+            preconditions=["adjacent_to_heart_source"],
+            terminal_reasons=["success", "no_heart_available"],
+        )
+    ]
+)
+_HELPERS: Any = HelperCatalog(
+    [HelperCapability(name="resolve_target", description="Select the best current semantic target.")]
+)
 
 
-class FakeMemory:
+class MemoryStub:
     def __init__(self) -> None:
         self._records = [MemoryRecord(record_id="evt-1", kind="event", summary="Picked up a heart.")]
         self._scratchpad = "Hold the east lane."
@@ -150,37 +74,21 @@ class FakeMemory:
         self._scratchpad += text
 
     def get(self, key: str, default: object = None) -> object:
-        prefix = f"{key}: "
-        for line in self._scratchpad.splitlines():
-            if line.startswith(prefix):
-                return line[len(prefix) :]
+        del key
         return default
 
     def __contains__(self, key: object) -> bool:
-        return isinstance(key, str) and self.get(key, None) is not None
+        del key
+        return False
 
     def __getitem__(self, key: str) -> object:
-        value = self.get(key, None)
-        if value is None:
-            raise KeyError(key)
-        return value
+        raise KeyError(key)
 
     def __setitem__(self, key: str, value: object) -> None:
-        prefix = f"{key}: "
-        lines = []
-        replaced = False
-        for line in self._scratchpad.splitlines():
-            if line.startswith(prefix):
-                lines.append(f"{key}: {value}")
-                replaced = True
-            else:
-                lines.append(line)
-        if not replaced:
-            lines.append(f"{key}: {value}")
-        self._scratchpad = "\n".join(lines)
+        del key, value
 
 
-class FakeLog:
+class LogStub:
     def __init__(self) -> None:
         self.records: list[LogRecord] = []
         self.triggers: list[ReviewTrigger] = []
@@ -192,7 +100,7 @@ class FakeLog:
         self.triggers.append(trigger)
 
 
-class FakePlan:
+class PlanStub:
     def __init__(self) -> None:
         self._plan = "# Plan\n- Hold the east lane"
 
@@ -251,13 +159,14 @@ def test_mettagrid_sdk_contracts_hold_semantic_state() -> None:
             )
         ],
     )
+    log = LogStub()
 
     sdk = MettagridSDK(
         state=state,
-        actions=FakeActions(),
-        helpers=FakeHelpers(),
-        memory=FakeMemory(),
-        log=FakeLog(),
+        actions=_ACTIONS,
+        helpers=_HELPERS,
+        memory=MemoryStub(),
+        log=log,
     )
 
     sdk.log.write(LogRecord(level="info", message="phase1-smoke"))
@@ -267,19 +176,19 @@ def test_mettagrid_sdk_contracts_hold_semantic_state() -> None:
     assert sdk.helpers.list_capabilities()[0].name == "resolve_target"
     assert sdk.memory.recent_records()[0].record_id == "evt-1"
     assert sdk.memory.read_scratchpad() == "Hold the east lane."
-    assert cast(FakeLog, sdk.log).records[0].message == "phase1-smoke"
+    assert log.records[0].message == "phase1-smoke"
 
 
 def test_sdk_supports_review_triggers_and_mutable_scratchpad() -> None:
-    memory = FakeMemory()
-    log = FakeLog()
+    memory = MemoryStub()
+    log = LogStub()
     sdk = MettagridSDK(
         state=MettagridState(
             game="cogsguard",
             self_state=SelfState(entity_id="agent-1", entity_type="agent", position=GridPosition(x=0, y=0)),
         ),
-        actions=FakeActions(),
-        helpers=FakeHelpers(),
+        actions=_ACTIONS,
+        helpers=_HELPERS,
         memory=memory,
         log=log,
     )
@@ -307,17 +216,17 @@ def test_sdk_supports_review_triggers_and_mutable_scratchpad() -> None:
 
 
 def test_sdk_exposes_scratchpad_helpers() -> None:
-    memory = FakeMemory()
-    plan = FakePlan()
+    memory = MemoryStub()
+    plan = PlanStub()
     sdk = MettagridSDK(
         state=MettagridState(
             game="cogsguard",
             self_state=SelfState(entity_id="agent-1", entity_type="agent", position=GridPosition(x=0, y=0)),
         ),
-        actions=FakeActions(),
-        helpers=FakeHelpers(),
+        actions=_ACTIONS,
+        helpers=_HELPERS,
         memory=memory,
-        log=FakeLog(),
+        log=LogStub(),
         plan=plan,
     )
 
@@ -523,8 +432,9 @@ def test_state_helper_catalog_exposes_visible_entity_queries() -> None:
     assert helpers.entity_by_id("missing") is None
     assert helpers.distance_to_entity("junction-2") == 3
     assert helpers.distance_to_entity("missing") is None
-    assert helpers.nearest_visible_entity(entity_type="junction", label="enemy") is not None
-    assert helpers.nearest_visible_entity(entity_type="junction", label="enemy").entity_id == "junction-2"
+    enemy_junction = helpers.nearest_visible_entity(entity_type="junction", label="enemy")
+    assert enemy_junction is not None
+    assert enemy_junction.entity_id == "junction-2"
     assert helpers.nearest_visible_entity(entity_type="extractor") is None
     assert "nearest_visible_entity" in helpers.render_capability_summary()
 

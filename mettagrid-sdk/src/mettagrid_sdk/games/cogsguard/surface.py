@@ -21,10 +21,6 @@ from mettagrid_sdk.sdk import (
 )
 
 
-def _merge_objectives(existing: list[str], added: list[str]) -> list[str]:
-    return list(dict.fromkeys([*existing, *added]))
-
-
 @dataclass(slots=True)
 class CogsguardSemanticSurface:
     """Stateless adapter that composes Cogsguard state, event, and prompt surfaces."""
@@ -84,7 +80,7 @@ class CogsguardSemanticSurface:
             update={
                 "team_summary": team_summary.model_copy(
                     update={
-                        "shared_objectives": _merge_objectives(team_summary.shared_objectives, shared_objectives),
+                        "shared_objectives": list(dict.fromkeys([*team_summary.shared_objectives, *shared_objectives])),
                     }
                 ),
             }

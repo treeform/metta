@@ -29,58 +29,32 @@ class HelperCatalog:
         return "\n".join(f"- {item.name}: {item.description}" for item in capabilities)
 
 
+_DEFAULT_STATE_HELPER_CAPABILITIES: tuple[tuple[str, str], ...] = (
+    ("agent_id", "Return the current agent id."),
+    ("shared_inventory", "Return the current team shared inventory."),
+    ("shared_objectives", "Return the current team shared objectives."),
+    ("seen_resources", "Return resource names recorded in seen_resource:* shared objectives."),
+    ("missing_resources", "Return resource names recorded in missing_resource:* shared objectives."),
+    ("self_attribute", "Return an attribute from sdk.state.self_state.attributes with an optional default."),
+    ("position", "Return the current semantic (x, y) position."),
+    ("visible_entity_counts", "Return counts of visible semantic entities by entity_type."),
+    ("recent_event_types", "Return recent semantic event types in order of appearance this step window."),
+    ("visible_entities", "Return visible semantic entities filtered by entity_type, label, or max_distance."),
+    ("nearest_visible_entity", "Return the nearest visible semantic entity after optional filtering."),
+    ("distance_to_entity", "Return Manhattan distance to one visible entity by entity_id, or None if missing."),
+    ("visible_entity_ids", "Return entity ids for visible semantic entities after optional filtering."),
+    ("entity_by_id", "Return one currently visible semantic entity by entity_id, or None if it is not visible."),
+)
+
+
 class StateHelperCatalog(HelperCatalog):
     def __init__(self, state: MettagridState, capabilities: list[HelperCapability] | None = None) -> None:
         super().__init__(
             capabilities
             if capabilities is not None
             else [
-                HelperCapability(name="agent_id", description="Return the current agent id."),
-                HelperCapability(name="shared_inventory", description="Return the current team shared inventory."),
-                HelperCapability(name="shared_objectives", description="Return the current team shared objectives."),
-                HelperCapability(
-                    name="seen_resources",
-                    description="Return resource names recorded in seen_resource:* shared objectives.",
-                ),
-                HelperCapability(
-                    name="missing_resources",
-                    description="Return resource names recorded in missing_resource:* shared objectives.",
-                ),
-                HelperCapability(
-                    name="self_attribute",
-                    description="Return an attribute from sdk.state.self_state.attributes with an optional default.",
-                ),
-                HelperCapability(name="position", description="Return the current semantic (x, y) position."),
-                HelperCapability(
-                    name="visible_entity_counts",
-                    description="Return counts of visible semantic entities by entity_type.",
-                ),
-                HelperCapability(
-                    name="recent_event_types",
-                    description="Return recent semantic event types in order of appearance this step window.",
-                ),
-                HelperCapability(
-                    name="visible_entities",
-                    description="Return visible semantic entities filtered by entity_type, label, or max_distance.",
-                ),
-                HelperCapability(
-                    name="nearest_visible_entity",
-                    description="Return the nearest visible semantic entity after optional filtering.",
-                ),
-                HelperCapability(
-                    name="distance_to_entity",
-                    description="Return Manhattan distance to one visible entity by entity_id, or None if missing.",
-                ),
-                HelperCapability(
-                    name="visible_entity_ids",
-                    description="Return entity ids for visible semantic entities after optional filtering.",
-                ),
-                HelperCapability(
-                    name="entity_by_id",
-                    description=(
-                        "Return one currently visible semantic entity by entity_id, or None if it is not visible."
-                    ),
-                ),
+                HelperCapability(name=name, description=description)
+                for name, description in _DEFAULT_STATE_HELPER_CAPABILITIES
             ]
         )
         self._state = state
@@ -95,14 +69,16 @@ class StateHelperCatalog(HelperCatalog):
             return 0
 
     def shared_inventory(self) -> dict[str, int]:
-        if self._state.team_summary is None:
+        team_summary = self._state.team_summary
+        if team_summary is None:
             return {}
-        return dict(self._state.team_summary.shared_inventory)
+        return dict(team_summary.shared_inventory)
 
     def shared_objectives(self) -> list[str]:
-        if self._state.team_summary is None:
+        team_summary = self._state.team_summary
+        if team_summary is None:
             return []
-        return list(self._state.team_summary.shared_objectives)
+        return list(team_summary.shared_objectives)
 
     def _objective_values(self, prefix: str) -> list[str]:
         prefix_tag = f"{prefix}:"
@@ -168,10 +144,7 @@ class StateHelperCatalog(HelperCatalog):
         ]
 
     def entity_by_id(self, entity_id: str) -> SemanticEntity | None:
-        for entity in self._state.visible_entities:
-            if entity.entity_id == entity_id:
-                return entity
-        return None
+        return next((entity for entity in self._state.visible_entities if entity.entity_id == entity_id), None)
 
     def nearest_visible_entity(
         self,
@@ -185,8 +158,7 @@ class StateHelperCatalog(HelperCatalog):
         return min(candidates, key=lambda entity: (_entity_distance(self._state, entity), entity.entity_id))
 
     def distance_to_entity(self, entity_id: str) -> int | None:
-        entity = self.entity_by_id(entity_id)
-        if entity is None:
+        if (entity := self.entity_by_id(entity_id)) is None:
             return None
         return _entity_distance(self._state, entity)
 
