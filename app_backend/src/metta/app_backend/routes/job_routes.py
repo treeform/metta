@@ -378,7 +378,7 @@ def create_job_router() -> APIRouter:
                 )
                 .order_by(col(JobRequest.created_at).desc())
             )
-            jobs = (await session.execute(query)).scalars().unique().all()
+            jobs = list((await session.execute(query)).scalars().unique().all())
 
             completed_job_ids = [jr.id for jr in jobs if jr.status == JobStatus.completed]
             job_policy_stats: dict[UUID, list[EpisodePolicyStat]] = defaultdict(list)
@@ -408,10 +408,8 @@ def create_job_router() -> APIRouter:
                         EpisodePolicyStat(policy_version_id=pv_id, num_agents=num_agents, avg_reward=avg_reward)
                     )
 
-        # Session is closed — any missing selectinload will raise DetachedInstanceError
         responses: list[JobRequestResponse] = []
         for jr in jobs:
-            # episode_jobs is many-to-one, but we only show the first episode per job for now
             ep = jr.episode_jobs[0].episode if jr.episode_jobs else None
             episode_info = (
                 JobEpisodeInfo(
@@ -464,7 +462,7 @@ def create_job_router() -> APIRouter:
 
         key_fn, media_type, extract = ARTIFACT_TYPES[artifact_type]
 
-        async with db_session() as session:
+        async with db_session(read_only=True) as session:
             result = await session.execute(select(JobRequest).where(JobRequest.id == job_id))
             if not result.scalar_one_or_none():
                 raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
@@ -475,7 +473,7 @@ def create_job_router() -> APIRouter:
     @router.get("/{job_id}/episode-stats")
     @timed_http_handler
     async def get_job_episode_stats(job_id: UUID, _user: SoftmaxUser) -> EpisodeStatsResponse:
-        async with db_session() as session:
+        async with db_session(read_only=True) as session:
             query = (
                 select(JobRequest)
                 .options(
@@ -529,7 +527,7 @@ def create_job_router() -> APIRouter:
     @router.get("/{job_id}")
     @timed_http_handler
     async def get_job(job_id: UUID, user: SoftmaxUser) -> JobRequestResponse:
-        async with db_session() as session:
+        async with db_session(read_only=True) as session:
             query = (
                 select(JobRequest)
                 .options(
@@ -539,13 +537,12 @@ def create_job_router() -> APIRouter:
                 )
                 .where(JobRequest.id == job_id)
             )
-            result = await session.execute(query)
-            row = result.scalar_one_or_none()
+            row = (await session.execute(query)).scalar_one_or_none()
             if not row:
                 raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
             response = JobRequestResponse.from_job(row)
-            await fill_user_data([response], current_user=user)
-            return response
+        await fill_user_data([response], current_user=user)
+        return response
 
     _STATUS_ORDER: dict[JobStatus, int] = {
         JobStatus.pending: 0,
@@ -623,7 +620,7 @@ def create_job_router() -> APIRouter:
         if not cfg.EVAL_S3_BUCKET:
             raise HTTPException(status_code=501, detail="Storage not configured")
 
-        async with db_session() as session:
+        async with db_session(read_only=True) as session:
             result = await session.execute(select(JobRequest).where(JobRequest.id == job_id))
             if not result.scalar_one_or_none():
                 raise HTTPException(status_code=404, detail=f"Job {job_id} not found")

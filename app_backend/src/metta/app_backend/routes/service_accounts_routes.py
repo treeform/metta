@@ -78,7 +78,7 @@ def create_service_accounts_router() -> APIRouter:
     @router.get("")
     @timed_http_handler
     async def list_service_accounts(user: SoftmaxUser) -> list[ServiceAccountResponseBase]:
-        async with db_session() as session:
+        async with db_session(read_only=True) as session:
             query = select(ServiceAccount).where(ServiceAccount.user_id == user.id)
             service_accounts = (await session.execute(query)).scalars().unique().all()
             return [ServiceAccountResponseBase.from_service_account(sa) for sa in service_accounts]

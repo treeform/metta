@@ -55,5 +55,10 @@ class Settings(BaseSettings):
 
     LOCAL_DEV: bool = False
 
+    DB_WRITER_POOL_SIZE: int = 10
+    DB_WRITER_MAX_OVERFLOW: int = 10
+    DB_READER_POOL_SIZE: int = 20
+    DB_READER_MAX_OVERFLOW: int = 10
+
 
 settings = Settings()

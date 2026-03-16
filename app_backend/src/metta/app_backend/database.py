@@ -7,7 +7,7 @@ from typing import Annotated, ParamSpec, TypeVar, overload
 
 from alembic import command
 from alembic.config import Config
-from fastapi import Depends
+from fastapi import Depends, Request
 from sqlalchemy import text
 from sqlalchemy.ext import asyncio as sqla_async
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -64,12 +64,22 @@ def _get_engine(read_only: bool = False) -> AsyncEngine:
             return _get_engine(read_only=False)
         if _read_only_engine is None:
             async_url = _get_async_url(_get_db_uri(read_only=True))
-            _read_only_engine = sqla_async.create_async_engine(async_url, pool_size=5, max_overflow=10)
+            _read_only_engine = sqla_async.create_async_engine(
+                async_url,
+                pool_size=settings.DB_READER_POOL_SIZE,
+                max_overflow=settings.DB_READER_MAX_OVERFLOW,
+                connect_args={"application_name": "observatory-reader"},
+            )
         return _read_only_engine
 
     if _engine is None:
         async_url = _get_async_url(_get_db_uri(read_only=False))
-        _engine = sqla_async.create_async_engine(async_url, pool_size=5, max_overflow=10)
+        _engine = sqla_async.create_async_engine(
+            async_url,
+            pool_size=settings.DB_WRITER_POOL_SIZE,
+            max_overflow=settings.DB_WRITER_MAX_OVERFLOW,
+            connect_args={"application_name": "observatory-writer"},
+        )
     return _engine
 
 
@@ -144,12 +154,21 @@ def with_db(
     return decorator(func)
 
 
-async def _db_dependency() -> AsyncGenerator[AsyncSession, None]:
+async def _auto_db_dependency(request: Request) -> AsyncGenerator[AsyncSession, None]:
+    read_only = request.method in ("GET", "HEAD", "OPTIONS")
+    async with db_session(read_only=read_only) as session:
+        yield session
+
+
+DbSession = Annotated[AsyncSession, Depends(_auto_db_dependency)]
+
+
+async def _writer_db_dependency() -> AsyncGenerator[AsyncSession, None]:
     async with db_session() as session:
         yield session
 
 
-DbSession = Annotated[AsyncSession, Depends(_db_dependency)]
+WriterDbSession = Annotated[AsyncSession, Depends(_writer_db_dependency)]
 
 
 async def _read_db_dependency() -> AsyncGenerator[AsyncSession, None]:
