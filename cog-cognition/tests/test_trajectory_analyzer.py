@@ -7,7 +7,6 @@ from cog_cognition.analysis.trajectory import (
     RoleCounts,
     RoleDistanceSummary,
     TrajectoryCheckpoint,
-    TrajectoryMilestones,
     TrajectoryReport,
     _aligner_target_overlap,
     _derive_cogsguard_insights,
@@ -15,6 +14,70 @@ from cog_cognition.analysis.trajectory import (
 )
 
 from mettagrid.policy.policy import PolicySpec
+
+
+def _resources(**values: int) -> ResourceVector:
+    return ResourceVector(**values)
+
+
+def _roles(**values: int) -> RoleCounts:
+    return RoleCounts(**values)
+
+
+def _distances(**values: int) -> RoleDistanceSummary:
+    return RoleDistanceSummary(**values)
+
+
+def _checkpoint(**overrides: object) -> TrajectoryCheckpoint:
+    return TrajectoryCheckpoint(
+        **{
+            "step": 1000,
+            "avg_reward_per_agent": 5.0,
+            "aligned_junctions": 12,
+            "aligned_junctions_gained": 16,
+            "aligned_junction_held": 15_000.0,
+            "enemy_aligned_junction_held": 16_000.0,
+            "control_per_heart_withdrawn": 500.0,
+            "effective_heart_gains": 40,
+            "effective_heart_spends": 35,
+            "control_per_heart_gain": 375.0,
+            "control_per_heart_spend": 428.5,
+            "control_per_alignment_gain": 400.0,
+            "team_inventory": _resources(carbon=40, oxygen=40, germanium=40, silicon=40),
+            "team_deposits": _resources(carbon=300, oxygen=300, germanium=300, silicon=300),
+            "team_withdrawals": _resources(),
+            "equipped_roles": _roles(miner=3, aligner=5),
+            "declared_roles": _roles(miner=3, aligner=5),
+            "role_max_hub_distance": _distances(miner=12, aligner=25),
+            "carrying_hearts": 3,
+            "carrying_resources": 5,
+            "stationary_agents": 1,
+            "max_stationary_streak": 6,
+            "far_enemy_junctions_seen": 3,
+            "far_neutral_junctions_seen": 5,
+            **overrides,
+        }
+    )
+
+
+def _report(**overrides: object) -> TrajectoryReport:
+    return TrajectoryReport(
+        **{
+            "policy_name": "test",
+            "mission_name": "machina_1",
+            "seed": 42,
+            "steps": 1000,
+            "avg_reward_per_agent": 5.0,
+            "final_aligned_junctions": 12,
+            "final_aligned_junction_held": 15_000.0,
+            "final_enemy_aligned_junction_held": 16_000.0,
+            **overrides,
+        }
+    )
+
+
+def _motif(agent_id: int = 4, declared_role: str = "aligner", **overrides: object) -> AgentMotifSummary:
+    return AgentMotifSummary(**{"agent_id": agent_id, "declared_role": declared_role, **overrides})
 
 
 def test_analysis_package_exports_trajectory_analyzer() -> None:
@@ -39,19 +102,14 @@ def test_analyze_cogsguard_policy_returns_live_checkpoints() -> None:
 
 
 def test_derive_cogsguard_insights_flags_economy_then_control_gap() -> None:
-    report = TrajectoryReport(
-        policy_name="test",
-        mission_name="machina_1",
-        seed=42,
-        steps=1000,
+    report = _report(
         avg_reward_per_agent=4.0,
         avg_deaths_per_agent=1.0,
         final_aligned_junctions=8,
         final_aligned_junction_held=10_000.0,
         final_enemy_aligned_junction_held=30_000.0,
-        milestones=TrajectoryMilestones(),
         checkpoints=[
-            TrajectoryCheckpoint(
+            _checkpoint(
                 step=250,
                 avg_reward_per_agent=1.0,
                 aligned_junctions=2,
@@ -62,12 +120,11 @@ def test_derive_cogsguard_insights_flags_economy_then_control_gap() -> None:
                 effective_heart_gains=0,
                 effective_heart_spends=0,
                 control_per_alignment_gain=333.0,
-                team_inventory=ResourceVector(carbon=20, oxygen=20, germanium=20, silicon=20),
-                team_deposits=ResourceVector(carbon=50, oxygen=50, germanium=50, silicon=50),
-                team_withdrawals=ResourceVector(),
-                equipped_roles=RoleCounts(miner=2, aligner=6),
-                declared_roles=RoleCounts(miner=2, aligner=6),
-                role_max_hub_distance=RoleDistanceSummary(miner=12, aligner=14),
+                team_inventory=_resources(carbon=20, oxygen=20, germanium=20, silicon=20),
+                team_deposits=_resources(carbon=50, oxygen=50, germanium=50, silicon=50),
+                equipped_roles=_roles(miner=2, aligner=6),
+                declared_roles=_roles(miner=2, aligner=6),
+                role_max_hub_distance=_distances(miner=12, aligner=14),
                 carrying_hearts=0,
                 carrying_resources=10,
                 stationary_agents=0,
@@ -79,7 +136,7 @@ def test_derive_cogsguard_insights_flags_economy_then_control_gap() -> None:
                 pressure_budget=3,
                 pressure_oversubscription=3,
             ),
-            TrajectoryCheckpoint(
+            _checkpoint(
                 step=1000,
                 avg_reward_per_agent=4.0,
                 aligned_junctions=8,
@@ -92,12 +149,10 @@ def test_derive_cogsguard_insights_flags_economy_then_control_gap() -> None:
                 control_per_heart_gain=250.0,
                 control_per_heart_spend=312.5,
                 control_per_alignment_gain=333.0,
-                team_inventory=ResourceVector(carbon=300, oxygen=300, germanium=300, silicon=300),
-                team_deposits=ResourceVector(carbon=800, oxygen=800, germanium=800, silicon=800),
-                team_withdrawals=ResourceVector(heart=5),
-                equipped_roles=RoleCounts(miner=3, aligner=5),
-                declared_roles=RoleCounts(miner=3, aligner=5),
-                role_max_hub_distance=RoleDistanceSummary(miner=18, aligner=22),
+                team_inventory=_resources(carbon=300, oxygen=300, germanium=300, silicon=300),
+                team_deposits=_resources(carbon=800, oxygen=800, germanium=800, silicon=800),
+                team_withdrawals=_resources(heart=5),
+                role_max_hub_distance=_distances(miner=18, aligner=22),
                 carrying_hearts=1,
                 carrying_resources=20,
                 stationary_agents=2,
@@ -143,47 +198,10 @@ def test_aligner_target_overlap_counts_duplicate_intents() -> None:
 
 
 def test_derive_cogsguard_insights_flags_target_churn() -> None:
-    report = TrajectoryReport(
-        policy_name="test",
-        mission_name="machina_1",
-        seed=42,
-        steps=1000,
-        avg_reward_per_agent=5.0,
-        final_aligned_junctions=12,
-        final_aligned_junction_held=15_000.0,
-        final_enemy_aligned_junction_held=16_000.0,
-        checkpoints=[
-            TrajectoryCheckpoint(
-                step=1000,
-                avg_reward_per_agent=5.0,
-                aligned_junctions=12,
-                aligned_junctions_gained=16,
-                aligned_junction_held=15_000.0,
-                enemy_aligned_junction_held=16_000.0,
-                control_per_heart_withdrawn=500.0,
-                effective_heart_gains=40,
-                effective_heart_spends=35,
-                control_per_heart_gain=375.0,
-                control_per_heart_spend=428.5,
-                control_per_alignment_gain=400.0,
-                team_inventory=ResourceVector(carbon=40, oxygen=40, germanium=40, silicon=40),
-                team_deposits=ResourceVector(carbon=300, oxygen=300, germanium=300, silicon=300),
-                team_withdrawals=ResourceVector(),
-                equipped_roles=RoleCounts(miner=3, aligner=5),
-                declared_roles=RoleCounts(miner=3, aligner=5),
-                role_max_hub_distance=RoleDistanceSummary(miner=12, aligner=25),
-                carrying_hearts=3,
-                carrying_resources=5,
-                stationary_agents=1,
-                max_stationary_streak=6,
-                far_enemy_junctions_seen=3,
-                far_neutral_junctions_seen=5,
-            )
-        ],
+    report = _report(
+        checkpoints=[_checkpoint()],
         agent_motifs=[
-            AgentMotifSummary(
-                agent_id=4,
-                declared_role="aligner",
+            _motif(
                 target_switches=18,
                 target_abandonments=10,
                 target_progress_steps=12,
@@ -200,46 +218,11 @@ def test_derive_cogsguard_insights_flags_target_churn() -> None:
 
 
 def test_derive_cogsguard_insights_flags_role_flapping() -> None:
-    report = TrajectoryReport(
-        policy_name="test",
-        mission_name="machina_1",
-        seed=42,
-        steps=1000,
-        avg_reward_per_agent=5.0,
-        final_aligned_junctions=12,
-        final_aligned_junction_held=15_000.0,
-        final_enemy_aligned_junction_held=16_000.0,
-        checkpoints=[
-            TrajectoryCheckpoint(
-                step=1000,
-                avg_reward_per_agent=5.0,
-                aligned_junctions=12,
-                aligned_junctions_gained=16,
-                aligned_junction_held=15_000.0,
-                enemy_aligned_junction_held=16_000.0,
-                control_per_heart_withdrawn=500.0,
-                effective_heart_gains=40,
-                effective_heart_spends=35,
-                control_per_heart_gain=375.0,
-                control_per_heart_spend=428.5,
-                control_per_alignment_gain=400.0,
-                team_inventory=ResourceVector(carbon=40, oxygen=40, germanium=40, silicon=40),
-                team_deposits=ResourceVector(carbon=300, oxygen=300, germanium=300, silicon=300),
-                team_withdrawals=ResourceVector(),
-                equipped_roles=RoleCounts(miner=3, aligner=5),
-                declared_roles=RoleCounts(miner=3, aligner=5),
-                role_max_hub_distance=RoleDistanceSummary(miner=12, aligner=25),
-                carrying_hearts=3,
-                carrying_resources=5,
-                stationary_agents=1,
-                max_stationary_streak=6,
-                far_enemy_junctions_seen=3,
-                far_neutral_junctions_seen=5,
-            )
-        ],
+    report = _report(
+        checkpoints=[_checkpoint()],
         agent_motifs=[
-            AgentMotifSummary(agent_id=3, declared_role="aligner", role_switches=5),
-            AgentMotifSummary(agent_id=4, declared_role="miner", role_switches=2),
+            _motif(agent_id=3, role_switches=5),
+            _motif(declared_role="miner", role_switches=2),
         ],
     )
 
@@ -249,10 +232,7 @@ def test_derive_cogsguard_insights_flags_role_flapping() -> None:
 
 
 def test_derive_cogsguard_insights_flags_supply_blocked_regear_and_payload_loss() -> None:
-    report = TrajectoryReport(
-        policy_name="test",
-        mission_name="machina_1",
-        seed=42,
+    report = _report(
         steps=10_000,
         avg_reward_per_agent=6.0,
         avg_deaths_per_agent=1.0,
@@ -260,7 +240,7 @@ def test_derive_cogsguard_insights_flags_supply_blocked_regear_and_payload_loss(
         final_aligned_junction_held=80_000.0,
         final_enemy_aligned_junction_held=100_000.0,
         checkpoints=[
-            TrajectoryCheckpoint(
+            _checkpoint(
                 step=10_000,
                 avg_reward_per_agent=6.0,
                 aligned_junctions=20,
@@ -273,15 +253,14 @@ def test_derive_cogsguard_insights_flags_supply_blocked_regear_and_payload_loss(
                 control_per_heart_gain=400.0,
                 control_per_heart_spend=421.0,
                 control_per_alignment_gain=800.0,
-                team_inventory=ResourceVector(carbon=5, oxygen=5, germanium=5, silicon=5),
-                team_deposits=ResourceVector(carbon=800, oxygen=800, germanium=800, silicon=800),
-                team_withdrawals=ResourceVector(heart=5),
-                equipped_roles=RoleCounts(miner=1, aligner=1, scrambler=0, unknown=6),
-                declared_roles=RoleCounts(miner=3, aligner=3, scrambler=2),
-                role_max_hub_distance=RoleDistanceSummary(miner=15, aligner=20, scrambler=45),
+                team_inventory=_resources(carbon=5, oxygen=5, germanium=5, silicon=5),
+                team_deposits=_resources(carbon=800, oxygen=800, germanium=800, silicon=800),
+                team_withdrawals=_resources(heart=5),
+                equipped_roles=_roles(miner=1, aligner=1, unknown=6),
+                declared_roles=_roles(miner=3, aligner=3, scrambler=2),
+                role_max_hub_distance=_distances(miner=15, aligner=20, scrambler=45),
                 carrying_hearts=2,
                 carrying_resources=8,
-                stationary_agents=1,
                 max_stationary_streak=4,
                 far_enemy_junctions_seen=10,
                 far_neutral_junctions_seen=1,
@@ -293,9 +272,7 @@ def test_derive_cogsguard_insights_flags_supply_blocked_regear_and_payload_loss(
             )
         ],
         agent_motifs=[
-            AgentMotifSummary(
-                agent_id=4,
-                declared_role="aligner",
+            _motif(
                 gearless_unaffordable_steps=250,
                 heart_starved_steps=120,
                 payload_risk_steps=140,
