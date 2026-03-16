@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Optional
 
 from cogames_agents.policy.scripted_agent.cranky.goal import Goal
 from cogames_agents.policy.scripted_agent.cranky.navigator import _manhattan
+from cogames_agents.policy.scripted_agent.utils import move_toward
 from mettagrid.simulator import Action
 
 if TYPE_CHECKING:
@@ -155,32 +156,4 @@ class GetGearGoal(Goal):
         return ctx.navigator.get_action(ctx.state.position, station_pos, ctx.map, reach_adjacent=True)
 
 
-def _move_toward(current: tuple[int, int], target: tuple[int, int]) -> Action:
-    """Move one step toward target, trying the most direct direction."""
-    dr = target[0] - current[0]
-    dc = target[1] - current[1]
-
-    # When exactly adjacent (dist=1), we want to bump INTO the target
-    # Return the direction that would move us onto the target
-    if dr == 1 and dc == 0:
-        return Action(name="move_south")
-    if dr == -1 and dc == 0:
-        return Action(name="move_north")
-    if dr == 0 and dc == 1:
-        return Action(name="move_east")
-    if dr == 0 and dc == -1:
-        return Action(name="move_west")
-
-    # For larger distances, prefer the longer axis
-    if abs(dr) >= abs(dc):
-        if dr > 0:
-            return Action(name="move_south")
-        elif dr < 0:
-            return Action(name="move_north")
-    if dc > 0:
-        return Action(name="move_east")
-    elif dc < 0:
-        return Action(name="move_west")
-
-    # On target — shouldn't happen, but bump north as fallback
-    return Action(name="move_north")
+_move_toward = move_toward

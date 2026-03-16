@@ -7,30 +7,7 @@ from typing import Any
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 
 from .policy import CogsguardPolicy
-
-
-def _default_role_counts(num_agents: int) -> dict[str, int]:
-    if num_agents <= 1:
-        return {"miner": 1}
-    if num_agents == 2:
-        return {"scrambler": 1, "miner": 1}
-    if num_agents == 3:
-        return {"scrambler": 1, "miner": 1, "scout": 1}
-    if num_agents <= 7:
-        scramblers = 1
-        aligners = 1
-        scouts = 1
-    else:
-        scramblers = max(2, num_agents // 6)
-        aligners = max(2, num_agents // 6)
-        scouts = 1
-    miners = max(1, num_agents - scramblers - scouts - aligners)
-    return {
-        "scrambler": scramblers,
-        "aligner": aligners,
-        "miner": miners,
-        "scout": scouts,
-    }
+from .role_mix import default_role_counts as _default_role_counts
 
 
 class CogsguardV2Agent(CogsguardPolicy):

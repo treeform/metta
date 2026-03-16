@@ -13,6 +13,9 @@ from mettagrid.simulator import Action
 from .aligner import AlignerAgentPolicyImpl
 from .miner import HEALING_AOE_RANGE, MinerAgentPolicyImpl
 from .policy import DEBUG, CogsguardAgentPolicyImpl, CogsguardMultiRoleImpl, CogsguardPolicy
+from .role_mix import build_role_plan as _build_role_plan
+from .role_mix import default_role_counts as _default_role_counts
+from .role_mix import normalize_counts as _normalize_counts
 from .scout import ScoutAgentPolicyImpl
 from .scrambler import ScramblerAgentPolicyImpl
 from .types import CogsguardAgentState, Role, StructureInfo, StructureType
@@ -23,51 +26,6 @@ PHASE_CONTROL_END = 260
 CHEST_LOW_THRESHOLD = 60
 CONTROL_VIBES = {"scrambler", "aligner"}
 RESOURCE_CYCLE = ["carbon", "oxygen", "germanium", "silicon"]
-
-
-def _default_role_counts(num_agents: int) -> dict[str, int]:
-    if num_agents <= 1:
-        return {"miner": 1}
-    if num_agents == 2:
-        return {"scrambler": 1, "miner": 1}
-    if num_agents == 3:
-        return {"scrambler": 1, "miner": 1, "scout": 1}
-    if num_agents <= 7:
-        scramblers = 1
-        aligners = 1
-        scouts = 1
-    else:
-        scramblers = max(2, num_agents // 6)
-        aligners = max(2, num_agents // 6)
-        scouts = 1
-    miners = max(1, num_agents - scramblers - scouts - aligners)
-    return {
-        "scrambler": scramblers,
-        "aligner": aligners,
-        "miner": miners,
-        "scout": scouts,
-    }
-
-
-def _normalize_counts(num_agents: int, counts: dict[str, int]) -> dict[str, int]:
-    normalized = {k: v for k, v in counts.items() if isinstance(v, int)}
-    total = sum(normalized.values())
-    if total < num_agents:
-        normalized["miner"] = normalized.get("miner", 0) + (num_agents - total)
-    elif total > num_agents:
-        overflow = total - num_agents
-        miners = normalized.get("miner", 0)
-        normalized["miner"] = max(0, miners - overflow)
-    return normalized
-
-
-def _build_role_plan(num_agents: int, counts: dict[str, int]) -> list[str]:
-    ordered: list[str] = []
-    for role_name in ["scrambler", "aligner", "miner", "scout"]:
-        ordered.extend([role_name] * counts.get(role_name, 0))
-    if len(ordered) < num_agents:
-        ordered.extend(["miner"] * (num_agents - len(ordered)))
-    return ordered[:num_agents]
 
 
 @dataclass

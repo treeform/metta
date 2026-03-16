@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Optional
 
 from cogames_agents.policy.scripted_agent.cranky.goal import Goal
 from cogames_agents.policy.scripted_agent.cranky.navigator import _manhattan
+from cogames_agents.policy.scripted_agent.utils import move_toward
 from mettagrid.simulator import Action
 
 from .gear import GetGearGoal
@@ -399,16 +400,4 @@ def _find_cogs_depot(ctx: CogasContext) -> tuple[int, int] | None:
     return candidates[0][1]
 
 
-def _move_toward(current: tuple[int, int], target: tuple[int, int]) -> Action:
-    dr = target[0] - current[0]
-    dc = target[1] - current[1]
-    if abs(dr) >= abs(dc):
-        if dr > 0:
-            return Action(name="move_south")
-        elif dr < 0:
-            return Action(name="move_north")
-    if dc > 0:
-        return Action(name="move_east")
-    elif dc < 0:
-        return Action(name="move_west")
-    return Action(name="move_north")
+_move_toward = move_toward

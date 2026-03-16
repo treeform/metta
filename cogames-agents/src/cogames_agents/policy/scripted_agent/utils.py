@@ -21,6 +21,22 @@ def is_adjacent(pos1: tuple[int, int], pos2: tuple[int, int]) -> bool:
     return geometry_is_adjacent(pos1, pos2)
 
 
+def move_toward(current: tuple[int, int], target: tuple[int, int]) -> Action:
+    """Move one step toward target, preferring the longer axis."""
+    dr = target[0] - current[0]
+    dc = target[1] - current[1]
+    if abs(dr) >= abs(dc):
+        if dr > 0:
+            return Action(name="move_south")
+        if dr < 0:
+            return Action(name="move_north")
+    if dc > 0:
+        return Action(name="move_east")
+    if dc < 0:
+        return Action(name="move_west")
+    return Action(name="move_north")
+
+
 def is_wall(obj_name: str) -> bool:
     """Check if an object name represents a wall or obstacle."""
     return "wall" in obj_name or "#" in obj_name or obj_name in {"wall", "obstacle"}
