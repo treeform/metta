@@ -240,38 +240,11 @@ def test_cogsguard_prompt_adapter_renders_semantic_snapshot(
     rendered = prompt_adapter.render_state(state)
 
     assert "SELF" in rendered
+    assert "team: cogs" in rendered
     assert "role: aligner" in rendered
     assert "shared_inventory:" in rendered
     assert "shared_objectives:" in rendered
     assert "junction" in rendered
-
-
-def test_cogsguard_prompt_adapter_handles_missing_team_summary(
-    cogsguard_env_info,
-    make_observation,
-    make_tag_token,
-    make_token,
-) -> None:
-    center_row = cogsguard_env_info.obs_height // 2
-    center_col = cogsguard_env_info.obs_width // 2
-    adapter = CogsguardStateAdapter()
-    prompt_adapter = CogsguardPromptAdapter()
-
-    obs = make_observation(
-        cogsguard_env_info,
-        [
-            make_tag_token(cogsguard_env_info, "team:cogs", row=center_row, col=center_col),
-            make_tag_token(cogsguard_env_info, "type:agent", row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "inv:energy", 90, row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "agent:group", 0, row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "agent_id", 0, row=center_row, col=center_col),
-        ],
-    )
-    state = adapter.build_state(ObservationEnvelope(raw_observation=obs, policy_env_info=cogsguard_env_info, step=3))
-
-    rendered = prompt_adapter.render_state(state.model_copy(update={"team_summary": None}))
-
-    assert "team: unknown" in rendered
 
 
 def test_cogsguard_public_constants_capture_shared_mechanics() -> None:

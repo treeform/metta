@@ -51,19 +51,20 @@ _COGSGUARD_BEST_PRACTICES = (
 class CogsguardPromptAdapter:
     def render_state(self, state: MettagridState) -> str:
         self_state = state.self_state
+        team_summary = state.team_summary
+        assert team_summary is not None
         inventory_text = _format_mapping(self_state.inventory)
         status_text = ", ".join(self_state.status) if self_state.status else "none"
-        team_id = "unknown" if state.team_summary is None else state.team_summary.team_id
         lines = [
             "SELF",
             f"step: {state.step}",
-            f"team: {team_id}",
+            f"team: {team_summary.team_id}",
             f"role: {self_state.role}",
             f"position: ({self_state.position.x}, {self_state.position.y})",
             f"inventory: {inventory_text}",
             f"status: {status_text}",
-            f"shared_inventory: {self._shared_inventory_text(state)}",
-            f"shared_objectives: {self._shared_objectives_text(state)}",
+            f"shared_inventory: {_format_mapping(team_summary.shared_inventory)}",
+            f"shared_objectives: {', '.join(team_summary.shared_objectives) or 'none'}",
             "VISIBLE",
         ]
         for entity in state.visible_entities:
@@ -94,16 +95,6 @@ class CogsguardPromptAdapter:
                 *(f"- {line}" for line in _COGSGUARD_BEST_PRACTICES),
             ]
         )
-
-    def _shared_inventory_text(self, state: MettagridState) -> str:
-        if state.team_summary is None:
-            return "none"
-        return _format_mapping(state.team_summary.shared_inventory)
-
-    def _shared_objectives_text(self, state: MettagridState) -> str:
-        if state.team_summary is None or not state.team_summary.shared_objectives:
-            return "none"
-        return ", ".join(state.team_summary.shared_objectives)
 
 
 def _format_mapping(values: dict[str, str | int | float | bool]) -> str:

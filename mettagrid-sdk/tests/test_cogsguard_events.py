@@ -63,49 +63,6 @@ def test_cogsguard_event_extractor_emits_inventory_and_visibility_events(
     assert "junction_owner_changed" in event_types
 
 
-def test_cogsguard_event_extractor_handles_missing_team_summary(
-    cogsguard_env_info,
-    make_observation,
-    make_tag_token,
-    make_token,
-) -> None:
-    center_row = cogsguard_env_info.obs_height // 2
-    center_col = cogsguard_env_info.obs_width // 2
-    adapter = CogsguardStateAdapter()
-    extractor = CogsguardEventExtractor()
-
-    previous_obs = make_observation(
-        cogsguard_env_info,
-        [
-            make_tag_token(cogsguard_env_info, "team:cogs", row=center_row, col=center_col),
-            make_tag_token(cogsguard_env_info, "type:agent", row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "agent:group", 0, row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "agent_id", 0, row=center_row, col=center_col),
-        ],
-    )
-    current_obs = make_observation(
-        cogsguard_env_info,
-        [
-            make_tag_token(cogsguard_env_info, "team:cogs", row=center_row, col=center_col),
-            make_tag_token(cogsguard_env_info, "type:agent", row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "agent:group", 0, row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "agent_id", 0, row=center_row, col=center_col),
-            make_tag_token(cogsguard_env_info, "type:agent", row=center_row, col=center_col - 2),
-            make_tag_token(cogsguard_env_info, "team:clips", row=center_row, col=center_col - 2),
-            make_token(cogsguard_env_info, "agent_id", 9, row=center_row, col=center_col - 2),
-        ],
-    )
-
-    previous_state = adapter.build_state(
-        ObservationEnvelope(raw_observation=previous_obs, policy_env_info=cogsguard_env_info, step=7)
-    ).model_copy(update={"team_summary": None})
-    current_state = adapter.build_state(
-        ObservationEnvelope(raw_observation=current_obs, policy_env_info=cogsguard_env_info, step=8)
-    ).model_copy(update={"team_summary": None})
-
-    assert extractor.extract_events(previous_state, current_state) == []
-
-
 def test_cogsguard_event_extractor_tracks_junction_across_self_movement(
     cogsguard_env_info,
     make_observation,

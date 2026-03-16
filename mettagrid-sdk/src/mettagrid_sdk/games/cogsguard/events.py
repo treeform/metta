@@ -17,8 +17,8 @@ class CogsguardEventExtractor(SemanticEventExtractor):
 
         step = current_state.step or 0
         events: list[SemanticEvent] = []
-        previous_hearts = _heart_count(previous_state)
-        current_hearts = _heart_count(current_state)
+        previous_hearts = _inventory_count(previous_state, "heart")
+        current_hearts = _inventory_count(current_state, "heart")
         if previous_hearts == 0 and current_hearts > 0:
             events.append(
                 SemanticEvent(
@@ -147,19 +147,13 @@ class CogsguardEventExtractor(SemanticEventExtractor):
 
 
 def _enemy_entities(state: MettagridState) -> list[SemanticEntity]:
-    if state.team_summary is None:
-        return []
+    team_summary = state.team_summary
+    assert team_summary is not None
     return [
         entity
         for entity in state.visible_entities
-        if entity.entity_type == "agent" and entity.attributes.get("team") != state.team_summary.team_id
+        if entity.entity_type == "agent" and entity.attributes.get("team") != team_summary.team_id
     ]
-
-
-def _heart_count(state: MettagridState) -> int:
-    if "heart" not in state.self_state.inventory:
-        return 0
-    return state.self_state.inventory["heart"]
 
 
 def _inventory_count(state: MettagridState, item: str) -> int:
