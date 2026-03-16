@@ -1,8 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
 
 import pytest
+from mettagrid_sdk.games.cogsguard import CogsguardStateAdapter
+from mettagrid_sdk.runtime.observation import ObservationEnvelope
+from mettagrid_sdk.sdk import MettagridState
 
 from mettagrid.mettagrid_c import PackedCoordinate
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
@@ -18,67 +23,101 @@ def cogsguard_env_info() -> PolicyEnvInterface:
     return PolicyEnvInterface.from_mg_cfg(mission.make_env())
 
 
-def _feature_by_name(policy_env_info: PolicyEnvInterface, feature_name: str):
-    for feature in policy_env_info.obs_features:
-        if feature.name == feature_name:
-            return feature
-    raise KeyError(f"Unknown feature: {feature_name}")
+@dataclass(slots=True)
+class CogsguardCase:
+    policy_env_info: PolicyEnvInterface
+    _feature_by_name: dict[str, Any] = field(init=False, repr=False)
 
+    def __post_init__(self) -> None:
+        self._feature_by_name = {feature.name: feature for feature in self.policy_env_info.obs_features}
 
-def _make_token(
-    policy_env_info: PolicyEnvInterface,
-    feature_name: str,
-    value: int,
-    *,
-    row: int | None = None,
-    col: int | None = None,
-    is_global: bool = False,
-) -> ObservationToken:
-    feature = _feature_by_name(policy_env_info, feature_name)
-    if is_global:
-        packed = PackedCoordinate.GLOBAL_LOCATION
-    else:
-        if row is None or col is None:
-            raise ValueError("row and col are required for spatial tokens")
-        packed = PackedCoordinate.pack(row, col)
-    return ObservationToken(feature=feature, value=value, raw_token=(packed, feature.id, value))
+    def _coordinates(self, *, row_offset: int = 0, col_offset: int = 0) -> tuple[int, int]:
+        return (
+            self.policy_env_info.obs_height // 2 + row_offset,
+            self.policy_env_info.obs_width // 2 + col_offset,
+        )
 
+    def token(
+        self,
+        feature_name: str,
+        value: int,
+        *,
+        row_offset: int = 0,
+        col_offset: int = 0,
+        is_global: bool = False,
+    ) -> ObservationToken:
+        feature = self._feature_by_name.get(feature_name)
+        if feature is None:
+            raise KeyError(f"Unknown feature: {feature_name}")
+        packed = (
+            PackedCoordinate.GLOBAL_LOCATION
+            if is_global
+            else PackedCoordinate.pack(*self._coordinates(row_offset=row_offset, col_offset=col_offset))
+        )
+        return ObservationToken(feature=feature, value=value, raw_token=(packed, feature.id, value))
 
-def _make_tag_token(
-    policy_env_info: PolicyEnvInterface,
-    tag_name: str,
-    *,
-    row: int,
-    col: int,
-) -> ObservationToken:
-    return _make_token(
-        policy_env_info,
-        "tag",
-        policy_env_info.tags.index(tag_name),
-        row=row,
-        col=col,
-    )
+    def tag(self, tag_name: str, *, row_offset: int = 0, col_offset: int = 0) -> ObservationToken:
+        return self.token(
+            "tag",
+            self.policy_env_info.tags.index(tag_name),
+            row_offset=row_offset,
+            col_offset=col_offset,
+        )
 
+    def cell(
+        self,
+        *,
+        row_offset: int = 0,
+        col_offset: int = 0,
+        tags: Iterable[str] = (),
+        features: Mapping[str, int] | None = None,
+    ) -> list[ObservationToken]:
+        tokens = [self.tag(tag_name, row_offset=row_offset, col_offset=col_offset) for tag_name in tags]
+        tokens.extend(
+            self.token(feature_name, value, row_offset=row_offset, col_offset=col_offset)
+            for feature_name, value in (features or {}).items()
+        )
+        return tokens
 
-def _make_observation(
-    policy_env_info: PolicyEnvInterface,
-    tokens: Iterable[ObservationToken],
-    *,
-    agent_id: int = 0,
-) -> AgentObservation:
-    return AgentObservation(agent_id=agent_id, tokens=list(tokens))
+    def self_agent(
+        self,
+        *,
+        team: str = "cogs",
+        agent_id: int = 0,
+        row_offset: int = 0,
+        col_offset: int = 0,
+        inventory: Mapping[str, int] | None = None,
+        features: Mapping[str, int] | None = None,
+        tags: Iterable[str] = (),
+    ) -> list[ObservationToken]:
+        inventory_features = {f"inv:{name}": value for name, value in (inventory or {}).items()}
+        return self.cell(
+            row_offset=row_offset,
+            col_offset=col_offset,
+            tags=(f"team:{team}", "type:agent", *tuple(tags)),
+            features={"agent_id": agent_id, **inventory_features, **(features or {})},
+        )
+
+    def observation(self, tokens: Iterable[ObservationToken], *, agent_id: int = 0) -> AgentObservation:
+        return AgentObservation(agent_id=agent_id, tokens=list(tokens))
+
+    def state(
+        self,
+        tokens: Iterable[ObservationToken],
+        *,
+        step: int,
+        agent_id: int = 0,
+        adapter: CogsguardStateAdapter | None = None,
+    ) -> MettagridState:
+        return (adapter or CogsguardStateAdapter()).build_state(
+            ObservationEnvelope(
+                raw_observation=self.observation(tokens, agent_id=agent_id),
+                policy_env_info=self.policy_env_info,
+                step=step,
+            )
+        )
 
 
 @pytest.fixture
-def make_token():
-    return _make_token
-
-
-@pytest.fixture
-def make_tag_token():
-    return _make_tag_token
-
-
-@pytest.fixture
-def make_observation():
-    return _make_observation
+def cogsguard_case(cogsguard_env_info: PolicyEnvInterface) -> CogsguardCase:
+    return CogsguardCase(cogsguard_env_info)

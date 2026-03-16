@@ -131,16 +131,12 @@ class MettagridSDK:
         self.memory.append_scratchpad(text)
 
     def read_plan(self, max_chars: int = 4000) -> str:
-        if self.plan is None:
-            return ""
-        return self.plan.read_plan(max_chars=max_chars)
+        return "" if self.plan is None else self.plan.read_plan(max_chars=max_chars)
 
     def replace_plan(self, text: str) -> None:
-        if self.plan is None:
-            return
-        self.plan.replace_plan(text)
+        if self.plan is not None:
+            self.plan.replace_plan(text)
 
     def append_plan(self, text: str) -> None:
-        if self.plan is None:
-            return
-        self.plan.append_plan(text)
+        if self.plan is not None:
+            self.plan.append_plan(text)

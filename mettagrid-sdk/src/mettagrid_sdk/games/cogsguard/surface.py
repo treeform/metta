@@ -73,9 +73,7 @@ class CogsguardSemanticSurface:
     ) -> MettagridState:
         if not shared_objectives:
             return state
-        team_summary = state.team_summary
-        if team_summary is None:
-            team_summary = TeamSummary(team_id=str(state.self_state.attributes.get("team", "")))
+        team_summary = state.team_summary or TeamSummary(team_id=str(state.self_state.attributes.get("team", "")))
         return state.model_copy(
             update={
                 "team_summary": team_summary.model_copy(

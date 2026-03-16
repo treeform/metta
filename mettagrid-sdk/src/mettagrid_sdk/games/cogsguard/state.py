@@ -81,7 +81,7 @@ class CogsguardStateAdapter(SemanticStateAdapter):
 def _build_entity(*, cell: ObservationCell, self_team: str, self_global_x: int, self_global_y: int) -> SemanticEntity:
     entity_type = _entity_type_from_tags(cell.tags)
     team = _team_from_tags(cell.tags)
-    owner = _owner_from_tags(cell.tags) if entity_type in {"agent", "hub", "junction"} else None
+    owner = (team or "neutral") if entity_type in {"agent", "hub", "junction"} else None
     inventory = _inventory_from_features(cell.features)
     global_x = self_global_x + cell.x
     global_y = self_global_y + cell.y
@@ -106,10 +106,9 @@ def _build_entity(*, cell: ObservationCell, self_team: str, self_global_x: int, 
 
 
 def _entity_id(*, entity_type: str, cell: ObservationCell, global_x: int, global_y: int) -> str:
+    if entity_type == "agent" and (agent_id := cell.features.get("agent_id")) is not None:
+        return f"agent-{agent_id}"
     if entity_type == "agent":
-        agent_id = cell.features.get("agent_id")
-        if agent_id is not None:
-            return f"agent-{agent_id}"
         return f"agent@{cell.x},{cell.y}"
     return f"{entity_type}@{global_x},{global_y}"
 
@@ -173,20 +172,11 @@ def _labels_for_entity(*, entity_type: str, team: str | None, owner: str | None,
 
 
 def _team_from_tags(tags: tuple[str, ...]) -> str | None:
-    team_tags = [tag for tag in tags if tag.startswith("team:")]
-    if team_tags:
-        return team_tags[0].removeprefix("team:")
-    net_tags = [tag for tag in tags if tag.startswith("net:")]
-    if net_tags:
-        return net_tags[0].removeprefix("net:")
+    for prefix in ("team:", "net:"):
+        for tag in tags:
+            if tag.startswith(prefix):
+                return tag.removeprefix(prefix)
     return None
-
-
-def _owner_from_tags(tags: tuple[str, ...]) -> str:
-    team = _team_from_tags(tags)
-    if team is None:
-        return "neutral"
-    return team
 
 
 def _inventory_from_features(features: dict[str, int]) -> dict[str, int]:

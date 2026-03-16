@@ -1,22 +1,15 @@
 from __future__ import annotations
 
-from typing import Any
-
 from mettagrid_sdk.sdk import (
     ActionCatalog,
     ActionDescriptor,
     ActionOutcome,
     GridPosition,
-    HelperCapability,
-    HelperCatalog,
     KnownWorldState,
     LogRecord,
     MacroDirective,
-    MemoryQuery,
-    MemoryRecord,
     MettagridSDK,
     MettagridState,
-    RetrievedMemoryRecord,
     ReviewRequest,
     ReviewTrigger,
     SelfState,
@@ -26,92 +19,7 @@ from mettagrid_sdk.sdk import (
     TeamMemberSummary,
     TeamSummary,
 )
-
-_ACTIONS = ActionCatalog(
-    [
-        ActionDescriptor(
-            name="pickup_heart",
-            description="Acquire a heart from the nearest valid site.",
-            preconditions=["adjacent_to_heart_source"],
-            terminal_reasons=["success", "no_heart_available"],
-        )
-    ]
-)
-_HELPERS: Any = HelperCatalog(
-    [HelperCapability(name="resolve_target", description="Select the best current semantic target.")]
-)
-
-
-class MemoryStub:
-    def __init__(self) -> None:
-        self._records = [MemoryRecord(record_id="evt-1", kind="event", summary="Picked up a heart.")]
-        self._scratchpad = "Hold the east lane."
-
-    def recent_records(self, limit: int = 10) -> list[MemoryRecord]:
-        return self._records[:limit]
-
-    def retrieve(self, query: MemoryQuery, limit: int = 10) -> list[RetrievedMemoryRecord]:
-        return [
-            RetrievedMemoryRecord(
-                record=self._records[0],
-                score=0.9,
-                relevance_score=0.9,
-                recency_score=0.0,
-                importance_score=0.0,
-            )
-        ][:limit]
-
-    def render_prompt_context(self, query: MemoryQuery, limit: int = 6) -> str:
-        return "=== RETRIEVED SEMANTIC MEMORY ===\n  - [event] step=None Picked up a heart."
-
-    def read_scratchpad(self) -> str:
-        return self._scratchpad
-
-    def replace_scratchpad(self, text: str) -> None:
-        self._scratchpad = text
-
-    def append_scratchpad(self, text: str) -> None:
-        self._scratchpad += text
-
-    def get(self, key: str, default: object = None) -> object:
-        del key
-        return default
-
-    def __contains__(self, key: object) -> bool:
-        del key
-        return False
-
-    def __getitem__(self, key: str) -> object:
-        raise KeyError(key)
-
-    def __setitem__(self, key: str, value: object) -> None:
-        del key, value
-
-
-class LogStub:
-    def __init__(self) -> None:
-        self.records: list[LogRecord] = []
-        self.triggers: list[ReviewTrigger] = []
-
-    def write(self, record: LogRecord) -> None:
-        self.records.append(record)
-
-    def register_review_trigger(self, trigger: ReviewTrigger) -> None:
-        self.triggers.append(trigger)
-
-
-class PlanStub:
-    def __init__(self) -> None:
-        self._plan = "# Plan\n- Hold the east lane"
-
-    def read_plan(self, max_chars: int = 4000) -> str:
-        return self._plan[-max_chars:]
-
-    def replace_plan(self, text: str) -> None:
-        self._plan = text
-
-    def append_plan(self, text: str) -> None:
-        self._plan += text
+from mettagrid_sdk.test_support import LogStub, MemoryStub, PlanStub
 
 
 def test_mettagrid_sdk_contracts_hold_semantic_state() -> None:
@@ -123,6 +31,7 @@ def test_mettagrid_sdk_contracts_hold_semantic_state() -> None:
             position=GridPosition(x=3, y=-1),
             labels=["aligner", "friendly"],
             role="aligner",
+            attributes={"agent_id": 1},
             inventory={"heart": 1, "influence": 2},
             status=["ready_to_capture"],
         ),
@@ -159,13 +68,24 @@ def test_mettagrid_sdk_contracts_hold_semantic_state() -> None:
             )
         ],
     )
-    log = LogStub()
 
+    actions = ActionCatalog(
+        [
+            ActionDescriptor(
+                name="pickup_heart",
+                description="Acquire a heart from the nearest valid site.",
+                preconditions=["adjacent_to_heart_source"],
+                terminal_reasons=["success", "no_heart_available"],
+            )
+        ]
+    )
+    memory = MemoryStub()
+    log = LogStub()
     sdk = MettagridSDK(
         state=state,
-        actions=_ACTIONS,
-        helpers=_HELPERS,
-        memory=MemoryStub(),
+        actions=actions,
+        helpers=StateHelperCatalog(state),
+        memory=memory,
         log=log,
     )
 
@@ -173,7 +93,8 @@ def test_mettagrid_sdk_contracts_hold_semantic_state() -> None:
 
     assert sdk.state.game == "cogsguard"
     assert sdk.actions.list_actions()[0].name == "pickup_heart"
-    assert sdk.helpers.list_capabilities()[0].name == "resolve_target"
+    assert sdk.helpers.agent_id() == 1
+    assert sdk.helpers.shared_objectives() == ["capture_more_junctions"]
     assert sdk.memory.recent_records()[0].record_id == "evt-1"
     assert sdk.memory.read_scratchpad() == "Hold the east lane."
     assert log.records[0].message == "phase1-smoke"
@@ -182,13 +103,20 @@ def test_mettagrid_sdk_contracts_hold_semantic_state() -> None:
 def test_sdk_supports_review_triggers_and_mutable_scratchpad() -> None:
     memory = MemoryStub()
     log = LogStub()
-    sdk = MettagridSDK(
-        state=MettagridState(
-            game="cogsguard",
-            self_state=SelfState(entity_id="agent-1", entity_type="agent", position=GridPosition(x=0, y=0)),
+    state = MettagridState(
+        game="cogsguard",
+        self_state=SelfState(
+            entity_id="agent-1",
+            entity_type="agent",
+            position=GridPosition(x=0, y=0),
+            attributes={"agent_id": 1},
         ),
-        actions=_ACTIONS,
-        helpers=_HELPERS,
+        team_summary=TeamSummary(shared_objectives=["capture_more_junctions"], team_id="cogs"),
+    )
+    sdk = MettagridSDK(
+        state=state,
+        actions=ActionCatalog([]),
+        helpers=StateHelperCatalog(state),
         memory=memory,
         log=log,
     )
@@ -218,13 +146,19 @@ def test_sdk_supports_review_triggers_and_mutable_scratchpad() -> None:
 def test_sdk_exposes_scratchpad_helpers() -> None:
     memory = MemoryStub()
     plan = PlanStub()
-    sdk = MettagridSDK(
-        state=MettagridState(
-            game="cogsguard",
-            self_state=SelfState(entity_id="agent-1", entity_type="agent", position=GridPosition(x=0, y=0)),
+    state = MettagridState(
+        game="cogsguard",
+        self_state=SelfState(
+            entity_id="agent-1",
+            entity_type="agent",
+            position=GridPosition(x=0, y=0),
+            attributes={"agent_id": 1},
         ),
-        actions=_ACTIONS,
-        helpers=_HELPERS,
+    )
+    sdk = MettagridSDK(
+        state=state,
+        actions=ActionCatalog([]),
+        helpers=StateHelperCatalog(state),
         memory=memory,
         log=LogStub(),
         plan=plan,
@@ -439,14 +373,13 @@ def test_state_helper_catalog_exposes_visible_entity_queries() -> None:
     assert "nearest_visible_entity" in helpers.render_capability_summary()
 
 
-def test_state_helper_catalog_tolerates_non_numeric_agent_id() -> None:
+def test_state_helper_catalog_defaults_missing_agent_id_to_zero() -> None:
     state = MettagridState(
         game="cogsguard",
         self_state=SelfState(
             entity_id="agent-x",
             entity_type="agent",
             position=GridPosition(x=0, y=0),
-            attributes={"agent_id": "abc"},
         ),
     )
 

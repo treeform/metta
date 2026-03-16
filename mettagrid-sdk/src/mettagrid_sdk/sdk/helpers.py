@@ -60,13 +60,7 @@ class StateHelperCatalog(HelperCatalog):
         self._state = state
 
     def agent_id(self) -> int:
-        value = self._state.self_state.attributes.get("agent_id", 0)
-        if isinstance(value, (int, float, bool)):
-            return int(value)
-        try:
-            return int(value)
-        except (TypeError, ValueError):
-            return 0
+        return int(self.self_attribute("agent_id", 0))
 
     def shared_inventory(self) -> dict[str, int]:
         team_summary = self._state.team_summary
@@ -109,14 +103,7 @@ class StateHelperCatalog(HelperCatalog):
         return dict(sorted(counts.items()))
 
     def recent_event_types(self) -> list[str]:
-        seen: set[str] = set()
-        ordered: list[str] = []
-        for event in self._state.recent_events:
-            if event.event_type in seen:
-                continue
-            seen.add(event.event_type)
-            ordered.append(event.event_type)
-        return ordered
+        return list(dict.fromkeys(event.event_type for event in self._state.recent_events))
 
     def visible_entities(
         self,

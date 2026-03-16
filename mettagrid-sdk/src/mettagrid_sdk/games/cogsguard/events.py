@@ -157,6 +157,4 @@ def _enemy_entities(state: MettagridState) -> list[SemanticEntity]:
 
 
 def _inventory_count(state: MettagridState, item: str) -> int:
-    if item not in state.self_state.inventory:
-        return 0
-    return int(state.self_state.inventory[item])
+    return int(state.self_state.inventory.get(item, 0))
