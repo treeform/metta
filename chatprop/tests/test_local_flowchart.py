@@ -46,9 +46,11 @@ def test_build_flowchart_payload_includes_catalog_metadata_and_options() -> None
         min_edge_count=3,
         max_nodes=5,
         max_edges=6,
-        catalog_generated_at="2026-03-01T00:00:00Z",
-        session_count=12,
-        branch_count=4,
+        catalog={
+            "generated_at": "2026-03-01T00:00:00Z",
+            "session_count": 12,
+            "branch_count": 4,
+        },
         options={
             "min_node_count": 2,
             "min_edge_count": 3,

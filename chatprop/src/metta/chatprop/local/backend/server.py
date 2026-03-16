@@ -20,6 +20,7 @@ from typing import Any
 
 from metta.chatprop.analyze import build_analysis_context, run_analysis
 from metta.chatprop.config import ChatpropConfig, load_config
+from metta.chatprop.local.archive_support import parse_archived_session_id, read_json_dict
 from metta.chatprop.local.flowchart_core import (
     build_flowchart_payload,
     write_flowchart_outputs,
@@ -161,32 +162,6 @@ def _flowchart_options_from_payload(payload: dict[str, Any]) -> dict[str, int] |
     }
 
 
-def _flowchart_payload(
-    workflow_graph: dict[str, Any],
-    *,
-    options: dict[str, int],
-    catalog: dict[str, Any] | None = None,
-    session_count: int | None = None,
-    branch_count: int | None = None,
-) -> dict[str, Any]:
-    catalog_generated_at = None
-    if catalog is not None:
-        if isinstance(catalog.get("generated_at"), str):
-            catalog_generated_at = catalog["generated_at"]
-        if session_count is None and isinstance(catalog.get("session_count"), int):
-            session_count = catalog["session_count"]
-        if branch_count is None and isinstance(catalog.get("branch_count"), int):
-            branch_count = catalog["branch_count"]
-    return build_flowchart_payload(
-        workflow_graph,
-        **options,
-        catalog_generated_at=catalog_generated_at,
-        session_count=session_count,
-        branch_count=branch_count,
-        options=options,
-    )
-
-
 def _parse_output_path(raw_value: Any) -> Path | None:
     if raw_value is None:
         return None
@@ -207,24 +182,12 @@ def _resolve_frontend_target(base: Path, file_name: str) -> Path | None:
     return target
 
 
-def _read_json_dict(path: Path) -> dict[str, Any]:
-    if not path.is_file():
-        return {}
-    try:
-        parsed = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    if isinstance(parsed, dict):
-        return parsed
-    return {}
-
-
 def _uploaded_snapshot_store_path(config: ChatpropConfig) -> Path:
     return config.state_dir.expanduser() / UPLOADED_SNAPSHOT_STORE_RELATIVE
 
 
 def _read_uploaded_snapshot_records(config: ChatpropConfig) -> list[dict[str, Any]]:
-    payload = _read_json_dict(_uploaded_snapshot_store_path(config))
+    payload = read_json_dict(_uploaded_snapshot_store_path(config))
     snapshots = payload.get("snapshots")
     if not isinstance(snapshots, list):
         return []
@@ -551,14 +514,6 @@ def _repo_from_cwd(cwd: str, *, cache: dict[str, str | None]) -> str | None:
     return cache[cwd]
 
 
-def _parse_archived_session_id(path: Path) -> str:
-    stem = path.stem
-    prefix, sep, suffix = stem.rpartition("-")
-    if sep and suffix.isdigit() and prefix:
-        return prefix
-    return stem
-
-
 def _read_archive_metadata_windows(
     config: ChatpropConfig,
 ) -> dict[str, tuple[str, str]]:
@@ -568,7 +523,7 @@ def _read_archive_metadata_windows(
 
     windows: dict[str, tuple[str, str]] = {}
     for metadata_path in metadata_root.glob("*.json"):
-        payload = _read_json_dict(metadata_path)
+        payload = read_json_dict(metadata_path)
         session_id = payload.get("session_id")
         started_at = payload.get("started_at")
         ended_at = payload.get("ended_at")
@@ -585,7 +540,7 @@ def _read_archive_metadata_windows(
 def _read_archive_index(config: ChatpropConfig) -> dict[Path, set[str]]:
     index_path = config.state_dir.expanduser() / "archive" / "index.json"
     archive_root = config.state_dir.expanduser() / "archive"
-    payload = _read_json_dict(index_path)
+    payload = read_json_dict(index_path)
     branches = payload.get("branches")
     if not isinstance(branches, dict):
         return {}
@@ -684,7 +639,7 @@ def _merged_pr_cache_path(config: ChatpropConfig) -> Path:
 def _load_merged_pr_cache(
     config: ChatpropConfig,
 ) -> tuple[str | None, list[dict[str, Any]], str | None]:
-    payload = _read_json_dict(_merged_pr_cache_path(config))
+    payload = read_json_dict(_merged_pr_cache_path(config))
     updated_at_raw = payload.get("updated_at")
     updated_at = updated_at_raw if isinstance(updated_at_raw, str) and updated_at_raw.strip() else None
     scope_raw = payload.get("scope")
@@ -1108,7 +1063,7 @@ def _branch_cache_path(config: ChatpropConfig) -> Path:
 
 
 def _load_branch_cache(config: ChatpropConfig) -> dict[str, dict[str, Any]]:
-    payload = _read_json_dict(_branch_cache_path(config))
+    payload = read_json_dict(_branch_cache_path(config))
     entries = payload.get("branches")
     if not isinstance(entries, dict):
         return {}
@@ -1396,7 +1351,7 @@ def _build_catalog(
             in_archive = False
 
         if in_archive:
-            session_key = _parse_archived_session_id(resolved)
+            session_key = parse_archived_session_id(resolved)
             window = metadata_windows.get(session_key)
             if window is not None:
                 started_at, ended_at = window
@@ -1736,11 +1691,12 @@ def _build_catalog(
         "max_nodes": DEFAULT_FLOWCHART_MAX_NODES,
         "max_edges": DEFAULT_FLOWCHART_MAX_EDGES,
     }
-    flowchart_payload = _flowchart_payload(
+    flowchart_payload = build_flowchart_payload(
         workflow_graph,
-        options=flowchart_options,
+        **flowchart_options,
         session_count=total_session_count,
         branch_count=total_branch_count,
+        options=flowchart_options,
     )
 
     return {
@@ -2006,7 +1962,7 @@ class ChatPropHandler(BaseHTTPRequestHandler):
         if resolved is None:
             return
         workflow_graph, catalog = resolved
-        rendered = _flowchart_payload(workflow_graph, options=options, catalog=catalog)
+        rendered = build_flowchart_payload(workflow_graph, **options, catalog=catalog, options=options)
         self._serve_json(rendered)
 
     def _serve_flowchart_save(self) -> None:
@@ -2024,7 +1980,7 @@ class ChatPropHandler(BaseHTTPRequestHandler):
         if resolved is None:
             return
         workflow_graph, catalog = resolved
-        rendered = _flowchart_payload(workflow_graph, options=options, catalog=catalog)
+        rendered = build_flowchart_payload(workflow_graph, **options, catalog=catalog, options=options)
 
         export_root = config.state_dir.expanduser() / "cache"
         default_mermaid_path = export_root / DEFAULT_FLOWCHART_EXPORT_RELATIVE_MERMAID

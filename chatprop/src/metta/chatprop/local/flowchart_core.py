@@ -147,11 +147,19 @@ def build_flowchart_payload(
     min_edge_count: int = 1,
     max_nodes: int = 100,
     max_edges: int = 250,
+    catalog: dict[str, Any] | None = None,
     catalog_generated_at: str | None = None,
     session_count: int | None = None,
     branch_count: int | None = None,
     options: dict[str, int] | None = None,
 ) -> dict[str, Any]:
+    if catalog is not None:
+        if catalog_generated_at is None and isinstance(catalog.get("generated_at"), str):
+            catalog_generated_at = catalog["generated_at"]
+        if session_count is None and isinstance(catalog.get("session_count"), int):
+            session_count = catalog["session_count"]
+        if branch_count is None and isinstance(catalog.get("branch_count"), int):
+            branch_count = catalog["branch_count"]
     rendered = render_mermaid_flowchart(
         graph,
         min_node_count=min_node_count,

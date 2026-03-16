@@ -7,6 +7,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal
 
@@ -807,10 +808,10 @@ class SkillGraphAccumulator:
                 example=f"{session_id}:{chunk.get('branch')}",
             )
 
-        for source, target in zip(planning_skills, planning_skills[1:], strict=False):
+        for source, target in pairwise(planning_skills):
             if isinstance(source, str) and isinstance(target, str):
                 self._record_edge(source, target, phase="planning")
-        for source, target in zip(revision_skills, revision_skills[1:], strict=False):
+        for source, target in pairwise(revision_skills):
             if isinstance(source, str) and isinstance(target, str):
                 self._record_edge(source, target, phase="revision")
 

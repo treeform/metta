@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from metta.chatprop.config import ChatpropConfig
+from metta.chatprop.local.archive_support import archive_root, read_json_dict
 from metta.chatprop.local.indexer import add_transcript_to_index, extract_branches_from_transcript
 from metta.chatprop.local.models import BranchIndex, ManifestEntry, TranscriptMetadata, TranscriptSource, utc_now_iso
 
@@ -34,16 +35,12 @@ class DaemonStatus:
     manifest_entry_count: int
 
 
-def _archive_root(config: ChatpropConfig) -> Path:
-    return config.state_dir.expanduser() / "archive"
-
-
 def _manifest_path(config: ChatpropConfig) -> Path:
     return config.state_dir.expanduser() / "manifest.json"
 
 
 def _index_path(config: ChatpropConfig) -> Path:
-    return _archive_root(config) / "index.json"
+    return archive_root(config) / "index.json"
 
 
 def _archive_transcript_key(source: TranscriptSource, session_id: str, mtime_ns: int) -> str:
@@ -52,19 +49,6 @@ def _archive_transcript_key(source: TranscriptSource, session_id: str, mtime_ns:
 
 def _archive_metadata_key(session_id: str) -> str:
     return f"metadata/{session_id}.json"
-
-
-def _read_json_dict(path: Path) -> dict[str, object]:
-    if not path.is_file():
-        return {}
-    try:
-        raw = path.read_text(encoding="utf-8")
-        parsed = json.loads(raw)
-    except (OSError, json.JSONDecodeError):
-        return {}
-    if isinstance(parsed, dict):
-        return parsed
-    return {}
 
 
 def _write_json_atomic(path: Path, payload: dict[str, object]) -> None:
@@ -85,7 +69,7 @@ def _write_json_atomic(path: Path, payload: dict[str, object]) -> None:
 
 def _read_index(config: ChatpropConfig) -> BranchIndex:
     path = _index_path(config)
-    payload = _read_json_dict(path)
+    payload = read_json_dict(path)
     branches_raw = payload.get("branches")
     branches: dict[str, list[str]] = {}
     if isinstance(branches_raw, dict):
@@ -108,7 +92,7 @@ def _write_index(config: ChatpropConfig, index: BranchIndex) -> None:
 
 def _read_manifest(config: ChatpropConfig) -> dict[str, ManifestEntry]:
     manifest_path = _manifest_path(config)
-    raw = _read_json_dict(manifest_path)
+    raw = read_json_dict(manifest_path)
 
     entries: dict[str, ManifestEntry] = {}
     for transcript_path, payload in raw.items():
@@ -145,7 +129,7 @@ def _write_manifest(config: ChatpropConfig, entries: dict[str, ManifestEntry]) -
 
 def _write_metadata(config: ChatpropConfig, metadata: TranscriptMetadata) -> None:
     key = _archive_metadata_key(metadata.session_id)
-    path = _archive_root(config) / key
+    path = archive_root(config) / key
     _write_json_atomic(path, metadata.to_dict())
 
 
@@ -157,7 +141,7 @@ def _archive_transcript(
     transcript_path: Path,
 ) -> str:
     key = _archive_transcript_key(source, session_id, mtime_ns)
-    target = _archive_root(config) / key
+    target = archive_root(config) / key
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(transcript_path, target)
     return key
@@ -337,9 +321,9 @@ def upload_session(config: ChatpropConfig, session_id: str) -> TranscriptMetadat
 def get_status(config: ChatpropConfig) -> DaemonStatus:
     manifest = _read_manifest(config)
     index = _read_index(config)
-    archive_root = _archive_root(config)
-    transcripts_root = archive_root / "transcripts"
-    metadata_root = archive_root / "metadata"
+    archive_root_path = archive_root(config)
+    transcripts_root = archive_root_path / "transcripts"
+    metadata_root = archive_root_path / "metadata"
     transcript_count = len(list(transcripts_root.rglob("*.jsonl"))) if transcripts_root.is_dir() else 0
     metadata_count = len(list(metadata_root.glob("*.json"))) if metadata_root.is_dir() else 0
     return DaemonStatus(

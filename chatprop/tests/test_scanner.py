@@ -1,24 +1,11 @@
 import json
 from pathlib import Path
 
-from metta.chatprop.config import ChatpropConfig, DaemonConfig, SourceConfig
 from metta.chatprop.scanner import find_transcripts_for_branches, read_transcript
 
 
-def _make_config(tmp_path: Path) -> ChatpropConfig:
-    return ChatpropConfig(
-        claude_code=SourceConfig(path=tmp_path / "claude"),
-        codex=SourceConfig(path=tmp_path / "codex"),
-        daemon=DaemonConfig(
-            poll_interval_seconds=1,
-            inactivity_threshold_seconds=0,
-        ),
-        state_dir=tmp_path / "state",
-    )
-
-
-def test_find_transcripts_uses_archive_index(tmp_path: Path) -> None:
-    config = _make_config(tmp_path)
+def test_find_transcripts_uses_archive_index(tmp_path: Path, make_chatprop_config) -> None:
+    config = make_chatprop_config(tmp_path)
     archive_file = config.state_dir / "archive" / "transcripts" / "codex" / "session-x-123.jsonl"
     archive_file.parent.mkdir(parents=True, exist_ok=True)
     archive_file.write_text(
@@ -34,7 +21,8 @@ def test_find_transcripts_uses_archive_index(tmp_path: Path) -> None:
                 "updated_at": "2026-01-01T00:00:00+00:00",
                 "branches": {"feature/x": ["transcripts/codex/session-x-123.jsonl"]},
             }
-        ),
+        )
+        + "\n",
         encoding="utf-8",
     )
 

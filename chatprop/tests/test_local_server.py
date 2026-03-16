@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 import metta.chatprop.local.backend.server as server_module
-from metta.chatprop.config import ChatpropConfig, DaemonConfig, SourceConfig
+from metta.chatprop.local.archive_support import parse_archived_session_id
 from metta.chatprop.local.backend.server import (
     _branch_outcome_from_sources,
     _build_catalog,
@@ -15,7 +15,6 @@ from metta.chatprop.local.backend.server import (
     _normalize_closed_pr_record,
     _normalize_merged_pr_record,
     _normalize_uploaded_snapshot_payload,
-    _parse_archived_session_id,
     _parse_output_path,
     _read_uploaded_snapshot_records,
     _repo_from_cwd,
@@ -26,18 +25,6 @@ from metta.chatprop.local.backend.server import (
     parse_args,
 )
 from metta.chatprop.scanner import TranscriptFile
-
-
-def _make_config(tmp_path: Path) -> ChatpropConfig:
-    return ChatpropConfig(
-        claude_code=SourceConfig(path=tmp_path / "claude"),
-        codex=SourceConfig(path=tmp_path / "codex"),
-        daemon=DaemonConfig(
-            poll_interval_seconds=1,
-            inactivity_threshold_seconds=0,
-        ),
-        state_dir=tmp_path / "state",
-    )
 
 
 def test_resolve_frontend_target_blocks_path_traversal(tmp_path: Path) -> None:
@@ -85,7 +72,7 @@ def test_parse_args_rejects_relative_base_path() -> None:
 
 def test_parse_archived_session_id_strips_mtime_suffix() -> None:
     path = Path("/tmp/transcripts/codex/abc-12345.jsonl")
-    assert _parse_archived_session_id(path) == "abc"
+    assert parse_archived_session_id(path) == "abc"
 
 
 def test_select_pr_record_prefers_exact_branch_and_merged() -> None:
@@ -343,8 +330,8 @@ def test_normalize_uploaded_snapshot_payload_rejects_missing_graph() -> None:
     assert _normalize_uploaded_snapshot_payload({"snapshot": {"session_count": 1}}) is None
 
 
-def test_store_uploaded_snapshot_replaces_existing_source_key(tmp_path: Path) -> None:
-    config = _make_config(tmp_path)
+def test_store_uploaded_snapshot_replaces_existing_source_key(tmp_path: Path, make_chatprop_config) -> None:
+    config = make_chatprop_config(tmp_path)
     first = _store_uploaded_snapshot(
         config,
         {
@@ -385,8 +372,10 @@ def test_store_uploaded_snapshot_replaces_existing_source_key(tmp_path: Path) ->
     assert records[0]["workflow_graph"]["nodes"][0]["count"] == 5
 
 
-def test_build_catalog_keeps_single_indexed_branch_feature_chunk(tmp_path: Path, monkeypatch) -> None:
-    config = _make_config(tmp_path)
+def test_build_catalog_keeps_single_indexed_branch_feature_chunk(
+    tmp_path: Path, monkeypatch, make_chatprop_config
+) -> None:
+    config = make_chatprop_config(tmp_path)
     transcript_path = tmp_path / "session.jsonl"
     transcript_path.write_text("", encoding="utf-8")
     transcript = TranscriptFile(
@@ -444,8 +433,10 @@ def test_build_catalog_keeps_single_indexed_branch_feature_chunk(tmp_path: Path,
     assert branch_row["feature_count"] == 1
 
 
-def test_build_catalog_loads_explicit_skills_from_repo_root_not_cwd(tmp_path: Path, monkeypatch) -> None:
-    config = _make_config(tmp_path)
+def test_build_catalog_loads_explicit_skills_from_repo_root_not_cwd(
+    tmp_path: Path, monkeypatch, make_chatprop_config
+) -> None:
+    config = make_chatprop_config(tmp_path)
     fake_cwd = tmp_path / "chatprop"
     fake_cwd.mkdir(parents=True)
     loaded_roots: list[Path] = []
@@ -470,8 +461,10 @@ def test_build_catalog_loads_explicit_skills_from_repo_root_not_cwd(tmp_path: Pa
     assert (loaded_roots[0] / "skills").is_dir()
 
 
-def test_build_catalog_merges_uploaded_snapshots_when_local_archive_is_empty(tmp_path: Path, monkeypatch) -> None:
-    config = _make_config(tmp_path)
+def test_build_catalog_merges_uploaded_snapshots_when_local_archive_is_empty(
+    tmp_path: Path, monkeypatch, make_chatprop_config
+) -> None:
+    config = make_chatprop_config(tmp_path)
 
     monkeypatch.setattr(server_module, "_read_archive_index", lambda _config: {})
     monkeypatch.setattr(server_module, "_read_archive_metadata_windows", lambda _config: {})

@@ -34,7 +34,5 @@ def build_flowchart_artifacts(
         min_edge_count=min_edge_count,
         max_nodes=max_nodes,
         max_edges=max_edges,
-        catalog_generated_at=(catalog.get("generated_at") if isinstance(catalog.get("generated_at"), str) else None),
-        session_count=catalog.get("session_count") if isinstance(catalog.get("session_count"), int) else None,
-        branch_count=catalog.get("branch_count") if isinstance(catalog.get("branch_count"), int) else None,
+        catalog=catalog,
     )

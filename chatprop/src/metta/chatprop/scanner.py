@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 from metta.chatprop.config import ChatpropConfig
+from metta.chatprop.local.archive_support import archive_root, parse_archived_session_id, read_json_dict
 
 logger = logging.getLogger(__name__)
 
@@ -18,18 +19,6 @@ class TranscriptFile:
     source: Literal["claude-code", "codex"]
     size_bytes: int
     matched_branches: list[str] = field(default_factory=list)
-
-
-def _archive_root(config: ChatpropConfig) -> Path:
-    return config.state_dir.expanduser() / "archive"
-
-
-def _parse_archived_session_id(path: Path) -> str:
-    stem = path.stem
-    prefix, sep, suffix = stem.rpartition("-")
-    if sep and suffix.isdigit() and prefix:
-        return prefix
-    return stem
 
 
 def _scan_root(
@@ -46,7 +35,7 @@ def _scan_root(
             stat = jsonl_file.stat()
         except OSError:
             continue
-        session_id = _parse_archived_session_id(jsonl_file) if archived else jsonl_file.stem
+        session_id = parse_archived_session_id(jsonl_file) if archived else jsonl_file.stem
         files.append(
             TranscriptFile(
                 path=jsonl_file,
@@ -59,7 +48,7 @@ def _scan_root(
 
 
 def scan_archived(config: ChatpropConfig) -> list[TranscriptFile]:
-    root = _archive_root(config) / "transcripts"
+    root = archive_root(config) / "transcripts"
     return _scan_root(root / "claude-code", "claude-code", archived=True) + _scan_root(
         root / "codex", "codex", archived=True
     )
@@ -77,15 +66,7 @@ def scan_all(config: ChatpropConfig) -> list[TranscriptFile]:
 
 
 def _read_index(config: ChatpropConfig) -> dict[str, list[str]]:
-    index_path = _archive_root(config) / "index.json"
-    if not index_path.is_file():
-        return {}
-    try:
-        payload = json.loads(index_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    if not isinstance(payload, dict):
-        return {}
+    payload = read_json_dict(archive_root(config) / "index.json")
     branches = payload.get("branches")
     if not isinstance(branches, dict):
         return {}
@@ -105,11 +86,11 @@ def _source_for_key(key: str) -> Literal["claude-code", "codex"]:
 
 def _match_via_index(config: ChatpropConfig, branch_names: list[str]) -> dict[Path, TranscriptFile]:
     index = _read_index(config)
-    archive_root = _archive_root(config)
+    archive_root_path = archive_root(config)
     matches: dict[Path, TranscriptFile] = {}
     for branch in branch_names:
         for key in index.get(branch, []):
-            candidate = (archive_root / key).resolve()
+            candidate = (archive_root_path / key).resolve()
             if not candidate.is_file():
                 continue
             tf = matches.get(candidate)
@@ -120,7 +101,7 @@ def _match_via_index(config: ChatpropConfig, branch_names: list[str]) -> dict[Pa
                     continue
                 tf = TranscriptFile(
                     path=candidate,
-                    session_id=_parse_archived_session_id(candidate),
+                    session_id=parse_archived_session_id(candidate),
                     source=_source_for_key(key),
                     size_bytes=stat.st_size,
                     matched_branches=[],
