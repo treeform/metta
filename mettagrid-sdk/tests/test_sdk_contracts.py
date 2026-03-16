@@ -373,6 +373,38 @@ def test_state_helper_catalog_exposes_visible_entity_queries() -> None:
     assert "nearest_visible_entity" in helpers.render_capability_summary()
 
 
+def test_state_helper_catalog_visible_entities_support_generated_policy_item_access() -> None:
+    state = MettagridState(
+        game="cogsguard",
+        self_state=SelfState(
+            entity_id="agent-3",
+            entity_type="agent",
+            position=GridPosition(x=0, y=0),
+            attributes={"agent_id": 3},
+        ),
+        visible_entities=[
+            SemanticEntity(
+                entity_id="junction-1",
+                entity_type="junction",
+                position=GridPosition(x=1, y=-2),
+                labels=["neutral"],
+                attributes={"owner": "neutral"},
+            )
+        ],
+    )
+
+    helpers = StateHelperCatalog(state)
+    junction = helpers.nearest_visible_entity(entity_type="junction", label="neutral")
+
+    assert junction is not None
+    assert helpers.visible_entities(entity_type="junction")[0]["entity_id"] == "junction-1"
+    assert junction["position"]["x"] == 1
+    assert junction["position"]["y"] == -2
+    assert junction["position"][0] == 1
+    assert junction["position"][1] == -2
+    assert junction["attributes"]["owner"] == "neutral"
+
+
 def test_state_helper_catalog_defaults_missing_agent_id_to_zero() -> None:
     state = MettagridState(
         game="cogsguard",

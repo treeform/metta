@@ -7,6 +7,15 @@ class GridPosition(BaseModel):
     x: int
     y: int
 
+    def __getitem__(self, key: int | str) -> int:
+        if key == 0 or key == "x":
+            return self.x
+        if key == 1 or key == "y":
+            return self.y
+        if isinstance(key, int):
+            raise IndexError(key)
+        raise KeyError(key)
+
 
 class SemanticEntity(BaseModel):
     entity_id: str
@@ -14,6 +23,19 @@ class SemanticEntity(BaseModel):
     position: GridPosition
     labels: list[str] = Field(default_factory=list)
     attributes: dict[str, str | int | float | bool] = Field(default_factory=dict)
+
+    def __getitem__(self, key: str) -> str | GridPosition | list[str] | dict[str, str | int | float | bool]:
+        if key == "entity_id":
+            return self.entity_id
+        if key == "entity_type":
+            return self.entity_type
+        if key == "position":
+            return self.position
+        if key == "labels":
+            return self.labels
+        if key == "attributes":
+            return self.attributes
+        raise KeyError(key)
 
 
 class SelfState(SemanticEntity):

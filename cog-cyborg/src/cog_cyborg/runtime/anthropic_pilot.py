@@ -223,6 +223,11 @@ class _AnthropicCodeModeBackend:
                 "- main.py is executed directly, so keep helper code small and self-contained",
                 "- sdk.helpers.agent_id() returns an int",
                 "- sdk.helpers.shared_inventory() returns dict[str, int]",
+                (
+                    "- sdk.helpers.visible_entities(...) and sdk.helpers.nearest_visible_entity(...) return "
+                    "SemanticEntity values; prefer entity.entity_id / entity.position.x / entity.position.y when "
+                    "reading them"
+                ),
                 "- treat sdk.helpers and the Cogsguard skill library as compact capability hints; do not "
                 "reimplement low-level movement or mining loops in main.py",
                 "- maintain a compact memory.md with the current world model, phase, and blockers",
