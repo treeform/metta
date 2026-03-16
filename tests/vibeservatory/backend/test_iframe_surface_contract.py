@@ -9,6 +9,9 @@ import pytest
 
 import vibeservatory.backend.dashboard_backend.database as dashboard_db
 
+REPO_ROOT = Path(__file__).resolve().parents[3]
+CONTRACT_PATH = REPO_ROOT / "vibeservatory" / "iframe_surfaces.json"
+
 EXPECTED_SURFACES = {
     "bardo",
     "pantheon",
@@ -18,14 +21,18 @@ EXPECTED_SURFACES = {
     "diagnose",
 }
 
-
-def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[3]
+EXPECTED_ROUTE_PATHS = {
+    "/bardo/v1/world-state",
+    "/policy-dashboard/v1/policies/versions/default/data",
+    "/diagnose/v1/runs",
+    "/pantheon/v1/stories",
+    "/chatprop/api/health",
+    "/train-board/api/health",
+}
 
 
 def _load_contract() -> list[dict[str, str]]:
-    contract_path = _repo_root() / "vibeservatory" / "iframe_surfaces.json"
-    payload = json.loads(contract_path.read_text(encoding="utf-8"))
+    payload = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
     assert isinstance(payload, list)
     return payload
 
@@ -33,8 +40,9 @@ def _load_contract() -> list[dict[str, str]]:
 def test_iframe_surface_contract_has_all_six_and_top_level_folders() -> None:
     contract = _load_contract()
     assert {entry["name"] for entry in contract} == EXPECTED_SURFACES
+    assert {entry["backend_required_route"] for entry in contract} == EXPECTED_ROUTE_PATHS
     for entry in contract:
-        surface_dir = _repo_root() / entry["top_level_folder"]
+        surface_dir = REPO_ROOT / entry["top_level_folder"]
         assert surface_dir.is_dir(), f"Missing top-level surface folder: {surface_dir}"
 
 
