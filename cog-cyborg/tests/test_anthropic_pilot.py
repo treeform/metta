@@ -15,6 +15,7 @@ from cog_cyborg.policy.anthropic_pilot import (
     build_pilot_artifact_store,
     build_pilot_memory_store,
 )
+from cog_cyborg.runtime import ArtifactStore
 from mettagrid_sdk.sdk import (
     GridPosition,
     LogRecord,
@@ -709,7 +710,7 @@ def test_anthropic_pilot_session_exposes_live_plan_helpers_to_generated_policy(t
     assert store.read_plan() == "# Plan\n- Hold east lane"
 
 
-def test_build_memory_store_reloads_persisted_semantic_memory(tmp_path: Path) -> None:
+def test_build_memory_store_reloads_persisted_semantic_memory_and_scratchpad(tmp_path: Path) -> None:
     artifact_store = build_pilot_artifact_store(tmp_path, agent_id=0)
     assert artifact_store is not None
     memory = build_pilot_memory_store(artifact_store)
@@ -725,6 +726,9 @@ def test_build_memory_store_reloads_persisted_semantic_memory(tmp_path: Path) ->
     reloaded = build_pilot_memory_store(artifact_store)
 
     assert [record.summary for record in reloaded.recent_records(limit=1)] == ["Enemy spotted east."]
+    scratchpad_only_store = ArtifactStore(scratchpad_file=tmp_path / "memory-only.md")
+    build_pilot_memory_store(scratchpad_only_store)["goal"] = "hold east"
+    assert build_pilot_memory_store(scratchpad_only_store)["goal"] == "hold east"
 
 
 def test_anthropic_cyborg_policy_uses_per_agent_pilots_to_steer_semantic_baseline() -> None:

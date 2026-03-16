@@ -77,17 +77,21 @@ def test_memory_store_can_append_semantic_events() -> None:
     assert store.recent_records(limit=1)[0].evidence_ids == ["previous_owner=neutral", "current_owner=cogs"]
 
 
-def test_memory_store_persists_scratchpad(tmp_path: Path) -> None:
+def test_memory_store_persists_and_reads_scratchpad(tmp_path: Path) -> None:
     scratchpad_file = tmp_path / "memory.md"
     store = MemoryStore(scratchpad_file=scratchpad_file)
 
-    store.replace_scratchpad("Open with miners.")
+    store.replace_scratchpad("phase: resource_coverage\nstep: 12\nnote: hold east")
     store.append_scratchpad("\nRotate into aligners when hearts appear.")
 
     reloaded = MemoryStore(scratchpad_file=scratchpad_file)
+    scratchpad = reloaded.read_scratchpad()
 
-    assert "Open with miners." in reloaded.read_scratchpad()
-    assert "Rotate into aligners" in reloaded.read_scratchpad()
+    assert scratchpad.split("\n")[0] == "phase: resource_coverage"
+    assert scratchpad.splitlines()[-1] == "Rotate into aligners when hearts appear."
+    assert scratchpad.strip().startswith("phase:")
+    assert "hold east" in scratchpad
+    assert "Rotate into aligners" in scratchpad
 
 
 def test_memory_store_supports_keyed_scratchpad_updates(tmp_path: Path) -> None:
@@ -112,18 +116,6 @@ def test_memory_store_supports_keyed_scratchpad_updates(tmp_path: Path) -> None:
     assert reloaded.get("hearts_online") is False
     assert "goal" in reloaded
     assert "# World Model" in reloaded.read_scratchpad()
-
-
-def test_memory_store_reads_scratchpad_explicitly(tmp_path: Path) -> None:
-    scratchpad_file = tmp_path / "memory.md"
-    store = MemoryStore(scratchpad_file=scratchpad_file)
-    store.replace_scratchpad("phase: resource_coverage\nstep: 12\nnote: hold east")
-
-    scratchpad = store.read_scratchpad()
-
-    assert scratchpad.split("\n")[0] == "phase: resource_coverage"
-    assert scratchpad.splitlines()[-1] == "note: hold east"
-    assert scratchpad.strip().startswith("phase:")
 
 
 def test_scratchpad_helpers_parse_and_render_typed_values() -> None:

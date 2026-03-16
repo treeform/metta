@@ -48,6 +48,7 @@ class ArtifactStore:
             decision_file=root / CODE_MODE_DECISION_FILE,
             execution_file=root / f"{prefix}_execution.jsonl",
             generation_file=root / f"{prefix}_generation.jsonl",
+            semantic_memory_file=root / f"{prefix}_semantic_memory.jsonl",
         )
 
     def __init__(
@@ -72,7 +73,7 @@ class ArtifactStore:
         self.experience_file = experience_file
         self.decision_file = decision_file
 
-        for path in [
+        for path in (
             strategy_file,
             log_file,
             execution_file,
@@ -82,7 +83,7 @@ class ArtifactStore:
             scratchpad_file,
             experience_file,
             decision_file,
-        ]:
+        ):
             if path is not None:
                 path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -177,14 +178,12 @@ class ArtifactStore:
     def read_recent_execution_records(self, max_entries: int = 8) -> list[PolicyExecutionRecord]:
         if self.execution_file is None or not self.execution_file.exists():
             return []
-
         selected = self._read_tail_lines(self.execution_file, max_lines=max_entries)
         return [PolicyExecutionRecord.model_validate_json(line) for line in selected if line.strip()]
 
     def read_recent_generation_records(self, max_entries: int = 8) -> list[PolicyGenerationRecord]:
         if self.generation_file is None or not self.generation_file.exists():
             return []
-
         selected = self._read_tail_lines(self.generation_file, max_lines=max_entries)
         return [PolicyGenerationRecord.model_validate_json(line) for line in selected if line.strip()]
 
@@ -197,14 +196,12 @@ class ArtifactStore:
     def read_recent_experience_records(self, max_entries: int = 8) -> list[ExperienceTraceRecord]:
         if self.experience_file is None or not self.experience_file.exists():
             return []
-
         selected = self._read_tail_lines(self.experience_file, max_lines=max_entries)
         return [ExperienceTraceRecord.model_validate_json(line) for line in selected if line.strip()]
 
     def read_recent_decision_records(self, max_entries: int = 8) -> list[ReviewDecisionRecord]:
         if self.decision_file is None or not self.decision_file.exists():
             return []
-
         selected = self._read_tail_lines(self.decision_file, max_lines=max_entries)
         return [ReviewDecisionRecord.model_validate_json(line) for line in selected if line.strip()]
 
@@ -240,7 +237,6 @@ class ArtifactStore:
             semantic_context = semantic_store.render_prompt_context(memory_query, limit=max_semantic_records)
             if semantic_context:
                 sections.append(semantic_context)
-
         if self.semantic_memory_file is not None and self.semantic_memory_file.exists() and memory_query is None:
             semantic_records = self.read_recent_semantic_records(max_entries=max_semantic_records)
             if semantic_records:

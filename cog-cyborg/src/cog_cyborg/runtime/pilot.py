@@ -503,7 +503,7 @@ class LivePolicyBundleSession:
                         raw_response=raw_response,
                         policy_source=policy_source,
                         success=True,
-                        metadata={} if metadata is None else metadata,
+                        metadata=_merge_review_metadata(metadata),
                     )
                 )
             except Exception:
@@ -538,7 +538,7 @@ class LivePolicyBundleSession:
                 policy_source=policy_source,
                 success=False,
                 error_message=error_message,
-                metadata={} if metadata is None else metadata,
+                metadata=_merge_review_metadata(metadata),
             )
         )
 
@@ -571,7 +571,7 @@ class LivePolicyBundleSession:
                 )
             ),
             decision_log_tail=("" if self._artifact_store is None else self._decision_log_tail()),
-            metadata={} if metadata is None else dict(metadata),
+            metadata=_merge_review_metadata(metadata),
         )
 
     def _decision_log_tail(self, max_entries: int = 6) -> str:

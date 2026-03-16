@@ -38,31 +38,28 @@ def test_artifact_store_strategy_and_prompt_context(tmp_path: Path) -> None:
     log_file.write_text("step=7 reward=1.0\nstep=8 reward=0.0")
 
     context = store.build_prompt_context(max_memory_entries=3, max_strategy_chars=2000)
-    assert "LIVE PLAN.MD" in context
-    assert "Prioritize junction control" in context
-    assert "REVIEW TRANSCRIPT LOG" in context
-    assert "step=8 reward=0.0" in context
-    assert "SDK EXECUTION RECORDS" in context
-    assert "selected noop" in context
+    for marker in (
+        "LIVE PLAN.MD",
+        "Prioritize junction control",
+        "REVIEW TRANSCRIPT LOG",
+        "step=8 reward=0.0",
+        "SDK EXECUTION RECORDS",
+        "selected noop",
+    ):
+        assert marker in context
 
 
-def test_artifact_store_tail_reads_only_recent_plan_entries(tmp_path: Path) -> None:
+def test_artifact_store_plan_tail_and_append_preserve_large_existing_plan(tmp_path: Path) -> None:
     strategy_file = tmp_path / "plan.md"
     store = ArtifactStore(strategy_file=strategy_file)
-    strategy_file.write_text("\n".join(f"line-{index:03d}" for index in range(200)))
-
-    strategy_tail = store.read_strategy(max_chars=40)
-    assert "line-199" in strategy_tail
-
-
-def test_artifact_store_append_plan_preserves_large_existing_plan(tmp_path: Path) -> None:
-    strategy_file = tmp_path / "plan.md"
-    store = ArtifactStore(strategy_file=strategy_file)
-    original_plan = "# Plan\n" + "\n".join(f"- step {index:03d} {'x' * 80}" for index in range(80))
+    original_plan = "# Plan\n" + "\n".join(f"- step {index:03d} {'x' * 80}" for index in range(200))
 
     store.replace_plan(original_plan)
-    store.append_plan("\n- appended follow-up")
 
+    strategy_tail = store.read_strategy(max_chars=120)
+    assert "step 199" in strategy_tail
+
+    store.append_plan("\n- appended follow-up")
     assert strategy_file.read_text(encoding="utf-8") == original_plan + "\n- appended follow-up"
 
 
@@ -90,22 +87,24 @@ def test_artifact_store_reads_recent_execution_records(tmp_path: Path) -> None:
     assert records[-1].result.return_repr == "3"
 
 
-def test_artifact_store_summarizes_generation_records_without_repeating_live_main(tmp_path: Path) -> None:
+def test_artifact_store_reports_generation_updates_without_repeating_live_main(tmp_path: Path) -> None:
     store = ArtifactStore(
         main_file=tmp_path / "main.py",
         generation_file=tmp_path / "generation.jsonl",
     )
     store.write_main_source('def step(sdk):\n    return {"role": "miner"}')
-    store.append_generation_record(
-        PolicyGenerationRecord(
-            step=3,
-            agent_id=0,
-            prompt="write a policy",
-            raw_response='{"set_policy":"def step(sdk):\\n    return {\\"role\\": \\"aligner\\"}"}',
-            policy_source='def step(sdk):\n    return {"role": "aligner"}',
-            success=True,
+    for step, success, error_message in ((3, True, None), (4, False, "compile failed")):
+        store.append_generation_record(
+            PolicyGenerationRecord(
+                step=step,
+                agent_id=0,
+                prompt="write a policy",
+                raw_response='{"set_policy":"def step(sdk):\\n    return {\\"role\\": \\"aligner\\"}"}',
+                policy_source='def step(sdk):\n    return {"role": "aligner"}',
+                success=success,
+                error_message=error_message,
+            )
         )
-    )
 
     context = store.build_prompt_context()
 
@@ -113,10 +112,12 @@ def test_artifact_store_summarizes_generation_records_without_repeating_live_mai
     assert 'return {"role": "miner"}' in context
     assert "SDK GENERATION RECORDS" in context
     assert "policy_updated=yes" in context
+    assert "success=False" in context
+    assert "policy_updated=no" in context
     assert 'return {"role": "aligner"}' not in context
 
 
-def test_artifact_store_does_not_report_failed_generation_as_policy_update(tmp_path: Path) -> None:
+def test_artifact_store_reports_failed_generation_without_live_main(tmp_path: Path) -> None:
     store = ArtifactStore(generation_file=tmp_path / "generation.jsonl")
     store.append_generation_record(
         PolicyGenerationRecord(
@@ -134,6 +135,7 @@ def test_artifact_store_does_not_report_failed_generation_as_policy_update(tmp_p
 
     assert "success=False" in context
     assert "policy_updated=no" in context
+    assert "LIVE MAIN.PY" not in context
 
 
 def test_artifact_store_supports_live_bundle_files(tmp_path: Path) -> None:
@@ -187,11 +189,8 @@ def test_artifact_store_supports_live_bundle_files(tmp_path: Path) -> None:
     assert "aligners on contact" in store.read_scratchpad()
     assert store.read_recent_experience_records(max_entries=1)[0].summary == "Enemy spotted east."
     assert store.read_recent_decision_records(max_entries=1)[0].trigger_name == "enemy_seen"
-    assert "LIVE MAIN.PY" in context
-    assert "LIVE PLAN.MD" in context
-    assert "PRIVATE SCRATCHPAD" in context
-    assert "EXPERIENCE TRACE" in context
-    assert "REVIEW DECISIONS" in context
+    for marker in ("LIVE MAIN.PY", "LIVE PLAN.MD", "PRIVATE SCRATCHPAD", "EXPERIENCE TRACE", "REVIEW DECISIONS"):
+        assert marker in context
 
 
 def test_artifact_store_exposes_code_mode_bundle_layout(tmp_path: Path) -> None:
@@ -205,6 +204,7 @@ def test_artifact_store_exposes_code_mode_bundle_layout(tmp_path: Path) -> None:
     assert store.experience_file == tmp_path / "experience_trace.jsonl"
     assert store.decision_file == tmp_path / "decision_log.jsonl"
     assert store.log_file == tmp_path / "pilot_transcript.log"
+    assert store.semantic_memory_file == tmp_path / "pilot_semantic_memory.jsonl"
     assert store.main_file is not None
     assert store.main_file.read_text(encoding="utf-8").startswith("#!/usr/bin/env python3\n")
     assert store.read_main_source().startswith("def step(sdk):")

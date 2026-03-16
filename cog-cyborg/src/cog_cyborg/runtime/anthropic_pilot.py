@@ -761,11 +761,7 @@ def _response_text(response: Any) -> str:
 def build_pilot_artifact_store(artifact_root: Path | None, *, agent_id: int) -> ArtifactStore | None:
     if artifact_root is None:
         return None
-    root = artifact_root / f"agent-{agent_id}"
-    store = ArtifactStore.for_code_mode_bundle(root, prefix="pilot")
-    store.semantic_memory_file = root / "pilot_semantic_memory.jsonl"
-    store.semantic_memory_file.parent.mkdir(parents=True, exist_ok=True)
-    return store
+    return ArtifactStore.for_code_mode_bundle(artifact_root / f"agent-{agent_id}", prefix="pilot")
 
 
 def build_pilot_memory_store(artifact_store: ArtifactStore | None) -> MemoryStore:
