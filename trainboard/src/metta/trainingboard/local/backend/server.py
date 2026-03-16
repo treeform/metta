@@ -22,6 +22,7 @@ from metta.trainingboard.models import (
     LLMTaskScores,
     LossInventoryAudit,
     MultiPolicySupportAudit,
+    ResearchPaperRecord,
     TrainingPipelineAuditSnapshot,
     TrainingPipelineSnapshot,
 )
@@ -167,9 +168,21 @@ def _load_llm_scores_for_state_dir(state_dir: Path) -> tuple[dict[str, LLMTaskSc
     )
 
 
-def build_dashboard_for_state_dir(state_dir: Path) -> dict:
-    papers = load_normalized_records(dashboard_cache_path_for_state_dir(state_dir))
-    llm_scores_by_gid, llm_cache_path = _load_llm_scores_for_state_dir(state_dir)
+def _load_board_inputs_for_state_dir(
+    state_dir: Path,
+) -> tuple[list[ResearchPaperRecord], dict[str, LLMTaskScores], Path]:
+    return (
+        load_normalized_records(dashboard_cache_path_for_state_dir(state_dir)),
+        *_load_llm_scores_for_state_dir(state_dir),
+    )
+
+
+def build_dashboard_payload(
+    papers: list[ResearchPaperRecord],
+    *,
+    llm_scores_by_gid: dict[str, LLMTaskScores],
+    llm_cache_path: Path,
+) -> dict:
     snapshot = build_dashboard_snapshot(papers, llm_scores_by_gid=llm_scores_by_gid)
     llm_scored_tasks = sum(1 for paper in papers if paper.gid in llm_scores_by_gid)
     total_tasks = len(papers)
@@ -182,35 +195,67 @@ def build_dashboard_for_state_dir(state_dir: Path) -> dict:
     return payload
 
 
-def build_task_ranking_for_state_dir(state_dir: Path, limit: int = 60, leaderboard_top_n: int = 10) -> dict:
-    papers = load_normalized_records(dashboard_cache_path_for_state_dir(state_dir))
-    llm_scores_by_gid, llm_cache_path = _load_llm_scores_for_state_dir(state_dir)
+def build_task_ranking_payload(
+    papers: list[ResearchPaperRecord],
+    *,
+    llm_scores_by_gid: dict[str, LLMTaskScores],
+    llm_cache_path: Path,
+    limit: int = 60,
+    leaderboard_top_n: Optional[int] = None,
+) -> dict:
     full_snapshot = build_task_ranking_snapshot(
         papers,
-        limit=None,
+        limit=None if leaderboard_top_n is not None else limit,
         llm_scores_by_gid=llm_scores_by_gid,
         require_llm_scores=True,
     )
-    leaderboards = build_task_leaderboards(full_snapshot.ranked_tasks, top_n=leaderboard_top_n)
     payload = full_snapshot.model_dump()
-    payload["ranked_tasks"] = payload["ranked_tasks"][: max(0, limit)]
-    payload["leaderboards"] = {
-        "top_overall": [task.model_dump() for task in leaderboards["top_overall"]],
-        "top_by_axis": {
-            axis_id: [task.model_dump() for task in tasks] for axis_id, tasks in leaderboards["top_by_axis"].items()
-        },
-    }
+    if leaderboard_top_n is not None:
+        leaderboards = build_task_leaderboards(full_snapshot.ranked_tasks, top_n=leaderboard_top_n)
+        payload["ranked_tasks"] = payload["ranked_tasks"][: max(0, limit)]
+        payload["leaderboards"] = {
+            "top_overall": [task.model_dump() for task in leaderboards["top_overall"]],
+            "top_by_axis": {
+                axis_id: [task.model_dump() for task in tasks] for axis_id, tasks in leaderboards["top_by_axis"].items()
+            },
+        }
     payload["llm_cache_path"] = str(llm_cache_path)
     return payload
 
 
+def build_dashboard_for_state_dir(state_dir: Path) -> dict:
+    papers, llm_scores_by_gid, llm_cache_path = _load_board_inputs_for_state_dir(state_dir)
+    return build_dashboard_payload(papers, llm_scores_by_gid=llm_scores_by_gid, llm_cache_path=llm_cache_path)
+
+
+def build_task_ranking_for_state_dir(state_dir: Path, limit: int = 60, leaderboard_top_n: int = 10) -> dict:
+    papers, llm_scores_by_gid, llm_cache_path = _load_board_inputs_for_state_dir(state_dir)
+    return build_task_ranking_payload(
+        papers,
+        llm_scores_by_gid=llm_scores_by_gid,
+        llm_cache_path=llm_cache_path,
+        limit=limit,
+        leaderboard_top_n=leaderboard_top_n,
+    )
+
+
 def build_board_payload_for_state_dir(state_dir: Path) -> dict:
+    papers, llm_scores_by_gid, llm_cache_path = _load_board_inputs_for_state_dir(state_dir)
     return {
-        "dashboard": build_dashboard_for_state_dir(state_dir),
-        "task_ranking": build_task_ranking_for_state_dir(state_dir),
+        "dashboard": build_dashboard_payload(
+            papers, llm_scores_by_gid=llm_scores_by_gid, llm_cache_path=llm_cache_path
+        ),
+        "task_ranking": build_task_ranking_payload(
+            papers,
+            llm_scores_by_gid=llm_scores_by_gid,
+            llm_cache_path=llm_cache_path,
+        ),
         "pipeline": build_pipeline_snapshot(),
         "pipeline_audit": build_pipeline_audit(),
-        "research_funnel": build_research_funnel_for_state_dir(state_dir),
+        "research_funnel": build_research_funnel_snapshot(
+            papers,
+            llm_scores_by_gid=llm_scores_by_gid,
+        ).model_dump(),
     }
 
 
@@ -317,8 +362,7 @@ def _build_unavailable_pipeline_audit_payload(exc: Exception) -> dict:
 
 
 def build_research_funnel_for_state_dir(state_dir: Path) -> dict:
-    papers = load_normalized_records(dashboard_cache_path_for_state_dir(state_dir))
-    llm_scores_by_gid, _ = _load_llm_scores_for_state_dir(state_dir)
+    papers, llm_scores_by_gid, _ = _load_board_inputs_for_state_dir(state_dir)
     return build_research_funnel_snapshot(
         papers,
         llm_scores_by_gid=llm_scores_by_gid,
@@ -374,10 +418,6 @@ class TrainingBoardHandler(BaseHTTPRequestHandler):
             self._serve_file(FRONTEND_ROOT / "templates" / "index.html", "text/html; charset=utf-8")
             return
 
-        if request_path == "/api/v1/dashboard":
-            self._write_json(200, build_dashboard_for_state_dir(self.server.state_dir))
-            return
-
         if request_path == "/api/v1/task-ranking":
             limit = _query_int(query_params, key="limit", default=60, minimum=0, maximum=1000)
             top_n = _query_int(query_params, key="top_n", default=10, minimum=0, maximum=100)
@@ -387,20 +427,15 @@ class TrainingBoardHandler(BaseHTTPRequestHandler):
             )
             return
 
-        if request_path == "/api/v1/board":
-            self._write_json(200, build_board_payload_for_state_dir(self.server.state_dir))
-            return
-
-        if request_path == "/api/v1/pipeline":
-            self._write_json(200, build_pipeline_snapshot())
-            return
-
-        if request_path == "/api/v1/pipeline-audit":
-            self._write_json(200, build_pipeline_audit())
-            return
-
-        if request_path == "/api/v1/research-funnel":
-            self._write_json(200, build_research_funnel_for_state_dir(self.server.state_dir))
+        api_payload_builders: dict[str, Callable[[], dict]] = {
+            "/api/v1/dashboard": lambda: build_dashboard_for_state_dir(self.server.state_dir),
+            "/api/v1/board": lambda: build_board_payload_for_state_dir(self.server.state_dir),
+            "/api/v1/pipeline": build_pipeline_snapshot,
+            "/api/v1/pipeline-audit": build_pipeline_audit,
+            "/api/v1/research-funnel": lambda: build_research_funnel_for_state_dir(self.server.state_dir),
+        }
+        if request_path in api_payload_builders:
+            self._write_json(200, api_payload_builders[request_path]())
             return
 
         if request_path.startswith("/static/"):

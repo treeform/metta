@@ -117,11 +117,23 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    normalized_record_calls: list[Path] = []
+    llm_score_calls: list[Path] = []
     server_module._pipeline_cache_payload = None
     server_module._pipeline_cache_key = None
     server_module._pipeline_cache_expires_at = 0.0
     server_module._pipeline_audit_cache_payload = None
     server_module._pipeline_audit_cache_expires_at = 0.0
+    monkeypatch.setattr(
+        server_module,
+        "load_normalized_records",
+        lambda cache_path: (normalized_record_calls.append(cache_path), [])[1],
+    )
+    monkeypatch.setattr(
+        server_module,
+        "_load_llm_scores_for_state_dir",
+        lambda state_dir: (llm_score_calls.append(state_dir), ({}, tmp_path / "task_llm_scores.ndjson"))[1],
+    )
     pipeline_payload = {"available": True, "experiments": {"running_now": 2}}
     monkeypatch.setattr(server_module, "build_pipeline_snapshot", lambda: pipeline_payload)
     monkeypatch.setattr(
@@ -139,6 +151,8 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
     assert "scoring_source" in payload["dashboard"]
     assert "ranked_tasks" in payload["task_ranking"]
     assert payload["pipeline_audit"]["supports_multi_policy_training"] is True
+    assert len(normalized_record_calls) == 1
+    assert len(llm_score_calls) == 1
 
 
 def test_pipeline_and_funnel_routes_respect_base_path(monkeypatch, tmp_path: Path) -> None:

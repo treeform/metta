@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from typing import Optional
 
 from metta.trainingboard.keyword_match import count_keyword_hits, matching_keywords
@@ -18,7 +17,6 @@ from metta.trainingboard.models import (
     TaskExecutionScores,
     TaskRankingSnapshot,
 )
-from metta.trainingboard.normalized_cache import load_normalized_records
 
 AXIS_SPECS: list[AxisSpec] = [
     AxisSpec(
@@ -561,13 +559,6 @@ def build_dashboard_snapshot(
     return DashboardSnapshot.build(ranked_axes=panels)
 
 
-def build_dashboard_snapshot_from_cache(
-    cache_path: Path,
-    llm_scores_by_gid: Optional[dict[str, LLMTaskScores]] = None,
-) -> DashboardSnapshot:
-    return build_dashboard_snapshot(load_normalized_records(cache_path), llm_scores_by_gid=llm_scores_by_gid)
-
-
 def build_task_ranking_snapshot(
     papers: list[ResearchPaperRecord],
     limit: Optional[int] = 50,
@@ -626,19 +617,3 @@ def build_task_leaderboards(
         )
         top_by_axis[axis_id] = axis_tasks[:capped_top_n]
     return {"top_overall": top_overall, "top_by_axis": top_by_axis}
-
-
-def build_task_ranking_snapshot_from_cache(
-    cache_path: Path,
-    limit: Optional[int] = 50,
-    llm_scores_by_gid: Optional[dict[str, LLMTaskScores]] = None,
-    dedupe_titles: bool = True,
-    require_llm_scores: bool = False,
-) -> TaskRankingSnapshot:
-    return build_task_ranking_snapshot(
-        load_normalized_records(cache_path),
-        limit=limit,
-        llm_scores_by_gid=llm_scores_by_gid,
-        dedupe_titles=dedupe_titles,
-        require_llm_scores=require_llm_scores,
-    )

@@ -23,6 +23,7 @@ from metta.trainingboard.local.backend.server import (
     DEFAULT_PORT,
     DEFAULT_STATE_DIR,
     build_dashboard_for_state_dir,
+    build_task_ranking_payload,
     cache_path_for_state_dir,
     dashboard_cache_path_for_state_dir,
     default_repo_cache_path,
@@ -30,7 +31,6 @@ from metta.trainingboard.local.backend.server import (
     task_ranking_llm_cache_path_for_state_dir,
 )
 from metta.trainingboard.normalized_cache import load_normalized_records
-from metta.trainingboard.scoring import build_task_ranking_snapshot
 
 
 @click.group()
@@ -194,13 +194,12 @@ def rank_tasks(
         llm_summary_payload = llm_summary.model_dump()
 
     llm_scores_by_gid = {gid: entry.scores for gid, entry in load_llm_score_cache(llm_cache_path).items()}
-    payload = build_task_ranking_snapshot(
+    payload = build_task_ranking_payload(
         papers,
-        limit=limit,
         llm_scores_by_gid=llm_scores_by_gid,
-        require_llm_scores=True,
-    ).model_dump()
-    payload["llm_cache_path"] = str(llm_cache_path)
+        llm_cache_path=llm_cache_path,
+        limit=limit,
+    )
     payload["llm_scores_loaded"] = len(llm_scores_by_gid)
     if llm_summary_payload is not None:
         payload["llm_summary"] = llm_summary_payload
