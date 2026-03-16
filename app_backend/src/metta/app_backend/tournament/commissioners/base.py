@@ -6,7 +6,7 @@ import logging
 import time
 from abc import ABC, abstractmethod
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -478,45 +478,41 @@ class CommissionerBase(ABC):
             attributes={"season": self.season_name},
         )
 
-        if not matches_needing_scores:
-            return False
-
-        episode_ids = [ep_id for _, ep_id in matches_needing_scores]
-
-        # Get scores from episode metrics
-        scores_result = await session.execute(
-            select(
-                col(Episode.id).label("episode_id"),
-                col(PolicyVersion.id).label("policy_version_id"),
-                col(EpisodePolicyMetric.value).label("reward"),
-                col(EpisodePolicy.num_agents).label("num_agents"),
-            )
-            .join(EpisodePolicy, EpisodePolicy.episode_id == Episode.id)
-            .join(PolicyVersion, PolicyVersion.id == EpisodePolicy.policy_version_id)
-            .join(
-                EpisodePolicyMetric,
-                (EpisodePolicyMetric.episode_internal_id == Episode.internal_id)
-                & (EpisodePolicyMetric.pv_internal_id == PolicyVersion.internal_id),
-            )
-            .where(EpisodePolicyMetric.metric_name == "reward")
-            .where(col(Episode.id).in_(episode_ids))
-        )
-
         scores_by_episode: dict[str, dict[UUID, float]] = defaultdict(dict)
         agent_counts_by_episode: dict[str, dict[UUID, int]] = defaultdict(dict)
-        for row in scores_result.all():
-            ep_id = str(row.episode_id) if row.episode_id else None
-            pv_id = row.policy_version_id
-            num_agents = row.num_agents
-            if ep_id and pv_id:
-                scores_by_episode[ep_id][pv_id] = row.reward
-                if num_agents is not None:
-                    agent_counts_by_episode[ep_id][pv_id] = num_agents
-
-        if not scores_by_episode:
-            return False
-
         updated = 0
+
+        if matches_needing_scores:
+            episode_ids = [ep_id for _, ep_id in matches_needing_scores]
+
+            # Get scores from episode metrics
+            scores_result = await session.execute(
+                select(
+                    col(Episode.id).label("episode_id"),
+                    col(PolicyVersion.id).label("policy_version_id"),
+                    col(EpisodePolicyMetric.value).label("reward"),
+                    col(EpisodePolicy.num_agents).label("num_agents"),
+                )
+                .join(EpisodePolicy, EpisodePolicy.episode_id == Episode.id)
+                .join(PolicyVersion, PolicyVersion.id == EpisodePolicy.policy_version_id)
+                .join(
+                    EpisodePolicyMetric,
+                    (EpisodePolicyMetric.episode_internal_id == Episode.internal_id)
+                    & (EpisodePolicyMetric.pv_internal_id == PolicyVersion.internal_id),
+                )
+                .where(EpisodePolicyMetric.metric_name == "reward")
+                .where(col(Episode.id).in_(episode_ids))
+            )
+
+            for row in scores_result.all():
+                ep_id = str(row.episode_id) if row.episode_id else None
+                pv_id = row.policy_version_id
+                num_agents = row.num_agents
+                if ep_id and pv_id:
+                    scores_by_episode[ep_id][pv_id] = row.reward
+                    if num_agents is not None:
+                        agent_counts_by_episode[ep_id][pv_id] = num_agents
+
         for match, episode_id in matches_needing_scores:
             episode_scores = scores_by_episode.get(episode_id, {})
             episode_agent_counts = agent_counts_by_episode.get(episode_id, {})
@@ -553,6 +549,36 @@ class CommissionerBase(ABC):
                     logger.warning(
                         f"Failing unscorable match {match.id} (completed {age:.0f}s ago, episode={episode_id})"
                     )
+
+        # Also fail completed matches whose jobs never produced an episode_id.
+        # These are invisible to the scoring query above (which requires episode_id IS NOT NULL)
+        # and would otherwise stay completed-but-unscored forever.
+        grace_cutoff = now - timedelta(seconds=SCORING_GRACE_PERIOD_SECONDS)
+        orphaned_matches = (
+            (
+                await session.execute(
+                    select(Match)
+                    .join(Match.pool)
+                    .join(Pool.season)
+                    .join(Match.job)
+                    .join(Match.players)
+                    .where(Season.id == self.season_id)
+                    .where(Match.status == MatchStatus.completed)
+                    .where(JobRequest.episode_id.is_(None))
+                    .where(col(MatchPlayer.score).is_(None))
+                    .where(col(Match.completed_at).is_not(None))
+                    .where(col(Match.completed_at) < grace_cutoff)
+                    .distinct()
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for match in orphaned_matches:
+            match.status = MatchStatus.failed
+            failed += 1
+            logger.warning(f"Failing orphaned match {match.id} (no episode_id)")
+
         if failed > 0:
             logger.info(f"Failed {failed} unscorable matches past grace period")
 
