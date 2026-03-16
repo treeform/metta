@@ -93,49 +93,30 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
       ? hoveredPolicyId
       : (focusedPolicyIds[0] ?? null);
 
-  const percentileByStageAndPolicy = useMemo(() => {
-    const byStage = new Map<string, Map<string, number>>();
+  const normalizedByStage = useMemo(() => {
+    const byStage = new Map<
+      string,
+      { values: Map<string, number>; range: number }
+    >();
     for (const [stageIndex, stage] of stages.entries()) {
-      const stageValues: Array<{ policyId: string; value: number }> = [];
+      let min = Number.POSITIVE_INFINITY;
+      let max = Number.NEGATIVE_INFINITY;
+      const raw: Array<{ policyId: string; value: number }> = [];
       for (const policy of series) {
         const value = policy.points[stageIndex]?.mean;
-        if (value === null || value === undefined || Number.isNaN(value)) {
+        if (value === null || value === undefined || Number.isNaN(value))
           continue;
-        }
-        stageValues.push({ policyId: policy.policyId, value });
+        raw.push({ policyId: policy.policyId, value });
+        min = Math.min(min, value);
+        max = Math.max(max, value);
       }
 
-      if (stageValues.length === 0) {
-        byStage.set(stage.key, new Map());
-        continue;
+      const values = new Map<string, number>();
+      const range = max - min;
+      for (const { policyId, value } of raw) {
+        values.set(policyId, range === 0 ? 100 : ((value - min) / range) * 100);
       }
-
-      const percentiles = new Map<string, number>();
-      if (stageValues.length === 1) {
-        percentiles.set(stageValues[0].policyId, 100);
-        byStage.set(stage.key, percentiles);
-        continue;
-      }
-
-      stageValues.sort((left, right) => left.value - right.value);
-      let start = 0;
-      while (start < stageValues.length) {
-        let end = start;
-        while (
-          end + 1 < stageValues.length &&
-          stageValues[end + 1].value === stageValues[start].value
-        ) {
-          end += 1;
-        }
-        const rank = (start + end) / 2;
-        const percentile = (rank / (stageValues.length - 1)) * 100;
-        for (let index = start; index <= end; index += 1) {
-          percentiles.set(stageValues[index].policyId, percentile);
-        }
-        start = end + 1;
-      }
-
-      byStage.set(stage.key, percentiles);
+      byStage.set(stage.key, { values, range });
     }
     return byStage;
   }, [series, stages]);
@@ -211,9 +192,9 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
             scoreMode === "percentile"
               ? point.mean === null
                 ? null
-                : (percentileByStageAndPolicy
+                : (normalizedByStage
                     .get(point.stageKey)
-                    ?.get(policy.policyId) ?? null)
+                    ?.values.get(policy.policyId) ?? null)
               : point.mean,
           custom: {
             policyId: policy.policyId,
@@ -223,9 +204,9 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
             percentile:
               point.mean === null
                 ? null
-                : (percentileByStageAndPolicy
+                : (normalizedByStage
                     .get(point.stageKey)
-                    ?.get(policy.policyId) ?? null),
+                    ?.values.get(policy.policyId) ?? null),
             stddev: point.stddev,
             matches: point.matches,
           } satisfies ChartPointCustom,
@@ -281,14 +262,30 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
           return;
         }
 
-        errorBarData.push([
-          stageIndex,
-          point.mean - point.stddev,
-          point.mean + point.stddev,
-        ]);
+        if (scoreMode === "percentile") {
+          const stageData = normalizedByStage.get(point.stageKey);
+          const range = stageData?.range ?? 0;
+          if (range > 0) {
+            const normalized = stageData?.values.get(policy.policyId) ?? null;
+            if (normalized !== null) {
+              const scaledStddev = (point.stddev / range) * 100;
+              errorBarData.push([
+                stageIndex,
+                Math.max(0, normalized - scaledStddev),
+                Math.min(100, normalized + scaledStddev),
+              ]);
+            }
+          }
+        } else {
+          errorBarData.push([
+            stageIndex,
+            point.mean - point.stddev,
+            point.mean + point.stddev,
+          ]);
+        }
       });
 
-      if (scoreMode === "raw" && errorBarData.length > 0) {
+      if (errorBarData.length > 0) {
         chartSeries.push({
           type: "errorbar",
           linkedTo: lineSeriesId,
@@ -347,7 +344,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
       },
       yAxis: {
         title: {
-          text: scoreMode === "percentile" ? "Percentile" : "Raw score",
+          text: scoreMode === "percentile" ? "Normalized score" : "Raw score",
           margin: 18,
           style: {
             color: "var(--fg-muted)",
@@ -389,7 +386,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
             <div style="font-size:12px;color:var(--fg-muted);">${escapeHtml(custom.stageLabel)}</div>
             <div style="margin-top:4px;font-size:14px;font-weight:600;color:var(--fg);">${escapeHtml(custom.policyLabel)}</div>
             <div style="margin-top:4px;font-size:12px;color:var(--fg-muted);line-height:1.35;">
-              <div>Percentile: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${formatScore(custom.percentile, 1)}</span></div>
+              <div>Normalized: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${formatScore(custom.percentile, 1)}</span></div>
               <div>Raw mean: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${formatScore(custom.rawMean)}</span></div>
               <div>Stddev: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${custom.stddev === null ? "n/a" : formatScore(custom.stddev)}</span></div>
               <div>Matches: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${custom.matches}</span></div>
@@ -419,7 +416,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
     activePolicyId,
     focusedPolicyIdSet,
     hasFocusedPolicies,
-    percentileByStageAndPolicy,
+    normalizedByStage,
     scoreMode,
     series,
     stageLabelByKey,
