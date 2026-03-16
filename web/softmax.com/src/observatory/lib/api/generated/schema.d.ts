@@ -1222,6 +1222,10 @@ export interface components {
       name: string;
       /** Season */
       season?: string | null;
+      /** Policy Secret Env */
+      policy_secret_env?: {
+        [key: string]: string;
+      };
     };
     /** EpisodePolicyStat */
     EpisodePolicyStat: {

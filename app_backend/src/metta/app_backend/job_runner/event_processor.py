@@ -36,7 +36,7 @@ from metta.app_backend.job_runner.config import (
     get_dispatch_config,
 )
 from metta.app_backend.job_runner.episode_recording import EpisodeJobSummary, record_job_episode
-from metta.app_backend.job_runner.job_artifacts import JobArtifact
+from metta.app_backend.job_runner.job_artifacts import JobArtifact, job_policy_secrets_key
 from metta.app_backend.job_runner.shared import (
     capture_pod_logs,
     copy_replay_to_public,
@@ -677,6 +677,22 @@ def _fetch_job_if_actionable(ctx: EventCtx) -> JobRequest | None:
     return job_request
 
 
+def _cleanup_policy_secrets_bundle(job_id: UUID) -> None:
+    """Delete the per-job secrets bundle from S3 after job terminates.
+
+    Best-effort: a lifecycle rule on the bucket provides a fallback if this fails.
+    """
+    cfg = get_dispatch_config()
+    if not cfg.POLICY_SECRETS_BUCKET:
+        return
+    try:
+        s3 = get_s3_client()
+        s3.delete_object(Bucket=cfg.POLICY_SECRETS_BUCKET, Key=job_policy_secrets_key(job_id))
+        logger.info("Deleted policy secrets bundle for job %s", job_id)
+    except Exception:
+        logger.warning("Failed to delete policy secrets bundle for job %s", job_id, exc_info=True)
+
+
 @trace("tournament.event_processor.handle_succeeded")
 def _handle_pod_succeeded(
     core_v1: client.CoreV1Api,
@@ -703,6 +719,7 @@ def _handle_pod_succeeded(
         _fire_and_forget(capture_pod_logs, core_v1, ctx.pod_name, ctx.job_id)
         if ctx.job_name:
             _delete_k8s_job(batch_v1, ctx.job_name)
+        _cleanup_policy_secrets_bundle(ctx.job_id)
         return
 
     result_data: dict[str, Any] | None = None
@@ -740,6 +757,7 @@ def _handle_pod_succeeded(
     _fire_and_forget(capture_pod_logs, core_v1, ctx.pod_name, ctx.job_id)
     if ctx.job_name:
         _delete_k8s_job(batch_v1, ctx.job_name)
+    _cleanup_policy_secrets_bundle(ctx.job_id)
 
 
 @trace("tournament.event_processor.handle_failed")
@@ -785,6 +803,7 @@ def _handle_pod_failed(
 
     if ctx.job_name:
         _delete_k8s_job(batch_v1, ctx.job_name)
+    _cleanup_policy_secrets_bundle(ctx.job_id)
 
 
 def _handle_pod_running(
@@ -807,6 +826,7 @@ def _handle_pod_deleted(
     if ctx.phase not in ("Succeeded", "Failed"):
         _update_job_status(ctx.job_id, JobStatus.failed, error="Pod deleted unexpectedly", error_type="pod_deleted")
         logger.warning(f"Job {ctx.job_id} failed: pod {ctx.pod_name} deleted unexpectedly (phase={ctx.phase})")
+        _cleanup_policy_secrets_bundle(ctx.job_id)
 
 
 _PHASE_HANDLERS: dict[str, Callable[..., None]] = {
@@ -978,6 +998,7 @@ def _reconcile_stale_jobs(core_v1: client.CoreV1Api):
                     error="Pod not found (reconciliation)",
                     error_type="pod_not_found",
                 )
+                _cleanup_policy_secrets_bundle(job.id)
                 stale_count += 1
 
     if stale_count > 0 or completed_count > 0 or skipped_count > 0:

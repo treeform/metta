@@ -728,3 +728,48 @@ async def test_complete_upload_announces_first_policy_submission(
         "policy_version_id": uuid.UUID(body["id"]),
         "season_name": "beta-cvc",
     }
+
+
+@pytest.mark.asyncio
+async def test_complete_upload_deletes_secrets_when_policy_creation_fails(
+    test_client: TestClient, regular_headers: dict[str, str]
+) -> None:
+    """Secrets created for a submission are deleted if policy creation fails."""
+    upload_id = uuid.uuid4()
+
+    # S3 object exists and is within size limit
+    mock_s3 = AsyncMock()
+    mock_s3.head_object.return_value = {"ContentLength": MAX_POLICY_SIZE_BYTES}
+    mock_session = MagicMock()
+    mock_client_cm = AsyncMock()
+    mock_client_cm.__aenter__.return_value = mock_s3
+    mock_session.client.return_value = mock_client_cm
+
+    with (
+        patch("aioboto3.Session", return_value=mock_session),
+        patch(
+            "metta.app_backend.routes.stats_routes.policy_queries.upsert_policy",
+            new=AsyncMock(side_effect=RuntimeError("db failure")),
+        ),
+        patch("boto3.client") as mock_boto_client,
+    ):
+        mock_secrets_client = MagicMock()
+        mock_boto_client.return_value = mock_secrets_client
+
+        response = test_client.post(
+            "/stats/policies/submit/complete",
+            json={
+                "upload_id": str(upload_id),
+                "name": "test-policy",
+                "policy_secret_env": {"FOO": "bar"},
+            },
+            headers=regular_headers,
+        )
+
+    # Generic failure propagates as 500
+    assert response.status_code == 500
+
+    # One secretsmanager client is used for both create and delete
+    mock_boto_client.assert_called_with("secretsmanager")
+    assert mock_secrets_client.create_secret.call_count == 1
+    assert mock_secrets_client.delete_secret.call_count == 1

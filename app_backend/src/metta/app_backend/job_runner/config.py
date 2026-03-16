@@ -39,6 +39,13 @@ class JobDispatchConfig(BaseSettings):
     EVAL_CLUSTER_ROLE_ARN: str = ""
     EVAL_CLUSTER_EXTERNAL_ID: str = "tournament-eval-access"
 
+    # Policy secrets storage
+    # S3 bucket for short-lived per-job secrets bundles (SSE-KMS encrypted).
+    # Runner pods access this bucket directly via presigned URLs
+    POLICY_SECRETS_BUCKET: str = ""
+    # KMS key ID/ARN/alias for encrypting secrets bundles in S3.
+    POLICY_SECRETS_KMS_KEY_ID: str = ""
+
 
 @lru_cache
 def get_dispatch_config() -> JobDispatchConfig:

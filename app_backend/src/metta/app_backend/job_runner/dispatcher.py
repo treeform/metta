@@ -3,10 +3,12 @@ import logging
 import os
 from pathlib import Path
 from typing import Any, Literal
+from uuid import UUID
 
 import boto3
 from botocore import UNSIGNED
 from botocore.config import Config as BotoConfig
+from botocore.exceptions import ClientError
 from kubernetes import client
 from kubernetes.config.kube_config import load_kube_config
 
@@ -16,7 +18,11 @@ from metta.app_backend.job_runner.config import (
     LABEL_JOB_ID,
     get_dispatch_config,
 )
-from metta.app_backend.job_runner.job_artifacts import JobArtifact, job_policy_log_key
+from metta.app_backend.job_runner.job_artifacts import (
+    JobArtifact,
+    job_policy_log_key,
+    job_policy_secrets_key,
+)
 from metta.app_backend.job_runner.tournament_cluster import get_tournament_client
 from metta.app_backend.models.job_request import JobRequest, JobType
 from metta.app_backend.tournament.settings import JOB_TIMEOUT_SECONDS
@@ -81,13 +87,38 @@ def get_k8s_client() -> client.BatchV1Api:
     return get_tournament_client()
 
 
-def dispatch_job(job: JobRequest, policy_s3_keys: dict[int, str] | None = None) -> str:
+def _fetch_policy_secrets(policy_version_ids: dict[int, UUID]) -> dict[int, dict[str, str]]:
+    """Fetch per-policy secrets from Secrets Manager. Returns only policies that have secrets."""
+    sm = boto3.client("secretsmanager")
+    secrets: dict[int, dict[str, str]] = {}
+    for position, pv_id in policy_version_ids.items():
+        secret_name = f"cogames/policy-secrets/{pv_id}"
+        try:
+            resp = sm.get_secret_value(SecretId=secret_name)
+            secrets[position] = json.loads(resp["SecretString"])
+        except ClientError as e:
+            if e.response["Error"]["Code"] == "ResourceNotFoundException":
+                pass  # No secrets for this policy version — that's fine
+            else:
+                raise
+    return secrets
+
+
+def dispatch_job(
+    job: JobRequest,
+    policy_s3_keys: dict[int, str] | None = None,
+    policy_version_ids: dict[int, UUID] | None = None,
+) -> str:
     if job.job_type == JobType.episode:
-        return create_episode_job(job, policy_s3_keys or {})
+        return create_episode_job(job, policy_s3_keys or {}, policy_version_ids or {})
     raise ValueError(f"Unknown job type: {job.job_type}")
 
 
-def create_episode_job(job: JobRequest, policy_s3_keys: dict[int, str] | None = None) -> str:
+def create_episode_job(
+    job: JobRequest,
+    policy_s3_keys: dict[int, str] | None = None,
+    policy_version_ids: dict[int, UUID] | None = None,
+) -> str:
     cfg = get_dispatch_config()
     batch_v1 = get_k8s_client()
     job_name = f"job-{job.id.hex[:8]}"
@@ -133,6 +164,24 @@ def create_episode_job(job: JobRequest, policy_s3_keys: dict[int, str] | None = 
         for artifact in JobArtifact.presigned()
         if artifact.env_var is not None
     ]
+
+    # Fetch per-policy secrets and assemble a short-lived S3 bundle if any exist
+    if policy_version_ids and cfg.POLICY_SECRETS_BUCKET and cfg.POLICY_SECRETS_KMS_KEY_ID:
+        policy_secrets = _fetch_policy_secrets(policy_version_ids)
+        if policy_secrets:
+            bundle = {"policies": {str(pos): secrets for pos, secrets in policy_secrets.items()}}
+            bundle_key = job_policy_secrets_key(job.id)
+            s3_client.put_object(
+                Bucket=cfg.POLICY_SECRETS_BUCKET,
+                Key=bundle_key,
+                Body=json.dumps(bundle).encode("utf-8"),
+                ContentType="application/json",
+                ServerSideEncryption="aws:kms",
+                SSEKMSKeyId=cfg.POLICY_SECRETS_KMS_KEY_ID,
+            )
+            secrets_url = presign_operation("get", cfg.POLICY_SECRETS_BUCKET, bundle_key, 3600, presign_s3_client)
+            env_vars.append(client.V1EnvVar(name="POLICY_SECRETS_URI", value=secrets_url))
+            logger.info("Created policy secrets bundle for job %s", job.id)
 
     # Generate presigned URLs for per-agent policy logs
     assignments: list[int] = job_spec.get("assignments", [])

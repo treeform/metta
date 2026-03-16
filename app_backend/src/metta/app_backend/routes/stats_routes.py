@@ -1,4 +1,5 @@
 import logging
+import re
 import tempfile
 import uuid
 from datetime import datetime
@@ -9,7 +10,7 @@ import duckdb
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from fastapi import APIRouter, Body, HTTPException, Query, status
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 
 from metta.app_backend.auth import ExternalUser, MaybeAuthenticatedUser, NoAuthRequired, SoftmaxUser
 from metta.app_backend.database import db_session
@@ -157,12 +158,67 @@ class CompleteBulkUploadRequest(BaseModel):
     upload_id: uuid.UUID
 
 
+_SECRET_KEY_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+_SECRET_KEY_DENYLIST = frozenset(
+    {
+        "PATH",
+        "LD_PRELOAD",
+        "LD_LIBRARY_PATH",
+        "LD_AUDIT",
+        "LD_DEBUG",
+        "LD_PROFILE",
+        "PYTHONPATH",
+        "PYTHONSTARTUP",
+        "PYTHONHOME",
+        "HOME",
+        "SHELL",
+        "IFS",
+        "ENV",
+        "BASH_ENV",
+    }
+)
+_SECRET_MAX_KEYS = 50
+_SECRET_KEY_MAX_LEN = 128
+_SECRET_VALUE_MAX_LEN = 4096
+# https://docs.aws.amazon.com/secretsmanager/latest/userguide/reference_limits.html#quotas
+# AWS only allows 65,536 characters in total as a secrets value.
+_SECRETS_JSON_MAX_LEN = 65536
+
+
 class CompletePolicySubmitRequest(BaseModel):
     """Request to complete a policy submission after uploading to S3."""
 
     upload_id: uuid.UUID
     name: PolicyName
     season: str | None = None
+    policy_secret_env: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("policy_secret_env")
+    @classmethod
+    def validate_secret_env(cls, v: dict[str, str]) -> dict[str, str]:
+        if len(v) > _SECRET_MAX_KEYS:
+            raise ValueError(f"policy_secret_env may contain at most {_SECRET_MAX_KEYS} keys")
+        for key, value in v.items():
+            if len(key) > _SECRET_KEY_MAX_LEN:
+                raise ValueError(f"Secret key too long (max {_SECRET_KEY_MAX_LEN} chars): {key!r}")
+            if not _SECRET_KEY_RE.match(key):
+                raise ValueError(
+                    f"Secret key {key!r} is invalid: must match [A-Z_][A-Z0-9_]* "
+                    "(uppercase letters, digits, underscores only)"
+                )
+            if key in _SECRET_KEY_DENYLIST:
+                raise ValueError(f"Secret key {key!r} is reserved and cannot be overridden")
+            if len(value) > _SECRET_VALUE_MAX_LEN:
+                raise ValueError(f"Secret value for {key!r} too long (max {_SECRET_VALUE_MAX_LEN} chars)")
+        return v
+
+    def __repr__(self) -> str:
+        redacted = {k: "***" for k in self.policy_secret_env}
+        return (
+            f"CompletePolicySubmitRequest(upload_id={self.upload_id!r}, "
+            f"name={self.name!r}, season={self.season!r}, "
+            f"policy_secret_env={redacted!r})"
+        )
 
 
 class EpisodeQueryRequest(BaseModel):
@@ -192,7 +248,9 @@ def create_stats_router() -> APIRouter:
     policy_s3_bucket = get_dispatch_config().POLICY_S3_BUCKET or "observatory-private"
     router = APIRouter(prefix="/stats", tags=["stats"])
 
-    async def _create_policy_version_from_s3_key(name: str, user_id: str, s3_key: str) -> PolicyVersionResponse:
+    async def _create_policy_version_from_s3_key(
+        name: str, user_id: str, s3_key: str, policy_version_id: uuid.UUID | None = None
+    ) -> PolicyVersionResponse:
         s3_path = f"s3://{policy_s3_bucket}/{s3_key}"
         try:
             policy_id = await policy_queries.upsert_policy(name=name, user_id=user_id, attributes={})
@@ -204,6 +262,7 @@ def create_stats_router() -> APIRouter:
             git_hash=None,
             policy_spec={},
             attributes={},
+            id=policy_version_id,
         )
         pv = await policy_queries.get_policy_version_with_name(policy_version_id)
         if pv is None:
@@ -284,6 +343,9 @@ def create_stats_router() -> APIRouter:
     @timed_http_handler
     async def complete_policy_submit(request: CompletePolicySubmitRequest, user: ExternalUser) -> PolicyVersionResponse:
         s3_key = f"cogames/submissions/{user.id}/{request.upload_id}.zip"
+        is_first_submission = (
+            request.season is not None and (await policy_queries.count_policy_submissions_for_user(user.id)) == 0
+        )
 
         session = aioboto3.Session()
         async with session.client("s3") as s3_client:  # type: ignore
@@ -301,10 +363,59 @@ def create_stats_router() -> APIRouter:
                     f"(max {MAX_POLICY_SIZE_BYTES // (1024 * 1024)} MB)",
                 )
 
-        result = await _create_policy_version_from_s3_key(name=request.name, user_id=user.id, s3_key=s3_key)
-        is_first_submission = (
-            request.season is not None and (await policy_queries.count_policy_submissions_for_user(user.id)) == 0
-        )
+        # Store secrets BEFORE creating the DB record so that a Secrets Manager failure
+        # leaves no orphaned policy version and retries remain clean.
+        pre_generated_id: uuid.UUID | None = None
+        if request.policy_secret_env:
+            import asyncio  # noqa: PLC0415
+            import json as _json  # noqa: PLC0415
+
+            import boto3 as _boto3  # noqa: PLC0415
+
+            secret_value = _json.dumps(request.policy_secret_env)
+            secret_value_len = len(secret_value)
+
+            # Individual KEY=VALUE limits can overrun the overall limit enforced by AWS
+            # when there are e.g. 50 large secrets passed. We still want to allow a mix
+            # of small and large-ish secrets and simply check the AWS upper bound here.
+            if secret_value_len > _SECRETS_JSON_MAX_LEN:
+                raise HTTPException(
+                    413,
+                    f"Too many characters in 'policy_secret_env' ({secret_value_len}). "
+                    f"Serialized length must not exceed {_SECRETS_JSON_MAX_LEN} characters.",
+                )
+
+            pre_generated_id = uuid.uuid4()
+            await asyncio.to_thread(
+                _boto3.client("secretsmanager").create_secret,
+                Name=f"cogames/policy-secrets/{pre_generated_id}",
+                SecretString=secret_value,
+            )
+            logger.info("Created policy secrets for %s", pre_generated_id)
+
+        try:
+            result = await _create_policy_version_from_s3_key(
+                name=request.name, user_id=user.id, s3_key=s3_key, policy_version_id=pre_generated_id
+            )
+        except Exception:
+            # If policy creation fails, delete any previously-created secrets so callers can safely retry.
+            if pre_generated_id is not None:
+                import asyncio  # noqa: PLC0415, I001
+                import boto3 as _boto3  # noqa: PLC0415, I001
+
+                secret_id = f"cogames/policy-secrets/{pre_generated_id}"
+                try:
+                    await asyncio.to_thread(
+                        _boto3.client("secretsmanager").delete_secret,
+                        SecretId=secret_id,
+                        ForceDeleteWithoutRecovery=True,
+                    )
+                    logger.info("Deleted policy secrets for %s after failure", pre_generated_id)
+                except Exception:
+                    logger.warning(
+                        "Failed to delete policy secrets for %s after failure", pre_generated_id, exc_info=True
+                    )
+            raise
 
         if request.season:
             from metta.app_backend.tournament.commissioners.factory import build_commissioner  # noqa: PLC0415

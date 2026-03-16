@@ -153,7 +153,7 @@ def mock_k8s_client(monkeypatch: pytest.MonkeyPatch):
 
 @pytest.fixture(autouse=True)
 def mock_dispatch_job(monkeypatch: pytest.MonkeyPatch):
-    def stub_dispatch(job, policy_s3_keys: dict | None = None):
+    def stub_dispatch(job, policy_s3_keys: dict | None = None, policy_version_ids: dict | None = None):
         return f"mock-k8s-job-{job.id.hex[:8]}"
 
     monkeypatch.setattr("metta.app_backend.routes.job_routes.dispatch_job", stub_dispatch)

@@ -62,6 +62,11 @@ def job_policy_log_prefix(job_id: UUID) -> str:
     return f"{job_prefix(job_id)}/policy_agent_"
 
 
+def job_policy_secrets_key(job_id: UUID) -> str:
+    """S3 key for the per-job secrets bundle (in POLICY_SECRETS_BUCKET)."""
+    return f"job-secrets/{job_id}/bundle.json"
+
+
 async def read_job_artifact(
     job_id: UUID,
     key_fn: Callable[[UUID], str],

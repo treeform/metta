@@ -70,12 +70,14 @@ async def create_policy_version(
     git_hash: str | None,
     policy_spec: dict | None,
     attributes: dict | None,
+    id: UUID | None = None,
 ) -> UUID:
     session = get_db()
     latest = await _get_latest_policy_version_internal(session, policy_id)
     next_version = (latest or 0) + 1
 
     pv = PolicyVersion(
+        **({"id": id} if id is not None else {}),
         policy_id=policy_id,
         version=next_version,
         s3_path=s3_path,

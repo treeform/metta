@@ -48,6 +48,37 @@ resource "aws_iam_policy" "observatory_s3" {
         Effect   = "Allow"
         Action   = "sts:AssumeRole"
         Resource = "arn:aws:iam::583928386201:role/PrimaryAccountEKSAccess"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "secretsmanager:CreateSecret",
+          "secretsmanager:GetSecretValue",
+          "secretsmanager:DeleteSecret",
+        ]
+        Resource = [
+          "arn:aws:secretsmanager:us-east-1:751442549699:secret:cogames/policy-secrets/*",
+        ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:PutObject",
+          "s3:DeleteObject",
+        ]
+        Resource = [
+          "${aws_s3_bucket.policy_secrets.arn}/*",
+        ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "kms:Encrypt",
+          "kms:GenerateDataKey",
+        ]
+        Resource = [
+          aws_kms_key.policy_secrets.arn,
+        ]
       }
     ]
   })
