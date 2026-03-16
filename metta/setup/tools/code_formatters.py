@@ -157,6 +157,20 @@ def _collect_prettier_targets(
     return candidates
 
 
+def _check_pnpm_staleness() -> str | None:
+    """Return a warning message if node_modules is stale relative to pnpm-lock.yaml, else None."""
+    repo_root = get_repo_root()
+    node_modules = repo_root / "node_modules"
+    if not node_modules.exists():
+        return "node_modules/ not found. Run: pnpm install"
+    node_modules_mtime = node_modules.stat().st_mtime
+    for lockfile in ("pnpm-lock.yaml", "package.json"):
+        path = repo_root / lockfile
+        if path.exists() and path.stat().st_mtime > node_modules_mtime:
+            return f"{lockfile} is newer than node_modules/. Run: pnpm install"
+    return None
+
+
 def _format_progress_message(formatter_name: str, action: str, file_count: int | None, color: str) -> str:
     suffix = f" {file_count} file(s)" if file_count else ""
     return f"[{color}]{formatter_name} • {action}{suffix}[/]"
@@ -448,6 +462,13 @@ def cmd_lint(
                 elapsed = time.perf_counter() - start_time
                 info(f"Lint finished in {elapsed:.2f}s")
             return
+
+    has_js_runners = any("pnpm" in runner.required_binaries for runner in all_runners if runner.required_binaries)
+    if has_js_runners:
+        stale_msg = _check_pnpm_staleness()
+        if stale_msg:
+            error(f"{stale_msg}")
+            raise typer.Exit(1)
 
     for runner in list(all_runners):
         if not runner.required_binaries:
