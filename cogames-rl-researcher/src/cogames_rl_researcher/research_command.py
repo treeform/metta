@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import shlex
 import subprocess
 import time
@@ -13,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from cogames.cli.login import DEFAULT_COGAMES_SERVER
 from cogames.cli.submit import DEFAULT_SUBMIT_SERVER
+from cogames_rl_researcher.json_io import write_json
 from cogames_rl_researcher.resume import ResumeConfig, run_resume
 from cogames_rl_researcher.startup import (
     DEFAULT_SEASON,
@@ -82,46 +82,6 @@ class ResearchCommandSummary(BaseModel):
     next_actions_count: int
     overall_status: RunStatus
     summary: str
-
-
-def _startup_config_from_research_config(config: ResearchCommandConfig) -> StartupConfig:
-    return StartupConfig(
-        policy=config.policy,
-        policy_name=config.policy_name,
-        season=config.season,
-        mission=config.mission,
-        episodes=config.episodes,
-        steps=config.steps,
-        seed=config.seed,
-        output_root=config.output_root,
-        cogames_bin=config.cogames_bin,
-        login_server=config.login_server,
-        server=config.server,
-        detect_idle_seconds=config.detect_idle_seconds,
-        max_step_seconds=config.max_step_seconds,
-        max_recoveries=config.max_recoveries,
-        retry_backoff_seconds=config.retry_backoff_seconds,
-        run_upload=True,
-        run_submit=True,
-        run_leaderboard=True,
-        researcher_profile=config.researcher_profile,
-        allow_interactive_login=config.allow_interactive_login,
-        enforce_gates=config.enforce_gates,
-    )
-
-
-def _resume_config_from_research_config(config: ResearchCommandConfig, startup_run_dir: str) -> ResumeConfig:
-    return ResumeConfig(
-        source=Path(startup_run_dir),
-        run_leaderboard=True,
-        emit_swarm_plan=config.emit_swarm_plan,
-        swarm_workers=config.swarm_workers,
-        swarm_timeout_seconds=config.swarm_timeout_seconds,
-        swarm_max_tasks_per_worker=config.swarm_max_tasks_per_worker,
-        researcher_profile=config.researcher_profile,
-        allow_interactive_login=config.allow_interactive_login,
-        enforce_gates=config.enforce_gates,
-    )
 
 
 def _run_train_command(*, command: str, run_dir: Path, timeout_seconds: int) -> TrainCommandResult:
@@ -198,7 +158,31 @@ def run_research_command(config: ResearchCommandConfig) -> ResearchCommandSummar
     next_actions_count = 0
 
     if train_result.status in {"success", "skipped"}:
-        startup_bundle = run_startup(_startup_config_from_research_config(config))
+        startup_bundle = run_startup(
+            StartupConfig(
+                policy=config.policy,
+                policy_name=config.policy_name,
+                season=config.season,
+                mission=config.mission,
+                episodes=config.episodes,
+                steps=config.steps,
+                seed=config.seed,
+                output_root=config.output_root,
+                cogames_bin=config.cogames_bin,
+                login_server=config.login_server,
+                server=config.server,
+                detect_idle_seconds=config.detect_idle_seconds,
+                max_step_seconds=config.max_step_seconds,
+                max_recoveries=config.max_recoveries,
+                retry_backoff_seconds=config.retry_backoff_seconds,
+                run_upload=True,
+                run_submit=True,
+                run_leaderboard=True,
+                researcher_profile=config.researcher_profile,
+                allow_interactive_login=config.allow_interactive_login,
+                enforce_gates=config.enforce_gates,
+            )
+        )
         startup_run_id = startup_bundle.run_id
         startup_run_dir = startup_bundle.run_dir
         startup_status = startup_bundle.status
@@ -207,7 +191,17 @@ def run_research_command(config: ResearchCommandConfig) -> ResearchCommandSummar
 
         if config.run_resume and startup_status == "success":
             resumed_bundle, next_actions = run_resume(
-                _resume_config_from_research_config(config, startup_bundle.run_dir)
+                ResumeConfig(
+                    source=Path(startup_bundle.run_dir),
+                    run_leaderboard=True,
+                    emit_swarm_plan=config.emit_swarm_plan,
+                    swarm_workers=config.swarm_workers,
+                    swarm_timeout_seconds=config.swarm_timeout_seconds,
+                    swarm_max_tasks_per_worker=config.swarm_max_tasks_per_worker,
+                    researcher_profile=config.researcher_profile,
+                    allow_interactive_login=config.allow_interactive_login,
+                    enforce_gates=config.enforce_gates,
+                )
             )
             resume_run_id = resumed_bundle.run_id
             resume_run_dir = resumed_bundle.run_dir
@@ -242,8 +236,7 @@ def run_research_command(config: ResearchCommandConfig) -> ResearchCommandSummar
         summary=summary_text,
     )
 
-    summary_path = research_run_dir / "research_command_summary.json"
-    summary_path.write_text(json.dumps(summary.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8")
+    write_json(research_run_dir / "research_command_summary.json", summary)
     return summary
 
 

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
+from cogames_rl_researcher.json_io import read_json, write_json
 from cogames_rl_researcher.resume import ResumeConfig, run_resume
 from cogames_rl_researcher.startup import StartupConfig, run_startup
 
@@ -39,7 +39,7 @@ def test_resume_runs_missing_submit_and_leaderboard(tmp_path: Path, monkeypatch)
         )
     )
 
-    state_after_startup = json.loads(state_path.read_text())
+    state_after_startup = read_json(state_path)
     assert state_after_startup["scrimmage_count"] == 1
     assert state_after_startup.get("submit_count", 0) == 0
 
@@ -62,22 +62,22 @@ def test_resume_runs_missing_submit_and_leaderboard(tmp_path: Path, monkeypatch)
     assert (Path(resumed_bundle.run_dir) / "ranked_next_actions.json").exists()
     history_path = Path(resumed_bundle.run_dir) / "history_comparison.json"
     assert history_path.exists()
-    history_payload = json.loads(history_path.read_text())
+    history_payload = read_json(history_path)
     assert history_payload["baseline_run_id"] == startup_bundle.run_id
     gates_path = Path(resumed_bundle.run_dir) / "gates_evaluation.json"
     assert gates_path.exists()
-    gates_payload = json.loads(gates_path.read_text())
+    gates_payload = read_json(gates_path)
     assert gates_payload["overall_status"] == "pass"
     escalation_path = Path(resumed_bundle.run_dir) / "escalation_plan.json"
     assert escalation_path.exists()
-    escalation_payload = json.loads(escalation_path.read_text())
+    escalation_payload = read_json(escalation_path)
     assert escalation_payload["should_escalate"] is False
     actor_critic_path = Path(resumed_bundle.run_dir) / "actor_critic_report.json"
     assert actor_critic_path.exists()
-    actor_critic_payload = json.loads(actor_critic_path.read_text())
+    actor_critic_payload = read_json(actor_critic_path)
     assert actor_critic_payload["critic"]["verdict"] in {"keep", "revert", "investigate"}
 
-    state_after_resume = json.loads(state_path.read_text())
+    state_after_resume = read_json(state_path)
     assert state_after_resume["scrimmage_count"] == 1
     assert state_after_resume["upload_count"] == 2
     assert state_after_resume["submit_count"] == 1
@@ -117,7 +117,7 @@ def test_resume_force_scrimmage_reruns_eval(tmp_path: Path, monkeypatch) -> None
         )
     )
 
-    state_after_resume = json.loads(state_path.read_text())
+    state_after_resume = read_json(state_path)
     assert state_after_resume["scrimmage_count"] == 2
 
 
@@ -158,7 +158,7 @@ def test_resume_emit_swarm_plan_writes_artifact(tmp_path: Path, monkeypatch) -> 
 
     swarm_plan_path = Path(resumed_bundle.run_dir) / "swarm_plan.json"
     assert swarm_plan_path.exists()
-    swarm_payload = json.loads(swarm_plan_path.read_text())
+    swarm_payload = read_json(swarm_plan_path)
     assert len(swarm_payload["workers"]) == 2
     assert len(swarm_payload["tasks"]) <= 2
 
@@ -281,7 +281,7 @@ def test_resume_uses_log_mining_for_fix_pack_actions(tmp_path: Path, monkeypatch
         ],
         "failures": [],
     }
-    (output_root / "log_mining_report.json").write_text(json.dumps(log_mining_payload) + "\n", encoding="utf-8")
+    write_json(output_root / "log_mining_report.json", log_mining_payload)
 
     resumed_bundle, actions = run_resume(
         ResumeConfig(
@@ -294,5 +294,5 @@ def test_resume_uses_log_mining_for_fix_pack_actions(tmp_path: Path, monkeypatch
     assert actions[0].action.startswith("Apply fix pack for submission workflow")
     fix_pack_path = Path(resumed_bundle.run_dir) / "fix_pack_plan.json"
     assert fix_pack_path.exists()
-    actor_critic_payload = json.loads((Path(resumed_bundle.run_dir) / "actor_critic_report.json").read_text())
+    actor_critic_payload = read_json(Path(resumed_bundle.run_dir) / "actor_critic_report.json")
     assert actor_critic_payload["log_mining_context"]["total_failures"] == 2

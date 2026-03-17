@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import time
 from collections import Counter
@@ -10,6 +9,8 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+from cogames_rl_researcher.json_io import write_json
 
 FrictionCategory = Literal[
     "setup/auth",
@@ -218,7 +219,7 @@ def mine_cogames_failures(*, log_roots: list[Path], agents: list[str], max_failu
 
 def _write_report(report: LogMiningReport, output_path: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(json.dumps(report.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8")
+    write_json(output_path, report)
 
     markdown_lines = [
         f"# Log Mining Report ({report.generated_at.isoformat()})",

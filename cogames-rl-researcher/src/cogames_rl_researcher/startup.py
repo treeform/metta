@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from cogames.cli.login import DEFAULT_COGAMES_SERVER, CoGamesAuthenticator
 from cogames.cli.submit import DEFAULT_SUBMIT_SERVER
+from cogames_rl_researcher.json_io import read_model, write_json
 
 StepStatus = Literal["success", "failed", "stall_timeout", "wall_timeout", "skipped"]
 RunStatus = Literal["success", "failed"]
@@ -432,7 +433,7 @@ def _run_docs_readthrough_step(*, run_dir: Path, steps_dir: Path) -> tuple[StepR
 
         digest_json_path = run_dir / "docs_digest.json"
         digest_md_path = run_dir / "docs_digest.md"
-        _write_json(digest_json_path, digest_payload)
+        write_json(digest_json_path, digest_payload)
         digest_md_path.write_text(
             "\n".join(
                 [
@@ -974,14 +975,6 @@ def _build_diagnosis(
     )
 
 
-def _write_json(path: Path, payload: BaseModel | dict) -> None:
-    if isinstance(payload, BaseModel):
-        data = payload.model_dump(mode="json")
-    else:
-        data = payload
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-
-
 def _write_daily_report(path: Path, bundle: AuditBundle) -> None:
     report_lines = [
         f"# AI Researcher Daily Report ({bundle.run_id})",
@@ -1266,7 +1259,7 @@ def run_startup(config: StartupConfig) -> AuditBundle:
     steps_dir.mkdir(parents=True, exist_ok=True)
     replay_dir.mkdir(parents=True, exist_ok=True)
 
-    _write_json(run_dir / "startup_config.json", config)
+    write_json(run_dir / "startup_config.json", config)
 
     env = dict(os.environ)
     step_results: list[StepResult] = []
@@ -1411,10 +1404,10 @@ def run_startup(config: StartupConfig) -> AuditBundle:
     escalation_plan = _build_escalation_plan(bundle, gates)
     bundle.escalation_plan = escalation_plan
 
-    _write_json(run_dir / "audit_bundle.json", bundle)
-    _write_json(run_dir / "history_comparison.json", history_comparison)
-    _write_json(run_dir / "gates_evaluation.json", gates)
-    _write_json(run_dir / "escalation_plan.json", escalation_plan)
+    write_json(run_dir / "audit_bundle.json", bundle)
+    write_json(run_dir / "history_comparison.json", history_comparison)
+    write_json(run_dir / "gates_evaluation.json", gates)
+    write_json(run_dir / "escalation_plan.json", escalation_plan)
     _write_daily_report(run_dir / "daily_report.md", bundle)
 
     return bundle
@@ -1459,8 +1452,7 @@ def _load_audit_bundles(output_root: Path) -> list[AuditBundle]:
     bundles: list[AuditBundle] = []
     for path in sorted(output_root.glob("*/audit_bundle.json")):
         try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-            candidate = AuditBundle.model_validate(payload)
+            candidate = read_model(path, AuditBundle)
         except (OSError, ValueError, TypeError):
             continue
         bundles.append(candidate)

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from cogames_rl_researcher.coverage import (
@@ -8,6 +7,7 @@ from cogames_rl_researcher.coverage import (
     run_submit_coverage_pack,
     write_submit_coverage_pack,
 )
+from cogames_rl_researcher.json_io import read_json
 from cogames_rl_researcher.startup import StartupConfig
 
 from tests.test_startup import _write_fake_cogames
@@ -50,7 +50,7 @@ def test_submit_coverage_pack_runs_all_variants(tmp_path: Path, monkeypatch) -> 
     assert all(result.status == "success" for result in summary.results)
     assert all(Path(result.run_dir).exists() for result in summary.results)
 
-    state = json.loads(state_path.read_text())
+    state = read_json(state_path)
     assert state["submit_count"] == 2
     assert state["upload_count"] == 4
 
@@ -82,7 +82,7 @@ def test_submit_coverage_pack_writes_summary_artifact(tmp_path: Path, monkeypatc
     )
 
     assert output_path.exists()
-    payload = json.loads(output_path.read_text())
+    payload = read_json(output_path)
     assert payload["attempted_variants"] == 1
     assert payload["successful_submits"] == 1
     assert payload["attempted_experiment_families"] == 1

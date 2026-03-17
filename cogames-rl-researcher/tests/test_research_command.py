@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
+from cogames_rl_researcher.json_io import read_json
 from cogames_rl_researcher.research_command import ResearchCommandConfig, run_research_command
 
 from tests.test_startup import _write_fake_cogames
@@ -40,7 +40,7 @@ def test_research_command_runs_startup_and_resume_when_skip_train(tmp_path: Path
     summary_path = Path(summary.research_run_dir) / "research_command_summary.json"
     assert summary_path.exists()
 
-    state = json.loads(state_path.read_text())
+    state = read_json(state_path)
     assert state["upload_count"] >= 2
     assert state["submit_count"] >= 1
 

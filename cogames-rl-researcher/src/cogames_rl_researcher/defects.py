@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import shlex
 import subprocess
 import time
@@ -12,6 +11,8 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel
+
+from cogames_rl_researcher.json_io import write_json
 
 DefectStatus = Literal["open", "triaged", "fixed", "dismissed"]
 
@@ -130,13 +131,13 @@ def load_crash_defects(store_dir: Path) -> list[CrashDefect]:
     for line in defects_path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
-        defects.append(CrashDefect.model_validate(json.loads(line)))
+        defects.append(CrashDefect.model_validate_json(line))
     return defects
 
 
 def _write_crash_defects(store_dir: Path, defects: list[CrashDefect]) -> None:
     store_dir.mkdir(parents=True, exist_ok=True)
-    lines = [json.dumps(defect.model_dump(mode="json")) for defect in defects]
+    lines = [defect.model_dump_json() for defect in defects]
     _defects_path(store_dir).write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
 
 
@@ -169,7 +170,7 @@ def build_defect_backlog(store_dir: Path) -> DefectBacklog:
         status_counts=dict(status_counts),
         top_signatures=top_signatures,
     )
-    _backlog_path(store_dir).write_text(json.dumps(backlog.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8")
+    write_json(_backlog_path(store_dir), backlog)
     return backlog
 
 
@@ -196,7 +197,7 @@ def build_defect_fix_plan(store_dir: Path, *, max_items: int = 5) -> DefectFixPl
         items=items,
     )
     store_dir.mkdir(parents=True, exist_ok=True)
-    _fix_plan_path(store_dir).write_text(json.dumps(plan.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8")
+    write_json(_fix_plan_path(store_dir), plan)
     return plan
 
 
@@ -309,7 +310,7 @@ def validate_defect_fix(
 
     store_dir.mkdir(parents=True, exist_ok=True)
     with _fix_attempts_path(store_dir).open("a", encoding="utf-8") as sink:
-        sink.write(json.dumps(attempt.model_dump(mode="json")) + "\n")
+        sink.write(attempt.model_dump_json() + "\n")
 
     if attempt.status == "success" and mark_fixed_on_success:
         set_defect_status(store_dir=store_dir, defect_id=defect_id, status="fixed")

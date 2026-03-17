@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from pathlib import Path
 
@@ -9,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from cogames_rl_researcher.actor_critic import FixPackProposal, analyze_actor_critic
 from cogames_rl_researcher.defects import DefectFixPlanItem, build_defect_fix_plan
+from cogames_rl_researcher.json_io import read_model, write_json
 from cogames_rl_researcher.log_mining import LogMiningReport
 from cogames_rl_researcher.startup import (
     AuditBundle,
@@ -40,7 +40,6 @@ from cogames_rl_researcher.startup import (
     _timestamp_slug,
     _utc_now,
     _write_daily_report,
-    _write_json,
 )
 from cogames_rl_researcher.swarm import SwarmConfig, build_swarm_plan
 
@@ -123,8 +122,7 @@ def _load_bundle(source: Path) -> AuditBundle:
     bundle_path = _resolve_bundle_path(source)
     if not bundle_path.exists():
         raise ValueError(_missing_source_message(bundle_path))
-    payload = json.loads(bundle_path.read_text(encoding="utf-8"))
-    return AuditBundle.model_validate(payload)
+    return read_model(bundle_path, AuditBundle)
 
 
 def _resolve_log_mining_report_path(config: ResumeConfig, output_root: Path) -> Path | None:
@@ -137,11 +135,6 @@ def _resolve_log_mining_report_path(config: ResumeConfig, output_root: Path) -> 
     if default_path.exists():
         return default_path
     return None
-
-
-def _load_log_mining_report(path: Path) -> LogMiningReport:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    return LogMiningReport.model_validate(payload)
 
 
 def _has_success(bundle: AuditBundle, step_name: str) -> bool:
@@ -321,8 +314,8 @@ def run_resume(config: ResumeConfig) -> tuple[AuditBundle, list[RankedNextAction
     steps_dir.mkdir(parents=True, exist_ok=True)
     replay_dir.mkdir(parents=True, exist_ok=True)
 
-    _write_json(run_dir / "resume_config.json", config)
-    _write_json(run_dir / "resume_source_bundle.json", {"source": str(_resolve_bundle_path(config.source))})
+    write_json(run_dir / "resume_config.json", config)
+    write_json(run_dir / "resume_source_bundle.json", {"source": str(_resolve_bundle_path(config.source))})
 
     catalog = _build_step_catalog(effective_config, replay_dir)
     selected_steps = _select_resume_steps(previous, config, catalog)
@@ -465,7 +458,7 @@ def run_resume(config: ResumeConfig) -> tuple[AuditBundle, list[RankedNextAction
     bundle.escalation_plan = escalation_plan
 
     log_mining_report_path = _resolve_log_mining_report_path(config, effective_config.output_root)
-    log_mining_report = _load_log_mining_report(log_mining_report_path) if log_mining_report_path is not None else None
+    log_mining_report = read_model(log_mining_report_path, LogMiningReport) if log_mining_report_path else None
     actor_critic_report = analyze_actor_critic(
         bundle,
         previous,
@@ -478,7 +471,7 @@ def run_resume(config: ResumeConfig) -> tuple[AuditBundle, list[RankedNextAction
         defect_store = effective_config.output_root / "defects"
         defect_fix_plan = build_defect_fix_plan(defect_store, max_items=5)
         if defect_fix_plan.items:
-            _write_json(run_dir / "defect_fix_plan.json", defect_fix_plan)
+            write_json(run_dir / "defect_fix_plan.json", defect_fix_plan)
         defect_fix_actions = _defect_fix_actions(defect_fix_plan.items)
 
     ranked_actions = _merge_ranked_actions(
@@ -492,16 +485,16 @@ def run_resume(config: ResumeConfig) -> tuple[AuditBundle, list[RankedNextAction
         diagnosis.next_experiment_proposal = ranked_actions[0].action
     bundle.diagnosis = diagnosis
 
-    _write_json(run_dir / "audit_bundle.json", bundle)
-    _write_json(run_dir / "history_comparison.json", history_comparison)
-    _write_json(run_dir / "gates_evaluation.json", gates)
-    _write_json(run_dir / "escalation_plan.json", escalation_plan)
-    _write_json(run_dir / "ranked_next_actions.json", {"actions": [a.model_dump() for a in ranked_actions]})
-    _write_json(run_dir / "actor_critic_report.json", actor_critic_report)
+    write_json(run_dir / "audit_bundle.json", bundle)
+    write_json(run_dir / "history_comparison.json", history_comparison)
+    write_json(run_dir / "gates_evaluation.json", gates)
+    write_json(run_dir / "escalation_plan.json", escalation_plan)
+    write_json(run_dir / "ranked_next_actions.json", {"actions": ranked_actions})
+    write_json(run_dir / "actor_critic_report.json", actor_critic_report)
     if actor_critic_report.fix_pack_proposals:
-        _write_json(
+        write_json(
             run_dir / "fix_pack_plan.json",
-            {"proposals": [proposal.model_dump() for proposal in actor_critic_report.fix_pack_proposals]},
+            {"proposals": actor_critic_report.fix_pack_proposals},
         )
 
     swarm_plan = None
@@ -514,7 +507,7 @@ def run_resume(config: ResumeConfig) -> tuple[AuditBundle, list[RankedNextAction
                 max_tasks_per_worker=config.swarm_max_tasks_per_worker,
             ),
         )
-        _write_json(run_dir / "swarm_plan.json", swarm_plan)
+        write_json(run_dir / "swarm_plan.json", swarm_plan)
 
     _write_daily_report(run_dir / "daily_report.md", bundle)
 

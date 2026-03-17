@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import argparse
-import json
 from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
 from cogames_rl_researcher.actor_critic import ActorCriticReport
+from cogames_rl_researcher.json_io import read_model, write_json
 
 
 class SwarmConfig(BaseModel):
@@ -124,10 +124,9 @@ def write_swarm_plan(
     output_path: Path,
     config: SwarmConfig,
 ) -> SwarmPlan:
-    payload = json.loads(actor_critic_report_path.read_text(encoding="utf-8"))
-    report = ActorCriticReport.model_validate(payload)
+    report = read_model(actor_critic_report_path, ActorCriticReport)
     plan = build_swarm_plan(report, config)
-    output_path.write_text(json.dumps(plan.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8")
+    write_json(output_path, plan)
     return plan
 
 

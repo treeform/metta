@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -9,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from cogames.cli.login import DEFAULT_COGAMES_SERVER
 from cogames.cli.submit import DEFAULT_SUBMIT_SERVER
+from cogames_rl_researcher.json_io import read_json, write_json
 from cogames_rl_researcher.startup import (
     DEFAULT_SEASON,
     RunStatus,
@@ -145,12 +145,12 @@ def write_submit_coverage_pack(
     output_path: Path,
 ) -> CoveragePackSummary:
     summary = run_submit_coverage_pack(base_config=base_config, variants=variants)
-    output_path.write_text(json.dumps(summary.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8")
+    write_json(output_path, summary)
     return summary
 
 
 def _load_variants(path: Path) -> list[CoverageVariant]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload = read_json(path)
     if not isinstance(payload, list):
         raise ValueError("variants file must contain a JSON list")
     return [CoverageVariant.model_validate(item) for item in payload]

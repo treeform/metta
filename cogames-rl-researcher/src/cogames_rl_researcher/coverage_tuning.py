@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -10,6 +9,7 @@ from pydantic import BaseModel
 
 from cogames_rl_researcher.actor_critic import ActorCriticReport
 from cogames_rl_researcher.coverage import CoveragePackSummary, CoverageVariant, CoverageVariantResult
+from cogames_rl_researcher.json_io import read_model, write_json
 
 ProposalType = Literal["retry", "explore", "promote"]
 
@@ -208,13 +208,11 @@ def write_coverage_tuning_plan(
     actor_critic_report_path: Path | None = None,
     max_proposals: int = 5,
 ) -> CoverageTuningPlan:
-    coverage_payload = json.loads(coverage_pack_path.read_text(encoding="utf-8"))
-    coverage_summary = CoveragePackSummary.model_validate(coverage_payload)
+    coverage_summary = read_model(coverage_pack_path, CoveragePackSummary)
 
     actor_critic_report = None
     if actor_critic_report_path is not None:
-        actor_critic_payload = json.loads(actor_critic_report_path.read_text(encoding="utf-8"))
-        actor_critic_report = ActorCriticReport.model_validate(actor_critic_payload)
+        actor_critic_report = read_model(actor_critic_report_path, ActorCriticReport)
 
     plan = build_coverage_tuning_plan(
         coverage_pack_summary=coverage_summary,
@@ -223,7 +221,7 @@ def write_coverage_tuning_plan(
         source_actor_critic_report_path=str(actor_critic_report_path) if actor_critic_report_path is not None else None,
         max_proposals=max_proposals,
     )
-    output_path.write_text(json.dumps(plan.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8")
+    write_json(output_path, plan)
     return plan
 
 

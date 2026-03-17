@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from cogames_rl_researcher.json_io import write_json
 from cogames_rl_researcher.startup import _run_command, _timestamp_slug
 
 PickupStatus = Literal["success", "failed", "stall_timeout", "wall_timeout"]
@@ -49,7 +49,15 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def _pickup_command(config: PickupConfig, replay_dir: Path) -> list[str]:
+def run_pickup(config: PickupConfig) -> PickupResult:
+    started_at = _utc_now()
+    run_id = f"{_timestamp_slug(started_at)}_pickup"
+    run_dir = config.output_root / run_id
+    steps_dir = run_dir / "steps"
+    replay_dir = run_dir / "replays"
+    steps_dir.mkdir(parents=True, exist_ok=True)
+    replay_dir.mkdir(parents=True, exist_ok=True)
+
     command = [
         config.cogames_bin,
         "pickup",
@@ -74,19 +82,6 @@ def _pickup_command(config: PickupConfig, replay_dir: Path) -> list[str]:
         command.extend(["--map-seed", str(config.map_seed)])
     for pool_policy in config.pool:
         command.extend(["--pool", pool_policy])
-    return command
-
-
-def run_pickup(config: PickupConfig) -> PickupResult:
-    started_at = _utc_now()
-    run_id = f"{_timestamp_slug(started_at)}_pickup"
-    run_dir = config.output_root / run_id
-    steps_dir = run_dir / "steps"
-    replay_dir = run_dir / "replays"
-    steps_dir.mkdir(parents=True, exist_ok=True)
-    replay_dir.mkdir(parents=True, exist_ok=True)
-
-    command = _pickup_command(config, replay_dir)
     result = _run_command(
         step_name="pickup_eval",
         attempt=1,
@@ -116,11 +111,8 @@ def run_pickup(config: PickupConfig) -> PickupResult:
         stderr_tail=result.stderr_tail,
     )
 
-    (run_dir / "pickup_config.json").write_text(json.dumps(config.model_dump(mode="json"), indent=2) + "\n", "utf-8")
-    (run_dir / "pickup_result.json").write_text(
-        json.dumps(pickup_result.model_dump(mode="json"), indent=2) + "\n",
-        encoding="utf-8",
-    )
+    write_json(run_dir / "pickup_config.json", config)
+    write_json(run_dir / "pickup_result.json", pickup_result)
     (run_dir / "pickup_diagnosis.md").write_text(
         "\n".join(
             [

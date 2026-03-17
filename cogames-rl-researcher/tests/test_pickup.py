@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
+from cogames_rl_researcher.json_io import read_json
 from cogames_rl_researcher.pickup import PickupConfig, run_pickup
 
 from tests.test_startup import _write_fake_cogames
@@ -31,5 +31,5 @@ def test_pickup_workflow_writes_result_and_replays(tmp_path: Path, monkeypatch) 
     assert (Path(result.run_dir) / "pickup_diagnosis.md").exists()
     assert Path(result.replay_dir).exists()
 
-    state = json.loads(state_path.read_text())
+    state = read_json(state_path)
     assert state["pickup_count"] == 1

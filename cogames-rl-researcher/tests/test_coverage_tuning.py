@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from cogames_rl_researcher.actor_critic import (
@@ -12,6 +11,7 @@ from cogames_rl_researcher.actor_critic import (
 )
 from cogames_rl_researcher.coverage import CoveragePackSummary, CoverageVariantResult
 from cogames_rl_researcher.coverage_tuning import build_coverage_tuning_plan, write_coverage_tuning_plan
+from cogames_rl_researcher.json_io import read_json, write_json
 
 
 def _sample_coverage_pack() -> CoveragePackSummary:
@@ -104,10 +104,10 @@ def test_build_coverage_tuning_plan_prioritizes_retry_from_failed_variant() -> N
 
 def test_write_coverage_tuning_plan_writes_json(tmp_path: Path) -> None:
     coverage_path = tmp_path / "coverage_pack.json"
-    coverage_path.write_text(json.dumps(_sample_coverage_pack().model_dump(mode="json")) + "\n")
+    write_json(coverage_path, _sample_coverage_pack())
 
     actor_critic_path = tmp_path / "actor_critic_report.json"
-    actor_critic_path.write_text(json.dumps(_sample_actor_critic().model_dump(mode="json")) + "\n")
+    write_json(actor_critic_path, _sample_actor_critic())
 
     output_path = tmp_path / "coverage_tuning_plan.json"
     plan = write_coverage_tuning_plan(
@@ -118,7 +118,7 @@ def test_write_coverage_tuning_plan_writes_json(tmp_path: Path) -> None:
     )
 
     assert output_path.exists()
-    payload = json.loads(output_path.read_text())
+    payload = read_json(output_path)
     assert payload["focus_category"] == "coverage"
     assert len(payload["proposals"]) <= 3
     assert plan.proposals

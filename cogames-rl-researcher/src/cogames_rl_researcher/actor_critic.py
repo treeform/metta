@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from cogames_rl_researcher.json_io import read_model, write_json
 from cogames_rl_researcher.log_mining import LogMiningReport
 from cogames_rl_researcher.startup import (
     AuditBundle,
@@ -90,11 +90,6 @@ class ActorCriticReport(BaseModel):
     critic: CriticAssessment
     log_mining_context: LogMiningContext | None = None
     fix_pack_proposals: list[FixPackProposal] = Field(default_factory=list)
-
-
-def _load_bundle(path: Path) -> AuditBundle:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    return AuditBundle.model_validate(payload)
 
 
 def _compute_deltas(current: AuditBundle, baseline: AuditBundle | None) -> MetricDelta:
@@ -441,19 +436,18 @@ def write_actor_critic_report(
     baseline_bundle_path: Path | None = None,
     log_mining_report_path: Path | None = None,
 ) -> ActorCriticReport:
-    current = _load_bundle(current_bundle_path)
-    baseline = _load_bundle(baseline_bundle_path) if baseline_bundle_path is not None else None
+    current = read_model(current_bundle_path, AuditBundle)
+    baseline = read_model(baseline_bundle_path, AuditBundle) if baseline_bundle_path is not None else None
     log_mining_report = None
     if log_mining_report_path is not None:
-        payload = json.loads(log_mining_report_path.read_text(encoding="utf-8"))
-        log_mining_report = LogMiningReport.model_validate(payload)
+        log_mining_report = read_model(log_mining_report_path, LogMiningReport)
     report = analyze_actor_critic(
         current,
         baseline,
         log_mining_report=log_mining_report,
         log_mining_report_path=str(log_mining_report_path) if log_mining_report_path is not None else None,
     )
-    output_path.write_text(json.dumps(report.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8")
+    write_json(output_path, report)
     return report
 
 

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import cogames_rl_researcher.startup as startup_module
 import pytest
+from cogames_rl_researcher.json_io import read_json
 from cogames_rl_researcher.startup import AuditBundle, StartupConfig, run_startup
 
 
@@ -177,18 +177,18 @@ def test_startup_workflow_success(tmp_path: Path, monkeypatch) -> None:
     assert any(step.step_name == "docs_readthrough" and step.status == "success" for step in bundle.steps)
     history_path = Path(bundle.run_dir) / "history_comparison.json"
     assert history_path.exists()
-    history_payload = json.loads(history_path.read_text())
+    history_payload = read_json(history_path)
     assert history_payload["current_run_id"] == bundle.run_id
     gates_path = Path(bundle.run_dir) / "gates_evaluation.json"
     assert gates_path.exists()
-    gates_payload = json.loads(gates_path.read_text())
+    gates_payload = read_json(gates_path)
     assert gates_payload["overall_status"] == "pass"
     escalation_path = Path(bundle.run_dir) / "escalation_plan.json"
     assert escalation_path.exists()
-    escalation_payload = json.loads(escalation_path.read_text())
+    escalation_payload = read_json(escalation_path)
     assert escalation_payload["should_escalate"] is False
 
-    state = json.loads(state_path.read_text())
+    state = read_json(state_path)
     assert state["login_count"] == 1
     assert state["upload_count"] == 2
     assert state["submit_count"] == 1
@@ -204,7 +204,7 @@ def test_startup_recovers_auth_failure(tmp_path: Path, monkeypatch) -> None:
     assert bundle.reaper_slo.recovery_attempts >= 1
     assert any(item.category == "setup/auth" for item in bundle.diagnosis.friction_items)
 
-    state = json.loads(state_path.read_text())
+    state = read_json(state_path)
     assert state["scrimmage_count"] == 2
     assert state["login_count"] >= 2
     assert state.get("forced_login_count", 0) >= 1
