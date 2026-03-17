@@ -1,9 +1,30 @@
 ingress-nginx:
   controller:
+    replicaCount: 3
+
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
+
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: ingress-nginx
+            app.kubernetes.io/component: controller
+
+    minAvailable: 1
+
     metrics:
       enabled: true
       serviceMonitor:
         enabled: true
+
     service:
       type: LoadBalancer
       annotations:
