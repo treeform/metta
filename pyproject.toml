@@ -144,7 +144,7 @@ filterwarnings = [
 markers = ["slow: marks tests as slow (deselect with '-m \"not slow\"')"]
 console_output_style = "progress"
 addopts = "-n auto --import-mode=importlib --ignore-glob=**/bazel-*"
-pythonpath = [".", "packages/mettagrid/python/src", "mettagrid-sdk/src", "cog-cyborg/src"]
+pythonpath = [".", "packages/mettagrid/python/src"]
 norecursedirs = ["bazel-*", ".bazel_output"]
 
 [tool.uv]

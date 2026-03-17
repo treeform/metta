@@ -10,9 +10,9 @@ from cog_cyborg.runtime import (
     LivePolicyBundleSession,
     PolicyGenerationRecord,
 )
+from cog_cyborg.test_support import build_artifact_store, build_sdk, build_state
+from cog_cyborg.test_support import review_log as _review_log
 from mettagrid_sdk.sdk import ReviewTrigger
-from runtime_test_support import build_artifact_store, build_sdk, build_state
-from runtime_test_support import review_log as _review_log
 
 
 class _FakeCodeBackend:

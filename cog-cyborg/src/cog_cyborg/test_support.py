@@ -3,8 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from cog_cyborg.runtime import ArtifactStore
-from cog_cyborg.scratchpad import parse_scratchpad_value, render_scratchpad_value
 from mettagrid_sdk.sdk import (
     ActionCatalog,
     ActionDescriptor,
@@ -24,6 +22,9 @@ from mettagrid_sdk.sdk import (
     StateHelperCatalog,
     TeamSummary,
 )
+
+from cog_cyborg.runtime import ArtifactStore
+from cog_cyborg.scratchpad import parse_scratchpad_value, render_scratchpad_value
 
 
 class RecordingLogSink:

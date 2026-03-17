@@ -17,14 +17,14 @@ from cog_cyborg.policy.anthropic_pilot import (
 )
 from cog_cyborg.runtime import ArtifactStore
 from cog_cyborg.runtime.artifacts import DEBUG_ARTIFACT_DIR_ENV
+from cog_cyborg.test_support import build_artifact_store
+from cog_cyborg.test_support import build_state as _support_build_state
 from mettagrid_sdk.sdk import (
     GridPosition,
     LogRecord,
     ReviewRequest,
     SemanticEvent,
 )
-from runtime_test_support import build_artifact_store
-from runtime_test_support import build_state as _support_build_state
 
 from cogames.games.cogs_vs_clips.missions.machina_1 import make_cogsguard_mission
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface

@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from cog_cognition.planning import HierarchicalPlanner
-from cog_cyborg.memory import MemoryStore
-from scenario_builders import (
+from cog_cognition.test_support import (
     build_aligner_state,
     build_state,
     enemy_agent,
@@ -11,6 +10,7 @@ from scenario_builders import (
     friendly_hub,
     neutralized_junction,
 )
+from cog_cyborg.memory import MemoryStore
 
 
 def test_planner_holds_plan_until_trigger_fires() -> None:

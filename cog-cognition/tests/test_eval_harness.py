@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from cog_cognition.evals import BehavioralScenario, InterviewProbeRequest, PlannerEvaluationHarness
-from cog_cyborg.memory import MemoryStore
-from scenario_builders import (
+from cog_cognition.test_support import (
     build_state,
     enemy_junction,
     event,
@@ -11,6 +10,7 @@ from scenario_builders import (
     friendly_hub,
     neutral_junction,
 )
+from cog_cyborg.memory import MemoryStore
 
 
 def test_behavioral_scenarios_cover_role_workflows() -> None:

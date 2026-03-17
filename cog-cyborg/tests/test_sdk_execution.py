@@ -12,6 +12,7 @@ from cog_cyborg.runtime import (
     execute_compiled_policy,
     render_sdk_reference,
 )
+from cog_cyborg.test_support import ScratchpadMemoryStub, build_sdk, build_state, neutral_junction
 from mettagrid_sdk.sdk import (
     ActionCatalog,
     ActionDescriptor,
@@ -22,7 +23,6 @@ from mettagrid_sdk.sdk import (
     MettagridSDK,
     ProgressSnapshot,
 )
-from runtime_test_support import ScratchpadMemoryStub, build_sdk, build_state, neutral_junction
 
 
 def _execute_policy_source(

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from cog_cognition.planning import HierarchicalPlanner
 from cog_cognition.reflection import ReflectionEngine
+from cog_cognition.test_support import append_event, build_state, friendly_hub
 from cog_cyborg.memory import MemoryStore
-from scenario_builders import append_event, build_state, friendly_hub
 
 
 def test_reflection_synthesizes_lane_contested_belief_from_repeated_enemy_pressure() -> None:

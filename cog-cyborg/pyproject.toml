@@ -21,7 +21,7 @@ include-package-data = true
 cog_cyborg = ["py.typed"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src", "tests"]
+pythonpath = ["src"]
 testpaths = ["tests"]
 
 [tool.coverage.run]
