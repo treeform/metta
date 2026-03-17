@@ -23,12 +23,6 @@ type SeasonOption = { value: string; label: string };
 type VersionOption = { value: number; label: string; canonical: boolean };
 type CompatVersionOption = { value: string; label: string };
 
-const STATUS_LABELS: Record<string, string> = {
-  not_started: "Not started",
-  in_progress: "Live",
-  complete: "Complete",
-};
-
 const parseSeasonRef = (seasonRef: string | null) => {
   if (!seasonRef) {
     return { name: null, version: null };
@@ -176,8 +170,6 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
     const formatLabel = (season: SeasonSummary) => {
       const parts = [season.display_name];
       if (!season.public) parts.push("(private)");
-      const statusLabel = STATUS_LABELS[season.status];
-      if (statusLabel) parts.push(`- ${statusLabel}`);
       return parts.join(" ");
     };
     const options = tabSeasons.map((season) => ({

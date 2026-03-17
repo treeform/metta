@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
-import { policiesRoute } from "@observatory/lib/routes";
+import { tournamentRoute } from "@observatory/lib/routes";
 
 export default function Home() {
-  redirect(policiesRoute());
+  redirect(tournamentRoute());
 }

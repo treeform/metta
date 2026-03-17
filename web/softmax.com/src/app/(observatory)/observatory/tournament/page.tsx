@@ -21,8 +21,7 @@ export default async function TournamentPage({
   }
 
   const params = await searchParams;
-  const requestedMode =
-    params.mode === "tournament" ? "tournament" : "freeplay";
+  const requestedMode = params.mode === "freeplay" ? "freeplay" : "tournament";
   const modeSeasons = seasons.filter(
     (season) =>
       seasonTabModeForTournamentType(season.tournament_type) === requestedMode,
