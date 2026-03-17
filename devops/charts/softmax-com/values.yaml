@@ -14,8 +14,8 @@ frontend:
   min_available: 2
   autoscaling:
     enabled: true
-    minReplicas: 2
-    maxReplicas: 10
+    minReplicas: 4
+    maxReplicas: 20
     targetCPUUtilizationPercentage: 70
 
 observatory_api_url: http://observatory-backend.observatory.svc.cluster.local:8000
