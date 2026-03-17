@@ -3,8 +3,15 @@ import clsx from "clsx";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
+  flip,
+  offset,
+  safePolygon,
+  useFloating,
+  useHover,
+  useInteractions,
+} from "@floating-ui/react";
+import {
   CSSProperties,
-  ComponentProps,
   FC,
   PropsWithChildren,
   use,
@@ -78,16 +85,64 @@ const MenuLink: FC<
   );
 };
 
-const VIBESERVATORY_MENU_LINK_PROPS: Pick<
-  ComponentProps<typeof MenuLink>,
-  "activeClassName" | "className" | "inactiveClassName" | "style"
-> = {
-  className: "tracking-wide italic",
-  activeClassName: "border-violet-500 text-violet-500",
-  inactiveClassName: "border-transparent text-violet-400 hover:text-violet-600",
-  style: {
-    fontFamily: "'Comic Sans MS', 'Marker Felt', cursive",
-  } satisfies CSSProperties,
+const ExperimentalDropdown: FC<{
+  links: { href: string; isActive: boolean; label: string }[];
+}> = ({ links }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const anyActive = links.some((l) => l.isActive);
+
+  const { refs, floatingStyles, context } = useFloating({
+    open: isOpen,
+    onOpenChange: setIsOpen,
+    placement: "bottom-start",
+    middleware: [offset(0), flip()],
+  });
+
+  const hover = useHover(context, {
+    handleClose: safePolygon(),
+  });
+  const { getReferenceProps, getFloatingProps } = useInteractions([hover]);
+
+  return (
+    <>
+      <div
+        ref={refs.setReference}
+        {...getReferenceProps()}
+        className={clsx(
+          "cursor-default border-b-2 px-5 py-4 transition-all duration-200",
+          anyActive
+            ? "border-blue-500 text-blue-500"
+            : "text-foreground-muted hover:text-foreground border-transparent",
+        )}
+      >
+        Experimental
+      </div>
+      {isOpen && (
+        <div
+          ref={refs.setFloating}
+          style={floatingStyles}
+          className="border-border-strong bg-surface z-50 rounded-md border py-1 shadow-xl"
+          {...getFloatingProps()}
+        >
+          {links.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className={clsx(
+                "block px-4 py-2 text-sm tracking-wide italic no-underline transition-colors",
+                link.isActive
+                  ? "text-violet-500"
+                  : "text-violet-400 hover:text-violet-600",
+              )}
+              style={{ fontFamily: "'Comic Sans MS', 'Marker Felt', cursive" }}
+            >
+              {link.label}
+            </Link>
+          ))}
+        </div>
+      )}
+    </>
+  );
 };
 
 export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
@@ -221,67 +276,52 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
           Observatory
         </span>
       </Link>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex">
-          <MenuLink href={policiesRoute()} isActive={isPoliciesActive}>
-            Policies
-          </MenuLink>
-          <MenuLink
-            href={tournamentRoute({ mode: "freeplay" })}
-            isActive={isFreeplayActive}
-          >
-            Freeplay
-          </MenuLink>
-          <MenuLink
-            href={tournamentRoute({ mode: "tournament" })}
-            isActive={isTournamentActive}
-          >
-            Tournament
-          </MenuLink>
-          {isSoftmaxTeamMember && (
-            <>
-              <MenuLink
-                href={episodeJobsRoute()}
-                isActive={pathname.startsWith("/observatory/episode-job")}
-              >
-                Episode Jobs
-              </MenuLink>
-              <MenuLink
-                href={sqlQueryRoute()}
-                isActive={pathname === "/observatory/sql-query"}
-              >
-                SQL Query
-              </MenuLink>
-              <MenuLink
-                href={smartPlugsRoute()}
-                isActive={pathname.startsWith("/observatory/infra/smart-plugs")}
-              >
-                Smart Plugs
-              </MenuLink>
-              {isSoftmaxAdmin && (
-                <MenuLink
-                  href={adminUsersRoute()}
-                  isActive={pathname.startsWith("/observatory/admin")}
-                >
-                  Admin
-                </MenuLink>
-              )}
-            </>
-          )}
-        </div>
+      <div className="flex min-w-0 flex-1">
+        <MenuLink href={policiesRoute()} isActive={isPoliciesActive}>
+          Policies
+        </MenuLink>
+        <MenuLink
+          href={tournamentRoute({ mode: "freeplay" })}
+          isActive={isFreeplayActive}
+        >
+          Freeplay
+        </MenuLink>
+        <MenuLink
+          href={tournamentRoute({ mode: "tournament" })}
+          isActive={isTournamentActive}
+        >
+          Tournament
+        </MenuLink>
         {isSoftmaxTeamMember && (
-          <div className="border-border-strong flex border-t">
-            {vibeservatoryMenuLinks.map((link) => (
+          <>
+            <MenuLink
+              href={episodeJobsRoute()}
+              isActive={pathname.startsWith("/observatory/episode-job")}
+            >
+              Episode Jobs
+            </MenuLink>
+            <MenuLink
+              href={sqlQueryRoute()}
+              isActive={pathname === "/observatory/sql-query"}
+            >
+              SQL Query
+            </MenuLink>
+            <MenuLink
+              href={smartPlugsRoute()}
+              isActive={pathname.startsWith("/observatory/infra/smart-plugs")}
+            >
+              Smart Plugs
+            </MenuLink>
+            {isSoftmaxAdmin && (
               <MenuLink
-                key={link.href}
-                href={link.href}
-                isActive={link.isActive}
-                {...VIBESERVATORY_MENU_LINK_PROPS}
+                href={adminUsersRoute()}
+                isActive={pathname.startsWith("/observatory/admin")}
               >
-                {link.label}
+                Admin
               </MenuLink>
-            ))}
-          </div>
+            )}
+            <ExperimentalDropdown links={vibeservatoryMenuLinks} />
+          </>
         )}
       </div>
       <div className="flex shrink-0 items-center gap-3 pt-3">
