@@ -4,12 +4,31 @@ import {
   FC,
   PropsWithChildren,
   useCallback,
+  useEffect,
   useMemo,
   useState,
 } from "react";
 
 import { addEntries } from "@observatory/lib/debug/request-log";
 import { Repo } from "@observatory/lib/repo";
+
+const ACT_AS_EXTERNAL_KEY = "act-as-external";
+const COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
+
+function readActAsExternal(): boolean {
+  if (typeof window === "undefined") return false;
+  return localStorage.getItem(ACT_AS_EXTERNAL_KEY) === "true";
+}
+
+function writeActAsExternal(value: boolean): void {
+  if (value) {
+    localStorage.setItem(ACT_AS_EXTERNAL_KEY, "true");
+    document.cookie = `${ACT_AS_EXTERNAL_KEY}=true; path=/observatory; max-age=${COOKIE_MAX_AGE}`;
+  } else {
+    localStorage.removeItem(ACT_AS_EXTERNAL_KEY);
+    document.cookie = `${ACT_AS_EXTERNAL_KEY}=; path=/observatory; max-age=0`;
+  }
+}
 
 export const AppContext = createContext<{
   repo: Repo;
@@ -44,6 +63,11 @@ export const AppProvider: FC<
   isSoftmaxAdmin: isActuallySoftmaxAdmin,
 }) => {
   const [actAsExternal, setActAsExternal] = useState(false);
+
+  useEffect(() => {
+    setActAsExternal(readActAsExternal());
+  }, []);
+
   const onRequest = useCallback(
     (entry: import("@observatory/lib/repo").RequestLogEntry) =>
       addEntries([entry]),
@@ -54,10 +78,14 @@ export const AppProvider: FC<
     [apiBaseUrl, onRequest, actAsExternal],
   );
 
-  const toggleActAsExternal = useCallback(
-    () => setActAsExternal((v) => !v),
-    [],
-  );
+  const toggleActAsExternal = useCallback(() => {
+    setActAsExternal((v) => {
+      const next = !v;
+      writeActAsExternal(next);
+      return next;
+    });
+  }, []);
+
   const isSoftmaxTeamMember = isActuallySoftmaxTeamMember && !actAsExternal;
   const isSoftmaxAdmin = isActuallySoftmaxAdmin && !actAsExternal;
 

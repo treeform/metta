@@ -8,6 +8,7 @@ import { GameDescription } from "@observatory/components/tournament/GameDescript
 import { TournamentDescriptionMeta } from "@observatory/components/tournament/TournamentDescriptionMeta";
 import type { SeasonDetail } from "@observatory/lib/api";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
+import { ApiError } from "@observatory/lib/repo";
 import { getRepo } from "@observatory/lib/repo/server";
 import {
   matchesRoute,
@@ -103,7 +104,20 @@ export default async function SeasonPage({
   const { seasonName } = await params;
 
   const repo = await getRepo();
-  const stageContext = await getSeasonStageContext(repo, seasonName);
+  let stageContext: Awaited<ReturnType<typeof getSeasonStageContext>>;
+  try {
+    stageContext = await getSeasonStageContext(repo, seasonName);
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return (
+        <div className="text-foreground-muted py-16 text-center">
+          Season not found
+        </div>
+      );
+    }
+    throw err;
+  }
+
   const stageKindsByPool = stageContext.progress
     ? Object.fromEntries(
         stageContext.progress.stage_flow.map((stage) => [

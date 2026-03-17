@@ -96,8 +96,15 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
 }) => {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { apiBaseUrl, isSoftmaxAdmin, isSoftmaxTeamMember, repo } =
-    use(AppContext);
+  const {
+    apiBaseUrl,
+    isSoftmaxAdmin,
+    isActuallySoftmaxAdmin,
+    isSoftmaxTeamMember,
+    isActuallySoftmaxTeamMember,
+    actAsExternal,
+    repo,
+  } = use(AppContext);
 
   const isPoliciesActive =
     pathname === "/" || pathname.startsWith("/observatory/policies");
@@ -199,8 +206,22 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
   ];
 
   return (
-    <nav className="border-border-strong bg-surface flex items-start justify-between border-b px-5">
-      <div className="mx-auto flex max-w-7xl flex-col">
+    <nav className="border-border-strong bg-surface flex items-start border-b px-6">
+      <Link
+        href="/observatory"
+        className="flex shrink-0 items-center gap-2 py-4 pr-6 no-underline"
+      >
+        <img
+          src="/Assets/Softmax brand mark.svg"
+          alt=""
+          aria-hidden="true"
+          className="h-6 w-auto"
+        />
+        <span className="text-foreground text-sm font-semibold">
+          Observatory
+        </span>
+      </Link>
+      <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex">
           <MenuLink href={policiesRoute()} isActive={isPoliciesActive}>
             Policies
@@ -263,12 +284,7 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
           </div>
         )}
       </div>
-      <div
-        className={clsx(
-          "flex items-center gap-3",
-          isSoftmaxTeamMember && "pt-3",
-        )}
-      >
+      <div className="flex shrink-0 items-center gap-3 pt-3">
         <AutoRefreshBadge />
         <Dropdown
           render={({ close }) => (
@@ -292,11 +308,31 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
             </DropdownMenu>
           )}
         >
-          <span className="text-foreground-muted hover:text-foreground border-border-strong cursor-pointer rounded border px-2 py-1 text-sm transition-colors">
+          <span className="text-foreground-muted hover:text-foreground border-border-strong cursor-pointer rounded border px-2 py-1 text-sm whitespace-nowrap transition-colors">
             API Docs
           </span>
         </Dropdown>
-        <UserDropdown currentUser={currentUser} devMode={devMode} />
+        <div className="flex flex-col items-end">
+          <UserDropdown currentUser={currentUser} devMode={devMode} />
+          {isActuallySoftmaxTeamMember && (
+            <span
+              className={clsx(
+                "text-[10px] font-medium",
+                actAsExternal
+                  ? "text-yellow-600 dark:text-yellow-400"
+                  : isActuallySoftmaxAdmin
+                    ? "text-blue-600 dark:text-blue-400"
+                    : "text-foreground-muted",
+              )}
+            >
+              {actAsExternal
+                ? "External"
+                : isActuallySoftmaxAdmin
+                  ? "Admin"
+                  : "Softmax"}
+            </span>
+          )}
+        </div>
         <ThemeToggle />
       </div>
     </nav>

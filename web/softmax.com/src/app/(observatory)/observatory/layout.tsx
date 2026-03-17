@@ -18,7 +18,8 @@ import { ResetErrorProvider } from "@observatory/components/ResetErrorContext";
 import { ThemeProvider } from "@observatory/components/ThemeProvider";
 import { config } from "@observatory/config";
 import { RequestDebugPanel } from "@observatory/lib/debug/RequestDebugPanel";
-import { getRepo } from "@observatory/lib/repo/server";
+import { Repo } from "@observatory/lib/repo";
+import { getApiHeadersFromSession } from "@/observatory/auth/server";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
 
 async function getSessionUserId(): Promise<string | null> {
@@ -89,8 +90,9 @@ export default async function RootLayout({ children }: PropsWithChildren) {
   if (!user?.email) {
     throw new Error(`User not found: ${userId}`);
   }
-  const repo = await getRepo();
-  const observatoryUser = await repo.whoami();
+  const whoamiHeaders = await getApiHeadersFromSession();
+  const whoamiRepo = new Repo(config.apiBaseUrl, whoamiHeaders);
+  const observatoryUser = await whoamiRepo.whoami();
 
   return (
     <html lang="en" suppressHydrationWarning>

@@ -3,7 +3,10 @@ import "server-only";
 import { cookies } from "next/headers";
 import { cache } from "react";
 
-import { getApiHeadersFromSession } from "@/observatory/auth/server";
+import {
+  getActAsExternal,
+  getApiHeadersFromSession,
+} from "@/observatory/auth/server";
 import { config, isDevMode } from "@observatory/config";
 import {
   OUTAGE_COOKIE_NAME,
@@ -15,7 +18,8 @@ import { Repo, RequestLogEntry } from "./";
 const getServerRequestLog = cache((): RequestLogEntry[] => []);
 
 export async function getRepo(): Promise<Repo> {
-  const authHeaders = await getApiHeadersFromSession();
+  const actAsExternal = await getActAsExternal();
+  const authHeaders = await getApiHeadersFromSession({ actAsExternal });
   if (isDevMode()) {
     const cookieStore = await cookies();
     setOutageSimulated(cookieStore.has(OUTAGE_COOKIE_NAME));

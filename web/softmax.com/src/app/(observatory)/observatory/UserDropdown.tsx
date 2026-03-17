@@ -46,6 +46,7 @@ export const UserDropdown: FC<{ currentUser: string; devMode: boolean }> = ({
                 onClick={() => {
                   toggleActAsExternal();
                   close();
+                  router.refresh();
                 }}
               />
               {!actAsExternal && (

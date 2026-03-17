@@ -27,14 +27,19 @@ export default async function TournamentPage({
     (season) =>
       seasonTabModeForTournamentType(season.tournament_type) === requestedMode,
   );
-  const preferredSeasons = modeSeasons.length > 0 ? modeSeasons : seasons;
+  if (modeSeasons.length === 0) {
+    return (
+      <div className="mx-auto flex max-w-5xl justify-center p-6 py-16">
+        <ServerDebugDrain />
+        <div className="text-foreground-muted">
+          No {requestedMode} seasons found
+        </div>
+      </div>
+    );
+  }
   const defaultSeason =
-    preferredSeasons.find((season) => season.is_default) ?? preferredSeasons[0];
-  const effectiveMode =
-    modeSeasons.length > 0
-      ? requestedMode
-      : seasonTabModeForTournamentType(defaultSeason.tournament_type);
-  redirect(seasonRoute(defaultSeason.name, { mode: effectiveMode }));
+    modeSeasons.find((season) => season.is_default) ?? modeSeasons[0];
+  redirect(seasonRoute(defaultSeason.name, { mode: requestedMode }));
 }
 
 export const metadata: Metadata = {
