@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from cogames.cli.login import DEFAULT_COGAMES_SERVER
+from cogames.auth import DEFAULT_COGAMES_SERVER
 from cogames.cli.submit import DEFAULT_SUBMIT_SERVER
 from cogames_rl_researcher.json_io import write_json
 from cogames_rl_researcher.resume import ResumeConfig, run_resume

@@ -3,7 +3,7 @@ from typing import Any, Type, TypeVar
 import httpx
 from pydantic import BaseModel, TypeAdapter
 
-from metta.common.auth.auth_config_reader_writer import observatory_auth_config
+from cogames.token_storage import TokenKind, load_token
 from metta.common.util.collections import remove_none_values
 from metta.common.util.constants import PROD_STATS_SERVER_URI
 
@@ -19,27 +19,6 @@ class NotAuthenticatedError(Exception):
     pass
 
 
-def get_machine_token(stats_server_uri: str | None = None) -> str | None:
-    """Get machine token for the given stats server.
-
-    Args:
-        stats_server_uri: The stats server URI to get token for.
-
-    Returns:
-        The machine token or None if not found.
-    """
-    if not stats_server_uri:
-        return None
-
-    # Use the same authenticator pattern as the login script
-    token = observatory_auth_config.load_token(stats_server_uri)
-
-    if not token or token.lower() == "none":
-        return None
-
-    return token
-
-
 class BaseAppBackendClient:
     def __init__(self, backend_url: str = PROD_STATS_SERVER_URI, machine_token: str | None = None) -> None:
         self._http_client = httpx.Client(
@@ -47,7 +26,7 @@ class BaseAppBackendClient:
             timeout=30.0,
         )
 
-        self._machine_token = machine_token or get_machine_token(backend_url)
+        self._machine_token = machine_token or load_token(token_kind=TokenKind.OBSERVATORY, server=backend_url)
 
     def __enter__(self):
         return self

@@ -383,7 +383,7 @@ def cmd_status(
             not data.installed  # Not installed
             or (  # Expected to be connected as a specific account, but is not, and can remediate through force install
                 data.expected is not None
-                and data.connected_as != data.expected
+                and (data.connected_as is None or data.expected not in data.connected_as)
                 and modules_by_name[name].can_remediate_connected_status_with_install
             )
         )

@@ -135,7 +135,7 @@ STATS_DB_URI="postgres://postgres:password@127.0.0.1:5432/metta" \
 | Docker compose (postgres) | `metta/setup/tools/dev/docker-compose.yml`                            |
 | K8s management            | `metta/setup/tools/dev/local_k8s.py`                                  |
 | Python client             | `app_backend/src/metta/app_backend/clients/stats_client.py`           |
-| Auth config reader        | `common/src/metta/common/auth/auth_config_reader_writer.py`           |
+| Observatory auth setup    | `metta/setup/components/observatory_auth.py`                          |
 | Design notes              | `.devcontainer/observatory_design_notes.md`                           |
 
 ## DB Connection

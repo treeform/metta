@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { redirect } from "next/navigation";
 
 import { AccountCard } from "@/components/account/AccountCard";
@@ -5,7 +6,26 @@ import { AccountSignInPrompt } from "@/components/account/AccountSignInPrompt";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 
+import { getCliCallbackState } from "./callback";
+
 export const dynamic = "force-dynamic";
+
+function CliLoginErrorCard() {
+  return (
+    <main className="flex min-h-screen flex-col items-center px-4 py-16">
+      <div className="w-full max-w-xl space-y-6 rounded-3xl border border-softblue-900/10 bg-white/90 p-8 shadow-[0_22px_50px_rgba(14,39,88,0.08)]">
+        <h1 className="text-3xl font-semibold lowercase">invalid callback</h1>
+        <p className="text-sm text-[#4a5f8c]">
+          This cogames sign-in link includes a callback target that we do not
+          allow.
+        </p>
+        <p className="text-sm text-[#4a5f8c]">
+          Run <code>cogames login</code> again to get a fresh sign-in URL.
+        </p>
+      </div>
+    </main>
+  );
+}
 
 export default async function CliLoginPage({
   searchParams,
@@ -14,25 +34,15 @@ export default async function CliLoginPage({
     [key: string]: string | string[] | undefined;
   }>;
 }) {
-  const callbackParam = String((await searchParams).callback);
+  const params = await searchParams;
+  const callbackParam = params.callback;
+  const callbackValue = Array.isArray(callbackParam)
+    ? callbackParam[0]
+    : callbackParam;
+  const { callback, hasInvalidCallback } = getCliCallbackState(callbackValue);
 
-  if (!callbackParam) {
-    redirect("/alignmentleague");
-  }
-
-  let callback: string;
-  try {
-    const callbackUrl = new URL(callbackParam);
-    if (
-      callbackUrl.hostname !== "127.0.0.1" &&
-      callbackUrl.hostname !== "localhost" &&
-      !callbackUrl.hostname.endsWith(".softmax-research.net")
-    ) {
-      redirect("/alignmentleague");
-    }
-    callback = callbackUrl.toString();
-  } catch {
-    redirect("/alignmentleague");
+  if (hasInvalidCallback) {
+    return <CliLoginErrorCard />;
   }
 
   const session = await auth();
@@ -46,8 +56,8 @@ export default async function CliLoginPage({
               sign in to continue
             </h1>
             <p className="text-sm text-[#4a5f8c]">
-              You&apos;ll return to the CLI as soon as you complete your
-              profile.
+              After sign-in, we&apos;ll show the auth token you can paste into
+              your terminal.
             </p>
           </header>
           <AccountSignInPrompt />
@@ -70,7 +80,26 @@ export default async function CliLoginPage({
   });
 
   if (dbUser?.profileCompleted) {
-    redirect(`/api/tokens/cli?callback=${encodeURIComponent(callback)}`);
+    const token = crypto.randomBytes(32).toString("base64url");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const expirationTime = new Date();
+    expirationTime.setDate(expirationTime.getDate() + 365);
+
+    await prisma.machineToken.create({
+      data: {
+        userId: session.user.id,
+        name: "CLI Token",
+        tokenHash,
+        expirationTime,
+      },
+    });
+
+    const completionUrl = new URL("/cli-login/complete", "https://softmax.com");
+    completionUrl.searchParams.set("token", token);
+    if (callback) {
+      completionUrl.searchParams.set("callback", callback);
+    }
+    redirect(`${completionUrl.pathname}${completionUrl.search}`);
   }
 
   const hydratedUser = {
@@ -98,8 +127,8 @@ export default async function CliLoginPage({
           </header>
           <AccountCard user={hydratedUser} />
           <p className="text-center text-xs text-[#4a5f8c]">
-            Keep this window open. As soon as your profile is complete,
-            we&apos;ll send the confirmation back to the CLI.
+            Keep this window open. Once your profile is complete, we&apos;ll
+            show the auth token you can paste into your terminal.
           </p>
         </div>
       </main>

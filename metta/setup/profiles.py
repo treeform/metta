@@ -132,7 +132,7 @@ PROFILE_DEFINITIONS: dict[UserType, ProfileConfig] = {
             "apps": {"enabled": True},
             "js-toolchain": {"enabled": True},
             "githooks": {"enabled": True},
-            "observatory-key": {"enabled": True, "expected_connection": "@stem.ai"},
+            "observatory-key": {"enabled": True, "expected_connection": "@softmax.com"},
             "aws": {"enabled": True, "expected_connection": METTA_AWS_ACCOUNT_ID},
             "bedrock": {"enabled": True, "expected_connection": METTA_AWS_REGION},
             "smart-plugs": {"enabled": True},

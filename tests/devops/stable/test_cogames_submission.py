@@ -32,18 +32,12 @@ def test_install_cogames_uses_isolated_venv_helper(monkeypatch: pytest.MonkeyPat
 def test_ensure_auth_token_prefers_env_token(monkeypatch: pytest.MonkeyPatch) -> None:
     saved_calls: list[tuple[str, str]] = []
 
-    class _FakeAuthenticator:
-        def __init__(self) -> None:
-            def _save_token(token: str, server: str) -> None:
-                saved_calls.append((token, server))
-
-            self.config_reader_writer = SimpleNamespace(save_token=_save_token)
-
-        def has_saved_token(self, login_server: str) -> bool:
-            _ = login_server
-            return True
-
-    monkeypatch.setattr(submission, "CogamesAuthenticator", _FakeAuthenticator)
+    monkeypatch.setattr(
+        submission,
+        "save_token",
+        lambda *, token_kind, token, server: saved_calls.append((token, server)),
+    )
+    monkeypatch.setattr(submission, "has_saved_token", lambda *, token_kind, server: True)
     monkeypatch.setenv("STABLE_RELEASE_SERVICE_TOKEN", "service-token")
 
     submission._ensure_cogames_auth_token("https://softmax.com/api")
@@ -52,30 +46,18 @@ def test_ensure_auth_token_prefers_env_token(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_ensure_auth_token_falls_back_to_saved_token(monkeypatch: pytest.MonkeyPatch) -> None:
-    class _FakeAuthenticator:
-        def __init__(self) -> None:
-            self.config_reader_writer = SimpleNamespace(save_token=lambda *_: None)
-
-        def has_saved_token(self, login_server: str) -> bool:
-            assert login_server == "https://softmax.com/api"
-            return True
-
-    monkeypatch.setattr(submission, "CogamesAuthenticator", _FakeAuthenticator)
+    monkeypatch.setattr(
+        submission,
+        "has_saved_token",
+        lambda *, token_kind, server: server == "https://softmax.com/api",
+    )
     monkeypatch.delenv("STABLE_RELEASE_SERVICE_TOKEN", raising=False)
 
     submission._ensure_cogames_auth_token("https://softmax.com/api")
 
 
 def test_ensure_auth_token_raises_without_env_or_saved(monkeypatch: pytest.MonkeyPatch) -> None:
-    class _FakeAuthenticator:
-        def __init__(self) -> None:
-            self.config_reader_writer = SimpleNamespace(save_token=lambda *_: None)
-
-        def has_saved_token(self, login_server: str) -> bool:
-            _ = login_server
-            return False
-
-    monkeypatch.setattr(submission, "CogamesAuthenticator", _FakeAuthenticator)
+    monkeypatch.setattr(submission, "has_saved_token", lambda *, token_kind, server: False)
     monkeypatch.delenv("STABLE_RELEASE_SERVICE_TOKEN", raising=False)
 
     with pytest.raises(AssertionError, match="Missing STABLE_RELEASE_SERVICE_TOKEN"):

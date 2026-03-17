@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 from cogames_rl_researcher.startup import StartupConfig, run_startup
 
-from cogames.cli.login import DEFAULT_COGAMES_SERVER, CoGamesAuthenticator
+from cogames.auth import DEFAULT_COGAMES_SERVER, has_saved_token
+from cogames.token_storage import TokenKind
 
 
 @pytest.mark.integration
@@ -19,8 +20,7 @@ def test_startup_live_auth_and_leaderboard(tmp_path: Path) -> None:
         pytest.skip("cogames binary not available")
 
     login_server = os.getenv("COGAMES_RL_RESEARCHER_LIVE_LOGIN_SERVER", DEFAULT_COGAMES_SERVER)
-    authenticator = CoGamesAuthenticator()
-    if not authenticator.has_saved_token(login_server):
+    if not has_saved_token(token_kind=TokenKind.COGAMES, server=login_server):
         pytest.skip(f"no saved auth token for {login_server}")
 
     policy_uri = os.getenv("COGAMES_RL_RESEARCHER_LIVE_POLICY", "metta://policy/role_py")

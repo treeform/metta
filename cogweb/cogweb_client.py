@@ -1,6 +1,6 @@
 from typing import Optional
 
-from metta.app_backend.clients.base_client import get_machine_token
+from cogames.token_storage import TokenKind, load_token
 from metta.app_backend.sweep_client import SweepClient
 
 
@@ -20,7 +20,7 @@ class CogwebClient:
         """Factory method to get or create a cached CogwebClient instance."""
         # Resolve auth token if not provided
         if auth_token is None:
-            auth_token = get_machine_token(base_url)
+            auth_token = load_token(token_kind=TokenKind.OBSERVATORY, server=base_url)
 
         # If still None, use empty string (SweepClient will handle authentication errors)
         if auth_token is None:

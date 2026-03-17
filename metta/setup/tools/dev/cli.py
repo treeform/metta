@@ -41,7 +41,7 @@ from typing import Annotated
 
 import typer
 
-from metta.common.util.constants import DEV_STATS_SERVER_URI, PROD_STATS_SERVER_URI
+from metta.common.util.constants import DEV_STATS_SERVER_URI, LOCAL_MACHINE_TOKEN, PROD_STATS_SERVER_URI
 from metta.common.util.fs import get_repo_root
 from metta.setup.tools.dev.env import base_env, postgres_env
 from metta.setup.tools.dev.local_k8s import (
@@ -76,7 +76,6 @@ LOCALSTACK_ENDPOINT_K8S = f"http://host.docker.internal:{LOCALSTACK_PORT}"
 LOCAL_EVAL_BUCKET = "eval-bucket"
 
 LOCAL_BACKEND_URL = f"http://{LOCALHOST}:{SERVER_PORT}"
-LOCAL_MACHINE_TOKEN = "local-dev-user@example.com"
 LOCAL_AWS_PROFILE = "softmax"
 LOCAL_OBSERVATORY_AUTH_SECRET = "local-observatory-auth-secret"
 LOCAL_LOGIN_SERVICE_URL = "http://localhost:3002"  # Local softmax.com frontend

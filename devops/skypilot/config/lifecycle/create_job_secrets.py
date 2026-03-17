@@ -4,7 +4,8 @@ import argparse
 import os
 import subprocess
 
-from metta.common.auth.auth_config_reader_writer import observatory_auth_config
+from cogames.token_storage import TokenKind, save_token
+from metta.common.util.constants import PROD_STATS_SERVER_URI
 
 
 def main():
@@ -36,7 +37,11 @@ def main():
         else:
             os.makedirs(os.path.expanduser("~/.metta"), exist_ok=True)
 
-        observatory_auth_config.save_token(args.observatory_token, "https://api.observatory.softmax-research.net")
+        save_token(
+            token_kind=TokenKind.OBSERVATORY,
+            token=args.observatory_token,
+            server=PROD_STATS_SERVER_URI,
+        )
 
 
 if __name__ == "__main__":

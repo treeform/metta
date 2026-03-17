@@ -13,8 +13,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from cogames.cli.login import DEFAULT_COGAMES_SERVER, CoGamesAuthenticator
+from cogames.auth import DEFAULT_COGAMES_SERVER, has_saved_token
 from cogames.cli.submit import DEFAULT_SUBMIT_SERVER
+from cogames.token_storage import TokenKind
 from cogames_rl_researcher.json_io import read_model, write_json
 
 StepStatus = Literal["success", "failed", "stall_timeout", "wall_timeout", "skipped"]
@@ -480,8 +481,7 @@ def _run_docs_readthrough_step(*, run_dir: Path, steps_dir: Path) -> tuple[StepR
 
 
 def _has_saved_auth_token(login_server: str) -> bool:
-    authenticator = CoGamesAuthenticator()
-    return authenticator.has_saved_token(login_server)
+    return has_saved_token(token_kind=TokenKind.COGAMES, server=login_server)
 
 
 def _run_command(

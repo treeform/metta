@@ -17,6 +17,7 @@ from sky.server.common import get_server_url
 from sky.utils.common_utils import check_cluster_name_is_valid
 
 import gitta as git
+from cogames.token_storage import TokenKind, load_token
 from metta.common.util.constants import PROD_STATS_SERVER_URI
 from metta.common.util.git_repo import REPO_SLUG
 from metta.common.util.text_styles import blue, bold, green, red, yellow
@@ -195,9 +196,7 @@ def set_task_secrets(task: sky.Task) -> None:
 
     # Lazy import - app_backend is optional and not available in CI
     try:
-        from metta.app_backend.clients.base_client import get_machine_token  # noqa: PLC0415
-
-        observatory_token = get_machine_token(PROD_STATS_SERVER_URI)
+        observatory_token = load_token(token_kind=TokenKind.OBSERVATORY, server=PROD_STATS_SERVER_URI)
     except ImportError:
         observatory_token = None
 

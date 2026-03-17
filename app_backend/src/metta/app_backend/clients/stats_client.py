@@ -7,7 +7,8 @@ from typing import Any, TypeVar
 import httpx
 from pydantic import BaseModel
 
-from metta.app_backend.clients.base_client import BaseAppBackendClient, NotAuthenticatedError, get_machine_token
+from cogames.token_storage import TokenKind, load_token
+from metta.app_backend.clients.base_client import BaseAppBackendClient, NotAuthenticatedError
 from metta.app_backend.models.job_request import JobRequest, JobRequestCreate, JobRequestUpdate, JobStatus, JobType
 from metta.app_backend.routes.sql_routes import SQLQueryResponse
 from metta.app_backend.routes.stats_routes import (
@@ -169,7 +170,7 @@ class StatsClient(BaseAppBackendClient):
 
     @staticmethod
     def create(stats_server_uri: str) -> "StatsClient":
-        machine_token = get_machine_token(stats_server_uri)
+        machine_token = load_token(token_kind=TokenKind.OBSERVATORY, server=stats_server_uri)
         if machine_token is None:
             raise NotAuthenticatedError(f"No machine token found for {stats_server_uri}")
         stats_client = StatsClient(backend_url=stats_server_uri, machine_token=machine_token)

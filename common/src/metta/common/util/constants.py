@@ -11,6 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[5]  # Navigate up to repo root
 OBSERVATORY_AUTH_SERVER_URL = "https://softmax.com/api"
 PROD_STATS_SERVER_URI = "https://api.observatory.softmax-research.net"
 DEV_STATS_SERVER_URI = "http://localhost:8000"
+LOCAL_MACHINE_TOKEN = "local-dev-user@example.com"
 PROD_OBSERVATORY_FRONTEND_URL = "https://observatory.softmax-research.net"
 DEV_OBSERVATORY_FRONTEND_URL = "http://localhost:5173"
 METTA_WANDB_PROJECT = "metta"

@@ -7,8 +7,9 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from cogames.auth import has_saved_token, save_token
+from cogames.token_storage import TokenKind
 from devops.runners.metta_constants import OBSERVATORY_AUTH_SERVER_URL, PROD_STATS_SERVER_URI
-from devops.stable.cogames_login import CogamesAuthenticator
 from devops.stable.function_checks._helpers.isolated_venv import (
     isolated_venv,
     run_command_in_venv,
@@ -36,13 +37,12 @@ def _submission_policy_name(kind: str) -> str:
 
 
 def _ensure_cogames_auth_token(login_server: str = OBSERVATORY_AUTH_SERVER_URL) -> None:
-    authenticator = CogamesAuthenticator()
     token = os.environ.get("STABLE_RELEASE_SERVICE_TOKEN")
     if token:
-        authenticator.config_reader_writer.save_token(token, login_server)
+        save_token(token_kind=TokenKind.COGAMES, token=token, server=login_server)
         return
 
-    if authenticator.has_saved_token(login_server):
+    if has_saved_token(token_kind=TokenKind.COGAMES, server=login_server):
         return
 
     raise AssertionError(

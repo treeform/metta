@@ -1,144 +1,260 @@
 ---
 name: do.local-softmax-com-website-auth
 description:
-  Use when starting/restarting local softmax.com website instances with correct auth env vars (NEXTAUTH_URL, GitHub OAuth,
-  DB URL), and when fixing missing GitHubTeamMember rows so internal pages show up.
+  Use when starting or debugging a local `web/softmax.com` auth flow, including ngrok setup, GitHub callback setup,
+  local observatory startup, and validating `cogames` login against the correct login server and API server.
 ---
 
 # Local Softmax.com Website Auth
 
-Use this when launching `web/softmax.com` on a requested local port with proper auth wiring.
+Use this when you need a real local `softmax.com` login flow that works from a browser, from `cogames login`, and from
+local Observatory.
 
-**Announce at start:** "Checking ngrok mapping and auth env vars, then starting the local softmax.com server on the requested port."
+**Announce at start:** `Checking ngrok, login-server wiring, and local Observatory, then starting the requested local auth flow.`
 
-## Steps
+## Mental Model
 
-1. Resolve `NEXTAUTH_URL` from ngrok config and set GitHub callback URL.
+There are two different servers in this flow:
 
-```bash
-ROOT=/workspace/metta-<N>
-PORT=30<N>
-APP_NAME="app${PORT}"
-NGROK_CONFIG=~/.config/ngrok/ngrok.yml
+- `--login-server`: the auth issuer. This is `softmax.com/api` or your local/ngrok-backed `web/softmax.com/api`.
+- `--server`: the tournament API server. This is Observatory, for example `https://api.observatory.softmax-research.net`
+  or a local Observatory backend like `http://127.0.0.1:60816`.
 
-NEXTAUTH_DOMAIN=$(
-  awk -v app="$APP_NAME" '
-    $0 ~ "^  " app ":" {in_app=1; next}
-    in_app && $0 ~ "^    domain:" {print $2; exit}
-    in_app && $0 !~ "^    " {in_app=0}
-  ' "$NGROK_CONFIG"
-)
+`cogames auth status` uses both:
 
-if [ -n "$NEXTAUTH_DOMAIN" ]; then
-  NEXTAUTH_URL="https://${NEXTAUTH_DOMAIN}"
-else
-  NEXTAUTH_URL="http://127.0.0.1:${PORT}"
-fi
+1. load the saved token for `--login-server`
+2. call `GET /whoami` on `--server`
 
-GITHUB_CALLBACK_URL="${NEXTAUTH_URL}/api/auth/callback/github"
-echo "$GITHUB_CALLBACK_URL"
-```
+If the token was minted by a local login server, local Observatory must validate against that same login server or
+`auth status` may say `Authenticated as unknown`.
 
-GitHub app install/settings link:  
+## GitHub Callback URL
+
+GitHub app install/settings page:
+
 `https://github.com/organizations/Metta-AI/settings/installations/103285963`
 
-Ensure the Softmax GitHub app/oauth config includes callback URL(s) like:  
-`https://metta-3010-1772825529-16965.ngrok-free.app/api/auth/callback/github`
+For local testing, the callback must be:
 
-2. Start/restart the local server in tmux (no secrets in files; pass at runtime).
+`https://<your-ngrok-domain>/api/auth/callback/github`
+
+Print both the GitHub settings URL and the exact callback URL for the user to open and add.
+
+## ngrok Setup
+
+Use `~/.config/ngrok/ngrok.yml`. If it does not exist, create it.
+
+Prefer a domain that includes the human/worktree name, the local port, and a timestamp so it is not easily guessable.
+Example pattern:
+
+`yatharth-metta-3002-20260316-1522.ngrok.app`
+
+Example config:
+
+```yaml
+version: 3
+agent:
+  authtoken: <NGROK_AUTH_TOKEN>
+tunnels:
+  app3002:
+    proto: http
+    addr: 127.0.0.1:3002
+    domain: yatharth-metta-3002-20260316-1522.ngrok.app
+```
+
+Notes:
+
+- `ngrok config check` is useful after editing.
+- If the user is not logged in to ngrok, tell them to fix auth first:
+  `https://dashboard.ngrok.com/get-started/your-authtoken`
+- Start the tunnel in a named tmux session so it survives:
 
 ```bash
-PNPM=/home/ubuntu/.nvm/versions/node/v25.6.1/bin/pnpm
-DATABASE_URL='postgres://postgres:password@127.0.0.1:5433/softmax_com'
-OBSERVATORY_API_URL='https://api.observatory.softmax-research.net'
+tmux kill-session -t ngrok-3002 2>/dev/null || true
+tmux new-session -d -s ngrok-3002 "ngrok start --all --config ~/.config/ngrok/ngrok.yml"
+```
 
-# Optionally fetch GitHub OAuth vars from AWS Secrets Manager:
-aws secretsmanager get-secret-value \
-  --secret-id github/oauth-dev \
-  --query SecretString \
-  --output text | jq -r .
+Verify:
 
-# Example: export vars from that secret payload
-# (do not store raw secrets in repo files)
-eval "$(aws secretsmanager get-secret-value \
-  --secret-id github/oauth-dev \
-  --query SecretString \
-  --output text \
-  | jq -r '"export GITHUB_CLIENT_ID=\(.GITHUB_CLIENT_ID)\\nexport GITHUB_CLIENT_SECRET=\(.GITHUB_CLIENT_SECRET)"')"
+```bash
+curl -fsS https://<your-ngrok-domain>/api/auth/providers
+```
 
-tmux kill-session -t "softmax-${PORT}" 2>/dev/null || true
+## Start Local Website
+
+Fetch GitHub OAuth dev credentials from AWS Secrets Manager and pass them at runtime. Do not write secrets into repo
+files.
+
+```bash
+cd /Users/yatharth/Documents/softmax/metta/login-flow
+
+eval "$(
+  aws secretsmanager get-secret-value \
+    --secret-id github/oauth-dev \
+    --query SecretString \
+    --output text \
+  | jq -r '"export GITHUB_CLIENT_ID=\(.GITHUB_CLIENT_ID)\nexport GITHUB_CLIENT_SECRET=\(.GITHUB_CLIENT_SECRET)"'
+)"
+
+PORT=3002
+NEXTAUTH_URL="https://<your-ngrok-domain>"
+DATABASE_URL="postgres://postgres:password@127.0.0.1:5433/softmax_com"
+OBSERVATORY_API_URL="https://api.observatory.softmax-research.net"
+
+tmux kill-session -t softmax-${PORT} 2>/dev/null || true
 fuser -k "${PORT}"/tcp 2>/dev/null || true
-rm -rf "${ROOT}/web/softmax.com/.next"
 
-tmux new-session -d -s "softmax-${PORT}" \
-  "cd ${ROOT}/web/softmax.com && \
-   DEV_AUTH_DISABLE_HACK='1' \
-   NEXTAUTH_URL='${NEXTAUTH_URL}' \
-   NEXTAUTH_SECRET='dev-nextauth-secret' \
-   DATABASE_URL='${DATABASE_URL}' \
-   OBSERVATORY_API_URL='${OBSERVATORY_API_URL}' \
-   GITHUB_CLIENT_ID='${GITHUB_CLIENT_ID}' \
-   GITHUB_CLIENT_SECRET='${GITHUB_CLIENT_SECRET}' \
-   ${PNPM} exec next dev -p ${PORT}"
+tmux new-session -d -s softmax-${PORT} "
+  cd /Users/yatharth/Documents/softmax/metta/login-flow/web/softmax.com && \
+  DEV_AUTH_DISABLE_HACK=1 \
+  NEXTAUTH_URL='${NEXTAUTH_URL}' \
+  NEXTAUTH_SECRET='dev-nextauth-secret' \
+  DATABASE_URL='${DATABASE_URL}' \
+  OBSERVATORY_API_URL='${OBSERVATORY_API_URL}' \
+  GITHUB_CLIENT_ID='${GITHUB_CLIENT_ID}' \
+  GITHUB_CLIENT_SECRET='${GITHUB_CLIENT_SECRET}' \
+  pnpm exec next dev -p ${PORT}
+"
 ```
 
-3. Verify wiring.
+Verify:
 
 ```bash
-curl -fsS "http://127.0.0.1:${PORT}/api/health"
-curl -fsS "http://127.0.0.1:${PORT}/api/auth/providers"
-ss -ltnp | rg ":${PORT}\\b"
+curl -fsS http://127.0.0.1:${PORT}/api/health
+curl -fsS https://<your-ngrok-domain>/api/auth/providers
+curl -fsS https://<your-ngrok-domain>/api/auth/providers | jq .
 ```
 
-Confirm `providers` includes `github` and uses the expected `NEXTAUTH_URL`.
+What to look for:
 
-`providers` should include `github` and use the same `NEXTAUTH_URL` domain.
+- `github` provider exists
+- returned callback URLs use the same `NEXTAUTH_URL` you intended
 
-4. If sign-in works but internal pages still do not appear, fix `GitHubTeamMember` rows.
+## Start Local Observatory
 
-If internal-only pages still do not appear, upsert `GitHubTeamMember`.
+The easiest local auth check is a local Observatory backend plus the local/ngrok-backed website as login issuer.
 
-Find local website user and GitHub account id:
+First, get supporting services up:
 
 ```bash
-docker exec <postgres-container> psql -U postgres -d <website-db> -c \
-  'select u.id, u.email, a.provider, a."providerAccountId" from "User" u left join "Account" a on a."userId" = u.id order by u.email, a.provider;'
+uv run python -m metta.setup.tools.dev.cli up server
+curl http://127.0.0.1:8090/processes
 ```
 
-Optional: resolve GitHub login from numeric id:
+In practice, process-compose may leave `server` skipped while `localstack` and `jaeger` come up. If that happens, start
+the backend directly.
+
+Port `8000` may already be in use on some machines. If so, pick a free port such as `60816`.
 
 ```bash
-curl -fsSL https://api.github.com/user/<github-id> | jq -r '.login'
+env \
+  HOST=127.0.0.1 \
+  PORT=60816 \
+  RUN_MIGRATIONS=true \
+  STATS_DB_URI='postgres://postgres:password@127.0.0.1:5432/metta' \
+  AWS_ENDPOINT_URL_S3='http://127.0.0.1:4566' \
+  EVAL_S3_BUCKET='eval-bucket' \
+  OBSERVATORY_AUTH_SECRET='local-dev-observatory-secret' \
+  MACHINE_TOKEN='local-dev-user@example.com' \
+  DEBUG_USER_EMAIL='local-dev-user@example.com' \
+  LOCAL_DEV=true \
+  LOGIN_SERVICE_URL='https://<your-ngrok-domain>' \
+  uv run python app_backend/src/metta/app_backend/server.py
 ```
 
-Upsert matching `GitHubTeamMember` row:
+Critical detail:
+
+- `LOGIN_SERVICE_URL` must point at the same website that minted the token.
+- If it stays at the default `https://softmax.com`, a token from your local/ngrok login server will be treated as
+  invalid by local Observatory and `/whoami` may return `user_email: "unknown"`.
+
+Verify Observatory:
 
 ```bash
-docker exec <postgres-container> psql -U postgres -d <website-db> -c \
-  "insert into \"GitHubTeamMember\" (\"userId\", \"login\") values ('<github-id>', '<login>')
-   on conflict (\"userId\") do update set \"login\" = excluded.\"login\";"
+LOCAL_DEBUG_TOKEN='<local-debug-token>'
+curl -i -H "X-Auth-Token: ${LOCAL_DEBUG_TOKEN}" http://127.0.0.1:60816/whoami
 ```
 
-Verify website now treats user as internal:
+Expected response:
+
+```json
+{"user_email":"local-dev-user@example.com","is_softmax_team_member":true,"is_softmax_admin":false}
+```
+
+## End-to-End `cogames` Testing
+
+Login against the local website auth server:
 
 ```bash
-docker exec <postgres-container> psql -U postgres -d <website-db> -c \
-  "select u.email,
-          exists(select 1 from \"GitHubTeamMember\" g
-                 where g.\"userId\" in (
-                   select a.\"providerAccountId\" from \"Account\" a
-                   where a.\"userId\" = u.id and a.provider = 'github'
-                 )) as is_softmax_team_member
-   from \"User\" u
-   order by u.email;"
+uv run cogames login \
+  --login-server https://<your-ngrok-domain>/api \
+  --force
 ```
 
-Refresh the page. If the nav still looks stale, sign out and sign back in once.
+Manual/agent-friendly flow:
 
-Refresh; if still stale, sign out and sign in again.
+```bash
+uv run cogames login \
+  --login-server https://<your-ngrok-domain>/api \
+  --force \
+  --no-browser
+```
+
+The CLI prints a URL and waits for token paste. The hosted completion page also attempts localhost callback in the
+background, but manual paste is still the primary fallback.
+
+If needed:
+
+```bash
+uv run cogames auth set-token '<TOKEN>' --login-server https://<your-ngrok-domain>/api
+uv run cogames auth get-token --login-server https://<your-ngrok-domain>/api
+```
+
+Validate token directly against the login issuer:
+
+```bash
+TOKEN=$(uv run cogames auth get-token --login-server https://<your-ngrok-domain>/api)
+curl -i -H "Authorization: Bearer $TOKEN" https://<your-ngrok-domain>/api/validate
+```
+
+Check the token against local Observatory:
+
+```bash
+uv run cogames auth status \
+  --login-server https://<your-ngrok-domain>/api \
+  --server http://127.0.0.1:60816
+```
+
+Expected when wired correctly:
+
+```text
+Authenticated as <real user email>
+```
+
+If it prints `Authenticated as unknown`, the most likely cause is that local Observatory is still validating against the
+wrong `LOGIN_SERVICE_URL`.
+
+## Common Gotchas
+
+1. `cogames auth status` is not just token existence.
+   It loads the token from `--login-server` and then calls `/whoami` on `--server`.
+
+2. `--login-server` and `--server` must both make sense for the test you are doing.
+   A local website is a login server. Observatory is the API server.
+
+3. Tokens are issuer-scoped.
+   A token minted by `https://yatharth-metta-3002-20260316-1522.ngrok.app/api` is valid there, but not necessarily at
+   `https://softmax.com/api`.
+
+4. If loopback callback cannot start or the browser is on a different machine, manual token paste still works.
+
+5. If the website signs in successfully but internal-only pages still do not appear, inspect `GitHubTeamMember` rows in
+   the website DB.
 
 ## Integration
 
-**Pairs with:**
+Pairs well with:
 
-- `db.run-and-triage` if auth/provider wiring is correct but role gating still fails.
+- `agent-browser` for testing the browser flow
+- `n.observatory-up` for local Observatory startup/debugging
+- `db.run-and-triage` if the auth stack starts but specific endpoints still fail

@@ -36,7 +36,7 @@ metta dev up
 **Auth for local dev:**
 
 ```bash
-metta install observatory-key-local  # Get machine token for local dev
+metta install observatory-key-local  # Install the built-in local debug token
 ```
 
 **Python client for API calls:**

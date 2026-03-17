@@ -45,34 +45,29 @@ Get a policy onto the Alignment League leaderboard without relying on the browse
    cogames season show <SEASON>
    ```
 
-7. Authenticate with Softmax. Use a longer auth window.
+7. Authenticate with Softmax. Run `cogames login`, open the printed URL in any browser, and either wait for the terminal to finish automatically or paste the token shown on the webpage.
+   If the agent cannot open a browser itself, ask the human to open the URL and give back the token.
 
    ```bash
-   cogames login --timeout 600
-   ```
-
-8. If the browser and CLI are on different machines or sessions, the localhost callback may fail.
-   In that case, finish sign-in until the browser lands on a URL like `http://127.0.0.1:<port>/callback?token=...`, copy the token value, and save it manually:
-
-   ```bash
+   cogames login
    cogames auth set-token '<TOKEN>'
    cogames auth status
    ```
 
-9. Upload a starter policy to the chosen season.
+8. Upload a starter policy to the chosen season.
 
    ```bash
    cogames upload --policy "class=cogames.policy.starter_agent.StarterPolicy" --name "$USER.play-md-starter-policy" --season <SEASON> --skip-validation
    ```
 
-10. Confirm the submission.
+9. Confirm the submission.
 
 ```bash
 cogames submissions --season <SEASON> --policy "$USER.play-md-starter-policy"
 cogames leaderboard --season <SEASON>
 ```
 
-11. If the environment supports GUI rendering, finish by running the interactive tutorial once.
+10. If the environment supports GUI rendering, finish by running the interactive tutorial once.
 
 ```bash
 cogames tutorial play
@@ -83,7 +78,6 @@ If the tutorial still fails to open a window, report that the environment is eff
 ## Troubleshooting
 
 - If `README.md` and live CLI help disagree, follow live CLI help.
-- If `cogames login` hangs in a remote environment, use the manual token flow above.
 - If `cogames` fails at import time with a `pufferlib` / Torch / CUDA native-extension error, rebuild `pufferlib-core` against the current environment before continuing.
 - Prefer explicit `--season` selection over server defaults.
 

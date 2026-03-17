@@ -28,7 +28,8 @@ from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn
 from rich.prompt import Prompt
 from rich.table import Table
 
-from cogames.cli.login import CoGamesAuthenticator
+from cogames.auth import load_token
+from cogames.token_storage import TokenKind
 
 console = Console()
 
@@ -207,8 +208,7 @@ class TournamentAPI:
 
 def get_auth_token() -> str:
     """Get authentication token from cogames login."""
-    auth = CoGamesAuthenticator()
-    token = auth.load_token(LOGIN_SERVER)
+    token = load_token(token_kind=TokenKind.COGAMES, server=LOGIN_SERVER)
     if not token:
         console.print("[red]Not logged in. Run 'cogames login' first.[/red]")
         sys.exit(1)

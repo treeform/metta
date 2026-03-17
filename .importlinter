@@ -60,6 +60,17 @@ source_modules =
     cogames
 forbidden_modules =
     metta
+    metta.common
+    metta.tools
+    metta.gridworks
+    metta.setup
+    metta.sim
+    metta.rl
+    metta.sweep
+    metta.cogworks
+    metta.adaptive
+    metta.map
+    metta.app_backend
     cortex
     gitta
     tribal_village
