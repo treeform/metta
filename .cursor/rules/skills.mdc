@@ -10,65 +10,18 @@ Skill files live in the `cogents` repo (symlinked at `skills/` via `.cursor/skil
 Agent prompts also live there (symlinked at `.agent/prompts`).
 Prefix conventions and namespaces live in `docs/skills.md`.
 
-## Shared Skill List
+## Discovery
 
-- pr.address-review
-- relh.cb.branch-hygiene
-- cf.really
-- pr.check-ci
-- tr.checkpoint-find
-- cb.cleanup-refactor
-- tr.cogames-command
-- tr.cogames-variant-debug
-- db.fix-traceback
-- st.graphite-stack
-- st.apply
-- pr.cool
-- st.extract
-- st.extract-copy
-- pr.fix-branch
-- pr.fix-ci
-- pr.fix-comments
-- st.fix-stack
-- st.make-stack
-- st.split
-- pr.submit
-- cb.lint-fix
-- sk.learn-skills
-- sk.make-skill
-- sk.submit-skill
-- sk.sync-skills
-- sk.update-skill
-- do.mettabox-ops
-- relh.pr.merge-conflicts
-- tr.policy-save-load-audit
-- pr.summary
-- r.make-package
-- rl.feature.begin
-- rl.bug_fix.begin
-- rl.improve.begin
-- rl.research.begin
-- rl.research.deep-research
-- rl.research.literature-review
-- rl.research.synthesize
-- rl.research.task-characterize
-- rl.analyze.begin
-- rl.analyze.analyze
-- tr.recipe-curriculum-audit
-- cb.review-main
-- relh.tr.run-recipe
-- db.run-and-triage
-- cb.simplify-diff
-- pr.sync-main
-- cb.sync-nim-python
-- t.run-tests
-- db.test-triage
-- do.worktrunk
+This repo does not maintain a hardcoded shared-skill catalog.
+Discover the live shared skills from `.cursor/skills/` and use the directory name as the canonical skill name.
+A healthy shared checkout needs discoverable entries under `.cursor/skills/`, `.cursor/agents/`, and `.agent/prompts/`;
+empty directories are not a valid install.
 
 ## How to Use
 
 When the user asks to use a skill (e.g., "use cb.review-main" or "fix CI using pr.check-ci"):
 
-1. Read the full skill file from `skills/<skill-name>/SKILL.md`
-2. Follow the instructions in the skill file
-3. Announce the skill being used as specified in the skill file
+1. Discover the matching skill name from `.cursor/skills/`
+2. Read the full skill file from `.cursor/skills/<skill-name>/SKILL.md`
+3. Follow the instructions in the skill file
+4. If the named skill is missing from the local checkout, say so briefly and continue with the best fallback

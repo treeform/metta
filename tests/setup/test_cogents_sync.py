@@ -1,52 +1,81 @@
+import subprocess
 from pathlib import Path
 
 import pytest
 
-from metta.setup.cogents_sync import missing_shared_skills, parse_shared_skill_names
+from metta.setup.cogents_sync import empty_cogents_paths, missing_cogents_paths
+from metta.setup.components.cogents import SYMLINKS, CogentsSetup
 
 pytestmark = pytest.mark.setup
 
 
-def test_parse_shared_skill_names_stops_at_next_section() -> None:
-    rules_text = """
-## Shared Skill List
+def test_missing_cogents_paths_reports_missing_directories(tmp_path: Path) -> None:
+    (tmp_path / "skills").mkdir()
 
-- rl.research.begin
-- `rl.research.begin`
-- `rl.research.task-characterize`
-- rl.analyze.begin
-
-## How to Use
-
-- `should.not.parse`
-"""
-
-    assert parse_shared_skill_names(rules_text) == [
-        "rl.research.begin",
-        "rl.research.begin",
-        "rl.research.task-characterize",
-        "rl.analyze.begin",
-    ]
+    assert missing_cogents_paths(tmp_path) == ["subagents", "prompts"]
 
 
-def test_missing_shared_skills_reports_missing_entries(tmp_path: Path) -> None:
+def test_empty_cogents_paths_reports_directory_only_checkout(tmp_path: Path) -> None:
+    for path_name in ("skills", "subagents", "prompts"):
+        (tmp_path / path_name).mkdir(parents=True)
+
+    assert empty_cogents_paths(tmp_path) == ["skills", "subagents", "prompts"]
+
+
+def test_cogents_setup_check_installed_requires_checkout_layout(tmp_path: Path) -> None:
     repo_root = tmp_path / "repo"
-    rules_dir = repo_root / ".cursor" / "rules"
-    rules_dir.mkdir(parents=True)
-    (rules_dir / "skills.mdc").write_text(
-        """
-## Shared Skill List
+    repo_root.mkdir()
+    cogents_root = tmp_path / "cogents"
+    (cogents_root / ".git").mkdir(parents=True)
+    for path_name in ("skills", "subagents", "prompts"):
+        (cogents_root / path_name).mkdir()
 
-- `rl.research.begin`
-- `rl.research.task-characterize`
+    for link_rel, target_subdir in SYMLINKS.items():
+        link = repo_root / link_rel
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(cogents_root / target_subdir)
 
-## How to Use
-"""
-    )
+    setup = CogentsSetup()
+    setup.repo_root = repo_root
 
-    skills_dir = tmp_path / "skills"
-    present_skill_dir = skills_dir / "rl.research.begin"
-    present_skill_dir.mkdir(parents=True)
-    (present_skill_dir / "SKILL.md").write_text("---\nname: rl.research.begin\n---\n")
+    assert not setup.check_installed()
 
-    assert missing_shared_skills(repo_root, skills_dir) == ["rl.research.task-characterize"]
+    (cogents_root / "skills" / "example").mkdir()
+    (cogents_root / "skills" / "example" / "SKILL.md").write_text("# Example\n", encoding="utf-8")
+    (cogents_root / "subagents" / "example.md").write_text("# Example\n", encoding="utf-8")
+    (cogents_root / "prompts" / "example.md").write_text("# Example\n", encoding="utf-8")
+
+    assert setup.check_installed()
+
+    (cogents_root / "prompts" / "example.md").unlink()
+    (cogents_root / "prompts").rmdir()
+
+    assert not setup.check_installed()
+
+
+def test_cogents_setup_skips_diverged_main_checkout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    setup = CogentsSetup()
+    warnings: list[str] = []
+    commands: list[list[str]] = []
+
+    def fake_run_command(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        commands.append(cmd)
+        if cmd[-2:] == ["branch", "--show-current"]:
+            return subprocess.CompletedProcess(cmd, 0, "main\n", "")
+        if cmd[-1] == "--short":
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        if cmd[-2:] == ["fetch", "origin"]:
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        if cmd[-1] == "HEAD..origin/main":
+            return subprocess.CompletedProcess(cmd, 0, "3\n", "")
+        if cmd[-1] == "origin/main..HEAD":
+            return subprocess.CompletedProcess(cmd, 0, "1\n", "")
+        raise AssertionError(f"Unexpected command: {cmd}")
+
+    monkeypatch.setattr(setup, "run_command", fake_run_command)
+    monkeypatch.setattr("metta.setup.components.cogents.warning", warnings.append)
+
+    setup._sync_existing_checkout(tmp_path / "cogents", non_interactive=False)
+
+    assert ["git", "-C", str(tmp_path / "cogents"), "merge", "--ff-only", "origin/main"] not in commands
+    assert warnings == ["Cogents repo has local commits on main; skipping auto-update."]

@@ -62,7 +62,7 @@ This is NOT optional. You MUST run this skill before proceeding. The skill will:
 ## Step 3: Commit and Submit
 
 ```bash
-git add skills/ docs/ai/skills.md
+git add -A skills/ docs/skills.md docs/ai/skills.md
 gt create "$BRANCH_NAME" -m "feat(skills): $SKILL_NAME skill
 
 Co-Authored-By: Claude <noreply@anthropic.com>"

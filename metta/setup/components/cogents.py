@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from metta.setup.cogents_sync import missing_shared_skills
+from metta.setup.cogents_sync import empty_cogents_paths, missing_cogents_paths
 from metta.setup.components.base import SetupModule
 from metta.setup.registry import register_module
 from metta.setup.utils import info, success, warning
@@ -73,6 +73,18 @@ class CogentsSetup(SetupModule):
             info("Cogents repo already up to date.")
             return
 
+        ahead = int(
+            self.run_command(
+                ["git", "-C", str(cogents), "rev-list", "--count", "origin/main..HEAD"],
+                capture_output=True,
+                non_interactive=non_interactive,
+            ).stdout.strip()
+            or "0"
+        )
+        if ahead > 0:
+            warning("Cogents repo has local commits on main; skipping auto-update.")
+            return
+
         info(f"Fast-forwarding cogents by {behind} commit(s)...")
         self.run_command(
             ["git", "-C", str(cogents), "merge", "--ff-only", "origin/main"],
@@ -80,14 +92,18 @@ class CogentsSetup(SetupModule):
             non_interactive=non_interactive,
         )
 
-    def _ensure_shared_skills_exist(self, cogents: Path) -> None:
-        missing = missing_shared_skills(self.repo_root, cogents / "skills")
+    def _ensure_checkout_layout(self, cogents: Path) -> None:
+        missing = missing_cogents_paths(cogents)
+        empty = empty_cogents_paths(cogents)
+        problems: list[str] = []
         if missing:
-            missing_list = ", ".join(missing)
+            problems.append(f"missing required shared directories: {', '.join(missing)}")
+        if empty:
+            problems.append(f"missing discoverable shared content in: {', '.join(empty)}")
+        if problems:
             raise RuntimeError(
-                "Cogents checkout is missing shared skills referenced by "
-                f".cursor/rules/skills.mdc: {missing_list}. "
-                "Run ./scripts/setup-cogents.sh after updating the sibling cogents clone."
+                f"Cogents checkout is {'; '.join(problems)}. "
+                "Run ./scripts/setup-cogents.sh to repair the sibling cogents clone."
             )
 
     def check_installed(self) -> bool:
@@ -98,7 +114,7 @@ class CogentsSetup(SetupModule):
             link = self.repo_root / link_rel
             if not link.is_symlink():
                 return False
-        return not missing_shared_skills(self.repo_root, cogents / "skills")
+        return not missing_cogents_paths(cogents) and not empty_cogents_paths(cogents)
 
     def install(self, non_interactive: bool = False, force: bool = False) -> None:
         cogents = self._cogents_dir()
@@ -125,5 +141,5 @@ class CogentsSetup(SetupModule):
                 link.unlink()
             link.symlink_to(target)
 
-        self._ensure_shared_skills_exist(cogents)
+        self._ensure_checkout_layout(cogents)
         success("Cogents linked.")

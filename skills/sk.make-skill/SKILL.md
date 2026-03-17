@@ -181,11 +181,10 @@ mkdir -p "$SKILLS_DIR/$SKILL_NAME"
 ./scripts/skills-sync.sh
 ```
 
-### 5c: Update README
+### 5c: Update docs if needed
 
-Edit the shared skills catalog at `$REPO_ROOT/docs/ai/skills.md`:
-
-- Add a bullet entry (e.g., `- \`pr.fix-ci\``) in alphabetical order within the list
+If the skill introduces a new prefix or namespace, update `$REPO_ROOT/docs/skills.md`. Do not append the skill to a
+manually maintained catalog; the live catalog is the `skills/` directory itself.
 
 ## Step 6: Submit
 

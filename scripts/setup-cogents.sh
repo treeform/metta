@@ -38,25 +38,36 @@ update_existing_checkout() {
     return
   fi
 
+  ahead=$(git -C "$COGENTS_DIR" rev-list --count origin/main..HEAD)
+  if [ "$ahead" -gt 0 ]; then
+    echo "Warning: cogents has local commits on main; skipping auto-update."
+    return
+  fi
+
   echo "Fast-forwarding cogents by $behind commit(s)..."
   git -C "$COGENTS_DIR" merge --ff-only origin/main
 }
 
-verify_shared_skills() {
-  python3 - "$REPO_ROOT" "$COGENTS_DIR/skills" << 'PY'
+verify_cogents_layout() {
+  python3 - "$COGENTS_DIR" << 'PY'
 from pathlib import Path
 import sys
 
-from metta.setup.cogents_sync import missing_shared_skills
+from metta.setup.cogents_sync import empty_cogents_paths, missing_cogents_paths
 
-repo_root = Path(sys.argv[1])
-skills_dir = Path(sys.argv[2])
-missing = missing_shared_skills(repo_root, skills_dir)
+cogents_dir = Path(sys.argv[1])
+missing = missing_cogents_paths(cogents_dir)
+empty = empty_cogents_paths(cogents_dir)
 
 if missing:
-    print("Error: cogents is missing shared skills referenced by .cursor/rules/skills.mdc:")
-    for skill_name in missing:
-        print(f"  - {skill_name}")
+    print("Error: cogents checkout is missing required shared directories:")
+    for path_name in missing:
+        print(f"  - {path_name}")
+if empty:
+    print("Error: cogents checkout is missing discoverable shared content in:")
+    for path_name in empty:
+        print(f"  - {path_name}")
+if missing or empty:
     raise SystemExit(1)
 PY
 }
@@ -89,7 +100,7 @@ rel=$(python3 -c "import os.path; print(os.path.relpath('$COGENTS_DIR', '$REPO_R
 ln -s "$rel/prompts" "$REPO_ROOT/.agent/prompts"
 echo "  .agent/prompts -> $rel/prompts"
 
-verify_shared_skills
+verify_cogents_layout
 
 echo ""
 echo "Done. Cogents is at $COGENTS_DIR"
