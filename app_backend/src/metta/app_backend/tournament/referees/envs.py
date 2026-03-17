@@ -39,8 +39,7 @@ def make_cogsguard_env(seed: int, num_agents: int, max_steps: int = 10000) -> Me
 
 
 def make_cvc_env(seed: int, num_agents: int) -> MettaGridConfig:
-    mission = make_machina1_mission().model_copy(deep=True)
-    mission.num_cogs = num_agents
+    mission = make_machina1_mission(num_agents=num_agents)
     env = mission.make_env()
     env.game.map_builder.seed = seed  # type: ignore
     return env
@@ -51,6 +50,7 @@ def make_no_clips_env(seed: int, num_agents: int) -> MettaGridConfig:
         name="no_clips",
         description="CogsGuard Machina1 with clips disabled",
         map_builder=MACHINA_1_MAP_BUILDER,
+        num_agents=num_agents,
         num_cogs=num_agents,
         min_cogs=1,
         max_cogs=20,
@@ -66,6 +66,7 @@ def make_no_clips_no_vibes_env(seed: int, num_agents: int) -> MettaGridConfig:
         name="no_clips_no_vibes",
         description="CogsGuard Machina1 with clips and vibe changing disabled",
         map_builder=MACHINA_1_MAP_BUILDER,
+        num_agents=num_agents,
         num_cogs=num_agents,
         min_cogs=1,
         max_cogs=20,
