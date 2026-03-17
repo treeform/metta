@@ -73,6 +73,28 @@ resource "kubernetes_secret" "argocd_secret" {
   }
 }
 
+data "aws_secretsmanager_secret" "discord_webhook" {
+  name = "discord/channel-webhook/auto-notifications"
+}
+
+data "aws_secretsmanager_secret_version" "discord_webhook" {
+  secret_id = data.aws_secretsmanager_secret.discord_webhook.id
+}
+
+resource "kubernetes_secret" "argocd_notifications_secret" {
+  metadata {
+    name      = "argocd-notifications-secret"
+    namespace = kubernetes_namespace.argocd.metadata[0].name
+    labels = {
+      "app.kubernetes.io/part-of" = "argocd"
+    }
+  }
+
+  data = {
+    "discord-webhook-url" = data.aws_secretsmanager_secret_version.discord_webhook.secret_string
+  }
+}
+
 resource "kubernetes_secret" "argocd_dex_github_auth" {
   metadata {
     name      = "dex-github-auth"

@@ -80,3 +80,4 @@ apps:
   ########## Softmax apps ##########
   - name: home
     namespace: default
+    notify: true

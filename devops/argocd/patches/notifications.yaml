@@ -1,0 +1,66 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-notifications-cm
+data:
+  service.webhook.discord: |
+    url: $discord-webhook-url
+    headers:
+      - name: Content-Type
+        value: application/json
+  template.app-deployed: |
+    webhook:
+      discord:
+        method: POST
+        body: |
+          {
+            "content": "✅ **{{.app.metadata.name}}** deployed successfully",
+            "embeds": [{
+              "color": 3066993,
+              "fields": [
+                {"name": "Revision", "value": "{{.app.status.sync.revision | trunc 7}}", "inline": true},
+                {"name": "Namespace", "value": "{{.app.spec.destination.namespace}}", "inline": true}
+              ]
+            }]
+          }
+  template.app-sync-failed: |
+    webhook:
+      discord:
+        method: POST
+        body: |
+          {
+            "content": "❌ **{{.app.metadata.name}}** sync failed",
+            "embeds": [{
+              "color": 15158332,
+              "fields": [
+                {"name": "Message", "value": "{{.app.status.operationState.message | trunc 200}}", "inline": false},
+                {"name": "ArgoCD", "value": "[Open in ArgoCD](https://argocd.softmax-research.net/applications/argocd/{{.app.metadata.name}})", "inline": true}
+              ]
+            }]
+          }
+  template.app-health-degraded: |
+    webhook:
+      discord:
+        method: POST
+        body: |
+          {
+            "content": "⚠️ **{{.app.metadata.name}}** health degraded",
+            "embeds": [{
+              "color": 16776960,
+              "fields": [
+                {"name": "Health", "value": "{{.app.status.health.status}}", "inline": true},
+                {"name": "ArgoCD", "value": "[Open in ArgoCD](https://argocd.softmax-research.net/applications/argocd/{{.app.metadata.name}})", "inline": true}
+              ]
+            }]
+          }
+  trigger.on-deployed: |
+    - oncePer: app.status.sync.revision
+      send: [app-deployed]
+      when: app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy'
+  trigger.on-sync-failed: |
+    - send: [app-sync-failed]
+      when: app.status.operationState.phase in ['Error', 'Failed']
+  trigger.on-health-degraded: |
+    - oncePer: app.status.sync.revision
+      send: [app-health-degraded]
+      when: app.status.health.status == 'Degraded'

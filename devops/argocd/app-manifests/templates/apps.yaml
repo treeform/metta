@@ -5,9 +5,16 @@ kind: Application
 metadata:
   name: {{ $app.name }}
   namespace: argocd
-  {{- if $app.annotations }}
+  {{- if or $app.annotations $app.notify }}
   annotations:
-    {{- toYaml $app.annotations | nindent 4 }}
+    {{- if $app.notify }}
+    notifications.argoproj.io/subscribe.on-deployed.discord: ""
+    notifications.argoproj.io/subscribe.on-sync-failed.discord: ""
+    notifications.argoproj.io/subscribe.on-health-degraded.discord: ""
+    {{- end }}
+    {{- with $app.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
   {{- end }}
 spec:
   project: default

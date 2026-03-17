@@ -11,3 +11,5 @@ patches:
   - path: patches/rbac.yaml
   - path: patches/resources.yaml
   - path: patches/argocd-secret.yaml
+  - path: patches/notifications.yaml
+  - path: patches/notifications-secret.yaml
