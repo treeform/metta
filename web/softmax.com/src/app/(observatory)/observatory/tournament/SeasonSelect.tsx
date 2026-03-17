@@ -1,8 +1,8 @@
 "use client";
 
 import {
+  usePathname,
   useRouter,
-  useSearchParams,
   useSelectedLayoutSegment,
 } from "next/navigation";
 import { FC, use, useEffect, useMemo, useState } from "react";
@@ -74,7 +74,7 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
   seasons: allSeasons,
 }) => {
   const seasonRef = useSelectedLayoutSegment();
-  const searchParams = useSearchParams();
+  const pathname = usePathname();
   const { repo, isSoftmaxTeamMember } = use(AppContext);
 
   const seasons = useMemo(
@@ -150,9 +150,11 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
   );
 
   const selectedMode: SeasonTabMode = useMemo(() => {
-    const modeParam = searchParams.get("mode");
-    if (modeParam === "freeplay" || modeParam === "tournament") {
-      return modeParam;
+    if (pathname.startsWith("/observatory/freeplay")) {
+      return "freeplay";
+    }
+    if (pathname.startsWith("/observatory/tournament")) {
+      return "tournament";
     }
     if (selectedSeason) {
       return seasonTabModeForTournamentType(selectedSeason.tournament_type);
@@ -161,7 +163,7 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
       return "freeplay";
     }
     return "tournament";
-  }, [freeplaySeasons.length, searchParams, selectedSeason]);
+  }, [freeplaySeasons.length, pathname, selectedSeason]);
 
   const tabSeasons =
     selectedMode === "freeplay" ? freeplaySeasons : tournamentSeasons;

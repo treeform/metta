@@ -118,6 +118,8 @@ export default async function SeasonPage({
     throw err;
   }
 
+  const mode = stageContext.teamSeason ? "tournament" : "freeplay";
+
   const stageKindsByPool = stageContext.progress
     ? Object.fromEntries(
         stageContext.progress.stage_flow.map((stage) => [
@@ -131,11 +133,15 @@ export default async function SeasonPage({
     (stage) => stage.kind === "score_policies",
   );
   const tabs: LinkTab[] = [
-    { id: "players", label: "Players", href: seasonPlayersRoute(seasonName) },
+    {
+      id: "players",
+      label: "Players",
+      href: seasonPlayersRoute(seasonName, { mode }),
+    },
     {
       id: "matches",
       label: "Matches",
-      href: matchesRoute(seasonName, {}),
+      href: matchesRoute(seasonName, { mode }),
       ...(stageContext.progress
         ? { allowedStageKinds: ["team_eval", "policy_eval"] }
         : {}),
@@ -145,7 +151,7 @@ export default async function SeasonPage({
           {
             id: "teams",
             label: "Teams",
-            href: seasonTeamsRoute(seasonName),
+            href: seasonTeamsRoute(seasonName, { mode }),
             ...(stageContext.progress
               ? { allowedStageKinds: ["team_eval"] }
               : {}),
@@ -157,7 +163,7 @@ export default async function SeasonPage({
           {
             id: "tournament",
             label: "Tournament",
-            href: seasonLeaderboardRoute(seasonName),
+            href: seasonLeaderboardRoute(seasonName, { mode }),
             allowedStageKinds: ["score_policies"],
           },
         ]

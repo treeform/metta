@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { StyledLink } from "@observatory/components/StyledLink";
@@ -14,6 +15,7 @@ import {
   TR,
 } from "@observatory/components/Table";
 import { matchesRoute, policyVersionRoute } from "@observatory/lib/routes";
+import type { SeasonTabMode } from "@observatory/lib/tournament/tabMode";
 
 import { getPolicyColor } from "./policyColor";
 import { compareMissingLast, type ScoreSortDirection } from "./scoreSort";
@@ -127,6 +129,10 @@ export function PlayersSortableTable({
   columns,
   rows,
 }: PlayersSortableTableProps) {
+  const pathname = usePathname();
+  const mode: SeasonTabMode = pathname.startsWith("/observatory/freeplay")
+    ? "freeplay"
+    : "tournament";
   const [sortState, setSortState] = useState<SortState>(null);
   const allPolicyIds = useMemo(() => rows.map((row) => row.policyId), [rows]);
   const {
@@ -400,6 +406,7 @@ export function PlayersSortableTable({
                             ? undefined
                             : [column.key],
                           policy_version_ids: [row.policyId],
+                          mode,
                         })}
                         className="text-foreground-muted cursor-pointer text-xs no-underline transition-colors hover:text-blue-600 dark:hover:text-blue-400"
                       >

@@ -1,5 +1,11 @@
 type SeasonTabMode = "freeplay" | "tournament";
 
+function competitionBasePath(mode?: SeasonTabMode): string {
+  return mode === "freeplay"
+    ? "/observatory/freeplay"
+    : "/observatory/tournament";
+}
+
 export function policiesRoute() {
   return "/observatory/policies";
 }
@@ -43,26 +49,14 @@ export function pantheonRoute() {
 }
 
 export function tournamentRoute(params?: { mode?: SeasonTabMode }) {
-  const searchParams = new URLSearchParams();
-  if (params?.mode) {
-    searchParams.set("mode", params.mode);
-  }
-  const query = searchParams.toString();
-  return query ? `/observatory/tournament?${query}` : "/observatory/tournament";
+  return competitionBasePath(params?.mode);
 }
 
 export function seasonRoute(
   seasonName: string,
   params?: { mode?: SeasonTabMode },
 ) {
-  const searchParams = new URLSearchParams();
-  if (params?.mode) {
-    searchParams.set("mode", params.mode);
-  }
-  const query = searchParams.toString();
-  return query
-    ? `/observatory/tournament/${seasonName}?${query}`
-    : `/observatory/tournament/${seasonName}`;
+  return `${competitionBasePath(params?.mode)}/${seasonName}`;
 }
 
 export function seasonLeaderboardRoute(
@@ -71,10 +65,7 @@ export function seasonLeaderboardRoute(
 ) {
   const searchParams = new URLSearchParams();
   searchParams.set("view", "leaderboard");
-  if (params?.mode) {
-    searchParams.set("mode", params.mode);
-  }
-  return `/observatory/tournament/${seasonName}?${searchParams.toString()}`;
+  return `${competitionBasePath(params?.mode)}/${seasonName}?${searchParams.toString()}`;
 }
 
 export function seasonPlayersRoute(
@@ -83,11 +74,9 @@ export function seasonPlayersRoute(
 ) {
   const searchParams = new URLSearchParams();
   if (params?.stage) searchParams.set("stage", params.stage);
-  if (params?.mode) searchParams.set("mode", params.mode);
   const query = searchParams.toString();
-  return query
-    ? `/observatory/tournament/${seasonName}/players?${query}`
-    : `/observatory/tournament/${seasonName}/players`;
+  const base = `${competitionBasePath(params?.mode)}/${seasonName}/players`;
+  return query ? `${base}?${query}` : base;
 }
 
 export function matchesRoute(
@@ -97,6 +86,7 @@ export function matchesRoute(
     pool_names?: string[];
     policy_version_ids?: string[];
     match_page?: number;
+    mode?: SeasonTabMode;
   },
 ) {
   const searchParams = new URLSearchParams();
@@ -117,13 +107,15 @@ export function matchesRoute(
     searchParams.append("match_page", params.match_page.toString());
   }
   const query = searchParams.toString();
-  return query
-    ? `/observatory/tournament/${seasonName}/matches?${query}`
-    : `/observatory/tournament/${seasonName}/matches`;
+  const base = `${competitionBasePath(params.mode)}/${seasonName}/matches`;
+  return query ? `${base}?${query}` : base;
 }
 
-export function seasonTeamsRoute(seasonName: string) {
-  return `/observatory/tournament/${seasonName}/teams`;
+export function seasonTeamsRoute(
+  seasonName: string,
+  params?: { mode?: SeasonTabMode },
+) {
+  return `${competitionBasePath(params?.mode)}/${seasonName}/teams`;
 }
 
 export function episodeRoute(episodeId: string) {

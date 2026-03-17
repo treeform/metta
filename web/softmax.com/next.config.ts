@@ -13,6 +13,14 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async rewrites() {
+    return [
+      {
+        source: "/observatory/freeplay/:path*",
+        destination: "/observatory/tournament/:path*?mode=freeplay",
+      },
+    ];
+  },
   async redirects() {
     return [
       {

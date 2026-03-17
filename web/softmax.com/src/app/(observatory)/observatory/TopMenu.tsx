@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   flip,
   offset,
@@ -10,14 +10,7 @@ import {
   useHover,
   useInteractions,
 } from "@floating-ui/react";
-import {
-  CSSProperties,
-  FC,
-  PropsWithChildren,
-  use,
-  useEffect,
-  useState,
-} from "react";
+import { CSSProperties, FC, PropsWithChildren, use, useState } from "react";
 
 import { AutoRefreshBadge } from "@observatory/components/AutoRefreshBadge";
 import {
@@ -40,11 +33,6 @@ import {
   sqlQueryRoute,
   tournamentRoute,
 } from "@observatory/lib/routes";
-import {
-  seasonNameFromRef,
-  seasonTabModeForTournamentType,
-  type SeasonTabMode,
-} from "@observatory/lib/tournament/tabMode";
 
 import { AppContext } from "./AppContext";
 import { UserDropdown } from "./UserDropdown";
@@ -150,7 +138,6 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
   devMode,
 }) => {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const {
     apiBaseUrl,
     isSoftmaxAdmin,
@@ -158,75 +145,12 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
     isSoftmaxTeamMember,
     isActuallySoftmaxTeamMember,
     actAsExternal,
-    repo,
   } = use(AppContext);
 
   const isPoliciesActive =
     pathname === "/" || pathname.startsWith("/observatory/policies");
-  const isTournamentRoute = pathname.startsWith("/observatory/tournament");
-  const modeParam = searchParams.get("mode");
-  const [inferredMode, setInferredMode] = useState<SeasonTabMode | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    if (modeParam === "freeplay" || modeParam === "tournament") {
-      setInferredMode(modeParam);
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    if (!pathname.startsWith("/observatory/tournament/")) {
-      setInferredMode(null);
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    const seasonSegment = pathname.split("/")[3];
-    if (!seasonSegment) {
-      setInferredMode(null);
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    let decoded = seasonSegment;
-    try {
-      decoded = decodeURIComponent(seasonSegment);
-    } catch {
-      decoded = seasonSegment;
-    }
-    const seasonName = seasonNameFromRef(decoded);
-
-    repo
-      .getSeason(seasonName)
-      .then((season) => {
-        if (!cancelled) {
-          setInferredMode(
-            seasonTabModeForTournamentType(season.tournament_type),
-          );
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setInferredMode("freeplay");
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [modeParam, pathname, repo]);
-
-  const effectiveMode: SeasonTabMode =
-    modeParam === "freeplay" || modeParam === "tournament"
-      ? modeParam
-      : (inferredMode ?? "freeplay");
-  const isFreeplayActive = isTournamentRoute && effectiveMode === "freeplay";
-  const isTournamentActive =
-    isTournamentRoute && effectiveMode === "tournament";
+  const isFreeplayActive = pathname.startsWith("/observatory/freeplay");
+  const isTournamentActive = pathname.startsWith("/observatory/tournament");
   const vibeservatoryMenuLinks = [
     {
       href: bardoRoute(),

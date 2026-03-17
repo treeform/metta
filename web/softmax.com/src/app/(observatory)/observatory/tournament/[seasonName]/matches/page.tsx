@@ -15,6 +15,7 @@ import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
 import { getRepo } from "@observatory/lib/repo/server";
 import { episodeRoute, matchesRoute } from "@observatory/lib/routes";
 import { getSeasonStageContext } from "@observatory/lib/tournament/api";
+import type { SeasonTabMode } from "@observatory/lib/tournament/tabMode";
 import { formatRelativeTime } from "@observatory/utils/datetime";
 
 import { MatchStatusBadge } from "../MatchStatusBadge";
@@ -37,6 +38,9 @@ export default async function MatchesPage(
     repo.getSeasonPolicies(seasonName),
     getSeasonStageContext(repo, seasonName, parsed.stage),
   ]);
+  const mode: SeasonTabMode = stageContext.teamSeason
+    ? "tournament"
+    : "freeplay";
   const selectedStage = stageContext.selectedStage;
   const selectedFlowStage = selectedStage
     ? stageContext.progress?.stage_flow.find(
@@ -139,6 +143,7 @@ export default async function MatchesPage(
                           pool_names: [match.pool_name],
                           policy_version_ids: parsed.policy_version_ids,
                           match_page: 0,
+                          mode,
                         })}
                         theme="muted"
                       >
@@ -158,6 +163,7 @@ export default async function MatchesPage(
                               : parsed.pool_names,
                             policy_version_ids: [p.policy.id],
                             match_page: 0,
+                            mode,
                           })}
                           theme="muted"
                           className="font-mono text-xs"

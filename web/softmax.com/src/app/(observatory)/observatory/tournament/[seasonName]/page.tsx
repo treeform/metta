@@ -20,6 +20,7 @@ import {
   seasonPlayersRoute,
 } from "@observatory/lib/routes";
 import { getSeasonStageContext } from "@observatory/lib/tournament/api";
+import type { SeasonTabMode } from "@observatory/lib/tournament/tabMode";
 
 import { StageLeaderboard } from "./StageLeaderboard";
 import { StartTournamentButton } from "./StartTournamentButton";
@@ -28,7 +29,10 @@ import { formatPolicyDisplay } from "./utils";
 const nuqsParams = { stage: parseAsString, view: parseAsString };
 const parseSearchParams = createLoader(nuqsParams);
 
-const FlatLeaderboard: FC<{ seasonName: string }> = async ({ seasonName }) => {
+const FlatLeaderboard: FC<{
+  seasonName: string;
+  mode: SeasonTabMode;
+}> = async ({ seasonName, mode }) => {
   const repo = await getRepo();
   const leaderboard = await repo.getSeasonLeaderboard(seasonName);
   if (leaderboard.length === 0) {
@@ -60,6 +64,7 @@ const FlatLeaderboard: FC<{ seasonName: string }> = async ({ seasonName }) => {
               href={matchesRoute(seasonName, {
                 pool_names: ["competition"],
                 policy_version_ids: [entry.policy.id],
+                mode,
               })}
               theme="muted"
               className="text-foreground-muted"
@@ -86,6 +91,10 @@ export default async function SeasonPage({
     parsed.stage,
   );
 
+  const mode: SeasonTabMode = stageContext.teamSeason
+    ? "tournament"
+    : "freeplay";
+
   if (stageContext.teamSeason) {
     const progress = stageContext.progress;
 
@@ -93,7 +102,7 @@ export default async function SeasonPage({
       redirect(
         seasonPlayersRoute(seasonName, {
           stage: parsed.stage ?? undefined,
-          mode: "tournament",
+          mode,
         }),
       );
     }
@@ -169,7 +178,7 @@ export default async function SeasonPage({
               </TR>
             }
           >
-            <FlatLeaderboard seasonName={seasonName} />
+            <FlatLeaderboard seasonName={seasonName} mode={mode} />
           </Suspense>
         </TableBody>
       </Table>
