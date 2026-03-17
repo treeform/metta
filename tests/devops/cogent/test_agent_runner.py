@@ -102,3 +102,40 @@ def test_main_returns_nonzero_and_logs_timeout(monkeypatch, tmp_path) -> None:
     log_files = list(log_dir.glob("*.log"))
     assert len(log_files) == 1
     assert "TIMEOUT: codex exceeded 60 minute limit" in log_files[0].read_text()
+
+
+def test_build_agent_env_excludes_sensitive_vars(monkeypatch, tmp_path) -> None:
+    runner, _ = _prepare_runner(monkeypatch, tmp_path)
+    monkeypatch.setenv("PATH", "/usr/bin")
+    monkeypatch.setenv("HOME", "/home/ubuntu")
+    monkeypatch.setenv("AWS_REGION", "us-east-1")
+    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    monkeypatch.setenv("ASANA_TOKEN", "secret")
+    monkeypatch.setenv("AGENT_GITHUB_APP_PRIVATE_KEY", "secret")
+
+    env = runner.build_agent_env()
+
+    assert env["PATH"] == "/usr/bin"
+    assert env["HOME"] == "/home/ubuntu"
+    assert env["AWS_REGION"] == "us-east-1"
+    assert "GITHUB_TOKEN" not in env
+    assert "ASANA_TOKEN" not in env
+    assert "AGENT_GITHUB_APP_PRIVATE_KEY" not in env
+
+
+def test_redact_sensitive_text_masks_secret_lines(monkeypatch, tmp_path) -> None:
+    runner, _ = _prepare_runner(monkeypatch, tmp_path)
+    text = (
+        "ASANA_TOKEN=abc123\n"
+        "GITHUB_TOKEN=ghs_123\n"
+        "AGENT_GITHUB_APP_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----X-----END PRIVATE KEY-----\n"
+        "normal line\n"
+    )
+
+    redacted = runner.redact_sensitive_text(text)
+
+    assert "ASANA_TOKEN=<redacted>" in redacted
+    assert "GITHUB_TOKEN=<redacted>" in redacted
+    assert "AGENT_GITHUB_APP_PRIVATE_KEY=<redacted>" in redacted
+    assert "BEGIN PRIVATE KEY" not in redacted
+    assert "normal line" in redacted

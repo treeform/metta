@@ -10,6 +10,7 @@ runs are pruned at startup.
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -27,6 +28,59 @@ COGENTS_DIR = Path("/home/ubuntu/cogents")
 WORKTREE_BASE = Path("/home/ubuntu/.agent/worktrees")
 LOG_DIR = Path.home() / ".agent/logs"
 DEFAULT_TIMEOUT_MIN = 60
+
+_ALLOWED_AGENT_ENV = {
+    "HOME",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "NO_COLOR",
+    "PATH",
+    "PWD",
+    "SHELL",
+    "TERM",
+    "TZ",
+    "USER",
+    "AWS_REGION",
+    "AWS_DEFAULT_REGION",
+    "CLAUDE_CODE_USE_BEDROCK",
+}
+
+_SENSITIVE_TEXT_PATTERNS = [
+    re.compile(
+        r"(?P<key>[A-Z0-9_]*(TOKEN|SECRET|PASSWORD|PRIVATE_KEY|API_KEY|ACCESS_KEY|SESSION|COOKIE|AUTH|BEARER)[A-Z0-9_]*)=[^\s]+",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?P<key>[A-Z0-9_]*(GITHUB|ASANA|OPENAI|WANDB|DISCORD)[A-Z0-9_]*)=[^\s]+",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
+        re.DOTALL,
+    ),
+]
+
+
+def build_agent_env() -> dict[str, str]:
+    """Pass a minimal, non-secret environment to the agent process."""
+    env: dict[str, str] = {}
+    for key in _ALLOWED_AGENT_ENV:
+        value = os.environ.get(key)
+        if value is not None:
+            env[key] = value
+    return env
+
+
+def redact_sensitive_text(text: str) -> str:
+    """Best-effort secret scrubbing before writing run logs."""
+    redacted = text
+    for pattern in _SENSITIVE_TEXT_PATTERNS:
+        if "key" in pattern.groupindex:
+            redacted = pattern.sub(lambda m: f"{m.group('key')}=<redacted>", redacted)
+        else:
+            redacted = pattern.sub("<redacted-private-key>", redacted)
+    return redacted
 
 
 def generate_github_token() -> str:
@@ -202,10 +256,12 @@ AGENT_COMMANDS = {
 def run_agent(content: str, timeout_min: int, agent: str, cwd: Path) -> subprocess.CompletedProcess:
     """Invoke the chosen agent CLI with the given content piped via stdin."""
     cmd = AGENT_COMMANDS[agent]
+    env = build_agent_env()
     return subprocess.run(
         cmd,
         input=content,
         cwd=cwd,
+        env=env,
         capture_output=True,
         text=True,
         timeout=timeout_min * 60,
@@ -290,14 +346,14 @@ def main():
             msg = f"TIMEOUT: {args.agent} exceeded {args.timeout} minute limit"
             print(f"[cogent] {msg}", file=sys.stderr)
             log_path.write_text(msg + "\n")
+            log_path.chmod(0o600)
             exit_code = 1
         else:
-            output = (
-                f"=== STDOUT ===\n{result.stdout}\n\n"
-                f"=== STDERR ===\n{result.stderr}\n\n"
-                f"=== EXIT CODE: {result.returncode} ===\n"
-            )
+            stdout = redact_sensitive_text(result.stdout)
+            stderr = redact_sensitive_text(result.stderr)
+            output = f"=== STDOUT ===\n{stdout}\n\n=== STDERR ===\n{stderr}\n\n=== EXIT CODE: {result.returncode} ===\n"
             log_path.write_text(output)
+            log_path.chmod(0o600)
             print(f"[cogent] Done. exit_code={result.returncode} log={log_path}")
 
             if args.asana_task_id:
