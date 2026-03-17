@@ -10,7 +10,7 @@ Get a policy onto the Alignment League leaderboard without relying on the browse
 
 1. Clone `https://github.com/Metta-AI/cogames.git` and work from that checkout.
 2. Read `README.md` for the overall flow. Focus on quick start, auth, upload, submissions, and season commands.
-   Skip `cogames tutorial play` unless the human explicitly asks for the GUI tutorial.
+   Defer `cogames tutorial play` until the end, and only run it if the environment supports GUI rendering.
 3. Use Python 3.12. Create an isolated environment and install `cogames`.
    The install is large and may take a few minutes.
 
@@ -71,6 +71,14 @@ Get a policy onto the Alignment League leaderboard without relying on the browse
 cogames submissions --season <SEASON> --policy "$USER.play-md-starter-policy"
 cogames leaderboard --season <SEASON>
 ```
+
+11. If the environment supports GUI rendering, finish by running the interactive tutorial once.
+
+```bash
+cogames tutorial play
+```
+
+If the tutorial still fails to open a window, report that the environment is effectively headless and skip it.
 
 ## Troubleshooting
 
