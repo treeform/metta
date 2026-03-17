@@ -2,14 +2,53 @@
 
 import clsx from "clsx";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FC, Fragment, useTransition } from "react";
+import { FC, Fragment, useMemo, useTransition } from "react";
 
 import type { ProgressResponse, StageStats } from "@observatory/lib/api";
-import { buildStageProgressItems } from "@observatory/lib/tournament/viewModels";
+import {
+  buildStageProgressItems,
+  type StageProgressItem,
+} from "@observatory/lib/tournament/viewModels";
 
 import { resolveSelectedStage } from "./stageSelection";
 
+const ChevronRight: FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <path d="M6 4l4 4-4 4" />
+  </svg>
+);
+
 type ProgressStage = ProgressResponse["stage_flow"][number];
+
+type StageGroup = {
+  label: string | null;
+  items: (StageProgressItem & { status: string })[];
+};
+
+function groupStages(
+  items: (StageProgressItem & { status: string })[],
+): StageGroup[] {
+  const groups: StageGroup[] = [];
+  for (const item of items) {
+    const colonIdx = item.title.indexOf(":");
+    const label = colonIdx > 0 ? item.title.slice(0, colonIdx).trim() : null;
+    const last = groups[groups.length - 1];
+    if (label && last && last.label === label) {
+      last.items.push(item);
+    } else {
+      groups.push({ label, items: [item] });
+    }
+  }
+  return groups;
+}
 
 export const StageProgress: FC<{
   stageFlow: ProgressStage[];
@@ -38,6 +77,8 @@ export const StageProgress: FC<{
     progressItems.find((stage) => stage.status === "active") ??
     progressItems[0];
 
+  const groups = useMemo(() => groupStages(progressItems), [progressItems]);
+
   const onSelect = (stage: string) => {
     startTransition(() => {
       const nextParams = new URLSearchParams(searchParams?.toString() ?? "");
@@ -61,82 +102,127 @@ export const StageProgress: FC<{
   return (
     <div className="border-border space-y-3 rounded-md border px-3 py-2">
       <div className="overflow-x-auto pb-1">
-        <div className="flex w-max min-w-full items-start justify-center gap-0">
-          {progressItems.map((stage, idx) => {
-            const isPending = stage.status === "pending";
-            const isSelected =
-              selectedProgressItem?.inputPool === stage.inputPool;
-            const compactTitle = stage.title.split(/\s+/).slice(0, 2).join(" ");
-            const selectedRingClass = !isSelected
-              ? "opacity-70 hover:opacity-100"
-              : "opacity-100 shadow-none";
-            const toneClass = isSelected
-              ? stage.status === "active"
-                ? "border-2 border-border-strong bg-green-100 text-green-950 dark:bg-green-500/25 dark:text-green-100"
-                : stage.status === "complete"
-                  ? "border-2 border-border-strong bg-blue-100 text-blue-950 dark:bg-blue-500/25 dark:text-blue-100"
-                  : "border-2 border-border-strong bg-surface-alt text-foreground"
-              : stage.status === "active"
-                ? "border-green-900/60 bg-green-950/15 text-foreground-muted hover:border-green-700 hover:bg-green-950/25 hover:text-foreground"
-                : stage.status === "complete"
-                  ? "border-blue-900/60 bg-blue-950/15 text-foreground-muted hover:border-blue-700 hover:bg-blue-950/25 hover:text-foreground"
-                  : "border-border bg-surface text-foreground-muted hover:bg-surface-alt hover:text-foreground";
-            const statusLabel =
-              stage.status === "active"
-                ? "active"
-                : !started && isSelected
-                  ? "not started"
-                  : null;
-            return (
-              <Fragment key={stage.index}>
-                {idx > 0 && (
-                  <div
-                    aria-hidden="true"
-                    className="text-foreground-muted grid place-items-center px-0.5 pt-4 text-sm font-semibold select-none"
-                  >
-                    →
-                  </div>
-                )}
-                <div className="w-[5.75rem] shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onSelect(stage.inputPool)}
-                    title={`${stage.index}. ${stage.title}`}
-                    className={clsx(
-                      "min-h-[3.1rem] w-full rounded-md border px-2 py-2 text-left transition-[background-color,border-color,opacity,box-shadow]",
-                      "cursor-pointer",
-                      isPending ? "saturate-75" : "",
-                      selectedRingClass,
-                      toneClass,
-                    )}
-                  >
-                    <div className="flex items-start gap-1.5">
-                      <span className="bg-surface-alt text-foreground-muted rounded px-1.5 py-0.5 text-[11px] font-semibold">
-                        {stage.index}
-                      </span>
-                      <div className="text-[11px] leading-4 font-semibold break-words whitespace-normal">
-                        {compactTitle}
-                      </div>
-                    </div>
-                  </button>
-                  {statusLabel && (
-                    <div className="mt-1">
-                      <span
-                        className={clsx(
-                          "pointer-events-none rounded px-1.5 py-0.5 text-[10px] font-medium select-none",
-                          statusLabel === "active"
-                            ? "bg-green-200 text-green-900 dark:bg-green-900 dark:text-green-100"
-                            : "bg-surface-alt text-foreground-muted",
+        <div className="space-y-1">
+          <div className="flex items-end gap-2">
+            {groups.map((group, gi) => (
+              <Fragment
+                key={group.label ?? `ungrouped-${group.items[0].index}`}
+              >
+                {gi > 0 && <div className="w-3.5 shrink-0" />}
+                <div className="flex shrink-0 gap-1">
+                  {group.items.map((item, idx) => (
+                    <Fragment key={item.index}>
+                      {idx > 0 && <div className="w-3 shrink-0" />}
+                      <div className="w-[5.75rem] shrink-0">
+                        {idx === 0 && group.label && (
+                          <div className="text-foreground-subtle mb-1 px-1 text-[10px] font-semibold tracking-wide uppercase">
+                            {group.label}
+                          </div>
                         )}
-                      >
-                        {statusLabel}
-                      </span>
-                    </div>
-                  )}
+                      </div>
+                    </Fragment>
+                  ))}
                 </div>
               </Fragment>
-            );
-          })}
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            {groups.map((group, gi) => (
+              <Fragment
+                key={group.label ?? `ungrouped-${group.items[0].index}`}
+              >
+                {gi > 0 && (
+                  <div
+                    aria-hidden="true"
+                    className="text-foreground-muted shrink-0 select-none"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </div>
+                )}
+                <div className="flex shrink-0 items-center gap-1">
+                  {group.items.map((stage, idx) => {
+                    const isPending = stage.status === "pending";
+                    const isSelected =
+                      selectedProgressItem?.inputPool === stage.inputPool;
+                    const rawTitle = group.label
+                      ? stage.title.slice(stage.title.indexOf(":") + 1).trim()
+                      : stage.title;
+                    const shortTitle =
+                      rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
+                    const selectedRingClass = !isSelected
+                      ? "opacity-70 hover:opacity-100"
+                      : "opacity-100 shadow-none";
+                    const toneClass = isSelected
+                      ? stage.status === "active"
+                        ? "border-2 border-border-strong bg-green-100 text-green-950 dark:bg-green-500/25 dark:text-green-100"
+                        : stage.status === "complete"
+                          ? "border-2 border-border-strong bg-blue-100 text-blue-950 dark:bg-blue-500/25 dark:text-blue-100"
+                          : "border-2 border-border-strong bg-surface-alt text-foreground"
+                      : stage.status === "active"
+                        ? "border-green-900/60 bg-green-950/15 text-foreground-muted hover:border-green-700 hover:bg-green-950/25 hover:text-foreground"
+                        : stage.status === "complete"
+                          ? "border-blue-900/60 bg-blue-950/15 text-foreground-muted hover:border-blue-700 hover:bg-blue-950/25 hover:text-foreground"
+                          : "border-border bg-surface text-foreground-muted hover:bg-surface-alt hover:text-foreground";
+                    const statusLabel =
+                      stage.status === "active"
+                        ? "active"
+                        : !started && isSelected
+                          ? "not started"
+                          : null;
+                    return (
+                      <Fragment key={stage.index}>
+                        {idx > 0 && (
+                          <div
+                            aria-hidden="true"
+                            className="text-foreground-muted shrink-0 select-none"
+                          >
+                            <ChevronRight className="h-3 w-3" />
+                          </div>
+                        )}
+                        <div className="w-[5.75rem] shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onSelect(stage.inputPool)}
+                            title={`${stage.index}. ${stage.title}`}
+                            className={clsx(
+                              "min-h-[2.5rem] w-full rounded-md border px-2 py-1.5 text-left transition-[background-color,border-color,opacity,box-shadow]",
+                              "cursor-pointer",
+                              isPending ? "saturate-75" : "",
+                              selectedRingClass,
+                              toneClass,
+                            )}
+                          >
+                            <div className="flex items-start gap-1.5">
+                              <span className="bg-surface-alt text-foreground-muted rounded px-1 py-0.5 text-[10px] font-semibold">
+                                {stage.index}
+                              </span>
+                              <div className="text-[11px] leading-4 font-semibold break-words whitespace-normal">
+                                {shortTitle}
+                              </div>
+                            </div>
+                          </button>
+                          {statusLabel && (
+                            <div className="mt-1">
+                              <span
+                                className={clsx(
+                                  "pointer-events-none rounded px-1.5 py-0.5 text-[10px] font-medium select-none",
+                                  statusLabel === "active"
+                                    ? "bg-green-200 text-green-900 dark:bg-green-900 dark:text-green-100"
+                                    : "bg-surface-alt text-foreground-muted",
+                                )}
+                              >
+                                {statusLabel}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </Fragment>
+                    );
+                  })}
+                </div>
+              </Fragment>
+            ))}
+          </div>
         </div>
       </div>
       {selectedProgressItem && (
