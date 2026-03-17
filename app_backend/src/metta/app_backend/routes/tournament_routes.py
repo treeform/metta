@@ -62,7 +62,7 @@ from metta.app_backend.tournament.progress import StageStats, TeamTournamentProg
 from metta.app_backend.tournament.referees.teams.score_stage import ScoreStageReferee
 from metta.app_backend.tournament.scripts.roll_season import roll_season_version
 from metta.app_backend.tournament.season_resolver import get_season_versions, parse_season_ref, resolve_season
-from metta.app_backend.tournament.settings import DEFAULT_SEASON
+from metta.app_backend.tournament.settings import DEFAULT_FREEPLAY_SEASON
 from metta.app_backend.tournament.stage_stats import build_stage_stats_row, load_stage_stats_counts
 
 logger = logging.getLogger(__name__)
@@ -244,7 +244,8 @@ class SeasonSummary(BaseModel):
     game_description: str = Field(default="", description="Markdown description of the game and its rules")
     entry_pool: str | None = Field(default=None, description="Name of the pool where new policies are submitted")
     leaderboard_pool: str | None = Field(default=None, description="Name of the pool used for the leaderboard")
-    is_default: bool = Field(description="Whether this is the default season")
+    is_default: bool = Field(description="Whether this is the default season for its tournament type")
+    status: Literal["not_started", "in_progress", "complete"] = Field(description="High-level tournament status")
     compat_version: str | None = Field(default=None, description="Compatibility version string (e.g. '0.4')")
     created_at: str = Field(description="ISO 8601 timestamp when this season version was created")
     public: bool = Field(description="Whether this season is visible to non-Softmax users")
@@ -269,6 +270,7 @@ class SeasonSummary(BaseModel):
                 entry_pool=None,
                 leaderboard_pool=None,
                 is_default=False,
+                status=season.implied_status,
                 compat_version=season.compat_version,
                 created_at=season.created_at.isoformat(),
                 public=season.public,
@@ -289,7 +291,8 @@ class SeasonSummary(BaseModel):
             game_description=_extract_game_description(commissioner, season.version),
             entry_pool=commissioner.entry_pool,
             leaderboard_pool=commissioner.leaderboard_pool,
-            is_default=season_name == DEFAULT_SEASON,
+            is_default=season_name == DEFAULT_FREEPLAY_SEASON,
+            status=season.implied_status,
             compat_version=season.compat_version,
             created_at=season.created_at.isoformat(),
             public=season.public,
@@ -346,7 +349,7 @@ class SeasonDetail(SeasonSummary):
             game_description=_extract_game_description(commissioner, season.version),
             entry_pool=commissioner.entry_pool,
             leaderboard_pool=commissioner.leaderboard_pool,
-            is_default=season_name == DEFAULT_SEASON,
+            is_default=season_name == DEFAULT_FREEPLAY_SEASON,
             compat_version=season.compat_version,
             pools=[
                 PoolInfo(

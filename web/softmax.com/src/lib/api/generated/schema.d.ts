@@ -1296,9 +1296,15 @@ export interface components {
       leaderboard_pool?: string | null;
       /**
        * Is Default
-       * @description Whether this is the default season
+       * @description Whether this is the default season for its tournament type
        */
       is_default: boolean;
+      /**
+       * Status
+       * @description High-level tournament status inferred from season/progress state
+       * @enum {string}
+       */
+      status: "not_started" | "in_progress" | "complete";
       /**
        * Compat Version
        * @description Compatibility version string (e.g. '0.4')
@@ -1325,12 +1331,6 @@ export interface components {
        * @description Pools in this season
        */
       pools: components["schemas"]["PoolInfo"][];
-      /**
-       * Status
-       * @description High-level tournament status inferred from season/progress state
-       * @enum {string}
-       */
-      status: "not_started" | "in_progress" | "complete";
       /**
        * Started At
        * @description ISO 8601 timestamp when the season was started
@@ -1408,9 +1408,15 @@ export interface components {
       leaderboard_pool?: string | null;
       /**
        * Is Default
-       * @description Whether this is the default season
+       * @description Whether this is the default season for its tournament type
        */
       is_default: boolean;
+      /**
+       * Status
+       * @description High-level tournament status
+       * @enum {string}
+       */
+      status: "not_started" | "in_progress" | "complete";
       /**
        * Compat Version
        * @description Compatibility version string (e.g. '0.4')

@@ -23,6 +23,12 @@ type SeasonOption = { value: string; label: string };
 type VersionOption = { value: number; label: string; canonical: boolean };
 type CompatVersionOption = { value: string; label: string };
 
+const STATUS_LABELS: Record<string, string> = {
+  not_started: "Not started",
+  in_progress: "Live",
+  complete: "Complete",
+};
+
 const parseSeasonRef = (seasonRef: string | null) => {
   if (!seasonRef) {
     return { name: null, version: null };
@@ -167,11 +173,16 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
     selectedMode === "freeplay" ? freeplaySeasons : tournamentSeasons;
 
   const seasonOptions: SeasonOption[] = useMemo(() => {
+    const formatLabel = (season: SeasonSummary) => {
+      const parts = [season.display_name];
+      if (!season.public) parts.push("(private)");
+      const statusLabel = STATUS_LABELS[season.status];
+      if (statusLabel) parts.push(`- ${statusLabel}`);
+      return parts.join(" ");
+    };
     const options = tabSeasons.map((season) => ({
       value: season.name,
-      label: season.public
-        ? season.display_name
-        : `${season.display_name} (private)`,
+      label: formatLabel(season),
     }));
     if (
       selectedSeasonName &&
@@ -180,9 +191,7 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
     ) {
       options.unshift({
         value: selectedSeasonName,
-        label: selectedSeason.public
-          ? selectedSeason.display_name
-          : `${selectedSeason.display_name} (private)`,
+        label: formatLabel(selectedSeason),
       });
     }
     return options;

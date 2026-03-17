@@ -22,7 +22,7 @@ from metta.app_backend.replay.summarizer import parse_replay, select_replay_epis
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.tournament.commissioners.factory import build_commissioner
 from metta.app_backend.tournament.registry import SEASONS
-from metta.app_backend.tournament.settings import DEFAULT_SEASON as TOURNAMENT_DEFAULT_SEASON
+from metta.app_backend.tournament.settings import DEFAULT_FREEPLAY_SEASON as TOURNAMENT_DEFAULT_SEASON
 from vibeservatory.backend.dashboard_backend.anthropic_client import (
     AnthropicConnectionError,
     AnthropicHTTPError,

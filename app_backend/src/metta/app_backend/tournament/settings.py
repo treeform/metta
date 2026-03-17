@@ -1,6 +1,7 @@
 from pydantic_settings import BaseSettings
 
-DEFAULT_SEASON: str = "beta-cvc"
+DEFAULT_FREEPLAY_SEASON: str = "beta-cvc"
+DEFAULT_TEAM_SEASON: str = "beta-teams-tiny-fixed"
 
 POLL_INTERVAL_SECONDS: float = 30.0
 POLL_INTERVAL_FAST_SECONDS: float = 2.0

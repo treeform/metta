@@ -30,7 +30,7 @@ class _CvcPairingV2(CvcPairingReferee):
 
 class BetaCvcCommissioner(BetaCommissioner):
     season_name = "beta-cvc"
-    display_name = "Beta CvC"
+    display_name = "Cogs vs Clips Freeplay"
     referees = {
         "qualifying": CvcSelfPlayReferee(),
         "competition": CvcPairingReferee(),

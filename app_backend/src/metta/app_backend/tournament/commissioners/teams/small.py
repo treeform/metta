@@ -49,7 +49,7 @@ class BetaTeamsSmallCommissioner(BetaTeamsCommissioner):
 
 class BetaTeamsTinyFixedCommissioner(BetaTeamsCommissioner):
     season_name = "beta-teams-tiny-fixed"
-    display_name = "Beta Teams Tournament (Tiny, Fixed Map Seed)"
+    display_name = "Cogs vs Clips Tournament"
     initial_config = TeamTournamentConfig(
         game=GameEnvGenerator(num_agents=8),
         fixed_map_seed=42,
