@@ -35,4 +35,3 @@ runs:
       run: |
         argocd app set ${{ inputs.app_name }} \
           --parameter ${{ inputs.parameter_name }}=${{ inputs.image_tag }}
-        argocd app sync ${{ inputs.app_name }}

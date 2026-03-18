@@ -69,23 +69,3 @@ jobs:
           image_tag: ${{ needs.build.outputs.image_tag }}
           parameter_name: watcher.imageTag
           argocd_auth_token: ${{ secrets.ARGOCD_AUTH_TOKEN }}
-
-  notify-discord:
-    name: Notify Discord
-    needs: [build, deploy]
-    if: always()
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: .github/actions/notify-discord-status
-      - uses: ./.github/actions/notify-discord-status
-        with:
-          webhook-url: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          package-name: watcher
-          version: ${{ needs.build.outputs.image_tag }}
-          success-message: "watcher deployed with image tag: `${{ needs.build.outputs.image_tag }}`"
-          needs-context: ${{ toJSON(needs) }}

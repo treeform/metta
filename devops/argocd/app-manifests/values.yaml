@@ -84,7 +84,6 @@ apps:
 
   - name: observatory-backend
     namespace: observatory
-    automated: null
     notify: true
     source:
       repoURL: git@github.com:Metta-AI/metta.git
@@ -97,7 +96,7 @@ apps:
 
   - name: orchestrator
     namespace: orchestrator
-    automated: null
+    notify: true
     source:
       repoURL: git@github.com:Metta-AI/metta.git
       path: devops/charts/orchestrator
@@ -109,18 +108,15 @@ apps:
 
   - name: vibeservatory
     namespace: observatory
-    automated: null
 
   - name: dashboard
     namespace: observatory
-    automated: null
     source:
       repoURL: git@github.com:Metta-AI/metta.git
       path: devops/charts/vibeservatory-frontend
 
   - name: pr-similarity-cache-cronjob
     namespace: monitoring
-    automated: null
     source:
       repoURL: git@github.com:Metta-AI/metta.git
       path: devops/charts/cronjob
