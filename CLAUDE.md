@@ -44,10 +44,13 @@ Skills, subagents, and prompts live in the separate [`Metta-AI/cogents`](https:/
 cloned as a sibling directory. Symlinks in this repo point there:
 
 - `.claude/skills` → `../../cogents/skills`
+- `.claude/agents` → `../../cogents/subagents`
 - `.codex/skills` → `../../cogents/skills`
+- `.codex/agents` → `../../cogents/subagents`
 - `.cursor/skills` → `../../cogents/skills`
 - `.cursor/agents` → `../../cogents/subagents`
 - `.agent/prompts` → `../../cogents/prompts`
+- `.agent/subagents` → `../../cogents/subagents`
 
 To set up cogents (clone/update + symlinks + shared checkout verification):
 

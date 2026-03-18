@@ -3,7 +3,13 @@ from pathlib import Path
 
 import pytest
 
-from metta.setup.cogents_sync import empty_cogents_paths, missing_cogents_paths
+from metta.setup.cogents_sync import (
+    empty_cogents_paths,
+    missing_cogents_paths,
+    missing_subagents,
+    subagent_refs_in_skill,
+    subagent_refs_in_skills_dir,
+)
 from metta.setup.components.cogents import SYMLINKS, CogentsSetup
 
 pytestmark = pytest.mark.setup
@@ -79,3 +85,94 @@ def test_cogents_setup_skips_diverged_main_checkout(monkeypatch: pytest.MonkeyPa
 
     assert ["git", "-C", str(tmp_path / "cogents"), "merge", "--ff-only", "origin/main"] not in commands
     assert warnings == ["Cogents repo has local commits on main; skipping auto-update."]
+
+
+def test_subagent_refs_in_skill_extracts_filenames(tmp_path: Path) -> None:
+    skill_md = tmp_path / "SKILL.md"
+    skill_md.write_text(
+        "Read your full agent definition at:\n"
+        ".agent/subagents/_sub.rl.research.task-characterizer.md\n"
+        "\n"
+        "Then later:\n"
+        ".agent/subagents/_sub.rl.research.librarian.md\n"
+    )
+
+    refs = subagent_refs_in_skill(skill_md)
+    assert refs == {
+        "_sub.rl.research.task-characterizer.md",
+        "_sub.rl.research.librarian.md",
+    }
+
+
+def test_subagent_refs_ignores_non_subagent_paths(tmp_path: Path) -> None:
+    skill_md = tmp_path / "SKILL.md"
+    skill_md.write_text("No subagent references here, just .agent/subagents mentioned in passing.\n")
+
+    assert subagent_refs_in_skill(skill_md) == set()
+
+
+def test_subagent_refs_skips_private_skills(tmp_path: Path) -> None:
+    skills_dir = tmp_path / "skills"
+
+    public = skills_dir / "public.skill"
+    public.mkdir(parents=True)
+    (public / "SKILL.md").write_text(".agent/subagents/_sub.rl.public.md\n")
+
+    private = skills_dir / "private.skill"
+    private.mkdir(parents=True)
+    (private / "SKILL.md").write_text(".agent/subagents/_sub.rl.private.md\n")
+    (private / ".private").touch()
+
+    refs = subagent_refs_in_skills_dir(skills_dir)
+    assert refs == {"_sub.rl.public.md"}
+
+
+def test_missing_subagents_finds_absent_definitions(tmp_path: Path) -> None:
+    skills_dir = tmp_path / "skills"
+    skill = skills_dir / "my.skill"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text(".agent/subagents/_sub.rl.foo.md\n.agent/subagents/_sub.rl.bar.md\n")
+
+    subagents_dir = tmp_path / "subagents"
+    subagents_dir.mkdir()
+    (subagents_dir / "_sub.rl.foo.md").write_text("exists\n")
+
+    assert missing_subagents(skills_dir, subagents_dir) == ["_sub.rl.bar.md"]
+
+
+def test_missing_subagents_returns_empty_when_all_present(tmp_path: Path) -> None:
+    skills_dir = tmp_path / "skills"
+    skill = skills_dir / "my.skill"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text(".agent/subagents/_sub.rl.foo.md\n")
+
+    subagents_dir = tmp_path / "subagents"
+    subagents_dir.mkdir()
+    (subagents_dir / "_sub.rl.foo.md").write_text("exists\n")
+
+    assert missing_subagents(skills_dir, subagents_dir) == []
+
+
+def test_check_installed_fails_when_subagent_refs_missing(tmp_path: Path) -> None:
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    cogents_root = tmp_path / "cogents"
+    (cogents_root / ".git").mkdir(parents=True)
+    for path_name in ("skills", "subagents", "prompts"):
+        (cogents_root / path_name).mkdir()
+
+    for link_rel, target_subdir in SYMLINKS.items():
+        link = repo_root / link_rel
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(cogents_root / target_subdir)
+
+    skill = cogents_root / "skills" / "my.skill"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text(".agent/subagents/_sub.rl.missing.md\n")
+    (cogents_root / "subagents" / "example.md").write_text("# Example\n")
+    (cogents_root / "prompts" / "example.md").write_text("# Example\n")
+
+    setup = CogentsSetup()
+    setup.repo_root = repo_root
+
+    assert not setup.check_installed()

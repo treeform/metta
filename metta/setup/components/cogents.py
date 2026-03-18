@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from metta.setup.cogents_sync import empty_cogents_paths, missing_cogents_paths
+from metta.setup.cogents_sync import empty_cogents_paths, missing_cogents_paths, missing_subagents
 from metta.setup.components.base import SetupModule
 from metta.setup.registry import register_module
 from metta.setup.utils import info, success, warning
@@ -9,10 +9,13 @@ COGENTS_REPO = "git@github.com:Metta-AI/cogents.git"
 
 SYMLINKS: dict[str, str] = {
     ".claude/skills": "skills",
+    ".claude/agents": "subagents",
     ".codex/skills": "skills",
+    ".codex/agents": "subagents",
     ".cursor/skills": "skills",
     ".cursor/agents": "subagents",
     ".agent/prompts": "prompts",
+    ".agent/subagents": "subagents",
 }
 
 
@@ -100,9 +103,12 @@ class CogentsSetup(SetupModule):
             problems.append(f"missing required shared directories: {', '.join(missing)}")
         if empty:
             problems.append(f"missing discoverable shared content in: {', '.join(empty)}")
+        bad_agents = missing_subagents(cogents / "skills", cogents / "subagents")
+        if bad_agents:
+            problems.append(f"skills reference missing subagent definitions: {', '.join(bad_agents)}")
         if problems:
             raise RuntimeError(
-                f"Cogents checkout is {'; '.join(problems)}. "
+                f"Cogents checkout has problems: {'; '.join(problems)}. "
                 "Run ./scripts/setup-cogents.sh to repair the sibling cogents clone."
             )
 
@@ -114,7 +120,11 @@ class CogentsSetup(SetupModule):
             link = self.repo_root / link_rel
             if not link.is_symlink():
                 return False
-        return not missing_cogents_paths(cogents) and not empty_cogents_paths(cogents)
+        if missing_cogents_paths(cogents) or empty_cogents_paths(cogents):
+            return False
+        if missing_subagents(cogents / "skills", cogents / "subagents"):
+            return False
+        return True
 
     def install(self, non_interactive: bool = False, force: bool = False) -> None:
         cogents = self._cogents_dir()

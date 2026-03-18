@@ -1,16 +1,16 @@
 #!/bin/bash
-# Sync repo skills into Claude Code and Codex skill directories.
+# Sync repo skills and subagent definitions into Claude Code and Codex directories.
 # Skips any skill directory containing a .private file.
 #
 # Usage:
 #   ./scripts/skills-sync.sh
-#   ./scripts/skills-sync.sh --force         # Replace existing directories with symlinks
-#   ./scripts/skills-sync.sh <path>          # Sync from a specific skills directory
+#   ./scripts/skills-sync.sh --force         # Replace existing directories/links
+#   ./scripts/skills-sync.sh <path>          # Sync from a specific cogents directory
 
 set -euo pipefail
 
 FORCE=false
-SKILLS_DIR=""
+COGENTS_OVERRIDE=""
 
 for arg in "$@"; do
   case "$arg" in
@@ -18,34 +18,55 @@ for arg in "$@"; do
       FORCE=true
       ;;
     *)
-      SKILLS_DIR="$arg"
+      COGENTS_OVERRIDE="$arg"
       ;;
   esac
 done
 
-if [ -z "$SKILLS_DIR" ]; then
+if [ -n "$COGENTS_OVERRIDE" ]; then
+  SKILLS_DIR="$COGENTS_OVERRIDE/skills"
+  SUBAGENTS_DIR="$COGENTS_OVERRIDE/subagents"
+else
   REPO_ROOT=$(git rev-parse --show-toplevel 2> /dev/null || pwd)
   COGENTS_DIR="${COGENTS_PATH:-$(dirname "$REPO_ROOT")/cogents}"
   if [ -d "$COGENTS_DIR/skills" ]; then
     "$REPO_ROOT/scripts/setup-cogents.sh"
     SKILLS_DIR="$COGENTS_DIR/skills"
+    SUBAGENTS_DIR="$COGENTS_DIR/subagents"
   else
     SKILLS_DIR="$REPO_ROOT/skills"
+    SUBAGENTS_DIR=""
   fi
 fi
 
 CLAUDE_SKILLS_DIR="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
 CODEX_SKILLS_DIR="${CODEX_SKILLS_DIR:-$HOME/.codex/skills}"
+CLAUDE_AGENTS_DIR="${CLAUDE_AGENTS_DIR:-$HOME/.claude/agents}"
+CODEX_AGENTS_DIR="${CODEX_AGENTS_DIR:-$HOME/.codex/agents}"
 
-mkdir -p "$CLAUDE_SKILLS_DIR" "$CODEX_SKILLS_DIR"
+mkdir -p "$CLAUDE_SKILLS_DIR" "$CODEX_SKILLS_DIR" "$CLAUDE_AGENTS_DIR" "$CODEX_AGENTS_DIR"
+
+link_item() {
+  local source_path="$1" target="$2"
+  if [ -L "$target" ]; then
+    rm "$target"
+  elif [ -e "$target" ]; then
+    if $FORCE; then
+      rm -rf "$target"
+    else
+      echo "  Warning: $target already exists, skipping (use --force to overwrite)"
+      return
+    fi
+  fi
+  ln -s "$source_path" "$target"
+}
 
 echo "Syncing skills from $SKILLS_DIR"
 if $FORCE; then
-  echo "(Force mode: replacing existing directories)"
+  echo "(Force mode: replacing existing entries)"
 fi
 
 SEEN_SKILLS=""
-
 FIND_CMD=(find "$SKILLS_DIR" -maxdepth 4 -name "SKILL.md" -type f -print)
 
 while IFS= read -r skill_file; do
@@ -62,23 +83,29 @@ while IFS= read -r skill_file; do
   SEEN_SKILLS="$SEEN_SKILLS $skill_name"
 
   for target_dir in "$CLAUDE_SKILLS_DIR" "$CODEX_SKILLS_DIR"; do
-    target="$target_dir/$skill_name"
-
-    if [ -L "$target" ]; then
-      rm "$target"
-    elif [ -e "$target" ]; then
-      if $FORCE; then
-        rm -rf "$target"
-      else
-        echo "  Warning: $target already exists, skipping (use --force to overwrite)"
-        continue
-      fi
-    fi
-
-    ln -s "$skill_path" "$target"
-    echo "  Linked: $skill_name -> $target_dir"
+    link_item "$skill_path" "$target_dir/$skill_name"
+    echo "  Linked skill: $skill_name -> $target_dir"
   done
 done < <("${FIND_CMD[@]}")
 
+if [ -n "$SUBAGENTS_DIR" ] && [ -d "$SUBAGENTS_DIR" ]; then
+  echo ""
+  echo "Syncing subagent definitions from $SUBAGENTS_DIR"
+
+  for agent_file in "$SUBAGENTS_DIR"/*.md; do
+    [ -f "$agent_file" ] || continue
+    agent_name=$(basename "$agent_file")
+    [ "$agent_name" = "README.md" ] && continue
+
+    for target_dir in "$CLAUDE_AGENTS_DIR" "$CODEX_AGENTS_DIR"; do
+      link_item "$agent_file" "$target_dir/$agent_name"
+      echo "  Linked agent: $agent_name -> $target_dir"
+    done
+  done
+else
+  echo ""
+  echo "Warning: no subagents directory found; skipping subagent sync."
+fi
+
 echo ""
-echo "Done! Skills are now available in Claude Code and Codex."
+echo "Done! Skills and subagents are now available in Claude Code and Codex."

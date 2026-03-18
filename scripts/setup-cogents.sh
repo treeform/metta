@@ -53,7 +53,7 @@ verify_cogents_layout() {
 from pathlib import Path
 import sys
 
-from metta.setup.cogents_sync import empty_cogents_paths, missing_cogents_paths
+from metta.setup.cogents_sync import empty_cogents_paths, missing_cogents_paths, missing_subagents
 
 cogents_dir = Path(sys.argv[1])
 missing = missing_cogents_paths(cogents_dir)
@@ -67,9 +67,27 @@ if empty:
     print("Error: cogents checkout is missing discoverable shared content in:")
     for path_name in empty:
         print(f"  - {path_name}")
+
+bad_agents = missing_subagents(cogents_dir / "skills", cogents_dir / "subagents")
+if bad_agents:
+    print("Warning: skills reference subagent definitions not found in cogents:")
+    for agent_name in bad_agents:
+        print(f"  - {agent_name}")
+
 if missing or empty:
     raise SystemExit(1)
 PY
+}
+
+link_cogents() {
+  local link_rel="$1" target_subdir="$2"
+  local link_parent="$REPO_ROOT/$(dirname "$link_rel")"
+  mkdir -p "$link_parent"
+  rm -f "$REPO_ROOT/$link_rel"
+  local rel
+  rel=$(python3 -c "import os.path; print(os.path.relpath('$COGENTS_DIR', '$link_parent'))")
+  ln -s "$rel/$target_subdir" "$REPO_ROOT/$link_rel"
+  echo "  $link_rel -> $rel/$target_subdir"
 }
 
 if [ ! -d "$COGENTS_DIR/.git" ]; then
@@ -81,24 +99,14 @@ fi
 update_existing_checkout
 
 for target in .claude/skills .codex/skills .cursor/skills; do
-  link_parent="$REPO_ROOT/$(dirname "$target")"
-  mkdir -p "$link_parent"
-  rm -f "$REPO_ROOT/$target"
-  rel=$(python3 -c "import os.path; print(os.path.relpath('$COGENTS_DIR', '$link_parent'))")
-  ln -s "$rel/skills" "$REPO_ROOT/$target"
-  echo "  $target -> $rel/skills"
+  link_cogents "$target" skills
 done
 
-rm -f "$REPO_ROOT/.cursor/agents"
-rel=$(python3 -c "import os.path; print(os.path.relpath('$COGENTS_DIR', '$REPO_ROOT/.cursor'))")
-ln -s "$rel/subagents" "$REPO_ROOT/.cursor/agents"
-echo "  .cursor/agents -> $rel/subagents"
+for target in .claude/agents .codex/agents .cursor/agents .agent/subagents; do
+  link_cogents "$target" subagents
+done
 
-mkdir -p "$REPO_ROOT/.agent"
-rm -f "$REPO_ROOT/.agent/prompts"
-rel=$(python3 -c "import os.path; print(os.path.relpath('$COGENTS_DIR', '$REPO_ROOT/.agent'))")
-ln -s "$rel/prompts" "$REPO_ROOT/.agent/prompts"
-echo "  .agent/prompts -> $rel/prompts"
+link_cogents .agent/prompts prompts
 
 verify_cogents_layout
 
