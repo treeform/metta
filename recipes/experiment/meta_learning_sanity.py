@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Literal
 
-import metta.cogworks.curriculum as cc
+import metta.rl.curriculum as cc
 import metta.tools as tools
 import mettagrid.builder.envs as eb
-from metta.cogworks.curriculum import CurriculumConfig
+from metta.rl.curriculum import CurriculumEnvConfig
 from metta.rl.training import EvaluatorConfig, TrainingEnvironmentConfig
 from metta.sim.simulation_config import SimulationConfig
 from mettagrid.config.mettagrid_config import MettaGridConfig
@@ -52,7 +52,7 @@ def curriculum(
     goal_obs: bool = True,
     observe_last_reward: bool = True,
     max_steps: int = 300,
-) -> CurriculumConfig:
+) -> CurriculumEnvConfig:
     """Two-task curriculum used by the sanity-check recipe.
 
     Notes:
@@ -78,12 +78,12 @@ def curriculum(
 
     task_generator = cc.CyclicTaskGeneratorSet.Config(
         task_generators=[
-            cc.SingleTaskGenerator.Config(env=ore_env),
-            cc.SingleTaskGenerator.Config(env=battery_env),
+            cc.SingleTaskGenerator.Config(mg_config=ore_env),
+            cc.SingleTaskGenerator.Config(mg_config=battery_env),
         ],
     )
 
-    return CurriculumConfig(
+    return CurriculumEnvConfig(
         task_generator=task_generator,
         # Inclusive upper bound. We want task IDs {0, 1} so that a 2-generator
         # CyclicTaskGeneratorSet never wraps and maps both active tasks to the same generator.

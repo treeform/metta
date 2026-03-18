@@ -7,7 +7,7 @@ from typing import Optional
 import metta.tools as tools
 from metta.agent.policies.smollm import SmolLLMConfig
 from metta.agent.policy import PolicyArchitecture
-from metta.cogworks.curriculum.curriculum import CurriculumConfig
+from metta.rl.curriculum.curriculum import CurriculumConfig
 from recipes.experiment.abes import smollm as smollm_recipe
 from recipes.prod.arena_basic_easy_shaped import (
     evaluate,

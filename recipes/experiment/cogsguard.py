@@ -13,7 +13,7 @@ import torch
 from cortex import RoutedAdapterConfig
 from cortex.rl.feature_extractors import BoxCNNFeatureExtractorConfig
 
-import metta.cogworks.curriculum as cc
+import metta.rl.curriculum as cc
 import metta.tools as tools
 from cogames.core import CoGameMissionVariant
 from cogames.games.cogs_vs_clips.evals.cvc_evals import (
@@ -42,7 +42,7 @@ from cogames.games.cogs_vs_clips.train.reward_variants import (
 )
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
-from metta.cogworks.curriculum.curriculum import (
+from metta.rl.curriculum.curriculum import (
     CurriculumAlgorithmConfig,
     CurriculumConfig,
     DiscreteRandomConfig,
@@ -54,7 +54,6 @@ from metta.rl.loss.ppo_actor import PPOActorConfig
 from metta.rl.policy_assets import PolicyAssetConfig
 from metta.rl.trainer_config import TrainerConfig
 from metta.rl.training import EvaluatorConfig, TrainingEnvironmentConfig
-from metta.rl.training.clips_curriculum import ClipsCurriculumConfig
 from metta.rl.training.scheduler import LossRunGate, SchedulerConfig, ScheduleRule
 from metta.rl.training.teacher import TeacherConfig, apply_teacher_phase
 from metta.sim.simulation_config import SimulationConfig
@@ -163,7 +162,7 @@ def _infer_td_key_cumulant_sizes_from_policy(
 ) -> None:
     if not any(spec.kind == "td_key" and spec.size is None for spec in cumulants.specs):
         return
-    env_cfg = cc.Curriculum(curriculum).get_task().get_env_cfg()
+    env_cfg = cc.Curriculum(curriculum).get_task().config
     policy_env_info = PolicyEnvInterface.from_mg_cfg(env_cfg)
     policy = policy_architecture.model_copy(deep=True).make_policy(policy_env_info)
     policy.initialize_to_environment(policy_env_info, torch.device("cpu"))
@@ -477,7 +476,7 @@ def make_curriculum(
 
     for task_gen in task_generators:
         child = task_gen.child_generator_config
-        if isinstance(child, cc.SingleTaskGenerator.Config) and _supports_seed_bucket(child.env):
+        if isinstance(child, cc.SingleTaskGenerator.Config) and _supports_seed_bucket(child.mg_config):
             task_gen.add_bucket("game.map_builder.seed", [seed_span])
 
     tasks = task_generators[0] if len(task_generators) == 1 else cc.merge(task_generators)
@@ -519,7 +518,6 @@ def train(
     seed_span: cc.Span | None = None,
     event_profiles: Sequence[EventProfile] | None = None,
     sweep_mode: bool = False,
-    use_clips_curriculum: bool = False,
     routed_adapter: RoutedAdapterConfig | None = None,
 ) -> tools.TrainTool:
     if isinstance(policy_architecture, str):
@@ -536,25 +534,17 @@ def train(
     if routed_adapter is not None and not routed_adapter.enabled:
         routed_adapter = None
 
-    if use_clips_curriculum:
-        default_clips = ClipsCurriculumConfig(layout=layout)
-        if curriculum is None:
-            curriculum = default_clips
-        else:
-            overrides = curriculum.model_dump(exclude_unset=True)
-            curriculum = default_clips.model_copy(update=overrides, deep=True)
-    else:
-        curriculum = curriculum or make_curriculum(
-            variants=variants,
-            layout=layout,
-            num_agents=num_agents,
-            max_steps=max_steps,
-            include_eval_missions=include_eval_missions,
-            include_fixed_maps=include_fixed_maps,
-            max_steps_buckets=max_steps_buckets,
-            seed_span=seed_span,
-            event_profiles=event_profiles,
-        )
+    curriculum = curriculum or make_curriculum(
+        variants=variants,
+        layout=layout,
+        num_agents=num_agents,
+        max_steps=max_steps,
+        include_eval_missions=include_eval_missions,
+        include_fixed_maps=include_fixed_maps,
+        max_steps_buckets=max_steps_buckets,
+        seed_span=seed_span,
+        event_profiles=event_profiles,
+    )
     trainer_cfg = TrainerConfig()
     # Tuned from relh.cg.adapters.0213.2_trial_0017_315178 (best full-length AUC).
     trainer_cfg.sampling.method = "sequential"

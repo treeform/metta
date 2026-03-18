@@ -14,8 +14,8 @@ from typing import cast
 
 from metta.agent.policies.fast import FastConfig
 from metta.agent.policy import Policy
-from metta.cogworks.curriculum import Curriculum
 from metta.rl.checkpoint_manager import TRAINER_STATE_FILENAME, CheckpointManager
+from metta.rl.curriculum import Curriculum
 from metta.rl.system_config import SystemConfig
 from metta.rl.trainer_config import TrainerConfig
 from metta.rl.training import TrainingEnvironmentConfig
@@ -160,7 +160,7 @@ class TestTrainerCheckpointIntegration:
         policy_uri = checkpoint_manager.get_latest_checkpoint()
         assert policy_uri, "Expected at least one policy checkpoint"
 
-        env_cfg = Curriculum(training_env_cfg.curriculum).get_task().get_env_cfg()
+        env_cfg = Curriculum(training_env_cfg.curriculum).get_task().config
         env_info = PolicyEnvInterface.from_mg_cfg(env_cfg)
         policy = cast(Policy, initialize_or_load_policy(env_info, policy_spec_from_uri(policy_uri)))
         assert policy.state_dict()

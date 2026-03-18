@@ -33,8 +33,8 @@ from typing import Any
 import torch
 from tensordict import TensorDict
 
-from metta.cogworks.curriculum import env_curriculum
 from metta.rl.advantage import compute_advantage
+from metta.rl.curriculum import env_curriculum
 from metta.rl.system_config import SystemConfig
 from metta.rl.trainer_config import TrainerConfig
 from metta.rl.training import TrainingEnvironmentConfig

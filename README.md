@@ -147,7 +147,6 @@ graph TD
     sim[sim]
     rl[rl]
     sweep[sweep]
-    cogworks[cogworks]
     adaptive[adaptive]
     map[map]
     common[common]
@@ -156,8 +155,7 @@ graph TD
     setup --> sim
     sim --> rl
     rl --> sweep
-    sweep --> cogworks
-    cogworks --> adaptive
+    sweep --> adaptive
     adaptive --> map
     map --> common
 ```

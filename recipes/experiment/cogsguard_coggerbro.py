@@ -17,12 +17,12 @@ from typing import Optional, Sequence
 
 from cortex.rl.feature_extractors import BoxCNNFeatureExtractorConfig
 
-import metta.cogworks.curriculum as cc
+import metta.rl.curriculum as cc
 import metta.tools as tools
 from cogames.games.cogs_vs_clips.train.cogsguard_curriculum import EventProfile
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
-from metta.cogworks.curriculum.curriculum import CurriculumConfig
+from metta.rl.curriculum.curriculum import CurriculumConfig
 from metta.rl.loss.action_supervised import ActionSupervisedConfig
 from metta.rl.loss.ppo_actor import PPOActorConfig
 from metta.rl.loss.ppo_critic import PPOCriticConfig

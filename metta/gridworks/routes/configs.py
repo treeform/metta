@@ -3,10 +3,10 @@ from typing import Sequence, Union
 
 from fastapi import APIRouter, HTTPException
 
-from metta.cogworks.curriculum.curriculum import CurriculumConfig
 from metta.common.util.fs import get_repo_root
 from metta.gridworks.common import extend_config
 from metta.gridworks.configs.registry import ConfigMaker, ConfigMakerKind, ConfigMakerRegistry
+from metta.rl.curriculum.curriculum import CurriculumEnvConfig
 from metta.sim.runner import SimulationRunConfig
 from metta.sim.simulation_config import SimulationConfig
 from metta.tools.eval import EvaluateTool
@@ -53,8 +53,8 @@ def make_configs_router() -> APIRouter:
             return cfg.env.game.map_builder
         if isinstance(cfg, (PlayTool, ReplayTool)):
             return cfg.sim.env.game.map_builder
-        if isinstance(cfg, CurriculumConfig):
-            return cfg.make().get_task().get_env_cfg().game.map_builder
+        if isinstance(cfg, CurriculumEnvConfig):
+            return cfg.make().get_task().config.game.map_builder
         if isinstance(cfg, TrainTool):
             return config_to_map_builder(cfg.training_env.curriculum)
 

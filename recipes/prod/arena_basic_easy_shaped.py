@@ -7,20 +7,20 @@ Consider adding a CogsGuard stable release recipe or migrating this one.
 
 from typing import Optional
 
-import metta.cogworks.curriculum as cc
+import metta.rl.curriculum as cc
 import mettagrid.builder.envs as eb
 from devops.runners.acceptance_criterion import AcceptanceCriterion
 from devops.stable.stable_check_groups import StableCheckGroup
 from devops.stable.stable_tool_check_registry import stable_tool_check
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
-from metta.cogworks.curriculum.curriculum import (
+from metta.common.training_compat import format_training_compat_metric_label, get_training_compat_target
+from metta.common.wandb.context import WandbConfig
+from metta.rl.curriculum.curriculum import (
     CurriculumAlgorithmConfig,
     CurriculumConfig,
 )
-from metta.cogworks.curriculum.learning_progress_algorithm import LearningProgressConfig
-from metta.common.training_compat import format_training_compat_metric_label, get_training_compat_target
-from metta.common.wandb.context import WandbConfig
+from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
 from metta.rl.policy_assets import PolicyAssetConfig
 from metta.rl.trainer_config import TorchProfilerConfig, TrainerConfig
 from metta.rl.training import CheckpointerConfig, EvaluatorConfig, TrainingEnvironmentConfig

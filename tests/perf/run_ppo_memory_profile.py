@@ -14,8 +14,8 @@ from pathlib import Path
 import torch
 
 from metta.agent.policies.default import DefaultPolicyConfig
-from metta.cogworks.curriculum import env_curriculum
 from metta.rl.checkpoint_manager import CheckpointManager
+from metta.rl.curriculum import env_curriculum
 from metta.rl.policy_assets import PolicyAssetConfig, PolicyAssetRegistry
 from metta.rl.system_config import SystemConfig
 from metta.rl.trainer import Trainer

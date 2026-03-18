@@ -2,16 +2,16 @@ from __future__ import annotations
 
 from typing import Optional, Sequence
 
-import metta.cogworks.curriculum as cc
+import metta.rl.curriculum as cc
 import metta.tools as tools
 import mettagrid.builder.envs as eb
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
-from metta.cogworks.curriculum.curriculum import (
+from metta.rl.curriculum.curriculum import (
     CurriculumAlgorithmConfig,
     CurriculumConfig,
 )
-from metta.cogworks.curriculum.learning_progress_algorithm import LearningProgressConfig
+from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
 from metta.rl.loss.sl_checkpointed_kickstarter import SLCheckpointedKickstarterConfig
 from metta.rl.policy_assets import PolicyAssetConfig
 from metta.rl.trainer_config import TorchProfilerConfig, TrainerConfig

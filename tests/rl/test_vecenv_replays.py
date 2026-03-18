@@ -1,4 +1,4 @@
-from metta.cogworks.curriculum import Curriculum, CurriculumConfig, SingleTaskGenerator
+from metta.rl.curriculum import Curriculum, CurriculumEnvConfig, SingleTaskGenerator
 from metta.rl.vecenv import make_env_func
 from mettagrid.config.mettagrid_config import MettaGridConfig
 from mettagrid.simulator.replay_log_writer import ReplayLogWriter
@@ -6,7 +6,7 @@ from mettagrid.simulator.replay_log_writer import ReplayLogWriter
 
 def test_make_env_func_creates_replay_writer(tmp_path):
     env_cfg = MettaGridConfig.EmptyRoom(num_agents=1)
-    curriculum = Curriculum(CurriculumConfig(task_generator=SingleTaskGenerator.Config(env=env_cfg)))
+    curriculum = Curriculum(CurriculumEnvConfig(task_generator=SingleTaskGenerator.Config(mg_config=env_cfg)))
 
     # Create a replay writer to pass in
     replay_dir = tmp_path / "replay"

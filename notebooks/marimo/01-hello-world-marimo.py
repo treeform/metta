@@ -96,7 +96,7 @@ def _():
         PolicyEnvInterface,
     )
 
-    from metta.cogworks.curriculum import (
+    from metta.rl.curriculum import (
         env_curriculum,
         CurriculumConfig,
         SingleTaskGenerator,

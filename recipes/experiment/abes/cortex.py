@@ -8,7 +8,7 @@ import metta.tools as tools
 from metta.agent.components.cortex import CortexTDConfig
 from metta.agent.policies.cortex import CortexBaseConfig
 from metta.agent.policy import PolicyArchitecture
-from metta.cogworks.curriculum.curriculum import CurriculumConfig
+from metta.rl.curriculum.curriculum import CurriculumConfig
 from mettagrid.util.module import load_symbol
 from recipes.prod.arena_basic_easy_shaped import (
     evaluate,

@@ -7,7 +7,7 @@ from typing import Callable
 import metta.tools as tools
 from metta.agent.policies.agalite import AGaLiTeConfig
 from metta.agent.policy import PolicyArchitecture
-from metta.cogworks.curriculum.curriculum import CurriculumConfig
+from metta.rl.curriculum.curriculum import CurriculumConfig
 from metta.rl.policy_assets import OptimizerConfig
 from recipes.prod.arena_basic_easy_shaped import (
     evaluate,

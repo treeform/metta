@@ -6,8 +6,8 @@ from pydantic import validate_call
 
 import pufferlib
 import pufferlib.vector
-from metta.cogworks.curriculum import Curriculum, CurriculumEnv
 from metta.common.util.log_config import init_logging
+from metta.rl.curriculum import Curriculum, CurriculumEnv
 from mettagrid.envs.early_reset_handler import EarlyResetHandler
 from mettagrid.envs.mettagrid_puffer_env import MettaGridPufferEnv
 from mettagrid.envs.stats_tracker import StatsTracker
@@ -44,7 +44,7 @@ def make_env_func(
 
     env = MettaGridPufferEnv(
         sim,
-        curriculum.get_task().get_env_cfg(),
+        curriculum.get_task().config,
         supervisor_policy_spec=supervisor_policy_spec,
         step_info_keys=step_info_keys,
         buf=buf,

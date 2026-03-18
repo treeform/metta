@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from typing import Optional, Sequence
 
-import metta.cogworks.curriculum as cc
+import metta.rl.curriculum as cc
 import metta.tools as tools
 from cogames.games.cogs_vs_clips.train.cogsguard_curriculum import EventProfile
 from metta.agent.policies.vit_future_attr_pred import ViTFutureAttrPredConfig
 from metta.agent.policy import PolicyArchitecture
-from metta.cogworks.curriculum.curriculum import CurriculumConfig
+from metta.rl.curriculum.curriculum import CurriculumConfig
 from metta.rl.loss.future_attribute_prediction import FutureAttributePredictionLossConfig
 from metta.rl.training.teacher import TeacherConfig
 from recipes.experiment.cogsguard import (

@@ -8,16 +8,16 @@ from typing import Optional, Sequence
 from cortex.cells import AGaLiTeCellConfig, AxonCellConfig, sLSTMCellConfig
 from cortex.stacks import build_cortex_auto_config
 
-import metta.cogworks.curriculum as cc
+import metta.rl.curriculum as cc
 import metta.tools as tools
 import mettagrid.builder.envs as eb
 from metta.agent.policies.cortex import CortexBaseConfig
 from metta.agent.policy import PolicyArchitecture
-from metta.cogworks.curriculum.curriculum import (
+from metta.rl.curriculum.curriculum import (
     CurriculumAlgorithmConfig,
     CurriculumConfig,
 )
-from metta.cogworks.curriculum.learning_progress_algorithm import LearningProgressConfig
+from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
 from metta.rl.loss.losses import LossesConfig
 from metta.rl.policy_assets import PolicyAssetConfig
 from metta.rl.trainer_config import OptimizerConfig, TorchProfilerConfig, TrainerConfig

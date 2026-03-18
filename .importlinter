@@ -16,7 +16,6 @@ root_packages =
     metta.sim
     metta.rl
     metta.sweep
-    metta.cogworks
     metta.adaptive
     metta.map
     metta.common
@@ -40,7 +39,6 @@ layers =
     metta.sim
     metta.rl
     metta.sweep
-    metta.cogworks
     metta.adaptive
     metta.map
     metta.common
@@ -67,7 +65,6 @@ forbidden_modules =
     metta.sim
     metta.rl
     metta.sweep
-    metta.cogworks
     metta.adaptive
     metta.map
     metta.app_backend

@@ -8,8 +8,8 @@ from torch import nn
 from metta.agent.components.actor import ActionProbsConfig
 from metta.agent.policies.fast import FastConfig
 from metta.agent.policy import Policy, PolicyArchitecture
-from metta.cogworks.curriculum import env_curriculum
 from metta.rl.checkpoint_manager import TRAINER_STATE_FILENAME, CheckpointManager
+from metta.rl.curriculum import env_curriculum
 from metta.rl.policy_assets import PolicyAssetConfig
 from metta.rl.system_config import SystemConfig
 from metta.rl.trainer_config import TrainerConfig

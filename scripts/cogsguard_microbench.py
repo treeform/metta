@@ -10,8 +10,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from metta.cogworks.curriculum import Curriculum
 from metta.common.wandb.context import WandbConfig
+from metta.rl.curriculum import Curriculum
 from metta.rl.torch_init import configure_torch_globally_for_performance
 from metta.rl.training import MicrobenchReporter, MicrobenchReporterConfig
 from metta.rl.training.batch import calculate_batch_sizes
@@ -180,7 +180,7 @@ def main() -> int:
     # Keep trainer batch geometry aligned with selected vecenv geometry.
     # Experience requires: trainer.batch_size // bptt_horizon == total_parallel_agents.
     curriculum = Curriculum(tool.training_env.curriculum)
-    num_agents = int(curriculum.get_task().get_env_cfg().game.num_agents)
+    num_agents = int(curriculum.get_task().config.game.num_agents)
     _target_batch_size, env_batch_size, num_envs = calculate_batch_sizes(
         forward_pass_minibatch_target_size=int(args.forward_pass_minibatch_target_size),
         num_agents=num_agents,

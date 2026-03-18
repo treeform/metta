@@ -14,7 +14,7 @@ from mettagrid.profiling.system_monitor import SystemMonitor
 
 # Keep: heavy (curriculum, distributed_helper, stats_reporter)
 if TYPE_CHECKING:
-    from metta.cogworks.curriculum import Curriculum
+    from metta.rl.curriculum import Curriculum
     from metta.rl.training.distributed_helper import DistributedHelper
     from metta.rl.training.stats_reporter import StatsReporter
 

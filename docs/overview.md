@@ -621,7 +621,7 @@ metta/
 | UpdateEpochAutoTuner       | Auto-tune epochs based on KL/clipfrac               |
 | LossScheduler              | Loss gating and scheduling over training            |
 
-### Curriculum Learning (`metta/cogworks/curriculum/`)
+### Curriculum Learning (`metta/rl/curriculum/`)
 
 Dynamic task selection based on learning progress:
 

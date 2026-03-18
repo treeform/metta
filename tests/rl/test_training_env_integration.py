@@ -2,9 +2,9 @@
 
 import numpy as np
 
-import metta.cogworks.curriculum as cc
-from metta.cogworks.curriculum import Curriculum, CurriculumConfig, SingleTaskGenerator
-from metta.cogworks.curriculum.curriculum_env import CurriculumEnv
+import metta.rl.curriculum as cc
+from metta.rl.curriculum import Curriculum, CurriculumEnvConfig, SingleTaskGenerator
+from metta.rl.curriculum.curriculum_env import CurriculumEnv
 from mettagrid.config.mettagrid_config import MettaGridConfig
 from mettagrid.envs.mettagrid_puffer_env import MettaGridPufferEnv
 from mettagrid.envs.stats_tracker import StatsTracker
@@ -17,12 +17,12 @@ def test_curriculum_env_with_stats_tracker_runs_episodes():
     env_cfg = MettaGridConfig.EmptyRoom(num_agents=2)
     env_cfg.game.max_steps = 50
 
-    curriculum = Curriculum(CurriculumConfig(task_generator=SingleTaskGenerator.Config(env=env_cfg)))
+    curriculum = Curriculum(CurriculumEnvConfig(task_generator=SingleTaskGenerator.Config(mg_config=env_cfg)))
     stats_writer = NoopStatsWriter()
 
     sim = Simulator()
     sim.add_event_handler(StatsTracker(stats_writer))
-    env = MettaGridPufferEnv(sim, curriculum.get_task().get_env_cfg())
+    env = MettaGridPufferEnv(sim, curriculum.get_task().config)
     env = CurriculumEnv(env, curriculum)
 
     num_episodes = 3
@@ -73,7 +73,7 @@ def test_curriculum_with_multiple_tasks_runs_both():
     direct_samples = set()
     for _ in range(50):
         task = curriculum.get_task()
-        max_steps = task.get_env_cfg().game.max_steps
+        max_steps = task.config.game.max_steps
         direct_samples.add(max_steps)
     # Both values should be possible to generate
     assert 20 in direct_samples or 50 in direct_samples, "Curriculum should be able to generate at least one task"
@@ -84,7 +84,7 @@ def test_curriculum_with_multiple_tasks_runs_both():
     sim.add_event_handler(StatsTracker(stats_writer))
     # Don't pre-initialize with a task - let CurriculumEnv handle it
     initial_task = curriculum.get_task()
-    env = MettaGridPufferEnv(sim, initial_task.get_env_cfg())
+    env = MettaGridPufferEnv(sim, initial_task.config)
     env = CurriculumEnv(env, curriculum)
 
     # Track which tasks we've seen by their max_steps value

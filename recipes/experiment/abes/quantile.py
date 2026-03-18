@@ -7,16 +7,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional, Sequence
 
-import metta.cogworks.curriculum as cc
+import metta.rl.curriculum as cc
 import metta.tools as tools
 import mettagrid.builder.envs as eb
 from metta.agent.policies.vit_quantile import ViTQuantileConfig
 from metta.agent.policy import PolicyArchitecture
-from metta.cogworks.curriculum.curriculum import (
+from metta.rl.curriculum.curriculum import (
     CurriculumAlgorithmConfig,
     CurriculumConfig,
 )
-from metta.cogworks.curriculum.learning_progress_algorithm import LearningProgressConfig
+from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
 from metta.rl.loss.quantile_ppo_critic import QuantilePPOCriticConfig
 from metta.rl.trainer_config import TorchProfilerConfig, TrainerConfig
 from metta.rl.training import EvaluatorConfig, TrainingEnvironmentConfig

@@ -5,7 +5,7 @@ from typing import Optional
 
 import metta.tools as tools
 from metta.agent.policy import PolicyArchitecture
-from metta.cogworks.curriculum.curriculum import CurriculumConfig
+from metta.rl.curriculum.curriculum import CurriculumConfig
 from recipes.experiment.abes._mamba_recipe_utils import (
     DEFAULT_BATCH_SIZE,
     DEFAULT_FORWARD_PASS_MINIBATCH_TARGET_SIZE,

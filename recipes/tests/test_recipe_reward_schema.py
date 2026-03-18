@@ -4,7 +4,7 @@ from importlib import import_module
 
 import pytest
 
-from metta.cogworks.curriculum import Curriculum
+from metta.rl.curriculum import Curriculum
 from mettagrid.config.reward_config import AgentReward
 from mettagrid.simulator import Simulation
 
@@ -53,7 +53,7 @@ ENV_FACTORIES: list[tuple[str, str, tuple[str, ...]]] = [
 def test_recipe_curriculum_tasks_build_simulation(module_name: str, curriculum_factory: str) -> None:
     module = import_module(module_name)
     curriculum_cfg = getattr(module, curriculum_factory)()
-    env_cfg = Curriculum(curriculum_cfg, seed=0).get_task().get_env_cfg()
+    env_cfg = Curriculum(curriculum_cfg, seed=0).get_task().config
 
     sim = Simulation(env_cfg)
     assert sim.num_agents == env_cfg.game.num_agents

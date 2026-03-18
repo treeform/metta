@@ -1,5 +1,4 @@
 from cogames.variants import VariantRegistry
-from metta.cogworks.curriculum.learning_progress_algorithm import LearningProgressConfig
 from metta.games.games import make_game
 from metta.games.hunger.tree_curriculum import (
     HungerTreeTaskGenerator,
@@ -7,6 +6,7 @@ from metta.games.hunger.tree_curriculum import (
     hunger_mechanics,
     make_hunger_tree_curriculum,
 )
+from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
 
 _HUNGER_PREFIXES = ("metta.games.hunger.",)
 
@@ -37,7 +37,7 @@ def test_hunger_tree_task_generator_scopes_env_to_full_hunger_interface() -> Non
         max_combination_size=2,
     ).create()
 
-    task_env = generator.get_task(0)
+    task_env = generator.get_task(0).config
     full_env = make_game(
         "hunger",
         num_agents=8,
@@ -51,7 +51,7 @@ def test_hunger_tree_task_generator_scopes_env_to_full_hunger_interface() -> Non
 
     # Interface order must stay stable across tasks so feature ids remain consistent.
     for task_id in range(1, 8):
-        next_env = generator.get_task(task_id)
+        next_env = generator.get_task(task_id).config
         assert next_env.game.resource_names == full_env.game.resource_names
         assert next_env.game.id_map().tag_names() == full_env.game.id_map().tag_names()
 
@@ -71,7 +71,7 @@ def test_hunger_tree_curriculum_keeps_full_interface_with_subset_mechanics() -> 
     )
     generator = curriculum.task_generator.create()
 
-    task_env = generator.get_task(0)
+    task_env = generator.get_task(0).config
     full_env = make_game(
         "hunger",
         num_agents=8,

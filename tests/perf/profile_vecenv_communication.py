@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 import pufferlib
 import pufferlib.vector
-from metta.cogworks.curriculum import Curriculum
+from metta.rl.curriculum import Curriculum
 from metta.rl.vecenv import make_vecenv
 from recipes.experiment import cogsguard
 

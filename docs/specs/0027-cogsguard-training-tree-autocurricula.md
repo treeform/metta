@@ -105,13 +105,12 @@ Implement a versioned `training_tree` system with:
 
 ### Training/Curriculum Surfaces
 
-- `metta/cogworks/curriculum/task_generator.py` supports `SingleTaskGenerator`, `BucketedTaskGenerator`,
-  `TaskGeneratorSet`, and `CyclicTaskGeneratorSet`.
-- `metta/cogworks/curriculum/curriculum.py` supports active-task pools + pluggable algorithms, but has no prerequisite
-  DAG semantics.
-- `metta/cogworks/curriculum/learning_progress_algorithm.py` and
-  `metta/cogworks/curriculum/prioritized_regret_algorithm.py` provide adaptive sampling but are task-id based, not
-  tree-node aware.
+- `metta/rl/curriculum/task_generator.py` supports `SingleTaskGenerator`, `BucketedTaskGenerator`, `TaskGeneratorSet`,
+  and `CyclicTaskGeneratorSet`.
+- `metta/rl/curriculum/curriculum.py` supports active-task pools + pluggable algorithms, but has no prerequisite DAG
+  semantics.
+- `metta/rl/curriculum/learning_progress_algorithm.py` and `metta/rl/curriculum/prioritized_regret_algorithm.py` provide
+  adaptive sampling but are task-id based, not tree-node aware.
 - `recipes/experiment/cogsguard.py` already merges many task generators and variants via `make_curriculum(...)`, but
   this is a flat merged set, not a canonical prerequisite tree.
 

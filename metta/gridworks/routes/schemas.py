@@ -12,7 +12,7 @@ from pydantic.json_schema import models_json_schema
 import mettagrid.mapgen.scenes
 from cogames.core import CoGameMissionVariant as MissionVariant
 from cogames.games.cogs_vs_clips.missions.mission import CvCMission as Mission
-from metta.cogworks.curriculum.curriculum import CurriculumConfig
+from metta.rl.curriculum.curriculum import CurriculumConfig
 from metta.sim.simulation_config import SimulationConfig
 from metta.tools.eval import EvaluateTool
 from metta.tools.play import PlayTool

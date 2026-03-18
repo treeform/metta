@@ -16,12 +16,12 @@ from pydantic import Field
 from metta.agent.policy import Policy
 from metta.agent.util.torch_backends import build_sdpa_context
 from metta.app_backend.clients.stats_client import StatsClient
-from metta.cogworks.curriculum import Curriculum
 from metta.common.tool import Tool
 from metta.common.util.heartbeat import record_heartbeat
 from metta.common.util.log_config import getRankAwareLogger, init_logging
 from metta.common.wandb.context import WandbConfig, WandbContext, WandbRun
 from metta.rl.checkpoint_manager import CheckpointManager
+from metta.rl.curriculum import Curriculum
 from metta.rl.loss.diff_horde import DiffHordeLossConfig
 from metta.rl.loss.losses import LossesConfig
 from metta.rl.policy_assets import PolicyAssetConfig, PolicyAssetRegistry
@@ -656,7 +656,7 @@ class TrainTool(Tool):
             self.training_env.forward_pass_minibatch_target_size, 4
         )
 
-        env_cfg = Curriculum(self.training_env.curriculum).get_task().get_env_cfg()
+        env_cfg = Curriculum(self.training_env.curriculum).get_task().config
         num_agents = int(env_cfg.game.num_agents)
         num_workers = self.training_env.num_workers
         if self.training_env.vectorization == "serial":
@@ -695,7 +695,7 @@ class TrainTool(Tool):
         # Create a short evaluation environment (100 steps instead of 1000+)
         # This makes evaluations complete in ~10-20 seconds instead of minutes
         curriculum = Curriculum(self.training_env.curriculum)
-        eval_env = curriculum.get_task().get_env_cfg().model_copy(deep=True)
+        eval_env = curriculum.get_task().config.model_copy(deep=True)
         eval_env.game.max_steps = 100
 
         self.evaluator.training_replay_envs = [

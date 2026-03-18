@@ -9,10 +9,7 @@ from mettagrid.config.mettagrid_config import MettaGridConfig
 
 class _FakeTask:
     def __init__(self, env_cfg: MettaGridConfig):
-        self._env_cfg = env_cfg
-
-    def get_env_cfg(self) -> MettaGridConfig:
-        return self._env_cfg
+        self.config = env_cfg
 
 
 def _make_evaluator(cfg: EvaluatorConfig) -> Evaluator:

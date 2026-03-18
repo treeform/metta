@@ -12,7 +12,7 @@ import pytest
 from cogames.games.cogs_vs_clips.game.multi_team import GEAR
 from cogames.play import ELEMENTS
 from metta.agent.policies.puffer_default import PufferDefaultConfig
-from metta.cogworks.curriculum.task_generator import BucketedTaskGenerator, SingleTaskGenerator, TaskGeneratorSet
+from metta.rl.curriculum.task_generator import BucketedTaskGenerator, SingleTaskGenerator, TaskGeneratorSet
 from metta.rl.training.teacher import TeacherConfig
 from metta.sweep.parameter_config import ParameterConfig
 

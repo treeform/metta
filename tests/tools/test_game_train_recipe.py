@@ -1,13 +1,13 @@
 import pytest
 
-from metta.cogworks.curriculum import Curriculum
 from metta.games.games import make_game
+from metta.rl.curriculum import Curriculum
 from recipes.game import cogs_vs_clips, cogsguard, hunger
 
 
 def test_hunger_train_uses_default_steps_when_max_steps_omitted() -> None:
     tool = hunger.train(num_agents=8, max_steps=None)
-    env_cfg = Curriculum(tool.training_env.curriculum).get_task().get_env_cfg()
+    env_cfg = Curriculum(tool.training_env.curriculum).get_task().config
     assert env_cfg.game.max_steps == hunger.DEFAULT_MAX_TRAIN_STEPS
 
 
@@ -36,7 +36,7 @@ def test_cogs_vs_clips_namespace_falls_back_for_train(monkeypatch: pytest.Monkey
     _patch_tournament_game(monkeypatch)
 
     tool = cogs_vs_clips.train(env_name="cogsguard_8agents", max_steps=321)
-    env_cfg = Curriculum(tool.training_env.curriculum).get_task().get_env_cfg()
+    env_cfg = Curriculum(tool.training_env.curriculum).get_task().config
 
     assert env_cfg.game.max_steps == 321
     assert tool.evaluator.simulations[0].suite == "cogsguard_8agents"

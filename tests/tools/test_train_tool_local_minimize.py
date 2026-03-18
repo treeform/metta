@@ -1,4 +1,4 @@
-from metta.cogworks.curriculum import Curriculum
+from metta.rl.curriculum import Curriculum
 from metta.rl.training.batch import calculate_batch_sizes
 from recipes.experiment import cogsguard
 from recipes.game import hunger
@@ -8,7 +8,7 @@ def test_minimize_config_keeps_agent_aligned_batch_sizes() -> None:
     tool = cogsguard.train()
     tool._minimize_config_for_debugging()
 
-    env_cfg = Curriculum(tool.training_env.curriculum).get_task().get_env_cfg()
+    env_cfg = Curriculum(tool.training_env.curriculum).get_task().config
     num_agents = int(env_cfg.game.num_agents)
     num_workers = 1 if tool.training_env.vectorization == "serial" else tool.training_env.num_workers
     _, _, num_envs = calculate_batch_sizes(

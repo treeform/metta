@@ -11,11 +11,11 @@ import torch
 from pydantic import Field
 
 from metta.app_backend.clients.stats_client import StatsClient
-from metta.cogworks.curriculum import Curriculum
 from metta.common.util.git_helpers import GitError, get_task_commit_hash
 from metta.common.util.git_repo import REPO_SLUG
 from metta.common.util.heartbeat import record_heartbeat
 from metta.common.wandb.context import WandbRun
+from metta.rl.curriculum import Curriculum
 from metta.rl.training import TrainerComponent
 from metta.rl.utils import should_run
 from metta.sim.handle_results import render_eval_summary
@@ -229,7 +229,7 @@ class Evaluator(TrainerComponent):
                     SimulationConfig(
                         suite="training",
                         name=f"train_task_{i}",
-                        env=curriculum.get_task().get_env_cfg().model_copy(deep=True),
+                        env=curriculum.get_task().config.model_copy(deep=True),
                     )
                 )
 

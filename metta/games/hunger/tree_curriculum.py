@@ -4,15 +4,16 @@ from typing import Sequence
 
 from pydantic import Field
 
-from metta.cogworks.curriculum.curriculum import CurriculumAlgorithmConfig, CurriculumConfig
-from metta.cogworks.curriculum.tree_curriculum import (
+from metta.games.hunger.variants import VARIANTS
+from metta.rl.curriculum.curriculum import CurriculumAlgorithmConfig, CurriculumConfig
+from metta.rl.curriculum.task_generator import _auto_bind_config
+from metta.rl.curriculum.tree_curriculum import (
     MechanicsTreeDefinition,
     TreeNode,
     TreeTaskGenerator,
     build_tree_nodes,
     make_tree_curriculum_from_definition,
 )
-from metta.games.hunger.variants import VARIANTS
 
 _NON_MECHANIC_VARIANTS = {"full", "multi_year_5", "multi_year_10"}
 
@@ -54,6 +55,9 @@ class HungerTreeTaskGenerator(TreeTaskGenerator):
         max_steps: int = Field(default=250, ge=1)
         # Keep interface fixed to full hunger mechanics by default.
         interface_variants: list[str] | None = Field(default_factory=lambda: list(_HUNGER_MECHANICS))
+
+
+_auto_bind_config(HungerTreeTaskGenerator)
 
 
 def make_hunger_tree_curriculum(

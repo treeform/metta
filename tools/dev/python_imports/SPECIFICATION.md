@@ -49,8 +49,8 @@ contributors.
 
 ```python
 # CORRECT - absolute imports
-from metta.cogworks.curriculum.types import CurriculumTask
-from metta.cogworks.curriculum.stats import StatsLogger
+from metta.rl.curriculum.types import CurriculumTask
+from metta.rl.curriculum.stats import StatsLogger
 # INCORRECT - relative imports
 from .types import CurriculumTask
 from ..common.types import Config
@@ -312,7 +312,7 @@ from metta.common.types import AgentProtocol
 
 **Internal Modules** (in `metta/` directory):
 
-- **Examples:** `metta/rl/loss/__init__.py`, `metta/cogworks/curriculum/__init__.py`, `metta/sim/envs/__init__.py`
+- **Examples:** `metta/rl/loss/__init__.py`, `metta/rl/curriculum/__init__.py`, `metta/sim/envs/__init__.py`
 - **Purpose:** Python package organization (implementation detail)
 - **Should be:** Empty or minimal
 - **Rationale:**

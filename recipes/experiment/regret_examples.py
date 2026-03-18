@@ -2,15 +2,15 @@
 
 from typing import List, Optional
 
-import metta.cogworks.curriculum as cc
+import metta.rl.curriculum as cc
 import mettagrid.builder.envs as eb
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
-from metta.cogworks.curriculum.curriculum import (
+from metta.rl.curriculum.curriculum import (
     CurriculumConfig,
 )
-from metta.cogworks.curriculum.prioritized_regret_algorithm import PrioritizedRegretConfig
-from metta.cogworks.curriculum.regret_learning_progress_algorithm import RegretLearningProgressConfig
+from metta.rl.curriculum.prioritized_regret_algorithm import PrioritizedRegretConfig
+from metta.rl.curriculum.regret_learning_progress_algorithm import RegretLearningProgressConfig
 from metta.rl.loss.losses import LossesConfig
 from metta.rl.policy_assets import PolicyAssetConfig
 from metta.rl.trainer_config import TrainerConfig
@@ -157,7 +157,7 @@ def evaluate(run: str = "local.regret_test.1") -> EvaluateTool:
 
 def compare_curricula() -> dict[str, TrainTool]:
     """Create training configs to compare three curricula."""
-    from metta.cogworks.curriculum.learning_progress_algorithm import LearningProgressConfig  # noqa: PLC0415
+    from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig  # noqa: PLC0415
 
     arena_tasks = _make_arena_tasks(make_arena_env())
 

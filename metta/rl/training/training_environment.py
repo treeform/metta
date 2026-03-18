@@ -14,7 +14,7 @@ import torch
 from pydantic import Field
 from torch import Tensor
 
-from metta.cogworks.curriculum import Curriculum, CurriculumConfig, env_curriculum
+from metta.rl.curriculum import Curriculum, CurriculumConfig, env_curriculum
 from metta.rl.training.batch import calculate_batch_sizes
 from metta.rl.vecenv import make_vecenv
 from mettagrid.base_config import Config
@@ -174,7 +174,7 @@ class VectorizedTrainingEnvironment(TrainingEnvironment):
         self._vecenv = None
 
         self._curriculum = Curriculum(cfg.curriculum)
-        env_cfg = self._curriculum.get_task().get_env_cfg()
+        env_cfg = self._curriculum.get_task().config
         self._num_agents = env_cfg.game.num_agents
 
         self._replay_directory: Path | None = None
