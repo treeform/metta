@@ -91,21 +91,29 @@ kubectl --context tournament -n jobs logs <pod-name>
 
 ### GitHub Actions Workflows
 
-| Workflow                                | Triggers (on main)                                   | Deploys To                                |
-| --------------------------------------- | ---------------------------------------------------- | ----------------------------------------- |
-| Build Observatory Backend Docker Image  | `app_backend/` changes                               | `observatory` namespace                   |
-| Build Observatory Frontend Docker Image | `app_backend/frontend/` changes                      | `observatory` namespace                   |
-| Build Policy Evaluator Docker Image     | `app_backend/`, `metta/sim/`, `common/`, `packages/` | `orchestrator` namespace + tournament ECR |
-| Build and deploy Softmax.com site       | Various frontend changes                             | `softmax-com` namespace                   |
+| Workflow                            | Triggers (on main)                                   | ArgoCD App / Deploys To                          |
+| ----------------------------------- | ---------------------------------------------------- | ------------------------------------------------ |
+| deploy-observatory                  | `app_backend/` changes                               | `observatory-backend` + `orchestrator` (ArgoCD)  |
+| deploy-watcher                      | `app_backend/` changes                               | `orchestrator` (ArgoCD, sets `watcher.imageTag`) |
+| deploy-vibeservatory                | `app_backend/` changes                               | `vibeservatory` (ArgoCD)                         |
+| build-vibeservatory-image           | `app_backend/frontend/` changes                      | `dashboard` (ArgoCD)                             |
+| build-home-image                    | `app_backend/home/` changes                          | `home` (ArgoCD)                                  |
+| deploy-pr-similarity-cache-cronjob  | `devops/charts/cronjob/` changes                     | `pr-similarity-cache-cronjob` (ArgoCD)           |
+| Build Policy Evaluator Docker Image | `app_backend/`, `metta/sim/`, `common/`, `packages/` | `orchestrator` namespace + tournament ECR        |
+| Build and deploy Softmax.com site   | Various frontend changes                             | `softmax-com` namespace (Helm, not ArgoCD yet)   |
 
 ### Deploy Flow
+
+Most services deploy via ArgoCD (not direct `helm upgrade`):
 
 1. Push to `main` triggers build workflow
 2. Workflow filters for relevant file changes (skips if no changes)
 3. Builds Docker image, pushes to ECR with `sha-<full_commit_sha>` tag
-4. Configures EKS access via OIDC role assumption
-5. `helm upgrade` to production namespace
+4. Workflow calls `argocd app set <app> --parameter image.tag=<tag>`
+5. ArgoCD syncs the Helm chart from the repo with the image tag override
 6. Policy evaluator additionally retags image to tournament account ECR as `episode-runner`
+
+ArgoCD server: `argocd.softmax-research.net` App definitions: `devops/argocd/app-manifests/values.yaml`
 
 ### Monitoring a Deploy
 
@@ -359,14 +367,14 @@ kubectl --context tournament -n jobs get events --sort-by=.lastTimestamp | tail 
 
 | Area                     | Path                                                 |
 | ------------------------ | ---------------------------------------------------- |
+| ArgoCD app definitions   | `devops/argocd/app-manifests/values.yaml`            |
+| ArgoCD deploy action     | `.github/actions/argocd-deploy/action.yml`           |
 | Observatory deploy       | `.github/workflows/deploy-observatory.yml`           |
 | Watcher deploy           | `.github/workflows/deploy-watcher.yml`               |
 | Reusable deploy template | `.github/workflows/_build-and-deploy.yml`            |
 | Docker build action      | `.github/actions/docker-build/action.yml`            |
-| EKS configure action     | `.github/actions/eks-configure/action.yml`           |
 | Helm chart: backend      | `devops/charts/observatory-backend/`                 |
 | Helm chart: orchestrator | `devops/charts/orchestrator/`                        |
-| Helmfile                 | `devops/helmfile.yaml`                               |
 | Datadog config           | `devops/helm.values/datadog-values.yaml`             |
 | Datadog monitors         | `devops/helm.values/datadog-monitors.yaml`           |
 | Health server            | `app_backend/src/metta/app_backend/health_server.py` |

@@ -120,3 +120,11 @@ apps:
     source:
       repoURL: git@github.com:Metta-AI/metta.git
       path: devops/charts/cronjob
+      helm:
+        valuesObject:
+          datadog:
+            service: pr-similarity-cache-refresh
+
+  # legacy chart with redirect ingress from old observatory.softmax-research.net
+  - name: observatory
+    namespace: observatory

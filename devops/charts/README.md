@@ -6,28 +6,17 @@ Make sure your `~/.kube/config` is configured.
 
 Install necessary tools with `./devops/macos/setup_machine.py --devops`.
 
-## Updating charts
+## Deployment
 
-### Helmfile-powered charts
+All charts are deployed via ArgoCD. Application definitions live in `devops/argocd/app-manifests/values.yaml`.
 
-Most of the infrastructure is described by `helmfile.yaml`.
+- Apps pointing to this repo auto-sync when changes are merged to `main`.
+- Apps with `automated: null` require manual sync via ArgoCD UI/CLI.
 
-This file describes several Helm charts:
+To update a chart, edit it and merge to `main`. ArgoCD picks up the changes automatically.
 
-- core services such as `ingress-nginx` and `cert-manager`
-- `skypilot` chart (which is our fork of the upstream SkyPilot helm chart)
+For manual sync:
 
-How to update infra charts:
-
-1. Edit some charts and/or `helmfile.yaml`.
-2. Then run `helmfile apply`.
-
-Refer to [helmfile documentation](https://helmfile.readthedocs.io/en/latest/) for more details.
-
-### Observatory
-
-Observatory charts (`./observatory` and `./observatory-backend`) are deployed by CI/CD pipelines powered by GitHub
-Actions.
-
-Image tag values are updated on each build, so we can't describe these charts with all up-to-date values statically in
-`helmfile.yaml`.
+```bash
+argocd app sync <app-name>
+```

@@ -18,42 +18,14 @@ Collects GitHub repository metrics using the modular collector architecture:
 
 ### Production Deployment
 
-Automatically deployed by GitHub Actions when you merge to `main`.
+Deployed via ArgoCD. Application definitions live in `devops/argocd/app-manifests/values.yaml`.
 
-Or deploy manually:
-
-```bash
-cd devops/charts
-helmfile apply -l name=dashboard-cronjob
-```
+Changes merged to `main` are automatically synced by ArgoCD.
 
 ### Development/Testing Deployment
 
 For testing new collectors or configurations, deploy a `-dev` copy alongside production.
-
-1. **Uncomment the dev section** in `devops/charts/helmfile.yaml`:
-
-   ```yaml
-   - name: dashboard-cronjob-dev
-     <<: *cronjob_template
-     values:
-       - schedule: "*/5 * * * *"  # More frequent for testing
-       - image:
-           name: dashboard-collector
-           tag: "your-feature-branch"
-       - datadog:
-           service: dashboard-collector-dev
-           env: dev
-   ```
-
-2. **Deploy**:
-   ```bash
-   cd devops/charts
-   helmfile apply -i -l name=dashboard-cronjob-dev
-   ```
-
-This deploys to the same `monitoring` namespace with `-dev` suffix, reuses the prod service account, and tags metrics
-with `env:development` for easy filtering in Datadog.
+See `devops/charts/CRONJOB_DEV_WORKFLOW.md` for the full workflow.
 
 **Note**: Services suffixed with `-dev` are safe to destroy and clean up.
 
@@ -74,18 +46,20 @@ To add another collector (e.g., AWS infrastructure metrics):
    CMD ["python", "devops/datadog/run_collector.py", "aws", "--push"]
    ```
 
-3. **Add to `helmfile.yaml`** (reuse the SAME chart):
+3. **Add to `devops/argocd/app-manifests/values.yaml`**:
    ```yaml
-   - name: aws-collector
-     chart: ./cronjob # Same chart, different collector
-     version: 0.1.0
+   - name: aws-collector-cronjob
      namespace: monitoring
-     values:
-       - schedule: '*/15 * * * *' # Every 15 minutes
-       - image:
-           name: 'aws-collector'
-       - datadog:
-           service: 'aws-collector'
+     source:
+       repoURL: git@github.com:Metta-AI/metta.git
+       path: devops/charts/cronjob
+       helm:
+         valuesObject:
+           schedule: '*/15 * * * *'
+           image:
+             name: 'aws-collector'
+           datadog:
+             service: 'aws-collector'
    ```
 
 That's it! One chart, multiple collectors with different schedules. Commands come from Dockerfiles.

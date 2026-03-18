@@ -4,35 +4,36 @@ Quick guide for deploying and cleaning up dev cronjob instances.
 
 ## Deploy Dev Cronjob
 
-1. **Uncomment the dev release** in `helmfile.yaml`:
+1. **Add a dev entry** in `devops/argocd/app-manifests/values.yaml`:
 
    ```yaml
    - name: pr-similarity-cache-cronjob-dev
-     <<: *cronjob_template
-     values:
-       - schedule: "*/5 * * * *"
-       - datadog:
-           service: pr-similarity-cache-refresh-dev
-           env: dev
+     namespace: monitoring
+     source:
+       repoURL: git@github.com:Metta-AI/metta.git
+       path: devops/charts/cronjob
+       helm:
+         valuesObject:
+           schedule: '*/5 * * * *' # Every 5 minutes for testing
+           datadog:
+             service: pr-similarity-cache-refresh-dev
+             env: dev
    ```
 
 2. **Commit and push** to your feature branch:
 
    ```bash
-   git add devops/charts/helmfile.yaml
+   git add devops/argocd/app-manifests/values.yaml
    git commit -m "chore: enable dev cronjob for testing"
    git push
    ```
 
-3. **Trigger workflow** from your branch with dev flag:
+3. **Sync via ArgoCD**:
 
    ```bash
-   gh workflow run deploy-pr-similarity-cache-cronjob.yml \
-     -f dev=true \
-     -f branch=your-branch-name
+   argocd app sync app-of-apps # create the cronjob app
+   argocd app sync pr-similarity-cache-cronjob-dev # sync the cronjob app if auto-sync is not enabled
    ```
-
-   > **Note**: The `branch` parameter ensures the workflow uses your helmfile with the dev release uncommented.
 
 4. **Monitor deployment**:
 
@@ -50,33 +51,26 @@ Quick guide for deploying and cleaning up dev cronjob instances.
 
 ## Remove Dev Cronjob
 
-1. **Re-comment the dev release** in `helmfile.yaml`:
-
-   ```yaml
-   # - name: pr-similarity-cache-cronjob-dev
-   #   <<: *cronjob_template
-   #   ...
-   ```
+1. **Remove the dev entry** from `devops/argocd/app-manifests/values.yaml`.
 
 2. **Commit and push** to your branch (or merge to main):
 
    ```bash
-   git add devops/charts/helmfile.yaml
+   git add devops/argocd/app-manifests/values.yaml
    git commit -m "chore: remove dev cronjob"
    git push
    ```
 
-3. **Manually delete** the Helm release:
+3. **Delete the ArgoCD app** (ArgoCD won't auto-delete removed entries):
    ```bash
-   helm uninstall -n monitoring pr-similarity-cache-cronjob-dev
+   argocd app delete pr-similarity-cache-cronjob-dev
    ```
 
-> **Note**: Pushing changes to `helmfile.yaml` on main triggers prod deployments, but dev releases must be manually
-> deleted via `helm uninstall` - they won't auto-remove when you re-comment them.
+> **Note**: Removing the entry from `values.yaml` prevents ArgoCD from managing it, but the K8s resources must be
+> explicitly deleted via `argocd app delete`.
 
 ## Why This Pattern?
 
-- **Helmfile defines structure**: Declares what cronjobs exist
-- **GitHub Actions deploys**: Builds images and runs Helm with specific SHA tags
-- **Dev flag creates separate instance**: Different release name, won't interfere with prod
-- **Manual cleanup required**: Commenting out code doesn't delete K8s resources
+- **ArgoCD defines and deploys**: Declares what apps exist and syncs them from Git
+- **Dev entry creates separate instance**: Different app name, won't interfere with prod
+- **Manual cleanup required**: Removing the entry from values.yaml doesn't delete K8s resources
