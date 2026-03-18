@@ -1,5 +1,5 @@
 ---
-name: cb.fix-beads-redirect-avoid-chain-docs-optimization-opportunities
+name: cb.fix-beads-redirect-docs-opt
 description: 'Use when fixing beads redirect avoid chain docs optimization opportunities.'
 ---
 

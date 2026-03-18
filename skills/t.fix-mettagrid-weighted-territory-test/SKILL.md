@@ -1,5 +1,5 @@
 ---
-name: t.fix-run-pytest-packages-mettagrid-tests-test-weighted-territory
+name: t.fix-mettagrid-weighted-territory-test
 description: 'Use when fixing run pytest packages mettagrid tests test weighted territory.'
 ---
 

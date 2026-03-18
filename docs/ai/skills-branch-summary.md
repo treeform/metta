@@ -66,9 +66,9 @@ Most common action groups:
 
 These kept skills were rewritten with concrete domain instructions:
 
-- `cb.fix-mettagrid-preserve-per-aoe-filter-dependencies-tick-ordering`
+- `cb.fix-mettagrid-aoe-filter-tick-ordering`
 - `cb.implement-config-opt-jobs-auto-verbose-failures-cpp-mettagrid`
-- `t.fix-run-pytest-packages-mettagrid-tests-test-weighted-territory`
+- `t.fix-mettagrid-weighted-territory-test`
 - `t.implement-packages-mettagrid-tests-test-aoe`
 - `tr.analyze-hot-loops-performance-optimizations`
 - `tr.fix-benchmark-run-cog-eval-after-all-merged-fixes`

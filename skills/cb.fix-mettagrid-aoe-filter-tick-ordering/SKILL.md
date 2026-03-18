@@ -1,5 +1,5 @@
 ---
-name: cb.fix-mettagrid-preserve-per-aoe-filter-dependencies-tick-ordering
+name: cb.fix-mettagrid-aoe-filter-tick-ordering
 description: 'Use when fixing mettagrid preserve per AOE filter dependencies tick ordering.'
 ---
 
