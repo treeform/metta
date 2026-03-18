@@ -18,20 +18,62 @@ on:
       - ".github/workflows/deploy-vibeservatory.yml"
   workflow_dispatch: {}
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CI_APP_ID: ${{ secrets.CI_APP_ID }}
+  CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
 jobs:
-  build-and-deploy:
+  build:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 20
     permissions:
       id-token: write
       contents: read
+    outputs:
+      image_tag: ${{ steps.build-image.outputs.tag }}
 
-    uses: ./.github/workflows/_build-and-deploy.yml
-    secrets: inherit
-    with:
-      image_name: metta-app-backend
-      dockerfile: ./devops/docker/Dockerfile.backend
-      tag_suffix: -vibeservatory
-      namespace: observatory
-      release: vibeservatory
-      chart: ./devops/charts/vibeservatory
-      production_helm_values: >-
-        --set datadog.env=production
+    steps:
+      - id: ci-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.CI_APP_ID }}
+          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ steps.ci-token.outputs.token }}
+
+      - name: Build Docker image
+        id: build-image
+        uses: ./.github/actions/docker-build
+        with:
+          image_name: metta-app-backend
+          dockerfile: ./devops/docker/Dockerfile.backend
+          suffix: -vibeservatory
+          aws_role: ${{ vars.AWS_ROLE }}
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - id: ci-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.CI_APP_ID }}
+          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ steps.ci-token.outputs.token }}
+          sparse-checkout: .github/actions/argocd-deploy
+
+      - uses: ./.github/actions/argocd-deploy
+        with:
+          app_name: vibeservatory
+          image_tag: ${{ needs.build.outputs.image_tag }}
+          argocd_auth_token: ${{ secrets.ARGOCD_AUTH_TOKEN }}

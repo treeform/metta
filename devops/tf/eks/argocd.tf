@@ -71,6 +71,12 @@ resource "kubernetes_secret" "argocd_secret" {
     "server.secretkey"      = random_password.argocd_server_secret_key.result
     "webhook.github.secret" = random_password.argocd_webhook_secret.result
   }
+
+  # ArgoCD writes account tokens (e.g. github_actions_bot) into this secret at runtime.
+  # Without ignore_changes, terraform apply wipes those tokens.
+  lifecycle {
+    ignore_changes = [data]
+  }
 }
 
 data "aws_secretsmanager_secret" "discord_webhook" {

@@ -17,36 +17,24 @@ on:
       - ".github/workflows/deploy-observatory.yml"
   workflow_dispatch: {}
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+
 env:
   CI_APP_ID: ${{ secrets.CI_APP_ID }}
   CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
 
 jobs:
-  build-and-deploy-backend:
+  build:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 20
     permissions:
       id-token: write
       contents: read
-    uses: ./.github/workflows/_build-and-deploy.yml
-    secrets: inherit
-    with:
-      image_name: metta-app-backend
-      dockerfile: ./devops/docker/Dockerfile.backend
-      skip_checks: true
-      namespace: observatory
-      release: observatory-backend
-      chart: ./devops/charts/observatory-backend
-      production_helm_values: |
-        --set otel.enabled=true \
-        --set otel.env=production
+    outputs:
+      image_tag: ${{ steps.build-image.outputs.tag }}
 
-  deploy-orchestrator:
-    name: "Deploy Orchestrator"
-    needs: build-and-deploy-backend
-    if: github.ref == 'refs/heads/main' && needs.build-and-deploy-backend.outputs.image_tag != ''
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    permissions:
-      id-token: write
-      contents: read
     steps:
       - id: ci-token
         uses: actions/create-github-app-token@v1
@@ -56,50 +44,45 @@ jobs:
       - uses: actions/checkout@v6
         with:
           token: ${{ steps.ci-token.outputs.token }}
-      - name: Configure EKS
-        uses: ./.github/actions/eks-configure
-        with:
-          aws_role: ${{ vars.AWS_ROLE }}
-      - name: Preflight release lock check
-        uses: ./.github/actions/helm-preflight-lock-check
-        with:
-          namespace: orchestrator
-          release: orchestrator
-      - name: Deploy orchestrator
-        run: |
-          helm upgrade -i \
-            --atomic --timeout 15m \
-            -n orchestrator \
-            orchestrator \
-            ./devops/charts/orchestrator \
-            --reuse-values \
-            --set image.name=metta-app-backend \
-            --set image.tag=${{ needs.build-and-deploy-backend.outputs.image_tag }} \
-            --set otel.enabled=true \
-            --set otel.env=production
-      - name: Collect deploy failure diagnostics
-        if: failure()
-        uses: ./.github/actions/deploy-failure-diagnostics
-        with:
-          namespace: orchestrator
-          release: orchestrator
 
-  notify-discord:
-    name: Notify Discord
-    needs: [build-and-deploy-backend, deploy-orchestrator]
-    if: always()
+      - name: Build Docker image
+        id: build-image
+        uses: ./.github/actions/docker-build
+        with:
+          image_name: metta-app-backend
+          dockerfile: ./devops/docker/Dockerfile.backend
+          aws_role: ${{ vars.AWS_ROLE }}
+
+  deploy-backend:
+    name: "Deploy Observatory Backend"
+    needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    permissions:
-      actions: read
-      contents: read
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
         with:
-          sparse-checkout: .github/actions/notify-discord-status
-      - uses: ./.github/actions/notify-discord-status
+          sparse-checkout: .github/actions/argocd-deploy
+
+      - uses: ./.github/actions/argocd-deploy
         with:
-          webhook-url: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          package-name: observatory
-          version: ${{ needs.build-and-deploy-backend.outputs.image_tag }}
-          success-message: "observatory deployed: `${{ needs.build-and-deploy-backend.outputs.image_tag }}`"
-          needs-context: ${{ toJSON(needs) }}
+          app_name: observatory-backend
+          image_tag: ${{ needs.build.outputs.image_tag }}
+          argocd_auth_token: ${{ secrets.ARGOCD_AUTH_TOKEN }}
+
+  deploy-orchestrator:
+    name: "Deploy Orchestrator"
+    needs: [build, deploy-backend]
+    if: github.ref == 'refs/heads/main'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions/argocd-deploy
+
+      - uses: ./.github/actions/argocd-deploy
+        with:
+          app_name: orchestrator
+          image_tag: ${{ needs.build.outputs.image_tag }}
+          argocd_auth_token: ${{ secrets.ARGOCD_AUTH_TOKEN }}

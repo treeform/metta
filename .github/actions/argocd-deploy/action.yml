@@ -1,0 +1,38 @@
+name: "Deploy via ArgoCD"
+description: "Set image tag and sync an ArgoCD application"
+
+inputs:
+  app_name:
+    description: "ArgoCD application name"
+    required: true
+  image_tag:
+    description: "Docker image tag to deploy"
+    required: true
+  argocd_auth_token:
+    description: "ArgoCD auth token"
+    required: true
+  parameter_name:
+    description: "Helm parameter name for the image tag"
+    required: false
+    default: "image.tag"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install ArgoCD CLI
+      shell: bash
+      run: |
+        curl -sSL -o argocd https://github.com/argoproj/argo-cd/releases/download/v3.3.3/argocd-linux-amd64
+        chmod +x argocd
+        sudo mv argocd /usr/local/bin/
+
+    - name: Deploy via ArgoCD
+      shell: bash
+      env:
+        ARGOCD_SERVER: argocd.softmax-research.net
+        ARGOCD_AUTH_TOKEN: ${{ inputs.argocd_auth_token }}
+        ARGOCD_OPTS: --grpc-web
+      run: |
+        argocd app set ${{ inputs.app_name }} \
+          --parameter ${{ inputs.parameter_name }}=${{ inputs.image_tag }}
+        argocd app sync ${{ inputs.app_name }}

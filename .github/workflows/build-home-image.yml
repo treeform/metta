@@ -51,17 +51,12 @@ jobs:
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
-      - name: Install ArgoCD CLI
-        run: |
-          curl -sSL -o argocd https://github.com/argoproj/argo-cd/releases/download/v3.3.3/argocd-linux-amd64
-          chmod +x argocd
-          sudo mv argocd /usr/local/bin/
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions/argocd-deploy
 
-      - name: Deploy via ArgoCD
-        env:
-          ARGOCD_SERVER: argocd.softmax-research.net
-          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
-          ARGOCD_OPTS: --grpc-web
-        run: |
-          argocd app set home --parameter image.tag=${{ needs.build.outputs.image_tag }}
-          argocd app sync home
+      - uses: ./.github/actions/argocd-deploy
+        with:
+          app_name: home
+          image_tag: ${{ needs.build.outputs.image_tag }}
+          argocd_auth_token: ${{ secrets.ARGOCD_AUTH_TOKEN }}
