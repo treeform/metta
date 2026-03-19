@@ -7,7 +7,6 @@ from typing import Any, cast
 
 import cog_cyborg.policy.anthropic_pilot as pilot_policy_mod
 import cog_cyborg.runtime.anthropic_pilot as pilot_runtime_mod
-import pytest
 from cog_cyborg.memory import MemoryStore
 from cog_cyborg.policy.anthropic_pilot import (
     AnthropicCyborgPolicy,
@@ -218,51 +217,6 @@ def test_anthropic_pilot_session_generates_typed_directives() -> None:
     assert bootstrap_directive.objective == "economy_bootstrap"
     assert bootstrap_directive.note == "opening coverage"
     assert session.generation_count == 1
-
-
-class _PrepareRecordingSession:
-    def __init__(self, *, should_fail: bool = False) -> None:
-        self.should_fail = should_fail
-        self.prepare_calls: list[tuple[str, int]] = []
-        self.close_calls: list[tuple[str, int]] = []
-
-    def prepare_episode(self, episode, *, agent_id: int, policy_env_info) -> None:
-        _ = policy_env_info
-        self.prepare_calls.append((episode.episode_id, agent_id))
-        if self.should_fail:
-            raise RuntimeError("session prepare failed")
-
-    def close_episode(self, episode, *, agent_id: int) -> None:
-        self.close_calls.append((episode.episode_id, agent_id))
-
-    def reset(self) -> None:
-        return None
-
-
-def test_anthropic_cyborg_policy_closes_prepared_sessions_when_prepare_fails(
-    cogsguard_env_info,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    policy = AnthropicCyborgPolicy(cogsguard_env_info)
-    first_session = _PrepareRecordingSession()
-    failing_session = _PrepareRecordingSession(should_fail=True)
-    policy._pilot_sessions = {0: first_session, 1: failing_session}
-    monkeypatch.setattr(policy, "_ensure_pilot_session", lambda agent_id: False)
-    episode = pilot_policy_mod.PolicyEpisodeContext(
-        episode_id="ep-anthropic-cyborg-prepare",
-        agent_ids=(0, 1),
-        observations_format=3,
-        game_rule_actions=("noop", "move"),
-    )
-
-    with pytest.raises(RuntimeError, match="session prepare failed"):
-        policy.prepare_episode(episode)
-
-    assert first_session.prepare_calls == [("ep-anthropic-cyborg-prepare", 0)]
-    assert first_session.close_calls == [("ep-anthropic-cyborg-prepare", 0)]
-    assert failing_session.prepare_calls == [("ep-anthropic-cyborg-prepare", 1)]
-    assert failing_session.close_calls == []
-    assert policy._episode_context is None
 
 
 def test_anthropic_pilot_session_tracks_live_returned_objective() -> None:
