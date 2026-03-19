@@ -274,3 +274,34 @@ class TrainingPipelineAuditSnapshot(BaseModel):
     multi_policy: MultiPolicySupportAudit
     launch_reliability: LaunchReliabilityAudit
     loss_inventory: LossInventoryAudit
+
+
+class FeedPost(BaseModel):
+    kind: str
+    timestamp: str
+    header: str
+    body: str = ""
+    link_url: str = ""
+
+    @classmethod
+    def build(cls, kind: str, header: str, body: str = "", link_url: str = "") -> "FeedPost":
+        return cls(
+            kind=kind,
+            timestamp=datetime.now(tz=UTC).isoformat(),
+            header=header,
+            body=body,
+            link_url=link_url,
+        )
+
+
+class SummaryFeed(BaseModel):
+    generated_at: str
+    posts: list[FeedPost] = Field(default_factory=list)
+
+    @classmethod
+    def build(cls, posts: list[FeedPost]) -> "SummaryFeed":
+        sorted_posts = sorted(posts, key=lambda p: p.timestamp, reverse=True)
+        return cls(
+            generated_at=datetime.now(tz=UTC).isoformat(),
+            posts=sorted_posts,
+        )

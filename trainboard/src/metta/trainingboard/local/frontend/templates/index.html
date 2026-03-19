@@ -209,6 +209,93 @@
       .status-inline.error {
         color: var(--danger);
       }
+      .feed {
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: var(--bg-panel);
+        padding: 14px;
+      }
+      .feed h2 {
+        margin: 0;
+        font-size: clamp(20px, 1.6vw, 30px);
+        letter-spacing: 0.01em;
+      }
+      .feed-list {
+        margin: 10px 0 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 8px;
+      }
+      .feed-item {
+        border: 1px solid var(--line-soft);
+        border-radius: 12px;
+        background: var(--list-bg);
+        padding: 10px 12px;
+        display: grid;
+        gap: 4px;
+      }
+      .feed-item-top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .feed-kind-badge {
+        border-radius: 999px;
+        padding: 2px 8px;
+        font-size: clamp(10px, 0.72vw, 11px);
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+      }
+      .feed-kind-badge.analysis {
+        border: 1px solid var(--bet-now-border);
+        color: var(--focus);
+        background: var(--bg-soft);
+      }
+      .feed-kind-badge.experiment {
+        border: 1px solid var(--bet-next-border);
+        color: var(--focus-2);
+        background: var(--bg-soft);
+      }
+      .feed-kind-badge.default {
+        border: 1px solid var(--line);
+        color: var(--muted);
+        background: var(--bg-soft);
+      }
+      .feed-time {
+        color: var(--muted);
+        font-size: clamp(10px, 0.72vw, 12px);
+        white-space: nowrap;
+      }
+      .feed-item-header {
+        font-weight: 700;
+        font-size: clamp(14px, 1vw, 17px);
+      }
+      .feed-item-body {
+        color: var(--muted);
+        font-size: clamp(12px, 0.85vw, 14px);
+        line-height: 1.4;
+      }
+      .feed-item-link {
+        margin-top: 2px;
+      }
+      .feed-item-link a {
+        color: var(--focus-2);
+        font-size: clamp(11px, 0.82vw, 13px);
+        text-decoration: none;
+      }
+      .feed-item-link a:hover,
+      .feed-item-link a:focus-visible {
+        color: var(--focus);
+        text-decoration: underline;
+      }
+      .feed-empty {
+        color: var(--muted);
+        font-size: clamp(12px, 0.85vw, 14px);
+        padding: 8px 0;
+      }
       .top-bets {
         margin-top: 12px;
         border: 1px solid var(--line);
@@ -618,6 +705,13 @@
   </head>
   <body>
     <main>
+      <section class="feed">
+        <h2>Summary Feed</h2>
+        <ul class="feed-list" id="analysisFeedList">
+          <li class="feed-empty">No feed updates yet.</li>
+        </ul>
+      </section>
+
       <section class="hero">
         <h1>Training Flywheel Board</h1>
         <div class="hero-stack">

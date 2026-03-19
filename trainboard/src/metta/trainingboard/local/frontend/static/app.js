@@ -56,11 +56,11 @@ function formatNumber(value, digits = 2) {
 }
 
 function formatPercent(value, digits = 1) {
-  const numeric = Number(value);
+  const numeric = Number(value)
   if (!Number.isFinite(numeric)) {
-    return "-";
+    return '-'
   }
-  return `${(numeric * 100).toFixed(digits)}%`;
+  return `${(numeric * 100).toFixed(digits)}%`
 }
 
 function compactPrinciple(principle) {
@@ -185,21 +185,21 @@ function bucketHtml(label, toneClass, tasks, impactMetrics, executionMetrics) {
   `
 }
 
-function healthCardHtml(label, value, meta = "") {
+function healthCardHtml(label, value, meta = '') {
   return `
     <article class="health-card">
       <div class="health-label">${escapeHtml(label)}</div>
       <div class="health-value">${escapeHtml(String(value))}</div>
-      <div class="health-meta">${escapeHtml(meta || "-")}</div>
+      <div class="health-meta">${escapeHtml(meta || '-')}</div>
     </article>
-  `;
+  `
 }
 
 function assessmentCardHtml(label, assessment) {
-  const status = String(assessment?.status || "not_measurable");
-  const headline = assessment?.headline || "Not measurable";
-  const detail = assessment?.detail || "-";
-  const statusLabel = status.replaceAll("_", " ");
+  const status = String(assessment?.status || 'not_measurable')
+  const headline = assessment?.headline || 'Not measurable'
+  const detail = assessment?.detail || '-'
+  const statusLabel = status.replaceAll('_', ' ')
   return `
     <article class="assessment-card">
       <div class="assessment-title">${escapeHtml(label)}</div>
@@ -207,15 +207,15 @@ function assessmentCardHtml(label, assessment) {
       <div class="assessment-headline">${escapeHtml(headline)}</div>
       <div class="assessment-detail">${escapeHtml(detail)}</div>
     </article>
-  `;
+  `
 }
 
 function kvRowHtml(label, value) {
-  return `<li><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}</strong></li>`;
+  return `<li><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}</strong></li>`
 }
 
 function funnelStageHtml(label, value, ratio) {
-  const numericRatio = Number.isFinite(Number(ratio)) ? Math.max(0, Math.min(1, Number(ratio))) : 0;
+  const numericRatio = Number.isFinite(Number(ratio)) ? Math.max(0, Math.min(1, Number(ratio))) : 0
   return `
     <article class="funnel-stage">
       <div class="funnel-stage-head">
@@ -224,148 +224,199 @@ function funnelStageHtml(label, value, ratio) {
       </div>
       <div class="funnel-progress"><span style="width: ${(numericRatio * 100).toFixed(1)}%"></span></div>
     </article>
-  `;
+  `
+}
+
+function formatDateOnly(value) {
+  if (!value) return '-'
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return String(value)
+  return parsed.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+}
+
+const KIND_STYLES = {
+  analysis: { badge: 'analysis', label: 'Analysis' },
+  experiment: { badge: 'experiment', label: 'Experiment' },
+}
+
+function kindStyle(kind) {
+  const key = String(kind || '')
+    .split('_')[0]
+    .toLowerCase()
+  return KIND_STYLES[key] || { badge: 'default', label: kind || 'Update' }
+}
+
+function feedItemHtml(post) {
+  const style = kindStyle(post.kind)
+  const header = escapeHtml(post.header || 'Untitled')
+  const bodyText = escapeHtml(post.body || '')
+  const time = formatDateOnly(post.timestamp)
+  const linkHtml = post.link_url
+    ? `<div class="feed-item-link"><a href="${escapeHtml(post.link_url)}" target="_blank" rel="noopener noreferrer">View details &rarr;</a></div>`
+    : ''
+  return `
+    <li class="feed-item">
+      <div class="feed-item-top">
+        <span class="feed-kind-badge ${style.badge}">${escapeHtml(style.label)}</span>
+        <span class="feed-time">${time}</span>
+      </div>
+      <div class="feed-item-header">${header}</div>
+      <div class="feed-item-body">${bodyText}</div>
+      ${linkHtml}
+    </li>
+  `
+}
+
+function renderAnalysisFeed(feed) {
+  const listRoot = document.getElementById('analysisFeedList')
+  if (!listRoot) return
+
+  const posts = feed?.posts || []
+  if (posts.length === 0) {
+    listRoot.innerHTML = '<li class="feed-empty">No feed updates yet.</li>'
+    return
+  }
+  listRoot.innerHTML = posts.map(feedItemHtml).join('')
 }
 
 function renderPipelineSnapshot(pipeline) {
-  const cardsRoot = document.getElementById("pipelineHealthCards");
-  const coverageRoot = document.getElementById("searchCoverageList");
-  const meaningfulRoot = document.getElementById("meaningfulResultsSummary");
+  const cardsRoot = document.getElementById('pipelineHealthCards')
+  const coverageRoot = document.getElementById('searchCoverageList')
+  const meaningfulRoot = document.getElementById('meaningfulResultsSummary')
   if (!cardsRoot || !coverageRoot || !meaningfulRoot) {
-    return;
+    return
   }
 
   if (!pipeline.available) {
-    cardsRoot.innerHTML = healthCardHtml("Pipeline Metrics", "Unavailable", (pipeline.notes || [])[0] || "-");
-    coverageRoot.innerHTML = kvRowHtml("Status", "Enable W&B metrics");
-    meaningfulRoot.innerHTML = kvRowHtml("Status", "Not measurable");
-    return;
+    cardsRoot.innerHTML = healthCardHtml('Pipeline Metrics', 'Unavailable', (pipeline.notes || [])[0] || '-')
+    coverageRoot.innerHTML = kvRowHtml('Status', 'Enable W&B metrics')
+    meaningfulRoot.innerHTML = kvRowHtml('Status', 'Not measurable')
+    return
   }
 
-  const experiments = pipeline.experiments || {};
-  const searchCoverage = pipeline.search_coverage || {};
-  const meaningful = pipeline.meaningful_results || {};
+  const experiments = pipeline.experiments || {}
+  const searchCoverage = pipeline.search_coverage || {}
+  const meaningful = pipeline.meaningful_results || {}
 
   cardsRoot.innerHTML = [
-    healthCardHtml("Running Now", Number(experiments.running_now || 0), "active experiments"),
+    healthCardHtml('Running Now', Number(experiments.running_now || 0), 'active experiments'),
     healthCardHtml(
-      "7d Starts (LB)",
+      '7d Starts (LB)',
       Number(experiments.starts_recent_7d_lower_bound || 0),
-      "running + finished + crashed",
+      'running + finished + crashed'
     ),
     healthCardHtml(
-      "7d Crash Rate",
+      '7d Crash Rate',
       formatPercent(experiments.crash_rate_recent_7d, 1),
-      `${Number(experiments.crashed_recent_7d || 0)} crashed / ${Number(experiments.finished_recent_7d || 0)} finished`,
+      `${Number(experiments.crashed_recent_7d || 0)} crashed / ${Number(experiments.finished_recent_7d || 0)} finished`
     ),
-    healthCardHtml(
-      "Stale Running",
-      Number(experiments.running_stale_gt_14d || 0),
-      "older than 14 days",
-    ),
-  ].join("");
+    healthCardHtml('Stale Running', Number(experiments.running_stale_gt_14d || 0), 'older than 14 days'),
+  ].join('')
 
   const familyRows = (searchCoverage.dominant_families_30d || [])
     .slice(0, 5)
-    .map((item) => kvRowHtml(item.family, `${item.count} (${formatPercent(item.share, 1)})`));
+    .map((item) => kvRowHtml(item.family, `${item.count} (${formatPercent(item.share, 1)})`))
   coverageRoot.innerHTML = [
-    kvRowHtml("Unique families", Number(searchCoverage.unique_families_30d || 0)),
-    kvRowHtml("Top-family share", formatPercent(searchCoverage.top_family_share_30d, 1)),
-    kvRowHtml("Coverage entropy", formatNumber(searchCoverage.family_entropy_30d, 2)),
+    kvRowHtml('Unique families', Number(searchCoverage.unique_families_30d || 0)),
+    kvRowHtml('Top-family share', formatPercent(searchCoverage.top_family_share_30d, 1)),
+    kvRowHtml('Coverage entropy', formatNumber(searchCoverage.family_entropy_30d, 2)),
     ...familyRows,
-  ].join("");
+  ].join('')
 
   meaningfulRoot.innerHTML = [
-    kvRowHtml("Measurable", meaningful.measurable ? "Yes" : "No"),
-    kvRowHtml("Primary metric", meaningful.primary_metric || "-"),
-    kvRowHtml("Metric coverage", formatPercent(meaningful.primary_metric_coverage_ratio, 1)),
-    kvRowHtml("Meaningful events (7d)", Number(meaningful.meaningful_events_7d || 0)),
-    kvRowHtml("Meaningful events (30d)", Number(meaningful.meaningful_events_30d || 0)),
-    kvRowHtml("Weekly meaningful rate", formatNumber(meaningful.weekly_meaningful_rate, 2)),
-  ].join("");
+    kvRowHtml('Measurable', meaningful.measurable ? 'Yes' : 'No'),
+    kvRowHtml('Primary metric', meaningful.primary_metric || '-'),
+    kvRowHtml('Metric coverage', formatPercent(meaningful.primary_metric_coverage_ratio, 1)),
+    kvRowHtml('Meaningful events (7d)', Number(meaningful.meaningful_events_7d || 0)),
+    kvRowHtml('Meaningful events (30d)', Number(meaningful.meaningful_events_30d || 0)),
+    kvRowHtml('Weekly meaningful rate', formatNumber(meaningful.weekly_meaningful_rate, 2)),
+  ].join('')
 }
 
 function renderPipelineAssessments(pipeline) {
-  const assessmentsRoot = document.getElementById("pipelineAssessmentCards");
+  const assessmentsRoot = document.getElementById('pipelineAssessmentCards')
   if (!assessmentsRoot) {
-    return;
+    return
   }
 
   if (!pipeline.available) {
-    assessmentsRoot.innerHTML = assessmentCardHtml("Pipeline assessments", {
-      status: "not_measurable",
-      headline: "Live metrics are unavailable.",
-      detail: (pipeline.notes || [])[0] || "Enable live W&B metrics.",
-    });
-    return;
+    assessmentsRoot.innerHTML = assessmentCardHtml('Pipeline assessments', {
+      status: 'not_measurable',
+      headline: 'Live metrics are unavailable.',
+      detail: (pipeline.notes || [])[0] || 'Enable live W&B metrics.',
+    })
+    return
   }
 
-  const assessments = pipeline.assessments || {};
+  const assessments = pipeline.assessments || {}
   assessmentsRoot.innerHTML = [
-    assessmentCardHtml("Concurrent experiments", assessments.concurrent_experiments),
-    assessmentCardHtml("Search space coverage", assessments.search_space_coverage),
-    assessmentCardHtml("Meaningful result cadence", assessments.meaningful_result_cadence),
-  ].join("");
+    assessmentCardHtml('Concurrent experiments', assessments.concurrent_experiments),
+    assessmentCardHtml('Search space coverage', assessments.search_space_coverage),
+    assessmentCardHtml('Meaningful result cadence', assessments.meaningful_result_cadence),
+  ].join('')
 }
 
 function renderResearchFunnel(funnel) {
-  const stagesRoot = document.getElementById("researchFunnelStages");
-  const summaryRoot = document.getElementById("researchFunnelSummary");
+  const stagesRoot = document.getElementById('researchFunnelStages')
+  const summaryRoot = document.getElementById('researchFunnelSummary')
   if (!stagesRoot || !summaryRoot) {
-    return;
+    return
   }
-  const stages = funnel.stages || {};
-  const paperSelected = Number(stages.paper_selected || 0);
-  const repoFound = Number(stages.author_repo_found || 0);
-  const implemented = Number(stages.implemented_in_metta || 0);
+  const stages = funnel.stages || {}
+  const paperSelected = Number(stages.paper_selected || 0)
+  const repoFound = Number(stages.author_repo_found || 0)
+  const implemented = Number(stages.implemented_in_metta || 0)
 
-  const repoRatio = paperSelected > 0 ? repoFound / paperSelected : 0;
-  const implRatio = paperSelected > 0 ? implemented / paperSelected : 0;
+  const repoRatio = paperSelected > 0 ? repoFound / paperSelected : 0
+  const implRatio = paperSelected > 0 ? implemented / paperSelected : 0
   stagesRoot.innerHTML = [
-    funnelStageHtml("Paper selected", paperSelected, 1),
-    funnelStageHtml("Author repo found", repoFound, repoRatio),
-    funnelStageHtml("Implemented in metta", implemented, implRatio),
-  ].join("");
+    funnelStageHtml('Paper selected', paperSelected, 1),
+    funnelStageHtml('Author repo found', repoFound, repoRatio),
+    funnelStageHtml('Implemented in metta', implemented, implRatio),
+  ].join('')
 
   summaryRoot.innerHTML = [
-    kvRowHtml("Tasks total", Number(funnel.tasks_total || 0)),
+    kvRowHtml('Tasks total', Number(funnel.tasks_total || 0)),
     kvRowHtml(
-      "LLM coverage",
-      `${Number(funnel.llm_scored_tasks || 0)}/${Number(funnel.tasks_total || 0)} (${formatPercent(funnel.llm_coverage, 1)})`,
+      'LLM coverage',
+      `${Number(funnel.llm_scored_tasks || 0)}/${Number(funnel.tasks_total || 0)} (${formatPercent(funnel.llm_coverage, 1)})`
     ),
-    kvRowHtml("Paper signals", Number(funnel.paper_signal_tasks || 0)),
-    kvRowHtml("Repo signals", Number(funnel.repo_signal_tasks || 0)),
-    kvRowHtml("Implemented tasks", Number(funnel.implemented_tasks || 0)),
-    kvRowHtml("Paper→Repo conv", formatPercent(stages.paper_to_repo_conversion, 1)),
-    kvRowHtml("Repo→Impl conv", formatPercent(stages.repo_to_impl_conversion, 1)),
-  ].join("");
+    kvRowHtml('Paper signals', Number(funnel.paper_signal_tasks || 0)),
+    kvRowHtml('Repo signals', Number(funnel.repo_signal_tasks || 0)),
+    kvRowHtml('Implemented tasks', Number(funnel.implemented_tasks || 0)),
+    kvRowHtml('Paper→Repo conv', formatPercent(stages.paper_to_repo_conversion, 1)),
+    kvRowHtml('Repo→Impl conv', formatPercent(stages.repo_to_impl_conversion, 1)),
+  ].join('')
 }
 
 function renderPipelineAudit(audit) {
-  const summaryRoot = document.getElementById("pipelineBaselineSummary");
+  const summaryRoot = document.getElementById('pipelineBaselineSummary')
   if (!summaryRoot) {
-    return;
+    return
   }
   if (!audit || !audit.generated_at) {
-    summaryRoot.innerHTML = kvRowHtml("Status", "Unavailable");
-    return;
+    summaryRoot.innerHTML = kvRowHtml('Status', 'Unavailable')
+    return
   }
 
-  const defaults = audit.cogsguard_train_defaults || {};
-  const multiPolicy = audit.multi_policy || {};
-  const launch = audit.launch_reliability || {};
-  const inventory = audit.loss_inventory || {};
+  const defaults = audit.cogsguard_train_defaults || {}
+  const multiPolicy = audit.multi_policy || {}
+  const launch = audit.launch_reliability || {}
+  const inventory = audit.loss_inventory || {}
   summaryRoot.innerHTML = [
-    kvRowHtml("Snapshot generated", formatDate(audit.generated_at)),
-    kvRowHtml("Train command", defaults.command || "-"),
-    kvRowHtml("Cogsguard defaults", `${defaults.default_layout || "-"} / ${Number(defaults.default_num_agents || 0)} agents`),
-    kvRowHtml("Default losses", (defaults.default_losses || []).join(", ") || "-"),
-    kvRowHtml("Multi-policy support", audit.supports_multi_policy_training ? "Yes" : "No"),
-    kvRowHtml("Multi-policy example", multiPolicy.example_recipe || "-"),
-    kvRowHtml("Example policies", (multiPolicy.example_policies || []).join(", ") || "-"),
-    kvRowHtml("Launch auto-retry", launch.has_automatic_retry ? "Enabled" : "Not built-in"),
-    kvRowHtml("Recipe loss keys", Number((inventory.recipe_loss_keys || []).length)),
-  ].join("");
+    kvRowHtml('Snapshot generated', formatDate(audit.generated_at)),
+    kvRowHtml('Train command', defaults.command || '-'),
+    kvRowHtml(
+      'Cogsguard defaults',
+      `${defaults.default_layout || '-'} / ${Number(defaults.default_num_agents || 0)} agents`
+    ),
+    kvRowHtml('Default losses', (defaults.default_losses || []).join(', ') || '-'),
+    kvRowHtml('Multi-policy support', audit.supports_multi_policy_training ? 'Yes' : 'No'),
+    kvRowHtml('Multi-policy example', multiPolicy.example_recipe || '-'),
+    kvRowHtml('Example policies', (multiPolicy.example_policies || []).join(', ') || '-'),
+    kvRowHtml('Launch auto-retry', launch.has_automatic_retry ? 'Enabled' : 'Not built-in'),
+    kvRowHtml('Recipe loss keys', Number((inventory.recipe_loss_keys || []).length)),
+  ].join('')
 }
 
 async function fetchBoardData() {
@@ -377,7 +428,7 @@ async function fetchBoardData() {
   return response.json()
 }
 
-function renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit) {
+function renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit, analysisFeed) {
   const generatedNode = document.getElementById('generatedAt')
   const scoringNode = document.getElementById('scoringMode')
   const panelRoot = document.getElementById('axisPanels')
@@ -407,6 +458,7 @@ function renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit)
     bucketHtml('Next', 'next', nextTasks, impactMetrics, executionMetrics),
     bucketHtml('Later', 'later', laterTasks, impactMetrics, executionMetrics),
   ].join('')
+  renderAnalysisFeed(analysisFeed)
   renderPipelineSnapshot(pipeline)
   renderPipelineAssessments(pipeline)
   renderPipelineAudit(pipelineAudit)
@@ -426,7 +478,8 @@ async function refreshDashboard(trigger = 'manual') {
     const pipeline = board.pipeline || {}
     const pipelineAudit = board.pipeline_audit || {}
     const funnel = board.research_funnel || {}
-    renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit)
+    const analysisFeed = board.summary_feed || {}
+    renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit, analysisFeed)
     const betCount = (taskRanking?.ranked_tasks || []).length
     const axisCount = (snapshot?.ranked_axes || []).length
     const llmScoredTasks = Number(snapshot?.llm_scored_tasks || 0)

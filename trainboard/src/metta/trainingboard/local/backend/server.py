@@ -18,12 +18,14 @@ from typing import Optional, cast
 from metta.trainingboard.llm_scoring import default_llm_cache_path, load_llm_scores_by_gid
 from metta.trainingboard.models import (
     CogsguardTrainDefaultsAudit,
+    FeedPost,
     LaunchReliabilityAudit,
     LLMTaskScores,
     LossInventoryAudit,
     MultiPolicySupportAudit,
     RankedTask,
     ResearchPaperRecord,
+    SummaryFeed,
     TrainingPipelineAuditSnapshot,
     TrainingPipelineSnapshot,
 )
@@ -62,6 +64,12 @@ _pipeline_cache_key: Optional[tuple[str, str, int]] = None
 _pipeline_cache_expires_at: float = 0.0
 _pipeline_audit_cache_payload: Optional[dict] = None
 _pipeline_audit_cache_expires_at: float = 0.0
+
+FEED_DIR_NAME = "feed"
+DEFAULT_FEED_DIR = Path("~/.trainingboard/feed").expanduser()
+FEED_CACHE_TTL_SECONDS = 30
+_feed_cache_payload: Optional[dict] = None
+_feed_cache_expires_at: float = 0.0
 
 
 def _normalize_base_path(raw: str) -> str:
@@ -231,6 +239,7 @@ def build_task_ranking_for_state_dir(state_dir: Path, limit: int = 60, leaderboa
 def build_board_payload_for_state_dir(state_dir: Path) -> dict:
     papers, llm_scores_by_gid, llm_cache_path = _load_board_inputs_for_state_dir(state_dir)
     return {
+        "summary_feed": build_summary_feed(state_dir),
         "dashboard": build_dashboard_payload(
             papers, llm_scores_by_gid=llm_scores_by_gid, llm_cache_path=llm_cache_path
         ),
@@ -354,6 +363,34 @@ def _build_unavailable_pipeline_audit_payload(exc: Exception) -> dict:
     ).model_dump()
 
 
+def _feed_dir_for_state_dir(state_dir: Path) -> Path:
+    return state_dir.expanduser() / FEED_DIR_NAME
+
+
+def _load_feed_posts(feed_dir: Path) -> list[FeedPost]:
+    if not feed_dir.is_dir():
+        return []
+    posts: list[FeedPost] = []
+    for path in sorted(feed_dir.glob("*.json"), reverse=True):
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        posts.append(FeedPost.model_validate(raw))
+    return posts
+
+
+def build_summary_feed(state_dir: Path) -> dict:
+    global _feed_cache_payload, _feed_cache_expires_at
+    now = time.monotonic()
+    if _feed_cache_payload is not None and now < _feed_cache_expires_at:
+        return _feed_cache_payload
+
+    feed_dir = _feed_dir_for_state_dir(state_dir)
+    posts = _load_feed_posts(feed_dir)
+    payload = SummaryFeed.build(posts).model_dump()
+    _feed_cache_payload = payload
+    _feed_cache_expires_at = now + FEED_CACHE_TTL_SECONDS
+    return payload
+
+
 def build_research_funnel_for_state_dir(state_dir: Path) -> dict:
     papers, llm_scores_by_gid, _ = _load_board_inputs_for_state_dir(state_dir)
     return build_research_funnel_snapshot(
@@ -423,6 +460,7 @@ class TrainingBoardHandler(BaseHTTPRequestHandler):
         api_payload_builders: dict[str, Callable[[], dict]] = {
             "/api/v1/dashboard": lambda: build_dashboard_for_state_dir(self.server.state_dir),
             "/api/v1/board": lambda: build_board_payload_for_state_dir(self.server.state_dir),
+            "/api/v1/summary-feed": lambda: build_summary_feed(self.server.state_dir),
             "/api/v1/pipeline": build_pipeline_snapshot,
             "/api/v1/pipeline-audit": build_pipeline_audit,
             "/api/v1/research-funnel": lambda: build_research_funnel_for_state_dir(self.server.state_dir),
