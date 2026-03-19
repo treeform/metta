@@ -92,18 +92,24 @@ class DistributedHelper:
             rank=rank,
         )
 
-        torch.cuda.set_device(system_cfg.device)
+        local_rank = int(os.environ.get("LOCAL_RANK", "0"))
+        resolved_device = system_cfg.device
+        if torch.device(system_cfg.device).type == "cuda":
+            resolved_device = f"cuda:{local_rank}"
+        torch.cuda.set_device(resolved_device)
+        system_cfg.device = resolved_device
 
         distributed_config = {
+            "device": resolved_device,
             "distributed": True,
             "rank": torch.distributed.get_rank(),
             "world_size": torch.distributed.get_world_size(),
-            "local_rank": int(os.environ.get("LOCAL_RANK", "0")),
+            "local_rank": local_rank,
             "is_master": torch.distributed.get_rank() == 0,
         }
 
         logger.info(
-            f"Initialized distributed training on {system_cfg.device} "
+            f"Initialized distributed training on {resolved_device} "
             f"(rank {distributed_config['rank']}/{distributed_config['world_size']})"
         )
 
