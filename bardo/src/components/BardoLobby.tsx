@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  Fragment,
   startTransition,
   type CSSProperties,
   type FormEvent,
@@ -14,12 +15,11 @@ import Image from 'next/image'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 
 import {
+  BARDO_COMMONS_COURTYARD,
   BARDO_PORTALS,
   buildBuildingPortals,
   buildSeasonBuildingPlan,
   pointInRect,
-  pointOutsideBuildings,
-  portalForPolicy,
   type BardoBuildingPortal,
   type BardoSeasonBuilding,
 } from '../lib/bardo-lobby-layout'
@@ -28,10 +28,163 @@ import type { BardoPolicy, BardoWorldState } from '../lib/types'
 const AUTH_COOKIE_NAME = process.env.NEXT_PUBLIC_OBSERVATORY_AUTH_COOKIE_NAME?.trim() || 'observatory_auth_token'
 const BARDO_BASE_PATH = (process.env.NEXT_PUBLIC_BARDO_BASE_PATH?.trim() || '').replace(/\/$/, '')
 const BARDO_AUTH_TOKEN_SESSION_STORAGE_KEY = 'bardo-auth-token'
+const BARDO_WORLD_CACHE_KEY = 'bardo-world-cache:v1'
+const BARDO_WORLD_CACHE_AT_KEY = 'bardo-world-cache-at:v1'
 const WORLD_POLL_MS = 5_000
 const WORLD_STEP_MS = 70
-const PORTAL_CAPTURE_DISTANCE = 0.03
+const DEPARTURE_CAPTURE_DISTANCE = 0.03
 const LIVE_STALE_MS = WORLD_POLL_MS * 3
+
+// Dev-only fixture for explicit layout testing via ?preview=1.
+const PREVIEW_WORLD: BardoWorldState = {
+  generatedAt: '2026-03-18T00:00:00Z',
+  totalPolicies: 10,
+  activeJobs: [],
+  seasons: [
+    {
+      seasonId: 'preview-scout',
+      name: 'Scout Trials',
+      version: 7,
+      compatVersion: '0.19',
+      createdAt: '2026-03-18T00:00:00Z',
+      stageCount: 4,
+      entrantCount: 12,
+      activeEntrantCount: 6,
+    },
+    {
+      seasonId: 'preview-guard',
+      name: 'CogsGuard League',
+      version: 3,
+      compatVersion: '0.19',
+      createdAt: '2026-03-18T00:00:00Z',
+      stageCount: 5,
+      entrantCount: 18,
+      activeEntrantCount: 10,
+    },
+    {
+      seasonId: 'preview-relay',
+      name: 'Relay Invitational',
+      version: 2,
+      compatVersion: '0.19',
+      createdAt: '2026-03-18T00:00:00Z',
+      stageCount: 3,
+      entrantCount: 9,
+      activeEntrantCount: 4,
+    },
+    {
+      seasonId: 'preview-arena',
+      name: 'Arena Finals',
+      version: 5,
+      compatVersion: '0.19',
+      createdAt: '2026-03-18T00:00:00Z',
+      stageCount: 6,
+      entrantCount: 15,
+      activeEntrantCount: 8,
+    },
+  ],
+  policies: [
+    {
+      policyId: 'preview-p1',
+      policyVersionId: 'preview-p1-v1',
+      name: 'dockrunner',
+      userId: 'preview-crew-1',
+      userName: 'Aster',
+      createdAt: '2026-03-18T00:00:00Z',
+      activeJobIds: [],
+      seasonIds: ['preview-scout'],
+    },
+    {
+      policyId: 'preview-p2',
+      policyVersionId: 'preview-p2-v1',
+      name: 'signal-keeper',
+      userId: 'preview-crew-2',
+      userName: 'Marlow',
+      createdAt: '2026-03-18T00:00:00Z',
+      activeJobIds: [],
+      seasonIds: ['preview-guard'],
+    },
+    {
+      policyId: 'preview-p3',
+      policyVersionId: 'preview-p3-v1',
+      name: 'ember-scout',
+      userId: 'preview-crew-3',
+      userName: 'Nika',
+      createdAt: '2026-03-18T00:00:00Z',
+      activeJobIds: [],
+      seasonIds: ['preview-relay'],
+    },
+    {
+      policyId: 'preview-p4',
+      policyVersionId: 'preview-p4-v1',
+      name: 'meridian',
+      userId: 'preview-crew-4',
+      userName: 'Sol',
+      createdAt: '2026-03-18T00:00:00Z',
+      activeJobIds: [],
+      seasonIds: ['preview-arena'],
+    },
+    {
+      policyId: 'preview-p5',
+      policyVersionId: 'preview-p5-v1',
+      name: 'quartz-echo',
+      userId: 'preview-crew-5',
+      userName: 'Paz',
+      createdAt: '2026-03-18T00:00:00Z',
+      activeJobIds: [],
+      seasonIds: ['preview-guard'],
+    },
+    {
+      policyId: 'preview-p6',
+      policyVersionId: 'preview-p6-v1',
+      name: 'hinge-point',
+      userId: 'preview-crew-6',
+      userName: 'Rin',
+      createdAt: '2026-03-18T00:00:00Z',
+      activeJobIds: [],
+      seasonIds: ['preview-arena'],
+    },
+    {
+      policyId: 'preview-p7',
+      policyVersionId: 'preview-p7-v1',
+      name: 'freebooter',
+      userId: 'preview-crew-7',
+      userName: 'Vale',
+      createdAt: '2026-03-18T00:00:00Z',
+      activeJobIds: [],
+      seasonIds: [],
+    },
+    {
+      policyId: 'preview-p8',
+      policyVersionId: 'preview-p8-v1',
+      name: 'mapmaker',
+      userId: 'preview-crew-8',
+      userName: 'Tomo',
+      createdAt: '2026-03-18T00:00:00Z',
+      activeJobIds: [],
+      seasonIds: [],
+    },
+    {
+      policyId: 'preview-p9',
+      policyVersionId: 'preview-p9-v1',
+      name: 'orchid-loop',
+      userId: 'preview-crew-9',
+      userName: 'Jun',
+      createdAt: '2026-03-18T00:00:00Z',
+      activeJobIds: [],
+      seasonIds: ['preview-scout'],
+    },
+    {
+      policyId: 'preview-p10',
+      policyVersionId: 'preview-p10-v1',
+      name: 'outer-lantern',
+      userId: 'preview-crew-10',
+      userName: 'Kai',
+      createdAt: '2026-03-18T00:00:00Z',
+      activeJobIds: [],
+      seasonIds: [],
+    },
+  ],
+}
 
 export function prefixBardoPath(basePath: string, path: string): string {
   const normalizedBasePath = basePath.trim().replace(/\/$/, '')
@@ -50,12 +203,7 @@ const METTASCOPE_BUILDING_SPRITES = [
   '/assets/mettascope/objects/armory.png',
   '/assets/mettascope/objects/converter.png',
 ].map((path) => prefixBardoPath(BARDO_BASE_PATH, path))
-const METTASCOPE_PORTAL_SPRITES = [
-  '/assets/mettascope/objects/junction.png',
-  '/assets/mettascope/objects/junction.working.png',
-  '/assets/mettascope/objects/generator_blue.png',
-  '/assets/mettascope/objects/charger.png',
-].map((path) => prefixBardoPath(BARDO_BASE_PATH, path))
+const METTASCOPE_ESCAPE_POD_SPRITE = prefixBardoPath(BARDO_BASE_PATH, '/assets/mettascope/objects/generator_blue.png')
 const METTASCOPE_POLICY_SPRITES = [
   '/assets/mettascope/objects/aligner.png',
   '/assets/mettascope/objects/miner.png',
@@ -163,16 +311,107 @@ function freshnessLabel(lastRefreshAtMs: number | null, nowMs: number): string {
   return `${minutes}m ago`
 }
 
-function portalQueueTarget(
-  policyId: string,
-  portal: BardoBuildingPortal | { id: string; x: number; y: number }
-): {
+function worldStateSourceMessage(source: string | null): string | null {
+  if (source === 'stale-cache') {
+    return 'Showing cached Bardo data because the live backend is currently unavailable.'
+  }
+  if (source === 'local-preview') {
+    return 'Showing local preview data because the Bardo backend is currently unavailable.'
+  }
+  return null
+}
+
+function inwardDoorSideForBuilding(building: BardoSeasonBuilding): BardoSeasonBuilding['hullSide'] {
+  switch (building.hullSide) {
+    case 'top':
+      return 'bottom'
+    case 'right':
+      return 'left'
+    case 'bottom':
+      return 'top'
+    case 'left':
+    default:
+      return 'right'
+  }
+}
+
+function corridorStyleForBuilding(building: BardoSeasonBuilding): CSSProperties {
+  const centerX = building.rect.minX + (building.rect.maxX - building.rect.minX) * 0.5
+  const centerY = building.rect.minY + (building.rect.maxY - building.rect.minY) * 0.5
+  const overlap = 0.006
+
+  if (building.hullSide === 'top') {
+    return {
+      left: asPercent(centerX - 0.014),
+      top: asPercent(building.rect.maxY - overlap),
+      width: asPercent(0.028),
+      height: asPercent(BARDO_COMMONS_COURTYARD.minY - building.rect.maxY + overlap * 2),
+    }
+  }
+
+  if (building.hullSide === 'bottom') {
+    return {
+      left: asPercent(centerX - 0.014),
+      top: asPercent(BARDO_COMMONS_COURTYARD.maxY - overlap),
+      width: asPercent(0.028),
+      height: asPercent(building.rect.minY - BARDO_COMMONS_COURTYARD.maxY + overlap * 2),
+    }
+  }
+
+  if (building.hullSide === 'left') {
+    return {
+      left: asPercent(building.rect.maxX - overlap),
+      top: asPercent(centerY - 0.014),
+      width: asPercent(BARDO_COMMONS_COURTYARD.minX - building.rect.maxX + overlap * 2),
+      height: asPercent(0.028),
+    }
+  }
+
+  return {
+    left: asPercent(BARDO_COMMONS_COURTYARD.maxX - overlap),
+    top: asPercent(centerY - 0.014),
+    width: asPercent(building.rect.minX - BARDO_COMMONS_COURTYARD.maxX + overlap * 2),
+    height: asPercent(0.028),
+  }
+}
+
+function interiorAirlockQueueTarget(policyId: string, building: BardoSeasonBuilding): {
   x: number
   y: number
 } {
-  return {
-    x: clamp01(portal.x - 0.03 + 0.06 * seededUnit(`${policyId}:${portal.id}:x`)),
-    y: clamp01(portal.y + 0.03 + 0.07 * seededUnit(`${policyId}:${portal.id}:y`)),
+  const centerX = building.rect.minX + (building.rect.maxX - building.rect.minX) * 0.5
+  const centerY = building.rect.minY + (building.rect.maxY - building.rect.minY) * 0.5
+  const width = building.rect.maxX - building.rect.minX
+  const height = building.rect.maxY - building.rect.minY
+  const horizontalSpread = Math.min(0.026, width * 0.2)
+  const verticalSpread = Math.min(0.026, height * 0.2)
+  const inwardDepthX = Math.min(0.018, width * 0.2)
+  const inwardDepthY = Math.min(0.018, height * 0.2)
+  const xSeed = seededUnit(`${policyId}:${building.seasonId}:airlock:x`)
+  const ySeed = seededUnit(`${policyId}:${building.seasonId}:airlock:y`)
+
+  switch (inwardDoorSideForBuilding(building)) {
+    case 'top':
+      return {
+        x: clamp01(centerX - horizontalSpread + horizontalSpread * 2 * xSeed),
+        y: clamp01(building.rect.minY + inwardDepthY + verticalSpread * 0.35 * ySeed),
+      }
+    case 'bottom':
+      return {
+        x: clamp01(centerX - horizontalSpread + horizontalSpread * 2 * xSeed),
+        y: clamp01(building.rect.maxY - inwardDepthY - verticalSpread * 0.35 * ySeed),
+      }
+    case 'left':
+      return {
+        x: clamp01(building.rect.minX + inwardDepthX + horizontalSpread * 0.35 * xSeed),
+        y: clamp01(centerY - verticalSpread + verticalSpread * 2 * ySeed),
+      }
+    case 'right':
+    default:
+      return {
+        x: clamp01(building.rect.maxX - inwardDepthX - horizontalSpread * 0.35 * xSeed),
+        y: clamp01(centerY - verticalSpread + verticalSpread * 2 * ySeed),
+      }
   }
 }
 
@@ -226,6 +465,47 @@ export function resolveBardoAuthToken(): string | null {
   return null
 }
 
+function readCachedBardoWorld(): {
+  world: BardoWorldState | null
+  cachedAtMs: number | null
+} {
+  if (typeof window === 'undefined') return { world: null, cachedAtMs: null }
+
+  try {
+    const rawWorld = window.sessionStorage.getItem(BARDO_WORLD_CACHE_KEY)
+    if (!rawWorld) return { world: null, cachedAtMs: null }
+
+    const parsed = JSON.parse(rawWorld) as BardoWorldState
+    if (
+      !parsed ||
+      !Array.isArray(parsed.policies) ||
+      !Array.isArray(parsed.seasons) ||
+      !Array.isArray(parsed.activeJobs)
+    ) {
+      return { world: null, cachedAtMs: null }
+    }
+
+    const cachedAtValue = window.sessionStorage.getItem(BARDO_WORLD_CACHE_AT_KEY)
+    const cachedAtMs = cachedAtValue ? Number(cachedAtValue) : null
+    return {
+      world: parsed,
+      cachedAtMs: Number.isFinite(cachedAtMs) ? cachedAtMs : null,
+    }
+  } catch {
+    return { world: null, cachedAtMs: null }
+  }
+}
+
+function persistCachedBardoWorld(world: BardoWorldState): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.setItem(BARDO_WORLD_CACHE_KEY, JSON.stringify(world))
+    window.sessionStorage.setItem(BARDO_WORLD_CACHE_AT_KEY, String(Date.now()))
+  } catch {
+    // Ignore quota/storage issues and keep the live surface working.
+  }
+}
+
 function ensureActorState(
   store: Map<string, ActorState>,
   policyId: string,
@@ -265,27 +545,22 @@ function ensureActorState(
 function homeSpawnPoint(
   policyId: string,
   seasonId: string | null,
-  buildingBySeasonId: Record<string, BardoSeasonBuilding>,
-  buildings: ReadonlyArray<BardoSeasonBuilding>
+  buildingBySeasonId: Record<string, BardoSeasonBuilding>
 ): { x: number; y: number } {
   if (!seasonId) {
-    return pointOutsideBuildings(`${policyId}:outside:spawn`, buildings, 0)
+    return pointInRect(`${policyId}:commons:spawn`, BARDO_COMMONS_COURTYARD, 0)
   }
 
   const building = buildingBySeasonId[seasonId]
   if (!building) {
-    return pointOutsideBuildings(`${policyId}:outside:spawn`, buildings, 0)
+    return pointInRect(`${policyId}:commons:spawn`, BARDO_COMMONS_COURTYARD, 0)
   }
 
   return pointInRect(`${policyId}:${seasonId}:spawn`, building.rect, 0)
 }
 
-function actorHomeKey(
-  seasonId: string | null,
-  building: BardoSeasonBuilding | undefined,
-  buildingCount: number
-): string {
-  if (!seasonId || !building) return `outside:${buildingCount}`
+function actorHomeKey(seasonId: string | null, building: BardoSeasonBuilding | undefined): string {
+  if (!seasonId || !building) return 'commons'
   const { minX, minY, maxX, maxY } = building.rect
   return `season:${seasonId}:${minX.toFixed(3)}:${minY.toFixed(3)}:${maxX.toFixed(3)}:${maxY.toFixed(3)}`
 }
@@ -296,9 +571,11 @@ export function BardoLobby() {
   const searchParams = useSearchParams()
   const nameFilter = searchParams.get('q')?.trim() || ''
   const requestedTheme = searchParams.get('theme')
+  const isDevPreviewRequested = process.env.NODE_ENV !== 'production' && searchParams.get('preview') === '1'
 
   const [world, setWorld] = useState<BardoWorldState | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [worldStateMessage, setWorldStateMessage] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [renderedPolicies, setRenderedPolicies] = useState<RenderedPolicy[]>([])
   const [hoveredPolicyId, setHoveredPolicyId] = useState<string | null>(null)
@@ -316,6 +593,15 @@ export function BardoLobby() {
       }) as CSSProperties,
     []
   )
+
+  useEffect(() => {
+    if (nameFilter) return
+    const cached = readCachedBardoWorld()
+    if (!cached.world) return
+
+    setWorld((current) => current ?? cached.world)
+    setLastRefreshAtMs((current) => current ?? cached.cachedAtMs)
+  }, [nameFilter])
 
   useEffect(() => {
     if (requestedTheme !== 'dark' && requestedTheme !== 'light') {
@@ -381,6 +667,9 @@ export function BardoLobby() {
       })
 
       if (response.status === 304) {
+        setWorldStateMessage(
+          worldStateSourceMessage(response.headers.get('x-bardo-world-state-source')?.trim() || null)
+        )
         setLastRefreshAtMs(Date.now())
         return
       }
@@ -394,9 +683,13 @@ export function BardoLobby() {
       if (etag) {
         worldStateEtagRef.current = etag
       }
+      setWorldStateMessage(worldStateSourceMessage(response.headers.get('x-bardo-world-state-source')?.trim() || null))
 
       const payload = (await response.json()) as BardoWorldState
       setWorld(payload)
+      if (!nameFilter) {
+        persistCachedBardoWorld(payload)
+      }
       setLastRefreshAtMs(Date.now())
     },
     [nameFilter]
@@ -451,7 +744,18 @@ export function BardoLobby() {
     }
   }, [loadWorldState])
 
-  const seasonPlan = useMemo(() => buildSeasonBuildingPlan(world?.policies ?? [], world?.seasons ?? []), [world])
+  const previewWorld = useMemo(() => {
+    if (world || nameFilter || !isDevPreviewRequested) return null
+    return PREVIEW_WORLD
+  }, [isDevPreviewRequested, nameFilter, world])
+  const displayWorld = world ?? previewWorld
+  const isPreviewWorld = world === null && previewWorld !== null
+  const showLoadingOverlay = isLoading && !displayWorld
+
+  const seasonPlan = useMemo(
+    () => buildSeasonBuildingPlan(displayWorld?.policies ?? [], displayWorld?.seasons ?? []),
+    [displayWorld]
+  )
   const buildingPortals = useMemo(() => buildBuildingPortals(seasonPlan.buildings), [seasonPlan.buildings])
 
   const buildingBySeasonId = useMemo(
@@ -478,10 +782,10 @@ export function BardoLobby() {
   )
 
   useEffect(() => {
-    if (!world) return
+    if (!displayWorld) return
 
     const actorStore = actorsRef.current
-    const activePolicyIds = new Set(world.policies.map((policy) => policy.policyId))
+    const activePolicyIds = new Set(displayWorld.policies.map((policy) => policy.policyId))
 
     for (const policyId of [...actorStore.keys()]) {
       if (!activePolicyIds.has(policyId)) {
@@ -489,11 +793,11 @@ export function BardoLobby() {
       }
     }
 
-    for (const policy of world.policies) {
+    for (const policy of displayWorld.policies) {
       const seasonId = seasonPlan.policySeasonById[policy.policyId] ?? null
       const building = seasonId ? buildingBySeasonId[seasonId] : undefined
-      const spawn = homeSpawnPoint(policy.policyId, seasonId, buildingBySeasonId, seasonPlan.buildings)
-      const homeKey = actorHomeKey(seasonId, building, seasonPlan.buildings.length)
+      const spawn = homeSpawnPoint(policy.policyId, seasonId, buildingBySeasonId)
+      const homeKey = actorHomeKey(seasonId, building)
       ensureActorState(actorStore, policy.policyId, spawn, homeKey)
     }
 
@@ -501,22 +805,22 @@ export function BardoLobby() {
       const now = Date.now()
       const nextFrame: RenderedPolicy[] = []
 
-      for (const policy of world.policies) {
+      for (const policy of displayWorld.policies) {
         const seasonId = seasonPlan.policySeasonById[policy.policyId] ?? null
         const building = seasonId ? buildingBySeasonId[seasonId] : undefined
-        const buildingPortal = seasonId ? buildingPortalBySeasonId[seasonId] : undefined
-        const activePortal = buildingPortal ?? portalForPolicy(policy.policyId)
-        const spawn = homeSpawnPoint(policy.policyId, seasonId, buildingBySeasonId, seasonPlan.buildings)
-        const homeKey = actorHomeKey(seasonId, building, seasonPlan.buildings.length)
+        const activePortal = seasonId ? buildingPortalBySeasonId[seasonId] ?? null : null
+        const spawn = homeSpawnPoint(policy.policyId, seasonId, buildingBySeasonId)
+        const homeKey = actorHomeKey(seasonId, building)
         const actor = ensureActorState(actorStore, policy.policyId, spawn, homeKey)
         const busy = policy.activeJobIds.length > 0
+        const routingToEscapePod = busy && !!activePortal && !!building
 
-        if (busy) {
-          const queueTarget = portalQueueTarget(policy.policyId, activePortal)
+        if (routingToEscapePod) {
+          const queueTarget = interiorAirlockQueueTarget(policy.policyId, building)
           actor.targetX = queueTarget.x
           actor.targetY = queueTarget.y
 
-          if (distance(actor, activePortal) < PORTAL_CAPTURE_DISTANCE) {
+          if (distance(actor, queueTarget) < DEPARTURE_CAPTURE_DISTANCE) {
             actor.hidden = true
           }
         } else {
@@ -535,15 +839,15 @@ export function BardoLobby() {
           if (shouldRetarget) {
             actor.cycle += 1
             const nextTarget = building
-              ? pointInRect(`${policy.policyId}:${seasonId}:wander`, building.rect, actor.cycle)
-              : pointOutsideBuildings(`${policy.policyId}:outside:wander`, seasonPlan.buildings, actor.cycle)
+              ? pointInRect(`${policy.policyId}:${seasonId}:wander`, building.rect, actor.cycle, actor)
+              : pointInRect(`${policy.policyId}:commons:wander`, BARDO_COMMONS_COURTYARD, actor.cycle, actor)
             actor.targetX = nextTarget.x
             actor.targetY = nextTarget.y
             actor.nextRetargetAtMs = now + nextTarget.lingerMs
           }
         }
 
-        const easing = busy ? 0.18 : 0.11
+        const easing = routingToEscapePod ? 0.18 : 0.11
         actor.x += (actor.targetX - actor.x) * easing
         actor.y += (actor.targetY - actor.y) * easing
         actor.x = clamp01(actor.x)
@@ -553,14 +857,14 @@ export function BardoLobby() {
           ...policy,
           x: actor.x,
           y: actor.y,
-          hidden: busy && actor.hidden,
+          hidden: routingToEscapePod && actor.hidden,
           busy,
           color: colorForPolicy(policy.policyId),
           initials: policyInitials(policy.name),
           seasonId,
-          seasonLabel: building?.label ?? 'Outside Commons',
+          seasonLabel: building?.label ?? 'Central Commons Hall',
           submittedSeasonCount: policy.seasonIds.length,
-          activePortalLabel: activePortal.label,
+          activePortalLabel: activePortal?.label ?? 'Central Commons Hall',
           motionPhaseMs: Math.floor(seededUnit(`${policy.policyId}:motion`) * 2_400),
           sprite: spriteFromSeed(`${policy.policyId}:role`, METTASCOPE_POLICY_SPRITES),
         })
@@ -573,7 +877,7 @@ export function BardoLobby() {
     tick()
     const interval = setInterval(tick, WORLD_STEP_MS)
     return () => clearInterval(interval)
-  }, [buildingBySeasonId, buildingPortalBySeasonId, seasonPlan.buildings, seasonPlan.policySeasonById, world])
+  }, [buildingBySeasonId, buildingPortalBySeasonId, displayWorld, seasonPlan.buildings, seasonPlan.policySeasonById])
 
   const visiblePolicies = useMemo(() => renderedPolicies.filter((policy) => !policy.hidden), [renderedPolicies])
 
@@ -582,12 +886,14 @@ export function BardoLobby() {
     [hoveredPolicyId, visiblePolicies]
   )
 
-  const shownPolicyCount = world?.policies.length ?? 0
-  const totalPolicies = world?.totalPolicies ?? shownPolicyCount
+  const shownPolicyCount = displayWorld?.policies.length ?? 0
+  const totalPolicies = displayWorld?.totalPolicies ?? shownPolicyCount
   const isSampledView = shownPolicyCount < totalPolicies
-  const submittedCount = world?.policies.filter((policy) => policy.seasonIds.length > 0).length ?? 0
-  const outsideCount = shownPolicyCount - submittedCount
-  const inEpisodeCount = world?.policies.filter((policy) => policy.activeJobIds.length > 0).length ?? 0
+  const submittedCount = displayWorld?.policies.filter((policy) => policy.seasonIds.length > 0).length ?? 0
+  const commonsCount =
+    displayWorld?.policies.filter((policy) => policy.seasonIds.length === 0 && policy.activeJobIds.length === 0)
+      .length ?? 0
+  const inEpisodeCount = displayWorld?.policies.filter((policy) => policy.activeJobIds.length > 0).length ?? 0
   const busyCountBySeasonId = useMemo(() => {
     const counts: Record<string, number> = {}
     for (const policy of renderedPolicies) {
@@ -604,44 +910,49 @@ export function BardoLobby() {
         minute: '2-digit',
         second: '2-digit',
       })
-    : '—'
-  const filterSummary = nameFilter
-    ? `Filter: "${nameFilter}"`
-    : isSampledView
-      ? `Showing ${shownPolicyCount} of ${totalPolicies} policies`
-      : `Showing all ${shownPolicyCount} policies`
+    : isPreviewWorld
+      ? 'Preview layout'
+      : '—'
+  const filterSummary = isPreviewWorld
+    ? 'Previewing dock traffic while live telemetry syncs'
+    : nameFilter
+      ? `Filter: "${nameFilter}"`
+      : isSampledView
+        ? `Showing ${shownPolicyCount} of ${totalPolicies} policies`
+        : `Showing all ${shownPolicyCount} policies`
   const filterDetail = nameFilter
     ? 'Matching policy and owner names across the district.'
-    : 'Search by policy name or owner to jump to a slice of the district.'
+    : 'Search by policy or owner to isolate a berth, crew roster, or launch-pod queue.'
 
   return (
     <main className="bardo-shell" style={bardoStyleVariables}>
       <section className="bardo-card">
         <header className="bardo-header">
           <div>
-            <p className="bardo-kicker">Tournament District</p>
-            <h1>Bardo Lobby</h1>
-            <p className="bardo-subtitle">
-              Aboard the station, each tournament season has its own habitat tower. Submitted policies drift inside
-              those towers, while unsubmitted policies roam the outer concourse.
-            </p>
+            <p className="bardo-kicker">Tournament Habitat Map</p>
+            <div className="bardo-title-row">
+              <h1>Bardo Lobby</h1>
+              <p className="bardo-subtitle">
+                Central commons hall, compact season berths, and launch pods for live episodes.
+              </p>
+            </div>
           </div>
           <div className="bardo-stats" role="status" aria-live="polite">
             <p>
-              <span>{isSampledView ? 'Shown' : 'Policies'}</span>
+              <span>Visible policies</span>
               <strong>{shownPolicyCount}</strong>
             </p>
             <p>
-              <span>{isSampledView ? 'Total policies' : 'Buildings'}</span>
-              <strong>{isSampledView ? totalPolicies : seasonPlan.buildings.length}</strong>
+              <span>Total policies</span>
+              <strong>{totalPolicies}</strong>
             </p>
             <p>
-              <span>{isSampledView ? 'Buildings' : 'In episode'}</span>
-              <strong>{isSampledView ? seasonPlan.buildings.length : inEpisodeCount}</strong>
+              <span>Season rooms</span>
+              <strong>{seasonPlan.buildings.length}</strong>
             </p>
             <p>
               <span>Active jobs</span>
-              <strong>{world?.activeJobs.length ?? 0}</strong>
+              <strong>{displayWorld?.activeJobs.length ?? 0}</strong>
             </p>
           </div>
         </header>
@@ -678,15 +989,28 @@ export function BardoLobby() {
         </section>
 
         {errorMessage ? <div className="bardo-alert">{errorMessage}</div> : null}
+        {!errorMessage && worldStateMessage ? (
+          <div className="bardo-alert bardo-alert-muted">{worldStateMessage}</div>
+        ) : null}
 
-        <div className="bardo-world" role="img" aria-label="Bardo station with tournament towers and roaming policies">
+        <div
+          className="bardo-world"
+          role="img"
+          aria-label="Bardo capital ship with linked season rooms around a central commons hall and roaming policies"
+        >
           <div className="bardo-spacefield" />
           <div className="bardo-hull-shadow" />
           <div className="bardo-mettascope-overlay" />
           <div className="bardo-world-glow" />
-          <div className="bardo-world-grid" />
-          <div className="bardo-station-ring" />
-          <div className="bardo-observation-deck" />
+          <div
+            className="bardo-commons-courtyard"
+            style={{
+              left: asPercent(BARDO_COMMONS_COURTYARD.minX),
+              top: asPercent(BARDO_COMMONS_COURTYARD.minY),
+              width: asPercent(BARDO_COMMONS_COURTYARD.maxX - BARDO_COMMONS_COURTYARD.minX),
+              height: asPercent(BARDO_COMMONS_COURTYARD.maxY - BARDO_COMMONS_COURTYARD.minY),
+            }}
+          />
           <div className="bardo-carrier">
             <Image
               className="bardo-carrier-sprite"
@@ -699,48 +1023,57 @@ export function BardoLobby() {
             />
           </div>
           <div className="bardo-commons-label">
-            <span>Outside Commons</span>
+            <span>Central Commons Hall</span>
           </div>
 
-          {seasonPlan.buildings.map((building) => (
-            <div
-              key={building.seasonId}
-              className={`bardo-building ${building.policyCount > 0 ? 'occupied' : ''}`}
-              style={{
-                left: asPercent(building.rect.minX),
-                top: asPercent(building.rect.minY),
-                width: asPercent(building.rect.maxX - building.rect.minX),
-                height: asPercent(building.rect.maxY - building.rect.minY),
-              }}
-            >
-              <Image
-                className="bardo-building-sprite"
-                src={spriteFromSeed(`building:${building.seasonId}`, METTASCOPE_BUILDING_SPRITES)}
-                alt=""
-                aria-hidden="true"
-                width={256}
-                height={256}
-                unoptimized
-              />
-              <p className="bardo-building-name">{building.label}</p>
-              <div className="bardo-building-signals">
-                {[0, 1, 2].map((idx) => (
-                  <span
-                    key={`${building.seasonId}:signal:${idx}`}
-                    className={idx < Math.min(3, busyCountBySeasonId[building.seasonId] ?? 0) ? 'active' : ''}
+          {seasonPlan.buildings.map((building) => {
+            const inwardDoorSide = inwardDoorSideForBuilding(building)
+
+            return (
+              <Fragment key={building.seasonId}>
+                <div
+                  className={`bardo-building-corridor bardo-building-corridor-${inwardDoorSide}`}
+                  style={corridorStyleForBuilding(building)}
+                />
+                <div
+                  className={`bardo-building bardo-building-${building.hullSide} ${building.policyCount > 0 ? 'occupied' : ''}`}
+                  style={{
+                    left: asPercent(building.rect.minX),
+                    top: asPercent(building.rect.minY),
+                    width: asPercent(building.rect.maxX - building.rect.minX),
+                    height: asPercent(building.rect.maxY - building.rect.minY),
+                  }}
+                >
+                  <Image
+                    className="bardo-building-sprite"
+                    src={spriteFromSeed(`building:${building.seasonId}`, METTASCOPE_BUILDING_SPRITES)}
+                    alt=""
+                    aria-hidden="true"
+                    width={256}
+                    height={256}
+                    unoptimized
                   />
-                ))}
-              </div>
-              <p className="bardo-building-meta">
-                {building.policyCount} visible · {building.activeEntrantCount}/{building.entrantCount} active
-              </p>
-              <p className="bardo-building-meta">
-                Compat {building.compatVersion ?? 'n/a'} · {building.stageCount} stage
-                {building.stageCount === 1 ? '' : 's'}
-              </p>
-              <div className="bardo-building-door" />
-            </div>
-          ))}
+                  <p className="bardo-building-name">{building.label}</p>
+                  <div className="bardo-building-signals">
+                    {[0, 1, 2].map((idx) => (
+                      <span
+                        key={`${building.seasonId}:signal:${idx}`}
+                        className={idx < Math.min(3, busyCountBySeasonId[building.seasonId] ?? 0) ? 'active' : ''}
+                      />
+                    ))}
+                  </div>
+                  <p className="bardo-building-meta">
+                    {building.policyCount} visible · {building.activeEntrantCount}/{building.entrantCount} active
+                  </p>
+                  <p className="bardo-building-meta">
+                    Compat {building.compatVersion ?? 'n/a'} · {building.stageCount} stage
+                    {building.stageCount === 1 ? '' : 's'}
+                  </p>
+                  <div className={`bardo-building-airlock bardo-building-airlock-${inwardDoorSide}`} />
+                </div>
+              </Fragment>
+            )
+          })}
 
           {buildingPortals.map((portal) => (
             <div
@@ -755,7 +1088,7 @@ export function BardoLobby() {
             >
               <Image
                 className="bardo-portal-sprite"
-                src={spriteFromSeed(`portal:${portal.seasonId}`, METTASCOPE_PORTAL_SPRITES)}
+                src={METTASCOPE_ESCAPE_POD_SPRITE}
                 alt=""
                 aria-hidden="true"
                 width={256}
@@ -781,7 +1114,7 @@ export function BardoLobby() {
             <button
               key={policy.policyId}
               type="button"
-              className={`bardo-policy ${policy.busy ? 'busy' : ''} ${policy.seasonId ? 'inside' : 'outside'}`}
+              className={`bardo-policy ${policy.seasonLabel === 'Central Commons Hall' || policy.seasonId ? 'inside' : 'outside'} ${policy.busy ? 'busy' : ''}`}
               style={{
                 left: asPercent(policy.x),
                 top: asPercent(policy.y),
@@ -821,17 +1154,22 @@ export function BardoLobby() {
               ) : null}
               <p className="bardo-tooltip-meta">
                 {hoveredPolicy.busy
-                  ? `Routing to ${hoveredPolicy.activePortalLabel}`
+                  ? hoveredPolicy.seasonId
+                    ? `Queued for ${hoveredPolicy.activePortalLabel}`
+                    : 'Waiting in the central commons hall'
                   : hoveredPolicy.seasonId
                     ? `Inside ${hoveredPolicy.seasonLabel}`
-                    : 'Wandering outside all season buildings'}
+                    : 'Wandering the central commons hall'}
               </p>
             </div>
           ) : null}
 
-          {isLoading ? (
+          {showLoadingOverlay ? (
             <div className="bardo-loading">
-              <span>Loading tournament district...</span>
+              <div className="bardo-loading-toast">
+                <span className="bardo-loading-spinner" aria-hidden="true" data-testid="bardo-loading-spinner" />
+                <span>Booting habitat map from live telemetry...</span>
+              </div>
             </div>
           ) : null}
         </div>
@@ -842,7 +1180,8 @@ export function BardoLobby() {
           </span>
           <span>Auto refresh {WORLD_POLL_MS / 1_000}s</span>
           <span>Updated {lastUpdatedLabel}</span>
-          <span>{outsideCount} outside buildings in view</span>
+          <span>{inEpisodeCount} currently in episode</span>
+          <span>{commonsCount} in the commons hall</span>
           <span>{filterSummary}</span>
         </footer>
       </section>

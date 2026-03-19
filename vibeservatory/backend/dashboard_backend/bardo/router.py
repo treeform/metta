@@ -18,13 +18,17 @@ from metta.app_backend.models.tournament import Pool, PoolPlayer, Season
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.user_data import load_user_ids
 from vibeservatory.backend.dashboard_backend.auth import SoftmaxUser
+from vibeservatory.backend.dashboard_backend.config import settings
 from vibeservatory.backend.dashboard_backend.database import db_session
 
 PAGE_SIZE = 500
 VISIBLE_POLICY_LIMIT = 50
 ACTIVE_EPISODE_JOB_STATUSES = [JobStatus.pending, JobStatus.dispatched, JobStatus.running]
-WORLD_STATE_CACHE_TTL_SECONDS = 4.0
+WORLD_STATE_CACHE_TTL_SECONDS = 30.0
+WORLD_STATE_STALE_RETRY_SECONDS = 5.0
+WORLD_STATE_LOCAL_PREVIEW_TTL_SECONDS = 5.0
 WORLD_STATE_CACHE_CONTROL = "private, no-cache"
+WORLD_STATE_SOURCE_HEADER = "X-Bardo-World-State-Source"
 
 
 class BardoPolicy(BaseModel):
@@ -68,11 +72,87 @@ class _CachedWorldStateSnapshot:
     response: BardoWorldStateResponse
     etag: str
     expires_at_monotonic: float
+    source: str
 
 
 _WORLD_STATE_CACHE: dict[tuple[str | None, bool], _CachedWorldStateSnapshot] = {}
 _WORLD_STATE_CACHE_LOCK = asyncio.Lock()
 _WORLD_STATE_COMPUTE_LOCKS: dict[tuple[str | None, bool], asyncio.Lock] = {}
+
+_LOCAL_PREVIEW_SEASONS = [
+    BardoSeason(
+        seasonId="local-preview-scout",
+        name="Scout Trials",
+        version=7,
+        compatVersion="0.19",
+        createdAt="2026-03-18T00:00:00Z",
+        stageCount=4,
+        entrantCount=12,
+        activeEntrantCount=6,
+    ),
+    BardoSeason(
+        seasonId="local-preview-guard",
+        name="CogsGuard League",
+        version=3,
+        compatVersion="0.19",
+        createdAt="2026-03-18T00:00:00Z",
+        stageCount=5,
+        entrantCount=18,
+        activeEntrantCount=10,
+    ),
+    BardoSeason(
+        seasonId="local-preview-relay",
+        name="Relay Invitational",
+        version=2,
+        compatVersion="0.19",
+        createdAt="2026-03-18T00:00:00Z",
+        stageCount=3,
+        entrantCount=9,
+        activeEntrantCount=4,
+    ),
+]
+_LOCAL_PREVIEW_POLICIES = [
+    BardoPolicy(
+        policyId="local-preview-p1",
+        policyVersionId="local-preview-p1-v1",
+        name="dockrunner",
+        userId="local-preview-user-1",
+        userName="Aster",
+        createdAt="2026-03-18T00:00:00Z",
+        activeJobIds=[],
+        seasonIds=["local-preview-scout"],
+    ),
+    BardoPolicy(
+        policyId="local-preview-p2",
+        policyVersionId="local-preview-p2-v1",
+        name="signal-keeper",
+        userId="local-preview-user-2",
+        userName="Marlow",
+        createdAt="2026-03-18T00:00:00Z",
+        activeJobIds=[],
+        seasonIds=["local-preview-guard"],
+    ),
+    BardoPolicy(
+        policyId="local-preview-p3",
+        policyVersionId="local-preview-p3-v1",
+        name="ember-scout",
+        userId="local-preview-user-3",
+        userName="Nika",
+        createdAt="2026-03-18T00:00:00Z",
+        activeJobIds=[],
+        seasonIds=["local-preview-relay"],
+    ),
+    BardoPolicy(
+        policyId="local-preview-p4",
+        policyVersionId="local-preview-p4-v1",
+        name="freebooter",
+        userId="local-preview-user-4",
+        userName="Vale",
+        createdAt="2026-03-18T00:00:00Z",
+        activeJobIds=[],
+        seasonIds=[],
+    ),
+]
 
 
 def _isoformat_utc(value: datetime) -> str:
@@ -345,6 +425,45 @@ def _world_state_etag(response: BardoWorldStateResponse) -> str:
     return f'W/"{digest}"'
 
 
+def _world_state_snapshot(
+    response: BardoWorldStateResponse,
+    *,
+    expires_at_monotonic: float,
+    source: str,
+) -> _CachedWorldStateSnapshot:
+    return _CachedWorldStateSnapshot(
+        response=response,
+        etag=_world_state_etag(response),
+        expires_at_monotonic=expires_at_monotonic,
+        source=source,
+    )
+
+
+def _local_preview_world_state(
+    *,
+    name_filter: str | None,
+    include_active_jobs: bool,
+) -> BardoWorldStateResponse:
+    normalized_filter = name_filter.strip().lower() if name_filter and name_filter.strip() else None
+    preview_policies = _LOCAL_PREVIEW_POLICIES
+    if normalized_filter:
+        preview_policies = [
+            policy
+            for policy in _LOCAL_PREVIEW_POLICIES
+            if normalized_filter in policy.name.lower() or normalized_filter in policy.userName.lower()
+        ]
+    visible_season_ids = {season_id for policy in preview_policies for season_id in policy.seasonIds}
+    preview_seasons = [season for season in _LOCAL_PREVIEW_SEASONS if season.seasonId in visible_season_ids]
+
+    return BardoWorldStateResponse(
+        generatedAt=_isoformat_utc(datetime.now(UTC)),
+        totalPolicies=len(preview_policies),
+        policies=[policy.model_copy(deep=True) for policy in preview_policies],
+        activeJobs=[] if include_active_jobs else [],
+        seasons=[season.model_copy(deep=True) for season in preview_seasons],
+    )
+
+
 async def _world_state_compute_lock_for_key(key: tuple[str | None, bool]) -> asyncio.Lock:
     async with _WORLD_STATE_CACHE_LOCK:
         lock = _WORLD_STATE_COMPUTE_LOCKS.get(key)
@@ -373,11 +492,35 @@ async def _load_cached_world_state_snapshot(
         if cached is not None and cached.expires_at_monotonic > now_monotonic:
             return cached
 
-        response = await load_bardo_world_state(name_filter=name_filter, include_active_jobs=include_active_jobs)
-        snapshot = _CachedWorldStateSnapshot(
-            response=response,
-            etag=_world_state_etag(response),
-            expires_at_monotonic=now_monotonic + WORLD_STATE_CACHE_TTL_SECONDS,
+        try:
+            response = await load_bardo_world_state(name_filter=name_filter, include_active_jobs=include_active_jobs)
+        except Exception:
+            if cached is not None:
+                fallback_at_monotonic = time.monotonic()
+                stale_snapshot = _CachedWorldStateSnapshot(
+                    response=cached.response,
+                    etag=cached.etag,
+                    expires_at_monotonic=fallback_at_monotonic + WORLD_STATE_STALE_RETRY_SECONDS,
+                    source="stale-cache",
+                )
+                _WORLD_STATE_CACHE[key] = stale_snapshot
+                return stale_snapshot
+            if settings.DASHBOARD_DEV_AUTH_BYPASS:
+                fallback_at_monotonic = time.monotonic()
+                preview_snapshot = _world_state_snapshot(
+                    _local_preview_world_state(name_filter=name_filter, include_active_jobs=include_active_jobs),
+                    expires_at_monotonic=fallback_at_monotonic + WORLD_STATE_LOCAL_PREVIEW_TTL_SECONDS,
+                    source="local-preview",
+                )
+                _WORLD_STATE_CACHE[key] = preview_snapshot
+                return preview_snapshot
+            raise
+
+        loaded_at_monotonic = time.monotonic()
+        snapshot = _world_state_snapshot(
+            response,
+            expires_at_monotonic=loaded_at_monotonic + WORLD_STATE_CACHE_TTL_SECONDS,
+            source="live",
         )
         _WORLD_STATE_CACHE[key] = snapshot
         return snapshot
@@ -402,6 +545,7 @@ def create_bardo_router() -> APIRouter:
         snapshot = await _load_cached_world_state_snapshot(name_filter=q, include_active_jobs=True)
         response.headers["Cache-Control"] = WORLD_STATE_CACHE_CONTROL
         response.headers["ETag"] = snapshot.etag
+        response.headers[WORLD_STATE_SOURCE_HEADER] = snapshot.source
 
         if _if_none_match_matches(request.headers.get("if-none-match"), snapshot.etag):
             return Response(
@@ -409,6 +553,7 @@ def create_bardo_router() -> APIRouter:
                 headers={
                     "Cache-Control": WORLD_STATE_CACHE_CONTROL,
                     "ETag": snapshot.etag,
+                    WORLD_STATE_SOURCE_HEADER: snapshot.source,
                 },
             )
 

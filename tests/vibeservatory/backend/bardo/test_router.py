@@ -358,3 +358,126 @@ def test_bardo_world_state_keeps_all_active_policies_when_active_set_exceeds_lim
     assert len(payload["policies"]) == 55
     returned_policy_ids = {policy["policyId"] for policy in payload["policies"]}
     assert returned_policy_ids == {str(policy.id) for policy in policies}
+
+
+def test_bardo_world_state_falls_back_to_stale_snapshot_when_reload_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    load_calls = 0
+
+    async def fake_get_softmax_user():
+        return User(id="user-alpha", email="alpha@softmax.com", is_softmax_team_member=True)
+
+    async def fake_load_world_state(*, name_filter: str | None, include_active_jobs: bool) -> BardoWorldStateResponse:
+        nonlocal load_calls
+        load_calls += 1
+        assert name_filter is None
+        assert include_active_jobs is True
+        if load_calls == 1:
+            return BardoWorldStateResponse(
+                generatedAt="2026-03-18T20:00:00Z",
+                totalPolicies=1,
+                policies=[],
+                activeJobs=[],
+                seasons=[],
+            )
+        raise RuntimeError("db unavailable")
+
+    monkeypatch.setattr(bardo_router, "load_bardo_world_state", fake_load_world_state)
+    monkeypatch.setattr(bardo_router, "WORLD_STATE_CACHE_TTL_SECONDS", 0.0)
+    monkeypatch.setattr(bardo_router, "WORLD_STATE_STALE_RETRY_SECONDS", 60.0)
+
+    app = FastAPI()
+    app.include_router(create_bardo_router())
+    app.dependency_overrides[get_softmax_user_or_raise] = fake_get_softmax_user
+    client = TestClient(app, base_url="http://localhost")
+
+    first = client.get("/bardo/v1/world-state")
+    assert first.status_code == 200
+    assert first.headers.get("x-bardo-world-state-source") == "live"
+
+    second = client.get("/bardo/v1/world-state")
+    assert second.status_code == 200
+    assert second.headers.get("x-bardo-world-state-source") == "stale-cache"
+    assert second.json() == first.json()
+    assert load_calls == 2
+
+
+def test_bardo_world_state_uses_local_preview_when_dev_backend_fails_without_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_get_softmax_user():
+        return User(id="user-alpha", email="alpha@softmax.com", is_softmax_team_member=True)
+
+    async def fake_load_world_state(*, name_filter: str | None, include_active_jobs: bool) -> BardoWorldStateResponse:
+        assert name_filter is None
+        assert include_active_jobs is True
+        raise RuntimeError("db unavailable")
+
+    monkeypatch.setattr(bardo_router, "load_bardo_world_state", fake_load_world_state)
+    monkeypatch.setattr(settings, "DASHBOARD_DEV_AUTH_BYPASS", True)
+
+    app = FastAPI()
+    app.include_router(create_bardo_router())
+    app.dependency_overrides[get_softmax_user_or_raise] = fake_get_softmax_user
+    client = TestClient(app, base_url="http://localhost")
+
+    response = client.get("/bardo/v1/world-state")
+    assert response.status_code == 200
+    assert response.headers.get("x-bardo-world-state-source") == "local-preview"
+
+    payload = response.json()
+    assert payload["totalPolicies"] == 4
+    assert {policy["policyId"] for policy in payload["policies"]} == {
+        "local-preview-p1",
+        "local-preview-p2",
+        "local-preview-p3",
+        "local-preview-p4",
+    }
+
+
+def test_bardo_world_state_cache_ttl_starts_when_snapshot_is_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    load_calls = 0
+    monotonic_values = [100.0, 100.0, 145.0, 146.0]
+    last_monotonic_value = 146.0
+
+    def fake_monotonic() -> float:
+        nonlocal last_monotonic_value
+        if monotonic_values:
+            last_monotonic_value = monotonic_values.pop(0)
+        return last_monotonic_value
+
+    async def fake_get_softmax_user():
+        return User(id="user-alpha", email="alpha@softmax.com", is_softmax_team_member=True)
+
+    async def fake_load_world_state(*, name_filter: str | None, include_active_jobs: bool) -> BardoWorldStateResponse:
+        nonlocal load_calls
+        load_calls += 1
+        assert name_filter is None
+        assert include_active_jobs is True
+        return BardoWorldStateResponse(
+            generatedAt="2026-03-18T20:00:00Z",
+            totalPolicies=1,
+            policies=[],
+            activeJobs=[],
+            seasons=[],
+        )
+
+    monkeypatch.setattr(bardo_router, "load_bardo_world_state", fake_load_world_state)
+    monkeypatch.setattr(bardo_router.time, "monotonic", fake_monotonic)
+    monkeypatch.setattr(bardo_router, "WORLD_STATE_CACHE_TTL_SECONDS", 30.0)
+
+    app = FastAPI()
+    app.include_router(create_bardo_router())
+    app.dependency_overrides[get_softmax_user_or_raise] = fake_get_softmax_user
+    client = TestClient(app, base_url="http://localhost")
+
+    first = client.get("/bardo/v1/world-state")
+    assert first.status_code == 200
+
+    second = client.get("/bardo/v1/world-state")
+    assert second.status_code == 200
+    assert second.headers.get("x-bardo-world-state-source") == "live"
+    assert load_calls == 1

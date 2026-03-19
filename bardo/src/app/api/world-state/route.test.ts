@@ -157,7 +157,7 @@ describe('GET /api/world-state', () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ generatedAt: '2026-03-07T18:36:00Z', policies: [], activeJobs: [], seasons: [] }), {
         status: 200,
-        headers: { ETag: 'W/"world-etag"' },
+        headers: { ETag: 'W/"world-etag"', 'X-Bardo-World-State-Source': 'stale-cache' },
       })
     )
     vi.stubGlobal('fetch', fetchMock)
@@ -180,13 +180,16 @@ describe('GET /api/world-state', () => {
 
     expect(response.status).toBe(200)
     expect(response.headers.get('etag')).toBe('W/"world-etag"')
+    expect(response.headers.get('x-bardo-world-state-source')).toBe('stale-cache')
     expect(response.headers.get('cache-control')).toBe('private, no-cache')
   })
 
   it('returns 304 without a response body when upstream returns 304', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValue(new Response(null, { status: 304, headers: { ETag: 'W/"world-etag"' } }))
+      .mockResolvedValue(
+        new Response(null, { status: 304, headers: { ETag: 'W/"world-etag"', 'X-Bardo-World-State-Source': 'live' } })
+      )
     vi.stubGlobal('fetch', fetchMock)
 
     const response = await GET(
@@ -200,6 +203,7 @@ describe('GET /api/world-state', () => {
     expect(response.status).toBe(304)
     expect(await response.text()).toBe('')
     expect(response.headers.get('etag')).toBe('W/"world-etag"')
+    expect(response.headers.get('x-bardo-world-state-source')).toBe('live')
     expect(response.headers.get('cache-control')).toBe('private, no-cache')
   })
 })

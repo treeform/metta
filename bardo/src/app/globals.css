@@ -12,7 +12,6 @@
   --alert-border: #c77e62;
   --world-bg: linear-gradient(180deg, #1b304a 0%, #294566 42%, #355678 100%);
   --world-border: rgba(90, 136, 184, 0.3);
-  --grid-color: rgba(108, 154, 206, 0.22);
   --portal-core: #44e0d4;
   --portal-glow: rgba(72, 223, 206, 0.38);
   --building-bg: rgba(176, 208, 238, 0.82);
@@ -21,7 +20,6 @@
   --tooltip-bg: rgba(244, 249, 255, 0.96);
   --tooltip-border: rgba(73, 117, 160, 0.34);
   --space-star: rgba(216, 236, 255, 0.72);
-  --hull-line: rgba(108, 150, 192, 0.32);
   --ambient-hotspot-a: rgba(242, 131, 76, 0.2);
   --ambient-hotspot-b: rgba(108, 186, 245, 0.18);
   --grain-line: rgba(255, 255, 255, 0.04);
@@ -43,7 +41,6 @@ html[data-theme='dark'] {
   --alert-border: #cc7a5d;
   --world-bg: linear-gradient(180deg, #040914 0%, #091226 38%, #0f1e34 100%);
   --world-border: rgba(121, 177, 237, 0.28);
-  --grid-color: rgba(117, 170, 228, 0.16);
   --portal-core: #8ef9ec;
   --portal-glow: rgba(123, 251, 231, 0.5);
   --building-bg: rgba(17, 40, 66, 0.84);
@@ -52,7 +49,6 @@ html[data-theme='dark'] {
   --tooltip-bg: rgba(7, 18, 33, 0.96);
   --tooltip-border: rgba(147, 197, 250, 0.37);
   --space-star: rgba(195, 226, 255, 0.64);
-  --hull-line: rgba(97, 139, 182, 0.31);
   --ambient-hotspot-a: rgba(255, 148, 100, 0.16);
   --ambient-hotspot-b: rgba(116, 201, 255, 0.12);
   --grain-line: rgba(255, 255, 255, 0.012);
@@ -79,7 +75,6 @@ html[data-theme='light'] {
     --alert-border: #cc7a5d;
     --world-bg: linear-gradient(180deg, #040914 0%, #091226 38%, #0f1e34 100%);
     --world-border: rgba(121, 177, 237, 0.28);
-    --grid-color: rgba(117, 170, 228, 0.16);
     --portal-core: #8ef9ec;
     --portal-glow: rgba(123, 251, 231, 0.5);
     --building-bg: rgba(17, 40, 66, 0.84);
@@ -88,7 +83,6 @@ html[data-theme='light'] {
     --tooltip-bg: rgba(7, 18, 33, 0.96);
     --tooltip-border: rgba(147, 197, 250, 0.37);
     --space-star: rgba(195, 226, 255, 0.64);
-    --hull-line: rgba(97, 139, 182, 0.31);
     --ambient-hotspot-a: rgba(255, 148, 100, 0.16);
     --ambient-hotspot-b: rgba(116, 201, 255, 0.12);
     --grain-line: rgba(255, 255, 255, 0.012);
@@ -120,8 +114,12 @@ html[data-theme='light'] {
     background: rgba(7, 23, 41, 0.68);
   }
 
-  html:not([data-theme]) .bardo-loading span {
+  html:not([data-theme]) .bardo-loading-toast {
     background: rgba(12, 27, 46, 0.82);
+  }
+
+  html:not([data-theme]) .bardo-loading span:last-child {
+    color: rgba(229, 241, 255, 0.92);
   }
 
   html:not([data-theme]) .bardo-footer span {
@@ -173,7 +171,6 @@ body {
     inset 0 1px 0 var(--card-highlight);
   padding: clamp(1rem, 2vw, 1.5rem);
   display: grid;
-  grid-template-rows: auto auto auto 1fr auto;
   gap: 0.8rem;
 }
 
@@ -184,25 +181,44 @@ body {
   gap: 1rem;
 }
 
+.bardo-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
 .bardo-kicker {
   margin: 0;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   font-weight: 700;
   font-size: 0.72rem;
   color: var(--accent);
 }
 
-h1 {
-  margin: 0.25rem 0;
-  font-size: clamp(1.25rem, 2.4vw, 2rem);
+.bardo-title-row h1 {
+  margin: 0;
+  font-size: clamp(2rem, 3.1vw, 2.625rem);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
 }
 
 .bardo-subtitle {
   margin: 0;
-  max-width: 72ch;
   color: var(--muted);
-  font-size: 0.92rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  max-width: min(72ch, 100%);
+  padding: 0.28rem 0.56rem;
+  border-radius: 999px;
+  border: 1px solid var(--card-border);
+  background: rgba(244, 249, 255, 0.58);
+  backdrop-filter: blur(4px);
+}
+
+html[data-theme='dark'] .bardo-subtitle {
+  background: rgba(13, 31, 53, 0.6);
 }
 
 .bardo-stats {
@@ -244,6 +260,17 @@ html[data-theme='dark'] .bardo-stats p {
   color: var(--ink);
   padding: 0.55rem 0.7rem;
   font-size: 0.85rem;
+}
+
+.bardo-alert-muted {
+  border-color: var(--card-border);
+  background:
+    linear-gradient(180deg, rgba(247, 251, 255, 0.92), rgba(229, 240, 252, 0.74));
+}
+
+html[data-theme='dark'] .bardo-alert-muted {
+  background:
+    linear-gradient(180deg, rgba(12, 24, 40, 0.92), rgba(14, 27, 45, 0.82));
 }
 
 .bardo-controls {
@@ -319,6 +346,10 @@ html[data-theme='dark'] .bardo-filter-input {
   border-radius: 999px;
   background: linear-gradient(180deg, #eb7f56, #d86841);
   color: #fff7f2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
   font: inherit;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -327,13 +358,19 @@ html[data-theme='dark'] .bardo-filter-input {
   box-shadow:
     0 12px 20px rgba(216, 104, 65, 0.22),
     inset 0 1px 0 rgba(255, 244, 239, 0.26);
+  transition:
+    filter 120ms ease,
+    transform 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .bardo-filter-button:hover {
   filter: brightness(1.05);
+  transform: translateY(-1px);
 }
 
 .bardo-filter-button-secondary {
+  border: 1px solid var(--card-border);
   background: rgba(76, 108, 144, 0.14);
   color: var(--ink);
   box-shadow:
@@ -362,7 +399,8 @@ html[data-theme='dark'] .bardo-filter-button-secondary {
   border-radius: 24px;
   border: 1px solid var(--world-border);
   background: var(--world-bg);
-  min-height: min(74vh, 920px);
+  aspect-ratio: 16 / 9;
+  min-height: 560px;
   box-shadow:
     inset 0 18px 32px rgba(128, 173, 222, 0.12),
     inset 0 -72px 120px rgba(0, 4, 12, 0.62),
@@ -390,14 +428,9 @@ html[data-theme='dark'] .bardo-filter-button-secondary {
   background-image:
     radial-gradient(circle at 72% 78%, rgba(255, 122, 66, 0.12), transparent 24%),
     radial-gradient(circle at 24% 22%, rgba(122, 205, 255, 0.08), transparent 28%),
-    repeating-linear-gradient(
-      120deg,
-      rgba(0, 0, 0, 0.2) 0 3px,
-      rgba(141, 188, 233, 0.02) 3px 6px
-    ),
     var(--bardo-wall-atlas);
-  background-size: 100% 100%, 100% 100%, 320px 320px, 520px 595px;
-  background-repeat: no-repeat, no-repeat, repeat, repeat;
+  background-size: 100% 100%, 100% 100%, 520px 595px;
+  background-repeat: no-repeat, no-repeat, repeat;
   image-rendering: pixelated;
   opacity: 0.22;
   mix-blend-mode: multiply;
@@ -423,61 +456,34 @@ html[data-theme='dark'] .bardo-filter-button-secondary {
   pointer-events: none;
 }
 
-.bardo-world-grid {
+.bardo-commons-courtyard {
   position: absolute;
-  inset: 10% 8% 9%;
   border-radius: 24px;
-  border: 1px solid var(--hull-line);
-  background-image:
-    linear-gradient(90deg, transparent 0 48px, var(--grid-color) 48px 49px),
-    linear-gradient(0deg, transparent 0 48px, var(--grid-color) 48px 49px),
-    linear-gradient(145deg, rgba(149, 194, 236, 0.13), transparent 65%);
-  background-size: 49px 49px, 49px 49px, 100% 100%;
-  opacity: 0.42;
-  box-shadow: inset 0 0 0 1px rgba(120, 170, 224, 0.08);
-  pointer-events: none;
-}
-
-.bardo-station-ring {
-  position: absolute;
-  left: 6%;
-  right: 6%;
-  top: 14%;
-  bottom: 7%;
-  border-radius: 32px;
-  border: 2px solid rgba(131, 176, 223, 0.22);
+  border: 1px solid rgba(179, 190, 201, 0.4);
+  background: linear-gradient(180deg, rgba(140, 151, 164, 0.96), rgba(73, 84, 99, 0.98));
   box-shadow:
-    inset 0 0 0 1px rgba(147, 197, 250, 0.14),
-    0 0 0 1px rgba(20, 44, 70, 0.42);
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -24px 32px rgba(14, 20, 29, 0.28),
+    0 0 0 1px rgba(17, 23, 31, 0.44);
+  z-index: 1;
   pointer-events: none;
 }
 
-.bardo-observation-deck {
-  position: absolute;
-  left: 14%;
-  top: 3%;
-  width: 72%;
-  height: 12%;
-  border-radius: 0 0 24px 24px;
-  border: 1px solid rgba(121, 166, 214, 0.3);
-  background:
-    repeating-linear-gradient(
-      90deg,
-      rgba(120, 174, 224, 0.28) 0 18px,
-      rgba(255, 255, 255, 0.04) 18px 32px
-    ),
-    linear-gradient(180deg, rgba(101, 148, 194, 0.2), rgba(37, 70, 108, 0.42));
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
-  pointer-events: none;
+.bardo-commons-courtyard::before {
+  content: none;
+}
+
+.bardo-commons-courtyard::after {
+  content: none;
 }
 
 .bardo-carrier {
   position: absolute;
-  right: 4%;
-  top: 3.5%;
-  width: min(34vw, 360px);
+  right: 1.5%;
+  top: 4%;
+  width: min(21vw, 232px);
   aspect-ratio: 1;
-  opacity: 0.72;
+  opacity: 0.54;
   z-index: 3;
   pointer-events: none;
   filter:
@@ -509,20 +515,21 @@ html[data-theme='dark'] .bardo-filter-button-secondary {
 
 .bardo-commons-label {
   position: absolute;
-  left: 1rem;
-  top: 1rem;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   z-index: 4;
 }
 
 .bardo-commons-label span {
   border: 1px solid rgba(128, 175, 220, 0.34);
   border-radius: 999px;
-  padding: 0.22rem 0.62rem;
-  font-size: 0.56rem;
+  padding: 0.26rem 0.72rem;
+  font-size: 0.58rem;
   letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--muted);
-  background: rgba(239, 247, 255, 0.74);
+  background: rgba(239, 247, 255, 0.76);
   backdrop-filter: blur(4px);
 }
 
@@ -532,17 +539,17 @@ html[data-theme='dark'] .bardo-commons-label span {
 
 .bardo-building {
   position: absolute;
-  border-radius: 14px 14px 11px 11px;
-  border: 1px solid var(--building-border);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--building-bg) 82%, #a7d7ff 18%), var(--building-bg));
+  border-radius: 16px;
+  border: 1px solid rgba(179, 190, 201, 0.46);
+  background: linear-gradient(180deg, rgba(146, 157, 170, 0.96), rgba(83, 95, 111, 0.98));
   box-shadow:
-    inset 0 1px 0 rgba(190, 226, 255, 0.24),
-    inset 0 -22px 28px rgba(6, 16, 30, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -22px 28px rgba(14, 20, 28, 0.3),
     0 14px 26px rgba(0, 0, 0, 0.52);
-  padding: 0.72rem 0.5rem 0.9rem 2.48rem;
+  padding: 0.54rem 0.44rem 0.66rem 2.04rem;
   display: grid;
   align-content: start;
-  gap: 0.2rem;
+  gap: 0.12rem;
   z-index: 5;
   overflow: visible;
   isolation: isolate;
@@ -551,30 +558,31 @@ html[data-theme='dark'] .bardo-commons-label span {
 .bardo-building::before {
   content: '';
   position: absolute;
-  left: 10%;
-  top: -0.46rem;
-  width: 80%;
-  height: 0.52rem;
+  left: 12%;
+  top: -0.3rem;
+  width: 76%;
+  height: 0.44rem;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(172, 210, 247, 0.72), rgba(79, 121, 160, 0.72));
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.46);
+  background: linear-gradient(180deg, rgba(242, 245, 247, 0.9), rgba(149, 159, 171, 0.84));
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.46),
+    0 0 0 1px rgba(25, 32, 41, 0.24);
 }
 
 .bardo-building::after {
-  content: '';
-  position: absolute;
-  inset: 32% 0.36rem 22% 0.36rem;
-  border-radius: 7px;
-  background:
-    repeating-linear-gradient(
-      90deg,
-      rgba(90, 162, 224, 0.26) 0 7px,
-      rgba(210, 236, 255, 0.08) 7px 13px
-    ),
-    linear-gradient(180deg, rgba(96, 149, 204, 0.2), rgba(46, 83, 123, 0.48));
-  opacity: 0.42;
-  z-index: 1;
-  pointer-events: none;
+  content: none;
+}
+
+.bardo-building-top::before,
+.bardo-building-bottom::before {
+  left: 16%;
+  width: 68%;
+}
+
+.bardo-building-left::before,
+.bardo-building-right::before {
+  left: 9%;
+  width: 82%;
 }
 
 .bardo-building.occupied {
@@ -587,7 +595,7 @@ html[data-theme='dark'] .bardo-commons-label span {
 
 .bardo-building-name {
   margin: 0;
-  font-size: 0.6rem;
+  font-size: 0.54rem;
   line-height: 1.15;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -597,19 +605,20 @@ html[data-theme='dark'] .bardo-commons-label span {
   text-overflow: ellipsis;
   position: relative;
   z-index: 3;
+  max-width: 100%;
   padding: 0.14rem 0.26rem;
   border-radius: 7px;
-  border: 1px solid rgba(126, 184, 229, 0.34);
-  background: linear-gradient(180deg, rgba(117, 171, 219, 0.22), rgba(45, 77, 112, 0.4));
+  border: 1px solid rgba(192, 202, 214, 0.32);
+  background: linear-gradient(180deg, rgba(222, 228, 235, 0.2), rgba(72, 84, 98, 0.42));
   text-shadow: 0 1px 2px rgba(0, 8, 18, 0.44);
 }
 
 .bardo-building-sprite {
   position: absolute;
-  left: 0.52rem;
-  top: 0.58rem;
-  width: 30px;
-  height: 30px;
+  left: 0.44rem;
+  top: 0.48rem;
+  width: 24px;
+  height: 24px;
   image-rendering: pixelated;
   filter: drop-shadow(0 3px 5px rgba(2, 14, 29, 0.42));
   z-index: 4;
@@ -643,7 +652,7 @@ html[data-theme='dark'] .bardo-commons-label span {
 
 .bardo-building-meta {
   margin: 0;
-  font-size: 0.54rem;
+  font-size: 0.49rem;
   line-height: 1.18;
   color: var(--muted);
   white-space: nowrap;
@@ -651,28 +660,86 @@ html[data-theme='dark'] .bardo-commons-label span {
   text-overflow: ellipsis;
   position: relative;
   z-index: 3;
+  max-width: 100%;
   padding-left: 0.24rem;
   text-shadow: 0 1px 2px rgba(0, 11, 24, 0.2);
 }
 
-.bardo-building-door {
+.bardo-building-corridor {
   position: absolute;
-  left: 50%;
-  bottom: 0.18rem;
-  width: 17px;
-  height: 14px;
-  transform: translateX(-50%);
+  border-radius: 14px;
+  border: 1px solid rgba(173, 184, 196, 0.36);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 22%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(212, 219, 226, 0.1) 0 10px,
+      rgba(87, 97, 111, 0.08) 10px 20px
+    ),
+    linear-gradient(180deg, rgba(118, 129, 143, 0.92), rgba(75, 86, 101, 0.96));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -10px 18px rgba(14, 20, 27, 0.28),
+    0 8px 18px rgba(0, 0, 0, 0.24);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.bardo-building-corridor-top,
+.bardo-building-corridor-bottom {
+  min-width: 18px;
+}
+
+.bardo-building-corridor-left,
+.bardo-building-corridor-right {
+  min-height: 18px;
+}
+
+.bardo-building-airlock {
+  position: absolute;
+  width: 16px;
+  height: 12px;
   border-radius: 5px 5px 2px 2px;
   border: 1px solid rgba(204, 138, 107, 0.6);
   background: linear-gradient(180deg, rgba(202, 114, 79, 0.82), rgba(123, 47, 32, 0.88));
   box-shadow: inset 0 0 7px rgba(246, 170, 130, 0.5);
-  z-index: 2;
+  z-index: 4;
+}
+
+.bardo-building-airlock-bottom {
+  left: 50%;
+  bottom: 0.14rem;
+  transform: translateX(-50%);
+}
+
+.bardo-building-airlock-top {
+  left: 50%;
+  top: 0.14rem;
+  transform: translateX(-50%);
+}
+
+.bardo-building-airlock-left {
+  left: 0.14rem;
+  top: 50%;
+  width: 12px;
+  height: 16px;
+  transform: translateY(-50%);
+  border-radius: 2px 5px 5px 2px;
+}
+
+.bardo-building-airlock-right {
+  right: 0.14rem;
+  top: 50%;
+  width: 12px;
+  height: 16px;
+  transform: translateY(-50%);
+  border-radius: 5px 2px 2px 5px;
 }
 
 .bardo-portal {
   position: absolute;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   transform: translate(-50%, -50%);
   border-radius: 999px;
   border: 2px solid rgba(137, 201, 242, 0.34);
@@ -690,8 +757,8 @@ html[data-theme='dark'] .bardo-commons-label span {
 }
 
 .bardo-commons-portal {
-  opacity: 0.5;
-  filter: saturate(0.66);
+  opacity: 0.62;
+  filter: saturate(0.72);
 }
 
 .bardo-building-portal {
@@ -716,19 +783,20 @@ html[data-theme='dark'] .bardo-commons-label span {
 .bardo-building-portal::before {
   content: '';
   position: absolute;
-  top: 50%;
   width: 20px;
-  height: 9px;
-  transform: translateY(-50%);
+  height: 10px;
   border-radius: 8px;
-  border: 1px solid rgba(123, 214, 231, 0.32);
+  border: 1px solid rgba(184, 194, 205, 0.38);
   background:
     repeating-linear-gradient(
       90deg,
-      rgba(132, 223, 242, 0.42) 0 4px,
-      rgba(36, 80, 118, 0.42) 4px 8px
+      rgba(220, 226, 232, 0.22) 0 4px,
+      rgba(96, 108, 122, 0.16) 4px 8px
     ),
-    linear-gradient(180deg, rgba(86, 168, 208, 0.56), rgba(33, 72, 112, 0.6));
+    linear-gradient(180deg, rgba(155, 166, 178, 0.94), rgba(97, 108, 122, 0.92));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 0 0 1px rgba(22, 29, 38, 0.16);
 }
 
 .bardo-building-portal::after {
@@ -742,22 +810,55 @@ html[data-theme='dark'] .bardo-commons-label span {
   animation: portalHalo 2.3s infinite ease-in-out;
 }
 
+.bardo-building-portal-top::before,
+.bardo-building-portal-bottom::before {
+  left: 50%;
+  transform: translateX(-50%);
+  width: 12px;
+  height: 26px;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(220, 226, 232, 0.22) 0 4px,
+      rgba(96, 108, 122, 0.16) 4px 8px
+    ),
+    linear-gradient(180deg, rgba(155, 166, 178, 0.94), rgba(97, 108, 122, 0.92));
+}
+
+.bardo-building-portal-right::before,
+.bardo-building-portal-left::before {
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 12px;
+}
+
 .bardo-building-portal-right::before {
-  left: -16px;
+  left: -22px;
 }
 
 .bardo-building-portal-left::before {
-  right: -16px;
+  right: -22px;
+}
+
+.bardo-building-portal-top::before {
+  top: auto;
+  bottom: -22px;
+}
+
+.bardo-building-portal-bottom::before {
+  top: -22px;
+  bottom: auto;
 }
 
 .bardo-building-portal span {
   position: absolute;
   top: 100%;
   left: 50%;
-  width: 122px;
+  width: 104px;
   transform: translate(-50%, 7px);
   text-align: center;
-  font-size: 0.47rem;
+  font-size: 0.44rem;
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--muted);
@@ -770,9 +871,15 @@ html[data-theme='dark'] .bardo-commons-label span {
   pointer-events: none;
 }
 
+.bardo-building-portal-top span {
+  top: auto;
+  bottom: 100%;
+  transform: translate(-50%, -7px);
+}
+
 .bardo-portal-sprite {
-  width: 33px;
-  height: 33px;
+  width: 28px;
+  height: 28px;
   image-rendering: pixelated;
   filter: drop-shadow(0 2px 5px rgba(0, 10, 18, 0.55));
   pointer-events: none;
@@ -948,22 +1055,51 @@ html[data-theme='dark'] .bardo-commons-label span {
 
 .bardo-loading {
   position: absolute;
-  inset: auto 0 0 0;
+  inset: 0 0 auto 0;
   display: flex;
   justify-content: center;
-  padding: 0.7rem;
+  padding: 0.95rem 0.9rem 0;
+  pointer-events: none;
 }
 
-.bardo-loading span {
+.bardo-loading-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.58rem;
   font-size: 0.72rem;
   border: 1px solid var(--card-border);
   border-radius: 999px;
-  padding: 0.24rem 0.6rem;
-  background: rgba(244, 249, 255, 0.84);
+  padding: 0.42rem 0.82rem;
+  background: rgba(244, 249, 255, 0.9);
+  box-shadow:
+    0 12px 24px rgba(7, 20, 34, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(7px);
 }
 
-html[data-theme='dark'] .bardo-loading span {
-  background: rgba(12, 27, 46, 0.82);
+.bardo-loading-spinner {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 999px;
+  border: 2px solid rgba(53, 130, 180, 0.22);
+  border-top-color: var(--accent);
+  border-right-color: rgba(53, 130, 180, 0.7);
+  flex: 0 0 auto;
+  animation: bardoLoadingSpin 0.8s linear infinite;
+}
+
+html[data-theme='dark'] .bardo-loading-toast {
+  background: rgba(12, 27, 46, 0.88);
+}
+
+html[data-theme='dark'] .bardo-loading span:last-child {
+  color: rgba(229, 241, 255, 0.92);
+}
+
+html[data-theme='dark'] .bardo-loading-spinner {
+  border-color: rgba(132, 223, 242, 0.18);
+  border-top-color: var(--accent);
+  border-right-color: rgba(132, 223, 242, 0.66);
 }
 
 .bardo-footer {
@@ -1115,6 +1251,16 @@ html[data-theme='dark'] .bardo-footer span {
   }
 }
 
+@keyframes bardoLoadingSpin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @keyframes pulseLiveDot {
   0% {
     box-shadow:
@@ -1144,6 +1290,12 @@ html[data-theme='dark'] .bardo-footer span {
     flex-direction: column;
   }
 
+  .bardo-title-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
   .bardo-stats {
     min-width: 0;
     width: 100%;
@@ -1152,6 +1304,12 @@ html[data-theme='dark'] .bardo-footer span {
   .bardo-controls {
     align-items: stretch;
     flex-direction: column;
+    gap: 0.7rem;
+    padding: 0.75rem;
+  }
+
+  .bardo-filter-form {
+    flex: 0 1 auto;
   }
 
   .bardo-filter-summary {
@@ -1159,14 +1317,17 @@ html[data-theme='dark'] .bardo-footer span {
     text-align: left;
   }
 
+  .bardo-subtitle {
+    max-width: none;
+  }
+
   .bardo-world {
+    aspect-ratio: auto;
     min-height: min(66vh, 640px);
   }
 
-  .bardo-observation-deck {
-    left: 9%;
-    width: 82%;
-    height: 10%;
+  .bardo-commons-label {
+    top: 50%;
   }
 
   .bardo-carrier {
@@ -1178,10 +1339,24 @@ html[data-theme='dark'] .bardo-footer span {
 
   .bardo-building-name {
     font-size: 0.56rem;
+    white-space: normal;
+    overflow: hidden;
+    text-overflow: clip;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.12;
   }
 
   .bardo-building-meta {
     font-size: 0.52rem;
+    white-space: normal;
+    overflow: hidden;
+    text-overflow: clip;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.14;
   }
 
   .bardo-building-portal {
@@ -1190,14 +1365,14 @@ html[data-theme='dark'] .bardo-footer span {
   }
 
   .bardo-building-sprite {
-    width: 24px;
-    height: 24px;
-    left: 0.44rem;
-    top: 0.52rem;
+    width: 22px;
+    height: 22px;
+    left: 0.38rem;
+    top: 0.46rem;
   }
 
   .bardo-building {
-    padding-left: 2.12rem;
+    padding-left: 1.88rem;
   }
 
   .bardo-portal-sprite {
@@ -1219,5 +1394,34 @@ html[data-theme='dark'] .bardo-footer span {
   .bardo-policy-sprite {
     width: 21px;
     height: 21px;
+  }
+}
+
+@media (max-width: 560px) {
+  .bardo-subtitle {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    backdrop-filter: none;
+  }
+
+  .bardo-filter-form {
+    min-width: 0;
+  }
+
+  .bardo-filter-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .bardo-filter-input {
+    flex: 0 1 auto;
+    min-height: 48px;
+  }
+
+  .bardo-filter-button,
+  .bardo-filter-button-secondary {
+    width: 100%;
   }
 }
