@@ -206,7 +206,7 @@ def run_axon_rtu(
     trace_in: tuple[torch.Tensor, ...] | None,
     resets_bt: torch.Tensor | None,
     activation_name: str,
-    out_weight: torch.Tensor,
+    out_weight: torch.Tensor | None,
     out_bias: torch.Tensor | None,
     use_fullrank: bool,
     prefer_cuda: bool,
@@ -299,11 +299,15 @@ def run_axon_rtu(
             y2h_fold[:, :, ensemble * hidden_size :].view(batch, seq_len, ensemble, hidden_size).permute(2, 0, 1, 3)
         )
         y2h_phys = torch.cat((y1_phys, y2_phys), dim=-1)
-        y_phys = torch.einsum("ebti,eoi->ebto", y2h_phys, _physical_or_shared(out_weight, ensemble))
-        out_bias_phys = _physical_or_shared(out_bias, ensemble)
-        if out_bias_phys is not None:
-            y_phys = y_phys + out_bias_phys[:, None, None, :]
-        y = wrap_batchedtensor(y_phys[:, :, 0, :] if is_step else y_phys, level)
+        y_phys = y2h_phys
+        if out_weight is not None:
+            y_phys = torch.einsum("ebti,eoi->ebto", y2h_phys, _physical_or_shared(out_weight, ensemble))
+            out_bias_phys = _physical_or_shared(out_bias, ensemble)
+            if out_bias_phys is not None:
+                y_phys = y_phys + out_bias_phys[:, None, None, :]
+        if is_step:
+            y_phys = y_phys[:, :, 0, :]
+        y = wrap_batchedtensor(y_phys, level)
         h1_n = wrap_batchedtensor(h1_fold.view(batch, ensemble, hidden_size).permute(1, 0, 2), level)
         h2_n = wrap_batchedtensor(h2_fold.view(batch, ensemble, hidden_size).permute(1, 0, 2), level)
         trace_out = tuple(wrap_batchedtensor(t, level) for t in trace_out_phys)
@@ -347,6 +351,9 @@ def run_axon_rtu(
             trace_in=trace_in,
             resets_bt=resets_bt,
         )
+
+    if out_weight is None:
+        return (y2h_t.squeeze(1) if is_step else y2h_t), h1_n, h2_n, trace_out
 
     if is_step:
         return F.linear(y2h_t.squeeze(1), out_weight, out_bias), h1_n, h2_n, trace_out

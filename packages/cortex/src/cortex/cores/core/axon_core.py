@@ -258,6 +258,7 @@ class AxonCore(MemoryCore):
             else:
                 x_btd = srht_pytorch(x_btd, signs, perm, normalize=True)
 
+        fused_out_proj = self.out_proj if isinstance(self.out_proj, nn.Linear) else None
         y, h1_n, h2_n, trace_out = run_axon_rtu(
             x_btd=x_btd,
             nu_log=self.nu_log,
@@ -267,8 +268,8 @@ class AxonCore(MemoryCore):
             trace_in=trace_in,
             resets_bt=resets_bt,
             activation_name=act_name,
-            out_weight=self.out_proj.weight,
-            out_bias=self.out_proj.bias,
+            out_weight=fused_out_proj.weight if fused_out_proj is not None else None,
+            out_bias=fused_out_proj.bias if fused_out_proj is not None else None,
             use_fullrank=self._use_fullrank,
             prefer_cuda=x_btd.is_cuda and (T <= int(self.cfg.cuda_seq_threshold)),
             is_step=is_step,
@@ -277,6 +278,8 @@ class AxonCore(MemoryCore):
             Wc1=self.Wc1 if self._use_fullrank else None,
             Wc2=self.Wc2 if self._use_fullrank else None,
         )
+        if fused_out_proj is None:
+            y = self.out_proj(y)
 
         # Update state and traces
         st["hc1"] = h1_n

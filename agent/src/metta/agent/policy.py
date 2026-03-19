@@ -11,6 +11,7 @@ from typing import Any, ClassVar, List, Optional, cast
 import numpy as np
 import torch
 import torch.nn as nn
+from cortex.routed_adapter import RoutedAdapterHeadwiseLinearExpand, RoutedAdapterLinear
 from pydantic import ConfigDict
 from safetensors.torch import load_file as load_safetensors_file
 from tensordict import TensorDict
@@ -320,10 +321,17 @@ class DistributedPolicy(MultiAgentPolicy, DistributedDataParallel, metaclass=Pol
         MultiAgentPolicy.__init__(self, policy.policy_env_info)
 
         # Then initialize DistributedDataParallel
+        routed_adapter_ddp = any(
+            isinstance(module, (RoutedAdapterLinear, RoutedAdapterHeadwiseLinearExpand)) for module in policy.modules()
+        )
         kwargs: dict[str, Any] = {
             "module": policy,
             "broadcast_buffers": False,
-            "find_unused_parameters": False,
+            # Routed adapters currently need both knobs: adapter-slot weights can be
+            # unused on a given iteration, and the routed/scaffold path uses
+            # reentrant backwards that DDP only supports cleanly under static graphs.
+            "find_unused_parameters": routed_adapter_ddp,
+            "static_graph": routed_adapter_ddp,
         }
         if device.type != "cpu" and device.index is not None:
             kwargs.update({"device_ids": [device.index], "output_device": device.index})

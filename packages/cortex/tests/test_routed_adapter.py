@@ -12,7 +12,8 @@ from cortex import (
     build_cortex,
 )
 from cortex.cells import AxonCellConfig, XLCellConfig, mLSTMCellConfig, sLSTMCellConfig
-from cortex.config import AGaLiTeCoreConfig, XLCoreConfig, mLSTMCoreConfig, sLSTMCoreConfig
+from cortex.config import AGaLiTeCoreConfig, AxonCoreConfig, XLCoreConfig, mLSTMCoreConfig, sLSTMCoreConfig
+from cortex.cores.core.axon_core import AxonCore
 from cortex.routed_adapter import (
     RoutedAdapterHeadwiseLinearExpand,
     RoutedAdapterLinear,
@@ -117,6 +118,28 @@ def test_routed_adapter_linear_bypass_keeps_adapter_params_in_graph() -> None:
     assert adapter.adapter_B.grad is not None
     assert torch.allclose(adapter.adapter_A.grad, torch.zeros_like(adapter.adapter_A.grad), atol=0.0, rtol=0.0)
     assert torch.allclose(adapter.adapter_B.grad, torch.zeros_like(adapter.adapter_B.grad), atol=0.0, rtol=0.0)
+
+
+def test_routed_adapter_axon_core_out_proj_keeps_adapter_params_in_graph() -> None:
+    torch.manual_seed(0)
+    core = AxonCore(AxonCoreConfig(hidden_size=16))
+    apply_routed_adapter_(
+        core,
+        RoutedAdapterConfig(num_slots=3, rank=2, dropout=0.0, freeze_base=False, require_route_ids=True),
+    )
+
+    assert isinstance(core.out_proj, RoutedAdapterLinear)
+
+    x = torch.randn(4, 2, 16)
+    state = core.init_state(batch=x.shape[0], device=x.device, dtype=x.dtype)
+    route_ids = torch.tensor([0, 1, 2, 0], dtype=torch.long)
+
+    with use_route_ids(route_ids):
+        y, _ = core(x, state)
+    y.sum().backward()
+
+    assert core.out_proj.adapter_A.grad is not None
+    assert core.out_proj.adapter_B.grad is not None
 
 
 def test_routed_adapter_trunk_lr_mult_can_be_updated_on_the_fly() -> None:
