@@ -1,6 +1,7 @@
 """Integration tests for run_tool main() focusing on user-facing behavior."""
 
 import os
+import re
 import sys
 
 import pytest
@@ -8,6 +9,10 @@ import pytest
 from metta.common.tests_support import run_tool_in_process
 from metta.common.tool import run_tool as run_tool_module
 from metta.common.tool.recipe_registry import recipe_registry
+
+
+def strip_ansi(text: str) -> str:
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
 
 @pytest.fixture
@@ -176,6 +181,19 @@ def test_two_token_not_treated_as_bare_tool(invoke_run_tool):
     assert "Available Arguments" in output or "Function Parameters" in output
 
 
+def test_help_formats_function_params_like_tool_fields(invoke_run_tool):
+    result = invoke_run_tool("mypackage.tools.make_test_tool", "--help")
+
+    assert result.returncode == 0
+    output = strip_ansi(result.stdout + result.stderr)
+    assert "run: str" in output
+    assert "count: int" in output
+    assert "settings: NestedConfig" in output
+    assert "nested: NestedConfig" in output
+    assert "<class 'str'>" not in output
+    assert "<class 'mypackage.tools.NestedConfig'>" not in output
+
+
 def test_compat_version_dispatches_before_tool_resolution(monkeypatch, capsys, with_extra_imports_root):  # noqa: ANN001
     called: dict[str, str] = {}
 
@@ -240,3 +258,12 @@ def test_unknown_argument_produces_error(invoke_run_tool):
     assert result.returncode != 0
     output = result.stderr + result.stdout
     assert "unknown_field" in output
+
+
+def test_invalid_nested_function_param_fails_before_tool_maker_runs(invoke_run_tool):
+    result = invoke_run_tool("mypackage.tools.make_test_tool", "settings=abc")
+
+    assert result.returncode != 0
+    output = result.stderr + result.stdout
+    assert "NestedConfig" in output
+    assert "model_copy" not in output

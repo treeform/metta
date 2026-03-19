@@ -17,7 +17,6 @@ import os
 import shutil
 import signal
 import sys
-import tempfile
 import traceback
 from typing import Any, get_type_hints
 
@@ -28,7 +27,7 @@ from metta.common.tool import Tool
 from metta.common.tool.game_version import parse_game_version_args, run_in_game_version
 from metta.common.tool.package_compat import parse_package_compat_args, run_in_compat_version
 from metta.common.tool.recipe_registry import recipe_registry
-from metta.common.tool.schema import get_pydantic_field_info
+from metta.common.tool.schema import get_pydantic_field_info, get_type_str
 from metta.common.tool.tool_path import parse_two_token_syntax, resolve_and_load_tool_maker
 from metta.common.util.log_config import init_logging, init_mettagrid_system_environment
 from metta.common.util.text_styles import bold, cyan, green, red, yellow
@@ -159,13 +158,6 @@ def deep_merge(dst: dict, src: dict) -> dict:
     return dst
 
 
-def _nested_container_for(part: str) -> Any:
-    """Choose list/dict container for dot-path overrides used by sweeps."""
-    if part.isdigit():
-        return []
-    return {}
-
-
 def _set_nested_value(root: dict[str, Any], parts: list[str], value: Any) -> None:
     """Set a dotted key into nested dicts/lists for sweep-friendly overrides.
     For instance, this can be used to set the advantage.gamma for the first slice in a trajectory isolation config."""
@@ -184,7 +176,7 @@ def _set_nested_value(root: dict[str, Any], parts: list[str], value: Any) -> Non
                 node[slot] = value
                 return
             if node[slot] is None:
-                node[slot] = _nested_container_for(next_part or "")
+                node[slot] = [] if (next_part or "").isdigit() else {}
             node = node[slot]
             continue
 
@@ -194,7 +186,7 @@ def _set_nested_value(root: dict[str, Any], parts: list[str], value: Any) -> Non
             node[part] = value
             return
         if part not in node or node[part] is None:
-            node[part] = _nested_container_for(next_part or "")
+            node[part] = [] if (next_part or "").isdigit() else {}
         node = node[part]
 
 
@@ -220,15 +212,6 @@ def get_tool_fields(tool_class: type[Tool]) -> set[str]:
         if issubclass(base, BaseModel) and hasattr(base, "model_fields"):
             fields.update(base.model_fields)
     return fields
-
-
-def get_function_params(tool_maker: Any) -> set[str]:
-    """Get the parameters of a function or callable (not used for Tool classes)."""
-    if inspect.isclass(tool_maker) and issubclass(tool_maker, Tool):
-        # Important: do NOT read Tool.__init__ for params (it's usually **data).
-        return set()
-    else:
-        return set(inspect.signature(tool_maker).parameters)
 
 
 def classify_remaining_args(remaining_args: dict[str, Any], tool_fields: set[str]) -> tuple[dict[str, Any], list[str]]:
@@ -258,6 +241,41 @@ def type_parse(value: Any, annotation: Any) -> Any:
     return TypeAdapter(annotation).validate_python(value)
 
 
+def _format_default(default: Any) -> str | None:
+    if default is None or (isinstance(default, str) and default.startswith("<") and default.endswith(">")):
+        return None
+    if callable(default):
+        return "<factory>"
+    if isinstance(default, BaseModel):
+        return f"<{type(default).__name__}>"
+    if isinstance(default, str) and len(default) > 100:
+        return f"{default[:100]}..."
+    return str(default)
+
+
+def _print_argument_row(
+    console: Console,
+    path: str,
+    type_str: str,
+    default: Any,
+    required: bool,
+    *,
+    indent_extra: int = 0,
+) -> None:
+    depth = path.count(".") + indent_extra
+    if depth == 0:
+        console.print(f"  [bold]{path}[/bold]", end="")
+    else:
+        console.print(f"{'    ' * depth}{path.split('.')[-1]}", end="")
+
+    console.print(f": [dim]{type_str}[/dim]", end="")
+    if required:
+        console.print(" [red](required)[/red]", end="")
+    elif default_text := _format_default(default):
+        console.print(f" [green](default: {default_text})[/green]", end="")
+    console.print()
+
+
 def list_tool_arguments(tool_maker: Any, console: Console) -> None:
     """List all available arguments for a tool."""
     console.print("\n[bold cyan]Available Arguments[/bold cyan]\n")
@@ -276,30 +294,7 @@ def list_tool_arguments(tool_maker: Any, console: Console) -> None:
 
         for top_level, fields in grouped.items():
             for path, type_str, default, required in fields:
-                if path == top_level:
-                    console.print(f"  [bold]{path}[/bold]", end="")
-                else:
-                    depth = path.count(".")
-                    indent = "    " * depth
-                    field_name = path.split(".")[-1]
-                    console.print(f"{indent}{field_name}", end="")
-
-                console.print(f": [dim]{type_str}[/dim]", end="")
-                if not required and default is not None:
-                    if callable(default):
-                        console.print(" [green](default: <factory>)[/green]", end="")
-                    elif isinstance(default, BaseModel):
-                        console.print(f" [green](default: <{type(default).__name__}>)[/green]", end="")
-                    elif isinstance(default, str) and (default.startswith("<") and default.endswith(">")):
-                        pass
-                    elif isinstance(default, str) and len(str(default)) > 100:
-                        console.print(f" [green](default: {str(default)[:100]}...)[/green]", end="")
-                    else:
-                        console.print(f" [green](default: {default})[/green]", end="")
-                elif required:
-                    console.print(" [red](required)[/red]", end="")
-
-                console.print()
+                _print_argument_row(console, path, type_str, default, required)
 
             if top_level != last_top_level:
                 console.print()
@@ -307,75 +302,35 @@ def list_tool_arguments(tool_maker: Any, console: Console) -> None:
     else:
         console.print("[yellow]Function Parameters:[/yellow]\n")
 
+        resolved_hints = get_type_hints(tool_maker)
         sig = inspect.signature(tool_maker)
         for name, param in sig.parameters.items():
-            console.print(f"  [bold]{name}[/bold]", end="")
+            annotation = resolved_hints.get(name, param.annotation)
+            _print_argument_row(
+                console,
+                name,
+                get_type_str(annotation),
+                None if param.default is inspect._empty else param.default,
+                required=param.default is inspect._empty,
+            )
 
-            if param.annotation is not inspect._empty:
-                ann_str = str(param.annotation).replace("typing.", "")
-                console.print(f": [dim]{ann_str}[/dim]", end="")
-            if param.default is not inspect._empty:
-                if isinstance(param.default, BaseModel):
-                    console.print(f" [green](default: {type(param.default).__name__})[/green]", end="")
-                elif callable(param.default):
-                    console.print(" [green](default: <function>)[/green]", end="")
-                else:
-                    console.print(f" [green](default: {param.default})[/green]", end="")
-            else:
-                console.print(" [red](required)[/red]", end="")
-
-            console.print()
-
-            if param.annotation is not inspect._empty:
-                try:
-                    if inspect.isclass(param.annotation) and issubclass(param.annotation, BaseModel):
-                        nested_fields = get_pydantic_field_info(param.annotation, name)
-                        if nested_fields:
-                            for path, type_str, default, required in sorted(nested_fields):
-                                depth = path.count(".")
-                                indent = "    " * (depth + 1)
-                                field_name = path.split(".")[-1]
-                                console.print(f"{indent}{field_name}: [dim]{type_str}[/dim]", end="")
-                                if not required and default is not None:
-                                    if callable(default):
-                                        console.print(" [green](default: <factory>)[/green]", end="")
-                                    else:
-                                        console.print(f" [green](default: {default})[/green]", end="")
-                                console.print()
-                except (TypeError, AttributeError):
-                    pass
+            if inspect.isclass(param.annotation) and issubclass(param.annotation, BaseModel):
+                for path, type_str, default, required in sorted(get_pydantic_field_info(param.annotation, name)):
+                    _print_argument_row(console, path, type_str, default, required, indent_extra=1)
 
         console.print("\n[yellow]Returned Tool Fields:[/yellow]\n")
 
         try:
-            with tempfile.TemporaryDirectory():
-                try:
-                    result = tool_maker()
-                except TypeError:
-                    sig = inspect.signature(tool_maker)
-                    kwargs = {}
-                    for name, param in sig.parameters.items():
-                        if param.default is inspect._empty:
-                            kwargs[name] = None
-                    try:
-                        result = tool_maker(**kwargs)
-                    except Exception:
-                        console.print("  [dim]Unable to determine Tool fields (function requires runtime values)[/dim]")
-                        return
+            try:
+                result = tool_maker()
+            except TypeError:
+                result = tool_maker(
+                    **{name: None for name, param in sig.parameters.items() if param.default is inspect._empty}
+                )
 
-                if isinstance(result, Tool):
-                    fields_info = get_pydantic_field_info(type(result))
-                    for path, type_str, default, required in sorted(fields_info):
-                        depth = path.count(".")
-                        indent = "    " * depth
-                        field_name = path.split(".")[-1] if "." in path else path
-                        console.print(f"{indent}{field_name}: [dim]{type_str}[/dim]", end="")
-                        if not required and default is not None:
-                            if callable(default):
-                                console.print(" [green](default: <factory>)[/green]", end="")
-                            else:
-                                console.print(f" [green](default: {default})[/green]", end="")
-                        console.print()
+            if isinstance(result, Tool):
+                for path, type_str, default, required in sorted(get_pydantic_field_info(type(result))):
+                    _print_argument_row(console, path, type_str, default, required)
         except Exception:
             console.print("  [dim]Unable to determine Tool fields (function requires runtime values)[/dim]")
 
@@ -663,17 +618,11 @@ constructor/function vs configuration overrides based on introspection.
                     # If annotated as a Pydantic model class, validate against it.
                     # Use p.annotation directly for the isclass check since resolved_hints
                     # returns strings when `from __future__ import annotations` is used.
-                    ann = p.annotation
-                    try:
-                        if inspect.isclass(ann) and issubclass(ann, BaseModel):
-                            val = ann.model_validate(data)
-                        else:
-                            # For non-BaseModel types (e.g. Optional[SomeModel]), use resolved hints
-                            ann = resolved_hints.get(name, p.annotation)
-                            val = type_parse(data, ann)
-                    except Exception:
-                        # Fall back to raw data; better to surface error downstream than to crash here.
-                        val = data
+                    ann = resolved_hints.get(name, p.annotation)
+                    if inspect.isclass(p.annotation) and issubclass(p.annotation, BaseModel):
+                        val = p.annotation.model_validate(data)
+                    else:
+                        val = type_parse(data, ann)
 
                     func_kwargs[name] = val
 
@@ -693,7 +642,7 @@ constructor/function vs configuration overrides based on introspection.
 
                 # Check for direct parameter match in flat CLI args
                 if name in cli_args:
-                    val = type_parse(cli_args[name], p.annotation)
+                    val = type_parse(cli_args[name], resolved_hints.get(name, p.annotation))
                     func_kwargs[name] = val
                     consumed_keys.add(name)
                     if known_args.verbose:
@@ -737,7 +686,7 @@ constructor/function vs configuration overrides based on introspection.
         # Only show function params list if the entrypoint is a function
         if not (inspect.isclass(tool_maker) and issubclass(tool_maker, Tool)):
             output_info(f"\n{yellow('Available function parameters:')}")
-            for param in get_function_params(tool_maker):
+            for param in inspect.signature(tool_maker).parameters:
                 output_info(f"  - {param}")
         output_info(f"\n{yellow('Available tool fields for overrides:')}")
         for field in sorted(tool_fields):
