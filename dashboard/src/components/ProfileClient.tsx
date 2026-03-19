@@ -38,7 +38,6 @@ import {
   fetchPantheonStories,
 } from '../lib/api'
 import { AnalysisLoadingQuips, AnalysisRichText } from './AnalysisRichText'
-import { RolePercentilesPanel } from './RolePercentilesPanel'
 import { SkillTreePanel } from './SkillTreePanel'
 
 type ProfileTab = 'overview' | 'performance' | 'coordination' | 'capabilities' | 'pantheon'
@@ -84,6 +83,62 @@ const PANTHEON_HALL_LABELS: Record<(typeof PANTHEON_HALLS)[number], string> = {
   same: 'Hall of Same',
   lame: 'Hall of Lame',
 }
+const PROFILE_LEVEL_TITLES = [
+  'Prototype',
+  'Foundry',
+  'Builder',
+  'Operator',
+  'Navigator',
+  'Specialist',
+  'Strategist',
+  'Vanguard',
+  'Paragon',
+  'Mythic',
+] as const
+const PROFILE_ROLE_ACCENTS: Record<string, string> = {
+  aligner: '#16937f',
+  miner: '#d19b2d',
+  scrambler: '#d96a43',
+  scout: '#3b82f6',
+}
+const PROFILE_AVATAR_COLORWAYS = [
+  ['#2f6fd8', '#83c5ff'],
+  ['#12856f', '#8ce0c8'],
+  ['#d86b3f', '#ffcd84'],
+  ['#7048d7', '#b7a1ff'],
+  ['#1d6b78', '#84e1d8'],
+  ['#a63f68', '#f7a7c8'],
+] as const
+
+type ProfileHeroBar = {
+  key: string
+  label: string
+  value: number | null
+  valueLabel: string
+  detail: string
+  accentColor: string
+}
+
+type ProfileLevelSummary = {
+  level: number
+  title: string
+  percentile: number
+  sourceCount: number
+}
+
+type ProfileAvatarConfig = {
+  gradientId: string
+  baseColor: string
+  accentColor: string
+  eyeOffset: number
+  eyeRadius: number
+  mouthLift: number
+  antennaLift: number
+  cheekOffset: number
+  badgeLabel: string
+  sparkPositions: Array<{ cx: number; cy: number; r: number }>
+}
+
 function pantheonSummaryFromStories(stories: PantheonStory[]): NonNullable<PantheonStoriesResponse['summary']> {
   const hall_counts = { fame: 0, same: 0, lame: 0 }
   const policies = new Set<string>()
@@ -465,12 +520,10 @@ function hydrateRolePercentilesCacheFromStorage(): void {
 function persistRolePercentilesCacheToStorage(): void {
   if (typeof window === 'undefined') return
 
-  const entries = [...rolePercentilesCache.entries()]
-    .slice(-MAX_PROFILE_CACHE_ENTRIES)
-    .map(([cacheKey, response]) => ({
-      cacheKey,
-      response,
-    }))
+  const entries = [...rolePercentilesCache.entries()].slice(-MAX_PROFILE_CACHE_ENTRIES).map(([cacheKey, response]) => ({
+    cacheKey,
+    response,
+  }))
 
   if (entries.length === 0) {
     storageRemoveItem(ROLE_PERCENTILES_PERSISTED_CACHE_STORAGE_KEY)
@@ -510,10 +563,7 @@ function cacheRolePercentiles(cacheKey: string, response: ProfileRolePercentiles
   persistRolePercentilesCacheToStorage()
 }
 
-function getOrFetchRolePercentiles(
-  cacheKey: string,
-  policyVersionId: string
-): Promise<ProfileRolePercentilesResponse> {
+function getOrFetchRolePercentiles(cacheKey: string, policyVersionId: string): Promise<ProfileRolePercentilesResponse> {
   const cached = getCachedRolePercentiles(cacheKey)
   if (cached) return Promise.resolve(cached)
 
@@ -566,6 +616,129 @@ function formatDateTime(value: string | null | undefined): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleString()
+}
+
+function clampPercentile(value: number | null | undefined): number | null {
+  if (value === null || value === undefined || !Number.isFinite(value)) return null
+  return Math.max(0, Math.min(100, value))
+}
+
+function hashString(value: string): number {
+  let hash = 2166136261
+  for (const char of value) {
+    hash ^= char.charCodeAt(0)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}
+
+function initialsFromLabel(value: string): string {
+  const words = value
+    .trim()
+    .split(/[^a-z0-9]+/i)
+    .filter(Boolean)
+    .slice(0, 2)
+  if (words.length === 0) return 'CG'
+  return words.map((word) => word[0]?.toUpperCase() ?? '').join('')
+}
+
+function roleAccentColor(role: string | null | undefined): string {
+  if (!role) return '#2f6fd8'
+  return PROFILE_ROLE_ACCENTS[role] ?? '#2f6fd8'
+}
+
+function buildProfileLevelSummary(scores: Array<number | null | undefined>): ProfileLevelSummary | null {
+  const finiteScores = scores.map((score) => clampPercentile(score)).filter((score): score is number => score !== null)
+
+  if (finiteScores.length === 0) return null
+
+  const percentile = finiteScores.reduce((sum, score) => sum + score, 0) / finiteScores.length
+  const normalizedLevel = Math.max(1, Math.min(10, Math.round(percentile / 10)))
+  return {
+    level: normalizedLevel,
+    title: PROFILE_LEVEL_TITLES[normalizedLevel - 1],
+    percentile,
+    sourceCount: finiteScores.length,
+  }
+}
+
+function buildProfileAvatarConfig(
+  seedText: string,
+  badgeLabel: string,
+  accentRole: string | null | undefined
+): ProfileAvatarConfig {
+  const hash = hashString(seedText)
+  const palette = PROFILE_AVATAR_COLORWAYS[hash % PROFILE_AVATAR_COLORWAYS.length]
+  const accentColor = roleAccentColor(accentRole)
+  const sparkPositions = [
+    { cx: 26 + (hash % 11), cy: 30 + ((hash >> 4) % 8), r: 4 + (hash % 3) },
+    { cx: 92 - ((hash >> 8) % 12), cy: 24 + ((hash >> 12) % 10), r: 3 + ((hash >> 16) % 3) },
+    { cx: 96 - ((hash >> 20) % 8), cy: 92 - ((hash >> 24) % 10), r: 3 + ((hash >> 28) % 2) },
+  ]
+  return {
+    gradientId: `profile-avatar-gradient-${hash.toString(16)}`,
+    baseColor: palette[0],
+    accentColor,
+    eyeOffset: 9 + (hash % 4),
+    eyeRadius: 4 + ((hash >> 3) % 2),
+    mouthLift: 4 + ((hash >> 5) % 5),
+    antennaLift: 11 + ((hash >> 7) % 8),
+    cheekOffset: 17 + ((hash >> 11) % 5),
+    badgeLabel,
+    sparkPositions,
+  }
+}
+
+function CogAvatar({ name, config }: { name: string; config: ProfileAvatarConfig }) {
+  return (
+    <svg
+      viewBox="0 0 120 120"
+      role="img"
+      aria-label={`Autogenerated avatar for ${name}`}
+      className="profile-avatar-art"
+    >
+      <defs>
+        <linearGradient id={config.gradientId} x1="18" y1="14" x2="104" y2="106" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={config.baseColor} />
+          <stop offset="100%" stopColor={config.accentColor} />
+        </linearGradient>
+      </defs>
+      <rect x="8" y="8" width="104" height="104" rx="30" fill={`url(#${config.gradientId})`} />
+      {config.sparkPositions.map((spark, index) => (
+        <circle
+          key={`${spark.cx}-${spark.cy}-${index}`}
+          cx={spark.cx}
+          cy={spark.cy}
+          r={spark.r}
+          fill="rgba(255,255,255,0.28)"
+        />
+      ))}
+      <path
+        d={`M60 22 C60 ${22 - config.antennaLift}, ${50 - config.eyeOffset} ${18 - config.antennaLift}, ${48 - config.eyeOffset} 24`}
+        fill="none"
+        stroke="rgba(255,255,255,0.72)"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <circle cx={47 - config.eyeOffset / 8} cy={20 - config.antennaLift} r="5.5" fill="rgba(255,255,255,0.9)" />
+      <circle cx="60" cy="64" r="33" fill="rgba(255,255,255,0.92)" />
+      <circle cx={60 - config.eyeOffset} cy="58" r={config.eyeRadius} fill="#16324f" />
+      <circle cx={60 + config.eyeOffset} cy="58" r={config.eyeRadius} fill="#16324f" />
+      <path
+        d={`M42 74 Q60 ${74 + config.mouthLift} 78 74`}
+        fill="none"
+        stroke="#16324f"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <circle cx={60 - config.cheekOffset} cy="66" r="4.5" fill={config.accentColor} opacity="0.28" />
+      <circle cx={60 + config.cheekOffset} cy="66" r="4.5" fill={config.accentColor} opacity="0.28" />
+      <rect x="30" y="86" width="60" height="16" rx="8" fill="rgba(10, 18, 33, 0.76)" />
+      <text x="60" y="97" textAnchor="middle" fontSize="10" fontWeight="700" fill="#f8fbff" letterSpacing="1.2">
+        {config.badgeLabel}
+      </text>
+    </svg>
+  )
 }
 
 function manifestTimestamp(manifest: DiagnoseManifest | null | undefined): number {
@@ -726,25 +899,6 @@ function severityStyle(severity: 'good' | 'warn' | 'bad'): CSSProperties {
     borderColor: 'var(--kpi-warn-border)',
     background: 'var(--kpi-warn-bg)',
   }
-}
-
-function parsePercentilePillStyle(percentile: number | null): CSSProperties {
-  if (percentile === null) return severityStyle('warn')
-  if (percentile >= 90) return severityStyle('good')
-  if (percentile >= 70) {
-    return {
-      borderColor: 'var(--signal-info-border)',
-      background: 'var(--signal-info-bg)',
-    }
-  }
-  if (percentile >= 40) return severityStyle('warn')
-  return severityStyle('bad')
-}
-
-function formatTrendValue(value: number | null | undefined, metricKey: string): string {
-  if (value === null || value === undefined) return '-'
-  if (metricKey === 'rank') return `#${Math.round(value)}`
-  return value.toFixed(3)
 }
 
 function isAnalysisKeyMissingError(message: string | null): boolean {
@@ -1171,8 +1325,8 @@ export function ProfileClient() {
   const [data, setData] = useState<ProfileResponse | null>(null)
   const [analysis, setAnalysis] = useState<ProfileAnalysisResponse | null>(null)
   const [rolePercentiles, setRolePercentiles] = useState<ProfileRolePercentilesResponse | null>(null)
-  const [roleLoading, setRoleLoading] = useState(false)
-  const [roleError, setRoleError] = useState<string | null>(null)
+  const [, setRoleLoading] = useState(false)
+  const [, setRoleError] = useState<string | null>(null)
   const loadProgressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const loadProgressResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview')
@@ -1336,7 +1490,7 @@ export function ProfileClient() {
     return request
   }, [])
 
-  const pantheonStories = pantheonResponse?.stories ?? []
+  const pantheonStories = useMemo(() => pantheonResponse?.stories ?? [], [pantheonResponse])
   const pantheonSummary = pantheonResponse
     ? (pantheonResponse.summary ?? pantheonSummaryFromStories(pantheonStories))
     : null
@@ -1370,9 +1524,6 @@ export function ProfileClient() {
   const trendExplorer = useMemo(() => asTrendExplorer(data?.derived?.trend_explorer), [data])
   const confidence = useMemo(() => asConfidence(data?.derived?.confidence), [data])
   const patterns = useMemo(() => asPattern(data?.derived?.patterns), [data])
-  const showConfidenceIntervals = Boolean(confidence)
-  const showPatternExtraction = Boolean(patterns?.evidence_sufficient)
-  const trendRightColumnCardCount = 1 + (showConfidenceIntervals ? 1 : 0) + (showPatternExtraction ? 1 : 0)
   const unsupported = useMemo(() => asUnsupported(data?.derived?.unsupported), [data])
   const instrumentation = useMemo(() => asInstrumentation(data?.derived?.instrumentation), [data])
   const statsInventory = useMemo(() => asStatsInventory(data?.derived?.stats_inventory), [data])
@@ -1394,29 +1545,15 @@ export function ProfileClient() {
       }).length,
     [instrumentationChecks]
   )
-  const dataQualitySeverity: 'good' | 'warn' | 'bad' =
+  const dataQualityLabel =
     unsupportedErrorCount > 0
-      ? 'bad'
+      ? 'blocked'
       : !instrumentationKnown ||
           unsupportedIssueCount > 0 ||
           instrumentationFailCount > 0 ||
           instrumentation?.compliant !== true
-        ? 'warn'
-        : 'good'
-  const dataQualityLabel =
-    dataQualitySeverity === 'good' ? 'clean' : dataQualitySeverity === 'bad' ? 'blocked' : 'partial'
-  const dataQualityDetail = instrumentationKnown
-    ? `${unsupportedIssueCount} issues · ${instrumentationFailCount}/${instrumentationChecks.length} checks`
-    : `${unsupportedIssueCount} issues · instrumentation missing`
-  const dataQualityDetailSecondary = !instrumentationKnown
-    ? 'instrumentation summary missing from payload'
-    : dataQualitySeverity === 'good'
-      ? 'all required quality gates are passing'
-      : dataQualitySeverity === 'bad'
-        ? 'blocking quality issues detected'
-        : 'quality gaps may skew KPI interpretation'
-  const showExtendedOverviewKpis = instrumentation?.compliant === true
-
+        ? 'partial'
+        : 'clean'
   const opponentRows = useMemo<OpponentSummaryRow[]>(() => {
     const metrics = data?.derived?.opponent_metrics
     if (metrics && typeof metrics === 'object' && !Array.isArray(metrics)) {
@@ -1695,23 +1832,6 @@ export function ProfileClient() {
     if (trendSeries.length === 0) return null
     return trendSeries.find((series) => series.key === selectedTrendMetric) ?? trendSeries[0]
   }, [selectedTrendMetric, trendSeries])
-
-  const selectedTrendOverlay = useMemo(() => {
-    if (!trendExplorer?.metric_overlays || !Array.isArray(trendExplorer.metric_overlays) || !selectedTrendSeries)
-      return null
-    return trendExplorer.metric_overlays.find((overlay) => overlay.key === selectedTrendSeries.key) ?? null
-  }, [selectedTrendSeries, trendExplorer])
-
-  const selectedTrendPatternGroups = useMemo(() => {
-    if (
-      !trendExplorer?.submission_patterns ||
-      !Array.isArray(trendExplorer.submission_patterns) ||
-      !selectedTrendSeries
-    ) {
-      return []
-    }
-    return trendExplorer.submission_patterns.filter((pattern) => pattern.metric_key === selectedTrendSeries.key)
-  }, [selectedTrendSeries, trendExplorer])
 
   const feedbackUrl = useMemo(() => {
     if (!data) return PROFILE_FEEDBACK_ISSUE_URL
@@ -2153,15 +2273,8 @@ export function ProfileClient() {
   const kpis = data?.derived?.kpis
   const avgReward = toFiniteNumber(kpis?.avg_reward ?? kpis?.mean_reward)
   const actionSuccess = toFiniteNumber(kpis?.action_success_rate)
-  const resourceRetention = toFiniteNumber(kpis?.resource_retention)
-  const freezeVulnerability = toFiniteNumber(kpis?.freeze_vulnerability)
   const junctionControl = toFiniteNumber(kpis?.junction_control_rate)
   const noopRate = toFiniteNumber(kpis?.noop_rate)
-  const rewardConsistency = toFiniteNumber(kpis?.reward_consistency)
-  const avgRewardSeverity = kpiSeverity(avgReward, 2.0, 0.5)
-  const avgRewardBandDetail = kpiSeverityBandDetail(avgReward, 2.0, 0.5, true, (threshold) =>
-    formatNumber(threshold, 2)
-  )
   const completedRewardSample = useMemo(
     () =>
       completedEpisodes
@@ -2191,36 +2304,13 @@ export function ProfileClient() {
     () => percentileRank(avgReward, completedRewardSample),
     [avgReward, completedRewardSample]
   )
-  const avgRewardPercentileDetail =
-    parseRewardPercentile !== null && avgRewardPercentile !== null
-      ? `pool reward percentile: P${formatNumber(parseRewardPercentile, 0)} (sample P${formatNumber(avgRewardPercentile, 0)})`
-      : parseRewardPercentile !== null
-        ? `pool reward percentile: P${formatNumber(parseRewardPercentile, 0)}`
-        : avgRewardPercentile !== null
-          ? `sample reward percentile: P${formatNumber(avgRewardPercentile, 0)}`
-          : 'reward percentile unavailable'
-  const actionSuccessSeverity = kpiSeverity(actionSuccess, 0.9, 0.7)
   const actionSuccessBandDetail = kpiSeverityBandDetail(actionSuccess, 0.9, 0.7, true, (threshold) =>
     formatPercent(threshold, 0)
   )
-  const junctionControlSeverity = kpiSeverity(junctionControl, 0.6, 0.2)
   const junctionControlBandDetail = kpiSeverityBandDetail(junctionControl, 0.6, 0.2, true, (threshold) =>
     formatPercent(threshold, 0)
   )
-  const noopRateSeverity = kpiSeverity(noopRate, 0.1, 0.25, false)
   const noopRateBandDetail = kpiSeverityBandDetail(noopRate, 0.1, 0.25, false, (threshold) =>
-    formatPercent(threshold, 0)
-  )
-  const resourceRetentionSeverity = kpiSeverity(resourceRetention, 0.5, 0.2)
-  const resourceRetentionBandDetail = kpiSeverityBandDetail(resourceRetention, 0.5, 0.2, true, (threshold) =>
-    formatPercent(threshold, 0)
-  )
-  const freezeVulnerabilitySeverity = kpiSeverity(freezeVulnerability, 0.05, 0.15, false)
-  const freezeVulnerabilityBandDetail = kpiSeverityBandDetail(freezeVulnerability, 0.05, 0.15, false, (threshold) =>
-    formatPercent(threshold, 1)
-  )
-  const rewardConsistencySeverity = kpiSeverity(rewardConsistency, 0.6, 0.2)
-  const rewardConsistencyBandDetail = kpiSeverityBandDetail(rewardConsistency, 0.6, 0.2, true, (threshold) =>
     formatPercent(threshold, 0)
   )
   const trainingFocus = deriveTrainingFocus(kpis)
@@ -2264,6 +2354,131 @@ export function ProfileClient() {
           .find((count) => count !== null) ?? null,
     }))
   }, [rolePercentiles])
+  const bestOverviewRolePill = useMemo(
+    () =>
+      overviewRoleParsePills.reduce<(typeof overviewRoleParsePills)[number] | null>((best, pill) => {
+        if (pill.percentile === null) return best
+        if (best === null) return pill
+        return pill.percentile > (best.percentile ?? Number.NEGATIVE_INFINITY) ? pill : best
+      }, null),
+    [overviewRoleParsePills]
+  )
+  const profileHeroBars = useMemo<ProfileHeroBar[]>(() => {
+    const hasParseSignal = overviewRoleParsePills.some((pill) => pill.percentile !== null)
+    if (hasParseSignal) {
+      return overviewRoleParsePills.map((pill) => ({
+        key: pill.role,
+        label: `${pill.label} parse`,
+        value: clampPercentile(pill.percentile),
+        valueLabel: pill.percentile === null ? 'Unscored' : `P${formatNumber(pill.percentile, 0)}`,
+        detail:
+          pill.metricKeys.length > 0
+            ? `${pill.metricKeys[0]}${pill.sampleCount !== null ? ` · n≈${formatNumber(pill.sampleCount, 0)}` : ''}`
+            : pill.sampleCount !== null
+              ? `n≈${formatNumber(pill.sampleCount, 0)}`
+              : 'Waiting for parse percentile data.',
+        accentColor: roleAccentColor(pill.role),
+      }))
+    }
+
+    return [
+      {
+        key: 'reward',
+        label: 'Reward',
+        value: clampPercentile(parseRewardPercentile ?? avgRewardPercentile),
+        valueLabel:
+          parseRewardPercentile !== null
+            ? `P${formatNumber(parseRewardPercentile, 0)}`
+            : avgRewardPercentile !== null
+              ? `P${formatNumber(avgRewardPercentile, 0)}`
+              : 'Unscored',
+        detail:
+          parseRewardPercentile !== null
+            ? `Pool percentile from parse data.`
+            : avgRewardPercentile !== null
+              ? `Sample percentile from completed episodes.`
+              : 'Reward percentile unavailable.',
+        accentColor: '#16937f',
+      },
+      {
+        key: 'action-success',
+        label: 'Action success',
+        value: clampPercentile(actionSuccess === null ? null : actionSuccess * 100),
+        valueLabel: formatPercent(actionSuccess, 0),
+        detail: actionSuccessBandDetail,
+        accentColor: '#2f6fd8',
+      },
+      {
+        key: 'junction-control',
+        label: 'Junction control',
+        value: clampPercentile(junctionControl === null ? null : junctionControl * 100),
+        valueLabel: formatPercent(junctionControl, 0),
+        detail: junctionControlBandDetail,
+        accentColor: '#6d58d8',
+      },
+      {
+        key: 'clean-play',
+        label: 'Clean play',
+        value: clampPercentile(noopRate === null ? null : (1 - noopRate) * 100),
+        valueLabel: noopRate === null ? '-' : formatPercent(1 - noopRate, 0),
+        detail: noopRateBandDetail,
+        accentColor: '#d96a43',
+      },
+    ]
+  }, [
+    actionSuccess,
+    actionSuccessBandDetail,
+    avgRewardPercentile,
+    junctionControl,
+    junctionControlBandDetail,
+    noopRate,
+    noopRateBandDetail,
+    overviewRoleParsePills,
+    parseRewardPercentile,
+  ])
+  const profileLevelSummary = useMemo(
+    () =>
+      buildProfileLevelSummary([
+        ...overviewRoleParsePills.map((pill) => pill.percentile),
+        parseRewardPercentile,
+        avgRewardPercentile,
+        actionSuccess === null ? null : actionSuccess * 100,
+        junctionControl === null ? null : junctionControl * 100,
+        noopRate === null ? null : (1 - noopRate) * 100,
+      ]),
+    [actionSuccess, avgRewardPercentile, junctionControl, noopRate, overviewRoleParsePills, parseRewardPercentile]
+  )
+  const profileDisplayName = String(data?.policy?.name ?? 'Unknown policy')
+  const profileDisplayVersion = String(data?.policy?.version ?? '?')
+  const profileAvatarConfig = useMemo(
+    () =>
+      buildProfileAvatarConfig(
+        `${String(data?.policy?.id ?? 'profile')}::${profileDisplayName}::${profileDisplayVersion}`,
+        initialsFromLabel(profileDisplayName),
+        bestOverviewRolePill?.role
+      ),
+    [bestOverviewRolePill?.role, data?.policy?.id, profileDisplayName, profileDisplayVersion]
+  )
+  const profileHeroSummary = useMemo(() => {
+    const fragments: string[] = []
+    if (bestOverviewRolePill?.percentile != null) {
+      fragments.push(
+        `Best parse: ${bestOverviewRolePill.label} at P${formatNumber(bestOverviewRolePill.percentile, 0)}`
+      )
+    }
+    if (parseRewardPercentile !== null) {
+      fragments.push(`reward percentile P${formatNumber(parseRewardPercentile, 0)}`)
+    } else if (avgRewardPercentile !== null) {
+      fragments.push(`sample reward percentile P${formatNumber(avgRewardPercentile, 0)}`)
+    }
+    if (bestWorstOpponents?.best) {
+      fragments.push(`best teammate ${bestWorstOpponents.best.opponent}`)
+    }
+    if (fragments.length === 0) {
+      return 'Profile summary calibrating from live episodes and parse backfill.'
+    }
+    return fragments.join(' · ')
+  }, [avgRewardPercentile, bestOverviewRolePill, bestWorstOpponents?.best, parseRewardPercentile])
   const capabilityAuditSummary = useMemo(() => {
     const statuses = Object.values(data?.derived?.capability_code_audit?.capabilities ?? {})
     let yes = 0
@@ -2357,15 +2572,11 @@ export function ProfileClient() {
     <main className="grid profile-shell" style={{ gap: 16 }}>
       <section className="card profile-control-card grid" style={{ gap: 12 }}>
         <div className="profile-control-head">
-          <div>
-            <h1 className="profile-title-line">
-              <span>Profile</span>
-              <span className="profile-title-subline">
-                Episodes, diagnostics, and skill-tree evaluation in one view.
-              </span>
-            </h1>
+          <div className="profile-page-head">
+            <h1 className="profile-page-title">Profile</h1>
+            <p className="profile-page-subline">Episodes, diagnostics, and skill-tree evaluation in one view.</p>
           </div>
-          <p style={{ margin: 0, color: '#6f86a6', fontSize: 12 }}>
+          <p className="profile-backend-note">
             backend: <code>{PROFILE_API_BASE_URL}</code>
           </p>
         </div>
@@ -2385,34 +2596,26 @@ export function ProfileClient() {
           </button>
         </div>
         {loading && (
-          <div style={{ display: 'grid', gap: 6 }}>
+          <div className="profile-load-status">
             <div
+              className="profile-load-track"
               role="progressbar"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(loadProgress)}
-              style={{
-                width: '100%',
-                height: 8,
-                borderRadius: 999,
-                background: 'rgba(15, 23, 42, 0.12)',
-                overflow: 'hidden',
-              }}
             >
               <div
+                className="profile-load-fill"
                 style={{
                   width: `${Math.max(4, Math.min(100, loadProgress))}%`,
-                  height: '100%',
-                  background: 'linear-gradient(90deg, #2563eb, #0ea5e9)',
-                  transition: 'width 220ms ease',
                 }}
               />
             </div>
-            <p style={{ margin: 0, color: '#6f86a6', fontSize: 12 }}>{loadProgressMessage}</p>
+            <p className="profile-load-copy">{loadProgressMessage}</p>
           </div>
         )}
         {error && (
-          <p style={{ margin: 0, color: '#b42318' }}>
+          <p className="profile-error-note">
             <strong>Error:</strong> {error}
           </p>
         )}
@@ -2420,24 +2623,109 @@ export function ProfileClient() {
 
       {data && (
         <>
-          <section className="card" style={{ display: 'flex', flexWrap: 'wrap', gap: 14, fontSize: 14 }}>
-            <span>
-              <strong>{String(data.policy?.name ?? 'Unknown policy')}</strong> v{String(data.policy?.version ?? '?')}
-            </span>
-            <span>Season: {String(data.season ?? '-')}</span>
-            <span>
-              Rank: {data.policy?.rank === null || data.policy?.rank === undefined ? '-' : `#${data.policy?.rank}`}
-            </span>
-            <span>Score: {formatNumber(toFiniteNumber(data.policy?.score), 3)}</span>
-            <span>Episodes: {episodes.length}</span>
-            <span>Completed: {completedEpisodes.length}</span>
-            <span>Failed: {failedEpisodes.length}</span>
-            <span>Generated: {formatDateTime(data.generated_at)}</span>
-            {data.derived?.outcome?.verdict && (
-              <span>
-                Outcome: <strong style={{ textTransform: 'uppercase' }}>{String(data.derived.outcome.verdict)}</strong>
-              </span>
-            )}
+          <section className="card profile-hero-card">
+            <div className="profile-hero-grid">
+              <div className="profile-identity-panel">
+                <div className="profile-avatar-shell">
+                  <CogAvatar name={profileDisplayName} config={profileAvatarConfig} />
+                </div>
+                <div className="profile-identity-copy">
+                  <div className="profile-hero-chip-row">
+                    <span className="profile-kicker">Cog Profile</span>
+                    <span className="profile-hero-chip">Season {String(data.season ?? '-')}</span>
+                    {data.derived?.outcome?.verdict && (
+                      <span className="profile-hero-chip profile-hero-chip-strong">
+                        {String(data.derived.outcome.verdict).toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+                  <div className="profile-display-line">
+                    <h2 className="profile-display-name">{profileDisplayName}</h2>
+                    <span className="profile-display-version">v{profileDisplayVersion}</span>
+                  </div>
+                  <p className="profile-hero-summary">{profileHeroSummary}</p>
+                  <div className="profile-level-panel">
+                    <p className="profile-level-label">Level</p>
+                    <div className="profile-level-head">
+                      <strong>{profileLevelSummary ? `Level ${profileLevelSummary.level}` : 'Calibrating'}</strong>
+                      <span>{profileLevelSummary?.title ?? 'Awaiting percentile signal'}</span>
+                    </div>
+                    <p className="profile-level-detail">
+                      {profileLevelSummary
+                        ? `Overall percentile P${formatNumber(profileLevelSummary.percentile, 0)} across ${profileLevelSummary.sourceCount} tracked signals.`
+                        : 'Level unlocks as parse and performance signals arrive.'}
+                    </p>
+                  </div>
+                  <div className="profile-meta-grid">
+                    <article className="profile-meta-tile">
+                      <span>Rank</span>
+                      <strong>
+                        {data.policy?.rank === null || data.policy?.rank === undefined ? '-' : `#${data.policy?.rank}`}
+                      </strong>
+                    </article>
+                    <article className="profile-meta-tile">
+                      <span>Score</span>
+                      <strong>{formatNumber(toFiniteNumber(data.policy?.score), 3)}</strong>
+                    </article>
+                    <article className="profile-meta-tile">
+                      <span>Episodes</span>
+                      <strong>{episodes.length}</strong>
+                    </article>
+                    <article className="profile-meta-tile">
+                      <span>Completed</span>
+                      <strong>{completedEpisodes.length}</strong>
+                    </article>
+                    <article className="profile-meta-tile">
+                      <span>Failed</span>
+                      <strong>{failedEpisodes.length}</strong>
+                    </article>
+                    <article className="profile-meta-tile">
+                      <span>Generated</span>
+                      <strong>{formatDateTime(data.generated_at)}</strong>
+                    </article>
+                  </div>
+                </div>
+              </div>
+
+              <section className="profile-summary-panel">
+                <div className="profile-summary-head">
+                  <p className="profile-kicker">Performance</p>
+                  <h3>Performance readout</h3>
+                  <p>Parse percentiles and live execution signals, packed into the first screen.</p>
+                </div>
+                <div className="profile-bar-stack">
+                  {profileHeroBars.map((bar) => (
+                    <article key={bar.key} className="profile-bar-card">
+                      <div className="profile-bar-head">
+                        <span>{bar.label}</span>
+                        <strong>{bar.valueLabel}</strong>
+                      </div>
+                      <div className="profile-performance-track">
+                        <div
+                          className="profile-performance-fill"
+                          style={{
+                            width: `${Math.max(0, Math.min(bar.value ?? 0, 100))}%`,
+                            background: `linear-gradient(90deg, ${bar.accentColor}, var(--profile-fill-fade))`,
+                          }}
+                        />
+                      </div>
+                      <p>{bar.detail}</p>
+                    </article>
+                  ))}
+                </div>
+                <div className="profile-summary-footer">
+                  <span className="profile-summary-chip">Data quality: {dataQualityLabel}</span>
+                  <span className="profile-summary-chip">
+                    Reward signal:{' '}
+                    {parseRewardPercentile !== null
+                      ? `P${formatNumber(parseRewardPercentile, 0)}`
+                      : avgRewardPercentile !== null
+                        ? `P${formatNumber(avgRewardPercentile, 0)}`
+                        : 'unavailable'}
+                  </span>
+                </div>
+              </section>
+            </div>
           </section>
 
           <section className="tab-row">
@@ -2473,270 +2761,6 @@ export function ProfileClient() {
 
           {(activeTab === 'overview' || activeTab === 'performance') && (
             <>
-              {activeTab === 'overview' && (
-                <section className="grid kpi-grid" style={{ gap: 10 }}>
-                  <KPIStatCard
-                    label="Avg Reward"
-                    value={formatNumber(avgReward, 2)}
-                    detail={avgRewardBandDetail}
-                    detailSecondary={avgRewardPercentileDetail}
-                    severity={avgRewardSeverity}
-                  />
-                  <KPIStatCard
-                    label="Action Success"
-                    value={formatPercent(actionSuccess, 0)}
-                    detail={actionSuccessBandDetail}
-                    severity={actionSuccessSeverity}
-                  />
-                  <KPIStatCard
-                    label="Junction Control"
-                    value={formatPercent(junctionControl, 0)}
-                    detail={junctionControlBandDetail}
-                    severity={junctionControlSeverity}
-                  />
-                  <KPIStatCard
-                    label="Noop Rate"
-                    value={formatPercent(noopRate, 1)}
-                    detail={noopRateBandDetail}
-                    severity={noopRateSeverity}
-                  />
-                  <KPIStatCard
-                    label="Data Quality"
-                    value={dataQualityLabel}
-                    detail={dataQualityDetail}
-                    detailSecondary={dataQualityDetailSecondary}
-                    severity={dataQualitySeverity}
-                  />
-                  {showExtendedOverviewKpis && (
-                    <KPIStatCard
-                      label="Resource Retention"
-                      value={formatPercent(resourceRetention, 0)}
-                      detail={resourceRetentionBandDetail}
-                      severity={resourceRetentionSeverity}
-                    />
-                  )}
-                  {showExtendedOverviewKpis && (
-                    <KPIStatCard
-                      label="Freeze Vulnerability"
-                      value={formatPercent(freezeVulnerability, 1)}
-                      detail={freezeVulnerabilityBandDetail}
-                      severity={freezeVulnerabilitySeverity}
-                    />
-                  )}
-                  {showExtendedOverviewKpis && (
-                    <KPIStatCard
-                      label="Reward Consistency"
-                      value={formatPercent(rewardConsistency, 0)}
-                      detail={rewardConsistencyBandDetail}
-                      severity={rewardConsistencySeverity}
-                    />
-                  )}
-                </section>
-              )}
-
-              {activeTab === 'overview' &&
-                (unsupported ||
-                  instrumentation ||
-                  actionSummary ||
-                  orchestration ||
-                  trend ||
-                  confidence ||
-                  patterns) && (
-                  <section className="grid kpi-grid" style={{ gap: 10 }}>
-                    {unsupported && (
-                      <article
-                        className="card"
-                        style={{
-                          padding: 10,
-                          borderWidth: 2,
-                          minWidth: 0,
-                          ...severityStyle(unsupportedIssueCount > 0 ? 'warn' : 'good'),
-                        }}
-                      >
-                        Unsupported-state warnings: <code>{unsupportedIssueCount}</code>
-                      </article>
-                    )}
-                    {instrumentation && (
-                      <article
-                        className="card"
-                        style={{
-                          padding: 10,
-                          borderWidth: 2,
-                          minWidth: 0,
-                          ...severityStyle(instrumentation.compliant ? 'good' : 'warn'),
-                        }}
-                      >
-                        Instrumentation: <strong>{instrumentation.compliant ? 'compliant' : 'incomplete'}</strong> ·
-                        score <code>{formatPercent(toFiniteNumber(instrumentation.score), 0)}</code>
-                      </article>
-                    )}
-                    {actionSummary && (
-                      <article
-                        className="card"
-                        style={{
-                          padding: 10,
-                          borderWidth: 2,
-                          minWidth: 0,
-                          ...severityStyle(
-                            String(actionSummary.rollout_recommendation ?? '').toLowerCase() === 'hold'
-                              ? 'warn'
-                              : 'good'
-                          ),
-                        }}
-                      >
-                        Rollout gate: <code>{String(actionSummary.rollout_recommendation ?? '-')}</code> ·{' '}
-                        <span style={{ overflowWrap: 'anywhere' }}>{String(actionSummary.headline ?? '-')}</span>
-                      </article>
-                    )}
-                    {orchestration && (
-                      <article
-                        className="card"
-                        style={{ padding: 10, borderWidth: 2, minWidth: 0, ...severityStyle('warn') }}
-                      >
-                        Experiment mode: <code>{String(orchestration.mode ?? '-')}</code> ·{' '}
-                        <span style={{ overflowWrap: 'anywhere' }}>{String(orchestration.headline ?? '-')}</span>
-                      </article>
-                    )}
-                    {trend && (
-                      <article
-                        className="card"
-                        style={{
-                          padding: 10,
-                          borderWidth: 2,
-                          minWidth: 0,
-                          ...severityStyle(
-                            String(trend.direction ?? '')
-                              .toLowerCase()
-                              .includes('improv') || String(trend.direction ?? '').toLowerCase() === 'up'
-                              ? 'good'
-                              : String(trend.direction ?? '')
-                                    .toLowerCase()
-                                    .includes('regress') || String(trend.direction ?? '').toLowerCase() === 'down'
-                                ? 'bad'
-                                : 'warn'
-                          ),
-                        }}
-                      >
-                        Trend: <code>{String(trend.direction ?? 'insufficient')}</code> · evidence{' '}
-                        <strong>{trend.evidence_sufficient ? 'sufficient' : 'limited'}</strong> · covered{' '}
-                        <code>
-                          {trendCoveredVersionCount}/{trendPoints.length}
-                        </code>
-                      </article>
-                    )}
-                    {confidence && (
-                      <article
-                        className="card"
-                        style={{
-                          padding: 10,
-                          borderWidth: 2,
-                          minWidth: 0,
-                          ...severityStyle(confidence.evidence_sufficient ? 'good' : 'warn'),
-                        }}
-                      >
-                        Confidence: <strong>{confidence.evidence_sufficient ? 'sufficient' : 'limited'}</strong> ·
-                        intervals <code>{(confidence.intervals ?? []).length}</code>
-                      </article>
-                    )}
-                    {patterns && (
-                      <article
-                        className="card"
-                        style={{
-                          padding: 10,
-                          borderWidth: 2,
-                          minWidth: 0,
-                          ...severityStyle(patterns.evidence_sufficient ? 'good' : 'warn'),
-                        }}
-                      >
-                        Pattern extraction:{' '}
-                        <span style={{ overflowWrap: 'anywhere' }}>{String(patterns.headline ?? '-')}</span> · signals{' '}
-                        <code>{(patterns.signals ?? []).length}</code>
-                      </article>
-                    )}
-                  </section>
-                )}
-
-              {activeTab === 'overview' && (
-                <section className="grid parse-pill-grid" style={{ gap: 10 }}>
-                  {overviewRoleParsePills.map((pill) => (
-                    <article
-                      key={pill.role}
-                      className="card"
-                      style={{ padding: 12, borderWidth: 2, minWidth: 0, ...parsePercentilePillStyle(pill.percentile) }}
-                    >
-                      <p
-                        style={{
-                          margin: 0,
-                          fontSize: 12,
-                          letterSpacing: 0.3,
-                          textTransform: 'uppercase',
-                          color: 'var(--kpi-label-ink)',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                        title={pill.label}
-                      >
-                        {pill.label}
-                      </p>
-                      <p
-                        style={{
-                          margin: '6px 0 0',
-                          fontSize: 24,
-                          fontWeight: 700,
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                        title={pill.percentile === null ? '-' : `P${pill.percentile.toFixed(1)}`}
-                      >
-                        {pill.percentile === null ? '-' : `P${pill.percentile.toFixed(1)}`}
-                      </p>
-                      <div className="role-progress" style={{ marginTop: 6 }}>
-                        <div
-                          className="role-progress-bar"
-                          style={{ width: `${Math.max(0, Math.min(pill.percentile ?? 0, 100))}%` }}
-                        />
-                      </div>
-                      <p
-                        style={{
-                          margin: '4px 0 0',
-                          fontSize: 12,
-                          color: 'var(--kpi-detail-ink)',
-                          whiteSpace: 'normal',
-                          overflowWrap: 'anywhere',
-                          lineHeight: 1.3,
-                        }}
-                        title={
-                          pill.metricKeys.length > 0
-                            ? `mix metrics: ${pill.metricKeys.join(', ')}`
-                            : 'mix metrics unavailable'
-                        }
-                      >
-                        {pill.metricKeys.length > 0
-                          ? `mix: ${pill.metricKeys.slice(0, 3).join(', ')}${pill.metricKeys.length > 3 ? ` +${pill.metricKeys.length - 3}` : ''}`
-                          : 'mix unavailable'}
-                        {pill.sampleCount !== null ? ` · n≈${pill.sampleCount.toFixed(0)}` : ''}
-                      </p>
-                      {pill.percentile === null && (
-                        <p
-                          style={{
-                            margin: '2px 0 0',
-                            fontSize: 12,
-                            color: 'var(--kpi-detail-ink)',
-                            whiteSpace: 'normal',
-                            overflowWrap: 'anywhere',
-                            lineHeight: 1.3,
-                          }}
-                        >
-                          {roleLoading ? 'loading' : roleError ? 'unavailable' : 'no data'}
-                        </p>
-                      )}
-                    </article>
-                  ))}
-                </section>
-              )}
-
               {activeTab === 'performance' && (
                 <section className="grid kpi-grid" style={{ gap: 10 }}>
                   <KPIStatCard
@@ -3031,13 +3055,6 @@ export function ProfileClient() {
                           </section>
                         )}
 
-                        <RolePercentilesPanel
-                          roleData={rolePercentiles}
-                          loading={roleLoading}
-                          error={roleError}
-                          mode="summary"
-                        />
-
                         {data.derived?.outcome && (
                           <article className="card" style={{ minWidth: 0 }}>
                             <h2 style={{ marginTop: 0 }}>Outcome Summary</h2>
@@ -3210,14 +3227,6 @@ export function ProfileClient() {
                             </div>
                           )}
                         </section>
-
-                        <RolePercentilesPanel
-                          roleData={rolePercentiles}
-                          loading={roleLoading}
-                          error={roleError}
-                          mode="metrics"
-                          suppressStateMessage
-                        />
 
                         <section className="card">
                           <div className="profile-title-line" style={{ marginBottom: 10 }}>
