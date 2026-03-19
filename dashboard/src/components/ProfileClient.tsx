@@ -1,8 +1,6 @@
 'use client'
 
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
-
 import {
   PROFILE_API_BASE_URL,
   type ProfileActionSummary,
@@ -38,8 +36,6 @@ import {
   fetchPantheonStories,
 } from '../lib/api'
 import { AnalysisLoadingQuips, AnalysisRichText } from './AnalysisRichText'
-import { ReplayAnalysisChat } from './ReplayAnalysisChat'
-import { RolePercentilesPanel } from './RolePercentilesPanel'
 import { SkillTreePanel } from './SkillTreePanel'
 
 type ProfileTab = 'overview' | 'performance' | 'coordination' | 'capabilities' | 'pantheon'
@@ -1356,13 +1352,9 @@ export function ProfileClient() {
   const [selectedDiagnoseRunId, setSelectedDiagnoseRunId] = useState<string | null>(null)
   const [diagnoseManifest, setDiagnoseManifest] = useState<DiagnoseManifest | null>(null)
   const [diagnoseNote, setDiagnoseNote] = useState<DiagnoseDoctorNote | null>(null)
-  const [replayAnalysisContext, setReplayAnalysisContext] = useState<string | null>(null)
-  const [replayAnalysisPolicyVersionId, setReplayAnalysisPolicyVersionId] = useState<string | null>(null)
-  const [showReplayAnalysis, setShowReplayAnalysis] = useState(false)
   const [pantheonResponse, setPantheonResponse] = useState<PantheonStoriesResponse | null>(null)
   const [pantheonLoading, setPantheonLoading] = useState(false)
   const [pantheonError, setPantheonError] = useState<string | null>(null)
-  const replayAnalysisRequestRef = useRef<string | null>(null)
 
   const activateTab = useCallback((tab: ProfileTab) => {
     setActiveTab(tab)
@@ -1496,36 +1488,11 @@ export function ProfileClient() {
     return request
   }, [])
 
-  const fetchReplayAnalysis = useCallback(
-    async (policyVersionIdToAnalyze: string) => {
-      const trimmedPolicyVersionId = policyVersionIdToAnalyze.trim()
-      if (!trimmedPolicyVersionId || replayAnalysisRequestRef.current === trimmedPolicyVersionId) return
-
-      replayAnalysisRequestRef.current = trimmedPolicyVersionId
-      try {
-        const response = await fetchProfileAnalysis(trimmedPolicyVersionId, analysisApiKey)
-        setReplayAnalysisContext(response.analysis || 'Unable to fetch replay analysis')
-        setReplayAnalysisPolicyVersionId(trimmedPolicyVersionId)
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : 'Unknown error'
-        setReplayAnalysisContext(`Error fetching analysis: ${msg}`)
-        setReplayAnalysisPolicyVersionId(trimmedPolicyVersionId)
-      } finally {
-        if (replayAnalysisRequestRef.current === trimmedPolicyVersionId) {
-          replayAnalysisRequestRef.current = null
-        }
-      }
-    },
-    [analysisApiKey]
-  )
-
   const pantheonStories = useMemo(() => pantheonResponse?.stories ?? [], [pantheonResponse])
   const pantheonSummary = pantheonResponse
     ? (pantheonResponse.summary ?? pantheonSummaryFromStories(pantheonStories))
     : null
-  const activePolicyVersionId = String(data?.policy?.id ?? '').trim()
-  const hasReplayAnalysisContext =
-    replayAnalysisPolicyVersionId === activePolicyVersionId && replayAnalysisContext !== null
+
   const episodes = useMemo(() => (Array.isArray(data?.episodes) ? data.episodes : []), [data])
   const completedEpisodes = useMemo(() => episodes.filter((episode) => episode.status === 'completed'), [episodes])
   const failedEpisodes = useMemo(() => episodes.filter((episode) => episode.status === 'failed'), [episodes])
@@ -1545,11 +1512,6 @@ export function ProfileClient() {
   const matchupGlobalDeltaSeverity = kpiSeverity(matchupGlobalDelta, 5, 0)
   const matchupOpponentSpreadSeverity = kpiSeverity(matchupOpponentSpread, 20, 40, false)
   const matchupCompositionSpreadSeverity = kpiSeverity(matchupCompositionSpread, 12, 24, false)
-
-  useEffect(() => {
-    if (!showReplayAnalysis || !activePolicyVersionId || hasReplayAnalysisContext) return
-    void fetchReplayAnalysis(activePolicyVersionId)
-  }, [activePolicyVersionId, fetchReplayAnalysis, hasReplayAnalysisContext, showReplayAnalysis])
   const matchupEvidenceSeverity =
     matchup?.evidence_sufficient === true ? 'good' : matchup?.evidence_sufficient === false ? 'bad' : 'warn'
   const trend = useMemo<ProfileTrendSummary | null>(() => {
@@ -2603,18 +2565,102 @@ export function ProfileClient() {
     setAutoCommandCopied(true)
     setTimeout(() => setAutoCommandCopied(false), 1800)
   }, [autoTrainingCommand])
+  const analysisPanel = (
+    <section className="card profile-analysis-panel">
+      <div className="profile-title-line" style={{ marginBottom: 10 }}>
+        <h2 style={{ margin: 0 }}>Analysis</h2>
+        <span className="profile-title-subline">Run AI analysis to generate a natural-language summary.</span>
+      </div>
+      <div className="profile-analysis-form">
+        <label className="profile-analysis-label">
+          Anthropic API key (optional, bring your own)
+          <input
+            type="password"
+            autoComplete="off"
+            placeholder="sk-ant-..."
+            value={analysisApiKey}
+            onChange={(event) => setAnalysisApiKey(event.target.value)}
+          />
+        </label>
+        <p className="profile-analysis-footnote">
+          Key is sent only with this analysis request as <code>X-Anthropic-Api-Key</code>; it is not persisted.
+        </p>
+        <div className="profile-analysis-actions">
+          <button
+            type="button"
+            className="primary-btn"
+            onClick={onRunAnalysis}
+            disabled={analysisLoading || loading || !policyVersionId.trim() || !data}
+          >
+            {analysis ? 'Re-run AI analysis' : 'Run AI analysis'}
+          </button>
+        </div>
+      </div>
+      {analysisError && (
+        <div className="profile-analysis-error">
+          <p style={{ marginBottom: 6 }}>
+            <strong>Analysis unavailable:</strong> {analysisError}
+          </p>
+          {isAnalysisKeyMissingError(analysisError) && (
+            <p style={{ fontSize: 13, lineHeight: 1.5 }}>
+              No shared key is configured for this backend. Bring your own key above, or run your own backend with{' '}
+              <code>ANTHROPIC_API_KEY</code> exported.
+            </p>
+          )}
+        </div>
+      )}
+      {!analysis && !analysisLoading && (
+        <p className="profile-analysis-empty">
+          No analysis generated yet for this session. Run the action above when ready.
+        </p>
+      )}
+      {analysisLoading && (
+        <AnalysisLoadingQuips
+          policyName={String(data?.policy?.name ?? 'policy')}
+          opponentStats={data?.derived?.opponent_metrics ?? {}}
+        />
+      )}
+      {analysis && (
+        <div className="grid" style={{ gap: 10 }}>
+          <div className="profile-analysis-actions">
+            <button type="button" onClick={() => setShowAnalysis((value) => !value)}>
+              {showAnalysis ? 'Hide analysis' : 'Show analysis'}
+            </button>
+          </div>
+          <p className="profile-analysis-sources">Data sources: {analysis.data_sources.join(', ') || '-'}</p>
+          {showAnalysis &&
+            (data ? (
+              <AnalysisRichText
+                text={analysis.analysis}
+                episodes={episodes}
+                opponentStats={data.derived.opponent_metrics}
+              />
+            ) : (
+              <div
+                style={{
+                  border: '1px solid var(--panel-soft-border)',
+                  borderRadius: 10,
+                  padding: 12,
+                  background: 'var(--panel-soft-bg-1)',
+                  whiteSpace: 'pre-wrap',
+                }}
+              >
+                {analysis.analysis}
+              </div>
+            ))}
+        </div>
+      )}
+    </section>
+  )
 
   return (
     <main className="grid profile-shell" style={{ gap: 16 }}>
       <section className="card profile-control-card grid" style={{ gap: 12 }}>
         <div className="profile-control-head">
           <div className="profile-page-head">
-            <h1 className="profile-page-title">Profile</h1>
-            <p className="profile-page-subline">Episodes, diagnostics, and skill-tree evaluation in one view.</p>
+            <h1 className="profile-page-title">Policy Lookup</h1>
+            <p className="profile-page-subline">Enter a policy version id to load its profile.</p>
           </div>
-          <p className="profile-backend-note">
-            backend: <code>{PROFILE_API_BASE_URL}</code>
-          </p>
         </div>
         <div className="profile-policy-row">
           <label htmlFor="policy-version-id" className="profile-policy-label">
@@ -2623,12 +2669,12 @@ export function ProfileClient() {
           <input
             id="policy-version-id"
             className="profile-policy-input"
-            placeholder="UUID"
+            placeholder="Policy version UUID"
             value={policyVersionId}
             onChange={(event) => setPolicyVersionId(event.target.value)}
           />
           <button type="button" className="primary-btn" onClick={onLoad} disabled={loading || !policyVersionId.trim()}>
-            {loading ? 'Loading...' : 'Load profile data'}
+            {loading ? 'Loading...' : 'Load profile'}
           </button>
         </div>
         {loading && (
@@ -2656,6 +2702,58 @@ export function ProfileClient() {
           </p>
         )}
       </section>
+
+      {!data && (
+        <section className="card profile-standby-card">
+          <div className="profile-standby-grid">
+            <div className="profile-standby-copy">
+              <p className="profile-standby-kicker">{loading ? 'Loading profile' : 'Ready to load'}</p>
+              <h2 className="profile-standby-title">
+                {loading ? 'Fetching live profile telemetry' : 'Load a policy profile'}
+              </h2>
+              <p className="profile-standby-summary">
+                {loading
+                  ? 'Episode traces, capability probes, and coordination diagnostics are syncing from the read-only replica backend.'
+                  : 'Use the default profile handoff or enter a policy version id to load episodes, diagnostics, and Pantheon motifs.'}
+              </p>
+              <div className="profile-standby-chip-row" aria-label="Incoming profile feeds">
+                <span className="profile-standby-chip">Episode traces</span>
+                <span className="profile-standby-chip">Capability tree</span>
+                <span className="profile-standby-chip">Coordination faults</span>
+                <span className="profile-standby-chip">Pantheon motifs</span>
+              </div>
+            </div>
+
+            <div className="profile-standby-panel">
+              <article className="profile-standby-tile">
+                <span>Replica backend</span>
+                <strong>Live read-only view</strong>
+                <p>
+                  <code>{PROFILE_API_BASE_URL}</code>
+                </p>
+              </article>
+
+              <article className="profile-standby-tile">
+                <span>Load mode</span>
+                <strong>{policyVersionId.trim() ? 'Manual lookup' : 'Default profile handoff'}</strong>
+                <p>
+                  {loading
+                    ? 'Profile handoff is in flight. Detailed progress stays in the status rail above.'
+                    : 'The page will auto-load the default profile unless you enter a policy version id.'}
+                </p>
+              </article>
+
+              <article className="profile-standby-tile">
+                <span>Profile output</span>
+                <strong>Unified Vibeservatory readout</strong>
+                <p>
+                  Skill-tree coverage, episode performance, teammate coordination, and Pantheon motifs land here.
+                </p>
+              </article>
+            </div>
+          </div>
+        </section>
+      )}
 
       {data && (
         <>
@@ -2797,50 +2895,6 @@ export function ProfileClient() {
 
           {(activeTab === 'overview' || activeTab === 'performance') && (
             <>
-              {activeTab === 'overview' && (
-                <section className="card" style={{ padding: 16 }}>
-                  <div
-                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}
-                  >
-                    <h2 style={{ margin: 0 }}>Replay Analysis</h2>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextShowReplayAnalysis = !showReplayAnalysis
-                        setShowReplayAnalysis(nextShowReplayAnalysis)
-                        if (nextShowReplayAnalysis && activePolicyVersionId && !hasReplayAnalysisContext) {
-                          void fetchReplayAnalysis(activePolicyVersionId)
-                        }
-                      }}
-                      style={{
-                        padding: '8px 12px',
-                        background: '#0d7bff',
-                        color: '#fff',
-                        border: 'none',
-                        borderRadius: '4px',
-                        cursor: 'pointer',
-                        fontSize: '14px',
-                      }}
-                    >
-                      {showReplayAnalysis ? 'Hide' : 'Show'} Analysis
-                    </button>
-                  </div>
-                  {showReplayAnalysis && (
-                    <>
-                      {hasReplayAnalysisContext ? (
-                        <ReplayAnalysisChat
-                          systemContext={replayAnalysisContext}
-                          episodes={data?.episodes ?? []}
-                          opponentStats={data?.derived.opponent_metrics ?? {}}
-                        />
-                      ) : (
-                        <p style={{ color: '#999', margin: 0 }}>Loading replay analysis...</p>
-                      )}
-                    </>
-                  )}
-                </section>
-              )}
-
               {activeTab === 'performance' && (
                 <section className="grid kpi-grid" style={{ gap: 10 }}>
                   <KPIStatCard
@@ -3304,101 +3358,6 @@ export function ProfileClient() {
                                   ))}
                                 </tbody>
                               </table>
-                            </div>
-                          )}
-                        </section>
-
-                        <section className="card">
-                          <div className="profile-title-line" style={{ marginBottom: 10 }}>
-                            <h2 style={{ margin: 0 }}>Analysis</h2>
-                            <span className="profile-title-subline">
-                              Run AI analysis to generate a natural-language summary.
-                            </span>
-                          </div>
-                          <div style={{ display: 'grid', gap: 8, marginBottom: 10 }}>
-                            <label style={{ display: 'grid', gap: 6, maxWidth: 560 }}>
-                              Anthropic API key (optional, bring your own)
-                              <input
-                                type="password"
-                                autoComplete="off"
-                                placeholder="sk-ant-..."
-                                value={analysisApiKey}
-                                onChange={(event) => setAnalysisApiKey(event.target.value)}
-                              />
-                            </label>
-                            <p style={{ margin: 0, fontSize: 12, color: '#4b617f' }}>
-                              Key is sent only with this analysis request as <code>X-Anthropic-Api-Key</code>; it is not
-                              persisted.
-                            </p>
-                            <div>
-                              <button
-                                type="button"
-                                onClick={onRunAnalysis}
-                                disabled={analysisLoading || loading || !policyVersionId.trim() || !data}
-                              >
-                                {analysis ? 'Re-run AI analysis' : 'Run AI analysis'}
-                              </button>
-                            </div>
-                          </div>
-                          {analysisError && (
-                            <div
-                              className="card"
-                              style={{ padding: 12, borderColor: '#fecdca', background: '#fff7f6' }}
-                            >
-                              <p style={{ marginTop: 0, marginBottom: 6, color: '#b42318' }}>
-                                <strong>Analysis unavailable:</strong> {analysisError}
-                              </p>
-                              {isAnalysisKeyMissingError(analysisError) && (
-                                <p style={{ margin: 0, fontSize: 13, color: '#6b2c2c' }}>
-                                  No shared key is configured for this backend. Bring your own key above, or run your
-                                  own backend with <code>ANTHROPIC_API_KEY</code> exported.
-                                </p>
-                              )}
-                            </div>
-                          )}
-                          {!analysis && !analysisLoading && (
-                            <div style={{ display: 'grid', gap: 8, marginTop: 4 }}>
-                              <p style={{ margin: 0, color: '#546b8a' }}>
-                                No analysis generated yet for this session. Run the action above when ready.
-                              </p>
-                            </div>
-                          )}
-                          {analysisLoading && (
-                            <AnalysisLoadingQuips
-                              policyName={String(data?.policy?.name ?? 'policy')}
-                              opponentStats={data?.derived?.opponent_metrics ?? {}}
-                            />
-                          )}
-                          {analysis && (
-                            <div style={{ display: 'grid', gap: 10 }}>
-                              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-                                <button type="button" onClick={() => setShowAnalysis((value) => !value)}>
-                                  {showAnalysis ? 'Hide analysis' : 'Show analysis'}
-                                </button>
-                              </div>
-                              <p style={{ margin: 0, fontSize: 12, color: '#4b617f' }}>
-                                Data sources: {analysis.data_sources.join(', ') || '-'}
-                              </p>
-                              {showAnalysis &&
-                                (data ? (
-                                  <AnalysisRichText
-                                    text={analysis.analysis}
-                                    episodes={episodes}
-                                    opponentStats={data.derived.opponent_metrics}
-                                  />
-                                ) : (
-                                  <div
-                                    style={{
-                                      border: '1px solid var(--panel-soft-border)',
-                                      borderRadius: 10,
-                                      padding: 12,
-                                      background: 'var(--panel-soft-bg-1)',
-                                      whiteSpace: 'pre-wrap',
-                                    }}
-                                  >
-                                    {analysis.analysis}
-                                  </div>
-                                ))}
                             </div>
                           )}
                         </section>
@@ -4269,6 +4228,7 @@ export function ProfileClient() {
                 />
               </section>
 
+              {analysisPanel}
               <SkillTreePanel data={data} diagnoseNote={diagnoseNote} diagnoseManifest={diagnoseManifest} />
             </section>
           )}
@@ -4362,15 +4322,6 @@ export function ProfileClient() {
               )}
             </section>
           )}
-
-          <section className="vibeservatory-service-row" aria-label="Vibeservatory services">
-            <Link className="vibeservatory-service-link" href="/diagnose">
-              Diagnose Service
-            </Link>
-            <Link className="vibeservatory-service-link vibeservatory-service-link-pantheon" href="/pantheon/v0">
-              Pantheon Service
-            </Link>
-          </section>
         </>
       )}
     </main>
