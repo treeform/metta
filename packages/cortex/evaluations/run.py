@@ -12,7 +12,11 @@ import torch.nn as nn
 from cortex.stacks import CortexStack
 from cortex.torch_init import enable_determinism, seed_everything
 from model import SequenceClassifier  # type: ignore[import-not-found]
-from sequential_mnist import SequentialMNISTDataset  # type: ignore[import-not-found]
+from sequential_mnist import (  # type: ignore[import-not-found]
+    SequentialMNISTDataset,
+    permuted_mnist_task_sequence,
+    split_mnist_task_sequence,
+)
 from stacks import STACKS, StackSpec  # type: ignore[import-not-found]
 from synthetic_datasets import (  # type: ignore[import-not-found]
     DelayedRecallDataset,
@@ -20,7 +24,7 @@ from synthetic_datasets import (  # type: ignore[import-not-found]
     MajorityDataset,
     MajorityHeadPadDataset,
 )
-from torch.utils.data import DataLoader
+from torch.utils.data import ConcatDataset, DataLoader, Dataset
 
 # Globals used by optional Axons parity probe
 AXONS_PARITY_PROBE: int = 0
@@ -60,6 +64,32 @@ class TaskSpec:
     vocab_size: int | None
     n_classes: int
     input_dim: int | None = None
+    loader_kind: str = "default"
+    label_subset: Tuple[int, ...] | None = None
+
+
+@dataclass
+class ContinualTaskSpec:
+    name: str
+    tasks: List[TaskSpec]
+    vocab_size: int | None
+    n_classes: int
+    input_dim: int | None = None
+    loader_kind: str = "default"
+
+
+class ReplayDataset(Dataset):
+    def __init__(self, seqs: torch.Tensor, labels: torch.Tensor, ids: list[int]) -> None:
+        super().__init__()
+        self._seqs = seqs
+        self._labels = labels
+        self.ids = ids
+
+    def __len__(self) -> int:  # type: ignore[override]
+        return int(self._labels.shape[0])
+
+    def __getitem__(self, idx: int):  # type: ignore[override]
+        return self._seqs[idx], self._labels[idx]
 
 
 #############################################
@@ -274,7 +304,7 @@ class AssocRecallFast(torch.utils.data.Dataset):
         return train, val, test
 
 
-def make_task(task: str, *, num_samples: int, seed: int) -> TaskSpec:
+def make_task(task: str, *, num_samples: int, seed: int) -> TaskSpec | ContinualTaskSpec:
     if task == "delayed_recall":
         delay = 512
 
@@ -341,9 +371,461 @@ def make_task(task: str, *, num_samples: int, seed: int) -> TaskSpec:
         def _splits():
             return SequentialMNISTDataset.splits(num_samples=train_samples, seed=seed)
 
-        return TaskSpec(name=task, make_splits=_splits, vocab_size=256, n_classes=10)
+        return TaskSpec(name=task, make_splits=_splits, vocab_size=256, n_classes=10, loader_kind="mnist")
+
+    if task == "permuted_sequential_mnist":
+        train_samples = min(num_samples, 55_000)
+
+        def _splits():
+            return SequentialMNISTDataset.splits(
+                num_samples=train_samples,
+                seed=seed,
+                permutation_seed=seed + 1_000,
+            )
+
+        return TaskSpec(name=task, make_splits=_splits, vocab_size=256, n_classes=10, loader_kind="mnist")
+
+    if task == "noisy_sequential_mnist":
+        train_samples = min(num_samples, 55_000)
+
+        def _splits():
+            return SequentialMNISTDataset.splits(
+                num_samples=train_samples,
+                seed=seed,
+                noise_prob=0.15,
+            )
+
+        return TaskSpec(name=task, make_splits=_splits, vocab_size=256, n_classes=10, loader_kind="mnist")
+
+    if task == "delayed_sequential_mnist":
+        train_samples = min(num_samples, 55_000)
+
+        def _splits():
+            return SequentialMNISTDataset.splits(
+                num_samples=train_samples,
+                seed=seed,
+                delay_steps=256,
+            )
+
+        return TaskSpec(name=task, make_splits=_splits, vocab_size=257, n_classes=10, loader_kind="mnist")
+
+    if task == "split_mnist":
+        task_splits = split_mnist_task_sequence(num_samples=min(num_samples, 10_000), seed=seed, val_size=1_000)
+        tasks = [
+            TaskSpec(
+                name=f"{task}_task_{task_index}",
+                make_splits=lambda splits=splits: splits,
+                vocab_size=256,
+                n_classes=10,
+                loader_kind="mnist",
+                label_subset=tuple(task_labels),
+            )
+            for task_index, (splits, task_labels) in enumerate(
+                zip(task_splits, ((0, 1), (2, 3), (4, 5), (6, 7), (8, 9)), strict=False)
+            )
+        ]
+        return ContinualTaskSpec(name=task, tasks=tasks, vocab_size=256, n_classes=10, loader_kind="mnist")
+
+    if task == "permuted_mnist_sequence":
+        task_splits = permuted_mnist_task_sequence(num_samples=min(num_samples, 10_000), seed=seed, num_tasks=5)
+        tasks = [
+            TaskSpec(
+                name=f"{task}_task_{task_index}",
+                make_splits=lambda splits=splits: splits,
+                vocab_size=256,
+                n_classes=10,
+                loader_kind="mnist",
+            )
+            for task_index, splits in enumerate(task_splits)
+        ]
+        return ContinualTaskSpec(name=task, tasks=tasks, vocab_size=256, n_classes=10, loader_kind="mnist")
 
     raise ValueError(f"Unknown task: {task}")
+
+
+def _make_loader_kwargs(task: TaskSpec | ContinualTaskSpec, device: torch.device) -> dict[str, object]:
+    if task.loader_kind != "mnist":
+        return {}
+    num_workers = min(4, os.cpu_count() or 1)
+    loader_kwargs: dict[str, object] = {
+        "pin_memory": device.type == "cuda",
+        "num_workers": num_workers,
+        "persistent_workers": num_workers > 0,
+    }
+    if num_workers > 0:
+        loader_kwargs["prefetch_factor"] = 4
+    return loader_kwargs
+
+
+def _build_loaders(
+    *,
+    task: TaskSpec,
+    batch_size: int,
+    device: torch.device,
+) -> tuple[DataLoader, DataLoader, DataLoader]:
+    train_ds, val_ds, test_ds = task.make_splits()
+    _ensure_disjoint_splits(train_ds, val_ds, test_ds)
+    train_loader = _build_loader(task=task, dataset=train_ds, batch_size=batch_size, device=device, shuffle=True)
+    val_loader = _build_loader(task=task, dataset=val_ds, batch_size=batch_size, device=device, shuffle=False)
+    test_loader = _build_loader(task=task, dataset=test_ds, batch_size=batch_size, device=device, shuffle=False)
+    return train_loader, val_loader, test_loader
+
+
+def _build_loader(
+    *,
+    task: TaskSpec | ContinualTaskSpec,
+    dataset: Dataset,
+    batch_size: int,
+    device: torch.device,
+    shuffle: bool,
+) -> DataLoader:
+    generator = torch.Generator().manual_seed(torch.initial_seed()) if shuffle else None
+    loader_kwargs = _make_loader_kwargs(task, device)
+    return DataLoader(dataset, batch_size=batch_size, shuffle=shuffle, generator=generator, **loader_kwargs)
+
+
+def _sample_replay_dataset(
+    *,
+    dataset: Dataset,
+    max_samples: int,
+    seed: int,
+    replay_task_index: int,
+) -> ReplayDataset | None:
+    if max_samples <= 0 or len(dataset) == 0:
+        return None
+    count = min(int(max_samples), len(dataset))
+    generator = torch.Generator().manual_seed(seed)
+    indices = torch.randperm(len(dataset), generator=generator)[:count].tolist()
+    seqs = []
+    labels = []
+    ids = []
+    dataset_ids = getattr(dataset, "ids", None)
+    for offset, idx in enumerate(indices):
+        seq, label = dataset[idx]
+        seqs.append(seq.clone() if torch.is_tensor(seq) else torch.as_tensor(seq))
+        labels.append(int(label))
+        if dataset_ids is None:
+            ids.append(replay_task_index * 1_000_000 + offset)
+        else:
+            ids.append(replay_task_index * 1_000_000 + int(dataset_ids[idx]))
+    return ReplayDataset(torch.stack(seqs), torch.tensor(labels, dtype=torch.long), ids=ids)
+
+
+def _build_model(
+    *,
+    stack: CortexStack,
+    d_hidden: int,
+    vocab_size: int | None,
+    n_classes: int,
+    input_dim: int | None,
+    device: torch.device,
+) -> SequenceClassifier:
+    model = SequenceClassifier(
+        stack=stack,
+        vocab_size=vocab_size,
+        d_hidden=d_hidden,
+        n_classes=n_classes,
+        input_dim=input_dim,
+    )
+    model.to(device)
+    total_params = sum(p.numel() for p in model.parameters())
+    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    logging.info("model parameters: total=%d trainable=%d", total_params, trainable_params)
+    return model
+
+
+def _build_optimizer(
+    *,
+    model: SequenceClassifier,
+    stack: CortexStack,
+    lr: float,
+    weight_decay: float | None,
+    axon_lr_mult: float,
+    axon_weight_decay: float | None,
+) -> torch.optim.Optimizer:
+    if axon_lr_mult != 1.0 or axon_weight_decay is not None:
+        axon_names = (
+            "nu_log",
+            "theta_log",
+            "w1",
+            "w2",
+            "nu_log_base",
+            "nu_log_delta",
+            "theta_log_base",
+            "theta_log_delta",
+            "w1_base",
+            "w1_delta",
+            "w2_base",
+            "w2_delta",
+        )
+        axon_params = []
+        base_params = []
+        for name, param in model.named_parameters():
+            if any(name.endswith(key) or (f".{key}" in name) for key in axon_names):
+                axon_params.append(param)
+            else:
+                base_params.append(param)
+        base_group: dict[str, object] = {"params": base_params, "lr": lr}
+        if weight_decay is not None:
+            base_group["weight_decay"] = float(weight_decay)
+        param_groups = [
+            base_group,
+            {
+                "params": axon_params,
+                "lr": lr * max(axon_lr_mult, 0.0),
+                **({"weight_decay": float(axon_weight_decay)} if axon_weight_decay is not None else {}),
+            },
+        ]
+        logging.info(
+            "optimizer param groups: base=%d axon=%d (lr_mult=%.2f, wd=%s)",
+            sum(param.numel() for param in base_params),
+            sum(param.numel() for param in axon_params),
+            axon_lr_mult,
+            "None" if axon_weight_decay is None else f"{axon_weight_decay}",
+        )
+        return torch.optim.AdamW(param_groups)
+    tissue_weight_decay = 0.0 if getattr(stack, "spec", None) is not None else None
+    effective_weight_decay = tissue_weight_decay if weight_decay is None else float(weight_decay)
+    opt_kwargs: dict[str, float] = {"lr": lr}
+    if effective_weight_decay is not None:
+        opt_kwargs["weight_decay"] = effective_weight_decay
+    return torch.optim.AdamW(model.parameters(), **opt_kwargs)
+
+
+def _zero_rtu_traces_in_state(state) -> tuple[int, int]:
+    if state is None or not hasattr(state, "keys"):
+        return (0, 0)
+
+    trace_keys = (
+        "E_nu_c1",
+        "E_nu_c2",
+        "E_th_c1",
+        "E_th_c2",
+        "E_w1_c1",
+        "E_w1_c2",
+        "E_w2_c1",
+        "E_w2_c2",
+    )
+
+    scanned = 0
+    zeroed = 0
+
+    def _recurse(td, path: str) -> None:
+        nonlocal scanned, zeroed
+        if td is None or not hasattr(td, "keys"):
+            return
+        td_keys = list(td.keys())
+        has_explicit_traces = any(key in td_keys for key in trace_keys)
+        looks_like_axon_state = ("hc1" in td_keys) and ("hc2" in td_keys)
+        if has_explicit_traces or looks_like_axon_state:
+            scanned += 1
+            pre_stats = []
+            for name in td_keys:
+                if (name in trace_keys or name.startswith("E_")) and torch.is_tensor(td.get(name)):
+                    tensor = td.get(name)
+                    pre_stats.append((name, float(tensor.norm().item())))
+            if pre_stats:
+                msg = ", ".join(f"{name}:l2={value:.3e}" for name, value in pre_stats)
+                logging.debug("[traces] before-zero path=%s %s", path, msg)
+            for name in list(td_keys):
+                if (name in trace_keys or name.startswith("E_")) and torch.is_tensor(td.get(name)):
+                    with torch.no_grad():
+                        tensor = td.get(name)
+                        td[name] = torch.zeros_like(tensor)
+            zeroed += 1
+            post_nonzero = []
+            for name in td_keys:
+                if (name in trace_keys or name.startswith("E_")) and torch.is_tensor(td.get(name)):
+                    tensor = td.get(name)
+                    if float(tensor.abs().sum().item()) != 0.0:
+                        post_nonzero.append(name)
+            if post_nonzero:
+                logging.warning("[traces] non-zero after zeroing path=%s keys=%s", path, post_nonzero)
+            else:
+                logging.debug("[traces] after-zero path=%s all-zero", path)
+
+        for key in td_keys:
+            child = td.get(key)
+            if hasattr(child, "keys"):
+                _recurse(child, f"{path}/{key}")
+
+    for key in list(state.keys()):
+        sub = state.get(key)
+        if hasattr(sub, "keys"):
+            _recurse(sub, key)
+    logging.debug("[traces] summary: scanned=%d zeroed=%d", scanned, zeroed)
+    return scanned, zeroed
+
+
+def _run_epoch(
+    *,
+    model: SequenceClassifier,
+    loader: DataLoader,
+    train: bool,
+    device: torch.device,
+    criterion: nn.Module,
+    opt: torch.optim.Optimizer | None,
+    chunk_size: int | None,
+    rtu_disable_traces_last_chunk: bool,
+    reset_state_before_last_chunk: bool,
+) -> Tuple[float, float]:
+    model.train(train)
+    total_loss = 0.0
+    correct = 0
+    total = 0
+    warned_no_traces = False
+    chunk_enabled = bool(chunk_size and chunk_size > 0)
+
+    for seq, labels in loader:
+        state = None
+        seq = seq.to(device, non_blocking=device.type == "cuda")
+        labels = labels.to(device, non_blocking=device.type == "cuda")
+        if train:
+            assert opt is not None
+            opt.zero_grad(set_to_none=True)
+        if chunk_enabled:
+            time_steps = seq.size(1)
+            current_chunk = int(cast(int, chunk_size))
+            assert current_chunk > 0
+            logits = None
+            n_full = time_steps // current_chunk
+            tail = time_steps % current_chunk
+            if n_full > 0:
+                last_full_to_process = n_full if tail > 0 else max(n_full - 1, 0)
+                for chunk_idx in range(last_full_to_process):
+                    start = chunk_idx * current_chunk
+                    end = start + current_chunk
+                    with torch.no_grad():
+                        _, state = model(seq[:, start:end], state)
+                        if state is not None:
+                            state = state.detach()
+            if rtu_disable_traces_last_chunk and state is not None:
+                scanned, zeroed = _zero_rtu_traces_in_state(state)
+                if scanned == 0 and not warned_no_traces:
+                    warned_no_traces = True
+                    logging.warning(
+                        "rtu-disable-traces-last-chunk requested, but no Axon/RTU traces were found in state. "
+                        "This flag is a no-op for stacks without AxonCore/AxonLayer (e.g., slstm_postup)."
+                    )
+                del zeroed
+            if reset_state_before_last_chunk:
+                state = None
+            if tail > 0:
+                start = n_full * current_chunk
+                logits, state = model(seq[:, start:], state)
+            else:
+                start = (n_full - 1) * current_chunk if n_full > 0 else 0
+                logits, state = model(seq[:, start : start + current_chunk], state)
+        else:
+            logits, state = model(seq, state)
+        loss = criterion(logits, labels)
+        if (
+            train
+            and opt is not None
+            and AXONS_PARITY_PROBE > 0
+            and hasattr(model, "stack")
+            and hasattr(model.stack, "scaffolds")
+            and len(model.stack.scaffolds) > 0
+            and hasattr(model.stack.scaffolds[0], "core")
+            and model.stack.scaffolds[0].core.__class__.__name__ == "AxonCore"
+            and total == 0
+            and (EPOCH_IDX % max(AXONS_PARITY_PROBE, 1) == 0)
+        ):
+            import copy  # noqa: PLC0415
+
+            model_a = copy.deepcopy(model).to(device)
+            model_b = copy.deepcopy(model).to(device)
+            os.environ["CORTEX_DISABLE_TRITON"] = "1"
+            opt_a = torch.optim.SGD(model_a.parameters(), lr=0.0)
+            opt_a.zero_grad(set_to_none=True)
+            logits_a, _ = model_a(seq, state=None)
+            loss_a = criterion(logits_a, labels)
+            loss_a.backward()
+            grads_a = [p.grad.detach().flatten() for p in model_a.parameters() if p.grad is not None]
+
+            os.environ.pop("CORTEX_DISABLE_TRITON", None)
+            opt_b = torch.optim.SGD(model_b.parameters(), lr=0.0)
+            opt_b.zero_grad(set_to_none=True)
+            logits_b, _ = model_b(seq, state=None)
+            loss_b = criterion(logits_b, labels)
+            loss_b.backward()
+            grads_b = [p.grad.detach().flatten() for p in model_b.parameters() if p.grad is not None]
+
+            if len(grads_a) == len(grads_b):
+                diffs = [torch.max(torch.abs(a - b)).item() for a, b in zip(grads_a, grads_b, strict=False)]
+                max_diff = max(diffs) if diffs else 0.0
+                logging.info(
+                    "[parity] max_grad_diff=%.3e (loss_pt=%.6f loss_tr=%.6f)",
+                    max_diff,
+                    loss_a.item(),
+                    loss_b.item(),
+                )
+            else:
+                logging.info("[parity] grad list length mismatch: %d vs %d", len(grads_a), len(grads_b))
+        if train:
+            assert opt is not None
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+            opt.step()
+        total_loss += loss.item() * seq.size(0)
+        preds = logits.argmax(dim=-1)
+        correct += (preds == labels).sum().item()
+        total += seq.size(0)
+
+    avg_loss = total_loss / max(total, 1)
+    acc = correct / max(total, 1)
+    return avg_loss, acc
+
+
+def _compute_avg_forgetting(task_test_history: list[list[float]]) -> float:
+    if not task_test_history:
+        return 0.0
+    n_tasks = len(task_test_history[-1])
+    if n_tasks <= 1:
+        return 0.0
+    final_scores = task_test_history[-1]
+    forgetting = []
+    for task_index in range(n_tasks - 1):
+        best_seen = max(stage_scores[task_index] for stage_scores in task_test_history[task_index:])
+        forgetting.append(best_seen - final_scores[task_index])
+    return sum(forgetting) / len(forgetting)
+
+
+def _compute_backward_transfer(task_test_history: list[list[float]]) -> float:
+    if not task_test_history:
+        return 0.0
+    n_tasks = len(task_test_history[-1])
+    if n_tasks <= 1:
+        return 0.0
+    deltas = []
+    for task_index in range(n_tasks - 1):
+        baseline = task_test_history[task_index][task_index]
+        final_score = task_test_history[-1][task_index]
+        deltas.append(final_score - baseline)
+    return sum(deltas) / len(deltas)
+
+
+def _evaluate_masked_accuracy(
+    *,
+    model: SequenceClassifier,
+    loader: DataLoader,
+    device: torch.device,
+    allowed_labels: Tuple[int, ...],
+) -> float:
+    model.eval()
+    allowed = torch.tensor(allowed_labels, device=device, dtype=torch.long)
+    correct = 0
+    total = 0
+    with torch.no_grad():
+        for seq, labels in loader:
+            seq = seq.to(device, non_blocking=device.type == "cuda")
+            labels = labels.to(device, non_blocking=device.type == "cuda")
+            logits, _ = model(seq, state=None)
+            masked_logits = logits.index_select(dim=-1, index=allowed)
+            preds = allowed[masked_logits.argmax(dim=-1)]
+            correct += (preds == labels).sum().item()
+            total += seq.size(0)
+    return correct / max(total, 1)
 
 
 def train_one(
@@ -363,288 +845,28 @@ def train_one(
     reset_state_before_last_chunk: bool = False,
     axons_parity_probe: int = 0,
 ) -> Dict[str, float]:
-    train_ds, val_ds, test_ds = task.make_splits()
-    _ensure_disjoint_splits(train_ds, val_ds, test_ds)
-    # Ensure identical shuffle order across runs by seeding a dedicated generator
-    g = torch.Generator()
-    g.manual_seed(torch.initial_seed())
-    loader_kwargs = {}
-    if task.name == "sequential_mnist":
-        num_workers = min(4, os.cpu_count() or 1)
-        loader_kwargs = {
-            "pin_memory": device.type == "cuda",
-            "num_workers": num_workers,
-            "persistent_workers": num_workers > 0,
-        }
-        if num_workers > 0:
-            loader_kwargs["prefetch_factor"] = 4
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, generator=g, **loader_kwargs)
-    val_loader = DataLoader(val_ds, batch_size=batch_size, **loader_kwargs)
-    test_loader = DataLoader(test_ds, batch_size=batch_size, **loader_kwargs)
-
-    model = SequenceClassifier(
+    train_loader, val_loader, test_loader = _build_loaders(task=task, batch_size=batch_size, device=device)
+    model = _build_model(
         stack=stack,
-        vocab_size=task.vocab_size,
         d_hidden=d_hidden,
+        vocab_size=task.vocab_size,
         n_classes=task.n_classes,
         input_dim=task.input_dim,
+        device=device,
     )
-    model.to(device)
-
-    # Count and log model parameters
-    total_params = sum(p.numel() for p in model.parameters())
-    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    logging.info("model parameters: total=%d trainable=%d", total_params, trainable_params)
-
-    # Optimizer: optionally boost LR and/or set weight_decay for Axon dynamics/input params
-    if axon_lr_mult != 1.0 or axon_weight_decay is not None:
-        axon_names = (
-            "nu_log",
-            "theta_log",
-            "w1",
-            "w2",
-            "nu_log_base",
-            "nu_log_delta",
-            "theta_log_base",
-            "theta_log_delta",
-            "w1_base",
-            "w1_delta",
-            "w2_base",
-            "w2_delta",
-        )
-        axon_params = []
-        base_params = []
-        for n, p in model.named_parameters():
-            if any(n.endswith(k) or (f".{k}" in n) for k in axon_names):
-                axon_params.append(p)
-            else:
-                base_params.append(p)
-        base_group: dict[str, object] = {"params": base_params, "lr": lr}
-        if weight_decay is not None:
-            base_group["weight_decay"] = float(weight_decay)
-        param_groups = [
-            base_group,
-            {
-                "params": axon_params,
-                "lr": lr * max(axon_lr_mult, 0.0),
-                **({"weight_decay": float(axon_weight_decay)} if axon_weight_decay is not None else {}),
-            },
-        ]
-        logging.info(
-            "optimizer param groups: base=%d axon=%d (lr_mult=%.2f, wd=%s)",
-            sum(p.numel() for p in base_params),
-            sum(p.numel() for p in axon_params),
-            axon_lr_mult,
-            "None" if axon_weight_decay is None else f"{axon_weight_decay}",
-        )
-        opt = torch.optim.AdamW(param_groups)
-    else:
-        tissue_weight_decay = 0.0 if getattr(stack, "spec", None) is not None else None
-        effective_weight_decay = tissue_weight_decay if weight_decay is None else float(weight_decay)
-        opt_kwargs = {"lr": lr}
-        if effective_weight_decay is not None:
-            opt_kwargs["weight_decay"] = effective_weight_decay
-        opt = torch.optim.AdamW(model.parameters(), **opt_kwargs)
+    opt = _build_optimizer(
+        model=model,
+        stack=stack,
+        lr=lr,
+        weight_decay=weight_decay,
+        axon_lr_mult=axon_lr_mult,
+        axon_weight_decay=axon_weight_decay,
+    )
     criterion = nn.CrossEntropyLoss()
-
-    # Generic chunked processing (TBPTT on last chunk) for any stack when enabled
-    chunk_enabled = bool(chunk_size and chunk_size > 0)
-    if chunk_enabled:
-        logging.info("chunked processing enabled: chunk_size=%d", int(cast(int, chunk_size)))
-
-    def _zero_rtu_traces_in_state(state) -> tuple[int, int]:
-        """Zero Axon eligibility traces wherever they appear in the nested state.
-
-        Supports both direct AxonCore states (under a scaffold key) and AxonLayer-managed
-        substates nested under groups like 'axon', 'slstm', 'mlstm', 'mlstm_qkv', etc.
-        """
-        if state is None or not hasattr(state, "keys"):
-            return (0, 0)
-
-        trace_keys = (
-            "E_nu_c1",
-            "E_nu_c2",
-            "E_th_c1",
-            "E_th_c2",
-            "E_w1_c1",
-            "E_w1_c2",
-            "E_w2_c1",
-            "E_w2_c2",
-        )
-
-        scanned = 0
-        zeroed = 0
-
-        def _recurse(td, path: str) -> None:
-            if td is None or not hasattr(td, "keys"):
-                return
-            td_keys = list(td.keys())
-
-            # If this TensorDict looks like an Axon trace container, zero its traces
-            has_explicit_traces = any(k in td_keys for k in trace_keys)
-            looks_like_axon_state = ("hc1" in td_keys) and ("hc2" in td_keys)
-            if has_explicit_traces or looks_like_axon_state:
-                nonlocal scanned, zeroed
-                scanned += 1
-                pre_stats = []
-                # Collect both explicit and generic E_* traces for logging
-                for name in td_keys:
-                    if (name in trace_keys or name.startswith("E_")) and torch.is_tensor(td.get(name)):
-                        t = td.get(name)
-                        pre_stats.append((name, float(t.norm().item())))
-                if pre_stats:
-                    msg = ", ".join(f"{n}:l2={v:.3e}" for n, v in pre_stats)
-                    logging.debug("[traces] before-zero path=%s %s", path, msg)
-                # Zero any known or generic E_* trace tensors
-                for name in list(td_keys):
-                    if (name in trace_keys or name.startswith("E_")) and torch.is_tensor(td.get(name)):
-                        with torch.no_grad():
-                            t = td.get(name)
-                            td[name] = torch.zeros_like(t)
-                zeroed += 1
-                post_nonzero = []
-                for name in td_keys:
-                    if (name in trace_keys or name.startswith("E_")) and torch.is_tensor(td.get(name)):
-                        t = td.get(name)
-                        if float(t.abs().sum().item()) != 0.0:
-                            post_nonzero.append(name)
-                if post_nonzero:
-                    logging.warning("[traces] non-zero after zeroing path=%s keys=%s", path, post_nonzero)
-                else:
-                    logging.debug("[traces] after-zero path=%s all-zero", path)
-
-            # Recurse into children TensorDicts
-            for k in td_keys:
-                child = td.get(k)
-                if hasattr(child, "keys"):
-                    _recurse(child, f"{path}/{k}")
-
-            # No architecture-specific fallbacks: recursion + generic E_* detection handles all cases
-
-        # Start recursion from each top-level scaffold key.
-        top_keys = list(state.keys())
-        for k in top_keys:
-            sub = state.get(k)
-            if hasattr(sub, "keys"):
-                _recurse(sub, k)
-        logging.debug("[traces] summary: scanned=%d zeroed=%d", scanned, zeroed)
-        return scanned, zeroed
-
-    def _run_epoch(loader: DataLoader, train: bool) -> Tuple[float, float]:
-        model.train(train)
-        total_loss = 0.0
-        correct = 0
-        total = 0
-        warned_no_traces = False
-        for seq, labels in loader:
-            state = None  # independent sequences; do not carry state across batches during training/eval
-            seq = seq.to(device, non_blocking=device.type == "cuda")
-            labels = labels.to(device, non_blocking=device.type == "cuda")
-            if train:
-                opt.zero_grad(set_to_none=True)
-            if chunk_enabled:
-                # Stream in chunks; detach state between chunks (TBPTT on last chunk)
-                T = seq.size(1)
-                C = int(chunk_size)  # type: ignore[arg-type]
-                assert C > 0
-                logits = None  # type: ignore[assignment]
-
-                n_full = T // C
-                tail = T % C
-
-                # Process preceding chunks without gradients
-                if n_full > 0:
-                    last_full_to_process = n_full if tail > 0 else max(n_full - 1, 0)
-                    for i in range(last_full_to_process):
-                        start = i * C
-                        end = start + C
-                        with torch.no_grad():
-                            _out, state = model(seq[:, start:end], state)
-                            if state is not None:
-                                state = state.detach()
-
-                # Final chunk with gradients (tail if present, else last full chunk)
-                # Optionally disable RTU traces at last chunk for sanity checks (no-op for non-RTU stacks)
-                if rtu_disable_traces_last_chunk and state is not None:
-                    scanned, zeroed = _zero_rtu_traces_in_state(state)
-                    if scanned == 0 and not warned_no_traces:
-                        warned_no_traces = True
-                        logging.warning(
-                            "rtu-disable-traces-last-chunk requested, but no Axon/RTU traces were found in state. "
-                            "This flag is a no-op for stacks without AxonCore/AxonLayer (e.g., slstm_postup)."
-                        )
-                # Optionally drop the carried state entirely before final chunk
-                if reset_state_before_last_chunk:
-                    state = None
-                if tail > 0:
-                    start = n_full * C
-                    logits, state = model(seq[:, start:], state)
-                else:
-                    start = (n_full - 1) * C if n_full > 0 else 0
-                    logits, state = model(seq[:, start : start + C], state)
-            else:
-                logits, state = model(seq, state)
-            loss = criterion(logits, labels)
-            # Optional Axons parity probe: compute grads with both backends on the same minibatch
-            # to catch any drift. This is a no-op for optimization; used for diagnostics only.
-            if (
-                train
-                and AXONS_PARITY_PROBE > 0
-                and hasattr(model, "stack")
-                and hasattr(model.stack, "scaffolds")
-                and len(model.stack.scaffolds) > 0
-                and hasattr(model.stack.scaffolds[0], "core")
-                and model.stack.scaffolds[0].core.__class__.__name__ == "AxonCore"
-                and total == 0  # first minibatch only to avoid overhead
-                and (EPOCH_IDX % max(AXONS_PARITY_PROBE, 1) == 0)
-            ):
-                import copy  # noqa: PLC0415
-
-                model_a = copy.deepcopy(model).to(device)
-                model_b = copy.deepcopy(model).to(device)
-                # Disable Triton for model_a
-                os.environ["CORTEX_DISABLE_TRITON"] = "1"
-                opt_a = torch.optim.SGD(model_a.parameters(), lr=0.0)
-                opt_a.zero_grad(set_to_none=True)
-                logits_a, _ = model_a(seq, state=None)
-                loss_a = criterion(logits_a, labels)
-                loss_a.backward()
-                grads_a = [p.grad.detach().flatten() for p in model_a.parameters() if p.grad is not None]
-
-                # Enable Triton for model_b
-                os.environ.pop("CORTEX_DISABLE_TRITON", None)
-                opt_b = torch.optim.SGD(model_b.parameters(), lr=0.0)
-                opt_b.zero_grad(set_to_none=True)
-                logits_b, _ = model_b(seq, state=None)
-                loss_b = criterion(logits_b, labels)
-                loss_b.backward()
-                grads_b = [p.grad.detach().flatten() for p in model_b.parameters() if p.grad is not None]
-
-                if len(grads_a) == len(grads_b):
-                    diffs = [torch.max(torch.abs(a - b)).item() for a, b in zip(grads_a, grads_b, strict=False)]
-                    max_diff = max(diffs) if diffs else 0.0
-                    logging.info(
-                        "[parity] max_grad_diff=%.3e (loss_pt=%.6f loss_tr=%.6f)",
-                        max_diff,
-                        loss_a.item(),
-                        loss_b.item(),
-                    )
-                else:
-                    logging.info("[parity] grad list length mismatch: %d vs %d", len(grads_a), len(grads_b))
-            if train:
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-                opt.step()
-            total_loss += loss.item() * seq.size(0)
-            preds = logits.argmax(dim=-1)
-            correct += (preds == labels).sum().item()
-            total += seq.size(0)
-        avg_loss = total_loss / max(total, 1)
-        acc = correct / max(total, 1)
-        return avg_loss, acc
+    if chunk_size and chunk_size > 0:
+        logging.info("chunked processing enabled: chunk_size=%d", int(chunk_size))
 
     best_val = 0.0
-    # Globals for the parity probe inside the epoch loop. CLI flag overrides env.
     global AXONS_PARITY_PROBE, EPOCH_IDX
     env_probe = int(os.getenv("AXONS_PARITY_PROBE", "0"))
     AXONS_PARITY_PROBE = axons_parity_probe if axons_parity_probe > 0 else env_probe
@@ -652,8 +874,28 @@ def train_one(
 
     for epoch in range(1, epochs + 1):
         EPOCH_IDX = epoch
-        train_loss, train_acc = _run_epoch(train_loader, train=True)
-        val_loss, val_acc = _run_epoch(val_loader, train=False)
+        train_loss, train_acc = _run_epoch(
+            model=model,
+            loader=train_loader,
+            train=True,
+            device=device,
+            criterion=criterion,
+            opt=opt,
+            chunk_size=chunk_size,
+            rtu_disable_traces_last_chunk=rtu_disable_traces_last_chunk,
+            reset_state_before_last_chunk=reset_state_before_last_chunk,
+        )
+        val_loss, val_acc = _run_epoch(
+            model=model,
+            loader=val_loader,
+            train=False,
+            device=device,
+            criterion=criterion,
+            opt=None,
+            chunk_size=chunk_size,
+            rtu_disable_traces_last_chunk=rtu_disable_traces_last_chunk,
+            reset_state_before_last_chunk=reset_state_before_last_chunk,
+        )
         best_val = max(best_val, val_acc)
         current_lr = opt.param_groups[0].get("lr", float("nan"))
         logging.info(
@@ -666,8 +908,257 @@ def train_one(
             val_acc,
         )
 
-    test_loss, test_acc = _run_epoch(test_loader, train=False)
+    test_loss, test_acc = _run_epoch(
+        model=model,
+        loader=test_loader,
+        train=False,
+        device=device,
+        criterion=criterion,
+        opt=None,
+        chunk_size=chunk_size,
+        rtu_disable_traces_last_chunk=rtu_disable_traces_last_chunk,
+        reset_state_before_last_chunk=reset_state_before_last_chunk,
+    )
     return {"val_acc": best_val, "test_acc": test_acc, "test_loss": test_loss}
+
+
+def train_continual(
+    *,
+    stack: CortexStack,
+    d_hidden: int,
+    task: ContinualTaskSpec,
+    device: torch.device,
+    epochs: int,
+    batch_size: int,
+    lr: float,
+    weight_decay: float | None = None,
+    axon_lr_mult: float = 1.0,
+    axon_weight_decay: float | None = None,
+    chunk_size: int | None = None,
+    rtu_disable_traces_last_chunk: bool = False,
+    reset_state_before_last_chunk: bool = False,
+    axons_parity_probe: int = 0,
+    replay_examples_per_task: int = 0,
+) -> Dict[str, float]:
+    if not task.tasks:
+        raise ValueError("Continual task sequence is empty")
+    if chunk_size and chunk_size > 0:
+        logging.info("chunked processing enabled: chunk_size=%d", int(chunk_size))
+    task_splits = [task_spec.make_splits() for task_spec in task.tasks]
+    for train_ds, val_ds, test_ds in task_splits:
+        _ensure_disjoint_splits(train_ds, val_ds, test_ds)
+    model = _build_model(
+        stack=stack,
+        d_hidden=d_hidden,
+        vocab_size=task.vocab_size,
+        n_classes=task.n_classes,
+        input_dim=task.input_dim,
+        device=device,
+    )
+    opt = _build_optimizer(
+        model=model,
+        stack=stack,
+        lr=lr,
+        weight_decay=weight_decay,
+        axon_lr_mult=axon_lr_mult,
+        axon_weight_decay=axon_weight_decay,
+    )
+    criterion = nn.CrossEntropyLoss()
+
+    global AXONS_PARITY_PROBE, EPOCH_IDX
+    env_probe = int(os.getenv("AXONS_PARITY_PROBE", "0"))
+    AXONS_PARITY_PROBE = axons_parity_probe if axons_parity_probe > 0 else env_probe
+    EPOCH_IDX = 0
+
+    test_history: list[list[float]] = []
+    task_inc_test_history: list[list[float]] = []
+    final_vals: list[float] = []
+    final_tests: list[float] = []
+    final_test_losses: list[float] = []
+    final_task_inc_tests: list[float] = []
+    replay_datasets: list[ReplayDataset] = []
+
+    for task_index, (task_spec, task_split) in enumerate(zip(task.tasks, task_splits, strict=False), start=1):
+        train_ds, val_ds, _ = task_split
+        target_train_size = len(train_ds)
+        if replay_datasets:
+            replay_budget = min(sum(len(ds) for ds in replay_datasets), max(target_train_size - 1, 0))
+            current_budget = max(target_train_size - replay_budget, 1)
+            sampled_current = _sample_replay_dataset(
+                dataset=train_ds,
+                max_samples=current_budget,
+                seed=1_000 + task_index,
+                replay_task_index=0,
+            )
+            assert sampled_current is not None
+            replay_pool = ConcatDataset(replay_datasets)
+            sampled_replay = _sample_replay_dataset(
+                dataset=replay_pool,
+                max_samples=replay_budget,
+                seed=2_000 + task_index,
+                replay_task_index=task_index,
+            )
+            replay_parts: list[Dataset] = [sampled_current]
+            if sampled_replay is not None:
+                replay_parts.append(sampled_replay)
+            train_ds = replay_parts[0] if len(replay_parts) == 1 else ConcatDataset(replay_parts)
+            logging.info(
+                "task=%s replay_examples=%d replay_tasks=%d current_examples=%d",
+                task_spec.name,
+                replay_budget,
+                len(replay_datasets),
+                current_budget,
+            )
+        train_loader = _build_loader(
+            task=task_spec,
+            dataset=train_ds,
+            batch_size=batch_size,
+            device=device,
+            shuffle=True,
+        )
+        val_loader = _build_loader(
+            task=task_spec,
+            dataset=val_ds,
+            batch_size=batch_size,
+            device=device,
+            shuffle=False,
+        )
+        logging.info("starting continual task=%s (%d/%d)", task_spec.name, task_index, len(task.tasks))
+        for epoch in range(1, epochs + 1):
+            EPOCH_IDX = epoch
+            train_loss, train_acc = _run_epoch(
+                model=model,
+                loader=train_loader,
+                train=True,
+                device=device,
+                criterion=criterion,
+                opt=opt,
+                chunk_size=chunk_size,
+                rtu_disable_traces_last_chunk=rtu_disable_traces_last_chunk,
+                reset_state_before_last_chunk=reset_state_before_last_chunk,
+            )
+            val_loss, val_acc = _run_epoch(
+                model=model,
+                loader=val_loader,
+                train=False,
+                device=device,
+                criterion=criterion,
+                opt=None,
+                chunk_size=chunk_size,
+                rtu_disable_traces_last_chunk=rtu_disable_traces_last_chunk,
+                reset_state_before_last_chunk=reset_state_before_last_chunk,
+            )
+            current_lr = opt.param_groups[0].get("lr", float("nan"))
+            logging.info(
+                "task=%s epoch=%d lr=%.6f train_loss=%.4f train_acc=%.4f val_loss=%.4f val_acc=%.4f",
+                task_spec.name,
+                epoch,
+                current_lr,
+                train_loss,
+                train_acc,
+                val_loss,
+                val_acc,
+            )
+
+        seen_vals: list[float] = []
+        seen_tests: list[float] = []
+        seen_test_losses: list[float] = []
+        seen_task_inc_tests: list[float] = []
+        for seen_task, (_, seen_val_ds, seen_test_ds) in zip(
+            task.tasks[:task_index],
+            task_splits[:task_index],
+            strict=False,
+        ):
+            seen_val_loader = _build_loader(
+                task=seen_task,
+                dataset=seen_val_ds,
+                batch_size=batch_size,
+                device=device,
+                shuffle=False,
+            )
+            seen_test_loader = _build_loader(
+                task=seen_task,
+                dataset=seen_test_ds,
+                batch_size=batch_size,
+                device=device,
+                shuffle=False,
+            )
+            _, seen_val_acc = _run_epoch(
+                model=model,
+                loader=seen_val_loader,
+                train=False,
+                device=device,
+                criterion=criterion,
+                opt=None,
+                chunk_size=chunk_size,
+                rtu_disable_traces_last_chunk=rtu_disable_traces_last_chunk,
+                reset_state_before_last_chunk=reset_state_before_last_chunk,
+            )
+            seen_test_loss, seen_test_acc = _run_epoch(
+                model=model,
+                loader=seen_test_loader,
+                train=False,
+                device=device,
+                criterion=criterion,
+                opt=None,
+                chunk_size=chunk_size,
+                rtu_disable_traces_last_chunk=rtu_disable_traces_last_chunk,
+                reset_state_before_last_chunk=reset_state_before_last_chunk,
+            )
+            logging.info(
+                "after task=%s eval_task=%s val_acc=%.4f test_acc=%.4f test_loss=%.4f",
+                task_spec.name,
+                seen_task.name,
+                seen_val_acc,
+                seen_test_acc,
+                seen_test_loss,
+            )
+            seen_vals.append(seen_val_acc)
+            seen_tests.append(seen_test_acc)
+            seen_test_losses.append(seen_test_loss)
+            if seen_task.label_subset is not None:
+                task_inc_test_acc = _evaluate_masked_accuracy(
+                    model=model,
+                    loader=seen_test_loader,
+                    device=device,
+                    allowed_labels=seen_task.label_subset,
+                )
+                logging.info(
+                    "after task=%s eval_task=%s task_test_acc=%.4f labels=%s",
+                    task_spec.name,
+                    seen_task.name,
+                    task_inc_test_acc,
+                    seen_task.label_subset,
+                )
+                seen_task_inc_tests.append(task_inc_test_acc)
+        test_history.append(seen_tests)
+        if seen_task_inc_tests:
+            task_inc_test_history.append(seen_task_inc_tests)
+        final_vals = seen_vals
+        final_tests = seen_tests
+        final_test_losses = seen_test_losses
+        final_task_inc_tests = seen_task_inc_tests
+        replay_ds = _sample_replay_dataset(
+            dataset=task_split[0],
+            max_samples=replay_examples_per_task,
+            seed=1337 + task_index,
+            replay_task_index=task_index,
+        )
+        if replay_ds is not None:
+            replay_datasets.append(replay_ds)
+
+    metrics = {
+        "val_acc": sum(final_vals) / len(final_vals),
+        "test_acc": sum(final_tests) / len(final_tests),
+        "test_loss": sum(final_test_losses) / len(final_test_losses),
+        "avg_forgetting": _compute_avg_forgetting(test_history),
+        "backward_transfer": _compute_backward_transfer(test_history),
+    }
+    if final_task_inc_tests:
+        metrics["task_test_acc"] = sum(final_task_inc_tests) / len(final_task_inc_tests)
+        metrics["task_avg_forgetting"] = _compute_avg_forgetting(task_inc_test_history)
+        metrics["task_backward_transfer"] = _compute_backward_transfer(task_inc_test_history)
+    return metrics
 
 
 def main() -> None:
@@ -682,6 +1173,11 @@ def main() -> None:
             "two_needle_xor_fast",
             "assoc_recall_fast",
             "sequential_mnist",
+            "permuted_sequential_mnist",
+            "noisy_sequential_mnist",
+            "delayed_sequential_mnist",
+            "split_mnist",
+            "permuted_mnist_sequence",
         ],
         required=True,
     )
@@ -752,6 +1248,12 @@ def main() -> None:
             "Removes information propagated from earlier chunks; majority and delayed_recall should drop toward chance."
         ),
     )
+    parser.add_argument(
+        "--replay-examples-per-task",
+        type=int,
+        default=0,
+        help="If >0 on continual tasks, rehearse this many stored train examples from each prior task.",
+    )
     args = parser.parse_args()
 
     # Configure logging once
@@ -791,22 +1293,41 @@ def main() -> None:
         else:
             effective_lr = float(args.lr)
         logging.info("stack=%s effective_lr=%.6f", name, effective_lr)
-        metrics = train_one(
-            stack=stack,
-            d_hidden=spec.d_hidden,
-            task=task,
-            device=device,
-            epochs=args.epochs,
-            batch_size=args.batch_size,
-            lr=effective_lr,
-            weight_decay=args.weight_decay,
-            axon_lr_mult=args.axon_lr_mult,
-            axon_weight_decay=args.axon_weight_decay,
-            chunk_size=args.chunk_size if args.chunk_size > 0 else None,
-            rtu_disable_traces_last_chunk=args.rtu_disable_traces_last_chunk,
-            reset_state_before_last_chunk=args.reset_state_before_last_chunk,
-            axons_parity_probe=args.axons_parity_probe,
-        )
+        if isinstance(task, ContinualTaskSpec):
+            metrics = train_continual(
+                stack=stack,
+                d_hidden=spec.d_hidden,
+                task=task,
+                device=device,
+                epochs=args.epochs,
+                batch_size=args.batch_size,
+                lr=effective_lr,
+                weight_decay=args.weight_decay,
+                axon_lr_mult=args.axon_lr_mult,
+                axon_weight_decay=args.axon_weight_decay,
+                chunk_size=args.chunk_size if args.chunk_size > 0 else None,
+                rtu_disable_traces_last_chunk=args.rtu_disable_traces_last_chunk,
+                reset_state_before_last_chunk=args.reset_state_before_last_chunk,
+                axons_parity_probe=args.axons_parity_probe,
+                replay_examples_per_task=args.replay_examples_per_task,
+            )
+        else:
+            metrics = train_one(
+                stack=stack,
+                d_hidden=spec.d_hidden,
+                task=task,
+                device=device,
+                epochs=args.epochs,
+                batch_size=args.batch_size,
+                lr=effective_lr,
+                weight_decay=args.weight_decay,
+                axon_lr_mult=args.axon_lr_mult,
+                axon_weight_decay=args.axon_weight_decay,
+                chunk_size=args.chunk_size if args.chunk_size > 0 else None,
+                rtu_disable_traces_last_chunk=args.rtu_disable_traces_last_chunk,
+                reset_state_before_last_chunk=args.reset_state_before_last_chunk,
+                axons_parity_probe=args.axons_parity_probe,
+            )
         results[name] = metrics
         logging.info(
             "finished stack=%s val_acc=%.4f test_acc=%.4f test_loss=%.4f",

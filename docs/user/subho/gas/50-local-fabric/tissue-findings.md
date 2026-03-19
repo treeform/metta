@@ -9,7 +9,54 @@ The final success criterion remains:
 - the tissue stack should train successfully on the tasks in `packages/cortex/evaluations`
 - in particular, it must stop being weak on `majority`, not just pass smoke runs
 
-## Current Reproducible Eval Status
+## Exact Stream-Mode MNIST Status
+
+The tissue runtime now defaults to exact `stream` execution with a persisted
+visible cell snapshot in state:
+
+- `state["cells"]: [B, N, H]`
+
+This makes sequence execution semantically match repeated single-step
+streaming calls, but it is materially slower than the older `diffusion` path
+because the MNIST sequence length becomes a real recurrent scan.
+
+With the exact stream semantics, `K=1`, `seed=42`, `batch_size=192`, and a
+reduced budget chosen to make several MNIST tasks tractable under the new
+runtime:
+
+- `sequential_mnist`, `epochs=3`, `num_samples=3000`
+  - `val_acc = 0.3584`
+  - `test_acc = 0.3465`
+- `permuted_sequential_mnist`, `epochs=3`, `num_samples=3000`
+  - `val_acc = 0.2944`
+  - `test_acc = 0.2924`
+- `noisy_sequential_mnist`, `epochs=3`, `num_samples=3000`
+  - `val_acc = 0.2080`
+  - `test_acc = 0.2116`
+- `delayed_sequential_mnist`, `epochs=3`, `num_samples=3000`
+  - `val_acc = 0.1234`
+  - `test_acc = 0.1350`
+- `permuted_mnist_sequence`, `epochs=2` per task, `num_samples=500` per task
+  - `val_acc = 0.2098`
+  - `test_acc = 0.2109`
+  - `avg_forgetting = 0.0`
+  - `backward_transfer = 0.0488`
+
+Interpretation:
+
+- exact stream-mode tissue still learns on the main MNIST sequence variants
+- the exact stream semantics are noticeably harder than the earlier batched
+  diffusion execution under similar optimizer settings
+- delayed-input MNIST remains the hardest of the rerun single-task variants
+- the continual permuted-MNIST sequence still shows positive backward transfer,
+  but overall accuracy is lower than the older diffusion-mode numbers
+
+These stream-mode numbers should be treated as the current semantic reference
+for the exact tissue execution. The older MNIST numbers below are still useful
+as diffusion-mode reference points, but they are no longer the canonical tissue
+semantics.
+
+## Legacy Diffusion-Mode Reference Status
 
 The public `packages/cortex/evaluations/run.py` path now has a checked-in
 task-aware tissue preset plus a tissue-specific default learning rate.
@@ -51,6 +98,177 @@ showed that the model is still learning meaningfully:
 
 So seq-MNIST is not flat anymore, but it still needs more capacity or more
 careful training to approach the desired 90%+ range.
+
+## Extended Eval Status
+
+The evaluation harness now also supports harder MNIST-sequence variants plus
+two continual-learning task sequences:
+
+- `permuted_sequential_mnist`
+- `noisy_sequential_mnist`
+- `delayed_sequential_mnist`
+- `split_mnist`
+- `permuted_mnist_sequence`
+
+Current tissue baselines with the checked-in tissue preset (`3x16`, pure
+`sLSTM`, `hidden=16`, `wrap=False`, `lr=2e-3`, `seed=42`) are:
+
+- `permuted_sequential_mnist`, `epochs=3`, `num_samples=10000`
+  - `val_acc = 0.4214`
+  - `test_acc = 0.4307`
+- `noisy_sequential_mnist`, `epochs=3`, `num_samples=10000`
+  - `val_acc = 0.4276`
+  - `test_acc = 0.4398`
+- `delayed_sequential_mnist`, `epochs=3`, `num_samples=10000`
+  - `val_acc = 0.2924`
+  - `test_acc = 0.2935`
+- `split_mnist`, `epochs=2` per task, `num_samples=1000` per task
+  - `final mean val_acc = 0.0986`
+  - `final mean test_acc = 0.1018`
+  - `avg_forgetting = 0.5089`
+- `permuted_mnist_sequence`, `epochs=2` per task, `num_samples=1000` per task
+  - `final mean val_acc = 0.2400`
+  - `final mean test_acc = 0.2417`
+  - `avg_forgetting = 0.0`
+  - `backward_transfer = 0.0481`
+
+Interpretation:
+
+- the tissue is learning on the harder single-task sequence variants, but they
+  are meaningfully harder than plain seq-MNIST
+- delayed-input seq-MNIST is the hardest of the current single-task variants
+- continual split-MNIST remains very weak and currently shows strong
+  catastrophic forgetting
+- continual permuted-MNIST is more stable than split-MNIST, but still far from
+  strong continual performance
+
+## Corrected Continual-Learning Read
+
+The first `split_mnist` read was too blunt because it only reported the
+class-incremental metric. That is valid, but it is not the whole story.
+
+The harness now also reports task-incremental accuracy for split-style tasks by
+masking evaluation to the current task's label subset.
+
+With `epochs=3` per task and `num_samples=1000` per task:
+
+- tissue, class-incremental:
+  - `test_acc = 0.1018`
+  - `avg_forgetting = 0.5182`
+- tissue, task-incremental:
+  - `task_test_acc = 0.5114`
+  - `task_avg_forgetting = 0.0088`
+- plain `sLSTM`, class-incremental:
+  - `test_acc = 0.0982`
+  - `avg_forgetting = 0.5094`
+- plain `sLSTM`, task-incremental:
+  - `task_test_acc = 0.5054`
+  - `task_avg_forgetting = 0.1048`
+
+Interpretation:
+
+- in class-incremental Split-MNIST, both tissue and the plain `sLSTM` baseline
+  are effectively near chance after the full task sequence
+- that does **not** mean the tissue completely forgot how to separate the old
+  task pairs
+- under task-incremental evaluation, both are around `0.5`, and tissue shows
+  much less measured forgetting than the plain `sLSTM` stack on this setup
+
+So the original “everything goes to zero” result was real for the
+class-incremental protocol, but misleading as a general forgetting claim.
+
+## Baseline Comparisons
+
+### Important Protocol Caveat
+
+The current MNIST harness still feeds pixel values as discrete tokens through an
+embedding layer. That makes comparisons **fair inside this harness**, but it is
+not yet the same input protocol used by many canonical seq-MNIST papers, which
+often feed scalar pixel intensities directly.
+
+So:
+
+- tissue vs other stacks in this harness is meaningful
+- direct comparisons to literature-style LSTM numbers are still not apples to
+  apples yet
+
+### Permuted seq-MNIST
+
+With `epochs=8`, `num_samples=10000`, `seed=42`:
+
+- tissue:
+  - `val_acc = 0.5712`
+  - `test_acc = 0.5626`
+- plain `sLSTM`:
+  - `val_acc = 0.4710`
+  - `test_acc = 0.4720`
+- direct `nn.LSTM` baseline:
+  - `val_acc = 0.5694`
+  - `test_acc = 0.5806`
+
+So on this harder sequence-memory variant:
+
+- tissue clearly beat the plain `sLSTM` stack
+- tissue was roughly competitive with a direct `nn.LSTM`, but did not beat it
+  on this run
+
+That is a healthier scientific conclusion than “tissue beats all recurrent
+baselines.”
+
+### Ordered seq-MNIST Under The Current Tokenized Harness
+
+With `epochs=8`, `num_samples=10000`, `seed=42`:
+
+- tissue:
+  - `test_acc = 0.7570` from the earlier longer run
+- direct `nn.LSTM` baseline:
+  - `test_acc = 0.1135`
+
+This direct LSTM result is a warning sign about the harness, not evidence that
+LSTM is intrinsically weak on seq-MNIST. Under the current tokenized-input
+protocol, this particular baseline is not behaving like the canonical
+literature-style seq-MNIST LSTM.
+
+### Permuted-MNIST Task Sequence
+
+With `epochs=2` per task, `num_samples=1000` per task, `seed=42`:
+
+- tissue:
+  - `test_acc = 0.2420`
+  - `avg_forgetting = 0.0`
+  - `backward_transfer = 0.0481`
+- plain `sLSTM`:
+  - `test_acc = 0.1485`
+  - `avg_forgetting = 0.0153`
+  - `backward_transfer = -0.0148`
+- direct `nn.LSTM` with fixed-budget replay (`200` replay examples per prior task):
+  - `test_acc = 0.2164`
+  - `avg_forgetting = 0.0039`
+  - `backward_transfer = 0.0296`
+
+So the current tissue is materially better than the plain `sLSTM` stack on the
+permuted continual-learning sequence too, and it still edges out the stronger
+fixed-budget replay baseline in this setup.
+
+### Split-MNIST With Fixed-Budget Replay
+
+With `epochs=3` per task, `num_samples=1000` per task, `seed=42`,
+`replay_examples_per_task=200`:
+
+- direct `nn.LSTM`, class-incremental:
+  - `test_acc = 0.1018`
+  - `avg_forgetting = 0.5209`
+- direct `nn.LSTM`, task-incremental:
+  - `task_test_acc = 0.5093`
+  - `task_avg_forgetting = 0.0115`
+
+This is very close to the current tissue numbers on the same corrected
+protocol, so the evidence here is:
+
+- class-incremental Split-MNIST remains hard for all of the current low-budget
+  baselines
+- under task-incremental evaluation, tissue and the stronger replay baseline
+  are very similar
 
 ## What Seems Structurally Right
 

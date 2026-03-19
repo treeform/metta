@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict
 
 import torch
+import torch.nn as nn
 from cortex.cells import AxonCellConfig, XLCellConfig, mLSTMCellConfig, sLSTMCellConfig
 from cortex.config import (
     AxonCoreConfig,
@@ -39,9 +40,19 @@ from cortex.tissue import TissueConfig, TissueFamilyConfig, build_tissue, init_t
 @dataclass
 class StackSpec:
     name: str
-    builder: Callable[..., CortexStack]
+    builder: Callable[..., nn.Module]
     d_hidden: int
     default_lr: float | None = None
+
+
+class TorchLSTMStack(nn.Module):
+    def __init__(self, *, d_hidden: int) -> None:
+        super().__init__()
+        self.core = nn.LSTM(d_hidden, d_hidden, num_layers=1, batch_first=True)
+
+    def forward(self, x: torch.Tensor, state=None):
+        y, next_state = self.core(x, state)
+        return y, next_state
 
 
 def build_slstm_postup(*, d_hidden: int = 128, proj_factor: float = 1.5, num_heads: int = 4) -> CortexStack:
@@ -58,6 +69,10 @@ def build_slstm_postup(*, d_hidden: int = 128, proj_factor: float = 1.5, num_hea
         ],
     )
     return build_cortex(cfg)
+
+
+def build_lstm_stack(*, d_hidden: int = 128) -> nn.Module:
+    return TorchLSTMStack(d_hidden=d_hidden)
 
 
 def build_mlstm_preup(*, d_hidden: int = 128, proj_factor: float = 2.0, num_heads: int = 4) -> CortexStack:
@@ -220,6 +235,7 @@ def build_tissue_stack(
 # Registry of available stacks for the evaluation harness
 STACKS: Dict[str, StackSpec] = {
     # Single-scaffold templates
+    "lstm": StackSpec(name="torch_lstm", builder=lambda: build_lstm_stack(), d_hidden=128, default_lr=2e-3),
     "slstm": StackSpec(name="slstm_postup", builder=lambda: build_slstm_postup(), d_hidden=128),
     "mlstm": StackSpec(name="mlstm_preup", builder=lambda: build_mlstm_preup(), d_hidden=128),
     "slstm_axon": StackSpec(name="slstm_postup_axon", builder=lambda: build_slstm_postup_axon(), d_hidden=128),
@@ -281,6 +297,7 @@ STACKS: Dict[str, StackSpec] = {
 __all__ = [
     "StackSpec",
     "STACKS",
+    "build_lstm_stack",
     "build_slstm_postup",
     "build_mlstm_preup",
     "build_axons_preup",
@@ -302,7 +319,15 @@ def _get_tissue_task_preset(task_name: str | None) -> dict[str, int | float | bo
         "output_band_width": 1,
         "wrap": True,
     }
-    if task_name == "sequential_mnist":
+    mnist_like_tasks = {
+        "sequential_mnist",
+        "permuted_sequential_mnist",
+        "noisy_sequential_mnist",
+        "delayed_sequential_mnist",
+        "split_mnist",
+        "permuted_mnist_sequence",
+    }
+    if task_name in mnist_like_tasks:
         return {
             **base,
             "wrap": False,

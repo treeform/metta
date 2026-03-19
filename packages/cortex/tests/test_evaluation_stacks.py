@@ -22,6 +22,7 @@ def test_non_hf_evaluation_stack_builders_use_current_api():
     x = torch.randn(2, 4, 128)
 
     for stack_name in (
+        "lstm",
         "slstm",
         "mlstm",
         "slstm_axon",
