@@ -50,7 +50,7 @@ jobs:
           suffix: -dashboard
           aws_role: ${{ vars.AWS_ROLE }}
           build_args: |
-            NEXT_PUBLIC_DASHBOARD_API_BASE_URL=https://api.vibeservatory.softmax-research.net
+            NEXT_PUBLIC_PROFILE_API_BASE_URL=https://api.vibeservatory.softmax-research.net
             BARDO_BASE_PATH=/bardo
             NEXT_PUBLIC_BARDO_BASE_PATH=/bardo
             BARDO_PROXY_URL=http://127.0.0.1:5175/bardo
