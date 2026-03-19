@@ -422,7 +422,6 @@ export default async function UniversePage() {
             className="relative h-full overflow-hidden rounded-[1.75rem] border-white/10 shadow-[0_28px_70px_-42px_rgba(15,23,42,0.8)] xl:col-start-1 xl:row-start-1 dark:bg-[radial-gradient(circle_at_top_left,rgba(59,130,246,0.16),transparent_30%),radial-gradient(circle_at_82%_18%,rgba(148,163,184,0.1),transparent_24%),linear-gradient(135deg,rgba(15,23,42,0.98),rgba(2,6,23,0.98))]"
             contentClassName="relative flex h-full min-h-0 flex-col gap-4 p-4"
           >
-            <div className="pointer-events-none absolute inset-0 rounded-[1.75rem] ring-1 ring-white/7 ring-inset" />
             <div className="absolute top-0 right-0 h-36 w-36 rounded-full bg-sky-400/10 blur-3xl" />
             <div className="absolute bottom-0 left-1/3 h-28 w-28 rounded-full bg-slate-300/10 blur-3xl dark:bg-slate-400/8" />
             <div className="relative flex flex-wrap items-center justify-between gap-2">
@@ -622,7 +621,6 @@ export default async function UniversePage() {
             className="relative h-full overflow-hidden rounded-[1.75rem] border-white/10 shadow-[0_28px_70px_-42px_rgba(15,23,42,0.8)] xl:col-start-2 xl:row-start-1 dark:bg-[radial-gradient(circle_at_top_right,rgba(56,189,248,0.16),transparent_28%),radial-gradient(circle_at_70%_18%,rgba(96,165,250,0.12),transparent_22%),linear-gradient(180deg,rgba(15,23,42,0.98),rgba(2,6,23,0.98))]"
             contentClassName="relative flex h-full flex-col gap-4 p-4"
           >
-            <div className="pointer-events-none absolute inset-0 rounded-[1.75rem] ring-1 ring-white/7 ring-inset" />
             <div className="absolute top-0 left-1/2 h-32 w-32 -translate-x-1/2 rounded-full bg-sky-400/10 blur-3xl" />
             <div className="space-y-3">
               <div>
