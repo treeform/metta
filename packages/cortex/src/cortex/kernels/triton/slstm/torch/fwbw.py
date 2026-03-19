@@ -12,6 +12,31 @@ from torch.amp import custom_bwd, custom_fwd
 
 
 def _rnn_fwbw_generator(autocast_kernel_dtype: torch.dtype) -> torch.autograd.Function:
+    def _forward_impl(
+        states_initial: torch.Tensor,  # (NS, B, NH, D)
+        Wx: torch.Tensor,  # (B, T, NGI, NH, D)
+        R: torch.Tensor,  # (NGR, NH, Dout, Din)
+        b: torch.Tensor,  # (NGI, NH, D)
+        resets: Optional[torch.Tensor] = None,  # (B, T) reset mask
+        backward_recurrent_clip_val: float | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        true_batch_size = Wx.size(0)
+        (all_states, last_state), all_gates = slstm_forward_sequence(
+            states_initial=states_initial,
+            Wx=Wx,
+            R=R,
+            b=b,
+            resets=resets,
+            output_gates_and_states_initial=True,
+        )
+        if last_state.ndim == 4:
+            last_state_out = last_state[:, :true_batch_size, ...]
+        elif last_state.ndim == 5:
+            last_state_out = last_state[:, :, :true_batch_size, ...]
+        else:
+            raise ValueError(f"Invalid last_state shape: {last_state.shape}")
+        return all_states[1:, :, :true_batch_size, ...], last_state_out, all_states, all_gates
+
     class _rnn_fwbw(torch.autograd.Function):
         @staticmethod
         @custom_fwd(device_type="cuda", cast_inputs=autocast_kernel_dtype)
@@ -23,31 +48,24 @@ def _rnn_fwbw_generator(autocast_kernel_dtype: torch.dtype) -> torch.autograd.Fu
             resets: Optional[torch.Tensor] = None,  # (B, T) reset mask
             backward_recurrent_clip_val: float | None = None,
         ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-            true_batch_size = Wx.size(0)
-            (all_states, last_state), all_gates = slstm_forward_sequence(
+            return _forward_impl(
                 states_initial=states_initial,
                 Wx=Wx,
                 R=R,
                 b=b,
                 resets=resets,
-                output_gates_and_states_initial=True,
+                backward_recurrent_clip_val=backward_recurrent_clip_val,
             )
-            if last_state.ndim == 4:
-                last_state_out = last_state[:, :true_batch_size, ...]
-            elif last_state.ndim == 5:
-                last_state_out = last_state[:, :, :true_batch_size, ...]
-            else:
-                raise ValueError(f"Invalid last_state shape: {last_state.shape}")
-            return all_states[1:, :, :true_batch_size, ...], last_state_out, all_states, all_gates
 
         @staticmethod
         def setup_context(ctx, inputs, output):
             _states_initial, _Wx, R, _b, resets, backward_recurrent_clip_val = inputs
             _all_states_visible, _last_state, all_states, all_gates = output
+            ctx._dtype = torch.get_autocast_dtype("cuda")
+            ctx._fwd_used_autocast = torch.is_autocast_enabled("cuda")
             ctx.save_for_backward(all_states, all_gates, R)
             ctx.backward_recurrent_clip_val = backward_recurrent_clip_val
             ctx.resets = resets.detach() if resets is not None else None
-            ctx._fwd_used_autocast = torch.is_autocast_enabled("cuda")
 
         @staticmethod
         @custom_bwd(device_type="cuda")
@@ -77,7 +95,7 @@ def _rnn_fwbw_generator(autocast_kernel_dtype: torch.dtype) -> torch.autograd.Fu
 
         @staticmethod
         def vmap(info, in_dims, *args):
-            return autograd_function_vmap_passthrough("slstm_tr_fwbw", _rnn_fwbw.forward, in_dims, *args)
+            return autograd_function_vmap_passthrough("slstm_tr_fwbw", _forward_impl, in_dims, *args)
 
     return _rnn_fwbw
 

@@ -120,6 +120,26 @@ def test_mlstm_with_preup_scaffold() -> None:
     assert core_state["conv"].shape == (B, mlstm_config.conv1d_kernel_size, inner_dim)
 
 
+@pytest.mark.skipif(not torch.cuda.is_available() or not TRITON_AVAILABLE, reason="Triton+CUDA required")
+def test_mlstm_triton_backward_under_autocast() -> None:
+    torch.manual_seed(777)
+
+    amp_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+    cfg = mLSTMCoreConfig(hidden_size=64, num_heads=4, chunk_size=32, conv1d_kernel_size=4)
+    cell = mLSTMCore(cfg).to(device="cuda", dtype=torch.float32)
+    cell.train()
+
+    x = torch.randn(2, 16, 64, device="cuda", dtype=torch.float32, requires_grad=True)
+
+    with torch.autocast(device_type="cuda", dtype=amp_dtype):
+        y, _ = cell(x, state=None)
+        loss = y.square().mean()
+
+    loss.backward()
+
+    assert x.grad is not None
+
+
 def test_mlstm_sequential_vs_parallel_with_chunking() -> None:
     """Test sequential vs parallel with smaller chunk size to force chunking."""
     torch.manual_seed(123)

@@ -609,6 +609,26 @@ def test_slstm_triton_vs_pytorch_with_resets() -> None:
             )
 
 
+@pytest.mark.skipif(not torch.cuda.is_available() or slstm_sequence_triton is None, reason="Triton+CUDA required")
+def test_slstm_triton_backward_under_autocast() -> None:
+    torch.manual_seed(999)
+
+    amp_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+    cfg = sLSTMCoreConfig(hidden_size=64, num_heads=4, conv1d_kernel_size=4, dropout=0.0)
+    cell = sLSTMCore(cfg).to(device="cuda", dtype=torch.float32)
+    cell.train()
+
+    x = torch.randn(2, 16, 64, device="cuda", dtype=torch.float32, requires_grad=True)
+
+    with torch.autocast(device_type="cuda", dtype=amp_dtype):
+        y, _ = cell(x, state=None)
+        loss = y.square().mean()
+
+    loss.backward()
+
+    assert x.grad is not None
+
+
 def test_slstm_kernel_recurrent_mix_parity_nonzero_recurrent_weights() -> None:
     """Ensure recurrent-mix math matches between Triton and PyTorch for non-zero recurrent weights."""
     torch.manual_seed(31415)
