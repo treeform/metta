@@ -64,6 +64,7 @@ resource "aws_iam_policy" "observatory_s3" {
         Effect = "Allow"
         Action = [
           "s3:PutObject",
+          "s3:GetObject",
           "s3:DeleteObject",
         ]
         Resource = [
@@ -74,6 +75,7 @@ resource "aws_iam_policy" "observatory_s3" {
         Effect = "Allow"
         Action = [
           "kms:Encrypt",
+          "kms:Decrypt",
           "kms:GenerateDataKey",
         ]
         Resource = [
