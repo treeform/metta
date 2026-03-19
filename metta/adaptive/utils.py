@@ -96,7 +96,6 @@ def get_display_id(run_id: str) -> str:
 
 
 def build_eval_overrides(
-    run_id: str,
     experiment_id: str,
     stats_server_uri: Optional[str] = PROD_STATS_SERVER_URI,
     additional_overrides: Optional[Dict[str, Any]] = None,
@@ -104,7 +103,6 @@ def build_eval_overrides(
     """Build evaluation override parameters.
 
     Args:
-        run_id: The run ID for WandB tracking
         experiment_id: The experiment ID for grouping
         stats_server_uri: Optional stats server URI
         additional_overrides: Optional additional overrides to merge
@@ -173,7 +171,6 @@ def create_eval_job(
     """
 
     overrides = build_eval_overrides(
-        run_id=run_id,
         experiment_id=experiment_id,
         stats_server_uri=stats_server_uri,
         additional_overrides=eval_overrides,
