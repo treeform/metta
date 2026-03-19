@@ -4,25 +4,25 @@ import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState }
 import Link from 'next/link'
 
 import {
-  DASHBOARD_API_BASE_URL,
-  type DashboardActionSummary,
-  type DashboardAnalysisResponse,
-  type DashboardConfidenceSummary,
-  type DashboardEpisode,
-  type DashboardFailures,
-  type DashboardInstrumentationSummary,
-  type DashboardMatchupSlice,
-  type DashboardMatchupSummary,
-  type DashboardOrchestrationSummary,
-  type DashboardPatternSummary,
-  type DashboardResponse,
-  type DashboardRoleMetricDef,
-  type DashboardRolePercentilesResponse,
-  type DashboardStatsInventorySummary,
-  type DashboardTrendExplorerSummary,
-  type DashboardTrendPoint,
-  type DashboardTrendSummary,
-  type DashboardUnsupportedSummary,
+  PROFILE_API_BASE_URL,
+  type ProfileActionSummary,
+  type ProfileAnalysisResponse,
+  type ProfileConfidenceSummary,
+  type ProfileEpisode,
+  type ProfileFailures,
+  type ProfileInstrumentationSummary,
+  type ProfileMatchupSlice,
+  type ProfileMatchupSummary,
+  type ProfileOrchestrationSummary,
+  type ProfilePatternSummary,
+  type ProfileResponse,
+  type ProfileRoleMetricDef,
+  type ProfileRolePercentilesResponse,
+  type ProfileStatsInventorySummary,
+  type ProfileTrendExplorerSummary,
+  type ProfileTrendPoint,
+  type ProfileTrendSummary,
+  type ProfileUnsupportedSummary,
   type DiagnoseDoctorNote,
   type DiagnoseManifest,
   type DiagnoseRunSummary,
@@ -31,23 +31,23 @@ import {
   fetchDiagnoseDoctorNote,
   fetchDiagnoseManifest,
   fetchDiagnoseRuns,
-  fetchDashboardAnalysis,
-  fetchDashboardData,
-  fetchDashboardDefaultData,
-  fetchDashboardRolePercentiles,
+  fetchProfileAnalysis,
+  fetchProfileData,
+  fetchProfileDefaultData,
+  fetchProfileRolePercentiles,
   fetchPantheonStories,
 } from '../lib/api'
 import { AnalysisLoadingQuips, AnalysisRichText } from './AnalysisRichText'
 import { RolePercentilesPanel } from './RolePercentilesPanel'
 import { SkillTreePanel } from './SkillTreePanel'
 
-type DashboardTab = 'overview' | 'performance' | 'coordination' | 'capabilities' | 'pantheon'
+type ProfileTab = 'overview' | 'performance' | 'coordination' | 'capabilities' | 'pantheon'
 
 type EpisodeStatusFilter = 'all' | 'completed' | 'failed'
 type EpisodeSortKey = 'created_at' | 'opponent' | 'team' | 'reward' | 'steps' | 'noop_rate'
 type SortDir = 'asc' | 'desc'
 
-const DASHBOARD_TABS: DashboardTab[] = ['overview', 'capabilities', 'coordination', 'performance', 'pantheon']
+const PROFILE_TABS: ProfileTab[] = ['overview', 'capabilities', 'coordination', 'performance', 'pantheon']
 
 const OPPONENT_COLORS = [
   '#3b82f6',
@@ -111,35 +111,35 @@ function pantheonSummaryFromStories(stories: PantheonStory[]): NonNullable<Panth
   }
 }
 
-const DASHBOARD_FEEDBACK_ISSUE_URL = 'https://github.com/Metta-AI/metta/issues/new'
-const DEFAULT_DASHBOARD_CACHE_KEY = '__default__'
-const MAX_DASHBOARD_CACHE_ENTRIES = 6
-const MAX_PERSISTED_DASHBOARD_CACHE_ENTRIES = 2
-const DASHBOARD_PERSISTED_CACHE_STORAGE_KEY = 'policy-dashboard-response-cache:v1'
-const ROLE_PERCENTILES_PERSISTED_CACHE_STORAGE_KEY = 'policy-dashboard-role-percentiles-cache:v1'
-const DASHBOARD_CACHE_TTL_MS = 30 * 60 * 1000
-const dashboardResponseCache = new Map<string, DashboardResponse>()
-const rolePercentilesCache = new Map<string, DashboardRolePercentilesResponse>()
-const rolePercentilesInflightRequests = new Map<string, Promise<DashboardRolePercentilesResponse>>()
-let dashboardCacheHydratedFromStorage = false
+const PROFILE_FEEDBACK_ISSUE_URL = 'https://github.com/Metta-AI/metta/issues/new'
+const DEFAULT_PROFILE_CACHE_KEY = '__default__'
+const MAX_PROFILE_CACHE_ENTRIES = 6
+const MAX_PERSISTED_PROFILE_CACHE_ENTRIES = 2
+const PROFILE_PERSISTED_CACHE_STORAGE_KEY = 'policy-profile-response-cache:v1'
+const ROLE_PERCENTILES_PERSISTED_CACHE_STORAGE_KEY = 'policy-profile-role-percentiles-cache:v1'
+const PROFILE_CACHE_TTL_MS = 30 * 60 * 1000
+const profileResponseCache = new Map<string, ProfileResponse>()
+const rolePercentilesCache = new Map<string, ProfileRolePercentilesResponse>()
+const rolePercentilesInflightRequests = new Map<string, Promise<ProfileRolePercentilesResponse>>()
+let profileCacheHydratedFromStorage = false
 let rolePercentilesCacheHydratedFromStorage = false
 
-type PersistedDashboardCacheEntry = {
+type PersistedProfileCacheEntry = {
   policyVersionId: string
-  response: DashboardResponse
+  response: ProfileResponse
   isDefault?: boolean
 }
 
-type PersistedDashboardCachePayload = {
+type PersistedProfileCachePayload = {
   version: 1
   apiBaseUrl: string
   savedAtMs: number
-  entries: PersistedDashboardCacheEntry[]
+  entries: PersistedProfileCacheEntry[]
 }
 
 type PersistedRolePercentilesCacheEntry = {
   cacheKey: string
-  response: DashboardRolePercentilesResponse
+  response: ProfileRolePercentilesResponse
 }
 
 type PersistedRolePercentilesCachePayload = {
@@ -268,10 +268,10 @@ type OverviewTrendPoint = {
   value: number
 }
 
-function parseDashboardTab(value: string | null): DashboardTab | null {
+function parseProfileTab(value: string | null): ProfileTab | null {
   if (!value) return null
   const normalized = value.trim().toLowerCase()
-  return DASHBOARD_TABS.includes(normalized as DashboardTab) ? (normalized as DashboardTab) : null
+  return PROFILE_TABS.includes(normalized as ProfileTab) ? (normalized as ProfileTab) : null
 }
 
 function isTypingContextTarget(target: EventTarget | null): boolean {
@@ -312,90 +312,90 @@ function storageRemoveItem(key: string): void {
   localStorage.removeItem(key)
 }
 
-function cacheDashboardResponse(response: DashboardResponse, isDefault: boolean = false): void {
-  hydrateDashboardCacheFromStorage()
+function cacheProfileResponse(response: ProfileResponse, isDefault: boolean = false): void {
+  hydrateProfileCacheFromStorage()
   const policyVersionId = String(response.policy?.id ?? '').trim()
   if (!policyVersionId) return
-  if (dashboardResponseCache.has(policyVersionId)) {
-    dashboardResponseCache.delete(policyVersionId)
+  if (profileResponseCache.has(policyVersionId)) {
+    profileResponseCache.delete(policyVersionId)
   }
-  dashboardResponseCache.set(policyVersionId, response)
+  profileResponseCache.set(policyVersionId, response)
   if (isDefault) {
-    dashboardResponseCache.set(DEFAULT_DASHBOARD_CACHE_KEY, response)
+    profileResponseCache.set(DEFAULT_PROFILE_CACHE_KEY, response)
   }
 
-  const nonDefaultKeys = [...dashboardResponseCache.keys()].filter((key) => key !== DEFAULT_DASHBOARD_CACHE_KEY)
-  while (nonDefaultKeys.length > MAX_DASHBOARD_CACHE_ENTRIES) {
+  const nonDefaultKeys = [...profileResponseCache.keys()].filter((key) => key !== DEFAULT_PROFILE_CACHE_KEY)
+  while (nonDefaultKeys.length > MAX_PROFILE_CACHE_ENTRIES) {
     const oldestKey = nonDefaultKeys.shift()
     if (!oldestKey) break
-    dashboardResponseCache.delete(oldestKey)
+    profileResponseCache.delete(oldestKey)
   }
 
-  persistDashboardCacheToStorage()
+  persistProfileCacheToStorage()
 }
 
-function getCachedDashboardResponse(policyVersionId: string): DashboardResponse | null {
-  hydrateDashboardCacheFromStorage()
-  return dashboardResponseCache.get(policyVersionId) ?? null
+function getCachedProfileResponse(policyVersionId: string): ProfileResponse | null {
+  hydrateProfileCacheFromStorage()
+  return profileResponseCache.get(policyVersionId) ?? null
 }
 
-function getCachedDefaultDashboardResponse(): DashboardResponse | null {
-  hydrateDashboardCacheFromStorage()
-  return dashboardResponseCache.get(DEFAULT_DASHBOARD_CACHE_KEY) ?? null
+function getCachedDefaultProfileResponse(): ProfileResponse | null {
+  hydrateProfileCacheFromStorage()
+  return profileResponseCache.get(DEFAULT_PROFILE_CACHE_KEY) ?? null
 }
 
-function hydrateDashboardCacheFromStorage(): void {
-  if (dashboardCacheHydratedFromStorage) return
-  dashboardCacheHydratedFromStorage = true
+function hydrateProfileCacheFromStorage(): void {
+  if (profileCacheHydratedFromStorage) return
+  profileCacheHydratedFromStorage = true
   if (typeof window === 'undefined') return
 
   try {
-    const raw = storageGetItem(DASHBOARD_PERSISTED_CACHE_STORAGE_KEY)
+    const raw = storageGetItem(PROFILE_PERSISTED_CACHE_STORAGE_KEY)
     if (!raw) return
-    const parsed = JSON.parse(raw) as Partial<PersistedDashboardCachePayload>
-    if (parsed.version !== 1 || parsed.apiBaseUrl !== DASHBOARD_API_BASE_URL || !Array.isArray(parsed.entries)) {
-      storageRemoveItem(DASHBOARD_PERSISTED_CACHE_STORAGE_KEY)
+    const parsed = JSON.parse(raw) as Partial<PersistedProfileCachePayload>
+    if (parsed.version !== 1 || parsed.apiBaseUrl !== PROFILE_API_BASE_URL || !Array.isArray(parsed.entries)) {
+      storageRemoveItem(PROFILE_PERSISTED_CACHE_STORAGE_KEY)
       return
     }
-    if (Date.now() - Number(parsed.savedAtMs ?? 0) > DASHBOARD_CACHE_TTL_MS) {
-      storageRemoveItem(DASHBOARD_PERSISTED_CACHE_STORAGE_KEY)
+    if (Date.now() - Number(parsed.savedAtMs ?? 0) > PROFILE_CACHE_TTL_MS) {
+      storageRemoveItem(PROFILE_PERSISTED_CACHE_STORAGE_KEY)
       return
     }
 
     for (const entry of parsed.entries) {
       const policyVersionId = String(entry?.policyVersionId ?? '').trim()
       if (!policyVersionId || !entry?.response || typeof entry.response !== 'object') continue
-      dashboardResponseCache.set(policyVersionId, entry.response)
+      profileResponseCache.set(policyVersionId, entry.response)
       if (entry.isDefault) {
-        dashboardResponseCache.set(DEFAULT_DASHBOARD_CACHE_KEY, entry.response)
+        profileResponseCache.set(DEFAULT_PROFILE_CACHE_KEY, entry.response)
       }
     }
 
-    const nonDefaultKeys = [...dashboardResponseCache.keys()].filter((key) => key !== DEFAULT_DASHBOARD_CACHE_KEY)
-    while (nonDefaultKeys.length > MAX_DASHBOARD_CACHE_ENTRIES) {
+    const nonDefaultKeys = [...profileResponseCache.keys()].filter((key) => key !== DEFAULT_PROFILE_CACHE_KEY)
+    while (nonDefaultKeys.length > MAX_PROFILE_CACHE_ENTRIES) {
       const oldestKey = nonDefaultKeys.shift()
       if (!oldestKey) break
-      dashboardResponseCache.delete(oldestKey)
+      profileResponseCache.delete(oldestKey)
     }
   } catch {
-    storageRemoveItem(DASHBOARD_PERSISTED_CACHE_STORAGE_KEY)
+    storageRemoveItem(PROFILE_PERSISTED_CACHE_STORAGE_KEY)
   }
 }
 
-function persistDashboardCacheToStorage(): void {
+function persistProfileCacheToStorage(): void {
   if (typeof window === 'undefined') return
 
-  const nonDefaultKeys = [...dashboardResponseCache.keys()]
-    .filter((key) => key !== DEFAULT_DASHBOARD_CACHE_KEY)
-    .slice(-MAX_PERSISTED_DASHBOARD_CACHE_ENTRIES)
-  const entries: PersistedDashboardCacheEntry[] = []
+  const nonDefaultKeys = [...profileResponseCache.keys()]
+    .filter((key) => key !== DEFAULT_PROFILE_CACHE_KEY)
+    .slice(-MAX_PERSISTED_PROFILE_CACHE_ENTRIES)
+  const entries: PersistedProfileCacheEntry[] = []
   for (const key of nonDefaultKeys) {
-    const response = dashboardResponseCache.get(key)
+    const response = profileResponseCache.get(key)
     if (!response) continue
     entries.push({ policyVersionId: key, response })
   }
 
-  const defaultResponse = dashboardResponseCache.get(DEFAULT_DASHBOARD_CACHE_KEY)
+  const defaultResponse = profileResponseCache.get(DEFAULT_PROFILE_CACHE_KEY)
   if (defaultResponse) {
     const defaultPolicyVersionId = String(defaultResponse.policy?.id ?? '').trim()
     if (defaultPolicyVersionId) {
@@ -409,19 +409,19 @@ function persistDashboardCacheToStorage(): void {
   }
 
   if (entries.length === 0) {
-    storageRemoveItem(DASHBOARD_PERSISTED_CACHE_STORAGE_KEY)
+    storageRemoveItem(PROFILE_PERSISTED_CACHE_STORAGE_KEY)
     return
   }
 
-  const payload: PersistedDashboardCachePayload = {
+  const payload: PersistedProfileCachePayload = {
     version: 1,
-    apiBaseUrl: DASHBOARD_API_BASE_URL,
+    apiBaseUrl: PROFILE_API_BASE_URL,
     savedAtMs: Date.now(),
     entries,
   }
 
   try {
-    storageSetItem(DASHBOARD_PERSISTED_CACHE_STORAGE_KEY, JSON.stringify(payload))
+    storageSetItem(PROFILE_PERSISTED_CACHE_STORAGE_KEY, JSON.stringify(payload))
   } catch {
     // Best-effort cache only: ignore quota/storage errors.
   }
@@ -443,11 +443,11 @@ function hydrateRolePercentilesCacheFromStorage(): void {
     const raw = storageGetItem(ROLE_PERCENTILES_PERSISTED_CACHE_STORAGE_KEY)
     if (!raw) return
     const parsed = JSON.parse(raw) as Partial<PersistedRolePercentilesCachePayload>
-    if (parsed.version !== 1 || parsed.apiBaseUrl !== DASHBOARD_API_BASE_URL || !Array.isArray(parsed.entries)) {
+    if (parsed.version !== 1 || parsed.apiBaseUrl !== PROFILE_API_BASE_URL || !Array.isArray(parsed.entries)) {
       storageRemoveItem(ROLE_PERCENTILES_PERSISTED_CACHE_STORAGE_KEY)
       return
     }
-    if (Date.now() - Number(parsed.savedAtMs ?? 0) > DASHBOARD_CACHE_TTL_MS) {
+    if (Date.now() - Number(parsed.savedAtMs ?? 0) > PROFILE_CACHE_TTL_MS) {
       storageRemoveItem(ROLE_PERCENTILES_PERSISTED_CACHE_STORAGE_KEY)
       return
     }
@@ -466,7 +466,7 @@ function persistRolePercentilesCacheToStorage(): void {
   if (typeof window === 'undefined') return
 
   const entries = [...rolePercentilesCache.entries()]
-    .slice(-MAX_DASHBOARD_CACHE_ENTRIES)
+    .slice(-MAX_PROFILE_CACHE_ENTRIES)
     .map(([cacheKey, response]) => ({
       cacheKey,
       response,
@@ -479,7 +479,7 @@ function persistRolePercentilesCacheToStorage(): void {
 
   const payload: PersistedRolePercentilesCachePayload = {
     version: 1,
-    apiBaseUrl: DASHBOARD_API_BASE_URL,
+    apiBaseUrl: PROFILE_API_BASE_URL,
     savedAtMs: Date.now(),
     entries,
   }
@@ -491,18 +491,18 @@ function persistRolePercentilesCacheToStorage(): void {
   }
 }
 
-function getCachedRolePercentiles(cacheKey: string): DashboardRolePercentilesResponse | null {
+function getCachedRolePercentiles(cacheKey: string): ProfileRolePercentilesResponse | null {
   hydrateRolePercentilesCacheFromStorage()
   return rolePercentilesCache.get(cacheKey) ?? null
 }
 
-function cacheRolePercentiles(cacheKey: string, response: DashboardRolePercentilesResponse): void {
+function cacheRolePercentiles(cacheKey: string, response: ProfileRolePercentilesResponse): void {
   hydrateRolePercentilesCacheFromStorage()
   if (rolePercentilesCache.has(cacheKey)) {
     rolePercentilesCache.delete(cacheKey)
   }
   rolePercentilesCache.set(cacheKey, response)
-  while (rolePercentilesCache.size > MAX_DASHBOARD_CACHE_ENTRIES) {
+  while (rolePercentilesCache.size > MAX_PROFILE_CACHE_ENTRIES) {
     const oldestKey = rolePercentilesCache.keys().next().value
     if (!oldestKey) break
     rolePercentilesCache.delete(oldestKey)
@@ -513,14 +513,14 @@ function cacheRolePercentiles(cacheKey: string, response: DashboardRolePercentil
 function getOrFetchRolePercentiles(
   cacheKey: string,
   policyVersionId: string
-): Promise<DashboardRolePercentilesResponse> {
+): Promise<ProfileRolePercentilesResponse> {
   const cached = getCachedRolePercentiles(cacheKey)
   if (cached) return Promise.resolve(cached)
 
   const inFlight = rolePercentilesInflightRequests.get(cacheKey)
   if (inFlight) return inFlight
 
-  const request = fetchDashboardRolePercentiles(policyVersionId)
+  const request = fetchProfileRolePercentiles(policyVersionId)
     .then((response) => {
       cacheRolePercentiles(cacheKey, response)
       return response
@@ -582,7 +582,7 @@ function sortDiagnoseRuns(runs: DiagnoseRunSummary[]): DiagnoseRunSummary[] {
   })
 }
 
-function runLikelyMatchesPolicy(run: DiagnoseRunSummary, policy: DashboardResponse['policy']): boolean {
+function runLikelyMatchesPolicy(run: DiagnoseRunSummary, policy: ProfileResponse['policy']): boolean {
   if (!run.manifest) return false
   const policyVersionId = String(policy.id).toLowerCase()
   const policyName = String(policy.name).toLowerCase()
@@ -596,17 +596,17 @@ function runLikelyMatchesPolicy(run: DiagnoseRunSummary, policy: DashboardRespon
   )
 }
 
-function episodeIdentifier(episode: DashboardEpisode): string {
+function episodeIdentifier(episode: ProfileEpisode): string {
   return String(episode.episode_id ?? episode.id ?? `${episode.job_id ?? 'ep'}-${episode.created_at ?? ''}`)
 }
 
-function metricNumber(episode: DashboardEpisode, key: string): number {
+function metricNumber(episode: ProfileEpisode, key: string): number {
   const metrics = episode.metrics
   if (!metrics || typeof metrics !== 'object' || Array.isArray(metrics)) return 0
   return toFiniteNumberOrZero((metrics as Record<string, unknown>)[key])
 }
 
-function episodeNoopRate(episode: DashboardEpisode): number {
+function episodeNoopRate(episode: ProfileEpisode): number {
   const noop = metricNumber(episode, 'action.noop.success')
   const failed = metricNumber(episode, 'action.failed')
   const metrics = episode.metrics
@@ -623,7 +623,7 @@ function episodeNoopRate(episode: DashboardEpisode): number {
   return noop / total
 }
 
-function sortEpisodes(rows: DashboardEpisode[], sortKey: EpisodeSortKey, sortDir: SortDir): DashboardEpisode[] {
+function sortEpisodes(rows: ProfileEpisode[], sortKey: EpisodeSortKey, sortDir: SortDir): ProfileEpisode[] {
   const direction = sortDir === 'asc' ? 1 : -1
   return [...rows].sort((a, b) => {
     if (sortKey === 'created_at') {
@@ -782,7 +782,7 @@ function normalizeReplayUrl(replayUrl: string | null | undefined): string | null
   return `${METTASCOPE_REPLAY_URL_PREFIX}${replayUrl}`
 }
 
-function episodeResourceGained(episode: DashboardEpisode): number {
+function episodeResourceGained(episode: ProfileEpisode): number {
   const candidates = [
     metricNumber(episode, 'resource.gained'),
     metricNumber(episode, 'resource.total_gained'),
@@ -791,7 +791,7 @@ function episodeResourceGained(episode: DashboardEpisode): number {
   return Math.max(...candidates, 0)
 }
 
-function buildOverviewTrendPoints(episodes: DashboardEpisode[], metric: OverviewTrendMetric): OverviewTrendPoint[] {
+function buildOverviewTrendPoints(episodes: ProfileEpisode[], metric: OverviewTrendMetric): OverviewTrendPoint[] {
   const points: OverviewTrendPoint[] = []
   for (const episode of episodes) {
     let value: number | null = null
@@ -838,7 +838,7 @@ function buildSparklinePath(points: OverviewTrendPoint[], width: number, height:
     .join(' ')
 }
 
-function estimateReplayFocusStep(episode: DashboardEpisode | null): number | null {
+function estimateReplayFocusStep(episode: ProfileEpisode | null): number | null {
   if (!episode) return null
   const steps = toFiniteNumber(episode.steps)
   if (steps === null || steps <= 0) return null
@@ -849,7 +849,7 @@ function estimateReplayFocusStep(episode: DashboardEpisode | null): number | nul
   return Math.max(1, Math.round(steps * ratio))
 }
 
-function deriveTrainingFocus(kpis: DashboardResponse['derived']['kpis'] | undefined): TrainingFocus {
+function deriveTrainingFocus(kpis: ProfileResponse['derived']['kpis'] | undefined): TrainingFocus {
   if (!kpis) return 'coordination'
   const scores: Record<TrainingFocus, number> = {
     mining: Math.max(
@@ -875,7 +875,7 @@ function deriveTrainingFocus(kpis: DashboardResponse['derived']['kpis'] | undefi
 
 function autoTrainingRecipeHint(
   focus: TrainingFocus,
-  capabilityCodeAudit: DashboardResponse['derived']['capability_code_audit'] | undefined
+  capabilityCodeAudit: ProfileResponse['derived']['capability_code_audit'] | undefined
 ): string {
   const capabilityIdByFocus: Record<TrainingFocus, string> = {
     mining: 'mining',
@@ -894,7 +894,7 @@ function autoTrainingRecipeHint(
   return 'recipes/experiment/coggernaut.py::train'
 }
 
-function episodeTagTokens(episode: DashboardEpisode): string[] {
+function episodeTagTokens(episode: ProfileEpisode): string[] {
   const tokens = new Set<string>()
   for (const tag of asStringArray(episode.diagnostic_tags)) {
     tokens.add(tag.toLowerCase())
@@ -951,7 +951,7 @@ function normalizeTagTerm(value: string): string {
   return value.toLowerCase().replaceAll('/', '_').replaceAll('-', '_').trim()
 }
 
-function matchesTagQuery(episode: DashboardEpisode, query: string): boolean {
+function matchesTagQuery(episode: ProfileEpisode, query: string): boolean {
   const trimmed = query.trim().toLowerCase()
   if (!trimmed) return true
 
@@ -975,73 +975,73 @@ function matchesTagQuery(episode: DashboardEpisode, query: string): boolean {
   )
 }
 
-function asMatchupSlices(value: unknown): DashboardMatchupSlice[] {
+function asMatchupSlices(value: unknown): ProfileMatchupSlice[] {
   if (!Array.isArray(value)) return []
   return value
     .filter((entry) => entry && typeof entry === 'object' && !Array.isArray(entry))
-    .map((entry) => entry as DashboardMatchupSlice)
+    .map((entry) => entry as ProfileMatchupSlice)
 }
 
-function asTrendPoints(value: unknown): DashboardTrendPoint[] {
+function asTrendPoints(value: unknown): ProfileTrendPoint[] {
   if (!Array.isArray(value)) return []
   return value
     .filter((entry) => entry && typeof entry === 'object' && !Array.isArray(entry))
-    .map((entry) => entry as DashboardTrendPoint)
+    .map((entry) => entry as ProfileTrendPoint)
 }
 
-function asTrendExplorer(value: unknown): DashboardTrendExplorerSummary | null {
+function asTrendExplorer(value: unknown): ProfileTrendExplorerSummary | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as DashboardTrendExplorerSummary
+  return value as ProfileTrendExplorerSummary
 }
 
-function asConfidence(value: unknown): DashboardConfidenceSummary | null {
+function asConfidence(value: unknown): ProfileConfidenceSummary | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as DashboardConfidenceSummary
+  return value as ProfileConfidenceSummary
 }
 
-function asPattern(value: unknown): DashboardPatternSummary | null {
+function asPattern(value: unknown): ProfilePatternSummary | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as DashboardPatternSummary
+  return value as ProfilePatternSummary
 }
 
-function asFailures(value: unknown): DashboardFailures {
+function asFailures(value: unknown): ProfileFailures {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
-  return value as DashboardFailures
+  return value as ProfileFailures
 }
 
-function asMatchup(value: unknown): DashboardMatchupSummary | null {
+function asMatchup(value: unknown): ProfileMatchupSummary | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as DashboardMatchupSummary
+  return value as ProfileMatchupSummary
 }
 
-function asUnsupported(value: unknown): DashboardUnsupportedSummary | null {
+function asUnsupported(value: unknown): ProfileUnsupportedSummary | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as DashboardUnsupportedSummary
+  return value as ProfileUnsupportedSummary
 }
 
-function asInstrumentation(value: unknown): DashboardInstrumentationSummary | null {
+function asInstrumentation(value: unknown): ProfileInstrumentationSummary | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as DashboardInstrumentationSummary
+  return value as ProfileInstrumentationSummary
 }
 
-function asStatsInventory(value: unknown): DashboardStatsInventorySummary | null {
+function asStatsInventory(value: unknown): ProfileStatsInventorySummary | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as DashboardStatsInventorySummary
+  return value as ProfileStatsInventorySummary
 }
 
-function asActions(value: unknown): DashboardActionSummary | null {
+function asActions(value: unknown): ProfileActionSummary | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as DashboardActionSummary
+  return value as ProfileActionSummary
 }
 
-function asOrchestration(value: unknown): DashboardOrchestrationSummary | null {
+function asOrchestration(value: unknown): ProfileOrchestrationSummary | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as DashboardOrchestrationSummary
+  return value as ProfileOrchestrationSummary
 }
 
-function asEmbeddedRolePercentiles(value: unknown): DashboardRolePercentilesResponse | null {
+function asEmbeddedRolePercentiles(value: unknown): ProfileRolePercentilesResponse | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as DashboardRolePercentilesResponse
+  return value as ProfileRolePercentilesResponse
 }
 
 function asEmbeddedDiagnoseRuns(value: unknown): DiagnoseRunSummary[] | null {
@@ -1052,33 +1052,33 @@ function asEmbeddedDiagnoseRuns(value: unknown): DiagnoseRunSummary[] | null {
   )
 }
 
-function buildDashboardFeedbackUrl(
+function buildProfileFeedbackUrl(
   payload: {
     policyVersionId: string
     policyLabel: string
     activeTab: string
-    dashboardUrl: string
+    profileUrl: string
     generatedAt: string
     activeMetric: string | null
     selectedEpisodeId: string | null
     tagQuery: string
   } | null
 ): string {
-  if (!payload) return DASHBOARD_FEEDBACK_ISSUE_URL
+  if (!payload) return PROFILE_FEEDBACK_ISSUE_URL
   const contextLines = [
     `- Policy version ID: ${payload.policyVersionId}`,
     `- Policy: ${payload.policyLabel}`,
     `- Active tab: ${payload.activeTab}`,
     `- Generated at: ${payload.generatedAt}`,
-    `- Dashboard URL: ${payload.dashboardUrl}`,
+    `- Profile URL: ${payload.profileUrl}`,
   ]
   if (payload.activeMetric) contextLines.push(`- Selected metric: ${payload.activeMetric}`)
   if (payload.selectedEpisodeId) contextLines.push(`- Selected episode ID: ${payload.selectedEpisodeId}`)
   if (payload.tagQuery.trim()) contextLines.push(`- Tag query: ${payload.tagQuery.trim()}`)
 
-  const title = `[Policy Dashboard] ${payload.policyLabel} (${payload.policyVersionId})`
-  const body = ['## Summary', '<describe the issue or request>', '', '## Dashboard Context', ...contextLines].join('\n')
-  return `${DASHBOARD_FEEDBACK_ISSUE_URL}?${new URLSearchParams({ title, body }).toString()}`
+  const title = `[Profile] ${payload.policyLabel} (${payload.policyVersionId})`
+  const body = ['## Summary', '<describe the issue or request>', '', '## Profile Context', ...contextLines].join('\n')
+  return `${PROFILE_FEEDBACK_ISSUE_URL}?${new URLSearchParams({ title, body }).toString()}`
 }
 
 function KPIStatCard({
@@ -1159,23 +1159,23 @@ function KPIStatCard({
   )
 }
 
-export function DashboardClient() {
+export function ProfileClient() {
   const [policyVersionId, setPolicyVersionId] = useState('')
   const [loading, setLoading] = useState(false)
   const [loadProgress, setLoadProgress] = useState(0)
-  const [loadLabel, setLoadLabel] = useState('Loading dashboard data.')
+  const [loadLabel, setLoadLabel] = useState('Loading profile data.')
   const [analysisLoading, setAnalysisLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [analysisError, setAnalysisError] = useState<string | null>(null)
   const [analysisApiKey, setAnalysisApiKey] = useState('')
-  const [data, setData] = useState<DashboardResponse | null>(null)
-  const [analysis, setAnalysis] = useState<DashboardAnalysisResponse | null>(null)
-  const [rolePercentiles, setRolePercentiles] = useState<DashboardRolePercentilesResponse | null>(null)
+  const [data, setData] = useState<ProfileResponse | null>(null)
+  const [analysis, setAnalysis] = useState<ProfileAnalysisResponse | null>(null)
+  const [rolePercentiles, setRolePercentiles] = useState<ProfileRolePercentilesResponse | null>(null)
   const [roleLoading, setRoleLoading] = useState(false)
   const [roleError, setRoleError] = useState<string | null>(null)
   const loadProgressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const loadProgressResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [activeTab, setActiveTab] = useState<DashboardTab>('overview')
+  const [activeTab, setActiveTab] = useState<ProfileTab>('overview')
 
   const [statusFilter, setStatusFilter] = useState<EpisodeStatusFilter>('all')
   const [replayOnly, setReplayOnly] = useState(false)
@@ -1204,7 +1204,7 @@ export function DashboardClient() {
   const [pantheonLoading, setPantheonLoading] = useState(false)
   const [pantheonError, setPantheonError] = useState<string | null>(null)
 
-  const activateTab = useCallback((tab: DashboardTab) => {
+  const activateTab = useCallback((tab: ProfileTab) => {
     setActiveTab(tab)
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href)
@@ -1226,7 +1226,7 @@ export function DashboardClient() {
     }
   }, [])
 
-  const beginDashboardLoadProgress = useCallback(
+  const beginProfileLoadProgress = useCallback(
     (label: string) => {
       clearLoadProgressTimers()
       setLoadLabel(label)
@@ -1244,7 +1244,7 @@ export function DashboardClient() {
     [clearLoadProgressTimers]
   )
 
-  const finishDashboardLoadProgress = useCallback(() => {
+  const finishProfileLoadProgress = useCallback(() => {
     clearLoadProgressTimers()
     setLoadProgress(100)
     loadProgressResetTimeoutRef.current = setTimeout(() => {
@@ -1263,14 +1263,14 @@ export function DashboardClient() {
     if (!loading) return null
     if (loadProgress < 30) return `${loadLabel} Fetching policy + episode data...`
     if (loadProgress < 70) return `${loadLabel} Computing diagnostics and teammate pairings...`
-    return `${loadLabel} Finalizing dashboard view...`
+    return `${loadLabel} Finalizing profile view...`
   }, [loadLabel, loadProgress, loading])
 
   const preloadRolePercentiles = useCallback(
     async (
       policyVersionIdRaw: string,
       generatedAtRaw: string | null | undefined,
-      embeddedRolePercentiles: DashboardRolePercentilesResponse | null = null
+      embeddedRolePercentiles: ProfileRolePercentilesResponse | null = null
     ) => {
       const policyVersionId = policyVersionIdRaw.trim()
       if (!policyVersionId) return
@@ -1362,7 +1362,7 @@ export function DashboardClient() {
   const matchupCompositionSpreadSeverity = kpiSeverity(matchupCompositionSpread, 12, 24, false)
   const matchupEvidenceSeverity =
     matchup?.evidence_sufficient === true ? 'good' : matchup?.evidence_sufficient === false ? 'bad' : 'warn'
-  const trend = useMemo<DashboardTrendSummary | null>(() => {
+  const trend = useMemo<ProfileTrendSummary | null>(() => {
     if (!data?.derived?.trend || typeof data.derived.trend !== 'object' || Array.isArray(data.derived.trend))
       return null
     return data.derived.trend
@@ -1714,14 +1714,14 @@ export function DashboardClient() {
   }, [selectedTrendSeries, trendExplorer])
 
   const feedbackUrl = useMemo(() => {
-    if (!data) return DASHBOARD_FEEDBACK_ISSUE_URL
-    const dashboardUrl = typeof window === 'undefined' ? '/policy-dashboard' : window.location.href
+    if (!data) return PROFILE_FEEDBACK_ISSUE_URL
+    const profileUrl = typeof window === 'undefined' ? '/profile' : window.location.href
     const selectedMetric = selectedTrendSeries?.key ?? selectedTrendMetric
-    return buildDashboardFeedbackUrl({
+    return buildProfileFeedbackUrl({
       policyVersionId: String(data.policy?.id ?? ''),
       policyLabel: `${String(data.policy?.name ?? 'unknown')} v${String(data.policy?.version ?? '?')}`,
       activeTab,
-      dashboardUrl,
+      profileUrl,
       generatedAt: String(data.generated_at ?? '-'),
       activeMetric: selectedMetric,
       selectedEpisodeId,
@@ -1736,7 +1736,7 @@ export function DashboardClient() {
     setSelectedTrendMetric(defaultMetric)
   }, [selectedTrendMetric, trendExplorer?.selected_metric, trendSeries])
 
-  const loadDashboardData = useCallback(
+  const loadProfileData = useCallback(
     async (rawPolicyVersionId: string) => {
       const trimmedPolicyVersionId = rawPolicyVersionId.trim()
       if (!trimmedPolicyVersionId) return
@@ -1748,7 +1748,7 @@ export function DashboardClient() {
       setRoleError(null)
       setRoleLoading(false)
 
-      const cachedResponse = getCachedDashboardResponse(trimmedPolicyVersionId)
+      const cachedResponse = getCachedProfileResponse(trimmedPolicyVersionId)
       if (cachedResponse) {
         clearLoadProgressTimers()
         setLoading(false)
@@ -1770,10 +1770,10 @@ export function DashboardClient() {
         return
       }
 
-      beginDashboardLoadProgress('Generating dashboard summary.')
+      beginProfileLoadProgress('Generating profile summary.')
       try {
-        const response = await fetchDashboardData(trimmedPolicyVersionId)
-        cacheDashboardResponse(response)
+        const response = await fetchProfileData(trimmedPolicyVersionId)
+        cacheProfileResponse(response)
         setData(response)
         setSelectedEpisodeId(null)
         void preloadRolePercentiles(
@@ -1792,14 +1792,14 @@ export function DashboardClient() {
         const message = err instanceof Error ? err.message : String(err)
         setError(message)
       } finally {
-        finishDashboardLoadProgress()
+        finishProfileLoadProgress()
       }
     },
-    [beginDashboardLoadProgress, clearLoadProgressTimers, finishDashboardLoadProgress, preloadRolePercentiles]
+    [beginProfileLoadProgress, clearLoadProgressTimers, finishProfileLoadProgress, preloadRolePercentiles]
   )
 
   const onLoad = async () => {
-    await loadDashboardData(policyVersionId)
+    await loadProfileData(policyVersionId)
   }
 
   const onRunAnalysis = async () => {
@@ -1807,7 +1807,7 @@ export function DashboardClient() {
     setAnalysisError(null)
     setAnalysisLoading(true)
     try {
-      const response = await fetchDashboardAnalysis(policyVersionId.trim(), analysisApiKey)
+      const response = await fetchProfileAnalysis(policyVersionId.trim(), analysisApiKey)
       setAnalysis(response)
       setShowAnalysis(true)
     } catch (err) {
@@ -1850,7 +1850,7 @@ export function DashboardClient() {
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = `dashboard-${String(data.policy?.name ?? 'policy')}-v${String(data.policy?.version ?? 'x')}-episodes.json`
+    anchor.download = `profile-${String(data.policy?.name ?? 'policy')}-v${String(data.policy?.version ?? 'x')}-episodes.json`
     anchor.click()
     URL.revokeObjectURL(url)
   }
@@ -1860,7 +1860,7 @@ export function DashboardClient() {
 
     const payload = {
       exported_at: new Date().toISOString(),
-      dashboard_data: data,
+      profile_data: data,
       ui_context: {
         active_tab: activeTab,
         selected_metric: selectedTrendSeries?.key ?? selectedTrendMetric,
@@ -1880,7 +1880,7 @@ export function DashboardClient() {
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = `dashboard-${String(data.policy?.name ?? 'policy')}-v${String(data.policy?.version ?? 'x')}-bundle.json`
+    anchor.download = `profile-${String(data.policy?.name ?? 'policy')}-v${String(data.policy?.version ?? 'x')}-bundle.json`
     anchor.click()
     URL.revokeObjectURL(url)
   }
@@ -2059,7 +2059,7 @@ export function DashboardClient() {
     if (typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
     const initialPolicyVersionId = params.get('policyVersionId')?.trim()
-    const initialTab = parseDashboardTab(params.get('tab'))
+    const initialTab = parseProfileTab(params.get('tab'))
 
     if (initialTab) setActiveTab(initialTab)
 
@@ -2067,7 +2067,7 @@ export function DashboardClient() {
     const initialize = async () => {
       if (initialPolicyVersionId) {
         setPolicyVersionId(initialPolicyVersionId)
-        const cachedResponse = getCachedDashboardResponse(initialPolicyVersionId)
+        const cachedResponse = getCachedProfileResponse(initialPolicyVersionId)
         if (cachedResponse) {
           void preloadRolePercentiles(
             initialPolicyVersionId,
@@ -2078,11 +2078,11 @@ export function DashboardClient() {
           setError(null)
           return
         }
-        await loadDashboardData(initialPolicyVersionId)
+        await loadProfileData(initialPolicyVersionId)
         return
       }
 
-      const cachedDefault = getCachedDefaultDashboardResponse()
+      const cachedDefault = getCachedDefaultProfileResponse()
       if (cachedDefault) {
         clearLoadProgressTimers()
         setLoading(false)
@@ -2106,12 +2106,12 @@ export function DashboardClient() {
       }
 
       try {
-        beginDashboardLoadProgress('Loading default policy dashboard.')
-        const response = await fetchDashboardDefaultData()
+        beginProfileLoadProgress('Loading default profile.')
+        const response = await fetchProfileDefaultData()
         if (cancelled) return
 
         const defaultPolicyVersionId = String(response.policy?.id ?? '').trim()
-        cacheDashboardResponse(response, true)
+        cacheProfileResponse(response, true)
         setData(response)
         setError(null)
         void preloadRolePercentiles(
@@ -2133,7 +2133,7 @@ export function DashboardClient() {
         setError(message)
       } finally {
         if (!cancelled) {
-          finishDashboardLoadProgress()
+          finishProfileLoadProgress()
         }
       }
     }
@@ -2143,10 +2143,10 @@ export function DashboardClient() {
       cancelled = true
     }
   }, [
-    beginDashboardLoadProgress,
+    beginProfileLoadProgress,
     clearLoadProgressTimers,
-    finishDashboardLoadProgress,
-    loadDashboardData,
+    finishProfileLoadProgress,
+    loadProfileData,
     preloadRolePercentiles,
   ])
 
@@ -2244,7 +2244,7 @@ export function DashboardClient() {
       role,
       label: OVERVIEW_PARSE_ROLE_LABELS[role],
       percentile: rolePercentilesByRole.get(role) ?? null,
-      metricKeys: ((rolePercentiles?.roles?.[role] ?? []) as DashboardRoleMetricDef[])
+      metricKeys: ((rolePercentiles?.roles?.[role] ?? []) as ProfileRoleMetricDef[])
         .map((definition, index) => ({
           definition,
           index,
@@ -2354,34 +2354,34 @@ export function DashboardClient() {
   }, [autoTrainingCommand])
 
   return (
-    <main className="grid dashboard-shell" style={{ gap: 16 }}>
-      <section className="card dashboard-control-card grid" style={{ gap: 12 }}>
-        <div className="dashboard-control-head">
+    <main className="grid profile-shell" style={{ gap: 16 }}>
+      <section className="card profile-control-card grid" style={{ gap: 12 }}>
+        <div className="profile-control-head">
           <div>
-            <h1 className="dashboard-title-line">
-              <span>Policy Dashboard</span>
-              <span className="dashboard-title-subline">
+            <h1 className="profile-title-line">
+              <span>Profile</span>
+              <span className="profile-title-subline">
                 Episodes, diagnostics, and skill-tree evaluation in one view.
               </span>
             </h1>
           </div>
           <p style={{ margin: 0, color: '#6f86a6', fontSize: 12 }}>
-            backend: <code>{DASHBOARD_API_BASE_URL}</code>
+            backend: <code>{PROFILE_API_BASE_URL}</code>
           </p>
         </div>
-        <div className="dashboard-policy-row">
-          <label htmlFor="policy-version-id" className="dashboard-policy-label">
+        <div className="profile-policy-row">
+          <label htmlFor="policy-version-id" className="profile-policy-label">
             Policy version id:
           </label>
           <input
             id="policy-version-id"
-            className="dashboard-policy-input"
+            className="profile-policy-input"
             placeholder="UUID"
             value={policyVersionId}
             onChange={(event) => setPolicyVersionId(event.target.value)}
           />
           <button type="button" className="primary-btn" onClick={onLoad} disabled={loading || !policyVersionId.trim()}>
-            {loading ? 'Loading...' : 'Load dashboard data'}
+            {loading ? 'Loading...' : 'Load profile data'}
           </button>
         </div>
         {loading && (
@@ -2806,9 +2806,9 @@ export function DashboardClient() {
                 {activeTab === 'overview' && (
                   <>
                     <article className="card grid" style={{ gap: 10, minWidth: 0 }}>
-                      <div className="dashboard-title-line" style={{ marginBottom: 2 }}>
+                      <div className="profile-title-line" style={{ marginBottom: 2 }}>
                         <h2 style={{ margin: 0 }}>Replay Spotlight</h2>
-                        <span className="dashboard-title-subline">Embedded replay view for fastest debugging.</span>
+                        <span className="profile-title-subline">Embedded replay view for fastest debugging.</span>
                       </div>
                       {replayEpisodes.length === 0 ? (
                         <p style={{ margin: 0 }}>
@@ -3069,9 +3069,9 @@ export function DashboardClient() {
                         )}
 
                         <article className="card grid" style={{ gap: 10, minWidth: 0 }}>
-                          <div className="dashboard-title-line" style={{ marginBottom: 2 }}>
+                          <div className="profile-title-line" style={{ marginBottom: 2 }}>
                             <h2 style={{ margin: 0 }}>Episode Metrics Over Time</h2>
-                            <span className="dashboard-title-subline">X: episode time, Y: selected metric.</span>
+                            <span className="profile-title-subline">X: episode time, Y: selected metric.</span>
                           </div>
                           <label style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 320 }}>
                             <span style={{ whiteSpace: 'nowrap' }}>Metric</span>
@@ -3220,9 +3220,9 @@ export function DashboardClient() {
                         />
 
                         <section className="card">
-                          <div className="dashboard-title-line" style={{ marginBottom: 10 }}>
+                          <div className="profile-title-line" style={{ marginBottom: 10 }}>
                             <h2 style={{ margin: 0 }}>Analysis</h2>
-                            <span className="dashboard-title-subline">
+                            <span className="profile-title-subline">
                               Run AI analysis to generate a natural-language summary.
                             </span>
                           </div>
@@ -4110,11 +4110,11 @@ export function DashboardClient() {
                   <section className="card" style={{ display: 'grid', gap: 8 }}>
                     <h2 style={{ marginTop: 0 }}>Feedback</h2>
                     <p style={{ marginTop: 0, marginBottom: 8, color: '#546b8a' }}>
-                      Report dashboard bugs/features with policy, tab, metric, filter, and selected-episode context
+                      Report profile bugs/features with policy, tab, metric, filter, and selected-episode context
                       prefilled.
                     </p>
                     <a href={feedbackUrl} target="_blank" rel="noreferrer">
-                      Open dashboard feedback issue
+                      Open profile feedback issue
                     </a>
                   </section>
                 </div>

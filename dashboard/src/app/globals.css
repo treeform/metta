@@ -90,7 +90,7 @@
   --capability-source-kpi-diagnostic: #ca8a04;
   --capability-source-instrumentation: #7c3aed;
   --capability-source-behavior-slice: #ea580c;
-  --dashboard-subline-ink: #586f8f;
+  --profile-subline-ink: #586f8f;
   --percentile-top-ink: #0c7446;
   --percentile-high-ink: #115da9;
   --percentile-mid-ink: #8a5b0c;
@@ -188,7 +188,7 @@
   --capability-source-kpi-diagnostic: #facc15;
   --capability-source-instrumentation: #c4b5fd;
   --capability-source-behavior-slice: #fb923c;
-  --dashboard-subline-ink: #94a3b8;
+  --profile-subline-ink: #94a3b8;
   --percentile-top-ink: #86efac;
   --percentile-high-ink: #93c5fd;
   --percentile-mid-ink: #facc15;
@@ -287,7 +287,7 @@
     --capability-source-kpi-diagnostic: #facc15;
     --capability-source-instrumentation: #c4b5fd;
     --capability-source-behavior-slice: #fb923c;
-    --dashboard-subline-ink: #94a3b8;
+    --profile-subline-ink: #94a3b8;
     --percentile-top-ink: #86efac;
     --percentile-high-ink: #93c5fd;
     --percentile-mid-ink: #facc15;
@@ -691,16 +691,16 @@ code {
   border: 1px solid #d0def2;
 }
 
-.dashboard-shell {
+.profile-shell {
   padding-top: 10px;
 }
 
-.dashboard-control-card {
+.profile-control-card {
   border-color: var(--line);
   background: var(--surface);
 }
 
-.dashboard-control-head {
+.profile-control-head {
   display: flex;
   justify-content: space-between;
   gap: 12px;
@@ -708,7 +708,7 @@ code {
   flex-wrap: wrap;
 }
 
-.dashboard-title-line {
+.profile-title-line {
   margin: 0;
   display: flex;
   align-items: baseline;
@@ -716,38 +716,38 @@ code {
   white-space: nowrap;
 }
 
-.dashboard-title-subline {
-  color: var(--dashboard-subline-ink);
+.profile-title-subline {
+  color: var(--profile-subline-ink);
   font-size: 0.95rem;
   font-weight: 500;
 }
 
 @media (max-width: 900px) {
-  .dashboard-title-line {
+  .profile-title-line {
     white-space: normal;
     flex-wrap: wrap;
   }
 }
 
-.dashboard-policy-row {
+.profile-policy-row {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
 }
 
-.dashboard-policy-label {
+.profile-policy-label {
   margin: 0;
   white-space: nowrap;
 }
 
-.dashboard-policy-input {
+.profile-policy-input {
   width: auto;
   flex: 1 1 420px;
   min-width: 240px;
 }
 
-.dashboard-policy-row .primary-btn {
+.profile-policy-row .primary-btn {
   width: auto;
   margin-left: auto;
   white-space: nowrap;
@@ -1152,14 +1152,14 @@ code {
   flex-wrap: wrap;
 }
 
-.diagnose-header .dashboard-title-line {
+.diagnose-header .profile-title-line {
   min-width: 0;
   white-space: normal;
   flex-wrap: wrap;
   align-items: baseline;
 }
 
-.diagnose-header .dashboard-title-subline {
+.diagnose-header .profile-title-subline {
   min-width: 0;
   overflow-wrap: anywhere;
 }

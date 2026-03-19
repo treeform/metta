@@ -6,7 +6,7 @@ import { Spinner } from "@observatory/components/Spinner";
 import { UserDisplay } from "@observatory/components/UserDisplay";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
 import { getRepo } from "@observatory/lib/repo/server";
-import { policyDashboardRoute, policyRoute } from "@observatory/lib/routes";
+import { policyRoute, profileRoute } from "@observatory/lib/routes";
 import { formatDate } from "@observatory/utils/datetime";
 import { formatPolicyVersion } from "@observatory/utils/format";
 
@@ -17,7 +17,7 @@ export default async function PolicyVersionPage(
   props: PageProps<"/observatory/policies/versions/[policyVersionId]">,
 ) {
   const { policyVersionId } = await props.params;
-  const standaloneDashboardHref = policyDashboardRoute({ policyVersionId });
+  const profileHref = profileRoute({ policyVersionId });
 
   const repo = await getRepo();
   const pvInfo = await repo.getPolicyVersion(policyVersionId);
@@ -55,8 +55,8 @@ export default async function PolicyVersionPage(
         </div>
         {pvInfo && (
           <div className="flex gap-2">
-            <LinkButton href={standaloneDashboardHref} theme="secondary">
-              View Dashboard
+            <LinkButton href={profileHref} theme="secondary">
+              View Profile
             </LinkButton>
             <LinkButton href={policyRoute(pvInfo.policy_id)} theme="tertiary">
               &larr; Back to policy

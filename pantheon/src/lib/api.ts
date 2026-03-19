@@ -1,9 +1,9 @@
 const DEFAULT_BASE_URL = 'http://127.0.0.1:8010'
 const AUTH_COOKIE_NAME = process.env.NEXT_PUBLIC_OBSERVATORY_AUTH_COOKIE_NAME?.trim() || 'observatory_auth_token'
-const DASHBOARD_AUTH_TOKEN_SESSION_STORAGE_KEY = 'policy-dashboard-auth-token'
+const VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY = 'vibeservatory-auth-token'
 
-export const DASHBOARD_API_BASE_URL =
-  process.env.NEXT_PUBLIC_DASHBOARD_API_BASE_URL?.replace(/\/$/, '') ?? DEFAULT_BASE_URL
+export const VIBESERVATORY_API_BASE_URL =
+  process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL?.replace(/\/$/, '') ?? DEFAULT_BASE_URL
 
 function trimToNull(value: string | null | undefined): string | null {
   const trimmed = value?.trim()
@@ -25,7 +25,7 @@ function readAuthTokenFromUrlFragment(): string | null {
   const token = trimToNull(decodedFragment)
   if (!token) return null
 
-  window.sessionStorage.setItem(DASHBOARD_AUTH_TOKEN_SESSION_STORAGE_KEY, token)
+  window.sessionStorage.setItem(VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY, token)
   window.history.replaceState({}, '', `${currentUrl.pathname}${currentUrl.search}`)
   return token
 }
@@ -40,12 +40,12 @@ function readAuthTokenFromCookies(): string | null {
   return null
 }
 
-function getDashboardRequestHeaders(): Record<string, string> {
+function getPantheonRequestHeaders(): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   const sessionToken =
     typeof window === 'undefined'
       ? null
-      : trimToNull(window.sessionStorage.getItem(DASHBOARD_AUTH_TOKEN_SESSION_STORAGE_KEY))
+      : trimToNull(window.sessionStorage.getItem(VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY))
   const token = readAuthTokenFromUrlFragment() ?? sessionToken ?? readAuthTokenFromCookies()
   if (token) {
     headers['X-Auth-Token'] = token
@@ -97,12 +97,12 @@ async function parseJsonOrThrow(response: Response): Promise<unknown> {
   return maybeJson
 }
 
-async function dashboardRequest<T>(path: string): Promise<T> {
+async function pantheonRequest<T>(path: string): Promise<T> {
   const send = async (): Promise<Response> => {
     try {
-      return await fetch(`${DASHBOARD_API_BASE_URL}${path}`, {
+      return await fetch(`${VIBESERVATORY_API_BASE_URL}${path}`, {
         method: 'GET',
-        headers: getDashboardRequestHeaders(),
+        headers: getPantheonRequestHeaders(),
         cache: 'no-store',
       })
     } catch (error) {
@@ -113,17 +113,17 @@ async function dashboardRequest<T>(path: string): Promise<T> {
         message.toLowerCase().includes('networkerror')
       if (!isNetworkLikeError) throw error
 
-      if (isLocalApiBaseUrl(DASHBOARD_API_BASE_URL)) {
+      if (isLocalApiBaseUrl(VIBESERVATORY_API_BASE_URL)) {
         throw new Error(
-          `Network/CORS error reaching ${DASHBOARD_API_BASE_URL}. ` +
+          `Network/CORS error reaching ${VIBESERVATORY_API_BASE_URL}. ` +
             `Run the local backend on http://127.0.0.1:8010 and set ` +
-            `NEXT_PUBLIC_DASHBOARD_API_BASE_URL=http://127.0.0.1:8010.`
+            `NEXT_PUBLIC_PROFILE_API_BASE_URL=http://127.0.0.1:8010.`
         )
       }
 
       throw new Error(
-        `Network/CORS error reaching ${DASHBOARD_API_BASE_URL}. ` +
-          `Check VPN/network access and verify the dashboard API is reachable from your environment.`
+        `Network/CORS error reaching ${VIBESERVATORY_API_BASE_URL}. ` +
+          `Check VPN/network access and verify the Vibeservatory API is reachable from your environment.`
       )
     }
   }
@@ -189,5 +189,5 @@ export type PantheonStoriesResponse = {
 }
 
 export async function fetchPantheonStories(): Promise<PantheonStoriesResponse> {
-  return await dashboardRequest<PantheonStoriesResponse>('/pantheon/v1/stories')
+  return await pantheonRequest<PantheonStoriesResponse>('/pantheon/v1/stories')
 }

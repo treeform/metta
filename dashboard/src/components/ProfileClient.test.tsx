@@ -1,16 +1,16 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { DashboardClient, percentileRank } from './DashboardClient'
+import { ProfileClient, percentileRank } from './ProfileClient'
 import * as api from '../lib/api'
-import type { DashboardEpisode, DashboardResponse, DashboardRolePercentilesResponse } from '../lib/api'
+import type { ProfileEpisode, ProfileResponse, ProfileRolePercentilesResponse } from '../lib/api'
 
 vi.mock('../lib/api', () => ({
-  DASHBOARD_API_BASE_URL: 'https://api.policy-dashboard.softmax-research.net',
-  fetchDashboardData: vi.fn(),
-  fetchDashboardDefaultData: vi.fn(),
-  fetchDashboardAnalysis: vi.fn(),
-  fetchDashboardRolePercentiles: vi.fn(),
+  PROFILE_API_BASE_URL: 'https://api.profile.softmax-research.net',
+  fetchProfileData: vi.fn(),
+  fetchProfileDefaultData: vi.fn(),
+  fetchProfileAnalysis: vi.fn(),
+  fetchProfileRolePercentiles: vi.fn(),
   fetchDiagnoseRuns: vi.fn(),
   fetchDiagnoseManifest: vi.fn(),
   fetchDiagnoseDoctorNote: vi.fn(),
@@ -31,18 +31,18 @@ const EMPTY_DERIVED = {
   kpis: {},
   failures: {},
   opponent_metrics: {},
-} satisfies DashboardResponse['derived']
+} satisfies ProfileResponse['derived']
 
 const EMPTY_PERCENTILES = {
   pool_id: 'pool-1',
   pool_name: 'default',
   roles: {},
   rows: [],
-} satisfies DashboardRolePercentilesResponse
+} satisfies ProfileRolePercentilesResponse
 
 const EMPTY_DIAGNOSE_RUNS = { runs: [] } satisfies { runs: api.DiagnoseRunSummary[] }
 
-function buildEpisode(overrides: Partial<DashboardEpisode> = {}): DashboardEpisode {
+function buildEpisode(overrides: Partial<ProfileEpisode> = {}): ProfileEpisode {
   return {
     episode_id: 'episode-1',
     status: 'completed',
@@ -55,7 +55,7 @@ function buildEpisode(overrides: Partial<DashboardEpisode> = {}): DashboardEpiso
   }
 }
 
-function buildDashboardResponse({
+function buildProfileResponse({
   policyVersionId,
   generatedAt = '2026-02-24T10:30:00Z',
   policy = {},
@@ -66,12 +66,12 @@ function buildDashboardResponse({
 }: {
   policyVersionId: string
   generatedAt?: string
-  policy?: Partial<DashboardResponse['policy']>
-  episodes?: DashboardEpisode[]
-  derived?: Partial<DashboardResponse['derived']>
-  selection?: Partial<DashboardResponse['selection']>
-  diagnoseRuns?: DashboardResponse['diagnose_runs']
-}): DashboardResponse {
+  policy?: Partial<ProfileResponse['policy']>
+  episodes?: ProfileEpisode[]
+  derived?: Partial<ProfileResponse['derived']>
+  selection?: Partial<ProfileResponse['selection']>
+  diagnoseRuns?: ProfileResponse['diagnose_runs']
+}): ProfileResponse {
   const { kpis = {}, failures = {}, opponent_metrics = {}, ...restDerived } = derived
 
   return {
@@ -102,25 +102,25 @@ function buildDashboardResponse({
   }
 }
 
-function mockDashboardLoad(
-  response: DashboardResponse,
+function mockProfileLoad(
+  response: ProfileResponse,
   {
     path = `/?policyVersionId=${response.policy.id}`,
     percentiles = EMPTY_PERCENTILES,
     diagnoseRuns = EMPTY_DIAGNOSE_RUNS,
   }: {
     path?: string
-    percentiles?: DashboardRolePercentilesResponse
+    percentiles?: ProfileRolePercentilesResponse
     diagnoseRuns?: { runs: api.DiagnoseRunSummary[] }
   } = {}
 ): void {
-  vi.mocked(api.fetchDashboardData).mockResolvedValueOnce(response)
-  vi.mocked(api.fetchDashboardRolePercentiles).mockResolvedValueOnce(percentiles)
+  vi.mocked(api.fetchProfileData).mockResolvedValueOnce(response)
+  vi.mocked(api.fetchProfileRolePercentiles).mockResolvedValueOnce(percentiles)
   vi.mocked(api.fetchDiagnoseRuns).mockResolvedValue(diagnoseRuns)
   window.history.replaceState({}, '', path)
 }
 
-async function waitForDashboardLoad(): Promise<void> {
+async function waitForProfileLoad(): Promise<void> {
   await waitFor(() => {
     expect(screen.queryByRole('progressbar')).toBeNull()
   })
@@ -132,14 +132,14 @@ afterEach(() => {
   window.history.replaceState({}, '', '/')
 })
 
-describe('DashboardClient', () => {
+describe('ProfileClient', () => {
   it('percentileRank ignores non-finite samples in denominator', () => {
     expect(percentileRank(10, [Number.NaN, 5, 10])).toBe(100)
     expect(percentileRank(10, [Number.NaN, Number.POSITIVE_INFINITY])).toBeNull()
   })
 
   it('toggles replay theater mode with the "t" shortcut', async () => {
-    const response = buildDashboardResponse({
+    const response = buildProfileResponse({
       policyVersionId: 'policy-theater',
       generatedAt: '2026-02-25T08:00:00Z',
       policy: { version: 3, score: 2.1, matches: 8 },
@@ -153,8 +153,8 @@ describe('DashboardClient', () => {
       ],
     })
 
-    mockDashboardLoad(response)
-    render(<DashboardClient />)
+    mockProfileLoad(response)
+    render(<ProfileClient />)
 
     const replayShell = await screen.findByTestId('replay-spotlight-shell')
     fireEvent.load(screen.getByTitle('Replay spotlight'))
@@ -168,7 +168,7 @@ describe('DashboardClient', () => {
   })
 
   it('triggers replay fullscreen with the "f" shortcut and ignores typing contexts', async () => {
-    const response = buildDashboardResponse({
+    const response = buildProfileResponse({
       policyVersionId: 'policy-fullscreen',
       generatedAt: '2026-02-25T08:15:00Z',
       policy: { version: 4, score: 2.4, matches: 9 },
@@ -183,8 +183,8 @@ describe('DashboardClient', () => {
       ],
     })
 
-    mockDashboardLoad(response)
-    render(<DashboardClient />)
+    mockProfileLoad(response)
+    render(<ProfileClient />)
 
     const replayShell = await screen.findByTestId('replay-spotlight-shell')
     fireEvent.load(screen.getByTitle('Replay spotlight'))
@@ -202,8 +202,8 @@ describe('DashboardClient', () => {
     expect(requestFullscreenSpy).toHaveBeenCalledTimes(1)
   })
 
-  it('does not block dashboard loading progress on replay spotlight iframe load', async () => {
-    const response = buildDashboardResponse({
+  it('does not block profile loading progress on replay spotlight iframe load', async () => {
+    const response = buildProfileResponse({
       policyVersionId: 'policy-replay-load',
       generatedAt: '2026-02-25T09:00:00Z',
       policy: { version: 5, score: 2.5, matches: 10 },
@@ -218,8 +218,8 @@ describe('DashboardClient', () => {
       ],
     })
 
-    mockDashboardLoad(response)
-    render(<DashboardClient />)
+    mockProfileLoad(response)
+    render(<ProfileClient />)
 
     expect(await screen.findByRole('progressbar')).toBeTruthy()
     await screen.findByTestId('replay-spotlight-shell')
@@ -235,28 +235,28 @@ describe('DashboardClient', () => {
     })
   })
 
-  it('loads diagnose runs after dashboard data resolves when not embedded', async () => {
-    const response = buildDashboardResponse({
+  it('loads diagnose runs after profile data resolves when not embedded', async () => {
+    const response = buildProfileResponse({
       policyVersionId: 'policy-prefetch',
       generatedAt: '2026-02-25T09:15:00Z',
       policy: { version: 6, score: 2.6, matches: 11 },
     })
 
-    const pendingDashboard = deferred<DashboardResponse>()
+    const pendingProfile = deferred<ProfileResponse>()
     const pendingDiagnoseRuns = deferred<{ runs: api.DiagnoseRunSummary[] }>()
-    vi.mocked(api.fetchDashboardData).mockReturnValueOnce(pendingDashboard.promise)
-    vi.mocked(api.fetchDashboardRolePercentiles).mockResolvedValueOnce(EMPTY_PERCENTILES)
+    vi.mocked(api.fetchProfileData).mockReturnValueOnce(pendingProfile.promise)
+    vi.mocked(api.fetchProfileRolePercentiles).mockResolvedValueOnce(EMPTY_PERCENTILES)
     vi.mocked(api.fetchDiagnoseRuns).mockReturnValueOnce(pendingDiagnoseRuns.promise)
 
     window.history.replaceState({}, '', '/?policyVersionId=policy-prefetch')
-    render(<DashboardClient />)
+    render(<ProfileClient />)
 
     await waitFor(() => {
-      expect(api.fetchDashboardData).toHaveBeenCalledWith('policy-prefetch')
+      expect(api.fetchProfileData).toHaveBeenCalledWith('policy-prefetch')
     })
     expect(api.fetchDiagnoseRuns).toHaveBeenCalledTimes(0)
 
-    pendingDashboard.resolve(response)
+    pendingProfile.resolve(response)
     pendingDiagnoseRuns.resolve({ runs: [] })
 
     await waitFor(() => {
@@ -268,8 +268,8 @@ describe('DashboardClient', () => {
     expect(api.fetchDiagnoseRuns).toHaveBeenCalledTimes(1)
   })
 
-  it('skips diagnose run fetch when dashboard payload embeds diagnose runs', async () => {
-    const response = buildDashboardResponse({
+  it('skips diagnose run fetch when profile payload embeds diagnose runs', async () => {
+    const response = buildProfileResponse({
       policyVersionId: 'policy-embedded-diagnose',
       generatedAt: '2026-02-25T09:20:00Z',
       policy: { version: 7, score: 2.7, matches: 12 },
@@ -293,8 +293,8 @@ describe('DashboardClient', () => {
       ],
     })
 
-    mockDashboardLoad(response)
-    render(<DashboardClient />)
+    mockProfileLoad(response)
+    render(<ProfileClient />)
 
     await waitFor(() => {
       expect(screen.queryByRole('progressbar')).toBeNull()
@@ -302,20 +302,20 @@ describe('DashboardClient', () => {
     expect(api.fetchDiagnoseRuns).toHaveBeenCalledTimes(0)
   })
 
-  it('does not block dashboard render on parses preload', async () => {
-    const response = buildDashboardResponse({ policyVersionId: 'test-policy-id' })
+  it('does not block profile render on parses preload', async () => {
+    const response = buildProfileResponse({ policyVersionId: 'test-policy-id' })
 
-    const pending = deferred<DashboardResponse>()
-    const pendingPercentiles = deferred<DashboardRolePercentilesResponse>()
-    const percentiles: DashboardRolePercentilesResponse = EMPTY_PERCENTILES
-    vi.mocked(api.fetchDashboardData).mockReturnValueOnce(pending.promise)
-    vi.mocked(api.fetchDashboardRolePercentiles).mockReturnValueOnce(pendingPercentiles.promise)
+    const pending = deferred<ProfileResponse>()
+    const pendingPercentiles = deferred<ProfileRolePercentilesResponse>()
+    const percentiles: ProfileRolePercentilesResponse = EMPTY_PERCENTILES
+    vi.mocked(api.fetchProfileData).mockReturnValueOnce(pending.promise)
+    vi.mocked(api.fetchProfileRolePercentiles).mockReturnValueOnce(pendingPercentiles.promise)
     vi.mocked(api.fetchDiagnoseRuns).mockResolvedValue(EMPTY_DIAGNOSE_RUNS)
 
     window.history.replaceState({}, '', '/?policyVersionId=test-policy-id')
-    render(<DashboardClient />)
+    render(<ProfileClient />)
 
-    expect(await screen.findByText(/Generating dashboard summary\./)).toBeTruthy()
+    expect(await screen.findByText(/Generating profile summary\./)).toBeTruthy()
     expect(screen.getByRole('progressbar')).toBeTruthy()
 
     pending.resolve(response)
@@ -324,31 +324,31 @@ describe('DashboardClient', () => {
       expect(screen.queryByRole('progressbar')).toBeNull()
     })
     expect(screen.getByRole('button', { name: 'Overview' })).toBeTruthy()
-    expect(api.fetchDashboardRolePercentiles).toHaveBeenCalledWith('test-policy-id')
+    expect(api.fetchProfileRolePercentiles).toHaveBeenCalledWith('test-policy-id')
 
     pendingPercentiles.resolve(percentiles)
   })
 
-  it('preloads parses data after loading the default dashboard policy', async () => {
-    const response = buildDashboardResponse({
+  it('preloads parses data after loading the default profile', async () => {
+    const response = buildProfileResponse({
       policyVersionId: 'default-top-policy-uuid',
       generatedAt: '2026-02-24T10:35:00Z',
       policy: { version: 2, score: 1.5, matches: 12 },
     })
 
-    vi.mocked(api.fetchDashboardDefaultData).mockResolvedValueOnce(response)
-    vi.mocked(api.fetchDashboardRolePercentiles).mockResolvedValueOnce(EMPTY_PERCENTILES)
+    vi.mocked(api.fetchProfileDefaultData).mockResolvedValueOnce(response)
+    vi.mocked(api.fetchProfileRolePercentiles).mockResolvedValueOnce(EMPTY_PERCENTILES)
     vi.mocked(api.fetchDiagnoseRuns).mockResolvedValue(EMPTY_DIAGNOSE_RUNS)
 
-    render(<DashboardClient />)
+    render(<ProfileClient />)
 
     await waitFor(() => {
-      expect(api.fetchDashboardRolePercentiles).toHaveBeenCalledWith('default-top-policy-uuid')
+      expect(api.fetchProfileRolePercentiles).toHaveBeenCalledWith('default-top-policy-uuid')
     })
   })
 
   it('renders the simplified overview pills with merged data-quality status', async () => {
-    const response = buildDashboardResponse({
+    const response = buildProfileResponse({
       policyVersionId: 'policy-pill-cleanup',
       generatedAt: '2026-03-01T09:20:00Z',
       policy: { version: 8, rank: 4, score: 1.7, matches: 22 },
@@ -406,10 +406,10 @@ describe('DashboardClient', () => {
       },
     })
 
-    mockDashboardLoad(response)
-    render(<DashboardClient />)
+    mockProfileLoad(response)
+    render(<ProfileClient />)
 
-    await waitForDashboardLoad()
+    await waitForProfileLoad()
 
     expect(screen.getByText(/^Data Quality$/)).toBeTruthy()
     expect(screen.getByText(/^Action Success$/)).toBeTruthy()
@@ -432,7 +432,7 @@ describe('DashboardClient', () => {
   })
 
   it('prefers parse-derived reward percentile when available', async () => {
-    const response = buildDashboardResponse({
+    const response = buildProfileResponse({
       policyVersionId: 'policy-pill-parse-percentile',
       generatedAt: '2026-03-02T15:30:00Z',
       policy: { version: 9, rank: 3, score: 2.0, matches: 30 },
@@ -454,7 +454,7 @@ describe('DashboardClient', () => {
       },
     })
 
-    mockDashboardLoad(response, {
+    mockProfileLoad(response, {
       percentiles: {
         pool_id: 'pool-parse',
         pool_name: 'default',
@@ -478,9 +478,9 @@ describe('DashboardClient', () => {
         ],
       },
     })
-    render(<DashboardClient />)
+    render(<ProfileClient />)
 
-    await waitForDashboardLoad()
+    await waitForProfileLoad()
 
     await waitFor(() => {
       expect(screen.getByText('pool reward percentile: P88 (sample P100)')).toBeTruthy()
@@ -488,7 +488,7 @@ describe('DashboardClient', () => {
   })
 
   it('marks missing instrumentation as non-clean data quality', async () => {
-    const response = buildDashboardResponse({
+    const response = buildProfileResponse({
       policyVersionId: 'policy-pill-missing-inst',
       generatedAt: '2026-03-02T15:30:00Z',
       policy: { version: 10, rank: 3, score: 2.0, matches: 30 },
@@ -510,7 +510,7 @@ describe('DashboardClient', () => {
       },
     })
 
-    mockDashboardLoad(response, {
+    mockProfileLoad(response, {
       percentiles: {
         pool_id: 'pool-missing-inst',
         pool_name: 'default',
@@ -518,16 +518,16 @@ describe('DashboardClient', () => {
         rows: [],
       },
     })
-    render(<DashboardClient />)
+    render(<ProfileClient />)
 
-    await waitForDashboardLoad()
+    await waitForProfileLoad()
 
     expect(screen.getByText('instrumentation summary missing from payload')).toBeTruthy()
     expect(screen.getByText('0 issues · instrumentation missing')).toBeTruthy()
   })
 
   it('shows parse + teammate summary on overview and keeps coordination focused on slices', async () => {
-    const response: DashboardResponse = {
+    const response: ProfileResponse = {
       policy: {
         id: 'policy-overview-coordination-layout',
         name: 'glanky',
@@ -601,8 +601,8 @@ describe('DashboardClient', () => {
       },
     }
 
-    vi.mocked(api.fetchDashboardData).mockResolvedValueOnce(response)
-    vi.mocked(api.fetchDashboardRolePercentiles).mockResolvedValueOnce({
+    vi.mocked(api.fetchProfileData).mockResolvedValueOnce(response)
+    vi.mocked(api.fetchProfileRolePercentiles).mockResolvedValueOnce({
       pool_id: 'pool-overview-coordination-layout',
       pool_name: 'default',
       roles: {},
@@ -616,7 +616,7 @@ describe('DashboardClient', () => {
     vi.mocked(api.fetchDiagnoseRuns).mockResolvedValue({ runs: [] })
 
     window.history.replaceState({}, '', '/?policyVersionId=policy-overview-coordination-layout')
-    render(<DashboardClient />)
+    render(<ProfileClient />)
 
     await waitFor(() => {
       expect(screen.queryByRole('progressbar')).toBeNull()
@@ -645,13 +645,13 @@ describe('DashboardClient', () => {
   })
 
   it('loads pantheon motifs when the Pantheon tab is preselected in the URL', async () => {
-    const response = buildDashboardResponse({
+    const response = buildProfileResponse({
       policyVersionId: 'policy-pantheon',
       generatedAt: '2026-03-05T00:10:00Z',
       policy: { version: 12, score: 3.1, matches: 18 },
     })
 
-    mockDashboardLoad(response, { path: '/?policyVersionId=policy-pantheon&tab=pantheon' })
+    mockProfileLoad(response, { path: '/?policyVersionId=policy-pantheon&tab=pantheon' })
     vi.mocked(api.fetchPantheonStories).mockResolvedValue({
       generated_at: '2026-03-05T00:10:30Z',
       title: 'Pantheon Trajectory Bank',
@@ -690,7 +690,7 @@ describe('DashboardClient', () => {
       ],
     })
 
-    render(<DashboardClient />)
+    render(<ProfileClient />)
 
     await waitFor(() => {
       expect(api.fetchPantheonStories).toHaveBeenCalledTimes(1)
@@ -702,7 +702,7 @@ describe('DashboardClient', () => {
   })
 
   it('derives Pantheon summary details from legacy responses without summary metadata', async () => {
-    const response: DashboardResponse = {
+    const response: ProfileResponse = {
       policy: { id: 'policy-pantheon-legacy', name: 'glanky', version: 13, rank: 1, score: 3.2, matches: 19 },
       episodes: [],
       season: 'beta-cvc',
@@ -717,8 +717,8 @@ describe('DashboardClient', () => {
       },
     }
 
-    vi.mocked(api.fetchDashboardData).mockResolvedValueOnce(response)
-    vi.mocked(api.fetchDashboardRolePercentiles).mockResolvedValueOnce({
+    vi.mocked(api.fetchProfileData).mockResolvedValueOnce(response)
+    vi.mocked(api.fetchProfileRolePercentiles).mockResolvedValueOnce({
       pool_id: 'pool-1',
       pool_name: 'default',
       roles: {},
@@ -743,7 +743,7 @@ describe('DashboardClient', () => {
     })
 
     window.history.replaceState({}, '', '/?policyVersionId=policy-pantheon-legacy&tab=pantheon')
-    render(<DashboardClient />)
+    render(<ProfileClient />)
 
     expect(await screen.findByText('Legacy Story')).toBeTruthy()
     expect(screen.getByText('Pantheon Trajectory Bank')).toBeTruthy()
@@ -752,7 +752,7 @@ describe('DashboardClient', () => {
   })
 
   it('hides Pantheon KPI cards when the Pantheon fetch fails', async () => {
-    const response: DashboardResponse = {
+    const response: ProfileResponse = {
       policy: { id: 'policy-pantheon-error', name: 'glanky', version: 14, rank: 1, score: 3.3, matches: 20 },
       episodes: [],
       season: 'beta-cvc',
@@ -767,8 +767,8 @@ describe('DashboardClient', () => {
       },
     }
 
-    vi.mocked(api.fetchDashboardData).mockResolvedValueOnce(response)
-    vi.mocked(api.fetchDashboardRolePercentiles).mockResolvedValueOnce({
+    vi.mocked(api.fetchProfileData).mockResolvedValueOnce(response)
+    vi.mocked(api.fetchProfileRolePercentiles).mockResolvedValueOnce({
       pool_id: 'pool-1',
       pool_name: 'default',
       roles: {},
@@ -778,7 +778,7 @@ describe('DashboardClient', () => {
     vi.mocked(api.fetchPantheonStories).mockRejectedValue(new Error('401: Failed to authenticate'))
 
     window.history.replaceState({}, '', '/?policyVersionId=policy-pantheon-error&tab=pantheon')
-    render(<DashboardClient />)
+    render(<ProfileClient />)
 
     expect(await screen.findByText(/Failed to authenticate/)).toBeTruthy()
     expect(screen.queryByText('Policies Covered')).toBeNull()
@@ -786,23 +786,23 @@ describe('DashboardClient', () => {
   })
 
   it('does not refetch parse percentiles when switching non-coordination tabs', async () => {
-    const response = buildDashboardResponse({
+    const response = buildProfileResponse({
       policyVersionId: 'policy-123',
       generatedAt: '2026-02-24T10:35:00Z',
       policy: { version: 2, score: 1.5, matches: 12 },
     })
 
-    mockDashboardLoad(response)
-    render(<DashboardClient />)
+    mockProfileLoad(response)
+    render(<ProfileClient />)
 
     await waitFor(() => {
-      expect(api.fetchDashboardRolePercentiles).toHaveBeenCalledTimes(1)
+      expect(api.fetchProfileRolePercentiles).toHaveBeenCalledTimes(1)
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'Episodes' }))
     fireEvent.click(screen.getByRole('button', { name: 'Capabilities' }))
     fireEvent.click(screen.getByRole('button', { name: 'Overview' }))
 
-    expect(api.fetchDashboardRolePercentiles).toHaveBeenCalledTimes(1)
+    expect(api.fetchProfileRolePercentiles).toHaveBeenCalledTimes(1)
   })
 })

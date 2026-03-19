@@ -1,1 +1,1 @@
-"""Trainboard routes served by the vibeservatory dashboard backend."""
+"""Trainboard routes served by the Vibeservatory backend."""

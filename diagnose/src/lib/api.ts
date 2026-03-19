@@ -1,9 +1,9 @@
 const DEFAULT_BASE_URL = 'http://127.0.0.1:8010'
 const AUTH_COOKIE_NAME = process.env.NEXT_PUBLIC_OBSERVATORY_AUTH_COOKIE_NAME?.trim() || 'observatory_auth_token'
-const DASHBOARD_AUTH_TOKEN_SESSION_STORAGE_KEY = 'policy-dashboard-auth-token'
+const VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY = 'vibeservatory-auth-token'
 
-export const DASHBOARD_API_BASE_URL =
-  process.env.NEXT_PUBLIC_DASHBOARD_API_BASE_URL?.replace(/\/$/, '') ?? DEFAULT_BASE_URL
+export const VIBESERVATORY_API_BASE_URL =
+  process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL?.replace(/\/$/, '') ?? DEFAULT_BASE_URL
 
 function trimToNull(value: string | null | undefined): string | null {
   const trimmed = value?.trim()
@@ -25,7 +25,7 @@ function readAuthTokenFromUrlFragment(): string | null {
   const token = trimToNull(decodedFragment)
   if (!token) return null
 
-  window.sessionStorage.setItem(DASHBOARD_AUTH_TOKEN_SESSION_STORAGE_KEY, token)
+  window.sessionStorage.setItem(VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY, token)
   window.history.replaceState({}, '', `${currentUrl.pathname}${currentUrl.search}`)
   return token
 }
@@ -40,12 +40,12 @@ function readAuthTokenFromCookies(): string | null {
   return null
 }
 
-function getDashboardRequestHeaders(extraHeaders?: Record<string, string>): Record<string, string> {
+function getDiagnoseRequestHeaders(extraHeaders?: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   const sessionToken =
     typeof window === 'undefined'
       ? null
-      : trimToNull(window.sessionStorage.getItem(DASHBOARD_AUTH_TOKEN_SESSION_STORAGE_KEY))
+      : trimToNull(window.sessionStorage.getItem(VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY))
   const token = readAuthTokenFromUrlFragment() ?? sessionToken ?? readAuthTokenFromCookies()
   if (token) {
     headers['X-Auth-Token'] = token
@@ -226,8 +226,8 @@ export type DiagnoseUploadResponse = {
   manifest: DiagnoseManifest | null
 }
 
-type DashboardRequestMethod = 'GET' | 'POST'
-type DashboardRequestBody = string | FormData | undefined
+type DiagnoseRequestMethod = 'GET' | 'POST'
+type DiagnoseRequestBody = string | FormData | undefined
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -262,19 +262,19 @@ async function parseJsonOrThrow(response: Response): Promise<unknown> {
   return maybeJson
 }
 
-async function dashboardRequest<T>(
+async function diagnoseRequest<T>(
   path: string,
-  method: DashboardRequestMethod = 'GET',
-  body?: DashboardRequestBody,
+  method: DiagnoseRequestMethod = 'GET',
+  body?: DiagnoseRequestBody,
   extraHeaders?: Record<string, string>
 ): Promise<T> {
   const send = async (): Promise<Response> => {
     try {
-      const headers = getDashboardRequestHeaders(extraHeaders)
+      const headers = getDiagnoseRequestHeaders(extraHeaders)
       if (typeof FormData !== 'undefined' && body instanceof FormData) {
         delete headers['Content-Type']
       }
-      return await fetch(`${DASHBOARD_API_BASE_URL}${path}`, {
+      return await fetch(`${VIBESERVATORY_API_BASE_URL}${path}`, {
         method,
         headers,
         body,
@@ -289,16 +289,16 @@ async function dashboardRequest<T>(
       if (!isNetworkLikeError) {
         throw error
       }
-      if (isLocalApiBaseUrl(DASHBOARD_API_BASE_URL)) {
+      if (isLocalApiBaseUrl(VIBESERVATORY_API_BASE_URL)) {
         throw new Error(
-          `Network/CORS error reaching ${DASHBOARD_API_BASE_URL}. ` +
+          `Network/CORS error reaching ${VIBESERVATORY_API_BASE_URL}. ` +
             `Run the local backend on http://127.0.0.1:8010 and set ` +
-            `NEXT_PUBLIC_DASHBOARD_API_BASE_URL=http://127.0.0.1:8010.`
+            `NEXT_PUBLIC_PROFILE_API_BASE_URL=http://127.0.0.1:8010.`
         )
       }
       throw new Error(
-        `Network/CORS error reaching ${DASHBOARD_API_BASE_URL}. ` +
-          `Check VPN/network access and verify the dashboard API is reachable from your environment.`
+        `Network/CORS error reaching ${VIBESERVATORY_API_BASE_URL}. ` +
+          `Check VPN/network access and verify the Vibeservatory API is reachable from your environment.`
       )
     }
   }
@@ -313,23 +313,23 @@ async function dashboardRequest<T>(
 }
 
 export async function fetchDiagnoseRuns(): Promise<DiagnoseRunsResponse> {
-  return await dashboardRequest<DiagnoseRunsResponse>('/diagnose/v1/runs')
+  return await diagnoseRequest<DiagnoseRunsResponse>('/diagnose/v1/runs')
 }
 
 export async function fetchDiagnoseManifest(runId: string): Promise<DiagnoseManifest> {
-  return await dashboardRequest<DiagnoseManifest>(`/diagnose/v1/runs/${encodeURIComponent(runId)}/manifest`)
+  return await diagnoseRequest<DiagnoseManifest>(`/diagnose/v1/runs/${encodeURIComponent(runId)}/manifest`)
 }
 
 export async function fetchDiagnoseDoctorNote(runId: string): Promise<DiagnoseDoctorNote> {
-  return await dashboardRequest<DiagnoseDoctorNote>(`/diagnose/v1/runs/${encodeURIComponent(runId)}/doctor-note`)
+  return await diagnoseRequest<DiagnoseDoctorNote>(`/diagnose/v1/runs/${encodeURIComponent(runId)}/doctor-note`)
 }
 
 export async function uploadDiagnoseBundle(bundle: File): Promise<DiagnoseUploadResponse> {
   const formData = new FormData()
   formData.append('bundle', bundle)
-  return await dashboardRequest<DiagnoseUploadResponse>('/diagnose/v1/runs/upload', 'POST', formData)
+  return await diagnoseRequest<DiagnoseUploadResponse>('/diagnose/v1/runs/upload', 'POST', formData)
 }
 
 export function diagnoseArtifactUrl(runId: string, artifact: string): string {
-  return `${DASHBOARD_API_BASE_URL}/diagnose/v1/runs/${encodeURIComponent(runId)}/artifacts/${encodeURIComponent(artifact)}`
+  return `${VIBESERVATORY_API_BASE_URL}/diagnose/v1/runs/${encodeURIComponent(runId)}/artifacts/${encodeURIComponent(artifact)}`
 }

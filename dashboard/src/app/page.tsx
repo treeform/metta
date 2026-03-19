@@ -1,5 +1,5 @@
-import { DashboardClient } from '../components/DashboardClient'
+import { ProfileClient } from '../components/ProfileClient'
 
 export default function Page() {
-  return <DashboardClient />
+  return <ProfileClient />
 }

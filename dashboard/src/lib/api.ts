@@ -1,7 +1,7 @@
 import type {
-  DashboardAnalysisResponse,
-  DashboardResponse,
-  DashboardRolePercentilesResponse,
+  ProfileAnalysisResponse,
+  ProfileResponse,
+  ProfileRolePercentilesResponse,
   DiagnoseDoctorNote,
   DiagnoseManifest,
   DiagnoseRunsResponse,
@@ -13,13 +13,13 @@ export * from './api.types'
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:8010'
 const AUTH_COOKIE_NAME = process.env.NEXT_PUBLIC_OBSERVATORY_AUTH_COOKIE_NAME?.trim() || 'observatory_auth_token'
-const SESSION_TOKEN_KEY = 'policy-dashboard-auth-token'
-const POLICY_VERSIONS_BASE_PATH = '/policy-dashboard/v1/policies/versions'
+const VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY = 'vibeservatory-auth-token'
+const POLICY_VERSIONS_BASE_PATH = '/profile/v1/policies/versions'
 const DIAGNOSE_RUNS_BASE_PATH = '/diagnose/v1/runs'
 const PANTHEON_STORIES_PATH = '/pantheon/v1/stories'
 
-export const DASHBOARD_API_BASE_URL =
-  process.env.NEXT_PUBLIC_DASHBOARD_API_BASE_URL?.replace(/\/$/, '') ?? DEFAULT_BASE_URL
+export const PROFILE_API_BASE_URL =
+  process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL?.replace(/\/$/, '') ?? DEFAULT_BASE_URL
 
 type RequestMethod = 'GET' | 'POST'
 type RequestBody = string | FormData | undefined
@@ -28,7 +28,7 @@ type RequestOptions = {
   body?: RequestBody
   headers?: Record<string, string>
 }
-type DashboardDefaultPolicyVersionResponse = {
+type ProfileDefaultPolicyVersionResponse = {
   policy_version_id: string
 }
 
@@ -47,7 +47,7 @@ function readFragmentToken(): string | null {
   try {
     const token = trimToNull(decodeURIComponent(fragment))
     if (!token) return null
-    window.sessionStorage.setItem(SESSION_TOKEN_KEY, token)
+    window.sessionStorage.setItem(VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY, token)
     window.history.replaceState({}, '', `${url.pathname}${url.search}`)
     return token
   } catch {
@@ -68,7 +68,9 @@ function readCookieToken(): string | null {
 function requestHeaders(extraHeaders?: Record<string, string>, body?: RequestBody): Record<string, string> {
   const headers: Record<string, string> = body instanceof FormData ? {} : { 'Content-Type': 'application/json' }
   const sessionToken =
-    typeof window === 'undefined' ? null : trimToNull(window.sessionStorage.getItem(SESSION_TOKEN_KEY))
+    typeof window === 'undefined'
+      ? null
+      : trimToNull(window.sessionStorage.getItem(VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY))
   const token = readFragmentToken() ?? sessionToken ?? readCookieToken()
 
   if (token) {
@@ -101,16 +103,16 @@ function isNetworkLikeError(error: unknown): boolean {
 }
 
 function networkErrorMessage(): string {
-  if (isLocalApiBaseUrl(DASHBOARD_API_BASE_URL)) {
+  if (isLocalApiBaseUrl(PROFILE_API_BASE_URL)) {
     return (
-      `Network/CORS error reaching ${DASHBOARD_API_BASE_URL}. ` +
+      `Network/CORS error reaching ${PROFILE_API_BASE_URL}. ` +
       `Run the local backend on http://127.0.0.1:8010 and set ` +
-      `NEXT_PUBLIC_DASHBOARD_API_BASE_URL=http://127.0.0.1:8010.`
+      `NEXT_PUBLIC_PROFILE_API_BASE_URL=http://127.0.0.1:8010.`
     )
   }
   return (
-    `Network/CORS error reaching ${DASHBOARD_API_BASE_URL}. ` +
-    `Check VPN/network access and verify the dashboard API is reachable from your environment.`
+    `Network/CORS error reaching ${PROFILE_API_BASE_URL}. ` +
+    `Check VPN/network access and verify the profile API is reachable from your environment.`
   )
 }
 
@@ -144,7 +146,7 @@ async function parseJsonOrThrow(response: Response): Promise<unknown> {
       ? (maybeJson as Record<string, unknown>)
       : null
   if (response.status === 401) {
-    throw new Error('401: Failed to authenticate. Refresh Observatory login and reopen Policy Dashboard.')
+    throw new Error('401: Failed to authenticate. Refresh Observatory login and reopen Profile.')
   }
   if (response.status === 503) {
     throw new Error('503: Service temporarily unavailable - please try again.')
@@ -152,11 +154,11 @@ async function parseJsonOrThrow(response: Response): Promise<unknown> {
   throw new Error(`${response.status}: ${String(jsonObject?.detail ?? jsonObject?.message ?? response.statusText)}`)
 }
 
-async function dashboardRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function profileRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET'
   const send = async (): Promise<Response> => {
     try {
-      return await fetch(`${DASHBOARD_API_BASE_URL}${path}`, {
+      return await fetch(`${PROFILE_API_BASE_URL}${path}`, {
         method,
         headers: requestHeaders(options.headers, options.body),
         body: options.body,
@@ -184,13 +186,13 @@ function diagnoseRunPath(runId: string, suffix: string): string {
   return `${DIAGNOSE_RUNS_BASE_PATH}/${encodeURIComponent(runId)}${suffix}`
 }
 
-export async function fetchDashboardData(policyVersionId: string): Promise<DashboardResponse> {
-  return await dashboardRequest<DashboardResponse>(policyVersionPath(policyVersionId, '/data'))
+export async function fetchProfileData(policyVersionId: string): Promise<ProfileResponse> {
+  return await profileRequest<ProfileResponse>(policyVersionPath(policyVersionId, '/data'))
 }
 
-export async function fetchDashboardDefaultData(): Promise<DashboardResponse> {
+export async function fetchProfileDefaultData(): Promise<ProfileResponse> {
   try {
-    return await dashboardRequest<DashboardResponse>(`${POLICY_VERSIONS_BASE_PATH}/default/data`)
+    return await profileRequest<ProfileResponse>(`${POLICY_VERSIONS_BASE_PATH}/default/data`)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     if (!message.startsWith('422: Invalid policy version id format') && !message.startsWith('404:')) {
@@ -198,61 +200,61 @@ export async function fetchDashboardDefaultData(): Promise<DashboardResponse> {
     }
   }
 
-  const defaultVersion = await dashboardRequest<DashboardDefaultPolicyVersionResponse>(
+  const defaultVersion = await profileRequest<ProfileDefaultPolicyVersionResponse>(
     `${POLICY_VERSIONS_BASE_PATH}/default`
   )
   const policyVersionId = defaultVersion.policy_version_id.trim()
   if (!policyVersionId) {
     throw new Error('500: Default policy endpoint returned empty policy_version_id')
   }
-  return await fetchDashboardData(policyVersionId)
+  return await fetchProfileData(policyVersionId)
 }
 
-export async function fetchDashboardAnalysis(
+export async function fetchProfileAnalysis(
   policyVersionId: string,
   anthropicApiKey?: string | null
-): Promise<DashboardAnalysisResponse> {
+): Promise<ProfileAnalysisResponse> {
   const key = anthropicApiKey?.trim()
-  return await dashboardRequest<DashboardAnalysisResponse>(policyVersionPath(policyVersionId, '/analysis'), {
+  return await profileRequest<ProfileAnalysisResponse>(policyVersionPath(policyVersionId, '/analysis'), {
     method: 'POST',
     body: '{}',
     headers: key ? { 'X-Anthropic-Api-Key': key } : undefined,
   })
 }
 
-export async function fetchDashboardRolePercentiles(
+export async function fetchProfileRolePercentiles(
   policyVersionId: string
-): Promise<DashboardRolePercentilesResponse> {
-  return await dashboardRequest<DashboardRolePercentilesResponse>(
+): Promise<ProfileRolePercentilesResponse> {
+  return await profileRequest<ProfileRolePercentilesResponse>(
     policyVersionPath(policyVersionId, '/role-percentiles')
   )
 }
 
 export async function fetchDiagnoseRuns(): Promise<DiagnoseRunsResponse> {
-  return await dashboardRequest<DiagnoseRunsResponse>(DIAGNOSE_RUNS_BASE_PATH)
+  return await profileRequest<DiagnoseRunsResponse>(DIAGNOSE_RUNS_BASE_PATH)
 }
 
 export async function fetchDiagnoseManifest(runId: string): Promise<DiagnoseManifest> {
-  return await dashboardRequest<DiagnoseManifest>(diagnoseRunPath(runId, '/manifest'))
+  return await profileRequest<DiagnoseManifest>(diagnoseRunPath(runId, '/manifest'))
 }
 
 export async function fetchDiagnoseDoctorNote(runId: string): Promise<DiagnoseDoctorNote> {
-  return await dashboardRequest<DiagnoseDoctorNote>(diagnoseRunPath(runId, '/doctor-note'))
+  return await profileRequest<DiagnoseDoctorNote>(diagnoseRunPath(runId, '/doctor-note'))
 }
 
 export async function uploadDiagnoseBundle(bundle: File): Promise<DiagnoseUploadResponse> {
   const formData = new FormData()
   formData.append('bundle', bundle)
-  return await dashboardRequest<DiagnoseUploadResponse>(`${DIAGNOSE_RUNS_BASE_PATH}/upload`, {
+  return await profileRequest<DiagnoseUploadResponse>(`${DIAGNOSE_RUNS_BASE_PATH}/upload`, {
     method: 'POST',
     body: formData,
   })
 }
 
 export async function fetchPantheonStories(): Promise<PantheonStoriesResponse> {
-  return await dashboardRequest<PantheonStoriesResponse>(PANTHEON_STORIES_PATH)
+  return await profileRequest<PantheonStoriesResponse>(PANTHEON_STORIES_PATH)
 }
 
 export function diagnoseArtifactUrl(runId: string, artifact: string): string {
-  return `${DASHBOARD_API_BASE_URL}${diagnoseRunPath(runId, `/artifacts/${encodeURIComponent(artifact)}`)}`
+  return `${PROFILE_API_BASE_URL}${diagnoseRunPath(runId, `/artifacts/${encodeURIComponent(artifact)}`)}`
 }

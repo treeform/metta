@@ -20,7 +20,7 @@ frontend:
 
 observatory_api_url: http://observatory-backend.observatory.svc.cluster.local:8000
 
-policy_dashboard_url: https://vibeservatory.softmax-research.net/policy-dashboard
+profile_url: https://vibeservatory.softmax-research.net/profile
 diagnose_url: https://vibeservatory.softmax-research.net/diagnose
 pantheon_url: https://vibeservatory.softmax-research.net/pantheon/v0
 train_board_url: https://vibeservatory.softmax-research.net/train-board

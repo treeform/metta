@@ -15,7 +15,9 @@ from vibeservatory.backend.dashboard_backend.config import settings
 from vibeservatory.backend.dashboard_backend.database import configure_dashboard_db
 from vibeservatory.backend.dashboard_backend.diagnose.router import create_diagnose_router
 from vibeservatory.backend.dashboard_backend.pantheon.router import create_pantheon_router
-from vibeservatory.backend.dashboard_backend.policy_dashboard.router import create_policy_dashboard_router
+from vibeservatory.backend.dashboard_backend.policy_dashboard.router import (
+    create_profile_router,
+)
 from vibeservatory.backend.dashboard_backend.role_stats.router import create_role_stats_router
 from vibeservatory.backend.dashboard_backend.trainboard.router import create_trainboard_router
 
@@ -37,7 +39,7 @@ def _load_required_route_paths_from_contract() -> frozenset[str]:
 
 REQUIRED_ROUTE_PATHS = _load_required_route_paths_from_contract()
 SURFACE_ROUTER_FACTORIES = (
-    create_policy_dashboard_router,
+    create_profile_router,
     create_bardo_router,
     create_pantheon_router,
     create_chatprop_router,
@@ -50,7 +52,7 @@ def _assert_required_routes(app: FastAPI) -> None:
     route_paths = {route.path for route in app.routes}
     missing_routes = sorted(REQUIRED_ROUTE_PATHS - route_paths)
     if missing_routes:
-        raise RuntimeError(f"Dashboard app missing required routes: {', '.join(missing_routes)}")
+        raise RuntimeError(f"Vibeservatory app missing required routes: {', '.join(missing_routes)}")
 
 
 def create_app() -> FastAPI:

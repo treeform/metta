@@ -1,10 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import type { DashboardResponse } from '../lib/api'
+import type { ProfileResponse } from '../lib/api'
 import { SkillTreePanel } from './SkillTreePanel'
 
-const BASE_RESPONSE: DashboardResponse = {
+const BASE_RESPONSE: ProfileResponse = {
   policy: {
     id: 'policy-1',
     name: 'glanky',
@@ -62,7 +62,7 @@ describe('SkillTreePanel', () => {
   })
 
   it('labels shaped-reward capabilities as Trained and other tiles as Backed', () => {
-    const response: DashboardResponse = {
+    const response: ProfileResponse = {
       ...BASE_RESPONSE,
       derived: {
         ...BASE_RESPONSE.derived,

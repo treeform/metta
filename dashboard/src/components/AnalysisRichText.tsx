@@ -1,9 +1,9 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 
-import { type DashboardEpisode, type DashboardResponse } from '../lib/api'
+import { type ProfileEpisode, type ProfileResponse } from '../lib/api'
 
-type EpisodeLookup = Map<string, DashboardEpisode>
-type OpponentStats = DashboardResponse['derived']['opponent_metrics']
+type EpisodeLookup = Map<string, ProfileEpisode>
+type OpponentStats = ProfileResponse['derived']['opponent_metrics']
 
 type AnalysisToken =
   | { kind: 'text'; value: string }
@@ -22,7 +22,7 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function buildEpisodeLookup(episodes: DashboardEpisode[]): EpisodeLookup {
+function buildEpisodeLookup(episodes: ProfileEpisode[]): EpisodeLookup {
   const lookup: EpisodeLookup = new Map()
   const prefixCounts = new Map<string, number>()
   for (const episode of episodes) {
@@ -200,7 +200,7 @@ function formatDateTime(value: string | null | undefined): string {
   return date.toLocaleString()
 }
 
-function EpisodeChip({ value, episode }: { value: string; episode: DashboardEpisode }): ReactNode {
+function EpisodeChip({ value, episode }: { value: string; episode: ProfileEpisode }): ReactNode {
   const [expanded, setExpanded] = useState(false)
   const replayUrl = typeof episode.replay_url === 'string' && episode.replay_url.trim() ? episode.replay_url : null
   return (
@@ -366,7 +366,7 @@ export function AnalysisRichText({
   opponentStats,
 }: {
   text: string
-  episodes: DashboardEpisode[]
+  episodes: ProfileEpisode[]
   opponentStats: OpponentStats
 }): ReactNode {
   const episodeLookup = useMemo(() => buildEpisodeLookup(episodes), [episodes])

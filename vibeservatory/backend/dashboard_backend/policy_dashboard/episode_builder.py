@@ -1,4 +1,4 @@
-"""Helpers for constructing dashboard episodes from episode/job records."""
+"""Helpers for constructing profile episodes from episode/job records."""
 
 import ast
 from typing import Any, Sequence
@@ -87,7 +87,7 @@ def _set_prefixed_numeric_metrics(target: dict[str, float], source: Any, *, pref
             target[f"{prefix}{key}"] = value
 
 
-async def build_dashboard_episodes(
+async def build_profile_episodes(
     *,
     raw_episodes: list[Any],
     policy_version_id: UUID,
@@ -105,7 +105,7 @@ async def build_dashboard_episodes(
         unique_policy_jobs.append(job)
 
     job_info_by_id = {str(job.id): job for job in unique_policy_jobs}
-    dashboard_episodes: list[DashboardEpisode] = []
+    profile_episodes: list[DashboardEpisode] = []
     seen_job_ids: set[str] = set()
 
     for ep in raw_episodes:
@@ -163,7 +163,7 @@ async def build_dashboard_episodes(
         error_type = job_info.error_type if job_info else None
         error_message, error_context = _extract_job_error_details(job_info)
 
-        dashboard_ep = DashboardEpisode(
+        profile_episode = DashboardEpisode(
             episode_id=episode_id,
             job_id=job_id,
             created_at=_format_timestamp(ep.created_at),
@@ -181,9 +181,9 @@ async def build_dashboard_episodes(
             raw_tags=raw_tags,
             metrics=metrics,
         )
-        dashboard_ep.diagnostic_tags = compute_episode_diagnostic_tags(dashboard_ep)
-        dashboard_ep.behavior_tags = compute_episode_behavior_tags(dashboard_ep)
-        dashboard_episodes.append(dashboard_ep)
+        profile_episode.diagnostic_tags = compute_episode_diagnostic_tags(profile_episode)
+        profile_episode.behavior_tags = compute_episode_behavior_tags(profile_episode)
+        profile_episodes.append(profile_episode)
 
     for job in unique_policy_jobs:
         job_id = str(job.id)
@@ -192,7 +192,7 @@ async def build_dashboard_episodes(
         seen_job_ids.add(job_id)
 
         error_message, error_context = _extract_job_error_details(job)
-        failed_dashboard_episode = DashboardEpisode(
+        failed_profile_episode = DashboardEpisode(
             episode_id=f"failed-job-{job_id}",
             job_id=job_id,
             created_at=_format_timestamp(job.created_at),
@@ -208,8 +208,8 @@ async def build_dashboard_episodes(
             raw_tags={},
             metrics={},
         )
-        failed_dashboard_episode.diagnostic_tags = compute_episode_diagnostic_tags(failed_dashboard_episode)
-        failed_dashboard_episode.behavior_tags = compute_episode_behavior_tags(failed_dashboard_episode)
-        dashboard_episodes.append(failed_dashboard_episode)
+        failed_profile_episode.diagnostic_tags = compute_episode_diagnostic_tags(failed_profile_episode)
+        failed_profile_episode.behavior_tags = compute_episode_behavior_tags(failed_profile_episode)
+        profile_episodes.append(failed_profile_episode)
 
-    return dashboard_episodes
+    return profile_episodes

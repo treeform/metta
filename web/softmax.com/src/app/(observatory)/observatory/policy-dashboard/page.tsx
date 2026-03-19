@@ -1,11 +1,6 @@
-import { config } from "@observatory/config";
-import {
-  buildEmbeddedPolicyDashboardUrl,
-  parsePolicyDashboardTab,
-} from "@observatory/lib/policy-dashboard";
+import { redirect } from "next/navigation";
 
-import { SurfaceEmbed } from "../SurfaceEmbed";
-import { SurfaceNotConfigured, SurfacePageShell } from "../SurfacePageShell";
+import { profileRoute } from "@observatory/lib/routes";
 
 type PolicyDashboardSearchParams = {
   policyVersionId?: string | string[];
@@ -15,37 +10,11 @@ type PolicyDashboardSearchParams = {
 export default async function PolicyDashboardPage(props: {
   searchParams: Promise<PolicyDashboardSearchParams>;
 }) {
-  if (!config.policyDashboardUrl) {
-    return (
-      <SurfaceNotConfigured
-        serviceName="Policy Dashboard"
-        envVar="OBSERVATORY_POLICY_DASHBOARD_URL"
-      />
-    );
-  }
-
   const searchParams = await props.searchParams;
-  const policyVersionId = searchParams.policyVersionId;
-  const tab = searchParams.tab;
-
-  const dashboardUrl = buildEmbeddedPolicyDashboardUrl(
-    config.policyDashboardUrl,
-    {
-      policyVersionId:
-        typeof policyVersionId === "string" && policyVersionId.trim()
-          ? policyVersionId
-          : null,
-      tab: parsePolicyDashboardTab(typeof tab === "string" ? tab : null),
-    },
-  );
-
-  return (
-    <SurfacePageShell>
-      <SurfaceEmbed
-        src={dashboardUrl}
-        serviceName="Policy Dashboard"
-        iframeTitle="Policy Dashboard"
-      />
-    </SurfacePageShell>
-  );
+  const policyVersionId =
+    typeof searchParams.policyVersionId === "string"
+      ? searchParams.policyVersionId
+      : null;
+  const tab = typeof searchParams.tab === "string" ? searchParams.tab : null;
+  redirect(profileRoute({ policyVersionId, tab }));
 }

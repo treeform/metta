@@ -31,7 +31,7 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           env:
-          - name: NEXT_PUBLIC_DASHBOARD_API_BASE_URL
+          - name: NEXT_PUBLIC_PROFILE_API_BASE_URL
             value: "{{ .Values.apiUrl }}"
           - name: OBSERVATORY_AUTH_COOKIE_NAME
             value: "{{ .Values.observatoryAuthCookieName }}"

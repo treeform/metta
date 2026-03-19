@@ -3,8 +3,8 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Standalone Dashboard',
-  description: 'Standalone dashboard + diagnostics app',
+  title: 'Policy Profile',
+  description: 'Standalone policy profile + diagnostics app',
 }
 
 const THEME_BOOTSTRAP_SCRIPT = `

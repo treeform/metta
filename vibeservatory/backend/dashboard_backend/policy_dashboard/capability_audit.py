@@ -1,4 +1,4 @@
-"""Filesystem-backed capability checks for the dashboard capabilities tab."""
+"""Filesystem-backed capability checks for the profile capabilities tab."""
 
 from __future__ import annotations
 
@@ -371,7 +371,7 @@ def build_capability_code_audit() -> CapabilityCodeAudit:
                     ),
                 ),
                 (
-                    "instrumentation summary included in dashboard response",
+                    "instrumentation summary included in profile response",
                     "vibeservatory/backend/dashboard_backend/policy_dashboard/router.py",
                     _contains_all(
                         "vibeservatory/backend/dashboard_backend/policy_dashboard/router.py",

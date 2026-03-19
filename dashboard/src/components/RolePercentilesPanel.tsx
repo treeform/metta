@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react'
 
-import type { DashboardRoleMetricDef, DashboardRolePercentilesResponse, DashboardRolePercentileRow } from '../lib/api'
+import type { ProfileRoleMetricDef, ProfileRolePercentilesResponse, ProfileRolePercentileRow } from '../lib/api'
 
 type MetricDetail = {
   key: string
@@ -56,8 +56,8 @@ function compareRoleNames(leftRole: string, rightRole: string): number {
 }
 
 function parseRows(
-  rows: DashboardRolePercentileRow[],
-  definitions: Record<string, DashboardRoleMetricDef[]>
+  rows: ProfileRolePercentileRow[],
+  definitions: Record<string, ProfileRoleMetricDef[]>
 ): ParsedRole[] {
   const parsedRows = rows.map((row) => {
     const details = isObject(row.details) ? row.details : {}
@@ -108,7 +108,7 @@ export function RolePercentilesPanel({
   mode = 'both',
   suppressStateMessage = false,
 }: {
-  roleData: DashboardRolePercentilesResponse | null
+  roleData: ProfileRolePercentilesResponse | null
   loading: boolean
   error: string | null
   mode?: 'both' | 'summary' | 'metrics'

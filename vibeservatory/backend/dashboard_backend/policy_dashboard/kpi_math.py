@@ -1,4 +1,4 @@
-"""Shared KPI math for state-page backend and dashboard consumers."""
+"""Shared KPI math for state-page backend and profile consumers."""
 
 from collections.abc import Mapping
 

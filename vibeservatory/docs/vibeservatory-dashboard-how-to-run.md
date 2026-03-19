@@ -1,8 +1,8 @@
-# Vibeservatory Dashboard: How To Run
+# Vibeservatory Profile: How To Run
 
-This doc captures the current ways to run the Vibeservatory dashboard and related diagnose tooling in `metta`.
+This doc captures the current ways to run the Vibeservatory profile surface and related diagnose tooling in `metta`.
 
-## 1) Full State Page (Standalone Dashboard)
+## 1) Full State Page (Standalone Profile)
 
 Start backend:
 
@@ -17,7 +17,7 @@ Start frontend:
 ```bash
 cd dashboard
 pnpm install
-NEXT_PUBLIC_DASHBOARD_API_BASE_URL=http://127.0.0.1:8010 pnpm dev
+NEXT_PUBLIC_PROFILE_API_BASE_URL=http://127.0.0.1:8010 pnpm dev
 ```
 
 Open:
@@ -27,10 +27,10 @@ Open:
 ## 2) Embedded In Observatory
 
 ```bash
-OBSERVATORY_POLICY_DASHBOARD_URL=http://127.0.0.1:5174 metta dev softmax-com --backend local
+OBSERVATORY_PROFILE_URL=http://127.0.0.1:5174 metta dev softmax-com --backend local
 ```
 
-Then open Observatory at `/observatory/policy-dashboard?policyVersionId=<uuid>`.
+Then open Observatory at `/observatory/profile?policyVersionId=<uuid>`.
 
 ## 3) Offline HTML Artifact (Skill Generator)
 

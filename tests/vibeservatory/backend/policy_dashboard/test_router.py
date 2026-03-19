@@ -14,7 +14,7 @@ from tests.vibeservatory.backend.helpers import create_test_client
 from vibeservatory.backend.dashboard_backend.policy_dashboard.router import (
     _agent_indices_from_tags,
     _default_winner_policy_version_id,
-    create_policy_dashboard_router,
+    create_profile_router,
 )
 
 
@@ -65,7 +65,7 @@ def test_agent_indices_from_tags_falls_back_for_non_indexable_policy_ids() -> No
     assert _agent_indices_from_tags(tags, "policy-a", 6) == [0, 1, 2]
 
 
-def test_default_dashboard_data_returns_404_when_default_policy_missing(monkeypatch: Any) -> None:
+def test_default_profile_data_returns_404_when_default_policy_missing(monkeypatch: Any) -> None:
     async def fake_default_winner_policy_version_id(_session: Any) -> tuple[str | None, str | None]:
         return None, None
 
@@ -83,12 +83,40 @@ def test_default_dashboard_data_returns_404_when_default_policy_missing(monkeypa
         fake_db_session,
     )
 
-    client = create_test_client(create_policy_dashboard_router())
+    client = create_test_client(create_profile_router())
 
-    response = client.get("/policy-dashboard/v1/policies/versions/default/data")
+    response = client.get("/profile/v1/policies/versions/default/data")
 
     assert response.status_code == 404
     assert response.json()["detail"] == "No default policy version available"
+
+
+def test_default_profile_policy_version_returns_policy_version_id(monkeypatch: Any) -> None:
+    policy_version_id = str(uuid4())
+
+    async def fake_default_winner_policy_version_id(_session: Any) -> tuple[str | None, str | None]:
+        return policy_version_id, "beta-cvc"
+
+    @asynccontextmanager
+    async def fake_db_session(*, read_only: bool = False) -> AsyncIterator[Any]:
+        assert read_only
+        yield SimpleNamespace()
+
+    monkeypatch.setattr(
+        "vibeservatory.backend.dashboard_backend.policy_dashboard.router._default_winner_policy_version_id",
+        fake_default_winner_policy_version_id,
+    )
+    monkeypatch.setattr(
+        "vibeservatory.backend.dashboard_backend.policy_dashboard.router.db_session",
+        fake_db_session,
+    )
+
+    client = create_test_client(create_profile_router())
+
+    response = client.get("/profile/v1/policies/versions/default")
+
+    assert response.status_code == 200
+    assert response.json() == {"policy_version_id": policy_version_id}
 
 
 def test_default_winner_policy_version_prefers_default_season_leader(monkeypatch: Any) -> None:
@@ -183,7 +211,7 @@ def test_default_winner_policy_version_falls_back_when_default_has_no_leader(mon
     ]
 
 
-def test_dashboard_data_builds_commissioner_with_season_id(
+def test_profile_data_builds_commissioner_with_season_id(
     monkeypatch: Any,
 ) -> None:
     policy_version_id = uuid4()
@@ -206,7 +234,7 @@ def test_dashboard_data_builds_commissioner_with_season_id(
     async def fake_fetch_sources(_policy_version_id: Any, _limit: int) -> tuple[list[Any], list[Any]]:
         return [], []
 
-    async def fake_build_sorted_dashboard_episodes(*_args: Any, **_kwargs: Any) -> list[Any]:
+    async def fake_build_sorted_profile_episodes(*_args: Any, **_kwargs: Any) -> list[Any]:
         return []
 
     calls: list[tuple[str, Any]] = []
@@ -249,12 +277,12 @@ def test_dashboard_data_builds_commissioner_with_season_id(
         fake_default_winner_policy_version_id,
     )
     monkeypatch.setattr(
-        "vibeservatory.backend.dashboard_backend.policy_dashboard.router._fetch_policy_dashboard_sources",
+        "vibeservatory.backend.dashboard_backend.policy_dashboard.router._fetch_policy_profile_sources",
         fake_fetch_sources,
     )
     monkeypatch.setattr(
-        "vibeservatory.backend.dashboard_backend.policy_dashboard.router._build_sorted_dashboard_episodes",
-        fake_build_sorted_dashboard_episodes,
+        "vibeservatory.backend.dashboard_backend.policy_dashboard.router._build_sorted_profile_episodes",
+        fake_build_sorted_profile_episodes,
     )
     monkeypatch.setattr(
         "vibeservatory.backend.dashboard_backend.policy_dashboard.router.build_commissioner",
@@ -265,10 +293,10 @@ def test_dashboard_data_builds_commissioner_with_season_id(
         fake_db_session,
     )
 
-    client = create_test_client(create_policy_dashboard_router())
+    client = create_test_client(create_profile_router())
 
-    response = client.get(f"/policy-dashboard/v1/policies/versions/{policy_version_id}/data")
-    default_response = client.get("/policy-dashboard/v1/policies/versions/default/data")
+    response = client.get(f"/profile/v1/policies/versions/{policy_version_id}/data")
+    default_response = client.get("/profile/v1/policies/versions/default/data")
 
     assert response.status_code == 200
     assert default_response.status_code == 200
@@ -286,7 +314,7 @@ def test_dashboard_data_builds_commissioner_with_season_id(
     assert "orchestration" in derived
 
 
-def test_dashboard_data_embeds_role_percentiles_when_requested(monkeypatch: Any) -> None:
+def test_profile_data_embeds_role_percentiles_when_requested(monkeypatch: Any) -> None:
     policy_version_id = uuid4()
     policy_id = uuid4()
 
@@ -303,7 +331,7 @@ def test_dashboard_data_embeds_role_percentiles_when_requested(monkeypatch: Any)
     async def fake_fetch_sources(_policy_version_id: Any, _limit: int) -> tuple[list[Any], list[Any]]:
         return [], []
 
-    async def fake_build_sorted_dashboard_episodes(*_args: Any, **_kwargs: Any) -> list[Any]:
+    async def fake_build_sorted_profile_episodes(*_args: Any, **_kwargs: Any) -> list[Any]:
         return []
 
     include_calls: list[Any] = []
@@ -342,12 +370,12 @@ def test_dashboard_data_embeds_role_percentiles_when_requested(monkeypatch: Any)
         fake_require_policy_version,
     )
     monkeypatch.setattr(
-        "vibeservatory.backend.dashboard_backend.policy_dashboard.router._fetch_policy_dashboard_sources",
+        "vibeservatory.backend.dashboard_backend.policy_dashboard.router._fetch_policy_profile_sources",
         fake_fetch_sources,
     )
     monkeypatch.setattr(
-        "vibeservatory.backend.dashboard_backend.policy_dashboard.router._build_sorted_dashboard_episodes",
-        fake_build_sorted_dashboard_episodes,
+        "vibeservatory.backend.dashboard_backend.policy_dashboard.router._build_sorted_profile_episodes",
+        fake_build_sorted_profile_episodes,
     )
     monkeypatch.setattr(
         "vibeservatory.backend.dashboard_backend.policy_dashboard.router._build_role_percentiles_response",
@@ -362,10 +390,10 @@ def test_dashboard_data_embeds_role_percentiles_when_requested(monkeypatch: Any)
         fake_db_session,
     )
 
-    client = create_test_client(create_policy_dashboard_router())
+    client = create_test_client(create_profile_router())
 
     response = client.get(
-        f"/policy-dashboard/v1/policies/versions/{policy_version_id}/data?include=role_percentiles,diagnose_runs"
+        f"/profile/v1/policies/versions/{policy_version_id}/data?include=role_percentiles,diagnose_runs"
     )
     assert response.status_code == 200
     payload = response.json()
@@ -373,7 +401,7 @@ def test_dashboard_data_embeds_role_percentiles_when_requested(monkeypatch: Any)
     assert payload["diagnose_runs"][0]["run_id"] == "run-1"
     assert include_calls == [policy_version_id]
 
-    response_without_include = client.get(f"/policy-dashboard/v1/policies/versions/{policy_version_id}/data")
+    response_without_include = client.get(f"/profile/v1/policies/versions/{policy_version_id}/data")
     assert response_without_include.status_code == 200
     payload_without_include = response_without_include.json()
     assert payload_without_include["role_percentiles"] is None
@@ -447,9 +475,9 @@ def test_role_percentiles_uses_first_pool_with_data(monkeypatch: Any) -> None:
         fake_compute_policy_role_percentiles,
     )
 
-    client = create_test_client(create_policy_dashboard_router())
+    client = create_test_client(create_profile_router())
 
-    response = client.get(f"/policy-dashboard/v1/policies/versions/{policy_version_id}/role-percentiles")
+    response = client.get(f"/profile/v1/policies/versions/{policy_version_id}/role-percentiles")
     assert response.status_code == 200
     body = response.json()
     assert body["pool_id"] == str(second_pool_id)
@@ -458,7 +486,7 @@ def test_role_percentiles_uses_first_pool_with_data(monkeypatch: Any) -> None:
     assert body["rows"][0]["role"] == "miner"
 
 
-def test_dashboard_analysis_uses_bedrock_without_request_key(monkeypatch: Any) -> None:
+def test_profile_analysis_uses_bedrock_without_request_key(monkeypatch: Any) -> None:
     """Without X-Anthropic-Api-Key header, the endpoint proceeds to Bedrock (no 500)."""
 
     async def fake_require_policy_version(_policy_version_id: str) -> tuple[Any, Any]:
@@ -469,14 +497,14 @@ def test_dashboard_analysis_uses_bedrock_without_request_key(monkeypatch: Any) -
         fake_require_policy_version,
     )
 
-    client = create_test_client(create_policy_dashboard_router())
+    client = create_test_client(create_profile_router())
 
-    response = client.post(f"/policy-dashboard/v1/policies/versions/{uuid4()}/analysis")
+    response = client.post(f"/profile/v1/policies/versions/{uuid4()}/analysis")
     assert response.status_code == 418
     assert response.json()["detail"] == "bedrock-path-reached"
 
 
-def test_dashboard_analysis_accepts_request_scoped_api_key(monkeypatch: Any) -> None:
+def test_profile_analysis_accepts_request_scoped_api_key(monkeypatch: Any) -> None:
     async def fake_require_policy_version(_policy_version_id: str) -> tuple[Any, Any]:
         raise HTTPException(status_code=418, detail="request-key-path-reached")
 
@@ -485,10 +513,10 @@ def test_dashboard_analysis_accepts_request_scoped_api_key(monkeypatch: Any) -> 
         fake_require_policy_version,
     )
 
-    client = create_test_client(create_policy_dashboard_router())
+    client = create_test_client(create_profile_router())
 
     response = client.post(
-        f"/policy-dashboard/v1/policies/versions/{uuid4()}/analysis",
+        f"/profile/v1/policies/versions/{uuid4()}/analysis",
         headers={"X-Anthropic-Api-Key": "sk-ant-test"},
     )
     assert response.status_code == 418

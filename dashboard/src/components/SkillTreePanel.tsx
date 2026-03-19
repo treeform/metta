@@ -2,7 +2,7 @@
 
 import { FC, useMemo, useState } from 'react'
 
-import type { DashboardResponse, DiagnoseAxis, DiagnoseDoctorNote, DiagnoseManifest } from '../lib/api'
+import type { ProfileResponse, DiagnoseAxis, DiagnoseDoctorNote, DiagnoseManifest } from '../lib/api'
 
 type CapabilityIndicator = 'yes' | 'partial' | 'no' | 'planned'
 type CapabilitySource =
@@ -213,7 +213,7 @@ function inferAxisFromText(value: string): DiagnoseAxis {
   return 'stability'
 }
 
-function mechanicEvalScores(data: DashboardResponse): Record<string, number> {
+function mechanicEvalScores(data: ProfileResponse): Record<string, number> {
   const kpis = data.derived.kpis
   const diagnostics = asStringArray(kpis.diagnostics).join(' ').toLowerCase()
 
@@ -249,7 +249,7 @@ function mechanicEvalScores(data: DashboardResponse): Record<string, number> {
   }
 }
 
-function sourceBackedIndicators(data: DashboardResponse): Record<CapabilitySource, CapabilityIndicator> {
+function sourceBackedIndicators(data: ProfileResponse): Record<CapabilitySource, CapabilityIndicator> {
   const fallback: Record<CapabilitySource, CapabilityIndicator> = {
     capability_eval: 'planned',
     cogames_axis: 'planned',
@@ -305,7 +305,7 @@ function probeIndicator(
 }
 
 function capabilityAuditStatus(
-  data: DashboardResponse,
+  data: ProfileResponse,
   capabilityId: string
 ): {
   status: CapabilityIndicator | null
@@ -323,7 +323,7 @@ function capabilityAuditStatus(
 }
 
 function buildCapabilityEvalCards(
-  data: DashboardResponse,
+  data: ProfileResponse,
   note: DiagnoseDoctorNote | null,
   manifest: DiagnoseManifest | null,
   sourceIndicators: Record<CapabilitySource, CapabilityIndicator>
@@ -382,7 +382,7 @@ function buildCapabilityEvalCards(
 }
 
 function buildKpiDiagnosticCards(
-  data: DashboardResponse,
+  data: ProfileResponse,
   sourceIndicators: Record<CapabilitySource, CapabilityIndicator>
 ): CapabilityCard[] {
   const diagnostics = asStringArray(data.derived.kpis.diagnostics)
@@ -396,15 +396,15 @@ function buildKpiDiagnosticCards(
     trained: sourceIndicators.kpi_diagnostic,
     supportLabel: 'Backed',
     eval: 'no',
-    evidence: ['score: 20%', 'triggered by dashboard KPI diagnostic stream'],
+    evidence: ['score: 20%', 'triggered by profile KPI diagnostic stream'],
   }))
 }
 
 function buildInstrumentationCards(
-  data: DashboardResponse,
+  data: ProfileResponse,
   sourceIndicators: Record<CapabilitySource, CapabilityIndicator>
 ): CapabilityCard[] {
-  const checks = asArray<NonNullable<NonNullable<DashboardResponse['derived']['instrumentation']>['checks']>[number]>(
+  const checks = asArray<NonNullable<NonNullable<ProfileResponse['derived']['instrumentation']>['checks']>[number]>(
     data.derived.instrumentation?.checks
   )
   return checks.map((check) => {
@@ -439,7 +439,7 @@ function buildInstrumentationCards(
 }
 
 function buildBehaviorSliceCards(
-  data: DashboardResponse,
+  data: ProfileResponse,
   sourceIndicators: Record<CapabilitySource, CapabilityIndicator>
 ): CapabilityCard[] {
   const counts = new Map<string, number>()
@@ -573,7 +573,7 @@ function buildDiagnoseSymptomCards(
 }
 
 function buildCapabilityCards(
-  data: DashboardResponse,
+  data: ProfileResponse,
   note: DiagnoseDoctorNote | null,
   manifest: DiagnoseManifest | null
 ): CapabilityCard[] {
@@ -595,7 +595,7 @@ function buildCapabilityCards(
 }
 
 export const SkillTreePanel: FC<{
-  data: DashboardResponse
+  data: ProfileResponse
   diagnoseNote?: DiagnoseDoctorNote | null
   diagnoseManifest?: DiagnoseManifest | null
 }> = ({ data, diagnoseNote = null, diagnoseManifest = null }) => {
@@ -804,10 +804,10 @@ export const SkillTreePanel: FC<{
   return (
     <div className="grid" style={{ gap: 12 }}>
       <section className="card grid" style={{ gap: 12 }}>
-        <div className="dashboard-control-head">
-          <div className="dashboard-title-line">
+        <div className="profile-control-head">
+          <div className="profile-title-line">
             <h2 style={{ margin: 0 }}>Capability Tree</h2>
-            <span className="dashboard-title-subline">
+            <span className="profile-title-subline">
               Canonical diagnosis inventory with dependency view for major skills.
             </span>
           </div>

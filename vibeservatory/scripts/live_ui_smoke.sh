@@ -2,21 +2,21 @@
 set -euo pipefail
 
 POLICY_VERSION_ID="${1:-7e16ac5f-7fe6-4970-940c-acc2d6c29013}"
-DASHBOARD_URL="${DASHBOARD_URL:-https://vibeservatory.softmax-research.net/policy-dashboard}"
-STORAGE_STATE_PATH="${DASHBOARD_STORAGE_STATE:-$HOME/.cache/vibeservatory-dashboard/storage-state.json}"
-ARTIFACT_DIR="${DASHBOARD_SMOKE_ARTIFACT_DIR:-/tmp/vibeservatory-dashboard-ui-smoke-$(date +%Y%m%d-%H%M%S)}"
+PROFILE_URL="${PROFILE_URL:-https://vibeservatory.softmax-research.net/profile}"
+STORAGE_STATE_PATH="${PROFILE_STORAGE_STATE:-$HOME/.cache/vibeservatory-profile/storage-state.json}"
+ARTIFACT_DIR="${PROFILE_SMOKE_ARTIFACT_DIR:-/tmp/vibeservatory-profile-ui-smoke-$(date +%Y%m%d-%H%M%S)}"
 
 if [[ ! -f "$STORAGE_STATE_PATH" ]]; then
   echo "ERROR: missing storage state at $STORAGE_STATE_PATH" >&2
   echo "Capture one with:" >&2
-  echo "  DASHBOARD_STORAGE_STATE=$STORAGE_STATE_PATH vibeservatory/scripts/capture_observatory_storage_state.sh" >&2
+  echo "  PROFILE_STORAGE_STATE=$STORAGE_STATE_PATH vibeservatory/scripts/capture_observatory_storage_state.sh" >&2
   exit 2
 fi
 
 mkdir -p "$ARTIFACT_DIR"
 
-echo "Vibeservatory Dashboard Live UI Smoke"
-echo "dashboard_url=$DASHBOARD_URL"
+echo "Vibeservatory Profile Live UI Smoke"
+echo "profile_url=$PROFILE_URL"
 echo "policy_version_id=$POLICY_VERSION_ID"
 echo "storage_state=$STORAGE_STATE_PATH"
 echo "artifacts=$ARTIFACT_DIR"
@@ -32,7 +32,7 @@ run_tab() {
   local png="$ARTIFACT_DIR/${tab}.png"
   local har="$ARTIFACT_DIR/${tab}.har"
   local log="$ARTIFACT_DIR/${tab}.log"
-  local url="${DASHBOARD_URL}?policyVersionId=${POLICY_VERSION_ID}&tab=${tab}"
+  local url="${PROFILE_URL}?policyVersionId=${POLICY_VERSION_ID}&tab=${tab}"
 
   local result="PASS"
   if ! npx --yes playwright screenshot \
@@ -65,8 +65,8 @@ for entry in obj.get('log', {}).get('entries', []):
     res = entry.get('response', {})
     url = req.get('url', '')
     status = res.get('status', 0)
-    if '/dashboard/v1/' in url and isinstance(status, int) and status >= 400:
-        suffix = url.split('/dashboard/v1/', 1)[-1]
+    if '/profile/v1/' in url and isinstance(status, int) and status >= 400:
+        suffix = url.split('/profile/v1/', 1)[-1]
         hits.append(f"{status}:{suffix}")
 
 print('; '.join(hits) if hits else 'none')

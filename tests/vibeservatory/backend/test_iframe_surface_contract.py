@@ -15,7 +15,7 @@ CONTRACT_PATH = REPO_ROOT / "vibeservatory" / "iframe_surfaces.json"
 EXPECTED_SURFACES = {
     "bardo",
     "pantheon",
-    "policy-dashboard",
+    "profile",
     "chatprop",
     "trainboard",
     "diagnose",
@@ -23,7 +23,7 @@ EXPECTED_SURFACES = {
 
 EXPECTED_ROUTE_PATHS = {
     "/bardo/v1/world-state",
-    "/policy-dashboard/v1/policies/versions/default/data",
+    "/profile/v1/policies/versions/default/data",
     "/diagnose/v1/runs",
     "/pantheon/v1/stories",
     "/chatprop/api/health",

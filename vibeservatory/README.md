@@ -7,7 +7,7 @@ Related code paths:
 - Backend: `vibeservatory/backend/dashboard_backend/`
 - Standalone frontend: `dashboard/`
 - Standalone surface frontends: `bardo/`, `pantheon/`, `diagnose/`
-- Surface folders: `policy-dashboard/` (docs alias for dashboard route), `pantheon/`, `diagnose/`, `chatprop/`,
+- Surface folders: `profile/`, `pantheon/`, `diagnose/`, `chatprop/`,
   `trainboard/`, `bardo/`
 - Dev/smoke scripts: `vibeservatory/scripts/`
 - Additional docs: `vibeservatory/docs/`
@@ -32,8 +32,7 @@ The six embedded surfaces are peers. Each surface owns:
 
 Current ownership map:
 
-- `policy-dashboard`: frontend `/policy-dashboard`, backend namespace `/policy-dashboard/v1/...`, backend module
-  `policy_dashboard/router.py`
+- `profile`: frontend `/profile`, backend namespace `/profile/v1/...`, backend module `policy_dashboard/router.py`
 - `bardo`: frontend `/bardo`, backend namespace `/bardo/v1/...`, backend module `bardo/router.py`
 - `pantheon`: frontend `/pantheon`, backend namespace `/pantheon/v1/...`, backend module `pantheon/router.py`
 - `diagnose`: frontend `/diagnose`, backend namespace `/diagnose/v1/...`, backend module `diagnose/router.py`
@@ -44,9 +43,9 @@ Current ownership map:
 
 What it does:
 
-- Mounts the six peer surface backends (policy-dashboard, bardo, pantheon, diagnose, chatprop, trainboard)
-- Keeps route ownership per-surface rather than treating `policy-dashboard`, `pantheon`, and `diagnose` as generic
-  dashboard subfeatures
+- Mounts the six peer surface backends (profile, bardo, pantheon, diagnose, chatprop, trainboard)
+- Keeps route ownership per-surface rather than treating `profile`, `pantheon`, and `diagnose` as generic shared
+  subfeatures
 - Also mounts shared role-stats endpoints from `vibeservatory/backend/dashboard_backend/role_stats/router.py`
 - Exposes internal docs at `http://127.0.0.1:8010/internal/docs`
 - Hides public docs (`/docs` is disabled)
@@ -81,8 +80,8 @@ uv run python -m pantheon.exporter --policy <policy-spec> --output-root outputs/
 
 What it does:
 
-- Standalone dashboard UI that fetches from the Vibeservatory backend directly
-- Loads dashboard data by policy-version UUID
+- Standalone profile UI that fetches from the Vibeservatory backend directly
+- Loads profile data by policy-version UUID
 - Tabs in the UI:
   - `Overview`: policy metadata, KPI snapshot, diagnostics, quality gates, rollout actions, and AI analysis
   - `Performance`: per-episode filters/export, replay links, health KPIs, failure/crash summaries, and tag inventory
@@ -100,7 +99,7 @@ pnpm dev
 
 Environment:
 
-- `NEXT_PUBLIC_DASHBOARD_API_BASE_URL` (default `http://127.0.0.1:8010`)
+- `NEXT_PUBLIC_PROFILE_API_BASE_URL` (default `http://127.0.0.1:8010`)
 
 ## Standalone Bardo Frontend
 
@@ -139,11 +138,11 @@ vibeservatory/scripts/dev_local.sh
 This starts:
 
 - Vibeservatory backend at `http://127.0.0.1:8010`
-- Standalone dashboard frontend at `http://127.0.0.1:5174`
+- Standalone profile frontend at `http://127.0.0.1:5174`
 - Standalone bardo frontend at `http://127.0.0.1:5175/bardo`
 - Standalone pantheon frontend at `http://127.0.0.1:5176/pantheon`
 - Standalone diagnose frontend at `http://127.0.0.1:5177/diagnose`
-- Dashboard API base set to local backend (`NEXT_PUBLIC_DASHBOARD_API_BASE_URL=http://127.0.0.1:8010`)
+- Profile API base set to local backend (`NEXT_PUBLIC_PROFILE_API_BASE_URL=http://127.0.0.1:8010`)
 
 Manual Alternative A: local snapshot
 
@@ -174,7 +173,7 @@ uv run python -m vibeservatory.backend.dashboard_backend.main
 ```bash
 cd dashboard
 pnpm install
-NEXT_PUBLIC_DASHBOARD_API_BASE_URL=http://127.0.0.1:8010 pnpm dev
+NEXT_PUBLIC_PROFILE_API_BASE_URL=http://127.0.0.1:8010 pnpm dev
 ```
 
 5. Open:
@@ -241,8 +240,8 @@ kubectl -n observatory delete pod ro-db-proxy --ignore-not-found=true
 - Frontend workflow: `.github/workflows/build-vibeservatory-image.yml`
   - Dockerfile: `devops/docker/Dockerfile.vibeservatory-frontend`
   - Deploys Helm chart: `devops/charts/vibeservatory-frontend/`
-  - Host: `https://vibeservatory.softmax-research.net` (`/policy-dashboard`, `/bardo`, `/pantheon`, `/diagnose`)
-  - Runtime model: one frontend deployment/container serving all four routes (dashboard + bardo + pantheon + diagnose)
+  - Host: `https://vibeservatory.softmax-research.net` (`/profile`, `/bardo`, `/pantheon`, `/diagnose`)
+  - Runtime model: one frontend deployment/container serving all four routes (profile + bardo + pantheon + diagnose)
 - Backend workflow: `.github/workflows/deploy-vibeservatory.yml`
   - Deploys Helm chart: `devops/charts/vibeservatory/`
   - Host: `https://api.vibeservatory.softmax-research.net`
@@ -269,9 +268,9 @@ vibeservatory/scripts/live_api_smoke.sh 7e16ac5f-7fe6-4970-940c-acc2d6c29013
 
 Optional env:
 
-- `DASHBOARD_API_BASE_URL` (defaults to deployed API)
-- `DASHBOARD_AUTH_TOKEN` or `OBSERVATORY_AUTH_TOKEN` (if not using `~/.metta/config.yaml`)
-- `DASHBOARD_ANTHROPIC_API_KEY` (optional BYO key for analysis check)
+- `PROFILE_API_BASE_URL` (defaults to deployed API)
+- `PROFILE_AUTH_TOKEN` or `OBSERVATORY_AUTH_TOKEN` (if not using `~/.metta/config.yaml`)
+- `PROFILE_ANTHROPIC_API_KEY` (optional BYO key for analysis check)
 
 Full UI smoke with captured auth storage state:
 
@@ -282,5 +281,5 @@ vibeservatory/scripts/live_ui_smoke.sh 7e16ac5f-7fe6-4970-940c-acc2d6c29013
 
 Notes:
 
-- `live_ui_smoke.sh` defaults to `https://vibeservatory.softmax-research.net/policy-dashboard` (standalone dashboard).
-- Override `DASHBOARD_URL` if you explicitly want to smoke the Observatory embed route.
+- `live_ui_smoke.sh` defaults to `https://vibeservatory.softmax-research.net/profile` (standalone profile).
+- Override `PROFILE_URL` if you explicitly want to smoke the Observatory embed route.

@@ -26,13 +26,13 @@ describe('DiagnoseIndexClient', () => {
     latestOnUploaded = null
   })
 
-  it('omits the dashboard back link', async () => {
+  it('omits the old back link copy', async () => {
     vi.mocked(fetchDiagnoseRuns).mockResolvedValue({ runs: [] })
 
     render(<DiagnoseIndexClient />)
 
     expect(await screen.findByText('No local runs found.')).toBeTruthy()
-    expect(screen.queryByText('← Back to dashboard')).toBeNull()
+    expect(screen.queryByText(/← Back to/i)).toBeNull()
   })
 
   it('preserves uploaded runs when an older load resolves later', async () => {

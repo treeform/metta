@@ -18,7 +18,7 @@ export function policyVersionRoute(policyVersionId: string) {
   return `/observatory/policies/versions/${policyVersionId}`;
 }
 
-export function policyDashboardRoute(params?: {
+export function profileRoute(params?: {
   policyVersionId?: string | null;
   tab?: string | null;
 }) {
@@ -32,9 +32,7 @@ export function policyDashboardRoute(params?: {
     if (trimmed) searchParams.set("tab", trimmed);
   }
   const query = searchParams.toString();
-  return query
-    ? `/observatory/policy-dashboard?${query}`
-    : "/observatory/policy-dashboard";
+  return query ? `/observatory/profile?${query}` : "/observatory/profile";
 }
 
 export function diagnoseRoute(runId?: string | null) {

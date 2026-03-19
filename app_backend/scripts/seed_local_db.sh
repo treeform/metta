@@ -82,7 +82,7 @@ while [[ $# -gt 0 ]]; do
       echo "  -h, --help       Show this help"
       echo ""
       echo "Note: Restored data contains S3 URIs pointing to prod buckets."
-      echo "The local backend can serve the dashboard and API without resolving"
+      echo "The local backend can serve the profile surface and API without resolving"
       echo "these URIs, but replay links etc. will not work locally."
       exit 0
       ;;
@@ -294,7 +294,7 @@ echo ""
 echo "==> Next steps:"
 echo "   1. Start the backend:  metta dev up"
 echo "   2. Open:               http://localhost:3002/observatory/policies"
-echo "   3. Pick a policy version and open its dashboard"
+echo "   3. Pick a policy version and open its profile"
 echo ""
 echo "Note: S3 URIs (replay links, data_uri) point to prod buckets and"
-echo "will not resolve locally. Dashboard charts and tables work fine."
+echo "will not resolve locally. Profile charts and tables work fine."

@@ -1,4 +1,4 @@
-"""Policy dashboard routes for single-policy performance analysis."""
+"""Policy profile routes for single-policy performance analysis."""
 
 import ast
 import asyncio
@@ -65,12 +65,12 @@ from vibeservatory.backend.dashboard_backend.policy_dashboard.diagnostics import
     compute_unsupported_state,
     compute_version_trend_summary,
 )
-from vibeservatory.backend.dashboard_backend.policy_dashboard.episode_builder import build_dashboard_episodes
+from vibeservatory.backend.dashboard_backend.policy_dashboard.episode_builder import build_profile_episodes
 from vibeservatory.backend.dashboard_backend.role_stats.queries import ROLE_METRICS, compute_policy_role_percentiles
 
 logger = logging.getLogger(__name__)
 
-DASHBOARD_LIMIT = 100
+PROFILE_LIMIT = 100
 
 # TODO: persistent rate limiter for multi-instance deployments
 _analysis_rate_limit: dict[str, list[float]] = {}
@@ -82,6 +82,10 @@ INCLUDE_DIAGNOSE_RUNS = "diagnose_runs"
 class DashboardAnalysisResponse(BaseModel):
     analysis: str
     data_sources: list[str]
+
+
+class DefaultPolicyVersionResponse(BaseModel):
+    policy_version_id: str
 
 
 class RouterRolePercentileRow(RolePercentileRow):
@@ -176,7 +180,7 @@ async def _fetch_policy_episode_jobs(session: Any, policy_version_id: UUID, limi
     return jobs_result.scalars().all()
 
 
-async def _fetch_policy_dashboard_sources(
+async def _fetch_policy_profile_sources(
     policy_version_id: UUID,
     limit: int,
 ) -> tuple[list[Any], list[Any]]:
@@ -351,22 +355,22 @@ def _build_diagnose_run_summaries() -> list[DashboardDiagnoseRunSummary]:
     ]
 
 
-async def _build_sorted_dashboard_episodes(
+async def _build_sorted_profile_episodes(
     raw_episodes: list[Any],
     policy_version_id: UUID,
     policy_version_id_str: str,
     policy_jobs: Sequence[Any],
     opponent_cache: dict[str, dict[str, Any]],
 ) -> list[DashboardEpisode]:
-    dashboard_episodes = await build_dashboard_episodes(
+    profile_episodes = await build_profile_episodes(
         raw_episodes=raw_episodes,
         policy_version_id=policy_version_id,
         policy_version_id_str=policy_version_id_str,
         policy_jobs=policy_jobs,
         opponent_cache=opponent_cache,
     )
-    dashboard_episodes.sort(key=lambda episode: episode.created_at or "", reverse=True)
-    return dashboard_episodes
+    profile_episodes.sort(key=lambda episode: episode.created_at or "", reverse=True)
+    return profile_episodes
 
 
 def _agent_indices_from_tags(tags: dict[str, str], policy_version_id: str, num_agents: int) -> list[int]:
@@ -456,29 +460,38 @@ async def _fetch_and_summarize_replays(episode_ids: list[str], policy_version_id
     return summaries
 
 
-def create_policy_dashboard_router() -> APIRouter:
-    router = APIRouter(prefix="/policy-dashboard/v1/policies/versions", tags=["policy-dashboard"])
+def _create_policy_surface_router(*, prefix: str, tags: list[str]) -> APIRouter:
+    router = APIRouter(prefix=prefix, tags=tags)
 
-    @router.get("/default/data")
+    @router.get("/default")
     @timed_http_handler
-    async def get_default_dashboard_data(user: SoftmaxUser, include: str | None = None) -> DashboardResponse:
+    async def get_default_profile_policy_version(user: SoftmaxUser) -> DefaultPolicyVersionResponse:
         async with db_session(read_only=True) as session:
             policy_version_id, _season = await _default_winner_policy_version_id(session)
         if not policy_version_id:
             raise HTTPException(status_code=404, detail="No default policy version available")
-        return await get_dashboard_data(policy_version_id, user, include=include)
+        return DefaultPolicyVersionResponse(policy_version_id=policy_version_id)
+
+    @router.get("/default/data")
+    @timed_http_handler
+    async def get_default_profile_data(user: SoftmaxUser, include: str | None = None) -> DashboardResponse:
+        async with db_session(read_only=True) as session:
+            policy_version_id, _season = await _default_winner_policy_version_id(session)
+        if not policy_version_id:
+            raise HTTPException(status_code=404, detail="No default policy version available")
+        return await get_profile_data(policy_version_id, user, include=include)
 
     @router.get("/{policy_version_id}/data")
     @timed_http_handler
-    async def get_dashboard_data(
+    async def get_profile_data(
         policy_version_id: str,
         user: SoftmaxUser,
         include: str | None = None,
     ) -> DashboardResponse:
-        """Compute dashboard data for a policy version."""
+        """Compute profile data for a policy version."""
         include_flags = _parse_include_flags(include)
         pv_id, pv = await _require_policy_version(policy_version_id)
-        raw_episodes, policy_jobs = await _fetch_policy_dashboard_sources(pv_id, DASHBOARD_LIMIT)
+        raw_episodes, policy_jobs = await _fetch_policy_profile_sources(pv_id, PROFILE_LIMIT)
 
         policy_info = PolicyInfo(
             id=str(pv.id),
@@ -556,7 +569,7 @@ def create_policy_dashboard_router() -> APIRouter:
                 baseline_policy_jobs = await _fetch_policy_episode_jobs(
                     session,
                     baseline_policy_version_id,
-                    DASHBOARD_LIMIT,
+                    PROFILE_LIMIT,
                 )
 
             recent_versions_query = (
@@ -591,7 +604,7 @@ def create_policy_dashboard_router() -> APIRouter:
         # Cache for opponent policy lookups
         opponent_cache: dict[str, dict[str, Any]] = {}
 
-        dashboard_episodes = await _build_sorted_dashboard_episodes(
+        profile_episodes = await _build_sorted_profile_episodes(
             raw_episodes,
             policy_version_id=pv_id,
             policy_version_id_str=policy_version_id,
@@ -599,13 +612,13 @@ def create_policy_dashboard_router() -> APIRouter:
             opponent_cache=opponent_cache,
         )
 
-        baseline_dashboard_episodes: list[DashboardEpisode] = []
+        baseline_profile_episodes: list[DashboardEpisode] = []
         if baseline_policy_version_id is not None:
             baseline_raw_episodes = await episode_queries.get_episodes(
                 primary_policy_version_ids=[baseline_policy_version_id],
-                limit=DASHBOARD_LIMIT,
+                limit=PROFILE_LIMIT,
             )
-            baseline_dashboard_episodes = await _build_sorted_dashboard_episodes(
+            baseline_profile_episodes = await _build_sorted_profile_episodes(
                 baseline_raw_episodes,
                 policy_version_id=baseline_policy_version_id,
                 policy_version_id_str=str(baseline_policy_version_id),
@@ -614,32 +627,32 @@ def create_policy_dashboard_router() -> APIRouter:
             )
 
         matchup_summary = compute_matchup_summary(
-            dashboard_episodes,
-            baseline_dashboard_episodes or None,
+            profile_episodes,
+            baseline_profile_episodes or None,
         )
-        unsupported_summary = compute_unsupported_state(dashboard_episodes)
-        instrumentation_summary = compute_instrumentation_validation(dashboard_episodes)
-        stats_inventory_summary = compute_stats_inventory_summary(dashboard_episodes)
+        unsupported_summary = compute_unsupported_state(profile_episodes)
+        instrumentation_summary = compute_instrumentation_validation(profile_episodes)
+        stats_inventory_summary = compute_stats_inventory_summary(profile_episodes)
         confidence_summary = compute_confidence_summary(
-            dashboard_episodes,
-            baseline_dashboard_episodes,
+            profile_episodes,
+            baseline_profile_episodes,
         )
-        crash_dump_summary = compute_crash_dump_summary(dashboard_episodes)
+        crash_dump_summary = compute_crash_dump_summary(profile_episodes)
         selection_metadata = EpisodeSelectionMetadata(
-            limit=DASHBOARD_LIMIT,
+            limit=PROFILE_LIMIT,
             offset=0,
             ordering="created_at_desc",
-            sampled_episode_count=len(dashboard_episodes),
+            sampled_episode_count=len(profile_episodes),
             includes_failed_jobs_without_episode=True,
-            baseline_limit=DASHBOARD_LIMIT if baseline_policy_version_id is not None else None,
+            baseline_limit=PROFILE_LIMIT if baseline_policy_version_id is not None else None,
         )
 
         # Compute derived metrics
-        if dashboard_episodes:
-            derived = compute_derived_metrics(dashboard_episodes)
-            team_comp_stats = compute_team_comp_analysis(dashboard_episodes)
-            opponent_stats = compute_opponent_metrics(dashboard_episodes)
-            failure_summary = compute_failure_summary(dashboard_episodes)
+        if profile_episodes:
+            derived = compute_derived_metrics(profile_episodes)
+            team_comp_stats = compute_team_comp_analysis(profile_episodes)
+            opponent_stats = compute_opponent_metrics(profile_episodes)
+            failure_summary = compute_failure_summary(profile_episodes)
         else:
             derived = DerivedMetrics()
             team_comp_stats = []
@@ -672,7 +685,7 @@ def create_policy_dashboard_router() -> APIRouter:
 
         return DashboardResponse(
             policy=policy_info,
-            episodes=dashboard_episodes,
+            episodes=profile_episodes,
             season=season_name,
             generated_at=datetime.now().isoformat(),
             selection=selection_metadata,
@@ -701,12 +714,12 @@ def create_policy_dashboard_router() -> APIRouter:
 
     @router.post("/{policy_version_id}/analysis")
     @timed_http_handler
-    async def get_dashboard_analysis(
+    async def get_profile_analysis(
         policy_version_id: str,
         request: Request,
         user: SoftmaxUser,
     ) -> DashboardAnalysisResponse:
-        """Run Claude AI analysis on computed dashboard data."""
+        """Run Claude AI analysis on computed profile data."""
         request_api_key = request.headers.get("X-Anthropic-Api-Key", "").strip()
 
         now = time.time()
@@ -720,10 +733,10 @@ def create_policy_dashboard_router() -> APIRouter:
 
         pv_id, pv = await _require_policy_version(policy_version_id)
 
-        raw_episodes, policy_jobs = await _fetch_policy_dashboard_sources(pv_id, DASHBOARD_LIMIT)
+        raw_episodes, policy_jobs = await _fetch_policy_profile_sources(pv_id, PROFILE_LIMIT)
 
         opponent_cache: dict[str, dict[str, Any]] = {}
-        dashboard_episodes = await _build_sorted_dashboard_episodes(
+        profile_episodes = await _build_sorted_profile_episodes(
             raw_episodes,
             policy_version_id=pv_id,
             policy_version_id_str=policy_version_id,
@@ -731,7 +744,7 @@ def create_policy_dashboard_router() -> APIRouter:
             opponent_cache=opponent_cache,
         )
 
-        kpis = compute_derived_metrics(dashboard_episodes) if dashboard_episodes else DerivedMetrics()
+        kpis = compute_derived_metrics(profile_episodes) if profile_episodes else DerivedMetrics()
 
         claude_policy = claude_dashboard.PolicyInfo(
             id=str(pv.id),
@@ -753,7 +766,7 @@ def create_policy_dashboard_router() -> APIRouter:
                 metrics=ep.metrics,
                 replay_url=ep.replay_url,
             )
-            for ep in dashboard_episodes
+            for ep in profile_episodes
         ]
 
         summary = claude_dashboard.build_analysis_summary(
@@ -825,7 +838,7 @@ def create_policy_dashboard_router() -> APIRouter:
 
     @router.get("/{policy_version_id}/role-percentiles")
     @timed_http_handler
-    async def get_dashboard_role_percentiles(
+    async def get_profile_role_percentiles(
         policy_version_id: str,
         user: SoftmaxUser,
     ) -> DashboardRolePercentilesResponse:
@@ -833,3 +846,7 @@ def create_policy_dashboard_router() -> APIRouter:
         return await _build_role_percentiles_response(pv_id)
 
     return router
+
+
+def create_profile_router() -> APIRouter:
+    return _create_policy_surface_router(prefix="/profile/v1/policies/versions", tags=["profile"])

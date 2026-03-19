@@ -1,4 +1,4 @@
-export type DashboardRewrite = { source: string; destination: string }
+export type ProfileRewrite = { source: string; destination: string }
 
 function trimToNull(value: string | undefined): string | null {
   const trimmed = value?.trim()
@@ -20,7 +20,7 @@ function defaultDiagnoseProxyUrl(nodeEnv: string | undefined): string | null {
   return 'http://127.0.0.1:5177/diagnose'
 }
 
-function appendProxyRewrites(rewrites: DashboardRewrite[], pathPrefix: string, resolvedProxyUrl: string | null): void {
+function appendProxyRewrites(rewrites: ProfileRewrite[], pathPrefix: string, resolvedProxyUrl: string | null): void {
   if (!resolvedProxyUrl) return
   rewrites.push(
     {
@@ -34,7 +34,7 @@ function appendProxyRewrites(rewrites: DashboardRewrite[], pathPrefix: string, r
   )
 }
 
-export function dashboardRewrites({
+export function profileRewrites({
   bardoProxyUrl,
   pantheonProxyUrl,
   diagnoseProxyUrl,
@@ -44,14 +44,14 @@ export function dashboardRewrites({
   pantheonProxyUrl?: string
   diagnoseProxyUrl?: string
   nodeEnv?: string
-}): DashboardRewrite[] {
-  const rewrites: DashboardRewrite[] = [
+}): ProfileRewrite[] {
+  const rewrites: ProfileRewrite[] = [
     {
-      source: '/policy-dashboard',
+      source: '/profile',
       destination: '/',
     },
     {
-      source: '/policy-dashboard/:path*',
+      source: '/profile/:path*',
       destination: '/:path*',
     },
   ]

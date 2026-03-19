@@ -27,7 +27,7 @@ import {
   episodeJobsRoute,
   pantheonRoute,
   policiesRoute,
-  policyDashboardRoute,
+  profileRoute,
   trainBoardRoute,
   smartPlugsRoute,
   sqlQueryRoute,
@@ -163,9 +163,9 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
       label: "Pantheon",
     },
     {
-      href: policyDashboardRoute(),
-      isActive: pathname.startsWith("/observatory/policy-dashboard"),
-      label: "Dashboard",
+      href: profileRoute(),
+      isActive: pathname.startsWith("/observatory/profile"),
+      label: "Profile",
     },
     {
       href: diagnoseRoute(),

@@ -260,9 +260,9 @@ export const CogamesDiagnosePanel: FC<{
       <section className="grid diagnose-top-row">
         <section className="card">
           <div className="diagnose-header">
-            <div className="dashboard-title-line">
+            <div className="profile-title-line">
               <h2 style={{ margin: 0 }}>Diagnose</h2>
-              <span className="dashboard-title-subline">
+              <span className="profile-title-subline">
                 CLI-run diagnostics from <code>outputs/cogames-diagnose</code>. Stage-1 confirms signals, then Stage-2
                 social checks finalize prescriptions.
               </span>
@@ -290,7 +290,7 @@ export const CogamesDiagnosePanel: FC<{
                 </div>
               ) : (
                 <p style={{ margin: 0, color: '#546b8a' }}>
-                  Load a policy in the dashboard first so we can generate a UUID-scoped diagnose command.
+                  Load a policy in the profile first so we can generate a UUID-scoped diagnose command.
                 </p>
               )}
             </div>

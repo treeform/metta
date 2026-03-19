@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
-import { dashboardRewrites } from './rewrites'
+import { profileRewrites } from './rewrites'
 
-describe('dashboardRewrites', () => {
-  it('always rewrites policy-dashboard paths to root app paths first', () => {
-    expect(dashboardRewrites({ nodeEnv: 'production' }).slice(0, 2)).toEqual([
-      { source: '/policy-dashboard', destination: '/' },
-      { source: '/policy-dashboard/:path*', destination: '/:path*' },
+describe('profileRewrites', () => {
+  it('always rewrites canonical profile paths to root app paths first', () => {
+    expect(profileRewrites({ nodeEnv: 'production' }).slice(0, 2)).toEqual([
+      { source: '/profile', destination: '/' },
+      { source: '/profile/:path*', destination: '/:path*' },
     ])
   })
 
   it('defaults to localhost surface proxies in production when explicit URLs are missing', () => {
-    expect(dashboardRewrites({ nodeEnv: 'production' })).toEqual([
-      { source: '/policy-dashboard', destination: '/' },
-      { source: '/policy-dashboard/:path*', destination: '/:path*' },
+    expect(profileRewrites({ nodeEnv: 'production' })).toEqual([
+      { source: '/profile', destination: '/' },
+      { source: '/profile/:path*', destination: '/:path*' },
       { source: '/bardo', destination: 'http://127.0.0.1:5175/bardo' },
       { source: '/bardo/:path*', destination: 'http://127.0.0.1:5175/bardo/:path*' },
       { source: '/pantheon', destination: 'http://127.0.0.1:5176/pantheon' },
@@ -25,15 +25,15 @@ describe('dashboardRewrites', () => {
 
   it('adds proxy rewrites in production when explicit proxy URLs are provided', () => {
     expect(
-      dashboardRewrites({
+      profileRewrites({
         nodeEnv: 'production',
         bardoProxyUrl: 'http://127.0.0.1:5175/bardo',
         pantheonProxyUrl: 'http://127.0.0.1:5176/pantheon',
         diagnoseProxyUrl: 'http://127.0.0.1:5177/diagnose',
       })
     ).toEqual([
-      { source: '/policy-dashboard', destination: '/' },
-      { source: '/policy-dashboard/:path*', destination: '/:path*' },
+      { source: '/profile', destination: '/' },
+      { source: '/profile/:path*', destination: '/:path*' },
       { source: '/bardo', destination: 'http://127.0.0.1:5175/bardo' },
       { source: '/bardo/:path*', destination: 'http://127.0.0.1:5175/bardo/:path*' },
       { source: '/pantheon', destination: 'http://127.0.0.1:5176/pantheon' },
@@ -44,9 +44,9 @@ describe('dashboardRewrites', () => {
   })
 
   it('defaults to localhost proxies outside production', () => {
-    expect(dashboardRewrites({ nodeEnv: 'development' })).toEqual([
-      { source: '/policy-dashboard', destination: '/' },
-      { source: '/policy-dashboard/:path*', destination: '/:path*' },
+    expect(profileRewrites({ nodeEnv: 'development' })).toEqual([
+      { source: '/profile', destination: '/' },
+      { source: '/profile/:path*', destination: '/:path*' },
       { source: '/bardo', destination: 'http://127.0.0.1:5175/bardo' },
       { source: '/bardo/:path*', destination: 'http://127.0.0.1:5175/bardo/:path*' },
       { source: '/pantheon', destination: 'http://127.0.0.1:5176/pantheon' },

@@ -9,7 +9,7 @@ if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
 Usage:
   vibeservatory/scripts/dev_local.sh
 
-Runs Vibeservatory dashboard + bardo frontends against production read-only DB via k8s tunnel.
+Runs Vibeservatory profile + bardo frontends against production read-only DB via k8s tunnel.
 Also starts pantheon + diagnose frontends for shared-route smoke checks.
 EOF
   exit 0
@@ -31,7 +31,7 @@ fi
 export DASHBOARD_DEV_AUTH_BYPASS="${DASHBOARD_DEV_AUTH_BYPASS:-true}"
 export DASHBOARD_HOST="${DASHBOARD_HOST:-127.0.0.1}"
 export DASHBOARD_PORT="${DASHBOARD_PORT:-8010}"
-export NEXT_PUBLIC_DASHBOARD_API_BASE_URL="${NEXT_PUBLIC_DASHBOARD_API_BASE_URL:-http://127.0.0.1:8010}"
+export NEXT_PUBLIC_PROFILE_API_BASE_URL="${NEXT_PUBLIC_PROFILE_API_BASE_URL:-http://127.0.0.1:8010}"
 export BARDO_PROXY_URL="${BARDO_PROXY_URL:-http://127.0.0.1:5175/bardo}"
 export PANTHEON_PROXY_URL="${PANTHEON_PROXY_URL:-http://127.0.0.1:5176/pantheon}"
 export DIAGNOSE_PROXY_URL="${DIAGNOSE_PROXY_URL:-http://127.0.0.1:5177/diagnose}"
@@ -70,7 +70,7 @@ else
 fi
 kubectl -n observatory wait --for=condition=Ready pod/ro-db-proxy --timeout=120s
 
-kubectl -n observatory port-forward pod/ro-db-proxy 15432:5432 > /tmp/dashboard-ro-port-forward.log 2>&1 &
+kubectl -n observatory port-forward pod/ro-db-proxy 15432:5432 > /tmp/vibeservatory-ro-port-forward.log 2>&1 &
 PORT_FORWARD_PID=$!
 
 check_tunnel_ready() {
@@ -128,7 +128,7 @@ echo "[vibeservatory] Frontend: http://127.0.0.1:5174"
 echo "[vibeservatory] Bardo:    http://127.0.0.1:5175/bardo"
 echo "[vibeservatory] Pantheon: http://127.0.0.1:5176/pantheon"
 echo "[vibeservatory] Diagnose: http://127.0.0.1:5177/diagnose"
-echo "[vibeservatory] API base: ${NEXT_PUBLIC_DASHBOARD_API_BASE_URL}"
+echo "[vibeservatory] API base: ${NEXT_PUBLIC_PROFILE_API_BASE_URL}"
 echo "[vibeservatory] DB mode: live-ro"
 
 cleanup() {

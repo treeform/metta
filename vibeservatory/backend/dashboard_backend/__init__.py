@@ -1,1 +1,1 @@
-"""Standalone dashboard package (backend + frontend live under /dashboard)."""
+"""Standalone Vibeservatory surfaces package (shared frontend currently lives under /dashboard)."""

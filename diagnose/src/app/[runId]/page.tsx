@@ -97,7 +97,7 @@ export default async function DiagnoseRunPage({ params }: { params: Promise<{ ru
             ← All runs
           </Link>
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/policy-dashboard" style={{ color: '#1f6feb', textDecoration: 'none' }}>
+          <a href="/profile" style={{ color: '#1f6feb', textDecoration: 'none' }}>
             Dashboard
           </a>
         </div>

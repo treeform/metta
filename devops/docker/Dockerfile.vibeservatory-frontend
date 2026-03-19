@@ -19,14 +19,14 @@ FROM base AS pruned-source
 WORKDIR /metta
 COPY . .
 
-RUN turbo prune @softmax/dashboard @softmax/bardo @softmax/pantheon @softmax/diagnose --docker
+RUN turbo prune @softmax/profile @softmax/bardo @softmax/pantheon @softmax/diagnose --docker
 
 # =============================== Build from pruned source ==============================
 FROM base AS builder
 WORKDIR /metta
 
-ARG NEXT_PUBLIC_DASHBOARD_API_BASE_URL=http://127.0.0.1:8010
-ENV NEXT_PUBLIC_DASHBOARD_API_BASE_URL=$NEXT_PUBLIC_DASHBOARD_API_BASE_URL
+ARG NEXT_PUBLIC_PROFILE_API_BASE_URL=http://127.0.0.1:8010
+ENV NEXT_PUBLIC_PROFILE_API_BASE_URL=$NEXT_PUBLIC_PROFILE_API_BASE_URL
 ARG BARDO_BASE_PATH=/bardo
 ENV BARDO_BASE_PATH=$BARDO_BASE_PATH
 ARG NEXT_PUBLIC_BARDO_BASE_PATH=/bardo

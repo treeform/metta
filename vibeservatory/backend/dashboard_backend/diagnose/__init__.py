@@ -1,1 +1,1 @@
-"""Cogames diagnose API routes for standalone dashboard."""
+"""Cogames diagnose API routes for the standalone Vibeservatory surfaces app."""

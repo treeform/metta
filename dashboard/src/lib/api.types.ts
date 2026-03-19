@@ -1,6 +1,6 @@
-type DashboardRecord = Record<string, unknown>
+type ProfileRecord = Record<string, unknown>
 
-export type DashboardEpisode = DashboardRecord & {
+export type ProfileEpisode = ProfileRecord & {
   episode_id: string
   id?: string
   job_id?: string
@@ -21,7 +21,7 @@ export type DashboardEpisode = DashboardRecord & {
   metrics?: Record<string, unknown>
 }
 
-export type DashboardKpis = DashboardRecord & {
+export type ProfileKpis = ProfileRecord & {
   diagnostics?: string[]
   avg_reward?: number
   mean_reward?: number
@@ -48,7 +48,7 @@ export type DashboardKpis = DashboardRecord & {
   profile_mobile_scout?: number
 }
 
-export type DashboardFailures = DashboardRecord & {
+export type ProfileFailures = ProfileRecord & {
   total_episodes?: number
   completed_episodes?: number
   failed_episodes?: number
@@ -61,7 +61,7 @@ export type DashboardFailures = DashboardRecord & {
   noop_heavy_completed?: number
 }
 
-export type DashboardOutcomeSnapshot = DashboardRecord & {
+export type ProfileOutcomeSnapshot = ProfileRecord & {
   id?: string
   name?: string
   version?: number
@@ -71,22 +71,22 @@ export type DashboardOutcomeSnapshot = DashboardRecord & {
   season?: string
 }
 
-export type DashboardOutcomeDelta = DashboardRecord & {
+export type ProfileOutcomeDelta = ProfileRecord & {
   rank_delta?: number | null
   score_delta?: number | null
   matches_delta?: number | null
 }
 
-export type DashboardOutcome = DashboardRecord & {
+export type ProfileOutcome = ProfileRecord & {
   verdict?: string
   evidence_sufficient?: boolean
   reason?: string
-  current?: DashboardOutcomeSnapshot
-  baseline?: DashboardOutcomeSnapshot | null
-  delta?: DashboardOutcomeDelta
+  current?: ProfileOutcomeSnapshot
+  baseline?: ProfileOutcomeSnapshot | null
+  delta?: ProfileOutcomeDelta
 }
 
-export type DashboardOpponentStats = DashboardRecord & {
+export type ProfileOpponentStats = ProfileRecord & {
   count: number
   total_reward: number
   avg_reward: number
@@ -94,7 +94,7 @@ export type DashboardOpponentStats = DashboardRecord & {
   strategy_profile: Record<string, number>
 }
 
-export type DashboardTeamCompStats = DashboardRecord & {
+export type ProfileTeamCompStats = ProfileRecord & {
   composition?: string
   count?: number
   avg_reward?: number
@@ -103,7 +103,7 @@ export type DashboardTeamCompStats = DashboardRecord & {
   avg_resource_gained?: number
 }
 
-export type DashboardMatchupSlice = DashboardRecord & {
+export type ProfileMatchupSlice = ProfileRecord & {
   key?: string
   count?: number
   avg_reward?: number
@@ -113,7 +113,7 @@ export type DashboardMatchupSlice = DashboardRecord & {
   delta_vs_baseline?: number | null
 }
 
-export type DashboardMatchupSummary = DashboardRecord & {
+export type ProfileMatchupSummary = ProfileRecord & {
   evidence_sufficient?: boolean
   interaction_specific_issue?: boolean
   reason?: string
@@ -126,11 +126,11 @@ export type DashboardMatchupSummary = DashboardRecord & {
   composition_spread?: number
   best_composition?: string | null
   worst_composition?: string | null
-  opponent_slices?: DashboardMatchupSlice[]
-  composition_slices?: DashboardMatchupSlice[]
+  opponent_slices?: ProfileMatchupSlice[]
+  composition_slices?: ProfileMatchupSlice[]
 }
 
-export type DashboardTrendPoint = DashboardRecord & {
+export type ProfileTrendPoint = ProfileRecord & {
   id?: string
   name?: string
   version?: number
@@ -140,16 +140,16 @@ export type DashboardTrendPoint = DashboardRecord & {
   has_leaderboard_data?: boolean
 }
 
-export type DashboardTrendSummary = DashboardRecord & {
+export type ProfileTrendSummary = ProfileRecord & {
   evidence_sufficient?: boolean
   direction?: string
   reason?: string
   score_delta_from_oldest?: number | null
   rank_delta_from_oldest?: number | null
-  points?: DashboardTrendPoint[]
+  points?: ProfileTrendPoint[]
 }
 
-export type DashboardTrendExplorerSeries = DashboardRecord & {
+export type ProfileTrendExplorerSeries = ProfileRecord & {
   key: string
   label: string
   higher_is_better?: boolean
@@ -159,7 +159,7 @@ export type DashboardTrendExplorerSeries = DashboardRecord & {
   deltas?: Array<number | null>
 }
 
-export type DashboardTrendDistribution = DashboardRecord & {
+export type ProfileTrendDistribution = ProfileRecord & {
   count?: number
   mean?: number | null
   median?: number | null
@@ -167,21 +167,21 @@ export type DashboardTrendDistribution = DashboardRecord & {
   p90?: number | null
 }
 
-export type DashboardTrendMetricOverlay = DashboardRecord & {
+export type ProfileTrendMetricOverlay = ProfileRecord & {
   key: string
   label?: string
   higher_is_better?: boolean
   current_value?: number | null
   current_display?: string
-  team?: DashboardTrendDistribution
-  population?: DashboardTrendDistribution
+  team?: ProfileTrendDistribution
+  population?: ProfileTrendDistribution
   delta_vs_team_mean?: number | null
   delta_vs_population_mean?: number | null
   signal?: string
   reason?: string
 }
 
-export type DashboardSubmissionPatternGroup = DashboardRecord & {
+export type ProfileSubmissionPatternGroup = ProfileRecord & {
   code?: string
   title?: string
   metric_key?: string
@@ -192,16 +192,16 @@ export type DashboardSubmissionPatternGroup = DashboardRecord & {
   next_action?: string
 }
 
-export type DashboardTrendExplorerSummary = DashboardRecord & {
+export type ProfileTrendExplorerSummary = ProfileRecord & {
   evidence_sufficient?: boolean
   selected_metric?: string
   version_labels?: string[]
-  series?: DashboardTrendExplorerSeries[]
-  metric_overlays?: DashboardTrendMetricOverlay[]
-  submission_patterns?: DashboardSubmissionPatternGroup[]
+  series?: ProfileTrendExplorerSeries[]
+  metric_overlays?: ProfileTrendMetricOverlay[]
+  submission_patterns?: ProfileSubmissionPatternGroup[]
 }
 
-export type DashboardConfidenceInterval = DashboardRecord & {
+export type ProfileConfidenceInterval = ProfileRecord & {
   key?: string
   label?: string
   point_estimate?: number | null
@@ -213,13 +213,13 @@ export type DashboardConfidenceInterval = DashboardRecord & {
   interpretation?: string
 }
 
-export type DashboardConfidenceSummary = DashboardRecord & {
+export type ProfileConfidenceSummary = ProfileRecord & {
   evidence_sufficient?: boolean
-  intervals?: DashboardConfidenceInterval[]
+  intervals?: ProfileConfidenceInterval[]
   recommended_actions?: string[]
 }
 
-export type DashboardPatternSignal = DashboardRecord & {
+export type ProfilePatternSignal = ProfileRecord & {
   code?: string
   title?: string
   severity?: string
@@ -228,13 +228,13 @@ export type DashboardPatternSignal = DashboardRecord & {
   next_action?: string
 }
 
-export type DashboardPatternSummary = DashboardRecord & {
+export type ProfilePatternSummary = ProfileRecord & {
   evidence_sufficient?: boolean
   headline?: string
-  signals?: DashboardPatternSignal[]
+  signals?: ProfilePatternSignal[]
 }
 
-export type DashboardUnsupportedIssue = DashboardRecord & {
+export type ProfileUnsupportedIssue = ProfileRecord & {
   code?: string
   severity?: string
   message?: string
@@ -243,12 +243,12 @@ export type DashboardUnsupportedIssue = DashboardRecord & {
   recommended_action?: string
 }
 
-export type DashboardUnsupportedSummary = DashboardRecord & {
+export type ProfileUnsupportedSummary = ProfileRecord & {
   has_unsupported_state?: boolean
-  issues?: DashboardUnsupportedIssue[]
+  issues?: ProfileUnsupportedIssue[]
 }
 
-export type DashboardInstrumentationCheck = DashboardRecord & {
+export type ProfileInstrumentationCheck = ProfileRecord & {
   key?: string
   kind?: string
   required?: boolean
@@ -259,16 +259,16 @@ export type DashboardInstrumentationCheck = DashboardRecord & {
   message?: string
 }
 
-export type DashboardInstrumentationSummary = DashboardRecord & {
+export type ProfileInstrumentationSummary = ProfileRecord & {
   template_version?: string
   min_coverage_threshold?: number
   compliant?: boolean
   score?: number
-  checks?: DashboardInstrumentationCheck[]
+  checks?: ProfileInstrumentationCheck[]
   recommended_actions?: string[]
 }
 
-export type DashboardStatsInventoryField = DashboardRecord & {
+export type ProfileStatsInventoryField = ProfileRecord & {
   key?: string
   kind?: string
   present_count?: number
@@ -276,24 +276,24 @@ export type DashboardStatsInventoryField = DashboardRecord & {
   coverage?: number
 }
 
-export type DashboardStatsInventorySummary = DashboardRecord & {
+export type ProfileStatsInventorySummary = ProfileRecord & {
   total_episodes?: number
   completed_episodes?: number
   failed_episodes?: number
   distinct_metric_keys?: number
   distinct_tag_keys?: number
-  top_metric_keys?: DashboardStatsInventoryField[]
-  top_tag_keys?: DashboardStatsInventoryField[]
+  top_metric_keys?: ProfileStatsInventoryField[]
+  top_tag_keys?: ProfileStatsInventoryField[]
   notes?: string[]
 }
 
-export type DashboardActionSummary = DashboardRecord & {
+export type ProfileActionSummary = ProfileRecord & {
   rollout_recommendation?: string
   headline?: string
   actions?: string[]
 }
 
-export type DashboardOrchestrationExperimentHook = DashboardRecord & {
+export type ProfileOrchestrationExperimentHook = ProfileRecord & {
   id?: string
   priority?: number
   title?: string
@@ -303,7 +303,7 @@ export type DashboardOrchestrationExperimentHook = DashboardRecord & {
   acceptance_checks?: string[]
 }
 
-export type DashboardOrchestrationPayloadTemplate = DashboardRecord & {
+export type ProfileOrchestrationPayloadTemplate = ProfileRecord & {
   template_version?: string
   policy_version_id?: string
   rollout_gate?: string
@@ -311,22 +311,22 @@ export type DashboardOrchestrationPayloadTemplate = DashboardRecord & {
   experiment_ids?: string[]
 }
 
-export type DashboardOrchestrationSummary = DashboardRecord & {
+export type ProfileOrchestrationSummary = ProfileRecord & {
   evidence_sufficient?: boolean
   mode?: string
   headline?: string
-  experiments?: DashboardOrchestrationExperimentHook[]
-  payload_template?: DashboardOrchestrationPayloadTemplate
+  experiments?: ProfileOrchestrationExperimentHook[]
+  payload_template?: ProfileOrchestrationPayloadTemplate
 }
 
-export type DashboardCrashDumpSignature = DashboardRecord & {
+export type ProfileCrashDumpSignature = ProfileRecord & {
   signature?: string
   count?: number
   error_type?: string
   example_message?: string | null
 }
 
-export type DashboardCrashDumpEntry = DashboardRecord & {
+export type ProfileCrashDumpEntry = ProfileRecord & {
   episode_id?: string
   job_id?: string
   created_at?: string | null
@@ -336,49 +336,49 @@ export type DashboardCrashDumpEntry = DashboardRecord & {
   replay_url?: string | null
 }
 
-export type DashboardCrashDumpSummary = DashboardRecord & {
+export type ProfileCrashDumpSummary = ProfileRecord & {
   evidence_sufficient?: boolean
   headline?: string
   total_failed?: number
-  signatures?: DashboardCrashDumpSignature[]
-  entries?: DashboardCrashDumpEntry[]
+  signatures?: ProfileCrashDumpSignature[]
+  entries?: ProfileCrashDumpEntry[]
 }
 
-export type DashboardCapabilityCodeStatus = DashboardRecord & {
+export type ProfileCapabilityCodeStatus = ProfileRecord & {
   status?: 'yes' | 'partial' | 'no' | 'planned' | string
   support_type?: 'trained' | 'backed' | string
   training_source?: string | null
   evidence?: string[]
 }
 
-export type DashboardCapabilityCodeAudit = DashboardRecord & {
+export type ProfileCapabilityCodeAudit = ProfileRecord & {
   template_version?: string
   generated_at?: string
-  capabilities?: Record<string, DashboardCapabilityCodeStatus>
-  sources?: Record<string, DashboardCapabilityCodeStatus>
+  capabilities?: Record<string, ProfileCapabilityCodeStatus>
+  sources?: Record<string, ProfileCapabilityCodeStatus>
 }
 
-export type DashboardDerived = DashboardRecord & {
-  kpis: DashboardKpis
-  failures: DashboardFailures
-  team_comp?: DashboardTeamCompStats[]
-  opponent_metrics: Record<string, DashboardOpponentStats>
-  outcome?: DashboardOutcome
-  matchup?: DashboardMatchupSummary | null
-  trend?: DashboardTrendSummary | null
-  trend_explorer?: DashboardTrendExplorerSummary | null
-  confidence?: DashboardConfidenceSummary | null
-  patterns?: DashboardPatternSummary | null
-  unsupported?: DashboardUnsupportedSummary | null
-  instrumentation?: DashboardInstrumentationSummary | null
-  stats_inventory?: DashboardStatsInventorySummary | null
-  actions?: DashboardActionSummary | null
-  orchestration?: DashboardOrchestrationSummary | null
-  crash_dump?: DashboardCrashDumpSummary | null
-  capability_code_audit?: DashboardCapabilityCodeAudit | null
+export type ProfileDerived = ProfileRecord & {
+  kpis: ProfileKpis
+  failures: ProfileFailures
+  team_comp?: ProfileTeamCompStats[]
+  opponent_metrics: Record<string, ProfileOpponentStats>
+  outcome?: ProfileOutcome
+  matchup?: ProfileMatchupSummary | null
+  trend?: ProfileTrendSummary | null
+  trend_explorer?: ProfileTrendExplorerSummary | null
+  confidence?: ProfileConfidenceSummary | null
+  patterns?: ProfilePatternSummary | null
+  unsupported?: ProfileUnsupportedSummary | null
+  instrumentation?: ProfileInstrumentationSummary | null
+  stats_inventory?: ProfileStatsInventorySummary | null
+  actions?: ProfileActionSummary | null
+  orchestration?: ProfileOrchestrationSummary | null
+  crash_dump?: ProfileCrashDumpSummary | null
+  capability_code_audit?: ProfileCapabilityCodeAudit | null
 }
 
-export type DashboardPolicy = DashboardRecord & {
+export type ProfilePolicy = ProfileRecord & {
   id: string
   name: string
   version: number
@@ -387,7 +387,7 @@ export type DashboardPolicy = DashboardRecord & {
   matches?: number
 }
 
-export type DashboardSelection = DashboardRecord & {
+export type ProfileSelection = ProfileRecord & {
   sampled_episode_count: number
   limit?: number
   offset?: number
@@ -396,23 +396,23 @@ export type DashboardSelection = DashboardRecord & {
   baseline_limit?: number | null
 }
 
-export type DashboardResponse = DashboardRecord & {
-  policy: DashboardPolicy
+export type ProfileResponse = ProfileRecord & {
+  policy: ProfilePolicy
   season: string
   generated_at: string
-  episodes: DashboardEpisode[]
-  derived: DashboardDerived
-  selection: DashboardSelection
-  role_percentiles?: DashboardRolePercentilesResponse | null
+  episodes: ProfileEpisode[]
+  derived: ProfileDerived
+  selection: ProfileSelection
+  role_percentiles?: ProfileRolePercentilesResponse | null
   diagnose_runs?: DiagnoseRunSummary[] | null
 }
 
-export type DashboardAnalysisResponse = {
+export type ProfileAnalysisResponse = {
   analysis: string
   data_sources: string[]
 }
 
-export type DashboardRoleMetricDef = {
+export type ProfileRoleMetricDef = {
   key: string
   source_names: string[]
   higher_is_better: boolean
@@ -420,7 +420,7 @@ export type DashboardRoleMetricDef = {
   overall_weight?: number
 }
 
-export type DashboardRolePercentileMetric = {
+export type ProfileRolePercentileMetric = {
   avg?: number
   percentile?: number
   higher_is_better?: boolean
@@ -429,22 +429,22 @@ export type DashboardRolePercentileMetric = {
   source_metrics?: Record<string, unknown>
 }
 
-export type DashboardRolePercentileRow = {
+export type ProfileRolePercentileRow = {
   role: string
   percentile: number
   details?: {
-    metrics?: Record<string, DashboardRolePercentileMetric>
+    metrics?: Record<string, ProfileRolePercentileMetric>
     overall_percentile?: number
     [key: string]: unknown
   }
   updated_at: string
 }
 
-export type DashboardRolePercentilesResponse = {
+export type ProfileRolePercentilesResponse = {
   pool_id: string | null
   pool_name: string | null
-  roles: Record<string, DashboardRoleMetricDef[]>
-  rows: DashboardRolePercentileRow[]
+  roles: Record<string, ProfileRoleMetricDef[]>
+  rows: ProfileRolePercentileRow[]
 }
 
 export type DiagnoseAxis = 'stability' | 'efficiency' | 'control' | 'social_coordination'
@@ -461,7 +461,7 @@ export type DiagnoseValidityReport = {
   checks: DiagnoseValidityCheck[]
 }
 
-export type DiagnoseInterpretationStability = DashboardRecord & {
+export type DiagnoseInterpretationStability = ProfileRecord & {
   stable: boolean
   snapshot_count?: number
   dominant_issue_stable?: boolean
@@ -469,7 +469,7 @@ export type DiagnoseInterpretationStability = DashboardRecord & {
   notes?: string[]
 }
 
-export type DiagnoseManifest = DashboardRecord & {
+export type DiagnoseManifest = ProfileRecord & {
   run_id: string
   created_at: string
   command: string
@@ -483,7 +483,7 @@ export type DiagnoseManifest = DashboardRecord & {
   interpretation_stability: DiagnoseInterpretationStability
 }
 
-export type DiagnoseAxisScore = DashboardRecord & {
+export type DiagnoseAxisScore = ProfileRecord & {
   axis: DiagnoseAxis
   normalized_score: number
   raw_score: number
@@ -499,7 +499,7 @@ export type DiagnoseAxisScore = DashboardRecord & {
   }
 }
 
-export type DiagnoseProbeDefinition = DashboardRecord & {
+export type DiagnoseProbeDefinition = ProfileRecord & {
   probe_id: string
   axis: DiagnoseAxis
   mission: string
@@ -508,7 +508,7 @@ export type DiagnoseProbeDefinition = DashboardRecord & {
   pass_fail_threshold: string
 }
 
-export type DiagnoseProbeEvaluation = DashboardRecord & {
+export type DiagnoseProbeEvaluation = ProfileRecord & {
   probe_id: string
   axis: DiagnoseAxis
   passed: boolean
@@ -516,7 +516,7 @@ export type DiagnoseProbeEvaluation = DashboardRecord & {
   evidence_refs: string[]
 }
 
-export type DiagnoseSymptom = DashboardRecord & {
+export type DiagnoseSymptom = ProfileRecord & {
   symptom_id: string
   axis: DiagnoseAxis
   severity: number
@@ -526,7 +526,7 @@ export type DiagnoseSymptom = DashboardRecord & {
   expected_effect: string
 }
 
-export type DiagnosePrescription = DashboardRecord & {
+export type DiagnosePrescription = ProfileRecord & {
   symptom_id: string
   action: string
   owner: string
@@ -540,7 +540,7 @@ export type DiagnoseTournamentObjectiveContext = {
   aligned_junction_held_stage2_mirror?: number | null
 }
 
-export type DiagnoseSocialReview = DashboardRecord & {
+export type DiagnoseSocialReview = ProfileRecord & {
   confirmed: boolean
   severity: number
   confidence: number
@@ -548,7 +548,7 @@ export type DiagnoseSocialReview = DashboardRecord & {
   evidence_refs?: string[]
 }
 
-export type DiagnoseStage2DiagnosisDelta = DashboardRecord & {
+export type DiagnoseStage2DiagnosisDelta = ProfileRecord & {
   stage1_dominant_issue: string
   final_dominant_issue: string
   changed: boolean
@@ -556,13 +556,13 @@ export type DiagnoseStage2DiagnosisDelta = DashboardRecord & {
   evidence_refs: string[]
 }
 
-export type DiagnoseEvidenceIndex = DashboardRecord & {
+export type DiagnoseEvidenceIndex = ProfileRecord & {
   metric_refs?: string[]
   replay_refs?: string[]
   baseline_refs?: string[]
 }
 
-export type DiagnoseDoctorNote = DashboardRecord & {
+export type DiagnoseDoctorNote = ProfileRecord & {
   run_id: string
   status: string
   diagnosis_status?: string

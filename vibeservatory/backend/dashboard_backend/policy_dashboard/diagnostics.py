@@ -1,6 +1,6 @@
-"""Dashboard computation logic for policy performance analysis.
+"""Profile computation logic for policy performance analysis.
 
-Ported from skills/cg.policy-dashboard/generate.py — pure functions only, no I/O.
+Ported from the archived single-policy analysis generator — pure functions only, no I/O.
 """
 
 from __future__ import annotations

@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  fetchDashboardAnalysis,
-  fetchDashboardData,
-  fetchDashboardDefaultData,
+  fetchProfileAnalysis,
+  fetchProfileData,
+  fetchProfileDefaultData,
   fetchPantheonStories,
   uploadDiagnoseBundle,
 } from './api'
-import type { DashboardResponse } from './api'
+import type { ProfileResponse } from './api'
 
-const DASHBOARD_RESPONSE: DashboardResponse = {
+const PROFILE_RESPONSE: ProfileResponse = {
   policy: {
     id: '7e16ac5f-7fe6-4970-940c-acc2d6c29013',
     name: 'glanky',
@@ -36,8 +36,8 @@ afterEach(() => {
   window.history.replaceState({}, '', '/')
 })
 
-function mockDashboardFetch() {
-  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(DASHBOARD_RESPONSE)))
+function mockProfileFetch() {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(PROFILE_RESPONSE)))
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
 }
@@ -48,26 +48,26 @@ function readAuthHeader(fetchMock: ReturnType<typeof vi.fn>): string | undefined
   return headers['X-Auth-Token']
 }
 
-describe('dashboard api', () => {
+describe('profile api', () => {
   it('falls back from /default/data to /default + /{id}/data during rolling deploy mismatch', async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ detail: 'Invalid policy version id format' }), { status: 422 })
       )
-      .mockResolvedValueOnce(new Response(JSON.stringify({ policy_version_id: DASHBOARD_RESPONSE.policy.id })))
-      .mockResolvedValueOnce(new Response(JSON.stringify(DASHBOARD_RESPONSE)))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ policy_version_id: PROFILE_RESPONSE.policy.id })))
+      .mockResolvedValueOnce(new Response(JSON.stringify(PROFILE_RESPONSE)))
     vi.stubGlobal('fetch', fetchMock)
 
-    const response = await fetchDashboardDefaultData()
+    const response = await fetchProfileDefaultData()
 
-    expect(response.policy.id).toBe(DASHBOARD_RESPONSE.policy.id)
+    expect(response.policy.id).toBe(PROFILE_RESPONSE.policy.id)
     expect(fetchMock).toHaveBeenCalledTimes(3)
-    expect(String(fetchMock.mock.calls[0][0])).toContain('/policy-dashboard/v1/policies/versions/default/data')
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/profile/v1/policies/versions/default/data')
     expect(String(fetchMock.mock.calls[0][0])).not.toContain('include=')
-    expect(String(fetchMock.mock.calls[1][0])).toContain('/policy-dashboard/v1/policies/versions/default')
+    expect(String(fetchMock.mock.calls[1][0])).toContain('/profile/v1/policies/versions/default')
     expect(String(fetchMock.mock.calls[2][0])).toContain(
-      `/policy-dashboard/v1/policies/versions/${encodeURIComponent(DASHBOARD_RESPONSE.policy.id)}/data`
+      `/profile/v1/policies/versions/${encodeURIComponent(PROFILE_RESPONSE.policy.id)}/data`
     )
     expect(String(fetchMock.mock.calls[2][0])).not.toContain('include=')
   })
@@ -79,14 +79,14 @@ describe('dashboard api', () => {
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ detail: 'Service temporarily unavailable' }), { status: 503 })
       )
-      .mockResolvedValueOnce(new Response(JSON.stringify(DASHBOARD_RESPONSE)))
+      .mockResolvedValueOnce(new Response(JSON.stringify(PROFILE_RESPONSE)))
     vi.stubGlobal('fetch', fetchMock)
 
-    const pending = fetchDashboardData(DASHBOARD_RESPONSE.policy.id)
+    const pending = fetchProfileData(PROFILE_RESPONSE.policy.id)
     await vi.advanceTimersByTimeAsync(351)
     const response = await pending
 
-    expect(response.policy.id).toBe(DASHBOARD_RESPONSE.policy.id)
+    expect(response.policy.id).toBe(PROFILE_RESPONSE.policy.id)
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
@@ -98,7 +98,7 @@ describe('dashboard api', () => {
       .mockResolvedValueOnce(new Response('<html>temporarily unavailable</html>', { status: 503 }))
     vi.stubGlobal('fetch', fetchMock)
 
-    const pending = fetchDashboardData(DASHBOARD_RESPONSE.policy.id)
+    const pending = fetchProfileData(PROFILE_RESPONSE.policy.id)
     void pending.catch(() => undefined)
     await vi.advanceTimersByTimeAsync(351)
 
@@ -110,63 +110,63 @@ describe('dashboard api', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('<html>ok but not json</html>'))
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(fetchDashboardData(DASHBOARD_RESPONSE.policy.id)).rejects.toBeInstanceOf(SyntaxError)
+    await expect(fetchProfileData(PROFILE_RESPONSE.policy.id)).rejects.toBeInstanceOf(SyntaxError)
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('fetches the main dashboard summary without eager role or diagnose embeds', async () => {
-    const fetchMock = mockDashboardFetch()
+  it('fetches the main profile summary without eager role or diagnose embeds', async () => {
+    const fetchMock = mockProfileFetch()
 
-    await fetchDashboardData(DASHBOARD_RESPONSE.policy.id)
+    await fetchProfileData(PROFILE_RESPONSE.policy.id)
 
     expect(String(fetchMock.mock.calls[0][0])).toContain(
-      `/policy-dashboard/v1/policies/versions/${encodeURIComponent(DASHBOARD_RESPONSE.policy.id)}/data`
+      `/profile/v1/policies/versions/${encodeURIComponent(PROFILE_RESPONSE.policy.id)}/data`
     )
     expect(String(fetchMock.mock.calls[0][0])).not.toContain('include=')
   })
 
   it('prefers URL hash token over cookie, stores it in sessionStorage, and scrubs it from the URL', async () => {
-    const fetchMock = mockDashboardFetch()
+    const fetchMock = mockProfileFetch()
     document.cookie = 'observatory_auth_token=cookie-token'
     window.history.replaceState({}, '', '/?policyVersionId=test-policy#hash-token')
 
-    await fetchDashboardData(DASHBOARD_RESPONSE.policy.id)
+    await fetchProfileData(PROFILE_RESPONSE.policy.id)
 
     expect(readAuthHeader(fetchMock)).toBe('hash-token')
-    expect(window.sessionStorage.getItem('policy-dashboard-auth-token')).toBe('hash-token')
+    expect(window.sessionStorage.getItem('vibeservatory-auth-token')).toBe('hash-token')
     expect(new URL(window.location.href).hash).toBe('')
   })
 
   it('ignores query-string authToken and falls back to cookie', async () => {
-    const fetchMock = mockDashboardFetch()
+    const fetchMock = mockProfileFetch()
     document.cookie = 'observatory_auth_token=cookie-token'
     window.history.replaceState({}, '', '/?policyVersionId=test-policy&authToken=query-token')
 
-    await fetchDashboardData(DASHBOARD_RESPONSE.policy.id)
+    await fetchProfileData(PROFILE_RESPONSE.policy.id)
 
     expect(readAuthHeader(fetchMock)).toBe('cookie-token')
   })
 
   it('uses sessionStorage auth token when URL fragment is gone', async () => {
-    const fetchMock = mockDashboardFetch()
-    window.sessionStorage.setItem('policy-dashboard-auth-token', 'session-token')
+    const fetchMock = mockProfileFetch()
+    window.sessionStorage.setItem('vibeservatory-auth-token', 'session-token')
     document.cookie = 'observatory_auth_token=cookie-token'
     window.history.replaceState({}, '', '/?policyVersionId=test-policy')
 
-    await fetchDashboardData(DASHBOARD_RESPONSE.policy.id)
+    await fetchProfileData(PROFILE_RESPONSE.policy.id)
 
     expect(readAuthHeader(fetchMock)).toBe('session-token')
   })
 
   it('overrides stored session token when a fresh hash token appears', async () => {
-    const fetchMock = mockDashboardFetch()
-    window.sessionStorage.setItem('policy-dashboard-auth-token', 'old-session-token')
+    const fetchMock = mockProfileFetch()
+    window.sessionStorage.setItem('vibeservatory-auth-token', 'old-session-token')
     window.history.replaceState({}, '', '/?policyVersionId=test-policy#fresh-hash-token')
 
-    await fetchDashboardData(DASHBOARD_RESPONSE.policy.id)
+    await fetchProfileData(PROFILE_RESPONSE.policy.id)
 
     expect(readAuthHeader(fetchMock)).toBe('fresh-hash-token')
-    expect(window.sessionStorage.getItem('policy-dashboard-auth-token')).toBe('fresh-hash-token')
+    expect(window.sessionStorage.getItem('vibeservatory-auth-token')).toBe('fresh-hash-token')
   })
 
   it('fetches pantheon stories from the pantheon service route', async () => {
@@ -186,17 +186,17 @@ describe('dashboard api', () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain('/pantheon/v1/stories')
   })
 
-  it('posts dashboard analysis with a trimmed anthropic header', async () => {
+  it('posts profile analysis with a trimmed anthropic header', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValue(new Response(JSON.stringify({ analysis: 'looks good', data_sources: ['dashboard'] })))
+      .mockResolvedValue(new Response(JSON.stringify({ analysis: 'looks good', data_sources: ['profile'] })))
     vi.stubGlobal('fetch', fetchMock)
 
-    const response = await fetchDashboardAnalysis(DASHBOARD_RESPONSE.policy.id, '  test-key  ')
+    const response = await fetchProfileAnalysis(PROFILE_RESPONSE.policy.id, '  test-key  ')
 
     expect(response.analysis).toBe('looks good')
     expect(String(fetchMock.mock.calls[0][0])).toContain(
-      `/policy-dashboard/v1/policies/versions/${encodeURIComponent(DASHBOARD_RESPONSE.policy.id)}/analysis`
+      `/profile/v1/policies/versions/${encodeURIComponent(PROFILE_RESPONSE.policy.id)}/analysis`
     )
     const requestInit = fetchMock.mock.calls[0][1] as RequestInit
     const headers = requestInit.headers as Record<string, string>

@@ -12,10 +12,10 @@
     "backend_required_route": "/pantheon/v1/stories"
   },
   {
-    "name": "policy-dashboard",
-    "top_level_folder": "policy-dashboard",
-    "frontend_host_path": "/policy-dashboard",
-    "backend_required_route": "/policy-dashboard/v1/policies/versions/default/data"
+    "name": "profile",
+    "top_level_folder": "profile",
+    "frontend_host_path": "/profile",
+    "backend_required_route": "/profile/v1/policies/versions/default/data"
   },
   {
     "name": "chatprop",

@@ -1,1 +1,1 @@
-"""Chatprop routes served by the vibeservatory dashboard backend."""
+"""Chatprop routes served by the Vibeservatory backend."""
