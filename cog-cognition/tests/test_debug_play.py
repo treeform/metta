@@ -40,7 +40,18 @@ def test_debug_play_defaults_to_log_and_prints_summary(monkeypatch, tmp_path: Pa
     output = capsys.readouterr().out
     assert exit_code == 0
     assert captured["check"] is False
-    assert captured["command"] == ["cogames", "play", "-m", "machina_1", "-p", "class=noop", "--render", "log"]
+    assert captured["command"] == [
+        "cogames",
+        "play",
+        "-m",
+        "machina_1",
+        "-p",
+        "class=noop",
+        "--action-timeout-ms",
+        "30000",
+        "--render",
+        "log",
+    ]
     assert Path(str(captured["env"][DEBUG_ARTIFACT_DIR_ENV])) == tmp_path.resolve()
     assert "Policy Debug Artifacts" in output
     assert "SemanticEntity" in output
@@ -72,4 +83,55 @@ def test_debug_play_preserves_explicit_render(monkeypatch, tmp_path: Path) -> No
     )
 
     assert exit_code == 0
-    assert captured["command"] == ["cogames", "play", "-m", "machina_1", "--render", "unicode", "-p", "class=noop"]
+    assert captured["command"] == [
+        "cogames",
+        "play",
+        "-m",
+        "machina_1",
+        "--render",
+        "unicode",
+        "-p",
+        "class=noop",
+        "--action-timeout-ms",
+        "30000",
+    ]
+
+
+def test_debug_play_preserves_explicit_action_timeout(monkeypatch, tmp_path: Path) -> None:
+    captured: dict[str, object] = {}
+
+    def _fake_run(command: list[str], *, env: dict[str, str], check: bool) -> subprocess.CompletedProcess[str]:
+        captured["command"] = command
+        captured["env"] = env
+        captured["check"] = check
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(debug_play.subprocess, "run", _fake_run)
+
+    exit_code = debug_play.main(
+        [
+            "--artifact-dir",
+            str(tmp_path),
+            "--",
+            "-m",
+            "machina_1",
+            "-p",
+            "class=noop",
+            "--action-timeout-ms",
+            "1234",
+        ]
+    )
+
+    assert exit_code == 0
+    assert captured["command"] == [
+        "cogames",
+        "play",
+        "-m",
+        "machina_1",
+        "-p",
+        "class=noop",
+        "--action-timeout-ms",
+        "1234",
+        "--render",
+        "log",
+    ]

@@ -11,9 +11,15 @@ from cog_cyborg.runtime.artifacts import (
     render_debug_artifact_summary,
 )
 
+_DEFAULT_ACTION_TIMEOUT_MS = 30_000
+
 
 def _render_was_explicit(args: list[str]) -> bool:
     return any(arg in {"-r", "--render"} or arg.startswith("--render=") for arg in args)
+
+
+def _action_timeout_was_explicit(args: list[str]) -> bool:
+    return any(arg == "--action-timeout-ms" or arg.startswith("--action-timeout-ms=") for arg in args)
 
 
 def _normalize_play_args(raw_args: list[str]) -> list[str]:
@@ -45,6 +51,8 @@ def main(argv: list[str] | None = None) -> int:
 
     artifact_root = prepare_debug_artifact_root(parsed.artifact_dir)
     command = ["cogames", "play", *play_args]
+    if not _action_timeout_was_explicit(play_args):
+        command.extend(["--action-timeout-ms", str(_DEFAULT_ACTION_TIMEOUT_MS)])
     if not _render_was_explicit(play_args):
         command.extend(["--render", "log"])
 
