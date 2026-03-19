@@ -68,6 +68,16 @@ function compareUniverseSeasons(
   return (right.created_at ?? "").localeCompare(left.created_at ?? "");
 }
 
+function compareUniverseGameSeasons(
+  left: UniverseSeasonLike,
+  right: UniverseSeasonLike,
+): number {
+  const byMatchCount = right.match_count - left.match_count;
+  if (byMatchCount !== 0) return byMatchCount;
+
+  return compareUniverseSeasons(left, right);
+}
+
 function normalizeStageTitle(title: string) {
   const separatorIndex = title.indexOf(":");
   if (separatorIndex === -1) {
@@ -119,7 +129,7 @@ export function pickUniverseSeason<
 export function buildUniverseGameCards(
   seasons: readonly UniverseSeasonLike[],
 ): UniverseGameCard[] {
-  return [...seasons].sort(compareUniverseSeasons).map((season) => ({
+  return [...seasons].sort(compareUniverseGameSeasons).map((season) => ({
     href: seasonRoute(season.name, {
       mode: seasonTabModeForTournamentType(season.tournament_type),
     }),

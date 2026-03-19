@@ -150,7 +150,7 @@ describe("buildUniverseStageCards", () => {
 });
 
 describe("buildUniverseGameCards", () => {
-  it("sorts active seasons to the top and builds observatory links", () => {
+  it("ranks seasons by match count and builds observatory links", () => {
     const cards = buildUniverseGameCards([
       {
         name: "beta-teams",
@@ -165,6 +165,20 @@ describe("buildUniverseGameCards", () => {
         match_count: 1381,
         stage_count: 7,
         created_at: "2026-03-03T18:48:29.455281+00:00",
+      },
+      {
+        name: "beta-no-clips",
+        display_name: "CvC No Clips",
+        summary: "No clips summary",
+        status: "in_progress",
+        canonical: false,
+        is_default: false,
+        tournament_type: "freeplay",
+        entrant_count: 12,
+        active_entrant_count: 8,
+        match_count: 2104,
+        stage_count: 3,
+        created_at: "2026-03-18T18:44:10.429377+00:00",
       },
       {
         name: "beta-cvc",
@@ -184,12 +198,19 @@ describe("buildUniverseGameCards", () => {
 
     expect(cards[0]).toEqual(
       expect.objectContaining({
+        href: "/observatory/freeplay/beta-no-clips",
+        label: "CvC No Clips",
+        meta: "Freeplay",
+      }),
+    );
+    expect(cards[1]).toEqual(
+      expect.objectContaining({
         href: "/observatory/freeplay/beta-cvc",
         label: "CvC Freeplay",
         meta: "Freeplay",
       }),
     );
-    expect(cards[1]).toEqual(
+    expect(cards[2]).toEqual(
       expect.objectContaining({
         href: "/observatory/tournament/beta-teams",
         label: "CvC Tournament",

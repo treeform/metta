@@ -34,6 +34,7 @@ import {
   buildUniverseGameCards,
   buildUniverseStageCards,
   pickUniverseSeason,
+  type UniverseGameCard,
   type UniverseStageTone,
 } from "./model";
 import {
@@ -215,6 +216,54 @@ function TopPlayersTable({
             <TD className="text-foreground-muted text-xs sm:text-sm">
               {entry.team_ranks.join(", ")}
             </TD>
+          </TR>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function TopGamesTable({ games }: { games: UniverseGameCard[] }) {
+  if (games.length === 0) {
+    return (
+      <div className="text-foreground-muted py-6 text-sm">
+        No competition surfaces yet.
+      </div>
+    );
+  }
+
+  return (
+    <Table theme="light">
+      <TableHeader>
+        <TH>Rank</TH>
+        <TH>Game</TH>
+        <TH className="text-right">Matches</TH>
+        <TH className="text-right">Entrants</TH>
+        <TH className="text-right">Stages</TH>
+      </TableHeader>
+      <TableBody>
+        {games.map((game, index) => (
+          <TR key={game.href}>
+            <TD className="font-medium">{index + 1}</TD>
+            <TD>
+              <StyledLink href={game.href}>{game.label}</StyledLink>
+              <div className="text-foreground-muted mt-1 flex flex-wrap items-center gap-2 text-xs">
+                <span>{game.meta}</span>
+                <span
+                  className={clsx(
+                    "rounded-full px-1.5 py-0.5 font-semibold uppercase",
+                    seasonStatusClasses(game.status),
+                  )}
+                >
+                  {formatStatus(game.status)}
+                </span>
+              </div>
+            </TD>
+            <TD className="text-foreground text-right font-medium">
+              {formatCount(game.matchCount)}
+            </TD>
+            <TD className="text-right">{formatCount(game.visibleEntrants)}</TD>
+            <TD className="text-right">{formatCount(game.stageCount)}</TD>
           </TR>
         ))}
       </TableBody>
@@ -547,69 +596,10 @@ export default async function UniversePage() {
               contentClassName="space-y-4"
             >
               <p className="text-foreground-muted text-sm">
-                The main competition surfaces currently running across Universe.
+                Competition surfaces ranked by total matches.
               </p>
-              <div className="space-y-3">
-                {gameCards.map((card) => (
-                  <StyledLink
-                    key={card.href}
-                    href={card.href}
-                    theme="muted"
-                    className="border-border hover:bg-surface-alt block rounded-[1.35rem] border bg-gradient-to-br from-white/55 to-white/10 p-4 no-underline shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-[transform,border-color,box-shadow,background-color] hover:-translate-y-0.5 hover:border-blue-500/35 hover:shadow-[0_22px_44px_-34px_rgba(96,165,250,0.7)] dark:from-white/[0.04] dark:to-white/[0.01]"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-foreground text-base font-semibold">
-                            {card.label}
-                          </span>
-                          <span className="text-foreground-muted text-[11px] tracking-[0.14em] uppercase">
-                            {card.meta}
-                          </span>
-                        </div>
-                        <p className="text-foreground-muted max-w-xl text-sm leading-5">
-                          {card.summary}
-                        </p>
-                      </div>
-                      <span
-                        className={clsx(
-                          "rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase",
-                          seasonStatusClasses(card.status),
-                        )}
-                      >
-                        {formatStatus(card.status)}
-                      </span>
-                    </div>
-                    <div className="mt-4 grid gap-2 sm:grid-cols-3">
-                      {[
-                        {
-                          label: "Active entrants",
-                          value: formatCount(card.visibleEntrants),
-                        },
-                        {
-                          label: "Matches",
-                          value: formatCount(card.matchCount),
-                        },
-                        {
-                          label: "Stages",
-                          value: formatCount(card.stageCount),
-                        },
-                      ].map((stat) => (
-                        <div
-                          key={stat.label}
-                          className="bg-surface-alt/80 border-border rounded-xl border px-3 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
-                        >
-                          <div className="text-foreground text-lg font-semibold">
-                            {stat.value}
-                          </div>
-                          <div className="text-foreground-muted text-[11px] tracking-[0.12em] uppercase">
-                            {stat.label}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </StyledLink>
-                ))}
+              <div className="overflow-hidden rounded-[1.25rem] border border-white/8 bg-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] dark:bg-white/[0.02]">
+                <TopGamesTable games={gameCards} />
               </div>
             </UniverseCard>
           </div>
