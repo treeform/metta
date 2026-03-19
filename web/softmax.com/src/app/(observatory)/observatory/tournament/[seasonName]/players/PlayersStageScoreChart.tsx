@@ -31,6 +31,7 @@ export type PolicyStageSeries = {
 type PlayersStageScoreChartProps = {
   stages: ChartStage[];
   series: PolicyStageSeries[];
+  chartHeight?: number;
 };
 
 type ChartPointCustom = {
@@ -65,6 +66,7 @@ const escapeHtml = (value: string): string =>
 export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
   stages,
   series,
+  chartHeight,
 }) => {
   const [scoreMode, setScoreMode] = useState<ScoreMode>("percentile");
   const [hoveredPolicyId, setHoveredPolicyId] = useState<string | null>(null);
@@ -308,6 +310,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
       chart: {
         type: "spline",
         backgroundColor: "transparent",
+        height: chartHeight,
         animation: false,
         spacingTop: 14,
         spacingRight: 20,
@@ -422,6 +425,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
     stageLabelByKey,
     stages,
     toggleFocusedPolicy,
+    chartHeight,
     yAxisDigits,
     yDomain,
   ]);
@@ -431,7 +435,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
   }
 
   return (
-    <div className="border-border-subtle bg-surface-alt rounded-lg border">
+    <div className="border-border-subtle bg-surface-alt flex flex-col overflow-hidden rounded-lg border">
       <div className="border-border-subtle flex items-center justify-end gap-2 border-b px-3 py-2">
         <button
           type="button"
@@ -459,8 +463,9 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
         </button>
       </div>
       <div
-        className="h-[420px] w-full"
+        className="w-full"
         onMouseLeave={() => setHoveredPolicyId(null)}
+        style={{ height: chartHeight ?? 420 }}
       >
         <HighchartsReact
           highcharts={Highcharts}

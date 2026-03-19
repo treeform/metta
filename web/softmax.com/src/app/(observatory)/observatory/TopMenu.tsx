@@ -32,6 +32,7 @@ import {
   smartPlugsRoute,
   sqlQueryRoute,
   tournamentRoute,
+  universeRoute,
 } from "@observatory/lib/routes";
 
 import { AppContext } from "./AppContext";
@@ -149,6 +150,7 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
 
   const isPoliciesActive =
     pathname === "/" || pathname.startsWith("/observatory/policies");
+  const isUniverseActive = pathname.startsWith("/observatory/universe");
   const isFreeplayActive = pathname.startsWith("/observatory/freeplay");
   const isTournamentActive = pathname.startsWith("/observatory/tournament");
   const vibeservatoryMenuLinks = [
@@ -182,6 +184,11 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
       isActive: pathname.startsWith("/observatory/chatprop"),
       label: "Chatprop",
     },
+    {
+      href: smartPlugsRoute(),
+      isActive: pathname.startsWith("/observatory/infra/smart-plugs"),
+      label: "Smart Plugs",
+    },
   ];
 
   return (
@@ -201,6 +208,11 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
         </span>
       </Link>
       <div className="flex min-w-0 flex-1">
+        {isSoftmaxTeamMember && (
+          <MenuLink href={universeRoute()} isActive={isUniverseActive}>
+            Universe
+          </MenuLink>
+        )}
         <MenuLink href={policiesRoute()} isActive={isPoliciesActive}>
           Policies
         </MenuLink>
@@ -229,12 +241,6 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
               isActive={pathname === "/observatory/sql-query"}
             >
               SQL Query
-            </MenuLink>
-            <MenuLink
-              href={smartPlugsRoute()}
-              isActive={pathname.startsWith("/observatory/infra/smart-plugs")}
-            >
-              Smart Plugs
             </MenuLink>
             {isSoftmaxAdmin && (
               <MenuLink

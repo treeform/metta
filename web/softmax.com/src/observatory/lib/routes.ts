@@ -46,6 +46,10 @@ export function pantheonRoute() {
   return "/observatory/pantheon";
 }
 
+export function universeRoute() {
+  return "/observatory/universe";
+}
+
 export function tournamentRoute(params?: { mode?: SeasonTabMode }) {
   return competitionBasePath(params?.mode);
 }
