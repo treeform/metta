@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     DASHBOARD_DEV_AUTH_BYPASS: bool = True
 
     ANTHROPIC_API_KEY: str | None = None
+    CLAUDE_CODE_USE_BEDROCK: bool = False
+    ANTHROPIC_MODEL: str | None = None
 
 
 settings = Settings()

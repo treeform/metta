@@ -23,6 +23,7 @@ members = [
     "metta-chatprop",
     "metta-common",
     "metta-pr-similarity-mcp",
+    "metta-replay-analysis",
     "mettagrid",
     "mettagrid-sdk",
     "softmax",
@@ -2495,6 +2496,7 @@ dependencies = [
     { name = "metta-app-backend" },
     { name = "metta-chatprop" },
     { name = "metta-common" },
+    { name = "metta-replay-analysis" },
     { name = "mettagrid-sdk" },
     { name = "ninja" },
     { name = "numpy" },
@@ -2642,6 +2644,7 @@ requires-dist = [
     { name = "metta-app-backend", editable = "app_backend" },
     { name = "metta-chatprop", editable = "chatprop" },
     { name = "metta-common", editable = "common" },
+    { name = "metta-replay-analysis", editable = "replay_analysis" },
     { name = "mettagrid-sdk", editable = "mettagrid-sdk" },
     { name = "ninja", specifier = ">=1.11.1" },
     { name = "numpy", specifier = "==2.3.3" },
@@ -2943,6 +2946,41 @@ requires-dist = [
     { name = "google-genai", specifier = ">=1.46.0" },
     { name = "mcp", specifier = ">=1.0.0" },
     { name = "numpy", specifier = "==2.3.3" },
+]
+
+[[package]]
+name = "metta-replay-analysis"
+version = "0.1.0"
+source = { editable = "replay_analysis" }
+dependencies = [
+    { name = "anthropic" },
+    { name = "httpx" },
+    { name = "pydantic" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pyright" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "pytest-xdist" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "anthropic", specifier = ">=0.64.0" },
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "pydantic", specifier = ">=2.12.2" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pyright", specifier = ">=1.1.401" },
+    { name = "pytest", specifier = ">=8.3.3" },
+    { name = "pytest-cov", specifier = ">=6.1.1" },
+    { name = "pytest-xdist", specifier = ">=3.8.0" },
+    { name = "ruff", specifier = ">=0.11.13" },
 ]
 
 [[package]]

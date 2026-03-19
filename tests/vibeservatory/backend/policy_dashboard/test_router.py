@@ -521,3 +521,27 @@ def test_profile_analysis_accepts_request_scoped_api_key(monkeypatch: Any) -> No
     )
     assert response.status_code == 418
     assert response.json()["detail"] == "request-key-path-reached"
+
+
+def test_replay_chat_requires_auth(monkeypatch: Any) -> None:
+    calls: list[str] = []
+
+    async def fake_request_bedrock_message(**_kwargs: Any) -> str:
+        calls.append("called")
+        return "ok"
+
+    monkeypatch.setattr(
+        "vibeservatory.backend.dashboard_backend.policy_dashboard.router.request_bedrock_message",
+        fake_request_bedrock_message,
+    )
+
+    client = create_test_client(create_profile_router(), base_url="http://profile.softmax-research.net")
+
+    response = client.post(
+        "/profile/v1/policies/versions/chat",
+        json={"messages": [{"role": "user", "content": "hello"}]},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Failed to authenticate"
+    assert calls == []

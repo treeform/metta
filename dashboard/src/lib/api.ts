@@ -18,8 +18,7 @@ const POLICY_VERSIONS_BASE_PATH = '/profile/v1/policies/versions'
 const DIAGNOSE_RUNS_BASE_PATH = '/diagnose/v1/runs'
 const PANTHEON_STORIES_PATH = '/pantheon/v1/stories'
 
-export const PROFILE_API_BASE_URL =
-  process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL?.replace(/\/$/, '') ?? DEFAULT_BASE_URL
+export const PROFILE_API_BASE_URL = process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL?.replace(/\/$/, '') ?? DEFAULT_BASE_URL
 
 type RequestMethod = 'GET' | 'POST'
 type RequestBody = string | FormData | undefined
@@ -65,13 +64,17 @@ function readCookieToken(): string | null {
   return null
 }
 
-function requestHeaders(extraHeaders?: Record<string, string>, body?: RequestBody): Record<string, string> {
-  const headers: Record<string, string> = body instanceof FormData ? {} : { 'Content-Type': 'application/json' }
+export function readClientAuthToken(): string | null {
   const sessionToken =
     typeof window === 'undefined'
       ? null
       : trimToNull(window.sessionStorage.getItem(VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY))
-  const token = readFragmentToken() ?? sessionToken ?? readCookieToken()
+  return readFragmentToken() ?? sessionToken ?? readCookieToken()
+}
+
+function requestHeaders(extraHeaders?: Record<string, string>, body?: RequestBody): Record<string, string> {
+  const headers: Record<string, string> = body instanceof FormData ? {} : { 'Content-Type': 'application/json' }
+  const token = readClientAuthToken()
 
   if (token) {
     headers['X-Auth-Token'] = token
@@ -222,12 +225,8 @@ export async function fetchProfileAnalysis(
   })
 }
 
-export async function fetchProfileRolePercentiles(
-  policyVersionId: string
-): Promise<ProfileRolePercentilesResponse> {
-  return await profileRequest<ProfileRolePercentilesResponse>(
-    policyVersionPath(policyVersionId, '/role-percentiles')
-  )
+export async function fetchProfileRolePercentiles(policyVersionId: string): Promise<ProfileRolePercentilesResponse> {
+  return await profileRequest<ProfileRolePercentilesResponse>(policyVersionPath(policyVersionId, '/role-percentiles'))
 }
 
 export async function fetchDiagnoseRuns(): Promise<DiagnoseRunsResponse> {

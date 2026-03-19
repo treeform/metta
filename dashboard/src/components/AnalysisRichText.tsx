@@ -14,6 +14,7 @@ type AnalysisBlock =
   | { kind: 'heading'; level: 2 | 3; text: string }
   | { kind: 'unordered-list'; items: string[] }
   | { kind: 'ordered-list'; items: string[] }
+  | { kind: 'table'; headers: string[]; rows: string[][] }
   | { kind: 'paragraph'; text: string }
 
 const EPISODE_ID_RE = /\b([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{8})\b/gi
@@ -114,12 +115,26 @@ function tokenizeOpponents(tokens: AnalysisToken[], opponentStats: OpponentStats
   return next
 }
 
+function parseTableLine(line: string): string[] {
+  return line
+    .split('|')
+    .slice(1, -1)
+    .map((cell) => cell.trim())
+}
+
+function isTableSeparator(line: string): boolean {
+  const cells = parseTableLine(line)
+  if (cells.length === 0) return false
+  return cells.every((cell) => /^:?-+:?$/.test(cell))
+}
+
 function parseBlocks(text: string): AnalysisBlock[] {
   const lines = text.split(/\r?\n/)
   const blocks: AnalysisBlock[] = []
   let paragraphLines: string[] = []
   let unorderedItems: string[] = []
   let orderedItems: string[] = []
+  let i = 0
 
   const flushParagraph = () => {
     if (paragraphLines.length === 0) return
@@ -142,17 +157,42 @@ function parseBlocks(text: string): AnalysisBlock[] {
     flushOrdered()
   }
 
-  for (const rawLine of lines) {
+  while (i < lines.length) {
+    const rawLine = lines[i]
     const line = rawLine.trim()
+
     if (!line) {
       flushAll()
+      i++
       continue
+    }
+
+    // Check for table
+    if (line.includes('|') && i + 1 < lines.length) {
+      const nextLine = lines[i + 1].trim()
+      if (nextLine.includes('|') && isTableSeparator(nextLine)) {
+        flushAll()
+        const headers = parseTableLine(line)
+        const tableRows: string[][] = []
+        i += 2
+
+        while (i < lines.length) {
+          const rowLine = lines[i].trim()
+          if (!rowLine || !rowLine.includes('|')) break
+          tableRows.push(parseTableLine(rowLine))
+          i++
+        }
+
+        blocks.push({ kind: 'table', headers, rows: tableRows })
+        continue
+      }
     }
 
     const heading3 = line.match(/^###\s+(.+)$/)
     if (heading3) {
       flushAll()
       blocks.push({ kind: 'heading', level: 3, text: heading3[1] })
+      i++
       continue
     }
 
@@ -160,6 +200,7 @@ function parseBlocks(text: string): AnalysisBlock[] {
     if (heading2) {
       flushAll()
       blocks.push({ kind: 'heading', level: 2, text: heading2[1] })
+      i++
       continue
     }
 
@@ -168,6 +209,7 @@ function parseBlocks(text: string): AnalysisBlock[] {
       flushParagraph()
       flushOrdered()
       unorderedItems.push(unordered[1])
+      i++
       continue
     }
 
@@ -176,12 +218,14 @@ function parseBlocks(text: string): AnalysisBlock[] {
       flushParagraph()
       flushUnordered()
       orderedItems.push(ordered[1])
+      i++
       continue
     }
 
     flushUnordered()
     flushOrdered()
     paragraphLines.push(line)
+    i++
   }
 
   flushAll()
@@ -298,14 +342,100 @@ function renderToken(
   )
 }
 
+export function parseInlineMarkdown(
+  text: string
+): (string | { type: 'bold'; content: string } | { type: 'code'; content: string })[] {
+  const parts: (string | { type: 'bold'; content: string } | { type: 'code'; content: string })[] = []
+  let i = 0
+
+  while (i < text.length) {
+    // Check for bold (**)
+    if (i < text.length - 1 && text[i] === '*' && text[i + 1] === '*') {
+      const closeIndex = text.indexOf('**', i + 2)
+      if (closeIndex !== -1) {
+        const content = text.substring(i + 2, closeIndex)
+        parts.push({ type: 'bold', content })
+        i = closeIndex + 2
+        continue
+      }
+      parts.push('**')
+      i += 2
+      continue
+    }
+
+    // Check for code (backtick)
+    if (text[i] === '`') {
+      const closeIndex = text.indexOf('`', i + 1)
+      if (closeIndex !== -1) {
+        const content = text.substring(i + 1, closeIndex)
+        parts.push({ type: 'code', content })
+        i = closeIndex + 1
+        continue
+      }
+      parts.push('`')
+      i += 1
+      continue
+    }
+
+    // Regular text - collect until next special char
+    let j = i
+    while (j < text.length) {
+      if ((j < text.length - 1 && text[j] === '*' && text[j + 1] === '*') || text[j] === '`') {
+        break
+      }
+      j++
+    }
+
+    if (j > i) {
+      parts.push(text.substring(i, j))
+    }
+    i = j
+  }
+
+  return parts
+}
+
 function renderInlineTokens(
   text: string,
   keyPrefix: string,
   episodeLookup: EpisodeLookup,
   opponentStats: OpponentStats
 ): ReactNode {
-  const tokens = tokenizeOpponents(tokenizeEpisodeRefs(text, episodeLookup), opponentStats)
-  return tokens.map((token, tokenIndex) => renderToken(token, tokenIndex, episodeLookup, opponentStats, keyPrefix))
+  // First parse markdown, then tokenize
+  const markdownParts = parseInlineMarkdown(text)
+
+  return markdownParts.map((part, idx) => {
+    if (typeof part === 'string') {
+      const tokens = tokenizeOpponents(tokenizeEpisodeRefs(part, episodeLookup), opponentStats)
+      return tokens.map((token, tokenIndex) =>
+        renderToken(token, tokenIndex, episodeLookup, opponentStats, `${keyPrefix}-md-${idx}-${tokenIndex}`)
+      )
+    } else if (part.type === 'bold') {
+      const tokens = tokenizeOpponents(tokenizeEpisodeRefs(part.content, episodeLookup), opponentStats)
+      return (
+        <strong key={`${keyPrefix}-bold-${idx}`}>
+          {tokens.map((token, tokenIndex) =>
+            renderToken(token, tokenIndex, episodeLookup, opponentStats, `${keyPrefix}-bold-${idx}-${tokenIndex}`)
+          )}
+        </strong>
+      )
+    } else if (part.type === 'code') {
+      return (
+        <code
+          key={`${keyPrefix}-code-${idx}`}
+          style={{
+            background: 'var(--panel-soft-bg-2)',
+            padding: '2px 6px',
+            borderRadius: 4,
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontSize: '0.9em',
+          }}
+        >
+          {part.content}
+        </code>
+      )
+    }
+  })
 }
 
 type QuipTemplate = (context: { policy: string; best: string; worst: string; rival: string }) => string
@@ -421,6 +551,77 @@ export function AnalysisRichText({
                 </li>
               ))}
             </ol>
+          )
+        }
+
+        if (block.kind === 'table') {
+          return (
+            <div
+              key={key}
+              style={{
+                overflowX: 'auto',
+                margin: '6px 0',
+              }}
+            >
+              <table
+                style={{
+                  width: '100%',
+                  borderCollapse: 'collapse',
+                  fontSize: 13,
+                  lineHeight: 1.4,
+                }}
+              >
+                <thead>
+                  <tr
+                    style={{
+                      borderBottom: '2px solid var(--panel-soft-border)',
+                    }}
+                  >
+                    {block.headers.map((header, colIndex) => (
+                      <th
+                        key={`${key}-header-${colIndex}`}
+                        style={{
+                          padding: '8px 12px',
+                          textAlign: 'left',
+                          fontWeight: 600,
+                          background: 'var(--panel-soft-bg-2)',
+                        }}
+                      >
+                        {renderInlineTokens(header, `${key}-header-${colIndex}`, episodeLookup, opponentStats)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {block.rows.map((row, rowIndex) => (
+                    <tr
+                      key={`${key}-row-${rowIndex}`}
+                      style={{
+                        borderBottom: '1px solid var(--panel-soft-border)',
+                        background: rowIndex % 2 === 0 ? 'transparent' : 'var(--panel-soft-bg-2)',
+                      }}
+                    >
+                      {row.map((cell, colIndex) => (
+                        <td
+                          key={`${key}-cell-${rowIndex}-${colIndex}`}
+                          style={{
+                            padding: '8px 12px',
+                            textAlign: 'left',
+                          }}
+                        >
+                          {renderInlineTokens(
+                            cell,
+                            `${key}-cell-${rowIndex}-${colIndex}`,
+                            episodeLookup,
+                            opponentStats
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )
         }
 

@@ -12,9 +12,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
-import shutil
 import statistics
-import subprocess
 import sys
 import webbrowser
 from dataclasses import dataclass, field
@@ -30,6 +28,11 @@ from rich.table import Table
 
 from cogames.auth import load_token
 from cogames.token_storage import TokenKind
+
+try:
+    from metta.replay_analysis import ReplayAnalysisClient
+except ImportError:
+    ReplayAnalysisClient = None  # type: ignore
 
 console = Console()
 
@@ -1434,10 +1437,8 @@ def _fetch_replay_summaries(summary: dict) -> list[dict]:
 
 def run_claude_analysis(data: DashboardData, model: str) -> str | None:
     """Run Claude analysis on policy data. Returns markdown string or None."""
-    if not shutil.which("claude"):
-        console.print(
-            "[yellow]Claude CLI not found — skipping AI analysis. Install from https://claude.ai/code[/yellow]"
-        )
+    if ReplayAnalysisClient is None:
+        console.print("[yellow]ReplayAnalysisClient not available — skipping AI analysis[/yellow]")
         return None
 
     summary = build_analysis_summary(data)
@@ -1448,24 +1449,18 @@ def run_claude_analysis(data: DashboardData, model: str) -> str | None:
         summary["replay_summaries"] = replay_summaries
         console.print(f"[green]Added {len(replay_summaries)} replay summaries[/green]")
 
-    prompt = _build_analysis_prompt(summary)
+    console.print("[bold]Running Claude analysis...[/bold]")
 
-    console.print(f"[bold]Running Claude analysis ({model})...[/bold]")
-    result = subprocess.run(
-        ["claude", "-p", "--model", model, "--output-format", "json", prompt],
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
-
-    if result.returncode != 0:
-        console.print(f"[yellow]Claude analysis failed (exit {result.returncode}) — skipping[/yellow]")
-        if result.stderr:
-            console.print(f"[dim]{result.stderr.strip()}[/dim]")
+    try:
+        client = ReplayAnalysisClient()
+        analysis = client.generate_replay_summary(summary)
+        return analysis
+    except ValueError as e:
+        console.print(f"[yellow]Claude analysis unavailable: {e} — skipping[/yellow]")
         return None
-
-    parsed = json.loads(result.stdout)
-    return parsed["result"]
+    except Exception as e:
+        console.print(f"[yellow]Claude analysis failed: {e} — skipping[/yellow]")
+        return None
 
 
 def _compute_opponent_metrics(episodes: list[EpisodeData]) -> dict[str, Any]:

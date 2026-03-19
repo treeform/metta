@@ -149,6 +149,7 @@ graph TD
     sweep[sweep]
     adaptive[adaptive]
     map[map]
+    replay_analysis[replay_analysis]
     common[common]
     tools --> gridworks
     gridworks --> setup
@@ -157,7 +158,8 @@ graph TD
     rl --> sweep
     sweep --> adaptive
     adaptive --> map
-    map --> common
+    map --> replay_analysis
+    replay_analysis --> common
 ```
 
 <!-- FOLDER_DIAGRAM_END -->

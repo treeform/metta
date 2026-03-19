@@ -34,8 +34,6 @@ describe('diagnose api', () => {
     expect(String(fetchMock.mock.calls[1][0])).toContain('/diagnose/v1/runs/run%20id/manifest')
     expect(String(fetchMock.mock.calls[2][0])).toContain('/diagnose/v1/runs/run%20id/doctor-note')
     expect(String(fetchMock.mock.calls[3][0])).toContain('/diagnose/v1/runs/upload')
-    expect(diagnoseArtifactUrl('run id', 'report.html')).toContain(
-      '/diagnose/v1/runs/run%20id/artifacts/report.html'
-    )
+    expect(diagnoseArtifactUrl('run id', 'report.html')).toContain('/diagnose/v1/runs/run%20id/artifacts/report.html')
   })
 })

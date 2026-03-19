@@ -128,6 +128,7 @@ async function waitForProfileLoad(): Promise<void> {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.resetAllMocks()
   window.history.replaceState({}, '', '/')
 })
@@ -856,5 +857,55 @@ describe('ProfileClient', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Overview' }))
 
     expect(api.fetchProfileRolePercentiles).toHaveBeenCalledTimes(1)
+  })
+
+  it('refreshes replay analysis after switching to a different loaded policy', async () => {
+    const firstResponse = buildProfileResponse({
+      policyVersionId: 'policy-a',
+      generatedAt: '2026-03-05T01:00:00Z',
+      policy: { version: 7, score: 2.7, matches: 12 },
+    })
+    const secondResponse = buildProfileResponse({
+      policyVersionId: 'policy-b',
+      generatedAt: '2026-03-05T01:05:00Z',
+      policy: { version: 8, score: 2.8, matches: 13 },
+    })
+    const secondAnalysis = deferred<ProfileAnalysisResponse>()
+
+    mockProfileLoad(firstResponse)
+    vi.mocked(api.fetchProfileAnalysis)
+      .mockResolvedValueOnce({ analysis: 'analysis a', data_sources: [] })
+      .mockReturnValueOnce(secondAnalysis.promise)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('chat ok')))
+
+    render(<ProfileClient />)
+    await waitForProfileLoad()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Analysis' }))
+
+    await waitFor(() => {
+      expect(api.fetchProfileAnalysis).toHaveBeenNthCalledWith(1, 'policy-a', '')
+    })
+    expect(await screen.findByText('analysis a')).toBeTruthy()
+
+    vi.mocked(api.fetchProfileData).mockResolvedValueOnce(secondResponse)
+    vi.mocked(api.fetchProfileRolePercentiles).mockResolvedValueOnce(EMPTY_PERCENTILES)
+
+    fireEvent.change(screen.getByLabelText('Policy version id:'), { target: { value: 'policy-b' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Load profile data' }))
+
+    await waitFor(() => {
+      expect(api.fetchProfileData).toHaveBeenLastCalledWith('policy-b')
+    })
+    await waitFor(() => {
+      expect(api.fetchProfileAnalysis).toHaveBeenNthCalledWith(2, 'policy-b', '')
+    })
+
+    expect(screen.queryByText('analysis a')).toBeNull()
+    expect(screen.getByText('Loading replay analysis...')).toBeTruthy()
+
+    secondAnalysis.resolve({ analysis: 'analysis b', data_sources: [] })
+
+    expect(await screen.findByText('analysis b')).toBeTruthy()
   })
 })

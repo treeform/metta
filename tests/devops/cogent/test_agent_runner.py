@@ -126,10 +126,7 @@ def test_build_agent_env_excludes_sensitive_vars(monkeypatch, tmp_path) -> None:
 def test_redact_sensitive_text_masks_secret_lines(monkeypatch, tmp_path) -> None:
     runner, _ = _prepare_runner(monkeypatch, tmp_path)
     text = (
-        "ASANA_TOKEN=abc123\n"
-        "GITHUB_TOKEN=ghs_123\n"
-        "AGENT_GITHUB_APP_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----X-----END PRIVATE KEY-----\n"
-        "normal line\n"
+        "ASANA_TOKEN=abc123\nGITHUB_TOKEN=ghs_123\nAGENT_GITHUB_APP_PRIVATE_KEY=private-key-placeholder\nnormal line\n"
     )
 
     redacted = runner.redact_sensitive_text(text)
@@ -137,5 +134,5 @@ def test_redact_sensitive_text_masks_secret_lines(monkeypatch, tmp_path) -> None
     assert "ASANA_TOKEN=<redacted>" in redacted
     assert "GITHUB_TOKEN=<redacted>" in redacted
     assert "AGENT_GITHUB_APP_PRIVATE_KEY=<redacted>" in redacted
-    assert "BEGIN PRIVATE KEY" not in redacted
+    assert "private-key-placeholder" not in redacted
     assert "normal line" in redacted

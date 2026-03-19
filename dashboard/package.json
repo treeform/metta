@@ -12,6 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^3.0.52",
+    "ai": "^6.0.107",
     "next": "16.1.6",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

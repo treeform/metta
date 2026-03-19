@@ -38,6 +38,8 @@ import {
   fetchPantheonStories,
 } from '../lib/api'
 import { AnalysisLoadingQuips, AnalysisRichText } from './AnalysisRichText'
+import { ReplayAnalysisChat } from './ReplayAnalysisChat'
+import { RolePercentilesPanel } from './RolePercentilesPanel'
 import { SkillTreePanel } from './SkillTreePanel'
 
 type ProfileTab = 'overview' | 'performance' | 'coordination' | 'capabilities' | 'pantheon'
@@ -1354,9 +1356,13 @@ export function ProfileClient() {
   const [selectedDiagnoseRunId, setSelectedDiagnoseRunId] = useState<string | null>(null)
   const [diagnoseManifest, setDiagnoseManifest] = useState<DiagnoseManifest | null>(null)
   const [diagnoseNote, setDiagnoseNote] = useState<DiagnoseDoctorNote | null>(null)
+  const [replayAnalysisContext, setReplayAnalysisContext] = useState<string | null>(null)
+  const [replayAnalysisPolicyVersionId, setReplayAnalysisPolicyVersionId] = useState<string | null>(null)
+  const [showReplayAnalysis, setShowReplayAnalysis] = useState(false)
   const [pantheonResponse, setPantheonResponse] = useState<PantheonStoriesResponse | null>(null)
   const [pantheonLoading, setPantheonLoading] = useState(false)
   const [pantheonError, setPantheonError] = useState<string | null>(null)
+  const replayAnalysisRequestRef = useRef<string | null>(null)
 
   const activateTab = useCallback((tab: ProfileTab) => {
     setActiveTab(tab)
@@ -1490,11 +1496,36 @@ export function ProfileClient() {
     return request
   }, [])
 
+  const fetchReplayAnalysis = useCallback(
+    async (policyVersionIdToAnalyze: string) => {
+      const trimmedPolicyVersionId = policyVersionIdToAnalyze.trim()
+      if (!trimmedPolicyVersionId || replayAnalysisRequestRef.current === trimmedPolicyVersionId) return
+
+      replayAnalysisRequestRef.current = trimmedPolicyVersionId
+      try {
+        const response = await fetchProfileAnalysis(trimmedPolicyVersionId, analysisApiKey)
+        setReplayAnalysisContext(response.analysis || 'Unable to fetch replay analysis')
+        setReplayAnalysisPolicyVersionId(trimmedPolicyVersionId)
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Unknown error'
+        setReplayAnalysisContext(`Error fetching analysis: ${msg}`)
+        setReplayAnalysisPolicyVersionId(trimmedPolicyVersionId)
+      } finally {
+        if (replayAnalysisRequestRef.current === trimmedPolicyVersionId) {
+          replayAnalysisRequestRef.current = null
+        }
+      }
+    },
+    [analysisApiKey]
+  )
+
   const pantheonStories = useMemo(() => pantheonResponse?.stories ?? [], [pantheonResponse])
   const pantheonSummary = pantheonResponse
     ? (pantheonResponse.summary ?? pantheonSummaryFromStories(pantheonStories))
     : null
-
+  const activePolicyVersionId = String(data?.policy?.id ?? '').trim()
+  const hasReplayAnalysisContext =
+    replayAnalysisPolicyVersionId === activePolicyVersionId && replayAnalysisContext !== null
   const episodes = useMemo(() => (Array.isArray(data?.episodes) ? data.episodes : []), [data])
   const completedEpisodes = useMemo(() => episodes.filter((episode) => episode.status === 'completed'), [episodes])
   const failedEpisodes = useMemo(() => episodes.filter((episode) => episode.status === 'failed'), [episodes])
@@ -1514,6 +1545,11 @@ export function ProfileClient() {
   const matchupGlobalDeltaSeverity = kpiSeverity(matchupGlobalDelta, 5, 0)
   const matchupOpponentSpreadSeverity = kpiSeverity(matchupOpponentSpread, 20, 40, false)
   const matchupCompositionSpreadSeverity = kpiSeverity(matchupCompositionSpread, 12, 24, false)
+
+  useEffect(() => {
+    if (!showReplayAnalysis || !activePolicyVersionId || hasReplayAnalysisContext) return
+    void fetchReplayAnalysis(activePolicyVersionId)
+  }, [activePolicyVersionId, fetchReplayAnalysis, hasReplayAnalysisContext, showReplayAnalysis])
   const matchupEvidenceSeverity =
     matchup?.evidence_sufficient === true ? 'good' : matchup?.evidence_sufficient === false ? 'bad' : 'warn'
   const trend = useMemo<ProfileTrendSummary | null>(() => {
@@ -2761,6 +2797,50 @@ export function ProfileClient() {
 
           {(activeTab === 'overview' || activeTab === 'performance') && (
             <>
+              {activeTab === 'overview' && (
+                <section className="card" style={{ padding: 16 }}>
+                  <div
+                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}
+                  >
+                    <h2 style={{ margin: 0 }}>Replay Analysis</h2>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextShowReplayAnalysis = !showReplayAnalysis
+                        setShowReplayAnalysis(nextShowReplayAnalysis)
+                        if (nextShowReplayAnalysis && activePolicyVersionId && !hasReplayAnalysisContext) {
+                          void fetchReplayAnalysis(activePolicyVersionId)
+                        }
+                      }}
+                      style={{
+                        padding: '8px 12px',
+                        background: '#0d7bff',
+                        color: '#fff',
+                        border: 'none',
+                        borderRadius: '4px',
+                        cursor: 'pointer',
+                        fontSize: '14px',
+                      }}
+                    >
+                      {showReplayAnalysis ? 'Hide' : 'Show'} Analysis
+                    </button>
+                  </div>
+                  {showReplayAnalysis && (
+                    <>
+                      {hasReplayAnalysisContext ? (
+                        <ReplayAnalysisChat
+                          systemContext={replayAnalysisContext}
+                          episodes={data?.episodes ?? []}
+                          opponentStats={data?.derived.opponent_metrics ?? {}}
+                        />
+                      ) : (
+                        <p style={{ color: '#999', margin: 0 }}>Loading replay analysis...</p>
+                      )}
+                    </>
+                  )}
+                </section>
+              )}
+
               {activeTab === 'performance' && (
                 <section className="grid kpi-grid" style={{ gap: 10 }}>
                   <KPIStatCard

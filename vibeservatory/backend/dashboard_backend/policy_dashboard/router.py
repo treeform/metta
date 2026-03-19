@@ -10,6 +10,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
@@ -32,6 +33,7 @@ from vibeservatory.backend.dashboard_backend.anthropic_client import (
     request_bedrock_message,
 )
 from vibeservatory.backend.dashboard_backend.auth import SoftmaxUser
+from vibeservatory.backend.dashboard_backend.config import settings
 from vibeservatory.backend.dashboard_backend.database import db_session
 from vibeservatory.backend.dashboard_backend.diagnose.router import list_run_summaries
 from vibeservatory.backend.dashboard_backend.policy_dashboard import diagnostics as claude_dashboard
@@ -721,7 +723,6 @@ def _create_policy_surface_router(*, prefix: str, tags: list[str]) -> APIRouter:
     ) -> DashboardAnalysisResponse:
         """Run Claude AI analysis on computed profile data."""
         request_api_key = request.headers.get("X-Anthropic-Api-Key", "").strip()
-
         now = time.time()
         user_key = user.email or str(user.id)
         timestamps = _analysis_rate_limit.get(user_key, [])
@@ -812,8 +813,6 @@ def _create_policy_surface_router(*, prefix: str, tags: list[str]) -> APIRouter:
                     timeout=60.0,
                 )
             else:
-                # Bedrock uses team AWS credits. This is safe while the endpoint is
-                # SoftmaxUser-gated; add an API key requirement if opened to ExternalUser.
                 analysis_text = await request_bedrock_message(
                     prompt=prompt,
                     model="global.anthropic.claude-sonnet-4-5-20250929-v1:0",
@@ -844,6 +843,50 @@ def _create_policy_surface_router(*, prefix: str, tags: list[str]) -> APIRouter:
     ) -> DashboardRolePercentilesResponse:
         pv_id, _pv = await _require_policy_version(policy_version_id)
         return await _build_role_percentiles_response(pv_id)
+
+    class ChatMessage(BaseModel):
+        role: str
+        content: str
+
+    class ChatRequest(BaseModel):
+        messages: list[ChatMessage]
+
+    @router.post("/chat")
+    @timed_http_handler
+    async def chat(request: ChatRequest, _user: SoftmaxUser) -> Response:
+        """Chat with Claude about replay analysis."""
+        try:
+            prompt = "\n".join([f"{msg.role}: {msg.content}" for msg in request.messages])
+            if settings.CLAUDE_CODE_USE_BEDROCK:
+                response_text = await request_bedrock_message(
+                    prompt=prompt,
+                    model=settings.ANTHROPIC_MODEL or "us.anthropic.claude-opus-4-20250514-v1:0",
+                    max_tokens=2000,
+                    timeout=60.0,
+                )
+            elif settings.ANTHROPIC_API_KEY:
+                response_text = await request_anthropic_message(
+                    api_key=settings.ANTHROPIC_API_KEY,
+                    prompt=prompt,
+                    model="claude-opus-4-6",
+                    max_tokens=2000,
+                    timeout=60.0,
+                )
+            else:
+                raise HTTPException(
+                    status_code=500,
+                    detail="Claude credentials not configured (set ANTHROPIC_API_KEY or CLAUDE_CODE_USE_BEDROCK=1)",
+                )
+
+            return Response(response_text, media_type="text/plain; charset=utf-8")
+
+        except AnthropicTimeoutError as e:
+            raise HTTPException(status_code=504, detail="Claude API timed out") from e
+        except AnthropicHTTPError as e:
+            raise HTTPException(status_code=502, detail=f"Claude API error: {e.response_text[:200]}") from e
+        except Exception as e:
+            logging.error(f"Error in chat: {e}")
+            raise HTTPException(status_code=500, detail=f"Chat error: {str(e)}") from e
 
     return router
 

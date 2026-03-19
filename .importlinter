@@ -18,6 +18,7 @@ root_packages =
     metta.sweep
     metta.adaptive
     metta.map
+    metta.replay_analysis
     metta.common
     metta.app_backend
     cogames
@@ -41,6 +42,7 @@ layers =
     metta.sweep
     metta.adaptive
     metta.map
+    metta.replay_analysis
     metta.common
 # Known violations to fix over time (remove as they get fixed)
 ignore_imports =
@@ -50,6 +52,16 @@ ignore_imports =
     metta.rl.** -> metta.tools.**
     metta.rl.** -> metta.sim.**
     metta.common.** -> metta.rl.**
+
+[importlinter:contract:replay-analysis-independence]
+name = metta.replay_analysis cannot import from any metta.* other than itself
+type = forbidden
+source_modules =
+    metta.replay_analysis
+forbidden_modules =
+    metta
+ignore_imports =
+    metta.replay_analysis.** -> metta.replay_analysis.**
 
 [importlinter:contract:cogames-independence]
 name = cogames cannot import from metta

@@ -412,6 +412,18 @@ export type ProfileAnalysisResponse = {
   data_sources: string[]
 }
 
+export type ReplayAnalysisSummary = {
+  kpis: Record<string, unknown>
+  opponents: Record<string, unknown>
+  strategies: Record<string, unknown>
+  patterns: Record<string, unknown>
+  [key: string]: unknown
+}
+
+export type ReplayAnalysisResponse = {
+  context: string
+}
+
 export type ProfileRoleMetricDef = {
   key: string
   source_names: string[]

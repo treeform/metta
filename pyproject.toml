@@ -40,6 +40,7 @@ dependencies = [
   "metta-app-backend",
   "metta-chatprop",
   "metta-common",
+  "metta-replay-analysis",
   "numpy==2.3.3",
   "ninja>=1.11.1",
   "nvidia-ml-py",
@@ -157,6 +158,7 @@ members = [
   "agent",
   "app_backend",
   "common",
+  "replay_analysis",
   "cog-cognition",
   "cogames-agents",
   "cogames-rl-researcher",
@@ -184,6 +186,7 @@ mettagrid-sdk = { workspace = true }
 metta-agent = { workspace = true }
 metta-app-backend = { workspace = true }
 metta-common = { workspace = true }
+metta-replay-analysis = { workspace = true }
 softmax = { workspace = true }
 metta-pr-similarity-mcp = { workspace = true }
 metta-chatprop = { workspace = true }
