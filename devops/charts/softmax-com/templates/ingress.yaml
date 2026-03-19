@@ -22,7 +22,8 @@ spec:
                 name: {{ .Release.Name }}-frontend
                 port:
                   number: 80
-    - host: {{ .Values.internal_host | required "internal_host is required" }}
+    {{- if .Values.internal_host }}
+    - host: {{ .Values.internal_host }}
       http:
         paths:
           - path: /
@@ -32,7 +33,8 @@ spec:
                 name: {{ $.Release.Name }}-frontend
                 port:
                   number: 80
+    {{- end }}
   tls:
     - hosts:
-        - {{ .Values.internal_host }}
+        - {{ .Values.internal_host | default .Values.host }}
       secretName: {{ .Release.Name }}-tls

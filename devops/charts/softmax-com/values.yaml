@@ -3,7 +3,11 @@ image:
   name: softmax-com
   tag: "" # will be set by CI/CD pipeline
 
+# Primary public hostname. Cloudflare handles TLS for production (softmax.com).
+# For previews, this is the only host and cert-manager issues the TLS cert.
 host: softmax.com
+# Optional second hostname that bypasses Cloudflare. Gets its own ingress rule
+# and cert-manager TLS cert. Leave empty for preview deployments.
 internal_host: softmax-com.softmax-research.net
 
 cert_manager_issuer: letsencrypt
