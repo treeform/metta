@@ -88,6 +88,7 @@ PROFILE_DEFINITIONS: dict[UserType, ProfileConfig] = {
             "bootstrap": {"enabled": True},
             "system": {"enabled": True},
             "uv": {"enabled": True},
+            "agent-clis": {"enabled": True},
             "cogents": {"enabled": False},
             "js-toolchain": {"enabled": False},
             "githooks": {"enabled": False},

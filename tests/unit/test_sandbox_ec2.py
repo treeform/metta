@@ -130,9 +130,9 @@ def test_build_launch_user_data_metta_fetches_ref():
     script = build_launch_user_data("fake-pat", "my-branch", "Metta-AI/metta")
     assert "git fetch origin" in script
     assert "remote set-url" in script
-    assert "uv sync" in script
+    assert "install.sh --profile softmax-docker --non-interactive" in script
+    assert "uv sync" not in script
     assert "git clone --depth" not in script
-    assert "install.sh" not in script
 
 
 def test_build_launch_user_data_non_metta_clones():

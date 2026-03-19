@@ -202,7 +202,7 @@ git fetch origin "$GIT_REF"
 git checkout "$GIT_REF" || git checkout FETCH_HEAD
 git remote set-url origin "https://github.com/${{GITHUB_REPOSITORY}}.git"
 chown -R ubuntu:ubuntu "{repo_dir}"
-su - ubuntu -c "cd {repo_dir} && uv sync"
+su - ubuntu -c "cd {repo_dir} && bash ./install.sh --profile softmax-docker --non-interactive"
 """
     else:
         repo_setup = f"""
