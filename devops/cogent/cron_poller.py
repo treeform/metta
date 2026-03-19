@@ -25,6 +25,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from credentials import refresh_github_token_for_git
+
 METTA_DIR = Path("/home/ubuntu/metta")
 COGENTS_DIR = Path("/home/ubuntu/cogents")
 WORKTREE_BASE = Path.home() / ".agent/worktrees"
@@ -296,6 +298,8 @@ def delete_branch_job_file(repo_dir: Path, branch: str, file_path: str):
             capture_output=True,
             check=True,
         )
+        if not refresh_github_token_for_git(force_refresh=True, on_error=log):
+            log("cleanup: token refresh unavailable, attempting push with existing credentials")
         result = subprocess.run(
             ["git", "push", "origin", branch],
             cwd=wt_path,
@@ -584,6 +588,8 @@ def prune_stale_branches():
     )
     if result.returncode != 0:
         return
+    if not refresh_github_token_for_git(force_refresh=True, on_error=log):
+        log("branch-prune: token refresh unavailable, attempting deletes with existing credentials")
     cutoff_epoch = int(time.time()) - STALE_BRANCH_DAYS * 86400
     for line in result.stdout.strip().splitlines():
         ref = line.strip()

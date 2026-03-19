@@ -20,6 +20,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+import credentials as credentials_module
 import jwt
 from credentials import load_credentials
 
@@ -61,6 +62,8 @@ _SENSITIVE_TEXT_PATTERNS = [
     ),
 ]
 
+_GITHUB_APP_CREDENTIAL_KEYS = ["AGENT_GITHUB_APP_ID", "AGENT_GITHUB_APP_PRIVATE_KEY"]
+
 
 def build_agent_env() -> dict[str, str]:
     """Pass a minimal, non-secret environment to the agent process."""
@@ -83,8 +86,12 @@ def redact_sensitive_text(text: str) -> str:
     return redacted
 
 
-def generate_github_token() -> str:
-    """Generate a short-lived GitHub App installation token."""
+def _generate_github_token_legacy() -> str:
+    """Mint a GitHub App installation token using env credentials.
+
+    This legacy path is used only during first-rollout windows when the
+    deployed credentials.py predates shared GitHub helper functions.
+    """
     app_id = os.environ["AGENT_GITHUB_APP_ID"]
     private_key = os.environ["AGENT_GITHUB_APP_PRIVATE_KEY"]
 
@@ -109,9 +116,26 @@ def generate_github_token() -> str:
     return json.loads(urllib.request.urlopen(req).read())["token"]
 
 
-def configure_git(token: str):
-    """Set GITHUB_TOKEN env var for the credential helper (no secrets written to disk)."""
+def ensure_github_token(*, force_refresh: bool = False) -> str:
+    ensure = getattr(credentials_module, "ensure_github_token", None)
+    if ensure is not None:
+        return ensure(force_refresh=force_refresh)
+
+    load_credentials(_GITHUB_APP_CREDENTIAL_KEYS)
+    token = _generate_github_token_legacy()
     os.environ["GITHUB_TOKEN"] = token
+    return token
+
+
+def refresh_github_token_for_git(*, force_refresh: bool = False) -> bool:
+    refresh = getattr(credentials_module, "refresh_github_token_for_git", None)
+    if refresh is not None:
+        return refresh(force_refresh=force_refresh)
+    try:
+        ensure_github_token(force_refresh=force_refresh)
+        return True
+    except Exception:
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -302,9 +326,8 @@ def main():
 
     load_credentials()
 
-    print("[cogent] Generating GitHub token...")
-    token = generate_github_token()
-    configure_git(token)
+    print("[cogent] Refreshing GitHub token...")
+    ensure_github_token()
 
     # Write PID file so stale worktree cleanup can detect crashed runs
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -371,6 +394,11 @@ def main():
             )
             if has_commits.returncode == 0 and has_commits.stdout.strip():
                 print(f"[cogent] Pushing branch {push_branch}...")
+                if not refresh_github_token_for_git(force_refresh=True):
+                    print(
+                        "[cogent] WARN: token refresh failed before push; attempting push with existing credentials",
+                        file=sys.stderr,
+                    )
                 push_result = subprocess.run(
                     ["git", "push", "-u", "origin", push_branch],
                     cwd=metta_wt,

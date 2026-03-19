@@ -38,8 +38,8 @@ def _prepare_runner(monkeypatch, tmp_path):  # noqa: ANN001
     monkeypatch.setattr(runner, "LOG_DIR", log_dir)
     monkeypatch.setattr(runner, "prune_worktrees", lambda: None)
     monkeypatch.setattr(runner, "load_credentials", lambda: None)
-    monkeypatch.setattr(runner, "generate_github_token", lambda: "token")
-    monkeypatch.setattr(runner, "configure_git", lambda token: None)  # noqa: ARG005
+    monkeypatch.setattr(runner, "ensure_github_token", lambda force_refresh=False: "token")
+    monkeypatch.setattr(runner, "refresh_github_token_for_git", lambda force_refresh=False: True)
     monkeypatch.setattr(runner, "resolve_branch", lambda repo_dir, branch: branch)  # noqa: ARG005
     monkeypatch.setattr(
         runner,
@@ -136,3 +136,42 @@ def test_redact_sensitive_text_masks_secret_lines(monkeypatch, tmp_path) -> None
     assert "AGENT_GITHUB_APP_PRIVATE_KEY=<redacted>" in redacted
     assert "private-key-placeholder" not in redacted
     assert "normal line" in redacted
+
+
+def test_refresh_github_token_for_git_falls_back_for_legacy_credentials_module(monkeypatch) -> None:
+    runner = _load_agent_runner_module()
+
+    monkeypatch.delattr(runner.credentials_module, "ensure_github_token", raising=False)
+    monkeypatch.delattr(runner.credentials_module, "refresh_github_token_for_git", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+
+    requested_keys: list[list[str] | None] = []
+
+    def fake_load_credentials(keys: list[str] | None = None) -> None:
+        requested_keys.append(keys)
+        runner.os.environ["AGENT_GITHUB_APP_ID"] = "app-id"
+        runner.os.environ["AGENT_GITHUB_APP_PRIVATE_KEY"] = "private-key"
+
+    monkeypatch.setattr(runner, "load_credentials", fake_load_credentials)
+    monkeypatch.setattr(runner.jwt, "encode", lambda payload, key, algorithm: "signed-jwt")  # noqa: ARG005
+
+    class _Response:
+        def __init__(self, payload: bytes):
+            self._payload = payload
+
+        def read(self) -> bytes:
+            return self._payload
+
+    responses = iter(
+        [
+            _Response(b'[{"id": 123}]'),
+            _Response(b'{"token": "fresh-token"}'),
+        ]
+    )
+    monkeypatch.setattr(runner.urllib.request, "urlopen", lambda req: next(responses))  # noqa: ARG005
+
+    ok = runner.refresh_github_token_for_git(force_refresh=True)
+
+    assert ok is True
+    assert requested_keys == [["AGENT_GITHUB_APP_ID", "AGENT_GITHUB_APP_PRIVATE_KEY"]]
+    assert runner.os.environ["GITHUB_TOKEN"] == "fresh-token"

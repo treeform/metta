@@ -1,10 +1,28 @@
 from __future__ import annotations
 
 import copy
+import importlib.util
+import subprocess
+import sys
 import types
 from datetime import datetime, timezone
+from pathlib import Path
 
-import devops.cogent.cron_poller as cron_poller
+
+def _load_cron_poller_module():
+    module_path = Path(__file__).resolve().parents[3] / "devops" / "cogent" / "cron_poller.py"
+    # Replicate sys.path[0] used when running cron_poller.py directly.
+    cogent_dir = str(module_path.parent)
+    if cogent_dir not in sys.path:
+        sys.path.insert(0, cogent_dir)
+    spec = importlib.util.spec_from_file_location("cogent_cron_poller", module_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+cron_poller = _load_cron_poller_module()
 
 
 def test_scan_asana_tasks_marks_failed_when_post_run_api_call_raises(monkeypatch) -> None:
@@ -323,3 +341,140 @@ def test_tick_once_branch_job_retry_gate_and_exhaustion(monkeypatch) -> None:
     assert state["branch_once_retries"][job_id]["failed_attempts"] == 3
     assert state["branch_once_retries"][job_id]["exhausted"] is True
     assert state["branch_once_retries"][job_id]["next_retry_at"] is None
+
+
+def test_delete_branch_job_file_refreshes_token_before_push(monkeypatch, tmp_path) -> None:
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    monkeypatch.setattr(cron_poller, "WORKTREE_BASE", tmp_path / "worktrees")
+    monkeypatch.setattr(cron_poller.os, "getpid", lambda: 4242)
+
+    branch = "cogent/test"
+    file_path = ".agent/jobs/task.md"
+    wt_path = cron_poller.WORKTREE_BASE / "cleanup-cogent-test-4242"
+    full_path = wt_path / file_path
+    full_path.parent.mkdir(parents=True, exist_ok=True)
+    full_path.write_text("test")
+
+    events: list[str] = []
+
+    def fake_refresh_github_token_for_git(*, force_refresh: bool = False, on_error=None) -> bool:  # noqa: ANN001, ARG001
+        events.append("refresh")
+        return True
+
+    def fake_subprocess_run(cmd, **kwargs):  # noqa: ANN001, ARG001
+        if cmd[:2] == ["git", "push"]:
+            events.append("push")
+            assert "refresh" in events
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(cron_poller, "refresh_github_token_for_git", fake_refresh_github_token_for_git)
+    monkeypatch.setattr(cron_poller.subprocess, "run", fake_subprocess_run)
+
+    cron_poller.delete_branch_job_file(repo_dir, branch, file_path)
+
+    assert "push" in events
+    assert events.index("refresh") < events.index("push")
+
+
+def test_prune_stale_branches_refreshes_token_before_delete_push(monkeypatch, tmp_path) -> None:
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    monkeypatch.setattr(cron_poller, "METTA_DIR", repo_dir)
+    monkeypatch.setattr(cron_poller.time, "time", lambda: 8 * 86400)
+
+    events: list[str] = []
+
+    def fake_refresh_github_token_for_git(*, force_refresh: bool = False, on_error=None) -> bool:  # noqa: ANN001, ARG001
+        events.append("refresh")
+        return True
+
+    def fake_subprocess_run(cmd, **kwargs):  # noqa: ANN001, ARG001
+        if cmd[:4] == ["git", "branch", "-r", "--list"]:
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="origin/cogent/stale\n", stderr="")
+        if cmd[:3] == ["git", "ls-tree", "--name-only"]:
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+        if cmd[:4] == ["git", "log", "-1", "--format=%ct"]:
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="1\n", stderr="")
+        if cmd[:4] == ["git", "push", "origin", "--delete"]:
+            events.append("push")
+            assert "refresh" in events
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(cron_poller, "refresh_github_token_for_git", fake_refresh_github_token_for_git)
+    monkeypatch.setattr(cron_poller.subprocess, "run", fake_subprocess_run)
+
+    cron_poller.prune_stale_branches()
+
+    assert events == ["refresh", "push"]
+
+
+def test_prune_stale_branches_continues_when_token_refresh_fails(monkeypatch, tmp_path) -> None:
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    monkeypatch.setattr(cron_poller, "METTA_DIR", repo_dir)
+    monkeypatch.setattr(cron_poller.time, "time", lambda: 8 * 86400)
+
+    events: list[str] = []
+
+    def fake_refresh_github_token_for_git(*, force_refresh: bool = False, on_error=None) -> bool:  # noqa: ANN001, ARG001
+        events.append("refresh-failed")
+        return False
+
+    def fake_subprocess_run(cmd, **kwargs):  # noqa: ANN001, ARG001
+        if cmd[:4] == ["git", "branch", "-r", "--list"]:
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="origin/cogent/stale\n", stderr="")
+        if cmd[:3] == ["git", "ls-tree", "--name-only"]:
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+        if cmd[:4] == ["git", "log", "-1", "--format=%ct"]:
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="1\n", stderr="")
+        if cmd[:4] == ["git", "push", "origin", "--delete"]:
+            events.append("push-attempted")
+            return subprocess.CompletedProcess(args=cmd, returncode=1, stdout="", stderr="auth failed")
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(cron_poller, "refresh_github_token_for_git", fake_refresh_github_token_for_git)
+    monkeypatch.setattr(cron_poller.subprocess, "run", fake_subprocess_run)
+
+    cron_poller.prune_stale_branches()
+
+    assert events == ["refresh-failed", "push-attempted"]
+
+
+def test_prune_stale_branches_refreshes_once_for_multiple_deletes(monkeypatch, tmp_path) -> None:
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    monkeypatch.setattr(cron_poller, "METTA_DIR", repo_dir)
+    monkeypatch.setattr(cron_poller.time, "time", lambda: 8 * 86400)
+
+    events: list[str] = []
+
+    def fake_refresh_github_token_for_git(*, force_refresh: bool = False, on_error=None) -> bool:  # noqa: ANN001, ARG001
+        events.append("refresh")
+        return True
+
+    def fake_subprocess_run(cmd, **kwargs):  # noqa: ANN001, ARG001
+        if cmd[:4] == ["git", "branch", "-r", "--list"]:
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=0,
+                stdout="origin/cogent/stale-1\norigin/cogent/stale-2\n",
+                stderr="",
+            )
+        if cmd[:3] == ["git", "ls-tree", "--name-only"]:
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+        if cmd[:4] == ["git", "log", "-1", "--format=%ct"]:
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="1\n", stderr="")
+        if cmd[:4] == ["git", "push", "origin", "--delete"]:
+            events.append("push")
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(cron_poller, "refresh_github_token_for_git", fake_refresh_github_token_for_git)
+    monkeypatch.setattr(cron_poller.subprocess, "run", fake_subprocess_run)
+
+    cron_poller.prune_stale_branches()
+
+    assert events.count("refresh") == 1
+    assert events.count("push") == 2
