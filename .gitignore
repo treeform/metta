@@ -191,6 +191,7 @@ docs/plans/
 
 # Can be created by sandboxed agents
 .pnpm-store/
+.codex/agents
 
 # trainboard keeps using root uv.lock; avoid nested lockfile churn
 trainboard/uv.lock
