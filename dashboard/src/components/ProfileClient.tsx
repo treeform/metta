@@ -137,6 +137,32 @@ type ProfileAvatarConfig = {
   sparkPositions: Array<{ cx: number; cy: number; r: number }>
 }
 
+type ProfileLoadStageKey = 'profile' | 'parses' | 'diagnose'
+type ProfileLoadStageStatus = 'queued' | 'active' | 'done'
+type ProfileLoadStage = {
+  label: string
+  detail: string
+  status: ProfileLoadStageStatus
+}
+
+const INITIAL_PROFILE_LOAD_STAGES: Record<ProfileLoadStageKey, ProfileLoadStage> = {
+  profile: {
+    label: 'Profile payload',
+    detail: 'Waiting to request policy episodes and derived metrics.',
+    status: 'queued',
+  },
+  parses: {
+    label: 'Role parses',
+    detail: 'Waiting to warm the percentile snapshot used in overview and coordination.',
+    status: 'queued',
+  },
+  diagnose: {
+    label: 'Diagnose catalog',
+    detail: 'Waiting to attach the latest diagnose run catalog.',
+    status: 'queued',
+  },
+}
+
 function pantheonSummaryFromStories(stories: PantheonStory[]): NonNullable<PantheonStoriesResponse['summary']> {
   const hall_counts = { fame: 0, same: 0, lame: 0 }
   const policies = new Set<string>()
@@ -542,9 +568,15 @@ function persistRolePercentilesCacheToStorage(): void {
   }
 }
 
-function getCachedRolePercentiles(cacheKey: string): ProfileRolePercentilesResponse | null {
+function getCachedRolePercentiles(
+  cacheKey: string,
+  fallbackCacheKey?: string | null
+): ProfileRolePercentilesResponse | null {
   hydrateRolePercentilesCacheFromStorage()
-  return rolePercentilesCache.get(cacheKey) ?? null
+  const cached = rolePercentilesCache.get(cacheKey)
+  if (cached) return cached
+  if (!fallbackCacheKey || fallbackCacheKey === cacheKey) return null
+  return rolePercentilesCache.get(fallbackCacheKey) ?? null
 }
 
 function cacheRolePercentiles(cacheKey: string, response: ProfileRolePercentilesResponse): void {
@@ -562,21 +594,24 @@ function cacheRolePercentiles(cacheKey: string, response: ProfileRolePercentiles
 }
 
 function getOrFetchRolePercentiles(cacheKey: string, policyVersionId: string): Promise<ProfileRolePercentilesResponse> {
-  const cached = getCachedRolePercentiles(cacheKey)
+  const cached = getCachedRolePercentiles(cacheKey, policyVersionId)
   if (cached) return Promise.resolve(cached)
 
-  const inFlight = rolePercentilesInflightRequests.get(cacheKey)
+  const inFlight = rolePercentilesInflightRequests.get(policyVersionId)
   if (inFlight) return inFlight
 
   const request = fetchProfileRolePercentiles(policyVersionId)
     .then((response) => {
-      cacheRolePercentiles(cacheKey, response)
+      cacheRolePercentiles(policyVersionId, response)
+      if (cacheKey !== policyVersionId) {
+        cacheRolePercentiles(cacheKey, response)
+      }
       return response
     })
     .finally(() => {
-      rolePercentilesInflightRequests.delete(cacheKey)
+      rolePercentilesInflightRequests.delete(policyVersionId)
     })
-  rolePercentilesInflightRequests.set(cacheKey, request)
+  rolePercentilesInflightRequests.set(policyVersionId, request)
   return request
 }
 
@@ -607,6 +642,17 @@ function formatPercent(value: number | null | undefined, digits = 1): string {
 function formatNumber(value: number | null | undefined, digits = 3): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '-'
   return value.toFixed(digits)
+}
+
+function episodesLabel(count: number | null | undefined, noun: string = 'sampled episode'): string {
+  const safeCount = Number.isFinite(count) ? Number(count) : 0
+  return `${safeCount} ${noun}${safeCount === 1 ? '' : 's'}`
+}
+
+function loadStageStatusLabel(status: ProfileLoadStageStatus): string {
+  if (status === 'done') return 'Done'
+  if (status === 'active') return 'In flight'
+  return 'Queued'
 }
 
 function formatDateTime(value: string | null | undefined): string {
@@ -1316,6 +1362,8 @@ export function ProfileClient() {
   const [loading, setLoading] = useState(false)
   const [loadProgress, setLoadProgress] = useState(0)
   const [loadLabel, setLoadLabel] = useState('Loading profile data.')
+  const [loadStages, setLoadStages] = useState(INITIAL_PROFILE_LOAD_STAGES)
+  const [loadStartedAtMs, setLoadStartedAtMs] = useState<number | null>(null)
   const [analysisLoading, setAnalysisLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [analysisError, setAnalysisError] = useState<string | null>(null)
@@ -1327,6 +1375,7 @@ export function ProfileClient() {
   const [, setRoleError] = useState<string | null>(null)
   const loadProgressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const loadProgressResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const loadSequenceRef = useRef(0)
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview')
 
   const [statusFilter, setStatusFilter] = useState<EpisodeStatusFilter>('all')
@@ -1378,10 +1427,52 @@ export function ProfileClient() {
     }
   }, [])
 
+  const resetLoadState = useCallback(() => {
+    clearLoadProgressTimers()
+    setLoading(false)
+    setLoadProgress(0)
+    setLoadStartedAtMs(null)
+    setLoadStages(INITIAL_PROFILE_LOAD_STAGES)
+  }, [clearLoadProgressTimers])
+
+  const updateLoadStage = useCallback(
+    (loadSequence: number, stage: ProfileLoadStageKey, patch: Partial<ProfileLoadStage>) => {
+      if (loadSequenceRef.current !== loadSequence) return
+      setLoadStages((current) => ({
+        ...current,
+        [stage]: {
+          ...current[stage],
+          ...patch,
+        },
+      }))
+    },
+    []
+  )
+
   const beginProfileLoadProgress = useCallback(
     (label: string) => {
       clearLoadProgressTimers()
+      const loadSequence = loadSequenceRef.current + 1
+      loadSequenceRef.current = loadSequence
       setLoadLabel(label)
+      setLoadStartedAtMs(Date.now())
+      setLoadStages({
+        profile: {
+          label: 'Profile payload',
+          detail: 'Fetching policy episodes, KPIs, and overview data.',
+          status: 'active',
+        },
+        parses: {
+          label: 'Role parses',
+          detail: 'Waiting to warm the percentile snapshot.',
+          status: 'queued',
+        },
+        diagnose: {
+          label: 'Diagnose catalog',
+          detail: 'Bundling the latest diagnose run catalog into the initial payload.',
+          status: 'active',
+        },
+      })
       setLoadProgress(8)
       setLoading(true)
       loadProgressIntervalRef.current = setInterval(() => {
@@ -1392,6 +1483,7 @@ export function ProfileClient() {
           return current + 2
         })
       }, 220)
+      return loadSequence
     },
     [clearLoadProgressTimers]
   )
@@ -1402,6 +1494,8 @@ export function ProfileClient() {
     loadProgressResetTimeoutRef.current = setTimeout(() => {
       setLoading(false)
       setLoadProgress(0)
+      setLoadStartedAtMs(null)
+      setLoadStages(INITIAL_PROFILE_LOAD_STAGES)
     }, 180)
   }, [clearLoadProgressTimers])
 
@@ -1417,6 +1511,17 @@ export function ProfileClient() {
     if (loadProgress < 70) return `${loadLabel} Computing diagnostics and teammate pairings...`
     return `${loadLabel} Finalizing profile view...`
   }, [loadLabel, loadProgress, loading])
+
+  let loadElapsedLabel: string | null = null
+  if (loading && loadStartedAtMs !== null) {
+    const elapsedMs = Date.now() - loadStartedAtMs
+    loadElapsedLabel = elapsedMs < 1000 ? `${elapsedMs} ms elapsed` : `${(elapsedMs / 1000).toFixed(1)} s elapsed`
+  }
+
+  const loadStageEntries = useMemo(
+    () => Object.entries(loadStages) as Array<[ProfileLoadStageKey, ProfileLoadStage]>,
+    [loadStages]
+  )
 
   const preloadRolePercentiles = useCallback(
     async (
@@ -1434,8 +1539,11 @@ export function ProfileClient() {
         setRolePercentiles(embeddedRolePercentiles)
         return
       }
-      const cachedPercentiles = getCachedRolePercentiles(cacheKey)
+      const cachedPercentiles = getCachedRolePercentiles(cacheKey, policyVersionId)
       if (cachedPercentiles) {
+        if (cacheKey !== policyVersionId) {
+          cacheRolePercentiles(cacheKey, cachedPercentiles)
+        }
         setRolePercentiles(cachedPercentiles)
         return
       }
@@ -1868,9 +1976,7 @@ export function ProfileClient() {
 
       const cachedResponse = getCachedProfileResponse(trimmedPolicyVersionId)
       if (cachedResponse) {
-        clearLoadProgressTimers()
-        setLoading(false)
-        setLoadProgress(0)
+        resetLoadState()
         void preloadRolePercentiles(
           trimmedPolicyVersionId,
           cachedResponse.generated_at,
@@ -1888,16 +1994,61 @@ export function ProfileClient() {
         return
       }
 
-      beginProfileLoadProgress('Generating profile summary.')
+      const loadSequence = beginProfileLoadProgress('Generating profile summary.')
+      updateLoadStage(loadSequence, 'parses', {
+        status: 'active',
+        detail: 'Warming role percentile snapshot in parallel with the main profile request.',
+      })
+      const rolePercentilesPrefetch = preloadRolePercentiles(trimmedPolicyVersionId, undefined)
+        .then(() => {
+          updateLoadStage(loadSequence, 'parses', {
+            status: 'done',
+            detail: 'Role percentile snapshot is ready for overview and coordination.',
+          })
+        })
+        .catch(() => {
+          updateLoadStage(loadSequence, 'parses', {
+            status: 'done',
+            detail: 'Role percentile warmup will retry on demand when coordination opens.',
+          })
+        })
       try {
         const response = await fetchProfileData(trimmedPolicyVersionId)
         cacheProfileResponse(response)
         setData(response)
         setSelectedEpisodeId(null)
-        void preloadRolePercentiles(
-          String(response.policy?.id ?? trimmedPolicyVersionId),
-          response.generated_at,
-          asEmbeddedRolePercentiles(response.role_percentiles)
+        updateLoadStage(loadSequence, 'profile', {
+          status: 'done',
+          detail: `Loaded ${episodesLabel(response.selection?.sampled_episode_count)} and derived metrics.`,
+        })
+
+        const resolvedPolicyVersionId = String(response.policy?.id ?? trimmedPolicyVersionId)
+        const embeddedRolePercentiles = asEmbeddedRolePercentiles(response.role_percentiles)
+        if (embeddedRolePercentiles) {
+          updateLoadStage(loadSequence, 'parses', {
+            status: 'done',
+            detail: 'Role percentiles arrived in the initial payload.',
+          })
+        }
+        void preloadRolePercentiles(resolvedPolicyVersionId, response.generated_at, embeddedRolePercentiles)
+        if (!embeddedRolePercentiles) {
+          void rolePercentilesPrefetch
+        }
+
+        const embeddedDiagnoseRuns = asEmbeddedDiagnoseRuns(response.diagnose_runs)
+        updateLoadStage(
+          loadSequence,
+          'diagnose',
+          embeddedDiagnoseRuns
+            ? {
+                status: 'done',
+                detail: `Bundled ${episodesLabel(embeddedDiagnoseRuns.length, 'diagnose run')} into the initial payload.`,
+              }
+            : {
+                status: 'done',
+                detail:
+                  'Initial payload landed without embedded diagnose runs; fallback fetch remains available after render.',
+              }
         )
         if (typeof window !== 'undefined') {
           const url = new URL(window.location.href)
@@ -1913,7 +2064,7 @@ export function ProfileClient() {
         finishProfileLoadProgress()
       }
     },
-    [beginProfileLoadProgress, clearLoadProgressTimers, finishProfileLoadProgress, preloadRolePercentiles]
+    [beginProfileLoadProgress, finishProfileLoadProgress, preloadRolePercentiles, resetLoadState, updateLoadStage]
   )
 
   const onLoad = async () => {
@@ -2025,8 +2176,11 @@ export function ProfileClient() {
       return
     }
 
-    const cachedPercentiles = getCachedRolePercentiles(cacheKey)
+    const cachedPercentiles = getCachedRolePercentiles(cacheKey, policyVersionKey)
     if (cachedPercentiles) {
+      if (cacheKey !== policyVersionKey) {
+        cacheRolePercentiles(cacheKey, cachedPercentiles)
+      }
       setRolePercentiles(cachedPercentiles)
       setRoleLoading(false)
       setRoleError(null)
@@ -2202,9 +2356,7 @@ export function ProfileClient() {
 
       const cachedDefault = getCachedDefaultProfileResponse()
       if (cachedDefault) {
-        clearLoadProgressTimers()
-        setLoading(false)
-        setLoadProgress(0)
+        resetLoadState()
         const defaultPolicyVersionId = String(cachedDefault.policy?.id ?? '').trim()
         void preloadRolePercentiles(
           defaultPolicyVersionId,
@@ -2224,7 +2376,11 @@ export function ProfileClient() {
       }
 
       try {
-        beginProfileLoadProgress('Loading default profile.')
+        const loadSequence = beginProfileLoadProgress('Loading default profile.')
+        updateLoadStage(loadSequence, 'parses', {
+          status: 'queued',
+          detail: 'Waiting for the default winner before warming role percentiles.',
+        })
         const response = await fetchProfileDefaultData()
         if (cancelled) return
 
@@ -2232,11 +2388,55 @@ export function ProfileClient() {
         cacheProfileResponse(response, true)
         setData(response)
         setError(null)
-        void preloadRolePercentiles(
-          defaultPolicyVersionId,
-          response.generated_at,
-          asEmbeddedRolePercentiles(response.role_percentiles)
+        updateLoadStage(loadSequence, 'profile', {
+          status: 'done',
+          detail: `Loaded ${episodesLabel(response.selection?.sampled_episode_count)} from the default winner handoff.`,
+        })
+
+        const embeddedDiagnoseRuns = asEmbeddedDiagnoseRuns(response.diagnose_runs)
+        updateLoadStage(
+          loadSequence,
+          'diagnose',
+          embeddedDiagnoseRuns
+            ? {
+                status: 'done',
+                detail: `Bundled ${episodesLabel(embeddedDiagnoseRuns.length, 'diagnose run')} into the initial payload.`,
+              }
+            : {
+                status: 'done',
+                detail:
+                  'Initial payload landed without embedded diagnose runs; fallback fetch remains available after render.',
+              }
         )
+
+        if (defaultPolicyVersionId) {
+          updateLoadStage(loadSequence, 'parses', {
+            status: 'active',
+            detail: 'Warming the default winner percentile snapshot after the handoff resolves.',
+          })
+          void preloadRolePercentiles(
+            defaultPolicyVersionId,
+            response.generated_at,
+            asEmbeddedRolePercentiles(response.role_percentiles)
+          )
+            .then(() => {
+              updateLoadStage(loadSequence, 'parses', {
+                status: 'done',
+                detail: 'Role percentile snapshot is ready for overview and coordination.',
+              })
+            })
+            .catch(() => {
+              updateLoadStage(loadSequence, 'parses', {
+                status: 'done',
+                detail: 'Role percentile warmup will retry on demand when coordination opens.',
+              })
+            })
+        } else {
+          updateLoadStage(loadSequence, 'parses', {
+            status: 'done',
+            detail: 'Default profile response did not expose a policy id for percentile warmup.',
+          })
+        }
         if (!defaultPolicyVersionId) return
 
         setPolicyVersionId(defaultPolicyVersionId)
@@ -2262,10 +2462,11 @@ export function ProfileClient() {
     }
   }, [
     beginProfileLoadProgress,
-    clearLoadProgressTimers,
     finishProfileLoadProgress,
     loadProfileData,
     preloadRolePercentiles,
+    resetLoadState,
+    updateLoadStage,
   ])
 
   const kpis = data?.derived?.kpis
@@ -2565,6 +2766,19 @@ export function ProfileClient() {
     setAutoCommandCopied(true)
     setTimeout(() => setAutoCommandCopied(false), 1800)
   }, [autoTrainingCommand])
+  const renderLoadStageGrid = (className?: string) => (
+    <div className={className ? `profile-load-stage-grid ${className}` : 'profile-load-stage-grid'}>
+      {loadStageEntries.map(([stageKey, stage]) => (
+        <article key={stageKey} className={`profile-load-stage-card is-${stage.status}`} data-stage={stageKey}>
+          <div className="profile-load-stage-head">
+            <strong>{stage.label}</strong>
+            <span>{loadStageStatusLabel(stage.status)}</span>
+          </div>
+          <p>{stage.detail}</p>
+        </article>
+      ))}
+    </div>
+  )
   const analysisPanel = (
     <section className="card profile-analysis-panel">
       <div className="profile-title-line" style={{ marginBottom: 10 }}>
@@ -2655,7 +2869,7 @@ export function ProfileClient() {
 
   return (
     <main className="grid profile-shell" style={{ gap: 16 }}>
-      <section className="card profile-control-card grid" style={{ gap: 12 }}>
+      <section className="card profile-control-card grid" style={{ gap: 10 }}>
         <div className="profile-control-head">
           <div className="profile-page-head">
             <h1 className="profile-page-title">Policy Lookup</h1>
@@ -2693,7 +2907,11 @@ export function ProfileClient() {
                 }}
               />
             </div>
-            <p className="profile-load-copy">{loadProgressMessage}</p>
+            <div className="profile-load-copy-row">
+              <p className="profile-load-copy">{loadProgressMessage}</p>
+              {loadElapsedLabel && <span className="profile-load-elapsed">{loadElapsedLabel}</span>}
+            </div>
+            {renderLoadStageGrid('profile-load-stage-grid-compact')}
           </div>
         )}
         {error && (
@@ -2713,7 +2931,7 @@ export function ProfileClient() {
               </h2>
               <p className="profile-standby-summary">
                 {loading
-                  ? 'Episode traces, capability probes, and coordination diagnostics are syncing from the read-only replica backend.'
+                  ? 'Episode traces and derived metrics are loading now. Diagnose runs arrive in the first payload while role percentiles warm in parallel so overview can render sooner.'
                   : 'Use the default profile handoff or enter a policy version id to load episodes, diagnostics, and Pantheon motifs.'}
               </p>
               <div className="profile-standby-chip-row" aria-label="Incoming profile feeds">
@@ -2722,6 +2940,7 @@ export function ProfileClient() {
                 <span className="profile-standby-chip">Coordination faults</span>
                 <span className="profile-standby-chip">Pantheon motifs</span>
               </div>
+              {loading && renderLoadStageGrid('profile-load-stage-grid-standby')}
             </div>
 
             <div className="profile-standby-panel">

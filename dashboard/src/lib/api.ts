@@ -18,6 +18,7 @@ const VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY = 'vibeservatory-auth-token'
 const POLICY_VERSIONS_BASE_PATH = '/profile/v1/policies/versions'
 const DIAGNOSE_RUNS_BASE_PATH = '/diagnose/v1/runs'
 const PANTHEON_STORIES_PATH = '/pantheon/v1/stories'
+const PROFILE_DATA_INCLUDE_FLAGS = ['diagnose_runs'] as const
 
 export const PROFILE_API_BASE_URL = process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL?.replace(/\/$/, '') ?? DEFAULT_BASE_URL
 
@@ -197,13 +198,24 @@ function diagnoseRunPath(runId: string, suffix: string): string {
   return `${DIAGNOSE_RUNS_BASE_PATH}/${encodeURIComponent(runId)}${suffix}`
 }
 
+function appendInclude(path: string, includeFlags: readonly string[]): string {
+  if (includeFlags.length === 0) return path
+  const params = new URLSearchParams()
+  params.set('include', includeFlags.join(','))
+  return `${path}?${params.toString()}`
+}
+
 export async function fetchProfileData(policyVersionId: string): Promise<ProfileResponse> {
-  return await profileRequest<ProfileResponse>(policyVersionPath(policyVersionId, '/data'))
+  return await profileRequest<ProfileResponse>(
+    appendInclude(policyVersionPath(policyVersionId, '/data'), PROFILE_DATA_INCLUDE_FLAGS)
+  )
 }
 
 export async function fetchProfileDefaultData(): Promise<ProfileResponse> {
   try {
-    return await profileRequest<ProfileResponse>(`${POLICY_VERSIONS_BASE_PATH}/default/data`)
+    return await profileRequest<ProfileResponse>(
+      appendInclude(`${POLICY_VERSIONS_BASE_PATH}/default/data`, PROFILE_DATA_INCLUDE_FLAGS)
+    )
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     if (!message.startsWith('422: Invalid policy version id format') && !message.startsWith('404:')) {

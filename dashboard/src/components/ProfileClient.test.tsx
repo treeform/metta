@@ -317,6 +317,13 @@ describe('ProfileClient', () => {
 
     expect(await screen.findByText(/Generating profile summary\./)).toBeTruthy()
     expect(screen.getByRole('progressbar')).toBeTruthy()
+    expect(screen.getAllByText('Profile payload').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Role parses').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Diagnose catalog').length).toBeGreaterThan(0)
+
+    await waitFor(() => {
+      expect(api.fetchProfileRolePercentiles).toHaveBeenCalledWith('test-policy-id')
+    })
 
     pending.resolve(response)
 
@@ -324,7 +331,6 @@ describe('ProfileClient', () => {
       expect(screen.queryByRole('progressbar')).toBeNull()
     })
     expect(screen.getByRole('button', { name: 'Overview' })).toBeTruthy()
-    expect(api.fetchProfileRolePercentiles).toHaveBeenCalledWith('test-policy-id')
 
     pendingPercentiles.resolve(percentiles)
   })

@@ -79,6 +79,9 @@ _analysis_rate_limit: dict[str, list[float]] = {}
 ANALYSIS_RATE_LIMIT = 10  # requests per hour
 INCLUDE_ROLE_PERCENTILES = "role_percentiles"
 INCLUDE_DIAGNOSE_RUNS = "diagnose_runs"
+DEFAULT_WINNER_POLICY_CACHE_TTL_S = 30.0
+_default_winner_policy_cache: tuple[str, str | None] | None = None
+_default_winner_policy_cache_expires_at = 0.0
 
 
 class DashboardAnalysisResponse(BaseModel):
@@ -154,6 +157,31 @@ async def _default_winner_policy_version_id(session: Any) -> tuple[str | None, s
     if default_season is None:
         return None, None
     return None, _season_display_name(default_season)
+
+
+def _clear_default_winner_policy_version_cache() -> None:
+    global _default_winner_policy_cache
+    global _default_winner_policy_cache_expires_at
+    _default_winner_policy_cache = None
+    _default_winner_policy_cache_expires_at = 0.0
+
+
+async def _cached_default_winner_policy_version_id(session: Any) -> tuple[str | None, str | None]:
+    global _default_winner_policy_cache
+    global _default_winner_policy_cache_expires_at
+
+    now = time.monotonic()
+    if _default_winner_policy_cache is not None and now < _default_winner_policy_cache_expires_at:
+        return _default_winner_policy_cache
+
+    result = await _default_winner_policy_version_id(session)
+    if result[0] is None:
+        _clear_default_winner_policy_version_cache()
+        return result
+
+    _default_winner_policy_cache = result
+    _default_winner_policy_cache_expires_at = time.monotonic() + DEFAULT_WINNER_POLICY_CACHE_TTL_S
+    return result
 
 
 async def _require_policy_version(policy_version_id: str) -> tuple[UUID, Any]:
@@ -469,7 +497,7 @@ def _create_policy_surface_router(*, prefix: str, tags: list[str]) -> APIRouter:
     @timed_http_handler
     async def get_default_profile_policy_version(user: SoftmaxUser) -> DefaultPolicyVersionResponse:
         async with db_session(read_only=True) as session:
-            policy_version_id, _season = await _default_winner_policy_version_id(session)
+            policy_version_id, _season = await _cached_default_winner_policy_version_id(session)
         if not policy_version_id:
             raise HTTPException(status_code=404, detail="No default policy version available")
         return DefaultPolicyVersionResponse(policy_version_id=policy_version_id)
@@ -478,7 +506,7 @@ def _create_policy_surface_router(*, prefix: str, tags: list[str]) -> APIRouter:
     @timed_http_handler
     async def get_default_profile_data(user: SoftmaxUser, include: str | None = None) -> DashboardResponse:
         async with db_session(read_only=True) as session:
-            policy_version_id, _season = await _default_winner_policy_version_id(session)
+            policy_version_id, _season = await _cached_default_winner_policy_version_id(session)
         if not policy_version_id:
             raise HTTPException(status_code=404, detail="No default policy version available")
         return await get_profile_data(policy_version_id, user, include=include)

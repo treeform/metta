@@ -153,7 +153,10 @@ body {
 
 .bardo-shell {
   min-height: 100vh;
-  padding: clamp(0.8rem, 2vw, 1.6rem);
+  padding:
+    clamp(0.3rem, 1vw, 0.6rem)
+    clamp(0.8rem, 2vw, 1.6rem)
+    clamp(0.8rem, 2vw, 1.6rem);
   display: flex;
   align-items: stretch;
   justify-content: center;

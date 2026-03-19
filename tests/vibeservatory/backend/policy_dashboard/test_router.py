@@ -8,11 +8,14 @@ from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
+import pytest
 from fastapi import HTTPException
 
 from tests.vibeservatory.backend.helpers import create_test_client
 from vibeservatory.backend.dashboard_backend.policy_dashboard.router import (
     _agent_indices_from_tags,
+    _cached_default_winner_policy_version_id,
+    _clear_default_winner_policy_version_cache,
     _default_winner_policy_version_id,
     create_profile_router,
 )
@@ -45,6 +48,13 @@ class _FakeSession:
     async def execute(self, _query: Any) -> _ExecuteResult:
         assert self._results, "Unexpected query execution"
         return self._results.pop(0)
+
+
+@pytest.fixture(autouse=True)
+def clear_default_winner_cache() -> Any:
+    _clear_default_winner_policy_version_cache()
+    yield
+    _clear_default_winner_policy_version_cache()
 
 
 def test_agent_indices_from_tags_falls_back_for_unparseable_assignments() -> None:
@@ -117,6 +127,28 @@ def test_default_profile_policy_version_returns_policy_version_id(monkeypatch: A
 
     assert response.status_code == 200
     assert response.json() == {"policy_version_id": policy_version_id}
+
+
+def test_cached_default_winner_policy_version_id_reuses_successful_lookup(monkeypatch: Any) -> None:
+    policy_version_id = str(uuid4())
+    session = SimpleNamespace()
+    calls: list[Any] = []
+
+    async def fake_default_winner_policy_version_id(_session: Any) -> tuple[str | None, str | None]:
+        calls.append(_session)
+        return policy_version_id, "beta-cvc"
+
+    monkeypatch.setattr(
+        "vibeservatory.backend.dashboard_backend.policy_dashboard.router._default_winner_policy_version_id",
+        fake_default_winner_policy_version_id,
+    )
+
+    first = asyncio.run(_cached_default_winner_policy_version_id(session))
+    second = asyncio.run(_cached_default_winner_policy_version_id(session))
+
+    assert first == (policy_version_id, "beta-cvc")
+    assert second == (policy_version_id, "beta-cvc")
+    assert calls == [session]
 
 
 def test_default_winner_policy_version_prefers_default_season_leader(monkeypatch: Any) -> None:

@@ -65,12 +65,12 @@ describe('profile api', () => {
     expect(response.policy.id).toBe(PROFILE_RESPONSE.policy.id)
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(String(fetchMock.mock.calls[0][0])).toContain('/profile/v1/policies/versions/default/data')
-    expect(String(fetchMock.mock.calls[0][0])).not.toContain('include=')
+    expect(String(fetchMock.mock.calls[0][0])).toContain('include=diagnose_runs')
     expect(String(fetchMock.mock.calls[1][0])).toContain('/profile/v1/policies/versions/default')
     expect(String(fetchMock.mock.calls[2][0])).toContain(
       `/profile/v1/policies/versions/${encodeURIComponent(PROFILE_RESPONSE.policy.id)}/data`
     )
-    expect(String(fetchMock.mock.calls[2][0])).not.toContain('include=')
+    expect(String(fetchMock.mock.calls[2][0])).toContain('include=diagnose_runs')
   })
 
   it('retries GET once on transient 503 before failing', async () => {
@@ -115,7 +115,7 @@ describe('profile api', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('fetches the main profile summary without eager role or diagnose embeds', async () => {
+  it('fetches the main profile summary with embedded diagnose runs only', async () => {
     const fetchMock = mockProfileFetch()
 
     await fetchProfileData(PROFILE_RESPONSE.policy.id)
@@ -124,7 +124,7 @@ describe('profile api', () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain(
       `/api/vibeservatory/profile/v1/policies/versions/${encodeURIComponent(PROFILE_RESPONSE.policy.id)}/data`
     )
-    expect(String(fetchMock.mock.calls[0][0])).not.toContain('include=')
+    expect(String(fetchMock.mock.calls[0][0])).toContain('include=diagnose_runs')
   })
 
   it('prefers URL hash token over cookie, stores it in sessionStorage, and scrubs it from the URL', async () => {
