@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections import deque
 from dataclasses import dataclass
 from typing import Any
@@ -24,7 +25,8 @@ from cog_cyborg.runtime.anthropic_pilot import (
     coerce_bool_arg,
 )
 from cog_cyborg.runtime.artifacts import resolve_debug_artifact_root
-from mettagrid.policy.policy import AgentPolicy
+from cog_cyborg.runtime.streaming_controller import StreamingAnthropicControllerBackend
+from mettagrid.policy.policy import AgentPolicy, PolicyEpisodeContext
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 
 DEFAULT_POLICY_TIMEOUT_SECONDS = DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS
@@ -583,6 +585,11 @@ class AnthropicCyborgPolicy(MettagridSemanticPolicy):
     ) -> None:
         super().__init__(policy_env_info, device=device)
         self._artifact_root = resolve_debug_artifact_root(kwargs.get("artifact_dir"))
+        self._controller_url = kwargs.get("controller_url")
+        self._controller_url_env = kwargs.get("controller_url_env", "METTAGRID_CONTROLLER_URL")
+        self._controller_api_key = kwargs.get("controller_api_key")
+        self._controller_api_key_env = kwargs.get("controller_api_key_env", "METTAGRID_CONTROLLER_API_KEY")
+        self._controller_connect_timeout_seconds = float(kwargs.get("controller_connect_timeout_seconds", 5.0))
         self._shared_pilot_context = SharedPilotContext()
         self._pilot_sessions: dict[int, AnthropicPilotSession] = {}
         self._pilot_session_kwargs = {
@@ -599,14 +606,54 @@ class AnthropicCyborgPolicy(MettagridSemanticPolicy):
             "record_step_traces": coerce_bool_arg(kwargs.get("record_step_traces"), default=True),
             "shared_context": self._shared_pilot_context,
         }
+        self._episode_context: PolicyEpisodeContext | None = None
+
+    def prepare_episode(self, episode: PolicyEpisodeContext) -> None:
+        self._episode_context = episode
+        prepared_agent_ids: list[int] = []
+        all_agents_prepared = False
+        try:
+            for agent_id in episode.agent_ids:
+                self._ensure_pilot_session(agent_id)
+                self._pilot_sessions[agent_id].prepare_episode(
+                    episode,
+                    agent_id=agent_id,
+                    policy_env_info=self.policy_env_info,
+                )
+                prepared_agent_ids.append(agent_id)
+            all_agents_prepared = True
+        finally:
+            if not all_agents_prepared:
+                for agent_id in reversed(prepared_agent_ids):
+                    self._pilot_sessions[agent_id].close_episode(episode, agent_id=agent_id)
+                self._episode_context = None
+
+    def close_episode(self, episode: PolicyEpisodeContext) -> None:
+        if self._episode_context is None or self._episode_context.episode_id != episode.episode_id:
+            return
+        for agent_id in episode.agent_ids:
+            pilot_session = self._pilot_sessions.get(agent_id)
+            if pilot_session is None:
+                continue
+            pilot_session.close_episode(episode, agent_id=agent_id)
+        self._episode_context = None
 
     def agent_policy(self, agent_id: int) -> AgentPolicy:
         if agent_id not in self._agent_policies:
-            if agent_id not in self._pilot_sessions:
-                self._pilot_sessions[agent_id] = AnthropicPilotSession(
-                    **self._pilot_session_kwargs,
-                    artifact_store=build_pilot_artifact_store(self._artifact_root, agent_id=agent_id),
-                )
+            created_session = self._ensure_pilot_session(agent_id)
+            if created_session and self._episode_context is not None:
+                prepared_session = False
+                try:
+                    self._pilot_sessions[agent_id].prepare_episode(
+                        self._episode_context,
+                        agent_id=agent_id,
+                        policy_env_info=self.policy_env_info,
+                    )
+                    prepared_session = True
+                finally:
+                    if not prepared_session:
+                        self._pilot_sessions[agent_id].close_episode(self._episode_context, agent_id=agent_id)
+                        del self._pilot_sessions[agent_id]
             self._agent_policies[agent_id] = AnthropicPilotAgentPolicy(
                 self.policy_env_info,
                 agent_id=agent_id,
@@ -622,6 +669,38 @@ class AnthropicCyborgPolicy(MettagridSemanticPolicy):
         for pilot_session in self._pilot_sessions.values():
             pilot_session.reset()
         super().reset()
+
+    def _ensure_pilot_session(self, agent_id: int) -> bool:
+        if agent_id in self._pilot_sessions:
+            return False
+        controller_url = self._resolved_controller_url()
+        backend = None
+        if controller_url is not None:
+            backend = StreamingAnthropicControllerBackend(
+                controller_url=controller_url,
+                controller_api_key=self._resolved_controller_api_key(),
+                controller_connect_timeout_seconds=self._controller_connect_timeout_seconds,
+            )
+        self._pilot_sessions[agent_id] = AnthropicPilotSession(
+            **self._pilot_session_kwargs,
+            backend=backend,
+            artifact_store=build_pilot_artifact_store(self._artifact_root, agent_id=agent_id),
+        )
+        return True
+
+    def _resolved_controller_url(self) -> str | None:
+        if self._controller_url:
+            return self._controller_url
+        if self._controller_url_env is None:
+            return None
+        return os.environ.get(self._controller_url_env)
+
+    def _resolved_controller_api_key(self) -> str | None:
+        if self._controller_api_key:
+            return self._controller_api_key
+        if self._controller_api_key_env is None:
+            return None
+        return os.environ.get(self._controller_api_key_env)
 
 
 def _format_runtime_position(position: tuple[int, int]) -> str:

@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
 from mettagrid_sdk.games.cogsguard import CogsguardProgressTracker, CogsguardPromptAdapter
 from mettagrid_sdk.sdk import (
@@ -29,6 +30,8 @@ from cog_cyborg.runtime.artifacts import ArtifactStore
 from cog_cyborg.runtime.execution import render_sdk_reference
 from cog_cyborg.runtime.pilot import LivePolicyBundleSession
 from cog_cyborg.secret_utils import resolve_api_key
+from mettagrid.policy.policy import PolicyEpisodeContext
+from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 
 _ELEMENTS = ("carbon", "oxygen", "germanium", "silicon")
 DEFAULT_GOAL = (
@@ -48,6 +51,7 @@ _COGSGUARD_PROMPT_ADAPTER = CogsguardPromptAdapter()
 
 __all__ = [
     "AnthropicPilotSession",
+    "build_anthropic_review_backend",
     "DEFAULT_GOAL",
     "DEFAULT_MAX_TOKENS",
     "DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS",
@@ -355,6 +359,32 @@ class _AnthropicCodeModeBackend:
         return "\n".join(sections)
 
 
+def build_anthropic_review_backend(
+    *,
+    model: str | None = None,
+    api_key: str | None = None,
+    api_key_file: str | None = None,
+    anthropic_api_key: str | None = None,
+    anthropic_api_key_file: str | None = None,
+    client: Any | None = None,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+    temperature: float = DEFAULT_TEMPERATURE,
+) -> Callable[[CodeReviewRequest], CodeReviewResponse]:
+    resolved_api_key = resolve_api_key(
+        direct_value=anthropic_api_key or api_key,
+        file_path=anthropic_api_key_file or api_key_file,
+        env_var="ANTHROPIC_API_KEY",
+    )
+    use_bedrock = should_use_anthropic_bedrock(resolved_api_key)
+    resolved_client = client if client is not None else build_anthropic_client(api_key=resolved_api_key)
+    return _AnthropicCodeModeBackend(
+        client=resolved_client,
+        model=model or get_default_anthropic_model(use_bedrock=use_bedrock),
+        max_tokens=max_tokens,
+        temperature=temperature,
+    )
+
+
 @dataclass(slots=True)
 class SharedPilotContext:
     seen_resources: set[str] = field(default_factory=set)
@@ -371,10 +401,45 @@ class _PendingRuntimeLog:
     extra_context: str
 
 
+@runtime_checkable
+class StreamingReviewBackend(Protocol):
+    def __call__(self, request: CodeReviewRequest) -> CodeReviewResponse: ...
+
+    def prepare_episode(
+        self,
+        *,
+        episode: PolicyEpisodeContext,
+        agent_id: int,
+        policy_env_info: PolicyEnvInterface,
+        goal: str,
+    ) -> None: ...
+
+    def record_step(
+        self,
+        *,
+        step: int,
+        prompt: str,
+        current_objective: str,
+        generation_count: int,
+        last_generation_reason: str,
+        policy_source: str | None,
+        directive: dict[str, Any],
+        success: bool,
+        return_repr: str,
+        error_type: str | None,
+        error_message: str | None,
+        logs: list[LogRecord],
+        review_triggers: list[Any],
+    ) -> None: ...
+
+    def close_episode(self, *, episode_id: str) -> None: ...
+
+
 class AnthropicPilotSession:
     def __init__(
         self,
         *,
+        backend: Callable[[CodeReviewRequest], CodeReviewResponse] | None = None,
         model: str | None = None,
         api_key: str | None = None,
         api_key_file: str | None = None,
@@ -389,19 +454,17 @@ class AnthropicPilotSession:
         shared_context: SharedPilotContext | None = None,
         artifact_store: ArtifactStore | None = None,
     ) -> None:
-        resolved_api_key = resolve_api_key(
-            direct_value=anthropic_api_key or api_key,
-            file_path=anthropic_api_key_file or api_key_file,
-            env_var="ANTHROPIC_API_KEY",
-        )
-        use_bedrock = should_use_anthropic_bedrock(resolved_api_key)
-        resolved_client = client if client is not None else build_anthropic_client(api_key=resolved_api_key)
-        self._backend = _AnthropicCodeModeBackend(
-            client=resolved_client,
-            model=model or get_default_anthropic_model(use_bedrock=use_bedrock),
+        self._backend = backend or build_anthropic_review_backend(
+            model=model,
+            api_key=api_key,
+            api_key_file=api_key_file,
+            anthropic_api_key=anthropic_api_key,
+            anthropic_api_key_file=anthropic_api_key_file,
+            client=client,
             max_tokens=max_tokens,
             temperature=temperature,
         )
+        self._streaming_backend = self._backend if isinstance(self._backend, StreamingReviewBackend) else None
         self._goal = goal
         self._artifact_store = artifact_store
         self._live_policy = LivePolicyBundleSession(
@@ -464,6 +527,55 @@ class AnthropicPilotSession:
         self._last_generation_step = None
         self._last_generation_reason = "initial_generation"
         self._pending_runtime_log = None
+
+    def prepare_episode(
+        self,
+        episode: PolicyEpisodeContext,
+        *,
+        agent_id: int,
+        policy_env_info: PolicyEnvInterface,
+    ) -> None:
+        if self._streaming_backend is None:
+            pass
+        else:
+            self._streaming_backend.prepare_episode(
+                episode=episode,
+                agent_id=agent_id,
+                policy_env_info=policy_env_info,
+                goal=self._goal,
+            )
+        if self._live_policy.policy_source:
+            return
+        policy_before_prepare = self._live_policy.policy_source
+        response = self._live_policy.process_log_review(
+            record=LogRecord(
+                level="info",
+                message="Prepare-time initial generation before the first observation.",
+                step=0,
+                review=ReviewRequest(
+                    trigger_name="initial_generation",
+                    prompt="Generate the initial policy before step 1.",
+                ),
+                data={"prepare_episode": True},
+            ),
+            prompt=self._build_prepare_prompt(episode=episode, agent_id=agent_id, policy_env_info=policy_env_info),
+            step=0,
+            agent_id=agent_id,
+            goal=self._goal,
+            metadata={"goal": self._goal, "phase": "prepare_episode"},
+            request_source="prepare_episode_initial_generation",
+            extra_context="No observation has arrived yet; synthesize the best generic opening now.",
+            allow_unregistered_trigger=True,
+            append_request_transcript=True,
+        )
+        self._record_policy_update(policy_before=policy_before_prepare, reason="initial_generation", step=0)
+        if not response.set_policy:
+            raise ValueError("Live policy backend did not return set_policy during prepare_episode initial generation")
+
+    def close_episode(self, episode: PolicyEpisodeContext, *, agent_id: int) -> None:
+        if self._streaming_backend is None:
+            return
+        self._streaming_backend.close_episode(episode_id=episode.episode_id)
 
     def schedule_runtime_log(
         self,
@@ -536,10 +648,29 @@ class AnthropicPilotSession:
 
         if not result.success:
             error_text = result.error_type or result.error_message or "generation_failed"
-            return MacroDirective(objective=self._current_objective, note=f"pilot_unavailable:{error_text}")
-        directive = _coerce_macro_directive(result.return_value, default_objective=self._current_objective)
-        if directive.objective:
-            self._current_objective = directive.objective
+            directive = MacroDirective(objective=self._current_objective, note=f"pilot_unavailable:{error_text}")
+        else:
+            directive = _coerce_macro_directive(result.return_value, default_objective=self._current_objective)
+            if directive.objective:
+                self._current_objective = directive.objective
+        if self._streaming_backend is not None:
+            self._streaming_backend.record_step(
+                step=step,
+                prompt=prompt,
+                current_objective=self._current_objective,
+                generation_count=self._generation_count,
+                last_generation_reason=self._last_generation_reason,
+                policy_source=self._live_policy.policy_source or None,
+                directive=directive.model_dump(mode="json", exclude_none=True),
+                success=result.success,
+                return_repr=result.return_repr,
+                error_type=result.error_type,
+                error_message=result.error_message,
+                logs=result.logs,
+                review_triggers=result.review_triggers,
+            )
+        if not result.success:
+            return directive
         return directive
 
     def _build_sdk(self, state: MettagridState, *, memory: MemoryStore) -> MettagridSDK:
@@ -588,6 +719,31 @@ class AnthropicPilotSession:
             log=_PilotLogSink(),
             plan=self._artifact_store,
             progress=progress,
+        )
+
+    def _build_prepare_prompt(
+        self,
+        *,
+        episode: PolicyEpisodeContext,
+        agent_id: int,
+        policy_env_info: PolicyEnvInterface,
+    ) -> str:
+        return "\n".join(
+            [
+                "Prepare-time episode setup before any observation is available.",
+                f"episode_id: {episode.episode_id}",
+                f"controlled_agent_id: {agent_id}",
+                f"team_agent_ids: {list(episode.agent_ids)}",
+                f"observations_format: {episode.observations_format}",
+                f"game_rule_actions: {list(episode.game_rule_actions)}",
+                f"policy_env_info: {policy_env_info.to_json()}",
+                "Generate the initial main.py now so step 1 can execute immediately.",
+                (
+                    "Assume a conservative generic Cogsguard opening: start in resource_coverage, use missing-resource "
+                    "bias when available, and rely on runtime triggers plus later observations to adapt."
+                ),
+                "Do not wait for step 1 to create the first policy.",
+            ]
         )
 
     def _update_seen_resources(self, state: MettagridState) -> None:
