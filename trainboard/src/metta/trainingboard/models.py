@@ -283,16 +283,6 @@ class FeedPost(BaseModel):
     body: str = ""
     link_url: str = ""
 
-    @classmethod
-    def build(cls, kind: str, header: str, body: str = "", link_url: str = "") -> "FeedPost":
-        return cls(
-            kind=kind,
-            timestamp=datetime.now(tz=UTC).isoformat(),
-            header=header,
-            body=body,
-            link_url=link_url,
-        )
-
 
 class SummaryFeed(BaseModel):
     generated_at: str

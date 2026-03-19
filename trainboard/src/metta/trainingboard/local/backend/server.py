@@ -69,6 +69,7 @@ FEED_DIR_NAME = "feed"
 DEFAULT_FEED_DIR = Path("~/.trainingboard/feed").expanduser()
 FEED_CACHE_TTL_SECONDS = 30
 _feed_cache_payload: Optional[dict] = None
+_feed_cache_key: Optional[str] = None
 _feed_cache_expires_at: float = 0.0
 
 
@@ -373,20 +374,25 @@ def _load_feed_posts(feed_dir: Path) -> list[FeedPost]:
     posts: list[FeedPost] = []
     for path in sorted(feed_dir.glob("*.json"), reverse=True):
         raw = json.loads(path.read_text(encoding="utf-8"))
+        if "timestamp" not in raw or not raw["timestamp"]:
+            mtime = path.stat().st_mtime
+            raw["timestamp"] = datetime.fromtimestamp(mtime, tz=UTC).isoformat()
         posts.append(FeedPost.model_validate(raw))
     return posts
 
 
 def build_summary_feed(state_dir: Path) -> dict:
-    global _feed_cache_payload, _feed_cache_expires_at
+    global _feed_cache_payload, _feed_cache_key, _feed_cache_expires_at
+    cache_key = str(state_dir)
     now = time.monotonic()
-    if _feed_cache_payload is not None and now < _feed_cache_expires_at:
+    if _feed_cache_payload is not None and _feed_cache_key == cache_key and now < _feed_cache_expires_at:
         return _feed_cache_payload
 
     feed_dir = _feed_dir_for_state_dir(state_dir)
     posts = _load_feed_posts(feed_dir)
     payload = SummaryFeed.build(posts).model_dump()
     _feed_cache_payload = payload
+    _feed_cache_key = cache_key
     _feed_cache_expires_at = now + FEED_CACHE_TTL_SECONDS
     return payload
 
