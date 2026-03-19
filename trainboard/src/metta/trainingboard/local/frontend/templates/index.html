@@ -4,7 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="trainboard-base-path" content="__TRAINBOARD_BASE_PATH__" />
-    <title>trainingboard flywheel dashboard</title>
+    <title>Train Board | Vibeservatory</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
     <script>
       (() => {
         const root = document.documentElement;
@@ -22,100 +28,107 @@
     <style>
       :root {
         color-scheme: light;
-        --bg: #e6eef8;
-        --bg-panel: rgba(255, 255, 255, 0.94);
-        --bg-soft: rgba(243, 248, 253, 0.92);
-        --line: #b7cadf;
-        --line-soft: #d6e1ee;
-        --text: #102033;
-        --muted: #4b617d;
-        --focus: #15765d;
-        --focus-2: #1d70b8;
-        --focus-3: #a46a1c;
-        --danger: #b84c65;
-        --page-glow-a: #bdd8f5;
-        --page-glow-b: #d8e4f5;
-        --page-gradient-top: #f8fbff;
-        --page-gradient-bottom: #e6eef8;
-        --legend-bg: rgba(245, 249, 253, 0.94);
+        font-family: "Space Grotesk", "Avenir Next", sans-serif;
+        --bg-panel: rgba(255, 255, 255, 0.82);
+        --bg-soft: rgba(245, 249, 252, 0.9);
+        --line: rgba(44, 73, 108, 0.14);
+        --line-soft: rgba(44, 73, 108, 0.09);
+        --line-strong: rgba(44, 73, 108, 0.24);
+        --text: #122134;
+        --muted: #5f7086;
+        --detail: #314b6d;
+        --focus: #1d7a56;
+        --focus-2: #1f5fd5;
+        --focus-3: #8b5c17;
+        --danger: #ab2135;
+        --page-glow-a: rgba(49, 176, 138, 0.16);
+        --page-glow-b: rgba(90, 148, 243, 0.16);
+        --page-gradient-top: #eef5f2;
+        --page-gradient-bottom: #e8edf8;
+        --legend-bg: rgba(240, 245, 251, 0.94);
         --pill-bg-start: rgba(255, 255, 255, 0.98);
-        --pill-bg-end: rgba(236, 244, 251, 0.96);
-        --pill-accent-border: #8fb4d9;
-        --pill-accent-text: #18466d;
+        --pill-bg-end: rgba(243, 248, 252, 0.96);
+        --pill-accent-border: rgba(70, 126, 213, 0.26);
+        --pill-accent-text: #1b57bf;
         --bet-column-bg-start: rgba(255, 255, 255, 0.98);
-        --bet-column-bg-end: rgba(239, 246, 253, 0.96);
-        --bet-now-border: #4d9978;
-        --bet-next-border: #4a7fb8;
-        --bet-later-border: #a17a43;
+        --bet-column-bg-end: rgba(244, 249, 253, 0.94);
+        --bet-now-border: rgba(53, 141, 99, 0.34);
+        --bet-next-border: rgba(77, 127, 196, 0.34);
+        --bet-later-border: rgba(168, 124, 63, 0.34);
         --list-bg: rgba(250, 253, 255, 0.98);
-        --progress-track-bg: rgba(216, 228, 241, 0.96);
-        --progress-fill-start: #4f97df;
-        --progress-fill-end: #36b889;
+        --progress-track-bg: rgba(223, 232, 243, 0.94);
+        --progress-fill-start: #37b78c;
+        --progress-fill-end: #4486ee;
+        --shadow-card: 0 22px 46px rgba(18, 34, 57, 0.12);
       }
       :root[data-theme="dark"] {
         color-scheme: dark;
-        --bg: #040a13;
-        --bg-panel: rgba(11, 21, 34, 0.93);
-        --bg-soft: rgba(7, 14, 23, 0.88);
-        --line: #31537a;
-        --line-soft: #20374f;
-        --text: #eef6ff;
-        --muted: #a8bfd7;
-        --focus: #6af0bd;
-        --focus-2: #6ec4ff;
-        --focus-3: #ffc46a;
-        --danger: #ff9aac;
-        --page-glow-a: #154367;
-        --page-glow-b: #365982;
-        --page-gradient-top: #071220;
-        --page-gradient-bottom: #040a13;
-        --legend-bg: rgba(8, 16, 25, 0.9);
-        --pill-bg-start: rgba(20, 36, 54, 0.95);
-        --pill-bg-end: rgba(13, 27, 43, 0.95);
-        --pill-accent-border: #4f7aa8;
-        --pill-accent-text: #d6ebff;
+        --bg-panel: rgba(10, 18, 32, 0.82);
+        --bg-soft: rgba(15, 27, 44, 0.9);
+        --line: rgba(120, 168, 225, 0.18);
+        --line-soft: rgba(120, 168, 225, 0.09);
+        --line-strong: rgba(120, 168, 225, 0.28);
+        --text: #edf5ff;
+        --muted: #9db2d0;
+        --detail: #d6e3f7;
+        --focus: #37b78c;
+        --focus-2: #9cc4ff;
+        --focus-3: #ffdca3;
+        --danger: #ffbcc6;
+        --page-glow-a: rgba(45, 176, 135, 0.12);
+        --page-glow-b: rgba(90, 148, 243, 0.14);
+        --page-gradient-top: #06111f;
+        --page-gradient-bottom: #0c1627;
+        --legend-bg: rgba(13, 27, 44, 0.96);
+        --pill-bg-start: rgba(12, 22, 39, 0.94);
+        --pill-bg-end: rgba(16, 30, 47, 0.86);
+        --pill-accent-border: rgba(76, 137, 235, 0.32);
+        --pill-accent-text: #c0d9ff;
         --bet-column-bg-start: rgba(14, 28, 45, 0.95);
-        --bet-column-bg-end: rgba(8, 18, 29, 0.95);
-        --bet-now-border: #3a9f77;
-        --bet-next-border: #3d78b4;
-        --bet-later-border: #8f6d42;
-        --list-bg: rgba(7, 14, 23, 0.95);
-        --progress-track-bg: rgba(19, 34, 49, 0.95);
-        --progress-fill-start: #5fb9ff;
-        --progress-fill-end: #6af0bd;
+        --bet-column-bg-end: rgba(11, 23, 38, 0.94);
+        --bet-now-border: rgba(55, 183, 140, 0.32);
+        --bet-next-border: rgba(90, 152, 245, 0.3);
+        --bet-later-border: rgba(210, 154, 84, 0.32);
+        --list-bg: rgba(12, 22, 39, 0.96);
+        --progress-track-bg: rgba(18, 40, 67, 0.92);
+        --progress-fill-start: #37b78c;
+        --progress-fill-end: #5a98f5;
+        --shadow-card: 0 28px 60px rgba(0, 0, 0, 0.42);
       }
       @media (prefers-color-scheme: dark) {
         :root:not([data-theme]) {
           color-scheme: dark;
-          --bg: #040a13;
-          --bg-panel: rgba(11, 21, 34, 0.93);
-          --bg-soft: rgba(7, 14, 23, 0.88);
-          --line: #31537a;
-          --line-soft: #20374f;
-          --text: #eef6ff;
-          --muted: #a8bfd7;
-          --focus: #6af0bd;
-          --focus-2: #6ec4ff;
-          --focus-3: #ffc46a;
-          --danger: #ff9aac;
-          --page-glow-a: #154367;
-          --page-glow-b: #365982;
-          --page-gradient-top: #071220;
-          --page-gradient-bottom: #040a13;
-          --legend-bg: rgba(8, 16, 25, 0.9);
-          --pill-bg-start: rgba(20, 36, 54, 0.95);
-          --pill-bg-end: rgba(13, 27, 43, 0.95);
-          --pill-accent-border: #4f7aa8;
-          --pill-accent-text: #d6ebff;
+          --bg-panel: rgba(10, 18, 32, 0.82);
+          --bg-soft: rgba(15, 27, 44, 0.9);
+          --line: rgba(120, 168, 225, 0.18);
+          --line-soft: rgba(120, 168, 225, 0.09);
+          --line-strong: rgba(120, 168, 225, 0.28);
+          --text: #edf5ff;
+          --muted: #9db2d0;
+          --detail: #d6e3f7;
+          --focus: #37b78c;
+          --focus-2: #9cc4ff;
+          --focus-3: #ffdca3;
+          --danger: #ffbcc6;
+          --page-glow-a: rgba(45, 176, 135, 0.12);
+          --page-glow-b: rgba(90, 148, 243, 0.14);
+          --page-gradient-top: #06111f;
+          --page-gradient-bottom: #0c1627;
+          --legend-bg: rgba(13, 27, 44, 0.96);
+          --pill-bg-start: rgba(12, 22, 39, 0.94);
+          --pill-bg-end: rgba(16, 30, 47, 0.86);
+          --pill-accent-border: rgba(76, 137, 235, 0.32);
+          --pill-accent-text: #c0d9ff;
           --bet-column-bg-start: rgba(14, 28, 45, 0.95);
-          --bet-column-bg-end: rgba(8, 18, 29, 0.95);
-          --bet-now-border: #3a9f77;
-          --bet-next-border: #3d78b4;
-          --bet-later-border: #8f6d42;
-          --list-bg: rgba(7, 14, 23, 0.95);
-          --progress-track-bg: rgba(19, 34, 49, 0.95);
-          --progress-fill-start: #5fb9ff;
-          --progress-fill-end: #6af0bd;
+          --bet-column-bg-end: rgba(11, 23, 38, 0.94);
+          --bet-now-border: rgba(55, 183, 140, 0.32);
+          --bet-next-border: rgba(90, 152, 245, 0.3);
+          --bet-later-border: rgba(210, 154, 84, 0.32);
+          --list-bg: rgba(12, 22, 39, 0.96);
+          --progress-track-bg: rgba(18, 40, 67, 0.92);
+          --progress-fill-start: #37b78c;
+          --progress-fill-end: #5a98f5;
+          --shadow-card: 0 28px 60px rgba(0, 0, 0, 0.42);
         }
       }
       * {
@@ -130,72 +143,128 @@
           radial-gradient(1300px 840px at 0% -25%, var(--page-glow-a) 0%, transparent 68%),
           radial-gradient(960px 720px at 100% -5%, var(--page-glow-b) 0%, transparent 61%),
           linear-gradient(180deg, var(--page-gradient-top), var(--page-gradient-bottom));
-        font-family: "Sora", "Space Grotesk", "Avenir Next", "Segoe UI", sans-serif;
+        font-family: inherit;
       }
       main {
-        width: min(1880px, 97vw);
-        margin: 14px auto 22px;
+        width: min(1560px, calc(100vw - 32px));
+        margin: 0 auto;
+        padding: 28px 0 38px;
+        display: grid;
+        gap: 16px;
+      }
+      .hero,
+      .feed,
+      .top-bets,
+      .systems,
+      .funnel,
+      .panel,
+      .bet-column,
+      .health-card,
+      .assessment-card,
+      .system-panel,
+      .funnel-stage {
+        border: 1px solid var(--line);
+        box-shadow: var(--shadow-card);
+        backdrop-filter: blur(16px);
       }
       .hero {
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        background: var(--bg-panel);
-        padding: 10px 12px;
-        display: flex;
-        align-items: center;
-        gap: 10px;
+        border-radius: 28px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), var(--bg-panel));
+        padding: 22px;
+        display: grid;
+        grid-template-columns: minmax(0, 1.3fr) minmax(320px, 0.95fr);
+        gap: 18px;
+      }
+      :root[data-theme="dark"] .hero,
+      :root[data-theme="dark"] .feed,
+      :root[data-theme="dark"] .top-bets,
+      :root[data-theme="dark"] .systems,
+      :root[data-theme="dark"] .funnel,
+      :root[data-theme="dark"] .panel {
+        background: linear-gradient(180deg, rgba(12, 22, 39, 0.94), var(--bg-panel));
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme]) .hero,
+        :root:not([data-theme]) .feed,
+        :root:not([data-theme]) .top-bets,
+        :root:not([data-theme]) .systems,
+        :root:not([data-theme]) .funnel,
+        :root:not([data-theme]) .panel {
+          background: linear-gradient(180deg, rgba(12, 22, 39, 0.94), var(--bg-panel));
+        }
+      }
+      .hero-copy {
+        display: grid;
+        align-content: start;
+        gap: 12px;
+      }
+      .hero-kicker,
+      .section-kicker {
+        margin: 0;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        font-size: 0.72rem;
       }
       .hero h1 {
         margin: 0;
-        font-size: clamp(22px, 1.7vw, 32px);
-        line-height: 1;
-        letter-spacing: 0.01em;
-        white-space: nowrap;
+        font-size: clamp(2.5rem, 5.8vw, 4.4rem);
+        line-height: 1.02;
       }
       .hero-stack {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        flex: 1 1 auto;
-        min-width: 0;
+        display: grid;
+        gap: 12px;
+      }
+      .hero-status-card {
+        display: grid;
+        gap: 12px;
+        padding: 16px 18px;
+        border-radius: 22px;
+        border: 1px solid var(--line);
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), var(--bg-soft));
+      }
+      :root[data-theme="dark"] .hero-status-card {
+        background: linear-gradient(180deg, rgba(13, 27, 44, 0.96), rgba(16, 30, 47, 0.86));
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme]) .hero-status-card {
+          background: linear-gradient(180deg, rgba(13, 27, 44, 0.96), rgba(16, 30, 47, 0.86));
+        }
       }
       .hero-line {
         display: flex;
         align-items: center;
-        gap: 6px;
-        overflow-x: auto;
-        white-space: nowrap;
-        scrollbar-width: thin;
+        gap: 8px;
+        flex-wrap: wrap;
       }
       .hero-line-2 {
-        overflow-x: visible;
-        white-space: normal;
-        scrollbar-width: thin;
+        min-width: 0;
       }
-      .hero-desc {
-        color: var(--muted);
-        font-size: clamp(12px, 0.9vw, 15px);
-        padding-right: 4px;
+      .hero-desc,
+      .section-copy {
+        margin: 0;
+        max-width: 62ch;
+        color: var(--detail);
+        line-height: 1.6;
       }
       .hero-metric-legend {
+        display: block;
         color: var(--muted);
         border: 1px solid var(--line-soft);
-        border-radius: 999px;
+        border-radius: 18px;
         background: var(--legend-bg);
-        padding: 4px 8px;
-        font-size: clamp(10px, 0.74vw, 12px);
+        padding: 10px 12px;
+        font-size: clamp(10px, 0.75vw, 12px);
         letter-spacing: 0.01em;
-        font-family: "JetBrains Mono", "SFMono-Regular", "Consolas", monospace;
+        line-height: 1.5;
+        font-family: "IBM Plex Mono", "SFMono-Regular", "Consolas", monospace;
       }
       .pill {
-        border: 1px solid var(--line);
+        border: 1px solid var(--line-strong);
         border-radius: 999px;
         background: linear-gradient(180deg, var(--pill-bg-start), var(--pill-bg-end));
-        padding: 5px 8px;
-        font-size: clamp(11px, 0.85vw, 14px);
-      }
-      .pill strong {
-        color: var(--focus);
+        padding: 6px 10px;
+        font-size: clamp(11px, 0.8vw, 13px);
       }
       .pill-accent {
         border-color: var(--pill-accent-border);
@@ -203,50 +272,45 @@
       }
       .status-inline {
         color: var(--muted);
-        font-size: clamp(11px, 0.82vw, 14px);
-        padding-left: 4px;
+        font-size: 0.86rem;
+        line-height: 1.5;
       }
       .status-inline.error {
         color: var(--danger);
       }
       .feed {
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        background: var(--bg-panel);
-        padding: 14px;
-      }
-      .feed h2 {
-        margin: 0;
-        font-size: clamp(20px, 1.6vw, 30px);
-        letter-spacing: 0.01em;
+        border-radius: 24px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), var(--bg-panel));
+        padding: 18px;
       }
       .feed-list {
-        margin: 10px 0 0;
+        margin: 0;
         padding: 0;
         list-style: none;
         display: grid;
-        gap: 8px;
+        gap: 10px;
       }
       .feed-item {
         border: 1px solid var(--line-soft);
-        border-radius: 12px;
+        border-radius: 18px;
         background: var(--list-bg);
-        padding: 10px 12px;
+        padding: 12px 14px;
         display: grid;
-        gap: 4px;
+        gap: 6px;
       }
       .feed-item-top {
         display: flex;
         align-items: center;
         gap: 8px;
+        flex-wrap: wrap;
       }
       .feed-kind-badge {
         border-radius: 999px;
-        padding: 2px 8px;
-        font-size: clamp(10px, 0.72vw, 11px);
+        padding: 3px 8px;
+        font-size: 0.68rem;
         font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.08em;
         white-space: nowrap;
       }
       .feed-kind-badge.analysis {
@@ -260,30 +324,27 @@
         background: var(--bg-soft);
       }
       .feed-kind-badge.default {
-        border: 1px solid var(--line);
+        border: 1px solid var(--line-strong);
         color: var(--muted);
         background: var(--bg-soft);
       }
       .feed-time {
         color: var(--muted);
-        font-size: clamp(10px, 0.72vw, 12px);
+        font-size: 0.82rem;
         white-space: nowrap;
       }
       .feed-item-header {
         font-weight: 700;
-        font-size: clamp(14px, 1vw, 17px);
+        font-size: clamp(1rem, 1.1vw, 1.15rem);
       }
       .feed-item-body {
-        color: var(--muted);
-        font-size: clamp(12px, 0.85vw, 14px);
-        line-height: 1.4;
-      }
-      .feed-item-link {
-        margin-top: 2px;
+        color: var(--detail);
+        font-size: 0.94rem;
+        line-height: 1.5;
       }
       .feed-item-link a {
         color: var(--focus-2);
-        font-size: clamp(11px, 0.82vw, 13px);
+        font-size: 0.9rem;
         text-decoration: none;
       }
       .feed-item-link a:hover,
@@ -293,32 +354,37 @@
       }
       .feed-empty {
         color: var(--muted);
-        font-size: clamp(12px, 0.85vw, 14px);
-        padding: 8px 0;
+        font-size: 0.94rem;
+        padding: 10px 0;
       }
       .top-bets {
-        margin-top: 12px;
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        background: var(--bg-panel);
-        padding: 14px;
+        border-radius: 24px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), var(--bg-panel));
+        padding: 18px;
       }
-      .top-bets h2 {
+      .section-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+        gap: 14px;
+        margin-bottom: 14px;
+      }
+      .top-bets h2,
+      .systems h2,
+      .funnel h2 {
         margin: 0;
-        font-size: clamp(22px, 1.8vw, 34px);
+        font-size: clamp(1.6rem, 3vw, 2.25rem);
         letter-spacing: 0.01em;
       }
       .bet-grid {
-        margin-top: 10px;
         display: grid;
-        gap: 10px;
-        grid-template-columns: repeat(3, minmax(240px, 1fr));
+        gap: 12px;
+        grid-template-columns: repeat(3, minmax(280px, 1fr));
       }
       .bet-column {
-        border: 1px solid var(--line);
-        border-radius: 14px;
+        border-radius: 20px;
         background: linear-gradient(180deg, var(--bet-column-bg-start), var(--bet-column-bg-end));
-        padding: 10px;
+        padding: 14px;
       }
       .bet-column.now {
         border-color: var(--bet-now-border);
@@ -331,9 +397,9 @@
       }
       .bet-column h3 {
         margin: 0 0 8px;
-        font-size: clamp(16px, 1.2vw, 22px);
+        font-size: clamp(1rem, 1.2vw, 1.35rem);
         text-transform: uppercase;
-        letter-spacing: 0.03em;
+        letter-spacing: 0.08em;
       }
       .bet-list {
         margin: 0;
@@ -344,9 +410,9 @@
       }
       .bet-list li {
         border: 1px solid var(--line-soft);
-        border-radius: 10px;
+        border-radius: 14px;
         background: var(--list-bg);
-        padding: 8px;
+        padding: 10px;
       }
       .bet-axis {
         color: var(--focus-2);
@@ -357,7 +423,8 @@
       .bet-title {
         margin-top: 4px;
         font-weight: 700;
-        font-size: clamp(14px, 1.04vw, 18px);
+        font-size: clamp(0.95rem, 1.04vw, 1.15rem);
+        line-height: 1.35;
       }
       .bet-title a {
         color: inherit;
@@ -372,23 +439,25 @@
         margin-top: 4px;
         color: var(--muted);
         font-size: clamp(12px, 0.9vw, 15px);
+        line-height: 1.45;
       }
       .bet-metrics {
         margin-top: 6px;
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
+        gap: 5px;
       }
       .metric-pill {
         border: 1px solid var(--line-soft);
         border-radius: 999px;
         background: var(--legend-bg);
-        padding: 2px 6px;
+        padding: 3px 7px;
         display: inline-flex;
         align-items: baseline;
         gap: 4px;
         font-size: clamp(10px, 0.75vw, 12px);
         line-height: 1.1;
+        font-family: "IBM Plex Mono", "SFMono-Regular", monospace;
       }
       .metric-label {
         color: var(--focus-2);
@@ -400,22 +469,20 @@
         font-variant-numeric: tabular-nums;
       }
       .grid {
-        margin-top: 12px;
         display: grid;
         grid-template-columns: repeat(3, minmax(320px, 1fr));
-        gap: 10px;
+        gap: 12px;
       }
       .panel {
-        border: 1px solid var(--line);
-        border-radius: 16px;
-        background: var(--bg-panel);
-        padding: 11px;
-        min-height: 228px;
+        border-radius: 22px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), var(--bg-panel));
+        padding: 16px;
+        min-height: 240px;
       }
       .panel h2 {
         margin: 0;
-        font-size: clamp(17px, 1.22vw, 24px);
-        line-height: 1;
+        font-size: clamp(1.02rem, 1.22vw, 1.35rem);
+        line-height: 1.2;
       }
       .panel-title-line {
         display: flex;
@@ -475,15 +542,15 @@
       }
       .wins li {
         border: 1px solid var(--line-soft);
-        border-radius: 10px;
+        border-radius: 14px;
         background: var(--list-bg);
-        padding: 6px 7px;
+        padding: 8px 9px;
         font-size: clamp(11px, 0.85vw, 14px);
         display: flex;
         flex-wrap: wrap;
         align-items: baseline;
         gap: 6px;
-        line-height: 1.25;
+        line-height: 1.35;
       }
       .wins .label {
         font-weight: 700;
@@ -498,34 +565,24 @@
       }
       .systems,
       .funnel {
-        margin-top: 12px;
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        background: var(--bg-panel);
-        padding: 14px;
-      }
-      .systems h2,
-      .funnel h2 {
-        margin: 0;
-        font-size: clamp(20px, 1.6vw, 30px);
+        border-radius: 24px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), var(--bg-panel));
+        padding: 18px;
       }
       .system-grid {
-        margin-top: 10px;
         display: grid;
-        gap: 10px;
+        gap: 12px;
         grid-template-columns: repeat(4, minmax(180px, 1fr));
       }
       .assessment-grid {
-        margin-top: 10px;
         display: grid;
-        gap: 10px;
+        gap: 12px;
         grid-template-columns: repeat(3, minmax(220px, 1fr));
       }
       .health-card {
-        border: 1px solid var(--line-soft);
-        border-radius: 12px;
+        border-radius: 18px;
         background: var(--list-bg);
-        padding: 9px;
+        padding: 14px;
       }
       .health-label {
         color: var(--muted);
@@ -543,12 +600,12 @@
         margin-top: 5px;
         color: var(--muted);
         font-size: clamp(11px, 0.82vw, 14px);
+        line-height: 1.45;
       }
       .assessment-card {
-        border: 1px solid var(--line-soft);
-        border-radius: 12px;
+        border-radius: 18px;
         background: var(--list-bg);
-        padding: 10px;
+        padding: 14px;
       }
       .assessment-title {
         color: var(--muted);
@@ -573,22 +630,26 @@
       .assessment-status.not_measurable {
         color: var(--muted);
       }
+      .assessment-headline {
+        margin-top: 6px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
       .assessment-detail {
         margin-top: 5px;
         color: var(--muted);
         font-size: clamp(11px, 0.82vw, 14px);
+        line-height: 1.45;
       }
       .system-columns {
-        margin-top: 10px;
         display: grid;
-        gap: 10px;
+        gap: 12px;
         grid-template-columns: 1fr 1fr;
       }
       .system-panel {
-        border: 1px solid var(--line-soft);
-        border-radius: 12px;
+        border-radius: 18px;
         background: var(--list-bg);
-        padding: 10px;
+        padding: 14px;
       }
       .system-panel h3 {
         margin: 0 0 8px;
@@ -614,20 +675,18 @@
         color: var(--text);
       }
       .funnel-grid {
-        margin-top: 10px;
         display: grid;
-        gap: 10px;
+        gap: 12px;
         grid-template-columns: 2fr 1fr;
       }
       .funnel-stages {
         display: grid;
-        gap: 7px;
+        gap: 10px;
       }
       .funnel-stage {
-        border: 1px solid var(--line-soft);
-        border-radius: 10px;
+        border-radius: 16px;
         background: var(--list-bg);
-        padding: 8px;
+        padding: 12px;
       }
       .funnel-stage-head {
         display: flex;
@@ -646,8 +705,8 @@
         font-weight: 700;
       }
       .funnel-progress {
-        margin-top: 6px;
-        height: 7px;
+        margin-top: 8px;
+        height: 8px;
         border-radius: 999px;
         background: var(--progress-track-bg);
         overflow: hidden;
@@ -659,17 +718,7 @@
       }
       @media (max-width: 1380px) {
         .hero {
-          flex-wrap: wrap;
-          align-items: flex-start;
-        }
-        .hero-line {
-          white-space: normal;
-          overflow-x: visible;
-          flex-wrap: wrap;
-        }
-        .hero-line-2 {
-          white-space: normal;
-          overflow-x: visible;
+          grid-template-columns: 1fr;
         }
         .bet-grid {
           grid-template-columns: repeat(2, minmax(240px, 1fr));
@@ -695,33 +744,46 @@
       }
       @media (max-width: 760px) {
         main {
-          width: min(98vw, 98vw);
+          width: min(100vw - 18px, 100%);
+          padding-bottom: 24px;
         }
         .grid {
           grid-template-columns: 1fr;
+        }
+        .hero,
+        .feed,
+        .top-bets,
+        .systems,
+        .funnel,
+        .panel {
+          padding: 16px;
+        }
+        .section-head {
+          flex-direction: column;
+        }
+        .hero h1 {
+          font-size: clamp(2.2rem, 12vw, 3rem);
         }
       }
     </style>
   </head>
   <body>
     <main>
-      <section class="feed">
-        <h2>Summary Feed</h2>
-        <ul class="feed-list" id="analysisFeedList">
-          <li class="feed-empty">No feed updates yet.</li>
-        </ul>
-      </section>
-
       <section class="hero">
-        <h1>Training Flywheel Board</h1>
+        <div class="hero-copy">
+          <p class="hero-kicker">Training Orchestration Surface</p>
+          <h1>Train Board</h1>
+          <p class="hero-desc">
+            Keep the experimentation queue, pipeline health, and research funnel in one crisp operating surface.
+          </p>
+        </div>
         <div class="hero-stack">
-          <div class="hero-line">
-            <span class="hero-desc">
-              Six-axis map for faster training loops using canonical LLM task scoring.
-            </span>
-            <span class="pill" id="generatedAt">generated: -</span>
-            <span class="pill" id="scoringMode">scoring: LLM only (0/0)</span>
-            <span class="pill pill-accent">board mode: auto-refresh every 45s</span>
+          <div class="hero-status-card">
+            <div class="hero-line">
+              <span class="pill" id="generatedAt">generated: -</span>
+              <span class="pill" id="scoringMode">scoring: LLM only (0/0)</span>
+              <span class="pill pill-accent">board mode: auto-refresh every 45s</span>
+            </div>
             <span class="status-inline" id="status">Loading dashboard...</span>
           </div>
           <div class="hero-line-2">
@@ -733,13 +795,44 @@
         </div>
       </section>
 
+      <section class="feed">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">Operator Updates</p>
+            <h2>Summary Feed</h2>
+            <p class="section-copy">
+              Keep the live research readout visible alongside the queue so analysis notes do not disappear between refreshes.
+            </p>
+          </div>
+        </div>
+        <ul class="feed-list" id="analysisFeedList">
+          <li class="feed-empty">No feed updates yet.</li>
+        </ul>
+      </section>
+
       <section class="top-bets">
-        <h2>Top Bets: Now / Next / Later</h2>
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">Experiment Queue</p>
+            <h2>Top Bets: Now / Next / Later</h2>
+            <p class="section-copy">
+              Sort candidate work into the next operating rhythm, with the clearest bets surfaced first.
+            </p>
+          </div>
+        </div>
         <div class="bet-grid" id="topBetsBuckets"></div>
       </section>
 
       <section class="systems">
-        <h2>Training Pipeline Health</h2>
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">Pipeline Readiness</p>
+            <h2>Training Pipeline Health</h2>
+            <p class="section-copy">
+              Read current experiment throughput, search coverage, and result cadence before committing more work.
+            </p>
+          </div>
+        </div>
         <div class="system-grid" id="pipelineHealthCards"></div>
         <div class="assessment-grid" id="pipelineAssessmentCards"></div>
         <div class="system-columns">
@@ -755,7 +848,15 @@
       </section>
 
       <section class="systems">
-        <h2>Metta Training Pipeline Baseline</h2>
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">Reference Snapshot</p>
+            <h2>Metta Training Pipeline Baseline</h2>
+            <p class="section-copy">
+              Anchor the live board against the current code-backed baseline before changing recipes or infra.
+            </p>
+          </div>
+        </div>
         <article class="system-panel">
           <h3>Canonical Snapshot (Code-Backed)</h3>
           <ul class="kv-list" id="pipelineBaselineSummary"></ul>
@@ -763,7 +864,15 @@
       </section>
 
       <section class="funnel">
-        <h2>Paper to Repo to Metta Funnel</h2>
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">Research Throughput</p>
+            <h2>Paper to Repo to Metta Funnel</h2>
+            <p class="section-copy">
+              Track how research ideas move from discovery to implementation so the queue stays honest.
+            </p>
+          </div>
+        </div>
         <div class="funnel-grid">
           <div class="funnel-stages" id="researchFunnelStages"></div>
           <article class="system-panel">

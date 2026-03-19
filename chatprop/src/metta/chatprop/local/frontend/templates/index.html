@@ -4,7 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="chatprop-base-path" content="__CHATPROP_BASE_PATH__" />
-    <title>chatprop local landscape</title>
+    <title>Chatprop | Vibeservatory</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
     <script>
       (() => {
         const root = document.documentElement;
@@ -22,131 +28,152 @@
     <style>
       :root {
         color-scheme: light;
-        font-family: Arial, sans-serif;
-        --bg: #f9fafb;
-        --surface: #ffffff;
-        --surface-alt: #f3f4f6;
-        --fg: #111827;
-        --fg-muted: #6b7280;
-        --fg-subtle: #374151;
-        --border: #e5e7eb;
-        --border-strong: #d1d5db;
-        --border-subtle: #f3f4f6;
+        font-family: "Space Grotesk", "Avenir Next", sans-serif;
+        --bg-top: #eef5f2;
+        --bg-bottom: #e8edf8;
+        --surface: rgba(255, 255, 255, 0.82);
+        --surface-strong: rgba(255, 255, 255, 0.94);
+        --surface-soft: rgba(245, 249, 252, 0.9);
+        --surface-accent: rgba(244, 250, 248, 0.86);
+        --fg: #122134;
+        --fg-muted: #5f7086;
+        --fg-subtle: #314b6d;
+        --border: rgba(44, 73, 108, 0.14);
+        --border-strong: rgba(44, 73, 108, 0.24);
+        --border-subtle: rgba(44, 73, 108, 0.08);
         --panel: var(--surface);
-        --panel-soft: #f8fafc;
-        --table-head-bg: var(--surface-alt);
+        --panel-soft: var(--surface-soft);
+        --table-head-bg: rgba(240, 245, 251, 0.94);
         --table-head-fg: var(--fg-subtle);
-        --table-row-border: var(--border-subtle);
-        --tag-border: #d8e2ef;
-        --tag-bg: #eef3fa;
-        --tag-ink: #4c6789;
-        --primary-btn-bg: #eff6ff;
-        --primary-btn-bg-hover: #dbeafe;
-        --primary-btn-border: #93c5fd;
-        --primary-btn-ink: #1d4ed8;
-        --ghost-btn-bg: var(--surface);
-        --ghost-btn-bg-hover: var(--surface-alt);
+        --table-row-border: rgba(44, 73, 108, 0.09);
+        --tag-border: rgba(92, 140, 208, 0.22);
+        --tag-bg: rgba(233, 242, 255, 0.88);
+        --tag-ink: #315d99;
+        --primary-btn-bg: rgba(32, 105, 214, 0.1);
+        --primary-btn-bg-hover: rgba(32, 105, 214, 0.18);
+        --primary-btn-border: rgba(70, 126, 213, 0.26);
+        --primary-btn-ink: #1b57bf;
+        --ghost-btn-bg: var(--surface-strong);
+        --ghost-btn-bg-hover: rgba(239, 244, 250, 0.96);
         --ghost-btn-ink: var(--fg-subtle);
-        --progress-track: #eef2f7;
-        --progress-track-border: #d8e0eb;
-        --progress-fill-start: #34d399;
-        --progress-fill-end: #10b981;
-        --badge-merged-bg: #dcfce7;
-        --badge-merged-ink: #166534;
-        --badge-open-bg: #dbeafe;
-        --badge-open-ink: #1d4ed8;
-        --badge-closed-bg: #fef3c7;
-        --badge-closed-ink: #92400e;
-        --badge-none-bg: #e5e7eb;
-        --badge-none-ink: #4b5563;
-        --status-error: #b4232f;
-        --link: #2563eb;
-        --code-bg: #f8fafc;
+        --progress-track: rgba(223, 232, 243, 0.94);
+        --progress-track-border: rgba(91, 133, 193, 0.2);
+        --progress-fill-start: #37b78c;
+        --progress-fill-end: #4486ee;
+        --badge-merged-bg: rgba(223, 247, 233, 0.92);
+        --badge-merged-ink: #1f6b42;
+        --badge-open-bg: rgba(223, 236, 255, 0.92);
+        --badge-open-ink: #1c57bb;
+        --badge-closed-bg: rgba(255, 242, 224, 0.95);
+        --badge-closed-ink: #8b5c17;
+        --badge-none-bg: rgba(234, 238, 244, 0.96);
+        --badge-none-ink: #536172;
+        --status-error: #ab2135;
+        --status-success: #186541;
+        --link: #1f5fd5;
+        --code-bg: rgba(246, 249, 253, 0.95);
+        --hero-glow-a: rgba(49, 176, 138, 0.16);
+        --hero-glow-b: rgba(90, 148, 243, 0.16);
+        --shadow-card: 0 22px 46px rgba(18, 34, 57, 0.12);
       }
       :root[data-theme="dark"] {
         color-scheme: dark;
-        --bg: #030712;
-        --surface: #111827;
-        --surface-alt: #1f2937;
-        --fg: #f3f4f6;
-        --fg-muted: #9ca3af;
-        --fg-subtle: #d1d5db;
-        --border: #374151;
-        --border-strong: #4b5563;
-        --border-subtle: #1f2937;
+        --bg-top: #06111f;
+        --bg-bottom: #0c1627;
+        --surface: rgba(10, 18, 32, 0.82);
+        --surface-strong: rgba(12, 22, 39, 0.94);
+        --surface-soft: rgba(15, 27, 44, 0.9);
+        --surface-accent: rgba(16, 30, 47, 0.86);
+        --fg: #edf5ff;
+        --fg-muted: #9db2d0;
+        --fg-subtle: #d6e3f7;
+        --border: rgba(120, 168, 225, 0.18);
+        --border-strong: rgba(120, 168, 225, 0.28);
+        --border-subtle: rgba(120, 168, 225, 0.1);
         --panel: var(--surface);
-        --panel-soft: #0f172a;
-        --table-head-bg: #0f172a;
-        --table-head-fg: #cbd5e1;
-        --table-row-border: var(--border-subtle);
-        --tag-border: #334155;
-        --tag-bg: #1e293b;
-        --tag-ink: #bfdbfe;
-        --primary-btn-bg: #0f1f3e;
-        --primary-btn-bg-hover: #152b52;
-        --primary-btn-border: #2f4f88;
-        --primary-btn-ink: #bfdbfe;
-        --ghost-btn-bg: var(--surface);
-        --ghost-btn-bg-hover: var(--surface-alt);
+        --panel-soft: var(--surface-soft);
+        --table-head-bg: rgba(13, 27, 44, 0.96);
+        --table-head-fg: #d8e5f9;
+        --table-row-border: rgba(120, 168, 225, 0.09);
+        --tag-border: rgba(90, 140, 213, 0.3);
+        --tag-bg: rgba(16, 35, 61, 0.92);
+        --tag-ink: #bed8ff;
+        --primary-btn-bg: rgba(64, 126, 227, 0.16);
+        --primary-btn-bg-hover: rgba(64, 126, 227, 0.24);
+        --primary-btn-border: rgba(76, 137, 235, 0.32);
+        --primary-btn-ink: #c0d9ff;
+        --ghost-btn-bg: var(--surface-strong);
+        --ghost-btn-bg-hover: rgba(19, 32, 52, 0.98);
         --ghost-btn-ink: var(--fg-subtle);
-        --progress-track: #102743;
-        --progress-track-border: #1e4f84;
-        --progress-fill-start: #34d399;
-        --progress-fill-end: #10b981;
-        --badge-merged-bg: #0f2f22;
-        --badge-merged-ink: #bbf7d0;
-        --badge-open-bg: #102743;
-        --badge-open-ink: #bfdbfe;
-        --badge-closed-bg: #3a2a10;
-        --badge-closed-ink: #facc15;
-        --badge-none-bg: #1f2937;
-        --badge-none-ink: #94a3b8;
-        --status-error: #fecdd3;
-        --link: #93c5fd;
-        --code-bg: #0f172a;
+        --progress-track: rgba(18, 40, 67, 0.92);
+        --progress-track-border: rgba(55, 108, 179, 0.32);
+        --progress-fill-start: #37b78c;
+        --progress-fill-end: #5a98f5;
+        --badge-merged-bg: rgba(15, 47, 34, 0.92);
+        --badge-merged-ink: #bbf2d0;
+        --badge-open-bg: rgba(16, 35, 61, 0.92);
+        --badge-open-ink: #bfdbff;
+        --badge-closed-bg: rgba(58, 42, 15, 0.92);
+        --badge-closed-ink: #ffdca3;
+        --badge-none-bg: rgba(25, 35, 49, 0.96);
+        --badge-none-ink: #a9b9cd;
+        --status-error: #ffbcc6;
+        --status-success: #bbf2d0;
+        --link: #9cc4ff;
+        --code-bg: rgba(14, 24, 40, 0.95);
+        --hero-glow-a: rgba(45, 176, 135, 0.12);
+        --hero-glow-b: rgba(90, 148, 243, 0.14);
+        --shadow-card: 0 28px 60px rgba(0, 0, 0, 0.42);
       }
       @media (prefers-color-scheme: dark) {
         :root:not([data-theme]) {
           color-scheme: dark;
-          --bg: #030712;
-          --surface: #111827;
-          --surface-alt: #1f2937;
-          --fg: #f3f4f6;
-          --fg-muted: #9ca3af;
-          --fg-subtle: #d1d5db;
-          --border: #374151;
-          --border-strong: #4b5563;
-          --border-subtle: #1f2937;
+          --bg-top: #06111f;
+          --bg-bottom: #0c1627;
+          --surface: rgba(10, 18, 32, 0.82);
+          --surface-strong: rgba(12, 22, 39, 0.94);
+          --surface-soft: rgba(15, 27, 44, 0.9);
+          --surface-accent: rgba(16, 30, 47, 0.86);
+          --fg: #edf5ff;
+          --fg-muted: #9db2d0;
+          --fg-subtle: #d6e3f7;
+          --border: rgba(120, 168, 225, 0.18);
+          --border-strong: rgba(120, 168, 225, 0.28);
+          --border-subtle: rgba(120, 168, 225, 0.1);
           --panel: var(--surface);
-          --panel-soft: #0f172a;
-          --table-head-bg: #0f172a;
-          --table-head-fg: #cbd5e1;
-          --table-row-border: var(--border-subtle);
-          --tag-border: #334155;
-          --tag-bg: #1e293b;
-          --tag-ink: #bfdbfe;
-          --primary-btn-bg: #0f1f3e;
-          --primary-btn-bg-hover: #152b52;
-          --primary-btn-border: #2f4f88;
-          --primary-btn-ink: #bfdbfe;
-          --ghost-btn-bg: var(--surface);
-          --ghost-btn-bg-hover: var(--surface-alt);
+          --panel-soft: var(--surface-soft);
+          --table-head-bg: rgba(13, 27, 44, 0.96);
+          --table-head-fg: #d8e5f9;
+          --table-row-border: rgba(120, 168, 225, 0.09);
+          --tag-border: rgba(90, 140, 213, 0.3);
+          --tag-bg: rgba(16, 35, 61, 0.92);
+          --tag-ink: #bed8ff;
+          --primary-btn-bg: rgba(64, 126, 227, 0.16);
+          --primary-btn-bg-hover: rgba(64, 126, 227, 0.24);
+          --primary-btn-border: rgba(76, 137, 235, 0.32);
+          --primary-btn-ink: #c0d9ff;
+          --ghost-btn-bg: var(--surface-strong);
+          --ghost-btn-bg-hover: rgba(19, 32, 52, 0.98);
           --ghost-btn-ink: var(--fg-subtle);
-          --progress-track: #102743;
-          --progress-track-border: #1e4f84;
-          --progress-fill-start: #34d399;
-          --progress-fill-end: #10b981;
-          --badge-merged-bg: #0f2f22;
-          --badge-merged-ink: #bbf7d0;
-          --badge-open-bg: #102743;
-          --badge-open-ink: #bfdbfe;
-          --badge-closed-bg: #3a2a10;
-          --badge-closed-ink: #facc15;
-          --badge-none-bg: #1f2937;
-          --badge-none-ink: #94a3b8;
-          --status-error: #fecdd3;
-          --link: #93c5fd;
-          --code-bg: #0f172a;
+          --progress-track: rgba(18, 40, 67, 0.92);
+          --progress-track-border: rgba(55, 108, 179, 0.32);
+          --progress-fill-start: #37b78c;
+          --progress-fill-end: #5a98f5;
+          --badge-merged-bg: rgba(15, 47, 34, 0.92);
+          --badge-merged-ink: #bbf2d0;
+          --badge-open-bg: rgba(16, 35, 61, 0.92);
+          --badge-open-ink: #bfdbff;
+          --badge-closed-bg: rgba(58, 42, 15, 0.92);
+          --badge-closed-ink: #ffdca3;
+          --badge-none-bg: rgba(25, 35, 49, 0.96);
+          --badge-none-ink: #a9b9cd;
+          --status-error: #ffbcc6;
+          --status-success: #bbf2d0;
+          --link: #9cc4ff;
+          --code-bg: rgba(14, 24, 40, 0.95);
+          --hero-glow-a: rgba(45, 176, 135, 0.12);
+          --hero-glow-b: rgba(90, 148, 243, 0.14);
+          --shadow-card: 0 28px 60px rgba(0, 0, 0, 0.42);
         }
       }
       * {
@@ -156,119 +183,29 @@
       body {
         margin: 0;
         min-height: 100%;
-        background: var(--bg);
+        background:
+          radial-gradient(circle at 12% 10%, var(--hero-glow-a), transparent 30%),
+          radial-gradient(circle at 88% 10%, var(--hero-glow-b), transparent 34%),
+          linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
         color: var(--fg);
       }
-      main {
-        width: min(1600px, 96vw);
-        margin: 20px auto 30px;
+      body {
+        font-family: inherit;
       }
-      .hero {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        padding: 14px;
-        border: 1px solid var(--border);
-        border-radius: 16px;
-        background: var(--panel);
+      a {
+        color: var(--link);
+        text-decoration: none;
       }
-      .hero-main {
-        display: block;
-      }
-      .hero-meta {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-      .title {
-        margin: 0;
-        font-size: 30px;
-        letter-spacing: 0.02em;
-      }
-      .subtitle {
-        margin: 6px 0 0;
-        color: var(--fg-muted);
-        font-size: 13px;
-      }
-      .controls {
-        display: flex;
-        gap: 6px;
-        flex-wrap: nowrap;
-        margin-left: auto;
-      }
-      .cards {
-        display: flex;
-        flex-wrap: nowrap;
-        gap: 6px;
-        margin-top: 0;
-        min-width: 0;
-        overflow-x: auto;
-      }
-      .card {
-        border: 1px solid var(--border-strong);
-        border-radius: 999px;
-        padding: 5px 10px;
-        background: var(--panel-soft);
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 6px;
-        flex: 0 0 auto;
-      }
-      .card-label {
-        margin: 0;
-        color: var(--fg-muted);
-        font-size: 11px;
-      }
-      .card-value {
-        margin: 0;
-        font-size: 15px;
-        font-weight: 700;
-        white-space: nowrap;
-      }
-      #generatedAt {
-        font-size: 12px;
-      }
-      .status {
-        margin-top: 8px;
-        color: var(--fg-muted);
-        font-size: 13px;
-      }
-      .status.error {
-        color: var(--status-error);
-      }
-      .progress-wrap {
-        margin-top: 8px;
-      }
-      .progress-wrap.hidden {
-        display: none;
-      }
-      .progress-track {
-        width: 100%;
-        height: 9px;
-        border-radius: 999px;
-        background: var(--progress-track);
-        border: 1px solid var(--progress-track-border);
-        overflow: hidden;
-      }
-      .progress-bar {
-        height: 100%;
-        width: 0%;
-        background: linear-gradient(90deg, var(--progress-fill-start), var(--progress-fill-end));
-        transition: width 0.25s ease-out;
-      }
-      .progress-text {
-        margin-top: 4px;
-        color: var(--fg-muted);
-        font-size: 12px;
+      a:hover {
+        text-decoration: underline;
       }
       button,
       input {
         border: 1px solid var(--border-strong);
-        border-radius: 10px;
-        background: var(--surface);
+        border-radius: 14px;
+        background: var(--surface-strong);
         color: var(--fg);
-        padding: 7px 9px;
+        padding: 11px 13px;
         font: inherit;
       }
       input::placeholder {
@@ -296,35 +233,172 @@
       button.ghost:hover {
         background: var(--ghost-btn-bg-hover);
       }
-      .split {
-        margin-top: 12px;
+      .mono {
+        font-family: "IBM Plex Mono", "SFMono-Regular", monospace;
+      }
+      .chatprop-shell {
+        width: min(1600px, calc(100vw - 32px));
+        margin: 0 auto;
+        padding: 28px 0 36px;
         display: grid;
-        grid-template-columns: 1fr 1.2fr;
-        gap: 12px;
+        gap: 16px;
+      }
+      .hero,
+      .panel,
+      .card {
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow-card);
+        backdrop-filter: blur(16px);
+      }
+      .hero {
+        display: grid;
+        gap: 18px;
+        padding: 22px;
+        border-radius: 28px;
+        background: linear-gradient(180deg, var(--surface-strong), var(--surface));
+      }
+      .hero-top {
+        display: grid;
+        grid-template-columns: minmax(0, 1.3fr) minmax(320px, 0.95fr);
+        gap: 18px;
+      }
+      .eyebrow {
+        margin: 0 0 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        font-size: 0.72rem;
+        color: var(--fg-muted);
+      }
+      .title {
+        margin: 0;
+        font-size: clamp(2.6rem, 6vw, 4.4rem);
+        line-height: 1.02;
+      }
+      .subtitle {
+        margin: 14px 0 0;
+        max-width: 62ch;
+        color: var(--fg-subtle);
+        font-size: 1rem;
+        line-height: 1.65;
+      }
+      .hero-status-card {
+        display: grid;
+        gap: 14px;
+        padding: 16px 18px;
+        border-radius: 22px;
+        border: 1px solid var(--border);
+        background: linear-gradient(180deg, var(--surface-strong), var(--surface-accent));
+      }
+      .controls {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .status {
+        color: var(--fg-muted);
+        font-size: 0.86rem;
+      }
+      .status.error {
+        color: var(--status-error);
+      }
+      .progress-wrap {
+        display: grid;
+        gap: 6px;
+      }
+      .progress-wrap.hidden {
+        display: none;
+      }
+      .progress-track {
+        width: 100%;
+        height: 10px;
+        border-radius: 999px;
+        background: var(--progress-track);
+        border: 1px solid var(--progress-track-border);
+        overflow: hidden;
+      }
+      .progress-bar {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, var(--progress-fill-start), var(--progress-fill-end));
+        transition: width 0.25s ease-out;
+      }
+      .progress-text {
+        color: var(--fg-muted);
+        font-size: 0.78rem;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 10px;
+      }
+      .card {
+        border-radius: 20px;
+        padding: 16px;
+        background: linear-gradient(180deg, var(--surface-strong), var(--panel-soft));
+      }
+      .card-label {
+        display: block;
+        margin: 0 0 8px;
+        color: var(--fg-muted);
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+      }
+      .card-value {
+        display: block;
+        margin: 0;
+        font-size: 1.4rem;
+        font-weight: 700;
+      }
+      #generatedAt {
+        font-size: 1rem;
+      }
+      .layout-grid {
+        display: grid;
+        gap: 16px;
+      }
+      .layout-grid.two-up {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      }
+      .layout-grid.equal {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .panel {
-        border: 1px solid var(--border);
-        border-radius: 14px;
-        background: var(--panel);
-        padding: 12px;
+        border-radius: 24px;
+        padding: 18px;
+        background: linear-gradient(180deg, var(--surface-strong), var(--surface));
         min-height: 0;
-      }
-      .panel h2 {
-        margin: 0;
-        font-size: 17px;
       }
       .panel-head {
         display: flex;
         justify-content: space-between;
-        align-items: center;
-        gap: 10px;
-        margin-bottom: 10px;
+        align-items: start;
+        gap: 14px;
+        margin-bottom: 12px;
+      }
+      .panel-head h2,
+      .panel-head p {
+        margin: 0;
+      }
+      .panel-head h2 {
+        font-size: 1.15rem;
+      }
+      .panel-copy {
+        margin-top: 8px;
+        color: var(--fg-subtle);
+        line-height: 1.55;
+      }
+      .upload-summary,
+      .section-meta {
+        font-size: 0.78rem;
+        color: var(--fg-muted);
       }
       .table-wrap {
         border: 1px solid var(--border-subtle);
-        border-radius: 10px;
+        border-radius: 18px;
         overflow: auto;
-        max-height: 420px;
+        max-height: 460px;
+        background: var(--surface-accent);
       }
       table {
         border-collapse: collapse;
@@ -333,7 +407,7 @@
         font-size: 11px;
       }
       .branch-table {
-        min-width: 760px;
+        min-width: 780px;
         table-layout: fixed;
       }
       .branch-table th:nth-child(1),
@@ -393,16 +467,8 @@
       th,
       td {
         border-bottom: 1px solid var(--table-row-border);
-        padding: 6px;
+        padding: 8px 10px;
         text-align: left;
-        vertical-align: top;
-      }
-      .truncate {
-        display: inline-block;
-        max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
         vertical-align: top;
       }
       th {
@@ -412,19 +478,29 @@
         background: var(--table-head-bg);
         color: var(--table-head-fg);
         font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-size: 0.66rem;
       }
-      .mono {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      .truncate {
+        display: inline-block;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        vertical-align: top;
       }
       .branch-tags {
         display: flex;
         flex-wrap: wrap;
         gap: 4px;
       }
-      .branch-sequence {
+      .branch-sequence,
+      .metrics-line,
+      .hint-line {
         margin-top: 4px;
         color: var(--fg-muted);
-        font-size: 11px;
+        font-size: 0.76rem;
       }
       .tag {
         border: 1px solid var(--tag-border);
@@ -435,15 +511,10 @@
         font-size: 11px;
         white-space: nowrap;
       }
-      .metrics-line {
-        margin-top: 4px;
-        color: var(--fg-muted);
-        font-size: 11px;
-      }
       .badge {
         display: inline-block;
         border-radius: 999px;
-        padding: 2px 8px;
+        padding: 3px 8px;
         font-size: 11px;
         font-weight: 700;
       }
@@ -463,159 +534,186 @@
         background: var(--badge-none-bg);
         color: var(--badge-none-ink);
       }
-      .action-row {
+      .upload-controls,
+      .flowchart-paths {
+        display: grid;
+        grid-template-columns: 1fr 1.15fr auto;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+      .flowchart-paths {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .action-row,
+      .flowchart-controls {
         display: flex;
         gap: 8px;
         flex-wrap: wrap;
         margin-bottom: 10px;
       }
+      .flowchart-controls label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .flowchart-controls input {
+        width: 96px;
+      }
       .analysis-input {
         width: 100%;
-        margin-bottom: 8px;
+        margin-bottom: 10px;
       }
-      pre {
+      pre,
+      .flowchart-canvas {
         margin: 0;
         border: 1px solid var(--border-subtle);
-        border-radius: 10px;
+        border-radius: 18px;
         background: var(--code-bg);
+        overflow: auto;
+      }
+      pre {
         min-height: 220px;
         max-height: 440px;
-        overflow: auto;
-        padding: 10px;
+        padding: 12px;
         white-space: pre-wrap;
         word-break: break-word;
         font-size: 12px;
       }
-      a {
-        color: var(--link);
-        text-decoration: none;
-      }
-      a:hover {
-        text-decoration: underline;
-      }
-      .insights-grid {
-        margin-top: 12px;
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 12px;
-      }
-      .hint-line {
-        margin-top: 4px;
-        color: var(--fg-muted);
-        font-size: 11px;
-      }
-      .flowchart-controls {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-bottom: 8px;
-      }
-      .flowchart-controls input {
-        width: 90px;
-      }
-      .flowchart-paths {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
-        margin-bottom: 8px;
-      }
-      .upload-controls {
-        display: grid;
-        grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.2fr) auto;
-        gap: 8px;
-        align-items: center;
-        margin-bottom: 8px;
-      }
-      .upload-summary {
-        font-size: 12px;
-        color: var(--fg-muted);
-      }
       .flowchart-canvas {
-        border: 1px solid var(--border-subtle);
-        border-radius: 10px;
-        background: var(--code-bg);
-        min-height: 220px;
+        min-height: 240px;
         max-height: 620px;
-        overflow: auto;
-        padding: 8px;
+        padding: 10px;
       }
       .flowchart-canvas svg {
         max-width: none;
       }
       .flowchart-source {
         margin-top: 8px;
-        min-height: 140px;
+        min-height: 160px;
         max-height: 280px;
       }
       @media (max-width: 1100px) {
-        .hero-meta {
-          flex-wrap: wrap;
+        .chatprop-shell {
+          width: min(100vw - 24px, 100%);
+          padding-top: 20px;
         }
-        .controls {
-          margin-left: 0;
-        }
-        .split {
+        .hero-top,
+        .layout-grid.two-up,
+        .layout-grid.equal {
           grid-template-columns: 1fr;
         }
-        .insights-grid {
-          grid-template-columns: 1fr;
-        }
+        .upload-controls,
         .flowchart-paths {
           grid-template-columns: 1fr;
         }
-        .upload-controls {
+      }
+      @media (max-width: 720px) {
+        .chatprop-shell {
+          width: min(100vw - 18px, 100%);
+          padding-bottom: 24px;
+        }
+        .hero,
+        .panel,
+        .card {
+          padding-left: 16px;
+          padding-right: 16px;
+        }
+        .title {
+          font-size: clamp(2.2rem, 11vw, 3rem);
+        }
+        .panel-head {
+          flex-direction: column;
+        }
+        .panel-head > input,
+        .panel-head > .section-meta {
+          width: 100%;
+        }
+        .cards {
+          grid-template-columns: 1fr;
+        }
+        .controls {
+          flex-direction: column;
+        }
+        .flowchart-controls {
+          display: grid;
+          grid-template-columns: 1fr;
+        }
+        .flowchart-controls label {
+          justify-content: space-between;
+        }
+        .flowchart-controls input {
+          width: 120px;
+        }
+      }
+      @media (max-width: 560px) {
+        .upload-controls,
+        .action-row {
+          display: grid;
           grid-template-columns: 1fr;
         }
       }
     </style>
   </head>
   <body>
-    <main>
+    <main class="chatprop-shell">
       <section class="hero">
-        <div class="hero-main">
-          <h1 class="title">chatprop landscape</h1>
-          <p class="subtitle">
-            Branch analysis tools + local session/branch catalog across <span class="mono">~/.chatprop</span> and source logs.
-          </p>
+        <div class="hero-top">
+          <div class="hero-copy">
+            <p class="eyebrow">Transcript Intelligence Surface</p>
+            <h1 class="title">Chatprop Control Room</h1>
+            <p class="subtitle">
+              Map branches, sessions, workflow graphs, and revision-prevention signals across local coding-agent
+              transcripts stored in <span class="mono">~/.chatprop</span> and upstream session logs.
+            </p>
+          </div>
+
+          <aside class="hero-status-card">
+            <div class="controls">
+              <button type="button" id="reloadCatalogBtn" class="ghost">Reload Catalog</button>
+              <button type="button" id="refreshCatalogBtn" class="primary">Refresh Branch Outcomes</button>
+            </div>
+            <div class="status" id="catalogStatus">Loading catalog...</div>
+            <div id="catalogProgressWrap" class="progress-wrap hidden">
+              <div class="progress-track"><div id="catalogProgressBar" class="progress-bar"></div></div>
+              <div id="catalogProgressText" class="progress-text">Preparing catalog...</div>
+            </div>
+            <div class="section-meta">Use refresh when you need merged-PR and workflow-state recomputation.</div>
+          </aside>
         </div>
-        <div class="hero-meta">
-          <div class="cards">
-            <article class="card">
-              <span class="card-label">Sessions</span>
-              <span class="card-value" id="sessionsCount">0</span>
-            </article>
-            <article class="card">
-              <span class="card-label">Branches</span>
-              <span class="card-value" id="branchesCount">0</span>
-            </article>
-            <article class="card">
-              <span class="card-label">Uploaded Snapshots</span>
-              <span class="card-value" id="uploadedSnapshotCount">0</span>
-            </article>
-            <article class="card">
-              <span class="card-label">Merged PRs</span>
-              <span class="card-value" id="mergedCount">0</span>
-            </article>
-            <article class="card">
-              <span class="card-label">Generated</span>
-              <span class="card-value" id="generatedAt">-</span>
-            </article>
-          </div>
-          <div class="controls">
-            <button type="button" id="reloadCatalogBtn" class="ghost">Reload</button>
-            <button type="button" id="refreshCatalogBtn" class="primary">Refresh Branch Outcomes</button>
-          </div>
+
+        <div class="cards">
+          <article class="card">
+            <span class="card-label">Sessions</span>
+            <span class="card-value" id="sessionsCount">0</span>
+          </article>
+          <article class="card">
+            <span class="card-label">Branches</span>
+            <span class="card-value" id="branchesCount">0</span>
+          </article>
+          <article class="card">
+            <span class="card-label">Uploaded Snapshots</span>
+            <span class="card-value" id="uploadedSnapshotCount">0</span>
+          </article>
+          <article class="card">
+            <span class="card-label">Merged PRs</span>
+            <span class="card-value" id="mergedCount">0</span>
+          </article>
+          <article class="card">
+            <span class="card-label">Generated</span>
+            <span class="card-value" id="generatedAt">-</span>
+          </article>
         </div>
       </section>
-      <div class="status" id="catalogStatus">Loading catalog...</div>
-      <div id="catalogProgressWrap" class="progress-wrap hidden">
-        <div class="progress-track"><div id="catalogProgressBar" class="progress-bar"></div></div>
-        <div id="catalogProgressText" class="progress-text">Preparing catalog...</div>
-      </div>
 
-      <section class="panel" style="margin-top: 12px">
+      <section class="panel">
         <div class="panel-head">
-          <h2>Snapshot Uploads</h2>
+          <div>
+            <h2>Snapshot Uploads</h2>
+            <p class="panel-copy">
+              Pull compact workflow snapshots from laptops, sandboxes, or alternate archives into the same graph view.
+            </p>
+          </div>
           <div id="uploadSummary" class="mono upload-summary">0 snapshots</div>
         </div>
         <div class="upload-controls">
@@ -624,7 +722,8 @@
           <button id="uploadSnapshotBtn" type="button" class="primary">Upload Snapshot</button>
         </div>
         <div class="status" id="uploadStatus">
-          Upload compact JSON from <span class="mono">chatprop snapshot</span> or <span class="mono">chatprop flowchart --json-output</span>.
+          Upload compact JSON from <span class="mono">chatprop snapshot</span> or
+          <span class="mono"> chatprop flowchart --json-output</span>.
         </div>
         <div class="table-wrap" style="max-height: 220px">
           <table>
@@ -643,10 +742,13 @@
         </div>
       </section>
 
-      <section class="split">
+      <section class="layout-grid two-up">
         <article class="panel">
           <div class="panel-head">
-            <h2>Branch Outcomes</h2>
+            <div>
+              <h2>Branch Outcomes</h2>
+              <p class="panel-copy">Track sessions, PR state, merge status, and intervention points by branch.</p>
+            </div>
             <input id="branchFilter" placeholder="Filter branches / PR title" />
           </div>
           <div class="table-wrap">
@@ -670,7 +772,10 @@
 
         <article class="panel">
           <div class="panel-head">
-            <h2>Sessions</h2>
+            <div>
+              <h2>Sessions</h2>
+              <p class="panel-copy">Search the raw transcript archive by session, source, and associated work branch.</p>
+            </div>
             <input id="sessionFilter" placeholder="Filter session, branch, source" />
           </div>
           <div class="table-wrap">
@@ -691,11 +796,14 @@
         </article>
       </section>
 
-      <section class="insights-grid">
+      <section class="layout-grid equal">
         <article class="panel">
           <div class="panel-head">
-            <h2>Skill Graph</h2>
-            <div id="workflowSummary" class="mono" style="font-size: 12px; color: var(--fg-muted)">nodes=0 edges=0</div>
+            <div>
+              <h2>Skill Graph</h2>
+              <p class="panel-copy">Observed skill nodes and transitions inferred from feature chunks and execution flow.</p>
+            </div>
+            <div id="workflowSummary" class="mono section-meta">nodes=0 edges=0</div>
           </div>
           <div class="table-wrap" style="max-height: 260px">
             <table>
@@ -726,8 +834,13 @@
 
         <article class="panel">
           <div class="panel-head">
-            <h2>Revision Prevention</h2>
-            <div class="mono" style="font-size: 12px; color: var(--fg-muted)">from merged feature chunks</div>
+            <div>
+              <h2>Revision Prevention</h2>
+              <p class="panel-copy">
+                Pair planning and revision skills so repeated failure modes show up as actionable guidance.
+              </p>
+            </div>
+            <div class="mono section-meta">from merged feature chunks</div>
           </div>
           <div class="table-wrap" style="max-height: 500px">
             <table>
@@ -745,10 +858,15 @@
         </article>
       </section>
 
-      <section class="panel" style="margin-top: 12px">
+      <section class="panel">
         <div class="panel-head">
-          <h2>Weighted Flowchart</h2>
-          <div id="flowchartSummary" class="mono" style="font-size: 12px; color: var(--fg-muted)">nodes=0 edges=0</div>
+          <div>
+            <h2>Weighted Flowchart</h2>
+            <p class="panel-copy">
+              Render the merged workflow graph into a reviewable Mermaid diagram and export artifacts on demand.
+            </p>
+          </div>
+          <div id="flowchartSummary" class="mono section-meta">nodes=0 edges=0</div>
         </div>
         <div class="flowchart-controls">
           <label class="mono">min node <input id="flowchartMinNodeCount" type="number" min="1" value="1" /></label>
@@ -759,7 +877,10 @@
           <button id="flowchartSaveBtn" type="button" class="primary">Save</button>
         </div>
         <div class="flowchart-paths">
-          <input id="flowchartMermaidPath" placeholder="Mermaid output path (defaults to ~/.chatprop/cache/exports/chatprop_flowchart.mmd)" />
+          <input
+            id="flowchartMermaidPath"
+            placeholder="Mermaid output path (defaults to ~/.chatprop/cache/exports/chatprop_flowchart.mmd)"
+          />
           <input id="flowchartJsonPath" placeholder="JSON output path (leave blank to skip JSON)" />
         </div>
         <div class="status" id="flowchartStatus">Flowchart will render after catalog load.</div>
@@ -770,12 +891,15 @@
         </details>
       </section>
 
-      <section class="panel" style="margin-top: 12px">
+      <section class="panel">
         <div class="panel-head">
-          <h2>Explicit Skill Dendrogram</h2>
-          <div id="dendrogramSummary" class="mono" style="font-size: 12px; color: var(--fg-muted)">
-            skills=0 nodes=0 edges=0
+          <div>
+            <h2>Explicit Skill Dendrogram</h2>
+            <p class="panel-copy">
+              Visualize the explicit skill tree alongside the inferred workflow graph for prompt-structure review.
+            </p>
           </div>
+          <div id="dendrogramSummary" class="mono section-meta">skills=0 nodes=0 edges=0</div>
         </div>
         <div class="status" id="dendrogramStatus">Dendrogram will render after catalog load.</div>
         <div id="dendrogramCanvas" class="flowchart-canvas"></div>
@@ -785,12 +909,19 @@
         </details>
       </section>
 
-      <section class="panel" style="margin-top: 12px">
-        <h2 style="margin-bottom: 10px">Branch Analysis Workflow</h2>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Branch Analysis Workflow</h2>
+            <p class="panel-copy">
+              Find transcripts, inspect the synthesized context, then run full analysis against targeted branches.
+            </p>
+          </div>
+        </div>
         <input
           class="analysis-input"
           id="analysisBranches"
-          placeholder="Branches (comma separated), e.g. richard-skillpropport"
+          placeholder="Branches (comma separated), e.g. relh/my-branch, another-branch"
         />
         <div class="action-row">
           <button id="analysisFindBtn" type="button" class="ghost">1) Find Transcripts</button>

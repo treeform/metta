@@ -10,7 +10,7 @@ Usage:
   vibeservatory/scripts/dev_local.sh
 
 Runs Vibeservatory profile + bardo frontends against production read-only DB via k8s tunnel.
-Also starts pantheon + diagnose frontends for shared-route smoke checks.
+Also starts pantheon + diagnose frontends; chatprop + train-board are served from the shared backend.
 EOF
   exit 0
 fi
@@ -31,6 +31,7 @@ fi
 export DASHBOARD_DEV_AUTH_BYPASS="${DASHBOARD_DEV_AUTH_BYPASS:-true}"
 export DASHBOARD_HOST="${DASHBOARD_HOST:-127.0.0.1}"
 export DASHBOARD_PORT="${DASHBOARD_PORT:-8010}"
+export NEXT_PUBLIC_PROFILE_API_BASE_URL="${NEXT_PUBLIC_PROFILE_API_BASE_URL:-http://127.0.0.1:8010}"
 export BARDO_PROXY_URL="${BARDO_PROXY_URL:-http://127.0.0.1:5175/bardo}"
 export PANTHEON_PROXY_URL="${PANTHEON_PROXY_URL:-http://127.0.0.1:5176/pantheon}"
 export DIAGNOSE_PROXY_URL="${DIAGNOSE_PROXY_URL:-http://127.0.0.1:5177/diagnose}"
@@ -127,7 +128,9 @@ echo "[vibeservatory] Frontend: http://127.0.0.1:5174"
 echo "[vibeservatory] Bardo:    http://127.0.0.1:5175/bardo"
 echo "[vibeservatory] Pantheon: http://127.0.0.1:5176/pantheon"
 echo "[vibeservatory] Diagnose: http://127.0.0.1:5177/diagnose"
-echo "[vibeservatory] API proxy: /api/vibeservatory -> http://${DASHBOARD_HOST}:${DASHBOARD_PORT}"
+echo "[vibeservatory] Chatprop: http://127.0.0.1:8010/chatprop"
+echo "[vibeservatory] Train Bd: http://127.0.0.1:8010/train-board"
+echo "[vibeservatory] API base: ${NEXT_PUBLIC_PROFILE_API_BASE_URL}"
 echo "[vibeservatory] DB mode: live-ro"
 
 cleanup() {

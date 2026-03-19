@@ -10,6 +10,8 @@ def _read(path: Path) -> str:
 def test_template_defaults_to_board_mode_ui() -> None:
     template = _read(FRONTEND_ROOT / "templates" / "index.html")
 
+    assert "Summary Feed" in template
+    assert 'id="analysisFeedList"' in template
     assert "Top Bets: Now / Next / Later" in template
     assert 'class="hero-metric-legend"' in template
     assert "score = 1 exp-par + 2 exp-qual" in template
@@ -62,7 +64,10 @@ def test_app_renders_all_twelve_task_metrics_for_top_bets() -> None:
 
 def test_feed_links_only_allow_http_schemes() -> None:
     app_js = _read(FRONTEND_ROOT / "static" / "app.js")
+    template = _read(FRONTEND_ROOT / "templates" / "index.html")
 
+    assert 'class="feed-list"' in template
+    assert "No feed updates yet." in template
     assert "function safeHttpUrl(value)" in app_js
     assert "if (!/^https?:\\/\\//i.test(raw)) {" in app_js
     assert "const linkUrl = safeHttpUrl(post.link_url)" in app_js
