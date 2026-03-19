@@ -57,14 +57,19 @@ Upload the resulting `pr_embeddings.json` and `pr_embeddings.npz` to the hosting
 
 ### Claude Desktop
 
-The repository versioned `.claude/settings.json` already registers the server under `metta-pr-similarity`. Restart
-Claude Desktop (or reload the project) and it will discover the `metta-pr-similarity-mcp` command automatically.
+Metta does not auto-register this MCP for Claude anymore. Add it explicitly if you want it available:
+
+```bash
+claude mcp add --transport stdio metta-pr-similarity --env GEMINI_API_KEY="$GEMINI_API_KEY" -- metta-pr-similarity-mcp
+```
 
 ### Codex CLI
 
-`metta install` registers the MCP server via `codex mcp add metta-pr-similarity -- metta-pr-similarity-mcp`, so any
-Codex CLI that enters this repository will auto-register the server. You can confirm with `codex mcp list` after opening
-a new Codex session.
+Metta does not auto-register this MCP for Codex anymore. Add it explicitly if you want it available:
+
+```bash
+codex mcp add --env GEMINI_API_KEY="$GEMINI_API_KEY" metta-pr-similarity metta-pr-similarity-mcp
+```
 
 Make sure the executable is on `PATH` (e.g. use the repo virtualenv). Once wired up, Codex and Claude can query the same
 similarity data the original CLI script uses.

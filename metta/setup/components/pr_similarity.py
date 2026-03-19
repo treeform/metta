@@ -34,6 +34,14 @@ class PrSimilaritySetup(SetupModule):
     def dependencies(self) -> list[str]:
         return ["uv", "aws"]
 
+    def get_configuration_options(self) -> dict[str, tuple[Any, str]]:
+        return {
+            "codex_cleanup_migrated": (
+                False,
+                "Whether the one-time Codex PR similarity MCP cleanup has already run.",
+            )
+        }
+
     def check_installed(self) -> bool:
         meta_path, vectors_path = _resolve_cache_paths(self.repo_root)
         return meta_path.exists() and vectors_path.exists() and shutil.which("metta-pr-similarity-mcp") is not None
@@ -43,7 +51,7 @@ class PrSimilaritySetup(SetupModule):
 
         self._ensure_cache(force)
         self._configure_claude(api_key=api_key, force=force)
-        self._configure_codex(api_key=api_key)
+        self._run_codex_cleanup_migration()
         self._configure_cursor(api_key=api_key)
 
     def _ensure_cache(self, force: bool) -> None:
@@ -128,21 +136,14 @@ class PrSimilaritySetup(SetupModule):
         except Exception as error:  # pragma: no cover - external dependency
             warning(f"Failed to configure Claude MCP server: {error}")
 
-    def _configure_codex(self, *, api_key: Optional[str]) -> None:
+    def _run_codex_cleanup_migration(self) -> None:
+        if self.get_setting("codex_cleanup_migrated", False):
+            debug("Codex PR similarity MCP cleanup already ran. Skipping.")
+            return
+
         codex_executable = shutil.which("codex")
         if not codex_executable:
-            debug("Codex CLI not found on PATH. Skipping PR similarity MCP registration.")
-            return
-
-        command_path = shutil.which("metta-pr-similarity-mcp")
-        if not command_path:
-            warning(
-                "Unable to locate 'metta-pr-similarity-mcp' on PATH. Install the MCP package before configuring Codex.",
-            )
-            return
-
-        if not api_key:
-            warning("Skipping Codex MCP registration: no GEMINI API key available from Secrets Manager.")
+            debug("Codex CLI not found on PATH. Skipping PR similarity Codex MCP cleanup.")
             return
 
         for name in ("metta-pr-similarity", "metta-pr-similarity-mcp"):
@@ -151,25 +152,8 @@ class PrSimilaritySetup(SetupModule):
                 check=False,
                 capture_output=False,
             )
-
-        try:
-            self.run_command(
-                [
-                    codex_executable,
-                    "mcp",
-                    "add",
-                    "--env",
-                    f"GEMINI_API_KEY={api_key}",
-                    "metta-pr-similarity",
-                    command_path,
-                ],
-                capture_output=False,
-            )
-            info("Configured Codex MCP server 'metta-pr-similarity'.")
-        except Exception as error:
-            warning(
-                f"Failed to configure Codex MCP server 'metta-pr-similarity'. {error}",
-            )
+        self.set_setting("codex_cleanup_migrated", True)
+        info("Removed legacy Codex PR similarity MCP registrations.")
 
     def _configure_cursor(self, *, api_key: Optional[str]) -> None:
         if not api_key:
