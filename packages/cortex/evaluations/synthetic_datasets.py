@@ -137,10 +137,11 @@ class MajorityDataset(Dataset):
     ) -> Tuple[List[torch.Tensor], torch.Tensor]:
         seqs: List[torch.Tensor] = []
         labels: List[int] = []
+        gen = torch.Generator().manual_seed(seed)
         for _ in range(num_samples):
             # mask deciding which positions carry ±1 vs pad
-            mask = torch.rand(length) < nonzero_prob
-            signs = torch.where(torch.rand(length) < 0.5, MajorityDataset.NEG, MajorityDataset.POS)
+            mask = torch.rand(length, generator=gen) < nonzero_prob
+            signs = torch.where(torch.rand(length, generator=gen) < 0.5, MajorityDataset.NEG, MajorityDataset.POS)
             seq = torch.where(mask, signs, MajorityDataset.PAD)
             pos_cnt = (seq == MajorityDataset.POS).sum().item()
             neg_cnt = (seq == MajorityDataset.NEG).sum().item()

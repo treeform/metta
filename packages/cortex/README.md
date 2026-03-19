@@ -23,6 +23,7 @@ pip install cortexcore
 - [Architecture](#architecture)
   - [Why This Design](#why-this-design)
   - [Uniform Interface Design](#uniform-interface-design)
+  - [Tissues](#tissues)
 - [Quick Start](#quick-start)
   - [Built-In Cells](#built-in-cells)
   - [Global Overrides](#global-overrides)
@@ -83,7 +84,8 @@ Separating cores from scaffolds gives you:
 - **Clarity**: keep memory computation separate from architectural wrapping
 - **Auto-configuration**: infer working dimensions from `d_hidden` instead of manually wiring every hidden size
 - **Flexibility**: define explicit cells for programmer-facing recipes while keeping low-level control available
-- **Gradient stability**: use skip paths, gating, normalization, and routed mixtures without baking those concerns into the core
+- **Gradient stability**: use skip paths, gating, normalization, and routed mixtures without baking those concerns into
+  the core
 - **Performance**: select Triton, CUDA, or PyTorch backends per core as available
 
 ### Uniform Interface Design
@@ -114,6 +116,105 @@ Typical state structure:
 - Stack state: one entry per scaffold, indexed by scaffold type and position
 
 This uniformity lets you treat a deep memory stack like any other recurrent module.
+
+### Tissues
+
+Cortex also includes a standalone **tissue** substrate. A tissue is not a layered stack. It is a spatial recurrent
+medium made of many small cells arranged on a 2D or 3D lattice, with sparse local communication defined by anatomy.
+
+Biologically, the intuition is closer to a small cortical patch than to a sequence of layers:
+
+- cells occupy spatial positions
+- cells communicate mostly with nearby neighbors
+- boundary cells act as sensory or readout interfaces
+- information can propagate through the substrate over multiple timesteps
+
+Feature-wise, a tissue has four pieces:
+
+1. **Anatomy**
+   - the lattice shape, cell arrangement, and initial sparse connectivity mask
+   - built from `width`, `height`, optional `depth`, local radius, optional patch edges, and boundary port widths
+2. **Cell families**
+   - recurrent cell types assigned across the recurrent tissue population
+   - the current built-in families are `sLSTM` and `AxonCell`
+3. **Visible cell snapshot**
+   - a persistent tensor `state["cells"]` with shape `[B, N, H_cell]`
+   - this is the visible tissue state used for the next timestep's message passing
+4. **Private family state**
+   - per-family recurrent internals stored alongside `state["cells"]`
+
+The public builder flow is:
+
+```python
+from cortex.tissue import TissueConfig, TissueFamilyConfig, build_tissue, init_tissue
+
+spec = init_tissue(
+    TissueConfig(
+        width=32,
+        height=32,
+        hidden_size=16,
+        families={
+            "slstm": TissueFamilyConfig(family_type="slstm"),
+            "axoncell": TissueFamilyConfig(family_type="axoncell"),
+        },
+        cell_mix={"slstm": 0.7, "axoncell": 0.3},
+        default_k=1,
+    )
+)
+
+tissue = build_tissue(spec, d_hidden=128)
+```
+
+`init_tissue(...)` constructs the static anatomy and returns a `TissueSpec` with:
+
+- coordinates
+- family layout
+- boundary input/output cell sets
+- sparse neighbor tables
+- slot embeddings
+
+`build_tissue(...)` returns either:
+
+- `TissueRuntime` if you want direct cell-space access, or
+- `Tissue` if you provide `d_hidden` and want input/output projection between external hidden vectors and boundary cells
+
+At runtime, tissues support two execution modes:
+
+- `mode="stream"`
+  - canonical exact semantics
+  - one true tissue timestep at a time
+  - sequence input `[B, T, H]` is processed as a scan over `T`
+  - this matches repeated single-step calls, including final cell state
+- `mode="diffusion"`
+  - batched alternative over `[B, T, ...]`
+  - useful for faster experimentation, but not semantically identical to exact streaming when tissue propagation over
+    time matters
+
+For exact stream semantics, the carried state includes:
+
+- `state["cells"]`: previous visible tissue snapshot, `[B, N, H_cell]`
+- one private state block per active family
+
+That means timestep `t+1` starts its message passing from the actual final visible tissue state of timestep `t`, not
+from a freshly reinitialized tensor.
+
+The tissue execution model is:
+
+1. inject current external input into boundary input cells
+2. compute sparse masked cell-to-cell messages
+3. update recurrent cells with their family-specific recurrent dynamics
+4. materialize output boundary cells for readout
+5. carry the full visible cell snapshot forward
+
+This makes tissue useful when you want:
+
+- persistent spatial state
+- local communication rather than all-to-all mixing
+- explicit control over anatomical shape and connectivity
+- streaming semantics that match one-timestep-at-a-time operation
+
+There is also a standalone tissue visualizer under `cortex.visualization` for inspecting anatomies and connection
+structure interactively.
 
 ## Quick Start
 
@@ -151,15 +252,15 @@ If `layers` is omitted, the builder repeats `default_cells()` for `num_layers` l
 
 Cells are the easiest way to specify the expert set you want. Each built-in cell chooses a default scaffold and core:
 
-| Cell Config | Default Scaffold | Default Core | Notes |
-| ----------- | ---------------- | ------------ | ----- |
-| `AxonCellConfig()` | `PostUpGatedScaffoldConfig` | `AxonCoreConfig` | Streaming RTU-style memory with stateful linear dynamics |
-| `XLCellConfig()` | `PostUpGatedScaffoldConfig` | `XLCoreConfig` | Transformer-XL style memory with rolling cache |
-| `mLSTMCellConfig()` | `PreUpGatedScaffoldConfig` | `mLSTMCoreConfig` | Matrix-LSTM with chunked sequence updates |
-| `sLSTMCellConfig()` | `PostUpGatedScaffoldConfig` | `sLSTMCoreConfig` | Structured LSTM with stabilized accumulators |
-| `LSTMCellConfig()` | `PassThroughScaffoldConfig` | `LSTMCoreConfig` | Plain recurrent baseline |
-| `CausalConv1dCellConfig()` | `PassThroughScaffoldConfig` | `CausalConv1dCoreConfig` | Causal convolutional memory core |
-| `AGaLiTeCellConfig()` | `PostUpGatedScaffoldConfig` | `AGaLiTeCoreConfig` | Attention-style recurrent discounted state |
+| Cell Config                | Default Scaffold            | Default Core             | Notes                                                    |
+| -------------------------- | --------------------------- | ------------------------ | -------------------------------------------------------- |
+| `AxonCellConfig()`         | `PostUpGatedScaffoldConfig` | `AxonCoreConfig`         | Streaming RTU-style memory with stateful linear dynamics |
+| `XLCellConfig()`           | `PostUpGatedScaffoldConfig` | `XLCoreConfig`           | Transformer-XL style memory with rolling cache           |
+| `mLSTMCellConfig()`        | `PreUpGatedScaffoldConfig`  | `mLSTMCoreConfig`        | Matrix-LSTM with chunked sequence updates                |
+| `sLSTMCellConfig()`        | `PostUpGatedScaffoldConfig` | `sLSTMCoreConfig`        | Structured LSTM with stabilized accumulators             |
+| `LSTMCellConfig()`         | `PassThroughScaffoldConfig` | `LSTMCoreConfig`         | Plain recurrent baseline                                 |
+| `CausalConv1dCellConfig()` | `PassThroughScaffoldConfig` | `CausalConv1dCoreConfig` | Causal convolutional memory core                         |
+| `AGaLiTeCellConfig()`      | `PostUpGatedScaffoldConfig` | `AGaLiTeCoreConfig`      | Attention-style recurrent discounted state               |
 
 You can override the nested core directly:
 
@@ -271,15 +372,15 @@ This expands to:
 
 Low-level core configs live in `cortex.config`; runtime core modules live in `cortex.cores`.
 
-| Core | Config | Description | Triton Accelerated | CUDA Accelerated |
-| ---- | ------ | ----------- | ------------------ | ---------------- |
-| `LSTMCore` | `LSTMCoreConfig` | LSTM wrapper with TensorDict state (`h`, `c`), step/sequence parity, and optional resets | Yes | No |
-| `mLSTMCore` | `mLSTMCoreConfig` | Matrix-LSTM with per-head state, chunked closed-form updates, and optional causal Conv1D preprocessing | Yes | No |
-| `sLSTMCore` | `sLSTMCoreConfig` | Structured LSTM with stabilized accumulators (`c`, `n`, `m`) and optional causal Conv1D preprocessing | Yes | No |
-| `CausalConv1dCore` | `CausalConv1dCoreConfig` | Depthwise causal Conv1D memory with ring-buffer state and optional channel mixing | Yes (channel-mixing mode) | No |
-| `AxonCore` | `AxonCoreConfig` | Streaming RTU with diagonal recurrent transitions and stateful linear dynamics | Yes | Yes |
-| `XLCore` | `XLCoreConfig` | Transformer-XL style multi-head attention with rolling memory and optional Axon-backed Q/K/V projections | No | No |
-| `AGaLiTeCore` | `AGaLiTeCoreConfig` | Attention-style recurrent discounted state with fused discounted-sum support | No | Yes |
+| Core               | Config                   | Description                                                                                              | Triton Accelerated        | CUDA Accelerated |
+| ------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------- | ------------------------- | ---------------- |
+| `LSTMCore`         | `LSTMCoreConfig`         | LSTM wrapper with TensorDict state (`h`, `c`), step/sequence parity, and optional resets                 | Yes                       | No               |
+| `mLSTMCore`        | `mLSTMCoreConfig`        | Matrix-LSTM with per-head state, chunked closed-form updates, and optional causal Conv1D preprocessing   | Yes                       | No               |
+| `sLSTMCore`        | `sLSTMCoreConfig`        | Structured LSTM with stabilized accumulators (`c`, `n`, `m`) and optional causal Conv1D preprocessing    | Yes                       | No               |
+| `CausalConv1dCore` | `CausalConv1dCoreConfig` | Depthwise causal Conv1D memory with ring-buffer state and optional channel mixing                        | Yes (channel-mixing mode) | No               |
+| `AxonCore`         | `AxonCoreConfig`         | Streaming RTU with diagonal recurrent transitions and stateful linear dynamics                           | Yes                       | Yes              |
+| `XLCore`           | `XLCoreConfig`           | Transformer-XL style multi-head attention with rolling memory and optional Axon-backed Q/K/V projections | No                        | No               |
+| `AGaLiTeCore`      | `AGaLiTeCoreConfig`      | Attention-style recurrent discounted state with fused discounted-sum support                             | No                        | Yes              |
 
 Notes:
 
@@ -291,15 +392,15 @@ Notes:
 
 Scaffolds wrap cores with projection, gating, routing, and residual structure.
 
-| Scaffold | Config | Description |
-| -------- | ------ | ----------- |
-| `PassThroughScaffold` | `PassThroughScaffoldConfig` | Runs the core directly at `d_hidden` with residual connection; no learned up/down projection |
-| `PreUpScaffold` | `PreUpScaffoldConfig` | Projects to `d_inner = int(proj_factor * d_hidden)`, runs the core at `d_inner`, then projects back |
-| `PreUpGatedScaffold` | `PreUpGatedScaffoldConfig` | Pre-up scaffold with GRU-style gating around the transformed path |
-| `PostUpScaffold` | `PostUpScaffoldConfig` | Runs the core at `d_hidden`, then applies an FFN-style up/down projection before the residual merge |
-| `PostUpGatedScaffold` | `PostUpGatedScaffoldConfig` | Post-up scaffold with GTrXL-style gating, useful for deeper stacks |
-| `AdapterScaffold` | `AdapterScaffoldConfig` | Wraps another scaffold with an identity-initialized trainable residual adapter |
-| `ColumnScaffold` | `ColumnScaffoldConfig` | Runs multiple expert scaffolds in parallel and mixes them through a router |
+| Scaffold              | Config                      | Description                                                                                         |
+| --------------------- | --------------------------- | --------------------------------------------------------------------------------------------------- |
+| `PassThroughScaffold` | `PassThroughScaffoldConfig` | Runs the core directly at `d_hidden` with residual connection; no learned up/down projection        |
+| `PreUpScaffold`       | `PreUpScaffoldConfig`       | Projects to `d_inner = int(proj_factor * d_hidden)`, runs the core at `d_inner`, then projects back |
+| `PreUpGatedScaffold`  | `PreUpGatedScaffoldConfig`  | Pre-up scaffold with GRU-style gating around the transformed path                                   |
+| `PostUpScaffold`      | `PostUpScaffoldConfig`      | Runs the core at `d_hidden`, then applies an FFN-style up/down projection before the residual merge |
+| `PostUpGatedScaffold` | `PostUpGatedScaffoldConfig` | Post-up scaffold with GTrXL-style gating, useful for deeper stacks                                  |
+| `AdapterScaffold`     | `AdapterScaffoldConfig`     | Wraps another scaffold with an identity-initialized trainable residual adapter                      |
+| `ColumnScaffold`      | `ColumnScaffoldConfig`      | Runs multiple expert scaffolds in parallel and mixes them through a router                          |
 
 ### Hidden Size Inference in Scaffolds
 
@@ -513,11 +614,11 @@ Important properties:
 
 Several cores can opt into Axon-backed internal projections:
 
-| Core | Components Replaced | Flags |
-| ---- | ------------------- | ----- |
-| `sLSTMCore` | fused gate projections | `use_axon_layer` |
+| Core        | Components Replaced                      | Flags                            |
+| ----------- | ---------------------------------------- | -------------------------------- |
+| `sLSTMCore` | fused gate projections                   | `use_axon_layer`                 |
 | `mLSTMCore` | input/forget gates and optional QKV path | `use_axon_layer`, `use_axon_qkv` |
-| `XLCore` | Q/K/V projections | `use_axon_qkv` |
+| `XLCore`    | Q/K/V projections                        | `use_axon_qkv`                   |
 
 The built-in cells that use these options can still be specified directly through their cell configs.
 
@@ -675,6 +776,8 @@ Complete worked examples:
 - `cortex.cores`: core implementations and registration
 - `cortex.scaffolds`: scaffold implementations, columns, and builders
 - `cortex.stacks`: stack classes and auto-builders
+- `cortex.tissue`: anatomy builders, tissue runtime, and tissue adapter module
+- `cortex.visualization`: standalone visualization tools, including the tissue visualizer
 
 For most use cases:
 

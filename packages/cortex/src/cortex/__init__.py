@@ -80,6 +80,16 @@ from cortex.stacks import (
     build_multiscale_stack,
     build_multiscale_stack_config,
 )
+from cortex.tissue import (
+    AnatomySpec,
+    Tissue,
+    TissueConfig,
+    TissueFamilyConfig,
+    TissueRuntime,
+    TissueSpec,
+    build_tissue,
+    init_tissue,
+)
 from cortex.types import MaybeState, ResetMask, State, Tensor
 from cortex.utils import TRITON_AVAILABLE, select_backend
 
@@ -118,6 +128,8 @@ __all__ = [
     # Main classes
     "CortexStack",
     "MultiScaleStack",
+    "Tissue",
+    "TissueRuntime",
     # Cores
     "MemoryCore",
     "AxonCore",
@@ -159,6 +171,8 @@ __all__ = [
     "build_from_dict",
     "build_multiscale_stack",
     "build_multiscale_stack_config",
+    "build_tissue",
+    "init_tissue",
     # Utils
     "TRITON_AVAILABLE",
     "select_backend",
@@ -166,4 +180,9 @@ __all__ = [
     "ConsistentDropout",
     "ConsistentDropoutModule",
     "reset_consistent_dropout",
+    # Tissue
+    "AnatomySpec",
+    "TissueConfig",
+    "TissueFamilyConfig",
+    "TissueSpec",
 ]

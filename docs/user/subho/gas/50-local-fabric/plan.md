@@ -1,187 +1,609 @@
-# Optional Local Inter-Layer Fabric
+# Standalone Digital Cortical Tissue
 
 ## Scope
 
-Subsystem: `Multiscale Cortex Core` backend
+Subsystem: `cortex.tissue`
 
-Formal reference:
+Reference:
 - [formalization.md](../formalization.md)
-- especially Section 15
+- especially Section 15 for the fixed-query, masked local message-passing model
 
 Planning note:
-- this workstream is an optional backend for the core formalization, not part of the first direct-stride baseline
-- the direct-stride baseline does not alter the Section 15 math; it only stages a different backend first
+- this plan no longer treats tissue as a post-baseline General Agent Substrate backend
+- the tissue should exist as a standalone Cortex feature with its own anatomy builders, runtime, tests, and adapters
+- General Agent Substrate may consume the tissue later, but the tissue must not depend on General Agent Substrate work to exist
 
-This workstream covers the optional architecture from the substrate spec that replaces direct strided transfer with a
-masked local message-passing fabric.
+This workstream covers:
 
-This is explicitly post-baseline work. The direct-stride General Agent Substrate path should land first.
+- anatomy construction for 2D and 3D tissues
+- sparse initial connectivity masks derived from anatomy
+- a standalone tissue runtime with explicit inner thinking steps
+- tiny per-cell recurrent dynamics parallelized over the cell axis
+- generic input and readout adapters attached through designated cell sets
 
-## Current Code Touchpoints
+## Design Invariants
 
-- `packages/cortex/src/cortex/blocks/column/column.py`
-- `packages/cortex/src/cortex/stacks/base.py`
-- `packages/cortex/src/cortex/config.py`
-- `agent/src/metta/agent/components/cortex.py`
+These are hard constraints for the first implementation.
 
-The existing Column block already does expert mixing and contains an E-axis cross-attention mechanism, but it does not
-implement the fabric semantics from the spec:
+### 1. Anatomy is only lattice, arrangement, and initial mask
 
-- explicit layer-cell lattice
-- fixed receiver slot embeddings
-- masked local neighborhoods across same/adjacent layers
-- frozen-snapshot synchronous update over thinking step `k`
+In this plan, `anatomy` means only:
 
-That means the fabric should be a separate backend, not a reuse of Column with a few flags.
+- the structure of the lattice
+- the arrangement of cells on that lattice
+- the initial sparse attention support graph
 
-## Design Direction
+Anatomy does not include:
 
-### New fabric backend
+- Q/K/V sharing policy
+- slot-embedding construction beyond any static ids it needs
+- input or output attachment policy
+- runtime `k`
+- cell update equations
 
-Implement a dedicated fabric stack and AgentSubstrate component path, behind an explicit config such as `execution_backend =
-"direct_stride" | "local_fabric"`.
+Those are separate layers built on top of anatomy.
 
-The fabric backend should preserve the same General Agent Substrate objective-routing interface as the direct-stride backend, so downstream
-losses and heads continue to use the same `agent_substrate_objective_ids` or objective-context contract.
+### 2. The only runtime loop is over thinking steps `K`
 
-### Keep explicit `k` loop
+The runtime must remain fully vectorized over `B x T`.
+There must be:
 
-The spec is clear that the fabric usually keeps an explicit loop over inner thinking steps while remaining parallel over
-`B x T` at fixed `k`. Do not try to force this into the exact same packed-sequence execution model as the direct-stride
-baseline.
+- no Python loop over `B`
+- no Python loop over `T`
+- no Python loop over flattened `B*T`
+- no Python loop over cells `N`
 
-### Separate private state from public interface
+The only explicit runtime loop is:
 
-Each cell needs:
+- `for s in range(k_max):`
 
-- private recurrent state `S`
-- private output `Y`
-- public interface `Z = P(Y)`
+### 3. Tissue is cell-axis parallel
 
-Keep these separate in config and code so the implementation matches the conceptual model.
+Cells are tiny in this design, with hidden size typically `4` or `8`.
+That means the runtime must optimize for the cell axis `N` as the main parallel axis.
 
-## Work Breakdown
+### 4. No dense `N x N` runtime attention mask
 
-### 1. Define fabric configs and tensor layout
+The runtime should use sparse neighborhood tables:
 
-Add config objects for:
+- `neighbor_idx[N, M]`
+- `neighbor_valid[N, M]`
 
-- number of cells per layer
-- receiver slot embedding dimension
-- public interface dimension
-- neighborhood radii for lower, same, and upper layers
-- retained-sequence schedule periods
+Communication cost should scale like `O(B*T*N*M)`, not `O(B*T*N^2)`.
 
-Decide on the canonical tensor layout for runtime, likely one of:
+### 5. At most two cell families in v1
 
-- `[B, T, L, C, d]`
-- `[B*T, L, C, d]`
+The first implementation supports at most two cell families.
+They should share:
 
-Acceptance:
+- hidden width
+- public width
+- message width
+- state layout shape
 
-- config validates lattice sizes and neighborhood radii
+They may differ by parameter bank and small update details, but not by completely different tensor structure.
 
-### 2. Build cell wrappers and state containers
+Important exception for the reference sample experiment:
 
-Each fabric cell should wrap an existing recurrent kernel or a new lightweight cell module while exposing:
+- the sample experiment should use existing Cortex family types `sLSTM` and `AxonCell`
+- a tiny constant-size dispatch over family type is acceptable for that case
+- each family call must still remain fully vectorized over `B x T` and its assigned cells
+- this exception does not relax the no-loop rule over `B`, `T`, `B*T`, or `N`
 
-- `Y_{t,l,j}^{(k)}`
-- `S_{t,l,j}^{(k)}`
-- `Z_{t,l,j}^{(k)} = P_l(Y)`
+## Supported Anatomies
 
-The runtime needs clean snapshot semantics so all updates at thinking step `k` read only from `k-1`.
+The first implementation should support two anatomy builders.
 
-Acceptance:
+### `grid_2d`
 
-- a small synthetic test confirms synchronous update semantics
+A dense rectangular tissue sheet:
 
-### 3. Implement the local mask builder
+- shape: `width x height`
+- coordinates: `(x, y)`
+- default case
 
-Build the proportional index map and the local box mask from the spec. The mask logic should support:
+This is the recommended starting anatomy.
 
-- same-layer neighborhoods
-- lower-layer neighborhoods
-- upper-layer neighborhoods
-- exclusion of all other cells
+### `grid_3d`
 
-Acceptance:
+A dense rectangular tissue volume:
 
-- mask tests confirm the exact sender sets for hand-constructed examples
+- shape: `width x height x depth`
+- coordinates: `(x, y, z)`
 
-### 4. Implement masked local attention and message construction
+The runtime should not special-case 3D beyond coordinate dimension and neighborhood construction.
 
-Add the attention path that:
+### Boundary behavior
 
-- uses fixed receiver queries from learned slot embeddings
-- derives sender keys and values from the previous public-interface snapshot
-- applies the local box mask before softmax
-- emits the per-cell fabric message `X`
+Both anatomies support:
 
-Acceptance:
+- `open` boundaries
+- `wrap` boundaries with toroidal distance
 
-- message computation matches a reference implementation on small tensors
+### Extension seam
 
-### 5. Implement the `k`-loop executor
+New anatomies should be addable later by emitting the same `AnatomySpec`.
+Examples of later extensions:
 
-At each outer step the executor should:
+- holed or sparse sheets
+- anisotropic lattices
+- multi-sheet or multi-block structures
+- imported graph anatomies
 
-1. compute all public interfaces from the previous snapshot,
-2. compute all masked local messages,
-3. update all cells in parallel.
+The runtime should not need to change when a new anatomy builder is added.
 
-The executor should also support retained subsequences via stride selection over the inner thinking dimension.
+## AnatomySpec
 
-Acceptance:
+Every anatomy builder should compile to one runtime-facing static object:
 
-- the executor produces retained sequences with the expected `U_l = K / p_l` lengths
+```python
+AnatomySpec(
+    num_cells: int,
+    coord_dim: int,
+    coords: Tensor[N, D],
+    cell_layout: Tensor[N],
+    neighbor_idx: Tensor[N, M],
+    neighbor_valid: Tensor[N, M],
+    edge_type: Tensor[N, M],
+    edge_delay: Tensor[N, M] | None,
+    metadata: dict,
+)
+```
 
-### 6. Integrate fabric outputs with General Agent Substrate heads
+Field meanings:
 
-The fabric backend should still feed the same downstream readouts as the direct-stride General Agent Substrate path:
+- `coords`: lattice coordinates
+- `cell_layout`: per-cell family or arrangement id
+- `neighbor_idx`: sender ids for each receiver
+- `neighbor_valid`: valid entries for padded neighbor slots
+- `edge_type`: local vs patch edge labels
+- `edge_delay`: optional delay in thinking steps for each edge
 
-- RL policy/value heads
-- WM route heads
-- SF route heads
-- the same objective-id selector interface used by the non-fabric General Agent Substrate backend
+This object defines only static anatomy and initial connectivity.
 
-If necessary, define a small pooling or projection stage from top-layer cell outputs into route states.
+## Communication Layout
 
-Acceptance:
+Communication is separate from anatomy.
+The first implementation should use one fixed communication layout:
 
-- downstream losses can run without knowing whether the backbone used direct stride or local fabric
+- global `W_Q`
+- coarse-group-shared `W_K`
+- coarse-group-shared `W_V`
 
-### 7. Benchmark and gate rollout
+Receiver individuality comes from cell slot embeddings.
+Sender-side variation comes from coarse projection groups derived from anatomy.
 
-Before enabling the fabric in experimental recipes, require:
+Recommended v1 defaults:
 
-- correctness parity on synthetic tests
-- a local smoke training run
-- throughput measurement versus the direct-stride General Agent Substrate baseline
-- memory measurement at representative `K`, `L`, and `C`
+- `W_Q` shared globally across the whole tissue
+- `W_K` shared within coarse nearby regions
+- `W_V` shared within coarse nearby regions
+
+This matches the intended bias:
+
+- nearby regions may share sender projections
+- the model does not explode into per-cell Q/K/V matrices
+
+The communication layout should compile to something like:
+
+```python
+CommLayout(
+    slot_embed: Tensor[N, d_slot],
+    kv_group_id: Tensor[N],
+    num_kv_groups: int,
+)
+```
+
+Recommended default grouping:
+
+- derive coarse K/V sharing regions from the anatomy shape automatically
+- in 2D: coarse rectangular tiles
+- in 3D: coarse rectangular blocks
+
+## Input and Output Attachments
+
+Ports are also separate from anatomy.
+They are static cell subsets attached after anatomy construction.
+
+### Input ports
+
+External inputs are injected into designated input-port cell sets.
+
+Examples:
+
+- left edge band in 2D
+- one face in 3D
+
+### Output ports
+
+Readout heads pool from designated output-port cell sets.
+
+Examples:
+
+- right edge band in 2D
+- opposite face in 3D
+
+### Separation
+
+Ports should be represented in a separate `AttachmentLayout`, not folded into anatomy.
+
+## Tissue API
+
+The API should support both minimal and advanced usage.
+
+### Minimal API
+
+```python
+spec = init_tissue(
+    width=64,
+    height=64,
+    hidden_size=8,
+)
+tissue = build_tissue(spec)
+```
+
+### Runtime-controlled `k`
+
+`k` must be a runtime input, not only a construction-time constant:
+
+```python
+outputs, state = tissue(inputs=inputs, state=state, k=4)
+```
+
+Supported forms:
+
+- `k: int`
+- `k: Tensor[B]`
+- `k: Tensor[B, T]`
+
+Internally, `B x T` is flattened to `BT`, and `k` is applied row-wise without introducing loops over `BT`.
+
+### Advanced API
+
+Advanced use may override:
+
+- anatomy builder
+- cell family mix
+- K/V sharing region shape
+- port placement
+- local radius
+- patch-edge count
+- delay settings
+- `k_max`
+- `default_k`
+
+## Auto Defaults
+
+Initialization should have strong defaults so the minimal API is usable immediately.
+
+Recommended defaults:
+
+- `depth = 1`
+- `anatomy = "grid_2d"`
+- `hidden_size = 8`
+- `d_public = hidden_size`
+- `d_msg = hidden_size`
+- `d_slot = 2 * hidden_size`
+- `num_heads = 1` for `hidden_size <= 4`, else `2`
+- `head_dim = 4`
+- one-family default:
+  - `{"tiny_gru": 1.0}`
+- two-family default:
+  - `{"tiny_gru_a": 0.7, "tiny_gru_b": 0.3}`
+- `local_radius = 1.5`
+- `patch_edges_per_cell = 1`
+- `wrap = True`
+- default input port:
+  - left boundary band
+- default output ports:
+  - action/value on right boundary band
+- `k_max = 8`
+- `default_k = 4`
+
+The advanced config should still allow full override, but the minimal constructor should not force dozens of arguments.
+
+### Reference sample experiment defaults
+
+For the first real standalone tissue experiment in the evaluation harness, use:
+
+- two families:
+  - `sLSTM`
+  - `AxonCell`
+- hidden size:
+  - `8`
+- runtime-controlled `k`
+- `grid_2d` anatomy first
+
+The family ratio remains configurable, but the sample experiment should use those two family types.
+
+## Static Construction Algorithm
+
+### 1. Build lattice coordinates
+
+For `grid_2d`:
+
+- enumerate `(x, y)` over `width x height`
+
+For `grid_3d`:
+
+- enumerate `(x, y, z)` over `width x height x depth`
+
+### 2. Arrange cells on the lattice
+
+Assign each cell a family/layout id according to the requested composition ratio.
+
+Requirements:
+
+- every lattice site is a real cell
+- family placement should respect the requested ratio
+- placement should be deterministic under a seed
+
+### 3. Build initial sparse mask
+
+For each receiver cell:
+
+- find local neighbors by geometry
+- optionally add sparse patch edges
+- optionally derive delays from geometric distance
+
+Store the result as sparse neighbor tables, not as a dense boolean matrix.
+
+### 4. Derive communication groups
+
+From the anatomy shape, derive coarse K/V sharing regions:
+
+- 2D: tiles
+- 3D: blocks
+
+These groups are not anatomy, but should be built deterministically from it by default.
+
+### 5. Build ports
+
+Choose input and output port cell sets from boundary regions.
+
+## Runtime Tensor Layout
+
+Flatten `B x T` to `BT` immediately.
+
+Canonical runtime tensors:
+
+- `Y_prev: [BT, N, h]`
+- `Y_next: [BT, N, h]`
+- `Z_prev: [BT, N, d_public]`
+- `X_msg: [BT, N, d_msg]`
+
+Static tensors:
+
+- `slot_embed: [N, d_slot]`
+- `kv_group_id: [N]`
+- `neighbor_idx: [N, M]`
+- `neighbor_valid: [N, M]`
+- `edge_type: [N, M]`
+- `edge_delay: [N, M] | None`
+
+## Communication Step
+
+At a fixed thinking step `s`:
+
+1. project `Y_prev -> Z_prev`
+2. compute receiver queries from slot embeddings
+3. compute sender keys and values from `Z_prev`
+4. gather neighbor keys and values using `neighbor_idx`
+5. apply:
+   - invalid-neighbor masking
+   - optional delay gating using `edge_delay` and current step `s`
+6. softmax over the local neighbor axis
+7. aggregate messages into `X_msg`
+
+The communication layer should support:
+
+- local geometric edges
+- sparse patch edges
+- optional delay-gated activation
+
+The communication layer should not support in v1:
+
+- dense all-to-all attention
+- learned rewiring
+- per-cell projection matrices
+
+## Tiny Cell Update
+
+Because cells are tiny and the design prioritizes cell-axis parallelism, the two families should use the same external
+equation shape.
+
+Recommended v1 design:
+
+- one tiny recurrent template
+- two parameter banks max
+- per-cell family selection by `cell_layout[N]`
+
+That allows one batched update over all cells, instead of a Python loop over families.
+
+Required sample-experiment compatibility:
+
+- the runtime must also support a two-family reference experiment using existing Cortex `sLSTM` and `AxonCell`
+- if those two families cannot share one exact update equation, a constant-size dispatch over the two family types is acceptable
+- each dispatched family update must remain batched over `B*T` and all cells assigned to that family
+- there must still be no Python loop over `B`, `T`, `B*T`, or `N`
+
+Requirements:
+
+- no per-cell Python dispatch
+- no loop over cells
+- one tensorized update over `[BT, N, ...]` for the shared-template path, or one tensorized update per family in the
+  constant-size two-family dispatch path
+
+## Runtime Algorithm
+
+The runtime should behave like:
+
+```python
+flatten B,T -> BT
+resolve k_bt
+for s in range(k_max):
+    active = s < k_bt
+    z_prev = public_proj(y_prev)
+    msg = sparse_attention(z_prev, anatomy, comm_layout, s)
+    msg = inject_inputs_if_needed(msg, s)
+    y_next, state_next = tiny_cell_update(msg, y_prev, state_prev)
+    y_prev = where(active, y_next, y_prev)
+    state_prev = where(active, state_next, state_prev)
+read outputs from output ports
+```
+
+Important notes:
+
+- the only explicit runtime loop is over `k_max`
+- inactive rows are masked, not skipped by a `BT` loop
+- all tissue math is parallel over `BT` and `N`
+
+## Readout Path
+
+Readouts should pool from output ports only.
+
+Recommended v1:
+
+- learned attention pooling over each output-port cell set
+
+This yields one readout vector per output head:
+
+- action
+- value
+- optional WM
+- optional SF
+
+These are generic tissue readouts.
+Any later General Agent Substrate integration should wrap them instead of redefining the tissue runtime.
 
 ## Recommended File Adds
 
-- `packages/cortex/src/cortex/fabric/config.py`
-- `packages/cortex/src/cortex/fabric/mask.py`
-- `packages/cortex/src/cortex/fabric/attention.py`
-- `packages/cortex/src/cortex/fabric/runtime.py`
-- `agent/src/metta/agent/components/agent_substrate_fabric.py`
-- `tests/cortex/test_fabric_mask.py`
-- `tests/cortex/test_fabric_runtime.py`
-- `tests/rl/test_agent_substrate_fabric_integration.py`
+- `packages/cortex/src/cortex/tissue/config.py`
+- `packages/cortex/src/cortex/tissue/anatomy.py`
+- `packages/cortex/src/cortex/tissue/comm.py`
+- `packages/cortex/src/cortex/tissue/ports.py`
+- `packages/cortex/src/cortex/tissue/runtime.py`
+- `packages/cortex/src/cortex/tissue/families.py`
+- `packages/cortex/src/cortex/tissue/readout.py`
+- `packages/cortex/tests/test_tissue_anatomy.py`
+- `packages/cortex/tests/test_tissue_runtime.py`
+- `packages/cortex/tests/test_tissue_vmap_parity.py`
 
-## Decision Gate
+## Delivery Order
 
-Do not start this work until the direct-stride General Agent Substrate baseline has all of the following:
+### 1. Anatomy builders
 
-- an end-to-end recipe
-- parity tests for rollout versus packed training
-- baseline perf measurements
-- a clear reason to believe the local fabric is worth the added complexity
+Implement:
 
-## Open Questions
+- `grid_2d`
+- `grid_3d`
+- sparse neighbor-table construction
+- optional delays
 
-1. Should the fabric use existing Cortex cells directly, or do we want a smaller dedicated cell API for lattice work?
-2. What is the first useful neighborhood geometry for Mettagrid tasks: same-layer heavy, bottom-up heavy, or symmetric?
-3. Do we want the fabric to replace only the shared lower substrate first, or the full shared-plus-routed stack in one
-   step?
+Acceptance:
+
+- hand-built small examples produce the expected neighbors
+
+### 2. Defaults-first API
+
+Implement:
+
+- minimal `init_tissue(...)`
+- advanced overrides
+- runtime-controlled `k`
+
+Acceptance:
+
+- a minimal `width + height + hidden_size` call works
+
+### 3. Communication layer
+
+Implement:
+
+- global `W_Q`
+- group-shared `W_K`
+- group-shared `W_V`
+- sparse neighbor attention
+
+Acceptance:
+
+- sparse attention matches a dense reference on tiny tissues
+
+### 4. Tiny cell runtime
+
+Implement:
+
+- vectorized update over `[BT, N, ...]`
+- two-family max parameter banking
+- no `BT` loops
+
+Acceptance:
+
+- grouped or banked implementation matches a simple reference loop
+
+### 5. Ports and readouts
+
+Implement:
+
+- default boundary ports
+- input injection
+- output pooling
+
+Acceptance:
+
+- only designated port cells are affected or read
+
+### 6. Standalone smoke usage
+
+Implement:
+
+- a synthetic end-to-end example using the tissue without General Agent Substrate
+
+Acceptance:
+
+- users can run a small standalone tissue forward pass with controlled `k`
+
+### 7. Evaluation-harness training validation
+
+Implement:
+
+- one registered tissue stack or tissue-backed model in `packages/cortex/evaluations`
+- a reference sample experiment using:
+  - `sLSTM`
+  - `AxonCell`
+- training runs on the existing evaluation tasks
+
+Acceptance:
+
+- the tissue stack can be trained with `packages/cortex/evaluations/run.py`
+- training runs end to end on the tasks already present in `packages/cortex/evaluations`
+- the model reaches non-trivial performance above chance on those tasks
+
+## Test Plan
+
+Required tests:
+
+- anatomy builders produce correct 2D and 3D coordinates
+- sparse local mask matches expected neighbors on small examples
+- patch edges and delays are applied correctly
+- runtime has no Python loop over `BT`
+- `k` works as:
+  - scalar
+  - `[B]`
+  - `[B, T]`
+- sparse attention matches a dense reference on tiny tissues
+- tiny cell update matches a reference implementation
+- port injection affects only input-port cells
+- output pooling reads only output-port cells
+- reset behavior works row-wise under flattened `BT`
+
+Final validation:
+
+- register a standalone tissue-based stack in `packages/cortex/evaluations/stacks.py`
+- use `sLSTM` and `AxonCell` as the two family types for the reference experiment
+- train on the tasks already supported by the evaluation harness:
+  - delayed recall
+  - majority
+  - dyck
+- successful approach means the training harness runs end to end and the tissue stack learns those tasks to above-chance
+  performance

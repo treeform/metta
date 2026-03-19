@@ -30,6 +30,7 @@ def test_non_hf_evaluation_stack_builders_use_current_api():
         "cortex_auto",
         "cortex_auto_compiled",
         "cortex_auto_axon",
+        "tissue",
     ):
         stack = stacks_module.STACKS[stack_name].builder()
         y, _ = stack(x, state=None)

@@ -12,6 +12,7 @@ import torch.nn as nn
 from cortex.stacks import CortexStack
 from cortex.torch_init import enable_determinism, seed_everything
 from model import SequenceClassifier  # type: ignore[import-not-found]
+from sequential_mnist import SequentialMNISTDataset  # type: ignore[import-not-found]
 from stacks import STACKS, StackSpec  # type: ignore[import-not-found]
 from synthetic_datasets import (  # type: ignore[import-not-found]
     DelayedRecallDataset,
@@ -56,8 +57,9 @@ def _ensure_disjoint_splits(train_ds, val_ds, test_ds) -> None:
 class TaskSpec:
     name: str
     make_splits: Callable[[], Tuple[torch.utils.data.Dataset, torch.utils.data.Dataset, torch.utils.data.Dataset]]
-    vocab_size: int
+    vocab_size: int | None
     n_classes: int
+    input_dim: int | None = None
 
 
 #############################################
@@ -333,6 +335,14 @@ def make_task(task: str, *, num_samples: int, seed: int) -> TaskSpec:
         n_classes = n_val
         return TaskSpec(name=task, make_splits=_splits, vocab_size=vocab_size, n_classes=n_classes)
 
+    if task == "sequential_mnist":
+        train_samples = min(num_samples, 55_000)
+
+        def _splits():
+            return SequentialMNISTDataset.splits(num_samples=train_samples, seed=seed)
+
+        return TaskSpec(name=task, make_splits=_splits, vocab_size=256, n_classes=10)
+
     raise ValueError(f"Unknown task: {task}")
 
 
@@ -345,6 +355,7 @@ def train_one(
     epochs: int,
     batch_size: int,
     lr: float,
+    weight_decay: float | None = None,
     axon_lr_mult: float = 1.0,
     axon_weight_decay: float | None = None,
     chunk_size: int | None = None,
@@ -357,11 +368,27 @@ def train_one(
     # Ensure identical shuffle order across runs by seeding a dedicated generator
     g = torch.Generator()
     g.manual_seed(torch.initial_seed())
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, generator=g)
-    val_loader = DataLoader(val_ds, batch_size=batch_size)
-    test_loader = DataLoader(test_ds, batch_size=batch_size)
+    loader_kwargs = {}
+    if task.name == "sequential_mnist":
+        num_workers = min(4, os.cpu_count() or 1)
+        loader_kwargs = {
+            "pin_memory": device.type == "cuda",
+            "num_workers": num_workers,
+            "persistent_workers": num_workers > 0,
+        }
+        if num_workers > 0:
+            loader_kwargs["prefetch_factor"] = 4
+    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, generator=g, **loader_kwargs)
+    val_loader = DataLoader(val_ds, batch_size=batch_size, **loader_kwargs)
+    test_loader = DataLoader(test_ds, batch_size=batch_size, **loader_kwargs)
 
-    model = SequenceClassifier(stack=stack, vocab_size=task.vocab_size, d_hidden=d_hidden, n_classes=task.n_classes)
+    model = SequenceClassifier(
+        stack=stack,
+        vocab_size=task.vocab_size,
+        d_hidden=d_hidden,
+        n_classes=task.n_classes,
+        input_dim=task.input_dim,
+    )
     model.to(device)
 
     # Count and log model parameters
@@ -371,7 +398,20 @@ def train_one(
 
     # Optimizer: optionally boost LR and/or set weight_decay for Axon dynamics/input params
     if axon_lr_mult != 1.0 or axon_weight_decay is not None:
-        axon_names = ("nu_log", "theta_log", "w1", "w2")
+        axon_names = (
+            "nu_log",
+            "theta_log",
+            "w1",
+            "w2",
+            "nu_log_base",
+            "nu_log_delta",
+            "theta_log_base",
+            "theta_log_delta",
+            "w1_base",
+            "w1_delta",
+            "w2_base",
+            "w2_delta",
+        )
         axon_params = []
         base_params = []
         for n, p in model.named_parameters():
@@ -379,8 +419,11 @@ def train_one(
                 axon_params.append(p)
             else:
                 base_params.append(p)
+        base_group: dict[str, object] = {"params": base_params, "lr": lr}
+        if weight_decay is not None:
+            base_group["weight_decay"] = float(weight_decay)
         param_groups = [
-            {"params": base_params, "lr": lr},
+            base_group,
             {
                 "params": axon_params,
                 "lr": lr * max(axon_lr_mult, 0.0),
@@ -396,7 +439,12 @@ def train_one(
         )
         opt = torch.optim.AdamW(param_groups)
     else:
-        opt = torch.optim.AdamW(model.parameters(), lr=lr)
+        tissue_weight_decay = 0.0 if getattr(stack, "spec", None) is not None else None
+        effective_weight_decay = tissue_weight_decay if weight_decay is None else float(weight_decay)
+        opt_kwargs = {"lr": lr}
+        if effective_weight_decay is not None:
+            opt_kwargs["weight_decay"] = effective_weight_decay
+        opt = torch.optim.AdamW(model.parameters(), **opt_kwargs)
     criterion = nn.CrossEntropyLoss()
 
     # Generic chunked processing (TBPTT on last chunk) for any stack when enabled
@@ -490,8 +538,8 @@ def train_one(
         warned_no_traces = False
         for seq, labels in loader:
             state = None  # independent sequences; do not carry state across batches during training/eval
-            seq = seq.to(device)
-            labels = labels.to(device)
+            seq = seq.to(device, non_blocking=device.type == "cuda")
+            labels = labels.to(device, non_blocking=device.type == "cuda")
             if train:
                 opt.zero_grad(set_to_none=True)
             if chunk_enabled:
@@ -633,6 +681,7 @@ def main() -> None:
             "dyck",
             "two_needle_xor_fast",
             "assoc_recall_fast",
+            "sequential_mnist",
         ],
         required=True,
     )
@@ -641,7 +690,8 @@ def main() -> None:
     parser.add_argument("--stack", choices=stack_choices, default="all")
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=64)
-    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--lr", type=float, default=None)
+    parser.add_argument("--weight-decay", type=float, default=None)
     parser.add_argument("--num-samples", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
@@ -732,7 +782,15 @@ def main() -> None:
     results: Dict[str, Dict[str, float]] = {}
     for name, spec in to_run.items():
         logging.info("starting stack=%s d_hidden=%d", name, spec.d_hidden)
-        stack = spec.builder().to(device)
+        build_kwargs = {}
+        if name == "tissue":
+            build_kwargs = {"task_name": task.name, "seed": args.seed}
+        stack = spec.builder(**build_kwargs).to(device)
+        if args.lr is None:
+            effective_lr = float(spec.default_lr) if spec.default_lr is not None else 1e-3
+        else:
+            effective_lr = float(args.lr)
+        logging.info("stack=%s effective_lr=%.6f", name, effective_lr)
         metrics = train_one(
             stack=stack,
             d_hidden=spec.d_hidden,
@@ -740,7 +798,8 @@ def main() -> None:
             device=device,
             epochs=args.epochs,
             batch_size=args.batch_size,
-            lr=args.lr,
+            lr=effective_lr,
+            weight_decay=args.weight_decay,
             axon_lr_mult=args.axon_lr_mult,
             axon_weight_decay=args.axon_weight_decay,
             chunk_size=args.chunk_size if args.chunk_size > 0 else None,

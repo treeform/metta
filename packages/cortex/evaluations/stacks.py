@@ -30,6 +30,7 @@ from cortex.config import (
 )
 from cortex.factory import build_cortex
 from cortex.stacks import CortexStack, build_cortex_auto_stack, build_hf_stack
+from cortex.tissue import TissueConfig, TissueFamilyConfig, build_tissue, init_tissue
 
 # cortex_auto_stack is implemented in core (cortex.stacks.auto);
 # this module simply imports and registers it below.
@@ -38,8 +39,9 @@ from cortex.stacks import CortexStack, build_cortex_auto_stack, build_hf_stack
 @dataclass
 class StackSpec:
     name: str
-    builder: Callable[[], CortexStack]
+    builder: Callable[..., CortexStack]
     d_hidden: int
+    default_lr: float | None = None
 
 
 def build_slstm_postup(*, d_hidden: int = 128, proj_factor: float = 1.5, num_heads: int = 4) -> CortexStack:
@@ -173,6 +175,48 @@ def build_smollm_stack(*, model_name: str = "HuggingFaceTB/SmolLM-360M") -> Cort
     )
 
 
+def build_tissue_stack(
+    *,
+    task_name: str | None = None,
+    d_hidden: int = 128,
+    cell_hidden_size: int | None = None,
+    width: int | None = None,
+    height: int | None = None,
+    default_k: int | None = None,
+    k_max: int | None = None,
+    local_radius: float | None = None,
+    input_band_width: int | None = None,
+    output_band_width: int | None = None,
+    wrap: bool | None = None,
+    seed: int | None = None,
+) -> torch.nn.Module:
+    task_preset = _get_tissue_task_preset(task_name)
+    tissue_seed = int(torch.initial_seed() % (2**31)) if seed is None else int(seed)
+    cfg = TissueConfig(
+        width=task_preset["width"] if width is None else width,
+        height=task_preset["height"] if height is None else height,
+        hidden_size=task_preset["cell_hidden_size"] if cell_hidden_size is None else cell_hidden_size,
+        families={"slstm": TissueFamilyConfig(family_type="slstm")},
+        cell_mix={"slstm": 1.0},
+        cell_arrangement="x_bands",
+        local_radius=task_preset["local_radius"] if local_radius is None else local_radius,
+        distance_logit_scale=0.5,
+        patch_edges_per_cell=0,
+        input_band_width=task_preset["input_band_width"] if input_band_width is None else input_band_width,
+        output_band_width=task_preset["output_band_width"] if output_band_width is None else output_band_width,
+        readout_pool="flatten",
+        wrap=task_preset["wrap"] if wrap is None else wrap,
+        k_max=task_preset["k_max"] if k_max is None else k_max,
+        default_k=task_preset["default_k"] if default_k is None else default_k,
+        projection_region_shape=(1, 2),
+        use_family_cuda_streams=False,
+        family_init_noise_std=0.05,
+        seed=tissue_seed,
+    )
+    spec = init_tissue(cfg)
+    return build_tissue(spec, d_hidden=d_hidden)
+
+
 # Registry of available stacks for the evaluation harness
 STACKS: Dict[str, StackSpec] = {
     # Single-scaffold templates
@@ -220,6 +264,12 @@ STACKS: Dict[str, StackSpec] = {
         ),
         d_hidden=128,
     ),
+    "tissue": StackSpec(
+        name="tissue_stack",
+        builder=lambda **kwargs: build_tissue_stack(**kwargs),
+        d_hidden=128,
+        default_lr=2e-3,
+    ),
     "smollm": StackSpec(
         name="smollm_stack",
         builder=lambda: build_smollm_stack(),
@@ -236,4 +286,27 @@ __all__ = [
     "build_axons_preup",
     "build_cortex_auto_stack",
     "build_smollm_stack",
+    "build_tissue_stack",
 ]
+
+
+def _get_tissue_task_preset(task_name: str | None) -> dict[str, int | float | bool]:
+    base = {
+        "cell_hidden_size": 16,
+        "width": 3,
+        "height": 16,
+        "default_k": 1,
+        "k_max": 2,
+        "local_radius": 1.5,
+        "input_band_width": 1,
+        "output_band_width": 1,
+        "wrap": True,
+    }
+    if task_name == "sequential_mnist":
+        return {
+            **base,
+            "wrap": False,
+        }
+    if task_name in {"delayed_recall", "two_needle_xor_fast"}:
+        return base
+    return base
