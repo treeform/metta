@@ -13,7 +13,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Optional, cast
+from typing import Any, Optional, cast
+
+import boto3
 
 from metta.trainingboard.llm_scoring import default_llm_cache_path, load_llm_scores_by_gid
 from metta.trainingboard.models import (
@@ -68,9 +70,13 @@ _pipeline_audit_cache_expires_at: float = 0.0
 FEED_DIR_NAME = "feed"
 DEFAULT_FEED_DIR = Path("~/.trainingboard/feed").expanduser()
 FEED_CACHE_TTL_SECONDS = 30
+TRAINBOARD_S3_BUCKET_ENV = "TRAINBOARD_S3_BUCKET"
+TRAINBOARD_S3_PREFIX_ENV = "TRAINBOARD_S3_PREFIX"
+DEFAULT_TRAINBOARD_S3_PREFIX = "trainboard/"
 _feed_cache_payload: Optional[dict] = None
-_feed_cache_key: Optional[str] = None
+_feed_cache_key: Optional[tuple[str, str, str]] = None
 _feed_cache_expires_at: float = 0.0
+_feed_s3_client: Optional[Any] = None
 
 
 def _normalize_base_path(raw: str) -> str:
@@ -368,7 +374,41 @@ def _feed_dir_for_state_dir(state_dir: Path) -> Path:
     return state_dir.expanduser() / FEED_DIR_NAME
 
 
-def _load_feed_posts(feed_dir: Path) -> list[FeedPost]:
+def _normalize_trainboard_s3_prefix(raw_prefix: str) -> str:
+    normalized = raw_prefix.strip().strip("/")
+    if not normalized:
+        return ""
+    return f"{normalized}/"
+
+
+def _trainboard_s3_bucket() -> str:
+    return os.environ.get(TRAINBOARD_S3_BUCKET_ENV, "").strip()
+
+
+def _trainboard_s3_prefix() -> str:
+    raw_prefix = os.environ.get(TRAINBOARD_S3_PREFIX_ENV, DEFAULT_TRAINBOARD_S3_PREFIX)
+    return _normalize_trainboard_s3_prefix(raw_prefix)
+
+
+def _feed_s3_prefix() -> str:
+    return f"{_trainboard_s3_prefix()}{FEED_DIR_NAME}/"
+
+
+def _feed_cache_key_for_state_dir(state_dir: Path) -> tuple[str, str, str]:
+    bucket = _trainboard_s3_bucket()
+    if bucket:
+        return ("s3", bucket, _feed_s3_prefix())
+    return ("local", str(state_dir.expanduser()), "")
+
+
+def _feed_s3_client_for_load() -> Any:
+    global _feed_s3_client
+    if _feed_s3_client is None:
+        _feed_s3_client = boto3.client("s3")
+    return _feed_s3_client
+
+
+def _load_feed_posts_from_local(feed_dir: Path) -> list[FeedPost]:
     if not feed_dir.is_dir():
         return []
     posts: list[FeedPost] = []
@@ -381,15 +421,39 @@ def _load_feed_posts(feed_dir: Path) -> list[FeedPost]:
     return posts
 
 
+def _load_feed_posts_from_s3(*, bucket: str, prefix: str) -> list[FeedPost]:
+    s3_client = _feed_s3_client_for_load()
+    paginator = s3_client.get_paginator("list_objects_v2")
+    keys: list[str] = []
+    for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+        for object_entry in page.get("Contents", []):
+            key = object_entry["Key"]
+            if key.endswith(".json"):
+                keys.append(key)
+
+    posts: list[FeedPost] = []
+    for key in sorted(keys, reverse=True):
+        response = s3_client.get_object(Bucket=bucket, Key=key)
+        raw = json.loads(response["Body"].read())
+        posts.append(FeedPost.model_validate(raw))
+    return posts
+
+
+def _load_feed_posts(state_dir: Path) -> list[FeedPost]:
+    bucket = _trainboard_s3_bucket()
+    if bucket:
+        return _load_feed_posts_from_s3(bucket=bucket, prefix=_feed_s3_prefix())
+    return _load_feed_posts_from_local(_feed_dir_for_state_dir(state_dir))
+
+
 def build_summary_feed(state_dir: Path) -> dict:
     global _feed_cache_payload, _feed_cache_key, _feed_cache_expires_at
-    cache_key = str(state_dir)
     now = time.monotonic()
+    cache_key = _feed_cache_key_for_state_dir(state_dir)
     if _feed_cache_payload is not None and _feed_cache_key == cache_key and now < _feed_cache_expires_at:
         return _feed_cache_payload
 
-    feed_dir = _feed_dir_for_state_dir(state_dir)
-    posts = _load_feed_posts(feed_dir)
+    posts = _load_feed_posts(state_dir)
     payload = SummaryFeed.build(posts).model_dump()
     _feed_cache_payload = payload
     _feed_cache_key = cache_key

@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,6 +19,12 @@ from metta.trainingboard.local.backend.server import (
     parse_args,
     task_ranking_llm_cache_path_for_state_dir,
 )
+
+
+def _reset_feed_cache_state() -> None:
+    server_module._feed_cache_payload = None
+    server_module._feed_cache_key = None
+    server_module._feed_cache_expires_at = 0.0
 
 
 def test_parse_args_defaults() -> None:
@@ -125,6 +132,111 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
     assert "ranked_tasks" in payload["task_ranking"]
     assert payload["pipeline_audit"]["supports_multi_policy_training"] is True
     assert load_counts == {"papers": 1, "llm": 1}
+
+
+def test_build_summary_feed_reads_local_files_when_s3_bucket_unset(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _reset_feed_cache_state()
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_BUCKET_ENV, raising=False)
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_PREFIX_ENV, raising=False)
+
+    feed_dir = tmp_path / server_module.FEED_DIR_NAME
+    feed_dir.mkdir(parents=True, exist_ok=True)
+    (feed_dir / "2026-03-17T120000Z-old.json").write_text(
+        json.dumps(
+            {
+                "kind": "status_update",
+                "timestamp": "2026-03-17T12:00:00Z",
+                "header": "Old post",
+                "body": "old body",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (feed_dir / "2026-03-18T120000Z-new.json").write_text(
+        json.dumps(
+            {
+                "kind": "analysis_report",
+                "timestamp": "2026-03-18T12:00:00Z",
+                "header": "New post",
+                "body": "new body",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    payload = server_module.build_summary_feed(tmp_path)
+
+    assert [post["header"] for post in payload["posts"]] == ["New post", "Old post"]
+
+
+def test_build_summary_feed_reads_s3_files_when_bucket_is_configured(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _reset_feed_cache_state()
+    monkeypatch.setenv(server_module.TRAINBOARD_S3_BUCKET_ENV, "observatory-private")
+    monkeypatch.setenv(server_module.TRAINBOARD_S3_PREFIX_ENV, "/custom-root/")
+
+    objects_by_key = {
+        "custom-root/feed/2026-03-17T120000Z-old.json": {
+            "kind": "status_update",
+            "timestamp": "2026-03-17T12:00:00Z",
+            "header": "Old post",
+            "body": "old body",
+        },
+        "custom-root/feed/2026-03-18T120000Z-new.json": {
+            "kind": "analysis_report",
+            "timestamp": "2026-03-18T12:00:00Z",
+            "header": "New post",
+            "body": "new body",
+            "link_url": "https://example.com/report",
+        },
+    }
+    get_object_calls: list[tuple[str, str]] = []
+
+    class _FakeBody:
+        def __init__(self, raw: bytes) -> None:
+            self._raw = raw
+
+        def read(self) -> bytes:
+            return self._raw
+
+    class _FakePaginator:
+        def paginate(self, *, Bucket: str, Prefix: str) -> list[dict[str, list[dict[str, str]]]]:
+            assert Bucket == "observatory-private"
+            assert Prefix == "custom-root/feed/"
+            return [
+                {
+                    "Contents": [
+                        {"Key": "custom-root/feed/2026-03-17T120000Z-old.json"},
+                        {"Key": "custom-root/feed/2026-03-18T120000Z-new.json"},
+                        {"Key": "custom-root/feed/README.txt"},
+                    ]
+                }
+            ]
+
+    class _FakeS3Client:
+        def get_paginator(self, name: str) -> _FakePaginator:
+            assert name == "list_objects_v2"
+            return _FakePaginator()
+
+        def get_object(self, *, Bucket: str, Key: str) -> dict[str, _FakeBody]:
+            get_object_calls.append((Bucket, Key))
+            return {"Body": _FakeBody(json.dumps(objects_by_key[Key]).encode("utf-8"))}
+
+    monkeypatch.setattr(server_module, "_feed_s3_client_for_load", lambda: _FakeS3Client())
+
+    payload = server_module.build_summary_feed(tmp_path)
+
+    assert get_object_calls == [
+        ("observatory-private", "custom-root/feed/2026-03-18T120000Z-new.json"),
+        ("observatory-private", "custom-root/feed/2026-03-17T120000Z-old.json"),
+    ]
+    assert [post["header"] for post in payload["posts"]] == ["New post", "Old post"]
+    assert payload["posts"][0]["link_url"] == "https://example.com/report"
 
 
 def test_pipeline_and_funnel_routes_respect_base_path(monkeypatch, tmp_path: Path) -> None:

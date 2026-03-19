@@ -58,3 +58,11 @@ def test_app_renders_all_twelve_task_metrics_for_top_bets() -> None:
     assert 'class="bet-metrics"' in app_js
     assert ".bet-metrics" in template
     assert ".metric-pill" in template
+
+
+def test_feed_links_only_allow_http_schemes() -> None:
+    app_js = _read(FRONTEND_ROOT / "static" / "app.js")
+
+    assert "function safeHttpUrl(value)" in app_js
+    assert "if (!/^https?:\\/\\//i.test(raw)) {" in app_js
+    assert "const linkUrl = safeHttpUrl(post.link_url)" in app_js

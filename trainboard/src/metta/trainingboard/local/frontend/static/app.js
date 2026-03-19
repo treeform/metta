@@ -26,6 +26,17 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;')
 }
 
+function safeHttpUrl(value) {
+  const raw = String(value || '').trim()
+  if (!raw) {
+    return ''
+  }
+  if (!/^https?:\/\//i.test(raw)) {
+    return ''
+  }
+  return raw
+}
+
 function setStatus(text, isError = false) {
   const node = document.getElementById('status')
   if (!node) {
@@ -251,8 +262,9 @@ function feedItemHtml(post) {
   const header = escapeHtml(post.header || 'Untitled')
   const bodyText = escapeHtml(post.body || '')
   const time = formatDateOnly(post.timestamp)
-  const linkHtml = post.link_url
-    ? `<div class="feed-item-link"><a href="${escapeHtml(post.link_url)}" target="_blank" rel="noopener noreferrer">View details &rarr;</a></div>`
+  const linkUrl = safeHttpUrl(post.link_url)
+  const linkHtml = linkUrl
+    ? `<div class="feed-item-link"><a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer">View details &rarr;</a></div>`
     : ''
   return `
     <li class="feed-item">

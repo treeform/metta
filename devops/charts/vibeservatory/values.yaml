@@ -23,6 +23,8 @@ env:
   DASHBOARD_PORT: "8010"
   DASHBOARD_DEV_AUTH_BYPASS: "false"
   DASHBOARD_LOGIN_SERVICE_URL: "https://softmax.com"
+  TRAINBOARD_S3_BUCKET: "observatory-private"
+  TRAINBOARD_S3_PREFIX: "trainboard/"
 
 datadog:
   enabled: true

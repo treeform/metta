@@ -87,6 +87,40 @@ resource "aws_iam_role_policy" "cogent_bedrock" {
   })
 }
 
+resource "aws_iam_role_policy" "cogent_trainboard_s3" {
+  name = "cogent-trainboard-s3"
+  role = aws_iam_role.cogent.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = [
+        "s3:PutObject",
+      ]
+      Resource = "arn:aws:s3:::observatory-private/trainboard/*"
+    }]
+  })
+}
+
+# observatory-private bucket policy is managed outside this Terraform workspace.
+# Apply this statement to the bucket policy in account 751442549699 to allow
+# cross-account writes from the cogent role:
+#
+# {
+#   "Version": "2012-10-17",
+#   "Statement": [
+#     {
+#       "Sid": "AllowCogentTrainboardWrites",
+#       "Effect": "Allow",
+#       "Principal": {
+#         "AWS": "arn:aws:iam::015142856185:role/cogent-role"
+#       },
+#       "Action": "s3:PutObject",
+#       "Resource": "arn:aws:s3:::observatory-private/trainboard/*"
+#     }
+#   ]
+# }
+
 resource "aws_iam_role_policy_attachment" "cogent_ssm" {
   role       = aws_iam_role.cogent.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
