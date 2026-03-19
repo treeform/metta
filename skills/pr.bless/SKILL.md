@@ -1,23 +1,24 @@
 ---
 name: pr.bless
 description:
-  Use when you want to self-approve a PR to bypass the human review requirement while keeping CI and merge queue intact.
-  Alternative to force-merging.
+  Human-only reference for self-approving a PR while keeping CI and merge queue intact.
+  Automated agents must not apply the `blessed` label themselves.
 ---
 
 # Bless
 
 Self-approve a PR so it can merge through the normal CI/merge queue pipeline without requiring another human's review.
 Uses a label-triggered GitHub Actions workflow for the actual approval (bot review from `github-actions[bot]`).
+Automated agents must stop short of applying the label.
 
-**Announce at start:** "Blessing this PR for self-approved merge."
+**Announce at start:** "Preparing this PR for human-only self-approval."
 
 ## The Process
 
 1. Validate current branch has an open PR
 2. Show PR summary for confirmation
-3. Add "blessed" label (triggers the approval workflow)
-4. Enable merge-when-ready via Graphite
+3. Tell the human PR author to add the `blessed` label manually in GitHub
+4. Optionally enable merge-when-ready via Graphite after the human confirms
 
 ## Step 1: Validate PR
 
@@ -43,23 +44,16 @@ echo "$PR_URL"
 
 Show CI status summary. If CI is failing, warn but don't block (merge queue will enforce).
 
-## Step 3: Add Label
+## Step 3: Human Adds Label
 
-```bash
-gh pr edit "$PR_NUM" --add-label "blessed"
-```
+Do not run a command that adds the label. Show the human author the PR URL and tell them to add the `blessed` label themselves in GitHub if they want to self-approve.
 
 This triggers the `bless.yml` workflow which:
 
-- Verifies the labeler is in the allowed-authors list
+- Verifies the labeler is the PR author
+- Rejects bot/app actors
 - Approves the PR via bot review
 - Posts to Discord for visibility
-
-If the "blessed" label doesn't exist yet, create it:
-
-```bash
-gh label create "blessed" --description "Self-approved for merge" --color "7B61FF" 2>/dev/null || true
-```
 
 ## Step 4: Enable Merge-When-Ready
 
@@ -74,7 +68,7 @@ Report the PR URL and that the merge will proceed automatically once CI passes.
 | Step     | Command                            | Purpose                   |
 | -------- | ---------------------------------- | ------------------------- |
 | Validate | `gh pr view --json ...`            | Ensure PR exists and open |
-| Label    | `gh pr edit --add-label "blessed"` | Trigger approval workflow |
+| Human    | Add `blessed` in GitHub UI         | Trigger approval workflow |
 | Merge    | `gt submit --merge-when-ready`     | Auto-merge when CI passes |
 
 ## Integration
