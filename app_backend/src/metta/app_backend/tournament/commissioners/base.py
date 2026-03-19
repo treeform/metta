@@ -644,6 +644,38 @@ class CommissionerBase(ABC):
         await self._apply_membership_changes(changes)
         return [c.pool_name for c in changes if c.action == MembershipAction.add]
 
+    @with_db
+    async def retire(self, policy_version_id: UUID, *, notes: str | None = None) -> list[str]:
+        session = get_db()
+        pool_players = (
+            (
+                await session.execute(
+                    select(PoolPlayer)
+                    .join(PoolPlayer.pool)
+                    .where(
+                        Pool.season_id == self.season_id,
+                        PoolPlayer.policy_version_id == policy_version_id,
+                        col(PoolPlayer.retired).is_(False),
+                    )
+                    .options(selectinload(PoolPlayer.pool))
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        changes = [
+            MembershipChangeRequest(
+                pool_name=pp.pool.name or "unknown",
+                policy_version_id=policy_version_id,
+                action=MembershipAction.remove,
+                notes=notes or "Retired via admin API",
+            )
+            for pp in pool_players
+        ]
+        await self._apply_membership_changes(changes)
+        return [c.pool_name for c in changes]
+
     async def _resolve_leaderboard_pool_and_referee(self, target_pool: str) -> tuple[Pool, RefereeBase] | None:
         session = get_db()
         row = (

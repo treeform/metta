@@ -776,6 +776,20 @@ export class Repo {
     );
   }
 
+  async retirePolicyFromSeason(
+    seasonName: string,
+    policyVersionId: string,
+    notes?: string,
+  ): Promise<{ policy_version_id: string; pools_retired: string[] }> {
+    return this.apiCallWithBody<{
+      policy_version_id: string;
+      pools_retired: string[];
+    }>(
+      `/tournament/seasons/${encodePathSegment(seasonName)}/policies/${encodePathSegment(policyVersionId)}/retire`,
+      { notes: notes ?? null },
+    );
+  }
+
   async getAvailableCompatVersions(): Promise<string[]> {
     return this.apiCall<string[]>("/tournament/compat-versions");
   }

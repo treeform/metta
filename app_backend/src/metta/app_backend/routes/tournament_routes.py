@@ -17,7 +17,7 @@ from sqlmodel import col, select
 # pyright: reportArgumentType=false
 # SQLModel's Relationship() returns the target type, not SQLAlchemy's InstrumentedAttribute,
 # causing false positives on join() and selectinload() calls.
-from metta.app_backend.auth import ExternalUser, MaybeAuthenticatedUser, NoAuthRequired, SoftmaxUser, User
+from metta.app_backend.auth import ExternalUser, MaybeAuthenticatedUser, NoAuthRequired, SoftmaxAdmin, SoftmaxUser, User
 from metta.app_backend.database import db_session
 from metta.app_backend.episode_runner_images import (
     get_episode_runner_registry,
@@ -225,6 +225,15 @@ class RollSeasonRequest(BaseModel):
 
 class UpdateCurrentSeasonCompatVersionRequest(BaseModel):
     compat_version: str = Field(min_length=1, description="Compatibility version for the current canonical season")
+
+
+class RetirePolicyRequest(BaseModel):
+    notes: str | None = Field(default=None, description="Optional notes explaining why the policy is being retired")
+
+
+class RetirePolicyResponse(BaseModel):
+    policy_version_id: UUID = Field(description="ID of the retired policy version")
+    pools_retired: list[str] = Field(description="Names of pools the policy was retired from")
 
 
 def _extract_game_description(commissioner: CommissionerBase, season_version: int) -> str:
@@ -883,6 +892,31 @@ def create_tournament_router() -> APIRouter:
             )
 
         return sorted(results, key=lambda x: x.entered_at, reverse=True)
+
+    @router.post("/seasons/{season_name}/policies/{policy_version_id}/retire")
+    @exclude_from_public_docs
+    @timed_http_handler
+    async def retire_policy_from_season(
+        season_name: str,
+        policy_version_id: UUID,
+        request: RetirePolicyRequest,
+        _user: SoftmaxAdmin,
+        session: AsyncSession = Depends(get_session),
+    ) -> RetirePolicyResponse:
+        name, season = await _resolve_season_or_404(session, season_name)
+        commissioner = await build_commissioner(name, season_id=season.id)
+        pools_retired = await commissioner.retire(policy_version_id, notes=request.notes)
+
+        if not pools_retired:
+            raise HTTPException(
+                status_code=404,
+                detail="No active pool memberships found for this policy in this season",
+            )
+
+        return RetirePolicyResponse(
+            policy_version_id=policy_version_id,
+            pools_retired=pools_retired,
+        )
 
     def _match_response(
         m: Match,

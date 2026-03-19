@@ -2,9 +2,10 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useMemo, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { use, useMemo, useState } from "react";
 
+import { AppContext } from "@observatory-app/AppContext";
 import { StyledLink } from "@observatory/components/StyledLink";
 import {
   Table,
@@ -79,6 +80,53 @@ function PercentileSparkChart({
   );
 }
 
+function RetirePolicyButton({
+  seasonName,
+  policyId,
+  policyLabel,
+}: {
+  seasonName: string;
+  policyId: string;
+  policyLabel: string;
+}) {
+  const { repo } = use(AppContext);
+  const router = useRouter();
+  const [retiring, setRetiring] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleRetire = async () => {
+    if (!window.confirm(`Retire "${policyLabel}" from this season?`)) return;
+    setRetiring(true);
+    setError(null);
+    try {
+      const result = await repo.retirePolicyFromSeason(seasonName, policyId);
+      if (result.pools_retired.length > 0) {
+        router.refresh();
+      } else {
+        setError("No active memberships found");
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to retire policy");
+    } finally {
+      setRetiring(false);
+    }
+  };
+
+  return (
+    <div className="inline-flex flex-col items-center gap-0.5">
+      <button
+        type="button"
+        onClick={handleRetire}
+        disabled={retiring}
+        className="cursor-pointer rounded border border-red-300 bg-transparent px-2 py-0.5 text-xs text-red-600 transition-colors hover:bg-red-50 disabled:cursor-default disabled:opacity-50 dark:border-red-700 dark:text-red-400 dark:hover:bg-red-950/30"
+      >
+        {retiring ? "..." : "Retire"}
+      </button>
+      {error && <span className="text-[10px] text-red-600">{error}</span>}
+    </div>
+  );
+}
+
 type SortDirection = ScoreSortDirection;
 const stageSortPrefix = "stage:";
 
@@ -129,6 +177,7 @@ export function PlayersSortableTable({
   columns,
   rows,
 }: PlayersSortableTableProps) {
+  const { isSoftmaxAdmin } = use(AppContext);
   const pathname = usePathname();
   const mode: SeasonTabMode = pathname.startsWith("/observatory/freeplay")
     ? "freeplay"
@@ -303,6 +352,7 @@ export function PlayersSortableTable({
             </TH>
           );
         })}
+        {isSoftmaxAdmin && <TH className="text-center">Admin</TH>}
       </TableHeader>
       <TableBody>
         {sortedRows.map((row) => {
@@ -418,6 +468,15 @@ export function PlayersSortableTable({
                   </TD>
                 );
               })}
+              {isSoftmaxAdmin && (
+                <TD className="text-center">
+                  <RetirePolicyButton
+                    seasonName={seasonName}
+                    policyId={row.policyId}
+                    policyLabel={row.policyLabel}
+                  />
+                </TD>
+              )}
             </TR>
           );
         })}
