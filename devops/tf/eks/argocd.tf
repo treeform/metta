@@ -101,6 +101,32 @@ resource "kubernetes_secret" "argocd_notifications_secret" {
   }
 }
 
+data "aws_secretsmanager_secret" "argocd_github_app" {
+  name = "github/argocd-app"
+}
+
+data "aws_secretsmanager_secret_version" "argocd_github_app" {
+  secret_id = data.aws_secretsmanager_secret.argocd_github_app.id
+}
+
+locals {
+  argocd_github_app = jsondecode(data.aws_secretsmanager_secret_version.argocd_github_app.secret_string)
+}
+
+resource "kubernetes_secret" "argocd_github_app" {
+  metadata {
+    name      = "argocd-github-app"
+    namespace = kubernetes_namespace.argocd.metadata[0].name
+  }
+
+  data = {
+    url                      = "https://github.com/Metta-AI/metta"
+    githubAppID              = local.argocd_github_app["appID"]
+    githubAppInstallationID  = local.argocd_github_app["appInstallationId"]
+    githubAppPrivateKey      = local.argocd_github_app["appPrivateKey"]
+  }
+}
+
 resource "kubernetes_secret" "argocd_dex_github_auth" {
   metadata {
     name      = "dex-github-auth"

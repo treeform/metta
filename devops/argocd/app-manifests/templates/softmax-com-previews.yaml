@@ -1,0 +1,56 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: softmax-com-previews
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - pullRequest:
+        github:
+          owner: Metta-AI
+          repo: metta
+          labels:
+            - preview:softmax-com
+          appSecretName: argocd-github-app
+        requeueAfterSeconds: 60
+  template:
+    metadata:
+      name: "softmax-com-preview-{{ "{{.number}}" }}"
+    spec:
+      project: default
+      source:
+        repoURL: git@github.com:Metta-AI/metta.git
+        path: devops/charts/softmax-com
+        targetRevision: "{{ "{{.head_sha}}" }}"
+        helm:
+          valuesObject:
+            image:
+              tag: "sha-{{ "{{.head_sha}}" }}"
+            host: "softmax-com-preview-{{ "{{.number}}" }}.softmax-research.net"
+            internal_host: ""
+            frontend:
+              replicas: 1
+              min_available: 0
+              autoscaling:
+                enabled: false
+            resources:
+              requests:
+                cpu: 100m
+                memory: 64Mi
+              limits:
+                cpu: 1000m
+                memory: 512Mi
+            cronjobs: false
+            db_migrate: false
+            otel:
+              enabled: true
+              env: preview
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: softmax-com
+      syncPolicy:
+        automated: {}
+        syncOptions:
+          - CreateNamespace=true

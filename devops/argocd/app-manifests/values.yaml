@@ -125,6 +125,18 @@ apps:
           datadog:
             service: pr-similarity-cache-refresh
 
+  - name: softmax-com
+    namespace: softmax-com
+    notify: true
+    source:
+      repoURL: git@github.com:Metta-AI/metta.git
+      path: devops/charts/softmax-com
+      helm:
+        valuesObject:
+          otel:
+            enabled: true
+            env: production
+
   # legacy chart with redirect ingress from old observatory.softmax-research.net
   - name: observatory
     namespace: observatory

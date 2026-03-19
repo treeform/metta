@@ -1,44 +1,115 @@
-name: Build and deploy Softmax.com site
+name: "Build and Deploy Softmax.com"
 
 on:
   push:
     branches: [main]
+    paths:
+      - "web/softmax.com/**"
+      - "devops/charts/softmax-com/**"
+      - ".github/workflows/build-softmaxcom-image.yml"
   pull_request:
-    types: [opened, synchronize, closed]
+    types: [opened, synchronize]
+    paths:
+      - "web/softmax.com/**"
+      - "devops/charts/softmax-com/**"
+      - ".github/workflows/build-softmaxcom-image.yml"
   workflow_dispatch: {}
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CI_APP_ID: ${{ secrets.CI_APP_ID }}
+  CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
 jobs:
-  build-and-deploy:
+  build:
     if: github.event_name != 'pull_request' || github.actor != 'graphite-app[bot]'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 20
     permissions:
       id-token: write
       contents: read
-      pull-requests: write
+    outputs:
+      image_tag: ${{ steps.build-image.outputs.tag }}
+    steps:
+      - id: ci-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.CI_APP_ID }}
+          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ steps.ci-token.outputs.token }}
+      - name: Build Docker image
+        id: build-image
+        uses: ./.github/actions/docker-build
+        with:
+          image_name: softmax-com
+          dockerfile: web/softmax.com/Dockerfile
+          aws_role: ${{ vars.AWS_ROLE }}
 
-    uses: ./.github/workflows/_build-and-deploy.yml
-    secrets: inherit
-    with:
-      code_paths: |
-        - 'web/softmax.com/**'
-      image_name: softmax-com
-      dockerfile: web/softmax.com/Dockerfile
-      namespace: softmax-com
-      release: softmax-com
-      chart: ./devops/charts/softmax-com
-      production_helm_values: |
-        --set otel.enabled=true \
-        --set otel.env=production
-      preview_helm_values: |
-        --set host=${{ (github.event_name == 'pull_request' && github.event.action != 'closed') && format('softmax-com-preview-{0}.softmax-research.net', github.event.pull_request.number) || '' }} \
-        --set resources.requests.cpu=100m \
-        --set resources.requests.memory=64Mi \
-        --set resources.limits.cpu=1000m \
-        --set resources.limits.memory=512Mi \
-        --set frontend.replicas=1 \
-        --set frontend.autoscaling.enabled=false \
-        --set frontend.min_available=0 \
-        --set cronjobs=false \
-        --set db_migrate=false \
-        --set otel.enabled=true \
-        --set otel.env=preview
-      preview_host: "${{ (github.event_name == 'pull_request' && github.event.action != 'closed') && format('softmax-com-preview-{0}.softmax-research.net', github.event.pull_request.number) || '' }}"
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions/argocd-deploy
+      - uses: ./.github/actions/argocd-deploy
+        with:
+          app_name: softmax-com
+          image_tag: ${{ needs.build.outputs.image_tag }}
+          argocd_auth_token: ${{ secrets.ARGOCD_AUTH_TOKEN }}
+
+  label-preview:
+    if: github.event_name == 'pull_request'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 2
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              labels: ['preview:softmax-com']
+            });
+
+  comment-preview-url:
+    needs: build
+    if: github.event_name == 'pull_request'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 2
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const url = `https://softmax-com-preview-${context.issue.number}.softmax-research.net`;
+            const body = `Preview deployment is available at ${url}\n\nThe preview will be ready once the image build completes and ArgoCD syncs (~2-3 min after build).`;
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner, repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find(c =>
+              c.user.type === 'Bot' && c.body.includes('softmax-com-preview-')
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner, repo: context.repo.repo,
+                comment_id: existing.id, body
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: context.issue.number, body
+              });
+            }
