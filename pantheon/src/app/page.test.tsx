@@ -33,6 +33,7 @@ describe('PantheonPage', () => {
     render(<PantheonPage />)
 
     expect(await screen.findByText('No Pantheon stories found yet.')).toBeTruthy()
+    expect(screen.queryByLabelText('Vibeservatory surfaces')).toBeNull()
   })
 
   it('shows grouped hall counts from API data', async () => {
