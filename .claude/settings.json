@@ -38,11 +38,11 @@
     ],
     "deny": [
       "Read(doc/docs/overview.md)",
-      "Bash(gh pr edit:*--add-label*blessed*)",
-      "Bash(gh label create:*blessed*)",
-      "Bash(gh api:*issues/*/labels*blessed*)",
-      "Bash(gh api:*repos/*/labels*blessed*)",
-      "Bash(gh api graphql:*addLabelsToLabelable*)"
+      "Bash(gh pr edit*--add-label*blessed*)",
+      "Bash(gh label create*blessed*)",
+      "Bash(gh api*issues/*/labels*blessed*)",
+      "Bash(gh api*repos/*/labels*blessed*)",
+      "Bash(gh api graphql*addLabelsToLabelable*)"
     ]
   },
   "hooks": {

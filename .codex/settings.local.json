@@ -15,11 +15,11 @@
       "WebFetch(domain:docs.astral.sh)"
     ],
     "deny": [
-      "Bash(gh pr edit:*--add-label*blessed*)",
-      "Bash(gh label create:*blessed*)",
-      "Bash(gh api:*issues/*/labels*blessed*)",
-      "Bash(gh api:*repos/*/labels*blessed*)",
-      "Bash(gh api graphql:*addLabelsToLabelable*)"
+      "Bash(gh pr edit*--add-label*blessed*)",
+      "Bash(gh label create*blessed*)",
+      "Bash(gh api*issues/*/labels*blessed*)",
+      "Bash(gh api*repos/*/labels*blessed*)",
+      "Bash(gh api graphql*addLabelsToLabelable*)"
     ]
   },
   "setup_commands": ["export PATH=/opt/homebrew/bin:$PATH", "SHELL=/bin/bash", "source .venv/bin/activate"]

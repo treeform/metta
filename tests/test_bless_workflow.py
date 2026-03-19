@@ -17,10 +17,10 @@ def test_agent_configs_block_bless_label_mutations() -> None:
     codex_settings = (repo_root / ".codex/settings.local.json").read_text()
 
     for settings in (claude_settings, codex_settings):
-        assert "Bash(gh pr edit:*--add-label*blessed*)" in settings
-        assert "Bash(gh label create:*blessed*)" in settings
-        assert "Bash(gh api:*issues/*/labels*blessed*)" in settings
-        assert "Bash(gh api graphql:*addLabelsToLabelable*)" in settings
+        assert "Bash(gh pr edit*--add-label*blessed*)" in settings
+        assert "Bash(gh label create*blessed*)" in settings
+        assert "Bash(gh api*issues/*/labels*blessed*)" in settings
+        assert "Bash(gh api graphql*addLabelsToLabelable*)" in settings
 
 
 def test_pr_bless_skill_requires_manual_human_labeling() -> None:
