@@ -6,7 +6,6 @@ from torchrl.data import Composite
 from metta.common.util.log_config import getRankAwareLogger
 from metta.rl.loss.losses import LossesConfig
 from metta.rl.policy_assets import PolicyAssetRegistry
-from metta.rl.system_config import SystemConfig
 from metta.rl.trainer_config import TrainerConfig
 from metta.rl.training import (
     ComponentContext,
@@ -38,7 +37,7 @@ class Trainer:
         losses_cfg: Any,
         trajectory_isolation: TrajectoryIsolationConfig,
         device: torch.device,
-        distributed_helper: Optional[DistributedHelper] = None,
+        distributed_helper: DistributedHelper,
         run_name: Optional[str] = None,
         cuda_teacher=None,
     ):
@@ -57,8 +56,6 @@ class Trainer:
         if self._cfg.detect_anomaly:
             torch.autograd.set_detect_anomaly(True)
             logger.warning("Torch autograd anomaly detection enabled; backward will be slower.")
-        if distributed_helper is None:
-            distributed_helper = DistributedHelper(SystemConfig(device=self._device.type))
         self._distributed_helper = distributed_helper
         self._run_name = run_name
         self._components: list[TrainerComponent] = []
