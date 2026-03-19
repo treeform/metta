@@ -166,6 +166,7 @@ def _mlstm_chunkwise_fwbw_generator(autocast_kernel_dtype=torch.bfloat16) -> Cal
             ctx.num_stages_inter = None if num_stages_inter is None else int(num_stages_inter)
             ctx.eps = float(eps)
             ctx.reset_mask = reset_mask if isinstance(reset_mask, torch.Tensor) else None
+            ctx._fwd_used_autocast = torch.is_autocast_enabled("cuda")
 
         @staticmethod
         @custom_bwd(device_type="cuda")

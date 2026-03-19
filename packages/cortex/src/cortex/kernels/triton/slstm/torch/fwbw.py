@@ -47,6 +47,7 @@ def _rnn_fwbw_generator(autocast_kernel_dtype: torch.dtype) -> torch.autograd.Fu
             ctx.save_for_backward(all_states, all_gates, R)
             ctx.backward_recurrent_clip_val = backward_recurrent_clip_val
             ctx.resets = resets.detach() if resets is not None else None
+            ctx._fwd_used_autocast = torch.is_autocast_enabled("cuda")
 
         @staticmethod
         @custom_bwd(device_type="cuda")
