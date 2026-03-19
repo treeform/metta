@@ -165,6 +165,37 @@ The lesson is that "every cell is its own small RNN" cannot remain only a bookke
 
 ## What Has Helped Conceptually But Still Needs More Validation
 
+## Tissue Visualizer
+
+The standalone tissue package now includes a local anatomy visualizer that can
+either export a self-contained HTML scene or run a tiny local UI server for
+live spec tweaking.
+
+Static export:
+
+```bash
+uv run --active python -m cortex.visualization.tissue --width 24 --height 16 --output /tmp/tissue.html
+```
+
+Interactive UI:
+
+```bash
+uv run --active python -m cortex.visualization.tissue --serve --port 8765
+```
+
+The UI is intentionally anatomy-first:
+
+- it renders cells, boundary ports, and sparse connections directly from
+  `TissueSpec`
+- it supports both 2D and 3D tissues from the same renderer
+- it lets you change lattice shape, boundary widths, local radius, patch edges,
+  family mix, and wraparound directly in the browser
+- 3D tissues can now be rotated directly in the browser by dragging the stage,
+  with wheel zoom and a reset-orbit control
+
+The visual style is deliberately futuristic and brain-like rather than a flat
+debug plot, but it still preserves the actual tissue wiring and port structure.
+
 ### 1. Coarse regional sharing for `K/V`
 
 The current communication bias:
