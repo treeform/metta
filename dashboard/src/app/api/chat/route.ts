@@ -1,6 +1,8 @@
 export const runtime = 'nodejs'
 export const maxDuration = 120
 
+const DEFAULT_PROXY_BASE_PATH = '/api/vibeservatory'
+
 function proxyHeaders(req: Request): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   const authToken = req.headers.get('X-Auth-Token')?.trim()
@@ -16,14 +18,21 @@ function proxyHeaders(req: Request): Record<string, string> {
   return headers
 }
 
+function backendBaseUrl(req: Request): string {
+  const configuredBaseUrl = process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL?.trim()
+  if (configuredBaseUrl) {
+    return configuredBaseUrl.replace(/\/$/, '')
+  }
+  return new URL(DEFAULT_PROXY_BASE_PATH, req.url).toString().replace(/\/$/, '')
+}
+
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as {
       messages: { role: 'user' | 'assistant'; content: string }[]
     }
 
-    const backendUrl = process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL || 'http://127.0.0.1:8010'
-    const response = await fetch(`${backendUrl}/profile/v1/policies/versions/chat`, {
+    const response = await fetch(`${backendBaseUrl(req)}/profile/v1/policies/versions/chat`, {
       method: 'POST',
       headers: proxyHeaders(req),
       body: JSON.stringify({ messages: body.messages }),

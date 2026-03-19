@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  PROFILE_API_BASE_URL,
   fetchProfileAnalysis,
   fetchProfileData,
   fetchProfileDefaultData,
@@ -119,8 +120,9 @@ describe('profile api', () => {
 
     await fetchProfileData(PROFILE_RESPONSE.policy.id)
 
+    expect(PROFILE_API_BASE_URL).toBe('/api/vibeservatory')
     expect(String(fetchMock.mock.calls[0][0])).toContain(
-      `/profile/v1/policies/versions/${encodeURIComponent(PROFILE_RESPONSE.policy.id)}/data`
+      `/api/vibeservatory/profile/v1/policies/versions/${encodeURIComponent(PROFILE_RESPONSE.policy.id)}/data`
     )
     expect(String(fetchMock.mock.calls[0][0])).not.toContain('include=')
   })

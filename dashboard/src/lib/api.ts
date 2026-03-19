@@ -11,7 +11,8 @@ import type {
 
 export * from './api.types'
 
-const DEFAULT_BASE_URL = 'http://127.0.0.1:8010'
+const DEFAULT_BASE_URL = '/api/vibeservatory'
+const LOCAL_BACKEND_BASE_URL = 'http://127.0.0.1:8010'
 const AUTH_COOKIE_NAME = process.env.NEXT_PUBLIC_OBSERVATORY_AUTH_COOKIE_NAME?.trim() || 'observatory_auth_token'
 const VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY = 'vibeservatory-auth-token'
 const POLICY_VERSIONS_BASE_PATH = '/profile/v1/policies/versions'
@@ -106,11 +107,18 @@ function isNetworkLikeError(error: unknown): boolean {
 }
 
 function networkErrorMessage(): string {
+  if (PROFILE_API_BASE_URL.startsWith('/')) {
+    return (
+      `Network error reaching ${PROFILE_API_BASE_URL}. ` +
+      `Run the local backend on ${LOCAL_BACKEND_BASE_URL} or set ` +
+      `NEXT_PUBLIC_PROFILE_API_BASE_URL=${LOCAL_BACKEND_BASE_URL}.`
+    )
+  }
   if (isLocalApiBaseUrl(PROFILE_API_BASE_URL)) {
     return (
       `Network/CORS error reaching ${PROFILE_API_BASE_URL}. ` +
-      `Run the local backend on http://127.0.0.1:8010 and set ` +
-      `NEXT_PUBLIC_PROFILE_API_BASE_URL=http://127.0.0.1:8010.`
+      `Run the local backend on ${LOCAL_BACKEND_BASE_URL} and set ` +
+      `NEXT_PUBLIC_PROFILE_API_BASE_URL=${LOCAL_BACKEND_BASE_URL}.`
     )
   }
   return (

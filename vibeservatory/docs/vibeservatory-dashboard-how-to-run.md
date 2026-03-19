@@ -17,7 +17,7 @@ Start frontend:
 ```bash
 cd dashboard
 pnpm install
-NEXT_PUBLIC_PROFILE_API_BASE_URL=http://127.0.0.1:8010 pnpm dev
+pnpm dev
 ```
 
 Open:

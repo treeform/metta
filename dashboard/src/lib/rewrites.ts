@@ -1,5 +1,7 @@
 export type ProfileRewrite = { source: string; destination: string }
 
+const DEFAULT_PROFILE_API_PROXY_URL = 'http://127.0.0.1:8010'
+
 function trimToNull(value: string | undefined): string | null {
   const trimmed = value?.trim()
   return trimmed ? trimmed.replace(/\/$/, '') : null
@@ -56,6 +58,7 @@ export function profileRewrites({
     },
   ]
 
+  appendProxyRewrites(rewrites, 'api/vibeservatory', DEFAULT_PROFILE_API_PROXY_URL)
   appendProxyRewrites(rewrites, 'bardo', trimToNull(bardoProxyUrl) ?? defaultBardoProxyUrl(nodeEnv))
   appendProxyRewrites(rewrites, 'pantheon', trimToNull(pantheonProxyUrl) ?? defaultPantheonProxyUrl(nodeEnv))
   appendProxyRewrites(rewrites, 'diagnose', trimToNull(diagnoseProxyUrl) ?? defaultDiagnoseProxyUrl(nodeEnv))
