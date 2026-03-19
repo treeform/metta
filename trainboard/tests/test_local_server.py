@@ -91,7 +91,7 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    board_input_calls: list[Path] = []
+    load_counts = {"papers": 0, "llm": 0}
     server_module._pipeline_cache_payload = None
     server_module._pipeline_cache_key = None
     server_module._pipeline_cache_expires_at = 0.0
@@ -99,8 +99,13 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
     server_module._pipeline_audit_cache_expires_at = 0.0
     monkeypatch.setattr(
         server_module,
-        "_load_board_inputs_for_state_dir",
-        lambda state_dir: (board_input_calls.append(state_dir), ([], {}, tmp_path / "task_llm_scores.ndjson"))[1],
+        "load_normalized_records",
+        lambda _path: load_counts.__setitem__("papers", load_counts["papers"] + 1) or [],
+    )
+    monkeypatch.setattr(
+        server_module,
+        "load_llm_scores_by_gid",
+        lambda _path: load_counts.__setitem__("llm", load_counts["llm"] + 1) or {},
     )
     pipeline_payload = {"available": True, "experiments": {"running_now": 2}}
     monkeypatch.setattr(server_module, "build_pipeline_snapshot", lambda: pipeline_payload)
@@ -119,7 +124,7 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
     assert "scoring_source" in payload["dashboard"]
     assert "ranked_tasks" in payload["task_ranking"]
     assert payload["pipeline_audit"]["supports_multi_policy_training"] is True
-    assert len(board_input_calls) == 1
+    assert load_counts == {"papers": 1, "llm": 1}
 
 
 def test_pipeline_and_funnel_routes_respect_base_path(monkeypatch, tmp_path: Path) -> None:
@@ -202,21 +207,50 @@ def test_pipeline_audit_returns_degraded_payload_when_build_fails(monkeypatch) -
     assert "simulated pipeline audit failure" in payload["launch_reliability"]["notes"][0]
 
 
-def test_dashboard_cache_path_prefers_newer_cache_between_repo_and_state(monkeypatch, tmp_path: Path) -> None:
-    repo_cache_path = tmp_path / "repo_cache.ndjson"
-    repo_cache_path.write_text("[]\n", encoding="utf-8")
+@pytest.mark.parametrize(
+    ("resolver", "repo_attr", "repo_file_name", "state_path_builder", "state_attr"),
+    [
+        (
+            dashboard_cache_path_for_state_dir,
+            "default_repo_cache_path",
+            "repo_cache.ndjson",
+            lambda state_dir: cache_path_for_state_dir(state_dir),
+            None,
+        ),
+        (
+            task_ranking_llm_cache_path_for_state_dir,
+            "default_repo_llm_cache_path",
+            "repo_llm_cache.ndjson",
+            lambda state_dir: cache_path_for_state_dir(state_dir).parent / "task_llm_scores.ndjson",
+            "llm_cache_path_for_state_dir",
+        ),
+    ],
+)
+def test_state_dir_cache_paths_prefer_newer_cache_between_repo_and_state(
+    monkeypatch,
+    tmp_path: Path,
+    resolver,
+    repo_attr: str,
+    repo_file_name: str,
+    state_path_builder,
+    state_attr: str | None,
+) -> None:
+    repo_cache_path = tmp_path / repo_file_name
+    repo_cache_path.write_text("", encoding="utf-8")
 
-    state_cache_path = cache_path_for_state_dir(tmp_path)
+    state_cache_path = state_path_builder(tmp_path)
     state_cache_path.parent.mkdir(parents=True, exist_ok=True)
-    state_cache_path.write_text("[]\n", encoding="utf-8")
-    monkeypatch.setattr(server_module, "default_repo_cache_path", lambda _: repo_cache_path)
+    state_cache_path.write_text("", encoding="utf-8")
+    monkeypatch.setattr(server_module, repo_attr, lambda _: repo_cache_path)
+    if state_attr is not None:
+        monkeypatch.setattr(server_module, state_attr, lambda _: state_cache_path)
 
     os.utime(state_cache_path, (1, 1))
     os.utime(repo_cache_path, (2, 2))
-    assert dashboard_cache_path_for_state_dir(tmp_path) == repo_cache_path
+    assert resolver(tmp_path) == repo_cache_path
 
     os.utime(state_cache_path, (3, 3))
-    assert dashboard_cache_path_for_state_dir(tmp_path) == state_cache_path
+    assert resolver(tmp_path) == state_cache_path
 
 
 def test_dashboard_cache_path_falls_back_to_repo_cache_when_state_missing(monkeypatch, tmp_path: Path) -> None:
@@ -228,21 +262,3 @@ def test_dashboard_cache_path_falls_back_to_repo_cache_when_state_missing(monkey
 def test_default_repo_cache_path_falls_back_to_state_cache_when_repo_missing(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(server_module, "_discover_repo_cache_dir", lambda: None)
     assert default_repo_cache_path(tmp_path) == cache_path_for_state_dir(tmp_path)
-
-
-def test_task_ranking_llm_cache_prefers_newer_between_repo_and_state(monkeypatch, tmp_path: Path) -> None:
-    repo_cache_path = tmp_path / "repo_llm_cache.ndjson"
-    repo_cache_path.write_text("", encoding="utf-8")
-
-    state_cache_path = cache_path_for_state_dir(tmp_path).parent / "task_llm_scores.ndjson"
-    state_cache_path.parent.mkdir(parents=True, exist_ok=True)
-    state_cache_path.write_text("", encoding="utf-8")
-    monkeypatch.setattr(server_module, "default_repo_llm_cache_path", lambda _: repo_cache_path)
-    monkeypatch.setattr(server_module, "llm_cache_path_for_state_dir", lambda _: state_cache_path)
-
-    os.utime(state_cache_path, (1, 1))
-    os.utime(repo_cache_path, (2, 2))
-    assert task_ranking_llm_cache_path_for_state_dir(tmp_path) == repo_cache_path
-
-    os.utime(state_cache_path, (3, 3))
-    assert task_ranking_llm_cache_path_for_state_dir(tmp_path) == state_cache_path

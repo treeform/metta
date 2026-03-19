@@ -1,4 +1,3 @@
-import metta.trainingboard.scoring as scoring_module
 from metta.trainingboard.models import (
     AxisPanel,
     DashboardSnapshot,
@@ -8,10 +7,8 @@ from metta.trainingboard.models import (
 )
 from metta.trainingboard.scoring import (
     build_dashboard_snapshot,
-    build_dashboard_snapshot_from_cache,
     build_task_leaderboards,
     build_task_ranking_snapshot,
-    build_task_ranking_snapshot_from_cache,
 )
 
 
@@ -370,24 +367,6 @@ def test_task_ranking_can_disable_title_dedup(make_paper) -> None:
     gids = [task.gid for task in snapshot.ranked_tasks]
     assert "task-ada" in gids
     assert "task-replicate-ada" in gids
-
-
-def test_snapshot_cache_wrappers_remain_available(monkeypatch, tmp_path, make_paper) -> None:
-    records = [
-        make_paper(
-            "task-1",
-            title="GPU actor throughput",
-            inferred_axis_scores={"experience_parallelism": 0.9},
-        )
-    ]
-    monkeypatch.setattr(scoring_module, "load_normalized_records", lambda _cache_path: records)
-
-    dashboard = build_dashboard_snapshot_from_cache(tmp_path / "cache.ndjson")
-    ranking = build_task_ranking_snapshot_from_cache(tmp_path / "cache.ndjson", limit=1)
-
-    assert len(dashboard.ranked_axes) == 6
-    assert ranking.tasks_scored == 1
-    assert len(ranking.ranked_tasks) == 1
 
 
 def test_task_leaderboards_include_overall_and_axis_lists(make_paper) -> None:

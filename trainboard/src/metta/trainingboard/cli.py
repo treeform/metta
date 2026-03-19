@@ -163,12 +163,13 @@ def rank_tasks(
     llm_force_refresh: bool,
 ) -> None:
     """Print ranked tasks with 12-metric scoring."""
-    if limit < 0:
-        raise click.ClickException("--limit must be non-negative.")
-    if llm_task_limit < 0:
-        raise click.ClickException("--llm-task-limit must be non-negative.")
-    if llm_task_offset < 0:
-        raise click.ClickException("--llm-task-offset must be non-negative.")
+    for option_name, value in (
+        ("--limit", limit),
+        ("--llm-task-limit", llm_task_limit),
+        ("--llm-task-offset", llm_task_offset),
+    ):
+        if value < 0:
+            raise click.ClickException(f"{option_name} must be non-negative.")
 
     resolved_state_dir = Path(state_dir).expanduser()
     task_cache_path = dashboard_cache_path_for_state_dir(resolved_state_dir)
