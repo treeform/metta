@@ -192,7 +192,7 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
   ];
 
   return (
-    <nav className="border-border-strong bg-surface flex items-start border-b px-6">
+    <nav className="border-border-strong bg-surface flex items-stretch border-b px-6">
       <Link
         href="/observatory"
         className="flex shrink-0 items-center gap-2 py-4 pr-6 no-underline"
@@ -254,7 +254,7 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
           </>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-3 pt-3">
+      <div className="flex shrink-0 items-center gap-3">
         <AutoRefreshBadge />
         <Dropdown
           render={({ close }) => (
