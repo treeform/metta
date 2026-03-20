@@ -142,7 +142,6 @@ PROFILE_DEFINITIONS: dict[UserType, ProfileConfig] = {
             "tailscale": {"enabled": False, "expected_connection": "@stem.ai"},
             "argocd": {"enabled": True, "expected_connection": METTA_ARGOCD_SERVER},
             "scratchpad": {"enabled": True},
-            "helm": {"enabled": True},
             "docker-compose": {"enabled": True},
             "pr-similarity": {"enabled": False},
             "ide-extensions": {"enabled": True},

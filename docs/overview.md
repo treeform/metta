@@ -1055,7 +1055,7 @@ Based on git history analysis as of January 2026:
 7. **Training Infrastructure** - macOS MPS support, torch profiling, startup optimization, distributed training
    improvements.
 
-8. **DevOps** - Helm/helmfile migration, tournament cluster setup, Karpenter NodePool, cost monitoring.
+8. **DevOps** - ArgoCD/Helm charts, tournament cluster setup, Karpenter NodePool, cost monitoring.
 
 ### Areas of Recent Progress
 

@@ -1,7 +1,7 @@
 ---
 name: n.monitor-infra
 description:
-  Monitor production infrastructure health - GitHub Actions builds, ECR image pushes, Helm deployments, and Kubernetes
+  Monitor production infrastructure health - GitHub Actions builds, ECR image pushes, ArgoCD deployments, and Kubernetes
   service status. Use when deploying, checking service health, debugging outages, or watching CI/CD pipelines.
 ---
 
@@ -100,7 +100,7 @@ kubectl --context tournament -n jobs logs <pod-name>
 | build-home-image                    | `app_backend/home/` changes                          | `home` (ArgoCD)                                  |
 | deploy-pr-similarity-cache-cronjob  | `devops/charts/cronjob/` changes                     | `pr-similarity-cache-cronjob` (ArgoCD)           |
 | Build Policy Evaluator Docker Image | `app_backend/`, `metta/sim/`, `common/`, `packages/` | `orchestrator` namespace + tournament ECR        |
-| Build and deploy Softmax.com site   | Various frontend changes                             | `softmax-com` namespace (Helm, not ArgoCD yet)   |
+| Build and deploy Softmax.com site   | Various frontend changes                             | `softmax-com` namespace (ArgoCD)                 |
 
 ### Deploy Flow
 
@@ -297,7 +297,7 @@ curl -s -H "DD-API-KEY: $DD_API_KEY" \
 - `[Kubernetes] CrashLoopBackOff Detection` -- pod restart loops
 - Excludes PR preview deployments (`observatory-pr-*`, `softmax-com-pr-*`)
 
-Config: `devops/helm.values/datadog-monitors.yaml`
+Config: `devops/charts/datadog/values.yaml`
 
 ## Database
 
@@ -375,8 +375,8 @@ kubectl --context tournament -n jobs get events --sort-by=.lastTimestamp | tail 
 | Docker build action      | `.github/actions/docker-build/action.yml`            |
 | Helm chart: backend      | `devops/charts/observatory-backend/`                 |
 | Helm chart: orchestrator | `devops/charts/orchestrator/`                        |
-| Datadog config           | `devops/helm.values/datadog-values.yaml`             |
-| Datadog monitors         | `devops/helm.values/datadog-monitors.yaml`           |
+| Datadog config           | `devops/charts/datadog/values.yaml`                  |
+| Datadog defaults         | `devops/datadog/defaults.yaml`                       |
 | Health server            | `app_backend/src/metta/app_backend/health_server.py` |
 | Server startup           | `app_backend/src/metta/app_backend/server.py`        |
 | Tournament account spec  | `docs/specs/0018-tournament-aws-account.md`          |

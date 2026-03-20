@@ -19,7 +19,7 @@ resource "kubernetes_secret" "grafana" {
   }
 }
 
-# Grafana chart and prometheus are installed by helmfile.
+# Grafana chart and prometheus are installed via ArgoCD.
 
 resource "aws_iam_role" "grafana" {
   name = "grafana"

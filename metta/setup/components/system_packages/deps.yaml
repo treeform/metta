@@ -63,11 +63,6 @@ packages:
     apt:
       name: helm
 
-  helmfile:
-    brew:
-      name: helmfile
-    # No apt support
-
   kind:
     brew:
       name: kind

@@ -1,6 +1,6 @@
 # Shared Datadog configuration defaults
 # Used by:
-#   - devops/charts/helm.values/datadog-values.yaml (k8s agent)
+#   - devops/charts/datadog/values.yaml (k8s agent)
 #   - metta/setup/components/datadog_agent.py (skypilot agent)
 #
 # This file uses datadog.yaml native format.
