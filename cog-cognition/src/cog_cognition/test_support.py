@@ -61,36 +61,6 @@ def build_state(
     )
 
 
-def build_semantic_state(
-    *,
-    step: int,
-    role: str,
-    heart: int = 0,
-    position: tuple[int, int] = (0, 0),
-    visible_entities: list[SemanticEntity] | None = None,
-    frontier_regions: list[str] | None = None,
-    recent_events: list[SemanticEvent] | None = None,
-    extra_inventory: dict[str, int] | None = None,
-    team_id: str | None = "cogs",
-    shared_inventory: dict[str, int] | None = None,
-) -> MettagridState:
-    resolved_extra_inventory = {"hp": 100}
-    if extra_inventory is not None:
-        resolved_extra_inventory.update(extra_inventory)
-    return build_state(
-        step=step,
-        role=role,
-        heart=heart,
-        position=position,
-        visible_entities=visible_entities,
-        frontier_regions=frontier_regions,
-        recent_events=recent_events,
-        extra_inventory=resolved_extra_inventory,
-        team_id=team_id,
-        shared_inventory={} if shared_inventory is None else shared_inventory,
-    )
-
-
 def build_aligner_state(
     *,
     step: int,
