@@ -5,6 +5,9 @@ kind: Application
 metadata:
   name: {{ $app.name }}
   namespace: argocd
+  labels:
+    tier: {{ $app.tier | default "app" }}
+    env: {{ $app.env | default "production" }}
   {{- if or $app.annotations $app.notify }}
   annotations:
     {{- if $app.notify }}
@@ -29,7 +32,8 @@ spec:
       {{- $app.automated | toYaml | nindent 6 }}
     {{- end }}
     {{- if not (hasKey $app "automated") }}
-    automated: {}
+    automated:
+      prune: true
     {{- end }}
 
   {{- if $app.source }}

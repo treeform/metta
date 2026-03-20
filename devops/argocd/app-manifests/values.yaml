@@ -12,18 +12,22 @@ apps:
   ########## Core infrastructure ##########
   - name: external-dns
     namespace: external-dns
+    tier: infrastructure
     automated: null
 
   - name: cert-manager
     namespace: cert-manager
+    tier: infrastructure
     automated: null
 
   - name: ingress-nginx
     namespace: ingress-nginx
+    tier: infrastructure
     automated: null
 
   - name: metrics-server
     namespace: metrics-server
+    tier: infrastructure
     automated: null
     source:
       chart: metrics-server
@@ -32,12 +36,14 @@ apps:
 
   - name: prometheus
     namespace: monitoring
+    tier: infrastructure
     automated: null
     syncOptions:
       - ServerSideApply=true
 
   - name: datadog
     namespace: monitoring
+    tier: infrastructure
     automated: null
     ignoreDifferences:
       - group: ""
@@ -64,11 +70,13 @@ apps:
   ########## System configurations ##########
   - name: system
     namespace: orchestrator # historical accident, TODO - move?
+    tier: infrastructure
     automated: null
 
   ########## Skypilot ##########
   - name: skypilot
     namespace: skypilot
+    tier: infrastructure
     automated: null
     ignoreDifferences:
       - group: apps

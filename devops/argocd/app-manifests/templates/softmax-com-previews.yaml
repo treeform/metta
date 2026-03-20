@@ -18,6 +18,9 @@ spec:
   template:
     metadata:
       name: "softmax-com-preview-{{ "{{.number}}" }}"
+      labels:
+        tier: app
+        env: preview
     spec:
       project: default
       source:
