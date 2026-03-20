@@ -7,5 +7,6 @@ spec:
     spec:
       volumes:
         - name: tmp
+          emptyDir: null
           persistentVolumeClaim:
             claimName: argocd-repo-server-tmp
