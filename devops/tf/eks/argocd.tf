@@ -164,8 +164,11 @@ resource "aws_iam_role_policy" "argocd_tournament" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = "sts:AssumeRole"
+        Effect = "Allow"
+        Action = [
+          "sts:AssumeRole",
+          "sts:TagSession"
+        ]
         Resource = "arn:aws:iam::583928386201:role/ArgocdEKSAccess"
       }
     ]

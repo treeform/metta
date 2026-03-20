@@ -132,7 +132,10 @@ resource "aws_iam_role" "argocd_eks_access" {
         Principal = {
           AWS = "arn:aws:iam::${var.primary_account_id}:root"
         }
-        Action = "sts:AssumeRole"
+        Action = [
+          "sts:AssumeRole",
+          "sts:TagSession"
+        ]
       }
     ]
   })
