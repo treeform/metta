@@ -8,7 +8,7 @@ from pydantic import ConfigDict
 from tensordict import NonTensorData, TensorDict
 from torch import Tensor
 
-from metta.rl.advantage import compute_advantage
+from metta.rl.advantage import compute_advantage, episode_boundary_mask, zero_advantages_on_episode_boundaries
 from metta.rl.loss.loss import Loss
 from metta.rl.loss.ppo_actor import PPOActor
 from metta.rl.training import ComponentContext, Experience, TrainingEnvironment
@@ -603,6 +603,7 @@ class CoreTrainingLoop:
                     )
 
             actions_column = raw_actions.view(-1, 1)
+            current_episode_boundary = torch.logical_or(td["dones"] > 0.5, td["truncateds"] > 0.5).view(-1, 1)
 
             if self.last_action.device != actions_column.device:
                 self.last_action = self.last_action.to(device=actions_column.device)
@@ -610,18 +611,20 @@ class CoreTrainingLoop:
             if self.last_action.dtype != actions_column.dtype:
                 actions_column = actions_column.to(dtype=self.last_action.dtype)
 
+            actions_for_last_action = actions_column.masked_fill(current_episode_boundary, 0)
+
             target_buffer = self.last_action[training_env_id]
-            if target_buffer.shape != actions_column.shape:
+            if target_buffer.shape != actions_for_last_action.shape:
                 td_actions2: Tensor = td["actions"]
                 msg = "last_action buffer shape mismatch: target=%s actions=%s raw=%s" % (
                     target_buffer.shape,
-                    actions_column.shape,
+                    actions_for_last_action.shape,
                     tuple(td_actions2.shape),
                 )
                 logger.error(msg, exc_info=True)
                 raise RuntimeError(msg)
 
-            target_buffer.copy_(actions_column)
+            target_buffer.copy_(actions_for_last_action)
 
             # Ship actions to the environment
             with context.stopwatch("_rollout.send"):
@@ -712,11 +715,13 @@ class CoreTrainingLoop:
                         - self.experience.buffer["reward_baseline"][row_indices]
                     )
                     dones = self.experience.buffer["dones"][row_indices]
+                    truncateds = self.experience.buffer["truncateds"][row_indices]
+                    episode_boundaries = episode_boundary_mask(dones, truncateds)
 
                     advantages = compute_advantage(
                         values_for_adv,
                         centered_rewards,
-                        dones,
+                        episode_boundaries.to(dtype=values_for_adv.dtype),
                         torch.ones_like(values_for_adv),
                         torch.zeros_like(values_for_adv, device=self.device),
                         slice_advantage_cfg.gamma,
@@ -724,6 +729,11 @@ class CoreTrainingLoop:
                         self.device,
                         slice_advantage_cfg.vtrace_rho_clip,
                         slice_advantage_cfg.vtrace_c_clip,
+                    )
+                    advantages = zero_advantages_on_episode_boundaries(
+                        advantages,
+                        dones=dones,
+                        truncateds=truncateds,
                     )
                     advantages_full[row_indices] = advantages
             else:

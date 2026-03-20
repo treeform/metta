@@ -62,7 +62,7 @@ if not _REGISTERED_TD_NODE:
     _REGISTERED_TD_NODE = True
 
 
-def _as_reset_mask(
+def _as_boundary_mask(
     dones: Optional[torch.Tensor],
     truncateds: Optional[torch.Tensor],
     *,
@@ -82,6 +82,23 @@ def _as_reset_mask(
         return None
     resets_bool = (dones.bool() | truncateds.bool()).to(device=device)
     return resets_bool.view(B) if TT == 1 else resets_bool.view(B, TT)
+
+
+def _as_recurrent_reset_mask(
+    dones: Optional[torch.Tensor],
+    truncateds: Optional[torch.Tensor],
+    *,
+    B: int,
+    TT: int,
+    device: torch.device,
+) -> Optional[torch.Tensor]:
+    boundary_mask = _as_boundary_mask(dones, truncateds, B=B, TT=TT, device=device)
+    if boundary_mask is None or TT == 1:
+        return boundary_mask
+
+    previous_boundary = torch.zeros_like(boundary_mask)
+    previous_boundary[:, 1:] = boundary_mask[:, :-1]
+    return torch.logical_or(boundary_mask, previous_boundary)
 
 
 class CortexTDConfig(ComponentConfig):
@@ -324,7 +341,8 @@ class CortexTD(nn.Module):
         if x.shape[0] != B * TT:
             raise ValueError(f"input length {x.shape[0]} must equal batch*bptt ({B}*{TT})")
 
-        resets = _as_reset_mask(td.get("dones", None), None, B=B, TT=TT, device=device)
+        boundary_mask = _as_boundary_mask(td.get("dones", None), td.get("truncateds", None), B=B, TT=TT, device=device)
+        resets = _as_recurrent_reset_mask(td.get("dones", None), td.get("truncateds", None), B=B, TT=TT, device=device)
         agent_slot_ids, route_ids = self._resolve_agent_slot_ids_and_route_ids(td=td, B=B, TT=TT, device=device)
 
         if TT == 1:
@@ -352,6 +370,8 @@ class CortexTD(nn.Module):
 
             x_step = x.view(B, -1) if x.dtype is compute_dtype else x.view(B, -1).to(compute_dtype)
             y, state_next = self.stack.step(x_step, state_prev, resets=resets, route_ids=route_ids)
+            if boundary_mask is not None and isinstance(state_next, TensorDict) and bool(boundary_mask.any()):
+                state_next = cast(TensorDict, self.stack.reset_state(state_next, boundary_mask))
             self._rollout_current_state = (
                 self._cast_state_dtype(state_next, storage_dtype) if isinstance(state_next, TensorDict) else state_next
             )
@@ -378,7 +398,7 @@ class CortexTD(nn.Module):
         if x_seq.dtype is not compute_dtype:
             x_seq = x_seq.to(compute_dtype)
 
-        y_seq, _ = self.stack(x_seq, state0, route_ids=route_ids)
+        y_seq, _ = self.stack(x_seq, state0, resets=resets, route_ids=route_ids)
         y_seq = self._out(y_seq)
         if y_seq.dtype is not x.dtype:
             y_seq = y_seq.to(x.dtype)

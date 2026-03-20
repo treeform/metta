@@ -18,6 +18,8 @@ def train(
     antialias: bool = False,
     previous_action: bool = False,
     discrete_action: bool = False,
+    count_recall_fix_action_space: bool = False,
+    count_recall_error_clamp: float | None = None,
     policy_architecture: Optional[PolicyArchitecture] = None,
     teacher: Optional[TeacherConfig] = None,
 ):
@@ -30,10 +32,15 @@ def train(
             "antialias": antialias,
             "previous_action": previous_action,
             "discrete_action": discrete_action,
+            "count_recall_fix_action_space": count_recall_fix_action_space,
+            "count_recall_error_clamp": count_recall_error_clamp,
         },
         observation_adapter="flatten",
     )
-    policy_architecture = policy_architecture or DefaultPolicyConfig(feature_extractor=BoxMLPFeatureExtractorConfig())
+    policy_architecture = policy_architecture or DefaultPolicyConfig(
+        feature_extractor=BoxMLPFeatureExtractorConfig(),
+        pass_state_during_training=True,
+    )
     return build_external_train_tool(
         env_cfg=env_cfg,
         trainer_cfg=trainer_cfg,
@@ -44,11 +51,15 @@ def train(
 
 def count_recall(
     difficulty: str = "Easy",
+    count_recall_fix_action_space: bool = False,
+    count_recall_error_clamp: float | None = None,
     policy_architecture: Optional[PolicyArchitecture] = None,
     teacher: Optional[TeacherConfig] = None,
 ):
     return train(
         env_id=f"popgym-CountRecall{difficulty}-v0",
+        count_recall_fix_action_space=count_recall_fix_action_space,
+        count_recall_error_clamp=count_recall_error_clamp,
         policy_architecture=policy_architecture,
         teacher=teacher,
     )
@@ -61,6 +72,7 @@ def battleship(
 ):
     return train(
         env_id=f"popgym-Battleship{difficulty}-v0",
+        previous_action=True,
         discrete_action=True,
         policy_architecture=policy_architecture,
         teacher=teacher,

@@ -14,6 +14,45 @@ from mettagrid.util.dict_utils import unroll_nested_dict
 logger = logging.getLogger(__name__)
 
 
+def _coerce_numeric_rollout_value(value: Any) -> float | int | bool | None:
+    """Convert supported rollout info values to numeric scalars.
+
+    The stats reporter only logs scalar metrics. Skip string payloads and
+    higher-rank arrays from external env info rather than letting them crash
+    the mean-reduction path later.
+    """
+
+    if torch.is_tensor(value):
+        if value.numel() != 1:
+            return None
+        value = value.detach().cpu().item()
+    elif isinstance(value, np.ndarray):
+        if value.size != 1 or value.dtype.kind not in "biufc":
+            return None
+        value = value.item()
+    elif isinstance(value, np.generic):
+        if value.dtype.kind not in "biufc":
+            return None
+        value = value.item()
+
+    if isinstance(value, (int, float, bool)):
+        return value
+    return None
+
+
+def _safe_numeric_mean(values: Any) -> float | np.ndarray | None:
+    """Compute a mean for numeric rollout stats, skipping unsupported types."""
+
+    try:
+        array = np.asarray(values)
+    except (TypeError, ValueError):
+        return None
+
+    if array.dtype.kind not in "biufc":
+        return None
+    return np.mean(array)
+
+
 def accumulate_rollout_stats(
     raw_infos: list,
     stats: dict[str, Any],
@@ -24,12 +63,10 @@ def accumulate_rollout_stats(
     # Batch process info dictionaries
     for i in raw_infos:
         for k, v in unroll_nested_dict(i):
-            # Detach any tensors before accumulating to prevent memory leaks
-            if torch.is_tensor(v):
-                v = v.detach().cpu().item() if v.numel() == 1 else v.detach().cpu().numpy()
-            elif isinstance(v, np.ndarray) and v.size == 1:
-                v = v.item()
-            infos[k].append(v)
+            scalar = _coerce_numeric_rollout_value(v)
+            if scalar is None:
+                continue
+            infos[k].append(scalar)
 
     # Batch process stats
     for k, v in infos.items():
@@ -90,8 +127,14 @@ def process_training_stats(
     experience: Experience,
 ) -> dict[str, Any]:
     """Process training statistics into a clean format."""
-    # Convert lists to means
-    mean_stats = {k: np.mean(v) for k, v in raw_stats.items()}
+    # Convert supported numeric lists to means.
+    mean_stats = {}
+    for key, values in raw_stats.items():
+        mean_value = _safe_numeric_mean(values)
+        if mean_value is None:
+            logger.debug("Skipping non-numeric rollout stat %s", key)
+            continue
+        mean_stats[key] = mean_value
 
     # Get loss and experience statistics
     experience_stats = experience.stats()

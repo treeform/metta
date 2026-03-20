@@ -52,6 +52,9 @@ def test_popgym_recipe_uses_factory_and_flatten_adapter() -> None:
     assert tool.training_env.external.factory_path == "metta.rl.public_envs.make_popgym_env"
     assert tool.training_env.external.kwargs["env_id"] == "popgym-CountRecallEasy-v0"
     assert tool.training_env.external.observation_adapter == "flatten"
+    architecture = tool.policy_assets["learner0"].architecture
+    assert isinstance(architecture, DefaultPolicyConfig)
+    assert architecture.pass_state_during_training is True
 
 
 def test_popgym_battleship_recipe_enables_discrete_action_wrapper() -> None:
@@ -59,6 +62,7 @@ def test_popgym_battleship_recipe_enables_discrete_action_wrapper() -> None:
 
     assert tool.training_env.external is not None
     assert tool.training_env.external.kwargs["env_id"] == "popgym-BattleshipEasy-v0"
+    assert tool.training_env.external.kwargs["previous_action"] is True
     assert tool.training_env.external.kwargs["discrete_action"] is True
 
 

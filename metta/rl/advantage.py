@@ -92,6 +92,28 @@ def compute_delta_lambda(
     return delta_lambda
 
 
+def episode_boundary_mask(
+    dones: Tensor,
+    truncateds: Tensor | None = None,
+) -> Tensor:
+    mask = dones.bool()
+    if truncateds is not None:
+        mask = torch.logical_or(mask, truncateds.bool())
+    return mask
+
+
+def zero_advantages_on_episode_boundaries(
+    advantages: Tensor,
+    *,
+    dones: Tensor,
+    truncateds: Tensor | None = None,
+) -> Tensor:
+    boundary_mask = episode_boundary_mask(dones, truncateds)
+    if bool(boundary_mask.any()):
+        advantages = advantages.masked_fill(boundary_mask, 0.0)
+    return advantages
+
+
 def compute_advantage(
     values: Tensor,
     rewards: Tensor,

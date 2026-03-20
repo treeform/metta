@@ -10,6 +10,59 @@ import numpy as np
 OVERCOOKED_ACTION_NAMES = ("up", "down", "right", "left", "stay", "interact")
 
 
+def _is_popgym_count_recall_env(env_id: str) -> bool:
+    return env_id.startswith("popgym-CountRecall")
+
+
+def _coerce_action_scalar(action: Any) -> int:
+    if isinstance(action, np.ndarray):
+        return int(action.item())
+    return int(action)
+
+
+class CountRecallActionSpaceWrapper(gym.Wrapper):
+    """Expose the full count domain for POPGym CountRecall.
+
+    POPGym CountRecall can query counts in ``[0, max_card_count]`` inclusive,
+    but the upstream env currently exposes ``Discrete(max_card_count)``,
+    which makes the largest count unreachable.
+    """
+
+    def __init__(self, env: gym.Env[Any, Any]):
+        super().__init__(env)
+        max_card_count = getattr(env.unwrapped, "max_card_count", None)
+        if not isinstance(max_card_count, int):
+            raise TypeError("CountRecallActionSpaceWrapper requires an env with integer max_card_count")
+        self.action_space = gym.spaces.Discrete(max_card_count + 1)
+
+
+class CountRecallRewardShapingWrapper(gym.Wrapper):
+    """Restore CountRecall's documented count-error shaping."""
+
+    def __init__(self, env: gym.Env[Any, Any], *, error_clamp: float):
+        super().__init__(env)
+        if error_clamp <= 0:
+            raise ValueError(f"error_clamp must be > 0, got {error_clamp}")
+        self.error_clamp = float(error_clamp)
+
+    def step(self, action: Any):
+        base_env = self.unwrapped
+        prev_query = int(base_env.query)
+        prev_count = int(base_env.counts[prev_query])
+
+        obs, _reward, terminated, truncated, info = self.env.step(action)
+
+        action_value = _coerce_action_scalar(action)
+        error = abs(action_value - prev_count)
+        clipped_error = min(float(error), self.error_clamp)
+        shaped_reward = (1.0 - (2.0 * clipped_error / self.error_clamp)) * float(base_env.reward_scale)
+
+        shaped_info = dict(info)
+        shaped_info["prev_count"] = prev_count
+        shaped_info["count_error"] = error
+        return obs, float(shaped_reward), terminated, truncated, shaped_info
+
+
 def make_meltingpot_parallel_env(
     *,
     substrate_name: str,
@@ -43,6 +96,8 @@ def make_popgym_env(
     antialias: bool = False,
     previous_action: bool = False,
     discrete_action: bool = False,
+    count_recall_fix_action_space: bool = False,
+    count_recall_error_clamp: float | None = None,
     disable_env_checker: bool = True,
     **kwargs,
 ):
@@ -52,11 +107,29 @@ def make_popgym_env(
         raise ImportError("POPGym support requires popgym. Install the optional public env dependencies.") from exc
 
     env = gym.make(env_id, disable_env_checker=disable_env_checker, **kwargs)
-    if not (antialias or previous_action or discrete_action):
+    needs_wrapper = (
+        antialias
+        or previous_action
+        or discrete_action
+        or count_recall_fix_action_space
+        or count_recall_error_clamp is not None
+    )
+    if not needs_wrapper:
         return env
+
+    if (count_recall_fix_action_space or count_recall_error_clamp is not None) and not _is_popgym_count_recall_env(
+        env_id
+    ):
+        raise ValueError(
+            "count_recall_fix_action_space/count_recall_error_clamp are only supported for POPGym CountRecall envs"
+        )
 
     wrappers = importlib.import_module("popgym.wrappers")
     wrapped_env = env.unwrapped
+    if count_recall_fix_action_space:
+        wrapped_env = CountRecallActionSpaceWrapper(wrapped_env)
+    if count_recall_error_clamp is not None:
+        wrapped_env = CountRecallRewardShapingWrapper(wrapped_env, error_clamp=count_recall_error_clamp)
     if previous_action:
         wrapped_env = wrappers.PreviousAction(wrapped_env)
     if antialias:

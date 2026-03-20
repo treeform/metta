@@ -1,0 +1,44 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import numpy as np
+
+from metta.rl.stats import accumulate_rollout_stats, process_training_stats
+
+
+def test_accumulate_rollout_stats_skips_non_numeric_info_values() -> None:
+    stats: dict[str, object] = {}
+
+    accumulate_rollout_stats(
+        [
+            {
+                "card": np.asarray(["H", "A"]),
+                "counts": np.asarray([1, 2, 3]),
+                "episode_return": np.asarray(1.25),
+                "agent": {"score": 2},
+            }
+        ],
+        stats,
+    )
+
+    assert "card" not in stats
+    assert "counts" not in stats
+    assert stats["episode_return"] == [1.25]
+    assert stats["agent/score"] == [2]
+
+
+def test_process_training_stats_ignores_non_numeric_rollout_stats() -> None:
+    processed = process_training_stats(
+        raw_stats={
+            "card": ["HA", "SK"],
+            "agent/score": [1.0, 3.0],
+        },
+        losses_stats={},
+        experience=SimpleNamespace(stats=lambda: {"rewards": 0.5}),
+    )
+
+    assert "card" not in processed["mean_stats"]
+    assert processed["mean_stats"]["agent/score"] == 2.0
+    assert processed["environment_stats"]["env_agent/score"] == 2.0
+    assert processed["overview"]["reward"] == 0.5
