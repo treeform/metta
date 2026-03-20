@@ -4,7 +4,7 @@ Quick guide for deploying and cleaning up dev cronjob instances.
 
 ## Deploy Dev Cronjob
 
-1. **Add a dev entry** in `devops/argocd/app-manifests/values.yaml`:
+1. **Add a dev entry** in `devops/app-manifests/values.yaml`:
 
    ```yaml
    - name: pr-similarity-cache-cronjob-dev
@@ -23,7 +23,7 @@ Quick guide for deploying and cleaning up dev cronjob instances.
 2. **Commit and push** to your feature branch:
 
    ```bash
-   git add devops/argocd/app-manifests/values.yaml
+   git add devops/app-manifests/values.yaml
    git commit -m "chore: enable dev cronjob for testing"
    git push
    ```
@@ -51,12 +51,12 @@ Quick guide for deploying and cleaning up dev cronjob instances.
 
 ## Remove Dev Cronjob
 
-1. **Remove the dev entry** from `devops/argocd/app-manifests/values.yaml`.
+1. **Remove the dev entry** from `devops/app-manifests/values.yaml`.
 
 2. **Commit and push** to your branch (or merge to main):
 
    ```bash
-   git add devops/argocd/app-manifests/values.yaml
+   git add devops/app-manifests/values.yaml
    git commit -m "chore: remove dev cronjob"
    git push
    ```

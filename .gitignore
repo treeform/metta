@@ -1,7 +1,7 @@
 profiles/
 eval_plots/
 external/
-resources
+notebooks/**/resources
 
 # Environment and IDE
 .claude/tasks

@@ -67,6 +67,16 @@ apps:
         jsonPointers:
           - /spec/template/metadata/annotations/checksum~1clusteragent_token
 
+  - name: argocd
+    namespace: argocd
+    tier: infrastructure
+    automated: null
+    syncOptions:
+      - ServerSideApply=true
+    source:
+      repoURL: git@github.com:Metta-AI/metta.git
+      path: devops/argocd
+
   ########## System configurations ##########
   - name: system
     namespace: orchestrator # historical accident, TODO - move?

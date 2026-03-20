@@ -1,7 +1,7 @@
 # App-of-apps pattern: this root Application manages all other ArgoCD Applications.
 # https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/#app-of-apps
 #
-# Applied manually via: kubectl apply -f devops/argocd/app-of-apps.yaml
+# Applied manually via: kubectl apply -f devops/argocd-bootstrap/app-of-apps.yaml
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -10,7 +10,7 @@ metadata:
 spec:
   project: default
   source:
-    path: devops/argocd/app-manifests
+    path: devops/app-manifests
     repoURL: git@github.com:Metta-AI/metta.git
   destination:
     server: https://kubernetes.default.svc

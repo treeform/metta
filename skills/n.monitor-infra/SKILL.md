@@ -113,7 +113,7 @@ Most services deploy via ArgoCD (not direct `helm upgrade`):
 5. ArgoCD syncs the Helm chart from the repo with the image tag override
 6. Policy evaluator additionally retags image to tournament account ECR as `episode-runner`
 
-ArgoCD server: `argocd.softmax-research.net` App definitions: `devops/argocd/app-manifests/values.yaml`
+ArgoCD server: `argocd.softmax-research.net` App definitions: `devops/app-manifests/values.yaml`
 
 ### Monitoring a Deploy
 
@@ -367,7 +367,7 @@ kubectl --context tournament -n jobs get events --sort-by=.lastTimestamp | tail 
 
 | Area                     | Path                                                 |
 | ------------------------ | ---------------------------------------------------- |
-| ArgoCD app definitions   | `devops/argocd/app-manifests/values.yaml`            |
+| ArgoCD app definitions   | `devops/app-manifests/values.yaml`                   |
 | ArgoCD deploy action     | `.github/actions/argocd-deploy/action.yml`           |
 | Observatory deploy       | `.github/workflows/deploy-observatory.yml`           |
 | Watcher deploy           | `.github/workflows/deploy-watcher.yml`               |

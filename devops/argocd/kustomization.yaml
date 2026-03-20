@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - https://raw.githubusercontent.com/argoproj/argo-cd/v3.3.3/manifests/install.yaml
   - resources/ingress.yaml
+  - resources/repo-server-pvc.yaml
 
 patches:
   - path: patches/config.yaml
@@ -13,3 +14,4 @@ patches:
   - path: patches/argocd-secret.yaml
   - path: patches/notifications.yaml
   - path: patches/notifications-secret.yaml
+  - path: patches/repo-server-pvc.yaml

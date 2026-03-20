@@ -18,14 +18,14 @@ Collects GitHub repository metrics using the modular collector architecture:
 
 ### Production Deployment
 
-Deployed via ArgoCD. Application definitions live in `devops/argocd/app-manifests/values.yaml`.
+Deployed via ArgoCD. Application definitions live in `devops/app-manifests/values.yaml`.
 
 Changes merged to `main` are automatically synced by ArgoCD.
 
 ### Development/Testing Deployment
 
-For testing new collectors or configurations, deploy a `-dev` copy alongside production.
-See `devops/charts/CRONJOB_DEV_WORKFLOW.md` for the full workflow.
+For testing new collectors or configurations, deploy a `-dev` copy alongside production. See
+`devops/charts/CRONJOB_DEV_WORKFLOW.md` for the full workflow.
 
 **Note**: Services suffixed with `-dev` are safe to destroy and clean up.
 
@@ -46,7 +46,7 @@ To add another collector (e.g., AWS infrastructure metrics):
    CMD ["python", "devops/datadog/run_collector.py", "aws", "--push"]
    ```
 
-3. **Add to `devops/argocd/app-manifests/values.yaml`**:
+3. **Add to `devops/app-manifests/values.yaml`**:
    ```yaml
    - name: aws-collector-cronjob
      namespace: monitoring
