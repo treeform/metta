@@ -118,7 +118,7 @@ def _fetch_series(run_id: str, metric_key: str, fetch: FetchSpec) -> _RunSeries:
         # inside the window, then uniformly downsample the window to the target.
         if fetch.min_step is not None and fetch.max_step is not None and fetch.samples is not None:
             desired = max(1, int(fetch.samples))
-            samples_n = max(desired, 2000)
+            samples_n = desired
             max_samples_cap = 10_000
             max_attempts = 3
 
