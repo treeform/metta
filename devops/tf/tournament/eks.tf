@@ -81,26 +81,3 @@ module "vpc" {
 
   tags = local.tags
 }
-
-# Resources removed from Terraform management but kept in cluster
-# (managed via helmfile-tournament.yaml instead)
-removed {
-  from = helm_release.system
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = kubernetes_namespace.jobs
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = kubernetes_service_account.episode_runner
-  lifecycle {
-    destroy = false
-  }
-}

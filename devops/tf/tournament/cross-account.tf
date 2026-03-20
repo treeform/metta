@@ -118,10 +118,68 @@ resource "aws_eks_access_policy_association" "admin" {
   depends_on = [aws_eks_access_entry.admin]
 }
 
+# ArgoCD cross-account role — cluster-scoped admin for deploying
+# Karpenter NodePool CRDs and other cluster-wide resources.
+resource "aws_iam_role" "argocd_eks_access" {
+  name        = "ArgocdEKSAccess"
+  description = "Allows ArgoCD in primary account to manage tournament EKS cluster"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${var.primary_account_id}:root"
+        }
+        Action = "sts:AssumeRole"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "argocd_eks_access" {
+  name = "EKSAccess"
+  role = aws_iam_role.argocd_eks_access.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "eks:DescribeCluster"
+        Resource = module.eks.cluster_arn
+      }
+    ]
+  })
+}
+
+resource "aws_eks_access_entry" "argocd" {
+  cluster_name  = module.eks.cluster_name
+  principal_arn = aws_iam_role.argocd_eks_access.arn
+}
+
+resource "aws_eks_access_policy_association" "argocd" {
+  cluster_name  = module.eks.cluster_name
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+  principal_arn = aws_iam_role.argocd_eks_access.arn
+
+  access_scope {
+    type = "cluster"
+  }
+
+  depends_on = [aws_eks_access_entry.argocd]
+}
+
 # Output the role ARN for use in primary account configuration
 output "eks_access_role_arn" {
   value       = aws_iam_role.primary_account_eks_access.arn
   description = "ARN of the role for primary account to assume for EKS access"
+}
+
+output "argocd_eks_access_role_arn" {
+  value       = aws_iam_role.argocd_eks_access.arn
+  description = "ARN of the ArgoCD cross-account role for EKS access"
 }
 
 output "cluster_endpoint" {

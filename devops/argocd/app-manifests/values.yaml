@@ -140,3 +140,9 @@ apps:
   # legacy chart with redirect ingress from old observatory.softmax-research.net
   - name: observatory
     namespace: observatory
+
+  ########## Tournament cluster ##########
+  - name: tournament
+    namespace: jobs
+    destinationName: tournament
+    automated: null

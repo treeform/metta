@@ -120,10 +120,100 @@ resource "kubernetes_secret" "argocd_github_app" {
   }
 
   data = {
-    url                      = "https://github.com/Metta-AI/metta"
-    githubAppID              = local.argocd_github_app["appID"]
-    githubAppInstallationID  = local.argocd_github_app["appInstallationId"]
-    githubAppPrivateKey      = local.argocd_github_app["appPrivateKey"]
+    url                     = "https://github.com/Metta-AI/metta"
+    githubAppID             = local.argocd_github_app["appID"]
+    githubAppInstallationID = local.argocd_github_app["appInstallationId"]
+    githubAppPrivateKey     = local.argocd_github_app["appPrivateKey"]
+  }
+}
+
+################################################################################
+# Tournament cluster access (cross-account via Pod Identity)
+################################################################################
+
+data "aws_eks_cluster" "tournament" {
+  provider = aws.tournament
+  name     = "tournament"
+}
+
+resource "aws_iam_role" "argocd_tournament" {
+  name = "argocd-tournament"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Principal = {
+          Service = "pods.eks.amazonaws.com"
+        }
+        Action = [
+          "sts:AssumeRole",
+          "sts:TagSession"
+        ]
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "argocd_tournament" {
+  name = "AssumeArgocdEKSAccess"
+  role = aws_iam_role.argocd_tournament.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "sts:AssumeRole"
+        Resource = "arn:aws:iam::583928386201:role/ArgocdEKSAccess"
+      }
+    ]
+  })
+}
+
+resource "aws_eks_pod_identity_association" "argocd_application_controller" {
+  cluster_name    = module.eks.cluster_name
+  namespace       = kubernetes_namespace.argocd.metadata[0].name
+  service_account = "argocd-application-controller"
+  role_arn        = aws_iam_role.argocd_tournament.arn
+}
+
+resource "aws_eks_pod_identity_association" "argocd_applicationset_controller" {
+  cluster_name    = module.eks.cluster_name
+  namespace       = kubernetes_namespace.argocd.metadata[0].name
+  service_account = "argocd-applicationset-controller"
+  role_arn        = aws_iam_role.argocd_tournament.arn
+}
+
+resource "aws_eks_pod_identity_association" "argocd_server" {
+  cluster_name    = module.eks.cluster_name
+  namespace       = kubernetes_namespace.argocd.metadata[0].name
+  service_account = "argocd-server"
+  role_arn        = aws_iam_role.argocd_tournament.arn
+}
+
+resource "kubernetes_secret" "argocd_cluster_tournament" {
+  metadata {
+    name      = "cluster-tournament"
+    namespace = kubernetes_namespace.argocd.metadata[0].name
+    labels = {
+      "argocd.argoproj.io/secret-type" = "cluster"
+    }
+  }
+
+  data = {
+    name   = "tournament"
+    server = data.aws_eks_cluster.tournament.endpoint
+    config = jsonencode({
+      awsAuthConfig = {
+        clusterName = "tournament"
+        roleARN     = "arn:aws:iam::583928386201:role/ArgocdEKSAccess"
+      }
+      tlsClientConfig = {
+        caData = data.aws_eks_cluster.tournament.certificate_authority[0].data
+      }
+    })
   }
 }
 
