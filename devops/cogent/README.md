@@ -92,6 +92,27 @@ JOBS = [
 ]
 ```
 
+For non-agent scripts, use `action=Action.script` with a command list. This keeps scheduling centralized in the poller
+instead of adding separate system crontab entries:
+
+```python
+Job(
+    name="update-training-dashboard",
+    schedule=Schedule.daily(hour=6),
+    branch="main",
+    action=Action.script,
+    command=["uv", "run", "./devops/cogent/update-training-dashboard.py"],
+)
+```
+
+The training dashboard snapshot job uses SkyPilot SDK auth. If SkyPilot is not configured on the instance yet, run this
+one-time setup as `ubuntu`:
+
+```bash
+cd /home/ubuntu/metta
+uv run python devops/skypilot/login.py api login -e https://skypilot-api.softmax-research.net
+```
+
 ### 2. Branch-submitted jobs (`.agent/jobs/*.md`)
 
 Agents on feature branches can write a prompt file to `.agent/jobs/` and push to a branch under the `cogent/` prefix.

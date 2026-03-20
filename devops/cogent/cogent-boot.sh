@@ -22,6 +22,26 @@ curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 apt-get install -y -qq nodejs
 npm install -g @anthropic-ai/claude-code @openai/codex
 
+# GitHub CLI
+if ! command -v gh &> /dev/null; then
+  curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+    | dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+    | tee /etc/apt/sources.list.d/github-cli.list > /dev/null
+  apt-get update -qq
+  apt-get install -y -qq gh
+fi
+
+# uv (Python package manager)
+if ! command -v uv &> /dev/null; then
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  if [ -x /root/.local/bin/uv ]; then
+    ln -sf /root/.local/bin/uv /usr/local/bin/uv || true
+  elif [ -x /home/ubuntu/.local/bin/uv ]; then
+    ln -sf /home/ubuntu/.local/bin/uv /usr/local/bin/uv || true
+  fi
+fi
+
 # SSM agent (for keyless SSH via AWS Session Manager)
 if ! snap list amazon-ssm-agent &> /dev/null; then
   snap install amazon-ssm-agent --classic
@@ -130,6 +150,19 @@ CRON
 
 if [ -n "${OPENAI_API_KEY}" ]; then
   su - ubuntu -c 'codex login --with-api-key' <<< "${OPENAI_API_KEY}"
+fi
+
+# --- SkyPilot API auth (service account token from Secrets Manager) ---
+
+SKYPILOT_API_TOKEN=$(get_secret_optional "skypilot/api-token")
+if [ -n "${SKYPILOT_API_TOKEN}" ]; then
+  mkdir -p /home/ubuntu/.sky
+  cat > /home/ubuntu/.sky/config.yaml << SKYEOF
+api_server:
+  endpoint: https://skypilot-api.softmax-research.net
+  service_account_token: ${SKYPILOT_API_TOKEN}
+SKYEOF
+  chown -R ubuntu:ubuntu /home/ubuntu/.sky
 fi
 
 # --- Agent log directory ---

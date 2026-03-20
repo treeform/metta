@@ -25,6 +25,26 @@ def _load_cron_poller_module():
 cron_poller = _load_cron_poller_module()
 
 
+def _fake_schedule_job(*, name: str, frequency: str, action: str, command: list[str] | None = None):
+    return types.SimpleNamespace(
+        name=name,
+        enabled=True,
+        schedule=types.SimpleNamespace(
+            frequency=types.SimpleNamespace(value=frequency),
+            interval=None,
+            at_hour=None,
+            at_minute=0,
+        ),
+        branch="main",
+        action=types.SimpleNamespace(value=action),
+        skill=None,
+        prompt=None,
+        command=command,
+        timeout_minutes=60,
+        agent="codex",
+    )
+
+
 def test_scan_asana_tasks_marks_failed_when_post_run_api_call_raises(monkeypatch) -> None:
     class _Ctx:
         branch = "cogent/feature"
@@ -235,6 +255,64 @@ def test_tick_saves_state_when_asana_scan_raises(monkeypatch) -> None:
 
     assert snapshots
     assert snapshots[-1] == state
+
+
+def test_tick_marks_schedule_script_job_when_it_succeeds(monkeypatch) -> None:
+    state = {"last_run": {}, "completed_once": []}
+    monkeypatch.setattr(cron_poller, "load_state", lambda: state)
+    monkeypatch.setattr(cron_poller, "prune_stale_worktrees", lambda: None)
+    monkeypatch.setattr(cron_poller, "prune_stale_state", lambda s, now: None)
+    monkeypatch.setattr(cron_poller, "rotate_old_logs", lambda: None)
+    monkeypatch.setattr(cron_poller, "prune_stale_branches", lambda: None)
+    monkeypatch.setattr(
+        cron_poller,
+        "load_schedule_jobs",
+        lambda: [
+            _fake_schedule_job(
+                name="update-training-dashboard",
+                frequency="once",
+                action="script",
+                command=["/usr/local/bin/uv", "run", "./devops/cogent/update-training-dashboard.py"],
+            )
+        ],
+    )
+    monkeypatch.setattr(cron_poller, "run_script_job", lambda **kwargs: True)
+    monkeypatch.setattr(cron_poller, "list_remote_branches", lambda repo_dir: [])  # noqa: ARG005
+    monkeypatch.setattr(cron_poller, "scan_asana_tasks", lambda s, now: None)  # noqa: ARG005
+
+    cron_poller.tick()
+
+    assert "update-training-dashboard" in state["completed_once"]
+    assert state["last_run"].get("update-training-dashboard") is not None
+
+
+def test_tick_does_not_mark_failed_schedule_script_job(monkeypatch) -> None:
+    state = {"last_run": {}, "completed_once": []}
+    monkeypatch.setattr(cron_poller, "load_state", lambda: state)
+    monkeypatch.setattr(cron_poller, "prune_stale_worktrees", lambda: None)
+    monkeypatch.setattr(cron_poller, "prune_stale_state", lambda s, now: None)
+    monkeypatch.setattr(cron_poller, "rotate_old_logs", lambda: None)
+    monkeypatch.setattr(cron_poller, "prune_stale_branches", lambda: None)
+    monkeypatch.setattr(
+        cron_poller,
+        "load_schedule_jobs",
+        lambda: [
+            _fake_schedule_job(
+                name="update-training-dashboard",
+                frequency="once",
+                action="script",
+                command=["/usr/local/bin/uv", "run", "./devops/cogent/update-training-dashboard.py"],
+            )
+        ],
+    )
+    monkeypatch.setattr(cron_poller, "run_script_job", lambda **kwargs: False)
+    monkeypatch.setattr(cron_poller, "list_remote_branches", lambda repo_dir: [])  # noqa: ARG005
+    monkeypatch.setattr(cron_poller, "scan_asana_tasks", lambda s, now: None)  # noqa: ARG005
+
+    cron_poller.tick()
+
+    assert "update-training-dashboard" not in state["completed_once"]
+    assert "update-training-dashboard" not in state["last_run"]
 
 
 def test_tick_keeps_failed_one_shot_branch_job(monkeypatch) -> None:

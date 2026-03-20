@@ -109,7 +109,6 @@ def test_build_agent_env_excludes_sensitive_vars(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("PATH", "/usr/bin")
     monkeypatch.setenv("HOME", "/home/ubuntu")
     monkeypatch.setenv("AWS_REGION", "us-east-1")
-    monkeypatch.setenv("GITHUB_TOKEN", "secret")
     monkeypatch.setenv("ASANA_TOKEN", "secret")
     monkeypatch.setenv("AGENT_GITHUB_APP_PRIVATE_KEY", "secret")
 
@@ -118,9 +117,45 @@ def test_build_agent_env_excludes_sensitive_vars(monkeypatch, tmp_path) -> None:
     assert env["PATH"] == "/usr/bin"
     assert env["HOME"] == "/home/ubuntu"
     assert env["AWS_REGION"] == "us-east-1"
-    assert "GITHUB_TOKEN" not in env
     assert "ASANA_TOKEN" not in env
     assert "AGENT_GITHUB_APP_PRIVATE_KEY" not in env
+
+
+def test_build_agent_env_includes_allowed_agent_credentials(monkeypatch, tmp_path) -> None:
+    runner, _ = _prepare_runner(monkeypatch, tmp_path)
+    monkeypatch.setenv("WANDB_API_KEY", "wandb-secret")
+    monkeypatch.setenv("GITHUB_TOKEN", "github-secret")
+    monkeypatch.setenv("GH_TOKEN", "gh-secret")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-secret")
+
+    env = runner.build_agent_env()
+
+    assert env["WANDB_API_KEY"] == "wandb-secret"
+    assert env["GITHUB_TOKEN"] == "github-secret"
+    assert env["GH_TOKEN"] == "gh-secret"
+    assert env["OPENAI_API_KEY"] == "openai-secret"
+
+
+def test_build_agent_env_mirrors_github_token_to_gh_token(monkeypatch, tmp_path) -> None:
+    runner, _ = _prepare_runner(monkeypatch, tmp_path)
+    monkeypatch.setenv("GITHUB_TOKEN", "github-secret")
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+
+    env = runner.build_agent_env()
+
+    assert env["GITHUB_TOKEN"] == "github-secret"
+    assert env["GH_TOKEN"] == "github-secret"
+
+
+def test_build_agent_env_keeps_explicit_gh_token(monkeypatch, tmp_path) -> None:
+    runner, _ = _prepare_runner(monkeypatch, tmp_path)
+    monkeypatch.setenv("GITHUB_TOKEN", "github-secret")
+    monkeypatch.setenv("GH_TOKEN", "explicit-gh-secret")
+
+    env = runner.build_agent_env()
+
+    assert env["GITHUB_TOKEN"] == "github-secret"
+    assert env["GH_TOKEN"] == "explicit-gh-secret"
 
 
 def test_redact_sensitive_text_masks_secret_lines(monkeypatch, tmp_path) -> None:

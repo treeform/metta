@@ -45,6 +45,10 @@ _ALLOWED_AGENT_ENV = {
     "AWS_REGION",
     "AWS_DEFAULT_REGION",
     "CLAUDE_CODE_USE_BEDROCK",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "OPENAI_API_KEY",
+    "WANDB_API_KEY",
 }
 
 _SENSITIVE_TEXT_PATTERNS = [
@@ -66,12 +70,14 @@ _GITHUB_APP_CREDENTIAL_KEYS = ["AGENT_GITHUB_APP_ID", "AGENT_GITHUB_APP_PRIVATE_
 
 
 def build_agent_env() -> dict[str, str]:
-    """Pass a minimal, non-secret environment to the agent process."""
+    """Pass the minimal environment needed by the agent process."""
     env: dict[str, str] = {}
     for key in _ALLOWED_AGENT_ENV:
         value = os.environ.get(key)
         if value is not None:
             env[key] = value
+    if "GITHUB_TOKEN" in env and "GH_TOKEN" not in env:
+        env["GH_TOKEN"] = env["GITHUB_TOKEN"]
     return env
 
 

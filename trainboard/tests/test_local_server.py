@@ -13,6 +13,7 @@ from metta.trainingboard.local.backend.server import (
     build_pipeline_audit,
     build_pipeline_snapshot,
     build_task_ranking_for_state_dir,
+    build_training_dashboard_snapshot,
     cache_path_for_state_dir,
     dashboard_cache_path_for_state_dir,
     default_repo_cache_path,
@@ -25,6 +26,12 @@ def _reset_feed_cache_state() -> None:
     server_module._feed_cache_payload = None
     server_module._feed_cache_key = None
     server_module._feed_cache_expires_at = 0.0
+
+
+def _reset_training_dashboard_cache_state() -> None:
+    server_module._training_dashboard_cache_payload = None
+    server_module._training_dashboard_cache_key = None
+    server_module._training_dashboard_cache_expires_at = 0.0
 
 
 def test_parse_args_defaults() -> None:
@@ -121,12 +128,18 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
         "build_pipeline_audit",
         lambda: {"supports_multi_policy_training": True},
     )
+    monkeypatch.setattr(
+        server_module,
+        "build_training_dashboard_snapshot",
+        lambda _state_dir: {"available": True, "generated_at": "2026-03-19T00:00:00Z", "jobs": []},
+    )
     payload = build_board_payload_for_state_dir(tmp_path)
     assert "dashboard" in payload
     assert "task_ranking" in payload
     assert "pipeline" in payload
     assert "pipeline_audit" in payload
     assert "research_funnel" in payload
+    assert "training_dashboard" in payload
     assert len(payload["dashboard"]["ranked_axes"]) == 6
     assert "scoring_source" in payload["dashboard"]
     assert "ranked_tasks" in payload["task_ranking"]
@@ -237,6 +250,143 @@ def test_build_summary_feed_reads_s3_files_when_bucket_is_configured(
     ]
     assert [post["header"] for post in payload["posts"]] == ["New post", "Old post"]
     assert payload["posts"][0]["link_url"] == "https://example.com/report"
+
+
+def test_build_training_dashboard_snapshot_reads_local_file_when_s3_bucket_unset(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _reset_training_dashboard_cache_state()
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_BUCKET_ENV, raising=False)
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_PREFIX_ENV, raising=False)
+
+    local_snapshot = tmp_path / "training-dashboard" / "latest.json"
+    local_snapshot.parent.mkdir(parents=True, exist_ok=True)
+    local_snapshot.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-03-19T06:00:00Z",
+                "jobs": [
+                    {
+                        "job_id": 101,
+                        "job_name": "arena_train_v42",
+                        "status": "SUCCEEDED",
+                        "submitted_at": 1742284800,
+                        "end_at": 1742299200,
+                        "duration_seconds": 14400,
+                        "user": "alice@softmax.com",
+                        "resources": "1x[L4:4]",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    payload = build_training_dashboard_snapshot(tmp_path)
+
+    assert payload["available"] is True
+    assert payload["generated_at"] == "2026-03-19T06:00:00Z"
+    assert payload["jobs"][0]["job_id"] == 101
+
+
+def test_build_training_dashboard_snapshot_reports_unavailable_when_local_file_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _reset_training_dashboard_cache_state()
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_BUCKET_ENV, raising=False)
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_PREFIX_ENV, raising=False)
+
+    payload = build_training_dashboard_snapshot(tmp_path)
+
+    assert payload["available"] is False
+    assert payload["generated_at"] is None
+    assert payload["jobs"] == []
+    assert "Snapshot missing at" in payload["notes"][0]
+
+
+def test_build_training_dashboard_snapshot_reads_s3_file_when_bucket_is_configured(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _reset_training_dashboard_cache_state()
+    monkeypatch.setenv(server_module.TRAINBOARD_S3_BUCKET_ENV, "observatory-private")
+    monkeypatch.setenv(server_module.TRAINBOARD_S3_PREFIX_ENV, "/custom-root/")
+
+    expected_key = "custom-root/training-dashboard/latest.json"
+    listed_prefixes: list[tuple[str, str]] = []
+    fetched_objects: list[tuple[str, str]] = []
+    snapshot_payload = {
+        "generated_at": "2026-03-19T06:00:00Z",
+        "jobs": [
+            {
+                "job_id": 202,
+                "job_name": "arena_train_v43",
+                "status": "RUNNING",
+                "submitted_at": 1742371200,
+                "end_at": None,
+                "duration_seconds": None,
+                "user": "bob@softmax.com",
+                "resources": "1x[L4:4]",
+            }
+        ],
+    }
+
+    class _FakeBody:
+        def __init__(self, raw: bytes) -> None:
+            self._raw = raw
+
+        def read(self) -> bytes:
+            return self._raw
+
+    class _FakeS3Client:
+        def list_objects_v2(self, *, Bucket: str, Prefix: str, MaxKeys: int) -> dict:
+            listed_prefixes.append((Bucket, Prefix))
+            assert MaxKeys == 1
+            return {"Contents": [{"Key": expected_key}]}
+
+        def get_object(self, *, Bucket: str, Key: str) -> dict[str, _FakeBody]:
+            fetched_objects.append((Bucket, Key))
+            return {"Body": _FakeBody(json.dumps(snapshot_payload).encode("utf-8"))}
+
+    monkeypatch.setattr(server_module, "_feed_s3_client_for_load", lambda: _FakeS3Client())
+
+    payload = build_training_dashboard_snapshot(tmp_path)
+
+    assert listed_prefixes == [("observatory-private", expected_key)]
+    assert fetched_objects == [("observatory-private", expected_key)]
+    assert payload["available"] is True
+    assert payload["jobs"][0]["job_id"] == 202
+
+
+def test_build_training_dashboard_snapshot_cache_isolated_by_state_dir(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _reset_training_dashboard_cache_state()
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_BUCKET_ENV, raising=False)
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_PREFIX_ENV, raising=False)
+
+    state_a = tmp_path / "state-a"
+    state_b = tmp_path / "state-b"
+    snapshot_a = state_a / "training-dashboard" / "latest.json"
+    snapshot_b = state_b / "training-dashboard" / "latest.json"
+    snapshot_a.parent.mkdir(parents=True, exist_ok=True)
+    snapshot_b.parent.mkdir(parents=True, exist_ok=True)
+    snapshot_a.write_text(
+        json.dumps({"generated_at": "2026-03-19T06:00:00Z", "jobs": [{"job_id": 1}]}),
+        encoding="utf-8",
+    )
+    snapshot_b.write_text(
+        json.dumps({"generated_at": "2026-03-20T06:00:00Z", "jobs": [{"job_id": 2}]}),
+        encoding="utf-8",
+    )
+
+    payload_a = build_training_dashboard_snapshot(state_a)
+    payload_b = build_training_dashboard_snapshot(state_b)
+
+    assert payload_a["jobs"][0]["job_id"] == 1
+    assert payload_b["jobs"][0]["job_id"] == 2
 
 
 def test_pipeline_and_funnel_routes_respect_base_path(monkeypatch, tmp_path: Path) -> None:

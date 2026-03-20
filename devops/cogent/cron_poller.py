@@ -153,6 +153,27 @@ def run_sync(state: dict, now: datetime):
         log(f"sync: FAILED: {result.stderr.strip()}")
 
 
+def run_script_job(*, command: list[str], label: str, state: dict, now: datetime) -> bool:
+    """Run a plain script command from the metta checkout."""
+    if not command:
+        raise ValueError(f"{label}: script action requires a non-empty command")
+
+    log(f"{label}: running script {' '.join(command)}")
+    t0 = time.monotonic()
+    result = subprocess.run(
+        command,
+        cwd=METTA_DIR,
+        capture_output=True,
+        text=True,
+    )
+    record_job_outcome(state, label, result.returncode, time.monotonic() - t0, now)
+    if result.returncode != 0:
+        _log_failure_context(label, result)
+        return False
+    log(f"{label}: done")
+    return True
+
+
 def run_agent_job(
     *,
     branch: str,
@@ -862,6 +883,18 @@ def tick():
 
             if job.action.value == "sync":
                 run_sync(state, now)
+                mark_ran(job.name, sched.frequency.value, now, state)
+            elif job.action.value == "script":
+                success = run_script_job(
+                    command=job.command or [],
+                    label=job.name,
+                    state=state,
+                    now=now,
+                )
+                if success:
+                    mark_ran(job.name, sched.frequency.value, now, state)
+                else:
+                    log(f"{job.name}: failed — not marking as ran")
             else:
                 run_agent_job(
                     branch=job.branch,
@@ -873,7 +906,7 @@ def tick():
                     state=state,
                     now=now,
                 )
-            mark_ran(job.name, sched.frequency.value, now, state)
+                mark_ran(job.name, sched.frequency.value, now, state)
     except Exception as e:
         log(f"schedule-jobs: failed: {e}")
 

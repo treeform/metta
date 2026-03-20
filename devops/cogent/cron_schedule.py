@@ -67,15 +67,17 @@ class Action(str, Enum):
     skill = "skill"
     prompt = "prompt"
     sync = "sync"
+    script = "script"
 
 
 _DEFAULT_SCHEDULE = Schedule(frequency=Frequency.once)
+UV_BIN = "/usr/local/bin/uv"
 
 
 class Job(BaseModel):
     """A scheduled job definition.
 
-    At least one of `skill` or `prompt` is required (unless action is sync).
+    At least one of `skill` or `prompt` is required for agent jobs.
     Both can be provided together — skill content is sent first, prompt is appended.
     `branch` is always required — the writer must specify which branch to operate on.
     """
@@ -86,6 +88,7 @@ class Job(BaseModel):
     action: Action = Action.skill
     skill: str | None = None
     prompt: str | None = None
+    command: list[str] | None = None
     timeout_minutes: int = 60
     agent: str = "codex"
     enabled: bool = True
@@ -93,7 +96,17 @@ class Job(BaseModel):
     @model_validator(mode="after")
     def _validate_action(self) -> Self:
         if self.action == Action.sync:
+            if self.skill or self.prompt or self.command:
+                raise ValueError("sync action does not use skill, prompt, or command")
             return self
+        if self.action == Action.script:
+            if not self.command:
+                raise ValueError("script action requires 'command' field")
+            if self.skill or self.prompt:
+                raise ValueError("script action does not use skill or prompt")
+            return self
+        if self.command is not None:
+            raise ValueError("command field is only valid for script action")
         if self.action == Action.skill and not self.skill:
             raise ValueError("skill action requires 'skill' field")
         if self.action == Action.prompt and not self.prompt:
@@ -116,6 +129,13 @@ JOBS: list[Job] = [
         schedule=Schedule.every(minutes=5),
         branch="main",
         action=Action.sync,
+    ),
+    Job(
+        name="update-training-dashboard",
+        schedule=Schedule.daily(hour=6),
+        branch="main",
+        action=Action.script,
+        command=[UV_BIN, "run", "./devops/cogent/update-training-dashboard.py"],
     ),
     Job(
         name="review-main",

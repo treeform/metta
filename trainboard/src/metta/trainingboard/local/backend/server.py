@@ -73,10 +73,16 @@ FEED_CACHE_TTL_SECONDS = 30
 TRAINBOARD_S3_BUCKET_ENV = "TRAINBOARD_S3_BUCKET"
 TRAINBOARD_S3_PREFIX_ENV = "TRAINBOARD_S3_PREFIX"
 DEFAULT_TRAINBOARD_S3_PREFIX = "trainboard/"
+TRAINING_DASHBOARD_DIR_NAME = "training-dashboard"
+TRAINING_DASHBOARD_LATEST_FILE_NAME = "latest.json"
+TRAINING_DASHBOARD_CACHE_TTL_SECONDS = 3600
 _feed_cache_payload: Optional[dict] = None
 _feed_cache_key: Optional[tuple[str, str, str]] = None
 _feed_cache_expires_at: float = 0.0
 _feed_s3_client: Optional[Any] = None
+_training_dashboard_cache_payload: Optional[dict] = None
+_training_dashboard_cache_key: Optional[tuple[str, str, str]] = None
+_training_dashboard_cache_expires_at: float = 0.0
 
 
 def _normalize_base_path(raw: str) -> str:
@@ -247,6 +253,7 @@ def build_board_payload_for_state_dir(state_dir: Path) -> dict:
     papers, llm_scores_by_gid, llm_cache_path = _load_board_inputs_for_state_dir(state_dir)
     return {
         "summary_feed": build_summary_feed(state_dir),
+        "training_dashboard": build_training_dashboard_snapshot(state_dir),
         "dashboard": build_dashboard_payload(
             papers, llm_scores_by_gid=llm_scores_by_gid, llm_cache_path=llm_cache_path
         ),
@@ -392,6 +399,83 @@ def _trainboard_s3_prefix() -> str:
 
 def _feed_s3_prefix() -> str:
     return f"{_trainboard_s3_prefix()}{FEED_DIR_NAME}/"
+
+
+def _training_dashboard_s3_key() -> str:
+    return f"{_trainboard_s3_prefix()}{TRAINING_DASHBOARD_DIR_NAME}/{TRAINING_DASHBOARD_LATEST_FILE_NAME}"
+
+
+def _training_dashboard_local_path_for_state_dir(state_dir: Path) -> Path:
+    return state_dir.expanduser() / TRAINING_DASHBOARD_DIR_NAME / TRAINING_DASHBOARD_LATEST_FILE_NAME
+
+
+def _training_dashboard_cache_key_for_env(state_dir: Path) -> tuple[str, str, str]:
+    bucket = _trainboard_s3_bucket()
+    if bucket:
+        return ("s3", bucket, _training_dashboard_s3_key())
+    return ("local", str(_training_dashboard_local_path_for_state_dir(state_dir)), "")
+
+
+def _training_dashboard_unavailable_payload(note: str) -> dict:
+    return {
+        "available": False,
+        "generated_at": None,
+        "jobs": [],
+        "notes": [note],
+    }
+
+
+def _training_dashboard_available_payload(payload: dict) -> dict:
+    merged = dict(payload)
+    merged.setdefault("generated_at", None)
+    merged.setdefault("jobs", [])
+    merged["available"] = True
+    return merged
+
+
+def _load_training_dashboard_snapshot_from_s3(*, bucket: str, key: str) -> dict:
+    s3_client = _feed_s3_client_for_load()
+    listing = s3_client.list_objects_v2(Bucket=bucket, Prefix=key, MaxKeys=1)
+    contents = listing.get("Contents", [])
+    if not contents or contents[0].get("Key") != key:
+        return _training_dashboard_unavailable_payload(f"Snapshot missing at s3://{bucket}/{key}")
+
+    response = s3_client.get_object(Bucket=bucket, Key=key)
+    raw = json.loads(response["Body"].read())
+    return _training_dashboard_available_payload(raw)
+
+
+def _load_training_dashboard_snapshot_from_local(*, local_path: Path) -> dict:
+    if not local_path.is_file():
+        return _training_dashboard_unavailable_payload(f"Snapshot missing at {local_path}")
+    raw = json.loads(local_path.read_text(encoding="utf-8"))
+    return _training_dashboard_available_payload(raw)
+
+
+def build_training_dashboard_snapshot(state_dir: Path) -> dict:
+    global _training_dashboard_cache_payload, _training_dashboard_cache_key, _training_dashboard_cache_expires_at
+
+    now = time.monotonic()
+    cache_key = _training_dashboard_cache_key_for_env(state_dir)
+    if (
+        _training_dashboard_cache_payload is not None
+        and _training_dashboard_cache_key == cache_key
+        and now < _training_dashboard_cache_expires_at
+    ):
+        return _training_dashboard_cache_payload
+
+    bucket = _trainboard_s3_bucket()
+    if bucket:
+        payload = _load_training_dashboard_snapshot_from_s3(bucket=bucket, key=_training_dashboard_s3_key())
+    else:
+        payload = _load_training_dashboard_snapshot_from_local(
+            local_path=_training_dashboard_local_path_for_state_dir(state_dir)
+        )
+
+    _training_dashboard_cache_payload = payload
+    _training_dashboard_cache_key = cache_key
+    _training_dashboard_cache_expires_at = now + TRAINING_DASHBOARD_CACHE_TTL_SECONDS
+    return payload
 
 
 def _feed_cache_key_for_state_dir(state_dir: Path) -> tuple[str, str, str]:

@@ -2,6 +2,22 @@ const AUTO_REFRESH_MS = 45_000
 const BETS_PER_BUCKET = 5
 let isRefreshing = false
 const BASE_PATH = readBasePath()
+const TRAINING_RANGE_OPTIONS = [
+  { id: 'week', label: 'Week', days: 7 },
+  { id: 'month', label: 'Month', days: 30 },
+  { id: 'three_months', label: '3 Months', days: 90 },
+  { id: 'all', label: 'All Time', days: null },
+]
+const TRAINING_STATUS_SERIES = [
+  { key: 'SUCCEEDED', label: 'Succeeded', colorVar: '--focus' },
+  { key: 'FAILED', label: 'Failed', colorVar: '--danger' },
+  { key: 'RUNNING', label: 'Running', colorVar: '--focus-2' },
+  { key: 'CANCELLED', label: 'Cancelled', colorVar: '--muted' },
+  { key: 'OTHER', label: 'Other', colorVar: '--line' },
+]
+const DEFAULT_TRAINING_RANGE = 'month'
+let selectedTrainingRange = DEFAULT_TRAINING_RANGE
+let trainingRunsChart = null
 
 function readBasePath() {
   const meta = document.querySelector('meta[name="trainboard-base-path"]')
@@ -431,6 +447,176 @@ function renderPipelineAudit(audit) {
   ].join('')
 }
 
+function cssVar(name, fallback) {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return value || fallback
+}
+
+function normalizeTrainingStatus(status) {
+  const parts = String(status || '').split('.')
+  const normalized = String(parts[parts.length - 1] || '').toUpperCase()
+  if (normalized.includes('SUCCEEDED')) return 'SUCCEEDED'
+  if (normalized.includes('FAILED')) return 'FAILED'
+  if (normalized.includes('RUNNING')) return 'RUNNING'
+  if (normalized.includes('CANCELLED')) return 'CANCELLED'
+  return 'OTHER'
+}
+
+function submittedDayKey(job) {
+  const submittedAt = Number(job?.submitted_at)
+  if (!Number.isFinite(submittedAt) || submittedAt <= 0) return ''
+  return new Date(submittedAt * 1000).toISOString().slice(0, 10)
+}
+
+function filterTrainingJobsByRange(jobs, rangeId) {
+  const range = TRAINING_RANGE_OPTIONS.find((option) => option.id === rangeId) || TRAINING_RANGE_OPTIONS[1]
+  if (range.days === null) return jobs
+  const cutoff = Math.floor(Date.now() / 1000) - range.days * 24 * 60 * 60
+  return jobs.filter((job) => Number(job?.submitted_at) >= cutoff)
+}
+
+function buildTrainingSeries(jobs) {
+  const countsByDay = new Map()
+  for (const job of jobs) {
+    const day = submittedDayKey(job)
+    if (!day) continue
+    if (!countsByDay.has(day)) {
+      countsByDay.set(day, {
+        SUCCEEDED: 0,
+        FAILED: 0,
+        RUNNING: 0,
+        CANCELLED: 0,
+        OTHER: 0,
+      })
+    }
+    const status = normalizeTrainingStatus(job?.status)
+    countsByDay.get(day)[status] += 1
+  }
+
+  const labels = [...countsByDay.keys()].sort()
+  const datasets = TRAINING_STATUS_SERIES.map((series) => ({
+    label: series.label,
+    data: labels.map((label) => countsByDay.get(label)[series.key]),
+    stack: 'runs',
+    backgroundColor: cssVar(series.colorVar, '#6b7f99'),
+    borderColor: cssVar(series.colorVar, '#6b7f99'),
+    borderWidth: 1,
+  })).filter((dataset) => dataset.data.some((value) => value > 0))
+  return { labels, datasets }
+}
+
+function destroyTrainingRunsChart() {
+  if (!trainingRunsChart) {
+    return
+  }
+  trainingRunsChart.destroy()
+  trainingRunsChart = null
+}
+
+function renderTrainingRangeControls(data) {
+  const controlsRoot = document.getElementById('trainingRunsControls')
+  if (!controlsRoot) return
+
+  controlsRoot.innerHTML = TRAINING_RANGE_OPTIONS.map((option) => {
+    const activeClass = option.id === selectedTrainingRange ? ' training-range-pill-active' : ''
+    return `<button type="button" class="pill${activeClass}" data-range="${option.id}">${option.label}</button>`
+  }).join('')
+
+  controlsRoot.querySelectorAll('[data-range]').forEach((button) => {
+    button.addEventListener('click', () => {
+      selectedTrainingRange = button.getAttribute('data-range') || DEFAULT_TRAINING_RANGE
+      renderTrainingDashboard(data)
+    })
+  })
+}
+
+function renderTrainingDashboard(data) {
+  const chartRoot = document.getElementById('trainingRunsChart')
+  if (!chartRoot) {
+    return
+  }
+
+  renderTrainingRangeControls(data)
+  destroyTrainingRunsChart()
+
+  const jobs = data?.jobs || []
+  if (!data?.available && jobs.length === 0) {
+    chartRoot.innerHTML = '<div class="feed-empty">Training runs snapshot is unavailable.</div>'
+    return
+  }
+
+  const filteredJobs = filterTrainingJobsByRange(jobs, selectedTrainingRange)
+  if (filteredJobs.length === 0) {
+    chartRoot.innerHTML = '<div class="feed-empty">No training runs in this time range.</div>'
+    return
+  }
+
+  const chartLib = window.Chart
+  if (!chartLib) {
+    chartRoot.innerHTML = '<div class="feed-empty">Chart library failed to load.</div>'
+    return
+  }
+
+  const { labels, datasets } = buildTrainingSeries(filteredJobs)
+  if (labels.length === 0 || datasets.length === 0) {
+    chartRoot.innerHTML = '<div class="feed-empty">No chartable run data in this time range.</div>'
+    return
+  }
+
+  chartRoot.innerHTML = '<canvas id="trainingRunsCanvas" aria-label="Training runs over time" role="img"></canvas>'
+  const canvas = document.getElementById('trainingRunsCanvas')
+  if (!canvas) {
+    return
+  }
+
+  trainingRunsChart = new chartLib(canvas, {
+    type: 'bar',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: {
+        mode: 'index',
+        intersect: false,
+      },
+      scales: {
+        x: {
+          stacked: true,
+          ticks: {
+            color: cssVar('--muted', '#586b85'),
+          },
+          grid: {
+            color: cssVar('--line-soft', '#d6e1ee'),
+          },
+        },
+        y: {
+          stacked: true,
+          beginAtZero: true,
+          ticks: {
+            precision: 0,
+            color: cssVar('--muted', '#586b85'),
+          },
+          grid: {
+            color: cssVar('--line-soft', '#d6e1ee'),
+          },
+          title: {
+            display: true,
+            text: 'Runs',
+            color: cssVar('--text', '#102033'),
+          },
+        },
+      },
+      plugins: {
+        legend: {
+          labels: {
+            color: cssVar('--text', '#102033'),
+          },
+        },
+      },
+    },
+  })
+}
+
 async function fetchBoardData() {
   const response = await fetch(withBasePath('/api/v1/board'))
   if (!response.ok) {
@@ -440,7 +626,7 @@ async function fetchBoardData() {
   return response.json()
 }
 
-function renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit, analysisFeed) {
+function renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit, analysisFeed, trainingDashboard) {
   const generatedNode = document.getElementById('generatedAt')
   const scoringNode = document.getElementById('scoringMode')
   const panelRoot = document.getElementById('axisPanels')
@@ -475,6 +661,7 @@ function renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit,
   renderPipelineAssessments(pipeline)
   renderPipelineAudit(pipelineAudit)
   renderResearchFunnel(funnel)
+  renderTrainingDashboard(trainingDashboard)
 }
 
 async function refreshDashboard(trigger = 'manual') {
@@ -491,14 +678,18 @@ async function refreshDashboard(trigger = 'manual') {
     const pipelineAudit = board.pipeline_audit || {}
     const funnel = board.research_funnel || {}
     const analysisFeed = board.summary_feed || {}
-    renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit, analysisFeed)
+    const trainingDashboard = board.training_dashboard || {}
+    renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit, analysisFeed, trainingDashboard)
     const betCount = (taskRanking?.ranked_tasks || []).length
     const axisCount = (snapshot?.ranked_axes || []).length
     const llmScoredTasks = Number(snapshot?.llm_scored_tasks || 0)
     const tasksTotal = Number(snapshot?.tasks_total || 0)
     const runningNow = Number(pipeline?.experiments?.running_now || 0)
+    const allTrainingRuns = trainingDashboard?.jobs || []
+    const filteredTrainingRuns = filterTrainingJobsByRange(allTrainingRuns, selectedTrainingRange)
+    const trainingRuns = filteredTrainingRuns.length
     setStatus(
-      `Updated ${formatDate(snapshot.generated_at)} | running ${runningNow} | ${axisCount} axes | llm ${llmScoredTasks}/${tasksTotal} | ${betCount} ranked tasks | auto-refresh ${Math.floor(AUTO_REFRESH_MS / 1000)}s`
+      `Updated ${formatDate(snapshot.generated_at)} | running ${runningNow} | ${trainingRuns} runs | ${axisCount} axes | llm ${llmScoredTasks}/${tasksTotal} | ${betCount} ranked tasks | auto-refresh ${Math.floor(AUTO_REFRESH_MS / 1000)}s`
     )
   } catch (error) {
     setStatus(`Failed to load dashboard: ${error.message}`, true)

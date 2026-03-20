@@ -25,6 +25,9 @@ def test_template_defaults_to_board_mode_ui() -> None:
     assert 'id="pipelineAssessmentCards"' in template
     assert 'id="pipelineBaselineSummary"' in template
     assert 'id="researchFunnelStages"' in template
+    assert 'id="trainingRunsControls"' in template
+    assert 'id="trainingRunsChart"' in template
+    assert "https://cdn.jsdelivr.net/npm/chart.js" in template
 
 
 def test_app_enables_auto_refresh_and_buckets() -> None:
@@ -47,6 +50,9 @@ def test_app_enables_auto_refresh_and_buckets() -> None:
     assert "const pipelineAudit = board.pipeline_audit || {}" in app_js
     assert "renderPipelineAudit(pipelineAudit)" in app_js
     assert "renderPipelineAssessments(pipeline)" in app_js
+    assert "const trainingDashboard = board.training_dashboard || {}" in app_js
+    assert "renderTrainingDashboard(trainingDashboard)" in app_js
+    assert "TRAINING_RANGE_OPTIONS" in app_js
 
 
 def test_app_renders_all_twelve_task_metrics_for_top_bets() -> None:
