@@ -52,10 +52,6 @@ def _directive_policy_source(
     *,
     role: str = "miner",
     note: str = "opening coverage",
-    register_trigger: bool = False,
-    trigger_name: str = "enemy_seen",
-    trigger_prompt: str = "Replan after contact.",
-    review_step: int | None = None,
 ) -> str:
     lines = [
         "def step(sdk):",
@@ -67,29 +63,6 @@ def _directive_policy_source(
         "    )",
         "    resources = ['carbon', 'oxygen', 'germanium', 'silicon']",
     ]
-    if register_trigger or review_step is not None:
-        lines.extend(
-            [
-                f'    sdk.log.register_review_trigger("{trigger_name}", "{trigger_prompt}", target="policy")',
-            ]
-        )
-    if review_step is not None:
-        lines.extend(
-            [
-                f"    if sdk.state.step == {review_step}:",
-                "        sdk.log.write(",
-                "            LogRecord(",
-                '                level="warning",',
-                '                message="Switch roles.",',
-                "                step=sdk.state.step,",
-                (
-                    f'                review=ReviewRequest(trigger_name="{trigger_name}", '
-                    'prompt="Switch roles.", target="policy"),'
-                ),
-                "            )",
-                "        )",
-            ]
-        )
     if role == "miner":
         lines.extend(
             [
@@ -187,8 +160,7 @@ def test_anthropic_backend_extracts_metadata_from_api_response() -> None:
 
     assert directive.role == "miner"
     assert session.generation_count == 1
-    snapshot = session.debug_snapshot()
-    review_event = snapshot["events"][0]
+    review_event = session.debug_snapshot()["events"][0]
     assert review_event["stop_reason"] == "end_turn"
     assert review_event["input_tokens"] == 500
     assert review_event["output_tokens"] == 200

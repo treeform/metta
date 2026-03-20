@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from mettagrid_sdk.sdk import LogRecord, MemoryQuery, MemoryRecord, RetrievedMemoryRecord, ReviewTrigger
+from mettagrid_sdk.sdk import LogRecord, MemoryQuery, MemoryRecord, RetrievedMemoryRecord
 
 
 class MemoryStub(dict[str, object]):
@@ -57,13 +57,9 @@ class MemoryStub(dict[str, object]):
 @dataclass(slots=True)
 class LogStub:
     records: list[LogRecord] = field(default_factory=list)
-    triggers: list[ReviewTrigger] = field(default_factory=list)
 
     def write(self, record: LogRecord) -> None:
         self.records.append(record)
-
-    def register_review_trigger(self, trigger: ReviewTrigger) -> None:
-        self.triggers.append(trigger)
 
 
 @dataclass(slots=True)

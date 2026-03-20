@@ -12,7 +12,6 @@ from cog_cyborg.runtime import (
 )
 from cog_cyborg.test_support import build_artifact_store, build_sdk, build_state
 from cog_cyborg.test_support import review_log as _review_log
-from mettagrid_sdk.sdk import ReviewTrigger
 
 
 class _FakeCodeBackend:
@@ -83,7 +82,7 @@ def test_live_policy_bundle_session_writes_initial_policy_once(tmp_path: Path) -
             CodeReviewResponse(
                 action="policy",
                 set_policy='def step(sdk):\n    return {"role": "miner"}',
-            )
+            ),
         ]
     )
     session = LivePolicyBundleSession(backend=backend, artifact_store=store)
@@ -105,7 +104,6 @@ def test_live_policy_bundle_session_rewrites_policy_and_scratchpad(tmp_path: Pat
                 action="policy",
                 set_policy=(
                     "def step(sdk):\n"
-                    '    sdk.log.register_review_trigger(ReviewTrigger(name="enemy_seen", prompt="Switch roles."))\n'
                     '    sdk.log.write(LogRecord(level="warning", message="Enemy on east lane.", step=sdk.state.step, '
                     'review=ReviewRequest(trigger_name="enemy_seen", prompt="Switch roles.")))\n'
                     '    return {"role": "miner"}'
@@ -187,7 +185,6 @@ def test_live_policy_bundle_session_supports_external_review_rewrites(tmp_path: 
         step=6,
         agent_id=0,
         goal="pressure",
-        allow_unregistered_trigger=True,
     )
     updated = session.execute(sdk=_build_sdk(), prompt="reuse live policy", step=7, agent_id=0, goal="pressure")
 
@@ -222,7 +219,7 @@ def test_live_policy_bundle_session_can_skip_step_trace_artifacts(tmp_path: Path
     assert store.read_recent_generation_records(max_entries=1)[0].success is True
 
 
-def test_live_policy_bundle_session_preserves_review_hook_flags_on_scratchpad_replace(tmp_path: Path) -> None:
+def test_live_policy_bundle_session_drops_stale_hook_flags_on_scratchpad_replace(tmp_path: Path) -> None:
     store = build_artifact_store(tmp_path)
     store.replace_scratchpad("phase: resource_coverage\nreview_hooks_ready: true\nhooks_ready: true")
     backend = _FakeCodeBackend(
@@ -247,12 +244,9 @@ def test_live_policy_bundle_session_preserves_review_hook_flags_on_scratchpad_re
         step=97,
         agent_id=0,
         goal="pressure",
-        allow_unregistered_trigger=True,
     )
 
-    assert store.read_scratchpad() == (
-        "phase: economy_bootstrap\nrole: miner\nhooks_ready: true\nreview_hooks_ready: true"
-    )
+    assert store.read_scratchpad() == "phase: economy_bootstrap\nrole: miner"
 
 
 def test_live_policy_bundle_session_preserves_typed_runtime_keys_on_scratchpad_replace(tmp_path: Path) -> None:
@@ -280,10 +274,9 @@ def test_live_policy_bundle_session_preserves_typed_runtime_keys_on_scratchpad_r
         step=97,
         agent_id=0,
         goal="pressure",
-        allow_unregistered_trigger=True,
     )
 
-    assert store.read_scratchpad() == ("phase: economy_bootstrap\ndeposit_cycles: 2\nreview_hooks_ready: true")
+    assert store.read_scratchpad() == ("phase: economy_bootstrap\ndeposit_cycles: 2")
 
 
 def test_live_policy_bundle_session_uses_typed_review_requests_inside_log_records(tmp_path: Path) -> None:
@@ -294,7 +287,6 @@ def test_live_policy_bundle_session_uses_typed_review_requests_inside_log_record
                 action="policy",
                 set_policy=(
                     "def step(sdk):\n"
-                    '    sdk.log.register_review_trigger(ReviewTrigger(name="extractor_fixation"))\n'
                     "    sdk.log.write(\n"
                     "        LogRecord(\n"
                     '            level="warning",\n'
@@ -336,7 +328,6 @@ def test_live_policy_bundle_session_uses_returned_objective_in_same_step_review_
                 action="policy",
                 set_policy=(
                     "def step(sdk):\n"
-                    '    sdk.log.register_review_trigger(ReviewTrigger(name="phase_shift"))\n'
                     "    sdk.log.write(\n"
                     "        LogRecord(\n"
                     '            level="info",\n'
@@ -380,7 +371,6 @@ def test_live_policy_bundle_session_can_suppress_selected_review_request(tmp_pat
                 action="policy",
                 set_policy=(
                     "def step(sdk):\n"
-                    '    sdk.log.register_review_trigger(ReviewTrigger(name="phase_shift"))\n'
                     "    sdk.log.write(\n"
                     "        LogRecord(\n"
                     '            level="info",\n'
@@ -428,7 +418,6 @@ def test_live_policy_bundle_session_treats_failed_reviews_as_noops(tmp_path: Pat
                 action="policy",
                 set_policy=(
                     "def step(sdk):\n"
-                    '    sdk.log.register_review_trigger(ReviewTrigger(name="enemy_seen", prompt="Switch roles."))\n'
                     '    sdk.log.write(LogRecord(level="warning", message="Enemy on east lane.", step=sdk.state.step, '
                     'review=ReviewRequest(trigger_name="enemy_seen", prompt="Switch roles.")))\n'
                     '    return {"role": "miner"}'
@@ -453,18 +442,16 @@ def test_live_policy_bundle_session_treats_failed_reviews_as_noops(tmp_path: Pat
     assert "summary: Review failed: ValueError: Code review response did not contain a JSON object" in transcript
 
 
-def test_live_policy_bundle_session_debug_snapshot_tracks_registered_trigger_names() -> None:
+def test_live_policy_bundle_session_debug_snapshot_tracks_review_events() -> None:
     backend = _FakeCodeBackend(
         [
             CodeReviewResponse(
                 action="policy",
                 set_policy='def step(sdk):\n    return {"role": "miner"}',
-                triggers=[ReviewTrigger(name="enemy_seen", prompt="Replan after contact.", target="policy")],
             ),
             CodeReviewResponse(
                 action="memory",
-                review_summary="Keep the phase-shift hook active.",
-                triggers=[ReviewTrigger(name="phase_shift", prompt="Re-evaluate the phase.", target="policy")],
+                review_summary="Keep the phase-shift logic active.",
             ),
         ]
     )
@@ -484,7 +471,11 @@ def test_live_policy_bundle_session_debug_snapshot_tracks_registered_trigger_nam
         goal="pressure",
     )
 
-    assert session.debug_snapshot()["registered_triggers"] == ["enemy_seen", "phase_shift"]
+    assert [event["kind"] for event in session.debug_snapshot()["events"]] == [
+        "llm_review",
+        "policy_step",
+        "llm_review",
+    ]
 
 
 def test_live_policy_bundle_session_keeps_plan_and_scratchpad_when_initial_policy_update_fails(tmp_path: Path) -> None:
@@ -565,7 +556,6 @@ def test_live_policy_bundle_session_rolls_back_partial_policy_artifacts_when_gen
             step=6,
             agent_id=0,
             goal="pressure",
-            allow_unregistered_trigger=True,
         )
 
     assert store.read_main_source().endswith('return {"role": "miner"}')
@@ -586,7 +576,6 @@ def test_live_policy_bundle_session_debug_snapshot_captures_log_triggered_review
                 action="policy",
                 set_policy=(
                     "def step(sdk):\n"
-                    '    sdk.log.register_review_trigger("enemy_seen", "Replan after contact.", target="policy")\n'
                     "    sdk.log.write(\n"
                     "        LogRecord(\n"
                     '            level="info",\n'

@@ -4,7 +4,6 @@ import json
 import re
 from typing import Any, Literal
 
-from mettagrid_sdk.sdk import ReviewTrigger
 from pydantic import BaseModel, Field, ValidationError
 
 _FENCED_BLOCK_RE = re.compile(r"^```(?:json)?\n(?P<body>.*)\n```$", re.DOTALL)
@@ -30,7 +29,6 @@ class CodeReviewResponse(BaseModel):
     replace_scratchpad: str | None = None
     replace_plan: str | None = None
     review_summary: str = ""
-    triggers: list[ReviewTrigger] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -89,7 +87,6 @@ def _normalize_code_review_payload(payload: dict[str, Any]) -> dict[str, Any]:
         has_policy=policy_source is not None,
         has_memory=scratchpad_text is not None or plan_text is not None,
     )
-    normalized["triggers"] = _normalize_triggers(normalized.get("triggers"))
     if not isinstance(normalized.get("review_summary"), str):
         normalized["review_summary"] = ""
     if not isinstance(normalized.get("metadata"), dict):
@@ -112,35 +109,3 @@ def _normalize_action(*, has_policy: bool, has_memory: bool) -> str:
     if has_memory:
         return "memory"
     return "none"
-
-
-def _normalize_triggers(raw_triggers: Any) -> list[dict[str, Any]]:
-    if not isinstance(raw_triggers, list):
-        return []
-    normalized: list[dict[str, Any]] = []
-    for trigger in raw_triggers:
-        if isinstance(trigger, str):
-            name = trigger.strip()
-            if name:
-                normalized.append({"name": name})
-            continue
-        if not isinstance(trigger, dict):
-            continue
-        name = trigger.get("name")
-        if not isinstance(name, str) or not name.strip():
-            continue
-        payload: dict[str, Any] = {"name": name.strip()}
-        prompt = trigger.get("prompt")
-        if isinstance(prompt, str) and prompt:
-            payload["prompt"] = prompt
-        target = trigger.get("target")
-        if target in {"memory", "policy"}:
-            payload["target"] = target
-        once = trigger.get("once")
-        if isinstance(once, bool):
-            payload["once"] = once
-        metadata = trigger.get("metadata")
-        if isinstance(metadata, dict):
-            payload["metadata"] = metadata
-        normalized.append(payload)
-    return normalized

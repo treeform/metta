@@ -71,7 +71,6 @@ def test_coerce_code_review_response_rejects_legacy_nested_payloads() -> None:
                         "action": "memory_and_policy",
                         "set_policy": {"main.py": 'def step(sdk):\n    return {"objective": "aligner_pressure"}'},
                         "replace_plan": {"plan.md": "# Plan\n- Save hearts\n- Rotate to pressure"},
-                        "triggers": [{"name": "enemy_seen", "target": "policy"}],
                     }
                 ),
                 "```",
@@ -82,7 +81,7 @@ def test_coerce_code_review_response_rejects_legacy_nested_payloads() -> None:
     assert response.action == "none"
     assert response.set_policy is None
     assert response.replace_plan is None
-    assert response.triggers[0].name == "enemy_seen"
+    assert response.review_summary == ""
 
 
 def test_coerce_code_review_response_promotes_none_action_when_payload_updates_files() -> None:

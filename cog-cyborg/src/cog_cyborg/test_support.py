@@ -16,7 +16,6 @@ from mettagrid_sdk.sdk import (
     ProgressSnapshot,
     RetrievedMemoryRecord,
     ReviewRequest,
-    ReviewTrigger,
     SelfState,
     SemanticEntity,
     StateHelperCatalog,
@@ -30,13 +29,9 @@ from cog_cyborg.scratchpad import parse_scratchpad_value, render_scratchpad_valu
 class RecordingLogSink:
     def __init__(self) -> None:
         self.records: list[LogRecord] = []
-        self.triggers: list[ReviewTrigger] = []
 
     def write(self, record: LogRecord) -> None:
         self.records.append(record)
-
-    def register_review_trigger(self, trigger: ReviewTrigger) -> None:
-        self.triggers.append(trigger)
 
 
 class ScratchpadMemoryStub:

@@ -71,9 +71,7 @@ def _directive_policy_source(
     *,
     role: str = "miner",
     note: str = "opening coverage",
-    register_trigger: bool = False,
-    trigger_name: str = "enemy_seen",
-    trigger_prompt: str = "Replan after contact.",
+    review_trigger_name: str = "enemy_seen",
     review_step: int | None = None,
 ) -> str:
     lines = [
@@ -86,8 +84,6 @@ def _directive_policy_source(
         "    )",
         "    resources = ['carbon', 'oxygen', 'germanium', 'silicon']",
     ]
-    if register_trigger or review_step is not None:
-        lines.append(f'    sdk.log.register_review_trigger("{trigger_name}", "{trigger_prompt}", target="policy")')
     if review_step is not None:
         lines.extend(
             [
@@ -98,7 +94,7 @@ def _directive_policy_source(
                 '                message="Switch roles.",',
                 "                step=sdk.state.step,",
                 (
-                    f'                review=ReviewRequest(trigger_name="{trigger_name}", '
+                    f'                review=ReviewRequest(trigger_name="{review_trigger_name}", '
                     'prompt="Switch roles.", target="policy"),'
                 ),
                 "            )",

@@ -11,7 +11,6 @@ from mettagrid_sdk.sdk import (
     MettagridSDK,
     MettagridState,
     ReviewRequest,
-    ReviewTrigger,
     SelfState,
     SemanticEntity,
     SemanticEvent,
@@ -100,7 +99,7 @@ def test_mettagrid_sdk_contracts_hold_semantic_state() -> None:
     assert log.records[0].message == "phase1-smoke"
 
 
-def test_sdk_supports_review_triggers_and_mutable_scratchpad() -> None:
+def test_sdk_supports_review_requests_and_mutable_scratchpad() -> None:
     memory = MemoryStub()
     log = LogStub()
     state = MettagridState(
@@ -122,9 +121,6 @@ def test_sdk_supports_review_triggers_and_mutable_scratchpad() -> None:
     )
 
     sdk.memory.append_scratchpad("\nAvoid overcommitting without hearts.")
-    sdk.log.register_review_trigger(
-        ReviewTrigger(name="enemy_lane_seen", prompt="Re-evaluate lane assignment.", target="policy")
-    )
     sdk.log.write(
         LogRecord(
             level="warning",
@@ -138,7 +134,6 @@ def test_sdk_supports_review_triggers_and_mutable_scratchpad() -> None:
     )
 
     assert "Avoid overcommitting" in sdk.memory.read_scratchpad()
-    assert log.triggers[0].name == "enemy_lane_seen"
     assert log.records[0].review is not None
     assert log.records[0].review.target == "memory"
 

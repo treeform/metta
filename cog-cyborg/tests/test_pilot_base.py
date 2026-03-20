@@ -71,9 +71,7 @@ def _directive_policy_source(
     *,
     role: str = "miner",
     note: str = "opening coverage",
-    register_trigger: bool = False,
-    trigger_name: str = "enemy_seen",
-    trigger_prompt: str = "Replan after contact.",
+    review_trigger_name: str = "enemy_seen",
     review_step: int | None = None,
 ) -> str:
     lines = [
@@ -86,8 +84,6 @@ def _directive_policy_source(
         "    )",
         "    resources = ['carbon', 'oxygen', 'germanium', 'silicon']",
     ]
-    if register_trigger or review_step is not None:
-        lines.append(f'    sdk.log.register_review_trigger("{trigger_name}", "{trigger_prompt}", target="policy")')
     if review_step is not None:
         lines.extend(
             [
@@ -98,7 +94,7 @@ def _directive_policy_source(
                 '                message="Switch roles.",',
                 "                step=sdk.state.step,",
                 (
-                    f'                review=ReviewRequest(trigger_name="{trigger_name}", '
+                    f'                review=ReviewRequest(trigger_name="{review_trigger_name}", '
                     'prompt="Switch roles.", target="policy"),'
                 ),
                 "            )",
@@ -346,8 +342,7 @@ def test_pilot_session_defers_late_phase_shift_after_high_churn() -> None:
         _review_response(
             _directive_policy_source(
                 note="opening coverage",
-                trigger_name="phase_shift",
-                trigger_prompt="Phase transition milestone.",
+                review_trigger_name="phase_shift",
                 review_step=450,
             )
         )
@@ -372,9 +367,7 @@ def test_pilot_session_applies_pending_runtime_reviews() -> None:
             _review_response(
                 _directive_policy_source(
                     note="opening coverage",
-                    register_trigger=True,
-                    trigger_name="runtime_oscillation",
-                    trigger_prompt="Rewrite after extractor oscillation.",
+                    review_trigger_name="runtime_oscillation",
                 )
             ),
             _review_response(_directive_policy_source(role="aligner", note="broke silicon loop")),
@@ -409,7 +402,7 @@ def test_pilot_session_applies_pending_runtime_reviews() -> None:
     assert session.last_generation_reason == "runtime_oscillation"
 
 
-def test_pilot_session_ignores_runtime_logs_for_unregistered_triggers() -> None:
+def test_pilot_session_applies_runtime_logs_without_pre_registration() -> None:
     session, backend = _make_session(_review_response(_directive_policy_source(note="opening coverage")))
     memory = MemoryStore()
 
@@ -431,7 +424,7 @@ def test_pilot_session_ignores_runtime_logs_for_unregistered_triggers() -> None:
     assert opening.note == "opening coverage"
     assert steady.note == "opening coverage"
     assert session.generation_count == 1
-    assert len(backend.calls) == 1
+    assert len(backend.calls) == 2
 
 
 def test_pilot_session_supports_targeted_macro_directives() -> None:
@@ -500,34 +493,21 @@ def test_pilot_prompt_makes_log_records_the_only_review_path() -> None:
 
     session.directive_for_state(_build_state(step=1), memory=MemoryStore())
 
-    # The prompt is embedded in the CodeReviewRequest; extract via build_code_review_prompt
     prompt = build_code_review_prompt(backend.calls[0])
-    assert 'sdk.log.register_review_trigger("enemy_seen", "Replan after contact.", target="policy")' in prompt
     assert 'review=ReviewRequest(trigger_name="enemy_seen", prompt="Replan after contact.")' in prompt
-    assert "only way step(sdk) can request later LLM work" in prompt
+    assert "only in-episode way step(sdk) can request later LLM work" in prompt
     assert "there is no separate review shortcut API" in prompt
     assert "sdk.log.request_review" not in prompt
     assert "never write import or from ... import lines" in prompt
-    assert "LogRecord, ReviewRequest, and ReviewTrigger are already available by name" in prompt
+    assert "LogRecord and ReviewRequest are already available by name" in prompt
     assert "sdk.scratchpad or sdk.read_scratchpad()" in prompt
     assert "sdk.replace_scratchpad(...)" in prompt
-    assert "do not wipe hook flags" in prompt
     assert "sdk.read_plan()" in prompt
     assert "sdk.replace_plan(...)" in prompt
     assert "sdk.append_plan(...)" in prompt
     assert "Do not treat sdk.memory itself as a raw string" in prompt
     assert "do not skip phases from totals alone" in prompt
-    assert "keep the review hooks you still need" in prompt
-    assert "move trigger registration behind a durable memory guard" in prompt
-    assert "do not fire a phase_shift self-review on step 1" in prompt
-    assert "every review must come from sdk.log.write" in prompt
-    assert "runtime_oscillation, runtime_target_fixation, runtime_bias_mismatch, or runtime_stagnation" in prompt
-    assert (
-        "register runtime_oscillation, runtime_target_fixation, runtime_bias_mismatch, and runtime_stagnation" in prompt
-    )
-    assert "register phase_shift / enemy_seen first" in prompt
-    assert "preserve those runtime_* triggers so the LLM can keep revising the opening" in prompt
-    assert "keep runtime_stagnation registered so the LLM can revisit a bad pressure pivot too" in prompt
+    assert "every review request must come from sdk.log.write" in prompt
     assert "keep it current with sdk.replace_plan(...)" in prompt
     assert "emit one concise sdk.log.write(LogRecord(...)) startup line at step 1" in prompt
     assert "memory.md" in prompt
@@ -576,7 +556,7 @@ def test_pilot_prompt_includes_current_plan_without_duplication(tmp_path: Path) 
     assert prompt.count("Workspace files:") == 1
 
 
-def test_pilot_review_prompt_carries_forward_registered_triggers() -> None:
+def test_pilot_review_prompt_carries_forward_runtime_review_guidance() -> None:
     session, backend = _make_session(
         [
             _review_response(_directive_policy_source(note="opening coverage", review_step=2)),
@@ -589,12 +569,9 @@ def test_pilot_review_prompt_carries_forward_registered_triggers() -> None:
     session.directive_for_state(_build_state(step=2), memory=memory)
 
     review_prompt = build_code_review_prompt(backend.calls[1])
-    assert "Current registered review triggers:" in review_prompt
-    assert "- enemy_seen" in review_prompt
     assert "Compact helper capabilities:" in review_prompt
     assert "Available Cogsguard tactical skills:" in review_prompt
     assert "prefer keyed sdk.memory[...] updates" in review_prompt
-    assert "preserve or re-register any trigger hooks" in review_prompt
     assert "prefer milestone logs with LogRecord(..., review=ReviewRequest(...))" in review_prompt
     assert "use target_entity_id for one exact extractor or junction" in review_prompt
     assert "do not describe resource_bias as a lock" in review_prompt

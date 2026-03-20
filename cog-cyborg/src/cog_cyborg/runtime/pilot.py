@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from typing import Any
 
 from mettagrid_sdk.sdk import LogRecord, MettagridSDK, ReviewRequest
@@ -31,17 +31,12 @@ from cog_cyborg.scratchpad import SCRATCHPAD_LINE_RE, scratchpad_key_lines, scra
 _MAX_DEBUG_EVENTS = 24
 _MAX_RAW_RESPONSE_CHARS = 4000
 _MAX_DEBUG_TRANSCRIPT_CHARS = 200_000
-_PROTECTED_SCRATCHPAD_KEYS = frozenset({"review_hooks_ready", "hooks_ready"})
 
 
-def _merge_protected_scratchpad_keys(current_text: str, updated_text: str) -> str:
+def _merge_typed_scratchpad_lines(current_text: str, updated_text: str) -> str:
     current_values = scratchpad_key_lines(current_text.splitlines())
     updated_values = scratchpad_key_lines(updated_text.splitlines())
-    preserved_by_key = {
-        key: current_values[key]
-        for key in sorted(_PROTECTED_SCRATCHPAD_KEYS)
-        if key in current_values and key not in updated_values
-    }
+    preserved_by_key: dict[str, str] = {}
     for key, current_line in current_values.items():
         updated_line = updated_values.get(key)
         if updated_line is None:
@@ -124,7 +119,6 @@ class LivePolicyBundleSession:
         self._should_process_review_request = should_process_review_request
         self._compiled_policy = None
         self._policy_source = ""
-        self._registered_trigger_names: set[str] = set()
         self._lock = threading.Lock()
         self._debug_events: list[dict[str, Any]] = []
         self._next_debug_event_id = 1
@@ -139,7 +133,6 @@ class LivePolicyBundleSession:
         with self._lock:
             snapshot: dict[str, Any] = {
                 "last_event_id": (self._debug_events[-1]["event_id"] if self._debug_events else 0),
-                "registered_triggers": sorted(self._registered_trigger_names),
                 "events": list(self._debug_events),
             }
             if self._debug_transcript_tail:
@@ -149,8 +142,6 @@ class LivePolicyBundleSession:
     def reset(self) -> None:
         self._compiled_policy = None
         self._policy_source = ""
-        with self._lock:
-            self._registered_trigger_names.clear()
         self._debug_events.clear()
         self._next_debug_event_id = 1
         self._debug_transcript_tail = ""
@@ -199,7 +190,6 @@ class LivePolicyBundleSession:
                     metadata=execution_metadata,
                 )
             )
-        self._register_trigger_names(trigger.name for trigger in result.review_triggers)
         review_request, triggering_log, review_source = self._select_review_request(result)
         if (
             review_request is not None
@@ -214,7 +204,6 @@ class LivePolicyBundleSession:
             step == 1
             or result.success is False
             or bool(result.logs)
-            or bool(result.review_triggers)
             or review_request is not None
             or current_return_signature != self._last_return_signature
         )
@@ -229,7 +218,6 @@ class LivePolicyBundleSession:
                     "error_type": result.error_type,
                     "error_message": result.error_message,
                     "logs": [_serialize_log_record(record) for record in result.logs],
-                    "review_triggers": [_serialize_review_trigger(trigger) for trigger in result.review_triggers],
                     "selected_review_request": (
                         None if review_request is None else _serialize_review_request(review_request)
                     ),
@@ -270,16 +258,11 @@ class LivePolicyBundleSession:
         metadata: dict[str, str | int | float | bool] | None = None,
         request_source: str = "sdk.log.write(review=...)",
         extra_context: str = "",
-        allow_unregistered_trigger: bool = False,
         append_request_transcript: bool = False,
     ) -> CodeReviewResponse:
-        review_request = _review_request_from_log_record(
-            record,
-            self._registered_trigger_names_snapshot(),
-            allow_unregistered_trigger=allow_unregistered_trigger,
-        )
+        review_request = _review_request_from_log_record(record)
         if review_request is None:
-            raise ValueError("Log record did not include a registered review request")
+            raise ValueError("Log record did not include a review request")
         review_prompt_parts = [prompt, "Logged review event:", _render_log_line(record)]
         if extra_context:
             review_prompt_parts.append(extra_context)
@@ -339,7 +322,7 @@ class LivePolicyBundleSession:
         policy_update_exception: Exception | None = None
         next_scratchpad: str | None = None
         if response.replace_scratchpad is not None and self._artifact_store is not None:
-            next_scratchpad = _merge_protected_scratchpad_keys(
+            next_scratchpad = _merge_typed_scratchpad_lines(
                 self._artifact_store.read_scratchpad(),
                 response.replace_scratchpad,
             )
@@ -372,7 +355,6 @@ class LivePolicyBundleSession:
             if response.replace_plan is not None:
                 self._artifact_store.replace_plan(response.replace_plan)
                 plan_updated = True
-        self._register_trigger_names(trigger.name for trigger in response.triggers)
         if self._artifact_store is not None:
             policy_update_error = (
                 None
@@ -415,7 +397,6 @@ class LivePolicyBundleSession:
                 "review_error": review_error,
                 "scratchpad_updated": scratchpad_updated,
                 "plan_updated": plan_updated,
-                "registered_triggers": [_serialize_review_trigger(trigger) for trigger in response.triggers],
                 "raw_response_text": _raw_response_text(response),
                 "stop_reason": _string_or_none(response_metadata.get("stop_reason")),
                 "input_tokens": _int_or_none(response_metadata.get("input_tokens")),
@@ -471,7 +452,6 @@ class LivePolicyBundleSession:
             metadata=metadata,
             request_source="initial_generation",
             extra_context="Pre-step runtime log before any main.py exists.",
-            allow_unregistered_trigger=True,
             append_request_transcript=True,
         )
         if not response.set_policy:
@@ -587,9 +567,8 @@ class LivePolicyBundleSession:
         )
 
     def _select_review_request(self, result: PolicyExecutionResult):
-        registered_trigger_names = self._registered_trigger_names_snapshot()
         for record in result.logs:
-            review_request = _review_request_from_log_record(record, registered_trigger_names)
+            review_request = _review_request_from_log_record(record)
             if review_request is not None:
                 return review_request, record, "sdk.log.write(review=...)"
         return None, None, None
@@ -634,9 +613,6 @@ class LivePolicyBundleSession:
             error_type = result.error_type or "PolicyError"
             error_message = result.error_message or "unknown"
             lines.append(f"error: {error_type}: {error_message}")
-        if result.review_triggers:
-            lines.append("registered_triggers:")
-            lines.extend(f"- {_render_trigger_line(trigger)}" for trigger in result.review_triggers)
         if result.logs:
             lines.append("sdk.log:")
             lines.extend(f"- {_render_log_line(record)}" for record in result.logs)
@@ -688,9 +664,6 @@ class LivePolicyBundleSession:
             lines.append(f"review_error: {review_error}")
         if response.review_summary:
             lines.append(f"summary: {response.review_summary}")
-        if response.triggers:
-            lines.append("next_review_triggers:")
-            lines.extend(f"- {_render_trigger_line(trigger)}" for trigger in response.triggers)
         api_line = _format_api_metadata(response.metadata if isinstance(response.metadata, dict) else {})
         if api_line:
             lines.append(f"api: {api_line}")
@@ -707,30 +680,9 @@ class LivePolicyBundleSession:
             return
         self._artifact_store.append_log_text(appended)
 
-    def _register_trigger_names(self, trigger_names: Iterable[str]) -> None:
-        names = {name for name in trigger_names if name}
-        if not names:
-            return
-        with self._lock:
-            self._registered_trigger_names.update(names)
 
-    def _registered_trigger_names_snapshot(self) -> set[str]:
-        with self._lock:
-            return set(self._registered_trigger_names)
-
-
-def _review_request_from_log_record(
-    record: LogRecord,
-    registered_trigger_names: set[str],
-    *,
-    allow_unregistered_trigger: bool = False,
-) -> ReviewRequest | None:
-    review = record.review
-    if review is None:
-        return None
-    if not allow_unregistered_trigger and review.trigger_name not in registered_trigger_names:
-        return None
-    return review
+def _review_request_from_log_record(record: LogRecord) -> ReviewRequest | None:
+    return record.review
 
 
 def _merge_record_metadata(
@@ -787,23 +739,6 @@ def _serialize_review_request(request: Any) -> dict[str, Any]:
     return payload
 
 
-def _serialize_review_trigger(trigger: Any) -> dict[str, Any]:
-    payload: dict[str, Any] = {"name": _string_or_none(getattr(trigger, "name", None)) or ""}
-    prompt = _string_or_none(getattr(trigger, "prompt", None))
-    if prompt:
-        payload["prompt"] = prompt
-    target = _string_or_none(getattr(trigger, "target", None))
-    if target:
-        payload["target"] = target
-    once = getattr(trigger, "once", None)
-    if isinstance(once, bool):
-        payload["once"] = once
-    metadata = getattr(trigger, "metadata", None)
-    if isinstance(metadata, dict) and metadata:
-        payload["metadata"] = dict(metadata)
-    return payload
-
-
 def _raw_response_text(response: CodeReviewResponse) -> str:
     if isinstance(response.metadata, dict):
         raw_response = response.metadata.get("raw_response_text")
@@ -825,21 +760,6 @@ def _render_review_request_line(request: Any) -> str:
     if isinstance(prompt, str) and prompt:
         bits.append(f"prompt={prompt}")
     return ", ".join(bits) or _compact_json(serialized)
-
-
-def _render_trigger_line(trigger: Any) -> str:
-    serialized = _serialize_review_trigger(trigger)
-    bits = []
-    name = serialized.get("name")
-    if isinstance(name, str) and name:
-        bits.append(name)
-    target = serialized.get("target")
-    if isinstance(target, str) and target:
-        bits.append(f"target={target}")
-    prompt = serialized.get("prompt")
-    if isinstance(prompt, str) and prompt:
-        bits.append(prompt)
-    return " | ".join(bits) or _compact_json(serialized)
 
 
 def _render_log_line(record: Any) -> str:

@@ -63,12 +63,11 @@ def test_execute_compiled_policy_captures_logs_and_return_value() -> None:
 
 
 def test_execute_compiled_policy_captures_review_requests_from_log_records() -> None:
-    sdk, log = _build_sdk()
+    sdk, _log = _build_sdk()
 
     result = _execute_policy_source(
         (
             "def step(sdk):\n"
-            '    sdk.log.register_review_trigger(ReviewTrigger(name="enemy_seen", prompt="Change plan."))\n'
             "    sdk.log.write(\n"
             "        LogRecord(\n"
             '            level="warning",\n'
@@ -83,12 +82,8 @@ def test_execute_compiled_policy_captures_review_requests_from_log_records() -> 
     )
 
     assert result.success is True
-    assert result.review_triggers[0].name == "enemy_seen"
     assert result.logs[0].review is not None
     assert result.logs[0].review.trigger_name == "enemy_seen"
-    assert log.triggers[0].prompt == "Change plan."
-    assert log.records[0].review is not None
-    assert log.records[0].review.prompt == "Enemy in lane."
 
 
 def test_execute_compiled_policy_rejects_request_review_shorthand() -> None:
@@ -97,7 +92,6 @@ def test_execute_compiled_policy_rejects_request_review_shorthand() -> None:
     result = _execute_policy_source(
         (
             "def step(sdk):\n"
-            '    sdk.log.register_review_trigger("enemy_seen", "Change plan.", target="policy")\n'
             '    sdk.log.request_review("enemy_seen", "Enemy in lane.", target="memory")\n'
             '    return {"action": "hold"}'
         ),
@@ -105,26 +99,8 @@ def test_execute_compiled_policy_rejects_request_review_shorthand() -> None:
     )
 
     assert result.success is False
-    assert result.review_triggers[0].name == "enemy_seen"
     assert result.error_type == "AttributeError"
     assert "'BufferedLogSink' object has no attribute 'request_review'" in (result.error_message or "")
-
-
-def test_execute_compiled_policy_allows_keyword_review_trigger_shorthand() -> None:
-    sdk, log = _build_sdk()
-
-    result = _execute_policy_source(
-        (
-            "def step(sdk):\n"
-            '    sdk.log.register_review_trigger(name="enemy_seen", prompt="Change plan.", target="policy")\n'
-            '    return {"action": "hold"}'
-        ),
-        sdk,
-    )
-
-    assert result.success is True
-    assert result.review_triggers[0].name == "enemy_seen"
-    assert log.triggers[0].target == "policy"
 
 
 def test_execute_compiled_policy_supports_sdk_scratchpad_helpers() -> None:

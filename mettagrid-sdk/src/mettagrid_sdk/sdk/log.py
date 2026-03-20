@@ -5,14 +5,6 @@ from typing import Any, Literal, Protocol, runtime_checkable
 from pydantic import BaseModel, Field
 
 
-class ReviewTrigger(BaseModel):
-    name: str
-    prompt: str = ""
-    target: Literal["memory", "policy"] = "policy"
-    once: bool = False
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
 class ReviewRequest(BaseModel):
     trigger_name: str
     prompt: str = ""
@@ -32,4 +24,3 @@ class LogRecord(BaseModel):
 @runtime_checkable
 class LogSink(Protocol):
     def write(self, record: LogRecord) -> None: ...
-    def register_review_trigger(self, trigger: ReviewTrigger) -> None: ...

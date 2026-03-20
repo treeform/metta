@@ -194,7 +194,7 @@ def test_artifact_store_supports_live_bundle_files(tmp_path: Path) -> None:
 
 
 def test_artifact_store_exposes_code_mode_bundle_layout(tmp_path: Path) -> None:
-    store = ArtifactStore.for_code_mode_bundle(tmp_path, log_file_name="pilot_transcript.log")
+    store = ArtifactStore.for_code_mode_bundle(tmp_path, log_file_name="review_transcript.log")
 
     store.write_main_source('def step(sdk):\n    return {"objective": "resource_coverage"}')
 
@@ -203,7 +203,7 @@ def test_artifact_store_exposes_code_mode_bundle_layout(tmp_path: Path) -> None:
     assert store.scratchpad_file == tmp_path / "memory.md"
     assert store.experience_file == tmp_path / "experience_trace.jsonl"
     assert store.decision_file == tmp_path / "decision_log.jsonl"
-    assert store.log_file == tmp_path / "pilot_transcript.log"
+    assert store.log_file == tmp_path / "review_transcript.log"
     assert store.semantic_memory_file == tmp_path / "pilot_semantic_memory.jsonl"
     assert store.main_file is not None
     assert store.main_file.read_text(encoding="utf-8").startswith("#!/usr/bin/env python3\n")
@@ -230,7 +230,7 @@ def test_artifact_store_ignores_missing_main_file_during_chmod(tmp_path: Path, m
 def test_artifact_store_append_lock_cache_does_not_retain_completed_paths(
     tmp_path: Path,
 ) -> None:
-    log_file = tmp_path / "pilot_transcript.log"
+    log_file = tmp_path / "review_transcript.log"
     ArtifactStore(log_file=log_file)
 
     ArtifactStore._append_text_atomic(log_file, "step=1 compiled\n")

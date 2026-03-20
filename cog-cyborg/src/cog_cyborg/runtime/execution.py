@@ -11,7 +11,7 @@ from types import MappingProxyType
 from typing import Any, cast
 
 from mettagrid_sdk.games.cogsguard import CogsguardPromptAdapter
-from mettagrid_sdk.sdk import LogRecord, MemoryQuery, MettagridSDK, ReviewRequest, ReviewTrigger
+from mettagrid_sdk.sdk import LogRecord, MemoryQuery, MettagridSDK, ReviewRequest
 from pydantic import BaseModel, Field
 
 _DEADLINE_CHECK_NAME = "policy_check_deadline"
@@ -57,7 +57,6 @@ class PolicyExecutionResult(BaseModel):
     return_value: Any = None
     return_repr: str = ""
     logs: list[LogRecord] = Field(default_factory=list)
-    review_triggers: list[ReviewTrigger] = Field(default_factory=list)
     error_type: str | None = None
     error_message: str | None = None
 
@@ -88,31 +87,10 @@ class BufferedLogSink:
     def __init__(self, downstream: Any) -> None:
         self._downstream = downstream
         self.records: list[LogRecord] = []
-        self.review_triggers: list[ReviewTrigger] = []
 
     def write(self, record: LogRecord) -> None:
         self.records.append(record)
         self._downstream.write(record)
-
-    def register_review_trigger(
-        self,
-        trigger: ReviewTrigger | str | None = None,
-        prompt: str = "",
-        target: str = "policy",
-        once: bool = False,
-        metadata: dict[str, Any] | None = None,
-        **kwargs: Any,
-    ) -> None:
-        resolved_trigger = _coerce_review_trigger(
-            trigger,
-            prompt=prompt,
-            target=target,
-            once=once,
-            metadata=metadata,
-            **kwargs,
-        )
-        self.review_triggers.append(resolved_trigger)
-        self._downstream.register_review_trigger(resolved_trigger)
 
 
 def compile_policy(policy_update: PolicyUpdate) -> CompiledPolicy:
@@ -125,7 +103,6 @@ def compile_policy(policy_update: PolicyUpdate) -> CompiledPolicy:
         "__builtins__": _SAFE_BUILTINS,
         "LogRecord": LogRecord,
         "ReviewRequest": ReviewRequest,
-        "ReviewTrigger": ReviewTrigger,
         _DEADLINE_CHECK_NAME: _noop_deadline_check,
     }
     exec(compile(instrumented_module, "<mettagrid-sdk-policy>", "exec"), namespace, namespace)
@@ -151,7 +128,6 @@ def execute_compiled_policy(
             success=False,
             return_repr="",
             logs=buffered_log.records,
-            review_triggers=buffered_log.review_triggers,
             error_type=type(exc).__name__,
             error_message=str(exc),
         )
@@ -161,7 +137,6 @@ def execute_compiled_policy(
         return_value=return_value,
         return_repr=_format_return_value(return_value),
         logs=buffered_log.records,
-        review_triggers=buffered_log.review_triggers,
     )
 
 
@@ -347,34 +322,3 @@ def _run_step_with_timeout(compiled_policy: CompiledPolicy, sdk: Any, *, timeout
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous_handler)
         compiled_policy.namespace[_DEADLINE_CHECK_NAME] = previous_deadline_check
-
-
-def _coerce_review_trigger(
-    trigger: ReviewTrigger | str | None,
-    *,
-    prompt: str,
-    target: str,
-    once: bool,
-    metadata: dict[str, Any] | None,
-    **kwargs: Any,
-) -> ReviewTrigger:
-    if isinstance(trigger, ReviewTrigger):
-        return trigger
-    payload: dict[str, Any]
-    if isinstance(trigger, str):
-        payload = {
-            "name": trigger,
-            "prompt": prompt,
-            "target": target,
-            "once": once,
-            "metadata": {} if metadata is None else metadata,
-        }
-    else:
-        payload = {
-            "name": kwargs.pop("name", ""),
-            "prompt": kwargs.pop("prompt", prompt),
-            "target": kwargs.pop("target", target),
-            "once": kwargs.pop("once", once),
-            "metadata": kwargs.pop("metadata", {} if metadata is None else metadata),
-        }
-    return ReviewTrigger.model_validate(payload)

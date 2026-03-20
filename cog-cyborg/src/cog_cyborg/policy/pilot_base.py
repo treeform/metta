@@ -91,13 +91,7 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         self._pilot_session = pilot_session
         self._memory = build_pilot_memory_store(pilot_session.artifact_store)
         self._recent_runtime_observations: deque[_RuntimeObservation] = deque(maxlen=_RUNTIME_OBSERVATION_WINDOW)
-        self._last_runtime_review_step: int | None = None
-        self._last_target_fixation_review_step: int | None = None
-        self._last_bias_mismatch_review_step: int | None = None
-        self._last_stagnation_review_step: int | None = None
-        self._last_bootstrap_stagnation_review_step: int | None = None
-        self._last_pressure_stagnation_review_step: int | None = None
-        self._last_any_stagnation_review_step: int | None = None
+        self._runtime_review_steps: dict[str, int] = {}
 
     def _macro_directive(self, state: MettagridState) -> MacroDirective:
         return self._pilot_session.directive_for_state(state, memory=self._memory)
@@ -118,13 +112,7 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         super().reset(simulation=simulation)
         self._memory = build_pilot_memory_store(self._pilot_session.artifact_store)
         self._recent_runtime_observations.clear()
-        self._last_runtime_review_step = None
-        self._last_target_fixation_review_step = None
-        self._last_bias_mismatch_review_step = None
-        self._last_stagnation_review_step = None
-        self._last_bootstrap_stagnation_review_step = None
-        self._last_pressure_stagnation_review_step = None
-        self._last_any_stagnation_review_step = None
+        self._runtime_review_steps.clear()
 
     def _pilot_info_fields(self) -> dict[str, Any]:
         return {
@@ -171,6 +159,13 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
     def _runtime_hearts_line(self) -> str:
         return "- hearts: " + " | ".join(str(item.heart) for item in self._recent_runtime_observations)
 
+    def _review_ready(self, key: str, *, cooldown_steps: int) -> bool:
+        last_review_step = self._runtime_review_steps.get(key)
+        return last_review_step is None or self._step_index - last_review_step >= cooldown_steps
+
+    def _mark_review_step(self, key: str) -> None:
+        self._runtime_review_steps[key] = self._step_index
+
     def _maybe_schedule_runtime_review(self) -> None:
         current_position = self._last_global_pos
         if current_position is None:
@@ -187,12 +182,9 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         )
         self._recent_runtime_observations.append(observation)
         if self._is_two_cell_extractor_oscillation():
-            if (
-                self._last_runtime_review_step is not None
-                and self._step_index - self._last_runtime_review_step < _OSCILLATION_REVIEW_COOLDOWN_STEPS
-            ):
+            if not self._review_ready("runtime_oscillation", cooldown_steps=_OSCILLATION_REVIEW_COOLDOWN_STEPS):
                 return
-            self._last_runtime_review_step = self._step_index
+            self._mark_review_step("runtime_oscillation")
             latest = self._recent_runtime_observations[-1]
             request_summary = (
                 "Detected a two-cell loop while following the same extractor target. "
@@ -221,12 +213,9 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             return
         productive_resource = self._productive_bias_mismatch_resource()
         if productive_resource is not None:
-            if (
-                self._last_bias_mismatch_review_step is not None
-                and self._step_index - self._last_bias_mismatch_review_step < _BIAS_MISMATCH_REVIEW_COOLDOWN_STEPS
-            ):
+            if not self._review_ready("runtime_bias_mismatch", cooldown_steps=_BIAS_MISMATCH_REVIEW_COOLDOWN_STEPS):
                 return
-            self._last_bias_mismatch_review_step = self._step_index
+            self._mark_review_step("runtime_bias_mismatch")
             latest = self._recent_runtime_observations[-1]
             request_summary = (
                 "Detected productive mining on one extractor type while the policy keeps requesting a different "
@@ -258,12 +247,12 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         if self._within_post_rewrite_runtime_quiet_period():
             return
         if self._is_extractor_target_fixated():
-            if (
-                self._last_target_fixation_review_step is not None
-                and self._step_index - self._last_target_fixation_review_step < _TARGET_FIXATION_REVIEW_COOLDOWN_STEPS
+            if not self._review_ready(
+                "runtime_target_fixation",
+                cooldown_steps=_TARGET_FIXATION_REVIEW_COOLDOWN_STEPS,
             ):
                 return
-            self._last_target_fixation_review_step = self._step_index
+            self._mark_review_step("runtime_target_fixation")
             latest = self._recent_runtime_observations[-1]
             request_summary = (
                 "Detected prolonged fixation on one extractor while still in resource_coverage. "
@@ -291,12 +280,11 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             return
         if self._is_economy_bootstrap_stagnant():
             if not self._can_schedule_stagnation_review(
-                self._last_bootstrap_stagnation_review_step,
+                "runtime_stagnation_economy_bootstrap",
                 self._bootstrap_stagnation_cooldown_steps(),
             ):
                 return
-            self._last_bootstrap_stagnation_review_step = self._step_index
-            self._mark_stagnation_review_step()
+            self._mark_stagnation_review_step("runtime_stagnation_economy_bootstrap")
             latest = self._recent_runtime_observations[-1]
             request_summary = (
                 "Still stuck in economy_bootstrap without producing hearts. "
@@ -330,12 +318,11 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             return
         if self._is_aligner_pressure_stagnant():
             if not self._can_schedule_stagnation_review(
-                self._last_pressure_stagnation_review_step,
+                "runtime_stagnation_aligner_pressure",
                 _PRESSURE_STAGNATION_REVIEW_COOLDOWN_STEPS,
             ):
                 return
-            self._last_pressure_stagnation_review_step = self._step_index
-            self._mark_stagnation_review_step()
+            self._mark_stagnation_review_step("runtime_stagnation_aligner_pressure")
             latest = self._recent_runtime_observations[-1]
             request_summary = (
                 "Still stuck in aligner_pressure without visible map-control progress. "
@@ -370,12 +357,11 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         if not self._is_resource_coverage_stagnant():
             return
         if not self._can_schedule_stagnation_review(
-            self._last_stagnation_review_step,
+            "runtime_stagnation_resource_coverage",
             _STAGNATION_REVIEW_COOLDOWN_STEPS,
         ):
             return
-        self._last_stagnation_review_step = self._step_index
-        self._mark_stagnation_review_step()
+        self._mark_stagnation_review_step("runtime_stagnation_resource_coverage")
         latest = self._recent_runtime_observations[-1]
         request_summary = (
             "Still stuck in resource_coverage without a strategic change. "
@@ -426,21 +412,21 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             return max(base_steps * 2, 512)
         return base_steps
 
-    def _can_schedule_stagnation_review(self, last_review_step: int | None, base_steps: int) -> bool:
+    def _can_schedule_stagnation_review(self, key: str, base_steps: int) -> bool:
         cooldown_steps = self._stagnation_cooldown_steps(base_steps)
-        if last_review_step is not None and self._step_index - last_review_step < cooldown_steps:
+        if not self._review_ready(key, cooldown_steps=cooldown_steps):
             return False
         if (
             self._pilot_session.generation_count >= _HIGH_CHURN_GLOBAL_STAGNATION_MIN_GENERATION_COUNT
-            and self._last_any_stagnation_review_step is not None
-            and self._step_index - self._last_any_stagnation_review_step < cooldown_steps
+            and not self._review_ready("runtime_stagnation_any", cooldown_steps=cooldown_steps)
         ):
             return False
         return True
 
-    def _mark_stagnation_review_step(self) -> None:
+    def _mark_stagnation_review_step(self, key: str) -> None:
+        self._mark_review_step(key)
         if self._pilot_session.generation_count >= _HIGH_CHURN_GLOBAL_STAGNATION_MIN_GENERATION_COUNT:
-            self._last_any_stagnation_review_step = self._step_index
+            self._mark_review_step("runtime_stagnation_any")
 
     def _is_two_cell_extractor_oscillation(self) -> bool:
         if len(self._recent_runtime_observations) < _OSCILLATION_HISTORY_STEPS:

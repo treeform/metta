@@ -63,13 +63,9 @@ __all__ = [
 class _PilotLogSink:
     def __init__(self) -> None:
         self.records = []
-        self.triggers = []
 
     def write(self, record) -> None:
         self.records.append(record)
-
-    def register_review_trigger(self, trigger) -> None:
-        self.triggers.append(trigger)
 
 
 def coerce_bool_arg(value: Any, *, default: bool) -> bool:
@@ -121,11 +117,7 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
                 "key-value state, sdk.scratchpad or sdk.read_scratchpad() to read the whole file, and "
                 "sdk.replace_scratchpad(...) to rewrite the whole file."
             ),
-            (
-                "For routine per-step state, prefer sdk.memory[...] updates over "
-                "sdk.replace_scratchpad(...); do not wipe hook flags such as review_hooks_ready or "
-                "hooks_ready every step."
-            ),
+            "For routine per-step state, prefer sdk.memory[...] updates over sdk.replace_scratchpad(...).",
             (
                 "Keyed sdk.memory values are JSON-parsed scalars. If step(sdk) later increments or compares a key, "
                 "keep that memory.md line machine-readable, e.g. deposit_cycles: 3, not deposit_cycles: tracked."
@@ -136,14 +128,12 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
             ),
             "Do not treat sdk.memory itself as a raw string; it is a memory interface, not plain text.",
             (
-                "The only way step(sdk) can request later LLM work is by registering a trigger with "
-                "sdk.log.register_review_trigger(...) and then emitting sdk.log.write(LogRecord(..., "
-                "review=ReviewRequest(...)))."
+                "The only in-episode way step(sdk) can request later LLM work is by emitting "
+                "sdk.log.write(LogRecord(..., review=ReviewRequest(...)))."
             ),
             "There is no hidden outer replan loop and there is no separate review shortcut API.",
-            "If you want later LLM involvement, register and emit review logs.",
+            "If you want later LLM involvement, emit a review log.",
             "Canonical review pattern:",
-            '- sdk.log.register_review_trigger("enemy_seen", "Replan after contact.", target="policy")',
             (
                 '- sdk.log.write(LogRecord(level="info", message="Enemy on east lane.", step=sdk.state.step, '
                 'review=ReviewRequest(trigger_name="enemy_seen", prompt="Replan after contact."), '
@@ -167,7 +157,7 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
             "target_entity_id over resource_bias",
             "Constraints:",
             "- never write import or from ... import lines; bounded main.py rejects them",
-            "- LogRecord, ReviewRequest, and ReviewTrigger are already available by name inside main.py",
+            "- LogRecord and ReviewRequest are already available by name inside main.py",
             "- prefer a single short step(sdk) function; only add helpers if they are truly needed",
             "- return only dicts, never low-level moves",
             "- prefer short deterministic code",
@@ -203,38 +193,6 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
                 "toward the productive extractor or leave resource_bias unset instead of insisting on an "
                 "impossible bias"
             ),
-            "- register 2-4 high-signal triggers during initial generation; do not spam logs every step",
-            (
-                "- if you want runtime telemetry from the semantic baseline, register exact triggers such as "
-                "runtime_oscillation, runtime_target_fixation, runtime_bias_mismatch, or runtime_stagnation"
-            ),
-            (
-                "- for single-cog or sparse-team openings that start in resource_coverage, register "
-                "runtime_oscillation, runtime_target_fixation, runtime_bias_mismatch, and runtime_stagnation "
-                "during initial generation unless the opening truly skips mining"
-            ),
-            (
-                "- if your code emits ReviewRequest(trigger_name='phase_shift', ...) or "
-                "ReviewRequest(trigger_name='enemy_seen', ...), register phase_shift / enemy_seen first so those "
-                "milestone logs can actually trigger a review"
-            ),
-            (
-                "- after every rewrite, keep the review hooks you still need by calling "
-                "sdk.log.register_review_trigger(...) in the new main.py"
-            ),
-            (
-                "- after a runtime rewrite, if the opening still mines or stays in resource_coverage / "
-                "economy_bootstrap, preserve those runtime_* triggers so the LLM can keep revising the opening"
-            ),
-            (
-                "- if you pivot into aligner_pressure, keep runtime_stagnation registered so the LLM can revisit "
-                "a bad pressure pivot too"
-            ),
-            (
-                "- if you remove the step-1 init block after a rewrite, move trigger registration behind a durable "
-                "memory guard such as review_hooks_ready in sdk.memory"
-            ),
-            "- do not fire a phase_shift self-review on step 1 unless the previous plan was genuinely wrong",
             (
                 "- prefer LogRecord(..., review=ReviewRequest(...)) for milestone reviews; "
                 "avoid custom wrappers or imports"
@@ -249,8 +207,8 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
                 "or enemy contact"
             ),
             (
-                "- every review must come from sdk.log.write(..., review=ReviewRequest(...)); do not invent a "
-                "separate review API or wrapper"
+                "- every review request must come from sdk.log.write(..., review=ReviewRequest(...)); "
+                "do not invent a separate review API or wrapper"
             ),
             (
                 "- if helper choice, goals, or phase logic depend on the durable plan, read it from "
@@ -266,8 +224,7 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
                 '{"set_policy":"<full main.py source defining step(sdk)>",'
                 '"replace_scratchpad":"<full memory.md text>",'
                 '"replace_plan":"<full plan.md text>",'
-                '"review_summary":"<short summary>",'
-                '"triggers":[{"name":"enemy_seen","prompt":"Replan after contact.","target":"policy"}]}'
+                '"review_summary":"<short summary>"}'
             ),
             'Do not return a top-level "main.py" key.',
             'Do not put objects inside "set_policy"; it must be a single Python source string.',
@@ -457,9 +414,6 @@ class PilotSession:
             return
         if self._live_policy.policy_source == "":
             return
-        registered_triggers = self._live_policy.debug_snapshot()["registered_triggers"]
-        if record.review.trigger_name not in registered_triggers:
-            return
         pending_log = _PendingRuntimeLog(record=record, extra_context=extra_context)
         with self._lock:
             if self._pending_runtime_log == pending_log:
@@ -556,9 +510,7 @@ class PilotSession:
                 [
                     ActionDescriptor(
                         name="return_macro_directive",
-                        description=(
-                            "Return a MacroDirective-shaped dict and optionally update scratchpad or review hooks."
-                        ),
+                        description=("Return a MacroDirective-shaped dict and optionally request a pilot review."),
                     )
                 ]
             ),
@@ -613,7 +565,7 @@ class PilotSession:
             ),
             (
                 "Keep sdk.log usage sparse and decisive: log only when the event should appear in the transcript "
-                "or trigger a review."
+                "or request a review."
             ),
         ]
         recent_events = _render_recent_events(sdk.state.recent_events)
@@ -625,11 +577,6 @@ class PilotSession:
         if helper_summary:
             sections.extend(["Compact helper capabilities:", helper_summary])
         sections.extend(["Available Cogsguard tactical skills:", _COGSGUARD_PROMPT_ADAPTER.render_skill_library()])
-        registered_triggers = self._live_policy.debug_snapshot()["registered_triggers"]
-        if registered_triggers:
-            sections.extend(
-                ["Current registered review triggers:", *[f"- {trigger}" for trigger in registered_triggers]]
-            )
         if self._generation_count >= 5:
             sections.extend(
                 [
@@ -666,8 +613,7 @@ class PilotSession:
                     "over viable extractor choices"
                 ),
                 "- prefer keyed sdk.memory[...] updates over per-step sdk.replace_scratchpad(...) rewrites",
-                "- preserve or re-register any trigger hooks the current policy still relies on",
-                "- prefer milestone logs with LogRecord(..., review=ReviewRequest(...)) over manual review requests",
+                "- prefer milestone logs with LogRecord(..., review=ReviewRequest(...)) over ad hoc runtime wrappers",
                 (
                     "- if telemetry shows extractor oscillation, change target_entity_id, "
                     "target_region, resource_bias, or phase instead of only relaxing an exit threshold"
@@ -687,10 +633,6 @@ class PilotSession:
                 (
                     "- if generation_count is already high, simplify instead of adding more role "
                     "rotations, stacked timeouts, or clever phase ladders"
-                ),
-                (
-                    "- after several rewrites, do not rely on chained phase_shift timers alone: keep "
-                    "runtime_stagnation registered because late phase_shift self-reviews may be deferred"
                 ),
                 "Current snapshot:",
                 render_sdk_reference(sdk),
