@@ -50,6 +50,14 @@ _COGSGUARD_BEST_PRACTICES = (
     "If a target stops being productive, change directive fields or phase instead of layering more timeout ladders.",
 )
 
+_CONTROL_PRIMITIVES = (
+    "role: choose miner, aligner, or scrambler to switch the semantic baseline behavior family",
+    "objective: choose resource_coverage, economy_bootstrap, or aligner_pressure for the current phase",
+    "target_entity_id: strongest focus primitive; use it for one exact extractor, junction, or visible entity",
+    "target_region: broader lane or region bias when you do not want to pin one exact entity yet",
+    "resource_bias: resource-type preference among viable extractors; not a hard lock on one extractor",
+)
+
 
 class CogsguardPromptAdapter:
     def render_state(self, state: MettagridState) -> str:
@@ -86,16 +94,11 @@ class CogsguardPromptAdapter:
         return "\n".join(
             [
                 "SKILLS",
-                *(f"- {name}: {description}" for name, description in _COGSGUARD_SKILLS),
+                *_render_pairs(_COGSGUARD_SKILLS),
                 "CONTROL_PRIMITIVES",
-                "- role: choose miner, aligner, or scrambler to switch the semantic baseline behavior family",
-                "- objective: choose resource_coverage, economy_bootstrap, or aligner_pressure for the current phase",
-                "- target_entity_id: strongest focus primitive; use it for one exact extractor, junction, "
-                "or visible entity",
-                "- target_region: broader lane or region bias when you do not want to pin one exact entity yet",
-                "- resource_bias: resource-type preference among viable extractors; not a hard lock on one extractor",
+                *_render_lines(_CONTROL_PRIMITIVES),
                 "BEST_PRACTICES",
-                *(f"- {line}" for line in _COGSGUARD_BEST_PRACTICES),
+                *_render_lines(_COGSGUARD_BEST_PRACTICES),
             ]
         )
 
@@ -103,24 +106,22 @@ class CogsguardPromptAdapter:
         return "\n".join(
             [
                 "SCENARIO_PRESETS",
-                *(f"- {name}: {summary}" for name, summary in CogsguardScenarioPresets.library()),
+                *_render_pairs(CogsguardScenarioPresets.library()),
                 "TACTICAL_LEARNINGS",
                 render_cogsguard_learnings(objective=objective, progress=progress, limit=4),
             ]
         )
-
-    def _shared_inventory_text(self, state: MettagridState) -> str:
-        if state.team_summary is None:
-            return "none"
-        return _format_mapping(state.team_summary.shared_inventory)
-
-    def _shared_objectives_text(self, state: MettagridState) -> str:
-        if state.team_summary is None or not state.team_summary.shared_objectives:
-            return "none"
-        return ", ".join(state.team_summary.shared_objectives)
 
 
 def _format_mapping(values: dict[str, str | int | float | bool]) -> str:
     if not values:
         return "none"
     return ", ".join(f"{key}={values[key]}" for key in sorted(values))
+
+
+def _render_lines(lines: tuple[str, ...]) -> list[str]:
+    return [f"- {line}" for line in lines]
+
+
+def _render_pairs(lines: tuple[tuple[str, str], ...]) -> list[str]:
+    return [f"- {name}: {description}" for name, description in lines]

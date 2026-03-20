@@ -24,9 +24,7 @@ class HelperCatalog:
         capabilities = self.list_capabilities()
         if max_items is not None:
             capabilities = capabilities[:max_items]
-        if not capabilities:
-            return "none"
-        return "\n".join(f"- {item.name}: {item.description}" for item in capabilities)
+        return "none" if not capabilities else "\n".join(f"- {item.name}: {item.description}" for item in capabilities)
 
 
 _DEFAULT_STATE_HELPER_CAPABILITIES: tuple[tuple[str, str], ...] = (
@@ -63,16 +61,10 @@ class StateHelperCatalog(HelperCatalog):
         return int(self.self_attribute("agent_id", 0))
 
     def shared_inventory(self) -> dict[str, int]:
-        team_summary = self._state.team_summary
-        if team_summary is None:
-            return {}
-        return dict(team_summary.shared_inventory)
+        return {} if self._state.team_summary is None else dict(self._state.team_summary.shared_inventory)
 
     def shared_objectives(self) -> list[str]:
-        team_summary = self._state.team_summary
-        if team_summary is None:
-            return []
-        return list(team_summary.shared_objectives)
+        return [] if self._state.team_summary is None else list(self._state.team_summary.shared_objectives)
 
     def _objective_values(self, prefix: str) -> list[str]:
         prefix_tag = f"{prefix}:"
@@ -140,14 +132,14 @@ class StateHelperCatalog(HelperCatalog):
         max_distance: int | None = None,
     ) -> SemanticEntity | None:
         candidates = self.visible_entities(entity_type=entity_type, label=label, max_distance=max_distance)
-        if not candidates:
-            return None
-        return min(candidates, key=lambda entity: (_entity_distance(self._state, entity), entity.entity_id))
+        return min(
+            candidates,
+            key=lambda entity: (_entity_distance(self._state, entity), entity.entity_id),
+            default=None,
+        )
 
     def distance_to_entity(self, entity_id: str) -> int | None:
-        if (entity := self.entity_by_id(entity_id)) is None:
-            return None
-        return _entity_distance(self._state, entity)
+        return None if (entity := self.entity_by_id(entity_id)) is None else _entity_distance(self._state, entity)
 
 
 @runtime_checkable

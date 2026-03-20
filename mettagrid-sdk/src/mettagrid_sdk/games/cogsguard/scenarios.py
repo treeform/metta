@@ -44,14 +44,11 @@ class CogsguardScenarioBuilder:
         recent_events: list[SemanticEvent] | None = None,
         known_world: KnownWorldState | None = None,
     ) -> MettagridState:
-        inventory = {"energy": 90, role: 1, "heart": heart, "hp": 100}
-        if extra_inventory is not None:
-            inventory.update(extra_inventory)
-        heart_count = 0 if "heart" not in inventory else int(inventory["heart"])
-        resolved_shared_inventory = dict(_DEFAULT_SHARED_INVENTORY)
-        if shared_inventory is not None:
-            resolved_shared_inventory.update(shared_inventory)
         position_x, position_y = position
+        inventory = {"energy": 90, role: 1, "heart": heart, "hp": 100}
+        inventory.update(extra_inventory or {})
+        resolved_shared_inventory = dict(_DEFAULT_SHARED_INVENTORY)
+        resolved_shared_inventory.update(shared_inventory or {})
         return MettagridState(
             game="cogsguard",
             step=step,
@@ -62,7 +59,7 @@ class CogsguardScenarioBuilder:
                 role=role,
                 inventory=inventory,
                 labels=["friendly", f"team:{_FRIENDLY_TEAM}"],
-                status=[] if heart_count == 0 else ["has_heart"],
+                status=[] if int(inventory["heart"]) == 0 else ["has_heart"],
                 attributes={
                     "agent_id": 0,
                     "team": _FRIENDLY_TEAM,
@@ -70,49 +67,49 @@ class CogsguardScenarioBuilder:
                     "global_y": position_y,
                 },
             ),
-            visible_entities=[] if visible_entities is None else visible_entities,
-            known_world=KnownWorldState(frontier_regions=[]) if known_world is None else known_world,
+            visible_entities=list(visible_entities or []),
+            known_world=known_world or KnownWorldState(frontier_regions=[]),
             team_summary=TeamSummary(team_id=_FRIENDLY_TEAM, shared_inventory=resolved_shared_inventory),
-            recent_events=[] if recent_events is None else recent_events,
+            recent_events=list(recent_events or []),
         )
 
     def friendly_hub(self, *, x: int = 0, y: int = 1) -> SemanticEntity:
-        return SemanticEntity(
-            entity_id=f"hub@{x},{y}",
+        return self._entity(
             entity_type="hub",
-            position=GridPosition(x=x, y=y),
+            x=x,
+            y=y,
             labels=["hub", "friendly"],
-            attributes={"owner": _FRIENDLY_TEAM, "team": _FRIENDLY_TEAM, "global_x": x, "global_y": y},
+            attributes={"owner": _FRIENDLY_TEAM, "team": _FRIENDLY_TEAM},
         )
 
     def neutral_junction(self, *, x: int = 1, y: int = 0) -> SemanticEntity:
-        return SemanticEntity(
-            entity_id=f"junction@{x},{y}",
+        return self._entity(
             entity_type="junction",
-            position=GridPosition(x=x, y=y),
+            x=x,
+            y=y,
             labels=["junction", "neutral"],
-            attributes={"owner": "neutral", "global_x": x, "global_y": y},
+            attributes={"owner": "neutral"},
         )
 
     def enemy_junction(self, *, x: int = 2, y: int = 0) -> SemanticEntity:
-        return SemanticEntity(
-            entity_id=f"junction@{x},{y}",
+        return self._entity(
             entity_type="junction",
-            position=GridPosition(x=x, y=y),
+            x=x,
+            y=y,
             labels=["junction", "enemy"],
-            attributes={"owner": _ENEMY_TEAM, "global_x": x, "global_y": y},
+            attributes={"owner": _ENEMY_TEAM},
         )
 
     def extractor(self, *, resource: str, x: int, y: int, friendly: bool = True) -> SemanticEntity:
         team = _FRIENDLY_TEAM if friendly else _ENEMY_TEAM
         disposition = "friendly" if friendly else "enemy"
         entity_type = f"{resource}_extractor"
-        return SemanticEntity(
-            entity_id=f"{entity_type}@{x},{y}",
+        return self._entity(
             entity_type=entity_type,
-            position=GridPosition(x=x, y=y),
+            x=x,
+            y=y,
             labels=[entity_type, disposition],
-            attributes={"team": team, "global_x": x, "global_y": y},
+            attributes={"team": team},
         )
 
     def friendly_agent(
@@ -124,21 +121,36 @@ class CogsguardScenarioBuilder:
         role: str,
         resources: dict[str, int] | None = None,
     ) -> SemanticEntity:
-        attributes = {
-            "team": _FRIENDLY_TEAM,
-            "role": role,
-            "agent_id": _agent_id_from_entity_id(entity_id),
-            "global_x": x,
-            "global_y": y,
-        }
-        if resources is not None:
-            attributes.update(resources)
-        return SemanticEntity(
+        return self._entity(
             entity_id=entity_id,
             entity_type="agent",
-            position=GridPosition(x=x, y=y),
+            x=x,
+            y=y,
             labels=["agent", "friendly"],
-            attributes=attributes,
+            attributes={
+                "team": _FRIENDLY_TEAM,
+                "role": role,
+                "agent_id": _agent_id_from_entity_id(entity_id),
+                **(resources or {}),
+            },
+        )
+
+    def _entity(
+        self,
+        *,
+        entity_type: str,
+        x: int,
+        y: int,
+        labels: list[str],
+        attributes: dict[str, str | int],
+        entity_id: str | None = None,
+    ) -> SemanticEntity:
+        return SemanticEntity(
+            entity_id=f"{entity_type}@{x},{y}" if entity_id is None else entity_id,
+            entity_type=entity_type,
+            position=GridPosition(x=x, y=y),
+            labels=list(labels),
+            attributes={"global_x": x, "global_y": y, **attributes},
         )
 
 

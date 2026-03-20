@@ -13,12 +13,14 @@ class MacroDirective(BaseModel):
     metadata: dict[str, str | int | float | bool] = Field(default_factory=dict)
 
     def is_empty(self) -> bool:
-        return (
-            self.role is None
-            and self.target_entity_id is None
-            and self.target_region is None
-            and self.resource_bias is None
-            and self.objective is None
-            and not self.note
-            and not self.metadata
+        return not any(
+            (
+                self.role,
+                self.target_entity_id,
+                self.target_region,
+                self.resource_bias,
+                self.objective,
+                self.note,
+                self.metadata,
+            )
         )

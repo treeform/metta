@@ -1,3 +1,5 @@
+# ruff: noqa: F401
+
 from mettagrid_sdk.games.cogsguard.constants import (
     COGSGUARD_BOOTSTRAP_HUB_OFFSETS,
     COGSGUARD_GEAR_COSTS,
@@ -23,23 +25,4 @@ from mettagrid_sdk.games.cogsguard.scenarios import (
 from mettagrid_sdk.games.cogsguard.state import CogsguardStateAdapter
 from mettagrid_sdk.games.cogsguard.surface import CogsguardSemanticSurface
 
-__all__ = [
-    "COGSGUARD_BOOTSTRAP_HUB_OFFSETS",
-    "COGSGUARD_GEAR_COSTS",
-    "COGSGUARD_HUB_ALIGN_DISTANCE",
-    "COGSGUARD_JUNCTION_ALIGN_DISTANCE",
-    "COGSGUARD_JUNCTION_AOE_RANGE",
-    "COGSGUARD_ROLE_HP_THRESHOLDS",
-    "COGSGUARD_ROLE_NAMES",
-    "CogsguardEventExtractor",
-    "CogsguardLearning",
-    "CogsguardProgressTracker",
-    "CogsguardPromptAdapter",
-    "CogsguardScenario",
-    "CogsguardScenarioBuilder",
-    "CogsguardScenarioPresets",
-    "CogsguardSemanticSurface",
-    "CogsguardStateAdapter",
-    "render_cogsguard_learnings",
-    "select_cogsguard_learnings",
-]
+__all__ = tuple(name for name in globals() if not name.startswith("_"))

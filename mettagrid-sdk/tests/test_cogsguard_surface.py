@@ -83,5 +83,21 @@ def test_cogsguard_semantic_surface_builds_sdk_with_shared_objectives(
         "missing_resource:oxygen",
     ]
     assert sdk.state.team_summary is not None
+    assert sdk.state.team_summary.team_id == "cogs"
     assert sdk.state.team_summary.shared_inventory == {"carbon": 3}
     assert [action.name for action in sdk.actions.list_actions()] == ["inspect_shared_surface"]
+
+    sdk_without_team_summary = surface.build_sdk(
+        state.model_copy(update={"team_summary": None}),
+        actions=ActionCatalog([]),
+        memory=MemoryStub(records=[]),
+        log=LogStub(),
+        shared_objectives=["current_objective:resource_coverage", "missing_resource:oxygen"],
+    )
+
+    assert sdk_without_team_summary.state.team_summary is not None
+    assert sdk_without_team_summary.state.team_summary.team_id == "cogs"
+    assert sdk_without_team_summary.helpers.shared_objectives() == [
+        "current_objective:resource_coverage",
+        "missing_resource:oxygen",
+    ]

@@ -12,9 +12,7 @@ class ProgressSnapshot(BaseModel):
     metrics: dict[str, ProgressMetricValue] = Field(default_factory=dict)
 
     def metric(self, name: str, default: ProgressMetricValue | None = None) -> ProgressMetricValue | None:
-        if name in self.metrics:
-            return self.metrics[name]
-        return default
+        return self.metrics.get(name, default)
 
     def render(self, *, max_metrics: int | None = 12) -> str:
         lines = [f"objective: {self.objective}", f"summary: {self.summary or 'none'}"]

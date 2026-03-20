@@ -87,30 +87,22 @@ class CogsguardProgressTracker:
             milestones=milestones,
         )
         any_progress = resource_progress or heart_progress or map_control_progress
-        if self._last_any_progress_step is None:
-            self._last_any_progress_step = step
-        elif any_progress:
+        if any_progress or self._last_any_progress_step is None:
             self._last_any_progress_step = step
 
-        steps_since_resource_progress = _steps_since(
-            step=step,
-            objective_age_steps=objective_age_steps,
-            last_progress_step=self._resource_progress.last_progress_step,
-        )
-        steps_since_heart_progress = _steps_since(
-            step=step,
-            objective_age_steps=objective_age_steps,
-            last_progress_step=self._heart_progress.last_progress_step,
-        )
-        steps_since_map_control_progress = _steps_since(
-            step=step,
-            objective_age_steps=objective_age_steps,
-            last_progress_step=self._map_control_progress.last_progress_step,
-        )
-        steps_since_any_progress = _steps_since(
-            step=step,
-            objective_age_steps=objective_age_steps,
-            last_progress_step=self._last_any_progress_step,
+        (
+            steps_since_resource_progress,
+            steps_since_heart_progress,
+            steps_since_map_control_progress,
+            steps_since_any_progress,
+        ) = (
+            _steps_since(step=step, objective_age_steps=objective_age_steps, last_progress_step=last_progress_step)
+            for last_progress_step in (
+                self._resource_progress.last_progress_step,
+                self._heart_progress.last_progress_step,
+                self._map_control_progress.last_progress_step,
+                self._last_any_progress_step,
+            )
         )
 
         progress_stalled = _progress_stalled(
@@ -254,17 +246,15 @@ def _progress_stalled(
     steps_since_heart_progress: int,
     steps_since_map_control_progress: int,
 ) -> bool:
-    if objective == "resource_coverage":
-        return resource_types_missing > 0 and steps_since_resource_progress >= _RESOURCE_STALL_STEPS
-    if objective == "economy_bootstrap":
-        return (
+    return {
+        "resource_coverage": resource_types_missing > 0 and steps_since_resource_progress >= _RESOURCE_STALL_STEPS,
+        "economy_bootstrap": (
             heart_total == 0
             and steps_since_heart_progress >= _BOOTSTRAP_STALL_STEPS
             and steps_since_resource_progress >= _BOOTSTRAP_STALL_STEPS
-        )
-    if objective == "aligner_pressure":
-        return steps_since_map_control_progress >= _PRESSURE_STALL_STEPS
-    return False
+        ),
+        "aligner_pressure": steps_since_map_control_progress >= _PRESSURE_STALL_STEPS,
+    }.get(objective, False)
 
 
 def _render_summary(
@@ -311,90 +301,58 @@ def _render_summary(
 
 
 def _team_resource_units(state: MettagridState) -> int:
-    total = 0
-    if state.team_summary is not None:
-        total += sum(
-            int(state.team_summary.shared_inventory[resource])
-            for resource in _RESOURCE_TYPES
-            if resource in state.team_summary.shared_inventory
-        )
-    total += sum(
+    team_inventory = {} if state.team_summary is None else state.team_summary.shared_inventory
+    return sum(int(team_inventory[resource]) for resource in _RESOURCE_TYPES if resource in team_inventory) + sum(
         int(state.self_state.inventory[resource])
         for resource in _RESOURCE_TYPES
         if resource in state.self_state.inventory
     )
-    return total
 
 
 def _heart_total(state: MettagridState) -> int:
-    total = 0
-    if "heart" in state.self_state.inventory:
-        total += int(state.self_state.inventory["heart"])
-    if state.team_summary is not None and "heart" in state.team_summary.shared_inventory:
-        total += int(state.team_summary.shared_inventory["heart"])
-    return total
+    team_inventory = {} if state.team_summary is None else state.team_summary.shared_inventory
+    return (int(state.self_state.inventory["heart"]) if "heart" in state.self_state.inventory else 0) + (
+        int(team_inventory["heart"]) if "heart" in team_inventory else 0
+    )
 
 
 def _junction_counts(state: MettagridState) -> tuple[int, int, int]:
     team_id = _team_id(state)
-    friendly = 0
-    neutral = 0
-    enemy = 0
-    for entity in state.visible_entities:
-        if entity.entity_type != "junction":
-            continue
-        owner = _entity_owner(entity)
-        if owner in {"", "neutral"}:
-            neutral += 1
-        elif owner == team_id:
-            friendly += 1
-        else:
-            enemy += 1
-    return friendly, neutral, enemy
+    junction_owners = [_entity_owner(entity) for entity in state.visible_entities if entity.entity_type == "junction"]
+    return (
+        sum(owner == team_id for owner in junction_owners),
+        sum(owner in {"", "neutral"} for owner in junction_owners),
+        sum(owner not in {"", "neutral", team_id} for owner in junction_owners),
+    )
 
 
 def _enemy_agents_visible(state: MettagridState) -> int:
     team_id = _team_id(state)
-    count = 0
-    for entity in state.visible_entities:
-        if entity.entity_type != "agent":
-            continue
-        if "team" in entity.attributes and str(entity.attributes["team"]) != team_id:
-            count += 1
-            continue
-        if "enemy" in entity.labels:
-            count += 1
-    return count
+    return sum(
+        entity.entity_type == "agent"
+        and (("team" in entity.attributes and str(entity.attributes["team"]) != team_id) or "enemy" in entity.labels)
+        for entity in state.visible_entities
+    )
 
 
 def _has_friendly_capture_event(state: MettagridState) -> bool:
     team_id = _team_id(state)
-    for event in state.recent_events:
-        if event.event_type != "junction_owner_changed":
-            continue
-        current_owner = _event_evidence_value(event, "current_owner")
-        if current_owner == team_id:
-            return True
-    return False
+    return any(
+        event.event_type == "junction_owner_changed" and _event_evidence_value(event, "current_owner") == team_id
+        for event in state.recent_events
+    )
 
 
 def _event_evidence_value(event: SemanticEvent, key: str) -> str | None:
     prefix = f"{key}="
-    for item in event.evidence:
-        if item.startswith(prefix):
-            return item.removeprefix(prefix)
-    return None
+    return next((item.removeprefix(prefix) for item in event.evidence if item.startswith(prefix)), None)
 
 
 def _entity_owner(entity: SemanticEntity) -> str:
-    if "owner" in entity.attributes:
-        return str(entity.attributes["owner"])
-    return "neutral"
+    return str(entity.attributes["owner"]) if "owner" in entity.attributes else "neutral"
 
 
 def _team_id(state: MettagridState) -> str:
     if state.team_summary is not None:
         return state.team_summary.team_id
-    if "team" in state.self_state.attributes:
-        return str(state.self_state.attributes["team"])
-    return ""
+    return str(state.self_state.attributes["team"]) if "team" in state.self_state.attributes else ""

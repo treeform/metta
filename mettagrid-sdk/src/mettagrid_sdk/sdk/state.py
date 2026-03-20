@@ -12,9 +12,7 @@ class GridPosition(BaseModel):
             return self.x
         if key == 1 or key == "y":
             return self.y
-        if isinstance(key, int):
-            raise IndexError(key)
-        raise KeyError(key)
+        raise (IndexError if isinstance(key, int) else KeyError)(key)
 
 
 class SemanticEntity(BaseModel):
@@ -25,16 +23,8 @@ class SemanticEntity(BaseModel):
     attributes: dict[str, str | int | float | bool] = Field(default_factory=dict)
 
     def __getitem__(self, key: str) -> str | GridPosition | list[str] | dict[str, str | int | float | bool]:
-        if key == "entity_id":
-            return self.entity_id
-        if key == "entity_type":
-            return self.entity_type
-        if key == "position":
-            return self.position
-        if key == "labels":
-            return self.labels
-        if key == "attributes":
-            return self.attributes
+        if key in {"entity_id", "entity_type", "position", "labels", "attributes"}:
+            return getattr(self, key)
         raise KeyError(key)
 
 
