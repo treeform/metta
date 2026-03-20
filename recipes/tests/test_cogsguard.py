@@ -230,6 +230,19 @@ def test_train_with_smart_gear_teacher_policy_uri() -> None:
     assert tool.scheduler is not None
 
 
+def test_train_with_teacher_dict() -> None:
+    tool = cogsguard.train(
+        teacher={
+            "policy_uri": "metta://policy/role?gear=10",
+            "mode": "scripted.eer_cloner.sliced",
+        }
+    )
+    assert tool.training_env.supervisor_policy_uri == "metta://policy/role?gear=10"
+    assert tool.trainer.losses.has_loss("teacher_led")
+    assert tool.trainer.losses.has_loss("student_led")
+    assert tool.scheduler is not None
+
+
 def test_train_does_not_enable_teacher_by_default() -> None:
     tool = cogsguard.train()
 

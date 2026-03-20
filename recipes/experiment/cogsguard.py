@@ -520,6 +520,7 @@ def train(
     sweep_mode: bool = False,
     routed_adapter: RoutedAdapterConfig | None = None,
 ) -> tools.TrainTool:
+    teacher = _resolve_role_teacher(teacher)
     if isinstance(policy_architecture, str):
         policy_architecture = PolicyArchitecture.from_spec(policy_architecture)
 

@@ -24,6 +24,26 @@ export DATA_DIR=${DATA_DIR:-./train_dir}
 if [[ "${PYTORCH_CUDA_ALLOC_CONF:-}" != *"expandable_segments"* ]]; then
   export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:+${PYTORCH_CUDA_ALLOC_CONF},}expandable_segments:True"
 fi
+if [[ "${TORCH_CUDA_ARCH_LIST:-}" == "" ]]; then
+  detected_cuda_archs=""
+  if command -v nvidia-smi > /dev/null 2>&1; then
+    detected_cuda_archs="$({
+      nvidia-smi --query-gpu=compute_cap --format=csv,noheader,nounits 2> /dev/null \
+        | awk 'NF { print $1 }' \
+        | sort -u \
+        | tr '\n' ';' \
+        | sed 's/;$//'
+    })"
+  fi
+
+  if [[ -n "$detected_cuda_archs" ]] && [[ "$detected_cuda_archs" =~ ^[0-9]+(\.[0-9]+)?(;[0-9]+(\.[0-9]+)?)*$ ]]; then
+    export TORCH_CUDA_ARCH_LIST="$detected_cuda_archs"
+    echo "[CONFIG] TORCH_CUDA_ARCH_LIST auto-detected: $TORCH_CUDA_ARCH_LIST"
+  else
+    unset TORCH_CUDA_ARCH_LIST
+    echo "[CONFIG] TORCH_CUDA_ARCH_LIST detection failed; relying on PyTorch default"
+  fi
+fi
 
 echo "[INFO] Starting training..."
 
@@ -32,13 +52,35 @@ if [[ -n "${METTA_DD_LOG_FILE:-}" ]]; then
   uv run metta install datadog-agent --non-interactive --profile=softmax-docker || true
 fi
 
-# The PyPI pufferlib-core wheel is CPU-only; rebuild from source with CUDA.
-# This must happen after all uv run/sync calls since they restore the PyPI wheel.
+# The PyPI pufferlib-core wheel is CPU-only; rebuild from source with CUDA support
+# when requested or when CUDA is available to the current Python runtime.
 # --no-build-isolation: let the build see the venv's torch.
-# PUFFERLIB_BUILD_CUDA=1: compile .cu files even if torch can't see the GPU at build time.
+detect_torch_cuda() {
+  uv run python - << 'PY'
+import torch
+print("1" if torch.cuda.is_available() else "0")
+PY
+}
+
 if command -v nvcc > /dev/null 2>&1; then
   echo "Python dependencies installed"
-  PUFFERLIB_BUILD_CUDA=1 uv pip install --no-build-isolation --editable packages/pufferlib-core --no-deps
+  if [[ "${PUFFERLIB_BUILD_CUDA:-}" == "1" ]]; then
+    PUFFERLIB_BUILD_CUDA=1 uv pip install --no-build-isolation --editable packages/pufferlib-core --no-deps
+  else
+    if [[ "$(detect_torch_cuda)" == "1" ]]; then
+      # Keep current behavior when CUDA is visible to torch.
+      uv pip install --no-build-isolation --editable packages/pufferlib-core --no-deps
+    else
+      # Fall back to CPU-only extension build to avoid CUDA arch probing failures
+      # when torch cannot see CUDA even though nvcc is present.
+      PUFFERLIB_DISABLE_CUDA=1 uv pip install --no-build-isolation --editable packages/pufferlib-core --no-deps
+    fi
+  fi
+fi
+
+# Ensure an explicit "no CUDA build" override does not keep the variable set for later steps.
+if [[ "${PUFFERLIB_DISABLE_CUDA:-}" == "1" ]]; then
+  unset PUFFERLIB_DISABLE_CUDA
 fi
 
 set +e
