@@ -53,14 +53,13 @@ def k8s_deployment_replicas_monitor() -> dict:
     been unavailable for the ENTIRE 10-minute window. Brief outages during node
     rotation (typically <2 minutes) won't trigger false alarms.
 
-    Excludes:
-    - observatory-pr-*: PR preview for observatory
-    - softmax-com-pr-*: PR preview for softmax.com
+    Excludes PR and preview deployments.
     """
 
     tags = ", ".join(
         [
             "env:production",
+            "!env:preview",
             "kube_cluster_name:main",
             "!kube_deployment:observatory-pr-*",
             "!kube_deployment:softmax-com-pr-*",
@@ -106,15 +105,14 @@ def k8s_crashloopbackoff_monitor() -> dict:
     Uses max(last_10m) so brief restarts don't trigger - only fires if a pod has
     been in CrashLoopBackOff for the entire 10-minute window.
 
-    Excludes:
-    - monitoring namespace: datadog agent and other infra pods
-    - skypilot-monitor*: expected to crash when no skypilot cluster exists
-    - pr-similarity-cache-*: transient job pods
+    Excludes monitoring namespace, skypilot-monitor, pr-similarity-cache,
+    PR deployments, and all preview environments.
     """
 
     exclude_tags = ", ".join(
         [
             "!kube_namespace:monitoring",
+            "!env:preview",
             "!pod_name:skypilot-monitor*",
             "!pod_name:pr-similarity-cache-*",
             "!pod_name:observatory-pr-*",
