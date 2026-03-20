@@ -149,3 +149,10 @@ resource "aws_eks_access_policy_association" "admin" {
     type = "cluster"
   }
 }
+
+removed {
+  from = kubernetes_manifest.general_purpose_nodepool_disruption
+  lifecycle {
+    destroy = false
+  }
+}
