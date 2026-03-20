@@ -1,12 +1,6 @@
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: argocd-repo-server
-spec:
-  template:
-    spec:
-      volumes:
-        - name: tmp
-          emptyDir: null
-          persistentVolumeClaim:
-            claimName: argocd-repo-server-tmp
+- op: replace
+  path: /spec/template/spec/volumes/4
+  value:
+    name: tmp
+    persistentVolumeClaim:
+      claimName: argocd-repo-server-tmp
