@@ -3,11 +3,12 @@ from collections import OrderedDict
 from contextlib import ExitStack
 from typing import Any, Optional, cast
 
+import numpy as np
 import torch
 from tensordict import TensorDict
 from tensordict.nn import TensorDictSequential
 from torch.nn.parameter import UninitializedParameter
-from torchrl.data import Composite, UnboundedDiscrete
+from torchrl.data import Composite, UnboundedContinuous, UnboundedDiscrete
 
 from metta.agent.policy import Policy, PolicyArchitecture
 from metta.agent.util.torch_backends import build_sdpa_context
@@ -100,8 +101,11 @@ class PolicyAutoBuilder(Policy):
         return self._total_params
 
     def get_agent_experience_spec(self) -> Composite:
+        obs_space = self._policy_env_info.observation_space
+        obs_dtype = torch.from_numpy(np.empty((), dtype=obs_space.dtype)).dtype
+        obs_spec_cls = UnboundedContinuous if np.issubdtype(obs_space.dtype, np.floating) else UnboundedDiscrete
         spec = Composite(
-            env_obs=UnboundedDiscrete(shape=torch.Size([200, 3]), dtype=torch.uint8),
+            env_obs=obs_spec_cls(shape=torch.Size(obs_space.shape), dtype=obs_dtype),
         )
         for layer in self.components.values():
             get_agent_experience_spec = getattr(layer, "get_agent_experience_spec", None)

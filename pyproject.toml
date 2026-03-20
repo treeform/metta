@@ -94,6 +94,12 @@ license = "MIT"
 [project.optional-dependencies]
 tribal-village = ["tribal-village"]
 mamba = ["mamba-ssm"]
+public-envs = [
+  "shimmy[meltingpot]",
+  "dm-meltingpot; python_version < '3.12'",
+  "overcooked-ai",
+  "popgym",
+]
 
 [dependency-groups]
 testing = [

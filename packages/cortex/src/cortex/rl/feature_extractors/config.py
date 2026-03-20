@@ -54,11 +54,20 @@ class BoxCNNFeatureExtractorConfig(BaseModel):
     output_dim: int = Field(default=128, ge=1)
 
 
+class BoxMLPFeatureExtractorConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["box_mlp"] = "box_mlp"
+    hidden_features: list[int] = Field(default_factory=lambda: [256])
+    output_dim: int = Field(default=128, ge=1)
+
+
 FeatureExtractorConfig = Annotated[
     Union[
         TokenPerceiverFeatureExtractorConfig,
         TokenMLPFeatureExtractorConfig,
         BoxCNNFeatureExtractorConfig,
+        BoxMLPFeatureExtractorConfig,
     ],
     Field(discriminator="type"),
 ]
@@ -75,7 +84,7 @@ def feature_extractor_output_dim(config: FeatureExtractorConfig) -> int:
 
 
 def feature_extractor_input_kind(config: FeatureExtractorConfig) -> Literal["tokens", "box"]:
-    if isinstance(config, BoxCNNFeatureExtractorConfig):
+    if isinstance(config, (BoxCNNFeatureExtractorConfig, BoxMLPFeatureExtractorConfig)):
         return "box"
     return "tokens"
 
@@ -98,6 +107,7 @@ def token_feature_extractor_ignore_inventory_power_tokens(config: FeatureExtract
 
 __all__ = [
     "BoxCNNFeatureExtractorConfig",
+    "BoxMLPFeatureExtractorConfig",
     "FeatureExtractorConfig",
     "TokenMLPFeatureExtractorConfig",
     "TokenPerceiverFeatureExtractorConfig",

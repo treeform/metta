@@ -15,12 +15,19 @@ from cortex.rl.feature_extractors import (
 )
 from pydantic import model_validator
 from tensordict import TensorDict
-from torchrl.data import Composite, UnboundedDiscrete
+from torchrl.data import Composite
 
 import pufferlib.pytorch
 from metta.agent.components.actor import ActionProbs, ActionProbsConfig
 from metta.agent.components.feature_extractor import FeatureExtractorComponent, FeatureExtractorComponentConfig
-from metta.agent.components.obs_shim import ObsShimBox, ObsShimBoxConfig, ObsShimTokens, ObsShimTokensConfig
+from metta.agent.components.obs_shim import (
+    ObsShimBox,
+    ObsShimBoxConfig,
+    ObsShimRawBox,
+    ObsShimRawBoxConfig,
+    ObsShimTokens,
+    ObsShimTokensConfig,
+)
 from metta.agent.policy import Policy, PolicyArchitecture
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 
@@ -61,7 +68,7 @@ class PufferDefaultPolicy(Policy):
 
         extractor_input_kind = feature_extractor_input_kind(feature_extractor_cfg)
         if extractor_input_kind == "tokens":
-            self.obs_shim: ObsShimTokens | ObsShimBox = ObsShimTokens(
+            self.obs_shim: ObsShimTokens | ObsShimBox | ObsShimRawBox = ObsShimTokens(
                 policy_env_info,
                 config=ObsShimTokensConfig(
                     in_key="env_obs",
@@ -73,10 +80,16 @@ class PufferDefaultPolicy(Policy):
                 ),
             )
         elif extractor_input_kind == "box":
-            self.obs_shim = ObsShimBox(
-                policy_env_info,
-                config=ObsShimBoxConfig(in_key="env_obs", out_key="obs_features_input"),
-            )
+            if policy_env_info.observation_kind == "box":
+                self.obs_shim = ObsShimRawBox(
+                    policy_env_info,
+                    config=ObsShimRawBoxConfig(in_key="env_obs", out_key="obs_features_input"),
+                )
+            else:
+                self.obs_shim = ObsShimBox(
+                    policy_env_info,
+                    config=ObsShimBoxConfig(in_key="env_obs", out_key="obs_features_input"),
+                )
         else:
             raise ValueError(f"Unsupported feature extractor input kind: {extractor_input_kind}")
 
@@ -245,12 +258,7 @@ class PufferDefaultPolicy(Policy):
         return None
 
     def get_agent_experience_spec(self) -> Composite:
-        return Composite(
-            env_obs=UnboundedDiscrete(shape=torch.Size([200, 3]), dtype=torch.uint8),
-            dones=UnboundedDiscrete(shape=torch.Size([]), dtype=torch.float32),
-            truncateds=UnboundedDiscrete(shape=torch.Size([]), dtype=torch.float32),
-            agent_slot_ids=UnboundedDiscrete(shape=torch.Size([1]), dtype=torch.int64),
-        )
+        return super().get_agent_experience_spec()
 
     @property
     def device(self) -> torch.device:

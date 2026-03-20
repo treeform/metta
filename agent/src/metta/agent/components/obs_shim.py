@@ -498,3 +498,50 @@ class ObsShimBox(nn.Module):
         td = self.token_to_box_shim(td)
         td = self.observation_normalizer(td)
         return td
+
+
+class ObsShimRawBoxConfig(ComponentConfig):
+    in_key: str
+    out_key: str
+    name: str = "obs_shim_raw_box"
+
+    def make_component(self, env):
+        return ObsShimRawBox(env, config=self)
+
+
+class ObsShimRawBox(nn.Module):
+    def __init__(self, policy_env_info, config: ObsShimRawBoxConfig) -> None:
+        super().__init__()
+        self.in_key = config.in_key
+        self.out_key = config.out_key
+        self.register_buffer("_obs_low", torch.zeros(1, dtype=torch.float32), persistent=False)
+        self.register_buffer("_obs_scale", torch.ones(1, dtype=torch.float32), persistent=False)
+        self._normalize = False
+        self.initialize_to_environment(policy_env_info, torch.device("cpu"))
+
+    def initialize_to_environment(
+        self,
+        policy_env_info: "PolicyEnvInterface",
+        device: torch.device,
+    ) -> None:
+        low = policy_env_info.observation_low
+        high = policy_env_info.observation_high
+        if low is not None and high is not None:
+            low_value = float(low)
+            high_value = float(high)
+            self._normalize = high_value > low_value
+            if self._normalize:
+                self._obs_low = torch.tensor([low_value], dtype=torch.float32, device=device)
+                self._obs_scale = torch.tensor([high_value - low_value], dtype=torch.float32, device=device)
+                return
+
+        self._normalize = False
+        self._obs_low = torch.zeros(1, dtype=torch.float32, device=device)
+        self._obs_scale = torch.ones(1, dtype=torch.float32, device=device)
+
+    def forward(self, td: TensorDict):
+        observations = td[self.in_key].to(torch.float32)
+        if self._normalize:
+            observations = (observations - self._obs_low) / self._obs_scale
+        td[self.out_key] = observations
+        return td

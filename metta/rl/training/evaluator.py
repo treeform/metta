@@ -7,22 +7,29 @@ import os
 import uuid
 from typing import Any, Optional
 
+import numpy as np
 import torch
 from pydantic import Field
+from tensordict import TensorDict
 
+from metta.agent.policy import Policy
+from metta.agent.utils import ensure_sequence_metadata
 from metta.app_backend.clients.stats_client import StatsClient
 from metta.common.util.git_helpers import GitError, get_task_commit_hash
 from metta.common.util.git_repo import REPO_SLUG
 from metta.common.util.heartbeat import record_heartbeat
 from metta.common.wandb.context import WandbRun
 from metta.rl.curriculum import Curriculum
+from metta.rl.external import ExternalEnvironmentConfig, make_external_env
 from metta.rl.training import TrainerComponent
 from metta.rl.utils import should_run
+from metta.rl.wandb import POLICY_EVALUATOR_EPOCH_METRIC, POLICY_EVALUATOR_STEP_METRIC
 from metta.sim.handle_results import render_eval_summary
 from metta.sim.simulate_and_record import ObservatoryWriter, WandbWriter, simulate_and_record
 from metta.sim.simulation_config import SimulationConfig
 from metta.tools.utils.auto_config import auto_replay_dir
 from mettagrid.base_config import Config
+from mettagrid.policy.loader import initialize_or_load_policy
 from mettagrid.policy.policy import PolicySpec
 from mettagrid.util.uri_resolvers.schemes import policy_spec_from_uri, resolve_uri
 
@@ -38,6 +45,11 @@ class EvaluatorConfig(Config):
         description="Run evals locally. Defaults to True locally, False on SkyPilot.",
     )
     num_training_tasks: int = 2
+    num_external_episodes: int = Field(
+        default=2,
+        ge=1,
+        description="Number of episodic rollouts to run when evaluating external environments locally.",
+    )
     parallel_evals: int = Field(
         default=9,
         description="Max number of simulations to run in parallel during eval; set to 1 to keep sequential",
@@ -71,6 +83,55 @@ class NoOpEvaluator(TrainerComponent):
 
     def on_epoch_end(self, epoch: int) -> None:  # type: ignore[override]
         pass
+
+
+def _resolve_eval_policy_uri(
+    *,
+    context: Any,
+    policy_name_override: str | None,
+    epoch: int,
+    evaluator_name: str,
+) -> tuple[str, str] | None:
+    trainable_policy_names = [
+        name for name, cfg in context.policy_assets.configs.items() if cfg.trainable and cfg.optimizer is not None
+    ]
+    if not trainable_policy_names:
+        logger.warning("%s: skipping epoch %s because no trainable policies are available", evaluator_name, epoch)
+        return None
+
+    policy_name = policy_name_override
+    if policy_name is not None:
+        if policy_name not in trainable_policy_names:
+            logger.warning(
+                "%s: skipping epoch %s because policy_name=%s is not trainable. Trainable policies: %s",
+                evaluator_name,
+                epoch,
+                policy_name,
+                trainable_policy_names,
+            )
+            return None
+    else:
+        if len(trainable_policy_names) != 1:
+            logger.warning(
+                "%s: skipping epoch %s because multiple trainable policies are available: %s",
+                evaluator_name,
+                epoch,
+                trainable_policy_names,
+            )
+            return None
+        policy_name = trainable_policy_names[0]
+
+    policy_uri = context.latest_policy_uris[policy_name]
+    if not policy_uri:
+        logger.warning(
+            "%s: skipping epoch %s because no checkpoint is available for policy %s",
+            evaluator_name,
+            epoch,
+            policy_name,
+        )
+        return None
+
+    return policy_name, policy_uri
 
 
 class Evaluator(TrainerComponent):
@@ -242,44 +303,15 @@ class Evaluator(TrainerComponent):
         if not self.should_evaluate(epoch):
             return
 
-        trainable_policy_names = [
-            name
-            for name, cfg in self.context.policy_assets.configs.items()
-            if cfg.trainable and cfg.optimizer is not None
-        ]
-        if not trainable_policy_names:
-            logger.warning("Evaluator: skipping epoch %s because no trainable policies are available", epoch)
+        resolved = _resolve_eval_policy_uri(
+            context=self.context,
+            policy_name_override=self._config.policy_name,
+            epoch=epoch,
+            evaluator_name="Evaluator",
+        )
+        if resolved is None:
             return
-
-        policy_name = self._config.policy_name
-        if policy_name is not None:
-            if policy_name not in trainable_policy_names:
-                logger.warning(
-                    "Evaluator: skipping epoch %s because policy_name=%s is not trainable. Trainable policies: %s",
-                    epoch,
-                    policy_name,
-                    trainable_policy_names,
-                )
-                return
-        else:
-            if len(trainable_policy_names) != 1:
-                logger.warning(
-                    "Evaluator: skipping epoch %s because multiple trainable policies are available: %s",
-                    epoch,
-                    trainable_policy_names,
-                )
-                return
-            policy_name = trainable_policy_names[0]
-
-        policy_uri = self.context.latest_policy_uris.get(policy_name)
-
-        if not policy_uri:
-            logger.warning(
-                "Evaluator: skipping epoch %s because no checkpoint is available for policy %s",
-                epoch,
-                policy_name,
-            )
-            return
+        _policy_name, policy_uri = resolved
 
         curriculum: Curriculum | None = getattr(self.context.env, "_curriculum", None)
         if curriculum is None:
@@ -292,3 +324,168 @@ class Evaluator(TrainerComponent):
             epoch=epoch,
             agent_step=self.context.agent_step,
         )
+
+
+class ExternalEvaluator(TrainerComponent):
+    """Local episodic evaluator for external Gymnasium and PettingZoo environments."""
+
+    def __init__(
+        self,
+        config: EvaluatorConfig,
+        env_config: ExternalEnvironmentConfig,
+        policy_env_info,
+        device: torch.device,
+        seed: int,
+        wandb_run: WandbRun | None = None,
+    ) -> None:
+        super().__init__(epoch_interval=max(1, config.epoch_interval))
+        self._config = config
+        self._env_config = env_config
+        self._policy_env_info = policy_env_info
+        self._device = device
+        self._seed = seed
+        self._wandb_run = wandb_run
+        self._prev_epoch_for_evaluation: Optional[int] = None
+
+    def should_evaluate(self, epoch: int) -> bool:
+        interval = self._config.epoch_interval
+        if interval <= 0:
+            return False
+        should_evaluate = should_run(epoch, interval, previous=self._prev_epoch_for_evaluation)
+        self._prev_epoch_for_evaluation = epoch
+        return should_evaluate
+
+    def on_epoch_end(self, epoch: int) -> None:
+        if not self.should_evaluate(epoch):
+            return
+        if not self._config.evaluate_local:
+            logger.warning("ExternalEvaluator: remote evaluation is not implemented; skipping epoch %s", epoch)
+            return
+
+        resolved = _resolve_eval_policy_uri(
+            context=self.context,
+            policy_name_override=self._config.policy_name,
+            epoch=epoch,
+            evaluator_name="ExternalEvaluator",
+        )
+        if resolved is None:
+            return
+        _policy_name, policy_uri = resolved
+
+        policy_spec = policy_spec_from_uri(policy_uri, device=str(self._device))
+        policy = initialize_or_load_policy(
+            self._policy_env_info,
+            policy_spec,
+            device_override=str(self._device),
+        )
+        if not isinstance(policy, Policy):
+            raise TypeError(
+                f"External evaluation requires a trainable Metta policy checkpoint, got {type(policy).__name__}"
+            )
+        policy.eval()
+
+        returns: list[float] = []
+        lengths: list[int] = []
+        for episode_idx in range(self._config.num_external_episodes):
+            episode_return, episode_length = self._run_episode(policy, episode_seed=self._seed + epoch + episode_idx)
+            returns.append(episode_return)
+            lengths.append(episode_length)
+
+        payload = {
+            POLICY_EVALUATOR_STEP_METRIC: float(self.context.agent_step),
+            POLICY_EVALUATOR_EPOCH_METRIC: float(epoch),
+            "evaluator/external_return_mean": float(np.mean(returns)),
+            "evaluator/external_return_std": float(np.std(returns)),
+            "evaluator/external_length_mean": float(np.mean(lengths)),
+        }
+        logger.info(
+            "External evaluation epoch=%s return_mean=%.3f return_std=%.3f length_mean=%.1f",
+            epoch,
+            payload["evaluator/external_return_mean"],
+            payload["evaluator/external_return_std"],
+            payload["evaluator/external_length_mean"],
+        )
+        if self._wandb_run:
+            self._wandb_run.log(payload, step=self.context.agent_step)
+
+    def _run_episode(self, policy: Policy, *, episode_seed: int) -> tuple[float, int]:
+        env = make_external_env(self._env_config)
+        try:
+            policy.reset()
+            policy.reset_memory()
+
+            if self._env_config.api == "gymnasium":
+                observation, _info = env.reset(seed=episode_seed)
+                done = False
+                truncated = False
+                episode_return = 0.0
+                episode_length = 0
+
+                while not (done or truncated):
+                    action = int(
+                        self._compute_actions(
+                            policy,
+                            observations=np.expand_dims(observation, axis=0),
+                            dones=np.asarray([done], dtype=np.float32),
+                            truncateds=np.asarray([truncated], dtype=np.float32),
+                            t_in_row=episode_length,
+                        )[0]
+                    )
+                    observation, reward, done, truncated, _info = env.step(action)
+                    episode_return += float(reward)
+                    episode_length += 1
+
+                return episode_return, episode_length
+
+            observations, _infos = env.reset(seed=episode_seed)
+            possible_agents = list(env.possible_agents)
+            terminations = {agent: False for agent in possible_agents}
+            truncations = {agent: False for agent in possible_agents}
+            episode_return = 0.0
+            episode_length = 0
+
+            while env.agents:
+                action_values = self._compute_actions(
+                    policy,
+                    observations=np.stack([observations[agent] for agent in possible_agents], axis=0),
+                    dones=np.asarray([terminations[agent] for agent in possible_agents], dtype=np.float32),
+                    truncateds=np.asarray([truncations[agent] for agent in possible_agents], dtype=np.float32),
+                    t_in_row=episode_length,
+                )
+                actions = {agent: int(action_values[idx]) for idx, agent in enumerate(possible_agents)}
+                observations, rewards, terminations, truncations, _infos = env.step(actions)
+                episode_return += float(np.mean(list(rewards.values())))
+                episode_length += 1
+                if not env.agents:
+                    break
+
+            return episode_return, episode_length
+        finally:
+            env.close()
+
+    def _compute_actions(
+        self,
+        policy: Policy,
+        *,
+        observations: np.ndarray,
+        dones: np.ndarray,
+        truncateds: np.ndarray,
+        t_in_row: int,
+    ) -> np.ndarray:
+        batch_size = int(observations.shape[0])
+        device = policy.device
+        td = TensorDict(
+            {
+                "env_obs": torch.as_tensor(observations, device=device),
+                "dones": torch.as_tensor(dones, dtype=torch.float32, device=device),
+                "truncateds": torch.as_tensor(truncateds, dtype=torch.float32, device=device),
+                "agent_slot_ids": torch.arange(batch_size, dtype=torch.long, device=device).unsqueeze(1),
+                "row_id": torch.arange(batch_size, dtype=torch.long, device=device),
+                "t_in_row": torch.full((batch_size,), t_in_row, dtype=torch.long, device=device),
+            },
+            batch_size=[batch_size],
+        )
+        ensure_sequence_metadata(td, batch_size=batch_size, time_steps=1)
+        with torch.no_grad():
+            policy.forward(td)
+        return td["actions"].detach().to(device="cpu", dtype=torch.long).numpy()

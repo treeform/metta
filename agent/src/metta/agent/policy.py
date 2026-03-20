@@ -16,12 +16,14 @@ from pydantic import ConfigDict
 from safetensors.torch import load_file as load_safetensors_file
 from tensordict import TensorDict
 from torch.nn.parallel import DistributedDataParallel
-from torchrl.data import Composite, UnboundedDiscrete
+from torchrl.data import Composite, UnboundedContinuous, UnboundedDiscrete
 
 from metta.agent.components.component_config import ComponentConfig
 from metta.agent.components.obs_shim import (
     ObsShimBox,
     ObsShimBoxConfig,
+    ObsShimRawBox,
+    ObsShimRawBoxConfig,
     ObsShimTokens,
     ObsShimTokensConfig,
 )
@@ -146,11 +148,13 @@ class Policy(MultiAgentPolicy, nn.Module):
 
     def get_agent_experience_spec(self) -> Composite:
         """Return the policy's required experience spec."""
-
+        obs_space = self._policy_env_info.observation_space
+        obs_dtype = torch.from_numpy(np.empty((), dtype=obs_space.dtype)).dtype
+        obs_spec_cls = UnboundedContinuous if np.issubdtype(obs_space.dtype, np.floating) else UnboundedDiscrete
         return Composite(
-            env_obs=UnboundedDiscrete(shape=torch.Size([200, 3]), dtype=torch.uint8),
-            dones=UnboundedDiscrete(shape=torch.Size([]), dtype=torch.float32),
-            truncateds=UnboundedDiscrete(shape=torch.Size([]), dtype=torch.float32),
+            env_obs=obs_spec_cls(shape=torch.Size(obs_space.shape), dtype=obs_dtype),
+            dones=UnboundedContinuous(shape=torch.Size([]), dtype=torch.float32),
+            truncateds=UnboundedContinuous(shape=torch.Size([]), dtype=torch.float32),
             agent_slot_ids=UnboundedDiscrete(shape=torch.Size([1]), dtype=torch.int64),
         )
 
@@ -389,10 +393,16 @@ class ExternalPolicyWrapper(Policy):
         first_parameter = next(policy.parameters(), None)
         self._device = first_parameter.device if first_parameter is not None else torch.device("cpu")
         if box_obs:
-            self.obs_shaper = ObsShimBox(
-                policy_env_interface,
-                config=ObsShimBoxConfig(in_key="env_obs", out_key="obs"),
-            )
+            if policy_env_interface.observation_kind == "box":
+                self.obs_shaper = ObsShimRawBox(
+                    policy_env_interface,
+                    config=ObsShimRawBoxConfig(in_key="env_obs", out_key="obs"),
+                )
+            else:
+                self.obs_shaper = ObsShimBox(
+                    policy_env_interface,
+                    config=ObsShimBoxConfig(in_key="env_obs", out_key="obs"),
+                )
         else:
             self.obs_shaper = ObsShimTokens(
                 policy_env_interface,

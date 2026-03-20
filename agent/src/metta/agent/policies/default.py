@@ -20,7 +20,7 @@ from metta.agent.components.component_config import ComponentConfig
 from metta.agent.components.cortex import CortexTDConfig
 from metta.agent.components.feature_extractor import FeatureExtractorComponentConfig
 from metta.agent.components.misc import MLPConfig, ReshapeActionsFeaturesConfig, SplitFirstFeaturesConfig
-from metta.agent.components.obs_shim import ObsShimBoxConfig, ObsShimTokensConfig
+from metta.agent.components.obs_shim import ObsShimBoxConfig, ObsShimRawBoxConfig, ObsShimTokensConfig
 from metta.agent.policy import Policy, PolicyArchitecture
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 
@@ -72,7 +72,10 @@ class DefaultPolicyConfig(PolicyArchitecture):
                 )
             )
         elif extractor_input_kind == "box":
-            components.append(ObsShimBoxConfig(in_key="env_obs", out_key="obs_features_input"))
+            if policy_env_info.observation_kind == "box":
+                components.append(ObsShimRawBoxConfig(in_key="env_obs", out_key="obs_features_input"))
+            else:
+                components.append(ObsShimBoxConfig(in_key="env_obs", out_key="obs_features_input"))
         else:
             raise ValueError(f"Unsupported feature extractor input kind: {extractor_input_kind}")
 

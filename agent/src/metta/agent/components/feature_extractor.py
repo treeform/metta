@@ -3,6 +3,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 from cortex.rl.feature_extractors import (
+    BoxMLPFeatureExtractorConfig,
     FeatureExtractorConfig,
     build_feature_extractor,
     feature_extractor_input_kind,
@@ -35,12 +36,21 @@ class FeatureExtractorComponent(nn.Module):
             self.extractor = build_feature_extractor(self.config.feature_extractor)
             return
 
+        obs_shape = tuple(int(dim) for dim in policy_env_interface.observation_space.shape)
+        if isinstance(self.config.feature_extractor, BoxMLPFeatureExtractorConfig):
+            self.extractor = build_feature_extractor(
+                self.config.feature_extractor,
+                input_shape=obs_shape,
+            )
+            return
+
         in_channels = _resolve_box_channels(policy_env_interface)
         input_hw = (int(policy_env_interface.obs_height), int(policy_env_interface.obs_width))
         self.extractor = build_feature_extractor(
             self.config.feature_extractor,
             in_channels=in_channels,
             input_hw=input_hw,
+            input_shape=obs_shape,
         )
 
     def forward(self, td: TensorDict) -> TensorDict:

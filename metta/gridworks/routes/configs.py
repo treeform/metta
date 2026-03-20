@@ -56,6 +56,8 @@ def make_configs_router() -> APIRouter:
         if isinstance(cfg, CurriculumEnvConfig):
             return cfg.make().get_task().config.game.map_builder
         if isinstance(cfg, TrainTool):
+            if cfg.training_env.curriculum is None:
+                raise HTTPException(status_code=400, detail="External training configs do not expose a map builder")
             return config_to_map_builder(cfg.training_env.curriculum)
 
         raise HTTPException(

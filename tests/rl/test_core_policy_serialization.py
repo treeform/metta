@@ -4,6 +4,7 @@ import pytest
 from cortex import AxonCellConfig, RoutedAdapterConfig
 from cortex.rl.feature_extractors import (
     BoxCNNFeatureExtractorConfig,
+    BoxMLPFeatureExtractorConfig,
     TokenMLPFeatureExtractorConfig,
     TokenPerceiverFeatureExtractorConfig,
 )
@@ -54,6 +55,11 @@ def _assert_round_trip(
             DefaultPolicyConfig(feature_extractor=BoxCNNFeatureExtractorConfig(output_dim=96, hidden_dim=192)),
             None,
             id="box-cnn-extractor",
+        ),
+        pytest.param(
+            DefaultPolicyConfig(feature_extractor=BoxMLPFeatureExtractorConfig(output_dim=96, hidden_features=[192])),
+            None,
+            id="box-mlp-extractor",
         ),
         pytest.param(
             DefaultPolicyConfig(feature_extractor=_token_perceiver_extractor()),

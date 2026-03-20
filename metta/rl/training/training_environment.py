@@ -11,10 +11,11 @@ from typing import Any, Literal, Optional, Tuple
 
 import numpy as np
 import torch
-from pydantic import Field
+from pydantic import Field, model_validator
 from torch import Tensor
 
 from metta.rl.curriculum import Curriculum, CurriculumConfig, env_curriculum
+from metta.rl.external import ExternalEnvironmentConfig, inspect_external_env, make_external_vecenv
 from metta.rl.training.batch import calculate_batch_sizes
 from metta.rl.vecenv import make_vecenv
 from mettagrid.base_config import Config
@@ -45,8 +46,14 @@ def guess_vectorization() -> Literal["serial", "multiprocessing"]:
 class TrainingEnvironmentConfig(Config):
     """Configuration for training environment."""
 
-    curriculum: CurriculumConfig = env_curriculum(make_arena(num_agents=24))
+    source: Literal["mettagrid", "external"] = Field(default="mettagrid")
+    """Where the training environment is sourced from."""
+
+    curriculum: CurriculumConfig | None = env_curriculum(make_arena(num_agents=24))
     """Curriculum configuration for task selection"""
+
+    external: ExternalEnvironmentConfig | None = None
+    """External environment configuration used when source='external'."""
 
     num_workers: int = Field(default=1, ge=1)
     """Number of parallel workers for environment"""
@@ -97,6 +104,18 @@ class TrainingEnvironmentConfig(Config):
             "Leave empty to avoid per-step stats IPC overhead."
         ),
     )
+
+    @model_validator(mode="after")
+    def _validate_source(self) -> "TrainingEnvironmentConfig":
+        if self.source == "mettagrid":
+            if self.curriculum is None:
+                raise ValueError("TrainingEnvironmentConfig.curriculum is required when source='mettagrid'")
+        else:
+            if self.external is None:
+                raise ValueError("TrainingEnvironmentConfig.external is required when source='external'")
+            if self.supervisor_policy_uri is not None:
+                raise ValueError("External environments do not support env-side supervisor_policy_uri")
+        return self
 
 
 @dataclass
@@ -164,6 +183,8 @@ class VectorizedTrainingEnvironment(TrainingEnvironment):
     ):
         """Initialize training environment."""
         super().__init__()
+        if cfg.source == "external" and supervisor_policy_spec is not None:
+            raise ValueError("External environments do not support env-side supervisor policies")
         self._id = uuid.uuid4().hex[:12]
         self._num_agents = 0
         self._batch_size = 0
@@ -173,9 +194,18 @@ class VectorizedTrainingEnvironment(TrainingEnvironment):
         self._curriculum = None
         self._vecenv = None
 
-        self._curriculum = Curriculum(cfg.curriculum)
-        env_cfg = self._curriculum.get_task().config
-        self._num_agents = env_cfg.game.num_agents
+        env_cfg = None
+        if cfg.source == "mettagrid":
+            assert cfg.curriculum is not None
+            self._curriculum = Curriculum(cfg.curriculum)
+            env_cfg = self._curriculum.get_task().config
+            self._num_agents = env_cfg.game.num_agents
+            self._policy_env_info = PolicyEnvInterface.from_mg_cfg(env_cfg)
+        else:
+            assert cfg.external is not None
+            external_info = inspect_external_env(cfg.external)
+            self._num_agents = external_info.num_agents
+            self._policy_env_info = external_info.policy_env_info
 
         self._replay_directory: Path | None = None
         if cfg.write_replays:
@@ -214,19 +244,32 @@ class VectorizedTrainingEnvironment(TrainingEnvironment):
         if self._replay_directory is not None:
             replay_writer = ReplayLogWriter(str(self._replay_directory))
 
-        self._vecenv = make_vecenv(
-            self._curriculum,
-            cfg.vectorization,
-            supervisor_policy_spec=supervisor_policy_spec,
-            num_envs=self._num_envs,
-            batch_size=self._batch_size,
-            num_workers=num_workers,
-            zero_copy=cfg.zero_copy,
-            sync_traj=cfg.sync_traj,
-            maps_cache_size=cfg.maps_cache_size,
-            step_info_keys=cfg.step_info_keys,
-            replay_writer=replay_writer,
-        )
+        if cfg.source == "mettagrid":
+            assert self._curriculum is not None
+            self._vecenv = make_vecenv(
+                self._curriculum,
+                cfg.vectorization,
+                supervisor_policy_spec=supervisor_policy_spec,
+                num_envs=self._num_envs,
+                batch_size=self._batch_size,
+                num_workers=num_workers,
+                zero_copy=cfg.zero_copy,
+                sync_traj=cfg.sync_traj,
+                maps_cache_size=cfg.maps_cache_size,
+                step_info_keys=cfg.step_info_keys,
+                replay_writer=replay_writer,
+            )
+        else:
+            assert cfg.external is not None
+            self._vecenv = make_external_vecenv(
+                cfg.external,
+                cfg.vectorization,
+                num_envs=self._num_envs,
+                batch_size=self._batch_size,
+                num_workers=num_workers,
+                zero_copy=cfg.zero_copy,
+                sync_traj=cfg.sync_traj,
+            )
 
         # NOTE: Downstream rollout code currently assumes that PufferLib returns
         # contiguous agent id ranges so we can treat them as a slice; that matches
@@ -236,12 +279,10 @@ class VectorizedTrainingEnvironment(TrainingEnvironment):
         # Initialize environment with seed
         self._vecenv.async_reset(cfg.seed)
 
-        # Create policy environment interface from config
-        self._policy_env_info = PolicyEnvInterface.from_mg_cfg(env_cfg)
-
     def __repr__(self) -> str:
         return (
             f"VectorizedTrainingEnvironment("
+            f"source={'mettagrid' if self._curriculum is not None else 'external'},"
             f"num_envs={self._num_envs},"
             f"batch_size={self._batch_size},"
             f"target_batch_size={self._target_batch_size},"
@@ -311,8 +352,9 @@ class VectorizedTrainingEnvironment(TrainingEnvironment):
 
         # Convert to tensors
         o = torch.as_tensor(o)
-        if o.ndim == 2:
-            # Some vecenv backends collapse the batch axis when only one env/agent is ready
+        expected_obs_ndim = len(tuple(self.single_observation_space.shape))
+        if o.ndim == expected_obs_ndim:
+            # Some vecenv backends collapse the batch axis when only one env/agent is ready.
             o = o.unsqueeze(0)
         r = torch.as_tensor(r)
         d = torch.as_tensor(d)

@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from metta.rl.training.context_checkpointer import ContextCheckpointer
     from metta.rl.training.core import CoreTrainingLoop, RolloutResult
     from metta.rl.training.distributed_helper import DistributedHelper
-    from metta.rl.training.evaluator import Evaluator, EvaluatorConfig, NoOpEvaluator
+    from metta.rl.training.evaluator import Evaluator, EvaluatorConfig, ExternalEvaluator, NoOpEvaluator
     from metta.rl.training.experience import Experience
     from metta.rl.training.gradient_reporter import GradientReporter, GradientReporterConfig
     from metta.rl.training.heartbeat import Heartbeat, HeartbeatConfig
@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     )
     from metta.rl.training.torch_profiler import TorchProfiler
     from metta.rl.training.training_environment import (
+        ExternalEnvironmentConfig,
         TrainingEnvironment,
         TrainingEnvironmentConfig,
         VectorizedTrainingEnvironment,
@@ -49,6 +50,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "DistributedHelper": ("metta.rl.training.distributed_helper", "DistributedHelper"),
     "Evaluator": ("metta.rl.training.evaluator", "Evaluator"),
     "EvaluatorConfig": ("metta.rl.training.evaluator", "EvaluatorConfig"),
+    "ExternalEvaluator": ("metta.rl.training.evaluator", "ExternalEvaluator"),
     "Experience": ("metta.rl.training.experience", "Experience"),
     "GradientReporter": ("metta.rl.training.gradient_reporter", "GradientReporter"),
     "GradientReporterConfig": ("metta.rl.training.gradient_reporter", "GradientReporterConfig"),
@@ -68,6 +70,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "TrainerCallback": ("metta.rl.training.component", "TrainerCallback"),
     "TrainerComponent": ("metta.rl.training.component", "TrainerComponent"),
     "TrainerState": ("metta.rl.training.component_context", "TrainerState"),
+    "ExternalEnvironmentConfig": ("metta.rl.training.training_environment", "ExternalEnvironmentConfig"),
     "TrainingEnvironment": ("metta.rl.training.training_environment", "TrainingEnvironment"),
     "TrainingEnvironmentConfig": ("metta.rl.training.training_environment", "TrainingEnvironmentConfig"),
     "TrainingEnvWindow": ("metta.rl.training.component_context", "TrainingEnvWindow"),
@@ -87,6 +90,7 @@ __all__ = [
     "DistributedHelper",
     "Evaluator",
     "EvaluatorConfig",
+    "ExternalEvaluator",
     "Experience",
     "GradientReporter",
     "GradientReporterConfig",
@@ -106,6 +110,7 @@ __all__ = [
     "TrainerCallback",
     "TrainerComponent",
     "TrainerState",
+    "ExternalEnvironmentConfig",
     "TrainingEnvironment",
     "TrainingEnvironmentConfig",
     "TrainingEnvWindow",
