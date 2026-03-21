@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from cog_cognition.planning import HierarchicalPlanner
+from cog_cognition.planning.models import AgendaPlan, SubtaskPlan
 from cog_cognition.test_support import (
     build_aligner_state,
     build_state,
@@ -11,6 +12,7 @@ from cog_cognition.test_support import (
     neutralized_junction,
 )
 from cog_cyborg.memory import MemoryStore
+from mettagrid_sdk.sdk.state import GridPosition
 
 
 def test_planner_holds_plan_until_trigger_fires() -> None:
@@ -184,3 +186,34 @@ def test_planner_pressure_completion_handles_missing_team_summary() -> None:
     assert second.mode == "replan"
     assert second.plan.active_subtask.kind == "survey_visible_region"
     assert any(trigger.trigger_type == "subtask_completed" for trigger in second.triggers)
+
+
+def test_agenda_plan_renders_plan_markdown() -> None:
+    plan = AgendaPlan(
+        agenda_id="agenda-1",
+        summary="Capture east junction",
+        role_context="aligner",
+        created_step=20,
+        updated_step=21,
+        active_subtask=SubtaskPlan(
+            subtask_id="subtask-1",
+            kind="capture_neutral_junction",
+            summary="Take the east neutral junction",
+            target_entity_id="junction@1,0",
+            target_owner="neutral",
+            target_position=GridPosition(x=1, y=0),
+            target_tags=["east_lane", "junction"],
+            success_conditions=["junction becomes friendly"],
+            failure_conditions=["enemy_seen"],
+        ),
+        supporting_memory_ids=["belief-east"],
+        notes=["Lane is currently quiet."],
+    )
+
+    markdown = plan.as_plan_markdown()
+
+    assert "# Plan: Capture east junction" in markdown
+    assert "- target_owner: neutral" in markdown
+    assert "- target_position: (1, 0)" in markdown
+    assert "## Success Conditions" in markdown
+    assert "- belief-east" in markdown

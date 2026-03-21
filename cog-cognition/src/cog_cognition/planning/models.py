@@ -46,6 +46,45 @@ class AgendaPlan(BaseModel):
             location=self.active_subtask.target_position,
         )
 
+    def as_plan_markdown(self) -> str:
+        lines = [
+            f"# Plan: {self.summary}",
+            "",
+            f"- agenda_id: {self.agenda_id}",
+            f"- status: {self.status}",
+            f"- role: {self.role_context or 'unknown'}",
+            f"- created_step: {self.created_step if self.created_step is not None else 'unknown'}",
+            f"- updated_step: {self.updated_step if self.updated_step is not None else 'unknown'}",
+            "",
+            "## Active Subtask",
+            "",
+            f"- kind: {self.active_subtask.kind}",
+            f"- summary: {self.active_subtask.summary}",
+        ]
+        if self.active_subtask.target_entity_id is not None:
+            lines.append(f"- target_entity_id: {self.active_subtask.target_entity_id}")
+        if self.active_subtask.target_owner is not None:
+            lines.append(f"- target_owner: {self.active_subtask.target_owner}")
+        if self.active_subtask.target_position is not None:
+            lines.append(
+                f"- target_position: ({self.active_subtask.target_position.x}, {self.active_subtask.target_position.y})"
+            )
+        if self.active_subtask.target_tags:
+            lines.append(f"- target_tags: {', '.join(self.active_subtask.target_tags)}")
+        if self.active_subtask.success_conditions:
+            lines.extend(["", "## Success Conditions", ""])
+            lines.extend(f"- {condition}" for condition in self.active_subtask.success_conditions)
+        if self.active_subtask.failure_conditions:
+            lines.extend(["", "## Failure Conditions", ""])
+            lines.extend(f"- {condition}" for condition in self.active_subtask.failure_conditions)
+        if self.notes:
+            lines.extend(["", "## Notes", ""])
+            lines.extend(f"- {note}" for note in self.notes)
+        if self.supporting_memory_ids:
+            lines.extend(["", "## Supporting Memory", ""])
+            lines.extend(f"- {record_id}" for record_id in self.supporting_memory_ids)
+        return "\n".join(lines) + "\n"
+
 
 class ReactionTrigger(BaseModel):
     trigger_type: str

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from cog_cognition.planning import HierarchicalPlanner
-from cog_cognition.reflection import ReflectionEngine
+from cog_cognition.reflection import ReflectionEngine, summarize_artifact_store
 from cog_cognition.test_support import append_event, build_state, friendly_hub
 from cog_cyborg.memory import MemoryStore
+from cog_cyborg.runtime.models import ExperienceTraceRecord, ReviewDecisionRecord
+from cog_cyborg.test_support import build_artifact_store
 
 
 def test_reflection_synthesizes_lane_contested_belief_from_repeated_enemy_pressure() -> None:
@@ -154,3 +156,66 @@ def test_reflection_beliefs_feed_existing_planner() -> None:
 
     assert decision.plan.active_subtask.kind == "explore_frontier"
     assert "west_lane" in decision.plan.active_subtask.target_tags
+
+
+def test_summarize_artifact_store_reports_repeated_runtime_patterns(tmp_path) -> None:
+    store = build_artifact_store(tmp_path)
+    for step in (10, 15, 25):
+        store.append_experience_record(
+            ExperienceTraceRecord(
+                step=step,
+                agent_id=0,
+                summary=f"step {step}",
+                logs=[
+                    "warning:still mining one extractor",
+                    "warning:deposit path blocked",
+                    f"info:phase shift applied {step}",
+                ],
+            )
+        )
+    store.append_experience_record(
+        ExperienceTraceRecord(
+            step=30,
+            agent_id=0,
+            summary="step 30",
+            logs=["warning:deposit path blocked"],
+        )
+    )
+    store.append_decision_record(
+        ReviewDecisionRecord(
+            step=25,
+            agent_id=0,
+            trigger_name="extractor_fixation",
+            action="memory_and_policy",
+            request_summary="Rewrite the opening.",
+            policy_updated=True,
+            plan_updated=True,
+        )
+    )
+    store.append_decision_record(
+        ReviewDecisionRecord(
+            step=80,
+            agent_id=0,
+            trigger_name="extractor_fixation",
+            action="memory",
+            request_summary="Still stuck.",
+            scratchpad_updated=True,
+        )
+    )
+
+    summary = summarize_artifact_store(store)
+
+    assert summary.total_steps == 80
+    assert summary.total_reviews == 2
+    assert summary.policy_updates == 1
+    assert summary.plan_updates == 1
+    assert summary.scratchpad_updates == 1
+    assert summary.repeated_logs == [
+        "warning:deposit path blocked x4",
+        "warning:still mining one extractor x3",
+    ]
+    assert summary.repeated_triggers == ["extractor_fixation x2"]
+    assert "Accepted 1 live policy rewrite(s)." in summary.notable_successes
+    assert any("The same review trigger fired multiple times" in item for item in summary.notable_failures)
+    assert "Promote the repeated runtime log" in summary.recommended_next_steps[0]
+    assert "# Experience Summary: agent-0" in summary.render_markdown()
