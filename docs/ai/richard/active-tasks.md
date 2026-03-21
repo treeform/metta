@@ -139,7 +139,7 @@ aggregate scores. So the likely end state is not just a pretty page; it is a rep
 explain behavior and potentially feed supervised or retrieval-based learning later on.
 
 Repo signals: `vibeservatory/README.md`, `vibeservatory/backend/dashboard_backend/pantheon/router.py`,
-`tests/vibeservatory/backend/pantheon/test_router.py`, `docs/specs/0031-mettagrid-semantic-agent-layer.md`
+`tests/vibeservatory/backend/pantheon/test_router.py`, `docs/specs/0034-cog-cyborg-llm-cvc-runtime.md`
 
 ### [Stats Page/UI Design](https://app.asana.com/1/1209016784099267/project/1213471594342425/task/1213498087554525)
 

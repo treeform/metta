@@ -14,7 +14,7 @@ write-up in text so the branch can merge without the binary.
 - source artifact sha256: `bbbcc8bc7bf2c84fc6760eb461042f70ac7d6d4939d34d1fc9f8dac5f1e3f58c`
 - extraction method used for this archive: macOS PDFKit text extraction plus manual formatting cleanup
 
-## Claims Used By `0032-cogsguard-llm-audit-plan.md`
+## Claims Used By The Former `0032` Audit Plan And The Current Cyborg Runtime Spec
 
 | Section | Claim used in the spec | Why it matters |
 | --- | --- | --- |
