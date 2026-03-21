@@ -9,13 +9,14 @@ import re
 import sys
 import tempfile
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, cast
 
 from anthropic import Anthropic, AnthropicBedrock
 from anthropic.types import TextBlock
 
 from .core import GitError, run_git, run_git_cmd
-from .git import get_current_branch, get_remote_url
+from .git import get_current_branch, get_remote_url, github_repo_name_from_remote_url, resolve_git_ref
 from .github import create_pr
 
 
@@ -269,16 +270,9 @@ Return a JSON response with this exact structure:
             raise
 
     def create_patch_file(self, files: list[FileDiff], selected_files: list[str]) -> str:
-        patch_content = []
-
-        for f in files:
-            if f.filename in selected_files:
-                patch_content.append(f.raw_diff)
-
-        if not patch_content:
+        patch = "\n".join(file.raw_diff for file in files if file.filename in selected_files)
+        if not patch:
             return ""
-
-        patch = "\n".join(patch_content)
         return patch if patch.endswith("\n") else f"{patch}\n"
 
     def apply_patch_to_new_branch(self, patch_content: str, branch_name: str) -> None:
@@ -343,45 +337,18 @@ Return a JSON response with this exact structure:
         return len(missing) == 0 and len(extra) == 0
 
     def get_repo_from_remote(self) -> str | None:
-        try:
-            remote_url = get_remote_url()
-            if not remote_url:
-                return None
-
-            # Extract owner/repo from URL
-            match = re.search(r"github\.com[:/](.+/.+?)(?:\.git)?$", remote_url)
-            if match:
-                return match.group(1)
-
-            return None
-        except Exception:
-            return None
+        remote_url = get_remote_url()
+        return github_repo_name_from_remote_url(remote_url) if remote_url else None
 
     def branch_exists(self, branch_name: str) -> bool:
-        try:
-            # Check local branch
-            run_git("rev-parse", "--verify", branch_name)
-            return True
-        except GitError:
-            pass
-
-        try:
-            # Check remote branch
-            run_git("rev-parse", "--verify", f"origin/{branch_name}")
-            return True
-        except GitError:
-            pass
-
-        return False
+        return bool(resolve_git_ref(branch_name) or resolve_git_ref(f"origin/{branch_name}"))
 
     def generate_unique_branch_name(self, base_name: str) -> str:
         if not self.branch_exists(base_name):
             return base_name
 
         # Branch exists, append timestamp
-        import datetime  # noqa: PLC0415
-
-        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         return f"{base_name}-{timestamp}"
 
     def create_github_pr(self, branch: str, title: str, body: str) -> str | None:

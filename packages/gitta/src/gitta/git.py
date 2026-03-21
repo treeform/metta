@@ -12,6 +12,17 @@ from .core import GitError, NotAGitRepoError, run_git, run_git_in_dir
 
 logger = logging.getLogger(__name__)
 
+_MISSING_REVISION_ERRORS = (
+    "Not a valid object name",
+    "ambiguous argument",
+    "bad revision",
+    "Needed a single revision",
+)
+_GITHUB_REMOTE_RE = re.compile(
+    r"^(?:git@github\.com:|ssh://git@github\.com/|https://(?:[^@/]+@)?github\.com/)"
+    r"([^/]+)/([^/]+?)(?:\.git)?$"
+)
+
 
 def get_current_branch() -> str:
     """Get the current git branch name."""
@@ -155,26 +166,8 @@ def https_remote_url(url: str) -> str:
         ssh://git@github.com/Owner/repo -> https://github.com/Owner/repo
     """
     url = url.strip()
-
-    # Handle SSH format: git@github.com:Owner/repo[.git]
-    ssh_match = re.match(r"^git@github\.com:([^/]+)/([^/]+?)(?:\.git)?$", url)
-    if ssh_match:
-        owner, repo = ssh_match.groups()
-        return f"https://github.com/{owner}/{repo}"
-
-    # Handle SSH URL format: ssh://git@github.com/Owner/repo[.git]
-    ssh_url_match = re.match(r"^ssh://git@github\.com/([^/]+)/([^/]+?)(?:\.git)?$", url)
-    if ssh_url_match:
-        owner, repo = ssh_url_match.groups()
-        return f"https://github.com/{owner}/{repo}"
-
-    # Handle HTTPS format: https://github.com/Owner/repo[.git]
-    if url.startswith("https://github.com/"):
-        if url.endswith(".git"):
-            return url[:-4]
-        return url
-
-    # Return as-is for non-GitHub URLs
+    if repo_name := github_repo_name_from_remote_url(url):
+        return f"https://github.com/{repo_name}"
     return url
 
 
@@ -184,6 +177,15 @@ def get_remote_url(remote: str = "origin") -> str | None:
         return run_git("remote", "get-url", remote)
     except GitError:
         return None
+
+
+def github_repo_name_from_remote_url(url: str) -> str | None:
+    """Extract ``owner/repo`` from a GitHub remote URL, or ``None`` for non-GitHub remotes."""
+    match = _GITHUB_REMOTE_RE.match(url.strip())
+    if match is None:
+        return None
+    owner, repo = match.groups()
+    return f"{owner}/{repo}"
 
 
 def get_all_remotes() -> Dict[str, str]:
@@ -203,33 +205,22 @@ def get_all_remotes() -> Dict[str, str]:
 
 def is_repo_match(target_repo: str) -> bool:
     """Check if any remote matches the target repository (e.g., "owner/repo")."""
-    target_url = https_remote_url(f"https://github.com/{target_repo}")
+    return any(github_repo_name_from_remote_url(remote_url) == target_repo for remote_url in get_all_remotes().values())
 
-    remotes = get_all_remotes()
-    for remote_url in remotes.values():
-        if https_remote_url(remote_url) == target_url:
-            return True
 
-    return False
+def _run_repo_git(repo_path: Path | None, *args: str) -> str:
+    if repo_path is None:
+        return run_git(*args)
+    return run_git_in_dir(repo_path, *args)
 
 
 def get_file_list(repo_path: Path | None = None, ref: str = "HEAD") -> list[str]:
     """Get list of all files in repository."""
     try:
-        if repo_path:
-            # First check if ref exists
-            run_git_in_dir(repo_path, "rev-parse", "--verify", ref)
-            # If ref exists, list files
-            output = run_git_in_dir(repo_path, "ls-tree", "-r", "--name-only", ref)
-        else:
-            # First check if ref exists
-            run_git("rev-parse", "--verify", ref)
-            # If ref exists, list files
-            output = run_git("ls-tree", "-r", "--name-only", ref)
-        return output.split("\n") if output else []
+        _run_repo_git(repo_path, "rev-parse", "--verify", ref)
+        return _run_repo_git(repo_path, "ls-tree", "-r", "--name-only", ref).splitlines()
     except GitError as e:
-        # If ref doesn't exist (empty repo), return empty list
-        if "Not a valid object name" in str(e) or "bad revision" in str(e) or "Needed a single revision" in str(e):
+        if any(message in str(e) for message in _MISSING_REVISION_ERRORS):
             return []
         raise
 
@@ -237,39 +228,21 @@ def get_file_list(repo_path: Path | None = None, ref: str = "HEAD") -> list[str]
 def get_commit_count(repo_path: Path | None = None) -> int:
     """Get total number of commits."""
     try:
-        if repo_path:
-            # First check if HEAD exists
-            run_git_in_dir(repo_path, "rev-parse", "--verify", "HEAD")
-            # If HEAD exists, count commits
-            result = run_git_in_dir(repo_path, "rev-list", "--count", "HEAD")
-        else:
-            # First check if HEAD exists
-            run_git("rev-parse", "--verify", "HEAD")
-            # If HEAD exists, count commits
-            result = run_git("rev-list", "--count", "HEAD")
-        return int(result)
+        _run_repo_git(repo_path, "rev-parse", "--verify", "HEAD")
+        return int(_run_repo_git(repo_path, "rev-list", "--count", "HEAD"))
     except GitError as e:
-        # If HEAD doesn't exist (empty repo), return 0
-        if "Not a valid object name" in str(e) or "bad revision" in str(e) or "Needed a single revision" in str(e):
+        if any(message in str(e) for message in _MISSING_REVISION_ERRORS):
             return 0
         raise
 
 
 def add_remote(name: str, url: str, repo_path: Path | None = None):
     """Add a remote repository."""
-    # Try to remove first in case it exists
     try:
-        if repo_path:
-            run_git_in_dir(repo_path, "remote", "remove", name)
-        else:
-            run_git("remote", "remove", name)
+        _run_repo_git(repo_path, "remote", "remove", name)
     except GitError:
-        pass  # Ignore if it doesn't exist
-
-    if repo_path:
-        run_git_in_dir(repo_path, "remote", "add", name, url)
-    else:
-        run_git("remote", "add", name, url)
+        pass
+    _run_repo_git(repo_path, "remote", "add", name, url)
 
 
 def find_root(start: Path) -> Optional[Path]:

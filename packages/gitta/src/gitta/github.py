@@ -17,6 +17,19 @@ from .secrets import get_github_token
 logger = logging.getLogger(__name__)
 
 
+def _get_json(client: httpx.Client, path: str, *, params: dict[str, Any], error_prefix: str) -> Any:
+    try:
+        response = client.get(path, params=params)
+        response.raise_for_status()
+    except httpx.HTTPError as e:
+        error_msg = f"{error_prefix}: {e}"
+        if isinstance(e, httpx.HTTPStatusError):
+            error_msg += f" - Status: {e.response.status_code}"
+        logger.error(error_msg, exc_info=True)
+        raise GitError(error_msg) from e
+    return response.json()
+
+
 def _memoize(max_age=60):
     """Simple memoization decorator with time-based expiry."""
 
@@ -48,6 +61,7 @@ def github_client(
     token: str | None = None,
     base_url: str | None = None,
     timeout: float = 30.0,
+    accept: str = "application/vnd.github+json",
     **headers: str,
 ) -> Generator[httpx.Client, None, None]:
     """
@@ -59,6 +73,7 @@ def github_client(
             or falls back to AWS Secrets Manager (github/token)
         base_url: Base URL for the API (default: https://api.github.com/repos/{repo})
         timeout: Request timeout in seconds
+        accept: Value for the Accept header
         **headers: Additional headers to include in requests
 
     Yields:
@@ -66,23 +81,19 @@ def github_client(
     """
     github_token = token or get_github_token()
 
-    # Build base URL
+    # Build base URL.
     if base_url is None:
         base_url = f"https://api.github.com/repos/{repo}"
 
-    # Build headers
+    # Build headers, allowing callers to override defaults like User-Agent.
     client_headers = {
-        "Accept": "application/vnd.github+json",
+        "Accept": accept,
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "gitta-client",
+        **headers,
     }
-
-    # Add authentication if token is provided
     if github_token:
         client_headers["Authorization"] = f"token {github_token}"
-
-    # Add any additional headers
-    client_headers.update(headers)
 
     with httpx.Client(
         base_url=base_url,
@@ -120,9 +131,12 @@ def get_matched_pr(commit_hash: str, repo: str) -> tuple[int, str] | None:
         return _MATCHED_PR_CACHE[cache_key]
 
     url = f"https://api.github.com/repos/{repo}/commits/{commit_hash}/pulls"
-    headers = {"Accept": "application/vnd.github.groot-preview+json"}
     try:
-        resp = httpx.get(url, headers=headers, timeout=5.0)
+        resp = httpx.get(
+            url,
+            headers={"Accept": "application/vnd.github.groot-preview+json"},
+            timeout=5.0,
+        )
         resp.raise_for_status()
     except httpx.HTTPStatusError as e:
         if e.response.status_code in (404, 422):
@@ -198,16 +212,11 @@ def post_commit_status(
     """
     if not repo:
         raise ValueError("Repository must be provided in format 'owner/repo'")
-
-    # Get token (required)
     github_token = token or get_github_token()
     if not github_token:
         raise ValueError("GitHub token not found - set GITHUB_TOKEN env var or run `gh auth login`")
 
-    # Build request
-    url = f"https://api.github.com/repos/{repo}/statuses/{commit_sha}"
-    headers = {"Authorization": f"token {github_token}", "Accept": "application/vnd.github.v3+json"}
-
+    # Build request.
     data = {
         "state": state,
         "context": context,
@@ -218,11 +227,12 @@ def post_commit_status(
     if target_url:
         data["target_url"] = target_url
 
-    # Make request
+    # Make request.
     try:
-        response = httpx.post(url, headers=headers, json=data, timeout=10.0)
-        response.raise_for_status()
-        return response.json()
+        with github_client(repo, token=github_token, accept="application/vnd.github.v3+json") as client:
+            response = client.post(f"/statuses/{commit_sha}", json=data)
+            response.raise_for_status()
+            return response.json()
     except httpx.HTTPError as e:
         logging.error(f"Failed to post GitHub status: {e}")
         raise
@@ -263,19 +273,11 @@ def create_pr(
     """
     if not repo:
         raise ValueError("Repository must be provided in format 'owner/repo'")
-
-    # Get token (required)
     github_token = token or get_github_token()
     if not github_token:
         raise ValueError("GitHub token not found - set GITHUB_TOKEN env var or run `gh auth login`")
 
-    # Build request
-    url = f"https://api.github.com/repos/{repo}/pulls"
-    headers = {
-        "Authorization": f"token {github_token}",
-        "Accept": "application/vnd.github.v3+json",
-    }
-
+    # Build request.
     data = {
         "title": title,
         "body": body,
@@ -284,11 +286,12 @@ def create_pr(
         "draft": draft,
     }
 
-    # Make request
+    # Make request.
     try:
-        response = httpx.post(url, headers=headers, json=data, timeout=10.0)
-        response.raise_for_status()
-        return response.json()
+        with github_client(repo, token=github_token, accept="application/vnd.github.v3+json") as client:
+            response = client.post("/pulls", json=data)
+            response.raise_for_status()
+            return response.json()
     except httpx.HTTPError as e:
         error_msg = f"Failed to create PR: {e}"
         if hasattr(e, "response") and e.response is not None:
@@ -331,17 +334,15 @@ def get_commits(
 
     with github_client(repo, token=token, **headers) as client:
         while True:
-            try:
-                resp = client.get("/commits", params={**params, "page": page})
-                resp.raise_for_status()
-            except httpx.HTTPError as e:
-                error_msg = f"Failed to get commits: {e}"
-                if hasattr(e, "response") and e.response is not None:
-                    error_msg += f" - Status: {e.response.status_code}"
-                logger.error(error_msg, exc_info=True)
-                raise GitError(error_msg) from e
-
-            commits = resp.json() or []
+            commits = (
+                _get_json(
+                    client,
+                    "/commits",
+                    params={**params, "page": page},
+                    error_prefix="Failed to get commits",
+                )
+                or []
+            )
             if not commits:
                 break
 
@@ -389,17 +390,15 @@ def get_workflow_runs(
         params["status"] = status
 
     with github_client(repo, token=token, **headers) as client:
-        try:
-            resp = client.get(f"/actions/workflows/{workflow_filename}/runs", params=params)
-            resp.raise_for_status()
-        except httpx.HTTPError as e:
-            error_msg = f"Failed to get workflow runs: {e}"
-            if hasattr(e, "response") and e.response is not None:
-                error_msg += f" - Status: {e.response.status_code}"
-            logger.error(error_msg, exc_info=True)
-            raise GitError(error_msg) from e
-
-        return (resp.json() or {}).get("workflow_runs", [])
+        return (
+            _get_json(
+                client,
+                f"/actions/workflows/{workflow_filename}/runs",
+                params=params,
+                error_prefix="Failed to get workflow runs",
+            )
+            or {}
+        ).get("workflow_runs", [])
 
 
 def get_workflow_run_jobs(
@@ -428,17 +427,15 @@ def get_workflow_run_jobs(
     params = {"per_page": per_page}
 
     with github_client(repo, token=token, **headers) as client:
-        try:
-            resp = client.get(f"/actions/runs/{run_id}/jobs", params=params)
-            resp.raise_for_status()
-        except httpx.HTTPError as e:
-            error_msg = f"Failed to get workflow run jobs: {e}"
-            if hasattr(e, "response") and e.response is not None:
-                error_msg += f" - Status: {e.response.status_code}"
-            logger.error(error_msg, exc_info=True)
-            raise GitError(error_msg) from e
-
-        return (resp.json() or {}).get("jobs", [])
+        return (
+            _get_json(
+                client,
+                f"/actions/runs/{run_id}/jobs",
+                params=params,
+                error_prefix="Failed to get workflow run jobs",
+            )
+            or {}
+        ).get("jobs", [])
 
 
 def _clear_matched_pr_cache() -> None:

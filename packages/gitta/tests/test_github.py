@@ -13,6 +13,7 @@ from gitta import (
     post_commit_status,
     run_gh,
 )
+from gitta.github import github_client
 
 
 class TestGitHubCLI:
@@ -95,13 +96,16 @@ class TestGitHubAPI:
         result = get_matched_pr("abc123", "Metta-AI/metta")
         assert result is None
 
-    @patch("httpx.post")
-    def test_post_commit_status_success(self, mock_post):
+    @patch("httpx.Client")
+    def test_post_commit_status_success(self, mock_client_cls):
         """Test posting commit status to GitHub."""
+        mock_client = Mock()
         mock_response = Mock()
         mock_response.json.return_value = {"state": "success", "context": "CI", "description": "Tests passed"}
         mock_response.raise_for_status = Mock()
-        mock_post.return_value = mock_response
+        mock_client.post.return_value = mock_response
+        mock_client_cls.return_value.__enter__.return_value = mock_client
+        mock_client_cls.return_value.__exit__.return_value = None
 
         # Set environment variable for token
         with patch.dict(os.environ, {"GITHUB_TOKEN": "test_token"}):
@@ -111,16 +115,33 @@ class TestGitHubAPI:
 
         assert result["state"] == "success"
         assert result["description"] == "Tests passed"
-        mock_post.assert_called_once()
+        mock_client.post.assert_called_once()
 
         # Check the call was made with correct headers
-        call_args = mock_post.call_args
-        assert "Authorization" in call_args[1]["headers"]
-        assert "token test_token" in call_args[1]["headers"]["Authorization"]
+        call_args = mock_client_cls.call_args
+        assert "Authorization" in call_args.kwargs["headers"]
+        assert "token test_token" in call_args.kwargs["headers"]["Authorization"]
+
+    @patch("httpx.Client")
+    def test_github_client_allows_overriding_default_headers(self, mock_client_cls):
+        """Test that callers can override GitHub API default headers."""
+        with github_client(
+            "Metta-AI/metta",
+            token="test_token",
+            **{
+                "User-Agent": "custom-agent",
+                "X-GitHub-Api-Version": "2099-01-01",
+            },
+        ):
+            pass
+
+        call_kwargs = mock_client_cls.call_args.kwargs
+        assert call_kwargs["headers"]["User-Agent"] == "custom-agent"
+        assert call_kwargs["headers"]["X-GitHub-Api-Version"] == "2099-01-01"
 
     @patch("subprocess.run")
-    @patch("httpx.post")
-    def test_post_commit_status_no_token(self, mock_post, mock_subprocess):
+    @patch("httpx.Client")
+    def test_post_commit_status_no_token(self, mock_client_cls, mock_subprocess):
         """Test that post_commit_status fails without token."""
         mock_subprocess.side_effect = FileNotFoundError()
         with patch.dict(os.environ, {}, clear=True):
@@ -128,14 +149,14 @@ class TestGitHubAPI:
                 post_commit_status("abc123", "success", "Metta-AI/metta")
             assert "token not found" in str(exc_info.value).lower()
         # Should not have made any HTTP calls
-        mock_post.assert_not_called()
+        mock_client_cls.assert_not_called()
 
-    @patch("httpx.post")
-    def test_post_commit_status_no_repo(self, mock_post):
+    @patch("httpx.Client")
+    def test_post_commit_status_no_repo(self, mock_client_cls):
         """Test that post_commit_status fails without repo."""
         with patch.dict(os.environ, {"GITHUB_TOKEN": "test_token"}):
             with pytest.raises(ValueError) as exc_info:
                 post_commit_status("abc123", "success", "")
             assert "repository must be provided" in str(exc_info.value).lower()
         # Should not have made any HTTP calls
-        mock_post.assert_not_called()
+        mock_client_cls.assert_not_called()

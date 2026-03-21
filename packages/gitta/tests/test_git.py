@@ -12,6 +12,7 @@ from gitta import (
     add_remote,
     find_root,
     get_all_remotes,
+    get_commit_count,
     get_current_branch,
     get_current_commit,
     get_file_list,
@@ -20,6 +21,7 @@ from gitta import (
     https_remote_url,
     validate_commit_state,
 )
+from gitta.git import github_repo_name_from_remote_url
 
 
 def create_temp_repo():
@@ -57,6 +59,8 @@ def test_basic_git_operations():
     # List files
     files = get_file_list()
     assert "README.md" in files
+    assert "README.md" in get_file_list(repo_path)
+    assert get_commit_count(repo_path) == 1
 
 
 def test_working_tree_changes():
@@ -96,7 +100,7 @@ def test_remote_operations():
     assert get_all_remotes() == {}
 
     # Add a remote
-    add_remote("origin", "git@github.com:test/repo.git")
+    add_remote("origin", "git@github.com:test/repo.git", repo_path=repo_path)
     assert get_remote_url() == "git@github.com:test/repo.git"
 
     # Add another remote
@@ -107,6 +111,16 @@ def test_remote_operations():
     assert len(remotes) == 2
     assert remotes["origin"] == "git@github.com:test/repo.git"
     assert remotes["upstream"] in ("https://github.com/upstream/repo.git", "git@github.com:upstream/repo.git")
+
+
+def test_repo_path_helpers_handle_empty_repo():
+    """Test repo-path helpers on a repository without any commits."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        repo_path = Path(tmpdir)
+        subprocess.run(["git", "init"], cwd=repo_path, check=True, capture_output=True)
+
+        assert get_file_list(repo_path) == []
+        assert get_commit_count(repo_path) == 0
 
 
 def test_find_git_root():
@@ -135,9 +149,14 @@ def test_https_remote_url():
     # GitHub HTTPS URLs
     assert https_remote_url("https://github.com/Owner/repo.git") == "https://github.com/Owner/repo"
     assert https_remote_url("https://github.com/Owner/repo") == "https://github.com/Owner/repo"
+    assert (
+        https_remote_url("https://x-access-token:secret@github.com/Owner/repo.git") == "https://github.com/Owner/repo"
+    )
+    assert github_repo_name_from_remote_url("https://x-access-token:secret@github.com/Owner/repo.git") == "Owner/repo"
 
     # Non-GitHub URLs remain unchanged
     assert https_remote_url("git@gitlab.com:owner/repo.git") == "git@gitlab.com:owner/repo.git"
+    assert github_repo_name_from_remote_url("git@gitlab.com:owner/repo.git") is None
 
 
 def test_git_errors():

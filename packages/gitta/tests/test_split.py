@@ -4,6 +4,7 @@ import json
 import subprocess
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from gitta.split import FileDiff, PRSplitter, SplitDecision
 
@@ -103,9 +104,8 @@ def test_verify_split():
 
 def test_get_repo_from_remote_urls():
     """Test extracting repo info from various remote URL formats."""
-    # Note: This test doesn't actually need PRSplitter, so we can test the logic directly
+    splitter = PRSplitter()
 
-    # Test different URL formats
     test_cases = [
         ("https://github.com/owner/repo.git", "owner/repo"),
         ("git@github.com:owner/repo.git", "owner/repo"),
@@ -117,17 +117,8 @@ def test_get_repo_from_remote_urls():
     ]
 
     for url, expected in test_cases:
-        # Test the extraction logic directly
-        if "github.com" in url:
-            if url.startswith("git@"):
-                result = url.split(":", 1)[1].removesuffix(".git")
-            elif url.startswith("ssh://"):
-                result = url.split("/")[-2] + "/" + url.split("/")[-1].removesuffix(".git")
-            else:
-                result = "/".join(url.split("/")[-2:]).removesuffix(".git")
-            assert result == expected
-        else:
-            assert expected is None
+        with patch("gitta.split.get_remote_url", return_value=url):
+            assert splitter.get_repo_from_remote() == expected
 
 
 def test_split_decision_json_parsing():
@@ -152,33 +143,24 @@ def test_split_decision_json_parsing():
 
 def test_real_git_diff():
     """Test with a real git repository and actual diffs."""
-    # Create temporary repo
     with tempfile.TemporaryDirectory() as tmpdir:
         repo_path = Path(tmpdir)
 
-        # Initialize repo
         subprocess.run(["git", "init"], cwd=repo_path, check=True, capture_output=True)
         subprocess.run(
             ["git", "config", "user.email", "test@example.com"], cwd=repo_path, check=True, capture_output=True
         )
         subprocess.run(["git", "config", "user.name", "Test User"], cwd=repo_path, check=True, capture_output=True)
 
-        # Create initial commit
         (repo_path / "file1.py").write_text("def hello():\n    print('hello')\n")
         subprocess.run(["git", "add", "."], cwd=repo_path, check=True, capture_output=True)
         subprocess.run(["git", "commit", "-m", "Initial commit"], cwd=repo_path, check=True, capture_output=True)
 
-        # Make changes
         (repo_path / "file1.py").write_text("def hello():\n    print('hello world')\n    return True\n")
         (repo_path / "file2.py").write_text("def goodbye():\n    print('bye')\n")
-
-        # Add new file so it shows up in diff
-        subprocess.run(["git", "add", "file2.py"], cwd=repo_path, check=True, capture_output=True)
-
-        # Get the diff (includes staged and unstaged changes)
+        subprocess.run(["git", "add", "file2.py"], cwd=repo_path, capture_output=True, text=True, check=True)
         result = subprocess.run(["git", "diff", "HEAD"], cwd=repo_path, capture_output=True, text=True, check=True)
 
-        # Parse it
         splitter = PRSplitter()
         files = splitter.parse_diff(result.stdout)
 
