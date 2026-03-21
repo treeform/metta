@@ -1,40 +1,26 @@
-"""Asynchronous optimizing scheduler with capped eval concurrency and pending-point fantasies.
+"""Asynchronous optimizing scheduler with capped eval concurrency.
 
-This scheduler differs from the batched, synchronized variant by:
-
-- Scheduling training jobs as soon as slots become available (no batch barrier).
-- Enforcing a strict cap on concurrent evaluations (default = 1).
-- Tracking in-progress suggestions (pending runs) and applying a Constant Liar
-  fantasy over them when generating new suggestions. This encourages diversity
-  and reduces the risk of repeatedly proposing near-duplicates while prior
-  suggestions are still running.
-
-The fantasy method used here is the Constant Liar (CL), a standard, practical
-approach in batch Bayesian optimization. For maximization, the "best" liar uses
-the best observed score; for minimization, the "worst" liar uses the worst
-observed score. We also support a "mean" liar as a neutral option.
-
-Implementation notes:
-- The optimizer (ProteinOptimizer) is kept unchanged. We pass fantasy
-  observations into `suggest()` alongside completed observations, so the GP
-  inside Protein conditions on them implicitly.
-- We source the hyperparameters for in-progress runs from the run summary field
-  "sweep/suggestion", which is present because training jobs initialize the
-  run with the suggestion in `initial_summary` (see AdaptiveController).
+Training launches fill free slots once there is no eval backlog. Completed
+observations plus constant-liar fantasies for in-flight suggestions are fed
+back into the optimizer so pending runs still diversify later proposals.
 """
 
 from __future__ import annotations
 
 import logging
+from statistics import fmean
 from typing import Any
 
 from pydantic import Field
 
 from metta.adaptive.models import JobDefinition, JobStatus, RunInfo
-from metta.adaptive.utils import (
-    create_eval_job,
-    create_training_job,
-    generate_run_id,
+from metta.adaptive.utils import generate_run_id
+from metta.sweep.schedulers.common import (
+    TERMINAL_STATUSES,
+    build_eval_job,
+    build_training_job,
+    extract_suggestion,
+    filter_runs,
 )
 from metta.sweep.schedulers.state import SchedulerState
 from mettagrid.base_config import Config
@@ -57,11 +43,8 @@ class AsyncCappedSchedulerConfig(Config):
     experiment_id: str = "async"
     protein_config: Any = Field(description="ProteinConfig for optimization")
     force_eval: bool = False
-
-    # New settings
     max_concurrent_evals: int = 1
-    liar_strategy: str = "best"  # one of: "best", "mean", "worst"
-    min_suggestion_distance: float = 0.0  # optional distance floor for external use
+    liar_strategy: str = "best"
     sweep_config_hash: str | None = None
 
 
@@ -69,7 +52,6 @@ class AsyncCappedOptimizingScheduler:
     """Asynchronous scheduler with capped eval concurrency and CL fantasies."""
 
     def __init__(self, config: AsyncCappedSchedulerConfig, state: SchedulerState | None = None):
-        # Keep local import for slow loading ProteinOptimizer (~500ms)
         from metta.sweep.optimizer.protein import ProteinOptimizer  # noqa: PLC0415
 
         self.config = config
@@ -81,224 +63,151 @@ class AsyncCappedOptimizingScheduler:
             config.max_concurrent_evals,
         )
 
-    # ---------- Scheduling ----------
     def schedule(self, runs: list[RunInfo], available_training_slots: int) -> list[JobDefinition]:
-        jobs: list[JobDefinition] = []
-
-        runs = self._filter_runs(runs)
-        # Update state
+        runs = filter_runs(
+            runs,
+            self.config.sweep_config_hash,
+            logger=logger,
+            scheduler_name="AsyncCappedOptimizingScheduler",
+        )
         self.state.refresh(runs, force_eval=self.config.force_eval)
 
-        # Eval scheduling: honor max_concurrent_evals
-        eval_capacity = self.state.eval_capacity(self.config.max_concurrent_evals)
-        # First, schedule any forced re-evaluations
-        if eval_capacity > 0 and self.state.runs_pending_force_eval:
-            for run_id in list(self.state.runs_pending_force_eval):
-                if eval_capacity <= 0:
-                    break
-                run = next((r for r in runs if r.run_id == run_id), None)
-                if run is None:
-                    self.state.runs_pending_force_eval.discard(run_id)
-                    continue
-                job = create_eval_job(
-                    run_id=run_id,
-                    experiment_id=self.config.experiment_id,
-                    recipe_module=self.config.recipe_module,
-                    eval_entrypoint=self.config.eval_entrypoint,
-                    stats_server_uri=self.config.stats_server_uri,
-                    eval_overrides=self.config.eval_overrides,
-                )
-                jobs.append(job)
-                self.state.mark_eval_scheduled(run_id)
-                eval_capacity -= 1
-                logger.info("[AsyncCappedOptimizingScheduler] Scheduling forced re-evaluation for %s", run_id)
-        # Then, schedule normal eval candidates up to remaining capacity
-        if eval_capacity > 0:
-            eval_candidates = [r for r in runs if r.status == JobStatus.TRAINING_DONE_NO_EVAL]
-            for candidate in eval_candidates:
-                if eval_capacity <= 0:
-                    break
-                job = create_eval_job(
-                    run_id=candidate.run_id,
-                    experiment_id=self.config.experiment_id,
-                    recipe_module=self.config.recipe_module,
-                    eval_entrypoint=self.config.eval_entrypoint,
-                    stats_server_uri=self.config.stats_server_uri,
-                    eval_overrides=self.config.eval_overrides,
-                )
-                jobs.append(job)
-                self.state.mark_eval_scheduled(candidate.run_id)
-                eval_capacity -= 1
-                logger.info("[AsyncCappedOptimizingScheduler] Scheduling evaluation for %s", candidate.run_id)
-
-        # If any runs still need evaluation, do not schedule new training
-        if (
-            any(r.status == JobStatus.TRAINING_DONE_NO_EVAL for r in runs)
-            or len(self.state.runs_pending_force_eval) > 0
-            or len(self.state.runs_in_eval) > 0
-        ):
+        jobs = self._schedule_evals(runs)
+        if self._has_eval_backlog(runs):
             return jobs
 
-        # Training scheduling: fill as slots free up (only when no eval backlog)
-        total_created = len(runs)
-        if total_created >= self.config.max_trials:
-            logger.info(
-                "[AsyncCappedOptimizingScheduler] Max trials reached (%s). No further training will be scheduled",
-                self.config.max_trials,
-            )
-            return jobs
-
-        to_launch = min(max(0, available_training_slots), self.config.max_trials - total_created)
+        total_created = len(self.state.known_run_ids(runs))
+        remaining_trials = self.config.max_trials - total_created
+        to_launch = min(max(0, available_training_slots), remaining_trials)
         if to_launch <= 0:
+            if remaining_trials <= 0:
+                logger.info(
+                    "[AsyncCappedOptimizingScheduler] Max trials reached (%s). No further training will be scheduled",
+                    self.config.max_trials,
+                )
             return jobs
 
-        # Gather completed observations
         observations = self._collect_observations(runs)
-
-        # Apply Constant Liar fantasies over pending suggestions
         fantasies = self._build_constant_liar_fantasies(runs, observations)
         if fantasies:
             logger.info(
                 "[AsyncCappedOptimizingScheduler] Applying %d constant-liar fantasy observation(s)",
                 len(fantasies),
             )
-        observations_with_fantasies = observations + fantasies
 
-        # Request suggestions
         logger.info(
             "[AsyncCappedOptimizingScheduler] Requesting %s suggestion(s) (loaded obs=%s, fantasies=%s)",
             to_launch,
             len(observations),
             len(fantasies),
         )
-        suggestions = self.optimizer.suggest(observations_with_fantasies, n_suggestions=to_launch)
+        suggestions = self.optimizer.suggest(observations + fantasies, n_suggestions=to_launch)
         if not suggestions:
             logger.warning("[AsyncCappedOptimizingScheduler] Optimizer returned no suggestions")
             return jobs
 
-        base_trial_num = total_created
-        for i, suggestion in enumerate(suggestions):
-            trial_num = base_trial_num + i + 1
+        for trial_num, suggestion in enumerate(suggestions, start=total_created + 1):
             run_id = generate_run_id(self.config.experiment_id, trial_num)
-
-            merged_overrides = dict(self.config.base_overrides)
-            merged_overrides.update(suggestion)
-            job = create_training_job(
-                run_id=run_id,
-                experiment_id=self.config.experiment_id,
-                recipe_module=self.config.recipe_module,
-                train_entrypoint=self.config.train_entrypoint,
-                gpus=self.config.gpus,
-                nodes=self.config.nodes,
-                stats_server_uri=self.config.stats_server_uri,
-                train_overrides=merged_overrides,
-            )
-            job.metadata["sweep/suggestion"] = suggestion
-            if self.config.sweep_config_hash:
-                job.metadata["sweep/config_hash"] = self.config.sweep_config_hash
-            jobs.append(job)
-
-            # Update state tracking
+            jobs.append(build_training_job(self.config, run_id, suggestion))
             self.state.mark_training_scheduled(run_id, suggestion)
             logger.info("[AsyncCappedOptimizingScheduler] Scheduling training %s", run_id)
 
         return jobs
 
     def is_experiment_complete(self, runs: list[RunInfo]) -> bool:
-        runs = self._filter_runs(runs)
-        finished = [r for r in runs if r.status in (JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.STALE)]
-        if len(finished) >= self.config.max_trials:
-            completed = [r for r in runs if r.status == JobStatus.COMPLETED]
-            logger.info(
-                "[AsyncCappedOptimizingScheduler] Experiment complete! %s/%s trials finished (%s successful)",
-                len(finished),
-                self.config.max_trials,
-                len(completed),
-            )
-            return True
-        return False
+        runs = filter_runs(
+            runs,
+            self.config.sweep_config_hash,
+            logger=logger,
+            scheduler_name="AsyncCappedOptimizingScheduler",
+        )
+        finished = [run for run in runs if run.status in TERMINAL_STATUSES]
+        if len(finished) < self.config.max_trials:
+            return False
 
-    # ---------- Helpers ----------
-    def _collect_observations(self, runs: list[RunInfo]) -> list[dict[str, Any]]:
-        obs: list[dict[str, Any]] = []
+        completed = [run for run in runs if run.status == JobStatus.COMPLETED]
+        logger.info(
+            "[AsyncCappedOptimizingScheduler] Experiment complete! %s/%s trials finished (%s successful)",
+            len(finished),
+            self.config.max_trials,
+            len(completed),
+        )
+        return True
+
+    def _schedule_evals(self, runs: list[RunInfo]) -> list[JobDefinition]:
+        jobs: list[JobDefinition] = []
+        run_by_id = {run.run_id: run for run in runs}
+        eval_capacity = self.state.eval_capacity(self.config.max_concurrent_evals)
+        if eval_capacity <= 0:
+            return jobs
+
+        for run_id in list(self.state.runs_pending_force_eval):
+            if eval_capacity <= 0:
+                return jobs
+            if run_id not in run_by_id:
+                self.state.runs_pending_force_eval.discard(run_id)
+                continue
+            jobs.append(build_eval_job(self.config, run_id))
+            self.state.mark_eval_scheduled(run_id)
+            eval_capacity -= 1
+            logger.info("[AsyncCappedOptimizingScheduler] Scheduling forced re-evaluation for %s", run_id)
+
         for run in runs:
-            if run.status != JobStatus.COMPLETED:
+            if eval_capacity <= 0:
+                break
+            if run.status != JobStatus.TRAINING_DONE_NO_EVAL:
                 continue
-            summary = run.summary or {}
-            if not summary:
-                continue
-            score = summary.get("sweep/score")
-            cost = summary.get("sweep/cost")
-            suggestion = SchedulerState._extract_suggestion(run) or {}
-            if score is not None:
-                try:
-                    obs.append(
-                        {
-                            "score": float(score),
-                            "cost": float(cost) if cost is not None else 0.0,
-                            "suggestion": dict(suggestion) if isinstance(suggestion, dict) else {},
-                        }
-                    )
-                except Exception:
-                    continue
-        return obs
+            jobs.append(build_eval_job(self.config, run.run_id))
+            self.state.mark_eval_scheduled(run.run_id)
+            eval_capacity -= 1
+            logger.info("[AsyncCappedOptimizingScheduler] Scheduling evaluation for %s", run.run_id)
 
-    def _filter_runs(self, runs: list[RunInfo]) -> list[RunInfo]:
-        if not self.config.sweep_config_hash:
-            return runs
-        filtered = [
-            run for run in runs if (run.summary or {}).get("sweep/config_hash") == self.config.sweep_config_hash
-        ]
-        skipped = len(runs) - len(filtered)
-        if skipped:
-            logger.debug(
-                "[AsyncCappedOptimizingScheduler] Skipping %d run(s) with mismatched sweep config hash",
-                skipped,
+        return jobs
+
+    def _has_eval_backlog(self, runs: list[RunInfo]) -> bool:
+        return bool(self.state.runs_pending_force_eval or self.state.runs_in_eval) or any(
+            run.status == JobStatus.TRAINING_DONE_NO_EVAL for run in runs
+        )
+
+    def _collect_observations(self, runs: list[RunInfo]) -> list[dict[str, Any]]:
+        observations: list[dict[str, Any]] = []
+        for run in runs:
+            if run.status != JobStatus.COMPLETED or not isinstance(run.summary, dict):
+                continue
+            score = run.summary.get("sweep/score")
+            if score is None:
+                continue
+            cost = run.summary.get("sweep/cost", 0.0)
+            observations.append(
+                {
+                    "score": float(score),
+                    "cost": float(cost),
+                    "suggestion": extract_suggestion(run) or {},
+                }
             )
-        return filtered
+        return observations
 
     def _build_constant_liar_fantasies(
         self, runs: list[RunInfo], observations: list[dict[str, Any]]
     ) -> list[dict[str, Any]]:
-        """Construct Constant Liar fantasies for in-progress suggestions.
+        liar_score = self._liar_score(observations)
+        liar_cost = 0.0 if not observations else fmean(float(observation["cost"]) for observation in observations)
+        return [
+            {
+                "score": liar_score,
+                "cost": liar_cost,
+                "suggestion": suggestion,
+            }
+            for suggestion in self.state.in_flight_suggestions(runs).values()
+        ]
 
-        We treat any run not yet completed as pending (PENDING, IN_TRAINING,
-        TRAINING_DONE_NO_EVAL, or IN_EVAL). For each pending run with a recorded
-        suggestion, create a pseudo-observation using a constant liar score.
-        """
-        # Determine liar score
-        liar_score: float
-        if observations:
-            scores = [o.get("score", 0.0) for o in observations]
-            if self.config.liar_strategy == "best":
-                liar_score = max(scores)
-            elif self.config.liar_strategy == "worst":
-                liar_score = min(scores)
-            else:  # mean
-                liar_score = sum(scores) / len(scores)
-        else:
-            # No completed observations yet; use neutral 0.0
-            liar_score = 0.0
+    def _liar_score(self, observations: list[dict[str, Any]]) -> float:
+        if not observations:
+            return 0.0
 
-        # Choose liar cost as mean observed cost to avoid triggering cost mask
-        liar_cost: float
-        if observations:
-            costs = [o.get("cost", 0.0) for o in observations]
-            liar_cost = float(sum(costs) / len(costs)) if costs else 0.0
-        else:
-            liar_cost = 0.0
-
-        # Build set of pending run_ids
-        pending_ids: set[str] = set()
-        for r in runs:
-            if r.status not in (JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.STALE):
-                pending_ids.add(r.run_id)
-
-        fantasies: list[dict[str, Any]] = []
-        for run_id in pending_ids:
-            suggestion = self.state.in_progress_suggestions.get(run_id)
-            if not isinstance(suggestion, dict):
-                continue
-            fantasies.append({"score": liar_score, "cost": liar_cost, "suggestion": dict(suggestion)})
-
-        return fantasies
+        scores = [float(observation["score"]) for observation in observations]
+        if self.config.liar_strategy == "best":
+            return max(scores)
+        if self.config.liar_strategy == "worst":
+            return min(scores)
+        return fmean(scores)

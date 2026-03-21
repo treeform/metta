@@ -1,261 +1,162 @@
-"""Tests for GridSearchScheduler behavior and integration surface.
+"""Tests for GridSearchScheduler behavior."""
 
-Covers:
-- Flattening nested categorical parameters (CategoricalParameterConfig and lists)
-- Training/eval scheduling with resource constraints
-- Respecting max_trials cap
-- Rejecting non-categorical parameters
-"""
+from typing import Any
 
-from datetime import datetime, timezone
-
-from metta.adaptive.models import JobTypes, RunInfo
+from metta.adaptive.models import JobTypes
 from metta.sweep.parameter_config import CategoricalParameterConfig
 from metta.sweep.schedulers.grid_search import GridSearchScheduler, GridSearchSchedulerConfig
+from tests.helpers.sweep import make_run as _run
 
 
-def _now():
-    return datetime.now(timezone.utc)
+def _scheduler(params: dict[str, Any], **kwargs: Any) -> GridSearchScheduler:
+    return GridSearchScheduler(GridSearchSchedulerConfig(parameters=params, **kwargs))
 
 
 def test_grid_scheduler_basic_flow():
-    # Build a 2x2 grid: model.color x trainer.device
-    params = {
-        "model.color": CategoricalParameterConfig(choices=["red", "blue"]),
-        "trainer.device": ["cpu", "cuda"],
-    }
-
-    cfg = GridSearchSchedulerConfig(
+    scheduler = _scheduler(
+        {
+            "model.color": CategoricalParameterConfig(choices=["red", "blue"]),
+            "trainer.device": ["cpu", "cuda"],
+        },
         experiment_id="grid_exp",
-        parameters=params,
-        max_trials=3,  # cap below full grid of 4
+        max_trials=3,
     )
-    scheduler = GridSearchScheduler(cfg)
 
-    # First call: request 2 training slots -> should schedule 2 trainings
     jobs = scheduler.schedule([], available_training_slots=2)
     assert len(jobs) == 2
     assert all(job.type == JobTypes.LAUNCH_TRAINING for job in jobs)
     for job in jobs:
-        suggestion = job.metadata.get("sweep/suggestion", {})
+        suggestion = job.metadata["sweep/suggestion"]
         assert suggestion["model.color"] in {"red", "blue"}
         assert suggestion["trainer.device"] in {"cpu", "cuda"}
 
-    # Second call: no free slots -> no new jobs
-    runs_in_training = [
-        RunInfo(
-            run_id=jobs[0].run_id,
-            created_at=_now(),
-            last_updated_at=_now(),
-            has_started_training=True,
-            has_completed_training=False,
-            has_started_eval=False,
-            has_been_evaluated=False,
-            has_failed=False,
-        ),
-        RunInfo(
-            run_id=jobs[1].run_id,
-            created_at=_now(),
-            last_updated_at=_now(),
-            has_started_training=True,
-            has_completed_training=False,
-            has_started_eval=False,
-            has_been_evaluated=False,
-            has_failed=False,
-        ),
-    ]
-    jobs2 = scheduler.schedule(runs_in_training, available_training_slots=0)
-    assert len(jobs2) == 0
+    assert scheduler.schedule([_run(job.run_id) for job in jobs], available_training_slots=0) == []
 
-    # Third call: both runs finished training -> schedule evals
-    runs_train_done = [
-        RunInfo(
-            run_id=jobs[0].run_id,
-            created_at=_now(),
-            last_updated_at=_now(),
-            has_started_training=True,
-            has_completed_training=True,
-            has_started_eval=False,
-            has_been_evaluated=False,
-            has_failed=False,
-        ),
-        RunInfo(
-            run_id=jobs[1].run_id,
-            created_at=_now(),
-            last_updated_at=_now(),
-            has_started_training=True,
-            has_completed_training=True,
-            has_started_eval=False,
-            has_been_evaluated=False,
-            has_failed=False,
-        ),
-    ]
-    # status property returns TRAINING_DONE_NO_EVAL when completed but not evaluated
-    jobs3 = scheduler.schedule(runs_train_done, available_training_slots=0)
+    jobs3 = scheduler.schedule([_run(job.run_id, completed_training=True) for job in jobs], available_training_slots=0)
     assert len(jobs3) == 2
     assert all(job.type == JobTypes.LAUNCH_EVAL for job in jobs3)
 
-    # Fourth call: runs completed evals (COMPLETED) -> one more training (max_trials=3)
-    runs_completed = [
-        RunInfo(
-            run_id=jobs[0].run_id,
-            created_at=_now(),
-            last_updated_at=_now(),
-            has_started_training=True,
-            has_completed_training=True,
-            has_started_eval=True,
-            has_been_evaluated=True,
-            has_failed=False,
-            summary=jobs[0].metadata,
-        ),
-        RunInfo(
-            run_id=jobs[1].run_id,
-            created_at=_now(),
-            last_updated_at=_now(),
-            has_started_training=True,
-            has_completed_training=True,
-            has_started_eval=True,
-            has_been_evaluated=True,
-            has_failed=False,
-            summary=jobs[1].metadata,
-        ),
+    completed_runs = [
+        _run(job.run_id, completed_training=True, started_eval=True, evaluated=True, summary=job.metadata)
+        for job in jobs
     ]
-    jobs4 = scheduler.schedule(runs_completed, available_training_slots=1)
+    jobs4 = scheduler.schedule(completed_runs, available_training_slots=1)
     assert len(jobs4) == 1
     assert jobs4[0].type == JobTypes.LAUNCH_TRAINING
-
-    # After third training is completed, experiment is complete per max_trials
-    runs_done = runs_completed + [
-        RunInfo(
-            run_id=jobs4[0].run_id,
-            created_at=_now(),
-            last_updated_at=_now(),
-            has_started_training=True,
-            has_completed_training=True,
-            has_started_eval=True,
-            has_been_evaluated=True,
-            has_failed=False,
-        )
-    ]
-    assert scheduler.is_experiment_complete(runs_done) is True
+    assert scheduler.is_experiment_complete(
+        completed_runs + [_run(jobs4[0].run_id, completed_training=True, started_eval=True, evaluated=True)]
+    )
 
 
 def test_grid_scheduler_ignores_non_categorical_leaves():
-    # Non-categorical leaves are ignored; only categorical dimensions are used.
-    params = {
-        "policy_assets.learner0.optimizer.device": ["cpu", "cuda"],
-        "policy_assets.learner0.optimizer.learning_rate": 1e-3,  # ignored
-    }
-    cfg = GridSearchSchedulerConfig(experiment_id="grid_bad", parameters=params)
-    scheduler = GridSearchScheduler(cfg)
+    scheduler = _scheduler(
+        {
+            "policy_assets.learner0.optimizer.device": ["cpu", "cuda"],
+            "policy_assets.learner0.optimizer.learning_rate": 1e-3,
+        },
+        experiment_id="grid_bad",
+    )
 
     jobs = scheduler.schedule([], available_training_slots=1)
+    suggestion = jobs[0].metadata["sweep/suggestion"]
     assert len(jobs) == 1
-    suggestion = jobs[0].metadata.get("sweep/suggestion", {})
     assert suggestion["policy_assets.learner0.optimizer.device"] in {"cpu", "cuda"}
     assert "policy_assets.learner0.optimizer.learning_rate" not in suggestion
 
 
 def test_grid_scheduler_accepts_list_and_nested_config():
-    params = {
-        "policy_assets.learner0.optimizer.device": ["cpu", "cuda"],
-        "model.color": CategoricalParameterConfig(choices=["red", "blue"]),
-    }
-    cfg = GridSearchSchedulerConfig(experiment_id="grid_ok", parameters=params)
-    scheduler = GridSearchScheduler(cfg)
+    scheduler = _scheduler(
+        {
+            "policy_assets.learner0.optimizer.device": ["cpu", "cuda"],
+            "model.color": CategoricalParameterConfig(choices=["red", "blue"]),
+        },
+        experiment_id="grid_ok",
+    )
 
-    # Should schedule first training job
     jobs = scheduler.schedule([], available_training_slots=1)
+    suggestion = jobs[0].metadata["sweep/suggestion"]
     assert len(jobs) == 1
-    s = jobs[0].metadata.get("sweep/suggestion", {})
-    assert s["policy_assets.learner0.optimizer.device"] in {"cpu", "cuda"}
-    assert s["model.color"] in {"red", "blue"}
+    assert suggestion["policy_assets.learner0.optimizer.device"] in {"cpu", "cuda"}
+    assert suggestion["model.color"] in {"red", "blue"}
 
 
 def test_grid_scheduler_resume_hydrates_from_runs():
-    params = {
-        "model.color": CategoricalParameterConfig(choices=["red", "blue"]),
-        "trainer.device": ["cpu", "cuda"],
-    }
-    cfg = GridSearchSchedulerConfig(experiment_id="grid_resume", parameters=params)
-
-    # Pretend two runs already completed with specific suggestions
-    completed_runs = []
-    suggs = [
+    scheduler = _scheduler(
+        {
+            "model.color": CategoricalParameterConfig(choices=["red", "blue"]),
+            "trainer.device": ["cpu", "cuda"],
+        },
+        experiment_id="grid_resume",
+    )
+    used_suggestions = [
         {"model.color": "red", "trainer.device": "cpu"},
         {"model.color": "red", "trainer.device": "cuda"},
     ]
-    for i, sugg in enumerate(suggs, start=1):
-        completed_runs.append(
-            RunInfo(
-                run_id=f"grid_resume_trial_{i:04d}",
-                created_at=_now(),
-                last_updated_at=_now(),
-                has_started_training=True,
-                has_completed_training=True,
-                has_started_eval=True,
-                has_been_evaluated=True,
-                has_failed=False,
-                summary={"sweep/suggestion": sugg},
-            )
+    completed_runs = [
+        _run(
+            f"grid_resume_trial_{index:04d}",
+            completed_training=True,
+            started_eval=True,
+            evaluated=True,
+            summary={"sweep/suggestion": suggestion},
         )
+        for index, suggestion in enumerate(used_suggestions, start=1)
+    ]
 
-    # New scheduler instance (simulating restart)
-    scheduler = GridSearchScheduler(cfg)
-
-    # Ask to schedule up to 2 trainings; should skip used suggestions and launch remaining grid points
     jobs = scheduler.schedule(completed_runs, available_training_slots=2)
+    launched = [{**job.metadata["sweep/suggestion"]} for job in jobs]
     assert len(jobs) == 2
-    new_suggs = [{**j.metadata.get("sweep/suggestion", {})} for j in jobs]
-    for ns in new_suggs:
-        # Should be the remaining blue-cpu and blue-cuda in some order
-        assert ns["model.color"] == "blue"
-        assert ns["trainer.device"] in {"cpu", "cuda"}
-    # Ensure no duplicates of the already-completed suggestions
-    used = {(s["model.color"], s["trainer.device"]) for s in suggs}
-    launched = {(s["model.color"], s["trainer.device"]) for s in new_suggs}
-    assert used.isdisjoint(launched)
+    for suggestion in launched:
+        assert suggestion["model.color"] == "blue"
+        assert suggestion["trainer.device"] in {"cpu", "cuda"}
+    assert {(suggestion["model.color"], suggestion["trainer.device"]) for suggestion in used_suggestions}.isdisjoint(
+        {(suggestion["model.color"], suggestion["trainer.device"]) for suggestion in launched}
+    )
 
 
 def test_grid_scheduler_eval_throttling():
-    params = {
-        "model.color": CategoricalParameterConfig(choices=["red", "blue"]),
-        "trainer.device": ["cpu", "cuda"],
-    }
-    cfg = GridSearchSchedulerConfig(experiment_id="grid_throttle", parameters=params, max_concurrent_evals=1)
-    scheduler = GridSearchScheduler(cfg)
+    scheduler = _scheduler(
+        {
+            "model.color": CategoricalParameterConfig(choices=["red", "blue"]),
+            "trainer.device": ["cpu", "cuda"],
+        },
+        experiment_id="grid_throttle",
+        max_concurrent_evals=1,
+    )
 
-    # Two runs finished training => only 1 eval should be scheduled due to throttle
-    runs_train_done = [
-        RunInfo(
-            run_id="r1",
-            created_at=_now(),
-            last_updated_at=_now(),
-            has_started_training=True,
-            has_completed_training=True,
-            has_started_eval=False,
-            has_been_evaluated=False,
-            has_failed=False,
-        ),
-        RunInfo(
-            run_id="r2",
-            created_at=_now(),
-            last_updated_at=_now(),
-            has_started_training=True,
-            has_completed_training=True,
-            has_started_eval=False,
-            has_been_evaluated=False,
-            has_failed=False,
-        ),
-    ]
-    jobs = scheduler.schedule(runs_train_done, available_training_slots=5)
-    from metta.adaptive.models import JobTypes  # noqa: PLC0415
-
-    # Exactly one eval should be scheduled due to throttle
-    eval_jobs = [j for j in jobs if j.type == JobTypes.LAUNCH_EVAL]
+    jobs = scheduler.schedule(
+        [_run("r1", completed_training=True), _run("r2", completed_training=True)],
+        available_training_slots=5,
+    )
+    eval_jobs = [job for job in jobs if job.type == JobTypes.LAUNCH_EVAL]
+    train_jobs = [job for job in jobs if job.type == JobTypes.LAUNCH_TRAINING]
     assert len(eval_jobs) == 1
+    assert 1 <= len(train_jobs) <= 5
 
-    # Grid search does not block training on eval backlog: training may be scheduled simultaneously
-    train_jobs = [j for j in jobs if j.type == JobTypes.LAUNCH_TRAINING]
-    assert len(train_jobs) >= 1
-    assert len(train_jobs) <= 5
+
+def test_grid_scheduler_ignores_runs_with_mismatched_sweep_config_hash():
+    scheduler = _scheduler(
+        {"model.color": CategoricalParameterConfig(choices=["red", "blue"])},
+        experiment_id="grid_hash",
+        max_trials=1,
+        sweep_config_hash="expected",
+    )
+
+    jobs = scheduler.schedule(
+        [
+            _run(
+                "other_hash",
+                completed_training=True,
+                started_eval=True,
+                evaluated=True,
+                summary={
+                    "sweep/config_hash": "other",
+                    "sweep/suggestion": {"model.color": "red"},
+                },
+            )
+        ],
+        available_training_slots=1,
+    )
+
+    assert len(jobs) == 1
+    assert jobs[0].type == JobTypes.LAUNCH_TRAINING
