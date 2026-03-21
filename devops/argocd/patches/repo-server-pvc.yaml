@@ -1,3 +1,12 @@
+# Mount a PVC for /tmp instead of emptyDir.
+# Requires replicas=1 (RWO) and Recreate strategy (can't mount on two pods).
+- op: replace
+  path: /spec/replicas
+  value: 1
+- op: replace
+  path: /spec/strategy
+  value:
+    type: Recreate
 - op: replace
   path: /spec/template/spec/volumes/4
   value:

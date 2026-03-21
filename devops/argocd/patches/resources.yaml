@@ -29,7 +29,6 @@ kind: Deployment
 metadata:
   name: argocd-repo-server
 spec:
-  replicas: 1 # necessary because of persistent volume (would it be better if we switch to EFS? not sure)
   template:
     spec:
       containers:
