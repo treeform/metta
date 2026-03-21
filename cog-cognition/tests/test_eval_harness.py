@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from cog_cognition.evals import BehavioralScenario, InterviewProbeRequest, PlannerEvaluationHarness
+from cog_cognition.evals._probe_utils import resource_total
+from cog_cognition.evals.models import ScenarioResult, ScenarioStepResult
+from cog_cognition.planning.models import AgendaPlan, PlannerDecision, SubtaskPlan
 from cog_cognition.test_support import (
     build_state,
     enemy_junction,
@@ -11,6 +14,8 @@ from cog_cognition.test_support import (
     neutral_junction,
 )
 from cog_cyborg.memory import MemoryStore
+from mettagrid_sdk.sdk import SemanticEntity
+from mettagrid_sdk.sdk.state import GridPosition
 
 
 def test_behavioral_scenarios_cover_role_workflows() -> None:
@@ -254,6 +259,28 @@ def test_interview_probe_breaks_deposit_ties_by_numeric_self_distance() -> None:
     assert "carrying 5 resources" in answer.answer
 
 
+def test_interview_probe_ignores_heart_only_teammates_for_deposit() -> None:
+    harness = PlannerEvaluationHarness()
+    state = build_state(
+        step=82,
+        role="aligner",
+        heart=0,
+        visible_entities=[
+            friendly_hub(),
+            friendly_agent(entity_id="agent-2", x=1, y=0, role="miner", resources={"heart": 1}),
+            friendly_agent(entity_id="agent-3", x=2, y=0, role="miner", resources={"oxygen": 2}),
+        ],
+    )
+
+    answer = harness.answer_probe(
+        InterviewProbeRequest(question_type="best_teammate_to_deposit_now", state=state),
+        MemoryStore(),
+    )
+
+    assert answer.subject_entity_id == "agent-3"
+    assert "carrying 2 resources" in answer.answer
+
+
 def test_interview_probe_explains_why_junction_is_not_a_good_target() -> None:
     store = MemoryStore()
     store.append_belief(
@@ -283,3 +310,52 @@ def test_interview_probe_explains_why_junction_is_not_a_good_target() -> None:
     assert "missing_heart" in answer.answer
     assert "East lane is contested and risky for aligners." in answer.answer
     assert "belief-east" in answer.evidence_ids
+
+
+def test_scenario_result_exposes_latest_plan_markdown() -> None:
+    result = ScenarioResult(
+        name="aligner-heart-capture",
+        steps=[
+            ScenarioStepResult(
+                step_index=0,
+                state_step=10,
+                decision=PlannerDecision(
+                    mode="replan",
+                    plan=AgendaPlan(
+                        agenda_id="agenda-1",
+                        summary="Capture east junction",
+                        active_subtask=SubtaskPlan(
+                            subtask_id="subtask-1",
+                            kind="capture_neutral_junction",
+                            summary="Take the east neutral junction",
+                        ),
+                    ),
+                ),
+            )
+        ],
+    )
+
+    markdown = result.latest_plan_markdown()
+
+    assert "# Plan: Capture east junction" in markdown
+    assert "- kind: capture_neutral_junction" in markdown
+
+
+def test_resource_total_ignores_integer_metadata_fields() -> None:
+    entity = SemanticEntity(
+        entity_id="agent-2",
+        entity_type="agent",
+        position=GridPosition(x=1, y=0),
+        labels=["friendly"],
+        attributes={
+            "team": "cogs",
+            "role": "miner",
+            "agent_id": 2,
+            "global_x": 101,
+            "global_y": 202,
+            "heart": 1,
+            "oxygen": 3,
+        },
+    )
+
+    assert resource_total(entity) == 3

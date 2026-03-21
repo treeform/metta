@@ -4,20 +4,7 @@ from dataclasses import dataclass
 
 from mettagrid_sdk.sdk import MettagridState, SemanticEntity
 
-_NON_RESOURCE_ITEMS = {
-    "agent_id",
-    "aligner",
-    "energy",
-    "global_x",
-    "global_y",
-    "heart",
-    "miner",
-    "owner",
-    "role",
-    "scout",
-    "scrambler",
-    "team",
-}
+_RESOURCE_ITEMS = {"carbon", "oxygen", "germanium", "silicon", "influence", "solar"}
 
 
 @dataclass(frozen=True)
@@ -94,7 +81,7 @@ def junction_target_reasons(
 def resource_total(entity: SemanticEntity) -> int:
     total = 0
     for name, value in entity.attributes.items():
-        if name in _NON_RESOURCE_ITEMS or ":" in name or isinstance(value, bool):
+        if name not in _RESOURCE_ITEMS or isinstance(value, bool):
             continue
         if isinstance(value, int):
             total += value

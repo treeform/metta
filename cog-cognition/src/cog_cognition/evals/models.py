@@ -30,6 +30,11 @@ class ScenarioResult(BaseModel):
     name: str
     steps: list[ScenarioStepResult] = Field(default_factory=list)
 
+    def latest_plan_markdown(self) -> str:
+        if not self.steps:
+            return ""
+        return self.steps[-1].decision.plan.as_plan_markdown()
+
 
 class InterviewProbeRequest(BaseModel):
     question_type: ProbeQuestion
