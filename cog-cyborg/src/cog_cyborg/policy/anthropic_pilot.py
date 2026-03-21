@@ -20,6 +20,7 @@ class AnthropicCyborgPolicy(PilotCyborgPolicy):
     short_names = ["anthropic-cyborg", "claude-cyborg", "cyborg-anthropic"]
     _session_class = AnthropicPilotSession
     _agent_policy_class = AnthropicPilotAgentPolicy
+    _background_reviews_default = True
 
     def _provider_session_kwargs(self, kwargs: dict[str, Any]) -> dict[str, Any]:
         return {

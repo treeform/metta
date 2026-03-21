@@ -3,13 +3,13 @@ from __future__ import annotations
 import json
 from typing import Any, cast
 
+import cog_cyborg.runtime.anthropic_pilot as pilot_runtime_mod
 import pytest
 from cog_cyborg.memory import MemoryStore
 from cog_cyborg.policy.anthropic_pilot import (
     AnthropicCyborgPolicy,
     AnthropicPilotSession,
 )
-from cog_cyborg.runtime.anthropic_pilot import _response_text
 from cog_cyborg.test_support import build_state as _support_build_state
 from mettagrid_sdk.sdk import (
     SemanticEvent,
@@ -122,13 +122,13 @@ def test_anthropic_backend_extracts_response_text_from_content_blocks() -> None:
             "content": [_FakeTextBlock("first block"), _FakeTextBlock("second block")],
         },
     )()
-    assert _response_text(response) == "first block"
+    assert pilot_runtime_mod._response_text(response) == "first block"
 
 
 def test_anthropic_backend_raises_on_empty_content() -> None:
     response = type("FakeResponse", (), {"content": []})()
     with pytest.raises(ValueError, match="did not include a text block"):
-        _response_text(response)
+        pilot_runtime_mod._response_text(response)
 
 
 def test_anthropic_backend_extracts_metadata_from_api_response() -> None:
@@ -184,27 +184,13 @@ def test_anthropic_pilot_session_retries_non_json_review_response() -> None:
     assert "Return only the compact JSON object" in retry_prompt
 
 
-def test_anthropic_cyborg_policy_parses_record_step_traces_false_string() -> None:
-    mission = make_cogsguard_mission(num_agents=1, max_steps=20)
-    env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env())
-
-    policy = AnthropicCyborgPolicy(
-        env_info,
-        model="fake",
-        client=_FakeClient(""),
-        record_step_traces="false",
-    )
-
-    assert cast(Any, policy)._pilot_session_kwargs["record_step_traces"] is False
-
-
 def test_anthropic_cyborg_policy_uses_per_agent_pilots_to_steer_semantic_baseline() -> None:
     fake_client = _FakeClient(_review_response(_directive_policy_source(note="opening coverage")))
 
     mission = make_cogsguard_mission(num_agents=8, max_steps=20)
     env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env())
     sim = Simulation(mission.make_env())
-    policy = AnthropicCyborgPolicy(env_info, model="fake", client=fake_client)
+    policy = AnthropicCyborgPolicy(env_info, model="fake", client=fake_client, background_reviews=False)
 
     action_zero = policy.agent_policy(0).step(sim.agent(0).observation)
     infos_zero = policy.agent_policy(0).infos

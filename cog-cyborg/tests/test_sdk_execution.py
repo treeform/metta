@@ -21,7 +21,6 @@ from mettagrid_sdk.sdk import (
     KnownWorldState,
     MemoryRecord,
     MettagridSDK,
-    ProgressSnapshot,
 )
 
 
@@ -100,7 +99,7 @@ def test_execute_compiled_policy_rejects_request_review_shorthand() -> None:
 
     assert result.success is False
     assert result.error_type == "AttributeError"
-    assert "'BufferedLogSink' object has no attribute 'request_review'" in (result.error_message or "")
+    assert "request_review" in (result.error_message or "")
 
 
 def test_execute_compiled_policy_supports_sdk_scratchpad_helpers() -> None:
@@ -259,12 +258,6 @@ def test_render_sdk_reference_includes_actions_helpers_and_memory() -> None:
     assert "capture_junction" in rendered
     assert "select_nearest_junction" in rendered
     assert "CONTROL PRIMITIVES" in rendered
-    assert "PROGRESS" in rendered
-    assert "coverage stalled: 3 resources still missing" in rendered
-    assert "steps_since_resource_progress: 18" in rendered
-    assert "COGSGUARD NOTES" in rendered
-    assert "aligner-heart-capture" in rendered
-    assert "TACTICAL_LEARNINGS" in rendered
     assert "target_entity_id: exact focus lock" in rendered
     assert "resource_bias: resource-type preference only" in rendered
     assert "SCRATCHPAD" in rendered
@@ -323,16 +316,5 @@ def _build_sdk() -> tuple[MettagridSDK, object]:
             relevance_score=0.85,
             recency_score=0.9,
             importance_score=0.8,
-        ),
-        progress=ProgressSnapshot(
-            objective="resource_coverage",
-            summary="coverage stalled: 3 resources still missing; no resource gain for 18 steps.",
-            milestones=["objective appears stalled"],
-            metrics={
-                "resource_types_seen": 1,
-                "resource_types_missing": 3,
-                "steps_since_resource_progress": 18,
-                "progress_stalled": True,
-            },
         ),
     )

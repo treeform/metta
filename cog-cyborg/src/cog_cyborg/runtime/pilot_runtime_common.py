@@ -328,6 +328,20 @@ class _PendingRuntimeLog:
     extra_context: str
 
 
+@dataclass(slots=True)
+class _BackgroundReview:
+    live_policy: LivePolicyBundleSession
+    record: LogRecord
+    prompt: str
+    step: int
+    agent_id: int
+    metadata: dict[str, str | int | float | bool]
+    request_source: str
+    revision: int
+    extra_context: str = ""
+    append_request_transcript: bool = False
+
+
 class PilotSession:
     """Provider-agnostic base class for pilot sessions.
 
@@ -342,27 +356,39 @@ class PilotSession:
         goal: str = DEFAULT_GOAL,
         policy_timeout_seconds: float = DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS,
         record_step_traces: bool = True,
+        background_reviews: bool = False,
         shared_context: SharedPilotContext | None = None,
         artifact_store: ArtifactStore | None = None,
     ) -> None:
         self._backend = backend
         self._goal = goal
         self._artifact_store = artifact_store
-        self._live_policy = LivePolicyBundleSession(
-            backend=self._backend,
-            artifact_store=artifact_store,
-            timeout_seconds=policy_timeout_seconds,
-            record_step_traces=record_step_traces,
-            should_process_review_request=self._should_process_execution_review_request,
-        )
+        self._policy_timeout_seconds = policy_timeout_seconds
+        self._record_step_traces = record_step_traces
+        self._background_reviews = background_reviews
+        self._live_policy = self._build_live_policy_session()
         self._shared_context = shared_context or SharedPilotContext()
         self._progress_tracker = CogsguardProgressTracker()
         self._current_objective = "resource_coverage"
         self._generation_count = 0
         self._last_generation_step: int | None = None
         self._last_generation_reason = "initial_generation"
+        self._last_seen_step: int | None = None
         self._pending_runtime_log: _PendingRuntimeLog | None = None
+        self._background_review_thread: threading.Thread | None = None
+        self._active_background_review: _BackgroundReview | None = None
+        self._queued_background_review: _BackgroundReview | None = None
+        self._revision = 0
         self._lock = threading.Lock()
+
+    def _build_live_policy_session(self) -> LivePolicyBundleSession:
+        return LivePolicyBundleSession(
+            backend=self._backend,
+            artifact_store=self._artifact_store,
+            timeout_seconds=self._policy_timeout_seconds,
+            record_step_traces=self._record_step_traces,
+            should_process_review_request=self._should_process_execution_review_request,
+        )
 
     @property
     def artifact_store(self) -> ArtifactStore | None:
@@ -400,14 +426,17 @@ class PilotSession:
         return snapshot
 
     def reset(self) -> None:
-        self._live_policy.reset()
+        with self._lock:
+            self._revision += 1
+            self._live_policy = self._build_live_policy_session()
+            self._drop_background_reviews_locked()
         self._shared_context.reset()
         self._progress_tracker.reset()
         self._current_objective = "resource_coverage"
         self._generation_count = 0
         self._last_generation_step = None
         self._last_generation_reason = "initial_generation"
-        self._pending_runtime_log = None
+        self._last_seen_step = None
 
     def schedule_runtime_log(self, *, record: LogRecord, extra_context: str) -> None:
         if record.review is None:
@@ -430,12 +459,68 @@ class PilotSession:
             "objective": self._current_objective,
         }
         with self._lock:
+            self._last_seen_step = step
             pending_runtime_log = self._pending_runtime_log
             self._pending_runtime_log = None
-            if pending_runtime_log is not None and self._live_policy.policy_source:
-                policy_before_review = self._live_policy.policy_source
+            live_policy = self._live_policy
+            revision = self._revision
+        runtime_review_context = "" if pending_runtime_log is None else _runtime_review_context(pending_runtime_log)
+
+        if self._background_reviews:
+            if pending_runtime_log is not None and live_policy.policy_source:
                 assert pending_runtime_log.record.review is not None
-                self._live_policy.process_log_review(
+                self._schedule_background_review(
+                    _BackgroundReview(
+                        live_policy=live_policy,
+                        record=pending_runtime_log.record,
+                        prompt=prompt,
+                        step=step,
+                        agent_id=agent_id,
+                        metadata=dict(metadata),
+                        request_source="sdk.log.write(runtime_telemetry)",
+                        revision=revision,
+                        extra_context=runtime_review_context,
+                        append_request_transcript=True,
+                    )
+                )
+
+            def _queue_selected_review(triggering_log: LogRecord, request_source: str) -> None:
+                self._schedule_background_review(
+                    _BackgroundReview(
+                        live_policy=live_policy,
+                        record=triggering_log,
+                        prompt=prompt,
+                        step=step,
+                        agent_id=agent_id,
+                        metadata=dict(metadata),
+                        request_source=request_source,
+                        revision=revision,
+                    )
+                )
+
+            policy_before_execute = live_policy.policy_source
+            result = live_policy.execute(
+                sdk=sdk,
+                prompt=prompt,
+                step=step,
+                agent_id=agent_id,
+                goal=self._goal,
+                metadata=metadata,
+                on_review_request=_queue_selected_review,
+            )
+            if not policy_before_execute:
+                self._record_policy_update(
+                    policy_before=policy_before_execute,
+                    reason=self._execution_review_reason(result),
+                    step=step,
+                )
+        else:
+            if pending_runtime_log is not None:
+                prompt = "\n\n".join([prompt, runtime_review_context])
+            if pending_runtime_log is not None and live_policy.policy_source:
+                policy_before_review = live_policy.policy_source
+                assert pending_runtime_log.record.review is not None
+                live_policy.process_log_review(
                     record=pending_runtime_log.record,
                     prompt=prompt,
                     step=step,
@@ -452,8 +537,8 @@ class PilotSession:
                     step=step,
                 )
 
-            policy_before_execute = self._live_policy.policy_source
-            result = self._live_policy.execute(
+            policy_before_execute = live_policy.policy_source
+            result = live_policy.execute(
                 sdk=sdk,
                 prompt=prompt,
                 step=step,
@@ -469,10 +554,13 @@ class PilotSession:
 
         if not result.success:
             error_text = result.error_type or result.error_message or "generation_failed"
-            return MacroDirective(objective=self._current_objective, note=f"pilot_unavailable:{error_text}")
-        directive = _coerce_macro_directive(result.return_value, default_objective=self._current_objective)
-        if directive.objective:
-            self._current_objective = directive.objective
+            directive = MacroDirective(objective=self._current_objective, note=f"pilot_unavailable:{error_text}")
+        else:
+            directive = _coerce_macro_directive(result.return_value, default_objective=self._current_objective)
+            if directive.objective:
+                self._current_objective = directive.objective
+        if not result.success:
+            return directive
         return directive
 
     def _build_sdk(self, state: MettagridState, *, memory: MemoryStore) -> MettagridSDK:
@@ -652,12 +740,79 @@ class PilotSession:
             return True
         return step - last_generation_step >= _HIGH_CHURN_PHASE_SHIFT_QUIET_STEPS
 
-    def _record_policy_update(self, *, policy_before: str, reason: str | None, step: int) -> None:
+    def _record_policy_update_locked(self, *, policy_before: str, reason: str | None, step: int) -> None:
         if self._live_policy.policy_source == policy_before:
             return
         self._generation_count += 1
         self._last_generation_step = step
         self._last_generation_reason = "initial_generation" if not policy_before else reason or "manual_review"
+
+    def _record_policy_update(self, *, policy_before: str, reason: str | None, step: int) -> None:
+        with self._lock:
+            self._record_policy_update_locked(policy_before=policy_before, reason=reason, step=step)
+
+    def _schedule_background_review(self, review: _BackgroundReview) -> None:
+        with self._lock:
+            if review.revision != self._revision or review.live_policy is not self._live_policy:
+                return
+            if self._background_review_thread is None:
+                self._start_background_review_locked(review)
+            else:
+                self._queued_background_review = review
+
+    def _start_background_review_locked(self, review: _BackgroundReview) -> None:
+        thread = threading.Thread(
+            target=self._run_background_review,
+            args=(review,),
+            name=f"pilot-review-{review.agent_id}",
+            daemon=True,
+        )
+        self._background_review_thread = thread
+        self._active_background_review = review
+        thread.start()
+
+    def _run_background_review(self, review: _BackgroundReview) -> None:
+        policy_before = review.live_policy.policy_source
+        try:
+            review.live_policy.process_log_review(
+                record=review.record,
+                prompt=review.prompt,
+                step=review.step,
+                agent_id=review.agent_id,
+                goal=self._goal,
+                metadata=review.metadata,
+                request_source=review.request_source,
+                extra_context=review.extra_context,
+                append_request_transcript=review.append_request_transcript,
+            )
+            with self._lock:
+                if review.revision != self._revision or review.live_policy is not self._live_policy:
+                    return
+                completion_step = max(review.step, self._last_seen_step or review.step)
+                self._record_policy_update_locked(
+                    policy_before=policy_before,
+                    reason=(None if review.record.review is None else review.record.review.trigger_name),
+                    step=completion_step,
+                )
+        finally:
+            self._finish_background_review(review)
+
+    def _finish_background_review(self, review: _BackgroundReview) -> None:
+        with self._lock:
+            if self._active_background_review == review and self._background_review_thread is not None:
+                self._background_review_thread = None
+                self._active_background_review = None
+                next_review = self._queued_background_review
+                self._queued_background_review = None
+                if next_review is not None:
+                    if next_review.revision == self._revision and next_review.live_policy is self._live_policy:
+                        self._start_background_review_locked(next_review)
+
+    def _drop_background_reviews_locked(self) -> None:
+        self._pending_runtime_log = None
+        self._background_review_thread = None
+        self._active_background_review = None
+        self._queued_background_review = None
 
     @staticmethod
     def _execution_review_reason(result) -> str | None:
@@ -749,3 +904,28 @@ def _render_recent_events(events: list[SemanticEvent]) -> str:
         suffix = f" [{evidence}]" if evidence else ""
         lines.append(f"- {event.event_type}: {event.summary}{suffix}")
     return "\n".join(lines)
+
+
+def _render_runtime_log_record(record: LogRecord) -> str:
+    line = f"[{record.level}] {record.message}".rstrip()
+    if isinstance(record.step, int):
+        line = f"{line} (step {record.step})"
+    details = [line]
+    if record.review is not None:
+        review_bits = [f"trigger={record.review.trigger_name}"]
+        if record.review.prompt:
+            review_bits.append(f"prompt={record.review.prompt}")
+        details.append("review: " + ", ".join(review_bits))
+    if record.data:
+        details.append(f"data: {record.data}")
+    return "\n".join(details)
+
+
+def _runtime_review_context(pending_log: _PendingRuntimeLog) -> str:
+    return "\n".join(
+        [
+            "Runtime log with a review request:",
+            _render_runtime_log_record(pending_log.record),
+            pending_log.extra_context,
+        ]
+    )

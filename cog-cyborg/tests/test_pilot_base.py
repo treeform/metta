@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 from pathlib import Path
 from typing import Any, cast
 
@@ -39,6 +41,25 @@ class _FakeBackend:
         self.calls.append(request)
         assert self._texts
         text = self._texts[0] if len(self._texts) == 1 else self._texts.pop(0)
+        return coerce_code_review_response(text)
+
+
+class _BlockingBackend:
+    def __init__(self, texts: str | list[str], *, blocking_call_index: int) -> None:
+        self._texts = [texts] if isinstance(texts, str) else list(texts)
+        self._blocking_call_index = blocking_call_index
+        self.calls: list[CodeReviewRequest] = []
+        self.entered = threading.Event()
+        self.release = threading.Event()
+
+    def __call__(self, request: CodeReviewRequest) -> CodeReviewResponse:
+        call_index = len(self.calls)
+        self.calls.append(request)
+        assert self._texts
+        text = self._texts[0] if len(self._texts) == 1 else self._texts.pop(0)
+        if call_index == self._blocking_call_index:
+            self.entered.set()
+            assert self.release.wait(timeout=1.0)
         return coerce_code_review_response(text)
 
 
@@ -158,10 +179,27 @@ def _make_session(texts: str | list[str], **kwargs) -> tuple[PilotSession, _Fake
     return session, backend
 
 
+def _make_blocking_session(
+    texts: str | list[str], *, blocking_call_index: int, **kwargs
+) -> tuple[PilotSession, _BlockingBackend]:
+    backend = _BlockingBackend(texts, blocking_call_index=blocking_call_index)
+    session = PilotSession(backend=backend, **kwargs)
+    return session, backend
+
+
 def _prompt_text(backend: _FakeBackend, call_index: int) -> str:
     """Extract the prompt that was built for a given backend call."""
     request = backend.calls[call_index]
     return build_code_review_prompt(request)
+
+
+def _wait_for(predicate, *, timeout: float = 1.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(0.01)
+    assert predicate()
 
 
 def test_build_code_review_prompt_includes_goal_and_trigger() -> None:
@@ -402,29 +440,82 @@ def test_pilot_session_applies_pending_runtime_reviews() -> None:
     assert session.last_generation_reason == "runtime_oscillation"
 
 
-def test_pilot_session_applies_runtime_logs_without_pre_registration() -> None:
-    session, backend = _make_session(_review_response(_directive_policy_source(note="opening coverage")))
+def test_pilot_session_keeps_only_latest_queued_background_review() -> None:
+    session, backend = _make_blocking_session(
+        [
+            _review_response(
+                "\n".join(
+                    [
+                        "def step(sdk):",
+                        "    if sdk.state.step == 2:",
+                        "        sdk.log.write(",
+                        "            LogRecord(",
+                        '                level="warning",',
+                        '                message="Enemy on east lane.",',
+                        "                step=sdk.state.step,",
+                        ('                review=ReviewRequest(trigger_name="enemy_seen", prompt="Switch roles."),'),
+                        "            )",
+                        "        )",
+                        "    return {",
+                        "        'role': 'miner',",
+                        "        'resource_bias': 'germanium',",
+                        "        'objective': 'resource_coverage',",
+                        "        'note': 'opening coverage',",
+                        "    }",
+                    ]
+                )
+            ),
+            _review_response(_directive_policy_source(role="aligner", note="selected review")),
+            _review_response(_directive_policy_source(role="miner", note="follow-up selected review")),
+        ],
+        blocking_call_index=1,
+        background_reviews=True,
+    )
     memory = MemoryStore()
 
-    opening = session.directive_for_state(_build_state(step=1), memory=memory)
+    session.directive_for_state(_build_state(step=1), memory=memory)
+    _wait_for(lambda: session.generation_count == 1)
+
+    session.directive_for_state(_build_state(step=2), memory=memory)
+    assert backend.entered.wait(timeout=1.0)
+
     session.schedule_runtime_log(
         record=LogRecord(
             level="warning",
             message="Two-cell extractor oscillation detected.",
-            step=2,
+            step=3,
             review=ReviewRequest(
                 trigger_name="runtime_oscillation",
                 prompt="Detected a two-cell mining loop around silicon.",
             ),
         ),
-        extra_context="Recent low-level telemetry:\n- positions: 10,10 -> 10,11",
+        extra_context="Recent low-level telemetry:\n- positions: 10,10 -> 10,11 -> 10,10 -> 10,11",
     )
-    steady = session.directive_for_state(_build_state(step=2), memory=memory)
+    session.directive_for_state(_build_state(step=3), memory=memory)
 
-    assert opening.note == "opening coverage"
-    assert steady.note == "opening coverage"
-    assert session.generation_count == 1
-    assert len(backend.calls) == 2
+    session.schedule_runtime_log(
+        record=LogRecord(
+            level="warning",
+            message="Two-cell extractor oscillation detected again.",
+            step=4,
+            review=ReviewRequest(
+                trigger_name="runtime_oscillation",
+                prompt="Detected a repeated two-cell mining loop around silicon.",
+            ),
+        ),
+        extra_context="Recent low-level telemetry:\n- positions: 10,11 -> 10,10 -> 10,11 -> 10,10",
+    )
+    session.directive_for_state(_build_state(step=4), memory=memory)
+
+    backend.release.set()
+    _wait_for(lambda: len(backend.calls) == 3)
+    _wait_for(lambda: session.generation_count == 3)
+
+    queued_prompt = _prompt_text(backend, 2)
+    assert "Detected a repeated two-cell mining loop around silicon." in queued_prompt
+    assert "positions: 10,11 -> 10,10 -> 10,11 -> 10,10" in queued_prompt
+    assert "Detected a two-cell mining loop around silicon." not in queued_prompt
+    assert "Review request: Switch roles." not in queued_prompt
 
 
 def test_pilot_session_supports_targeted_macro_directives() -> None:
@@ -599,6 +690,8 @@ def test_pilot_session_persists_per_agent_artifacts(tmp_path: Path) -> None:
     assert "def step(sdk):" in artifact_store.main_file.read_text()
     assert artifact_store.read_scratchpad() == "phase: resource_coverage"
     assert "Cover east lane" in artifact_store.read_plan()
+    assert artifact_store.log_file is not None
+    assert "initial_generation" in artifact_store.log_file.read_text(encoding="utf-8")
 
 
 def test_pilot_session_exposes_live_plan_helpers_to_generated_policy(tmp_path: Path) -> None:

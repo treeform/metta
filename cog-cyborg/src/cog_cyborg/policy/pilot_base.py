@@ -406,8 +406,6 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         return cooldown_steps
 
     def _stagnation_cooldown_steps(self, base_steps: int) -> int:
-        if self._pilot_session.generation_count >= 8:
-            return max(base_steps * 2, 1024)
         if self._pilot_session.generation_count >= _HIGH_CHURN_GLOBAL_STAGNATION_MIN_GENERATION_COUNT:
             return max(base_steps * 2, 512)
         return base_steps
@@ -551,6 +549,7 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
 class PilotCyborgPolicy(MettagridSemanticPolicy):
     _session_class: type[PilotSession]
     _agent_policy_class: type[PilotAgentPolicy]
+    _background_reviews_default = False
 
     def __init__(
         self,
@@ -571,6 +570,10 @@ class PilotCyborgPolicy(MettagridSemanticPolicy):
             "goal": str(kwargs.get("goal", DEFAULT_GOAL)),
             "policy_timeout_seconds": float(kwargs.get("policy_timeout_seconds", DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS)),
             "record_step_traces": coerce_bool_arg(kwargs.get("record_step_traces"), default=True),
+            "background_reviews": coerce_bool_arg(
+                kwargs.get("background_reviews"),
+                default=self._background_reviews_default,
+            ),
             "shared_context": self._shared_pilot_context,
         }
 

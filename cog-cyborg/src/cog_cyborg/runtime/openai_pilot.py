@@ -56,6 +56,7 @@ class OpenAIPilotSession(PilotSession):
         goal: str = DEFAULT_GOAL,
         policy_timeout_seconds: float = DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS,
         record_step_traces: bool = True,
+        background_reviews: bool = False,
         shared_context: SharedPilotContext | None = None,
         artifact_store: ArtifactStore | None = None,
     ) -> None:
@@ -77,5 +78,6 @@ class OpenAIPilotSession(PilotSession):
             artifact_store=artifact_store,
             policy_timeout_seconds=policy_timeout_seconds,
             record_step_traces=record_step_traces,
+            background_reviews=background_reviews,
             shared_context=shared_context,
         )

@@ -121,7 +121,7 @@ Meaning:
 - `actions`: what meaningful game action can be attempted
 - `helpers`: deterministic selection, routing, and filtering utilities
 - `memory`: relevant events, beliefs, plans, prior runs, and mutable private scratch state
-- `log`: structured execution feedback, review triggers, and pause-worthy events
+- `log`: structured execution feedback, review requests, and pause-worthy events
 
 Everything below this surface is runtime implementation detail. Everything above it is policy improvement and
 decision-making.
@@ -230,10 +230,9 @@ Code Mode principles for these bundles:
 - `memory.md` and `plan.md` are editable working files, not append-only logs
 - `experience_trace.jsonl` and `decision_log.jsonl` are append-only traces owned by the runtime
 - `review_transcript.log` is the append-only model transcript showing what was logged up for review and what came back
-- each cog has isolated files, ids, memory, and review triggers
+- each cog has isolated files, ids, memory, and runtime-owned review history
 - the model-facing SDK should stay compact and stable so prompts can progressively reveal capabilities instead of dumping raw internals
 - `sdk.log.write(LogRecord(...))` is the canonical in-episode path for escalating notable situations to the reviewer
-- `sdk.log.register_review_trigger(...)` declares which logged situations are pause-worthy for this cog
 - `sdk.log.write(LogRecord(..., review=ReviewRequest(...)))` is the only way in-episode policy code requests later LLM work
 
 Directive semantics should stay narrow and explicit so the low-level policy and the reviewer are talking about the same
@@ -251,7 +250,7 @@ control primitives:
 Cogsguard-specific prompt adapters and tactical skill libraries should teach these distinctions directly so code-mode
 policies do not have to infer them from raw behavior traces.
 
-The runtime should allow a player to register pause-worthy triggers such as:
+The runtime should allow a player to surface pause-worthy situations such as:
 
 - first enemy sighting in a lane
 - repeated path failures

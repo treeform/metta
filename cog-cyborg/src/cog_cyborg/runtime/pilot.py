@@ -156,6 +156,7 @@ class LivePolicyBundleSession:
         agent_id: int,
         goal: str = "",
         metadata: dict[str, str | int | float | bool] | None = None,
+        on_review_request: Callable[[LogRecord, str], None] | None = None,
     ) -> PolicyExecutionResult:
         self._ensure_policy(
             sdk=sdk,
@@ -165,9 +166,10 @@ class LivePolicyBundleSession:
             goal=goal,
             metadata=metadata,
         )
-        assert self._compiled_policy is not None
+        compiled_policy = self._compiled_policy
+        assert compiled_policy is not None
 
-        result = execute_compiled_policy(self._compiled_policy, sdk, timeout_seconds=self._timeout_seconds)
+        result = execute_compiled_policy(compiled_policy, sdk, timeout_seconds=self._timeout_seconds)
         execution_metadata = _merge_review_metadata(metadata, _metadata_from_return_value(result.return_value))
         current_source = self._policy_source
         if self._artifact_store is not None and self._record_step_traces:
@@ -234,17 +236,20 @@ class LivePolicyBundleSession:
                 review_source=review_source,
             )
         self._last_return_signature = current_return_signature
-        if review_request is not None:
-            assert triggering_log is not None
-            self.process_log_review(
-                record=triggering_log,
-                prompt=prompt,
-                step=step,
-                agent_id=agent_id,
-                goal=goal,
-                metadata=execution_metadata,
-                request_source=review_source or "sdk.log.write(review=...)",
-            )
+        if review_request is not None and triggering_log is not None:
+            request_source = review_source or "sdk.log.write(review=...)"
+            if on_review_request is not None:
+                on_review_request(triggering_log, request_source)
+            else:
+                self.process_log_review(
+                    record=triggering_log,
+                    prompt=prompt,
+                    step=step,
+                    agent_id=agent_id,
+                    goal=goal,
+                    metadata=execution_metadata,
+                    request_source=request_source,
+                )
         return result
 
     def process_log_review(
@@ -483,7 +488,7 @@ class LivePolicyBundleSession:
                         raw_response=raw_response,
                         policy_source=policy_source,
                         success=True,
-                        metadata=_merge_review_metadata(metadata),
+                        metadata={} if metadata is None else metadata,
                     )
                 )
             except Exception:
@@ -518,7 +523,7 @@ class LivePolicyBundleSession:
                 policy_source=policy_source,
                 success=False,
                 error_message=error_message,
-                metadata=_merge_review_metadata(metadata),
+                metadata={} if metadata is None else metadata,
             )
         )
 
@@ -551,7 +556,7 @@ class LivePolicyBundleSession:
                 )
             ),
             decision_log_tail=("" if self._artifact_store is None else self._decision_log_tail()),
-            metadata=_merge_review_metadata(metadata),
+            metadata={} if metadata is None else dict(metadata),
         )
 
     def _decision_log_tail(self, max_entries: int = 6) -> str:
@@ -591,10 +596,11 @@ class LivePolicyBundleSession:
         self._append_transcript_lines(lines)
 
     def _append_debug_event(self, event: dict[str, Any]) -> None:
-        self._debug_events.append({"event_id": self._next_debug_event_id, **event})
-        self._next_debug_event_id += 1
-        if len(self._debug_events) > _MAX_DEBUG_EVENTS:
-            self._debug_events = self._debug_events[-_MAX_DEBUG_EVENTS:]
+        with self._lock:
+            self._debug_events.append({"event_id": self._next_debug_event_id, **event})
+            self._next_debug_event_id += 1
+            if len(self._debug_events) > _MAX_DEBUG_EVENTS:
+                self._debug_events = self._debug_events[-_MAX_DEBUG_EVENTS:]
 
     def _append_execution_transcript(
         self,
@@ -675,7 +681,8 @@ class LivePolicyBundleSession:
 
     def _append_transcript_lines(self, lines: list[str]) -> None:
         appended = "\n".join([*lines, ""]) + "\n"
-        self._debug_transcript_tail = (self._debug_transcript_tail + appended)[-_MAX_DEBUG_TRANSCRIPT_CHARS:]
+        with self._lock:
+            self._debug_transcript_tail = (self._debug_transcript_tail + appended)[-_MAX_DEBUG_TRANSCRIPT_CHARS:]
         if self._artifact_store is None:
             return
         self._artifact_store.append_log_text(appended)
