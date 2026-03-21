@@ -16,11 +16,11 @@ def test_trainer_component_disables_step_callbacks_at_zero_interval() -> None:
     assert not component.should_handle_step(current_step=10, previous_step=0)
 
 
-def test_trainer_component_epoch_interval_zero_always_runs() -> None:
+def test_trainer_component_disables_epoch_callbacks_at_zero_interval() -> None:
     component = _ProbeComponent(epoch_interval=0)
 
-    assert component.should_handle_epoch(1)
-    assert component.should_handle_epoch(2)
+    assert not component.should_handle_epoch(1)
+    assert not component.should_handle_epoch(2)
 
 
 def test_vectorized_training_environment_exposes_curriculum() -> None:

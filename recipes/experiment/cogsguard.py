@@ -782,9 +782,11 @@ def miner(
     max_steps: int = 1000,
     variants: str | Sequence[str] | None = ("no_objective", "miner"),
     teacher: Optional[TeacherConfig] = None,
-    policy_architecture: Optional[PolicyArchitecture] = None,
+    policy_architecture: PolicyArchitecture | str | None = None,
 ) -> tools.TrainTool:
     """Train miner role with optional teacher supervision."""
+    if isinstance(policy_architecture, str):
+        policy_architecture = PolicyArchitecture.from_spec(policy_architecture)
     resolved_teacher = _resolve_role_teacher(teacher)
 
     resolved_variants, resolved_rewards = split_variants(variants)

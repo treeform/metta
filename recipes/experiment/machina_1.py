@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional, Sequence
 
-import metta.cogworks.curriculum as cc
+import metta.rl.curriculum as cc
 import metta.tools as tools
 from cogames.cli.client import TournamentServerClient
 from metta.agent.policies.default import DefaultPolicyConfig

@@ -338,7 +338,7 @@ class ExternalEvaluator(TrainerComponent):
         seed: int,
         wandb_run: WandbRun | None = None,
     ) -> None:
-        super().__init__(epoch_interval=max(1, config.epoch_interval))
+        super().__init__(epoch_interval=config.epoch_interval)
         self._config = config
         self._env_config = env_config
         self._policy_env_info = policy_env_info

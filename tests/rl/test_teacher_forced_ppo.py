@@ -46,6 +46,7 @@ def _importance_sampled_delta_lambda(
     values: torch.Tensor,
     rewards: torch.Tensor,
     dones: torch.Tensor,
+    truncateds: torch.Tensor | None = None,
     rho: torch.Tensor,
     gamma: float,
     gae_lambda: float,
@@ -55,7 +56,9 @@ def _importance_sampled_delta_lambda(
     delta_lambda = torch.zeros_like(values)
     if tt <= 1:
         return delta_lambda
-    terminal_next = dones[:, 1:]
+    if truncateds is None:
+        truncateds = torch.zeros_like(dones)
+    terminal_next = torch.logical_or(dones[:, 1:] > 0.5, truncateds[:, 1:] > 0.5).to(dtype=values.dtype)
     mask_next = 1.0 - terminal_next
     delta = rewards[:, 1:] + gamma * mask_next * values[:, 1:] - values[:, :-1]
     rho = rho[:, :-1].clamp(max=rho_clip)
@@ -338,6 +341,7 @@ def test_ppo_critic_td_lambda_offpolicy_applies_to_student_slices() -> None:
         values=policy_td["values"].reshape((b, t)),
         rewards=minibatch["rewards"],
         dones=minibatch["dones"],
+        truncateds=minibatch["truncateds"],
         rho=combined_logratio.exp(),
         gamma=float(context.current_slice_cfg.advantage.gamma),
         gae_lambda=float(context.current_slice_cfg.advantage.gae_lambda),
@@ -347,6 +351,164 @@ def test_ppo_critic_td_lambda_offpolicy_applies_to_student_slices() -> None:
     loss.train(shared, context, mb_idx=0)
 
     torch.testing.assert_close(shared["advantages_pg"], expected)
+
+
+def test_ppo_critic_gtd_lambda_materializes_returns() -> None:
+    policy = _ToyPolicy()
+    registry = _PolicyRegistry(policy)
+    env = SimpleNamespace(single_action_space=gym_spaces.Discrete(4))
+    cfg = PPOCriticConfig(critic_update="gtd_lambda", rho_clip=1.0)
+    loss = cfg.create(registry, SimpleNamespace(), env, torch.device("cpu"), "ppo_critic")
+    losses_for_context = _actor_losses(registry=registry, env=env)
+    losses_for_context["ppo_critic"] = loss
+
+    class _Replay:
+        def update(self, *_args, **_kwargs) -> None:
+            return None
+
+    loss.attach_replay_buffer(_Replay())  # type: ignore[arg-type]
+
+    b, t = 1, 4
+    minibatch = TensorDict(
+        {
+            "values": torch.zeros((b, t), dtype=torch.float32),
+            "rewards": torch.ones((b, t), dtype=torch.float32),
+            "reward_baseline": torch.zeros((b, t), dtype=torch.float32),
+            "dones": torch.zeros((b, t), dtype=torch.float32),
+            "truncateds": torch.zeros((b, t), dtype=torch.float32),
+            "actions": torch.zeros((b, t), dtype=torch.int32),
+            "act_log_prob": torch.zeros((b, t), dtype=torch.float32),
+            "vibe_act_log_prob": torch.zeros((b, t), dtype=torch.float32),
+            "teacher_mask": torch.zeros((b, t), dtype=torch.bool),
+        },
+        batch_size=[b, t],
+    )
+    policy_td = TensorDict(
+        {
+            "values": torch.tensor([[0.25, 0.5, -0.25, 1.0]], dtype=torch.float32, requires_grad=True),
+            "h_values": torch.zeros((b, t), dtype=torch.float32, requires_grad=True),
+            "act_log_prob": torch.zeros((b, t), dtype=torch.float32),
+            "vibe_act_log_prob": torch.zeros((b, t), dtype=torch.float32),
+        },
+        batch_size=[b, t],
+    )
+
+    context = SimpleNamespace(
+        current_slice_cfg=TrajectoryIsolationSliceConfig(
+            name="student",
+            env_ratio=1.0,
+            policies=["learner0"],
+            primary_policy="learner0",
+            losses=["ppo_actor", "ppo_vibe_actor", "ppo_critic"],
+        ),
+        policy_assets=registry,
+        losses=losses_for_context,
+    )
+    importance_sampling_ratio = torch.ones((b, t), dtype=torch.float32)
+    shared = TensorDict(
+        {
+            "sampled_mb": minibatch,
+            "policy_td": policy_td,
+            "advantages_pg": torch.zeros((b, t), dtype=torch.float32),
+            "indices": torch.zeros((b, 2), dtype=torch.long),
+            "importance_sampling_ratio": importance_sampling_ratio,
+        },
+        batch_size=[],
+    )
+    expected_delta_lambda = _importance_sampled_delta_lambda(
+        values=policy_td["values"].reshape((b, t)),
+        rewards=minibatch["rewards"],
+        dones=minibatch["dones"],
+        truncateds=minibatch["truncateds"],
+        rho=importance_sampling_ratio,
+        gamma=float(context.current_slice_cfg.advantage.gamma),
+        gae_lambda=float(context.current_slice_cfg.advantage.gae_lambda),
+        rho_clip=float(cfg.rho_clip),
+    )
+
+    loss.train(shared, context, mb_idx=0)
+
+    torch.testing.assert_close(
+        shared["sampled_mb"]["returns"],
+        policy_td["values"].detach().reshape((b, t)) + expected_delta_lambda,
+    )
+
+
+def test_ppo_critic_gtd_lambda_treats_truncateds_as_episode_boundaries() -> None:
+    policy = _ToyPolicy()
+    registry = _PolicyRegistry(policy)
+    env = SimpleNamespace(single_action_space=gym_spaces.Discrete(4))
+    cfg = PPOCriticConfig(critic_update="gtd_lambda", rho_clip=1.0)
+    loss = cfg.create(registry, SimpleNamespace(), env, torch.device("cpu"), "ppo_critic")
+    losses_for_context = _actor_losses(registry=registry, env=env)
+    losses_for_context["ppo_critic"] = loss
+
+    class _Replay:
+        def update(self, *_args, **_kwargs) -> None:
+            return None
+
+    loss.attach_replay_buffer(_Replay())  # type: ignore[arg-type]
+
+    minibatch = TensorDict(
+        {
+            "values": torch.zeros((1, 4), dtype=torch.float32),
+            "rewards": torch.tensor([[0.0, 10.0, 1.0, 1.0]], dtype=torch.float32),
+            "reward_baseline": torch.zeros((1, 4), dtype=torch.float32),
+            "dones": torch.zeros((1, 4), dtype=torch.float32),
+            "truncateds": torch.tensor([[0.0, 1.0, 0.0, 0.0]], dtype=torch.float32),
+            "actions": torch.zeros((1, 4), dtype=torch.int32),
+            "act_log_prob": torch.zeros((1, 4), dtype=torch.float32),
+            "vibe_act_log_prob": torch.zeros((1, 4), dtype=torch.float32),
+            "teacher_mask": torch.zeros((1, 4), dtype=torch.bool),
+        },
+        batch_size=[1, 4],
+    )
+    policy_td = TensorDict(
+        {
+            "values": torch.tensor([[0.0, 2.0, 3.0, 4.0]], dtype=torch.float32, requires_grad=True),
+            "h_values": torch.zeros((1, 4), dtype=torch.float32, requires_grad=True),
+            "act_log_prob": torch.zeros((1, 4), dtype=torch.float32),
+            "vibe_act_log_prob": torch.zeros((1, 4), dtype=torch.float32),
+        },
+        batch_size=[1, 4],
+    )
+    context = SimpleNamespace(
+        current_slice_cfg=TrajectoryIsolationSliceConfig(
+            name="student",
+            env_ratio=1.0,
+            policies=["learner0"],
+            primary_policy="learner0",
+            losses=["ppo_actor", "ppo_vibe_actor", "ppo_critic"],
+        ),
+        policy_assets=registry,
+        losses=losses_for_context,
+    )
+    shared = TensorDict(
+        {
+            "sampled_mb": minibatch,
+            "policy_td": policy_td,
+            "advantages_pg": torch.zeros((1, 4), dtype=torch.float32),
+            "indices": torch.zeros((1, 2), dtype=torch.long),
+            "importance_sampling_ratio": torch.ones((1, 4), dtype=torch.float32),
+        },
+        batch_size=[],
+    )
+
+    loss.train(shared, context, mb_idx=0)
+
+    expected_delta_lambda = _importance_sampled_delta_lambda(
+        values=policy_td["values"].reshape((1, 4)),
+        rewards=minibatch["rewards"],
+        dones=minibatch["dones"],
+        truncateds=minibatch["truncateds"],
+        rho=torch.ones((1, 4), dtype=torch.float32),
+        gamma=float(context.current_slice_cfg.advantage.gamma),
+        gae_lambda=float(context.current_slice_cfg.advantage.gae_lambda),
+        rho_clip=float(cfg.rho_clip),
+    )
+
+    torch.testing.assert_close(shared["advantages_pg"], expected_delta_lambda)
+    assert shared["advantages_pg"][0, 0].item() == pytest.approx(10.0 - 0.0)
 
 
 def test_pad_tensor_like_casts_dtype_to_rollout() -> None:

@@ -9,12 +9,7 @@ from torch import Tensor
 from torchrl.data import Composite, UnboundedContinuous, UnboundedDiscrete
 from typing_extensions import Literal
 
-from metta.rl.advantage import (
-    compute_advantage,
-    compute_delta_lambda,
-    episode_boundary_mask,
-    zero_advantages_on_episode_boundaries,
-)
+from metta.rl.advantage import compute_advantage, compute_delta_lambda
 from metta.rl.loss.loss import Loss, LossConfig
 from metta.rl.policy_assets import PolicyAssetRegistry
 from metta.rl.training import ComponentContext, TrainingEnvironment
@@ -153,18 +148,15 @@ class PPOCritic(Loss):
             new_values = new_values.reshape(minibatch["values"].shape)
 
             centered_rewards = minibatch["rewards"] - minibatch["reward_baseline"]
-            boundary_mask = episode_boundary_mask(minibatch["dones"], minibatch["truncateds"])
-            advantages_pg = compute_delta_lambda(
+            episode_boundaries = torch.logical_or(minibatch["dones"] > 0.5, minibatch["truncateds"] > 0.5).to(
+                dtype=minibatch["dones"].dtype
+            )
+            shared_loss_data["advantages_pg"] = compute_delta_lambda(
                 values=new_values,
                 rewards=centered_rewards,
-                dones=boundary_mask.to(dtype=new_values.dtype),
+                dones=episode_boundaries,
                 gamma=float(advantage_cfg.gamma),
                 gae_lambda=float(advantage_cfg.gae_lambda),
-            )
-            shared_loss_data["advantages_pg"] = zero_advantages_on_episode_boundaries(
-                advantages_pg,
-                dones=minibatch["dones"],
-                truncateds=minibatch["truncateds"],
             )
             return
 
@@ -179,24 +171,22 @@ class PPOCritic(Loss):
 
             with torch.no_grad():
                 centered_rewards = minibatch["rewards"] - minibatch["reward_baseline"]
-                boundary_mask = episode_boundary_mask(minibatch["dones"], minibatch["truncateds"])
-                advantages_pg = compute_advantage(
+                episode_boundaries = torch.logical_or(minibatch["dones"] > 0.5, minibatch["truncateds"] > 0.5).to(
+                    dtype=minibatch["dones"].dtype
+                )
+
+                shared_loss_data["advantages_pg"] = compute_advantage(
                     values_for_adv,
                     centered_rewards,
-                    boundary_mask.to(dtype=values_for_adv.dtype),
+                    episode_boundaries,
                     importance_sampling_ratio,
                     shared_loss_data["advantages"].clone(),
                     advantage_cfg.gamma,
-                    advantage_cfg.gae_lambda,
-                    self.device,
                     advantage_cfg.vtrace_rho_clip,
                     advantage_cfg.vtrace_c_clip,
                 )
-                shared_loss_data["advantages_pg"] = zero_advantages_on_episode_boundaries(
-                    advantages_pg,
-                    dones=minibatch["dones"],
-                    truncateds=minibatch["truncateds"],
-                )
+                minibatch["returns"] = (values_for_adv + shared_loss_data["advantages_pg"]).detach()
+
         else:
             shared_loss_data["advantages_pg"] = shared_loss_data["advantages"]
 
@@ -261,12 +251,8 @@ class PPOCritic(Loss):
 
             delta_lambda = torch.zeros_like(new_values)
             delta_lambda[:, :-1] = delta_lambda_bt1F.squeeze(-1)
-            delta_lambda = zero_advantages_on_episode_boundaries(
-                delta_lambda,
-                dones=minibatch["dones"],
-                truncateds=minibatch["truncateds"],
-            )
             shared_loss_data["advantages_pg"] = delta_lambda
+            minibatch["returns"] = (new_values + delta_lambda).detach()
 
             dl = delta_lambda[:, :-1]
             v_t = new_values[:, :-1]

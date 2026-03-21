@@ -68,6 +68,12 @@ class FutureAttributePredictionLoss(Loss):
         )
 
     def policy_output_keys(self, policy_td: Optional[TensorDict] = None) -> set[str]:
+        if policy_td is not None and "future_attr_pred" not in policy_td:
+            raise RuntimeError(
+                "FutureAttributePredictionLoss expected policy_td['future_attr_pred'], "
+                "but it was missing. Ensure the active policy architecture includes "
+                "the `future_attr_pred` head."
+            )
         return {"future_attr_pred"}
 
     def run_rollout_preprocess(self, td: TensorDict, context: ComponentContext) -> None:
@@ -101,6 +107,10 @@ class FutureAttributePredictionLoss(Loss):
         pred_vals_raw = policy_td["future_attr_pred"]
         pred_vals = pred_vals_raw.to(dtype=torch.float32)
 
+        # Keep FAP head in the computation graph on early-return paths so DDP
+        # sees gradients for all parameters (policy_output_keys claims this key).
+        zero_with_grad = 0.0 * pred_vals_raw.sum()
+
         # Handle reshaping: if pred_vals is 2D (flattened) and env_obs is 3D+,
         # reshape from (batch*time, num_attrs) to (batch, time, num_attrs).
         if pred_vals.dim() == 2 and env_obs.dim() >= 3:
@@ -120,22 +130,22 @@ class FutureAttributePredictionLoss(Loss):
             target_vals, valid_targets, _ = self._compute_targets_and_matches(env_obs)
 
         if valid_targets.sum() == 0:
-            return self._zero(), shared_loss_data, False
+            return zero_with_grad, shared_loss_data, False
 
         horizon = self.cfg.prediction_horizon
         if pred_vals.shape[1] <= horizon or target_vals.shape[1] <= horizon:
-            return self._zero(), shared_loss_data, False
+            return zero_with_grad, shared_loss_data, False
 
         max_len = min(pred_vals.shape[1] - horizon, target_vals.shape[1] - horizon)
         if max_len <= 0:
-            return self._zero(), shared_loss_data, False
+            return zero_with_grad, shared_loss_data, False
 
         pred = pred_vals[:, :max_len]
         target = target_vals[:, horizon : horizon + max_len]
         valid_mask = valid_targets[:, horizon : horizon + max_len]
 
         if valid_mask.sum() == 0:
-            return self._zero(), shared_loss_data, False
+            return zero_with_grad, shared_loss_data, False
 
         diff = pred - target
         mse = (diff**2 * valid_mask).sum() / valid_mask.sum().clamp_min(1)

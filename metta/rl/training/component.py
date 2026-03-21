@@ -4,6 +4,8 @@ import logging
 from enum import Enum
 from typing import Any, Optional
 
+from pydantic import Field
+
 from metta.rl.training import ComponentContext
 from metta.rl.utils import should_run
 
@@ -24,8 +26,8 @@ class TrainerComponent:
     """Base class for training components."""
 
     _master_only: bool = False
-    _epoch_interval: int = 1
-    _step_interval: int = 1
+    _epoch_interval: int = Field(default=1, ge=1)
+    _step_interval: int = Field(default=1, ge=1)
 
     _context: ComponentContext
     _prev_epoch_for_epoch_callbacks: Optional[int]
@@ -47,17 +49,19 @@ class TrainerComponent:
     def should_handle_step(self, *, current_step: int, previous_step: int) -> bool:
         """Return True when this component should receive a step callback."""
 
-        interval = self._step_interval
+        interval = getattr(self, "_step_interval", 0)
         if interval <= 0:
             return False
         return should_run(current_step, interval, previous=previous_step)
 
     def should_handle_epoch(self, epoch: int) -> bool:
-        """Return True when this component should receive an epoch callback."""
+        """Return True when this component should receive an epoch callback.
 
-        interval = self._epoch_interval
-        if interval == 0:
-            return True
+        An epoch_interval of 0 means disabled (never fires periodic callbacks).
+        """
+        interval = getattr(self, "_epoch_interval", 1)
+        if interval <= 0:
+            return False
         should_handle = should_run(epoch, interval, previous=self._prev_epoch_for_epoch_callbacks)
         self._prev_epoch_for_epoch_callbacks = epoch
         return should_handle

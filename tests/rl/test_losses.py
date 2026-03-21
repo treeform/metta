@@ -11,6 +11,7 @@ from torchrl.data import Composite, UnboundedDiscrete
 
 from metta.agent.components.actor import ActorHeadConfig
 from metta.agent.policies.cnn_shared_critic import CnnSharedCriticConfig
+from metta.agent.policies.default_future_attr_pred import DefaultFutureAttrPredConfig
 from metta.agent.policies.vit_future_attr_pred import ViTFutureAttrPredConfig
 from metta.agent.policy import Policy
 from metta.rl.loss.action_supervised import ActionSupervisedConfig
@@ -690,3 +691,30 @@ def test_vit_future_attr_pred_without_vibes_omits_vibe_head() -> None:
     assert not any(
         isinstance(component, ActorHeadConfig) and component.action_space == "vibe" for component in cfg.components
     )
+
+
+def test_default_future_attr_pred_auto_wires_vibe_head_in_split_action_env() -> None:
+    env_info = _split_action_env_info(vibe_action_names=["change_vibe_default", "change_vibe_junction"])
+    cfg = DefaultFutureAttrPredConfig()
+    cfg.make_policy(env_info)
+
+    assert cfg.action_probs_config.vibe_in_key == "vibe_logits"
+    assert any(
+        isinstance(component, ActorHeadConfig)
+        and component.action_space == "vibe"
+        and component.out_key == "vibe_logits"
+        for component in cfg.components
+    )
+    assert any(getattr(component, "out_key", None) == "future_attr_pred" for component in cfg.components)
+
+
+def test_default_future_attr_pred_without_vibes_omits_vibe_head() -> None:
+    env_info = _split_action_env_info(vibe_action_names=[])
+    cfg = DefaultFutureAttrPredConfig()
+    cfg.make_policy(env_info)
+
+    assert cfg.action_probs_config.vibe_in_key is None
+    assert not any(
+        isinstance(component, ActorHeadConfig) and component.action_space == "vibe" for component in cfg.components
+    )
+    assert any(getattr(component, "out_key", None) == "future_attr_pred" for component in cfg.components)

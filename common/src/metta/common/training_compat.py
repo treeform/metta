@@ -58,7 +58,32 @@ TRAINING_COMPAT_REGISTRY: dict[str, TrainingCompatRecord] = {
                 notes="Current multi-GPU stable SPS floor.",
             ),
         },
-    )
+    ),
+    "1.1": TrainingCompatRecord(
+        version="1.1",
+        git_commit="6ffbd507a3829ecd2b376219fcf803cf5892998e",
+        env_compat_version="0.19",
+        notes=(
+            "Bump training compat after auxiliary-loss, evaluator-selection, and checkpoint-restore changes. "
+            "Targets are inherited from 1.0 until the updated trainer path is re-audited."
+        ),
+        targets={
+            "arena_basic_easy_shaped.train_100m": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_100m",
+                metric="overview/sps",
+                expected_min=15_000,
+                topology="1xGPU",
+                notes="Inherited single-GPU stable SPS floor pending re-audit.",
+            ),
+            "arena_basic_easy_shaped.train_2b": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_2b",
+                metric="overview/sps",
+                expected_min=52_000,
+                topology="4xGPU",
+                notes="Inherited multi-GPU stable SPS floor pending re-audit.",
+            ),
+        },
+    ),
 }
 
 

@@ -85,8 +85,6 @@ class ContextCheckpointer(TrainerComponent):
             avg_reward = avg_reward.reshape((total_agents,)).clone()
         context.state.avg_reward = avg_reward
 
-        self._restore_policy_optimizers(context)
-
         stopwatch_state = payload.get("stopwatch_state")
         context.state.stopwatch_state = stopwatch_state
         wall_time_baseline = 0.0
@@ -107,6 +105,13 @@ class ContextCheckpointer(TrainerComponent):
             if stored is None:
                 continue
             loss.load_state_dict(stored, strict=False)
+
+        for loss in context.losses.values():
+            prepare = getattr(loss, "prepare_for_optimizer_restore", None)
+            if callable(prepare):
+                prepare(context)
+
+        self._restore_policy_optimizers(context)
         context.state.loss_states = {}
 
         context.timing_baseline = {

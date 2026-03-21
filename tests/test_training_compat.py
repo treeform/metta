@@ -35,10 +35,11 @@ def test_get_training_compat_target_for_arena_stable_jobs() -> None:
 
 
 def test_format_training_compat_metric_label_includes_anchor_context() -> None:
+    record = get_training_compat_record()
     label = format_training_compat_metric_label("arena_basic_easy_shaped.train_100m")
-    assert "training compat 1.0" in label
-    assert "commit 6c8f7369e6b6" in label
-    assert "env compat 0.19" in label
+    assert f"training compat {record.version}" in label
+    assert f"commit {record.git_commit[:12]}" in label
+    assert f"env compat {record.env_compat_version}" in label
     assert "expected >=" in label
 
 

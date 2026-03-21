@@ -11,12 +11,9 @@ from pathlib import Path
 from typing import Any, Optional
 
 import torch
-from cortex.rl.feature_extractors import BoxCNNFeatureExtractorConfig, BoxMLPFeatureExtractorConfig
-from cortex.rl.feature_extractors.config import feature_extractor_input_kind
 from pydantic import Field
 
-from metta.agent.policies.default import DefaultPolicyConfig
-from metta.agent.policy import Policy
+from metta.agent.policy import Policy, PolicyArchitecture
 from metta.agent.util.torch_backends import build_sdpa_context
 from metta.app_backend.clients.stats_client import StatsClient
 from metta.common.tool import Tool
@@ -25,7 +22,6 @@ from metta.common.util.log_config import getRankAwareLogger, init_logging
 from metta.common.wandb.context import WandbConfig, WandbContext, WandbRun
 from metta.rl.checkpoint_manager import CheckpointManager
 from metta.rl.curriculum import Curriculum
-from metta.rl.external import inspect_external_env
 from metta.rl.loss.diff_horde import DiffHordeLossConfig
 from metta.rl.loss.losses import LossesConfig
 from metta.rl.policy_assets import PolicyAssetConfig, PolicyAssetRegistry
@@ -76,6 +72,12 @@ from mettagrid.policy.policy import PolicySpec
 from mettagrid.util.uri_resolvers.schemes import policy_spec_from_uri, resolve_uri
 
 logger = getRankAwareLogger(__name__)
+
+
+def _default_policy_architecture() -> PolicyArchitecture:
+    from metta.agent.policies.default import DefaultPolicyConfig  # noqa: PLC0415
+
+    return DefaultPolicyConfig()
 
 
 class TrainTool(Tool):
@@ -159,7 +161,11 @@ class TrainTool(Tool):
 
         # Ensure we checkpoint whenever we evaluate by making checkpointer.epoch_interval
         # a divisor of evaluator.epoch_interval
-        if self.evaluator.epoch_interval != 0 and self.evaluator.epoch_interval % self.checkpointer.epoch_interval != 0:
+        if (
+            self.evaluator.epoch_interval > 0
+            and self.checkpointer.epoch_interval > 0
+            and self.evaluator.epoch_interval % self.checkpointer.epoch_interval != 0
+        ):
             logger.warning(
                 "evaluator.epoch_interval (%d) is not a multiple of checkpointer.epoch_interval (%d). "
                 "Adjusting checkpointer.epoch_interval to %d to ensure checkpoints occur during evaluations.",
@@ -267,7 +273,6 @@ class TrainTool(Tool):
                 stats_future = preflight_executor.submit(self._maybe_create_stats_client, distributed_helper)
 
         env = VectorizedTrainingEnvironment(self.training_env, supervisor_policy_spec=supervisor_policy_spec)
-        self._apply_external_policy_defaults(env)
 
         cuda_teacher = None
         if self.training_env.cuda_teacher_policy_uri:
@@ -365,6 +370,7 @@ class TrainTool(Tool):
             with wandb_manager as wandb_run:
                 self._register_components(
                     trainer=trainer,
+                    env=env,
                     distributed_helper=distributed_helper,
                     checkpoint_manager=checkpoint_manager,
                     stats_client=stats_client,
@@ -498,6 +504,7 @@ class TrainTool(Tool):
         self,
         *,
         trainer: Trainer,
+        env: VectorizedTrainingEnvironment,
         distributed_helper: DistributedHelper,
         checkpoint_manager: CheckpointManager,
         stats_client: Optional[StatsClient],
@@ -545,31 +552,14 @@ class TrainTool(Tool):
                 )
 
             self.evaluator = self.evaluator.model_copy(deep=True)
-            if self.evaluator.epoch_interval <= 0:
-                components.append(NoOpEvaluator())
-            elif self.training_env.source == "external":
-                assert self.training_env.external is not None
-                components.append(
-                    ExternalEvaluator(
-                        config=self.evaluator,
-                        env_config=self.training_env.external,
-                        policy_env_info=trainer.context.env.policy_env_info,
-                        device=torch.device(self.system.device),
-                        seed=self.system.seed,
-                        wandb_run=wandb_run,
-                    )
+            components.append(
+                self._build_evaluator_component(
+                    env=env,
+                    run_name=run_name,
+                    stats_client=stats_client,
+                    wandb_run=wandb_run,
                 )
-            else:
-                components.append(
-                    Evaluator(
-                        config=self.evaluator,
-                        device=torch.device(self.system.device),
-                        seed=self.system.seed,
-                        run_name=run_name,
-                        stats_client=stats_client,
-                        wandb_run=wandb_run,
-                    )
-                )
+            )
 
             components.append(Monitor(enabled=reporting_enabled))
             components.append(ProgressLogger())
@@ -584,7 +574,7 @@ class TrainTool(Tool):
             ContextCheckpointer(
                 checkpoint_manager=checkpoint_manager,
                 distributed_helper=distributed_helper,
-                epoch_interval=max(1, self.checkpointer.epoch_interval),
+                epoch_interval=self.checkpointer.epoch_interval,
             )
         )
         components.append(WandbAborter(wandb_run=wandb_run, config=self.wandb_aborter))
@@ -605,12 +595,44 @@ class TrainTool(Tool):
         for component in self.extra_components:
             trainer.register(component)
 
-        if self.training_env.curriculum is not None:
-            for component in self.training_env.curriculum.get_trainer_components():
-                trainer.register(component)
+        for component in self.training_env.curriculum.get_trainer_components():
+            trainer.register(component)
 
         if self.scheduler is not None:
             trainer.register(LossScheduler(self.scheduler))
+
+    def _build_evaluator_component(
+        self,
+        *,
+        env: VectorizedTrainingEnvironment,
+        run_name: str,
+        stats_client: Optional[StatsClient],
+        wandb_run: WandbRun | None,
+    ) -> TrainerComponent:
+        if self.evaluator.epoch_interval <= 0:
+            return NoOpEvaluator()
+
+        device = torch.device(self.system.device)
+        if self.training_env.source == "external":
+            if self.training_env.external is None:
+                raise ValueError("External evaluator requires training_env.external")
+            return ExternalEvaluator(
+                config=self.evaluator,
+                env_config=self.training_env.external,
+                policy_env_info=env.policy_env_info,
+                device=device,
+                seed=self.system.seed,
+                wandb_run=wandb_run,
+            )
+
+        return Evaluator(
+            config=self.evaluator,
+            device=device,
+            seed=self.system.seed,
+            run_name=run_name,
+            stats_client=stats_client,
+            wandb_run=wandb_run,
+        )
 
     def _configure_torch_backends(self) -> None:
         if not torch.cuda.is_available():
@@ -679,13 +701,8 @@ class TrainTool(Tool):
             self.training_env.forward_pass_minibatch_target_size, 4
         )
 
-        if self.training_env.source == "mettagrid":
-            assert self.training_env.curriculum is not None
-            env_cfg = Curriculum(self.training_env.curriculum).get_task().config
-            num_agents = int(env_cfg.game.num_agents)
-        else:
-            assert self.training_env.external is not None
-            num_agents = int(inspect_external_env(self.training_env.external).num_agents)
+        env_cfg = Curriculum(self.training_env.curriculum).get_task().config
+        num_agents = int(env_cfg.game.num_agents)
         num_workers = self.training_env.num_workers
         if self.training_env.vectorization == "serial":
             num_workers = 1
@@ -717,17 +734,11 @@ class TrainTool(Tool):
         self.checkpointer.epoch_interval = 1
 
         # Run evaluation after first epoch with short episodes for fast validation
-        self.evaluator.allow_eval_without_stats = True
-
-        if self.training_env.source != "mettagrid":
-            self.evaluator.epoch_interval = 0
-            return
-
         self.evaluator.epoch_interval = 1
+        self.evaluator.allow_eval_without_stats = True
 
         # Create a short evaluation environment (100 steps instead of 1000+)
         # This makes evaluations complete in ~10-20 seconds instead of minutes
-        assert self.training_env.curriculum is not None
         curriculum = Curriculum(self.training_env.curriculum)
         eval_env = curriculum.get_task().config.model_copy(deep=True)
         eval_env.game.max_steps = 100
@@ -741,23 +752,3 @@ class TrainTool(Tool):
         ]
         # Clear any additional simulations - only run the quick training validation
         self.evaluator.simulations = []
-
-    def _apply_external_policy_defaults(self, env: VectorizedTrainingEnvironment) -> None:
-        if self.training_env.source != "external":
-            return
-
-        obs_shape = tuple(int(dim) for dim in env.policy_env_info.observation_space.shape)
-        default_extractor = BoxMLPFeatureExtractorConfig() if len(obs_shape) == 1 else BoxCNNFeatureExtractorConfig()
-
-        for asset_name, asset in self.policy_assets.items():
-            architecture = asset.architecture
-            if asset.uri is not None or not isinstance(architecture, DefaultPolicyConfig):
-                continue
-            if feature_extractor_input_kind(architecture.feature_extractor) != "tokens":
-                continue
-            asset.architecture = architecture.model_copy(update={"feature_extractor": default_extractor})
-            logger.info(
-                "policy_assets[%s]: switched DefaultPolicy feature extractor to %s for external box observations",
-                asset_name,
-                default_extractor.type,
-            )
