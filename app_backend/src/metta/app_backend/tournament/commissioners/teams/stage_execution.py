@@ -27,13 +27,6 @@ logger = logging.getLogger(__name__)
 
 
 class TeamStageExecutionMixin:
-    @staticmethod
-    def _require_pool_name(pool: Pool) -> str:
-        pool_name = pool.name
-        if pool_name is None:
-            raise AssertionError("Policy stage input pool must have a name")
-        return pool_name
-
     def _failed_out_policy_ids(
         self,
         *,
@@ -41,12 +34,11 @@ class TeamStageExecutionMixin:
         policy_scores: dict[UUID, float],
         policy_counts: dict[UUID, MatchCountEntry],
     ) -> set[UUID]:
-        zero_counts = MatchCountEntry.zero()
         return {
             player.policy_version_id
             for player in current_players
             if player.policy_version_id not in policy_scores
-            and policy_counts.get(player.id, zero_counts).failed >= self.config.max_failed_attempts
+            and policy_counts[player.id].failed >= self.config.max_failed_attempts
         }
 
     def _build_policy_stage_membership_changes(
@@ -159,7 +151,9 @@ class TeamStageExecutionMixin:
         output_pool: Pool | None = None,
     ) -> bool:
         session = get_db()
-        input_pool_name = self._require_pool_name(input_pool)
+        input_pool_name = input_pool.name
+        if input_pool_name is None:
+            raise AssertionError("Policy stage input pool must have a name")
         current_players = await self._get_pool_players(input_pool.id)
         policy_scores = await self._compute_policy_scores(input_pool.id)
 
@@ -254,7 +248,6 @@ class TeamStageExecutionMixin:
         team_ids = {team.id for team in alive_teams}
         team_scores = await self._compute_team_scores(input_pool.id, team_ids)
         team_counts = await self._get_team_match_counts(input_pool.id, team_ids)
-        zero_counts = MatchCountEntry.zero()
 
         failed_out_teams: list[Team] = []
         ranked: list[Team] = []
@@ -264,7 +257,7 @@ class TeamStageExecutionMixin:
                 ranked.append(team)
                 continue
 
-            counts = team_counts.get(team.id, zero_counts)
+            counts = team_counts[team.id]
             if counts.failed >= self.config.max_failed_attempts:
                 failed_out_teams.append(team)
                 continue

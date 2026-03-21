@@ -31,6 +31,16 @@ from metta.app_backend.tournament.teams.scoring import compute_team_average_scor
 logger = logging.getLogger(__name__)
 
 
+def _append_match_count(entry: MatchCountEntry, status: MatchStatus, count: int) -> MatchCountEntry:
+    match status:
+        case MatchStatus.completed:
+            return MatchCountEntry(entry.completed + count, entry.failed, entry.in_progress)
+        case MatchStatus.failed:
+            return MatchCountEntry(entry.completed, entry.failed + count, entry.in_progress)
+        case _:
+            return MatchCountEntry(entry.completed, entry.failed, entry.in_progress + count)
+
+
 class TeamMembershipChangeRequest(BaseModel):
     pool_name: str
     cog_specs: list[tuple[UUID, int]]
@@ -39,6 +49,19 @@ class TeamMembershipChangeRequest(BaseModel):
 
 
 class TeamDbHelpersMixin:
+    async def _load_match_counts(self, target_ids: set[UUID], statement) -> dict[UUID, MatchCountEntry]:
+        if not target_ids:
+            return {}
+
+        result = await get_db().execute(statement)
+        zero_counts = MatchCountEntry.zero()
+        counts: dict[UUID, MatchCountEntry] = {target_id: zero_counts for target_id in target_ids}
+        for target_id, status, count in result.all():
+            if target_id is None:
+                continue
+            counts[target_id] = _append_match_count(counts[target_id], status, count)
+        return counts
+
     async def _count_in_flight_matches(self, pool_id: UUID) -> int:
         session = get_db()
         unfinished = await session.execute(
@@ -69,29 +92,14 @@ class TeamDbHelpersMixin:
         return {row[0]: float(row[1]) for row in rows if row[1] is not None}
 
     async def _get_policy_match_counts(self, pool_id: UUID, pool_player_ids: set[UUID]) -> dict[UUID, MatchCountEntry]:
-        session = get_db()
-        if not pool_player_ids:
-            return {}
-
-        result = await session.execute(
+        return await self._load_match_counts(
+            pool_player_ids,
             select(MatchPlayer.pool_player_id, Match.status, func.count())
             .join(MatchPlayer.match)
             .where(Match.pool_id == pool_id)
             .where(col(MatchPlayer.pool_player_id).in_(pool_player_ids))
-            .group_by(MatchPlayer.pool_player_id, Match.status)
+            .group_by(MatchPlayer.pool_player_id, Match.status),
         )
-
-        zero_counts = MatchCountEntry.zero()
-        counts: dict[UUID, MatchCountEntry] = {pool_player_id: zero_counts for pool_player_id in pool_player_ids}
-        for pool_player_id, status, count in result.all():
-            prev = counts.get(pool_player_id, zero_counts)
-            if status == MatchStatus.completed:
-                counts[pool_player_id] = MatchCountEntry(prev.completed + count, prev.failed, prev.in_progress)
-            elif status == MatchStatus.failed:
-                counts[pool_player_id] = MatchCountEntry(prev.completed, prev.failed + count, prev.in_progress)
-            else:
-                counts[pool_player_id] = MatchCountEntry(prev.completed, prev.failed, prev.in_progress + count)
-        return counts
 
     async def _create_team_pool(self, season_id: UUID, pool_name: str) -> Pool:
         session = get_db()
@@ -149,10 +157,9 @@ class TeamDbHelpersMixin:
     async def _all_teams_done(self, pool_id: UUID, teams: list[Team], matches_per_team: int) -> bool:
         team_ids = {t.id for t in teams}
         counts = await self._get_team_match_counts(pool_id, team_ids)
-        zero_counts = MatchCountEntry.zero()
 
         for team in teams:
-            team_counts = counts.get(team.id, zero_counts)
+            team_counts = counts[team.id]
             if team_counts.in_progress > 0:
                 return False
             if team_counts.completed >= matches_per_team:
@@ -164,30 +171,13 @@ class TeamDbHelpersMixin:
         return True
 
     async def _get_team_match_counts(self, pool_id: UUID, team_ids: set[UUID]) -> dict[UUID, MatchCountEntry]:
-        session = get_db()
-        if not team_ids:
-            return {}
-
-        result = await session.execute(
+        return await self._load_match_counts(
+            team_ids,
             select(Match.team_id, Match.status, func.count())
             .where(Match.pool_id == pool_id)
             .where(col(Match.team_id).in_(team_ids))
-            .group_by(Match.team_id, Match.status)
+            .group_by(Match.team_id, Match.status),
         )
-
-        zero_counts = MatchCountEntry.zero()
-        counts: dict[UUID, MatchCountEntry] = {team_id: zero_counts for team_id in team_ids}
-        for team_id, status, count in result.all():
-            if team_id is None:
-                continue
-            prev = counts.get(team_id, zero_counts)
-            if status == MatchStatus.completed:
-                counts[team_id] = MatchCountEntry(prev.completed + count, prev.failed, prev.in_progress)
-            elif status == MatchStatus.failed:
-                counts[team_id] = MatchCountEntry(prev.completed, prev.failed + count, prev.in_progress)
-            else:
-                counts[team_id] = MatchCountEntry(prev.completed, prev.failed, prev.in_progress + count)
-        return counts
 
     async def _get_teams(self, pool_id: UUID) -> list[Team]:
         session = get_db()
@@ -250,7 +240,6 @@ class TeamDbHelpersMixin:
             return 0
 
         team_counts = await self._get_team_match_counts(pool.id, {team.team_id for team in teams})
-        zero_counts = MatchCountEntry.zero()
         outstanding = await self._count_outstanding_matches()
         slots = max(0, MAX_OUTSTANDING_MATCHES_PER_SEASON - outstanding)
         if slots <= 0:
@@ -259,7 +248,7 @@ class TeamDbHelpersMixin:
         pending = build_pending_team_match_schedule(
             teams,
             matches_per_team=matches_per_team,
-            get_counts=lambda team: team_counts.get(team.team_id, zero_counts),
+            get_counts=lambda team: team_counts[team.team_id],
             max_failed_attempts=self.config.max_failed_attempts,
             limit=slots,
         )

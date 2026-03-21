@@ -54,6 +54,7 @@ from metta.app_backend.tournament.referees.teams.score_stage import ScoreStageRe
 from metta.app_backend.tournament.referees.teams.team_stage import TeamConfig, TeamStageReferee
 
 GameModel = Callable[[list[UUID], list[int]], dict[UUID, float]]
+PAIR_ASSIGNMENTS = make_assignments(8, 2)
 
 
 def _make_policy_referee(
@@ -137,8 +138,81 @@ class DryRunTeamCommissioner(TeamCommissionerBase):
         return False
 
 
+def _make_dry_run_commissioner(
+    *,
+    season_name_prefix: str,
+    game_model: GameModel | None = None,
+    config: TeamTournamentConfig | None = None,
+) -> DryRunTeamCommissioner:
+    if game_model is None:
+
+        def default_game_model(pv_ids: list[UUID], _assignments: list[int]) -> dict[UUID, float]:
+            return dict.fromkeys(set(pv_ids), 1.0)
+
+        game_model = default_game_model
+
+    commissioner = DryRunTeamCommissioner(game_model, season_id=uuid4())
+    commissioner.season_name = f"{season_name_prefix}-{uuid4().hex[:8]}"
+    if config is not None:
+        commissioner.initial_config = config
+    return commissioner
+
+
 def _make_player(pool_id=None) -> PoolPlayer:
     return PoolPlayer(id=uuid4(), pool_id=pool_id or uuid4(), policy_version_id=uuid4())
+
+
+def _make_team_config(
+    *,
+    pool_player_ids: list[UUID] | None = None,
+    assignments: list[int] | None = None,
+) -> TeamConfig:
+    return TeamConfig(
+        team_id=uuid4(),
+        pool_player_ids=pool_player_ids or [uuid4()],
+        assignments=assignments or [0] * 8,
+    )
+
+
+def _match_counts_for_ids(
+    pool_player_ids: list[UUID],
+    assignments: list[int],
+    counts: MatchCountEntry,
+) -> dict[tuple[tuple[UUID, ...], tuple[int, ...]], MatchCountEntry]:
+    return {(tuple(sorted(pool_player_ids)), tuple(assignments)): counts}
+
+
+async def _create_season(
+    session,
+    commissioner: DryRunTeamCommissioner,
+    *,
+    config: TeamTournamentConfig | None = None,
+    started_at: datetime | None = None,
+) -> Season:
+    season_config = config if config is not None else commissioner.initial_config
+    season = Season(
+        name=commissioner.season_name,
+        canonical=True,
+        started_at=started_at,
+        team_tournament_config=season_config.model_dump(mode="json"),
+    )
+    session.add(season)
+    await session.flush()
+    commissioner.season_id = season.id
+    return season
+
+
+async def _create_pool(
+    session,
+    season_id: UUID,
+    name: str,
+    *,
+    env_config_id: UUID | None = None,
+) -> Pool:
+    pool = Pool(season_id=season_id, name=name, env_config_id=env_config_id)
+    session.add(pool)
+    await session.flush()
+    return pool
 
 
 def _assert_json_serializable(requests: list[MatchRequest]) -> None:
@@ -234,28 +308,27 @@ def test_eval_referee_schedules_combos_for_team_size(policies_per_team: int, exp
     assert len(requests) == expected_requests
 
 
-def test_eval_referee_skips_completed():
+@pytest.mark.parametrize(
+    "counts",
+    [
+        pytest.param(MatchCountEntry(3, 0, 0), id="completed"),
+        pytest.param(MatchCountEntry(0, MAX_FAILED_ATTEMPTS, 0), id="failed-out"),
+    ],
+)
+def test_eval_referee_skips_unavailable_combos(counts: MatchCountEntry) -> None:
     players = [_make_player() for _ in range(2)]
     referee = _make_policy_referee(policies_per_team=2, matches_per_combo=3)
-
-    p0, p1 = sorted([players[0].id, players[1].id])
-    counts = {
-        ((p0, p1), (0, 0, 0, 0, 1, 1, 1, 1)): MatchCountEntry(3, 0, 0),
-    }
-    requests = referee.get_matches_to_schedule(players, counts)
-    assert len(requests) == 0
+    requests = referee.get_matches_to_schedule(
+        players,
+        _match_counts_for_ids([player.id for player in players], PAIR_ASSIGNMENTS, counts),
+    )
+    assert requests == []
 
 
-def test_eval_referee_skips_exhausted_failed_combos():
-    players = [_make_player() for _ in range(2)]
-    referee = _make_policy_referee(policies_per_team=2, matches_per_combo=10)
-
-    p0, p1 = sorted([players[0].id, players[1].id])
-    counts = {
-        ((p0, p1), (0, 0, 0, 0, 1, 1, 1, 1)): MatchCountEntry(0, MAX_FAILED_ATTEMPTS, 0),
-    }
-    requests = referee.get_matches_to_schedule(players, counts)
-    assert len(requests) == 0
+def test_eval_referee_respects_limit() -> None:
+    players = [_make_player() for _ in range(4)]
+    referee = _make_policy_referee(policies_per_team=1, matches_per_combo=10)
+    assert len(referee.get_matches_to_schedule(players, {}, limit=5)) == 5
 
 
 def test_eval_referee_produces_serializable_jobs():
@@ -264,13 +337,6 @@ def test_eval_referee_produces_serializable_jobs():
     requests = referee.get_matches_to_schedule(players, {})
     assert len(requests) > 0
     _assert_json_serializable(requests)
-
-
-def test_eval_referee_respects_limit():
-    players = [_make_player() for _ in range(4)]
-    referee = _make_policy_referee(policies_per_team=1, matches_per_combo=10)
-    requests = referee.get_matches_to_schedule(players, {}, limit=5)
-    assert len(requests) == 5
 
 
 def test_eval_referee_env_agent_count():
@@ -347,60 +413,35 @@ def test_sample_weighted_toward_high_scorers():
 
 
 def test_elimination_schedules_for_teams():
-    pp1, pp2 = uuid4(), uuid4()
-    team_cfg = TeamConfig(
-        team_id=uuid4(),
-        pool_player_ids=[pp1, pp2],
-        assignments=[0, 0, 0, 0, 1, 1, 1, 1],
-    )
+    team_cfg = _make_team_config(pool_player_ids=[uuid4(), uuid4()], assignments=PAIR_ASSIGNMENTS)
     referee = TeamStageReferee(matches_per_team=5, teams=[team_cfg], game=GameEnvGenerator())
     requests = referee.get_matches_to_schedule([], {})
     assert len(requests) == 5
     for req in requests:
-        assert req.pool_player_ids == [pp1, pp2]
-        assert req.assignments == [0, 0, 0, 0, 1, 1, 1, 1]
+        assert req.pool_player_ids == team_cfg.pool_player_ids
+        assert req.assignments == team_cfg.assignments
         assert req.team_id == team_cfg.team_id
 
 
-def test_elimination_skips_completed_teams():
-    pp1, pp2 = uuid4(), uuid4()
-    team_cfg = TeamConfig(
-        team_id=uuid4(),
-        pool_player_ids=[pp1, pp2],
-        assignments=[0, 0, 0, 0, 1, 1, 1, 1],
-    )
+@pytest.mark.parametrize(
+    "counts",
+    [
+        pytest.param(MatchCountEntry(5, 0, 0), id="completed"),
+        pytest.param(MatchCountEntry(0, MAX_FAILED_ATTEMPTS, 0), id="failed-out"),
+    ],
+)
+def test_elimination_skips_unavailable_teams(counts: MatchCountEntry) -> None:
+    team_cfg = _make_team_config(pool_player_ids=[uuid4(), uuid4()], assignments=PAIR_ASSIGNMENTS)
     referee = TeamStageReferee(matches_per_team=5, teams=[team_cfg], game=GameEnvGenerator())
-    key = (tuple(sorted([pp1, pp2])), (0, 0, 0, 0, 1, 1, 1, 1))
-    counts = {key: MatchCountEntry(5, 0, 0)}
-    requests = referee.get_matches_to_schedule([], counts)
-    assert len(requests) == 0
-
-
-def test_elimination_skips_exhausted_failed_teams():
-    pp1, pp2 = uuid4(), uuid4()
-    team_cfg = TeamConfig(
-        team_id=uuid4(),
-        pool_player_ids=[pp1, pp2],
-        assignments=[0, 0, 0, 0, 1, 1, 1, 1],
+    requests = referee.get_matches_to_schedule(
+        [],
+        _match_counts_for_ids(team_cfg.pool_player_ids, team_cfg.assignments, counts),
     )
-    referee = TeamStageReferee(matches_per_team=10, teams=[team_cfg], game=GameEnvGenerator())
-    key = (tuple(sorted([pp1, pp2])), (0, 0, 0, 0, 1, 1, 1, 1))
-    counts = {key: MatchCountEntry(0, MAX_FAILED_ATTEMPTS, 0)}
-    requests = referee.get_matches_to_schedule([], counts)
-    assert len(requests) == 0
+    assert requests == []
 
 
 def test_elimination_multiple_teams():
-    teams = []
-    for _ in range(3):
-        pp = uuid4()
-        teams.append(
-            TeamConfig(
-                team_id=uuid4(),
-                pool_player_ids=[pp],
-                assignments=[0] * 8,
-            )
-        )
+    teams = [_make_team_config() for _ in range(3)]
     referee = TeamStageReferee(matches_per_team=2, teams=teams, game=GameEnvGenerator())
     requests = referee.get_matches_to_schedule([], {})
     assert len(requests) == 6  # 3 teams * 2 matches
@@ -408,34 +449,25 @@ def test_elimination_multiple_teams():
 
 @pytest.mark.asyncio
 async def test_team_eval_schedules_duplicate_team_compositions_per_team(stats_repo: str) -> None:  # noqa: ARG001
-    def game_model(pv_ids: list[UUID], _assignments: list[int]) -> dict[UUID, float]:
-        return {pv_id: 1.0 for pv_id in set(pv_ids)}
-
-    commissioner = DryRunTeamCommissioner(game_model, season_id=uuid4())
-    commissioner.season_name = f"teams-dup-{uuid4().hex[:8]}"
-    commissioner.initial_config = TeamTournamentConfig(
-        game=GameEnvGenerator(num_agents=8),
-        stages=[
-            PolicyEvalStage(policies_per_team=1, matches_per_combo=1),
-            SampleStage(team_size=8, num_teams=2, min_per_policy=1),
-            TeamEvalStage(matches_per_team=2, cull_fraction=0.0),
-            ScoreStage(top_k=1),
-        ],
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-dup",
+        config=TeamTournamentConfig(
+            game=GameEnvGenerator(num_agents=8),
+            stages=[
+                PolicyEvalStage(policies_per_team=1, matches_per_combo=1),
+                SampleStage(team_size=8, num_teams=2, min_per_policy=1),
+                TeamEvalStage(matches_per_team=2, cull_fraction=0.0),
+                ScoreStage(top_k=1),
+            ],
+        ),
     )
 
     season_id: UUID
     pool_id: UUID
 
     async with db_session() as session:
-        season = Season(
-            name=commissioner.season_name,
-            canonical=True,
-            team_tournament_config=commissioner.initial_config.model_dump(mode="json"),
-        )
-        session.add(season)
-        await session.flush()
+        season = await _create_season(session, commissioner)
         season_id = season.id
-        commissioner.season_id = season.id
 
         env_config = MettagridEnvConfig(
             config_hash=uuid4().hex,
@@ -444,9 +476,7 @@ async def test_team_eval_schedules_duplicate_team_compositions_per_team(stats_re
         session.add(env_config)
         await session.flush()
 
-        pool = Pool(season_id=season.id, name="team-round-1", env_config_id=env_config.id)
-        session.add(pool)
-        await session.flush()
+        pool = await _create_pool(session, season.id, "team-round-1", env_config_id=env_config.id)
         pool_id = pool.id
 
         policy_a = Policy(name=f"dup-policy-a-{uuid4().hex[:8]}", user_id="test")
@@ -501,36 +531,25 @@ async def test_team_eval_schedules_duplicate_team_compositions_per_team(stats_re
 
 @pytest.mark.asyncio
 async def test_all_teams_done_when_retries_exhausted(stats_repo: str) -> None:  # noqa: ARG001
-    def game_model(_pv_ids: list[UUID], _assignments: list[int]) -> dict[UUID, float]:
-        return {}
-
     fail_cap = 1
-    commissioner = DryRunTeamCommissioner(game_model, season_id=uuid4())
-    commissioner.season_name = f"teams-fail-cap-{uuid4().hex[:8]}"
-    commissioner.initial_config = TeamTournamentConfig(
-        game=GameEnvGenerator(num_agents=8),
-        stages=[
-            PolicyEvalStage(policies_per_team=1, matches_per_combo=1),
-            SampleStage(team_size=8, num_teams=1, min_per_policy=1),
-            TeamEvalStage(matches_per_team=10, cull_fraction=0.0),
-            ScoreStage(top_k=1),
-        ],
-        max_failed_attempts=fail_cap,
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-fail-cap",
+        game_model=lambda _pv_ids, _assignments: {},
+        config=TeamTournamentConfig(
+            game=GameEnvGenerator(num_agents=8),
+            stages=[
+                PolicyEvalStage(policies_per_team=1, matches_per_combo=1),
+                SampleStage(team_size=8, num_teams=1, min_per_policy=1),
+                TeamEvalStage(matches_per_team=10, cull_fraction=0.0),
+                ScoreStage(top_k=1),
+            ],
+            max_failed_attempts=fail_cap,
+        ),
     )
 
     async with db_session() as session:
-        season = Season(
-            name=commissioner.season_name,
-            canonical=True,
-            team_tournament_config=commissioner.initial_config.model_dump(mode="json"),
-        )
-        session.add(season)
-        await session.flush()
-        commissioner.season_id = season.id
-
-        pool = Pool(season_id=season.id, name="team-round-1")
-        session.add(pool)
-        await session.flush()
+        season = await _create_season(session, commissioner)
+        pool = await _create_pool(session, season.id, "team-round-1")
 
         team = Team(pool_id=pool.id)
         session.add(team)
@@ -553,27 +572,16 @@ async def test_all_teams_done_when_retries_exhausted(stats_repo: str) -> None:  
 
 @pytest.mark.asyncio
 async def test_schedule_team_eval_matches_uses_configured_failure_cap(stats_repo: str) -> None:  # noqa: ARG001
-    def game_model(_pv_ids: list[UUID], _assignments: list[int]) -> dict[UUID, float]:
-        return {}
-
     fail_cap = 1
-    commissioner = DryRunTeamCommissioner(game_model, season_id=uuid4())
-    commissioner.season_name = f"teams-schedule-fail-cap-{uuid4().hex[:8]}"
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-schedule-fail-cap",
+        game_model=lambda _pv_ids, _assignments: {},
+    )
     commissioner.initial_config = commissioner.initial_config.model_copy(update={"max_failed_attempts": fail_cap})
 
     async with db_session() as session:
-        season = Season(
-            name=commissioner.season_name,
-            canonical=True,
-            team_tournament_config=commissioner.initial_config.model_dump(mode="json"),
-        )
-        session.add(season)
-        await session.flush()
-        commissioner.season_id = season.id
-
-        pool = Pool(season_id=season.id, name="team-round-1")
-        session.add(pool)
-        await session.flush()
+        season = await _create_season(session, commissioner)
+        pool = await _create_pool(session, season.id, "team-round-1")
 
         policy = Policy(name=f"teams-schedule-policy-{uuid4().hex[:8]}", user_id="test")
         session.add(policy)
@@ -626,23 +634,14 @@ async def test_schedule_team_eval_matches_uses_configured_failure_cap(stats_repo
 
 @pytest.mark.asyncio
 async def test_score_stage_completes_when_team_input_pool_is_empty(stats_repo: str) -> None:  # noqa: ARG001
-    def game_model(_pv_ids: list[UUID], _assignments: list[int]) -> dict[UUID, float]:
-        return {}
-
-    commissioner = DryRunTeamCommissioner(game_model, season_id=uuid4())
-    commissioner.season_name = f"teams-empty-score-stage-{uuid4().hex[:8]}"
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-empty-score-stage",
+        game_model=lambda _pv_ids, _assignments: {},
+    )
 
     async with db_session() as session:
-        season = Season(
-            name=commissioner.season_name,
-            canonical=True,
-            team_tournament_config=commissioner.initial_config.model_dump(mode="json"),
-        )
-        session.add(season)
-        await session.flush()
-        commissioner.season_id = season.id
-
-        session.add(Pool(season_id=season.id, name="team-round-1"))
+        season = await _create_season(session, commissioner)
+        await _create_pool(session, season.id, "team-round-1")
         await session.commit()
         await commissioner._load_config()
 
@@ -672,38 +671,25 @@ async def test_score_stage_completes_when_team_input_pool_is_empty(stats_repo: s
 
 @pytest.mark.asyncio
 async def test_policy_stage_reopens_until_downstream_minimum_is_met(stats_repo: str) -> None:  # noqa: ARG001
-    def game_model(_pv_ids: list[UUID], _assignments: list[int]) -> dict[UUID, float]:
-        return {}
-
-    commissioner = DryRunTeamCommissioner(game_model, season_id=uuid4())
-    commissioner.season_name = f"teams-policy-min-output-{uuid4().hex[:8]}"
-    commissioner.initial_config = TeamTournamentConfig(
-        game=GameEnvGenerator(num_agents=8),
-        stages=[
-            PolicyEvalStage(policies_per_team=1, matches_per_combo=1, min_policies=1),
-            PolicyEvalStage(policies_per_team=1, matches_per_combo=1, min_policies=3),
-            SampleStage(team_size=1, num_teams=1, min_per_policy=1),
-            TeamEvalStage(matches_per_team=1, cull_fraction=0.0),
-            ScoreStage(top_k=1),
-        ],
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-policy-min-output",
+        game_model=lambda _pv_ids, _assignments: {},
+        config=TeamTournamentConfig(
+            game=GameEnvGenerator(num_agents=8),
+            stages=[
+                PolicyEvalStage(policies_per_team=1, matches_per_combo=1, min_policies=1),
+                PolicyEvalStage(policies_per_team=1, matches_per_combo=1, min_policies=3),
+                SampleStage(team_size=1, num_teams=1, min_per_policy=1),
+                TeamEvalStage(matches_per_team=1, cull_fraction=0.0),
+                ScoreStage(top_k=1),
+            ],
+        ),
     )
 
     async with db_session() as session:
-        season = Season(
-            name=commissioner.season_name,
-            canonical=True,
-            started_at=datetime.now(timezone.utc),
-            team_tournament_config=commissioner.initial_config.model_dump(mode="json"),
-        )
-        session.add(season)
-        await session.flush()
-        commissioner.season_id = season.id
-
-        stage_1 = Pool(season_id=season.id, name="stage-1")
-        stage_2 = Pool(season_id=season.id, name="stage-2")
-        session.add(stage_1)
-        session.add(stage_2)
-        await session.flush()
+        season = await _create_season(session, commissioner, started_at=datetime.now(timezone.utc))
+        stage_1 = await _create_pool(session, season.id, "stage-1")
+        stage_2 = await _create_pool(session, season.id, "stage-2")
 
         policy_a = Policy(name=f"policy-a-{uuid4().hex[:8]}", user_id="test")
         policy_b = Policy(name=f"policy-b-{uuid4().hex[:8]}", user_id="test")
@@ -774,25 +760,14 @@ async def test_policy_stage_reopens_until_downstream_minimum_is_met(stats_repo: 
 
 @pytest.mark.asyncio
 async def test_compute_policy_scores_excludes_retired_pool_players(stats_repo: str) -> None:  # noqa: ARG001
-    def game_model(_pv_ids: list[UUID], _assignments: list[int]) -> dict[UUID, float]:
-        return {}
-
-    commissioner = DryRunTeamCommissioner(game_model, season_id=uuid4())
-    commissioner.season_name = f"teams-score-retired-{uuid4().hex[:8]}"
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-score-retired",
+        game_model=lambda _pv_ids, _assignments: {},
+    )
 
     async with db_session() as session:
-        season = Season(
-            name=commissioner.season_name,
-            canonical=True,
-            team_tournament_config=commissioner.initial_config.model_dump(mode="json"),
-        )
-        session.add(season)
-        await session.flush()
-        commissioner.season_id = season.id
-
-        pool = Pool(season_id=season.id, name="stage-3")
-        session.add(pool)
-        await session.flush()
+        season = await _create_season(session, commissioner)
+        pool = await _create_pool(session, season.id, "stage-3")
 
         policy_active = Policy(name=f"policy-active-{uuid4().hex[:8]}", user_id="test")
         policy_retired = Policy(name=f"policy-retired-{uuid4().hex[:8]}", user_id="test")
@@ -836,9 +811,6 @@ async def test_sample_stage_excludes_eliminated_policies(stats_repo: str) -> Non
     pool. The sample stage must restrict sampling to policies present in the team pool.
     """
 
-    def game_model(_pv_ids: list[UUID], _assignments: list[int]) -> dict[UUID, float]:
-        return {pv: 1.0 for pv in _pv_ids}
-
     config = TeamTournamentConfig(
         game=GameEnvGenerator(num_agents=8),
         stages=[
@@ -849,27 +821,17 @@ async def test_sample_stage_excludes_eliminated_policies(stats_repo: str) -> Non
         ],
     )
 
-    commissioner = DryRunTeamCommissioner(game_model, season_id=uuid4())
-    commissioner.season_name = f"teams-sample-elim-{uuid4().hex[:8]}"
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-sample-elim",
+        config=config,
+    )
 
     async with db_session() as session:
-        season = Season(
-            name=commissioner.season_name,
-            canonical=True,
-            team_tournament_config=config.model_dump(mode="json"),
-        )
-        session.add(season)
-        await session.flush()
-        commissioner.season_id = season.id
+        season = await _create_season(session, commissioner)
         await commissioner._load_config()
 
-        policy_eval_pool = Pool(season_id=season.id, name="stage-1")
-        session.add(policy_eval_pool)
-        await session.flush()
-
-        sample_pool = Pool(season_id=season.id, name="sample-1")
-        session.add(sample_pool)
-        await session.flush()
+        policy_eval_pool = await _create_pool(session, season.id, "stage-1")
+        sample_pool = await _create_pool(session, season.id, "sample-1")
 
         policies = []
         pvs = []
@@ -921,29 +883,17 @@ async def test_sample_stage_excludes_eliminated_policies(stats_repo: str) -> Non
 
 @pytest.mark.asyncio
 async def test_advance_policy_stage_excludes_failed_out_policies(stats_repo: str) -> None:  # noqa: ARG001
-    def game_model(_pv_ids: list[UUID], _assignments: list[int]) -> dict[UUID, float]:
-        return {}
-
     fail_cap = 1
-    commissioner = DryRunTeamCommissioner(game_model, season_id=uuid4())
-    commissioner.season_name = f"teams-policy-failout-{uuid4().hex[:8]}"
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-policy-failout",
+        game_model=lambda _pv_ids, _assignments: {},
+    )
     commissioner.initial_config = commissioner.initial_config.model_copy(update={"max_failed_attempts": fail_cap})
 
     async with db_session() as session:
-        season = Season(
-            name=commissioner.season_name,
-            canonical=True,
-            team_tournament_config=commissioner.initial_config.model_dump(mode="json"),
-        )
-        session.add(season)
-        await session.flush()
-        commissioner.season_id = season.id
-
-        stage_1 = Pool(season_id=season.id, name="stage-1")
-        stage_2 = Pool(season_id=season.id, name="stage-2")
-        session.add(stage_1)
-        session.add(stage_2)
-        await session.flush()
+        season = await _create_season(session, commissioner)
+        stage_1 = await _create_pool(session, season.id, "stage-1")
+        stage_2 = await _create_pool(session, season.id, "stage-2")
 
         policy_ok = Policy(name=f"policy-ok-{uuid4().hex[:8]}", user_id="test")
         policy_fail = Policy(name=f"policy-fail-{uuid4().hex[:8]}", user_id="test")
@@ -1020,27 +970,16 @@ async def test_advance_policy_stage_excludes_failed_out_policies(stats_repo: str
 
 @pytest.mark.asyncio
 async def test_advance_team_stage_excludes_failed_out_teams(stats_repo: str) -> None:  # noqa: ARG001
-    def game_model(_pv_ids: list[UUID], _assignments: list[int]) -> dict[UUID, float]:
-        return {}
-
     fail_cap = 1
-    commissioner = DryRunTeamCommissioner(game_model, season_id=uuid4())
-    commissioner.season_name = f"teams-team-failout-{uuid4().hex[:8]}"
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-team-failout",
+        game_model=lambda _pv_ids, _assignments: {},
+    )
     commissioner.initial_config = commissioner.initial_config.model_copy(update={"max_failed_attempts": fail_cap})
 
     async with db_session() as session:
-        season = Season(
-            name=commissioner.season_name,
-            canonical=True,
-            team_tournament_config=commissioner.initial_config.model_dump(mode="json"),
-        )
-        session.add(season)
-        await session.flush()
-        commissioner.season_id = season.id
-
-        round_1 = Pool(season_id=season.id, name="team-round-1")
-        session.add(round_1)
-        await session.flush()
+        season = await _create_season(session, commissioner)
+        round_1 = await _create_pool(session, season.id, "team-round-1")
 
         policy_ok = Policy(name=f"team-policy-ok-{uuid4().hex[:8]}", user_id="test")
         policy_fail = Policy(name=f"team-policy-fail-{uuid4().hex[:8]}", user_id="test")
@@ -1115,18 +1054,14 @@ async def test_advance_team_stage_excludes_failed_out_teams(stats_repo: str) -> 
 
 
 def test_elimination_respects_limit():
-    teams = [TeamConfig(team_id=uuid4(), pool_player_ids=[uuid4()], assignments=[0] * 8) for _ in range(5)]
+    teams = [_make_team_config() for _ in range(5)]
     referee = TeamStageReferee(matches_per_team=10, teams=teams, game=GameEnvGenerator())
     requests = referee.get_matches_to_schedule([], {}, limit=3)
     assert len(requests) == 3
 
 
 def test_elimination_produces_serializable_jobs():
-    team_cfg = TeamConfig(
-        team_id=uuid4(),
-        pool_player_ids=[uuid4()],
-        assignments=[0] * 8,
-    )
+    team_cfg = _make_team_config()
     referee = TeamStageReferee(matches_per_team=1, teams=[team_cfg], game=GameEnvGenerator())
     requests = referee.get_matches_to_schedule([], {})
     assert len(requests) == 1
@@ -1279,11 +1214,9 @@ def test_config_validates_team_formation_divisibility():
 
 @pytest.mark.asyncio
 async def test_get_progress_uses_season_config_snapshot(stats_repo: str) -> None:  # noqa: ARG001
-    commissioner = DryRunTeamCommissioner(
-        lambda pv_ids, _assignments: {pv_id: 1.0 for pv_id in set(pv_ids)},
-        season_id=uuid4(),
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-progress-config",
     )
-    commissioner.season_name = f"teams-progress-config-{uuid4().hex[:8]}"
 
     season_config = TeamTournamentConfig(
         stages=[
@@ -1304,16 +1237,9 @@ async def test_get_progress_uses_season_config_snapshot(stats_repo: str) -> None
     )
 
     async with db_session() as session:
-        season = Season(
-            name=commissioner.season_name,
-            canonical=True,
-            team_tournament_config=season_config.model_dump(mode="json"),
-        )
-        session.add(season)
-        await session.flush()
+        season = await _create_season(session, commissioner, config=season_config)
         season_id = season.id
-        commissioner.season_id = season.id
-        session.add(Pool(season_id=season_id, name="stage-1"))
+        await _create_pool(session, season_id, "stage-1")
 
     progress = await commissioner.get_progress()
     assert len(progress.stage_flow) == len(season_config.stages)
@@ -1325,11 +1251,9 @@ async def test_get_progress_uses_season_config_snapshot(stats_repo: str) -> None
 
 @pytest.mark.asyncio
 async def test_run_cycle_uses_season_config_snapshot(stats_repo: str) -> None:  # noqa: ARG001
-    commissioner = DryRunTeamCommissioner(
-        lambda pv_ids, _assignments: {pv_id: 1.0 for pv_id in set(pv_ids)},
-        season_id=uuid4(),
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-cycle-config",
     )
-    commissioner.season_name = f"teams-cycle-config-{uuid4().hex[:8]}"
 
     season_config = TeamTournamentConfig(
         stages=[
@@ -1349,14 +1273,7 @@ async def test_run_cycle_uses_season_config_snapshot(stats_repo: str) -> None:  
     )
 
     async with db_session() as session:
-        season = Season(
-            name=commissioner.season_name,
-            canonical=True,
-            team_tournament_config=season_config.model_dump(mode="json"),
-        )
-        session.add(season)
-        await session.flush()
-        commissioner.season_id = season.id
+        await _create_season(session, commissioner, config=season_config)
 
     captured: dict[str, int] = {}
 
@@ -1377,11 +1294,9 @@ async def test_run_cycle_uses_season_config_snapshot(stats_repo: str) -> None:  
 
 @pytest.mark.asyncio
 async def test_get_progress_errors_when_season_team_config_missing(stats_repo: str) -> None:  # noqa: ARG001
-    commissioner = DryRunTeamCommissioner(
-        lambda pv_ids, _assignments: {pv_id: 1.0 for pv_id in set(pv_ids)},
-        season_id=uuid4(),
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-progress-backfill",
     )
-    commissioner.season_name = f"teams-progress-backfill-{uuid4().hex[:8]}"
     commissioner.initial_config = TeamTournamentConfig(
         stages=[
             PolicyEvalStage(policies_per_team=1),
@@ -1397,7 +1312,7 @@ async def test_get_progress_errors_when_season_team_config_missing(stats_repo: s
         await session.flush()
         season_id = season.id
         commissioner.season_id = season.id
-        session.add(Pool(season_id=season_id, name="stage-1"))
+        await _create_pool(session, season_id, "stage-1")
 
     with pytest.raises(ValueError, match="missing team_tournament_config"):
         await commissioner.get_progress()
@@ -1437,20 +1352,9 @@ async def test_full_tournament_dry_run(stats_repo: str, monkeypatch: pytest.Monk
     async with db_session() as session:
         from datetime import datetime, timezone  # noqa: PLC0415
 
-        season = Season(
-            name="teams",
-            canonical=True,
-            started_at=datetime.now(timezone.utc),
-            team_tournament_config=commissioner.initial_config.model_dump(mode="json"),
-        )
-        session.add(season)
-        await session.flush()
+        season = await _create_season(session, commissioner, started_at=datetime.now(timezone.utc))
         season_id = season.id
-        commissioner.season_id = season.id
-
-        pool = Pool(season_id=season.id, name="stage-1")
-        session.add(pool)
-        await session.flush()
+        pool = await _create_pool(session, season.id, "stage-1")
 
         for i, skill in enumerate(skills):
             policy = Policy(name=f"policy-{i}-{uuid4().hex[:8]}", user_id="test")
