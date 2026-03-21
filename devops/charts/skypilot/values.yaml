@@ -1,6 +1,5 @@
 skypilot:
   apiService:
-    image: berkeleyskypilot/skypilot:0.11.1
     nodeSelector:
       workload-type: infra
     tolerations:
