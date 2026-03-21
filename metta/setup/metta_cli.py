@@ -383,7 +383,7 @@ def cmd_status(
             not data.installed  # Not installed
             or (  # Expected to be connected as a specific account, but is not, and can remediate through force install
                 data.expected is not None
-                and (data.connected_as is None or data.expected not in data.connected_as)
+                and data.connected_as != data.expected
                 and modules_by_name[name].can_remediate_connected_status_with_install
             )
         )
@@ -418,19 +418,24 @@ def clean(
     cmd_clean(force=force)
 
 
-@app.command(name="tool", help="Run a tool from the tools/ directory", context_settings={"allow_extra_args": True})
+@app.command(
+    name="tool",
+    help="Run a tool from the tools/ directory",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+)
 def cmd_tool(
     tool_name: Annotated[str, typer.Argument(help="Name of the tool to run")],
     ctx: typer.Context,
 ):
-    tool_path = get_repo_root() / "tools" / f"{tool_name}.py"
+    repo_root = get_repo_root()
+    tool_path = repo_root / "tools" / f"{tool_name}.py"
     if not tool_path.exists():
         error(f"Error: Tool '{tool_name}' not found at {tool_path}")
         raise typer.Exit(1)
 
     cmd = [str(tool_path)] + (ctx.args or [])
     try:
-        subprocess.run(cmd, cwd=get_repo_root(), check=True)
+        subprocess.run(cmd, cwd=repo_root, check=True)
     except subprocess.CalledProcessError as e:
         raise typer.Exit(e.returncode) from e
 
@@ -680,14 +685,15 @@ def cmd_report_env_details():
 
 
 def _run_recipe(recipe: str, args: list[str]) -> None:
+    repo_root = get_repo_root()
     cmd = [
         sys.executable,
-        str(get_repo_root() / "tools" / "run.py"),
+        str(repo_root / "tools" / "run.py"),
         recipe,
         *args,
     ]
     try:
-        subprocess.run(cmd, cwd=get_repo_root(), check=True)
+        subprocess.run(cmd, cwd=repo_root, check=True)
     except subprocess.CalledProcessError as e:
         raise typer.Exit(e.returncode) from e
 

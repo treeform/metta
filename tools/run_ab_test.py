@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import os
+import shlex
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -42,35 +44,29 @@ def _load_experiment(file_path: Path) -> ABExperiment:
 
 
 def _cmd_for_run(run: ABRun, tool_tokens: list[str], cfg: LaunchConfig) -> list[str]:
+    cmd = ["uv", "run", "--active", "devops/skypilot/launch.py" if cfg.skypilot else "tools/run.py"]
+    cmd.extend(tool_tokens)
     if cfg.skypilot:
-        cmd: list[str] = ["uv", "run", "--active", "devops/skypilot/launch.py"]
-        cmd.extend(tool_tokens)
-        if cfg.gpus is not None:
-            cmd.extend(["--gpus", str(cfg.gpus)])
-        if cfg.nodes is not None:
-            cmd.extend(["--nodes", str(cfg.nodes)])
-        if cfg.cpus is not None:
-            cmd.extend(["--cpus", str(cfg.cpus)])
-        if cfg.max_runtime_hours is not None:
-            cmd.extend(["--max-runtime-hours", str(cfg.max_runtime_hours)])
+        for flag, value in (
+            ("--gpus", cfg.gpus),
+            ("--nodes", cfg.nodes),
+            ("--cpus", cfg.cpus),
+            ("--max-runtime-hours", cfg.max_runtime_hours),
+        ):
+            if value is not None:
+                cmd.extend([flag, str(value)])
         if cfg.spot:
             cmd.append("--spot")
-        if cfg.dry_run:
-            cmd.append("--dry-run")
-        cmd.append("--")
-        cmd.extend(run.args)
-        return cmd
-
-    cmd = ["uv", "run", "--active", "tools/run.py"]
-    cmd.extend(tool_tokens)
     if cfg.dry_run:
         cmd.append("--dry-run")
+    if cfg.skypilot:
+        cmd.append("--")
     cmd.extend(run.args)
     return cmd
 
 
 def _print_cmd(cmd: list[str]) -> None:
-    print(" ".join([subprocess.list2cmdline([c]) if " " in c else c for c in cmd]))
+    print(subprocess.list2cmdline(cmd) if os.name == "nt" else shlex.join(cmd))
 
 
 def _run_one(cmd: list[str]) -> int:
@@ -114,21 +110,29 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if cfg.skypilot:
-        # Skypilot launch includes interactive confirmation if enabled; keep sequential.
+        # Skypilot launch includes interactive confirmation if enabled; keep sequential and fail fast.
         for cmd in commands:
             rc = _run_one(cmd)
             if rc != 0:
                 return rc
         return 0
 
-    # Local execution: optional parallelism.
+    if cfg.parallel == 1:
+        first_nonzero = 0
+        for cmd in commands:
+            rc = _run_one(cmd)
+            if first_nonzero == 0 and rc != 0:
+                first_nonzero = rc
+        return first_nonzero
+
+    first_nonzero = 0
     with ThreadPoolExecutor(max_workers=cfg.parallel) as ex:
         futs = [ex.submit(_run_one, cmd) for cmd in commands]
         for fut in as_completed(futs):
             rc = fut.result()
-            if rc != 0:
-                return rc
-    return 0
+            if first_nonzero == 0 and rc != 0:
+                first_nonzero = rc
+    return first_nonzero
 
 
 if __name__ == "__main__":

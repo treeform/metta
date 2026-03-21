@@ -1,52 +1,81 @@
-import importlib.util
-import sys
-from pathlib import Path
+from importlib import import_module
+from types import SimpleNamespace
 
 from metta.abtest.experiment import ABRun
 
+run_ab_test = import_module("tools.run_ab_test")
 
-def _load_run_ab_test_module():
-    repo_root = Path(__file__).resolve().parents[2]
-    script_path = repo_root / "tools" / "run_ab_test.py"
-    spec = importlib.util.spec_from_file_location("run_ab_test", script_path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)  # type: ignore[call-arg]
-    return module
+RUN = ABRun(experiment="exp", variant="A", index=0, run_id="r0", args=["train", "arena", "run=test"])
+RUN_2 = ABRun(experiment="exp", variant="B", index=1, run_id="r1", args=["train", "arena", "run=test-2"])
 
 
-def test_skypilot_cmd_does_not_pass_confirm_false() -> None:
-    mod = _load_run_ab_test_module()
-    run = ABRun(experiment="exp", variant="A", index=0, run_id="r0", args=["train", "arena", "run=test"])
-    cfg = mod.LaunchConfig(
-        skypilot=True,
-        dry_run=False,
-        parallel=1,
-        gpus=None,
-        nodes=None,
-        cpus=None,
-        spot=False,
-        max_runtime_hours=None,
+def test_skypilot_cmd_keeps_launch_flags_without_confirm_false() -> None:
+    cmd = run_ab_test._cmd_for_run(
+        RUN,
+        tool_tokens=["arena.train"],
+        cfg=run_ab_test.LaunchConfig(
+            skypilot=True,
+            dry_run=True,
+            parallel=1,
+            gpus=2,
+            nodes=3,
+            cpus=8,
+            spot=True,
+            max_runtime_hours=1.5,
+        ),
     )
 
-    cmd = mod._cmd_for_run(run, tool_tokens=["arena.train"], cfg=cfg)
+    assert cmd[:5] == ["uv", "run", "--active", "devops/skypilot/launch.py", "arena.train"]
+    assert cmd[5:-4] == [
+        "--gpus",
+        "2",
+        "--nodes",
+        "3",
+        "--cpus",
+        "8",
+        "--max-runtime-hours",
+        "1.5",
+        "--spot",
+        "--dry-run",
+    ]
+    assert cmd[-4:] == ["--", "train", "arena", "run=test"]
     assert "--confirm=false" not in cmd
 
 
-def test_skypilot_cmd_keeps_dry_run_flag() -> None:
-    mod = _load_run_ab_test_module()
-    run = ABRun(experiment="exp", variant="A", index=0, run_id="r0", args=["train", "arena", "run=test"])
-    cfg = mod.LaunchConfig(
-        skypilot=True,
-        dry_run=True,
-        parallel=1,
-        gpus=None,
-        nodes=None,
-        cpus=None,
-        spot=False,
-        max_runtime_hours=None,
-    )
+def test_main_local_execution_keeps_running_after_failures(monkeypatch) -> None:
+    launched: list[list[str]] = []
+    exit_codes = iter([1, 0])
 
-    cmd = mod._cmd_for_run(run, tool_tokens=["arena.train"], cfg=cfg)
-    assert "--dry-run" in cmd
+    monkeypatch.setattr(run_ab_test, "_load_experiment", lambda _path: SimpleNamespace(tool=["arena.train"]))
+    monkeypatch.setattr(run_ab_test, "materialize_runs", lambda _exp: [RUN, RUN_2])
+    monkeypatch.setattr(run_ab_test, "_print_cmd", lambda _cmd: None)
+
+    def fake_run_one(cmd: list[str]) -> int:
+        launched.append(cmd)
+        return next(exit_codes)
+
+    monkeypatch.setattr(run_ab_test, "_run_one", fake_run_one)
+
+    assert run_ab_test.main(["/tmp/exp.py", "--parallel", "1"]) == 1
+    assert launched == [
+        ["uv", "run", "--active", "tools/run.py", "arena.train", *RUN.args],
+        ["uv", "run", "--active", "tools/run.py", "arena.train", *RUN_2.args],
+    ]
+
+
+def test_main_skypilot_stops_on_first_failure(monkeypatch) -> None:
+    launched: list[list[str]] = []
+    exit_codes = iter([7, 0])
+
+    monkeypatch.setattr(run_ab_test, "_load_experiment", lambda _path: SimpleNamespace(tool=["arena.train"]))
+    monkeypatch.setattr(run_ab_test, "materialize_runs", lambda _exp: [RUN, RUN_2])
+    monkeypatch.setattr(run_ab_test, "_print_cmd", lambda _cmd: None)
+
+    def fake_run_one(cmd: list[str]) -> int:
+        launched.append(cmd)
+        return next(exit_codes)
+
+    monkeypatch.setattr(run_ab_test, "_run_one", fake_run_one)
+
+    assert run_ab_test.main(["/tmp/exp.py", "--skypilot"]) == 7
+    assert launched == [["uv", "run", "--active", "devops/skypilot/launch.py", "arena.train", "--", *RUN.args]]
