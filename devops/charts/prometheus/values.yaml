@@ -42,6 +42,7 @@ kube-prometheus-stack:
     enabled: true
     deploymentStrategy:
       type: Recreate
+      rollingUpdate: null
     nodeSelector:
       workload-type: infra
     tolerations:
