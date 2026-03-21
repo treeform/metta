@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
 if TYPE_CHECKING:
+    from metta.app_backend.models.assay import AssayRun
     from metta.app_backend.models.tournament import PoolPlayer
 
 
@@ -60,6 +61,7 @@ class PolicyVersion(SQLModel, table=True):
     policy: Policy = Relationship(back_populates="versions")
     pool_players: list["PoolPlayer"] = Relationship(back_populates="policy_version")
     tags: list["PolicyVersionTag"] = Relationship(back_populates="policy_version")
+    assay_runs: list["AssayRun"] = Relationship(back_populates="policy_version")
 
 
 class PolicyVersionTag(SQLModel, table=True):
@@ -75,6 +77,6 @@ class PolicyVersionTag(SQLModel, table=True):
     policy_version: PolicyVersion = Relationship(back_populates="tags")
 
 
-# Import tournament after all models are defined to resolve forward references.
-# This ensures PoolPlayer is available when SQLAlchemy configures the PolicyVersion.pool_players relationship.
+# Import tournament and assay after all models are defined to resolve forward references.
+import metta.app_backend.models.assay as _assay  # noqa: E402, F401
 from metta.app_backend.models import tournament as _tournament  # noqa: E402, F401

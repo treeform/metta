@@ -5,6 +5,7 @@ from sqlalchemy import engine_from_config, pool
 from sqlmodel import SQLModel
 
 from metta.app_backend.models import (  # noqa: F401
+    assay,
     episodes,
     eval_task,
     job_request,
