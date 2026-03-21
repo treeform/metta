@@ -29,6 +29,7 @@ kind: Deployment
 metadata:
   name: argocd-repo-server
 spec:
+  replicas: 1 # necessary because of persistent volume (would it be better if we switch to EFS? not sure)
   template:
     spec:
       containers:
@@ -40,7 +41,20 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: argocd-redis
+  name: argocd-redis-ha-haproxy
+spec:
+  template:
+    spec:
+      containers:
+        - name: haproxy
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: argocd-redis-ha-server
 spec:
   template:
     spec:
@@ -49,6 +63,10 @@ spec:
           resources:
             requests: { cpu: 200m, memory: 256Mi }
             limits: { cpu: 500m, memory: 512Mi }
+        - name: sentinel
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 200m, memory: 256Mi }
 ---
 apiVersion: apps/v1
 kind: Deployment
