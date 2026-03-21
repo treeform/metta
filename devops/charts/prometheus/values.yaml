@@ -40,6 +40,8 @@ kube-prometheus-stack:
 
   grafana:
     enabled: true
+    deploymentStrategy:
+      type: Recreate
     nodeSelector:
       workload-type: infra
     tolerations:
