@@ -11,8 +11,8 @@ spec:
   disruption:
     budgets:
     - nodes: 100%
-    consolidateAfter: 30s
-    consolidationPolicy: WhenEmpty
+    consolidateAfter: {{ .consolidateAfter | default "30s" }}
+    consolidationPolicy: {{ .consolidationPolicy | default "WhenEmptyOrUnderutilized" }}
   template:
     metadata:
       labels:

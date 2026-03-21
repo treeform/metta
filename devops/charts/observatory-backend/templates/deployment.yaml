@@ -19,6 +19,12 @@ spec:
         app: {{ .Release.Name }}
     spec:
       serviceAccountName: {{ .Release.Name }}
+      nodeSelector:
+        workload-type: prod-apps
+      tolerations:
+        - key: workload-type
+          value: prod-apps
+          effect: NoSchedule
       topologySpreadConstraints:
       - maxSkew: 1
         topologyKey: kubernetes.io/hostname

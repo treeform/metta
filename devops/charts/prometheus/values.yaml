@@ -31,9 +31,21 @@ kube-prometheus-stack:
       # externalUrl: TODO
       alertmanagerConfiguration:
         name: global-config # TODO
+      nodeSelector:
+        workload-type: infra
+      tolerations:
+        - key: workload-type
+          value: infra
+          effect: NoSchedule
 
   grafana:
     enabled: true
+    nodeSelector:
+      workload-type: infra
+    tolerations:
+      - key: workload-type
+        value: infra
+        effect: NoSchedule
 
     grafana.ini:
       # defaults from upstream values.yaml
@@ -93,6 +105,12 @@ kube-prometheus-stack:
 
   prometheusOperator:
     enabled: true
+    nodeSelector:
+      workload-type: infra
+    tolerations:
+      - key: workload-type
+        value: infra
+        effect: NoSchedule
 
   prometheus:
     enabled: true
@@ -120,6 +138,13 @@ kube-prometheus-stack:
           memory: 6Gi
 
       # externalUrl: TODO
+
+      nodeSelector:
+        workload-type: infra
+      tolerations:
+        - key: workload-type
+          value: infra
+          effect: NoSchedule
 
       storageSpec:
         volumeClaimTemplate:

@@ -17,6 +17,12 @@ spec:
         app.kubernetes.io/name: {{ .Release.Name }}-watcher
     spec:
       serviceAccountName: {{ include "orchestrator.serviceAccountName" . }}
+      nodeSelector:
+        workload-type: prod-apps
+      tolerations:
+        - key: workload-type
+          value: prod-apps
+          effect: NoSchedule
       containers:
       - name: watcher
         image: "{{ if .Values.image.registry }}{{ .Values.image.registry }}/{{ end }}{{ .Values.image.name }}:{{ .Values.watcher.imageTag | default (required "tag is required" .Values.image.tag) }}"

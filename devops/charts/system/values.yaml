@@ -1,8 +1,13 @@
+# All nodepools will have workload-type=<workload> taints.
 pools:
-  # legacy eval jobs
-  - name: eval-worker-nodepool
-    workload: eval-worker
+  # Heavy infrastructure: prometheus, argocd, skypilot, etc.
+  # High consolidation time to avoid churn on stateful services with large PVs.
+  - name: infra
+    workload: infra
+    consolidateAfter: 1h
 
-  # new episode jobs system
-  - name: jobs-nodepool
-    workload: jobs
+  # Production-critical apps: softmax.com, observatory-backend, orchestrator.
+  # Moderate consolidation to avoid disruption during rolling deploys.
+  - name: prod-apps
+    workload: prod-apps
+    consolidateAfter: 15m

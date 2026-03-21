@@ -47,17 +47,26 @@ datadog:
     # https://docs.datadoghq.com/containers/guide/container-discovery-management/
     containerExcludeMetrics: "kube_namespace:orchestrator kube_namespace:monitoring kube_namespace:jobs"
 
-  # DaemonSet agent configuration
+  # Cluster agent runs on infra nodes
   clusterAgent:
     replicas: 2
     pdb:
       create: true
+    nodeSelector:
+      workload-type: infra
+    tolerations:
+      - key: workload-type
+        value: infra
+        effect: NoSchedule
 
+  # DaemonSet agents must tolerate all custom pools to collect metrics everywhere
   agents:
     enabled: true
     useHostNetwork: true
     tolerations:
       - key: workload-type
-        operator: Equal
-        value: eval-worker
+        value: infra
+        effect: NoSchedule
+      - key: workload-type
+        value: prod-apps
         effect: NoSchedule

@@ -1,6 +1,12 @@
 ingress-nginx:
   controller:
     replicaCount: 3
+    nodeSelector:
+      workload-type: infra
+    tolerations:
+      - key: workload-type
+        value: infra
+        effect: NoSchedule
 
     resources:
       requests:

@@ -3,6 +3,12 @@ external-dns:
     - name: AWS_DEFAULT_REGION
       value: us-east-1
   policy: upsert-only
+  nodeSelector:
+    workload-type: infra
+  tolerations:
+    - key: workload-type
+      value: infra
+      effect: NoSchedule
   serviceAccount:
     annotations:
       # created by terraform

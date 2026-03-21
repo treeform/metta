@@ -15,6 +15,7 @@ patches:
   - path: patches/argocd-secret.yaml
   - path: patches/notifications.yaml
   - path: patches/notifications-secret.yaml
+  - path: patches/scheduling.yaml
   - path: patches/repo-server-pvc.yaml
     target:
       kind: Deployment
