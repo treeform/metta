@@ -4,3 +4,7 @@
     name: tmp
     persistentVolumeClaim:
       claimName: argocd-repo-server-tmp
+- op: add
+  path: /spec/template/spec/securityContext
+  value:
+    fsGroup: 999
