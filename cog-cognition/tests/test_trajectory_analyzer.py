@@ -12,8 +12,20 @@ from cog_cognition.analysis.trajectory import (
     TrajectoryReport,
     _aligner_target_overlap,
     _derive_cogsguard_insights,
+    _first_objective_success_step,
+    _first_resource_coverage_step,
+    _hub_position_for_agent,
+    _pilot_objective_completed,
+    _pilot_objectives,
+    _pilot_override_agents,
+    _pilot_override_usage,
+    _resource_coverage_count,
+    _safe_depot_distance,
+    _team_can_refill_hearts,
     analyze_cogsguard_policy,
 )
+from mettagrid_sdk.games.cogsguard import COGSGUARD_BOOTSTRAP_HUB_OFFSETS
+from mettagrid_sdk.sdk import GridPosition, MettagridState, SelfState, SemanticEntity, TeamSummary
 
 from mettagrid.policy.policy import PolicySpec
 
@@ -296,3 +308,169 @@ def test_derive_cogsguard_insights_flags_supply_blocked_regear_and_payload_loss(
     assert any("supply-blocked" in insight for insight in insights)
     assert any("supply starvation" in insight for insight in insights)
     assert any("payload" in insight for insight in insights)
+
+
+def test_team_can_refill_hearts_from_visible_hub_stock() -> None:
+    state = MettagridState(
+        game="cogsguard",
+        step=50,
+        self_state=SelfState(
+            entity_id="agent-0",
+            entity_type="agent",
+            position=GridPosition(x=0, y=0),
+            inventory={"heart": 0},
+            attributes={"global_x": 10, "global_y": 10, "team": "cogs"},
+        ),
+        visible_entities=[
+            SemanticEntity(
+                entity_id="hub@10,11",
+                entity_type="hub",
+                position=GridPosition(x=0, y=1),
+                labels=["friendly"],
+                attributes={"owner": "cogs", "team": "cogs", "global_x": 10, "global_y": 11, "heart": 2},
+            )
+        ],
+        team_summary=TeamSummary(
+            team_id="cogs",
+            shared_inventory={"carbon": 0, "oxygen": 0, "germanium": 0, "silicon": 0},
+        ),
+    )
+
+    assert _team_can_refill_hearts(state) is True
+
+
+def test_team_can_refill_hearts_from_shared_inventory_heart_stock() -> None:
+    state = MettagridState(
+        game="cogsguard",
+        step=50,
+        self_state=SelfState(
+            entity_id="agent-0",
+            entity_type="agent",
+            position=GridPosition(x=0, y=0),
+            inventory={"heart": 0},
+            attributes={"global_x": 10, "global_y": 10, "team": "cogs"},
+        ),
+        visible_entities=[
+            SemanticEntity(
+                entity_id="hub@10,11",
+                entity_type="hub",
+                position=GridPosition(x=0, y=1),
+                labels=["friendly"],
+                attributes={"owner": "cogs", "team": "cogs", "global_x": 10, "global_y": 11},
+            )
+        ],
+        team_summary=TeamSummary(
+            team_id="cogs",
+            shared_inventory={"heart": 2, "carbon": 0, "oxygen": 0, "germanium": 0, "silicon": 0},
+        ),
+    )
+
+    assert _team_can_refill_hearts(state) is True
+
+
+def test_safe_depot_distance_treats_unseen_depot_as_far() -> None:
+    state = MettagridState(
+        game="cogsguard",
+        step=50,
+        self_state=SelfState(
+            entity_id="agent-11",
+            entity_type="agent",
+            position=GridPosition(x=0, y=0),
+            inventory={"hp": 15},
+            attributes={"global_x": 120, "global_y": -75, "team": "cogs"},
+        ),
+        visible_entities=[],
+        team_summary=TeamSummary(team_id="cogs"),
+    )
+
+    assert _safe_depot_distance(11, state) == 9999
+
+
+def test_probe_uses_shared_bootstrap_hub_layout_when_hub_is_unseen() -> None:
+    state = MettagridState(
+        game="cogsguard",
+        step=50,
+        self_state=SelfState(
+            entity_id="agent-5",
+            entity_type="agent",
+            position=GridPosition(x=0, y=0),
+            attributes={"global_x": 0, "global_y": 0, "team": "cogs"},
+        ),
+        visible_entities=[],
+        team_summary=TeamSummary(team_id="cogs"),
+    )
+
+    assert _hub_position_for_agent(5, state) == COGSGUARD_BOOTSTRAP_HUB_OFFSETS[5]
+
+
+def test_probe_tracks_resource_coverage_and_objective_completion() -> None:
+    inventory = ResourceVector(carbon=1, oxygen=0, germanium=2, silicon=0)
+    deposits = ResourceVector(carbon=0, oxygen=1, germanium=0, silicon=0)
+    withdrawals = ResourceVector(carbon=0, oxygen=0, germanium=0, silicon=1)
+
+    assert _resource_coverage_count(inventory, deposits, withdrawals) == 4
+    assert _pilot_objective_completed(
+        {"resource_coverage"},
+        resource_coverage_count=4,
+        effective_heart_gains=0,
+        aligned_junctions=0,
+    )
+
+
+def test_probe_tracks_override_usage_and_first_success_step() -> None:
+    policy_infos = {
+        0: {"directive_role": "miner", "directive_objective": "resource_coverage"},
+        1: {"directive_resource_bias": "oxygen"},
+        2: {},
+    }
+    checkpoints = [
+        _checkpoint(
+            step=1,
+            avg_reward_per_agent=0.0,
+            aligned_junctions=0,
+            aligned_junctions_gained=0,
+            aligned_junction_held=0.0,
+            enemy_aligned_junction_held=0.0,
+            control_per_heart_withdrawn=0.0,
+            control_per_alignment_gain=0.0,
+            pilot_override_agents=2,
+            pilot_generation_count=1,
+            pilot_objective_completion=False,
+            resource_coverage_count=2,
+        ),
+        _checkpoint(
+            step=50,
+            avg_reward_per_agent=0.0,
+            aligned_junctions=1,
+            aligned_junctions_gained=1,
+            aligned_junction_held=10.0,
+            enemy_aligned_junction_held=0.0,
+            control_per_heart_withdrawn=10.0,
+            control_per_alignment_gain=10.0,
+            team_inventory=ResourceVector(carbon=1, oxygen=1, germanium=1, silicon=1),
+            pilot_override_agents=1,
+            pilot_generation_count=1,
+            pilot_objective_completion=True,
+            resource_coverage_count=4,
+        ),
+    ]
+
+    assert _pilot_override_agents(policy_infos) == 2
+    assert _pilot_objectives(policy_infos) == {"resource_coverage"}
+    assert _first_resource_coverage_step(checkpoints) == 50
+    assert _first_objective_success_step(checkpoints) == 50
+    assert _pilot_override_usage(checkpoints, 4) == 0.375
+
+
+def test_derive_cogsguard_insights_flags_target_oscillation() -> None:
+    report = _report(
+        checkpoints=[_checkpoint()],
+        agent_motifs=[
+            _motif(agent_id=0, declared_role="miner", target_oscillation_steps=6),
+            _motif(agent_id=1, declared_role="miner", target_oscillation_steps=2),
+        ],
+    )
+
+    insights = _derive_cogsguard_insights(report)
+
+    assert any("target oscillation" in insight for insight in insights)

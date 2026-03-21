@@ -119,6 +119,10 @@ class TrajectoryCheckpoint(BaseModel):
     cumulative_low_hp_steps: int = 0
     cumulative_risky_low_hp_steps: int = 0
     cumulative_payload_risk_steps: int = 0
+    resource_coverage_count: int = 0
+    pilot_override_agents: int = 0
+    pilot_generation_count: int = 0
+    pilot_objective_completion: bool = False
 
 
 class TrajectoryMilestones(BaseModel):
@@ -142,6 +146,11 @@ class TrajectoryReport(BaseModel):
     final_aligned_junctions: int
     final_aligned_junction_held: float
     final_enemy_aligned_junction_held: float
+    objective_first_success_step: int | None = None
+    resource_coverage_step: int | None = None
+    pilot_generation_count: int = 0
+    pilot_override_usage: float = 0.0
+    pilot_objective_completion: bool = False
     plateau_step: int | None = None
     agent_motifs: list["AgentMotifSummary"] = Field(default_factory=list)
     checkpoints: list[TrajectoryCheckpoint] = Field(default_factory=list)
@@ -160,6 +169,7 @@ class AgentMotifSummary(BaseModel):
     longest_gearless_stretch: int = 0
     target_switches: int = 0
     target_abandonments: int = 0
+    target_oscillation_steps: int = 0
     target_progress_steps: int = 0
     target_regress_steps: int = 0
     target_stall_steps: int = 0
@@ -197,6 +207,7 @@ class _AgentMotifTracker:
     longest_gearless_stretch: int = 0
     target_switches: int = 0
     target_abandonments: int = 0
+    target_oscillation_steps: int = 0
     target_progress_steps: int = 0
     target_regress_steps: int = 0
     target_stall_steps: int = 0
@@ -222,6 +233,7 @@ class _AgentMotifTracker:
     previous_has_gear: bool = False
     previous_declared_role: str = ""
     previous_phase: str = ""
+    previous_previous_target: tuple[str, str] | None = None
     previous_target: tuple[str, str] | None = None
     previous_risky_low_hp: bool = False
     previous_position: tuple[int, int] | None = None
@@ -309,6 +321,7 @@ class _CogsguardTrajectorySampler(SimulatorEventHandler):
                 longest_gearless_stretch=tracker.longest_gearless_stretch,
                 target_switches=tracker.target_switches,
                 target_abandonments=tracker.target_abandonments,
+                target_oscillation_steps=tracker.target_oscillation_steps,
                 target_progress_steps=tracker.target_progress_steps,
                 target_regress_steps=tracker.target_regress_steps,
                 target_stall_steps=tracker.target_stall_steps,
@@ -470,6 +483,14 @@ class _CogsguardTrajectorySampler(SimulatorEventHandler):
             ):
                 tracker.target_switches += 1
             if (
+                tracker.previous_previous_target is not None
+                and tracker.previous_target is not None
+                and target_signature is not None
+                and tracker.previous_previous_target == target_signature
+                and tracker.previous_target != target_signature
+            ):
+                tracker.target_oscillation_steps += 1
+            if (
                 tracker.previous_target is not None
                 and tracker.previous_position is not None
                 and tracker.previous_target != target_signature
@@ -534,6 +555,7 @@ class _CogsguardTrajectorySampler(SimulatorEventHandler):
             tracker.previous_has_gear = has_gear
             tracker.previous_declared_role = role
             tracker.previous_phase = phase
+            tracker.previous_previous_target = tracker.previous_target
             tracker.previous_target = target_signature
             tracker.previous_risky_low_hp = risky_low_hp
             tracker.previous_position = position
@@ -579,17 +601,16 @@ class _CogsguardTrajectorySampler(SimulatorEventHandler):
         enemy_team = _enemy_team_id(team_id)
         game_stats = self._sim.episode_stats["game"]
         rewards = self._sim.episode_rewards
+        policy_infos = self._sim._context.get("policy_infos", {})
         frontier_neutrals, best_frontier_coverage, best_enemy_scramble_block = _frontier_metrics(
             team_id=team_id,
             enemy_team=enemy_team,
             hub_relative_junctions=self._hub_relative_junctions,
         )
-        aligner_target_collisions, unique_aligner_targets = _aligner_target_overlap(
-            self._sim._context.get("policy_infos", {})
-        )
+        aligner_target_collisions, unique_aligner_targets = _aligner_target_overlap(policy_infos)
         hub_zone_agents, hub_queue_agents = _hub_queue_pressure(
             states=states,
-            policy_infos=self._sim._context.get("policy_infos", {}),
+            policy_infos=policy_infos,
             hub_position=self._hub_position,
         )
         low_hp_agents, risky_low_hp_agents = _current_low_hp_counts(states)
@@ -600,32 +621,38 @@ class _CogsguardTrajectorySampler(SimulatorEventHandler):
             1
             for agent_id, state in enumerate(states)
             if state.self_state.role == "unknown"
-            and _declared_role(agent_id, state, self._sim._context.get("policy_infos", {})) != "unknown"
+            and _declared_role(agent_id, state, policy_infos) != "unknown"
             and not _team_can_afford_gear(
                 state,
-                _declared_role(agent_id, state, self._sim._context.get("policy_infos", {})),
+                _declared_role(agent_id, state, policy_infos),
             )
         )
         heart_starved_agents = sum(
             1
             for agent_id, state in enumerate(states)
-            if _declared_role(agent_id, state, self._sim._context.get("policy_infos", {})) in {"aligner", "scrambler"}
+            if _declared_role(agent_id, state, policy_infos) in {"aligner", "scrambler"}
             and _inventory_amount(state, "heart") <= 0
-            and str(self._sim._context.get("policy_infos", {}).get(agent_id, {}).get("phase", "")).strip() == "hearts"
+            and str(policy_infos.get(agent_id, {}).get("phase", "")).strip() == "hearts"
             and not _team_can_refill_hearts(state)
         )
-        pressure_budget = _policy_info_shared_int(self._sim._context.get("policy_infos", {}), "pressure_budget")
-        heart_supply_capacity = _policy_info_shared_int(self._sim._context.get("policy_infos", {}), "heart_supply")
-        declared_roles = _declared_role_counts(states, self._sim._context.get("policy_infos", {}))
+        pressure_budget = _policy_info_shared_int(policy_infos, "pressure_budget")
+        heart_supply_capacity = _policy_info_shared_int(policy_infos, "heart_supply")
+        pilot_generation_count = _policy_info_shared_int(policy_infos, "pilot_generation_count")
+        declared_roles = _declared_role_counts(states, policy_infos)
         pressure_oversubscription = max(
             0,
             declared_roles.aligner + declared_roles.scrambler - pressure_budget,
         )
         team_inventory = _resource_vector_from_game_stats(game_stats, prefix=f"{team_id}/", suffix="amount")
+        team_deposits = _resource_vector_from_game_stats(game_stats, prefix=f"{team_id}/", suffix="deposited")
+        team_withdrawals = _resource_vector_from_game_stats(game_stats, prefix=f"{team_id}/", suffix="withdrawn")
+        resource_coverage_count = _resource_coverage_count(team_inventory, team_deposits, team_withdrawals)
+        active_objectives = _pilot_objectives(policy_infos)
+        aligned_junctions = int(_game_stat_value(game_stats, f"{team_id}/aligned.junction"))
         return TrajectoryCheckpoint(
             step=step,
             avg_reward_per_agent=float(sum(rewards) / len(rewards)),
-            aligned_junctions=int(_game_stat_value(game_stats, f"{team_id}/aligned.junction")),
+            aligned_junctions=aligned_junctions,
             aligned_junctions_gained=int(_game_stat_value(game_stats, f"{team_id}/aligned.junction.gained")),
             aligned_junction_held=_game_stat_value(game_stats, f"{team_id}/aligned.junction.held"),
             enemy_aligned_junction_held=_game_stat_value(game_stats, f"{enemy_team}/aligned.junction.held"),
@@ -649,13 +676,13 @@ class _CogsguardTrajectorySampler(SimulatorEventHandler):
                 _game_stat_value(game_stats, f"{team_id}/aligned.junction.gained"),
             ),
             team_inventory=team_inventory,
-            team_deposits=_resource_vector_from_game_stats(game_stats, prefix=f"{team_id}/", suffix="deposited"),
-            team_withdrawals=_resource_vector_from_game_stats(game_stats, prefix=f"{team_id}/", suffix="withdrawn"),
+            team_deposits=team_deposits,
+            team_withdrawals=team_withdrawals,
             equipped_roles=_equipped_role_counts(states),
             declared_roles=declared_roles,
             role_max_hub_distance=_role_max_hub_distance(
                 states,
-                self._sim._context.get("policy_infos", {}),
+                policy_infos,
                 hub_position=self._hub_position,
             ),
             carrying_hearts=sum(1 for state in states if _inventory_amount(state, "heart") > 0),
@@ -682,6 +709,15 @@ class _CogsguardTrajectorySampler(SimulatorEventHandler):
             cumulative_low_hp_steps=self._cumulative_low_hp_steps,
             cumulative_risky_low_hp_steps=self._cumulative_risky_low_hp_steps,
             cumulative_payload_risk_steps=self._cumulative_payload_risk_steps,
+            resource_coverage_count=resource_coverage_count,
+            pilot_override_agents=_pilot_override_agents(policy_infos),
+            pilot_generation_count=pilot_generation_count,
+            pilot_objective_completion=_pilot_objective_completed(
+                active_objectives,
+                resource_coverage_count=resource_coverage_count,
+                effective_heart_gains=effective_heart_gains,
+                aligned_junctions=aligned_junctions,
+            ),
         )
 
 
@@ -728,6 +764,14 @@ def analyze_cogsguard_policy(
         final_enemy_aligned_junction_held=_game_stat_value(
             game_stats, f"{_enemy_team_id(team_prefix)}/aligned.junction.held"
         ),
+        objective_first_success_step=_first_objective_success_step(sampler.checkpoints),
+        resource_coverage_step=_first_resource_coverage_step(sampler.checkpoints),
+        pilot_generation_count=max(
+            (checkpoint.pilot_generation_count for checkpoint in sampler.checkpoints),
+            default=0,
+        ),
+        pilot_override_usage=_pilot_override_usage(sampler.checkpoints, len(agent_policies)),
+        pilot_objective_completion=any(checkpoint.pilot_objective_completion for checkpoint in sampler.checkpoints),
         plateau_step=_plateau_step(sampler.checkpoints),
         agent_motifs=sampler.agent_motifs,
         checkpoints=sampler.checkpoints,
@@ -784,6 +828,12 @@ def render_trajectory_report(report: TrajectoryReport) -> str:
         f"enemy_held={report.final_enemy_aligned_junction_held:.0f} "
         f"plateau={_format_milestone(report.plateau_step)}",
         "milestones: " + ", ".join(milestone_lines),
+        "pilot: "
+        f"resource_coverage={_format_milestone(report.resource_coverage_step)} "
+        f"objective_success={_format_milestone(report.objective_first_success_step)} "
+        f"generation_count={report.pilot_generation_count} "
+        f"override_usage={report.pilot_override_usage:.2f} "
+        f"objective_complete={report.pilot_objective_completion}",
     ]
     for checkpoint in report.checkpoints:
         lines.append(
@@ -802,6 +852,10 @@ def render_trajectory_report(report: TrajectoryReport) -> str:
             f"heart_supply={checkpoint.heart_supply_capacity:>2} "
             f"pressure={checkpoint.pressure_budget:>2}/{checkpoint.pressure_oversubscription:>2} "
             f"aligner_collisions={checkpoint.aligner_target_collisions:>2} "
+            f"resource_cover={checkpoint.resource_coverage_count:>1}/{len(_RESOURCE_NAMES)} "
+            f"pilot_overrides={checkpoint.pilot_override_agents:>2} "
+            f"pilot_gen={checkpoint.pilot_generation_count:>2} "
+            f"objective_done={int(checkpoint.pilot_objective_completion):>1} "
             f"hub_queue={checkpoint.hub_queue_agents:>2}/{checkpoint.hub_zone_agents:>2} "
             f"far_enemy={checkpoint.far_enemy_junctions_seen:>2} "
             f"scrambler_range={checkpoint.role_max_hub_distance.scrambler:>3} "
@@ -836,7 +890,7 @@ def render_trajectory_report(report: TrajectoryReport) -> str:
                 f"role_switches={motif.role_switches} "
                 f"gearless={motif.total_gearless_steps}/{motif.longest_gearless_stretch} "
                 f"regear_avg={motif.avg_regear_delay:.1f} "
-                f"switches={motif.target_switches}/{motif.target_abandonments} "
+                f"switches={motif.target_switches}/{motif.target_abandonments}/{motif.target_oscillation_steps} "
                 f"pursuit={motif.target_progress_steps}/{motif.target_regress_steps}/{motif.target_stall_steps} "
                 f"risky_hp={motif.risky_low_hp_steps}/{motif.risky_low_hp_episodes} "
                 f"retreat_avg={motif.avg_retreat_resolution:.1f} "
@@ -1065,6 +1119,7 @@ def _derive_cogsguard_insights(report: TrajectoryReport) -> list[str]:
     worst_heart_seek_delay = max((motif.avg_heart_seek_delay for motif in report.agent_motifs), default=0.0)
     worst_heart_delay = max((motif.avg_heart_to_use_delay for motif in report.agent_motifs), default=0.0)
     total_target_abandonments = sum(motif.target_abandonments for motif in report.agent_motifs)
+    total_target_oscillation_steps = sum(motif.target_oscillation_steps for motif in report.agent_motifs)
     total_target_progress_steps = sum(motif.target_progress_steps for motif in report.agent_motifs)
     total_target_regress_steps = sum(motif.target_regress_steps for motif in report.agent_motifs)
     total_target_stall_steps = sum(motif.target_stall_steps for motif in report.agent_motifs)
@@ -1139,6 +1194,11 @@ def _derive_cogsguard_insights(report: TrajectoryReport) -> list[str]:
             "Target pursuit is churning: agents are abandoning too many targets before they reach useful range, "
             "so retargeting is leaking conversion tempo."
         )
+    if total_target_oscillation_steps >= 6:
+        insights.append(
+            "Replay motifs show repeated A-B-A target oscillation, which points to local backtracking loops rather "
+            "than productive pursuit."
+        )
     if total_target_progress_steps < total_target_regress_steps + total_target_stall_steps:
         insights.append(
             "While targets stay constant, approach steps are not reliably making progress; replay motifs point to "
@@ -1204,7 +1264,7 @@ def _safe_depot_distance(agent_id: int, state) -> int:
             junction_position = (int(entity.attributes["global_x"]), int(entity.attributes["global_y"]))
             depot_distances.append(_manhattan(current, junction_position))
     if not depot_distances:
-        return 0
+        return 9999
     return min(depot_distances)
 
 
@@ -1242,10 +1302,90 @@ def _team_can_afford_gear(state, role: str) -> bool:
 def _team_can_refill_hearts(state) -> bool:
     if state.team_summary is None:
         return False
+    team_id = state.team_summary.team_id
+    visible_hub_hearts = max(
+        (
+            int(entity.attributes.get("heart", 0))
+            for entity in state.visible_entities
+            if entity.entity_type == "hub" and entity.attributes.get("owner", entity.attributes.get("team")) == team_id
+        ),
+        default=0,
+    )
+    if visible_hub_hearts > 0:
+        return True
     inventory = state.team_summary.shared_inventory
     if int(inventory.get("heart", 0)) > 0:
         return True
     return all(int(inventory.get(resource, 0)) >= 7 for resource in _RESOURCE_NAMES)
+
+
+def _resource_coverage_count(
+    team_inventory: ResourceVector,
+    team_deposits: ResourceVector,
+    team_withdrawals: ResourceVector,
+) -> int:
+    covered = 0
+    for resource in _RESOURCE_NAMES:
+        if (
+            int(getattr(team_inventory, resource)) > 0
+            or int(getattr(team_deposits, resource)) > 0
+            or int(getattr(team_withdrawals, resource)) > 0
+        ):
+            covered += 1
+    return covered
+
+
+def _pilot_override_agents(policy_infos: dict[int, dict]) -> int:
+    return sum(
+        1
+        for info in policy_infos.values()
+        if str(info.get("directive_role", "")).strip()
+        or str(info.get("directive_resource_bias", "")).strip()
+        or str(info.get("directive_objective", "")).strip()
+    )
+
+
+def _pilot_objectives(policy_infos: dict[int, dict]) -> set[str]:
+    return {
+        objective for info in policy_infos.values() if (objective := str(info.get("directive_objective", "")).strip())
+    }
+
+
+def _pilot_objective_completed(
+    objectives: set[str],
+    *,
+    resource_coverage_count: int,
+    effective_heart_gains: int,
+    aligned_junctions: int,
+) -> bool:
+    for objective in objectives:
+        if objective == "resource_coverage" and resource_coverage_count >= len(_RESOURCE_NAMES):
+            return True
+        if objective in {"economy_bootstrap", "heart_economy"} and effective_heart_gains > 0:
+            return True
+        if objective in {"aligner_pressure", "junction_pressure"} and aligned_junctions > 0:
+            return True
+    return False
+
+
+def _first_resource_coverage_step(checkpoints: list[TrajectoryCheckpoint]) -> int | None:
+    for checkpoint in checkpoints:
+        if checkpoint.resource_coverage_count >= len(_RESOURCE_NAMES):
+            return checkpoint.step
+    return None
+
+
+def _first_objective_success_step(checkpoints: list[TrajectoryCheckpoint]) -> int | None:
+    for checkpoint in checkpoints:
+        if checkpoint.pilot_objective_completion:
+            return checkpoint.step
+    return None
+
+
+def _pilot_override_usage(checkpoints: list[TrajectoryCheckpoint], num_agents: int) -> float:
+    if not checkpoints or num_agents <= 0:
+        return 0.0
+    return sum(checkpoint.pilot_override_agents for checkpoint in checkpoints) / (len(checkpoints) * num_agents)
 
 
 def _target_signature(policy_info: dict | None) -> tuple[str, str] | None:
