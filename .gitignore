@@ -73,6 +73,7 @@ personal/
 /mettagrid/multirun/
 agent/src/metta/ops/
 tmp/
+/resources
 
 # Test and benchmark
 .benchmarks/
