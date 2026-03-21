@@ -66,6 +66,8 @@ dist/
 /checkpoints/
 /wandb/
 /deps/*
+/resources
+/agent/resources
 outputs/
 replays/
 train_dir/
