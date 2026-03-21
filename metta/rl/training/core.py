@@ -425,6 +425,7 @@ class CoreTrainingLoop:
         self._prepare_reward_centering_betas()
         requested_env_info_keys = _collect_requested_env_info_keys(losses=self.losses, context=context)
         missing_env_info_scalar_default = _resolve_missing_env_info_scalar_default(losses=self.losses, context=context)
+        stats_step_info_keys = tuple(getattr(env, "step_info_keys", ()))
         requested_env_keys: tuple[str, ...] = ()
         requested_agent_keys: tuple[str, ...] = ()
         requested_keys_desc = "[]"
@@ -650,17 +651,12 @@ class CoreTrainingLoop:
                 else:
                     env.send_actions(core_actions_np, td_vibe_actions3.cpu().numpy())
 
-            # Rollout env-info used for tensorized cumulants can be per-step; that is too
-            # expensive to aggregate into raw_infos. Keep stats reporting focused on
-            # episode-end payloads (which always include 'attributes').
-            if requested_env_info_keys:
-                for row in info_rows:
-                    if "attributes" in row:
-                        raw_infos.append(row)
-            else:
-                for row in info_rows:
-                    if row:
-                        raw_infos.append(row)
+            for row in info_rows:
+                if not row:
+                    continue
+                if requested_env_info_keys and "attributes" not in row and not stats_step_info_keys:
+                    continue
+                raw_infos.append(row)
 
             total_steps += num_steps
 

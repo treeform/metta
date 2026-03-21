@@ -12,6 +12,46 @@ from mettagrid.profiling.stopwatch import Stopwatch
 from mettagrid.util.dict_utils import unroll_nested_dict
 
 logger = logging.getLogger(__name__)
+_PER_AGENT_INFO_ROWS_KEY = "_per_agent_infos"
+
+
+def _ordered_per_agent_info_rows(per_agent_infos: Any) -> list[dict[str, Any]]:
+    if isinstance(per_agent_infos, list):
+        return [row for row in per_agent_infos if isinstance(row, dict)]
+    if isinstance(per_agent_infos, dict):
+
+        def _sort_key(key: Any) -> tuple[int, int | str]:
+            if isinstance(key, int):
+                return (0, key)
+            key_str = str(key)
+            if key_str.isdigit():
+                return (0, int(key_str))
+            return (1, key_str)
+
+        ordered_keys = sorted(per_agent_infos, key=_sort_key)
+        return [row for key in ordered_keys if isinstance((row := per_agent_infos[key]), dict)]
+    return []
+
+
+def _with_aggregated_agent_step_info(info_row: dict[str, Any]) -> dict[str, Any]:
+    prepared = dict(info_row)
+    prepared.pop("per_agent", None)
+
+    per_agent_infos = prepared.pop(_PER_AGENT_INFO_ROWS_KEY, None)
+    if per_agent_infos is None or "agent" in prepared:
+        return prepared
+
+    aggregated_agent_stats: dict[str, list[float | int | bool]] = defaultdict(list)
+    for agent_row in _ordered_per_agent_info_rows(per_agent_infos):
+        for key, value in unroll_nested_dict(agent_row):
+            scalar = _coerce_numeric_rollout_value(value)
+            if scalar is None:
+                continue
+            aggregated_agent_stats[key].append(scalar)
+
+    if aggregated_agent_stats:
+        prepared["agent"] = {key: float(np.mean(values)) for key, values in aggregated_agent_stats.items()}
+    return prepared
 
 
 def _coerce_numeric_rollout_value(value: Any) -> float | int | bool | None:
@@ -62,7 +102,10 @@ def accumulate_rollout_stats(
 
     # Batch process info dictionaries
     for i in raw_infos:
-        for k, v in unroll_nested_dict(i):
+        if not isinstance(i, dict):
+            continue
+        prepared_info = _with_aggregated_agent_step_info(i)
+        for k, v in unroll_nested_dict(prepared_info):
             scalar = _coerce_numeric_rollout_value(v)
             if scalar is None:
                 continue

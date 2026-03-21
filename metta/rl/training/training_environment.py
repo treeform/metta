@@ -172,6 +172,11 @@ class TrainingEnvironment(ABC):
     def curriculum(self) -> Curriculum | None:
         """Curriculum driving environment task selection."""
 
+    @property
+    def step_info_keys(self) -> tuple[str, ...]:
+        """Optional per-step env info keys that should remain in rollout stats payloads."""
+        return ()
+
 
 class VectorizedTrainingEnvironment(TrainingEnvironment):
     """Manages the vectorized training environment and experience generation."""
@@ -191,6 +196,7 @@ class VectorizedTrainingEnvironment(TrainingEnvironment):
         self._num_envs = 0
         self._target_batch_size = 0
         self._num_workers = 0
+        self._step_info_keys = tuple(cfg.step_info_keys)
         self._curriculum = None
         self._vecenv = None
 
@@ -316,6 +322,10 @@ class VectorizedTrainingEnvironment(TrainingEnvironment):
     @property
     def curriculum(self) -> Curriculum | None:
         return self._curriculum
+
+    @property
+    def step_info_keys(self) -> tuple[str, ...]:
+        return self._step_info_keys
 
     @property
     def single_action_space(self) -> Any:

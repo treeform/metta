@@ -71,9 +71,11 @@ class _FakeTrajectoryIsolator:
 
 
 class _FakeEnv:
-    def __init__(self) -> None:
+    def __init__(self, *, info: list[dict[str, Any]] | None = None, step_info_keys: tuple[str, ...] = ()) -> None:
         self.policy_env_info = SimpleNamespace(num_agents=2)
+        self.step_info_keys = step_info_keys
         self.sent_actions: list[Any] = []
+        self._info = [] if info is None else info
 
     def get_observations(self):
         obs = torch.zeros((2, 1, 3), dtype=torch.uint8)
@@ -81,14 +83,28 @@ class _FakeEnv:
         dones = torch.zeros((2,), dtype=torch.bool)
         truncateds = torch.zeros((2,), dtype=torch.bool)
         teacher_actions = torch.zeros((2,), dtype=torch.int64)
-        info: list[dict[str, Any]] = []
         training_env_id = slice(0, 2)
         extra = None
         num_steps = 2
-        return obs, rewards, dones, truncateds, teacher_actions, info, training_env_id, extra, num_steps
+        return obs, rewards, dones, truncateds, teacher_actions, self._info, training_env_id, extra, num_steps
 
     def send_actions(self, actions: Any) -> None:
         self.sent_actions.append(actions)
+
+
+class _FakeEnvInfoLoss:
+    def on_rollout_start(self, context: object) -> None:
+        del context
+
+    def _loss_gate_allows(self, phase: str, context: object) -> bool:
+        del phase, context
+        return True
+
+    def required_env_info_keys(self) -> set[str]:
+        return {"foo"}
+
+    def env_info_missing_scalar_default(self) -> float | None:
+        return None
 
 
 def test_rollout_phase_updates_avg_reward_without_ppo_critic_loss() -> None:
@@ -183,3 +199,27 @@ def test_rollout_phase_uses_finalized_rewards_for_baseline_and_ema() -> None:
         context.state.avg_reward,
         torch.tensor([11.0, 13.0], dtype=torch.float32),
     )
+
+
+def test_rollout_phase_reads_stats_step_info_keys_from_env() -> None:
+    experience = _FakeExperience()
+    trajectory_isolator = _FakeTrajectoryIsolator()
+    env = _FakeEnv(info=[{"foo": 1.0}, {"foo": 2.0}], step_info_keys=("foo",))
+    context = SimpleNamespace(
+        state=SimpleNamespace(avg_reward=torch.tensor([10.0, 20.0], dtype=torch.float32)),
+        stopwatch=lambda _name: nullcontext(),
+        training_env_id=None,
+        policy_assets=SimpleNamespace(policies={}, get=lambda _name: None),
+    )
+
+    loop = CoreTrainingLoop(
+        experience=experience,
+        losses={"env_info": _FakeEnvInfoLoss()},
+        device=torch.device("cpu"),
+        context=context,
+        trajectory_isolator=trajectory_isolator,
+    )
+
+    result = loop.rollout_phase(env, context)
+
+    assert result.raw_infos == [{"foo": 1.0}, {"foo": 2.0}]

@@ -318,14 +318,13 @@ class StatsReporter(TrainerComponent):
         """Build per-slice averaged info dicts from per_agent data.
 
         Delegates agent→slice mapping to ``TrajectoryIsolator.per_env_agent_slices``
-        so the stats reporter doesn't reimplement slicing logic.  ``per_agent`` is
-        always popped to prevent it leaking into the general stats pipeline.
+        so the stats reporter doesn't reimplement slicing logic.
         """
         boundaries = self._context.trajectory_isolator.per_env_agent_slices
 
         slice_infos: list[dict[str, Any]] = []
         for info in raw_infos:
-            per_agent_dict = info.pop("per_agent", None)
+            per_agent_dict = info.get("per_agent")
             if not per_agent_dict or not boundaries:
                 continue
 

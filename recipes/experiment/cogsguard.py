@@ -71,6 +71,20 @@ DEFAULT_NUM_AGENTS = 8
 DEFAULT_MAX_STEPS = 10000
 DEFAULT_INCLUDE_EVAL_MISSIONS = False
 DEFAULT_INCLUDE_FIXED_MAPS = False
+LIVE_CVC_AGENT_STEP_INFO_KEYS: tuple[str, ...] = (
+    "agent/action.move.success",
+    "agent/action.move.failed",
+    "agent/action.noop.success",
+    "agent/action.change_vibe.success",
+    "agent/action.failed",
+    "agent/status.max_steps_without_motion",
+    "agent/junction.aligned_by_agent",
+    "agent/junction.scrambled_by_agent",
+    "agent/miner.amount",
+    "agent/aligner.amount",
+    "agent/scout.amount",
+    "agent/scrambler.amount",
+)
 
 
 # Tuned from relh.cg.adapters.0213.2_trial_0017_315178 (best full-length AUC).
@@ -562,6 +576,7 @@ def train(
     trainer_cfg.losses.ppo_actor.ent_coef = 0.02566424384713173
     trainer_cfg.losses.ppo_critic.vf_coef = 1.4647305011749268
     training_env_cfg = TrainingEnvironmentConfig(curriculum=curriculum)
+    training_env_cfg.step_info_keys = LIVE_CVC_AGENT_STEP_INFO_KEYS
     evaluator_cfg = EvaluatorConfig(simulations=simulations(variants=variants, layout=layout))
 
     default_architecture = DefaultPolicyConfig(

@@ -252,6 +252,7 @@ def test_train_does_not_enable_teacher_by_default() -> None:
     assert tool.scheduler is None
     assert tool.stats_reporter.progress_metric == "env_game/cogs/aligned.junction.held"
     assert "env_game/cogs/aligned.junction.held" in tool.stats_reporter.default_zero_metrics
+    assert tool.training_env.step_info_keys == cogsguard.LIVE_CVC_AGENT_STEP_INFO_KEYS
 
 
 def test_train_sweep_mode_uses_best_auc_routed_adapter_defaults() -> None:

@@ -42,3 +42,22 @@ def test_process_training_stats_ignores_non_numeric_rollout_stats() -> None:
     assert processed["mean_stats"]["agent/score"] == 2.0
     assert processed["environment_stats"]["env_agent/score"] == 2.0
     assert processed["overview"]["reward"] == 0.5
+
+
+def test_accumulate_rollout_stats_averages_embedded_per_agent_step_info() -> None:
+    stats: dict[str, object] = {}
+
+    accumulate_rollout_stats(
+        [
+            {
+                "_per_agent_infos": {
+                    "0": {"action.move.success": 1.0, "junction.aligned_by_agent": 2.0},
+                    "1": {"action.move.success": 3.0, "junction.aligned_by_agent": 4.0},
+                }
+            }
+        ],
+        stats,
+    )
+
+    assert stats["agent/action.move.success"] == [2.0]
+    assert stats["agent/junction.aligned_by_agent"] == [3.0]
