@@ -149,7 +149,7 @@ class TestCogsguardCurriculum:
                 continue
             child = config.child_generator_config
             if isinstance(child, SingleTaskGenerator.Config):
-                labels.append(child.env.label)
+                labels.append(child.mg_config.label)
         assert any("cogsguard_fixed_" in label for label in labels)
 
     def test_make_curriculum_max_steps_buckets(self) -> None:
@@ -168,7 +168,7 @@ class TestCogsguardCurriculum:
             assert isinstance(config, BucketedTaskGenerator.Config)
             child = config.child_generator_config
             assert isinstance(child, SingleTaskGenerator.Config)
-            steps.append(child.env.game.max_steps)
+            steps.append(child.mg_config.game.max_steps)
         assert sorted(set(steps)) == buckets
 
     def test_simulations_returns_valid_configs(self) -> None:
