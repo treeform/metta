@@ -414,17 +414,6 @@ class PilotSession:
     def last_generation_step(self) -> int | None:
         return self._last_generation_step
 
-    def debug_snapshot(self) -> dict[str, Any]:
-        snapshot = self._live_policy.debug_snapshot()
-        snapshot.update(
-            {
-                "pilot_objective": self._current_objective,
-                "pilot_generation_count": self._generation_count,
-                "pilot_generation_reason": self._last_generation_reason,
-            }
-        )
-        return snapshot
-
     def reset(self) -> None:
         with self._lock:
             self._revision += 1

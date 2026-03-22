@@ -88,6 +88,55 @@ class _RecordingPilotSession:
         )
 
 
+def test_agent_policy_infos_keep_curated_subset() -> None:
+    agent_policy, _recording_session = _make_agent_policy_with_recording()
+    agent_policy._infos = {
+        "role": "miner",
+        "subtask": "mine_silicon",
+        "summary": "mine_silicon",
+        "phase": "resource_coverage",
+        "heart": 2,
+        "hp": 50,
+        "target_kind": "silicon_extractor",
+        "target_position": "12,10",
+        "directive_role": "miner",
+        "directive_resource_bias": "silicon",
+        "directive_objective": "resource_coverage",
+        "directive_note": "hold east",
+        "directive_target_entity_id": "extractor-1",
+        "directive_target_region": "east",
+        "safe_distance": 3,
+        "macro_note": "frontier=1 best_cover=0",
+    }
+
+    assert agent_policy.infos == {
+        "subtask": "mine_silicon",
+        "phase": "resource_coverage",
+        "target_kind": "silicon_extractor",
+        "target_position": "12,10",
+    }
+
+
+def test_agent_policy_infos_omit_empty_optional_fields() -> None:
+    agent_policy, _recording_session = _make_agent_policy_with_recording()
+    agent_policy._infos = {
+        "role": "miner",
+        "subtask": "get_miner_gear",
+        "phase": "regear",
+        "heart": 0,
+        "hp": 40,
+        "target_kind": "",
+        "target_position": "",
+        "directive_objective": "",
+        "directive_resource_bias": "",
+    }
+
+    assert agent_policy.infos == {
+        "subtask": "get_miner_gear",
+        "phase": "regear",
+    }
+
+
 def _directive_policy_source(
     *,
     role: str = "miner",

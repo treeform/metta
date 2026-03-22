@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any, cast
 
 import cog_cyborg.runtime.anthropic_pilot as pilot_runtime_mod
@@ -10,6 +11,7 @@ from cog_cyborg.policy.anthropic_pilot import (
     AnthropicCyborgPolicy,
     AnthropicPilotSession,
 )
+from cog_cyborg.test_support import build_artifact_store
 from cog_cyborg.test_support import build_state as _support_build_state
 from mettagrid_sdk.sdk import (
     SemanticEvent,
@@ -131,7 +133,7 @@ def test_anthropic_backend_raises_on_empty_content() -> None:
         pilot_runtime_mod._response_text(response)
 
 
-def test_anthropic_backend_extracts_metadata_from_api_response() -> None:
+def test_anthropic_backend_extracts_metadata_from_api_response(tmp_path: Path) -> None:
     response_json = json.dumps(
         {
             "set_policy": "def step(sdk):\n    return {'role': 'miner'}",
@@ -155,15 +157,16 @@ def test_anthropic_backend_extracts_metadata_from_api_response() -> None:
     class _FakeClientWithMetadata:
         messages = _FakeMessagesWithMetadata()
 
-    session = AnthropicPilotSession(client=_FakeClientWithMetadata(), model="fake")
+    store = build_artifact_store(tmp_path)
+    session = AnthropicPilotSession(client=_FakeClientWithMetadata(), model="fake", artifact_store=store)
     directive = session.directive_for_state(_build_state(step=1), memory=MemoryStore())
+    decision = store.read_recent_decision_records(max_entries=1)[0]
 
     assert directive.role == "miner"
     assert session.generation_count == 1
-    review_event = session.debug_snapshot()["events"][0]
-    assert review_event["stop_reason"] == "end_turn"
-    assert review_event["input_tokens"] == 500
-    assert review_event["output_tokens"] == 200
+    assert decision.metadata["stop_reason"] == "end_turn"
+    assert decision.metadata["input_tokens"] == 500
+    assert decision.metadata["output_tokens"] == 200
 
 
 def test_anthropic_pilot_session_retries_non_json_review_response() -> None:
@@ -192,22 +195,29 @@ def test_anthropic_cyborg_policy_uses_per_agent_pilots_to_steer_semantic_baselin
     sim = Simulation(mission.make_env())
     policy = AnthropicCyborgPolicy(env_info, model="fake", client=fake_client, background_reviews=False)
 
-    action_zero = policy.agent_policy(0).step(sim.agent(0).observation)
-    infos_zero = policy.agent_policy(0).infos
-    action_one = policy.agent_policy(1).step(sim.agent(1).observation)
-    infos_one = policy.agent_policy(1).infos
+    agent_zero = policy.agent_policy(0)
+    action_zero = agent_zero.step(sim.agent(0).observation)
+    infos_zero = agent_zero.infos
+    agent_one = policy.agent_policy(1)
+    action_one = agent_one.step(sim.agent(1).observation)
+    infos_one = agent_one.infos
 
     assert action_zero.name in env_info.action_names
     assert action_one.name in env_info.action_names
-    assert infos_zero["directive_role"] == "miner"
-    assert infos_zero["directive_resource_bias"] == "carbon"
-    assert infos_zero["directive_objective"] == "resource_coverage"
-    assert infos_zero["pilot_generation_count"] == 1
-    assert infos_zero["__sidecar_debug__"]["events"][0]["kind"] == "llm_review"
-    assert infos_zero["__sidecar_debug__"]["events"][0]["raw_response_text"]
-    assert infos_one["directive_role"] == "miner"
-    assert infos_one["directive_resource_bias"] == "oxygen"
-    assert infos_one["pilot_generation_count"] == 1
+    assert agent_zero._current_directive.role == "miner"
+    assert agent_zero._current_directive.resource_bias == "carbon"
+    assert agent_zero._current_directive.objective == "resource_coverage"
+    assert infos_zero["subtask"]
+    assert infos_zero["phase"]
+    assert set(infos_zero) <= {"subtask", "phase", "target_kind", "target_position"}
+    assert "__sidecar_debug__" not in infos_zero
+    assert agent_one._current_directive.role == "miner"
+    assert agent_one._current_directive.resource_bias == "oxygen"
+    assert agent_one._current_directive.objective == "resource_coverage"
+    assert infos_one["subtask"]
+    assert infos_one["phase"]
+    assert set(infos_one) <= {"subtask", "phase", "target_kind", "target_position"}
+    assert "__sidecar_debug__" not in infos_one
     assert len(fake_client.messages.calls) == 2
 
 

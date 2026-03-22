@@ -98,14 +98,22 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
 
     @property
     def infos(self) -> dict[str, Any]:
-        infos = dict(self._infos)
-        infos.update(self._pilot_info_fields())
-        return infos
+        if not self._infos:
+            return {}
+
+        visible = {
+            "subtask": self._infos["subtask"],
+            "phase": self._infos["phase"],
+        }
+        if self._infos["target_kind"]:
+            visible["target_kind"] = self._infos["target_kind"]
+        if self._infos["target_position"]:
+            visible["target_position"] = self._infos["target_position"]
+        return visible
 
     def step(self, obs) -> Any:
         action = super().step(obs)
         self._maybe_schedule_runtime_review()
-        self._infos.update(self._pilot_info_fields())
         return action
 
     def reset(self, simulation=None) -> None:
@@ -113,14 +121,6 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         self._memory = build_pilot_memory_store(self._pilot_session.artifact_store)
         self._recent_runtime_observations.clear()
         self._runtime_review_steps.clear()
-
-    def _pilot_info_fields(self) -> dict[str, Any]:
-        return {
-            "pilot_generation_count": self._pilot_session.generation_count,
-            "pilot_objective": self._pilot_session.current_objective,
-            "pilot_generation_reason": self._pilot_session.last_generation_reason,
-            "__sidecar_debug__": self._pilot_session.debug_snapshot(),
-        }
 
     def _schedule_runtime_review(
         self,

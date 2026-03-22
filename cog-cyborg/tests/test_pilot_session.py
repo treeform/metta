@@ -442,42 +442,6 @@ def test_live_policy_bundle_session_treats_failed_reviews_as_noops(tmp_path: Pat
     assert "summary: Review failed: ValueError: Code review response did not contain a JSON object" in transcript
 
 
-def test_live_policy_bundle_session_debug_snapshot_tracks_review_events() -> None:
-    backend = _FakeCodeBackend(
-        [
-            CodeReviewResponse(
-                action="policy",
-                set_policy='def step(sdk):\n    return {"role": "miner"}',
-            ),
-            CodeReviewResponse(
-                action="memory",
-                review_summary="Keep the phase-shift logic active.",
-            ),
-        ]
-    )
-    session = LivePolicyBundleSession(backend=backend)
-
-    session.execute(sdk=_build_sdk(), prompt="write live policy", step=5, agent_id=0, goal="coverage")
-    session.process_log_review(
-        record=_review_log(
-            trigger_name="enemy_seen",
-            prompt="Enemy on east lane.",
-            step=6,
-            message="Enemy on east lane.",
-        ),
-        prompt="refresh strategic hooks",
-        step=6,
-        agent_id=0,
-        goal="pressure",
-    )
-
-    assert [event["kind"] for event in session.debug_snapshot()["events"]] == [
-        "llm_review",
-        "policy_step",
-        "llm_review",
-    ]
-
-
 def test_live_policy_bundle_session_keeps_plan_and_scratchpad_when_initial_policy_update_fails(tmp_path: Path) -> None:
     store = build_artifact_store(tmp_path)
     backend = _FakeCodeBackend(
@@ -569,7 +533,7 @@ def test_live_policy_bundle_session_rolls_back_partial_policy_artifacts_when_gen
     assert followup.return_value == {"role": "miner"}
 
 
-def test_live_policy_bundle_session_debug_snapshot_captures_log_triggered_review() -> None:
+def test_live_policy_bundle_session_logs_log_triggered_review_transcript(tmp_path: Path) -> None:
     backend = _FakeCodeBackend(
         [
             CodeReviewResponse(
@@ -602,21 +566,22 @@ def test_live_policy_bundle_session_debug_snapshot_captures_log_triggered_review
             ),
         ]
     )
-    session = LivePolicyBundleSession(backend=backend)
+    store = build_artifact_store(tmp_path)
+    session = LivePolicyBundleSession(backend=backend, artifact_store=store)
 
     result = session.execute(sdk=_build_sdk(), prompt="write live policy", step=5, agent_id=0, goal="pressure")
-    snapshot = session.debug_snapshot()
+    transcript = store.read_log_tail(max_chars=4000)
+    decision = store.read_recent_decision_records(max_entries=1)[0]
 
     assert result.success is True
-    assert [event["kind"] for event in snapshot["events"]] == ["llm_review", "policy_step", "llm_review"]
-    assert snapshot["events"][1]["selected_review_source"] == "sdk.log.write(review=...)"
-    assert snapshot["events"][1]["triggering_log"]["message"] == "Enemy on east lane."
-    assert snapshot["events"][2]["request_summary"] == "Enemy on east lane."
-    assert snapshot["events"][2]["review_summary"] == "Enemy contact triggered a rewrite."
-    assert snapshot["events"][2]["raw_response_text"] == '{"reply":"rewrite"}'
-    assert snapshot["events"][2]["output_tokens"] == 222
-    assert "## Step 5 Agent 0 runtime -> llm" in snapshot["transcript_tail"]
-    assert "## Step 5 Agent 0 llm -> runtime" in snapshot["transcript_tail"]
+    assert decision.request_summary == "Enemy on east lane."
+    assert decision.summary == "Enemy contact triggered a rewrite."
+    assert decision.metadata["output_tokens"] == 222
+    assert "## Step 5 Agent 0 runtime -> llm" in transcript
+    assert "source: sdk.log.write(review=...)" in transcript
+    assert "triggering_log: [info] Enemy on east lane." in transcript
+    assert "## Step 5 Agent 0 llm -> runtime" in transcript
+    assert '"reply": "rewrite"' in transcript
 
 
 def test_live_policy_bundle_session_skips_note_only_runtime_transcript_updates(tmp_path: Path) -> None:
@@ -636,11 +601,9 @@ def test_live_policy_bundle_session_skips_note_only_runtime_transcript_updates(t
 
     first = session.execute(sdk=_build_sdk(step=1), prompt="write live policy", step=1, agent_id=0, goal="coverage")
     second = session.execute(sdk=_build_sdk(step=2), prompt="reuse live policy", step=2, agent_id=0, goal="coverage")
-    snapshot = session.debug_snapshot()
     transcript = store.read_log_tail(max_chars=4000)
 
     assert first.success is True
     assert second.success is True
-    assert [event["kind"] for event in snapshot["events"]] == ["llm_review", "policy_step"]
     assert "## Step 1 Agent 0 runtime -> llm" in transcript
     assert "## Step 2 Agent 0 runtime -> llm" not in transcript

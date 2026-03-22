@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import threading
 from collections.abc import Callable
 from typing import Any
 
@@ -28,9 +27,7 @@ from cog_cyborg.runtime.models import (
 )
 from cog_cyborg.scratchpad import SCRATCHPAD_LINE_RE, scratchpad_key_lines, scratchpad_line_value
 
-_MAX_DEBUG_EVENTS = 24
 _MAX_RAW_RESPONSE_CHARS = 4000
-_MAX_DEBUG_TRANSCRIPT_CHARS = 200_000
 
 
 def _merge_typed_scratchpad_lines(current_text: str, updated_text: str) -> str:
@@ -119,32 +116,15 @@ class LivePolicyBundleSession:
         self._should_process_review_request = should_process_review_request
         self._compiled_policy = None
         self._policy_source = ""
-        self._lock = threading.Lock()
-        self._debug_events: list[dict[str, Any]] = []
-        self._next_debug_event_id = 1
-        self._debug_transcript_tail = ""
         self._last_return_signature = ""
 
     @property
     def policy_source(self) -> str:
         return self._policy_source
 
-    def debug_snapshot(self) -> dict[str, Any]:
-        with self._lock:
-            snapshot: dict[str, Any] = {
-                "last_event_id": (self._debug_events[-1]["event_id"] if self._debug_events else 0),
-                "events": list(self._debug_events),
-            }
-            if self._debug_transcript_tail:
-                snapshot["transcript_tail"] = self._debug_transcript_tail
-            return snapshot
-
     def reset(self) -> None:
         self._compiled_policy = None
         self._policy_source = ""
-        self._debug_events.clear()
-        self._next_debug_event_id = 1
-        self._debug_transcript_tail = ""
         self._last_return_signature = ""
 
     def execute(
@@ -209,24 +189,7 @@ class LivePolicyBundleSession:
             or review_request is not None
             or current_return_signature != self._last_return_signature
         )
-        if should_record_runtime:
-            self._append_debug_event(
-                {
-                    "kind": "policy_step",
-                    "step": step,
-                    "agent_id": agent_id,
-                    "success": result.success,
-                    "return_repr": result.return_repr,
-                    "error_type": result.error_type,
-                    "error_message": result.error_message,
-                    "logs": [_serialize_log_record(record) for record in result.logs],
-                    "selected_review_request": (
-                        None if review_request is None else _serialize_review_request(review_request)
-                    ),
-                    "selected_review_source": review_source,
-                    "triggering_log": (None if triggering_log is None else _serialize_log_record(triggering_log)),
-                }
-            )
+        if should_record_runtime and self._artifact_store is not None:
             self._append_execution_transcript(
                 step=step,
                 agent_id=agent_id,
@@ -385,44 +348,21 @@ class LivePolicyBundleSession:
                     ),
                 )
             )
-        response_metadata = response.metadata if isinstance(response.metadata, dict) else {}
-        self._append_debug_event(
-            {
-                "kind": "llm_review",
-                "step": step,
-                "agent_id": agent_id,
-                "trigger_name": trigger_name,
-                "source": request_source,
-                "request_summary": request_summary or trigger_name,
-                "triggering_log": (None if triggering_log is None else _serialize_log_record(triggering_log)),
-                "action": response.action,
-                "review_summary": response.review_summary,
-                "policy_updated": policy_updated,
-                "policy_update_error": policy_update_error,
-                "review_error": review_error,
-                "scratchpad_updated": scratchpad_updated,
-                "plan_updated": plan_updated,
-                "raw_response_text": _raw_response_text(response),
-                "stop_reason": _string_or_none(response_metadata.get("stop_reason")),
-                "input_tokens": _int_or_none(response_metadata.get("input_tokens")),
-                "output_tokens": _int_or_none(response_metadata.get("output_tokens")),
-                "api_latency_ms": _float_or_none(response_metadata.get("api_latency_ms")),
-            }
-        )
-        self._append_review_transcript(
-            step=step,
-            agent_id=agent_id,
-            trigger_name=trigger_name,
-            request_source=request_source,
-            request_summary=request_summary or trigger_name,
-            triggering_log=triggering_log,
-            response=response,
-            policy_updated=policy_updated,
-            policy_update_error=policy_update_error,
-            review_error=review_error,
-            scratchpad_updated=scratchpad_updated,
-            plan_updated=plan_updated,
-        )
+        if self._artifact_store is not None:
+            self._append_review_transcript(
+                step=step,
+                agent_id=agent_id,
+                trigger_name=trigger_name,
+                request_source=request_source,
+                request_summary=request_summary or trigger_name,
+                triggering_log=triggering_log,
+                response=response,
+                policy_updated=policy_updated,
+                policy_update_error=policy_update_error,
+                review_error=review_error,
+                scratchpad_updated=scratchpad_updated,
+                plan_updated=plan_updated,
+            )
         if policy_update_exception is not None:
             raise policy_update_exception
         return response
@@ -586,6 +526,8 @@ class LivePolicyBundleSession:
         record: LogRecord,
         request_source: str,
     ) -> None:
+        if self._artifact_store is None:
+            return
         assert record.review is not None
         lines = [f"## Step {step} Agent {agent_id} runtime -> llm"]
         lines.append("sdk.log:")
@@ -594,13 +536,6 @@ class LivePolicyBundleSession:
         lines.append(f"- source: {request_source}")
         lines.append(f"- details: {_render_review_request_line(record.review)}")
         self._append_transcript_lines(lines)
-
-    def _append_debug_event(self, event: dict[str, Any]) -> None:
-        with self._lock:
-            self._debug_events.append({"event_id": self._next_debug_event_id, **event})
-            self._next_debug_event_id += 1
-            if len(self._debug_events) > _MAX_DEBUG_EVENTS:
-                self._debug_events = self._debug_events[-_MAX_DEBUG_EVENTS:]
 
     def _append_execution_transcript(
         self,
@@ -681,10 +616,7 @@ class LivePolicyBundleSession:
 
     def _append_transcript_lines(self, lines: list[str]) -> None:
         appended = "\n".join([*lines, ""]) + "\n"
-        with self._lock:
-            self._debug_transcript_tail = (self._debug_transcript_tail + appended)[-_MAX_DEBUG_TRANSCRIPT_CHARS:]
-        if self._artifact_store is None:
-            return
+        assert self._artifact_store is not None
         self._artifact_store.append_log_text(appended)
 
 
