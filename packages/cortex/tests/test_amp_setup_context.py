@@ -94,26 +94,24 @@ def _mlstm_setup_context_case() -> tuple[torch.autograd.Function, _FakeCtx, tupl
     )
 
 
-def test_slstm_setup_context_sets_amp_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_slstm_forward_sets_amp_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
     slstm_fwbw = _slstm_module()
     monkeypatch.setattr(slstm_fwbw, "slstm_forward_sequence", _fake_slstm_forward_sequence)
     fn = slstm_fwbw._rnn_fwbw_generator(torch.float32)
     ctx = _FakeCtx()
     inputs = _slstm_inputs()
-    output = fn.forward(*inputs)
-    fn.setup_context(ctx, inputs, output)
+    fn.forward(ctx, *inputs)
     _assert_amp_metadata(ctx, enabled=False)
 
 
-def test_slstm_setup_context_saves_backward_context(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_slstm_forward_saves_backward_context(monkeypatch: pytest.MonkeyPatch) -> None:
     slstm_fwbw = _slstm_module()
     monkeypatch.setattr(slstm_fwbw, "slstm_forward_sequence", _fake_slstm_forward_sequence)
     fn = slstm_fwbw._rnn_fwbw_generator(torch.float32)
     ctx = _FakeCtx()
     resets = torch.ones(2, 3, dtype=torch.bool, requires_grad=False)
     inputs = _slstm_inputs(resets=resets, backward_recurrent_clip_val=1.25)
-    output = fn.forward(*inputs)
-    fn.setup_context(ctx, inputs, output)
+    fn.forward(ctx, *inputs)
 
     assert len(ctx.saved_tensors) == 3
     assert ctx.backward_recurrent_clip_val == 1.25

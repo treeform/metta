@@ -26,6 +26,7 @@ members = [
     "metta-replay-analysis",
     "mettagrid",
     "mettagrid-sdk",
+    "pufferlib-core",
     "softmax",
 ]
 
@@ -714,7 +715,7 @@ requires-dist = [
     { name = "nbconvert", specifier = ">=7.16.0" },
     { name = "nbstripout", specifier = ">=0.8.0" },
     { name = "packaging", specifier = ">=24.0.0" },
-    { name = "pufferlib-core" },
+    { name = "pufferlib-core", editable = "packages/pufferlib-core" },
     { name = "pydantic", specifier = ">=2.11.5" },
     { name = "pytest", marker = "extra == 'test'" },
     { name = "pytest-httpserver", specifier = ">=1.1.0" },
@@ -2688,7 +2689,7 @@ requires-dist = [
     { name = "plotly", specifier = ">=6.1.1" },
     { name = "popgym", marker = "extra == 'public-envs'" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2.9" },
-    { name = "pufferlib-core" },
+    { name = "pufferlib-core", editable = "packages/pufferlib-core" },
     { name = "pyarrow", specifier = ">=21.0.0" },
     { name = "pybind11", specifier = ">=2.10.4" },
     { name = "pydantic", specifier = ">=2.12.2" },
@@ -2807,7 +2808,7 @@ dev = [
 requires-dist = [
     { name = "einops", specifier = ">=0.7.0" },
     { name = "mamba-ssm", marker = "extra == 'mamba'" },
-    { name = "pufferlib-core" },
+    { name = "pufferlib-core", editable = "packages/pufferlib-core" },
 ]
 provides-extras = ["mamba"]
 
@@ -3061,7 +3062,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.3.3,<3" },
     { name = "pettingzoo", specifier = ">=1.25" },
     { name = "protobuf", specifier = ">=6.31.1" },
-    { name = "pufferlib-core", specifier = ">=3.0.21" },
+    { name = "pufferlib-core", editable = "packages/pufferlib-core" },
     { name = "pydantic", specifier = ">=2.12.2" },
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "requests", specifier = ">=2.32.0" },
@@ -4241,7 +4242,7 @@ wheels = [
 [[package]]
 name = "pufferlib-core"
 version = "3.0.21"
-source = { registry = "https://pypi.org/simple" }
+source = { editable = "packages/pufferlib-core" }
 dependencies = [
     { name = "gymnasium" },
     { name = "numpy" },
@@ -4253,10 +4254,18 @@ dependencies = [
     { name = "setuptools" },
     { name = "torch" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/09/36/0c5cc86c5643ec618e00c1baf1d60cc3996eacc2fed48e48271370e1a36a/pufferlib_core-3.0.21.tar.gz", hash = "sha256:bd3e9eea99b9c08594dcb46e223f3615d466e28cabd9069c876e160374b0fcf9", size = 67838, upload-time = "2026-03-16T21:13:20.512Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/f7/08/f34660f14658026e2fe04cdfd8016d7dcf657a1ba6ea0daa7304a8c8ee2e/pufferlib_core-3.0.21-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:b123f6395bcb228f237204efdf59ca06057b789b8e17282be2a492269c273e20", size = 90485, upload-time = "2026-03-16T21:13:16.991Z" },
-    { url = "https://files.pythonhosted.org/packages/e8/14/dccfd6dfd96d3bb168a193095d37f3660ed866ee6876890dcc8b19da20fd/pufferlib_core-3.0.21-cp312-cp312-manylinux_2_34_x86_64.whl", hash = "sha256:db261b06a7285a2d1b0778870685dd002d5e29d324c8002d376090980513dfa5", size = 5484036, upload-time = "2026-03-16T21:13:18.835Z" },
+
+[package.metadata]
+requires-dist = [
+    { name = "gymnasium" },
+    { name = "numpy" },
+    { name = "nvidia-ml-py" },
+    { name = "psutil" },
+    { name = "pyro-ppl" },
+    { name = "rich" },
+    { name = "rich-argparse" },
+    { name = "setuptools" },
+    { name = "torch", specifier = "==2.9.0" },
 ]
 
 [[package]]

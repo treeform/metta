@@ -157,15 +157,17 @@ git fetch origin "$METTA_GIT_REF" || git fetch --depth=1000 origin
 git checkout -f "$METTA_GIT_REF"
 echo "[SETUP] Checked out: $(git rev-parse HEAD)"
 
+# Ensure nvcc is available before install.sh triggers the workspace build for
+# pufferlib-core. Persist it for later interactive shells too.
+if [ -d /usr/local/cuda/bin ]; then
+  export PATH="/usr/local/cuda/bin:$PATH"
+  if ! grep -q '/usr/local/cuda/bin' ~/.bashrc 2> /dev/null; then
+    echo 'export PATH="/usr/local/cuda/bin:$PATH"' >> ~/.bashrc
+  fi
+fi
+
 echo "[SETUP] Installing system dependencies..."
 bash ./install.sh --profile softmax-docker --non-interactive
-
-# Ensure nvcc is available for CUDA builds in the run phase (devops/run.sh).
-# The AMI has CUDA at /usr/local/cuda but nvcc may not be on PATH.
-if [ -d /usr/local/cuda/bin ] && ! command -v nvcc > /dev/null 2>&1; then
-  echo 'export PATH="/usr/local/cuda/bin:$PATH"' >> ~/.bashrc
-  export PATH="/usr/local/cuda/bin:$PATH"
-fi
 
 # Note that different sets of skypilot environment variables are available in "run" vs "setup"
 # see https://docs.skypilot.co/en/latest/running-jobs/environment-variables.html

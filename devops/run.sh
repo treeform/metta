@@ -21,9 +21,15 @@ export PYTHONPATH=${PYTHONPATH:-}:$(pwd)
 export PYTHONOPTIMIZE=1
 export WANDB_DIR="./wandb"
 export DATA_DIR=${DATA_DIR:-./train_dir}
-if [[ "${PYTORCH_CUDA_ALLOC_CONF:-}" != *"expandable_segments"* ]]; then
-  export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:+${PYTORCH_CUDA_ALLOC_CONF},}expandable_segments:True"
+export OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}
+
+PYTORCH_ALLOC_CONF_VALUE=${PYTORCH_ALLOC_CONF:-${PYTORCH_CUDA_ALLOC_CONF:-}}
+if [[ "${PYTORCH_ALLOC_CONF_VALUE:-}" != *"expandable_segments"* ]]; then
+  PYTORCH_ALLOC_CONF_VALUE="${PYTORCH_ALLOC_CONF_VALUE:+${PYTORCH_ALLOC_CONF_VALUE},}expandable_segments:True"
 fi
+export PYTORCH_ALLOC_CONF="${PYTORCH_ALLOC_CONF_VALUE}"
+unset PYTORCH_CUDA_ALLOC_CONF
+
 if [[ "${TORCH_CUDA_ARCH_LIST:-}" == "" ]]; then
   detected_cuda_archs=""
   if command -v nvidia-smi > /dev/null 2>&1; then
@@ -52,39 +58,8 @@ if [[ -n "${METTA_DD_LOG_FILE:-}" ]]; then
   uv run metta install datadog-agent --non-interactive --profile=softmax-docker || true
 fi
 
-# The PyPI pufferlib-core wheel is CPU-only; rebuild from source with CUDA support
-# when requested or when CUDA is available to the current Python runtime.
-# --no-build-isolation: let the build see the venv's torch.
-detect_torch_cuda() {
-  uv run python - << 'PY'
-import torch
-print("1" if torch.cuda.is_available() else "0")
-PY
-}
-
-if command -v nvcc > /dev/null 2>&1; then
-  echo "Python dependencies installed"
-  if [[ "${PUFFERLIB_BUILD_CUDA:-}" == "1" ]]; then
-    PUFFERLIB_BUILD_CUDA=1 uv pip install --no-build-isolation --editable packages/pufferlib-core --no-deps
-  else
-    if [[ "$(detect_torch_cuda)" == "1" ]]; then
-      # Keep current behavior when CUDA is visible to torch.
-      uv pip install --no-build-isolation --editable packages/pufferlib-core --no-deps
-    else
-      # Fall back to CPU-only extension build to avoid CUDA arch probing failures
-      # when torch cannot see CUDA even though nvcc is present.
-      PUFFERLIB_DISABLE_CUDA=1 uv pip install --no-build-isolation --editable packages/pufferlib-core --no-deps
-    fi
-  fi
-fi
-
-# Ensure an explicit "no CUDA build" override does not keep the variable set for later steps.
-if [[ "${PUFFERLIB_DISABLE_CUDA:-}" == "1" ]]; then
-  unset PUFFERLIB_DISABLE_CUDA
-fi
-
 set +e
-uv run --no-sync torchrun \
+uv run torchrun \
   --nnodes=$NUM_NODES \
   --nproc-per-node=$NUM_GPUS \
   --master-addr=$MASTER_ADDR \

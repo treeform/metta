@@ -41,6 +41,7 @@ def _rnn_fwbw_generator(autocast_kernel_dtype: torch.dtype) -> torch.autograd.Fu
         @staticmethod
         @custom_fwd(device_type="cuda", cast_inputs=autocast_kernel_dtype)
         def forward(
+            ctx,
             states_initial: torch.Tensor,  # (NS, B, NH, D)
             Wx: torch.Tensor,  # (B, T, NGI, NH, D)
             R: torch.Tensor,  # (NGR, NH, Dout, Din)
@@ -48,7 +49,7 @@ def _rnn_fwbw_generator(autocast_kernel_dtype: torch.dtype) -> torch.autograd.Fu
             resets: Optional[torch.Tensor] = None,  # (B, T) reset mask
             backward_recurrent_clip_val: float | None = None,
         ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-            return _forward_impl(
+            all_states_visible, last_state, all_states, all_gates = _forward_impl(
                 states_initial=states_initial,
                 Wx=Wx,
                 R=R,
@@ -56,16 +57,10 @@ def _rnn_fwbw_generator(autocast_kernel_dtype: torch.dtype) -> torch.autograd.Fu
                 resets=resets,
                 backward_recurrent_clip_val=backward_recurrent_clip_val,
             )
-
-        @staticmethod
-        def setup_context(ctx, inputs, output):
-            _states_initial, _Wx, R, _b, resets, backward_recurrent_clip_val = inputs
-            _all_states_visible, _last_state, all_states, all_gates = output
-            ctx._dtype = torch.get_autocast_dtype("cuda")
-            ctx._fwd_used_autocast = torch.is_autocast_enabled("cuda")
             ctx.save_for_backward(all_states, all_gates, R)
             ctx.backward_recurrent_clip_val = backward_recurrent_clip_val
             ctx.resets = resets.detach() if resets is not None else None
+            return all_states_visible, last_state, all_states, all_gates
 
         @staticmethod
         @custom_bwd(device_type="cuda")

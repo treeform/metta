@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+import torch
 
 from metta.rl.system_config import SystemConfig
 from metta.rl.training.distributed_helper import DistributedHelper
@@ -31,7 +32,7 @@ def test_distributed_helper_uses_local_rank_cuda_device(
     def fake_init_process_group(**kwargs: Any) -> None:
         captured["init_process_group"] = kwargs
 
-    def fake_set_device(resolved_device: str) -> None:
+    def fake_set_device(resolved_device: str | torch.device) -> None:
         captured["set_device"] = resolved_device
 
     monkeypatch.setattr("torch.distributed.init_process_group", fake_init_process_group)
@@ -44,7 +45,8 @@ def test_distributed_helper_uses_local_rank_cuda_device(
 
     assert captured["init_process_group"]["world_size"] == 4
     assert captured["init_process_group"]["rank"] == 2
-    assert captured["set_device"] == expected_device
+    assert captured["init_process_group"]["device_id"] == torch.device(expected_device)
+    assert captured["set_device"] == torch.device(expected_device)
     assert helper.config.device == expected_device
     assert system_cfg.device == expected_device
     assert helper.config.local_rank == 2

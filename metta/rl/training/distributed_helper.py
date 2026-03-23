@@ -84,20 +84,22 @@ class DistributedHelper:
 
         logger.info(f"world_size: {world_size} rank: {rank}")
 
+        local_rank = int(os.environ.get("LOCAL_RANK", "0"))
+        resolved_device = system_cfg.device
+        if torch.device(system_cfg.device).type == "cuda":
+            resolved_device = f"cuda:{local_rank}"
+        device = torch.device(resolved_device)
+        torch.cuda.set_device(device)
+        system_cfg.device = resolved_device
+
         torch.distributed.init_process_group(
             backend="nccl",
             timeout=system_cfg.nccl_timeout,
             init_method=os.environ.get("DIST_URL", "env://"),
             world_size=world_size,
             rank=rank,
+            device_id=device,
         )
-
-        local_rank = int(os.environ.get("LOCAL_RANK", "0"))
-        resolved_device = system_cfg.device
-        if torch.device(system_cfg.device).type == "cuda":
-            resolved_device = f"cuda:{local_rank}"
-        torch.cuda.set_device(resolved_device)
-        system_cfg.device = resolved_device
 
         distributed_config = {
             "device": resolved_device,

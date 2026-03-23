@@ -87,7 +87,8 @@ LIVE_CVC_AGENT_STEP_INFO_KEYS: tuple[str, ...] = (
 )
 
 
-# Tuned from relh.cg.adapters.0213.2_trial_0017_315178 (best full-length AUC).
+# Tuned PPO defaults from relh.cg.adapters.0213.2_trial_0017_315178 (best full-length AUC),
+# plus recipe-owned runtime defaults for the standard cogsguard train entrypoint.
 _TUNED_PARAMS = {
     # Routed Adapter
     "routed_adapter.rank": 8,
@@ -106,7 +107,35 @@ _TUNED_PARAMS = {
     "trainer.losses.ppo_actor.clip_coef": 0.36670681834220886,
     "trainer.losses.ppo_actor.ent_coef": 0.02566424384713173,
     "trainer.losses.ppo_critic.vf_coef": 1.4647305011749268,
+    # Recipe defaults
+    "evaluator.epoch_interval": 100,
+    "checkpointer.epoch_interval": 100,
+    # Determinism is useful for debugging, but it can significantly reduce CUDA throughput.
+    # Users can re-enable it via `system.torch_deterministic=true` when needed.
+    "system.torch_deterministic": False,
 }
+
+
+def _getattr_path(target: object, dotted_path: str) -> object:
+    current = target
+    for part in dotted_path.split("."):
+        current = getattr(current, part)
+    return current
+
+
+def _setattr_path(target: object, dotted_path: str, value: object) -> None:
+    parts = dotted_path.split(".")
+    current = target
+    for part in parts[:-1]:
+        current = getattr(current, part)
+    setattr(current, parts[-1], value)
+
+
+def _apply_tuned_params(target: object, prefix: str) -> None:
+    prefix_with_dot = f"{prefix}."
+    for key, value in _TUNED_PARAMS.items():
+        if key.startswith(prefix_with_dot):
+            _setattr_path(target, key.removeprefix(prefix_with_dot), value)
 
 
 def _overrides_disable_change_vibe(overrides: object) -> bool:
@@ -539,12 +568,8 @@ def train(
         policy_architecture = PolicyArchitecture.from_spec(policy_architecture)
 
     if sweep_mode and routed_adapter is None and policy_architecture is None:
-        # Tuned from relh.cg.adapters.0213.2_trial_0017_315178 (best full-length AUC).
-        routed_adapter = RoutedAdapterConfig(
-            rank=8,
-            trunk_lr_mult=0.5476294593341358,
-            num_slots=num_agents,
-        )
+        routed_adapter = RoutedAdapterConfig(num_slots=num_agents)
+        _apply_tuned_params(routed_adapter, "routed_adapter")
 
     if routed_adapter is not None and not routed_adapter.enabled:
         routed_adapter = None
@@ -561,23 +586,12 @@ def train(
         event_profiles=event_profiles,
     )
     trainer_cfg = TrainerConfig()
-    # Tuned from relh.cg.adapters.0213.2_trial_0017_315178 (best full-length AUC).
-    trainer_cfg.sampling.method = "sequential"
-    trainer_cfg.sampling.prio_alpha = 0.0
-    trainer_cfg.sampling.prio_beta0 = 0.6
-    trainer_cfg.advantage.gae_lambda = 0.9354159832000732
-    trainer_cfg.advantage.gamma = 0.9986186027526855
-    trainer_cfg.optimizer.learning_rate = 0.00737503357231617
-    trainer_cfg.optimizer.momentum = 0.9794994592666626
-    trainer_cfg.optimizer.weight_decay = 0.3
-    trainer_cfg.optimizer.eps = 6.686864253424574e-06
-    trainer_cfg.optimizer.warmup_steps = 500
-    trainer_cfg.losses.ppo_actor.clip_coef = 0.36670681834220886
-    trainer_cfg.losses.ppo_actor.ent_coef = 0.02566424384713173
-    trainer_cfg.losses.ppo_critic.vf_coef = 1.4647305011749268
+    _apply_tuned_params(trainer_cfg, "trainer")
     training_env_cfg = TrainingEnvironmentConfig(curriculum=curriculum)
     training_env_cfg.step_info_keys = LIVE_CVC_AGENT_STEP_INFO_KEYS
+    _apply_tuned_params(training_env_cfg, "training_env")
     evaluator_cfg = EvaluatorConfig(simulations=simulations(variants=variants, layout=layout))
+    _apply_tuned_params(evaluator_cfg, "evaluator")
 
     default_architecture = DefaultPolicyConfig(
         actor_hidden=128,
@@ -647,11 +661,10 @@ def train(
         evaluator=evaluator_cfg,
         policy_assets=policy_assets,
     )
+    _apply_tuned_params(tt.checkpointer, "checkpointer")
+    _apply_tuned_params(tt.system, "system")
     if _vibe_actions_enabled(training_env_cfg=training_env_cfg):
         _wire_vibe_actor_loss(trainer_cfg=trainer_cfg, slice_configs=tt.trajectory_isolation.slices)
-    # Determinism is useful for debugging, but it can significantly reduce CUDA throughput.
-    # Users can re-enable it via `system.torch_deterministic=true` when needed.
-    tt.system.torch_deterministic = False
 
     if teacher and teacher.enabled:
         scheduler_run_gates: list[LossRunGate] = []

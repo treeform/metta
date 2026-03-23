@@ -59,6 +59,33 @@ def test_slstm_parallel_vs_sequential_close() -> None:
     torch.testing.assert_close(y_parallel, y_sequential, rtol=5e-3, atol=5e-3)
 
 
+def test_slstm_triton_autocast_backward() -> None:
+    if slstm_sequence_triton is None or not torch.cuda.is_available():
+        pytest.skip("sLSTM Triton autocast backward requires CUDA with Triton kernels")
+
+    device = torch.device("cuda")
+    core = sLSTMCore(
+        sLSTMCoreConfig(
+            hidden_size=64,
+            num_heads=4,
+            conv1d_kernel_size=4,
+            dropout=0.0,
+        )
+    ).to(device=device, dtype=torch.float32)
+    core.train()
+
+    x = torch.randn(2, 16, 64, device=device, dtype=torch.float32, requires_grad=True)
+
+    with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+        y, _ = core(x, state=None)
+        loss = y.square().mean()
+
+    loss.backward()
+
+    assert x.grad is not None
+    assert torch.isfinite(x.grad).all()
+
+
 def test_slstm_with_postup_scaffold() -> None:
     """Test sLSTM core within a PostUp scaffold for proper forward pass."""
     torch.manual_seed(42)

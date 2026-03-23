@@ -255,13 +255,39 @@ def test_train_does_not_enable_teacher_by_default() -> None:
     assert tool.training_env.step_info_keys == cogsguard.LIVE_CVC_AGENT_STEP_INFO_KEYS
 
 
+def test_train_uses_tuned_defaults_as_single_source_of_truth() -> None:
+    tool = cogsguard.train()
+    prefix_to_target = {
+        "trainer": tool.trainer,
+        "training_env": tool.training_env,
+        "evaluator": tool.evaluator,
+        "checkpointer": tool.checkpointer,
+        "system": tool.system,
+    }
+
+    for key, expected in cogsguard._TUNED_PARAMS.items():
+        prefix, dotted_path = key.split(".", 1)
+        if prefix == "routed_adapter":
+            continue
+
+        actual = cogsguard._getattr_path(prefix_to_target[prefix], dotted_path)
+        if isinstance(expected, float):
+            assert actual == pytest.approx(expected)
+        else:
+            assert actual == expected
+
+    assert tool.checkpointer.epoch_interval == tool.evaluator.epoch_interval
+
+
 def test_train_sweep_mode_uses_best_auc_routed_adapter_defaults() -> None:
     tool = cogsguard.train(sweep_mode=True)
     learner_arch = tool.policy_assets["learner0"].architecture
     assert learner_arch is not None
     assert learner_arch.cortex_routed_adapter is not None
-    assert learner_arch.cortex_routed_adapter.rank == 8
-    assert learner_arch.cortex_routed_adapter.trunk_lr_mult == pytest.approx(0.5476294593341358)
+    assert learner_arch.cortex_routed_adapter.rank == cogsguard._TUNED_PARAMS["routed_adapter.rank"]
+    assert learner_arch.cortex_routed_adapter.trunk_lr_mult == pytest.approx(
+        cogsguard._TUNED_PARAMS["routed_adapter.trunk_lr_mult"]
+    )
 
 
 def test_train_accepts_policy_architecture_spec_string() -> None:
