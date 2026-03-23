@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import pytest
 from cog_cyborg.policy.helpers import (
+    KnownEntity,
     absolute_position,
+    aligner_target_score,
     attr_int,
     attr_str,
     deposit_threshold,
@@ -14,6 +16,8 @@ from cog_cyborg.policy.helpers import (
     heart_batch_target,
     heart_supply_capacity,
     inventory_signature,
+    is_claimed_by_other,
+    is_usable_recent_extractor,
     manhattan,
     needs_emergency_mining,
     phase_name,
@@ -21,12 +25,15 @@ from cog_cyborg.policy.helpers import (
     resource_total,
     retreat_threshold,
     role_vibe,
+    scramble_target_score,
     should_batch_hearts,
+    spawn_relative_station_target,
     team_can_afford_gear,
     team_can_refill_hearts,
     team_id,
     team_min_resource,
     unstick_directions,
+    within_alignment_network,
 )
 from mettagrid_sdk.sdk import GridPosition, MettagridState, SelfState, SemanticEntity, TeamSummary
 
@@ -410,3 +417,181 @@ class TestShouldBatchHearts:
             team_summary=TeamSummary(team_id="cogs", shared_inventory=inv),
         )
         assert should_batch_hearts(state, role="aligner", hub_position=(10, 10)) is False
+
+
+# ---------------------------------------------------------------------------
+# Data types
+# ---------------------------------------------------------------------------
+
+
+def _make_known_entity(
+    *,
+    entity_type: str = "junction",
+    x: int = 0,
+    y: int = 0,
+    team: str | None = None,
+    last_seen_step: int = 0,
+) -> KnownEntity:
+    return KnownEntity(
+        entity_type=entity_type,
+        global_x=x,
+        global_y=y,
+        labels=(),
+        team=team,
+        owner=None,
+        last_seen_step=last_seen_step,
+        attributes={},
+    )
+
+
+class TestKnownEntity:
+    def test_position_property(self):
+        entity = _make_known_entity(x=3, y=7)
+        assert entity.position == (3, 7)
+
+
+# ---------------------------------------------------------------------------
+# Targeting
+# ---------------------------------------------------------------------------
+
+
+class TestWithinAlignmentNetwork:
+    def test_near_hub(self):
+        hub = _make_known_entity(entity_type="hub", x=10, y=10)
+        assert within_alignment_network((10, 11), [hub]) is True
+
+    def test_far_from_all(self):
+        hub = _make_known_entity(entity_type="hub", x=10, y=10)
+        assert within_alignment_network((100, 100), [hub]) is False
+
+    def test_empty_sources(self):
+        assert within_alignment_network((0, 0), []) is False
+
+
+class TestAlignerTargetScore:
+    def test_closer_is_better(self):
+        near = _make_known_entity(x=2, y=0)
+        far = _make_known_entity(x=20, y=0)
+        score_near = aligner_target_score(
+            current_position=(0, 0),
+            candidate=near,
+            unreachable=[],
+            enemy_junctions=[],
+            claimed_by_other=False,
+        )
+        score_far = aligner_target_score(
+            current_position=(0, 0),
+            candidate=far,
+            unreachable=[],
+            enemy_junctions=[],
+            claimed_by_other=False,
+        )
+        assert score_near < score_far
+
+    def test_claimed_penalty(self):
+        candidate = _make_known_entity(x=5, y=0)
+        unclaimed = aligner_target_score(
+            current_position=(0, 0),
+            candidate=candidate,
+            unreachable=[],
+            enemy_junctions=[],
+            claimed_by_other=False,
+        )
+        claimed = aligner_target_score(
+            current_position=(0, 0),
+            candidate=candidate,
+            unreachable=[],
+            enemy_junctions=[],
+            claimed_by_other=True,
+        )
+        assert claimed > unclaimed
+
+
+class TestIsClaimedByOther:
+    def test_unclaimed(self):
+        assert (
+            is_claimed_by_other(
+                claims={},
+                candidate=(5, 5),
+                agent_id=0,
+                step=10,
+            )
+            is False
+        )
+
+    def test_claimed_by_self(self):
+        claims = {(5, 5): (0, 5)}
+        assert (
+            is_claimed_by_other(
+                claims=claims,
+                candidate=(5, 5),
+                agent_id=0,
+                step=10,
+            )
+            is False
+        )
+
+    def test_claimed_by_other_recent(self):
+        claims = {(5, 5): (1, 5)}
+        assert (
+            is_claimed_by_other(
+                claims=claims,
+                candidate=(5, 5),
+                agent_id=0,
+                step=10,
+            )
+            is True
+        )
+
+    def test_stale_claim(self):
+        claims = {(5, 5): (1, 0)}
+        assert (
+            is_claimed_by_other(
+                claims=claims,
+                candidate=(5, 5),
+                agent_id=0,
+                step=100,
+            )
+            is False
+        )
+
+
+class TestIsUsableRecentExtractor:
+    def test_recent(self):
+        entity = _make_known_entity(last_seen_step=90)
+        assert is_usable_recent_extractor(entity, step=100) is True
+
+    def test_stale(self):
+        entity = _make_known_entity(last_seen_step=0)
+        assert is_usable_recent_extractor(entity, step=1000) is False
+
+
+class TestScrambleTargetScore:
+    def test_closer_is_better(self):
+        near = _make_known_entity(x=2, y=0)
+        far = _make_known_entity(x=20, y=0)
+        score_near = scramble_target_score(
+            current_position=(0, 0),
+            hub_position=(0, 0),
+            candidate=near,
+            neutral_junctions=[],
+        )
+        score_far = scramble_target_score(
+            current_position=(0, 0),
+            hub_position=(0, 0),
+            candidate=far,
+            neutral_junctions=[],
+        )
+        assert score_near < score_far
+
+
+class TestSpawnRelativeStationTarget:
+    def test_known_role_and_agent(self):
+        result = spawn_relative_station_target(0, "aligner")
+        assert result == (-3, 7)
+
+    def test_unknown_role(self):
+        assert spawn_relative_station_target(0, "scout") is None
+
+    def test_unknown_agent_id(self):
+        assert spawn_relative_station_target(99, "aligner") is None

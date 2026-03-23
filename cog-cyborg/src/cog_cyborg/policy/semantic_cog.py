@@ -7,15 +7,13 @@ from dataclasses import dataclass
 
 from mettagrid_sdk.games.cogsguard import (
     COGSGUARD_BOOTSTRAP_HUB_OFFSETS,
-    COGSGUARD_HUB_ALIGN_DISTANCE,
-    COGSGUARD_JUNCTION_ALIGN_DISTANCE,
-    COGSGUARD_JUNCTION_AOE_RANGE,
     CogsguardSemanticSurface,
 )
 from mettagrid_sdk.sdk import MacroDirective, MettagridState, SemanticEntity
 
 from cog_cyborg.memory import MemoryStore
 from cog_cyborg.policy import helpers as _h
+from cog_cyborg.policy.helpers import KnownEntity
 from mettagrid.policy.policy import AgentPolicy, MultiAgentPolicy
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.simulator import Action
@@ -28,17 +26,11 @@ _STATION_OFFSETS = {
     "scout": (3, 4),
 }
 _TEMP_BLOCK_STEPS = 10
-_HUB_ALIGN_DISTANCE = COGSGUARD_HUB_ALIGN_DISTANCE
-_JUNCTION_ALIGN_DISTANCE = COGSGUARD_JUNCTION_ALIGN_DISTANCE
-_JUNCTION_AOE_RANGE = COGSGUARD_JUNCTION_AOE_RANGE
 _RETREAT_MARGIN = 20
 _DEFAULT_BOUND_MARGIN = 8
 _ALIGNER_GEAR_DELAY_STEPS = 0
-_TARGET_CLAIM_STEPS = 30
-_CLAIMED_TARGET_PENALTY = 12.0
 _TARGET_SWITCH_THRESHOLD = 3.0
 _SHARED_JUNCTION_MEMORY_STEPS = 400
-_EXTRACTOR_MEMORY_STEPS = 600
 _OSCILLATION_HISTORY_STEPS = 6
 _OSCILLATION_UNSTICK_STEPS = 4
 _MINING_ALIGNER_MIN_RESOURCE = 20
@@ -47,54 +39,6 @@ _ALIGNER_PRIORITY = (4, 5, 6, 7, 3)
 _SCRAMBLER_PRIORITY = (7, 6)
 _HUB_OFFSETS = COGSGUARD_BOOTSTRAP_HUB_OFFSETS
 _COGSGUARD_SURFACE = CogsguardSemanticSurface()
-_STATION_TARGETS_BY_AGENT = {
-    "aligner": {
-        0: (-3, 7),
-        1: (-3, 6),
-        2: (0, 4),
-        3: (-1, 4),
-        4: (-5, 4),
-        5: (-6, 4),
-        6: (-3, 2),
-        7: (-3, 1),
-    },
-    "scrambler": {
-        0: (-1, 7),
-        1: (-1, 6),
-        2: (2, 4),
-        3: (1, 4),
-        4: (-3, 4),
-        5: (-4, 4),
-        6: (-1, 2),
-        7: (-1, 1),
-    },
-    "miner": {
-        0: (1, 7),
-        1: (1, 6),
-        2: (4, 4),
-        3: (3, 4),
-        4: (-1, 4),
-        5: (-2, 4),
-        6: (1, 2),
-        7: (1, 1),
-    },
-}
-
-
-@dataclass(slots=True)
-class KnownEntity:
-    entity_type: str
-    global_x: int
-    global_y: int
-    labels: tuple[str, ...]
-    team: str | None
-    owner: str | None
-    last_seen_step: int
-    attributes: dict[str, str | int | float | bool]
-
-    @property
-    def position(self) -> tuple[int, int]:
-        return (self.global_x, self.global_y)
 
 
 @dataclass(slots=True)
@@ -468,7 +412,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         if station is not None:
             return self._move_to_known(state, station, summary=f"get_{role}_gear", vibe="change_vibe_gear")
 
-        target = _spawn_relative_station_target(self._agent_id, role)
+        target = _h.spawn_relative_station_target(self._agent_id, role)
         if target is None:
             hub = self._nearest_hub(state)
             if hub is None:
@@ -636,7 +580,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         stale_positions = [
             position
             for position, (_, step) in self._shared_claims.items()
-            if self._step_index - step > _TARGET_CLAIM_STEPS
+            if self._step_index - step > _h._TARGET_CLAIM_STEPS
         ]
         for position in stale_positions:
             self._shared_claims.pop(position)
@@ -814,7 +758,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         network_sources = [*hubs, *friendly_junctions]
         candidates = []
         for entity in self._known_junctions(state, predicate=lambda junction: junction.owner in {None, "neutral"}):
-            if not _within_alignment_network(entity.position, network_sources):
+            if not _h.within_alignment_network(entity.position, network_sources):
                 continue
             candidates.append(entity)
         if not candidates:
@@ -834,12 +778,12 @@ class SemanticCogAgentPolicy(AgentPolicy):
         return min(
             candidates,
             key=lambda entity: (
-                _aligner_target_score(
+                _h.aligner_target_score(
                     current_position=current_pos,
                     candidate=entity,
                     unreachable=unreachable,
                     enemy_junctions=enemy_junctions,
-                    claimed_by_other=_is_claimed_by_other(
+                    claimed_by_other=_h.is_claimed_by_other(
                         claims=self._shared_claims,
                         candidate=entity.position,
                         agent_id=self._agent_id,
@@ -868,19 +812,19 @@ class SemanticCogAgentPolicy(AgentPolicy):
             entity_type="junction",
             predicate=lambda junction: junction.owner not in {None, "neutral", team_id},
         )
-        sticky_score = _aligner_target_score(
+        sticky_score = _h.aligner_target_score(
             current_position=current_pos,
             candidate=sticky,
             unreachable=[entity for entity in neutral_junctions if entity.position != sticky.position],
             enemy_junctions=enemy_junctions,
             claimed_by_other=False,
         )[0]
-        candidate_score = _aligner_target_score(
+        candidate_score = _h.aligner_target_score(
             current_position=current_pos,
             candidate=candidate,
             unreachable=[entity for entity in neutral_junctions if entity.position != candidate.position],
             enemy_junctions=enemy_junctions,
-            claimed_by_other=_is_claimed_by_other(
+            claimed_by_other=_h.is_claimed_by_other(
                 claims=self._shared_claims,
                 candidate=candidate.position,
                 agent_id=self._agent_id,
@@ -908,7 +852,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         if target is None:
             self._clear_sticky_target()
             return None
-        if not _within_alignment_network(target.position, [*hubs, *friendly_junctions]):
+        if not _h.within_alignment_network(target.position, [*hubs, *friendly_junctions]):
             self._clear_sticky_target()
             return None
         return target
@@ -923,7 +867,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         for resource_name in _h.resource_priority(state, resource_bias=self._resource_bias):
             matches = self._world_model.entities(
                 entity_type=f"{resource_name}_extractor",
-                predicate=lambda entity: _is_usable_recent_extractor(entity, step=state.step or self._step_index),
+                predicate=lambda entity: _h.is_usable_recent_extractor(entity, step=state.step or self._step_index),
             )
             candidates.extend(
                 sorted(
@@ -969,7 +913,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
                 entity
                 for entity in self._world_model.entities(
                     entity_type=self._sticky_target_kind,
-                    predicate=lambda entity: _is_usable_recent_extractor(entity, step=state.step or self._step_index),
+                    predicate=lambda entity: _h.is_usable_recent_extractor(entity, step=state.step or self._step_index),
                 )
                 if entity.position == self._sticky_target_position
             ),
@@ -998,7 +942,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         return min(
             enemy_junctions,
             key=lambda entity: (
-                _scramble_target_score(
+                _h.scramble_target_score(
                     current_position=current_pos,
                     hub_position=hub_position,
                     candidate=entity,
@@ -1044,13 +988,13 @@ class SemanticCogAgentPolicy(AgentPolicy):
             entity_type="junction",
             predicate=lambda entity: entity.owner in {None, "neutral"},
         )
-        sticky_score = _scramble_target_score(
+        sticky_score = _h.scramble_target_score(
             current_position=current_pos,
             hub_position=hub_position,
             candidate=sticky,
             neutral_junctions=neutral_junctions,
         )[0]
-        candidate_score = _scramble_target_score(
+        candidate_score = _h.scramble_target_score(
             current_position=current_pos,
             hub_position=hub_position,
             candidate=candidate,
@@ -1127,7 +1071,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         friendly_sources.extend(self._known_junctions(state, predicate=lambda entity: entity.owner == team_id))
         neutral_junctions = self._known_junctions(state, predicate=lambda entity: entity.owner in {None, "neutral"})
         frontier_junctions = [
-            entity for entity in neutral_junctions if _within_alignment_network(entity.position, friendly_sources)
+            entity for entity in neutral_junctions if _h.within_alignment_network(entity.position, friendly_sources)
         ]
         unreachable_junctions = [entity for entity in neutral_junctions if entity not in frontier_junctions]
         best_frontier_coverage = max(
@@ -1135,7 +1079,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
                 sum(
                     1
                     for neutral in unreachable_junctions
-                    if _h.manhattan(candidate.position, neutral.position) <= _JUNCTION_ALIGN_DISTANCE
+                    if _h.manhattan(candidate.position, neutral.position) <= _h._JUNCTION_ALIGN_DISTANCE
                 )
                 for candidate in frontier_junctions
             ),
@@ -1150,7 +1094,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
                 sum(
                     1
                     for neutral in neutral_junctions
-                    if _h.manhattan(enemy.position, neutral.position) <= _JUNCTION_AOE_RANGE
+                    if _h.manhattan(enemy.position, neutral.position) <= _h._JUNCTION_AOE_RANGE
                 )
                 for enemy in enemy_junctions
             ),
@@ -1187,7 +1131,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
             predicate=lambda entity: entity.owner not in {None, "neutral", team_id},
         )
         for enemy in enemies:
-            if _h.manhattan(position, enemy.position) <= _JUNCTION_AOE_RANGE:
+            if _h.manhattan(position, enemy.position) <= _h._JUNCTION_AOE_RANGE:
                 return True
         return False
 
@@ -1196,7 +1140,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         if safe_target is None:
             return hp <= _h.retreat_threshold(state, role)
 
-        safe_steps = max(0, _h.manhattan(_h.absolute_position(state), safe_target.position) - _JUNCTION_AOE_RANGE)
+        safe_steps = max(0, _h.manhattan(_h.absolute_position(state), safe_target.position) - _h._JUNCTION_AOE_RANGE)
         margin = _RETREAT_MARGIN
         if self._in_enemy_aoe(state, _h.absolute_position(state), team_id=_h.team_id(state)):
             margin += 10
@@ -1334,85 +1278,3 @@ class MettagridSemanticPolicy(MultiAgentPolicy):
         self._shared_junctions.clear()
         for policy in self._agent_policies.values():
             policy.reset()
-
-
-def _within_alignment_network(
-    candidate: tuple[int, int],
-    sources: list[KnownEntity],
-) -> bool:
-    for source in sources:
-        max_distance = _HUB_ALIGN_DISTANCE if source.entity_type == "hub" else _JUNCTION_ALIGN_DISTANCE
-        if _h.manhattan(candidate, source.position) <= max_distance:
-            return True
-    return False
-
-
-def _aligner_target_score(
-    *,
-    current_position: tuple[int, int],
-    candidate: KnownEntity,
-    unreachable: list[KnownEntity],
-    enemy_junctions: list[KnownEntity],
-    claimed_by_other: bool,
-) -> tuple[float, float]:
-    distance = float(_h.manhattan(current_position, candidate.position))
-    expansion = sum(
-        1 for entity in unreachable if _h.manhattan(candidate.position, entity.position) <= _JUNCTION_ALIGN_DISTANCE
-    )
-    enemy_aoe = (
-        1.0
-        if any(_h.manhattan(candidate.position, enemy.position) <= _JUNCTION_AOE_RANGE for enemy in enemy_junctions)
-        else 0.0
-    )
-    return (
-        distance
-        - min(expansion * 3.0, 24.0)
-        + enemy_aoe * 8.0
-        + (_CLAIMED_TARGET_PENALTY if claimed_by_other else 0.0),
-        -float(expansion),
-    )
-
-
-def _is_claimed_by_other(
-    *,
-    claims: dict[tuple[int, int], tuple[int, int]],
-    candidate: tuple[int, int],
-    agent_id: int,
-    step: int,
-) -> bool:
-    claim = claims.get(candidate)
-    if claim is None:
-        return False
-    owner_id, owner_step = claim
-    if owner_id == agent_id:
-        return False
-    return step - owner_step <= _TARGET_CLAIM_STEPS
-
-
-def _is_usable_recent_extractor(entity: KnownEntity, *, step: int) -> bool:
-    return step - entity.last_seen_step <= _EXTRACTOR_MEMORY_STEPS
-
-
-def _scramble_target_score(
-    *,
-    current_position: tuple[int, int],
-    hub_position: tuple[int, int],
-    candidate: KnownEntity,
-    neutral_junctions: list[KnownEntity],
-) -> tuple[float, float]:
-    distance = float(_h.manhattan(current_position, candidate.position))
-    blocked_neutrals = sum(
-        1 for neutral in neutral_junctions if _h.manhattan(candidate.position, neutral.position) <= _JUNCTION_AOE_RANGE
-    )
-    corner_pressure = min(_h.manhattan(hub_position, candidate.position) / 8.0, 10.0)
-    return (
-        distance - blocked_neutrals * 4.0 - corner_pressure,
-        -float(blocked_neutrals),
-    )
-
-
-def _spawn_relative_station_target(agent_id: int, role: str) -> tuple[int, int] | None:
-    station_targets = _STATION_TARGETS_BY_AGENT.get(role)
-    if station_targets is None:
-        return None
-    return station_targets.get(agent_id)

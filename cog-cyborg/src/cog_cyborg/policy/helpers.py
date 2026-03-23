@@ -5,8 +5,13 @@ All functions here are stateless — no policy state, no side effects.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from mettagrid_sdk.games.cogsguard import (
     COGSGUARD_GEAR_COSTS,
+    COGSGUARD_HUB_ALIGN_DISTANCE,
+    COGSGUARD_JUNCTION_ALIGN_DISTANCE,
+    COGSGUARD_JUNCTION_AOE_RANGE,
     COGSGUARD_ROLE_HP_THRESHOLDS,
 )
 from mettagrid_sdk.sdk import MettagridState, SemanticEntity
@@ -36,6 +41,44 @@ _HP_THRESHOLDS = COGSGUARD_ROLE_HP_THRESHOLDS
 _GEAR_COSTS = COGSGUARD_GEAR_COSTS
 _EMERGENCY_RESOURCE_LOW = 3
 _HEART_BATCH_TARGETS = {"aligner": 4, "scrambler": 2}
+_HUB_ALIGN_DISTANCE = COGSGUARD_HUB_ALIGN_DISTANCE
+_JUNCTION_ALIGN_DISTANCE = COGSGUARD_JUNCTION_ALIGN_DISTANCE
+_JUNCTION_AOE_RANGE = COGSGUARD_JUNCTION_AOE_RANGE
+_CLAIMED_TARGET_PENALTY = 12.0
+_TARGET_CLAIM_STEPS = 30
+_EXTRACTOR_MEMORY_STEPS = 600
+_STATION_TARGETS_BY_AGENT = {
+    "aligner": {
+        0: (-3, 7),
+        1: (-3, 6),
+        2: (0, 4),
+        3: (-1, 4),
+        4: (-5, 4),
+        5: (-6, 4),
+        6: (-3, 2),
+        7: (-3, 1),
+    },
+    "scrambler": {
+        0: (-1, 7),
+        1: (-1, 6),
+        2: (2, 4),
+        3: (1, 4),
+        4: (-3, 4),
+        5: (-4, 4),
+        6: (-1, 2),
+        7: (-1, 1),
+    },
+    "miner": {
+        0: (1, 7),
+        1: (1, 6),
+        2: (4, 4),
+        3: (3, 4),
+        4: (-1, 4),
+        5: (-2, 4),
+        6: (1, 2),
+        7: (1, 1),
+    },
+}
 
 
 # ---------------------------------------------------------------------------
@@ -267,3 +310,111 @@ def should_batch_hearts(
     if not team_can_refill_hearts(state):
         return False
     return manhattan(absolute_position(state), hub_position) <= 1
+
+
+# ---------------------------------------------------------------------------
+# Data types
+# ---------------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class KnownEntity:
+    entity_type: str
+    global_x: int
+    global_y: int
+    labels: tuple[str, ...]
+    team: str | None
+    owner: str | None
+    last_seen_step: int
+    attributes: dict[str, str | int | float | bool]
+
+    @property
+    def position(self) -> tuple[int, int]:
+        return (self.global_x, self.global_y)
+
+
+# ---------------------------------------------------------------------------
+# Targeting
+# ---------------------------------------------------------------------------
+
+
+def within_alignment_network(
+    candidate: tuple[int, int],
+    sources: list[KnownEntity],
+) -> bool:
+    for source in sources:
+        max_distance = _HUB_ALIGN_DISTANCE if source.entity_type == "hub" else _JUNCTION_ALIGN_DISTANCE
+        if manhattan(candidate, source.position) <= max_distance:
+            return True
+    return False
+
+
+def aligner_target_score(
+    *,
+    current_position: tuple[int, int],
+    candidate: KnownEntity,
+    unreachable: list[KnownEntity],
+    enemy_junctions: list[KnownEntity],
+    claimed_by_other: bool,
+) -> tuple[float, float]:
+    distance = float(manhattan(current_position, candidate.position))
+    expansion = sum(
+        1 for entity in unreachable if manhattan(candidate.position, entity.position) <= _JUNCTION_ALIGN_DISTANCE
+    )
+    enemy_aoe = (
+        1.0
+        if any(manhattan(candidate.position, enemy.position) <= _JUNCTION_AOE_RANGE for enemy in enemy_junctions)
+        else 0.0
+    )
+    return (
+        distance
+        - min(expansion * 3.0, 24.0)
+        + enemy_aoe * 8.0
+        + (_CLAIMED_TARGET_PENALTY if claimed_by_other else 0.0),
+        -float(expansion),
+    )
+
+
+def is_claimed_by_other(
+    *,
+    claims: dict[tuple[int, int], tuple[int, int]],
+    candidate: tuple[int, int],
+    agent_id: int,
+    step: int,
+) -> bool:
+    claim = claims.get(candidate)
+    if claim is None:
+        return False
+    owner_id, owner_step = claim
+    if owner_id == agent_id:
+        return False
+    return step - owner_step <= _TARGET_CLAIM_STEPS
+
+
+def is_usable_recent_extractor(entity: KnownEntity, *, step: int) -> bool:
+    return step - entity.last_seen_step <= _EXTRACTOR_MEMORY_STEPS
+
+
+def scramble_target_score(
+    *,
+    current_position: tuple[int, int],
+    hub_position: tuple[int, int],
+    candidate: KnownEntity,
+    neutral_junctions: list[KnownEntity],
+) -> tuple[float, float]:
+    distance = float(manhattan(current_position, candidate.position))
+    blocked_neutrals = sum(
+        1 for neutral in neutral_junctions if manhattan(candidate.position, neutral.position) <= _JUNCTION_AOE_RANGE
+    )
+    corner_pressure = min(manhattan(hub_position, candidate.position) / 8.0, 10.0)
+    return (
+        distance - blocked_neutrals * 4.0 - corner_pressure,
+        -float(blocked_neutrals),
+    )
+
+
+def spawn_relative_station_target(agent_id: int, role: str) -> tuple[int, int] | None:
+    station_targets = _STATION_TARGETS_BY_AGENT.get(role)
+    if station_targets is None:
+        return None
+    return station_targets.get(agent_id)
