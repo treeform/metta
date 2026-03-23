@@ -1,290 +1,350 @@
 # Cog Cyborg Runtime For LLM CvC Play
 
-> **Status:** In Review **Author:** Richard + Codex **Created:** 2026-03-20
-> **Scope:** `cog-cyborg`, `packages/mettagrid`, `packages/cogames`
-> **Supersedes:** the former `0031`, `0032`, and `0033` cyborg-spec stack as the single current-state runtime
-> reference for LLM CvC play.
+> **Status:** Implemented **Author:** Richard + Codex **Updated:** 2026-03-21 **Scope:** `cog-cyborg`,
+> `packages/mettagrid`, `packages/cogames` **Supersedes:** the former `0031`, `0032`, and `0033` cyborg-spec stack as
+> the single current-state runtime reference for LLM CvC play on `main`.
 
 ## Summary
 
-`AnthropicCyborgPolicy` is the primary public live-policy surface for the current CvC code-mode work, with
-`OpenAICyborgPolicy` as a sibling provider variant that shares the same runtime pattern. The LLM does not choose raw
-joystick actions every step. Instead, it writes and revises a small per-cog `main.py`; that code returns a
-`MacroDirective`-shaped dict such as miner / aligner / scrambler, target focus, resource bias, and objective; and the
-semantic baseline turns that directive into actual movement, mining, deposits, gear pickup, heart handling,
-retreating, junction alignment, and scrambling.
+`cog_cyborg` on `main` is a code-mode runtime for Cogsguard CvC play. Each cog gets its own live workspace with a
+bounded `main.py`, editable `memory.md`, editable `plan.md`, and append-only runtime artifacts. `main.py` defines
+`step(sdk)` and returns a `MacroDirective`-shaped dict describing strategy, not primitive actions. The semantic baseline
+handles movement, mining, deposits, gear pickup, retreating, heart handling, junction alignment, and scrambling.
 
-This spec replaces the older split between broad SDK planning, salvage planning, and cleanup planning with one current
-runtime spec centered on `cog_cyborg`. The near-term work is now concrete: keep the low-level policy running while LLM
-reviews happen in the background, make the `Monologue` transcript surface much more legible, and simplify the
-packaging and runner boundary so a submission can be "an executable policy bundle or socket-backed player process that
-receives observations and returns actions" instead of a pile of repo-specific wiring.
+`AnthropicCyborgPolicy` is the canonical live entrypoint on `main`. `OpenAICyborgPolicy` is the same runtime shape with
+a different provider backend. Both use the same per-cog session model, bounded execution contract, review loop, artifact
+layout, and semantic handoff.
 
 ## Problem
 
-Coding agents are the primary target users for this surface, but the current product shape is still too split across
-old specs and too tied to the current implementation details.
-
-The current runtime works, but it still has three important problems:
-
-- The main cyborg guidance used to be fragmented across the older `0031` / `0032` / `0033` spec stack, even though
-  most of the work those specs proposed had already landed or changed shape.
-- The LLM review path is still synchronous. On 2026-03-20, the smoke command
-  `uv run cogames play -m machina_1 -c 1 --steps 10000 -r gui --autostart -p 'class=cog_cyborg.policy.AnthropicCyborgPolicy,kw.model=global.anthropic.claude-sonnet-4-5-20250929-v1:0'`
-  logged `Action took 17825ms` and `Action took 14482ms`, which matches the current "pause while the model thinks"
-  behavior.
-- The new transcript panel is useful, but it is still too raw. It shows too much low-level runtime transcript and not
-  enough of the high-signal questions a user actually wants answered while watching a cog.
-
-That leaves the system in an awkward middle state:
-
-- the architecture is already per-cog and code-mode
-- the public entrypoint is already `AnthropicCyborgPolicy`
-- the artifacts are already close to the desired player bundle
-- but the runtime still blocks during reviews, the UI is noisy, and the submission boundary is not yet minimal
+This file is supposed to answer one question: how does the current cog-cyborg runtime on `main` work? The previous
+version mixed that description with historical cleanup work and future directions, which made it a poor reference for
+the implemented system.
 
 ## Solution
 
-Adopt one `cog_cyborg`-centered runtime spec and treat the current architecture as follows:
-
-1. One primary public live-policy surface for this spec: `AnthropicCyborgPolicy`.
-2. One core control split: model-written `main.py` chooses semantic directives, and `SemanticCogAgentPolicy` executes
-   them.
-3. One per-cog live workspace: `main.py`, `memory.md`, `plan.md`, append-only traces, and isolated agent ids.
-4. One runtime review loop: policy logs can trigger LLM work, and the LLM may rewrite `main.py`, `memory.md`, and
-   `plan.md`, and the runtime applies those updates safely.
-5. One next runtime change: make reviews asynchronous so the semantic baseline keeps stepping while the LLM is busy.
-6. One packaging target: a runnable player bundle or socket-backed player process that can be shipped as a submission.
-
-`mettagrid_sdk` still matters because `step(sdk)` targets that surface, but this spec is not an SDK-planning document.
-It is the current product spec for getting LLMs, especially coding agents, to play CvC through `cog_cyborg`.
+Describe the current runtime exactly as shipped on `main`: the public entrypoints, the per-cog session lifecycle, the
+bounded `main.py` contract, the review/update loop, the artifact bundle, and the semantic executor that turns returned
+directives into actual gameplay.
 
 ## Goals
 
-- [ ] Keep one committed spec as the primary current-state reference for LLM CvC play.
-- [ ] Describe the current public runtime around `AnthropicCyborgPolicy`, `AnthropicPilotSession`, `PilotSession`,
-      `LivePolicyBundleSession`, and `SemanticCogAgentPolicy`.
-- [ ] Preserve the current per-cog live bundle model: executable `main.py`, editable `memory.md`, editable `plan.md`,
-      append-only experience / decision / transcript logs, and isolated cog ids.
-- [ ] Make asynchronous review application the next runtime priority so the semantic baseline can keep playing while
-      the LLM is thinking.
-- [ ] Define how the transcript / monologue surface should become concise, high-signal, and episode-debuggable.
-- [ ] Define the runner and packaging boundary for a future submission bundle without folding that work back into the
-      SDK spec stack.
+- Keep one spec that describes the canonical cog-cyborg runtime on `main`.
+- Describe the concrete runtime stack from `AnthropicCyborgPolicy` / `OpenAICyborgPolicy` down to
+  `SemanticCogAgentPolicy`.
+- Describe the exact per-cog workspace and artifact model that the runtime maintains today.
+- Describe how `step(sdk)` is executed, validated, reviewed, and replaced.
+- Describe the current review scheduling model, including Anthropic background reviews.
+- Describe how transcript/debug data reaches rollout and the Mettascope Monologue panel.
 
 ## Non-Goals
 
-- Re-planning the full `mettagrid_sdk` semantic surface in this document.
-- Returning to every-step raw-action LLM control.
-- Replacing the semantic baseline with prompt-only low-level control.
-- Moving cognition, eval, or offline analysis ownership back into `cog-cyborg`.
-- Designing the full future "skills package" catalog in the same pass as the runtime spec.
+- Retelling the old `0031` / `0032` / `0033` design history.
+- Proposing a new packaging boundary, socket protocol, or submission format.
+- Designing between-episode learning systems or open-ended experimentation layers.
+- Re-specifying the full `mettagrid_sdk` surface beyond what the current runtime already consumes.
 
 ## Design
 
+### Runtime Stack
+
+The runtime on `main` is:
+
+1. `AnthropicCyborgPolicy` or `OpenAICyborgPolicy`
+2. `PilotCyborgPolicy`
+3. one `PilotAgentPolicy` per cog
+4. one `PilotSession` per cog
+5. one `LivePolicyBundleSession` per cog
+6. bounded execution of `main.py` as `step(sdk)`
+7. `SemanticCogAgentPolicy`
+8. Cogsguard simulator semantics below that
+
+The control split is simple:
+
+- the LLM writes and revises a small `main.py`
+- `main.py` returns a semantic directive
+- `SemanticCogAgentPolicy` turns that directive into concrete simulator actions
+- the runtime owns prompting, review scheduling, validation, artifacts, and transcript/debug projection
+
 ### Public Entry Surface
 
-The public class for this spec is `AnthropicCyborgPolicy`.
+The public live policy classes are:
 
-There is also a sibling `OpenAICyborgPolicy` entrypoint that reuses the same code-mode runtime shape. This document
-focuses on the Anthropic path because that is the current CvC configuration being iterated on.
+- `AnthropicCyborgPolicy`
+- `OpenAICyborgPolicy`
 
-Its current role is simple and correct:
+Both extend `PilotCyborgPolicy`. The provider-specific subclasses only supply:
 
-- create one pilot session per cog
-- create one semantic-policy wrapper per cog
-- keep per-agent runtime state isolated
-- expose stable short names for CLI / URI loading
+- the provider session class
+- provider credential kwargs
+- provider defaults
 
-The important naming decision is already made: the product surface is `cyborg`, not a vague `pilot` or `hybrid`
-feature name.
+The Anthropic path is the canonical one on `main`:
 
-### Layer Cake
+- `AnthropicCyborgPolicy` uses `AnthropicPilotSession`
+- it enables `background_reviews` by default
+- its short names are `anthropic-cyborg`, `claude-cyborg`, and `cyborg-anthropic`
 
-The current runtime stack is:
+The OpenAI path uses the same runtime contract through `OpenAIPilotSession`, but does not opt into background reviews by
+default.
 
-1. `AnthropicCyborgPolicy`
-2. `AnthropicPilotAgentPolicy`
-3. `AnthropicPilotSession`
-4. `PilotSession`
-5. `LivePolicyBundleSession`
-6. bounded `step(sdk)` execution
-7. `SemanticCogAgentPolicy`
-8. Cogsguard semantics and simulator behavior below that
+### Per-Cog Session Model
 
-In one sentence: the model writes a tiny strategic brain, the semantic baseline executes it as concrete gameplay, and
-the runtime owns the live workspace, rewrite loop, artifacts, and transcript.
+`PilotCyborgPolicy.agent_policy(agent_id)` creates one isolated runtime stack per cog:
 
-### What The LLM Actually Controls
+- one `PilotSession`
+- one `PilotAgentPolicy`
+- one artifact root under `agent-{id}` when artifacts are enabled
 
-The model is not choosing primitive moves. It writes `main.py`, whose required entrypoint is:
+Isolation is per cog:
+
+- each cog has its own `main.py`, `memory.md`, `plan.md`, and transcript/artifact files
+- each cog keeps its own compiled policy and generation history
+- each cog can be rewritten independently during the same episode
+
+Only a small amount of context is shared across teammates:
+
+- `SharedPilotContext` tracks seen resources and initial shared inventory
+- the semantic layer shares claim/junction coordination state already used by the baseline policy
+
+There is no shared team-authored `main.py` and no hidden team planner above the per-cog loop.
+
+### What `main.py` Controls
+
+`main.py` must define:
 
 ```python
 def step(sdk):
-    ...
     return {
         "role": "miner",
         "objective": "resource_coverage",
         "resource_bias": "silicon",
-        "target_entity_id": "extractor@12,7",
+        "target_entity_id": "silicon_extractor@12,7",
         "target_region": "east_lane",
-        "note": "keep extractor pinned until hearts online",
+        "note": "hold east extractor until hearts online",
     }
 ```
 
-The directive stays intentionally narrow:
+The returned dict is coerced into `MacroDirective`. The runtime currently recognizes:
 
-- `role` selects the semantic behavior family
-- `objective` selects the strategic phase
-- `target_entity_id` pins one exact entity when needed
-- `target_region` biases a broader lane or region
-- `resource_bias` prefers a resource type but does not hard-lock one extractor
-- `note` is short human-readable context
+- `role`
+- `target_entity_id`
+- `target_region`
+- `resource_bias`
+- `objective`
+- `note`
 
-Everything below that remains deterministic runtime or semantic-baseline work.
+Semantics of those fields:
 
-### Per-Cog Live Workspace
+- `role` selects the semantic behavior family such as miner, aligner, or scrambler
+- `target_entity_id` is the strongest control primitive and pins one exact known entity
+- `target_region` biases a broader lane or region when one exact target should not be pinned yet
+- `resource_bias` is a resource preference over viable extractors, not a hard lock
+- `objective` sets the current strategic phase
+- `note` is debug/context only
 
-Each cog already maps cleanly to a small live bundle:
+If `role` is omitted, `SemanticCogAgentPolicy` still chooses a role from the current objective and agent budget.
+
+### Bounded Execution Contract
+
+`LivePolicyBundleSession` compiles and runs `main.py` in-process under a bounded execution environment. The current
+contract is:
+
+- `main.py` may only contain top-level function definitions
+- imports are rejected
+- `global`, `nonlocal`, and dunder access are rejected
+- the required signature is exactly `step(sdk)`
+- only a small safe builtin set is available
+- `LogRecord` and `ReviewRequest` are injected directly into the runtime namespace
+- execution runs under a short timeout through `execute_compiled_policy`
+
+This means the canonical runtime does not launch an external player process today. `main.py` is persisted as the live
+bundle entrypoint, but it is compiled and executed in-process by `LivePolicyBundleSession`.
+
+### Workspace And Artifact Layout
+
+For each cog, the runtime writes a code-mode bundle with these current files:
+
+Editable live files:
 
 - `main.py`
 - `memory.md`
 - `plan.md`
+
+Append-only episode artifacts:
+
 - `experience_trace.jsonl`
 - `decision_log.jsonl`
 - `review_transcript.log`
-- optional helper files later, if we decide the bundle needs them
+- `pilot_execution.jsonl`
+- `pilot_generation.jsonl`
+- `pilot_semantic_memory.jsonl`
 
-The current runtime behavior should stay:
+The intended roles are:
 
-- `main.py` is written as an executable artifact and remains the canonical bundle entrypoint, even though the current
-  runtime compiles and executes its source in-process
-- `memory.md` is editable short-lived working memory
-- `plan.md` is editable durable strategy
-- `experience_trace.jsonl` is append-only observations, outputs, and runtime summaries
-- `decision_log.jsonl` is append-only review outcomes
-- `review_transcript.log` is append-only runtime-to-LLM and LLM-to-runtime transcript
-- each cog has isolated files, memory, and trigger history
+- `main.py`: canonical executable policy source for the cog
+- `memory.md`: the scratchpad behind `sdk.memory`, `sdk.scratchpad`, and scratchpad helpers
+- `plan.md`: durable strategy and phase/priority notes
+- `experience_trace.jsonl`: per-step summaries, return values, logs, and metadata
+- `decision_log.jsonl`: one record per accepted or rejected review decision
+- `review_transcript.log`: transcript blocks for runtime -> llm and llm -> runtime exchanges
+- `pilot_execution.jsonl`: raw bounded execution results
+- `pilot_generation.jsonl`: initial generation and rewrite records
+- `pilot_semantic_memory.jsonl`: append-only semantic memory records used for retrieval
 
-This is already the right mental model for bundling and submission. The runtime should continue to look like "one cog,
-one private workspace".
+`ArtifactStore.write_main_source(...)` writes `main.py` with a Python shebang and marks it executable, but the current
+runtime still executes the code in-process.
 
-### Current Review Loop
+### SDK Surface Inside `step(sdk)`
 
-The current live review loop already has the right shape:
+The runtime builds `MettagridSDK` from the current `MettagridState`, the cog memory store, plan file, and progress
+tracker. The current `step(sdk)` surface includes:
 
-1. if no `main.py` exists, initial generation creates it
-2. the runtime executes `step(sdk)` under a bounded sandbox
-3. the policy may emit `sdk.log.write(LogRecord(...))`
-4. the policy may request review only through `sdk.log.write(..., review=ReviewRequest(...))`
-5. the review backend may rewrite `main.py`, `memory.md`, and `plan.md`
-6. the runtime stores generation, execution, experience, decision, and transcript artifacts
+- `sdk.state`: augmented current state
+- `sdk.helpers`: helper catalog and Cogsguard capability hints
+- `sdk.progress`: current objective/progress snapshot
+- `sdk.memory[...]` and `sdk.memory.get(...)`: keyed scratchpad access
+- `sdk.scratchpad`, `sdk.read_scratchpad()`, `sdk.replace_scratchpad(...)`, `sdk.append_scratchpad(...)`
+- `sdk.read_plan()`, `sdk.replace_plan(...)`, `sdk.append_plan(...)`
+- `sdk.log.write(LogRecord(...))`
 
-That part should not be replaced. It is the correct core loop.
+The only policy-authored in-episode path to later LLM work is:
 
-The main change is scheduling:
+```python
+sdk.log.write(
+    LogRecord(
+        level="warning",
+        message="Enemy on east lane.",
+        step=sdk.state.step,
+        review=ReviewRequest(trigger_name="enemy_seen", prompt="Replan after contact."),
+    )
+)
+```
 
-- today, `schedule_runtime_log(...)` only stores one pending runtime review
-- `directive_for_state(...)` processes that runtime-telemetry review synchronously under the same lock used for
-  execution
-- reviews emitted directly from `step(sdk)` via `sdk.log.write(..., review=ReviewRequest(...))` are also processed
-  synchronously in the live execution path
-- as a result, either review path can stall the environment while the provider call runs
+There is no separate shorthand review API in the canonical runtime.
 
-### Immediate Runtime Follow-Up: Async Reviews
+### Objective Tracking
 
-The next runtime PR should change review scheduling, not the product shape.
+`PilotSession` maintains the current objective for each cog. Before `main.py` runs, the session augments state and
+progress with:
 
-Target behavior:
+- current objective
+- seen resources
+- missing resources
 
-- a cog keeps running its last accepted `main.py` while a review is in flight
-- runtime telemetry and explicit review requests enqueue review work instead of blocking the current step
-- accepted rewrites apply atomically between steps
-- the runtime records which policy version produced each action and which later review replaced it
-- slow providers are acceptable if they only trigger a small number of meaningful rewrites per episode
+The built-in opening heuristic advances through the current default phases:
 
-This means a slow model can still be useful:
+1. `resource_coverage`
+2. `economy_bootstrap`
+3. `aligner_pressure`
 
-- the semantic baseline handles the fast loop
-- the LLM handles occasional strategic rewrites
-- a long episode may only need on the order of tens of reviews, not thousands
+`main.py` can also return an explicit `objective`, which then becomes the current objective for later steps.
 
-Acceptance for the async change:
+### Review Loop
 
-- the smoke path no longer logs multi-second action stalls caused by waiting on the review API
-- `main.py` rewrites still take effect during the same episode
-- artifact files preserve a clear before/after history of those rewrites
-- no concurrent partial write can corrupt `main.py`, `memory.md`, or `plan.md`
+The current loop is:
 
-### Transcript And UI Surface
+1. `directive_for_state(...)` builds the SDK and review prompt for one cog and one step.
+2. If no compiled policy exists yet, `LivePolicyBundleSession` emits `initial_generation`.
+3. The backend receives a `CodeReviewRequest` containing:
+   - prompt
+   - trigger name
+   - current `main.py`
+   - current `plan.md`
+   - current `memory.md`
+   - recent experience tail
+   - recent review decision tail
+4. The backend returns compact JSON with optional:
+   - `set_policy`
+   - `replace_scratchpad`
+   - `replace_plan`
+   - `review_summary`
+5. The runtime validates the response, compiles any new `main.py`, merges typed scratchpad lines when needed, applies
+   updates, and records generation/decision/transcript artifacts.
+6. The accepted `main.py` runs as `step(sdk)`.
+7. The returned dict is coerced into `MacroDirective` and handed to the semantic executor.
 
-The transcript path already exists:
+At most one execution-time review request is selected from a step: the first `LogRecord` emitted by `step(sdk)` that
+contains `review=ReviewRequest(...)`.
 
-- `PilotAgentPolicy` exposes sidecar debug info
-- rollout extracts transcript-tail deltas into dialogue updates
-- Mettascope renders those deltas in the Monologue panel
+### Runtime-Authored Reviews
 
-What is missing is product shape, not plumbing.
+The policy code is not the only review source. `PilotAgentPolicy` also monitors the semantic executor and can enqueue
+runtime-authored review logs when low-level behavior gets stuck. Current triggers include:
 
-The panel should prioritize:
+- two-cell extractor oscillation
+- prolonged extractor target fixation
+- productive resource-bias mismatch
+- stagnation in `resource_coverage`
+- stagnation in `economy_bootstrap`
+- stagnation in `aligner_pressure`
 
-- current policy generation count and reason
-- current objective, role, and target
-- the last few high-signal policy logs
-- active or recently completed review requests
-- a concise review summary and whether `main.py`, `memory.md`, or `plan.md` changed
-- a diff-oriented view of `main.py` changes across the episode
+Those runtime heuristics use the same review path as policy-authored requests: they become `LogRecord` values with
+attached `ReviewRequest`, then flow through `PilotSession` and `LivePolicyBundleSession`.
 
-The panel should stop defaulting to:
+### Review Scheduling
 
-- long raw transcript dumps
-- repeated boilerplate prompt content
-- full JSON blobs when one short summary would do
-- mixing low-level runtime chatter with the one decision that actually mattered
+`PilotSession` supports both synchronous and background review scheduling.
 
-The guiding question is simple: when a user clicks a cog, they should be able to tell what policy is running now,
-what changed most recently, why it changed, and what the cog is trying to do.
+Synchronous mode:
 
-### Transport And Packaging Boundary
+- pending runtime telemetry reviews are processed in the live step path
+- execution-time review requests are processed immediately after `step(sdk)` returns
 
-The runtime should converge on a simpler player boundary than "import a bunch of repo internals".
+Background mode:
 
-The target contract is:
+- the cog keeps running the last accepted `main.py` while a review is in flight
+- runtime telemetry reviews are queued at the start of the step
+- execution-time review requests are queued through the `on_review_request` callback from `LivePolicyBundleSession`
+- rewrites become visible on later steps after the background worker applies them
 
-- the runner launches an executable `main.py` or talks to a socket-backed player process
-- the runner sends observations or an equivalent step request
-- the player returns a low-level action at the external process boundary
-- any `MacroDirective` remains an internal control boundary inside the cyborg runtime, not the runner-facing contract
-- the player owns its local memory and append-only logs
-- the bundle is self-contained enough to ship as a benchmark submission
+Current provider defaults:
 
-The existing WebSocket policy-server path in `mettagrid` is already relevant here. The point is not to invent an
-entirely different transport; the point is to make `cog_cyborg` feel like a clean runnable player bundle on top of an
-existing transport rather than a one-off in-tree special case.
+- Anthropic: background reviews enabled by default
+- OpenAI: background reviews disabled by default unless requested
 
-The packaging direction should stay separate from `mettagrid_sdk`:
+The queueing model is intentionally small:
 
-- `mettagrid_sdk` defines the semantic interface the policy code targets
-- `cog_cyborg` owns the live runtime bundle and provider integration
-- future game or mettagrid skill packages can layer on top of that without becoming the runtime itself
+- one active background review per cog
+- one latest queued background review per cog
+- if multiple reviews arrive while one is running, only the most recent queued review is retained
 
-### Three Selves
+### Semantic Execution Layer
 
-The current system should be thought of as three layers, even if only the first is fully built in-tree today:
+`SemanticCogAgentPolicy` is still the executor for actual gameplay. It:
 
-1. the locked-down in-episode self that can only act through `step(sdk)`, `memory.md`, `plan.md`, and review logs
-2. the between-episode learning self that reads archived traces and updates strategy
-3. the more open-ended experimental self that can test variants, write helpers, and decide what should be promoted
+- sanitizes the returned directive
+- chooses a role when the directive omits one
+- updates shared world state from visible entities
+- handles low-level navigation, mining, deposits, retreating, gear pickup, junction alignment, and scrambling
+- tracks current subtask, target, oscillation, and other low-level telemetry
 
-This spec is mostly about layer 1. The artifact model is intentionally designed so layers 2 and 3 can exist later
-without changing the in-episode control contract.
+The LLM does not return primitive simulator actions. The semantic baseline remains responsible for acting quickly and
+consistently inside the environment.
+
+### Debug And Transcript Surface
+
+`PilotAgentPolicy.infos` exports the current cyborg state through:
+
+- `pilot_generation_count`
+- `pilot_objective`
+- `pilot_generation_reason`
+- `__sidecar_debug__`
+
+`__sidecar_debug__` comes from `PilotSession.debug_snapshot()` and includes:
+
+- recent structured debug events
+- the transcript tail built from runtime -> llm and llm -> runtime exchanges
+
+Rollout consumes that sidecar payload as follows:
+
+- `Rollout._update_policy_infos(...)` strips `__sidecar_debug__` from normal policy infos
+- transcript-tail deltas are turned into `dialogue_updates`
+- Mettascope's Monologue panel renders the accumulated transcript
+
+The current transcript/debug surface is therefore part of the canonical runtime, not a future add-on.
 
 ## Open Questions
 
-1. Should the async review worker be per-cog, per-policy instance, or shared across all cogs in a match?
-2. Should the next UI iteration keep the raw transcript as a secondary tab, or replace the current monologue panel
-   entirely with a structured event view?
-3. What is the minimal submission bundle shape: single executable `main.py`, a small directory with helper files, or a
-   socket-backed process image?
-4. Which pieces of the future skill library belong in the runtime bundle versus separate `mettagrid` / `cogsguard`
-   skill packages?
+None in this document. Future work on packaging, submission boundaries, or between-episode learning should be captured
+in separate specs instead of being mixed into this current-state runtime reference.
