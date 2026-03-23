@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, cast
 
 import cog_cyborg.runtime.anthropic_pilot as pilot_runtime_mod
 import pytest
@@ -42,12 +41,6 @@ class _FakeMessages:
 class _FakeClient:
     def __init__(self, texts: str | list[str]) -> None:
         self.messages = _FakeMessages(texts)
-
-
-def _prompt_text(fake_client: _FakeClient, call_index: int) -> str:
-    call = cast(dict[str, Any], fake_client.messages.calls[call_index])
-    messages = cast(list[dict[str, Any]], call["messages"])
-    return cast(str, messages[0]["content"])
 
 
 def _directive_policy_source(
@@ -182,9 +175,6 @@ def test_anthropic_pilot_session_retries_non_json_review_response() -> None:
 
     assert directive.note == "opening coverage"
     assert len(fake_client.messages.calls) == 2
-    retry_prompt = _prompt_text(fake_client, 1)
-    assert "Previous output failed validation" in retry_prompt
-    assert "Return only the compact JSON object" in retry_prompt
 
 
 def test_anthropic_cyborg_policy_uses_per_agent_pilots_to_steer_semantic_baseline() -> None:

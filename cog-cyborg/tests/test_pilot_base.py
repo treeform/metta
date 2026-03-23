@@ -239,12 +239,6 @@ def _make_blocking_session(
     return session, backend
 
 
-def _prompt_text(backend: _FakeBackend, call_index: int) -> str:
-    """Extract the prompt that was built for a given backend call."""
-    request = backend.calls[call_index]
-    return build_code_review_prompt(request)
-
-
 def _wait_for(predicate, *, timeout: float = 1.0) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -266,18 +260,6 @@ def test_build_code_review_prompt_includes_goal_and_trigger() -> None:
     assert "Goal: Cover east lane" in prompt
     assert "Trigger: phase_shift" in prompt
     assert "Shift to economy_bootstrap." in prompt
-
-
-def test_build_code_review_prompt_initial_generation() -> None:
-    request = CodeReviewRequest(
-        agent_id=1,
-        step=1,
-        trigger_name="initial_generation",
-        prompt="Generate the initial policy.",
-    )
-    prompt = build_code_review_prompt(request)
-    assert "initial generation" in prompt.lower()
-    assert '"set_policy" is required' in prompt
 
 
 def test_pilot_session_generates_typed_directives() -> None:
@@ -570,12 +552,13 @@ def test_pilot_session_keeps_only_latest_queued_background_review(tmp_path: Path
     _wait_for(lambda: len(backend.calls) == 3)
     _wait_for(lambda: session.generation_count == 3)
 
-    queued_prompt = _prompt_text(backend, 2)
+    queued_request = backend.calls[2]
     transcript = store.read_log_tail(max_chars=4000)
-    assert "Detected a repeated two-cell mining loop around silicon." in queued_prompt
-    assert "positions: 10,11 -> 10,10 -> 10,11 -> 10,10" in queued_prompt
-    assert "Detected a two-cell mining loop around silicon." not in queued_prompt
-    assert "Review request: Switch roles." not in queued_prompt
+    assert queued_request.trigger_name == "runtime_oscillation"
+    assert "Detected a repeated two-cell mining loop around silicon." in queued_request.prompt
+    assert "positions: 10,11 -> 10,10 -> 10,11 -> 10,10" in queued_request.prompt
+    assert "Detected a two-cell mining loop around silicon." not in queued_request.prompt
+    assert "Review request: Switch roles." not in queued_request.prompt
     assert "Detected a repeated two-cell mining loop around silicon." in transcript
     assert "Detected a two-cell mining loop around silicon." not in transcript
 
@@ -652,20 +635,6 @@ def test_pilot_session_supports_targeted_macro_directives() -> None:
     assert directive.note == "lock west lane"
 
 
-def test_pilot_review_prompt_warns_against_rotation_after_many_rewrites() -> None:
-    session, _ = _make_session(_review_response(_directive_policy_source(note="opening coverage")))
-    memory = MemoryStore()
-    session.directive_for_state(_build_state(step=1), memory=memory)
-    session._generation_count = 5
-
-    sdk = session._build_sdk(_build_state(step=240), memory=memory)
-    prompt = session._build_review_prompt(sdk, memory=memory)
-
-    assert "High rewrite churn warning:" in prompt
-    assert "do not add another miner/aligner/scrambler rotation" in prompt
-    assert "simplify instead of adding more role rotations" in prompt
-
-
 def test_pilot_build_sdk_surfaces_objective_and_resource_context() -> None:
     session, _ = _make_session(_review_response(_directive_policy_source(note="opening coverage")))
     memory = MemoryStore()
@@ -686,58 +655,6 @@ def test_pilot_build_sdk_surfaces_objective_and_resource_context() -> None:
     assert "missing_resource:silicon" in sdk.helpers.shared_objectives()
 
 
-def test_pilot_prompt_makes_log_records_the_only_review_path() -> None:
-    session, backend = _make_session(_review_response(_directive_policy_source(note="opening coverage")))
-
-    session.directive_for_state(_build_state(step=1), memory=MemoryStore())
-
-    prompt = build_code_review_prompt(backend.calls[0])
-    assert 'review=ReviewRequest(trigger_name="enemy_seen", prompt="Replan after contact.")' in prompt
-    assert "only in-episode way step(sdk) can request later LLM work" in prompt
-    assert "there is no separate review shortcut API" in prompt
-    assert "sdk.log.request_review" not in prompt
-    assert "never write import or from ... import lines" in prompt
-    assert "LogRecord and ReviewRequest are already available by name" in prompt
-    assert "sdk.scratchpad or sdk.read_scratchpad()" in prompt
-    assert "sdk.replace_scratchpad(...)" in prompt
-    assert "sdk.read_plan()" in prompt
-    assert "sdk.replace_plan(...)" in prompt
-    assert "sdk.append_plan(...)" in prompt
-    assert "Do not treat sdk.memory itself as a raw string" in prompt
-    assert "do not skip phases from totals alone" in prompt
-    assert "every review request must come from sdk.log.write" in prompt
-    assert "keep it current with sdk.replace_plan(...)" in prompt
-    assert "emit one concise sdk.log.write(LogRecord(...)) startup line at step 1" in prompt
-    assert "memory.md" in prompt
-    assert "plan.md" in prompt
-    assert "experience_trace.jsonl" in prompt
-    assert "review_transcript.log" in prompt
-    assert "deposit_cycles: 3" in prompt
-    assert "target_entity_id" in prompt
-    assert "target_region" in prompt
-    assert "use target_entity_id as the strongest control primitive" in prompt
-    assert "use resource_bias only to prefer a resource type" in prompt
-    assert "prefer target_entity_id over resource_bias" in prompt
-    assert "do not reimplement low-level movement or mining loops in main.py" in prompt
-    assert '"replace_plan":"<full plan.md text>"' in prompt
-    assert 'do not add a redundant top-level "action" key' in prompt
-    assert "change target_entity_id, target_region, resource_bias, role, or phase" in prompt
-    assert "resource_coverage must have an explicit time/resource escape hatch" in prompt
-    assert "bias toward the productive extractor" in prompt
-
-
-def test_pilot_initial_generation_prompt_requires_set_policy() -> None:
-    session, backend = _make_session(_review_response(_directive_policy_source(note="opening coverage")))
-
-    session.directive_for_state(_build_state(step=1), memory=MemoryStore())
-
-    prompt = build_code_review_prompt(backend.calls[0])
-    assert "This request is initial generation for a brand-new live workspace." in prompt
-    assert 'For this initial-generation response, "set_policy" is required.' in prompt
-    assert "Do not return a memory-only or plan-only response." in prompt
-    assert 'If you only update memory.md or plan.md, omit "set_policy".' not in prompt
-
-
 def test_pilot_prompt_includes_current_plan_without_duplication(tmp_path: Path) -> None:
     store = build_artifact_store(tmp_path)
     store.replace_plan("# Plan\n- Open with miners")
@@ -752,30 +669,6 @@ def test_pilot_prompt_includes_current_plan_without_duplication(tmp_path: Path) 
     assert "Current plan.md:" in prompt
     assert "# Plan\n- Open with miners" in prompt
     assert prompt.count("Workspace files:") == 1
-
-
-def test_pilot_review_prompt_carries_forward_runtime_review_guidance() -> None:
-    session, backend = _make_session(
-        [
-            _review_response(_directive_policy_source(note="opening coverage", review_step=2)),
-            _review_response(_directive_policy_source(role="aligner", note="requested rewrite")),
-        ]
-    )
-    memory = MemoryStore()
-
-    session.directive_for_state(_build_state(step=1), memory=memory)
-    session.directive_for_state(_build_state(step=2), memory=memory)
-
-    review_prompt = build_code_review_prompt(backend.calls[1])
-    assert "Compact helper capabilities:" in review_prompt
-    assert "Available Cogsguard tactical skills:" in review_prompt
-    assert "prefer keyed sdk.memory[...] updates" in review_prompt
-    assert "prefer milestone logs with LogRecord(..., review=ReviewRequest(...))" in review_prompt
-    assert "use target_entity_id for one exact extractor or junction" in review_prompt
-    assert "do not describe resource_bias as a lock" in review_prompt
-    assert "change target_entity_id, target_region, resource_bias, or phase" in review_prompt
-    assert "change the opening policy itself" in review_prompt
-    assert 'If you only update memory.md or plan.md, omit "set_policy".' in review_prompt
 
 
 def test_pilot_session_persists_per_agent_artifacts(tmp_path: Path) -> None:

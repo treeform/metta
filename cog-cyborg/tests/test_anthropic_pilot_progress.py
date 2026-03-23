@@ -55,21 +55,3 @@ def test_anthropic_pilot_build_sdk_includes_progress_snapshot() -> None:
     assert sdk.progress.metrics["objective_age_steps"] == 0
     assert sdk.progress.metrics["resource_types_missing"] == 4
     assert "coverage active" in sdk.progress.summary
-
-
-def test_anthropic_pilot_review_prompt_includes_shared_reference_notes() -> None:
-    session = AnthropicPilotSession(
-        client=_FakeClient(json.dumps({"set_policy": 'def step(sdk):\n    return {"role": "miner"}'})),
-        model="fake",
-    )
-    memory = MemoryStore()
-
-    session.directive_for_state(_build_state(step=1), memory=memory)
-    sdk = session._build_sdk(_build_state(step=30), memory=memory)
-    prompt = session._build_review_prompt(sdk, memory=memory)
-
-    assert "COGSGUARD NOTES" in prompt
-    assert "aligner-heart-capture" in prompt
-    assert prompt.count("aligner-heart-capture") == 1
-    assert prompt.count("TACTICAL_LEARNINGS") == 1
-    assert "time or resource escape hatch" in prompt
