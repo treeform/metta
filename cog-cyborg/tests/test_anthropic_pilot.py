@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any, cast
 
 import cog_cyborg.runtime.anthropic_pilot as pilot_runtime_mod
 import pytest
@@ -175,6 +176,40 @@ def test_anthropic_pilot_session_retries_non_json_review_response() -> None:
 
     assert directive.note == "opening coverage"
     assert len(fake_client.messages.calls) == 2
+
+
+def test_anthropic_cyborg_policy_parses_record_step_traces_false_string() -> None:
+    mission = make_cogsguard_mission(num_agents=1, max_steps=20)
+    env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env())
+
+    policy = AnthropicCyborgPolicy(
+        env_info,
+        model="fake",
+        client=_FakeClient(""),
+        record_step_traces="false",
+    )
+
+    assert cast(Any, policy)._pilot_session_kwargs["record_step_traces"] is False
+
+
+def test_anthropic_cyborg_policy_keeps_runtime_timeout_in_sync_with_rollout_timeout() -> None:
+    mission = make_cogsguard_mission(num_agents=1, max_steps=20)
+    env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env())
+
+    policy = AnthropicCyborgPolicy(
+        env_info,
+        model="fake",
+        client=_FakeClient(""),
+    )
+
+    assert policy.action_timeout_ms == 30_000
+    policy.agent_policy(0)
+    session = cast(Any, policy)._pilot_sessions[0]
+    assert session.timeout_seconds == 30.0
+
+    policy.configure_action_timeout_ms(45_000)
+    assert policy.action_timeout_ms == 45_000
+    assert session.timeout_seconds == 45.0
 
 
 def test_anthropic_cyborg_policy_uses_per_agent_pilots_to_steer_semantic_baseline() -> None:

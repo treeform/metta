@@ -9,7 +9,7 @@ from cog_cyborg.runtime.artifacts import ArtifactStore
 from cog_cyborg.runtime.pilot_runtime_common import (
     DEFAULT_GOAL,
     DEFAULT_MAX_TOKENS,
-    DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS,
+    DEFAULT_PILOT_TIMEOUT_SECONDS,
     DEFAULT_TEMPERATURE,
     CodeModeBackend,
     PilotSession,
@@ -53,7 +53,7 @@ class AnthropicPilotSession(PilotSession):
         max_tokens: int = DEFAULT_MAX_TOKENS,
         temperature: float = DEFAULT_TEMPERATURE,
         goal: str = DEFAULT_GOAL,
-        policy_timeout_seconds: float = DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS,
+        timeout_seconds: float = DEFAULT_PILOT_TIMEOUT_SECONDS,
         record_step_traces: bool = True,
         background_reviews: bool = False,
         shared_context: SharedPilotContext | None = None,
@@ -74,7 +74,7 @@ class AnthropicPilotSession(PilotSession):
         super().__init__(
             backend=backend,
             goal=goal,
-            policy_timeout_seconds=policy_timeout_seconds,
+            timeout_seconds=timeout_seconds,
             record_step_traces=record_step_traces,
             background_reviews=background_reviews,
             shared_context=shared_context,

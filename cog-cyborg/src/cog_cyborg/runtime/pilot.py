@@ -121,6 +121,13 @@ class LivePolicyBundleSession:
         self._monologue_lock = threading.Lock()
         self._monologue_transcript_tail = ""
 
+    def set_timeout_seconds(self, timeout_seconds: float) -> None:
+        self._timeout_seconds = timeout_seconds
+
+    @property
+    def timeout_seconds(self) -> float:
+        return self._timeout_seconds
+
     @property
     def policy_source(self) -> str:
         return self._policy_source

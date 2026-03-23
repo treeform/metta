@@ -16,7 +16,6 @@ from cog_cyborg.runtime.artifacts import resolve_debug_artifact_root
 from cog_cyborg.runtime.pilot_runtime_common import (
     DEFAULT_GOAL,
     DEFAULT_MAX_TOKENS,
-    DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS,
     DEFAULT_TEMPERATURE,
     PilotSession,
     SharedPilotContext,
@@ -26,8 +25,6 @@ from cog_cyborg.runtime.pilot_runtime_common import (
 )
 from mettagrid.policy.policy import AgentPolicy
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
-
-DEFAULT_POLICY_TIMEOUT_SECONDS = DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS
 
 __all__ = [
     "PilotAgentPolicy",
@@ -551,6 +548,7 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
 class PilotCyborgPolicy(MettagridSemanticPolicy):
     _session_class: type[PilotSession]
     _agent_policy_class: type[PilotAgentPolicy]
+    minimum_action_timeout_ms = 30_000
     _background_reviews_default = False
 
     def __init__(
@@ -570,7 +568,6 @@ class PilotCyborgPolicy(MettagridSemanticPolicy):
             "max_tokens": int(kwargs.get("max_tokens", DEFAULT_MAX_TOKENS)),
             "temperature": float(kwargs.get("temperature", DEFAULT_TEMPERATURE)),
             "goal": str(kwargs.get("goal", DEFAULT_GOAL)),
-            "policy_timeout_seconds": float(kwargs.get("policy_timeout_seconds", DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS)),
             "record_step_traces": coerce_bool_arg(kwargs.get("record_step_traces"), default=True),
             "background_reviews": coerce_bool_arg(
                 kwargs.get("background_reviews"),
@@ -582,11 +579,18 @@ class PilotCyborgPolicy(MettagridSemanticPolicy):
     def _provider_session_kwargs(self, kwargs: dict[str, Any]) -> dict[str, Any]:
         return {}
 
+    def configure_action_timeout_ms(self, action_timeout_ms: int) -> None:
+        super().configure_action_timeout_ms(action_timeout_ms)
+        timeout_seconds = self.action_timeout_ms / 1000.0
+        for session in self._pilot_sessions.values():
+            session.set_timeout_seconds(timeout_seconds)
+
     def agent_policy(self, agent_id: int) -> AgentPolicy:
         if agent_id not in self._agent_policies:
             if agent_id not in self._pilot_sessions:
                 self._pilot_sessions[agent_id] = self._session_class(
                     **self._pilot_session_kwargs,
+                    timeout_seconds=self.action_timeout_ms / 1000.0,
                     artifact_store=build_pilot_artifact_store(self._artifact_root, agent_id=agent_id),
                 )
             self._agent_policies[agent_id] = self._agent_policy_class(

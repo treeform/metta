@@ -33,8 +33,7 @@ DEFAULT_GOAL = (
 )
 DEFAULT_MAX_TOKENS = 2200
 DEFAULT_TEMPERATURE = 0.0
-DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS = 0.05
-DEFAULT_POLICY_TIMEOUT_SECONDS = DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS
+DEFAULT_PILOT_TIMEOUT_SECONDS = 0.05
 _HIGH_CHURN_PHASE_SHIFT_QUIET_STEPS = 192
 _OBJECTIVE_ORDER = {
     "resource_coverage": 0,
@@ -47,8 +46,7 @@ __all__ = [
     "CodeModeBackend",
     "DEFAULT_GOAL",
     "DEFAULT_MAX_TOKENS",
-    "DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS",
-    "DEFAULT_POLICY_TIMEOUT_SECONDS",
+    "DEFAULT_PILOT_TIMEOUT_SECONDS",
     "DEFAULT_TEMPERATURE",
     "PilotSession",
     "SharedPilotContext",
@@ -364,7 +362,7 @@ class PilotSession:
         *,
         backend: Callable[[CodeReviewRequest], CodeReviewResponse],
         goal: str = DEFAULT_GOAL,
-        policy_timeout_seconds: float = DEFAULT_PILOT_POLICY_TIMEOUT_SECONDS,
+        timeout_seconds: float = DEFAULT_PILOT_TIMEOUT_SECONDS,
         record_step_traces: bool = True,
         background_reviews: bool = False,
         shared_context: SharedPilotContext | None = None,
@@ -373,7 +371,7 @@ class PilotSession:
         self._backend = backend
         self._goal = goal
         self._artifact_store = artifact_store
-        self._policy_timeout_seconds = policy_timeout_seconds
+        self._timeout_seconds = timeout_seconds
         self._record_step_traces = record_step_traces
         self._background_reviews = background_reviews
         self._live_policy = self._build_live_policy_session()
@@ -395,7 +393,7 @@ class PilotSession:
         return LivePolicyBundleSession(
             backend=self._backend,
             artifact_store=self._artifact_store,
-            timeout_seconds=self._policy_timeout_seconds,
+            timeout_seconds=self._timeout_seconds,
             record_step_traces=self._record_step_traces,
             should_process_review_request=self._should_process_execution_review_request,
         )
@@ -434,6 +432,7 @@ class PilotSession:
             self._revision += 1
             self._live_policy = self._build_live_policy_session()
             self._drop_background_reviews_locked()
+            self._pending_runtime_log = None
         self._shared_context.reset()
         self._progress_tracker.reset()
         self._current_objective = "resource_coverage"
@@ -441,6 +440,15 @@ class PilotSession:
         self._last_generation_step = None
         self._last_generation_reason = "initial_generation"
         self._last_seen_step = None
+
+    def set_timeout_seconds(self, timeout_seconds: float) -> None:
+        with self._lock:
+            self._timeout_seconds = timeout_seconds
+            self._live_policy.set_timeout_seconds(timeout_seconds)
+
+    @property
+    def timeout_seconds(self) -> float:
+        return self._timeout_seconds
 
     def schedule_runtime_log(self, *, record: LogRecord, extra_context: str) -> None:
         if record.review is None:
