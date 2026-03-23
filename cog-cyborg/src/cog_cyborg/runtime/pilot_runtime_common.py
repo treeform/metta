@@ -341,6 +341,16 @@ class _BackgroundReview:
     extra_context: str = ""
     append_request_transcript: bool = False
 
+    def identity(self) -> tuple[str, str, str, str]:
+        review = self.record.review
+        assert review is not None
+        return (
+            self.request_source,
+            review.trigger_name or "",
+            review.prompt or self.record.message or "",
+            getattr(review, "target", "") or "",
+        )
+
 
 class PilotSession:
     """Provider-agnostic base class for pilot sessions.
@@ -393,6 +403,11 @@ class PilotSession:
     @property
     def artifact_store(self) -> ArtifactStore | None:
         return self._artifact_store
+
+    def monologue_transcript_tail(self) -> str:
+        with self._lock:
+            live_policy = self._live_policy
+        return live_policy.monologue_transcript_tail()
 
     @property
     def generation_count(self) -> int:
@@ -484,6 +499,7 @@ class PilotSession:
                         metadata=dict(metadata),
                         request_source=request_source,
                         revision=revision,
+                        append_request_transcript=True,
                     )
                 )
 
@@ -543,13 +559,10 @@ class PilotSession:
 
         if not result.success:
             error_text = result.error_type or result.error_message or "generation_failed"
-            directive = MacroDirective(objective=self._current_objective, note=f"pilot_unavailable:{error_text}")
-        else:
-            directive = _coerce_macro_directive(result.return_value, default_objective=self._current_objective)
-            if directive.objective:
-                self._current_objective = directive.objective
-        if not result.success:
-            return directive
+            return MacroDirective(objective=self._current_objective, note=f"pilot_unavailable:{error_text}")
+        directive = _coerce_macro_directive(result.return_value, default_objective=self._current_objective)
+        if directive.objective:
+            self._current_objective = directive.objective
         return directive
 
     def _build_sdk(self, state: MettagridState, *, memory: MemoryStore) -> MettagridSDK:
@@ -744,9 +757,21 @@ class PilotSession:
         with self._lock:
             if review.revision != self._revision or review.live_policy is not self._live_policy:
                 return
+            review_identity = review.identity()
+            if (
+                self._active_background_review is not None
+                and self._active_background_review.identity() == review_identity
+            ):
+                return
             if self._background_review_thread is None:
                 self._start_background_review_locked(review)
             else:
+                if (
+                    self._queued_background_review is not None
+                    and self._queued_background_review.identity() == review_identity
+                ):
+                    self._queued_background_review = review
+                    return
                 self._queued_background_review = review
 
     def _start_background_review_locked(self, review: _BackgroundReview) -> None:

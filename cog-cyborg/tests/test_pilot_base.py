@@ -72,6 +72,9 @@ class _RecordingPilotSession:
         self.last_generation_step: int | None = None
         self.runtime_reviews: list[dict[str, str]] = []
 
+    def monologue_transcript_tail(self) -> str:
+        return ""
+
     def schedule_runtime_log(
         self,
         *,
@@ -489,7 +492,8 @@ def test_pilot_session_applies_pending_runtime_reviews() -> None:
     assert session.last_generation_reason == "runtime_oscillation"
 
 
-def test_pilot_session_keeps_only_latest_queued_background_review() -> None:
+def test_pilot_session_keeps_only_latest_queued_background_review(tmp_path: Path) -> None:
+    store = build_artifact_store(tmp_path)
     session, backend = _make_blocking_session(
         [
             _review_response(
@@ -519,6 +523,7 @@ def test_pilot_session_keeps_only_latest_queued_background_review() -> None:
         ],
         blocking_call_index=1,
         background_reviews=True,
+        artifact_store=store,
     )
     memory = MemoryStore()
 
@@ -556,15 +561,68 @@ def test_pilot_session_keeps_only_latest_queued_background_review() -> None:
     )
     session.directive_for_state(_build_state(step=4), memory=memory)
 
+    transcript_while_blocked = store.read_log_tail(max_chars=4000)
+    assert "Switch roles." in transcript_while_blocked
+    assert "Detected a two-cell mining loop around silicon." not in transcript_while_blocked
+    assert "Detected a repeated two-cell mining loop around silicon." not in transcript_while_blocked
+
     backend.release.set()
     _wait_for(lambda: len(backend.calls) == 3)
     _wait_for(lambda: session.generation_count == 3)
 
     queued_prompt = _prompt_text(backend, 2)
+    transcript = store.read_log_tail(max_chars=4000)
     assert "Detected a repeated two-cell mining loop around silicon." in queued_prompt
     assert "positions: 10,11 -> 10,10 -> 10,11 -> 10,10" in queued_prompt
     assert "Detected a two-cell mining loop around silicon." not in queued_prompt
     assert "Review request: Switch roles." not in queued_prompt
+    assert "Detected a repeated two-cell mining loop around silicon." in transcript
+    assert "Detected a two-cell mining loop around silicon." not in transcript
+
+
+def test_pilot_session_drops_duplicate_background_review_while_same_review_is_inflight(tmp_path: Path) -> None:
+    store = build_artifact_store(tmp_path)
+    session, backend = _make_blocking_session(
+        [
+            _review_response(_directive_policy_source(note="opening coverage")),
+            _review_response(_directive_policy_source(role="aligner", note="broke silicon loop")),
+        ],
+        blocking_call_index=1,
+        background_reviews=True,
+        artifact_store=store,
+    )
+    memory = MemoryStore()
+
+    session.directive_for_state(_build_state(step=1), memory=memory)
+    _wait_for(lambda: session.generation_count == 1)
+
+    review_record = LogRecord(
+        level="warning",
+        message="Two-cell extractor oscillation detected.",
+        step=2,
+        review=ReviewRequest(
+            trigger_name="runtime_oscillation",
+            prompt="Detected a two-cell mining loop around silicon.",
+        ),
+    )
+    review_context = "Recent low-level telemetry:\n- positions: 10,10 -> 10,11 -> 10,10 -> 10,11"
+    session.schedule_runtime_log(record=review_record, extra_context=review_context)
+    session.directive_for_state(_build_state(step=2), memory=memory)
+    assert backend.entered.wait(timeout=1.0)
+
+    session.schedule_runtime_log(record=review_record, extra_context=review_context)
+    session.directive_for_state(_build_state(step=3), memory=memory)
+
+    transcript_while_blocked = store.read_log_tail(max_chars=4000)
+    assert "## Step 2 Agent 2 runtime -> llm" in transcript_while_blocked
+    assert "## Step 3 Agent 2 runtime -> llm" not in transcript_while_blocked
+
+    backend.release.set()
+    _wait_for(lambda: len(backend.calls) == 2)
+    _wait_for(lambda: session.generation_count == 2)
+
+    transcript = store.read_log_tail(max_chars=4000)
+    assert "## Step 3 Agent 2 runtime -> llm" not in transcript
 
 
 def test_pilot_session_supports_targeted_macro_directives() -> None:

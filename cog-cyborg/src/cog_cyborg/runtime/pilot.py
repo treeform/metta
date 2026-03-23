@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable
 from typing import Any
 
@@ -28,6 +29,7 @@ from cog_cyborg.runtime.models import (
 from cog_cyborg.scratchpad import SCRATCHPAD_LINE_RE, scratchpad_key_lines, scratchpad_line_value
 
 _MAX_RAW_RESPONSE_CHARS = 4000
+_MAX_MONOLOGUE_TRANSCRIPT_CHARS = 200_000
 
 
 def _merge_typed_scratchpad_lines(current_text: str, updated_text: str) -> str:
@@ -116,16 +118,22 @@ class LivePolicyBundleSession:
         self._should_process_review_request = should_process_review_request
         self._compiled_policy = None
         self._policy_source = ""
-        self._last_return_signature = ""
+        self._monologue_lock = threading.Lock()
+        self._monologue_transcript_tail = ""
 
     @property
     def policy_source(self) -> str:
         return self._policy_source
 
+    def monologue_transcript_tail(self) -> str:
+        with self._monologue_lock:
+            return self._monologue_transcript_tail
+
     def reset(self) -> None:
         self._compiled_policy = None
         self._policy_source = ""
-        self._last_return_signature = ""
+        with self._monologue_lock:
+            self._monologue_transcript_tail = ""
 
     def execute(
         self,
@@ -172,7 +180,7 @@ class LivePolicyBundleSession:
                     metadata=execution_metadata,
                 )
             )
-        review_request, triggering_log, review_source = self._select_review_request(result)
+        review_request, triggering_log = self._select_review_request(result)
         if (
             review_request is not None
             and self._should_process_review_request is not None
@@ -180,29 +188,9 @@ class LivePolicyBundleSession:
         ):
             review_request = None
             triggering_log = None
-            review_source = None
-        current_return_signature = _stable_return_signature(result.return_value, result.return_repr)
-        should_record_runtime = (
-            step == 1
-            or result.success is False
-            or bool(result.logs)
-            or review_request is not None
-            or current_return_signature != self._last_return_signature
-        )
-        if should_record_runtime and self._artifact_store is not None:
-            self._append_execution_transcript(
-                step=step,
-                agent_id=agent_id,
-                result=result,
-                review_request=review_request,
-                triggering_log=triggering_log,
-                review_source=review_source,
-            )
-        self._last_return_signature = current_return_signature
         if review_request is not None and triggering_log is not None:
-            request_source = review_source or "sdk.log.write(review=...)"
             if on_review_request is not None:
-                on_review_request(triggering_log, request_source)
+                on_review_request(triggering_log, "sdk.log.write(review=...)")
             else:
                 self.process_log_review(
                     record=triggering_log,
@@ -211,7 +199,8 @@ class LivePolicyBundleSession:
                     agent_id=agent_id,
                     goal=goal,
                     metadata=execution_metadata,
-                    request_source=request_source,
+                    request_source="sdk.log.write(review=...)",
+                    append_request_transcript=True,
                 )
         return result
 
@@ -348,21 +337,20 @@ class LivePolicyBundleSession:
                     ),
                 )
             )
-        if self._artifact_store is not None:
-            self._append_review_transcript(
-                step=step,
-                agent_id=agent_id,
-                trigger_name=trigger_name,
-                request_source=request_source,
-                request_summary=request_summary or trigger_name,
-                triggering_log=triggering_log,
-                response=response,
-                policy_updated=policy_updated,
-                policy_update_error=policy_update_error,
-                review_error=review_error,
-                scratchpad_updated=scratchpad_updated,
-                plan_updated=plan_updated,
-            )
+        self._append_review_transcript(
+            step=step,
+            agent_id=agent_id,
+            trigger_name=trigger_name,
+            request_source=request_source,
+            request_summary=request_summary or trigger_name,
+            triggering_log=triggering_log,
+            response=response,
+            policy_updated=policy_updated,
+            policy_update_error=policy_update_error,
+            review_error=review_error,
+            scratchpad_updated=scratchpad_updated,
+            plan_updated=plan_updated,
+        )
         if policy_update_exception is not None:
             raise policy_update_exception
         return response
@@ -515,8 +503,8 @@ class LivePolicyBundleSession:
         for record in result.logs:
             review_request = _review_request_from_log_record(record)
             if review_request is not None:
-                return review_request, record, "sdk.log.write(review=...)"
-        return None, None, None
+                return review_request, record
+        return None, None
 
     def _append_logged_review_request_transcript(
         self,
@@ -526,8 +514,6 @@ class LivePolicyBundleSession:
         record: LogRecord,
         request_source: str,
     ) -> None:
-        if self._artifact_store is None:
-            return
         assert record.review is not None
         lines = [f"## Step {step} Agent {agent_id} runtime -> llm"]
         lines.append("sdk.log:")
@@ -535,37 +521,6 @@ class LivePolicyBundleSession:
         lines.append("review_request:")
         lines.append(f"- source: {request_source}")
         lines.append(f"- details: {_render_review_request_line(record.review)}")
-        self._append_transcript_lines(lines)
-
-    def _append_execution_transcript(
-        self,
-        *,
-        step: int,
-        agent_id: int,
-        result: PolicyExecutionResult,
-        review_request: ReviewRequest | None,
-        triggering_log,
-        review_source: str | None,
-    ) -> None:
-        lines = [f"## Step {step} Agent {agent_id} runtime -> llm"]
-        if result.return_repr:
-            lines.append(f"return: {result.return_repr}")
-        if result.success is False:
-            error_type = result.error_type or "PolicyError"
-            error_message = result.error_message or "unknown"
-            lines.append(f"error: {error_type}: {error_message}")
-        if result.logs:
-            lines.append("sdk.log:")
-            lines.extend(f"- {_render_log_line(record)}" for record in result.logs)
-        if review_request is not None:
-            lines.append("review_request:")
-            if review_source:
-                lines.append(f"- source: {review_source}")
-            lines.append(f"- details: {_render_review_request_line(review_request)}")
-            if triggering_log is not None:
-                lines.append(f"- triggering_log: {_render_log_line(triggering_log)}")
-        if len(lines) == 1:
-            return
         self._append_transcript_lines(lines)
 
     def _append_review_transcript(
@@ -616,8 +571,12 @@ class LivePolicyBundleSession:
 
     def _append_transcript_lines(self, lines: list[str]) -> None:
         appended = "\n".join([*lines, ""]) + "\n"
-        assert self._artifact_store is not None
-        self._artifact_store.append_log_text(appended)
+        with self._monologue_lock:
+            self._monologue_transcript_tail = (self._monologue_transcript_tail + appended)[
+                -_MAX_MONOLOGUE_TRANSCRIPT_CHARS:
+            ]
+        if self._artifact_store is not None:
+            self._artifact_store.append_log_text(appended)
 
 
 def _review_request_from_log_record(record: LogRecord) -> ReviewRequest | None:
@@ -637,13 +596,6 @@ def _merge_record_metadata(
             if isinstance(value, (str, int, float, bool)):
                 merged[key] = value
     return merged
-
-
-def _stable_return_signature(return_value: Any, return_repr: str) -> str:
-    if isinstance(return_value, dict):
-        stable_payload = {key: value for key, value in return_value.items() if key not in {"note", "metadata"}}
-        return _compact_json(stable_payload)
-    return return_repr or repr(return_value)
 
 
 def _serialize_log_record(record: Any) -> dict[str, Any]:

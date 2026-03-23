@@ -96,6 +96,46 @@ def test_live_policy_bundle_session_writes_initial_policy_once(tmp_path: Path) -
     assert "initial_generation" in store.read_log_tail(max_chars=4000)
 
 
+def test_live_policy_bundle_session_keeps_monologue_tail_without_artifact_store() -> None:
+    backend = _FakeCodeBackend(
+        [
+            CodeReviewResponse(
+                action="policy",
+                set_policy=(
+                    "def step(sdk):\n"
+                    "    sdk.log.write(\n"
+                    "        LogRecord(\n"
+                    '            level="info",\n'
+                    '            message="Enemy on east lane.",\n'
+                    "            step=sdk.state.step,\n"
+                    '            review=ReviewRequest(trigger_name="enemy_seen", prompt="Enemy on east lane."),\n'
+                    '            data={"enemy_count": 2},\n'
+                    "        )\n"
+                    "    )\n"
+                    '    return {"role": "miner"}'
+                ),
+                metadata={"raw_response_text": '{"reply":"initial"}'},
+            ),
+            CodeReviewResponse(
+                action="policy",
+                set_policy='def step(sdk):\n    return {"role": "aligner"}',
+                review_summary="Enemy contact triggered a rewrite.",
+                metadata={"raw_response_text": '{"reply":"rewrite"}'},
+            ),
+        ]
+    )
+    session = LivePolicyBundleSession(backend=backend)
+
+    result = session.execute(sdk=_build_sdk(), prompt="write live policy", step=5, agent_id=0, goal="pressure")
+    transcript = session.monologue_transcript_tail()
+
+    assert result.success is True
+    assert "## Step 5 Agent 0 runtime -> llm" in transcript
+    assert "source: sdk.log.write(review=...)" in transcript
+    assert "## Step 5 Agent 0 llm -> runtime" in transcript
+    assert '"reply": "rewrite"' in transcript
+
+
 def test_live_policy_bundle_session_rewrites_policy_and_scratchpad(tmp_path: Path) -> None:
     store = build_artifact_store(tmp_path)
     backend = _FakeCodeBackend(
@@ -584,7 +624,7 @@ def test_live_policy_bundle_session_logs_log_triggered_review_transcript(tmp_pat
     assert '"reply": "rewrite"' in transcript
 
 
-def test_live_policy_bundle_session_skips_note_only_runtime_transcript_updates(tmp_path: Path) -> None:
+def test_live_policy_bundle_session_transcript_contains_only_review_traffic(tmp_path: Path) -> None:
     store = build_artifact_store(tmp_path)
     backend = _FakeCodeBackend(
         [
@@ -606,4 +646,7 @@ def test_live_policy_bundle_session_skips_note_only_runtime_transcript_updates(t
     assert first.success is True
     assert second.success is True
     assert "## Step 1 Agent 0 runtime -> llm" in transcript
+    assert "## Step 1 Agent 0 llm -> runtime" in transcript
     assert "## Step 2 Agent 0 runtime -> llm" not in transcript
+    assert "return: {'role': 'miner', 'objective': 'resource_coverage', 'note': 'step=1'}" not in transcript
+    assert "return: {'role': 'miner', 'objective': 'resource_coverage', 'note': 'step=2'}" not in transcript

@@ -209,15 +209,19 @@ def test_anthropic_cyborg_policy_uses_per_agent_pilots_to_steer_semantic_baselin
     assert agent_zero._current_directive.objective == "resource_coverage"
     assert infos_zero["subtask"]
     assert infos_zero["phase"]
-    assert set(infos_zero) <= {"subtask", "phase", "target_kind", "target_position"}
+    visible_infos_zero = {key: value for key, value in infos_zero.items() if not key.startswith("__")}
+    assert set(visible_infos_zero) <= {"subtask", "phase", "target_kind", "target_position"}
     assert "__sidecar_debug__" not in infos_zero
+    assert "## Step" in infos_zero["__monologue_transcript_tail"]
     assert agent_one._current_directive.role == "miner"
     assert agent_one._current_directive.resource_bias == "oxygen"
     assert agent_one._current_directive.objective == "resource_coverage"
     assert infos_one["subtask"]
     assert infos_one["phase"]
-    assert set(infos_one) <= {"subtask", "phase", "target_kind", "target_position"}
+    visible_infos_one = {key: value for key, value in infos_one.items() if not key.startswith("__")}
+    assert set(visible_infos_one) <= {"subtask", "phase", "target_kind", "target_position"}
     assert "__sidecar_debug__" not in infos_one
+    assert "## Step" in infos_one["__monologue_transcript_tail"]
     assert len(fake_client.messages.calls) == 2
 
 

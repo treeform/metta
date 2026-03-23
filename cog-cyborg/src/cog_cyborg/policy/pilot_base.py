@@ -98,17 +98,19 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
 
     @property
     def infos(self) -> dict[str, Any]:
-        if not self._infos:
-            return {}
-
-        visible = {
-            "subtask": self._infos["subtask"],
-            "phase": self._infos["phase"],
-        }
-        if self._infos["target_kind"]:
-            visible["target_kind"] = self._infos["target_kind"]
-        if self._infos["target_position"]:
-            visible["target_position"] = self._infos["target_position"]
+        visible: dict[str, Any] = {}
+        if self._infos:
+            visible = {
+                "subtask": self._infos["subtask"],
+                "phase": self._infos["phase"],
+            }
+            if self._infos["target_kind"]:
+                visible["target_kind"] = self._infos["target_kind"]
+            if self._infos["target_position"]:
+                visible["target_position"] = self._infos["target_position"]
+        transcript_tail = self._pilot_session.monologue_transcript_tail()
+        if transcript_tail:
+            visible["__monologue_transcript_tail"] = transcript_tail
         return visible
 
     def step(self, obs) -> Any:
