@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from cog_cyborg.policy import MettagridSemanticPolicy
-from cog_cyborg.policy.semantic_cog import _GEAR_COSTS, _HUB_OFFSETS, SharedWorldModel, _phase_name
+from cog_cyborg.policy.helpers import _GEAR_COSTS
+from cog_cyborg.policy.helpers import phase_name as _phase_name
+from cog_cyborg.policy.semantic_cog import _HUB_OFFSETS, SharedWorldModel
 from mettagrid_sdk.games.cogsguard import COGSGUARD_BOOTSTRAP_HUB_OFFSETS, COGSGUARD_GEAR_COSTS
 from mettagrid_sdk.games.cogsguard.prompt_adapter import CogsguardPromptAdapter
 from mettagrid_sdk.sdk import (

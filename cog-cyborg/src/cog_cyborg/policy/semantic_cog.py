@@ -7,11 +7,9 @@ from dataclasses import dataclass
 
 from mettagrid_sdk.games.cogsguard import (
     COGSGUARD_BOOTSTRAP_HUB_OFFSETS,
-    COGSGUARD_GEAR_COSTS,
     COGSGUARD_HUB_ALIGN_DISTANCE,
     COGSGUARD_JUNCTION_ALIGN_DISTANCE,
     COGSGUARD_JUNCTION_AOE_RANGE,
-    COGSGUARD_ROLE_HP_THRESHOLDS,
     CogsguardSemanticSurface,
 )
 from mettagrid_sdk.sdk import MacroDirective, MettagridState, SemanticEntity
@@ -23,23 +21,19 @@ from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.simulator import Action
 from mettagrid.simulator.interface import AgentObservation
 
-_ELEMENTS = ("carbon", "oxygen", "germanium", "silicon")
 _STATION_OFFSETS = {
     "aligner": (-3, 4),
     "scrambler": (-1, 4),
     "miner": (1, 4),
     "scout": (3, 4),
 }
-_HP_THRESHOLDS = COGSGUARD_ROLE_HP_THRESHOLDS
 _TEMP_BLOCK_STEPS = 10
 _HUB_ALIGN_DISTANCE = COGSGUARD_HUB_ALIGN_DISTANCE
 _JUNCTION_ALIGN_DISTANCE = COGSGUARD_JUNCTION_ALIGN_DISTANCE
 _JUNCTION_AOE_RANGE = COGSGUARD_JUNCTION_AOE_RANGE
 _RETREAT_MARGIN = 20
-_EMERGENCY_RESOURCE_LOW = 3
 _DEFAULT_BOUND_MARGIN = 8
 _ALIGNER_GEAR_DELAY_STEPS = 0
-_HEART_BATCH_TARGETS = {"aligner": 4, "scrambler": 2}
 _TARGET_CLAIM_STEPS = 30
 _CLAIMED_TARGET_PENALTY = 12.0
 _TARGET_SWITCH_THRESHOLD = 3.0
@@ -51,7 +45,6 @@ _MINING_ALIGNER_MIN_RESOURCE = 20
 _ECONOMY_BOOTSTRAP_ALIGNER_BUDGET = 2
 _ALIGNER_PRIORITY = (4, 5, 6, 7, 3)
 _SCRAMBLER_PRIORITY = (7, 6)
-_GEAR_COSTS = COGSGUARD_GEAR_COSTS
 _HUB_OFFSETS = COGSGUARD_BOOTSTRAP_HUB_OFFSETS
 _COGSGUARD_SURFACE = CogsguardSemanticSurface()
 _STATION_TARGETS_BY_AGENT = {
@@ -137,16 +130,16 @@ class SharedWorldModel:
         for entity in state.visible_entities:
             if entity.entity_type == "agent":
                 continue
-            global_x = _attr_int(entity, "global_x", entity.position.x)
-            global_y = _attr_int(entity, "global_y", entity.position.y)
+            global_x = _h.attr_int(entity, "global_x", entity.position.x)
+            global_y = _h.attr_int(entity, "global_y", entity.position.y)
             key = f"{entity.entity_type}@{global_x},{global_y}"
             self._entities[key] = KnownEntity(
                 entity_type=entity.entity_type,
                 global_x=global_x,
                 global_y=global_y,
                 labels=tuple(entity.labels),
-                team=_attr_str(entity, "team"),
-                owner=_attr_str(entity, "owner"),
+                team=_h.attr_str(entity, "team"),
+                owner=_h.attr_str(entity, "owner"),
                 last_seen_step=step,
                 attributes=dict(entity.attributes),
             )
@@ -167,8 +160,8 @@ class SharedWorldModel:
         max_y = current_position[1] + half_height
         visible_extractors = {
             (
-                _attr_int(entity, "global_x", entity.position.x),
-                _attr_int(entity, "global_y", entity.position.y),
+                _h.attr_int(entity, "global_x", entity.position.x),
+                _h.attr_int(entity, "global_y", entity.position.y),
             )
             for entity in visible_entities
             if entity.entity_type.endswith("_extractor")
@@ -279,7 +272,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         self._vibe_actions = set(policy_env_info.vibe_action_names)
         self._fallback_action = "noop" if "noop" in self._action_names else policy_env_info.action_names[0]
         self._explore_index = 0
-        self._default_resource_bias = _ELEMENTS[agent_id % len(_ELEMENTS)]
+        self._default_resource_bias = _h._ELEMENTS[agent_id % len(_h._ELEMENTS)]
         self._resource_bias = self._default_resource_bias
         self._last_inventory_signature: tuple[tuple[str, int], ...] | None = None
         self._stalled_steps = 0
@@ -316,12 +309,12 @@ class SemanticCogAgentPolicy(AgentPolicy):
         self._world_model.update(state)
         self._update_shared_junctions(state)
         self._world_model.prune_missing_extractors(
-            current_position=_absolute_position(state),
+            current_position=_h.absolute_position(state),
             visible_entities=state.visible_entities,
             obs_width=self.policy_env_info.obs_width,
             obs_height=self.policy_env_info.obs_height,
         )
-        current_pos = _absolute_position(state)
+        current_pos = _h.absolute_position(state)
         self._update_temp_blocks(current_pos)
         self._update_stall_counter(state, current_pos)
 
@@ -339,9 +332,9 @@ class SemanticCogAgentPolicy(AgentPolicy):
             "subtask": summary,
             "summary": summary,
             "oscillation_steps": self._oscillation_steps,
-            "phase": _phase_name(state, role),
+            "phase": _h.phase_name(state, role),
             "heart": int(state.self_state.inventory.get("heart", 0)),
-            "heart_batch_target": _heart_batch_target(state, role),
+            "heart_batch_target": _h.heart_batch_target(state, role),
             "target_kind": self._current_target_kind or "",
             "target_position": (
                 "" if self._current_target_position is None else _h.format_position(self._current_target_position)
@@ -356,7 +349,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         }
         self._previous_state = state
         self._last_global_pos = current_pos
-        self._last_inventory_signature = _inventory_signature(state)
+        self._last_inventory_signature = _h.inventory_signature(state)
         return action
 
     def reset(self, simulation=None) -> None:
@@ -387,7 +380,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
 
     def _sanitize_macro_directive(self, directive: MacroDirective) -> MacroDirective:
         role = directive.role if directive.role in {"miner", "aligner", "scrambler", "scout"} else None
-        resource_bias = directive.resource_bias if directive.resource_bias in _ELEMENTS else None
+        resource_bias = directive.resource_bias if directive.resource_bias in _h._ELEMENTS else None
         note = directive.note.strip()
         objective = directive.objective.strip() if directive.objective is not None else None
         target_entity_id = directive.target_entity_id.strip() if directive.target_entity_id is not None else None
@@ -429,13 +422,13 @@ class SemanticCogAgentPolicy(AgentPolicy):
         ):
             self._clear_sticky_target()
         safe_target = self._nearest_hub(state)
-        safe_distance = 0 if safe_target is None else _h.manhattan(_absolute_position(state), safe_target.position)
+        safe_distance = 0 if safe_target is None else _h.manhattan(_h.absolute_position(state), safe_target.position)
         if self._should_retreat(state, role, safe_target):
             self._clear_target_claim()
             self._clear_sticky_target()
             if safe_target is not None and safe_distance > 2:
                 return self._move_to_known(state, safe_target, summary="retreat_to_hub")
-            if _has_role_gear(state, role):
+            if _h.has_role_gear(state, role):
                 return self._hold(summary="retreat_hold", vibe="change_vibe_default")
 
         if self._oscillation_steps >= _OSCILLATION_UNSTICK_STEPS:
@@ -444,19 +437,19 @@ class SemanticCogAgentPolicy(AgentPolicy):
         if self._stalled_steps >= 12:
             return self._unstick_action(state, role)
 
-        if role != "miner" and _needs_emergency_mining(state):
+        if role != "miner" and _h.needs_emergency_mining(state):
             return self._miner_action(state, summary_prefix="emergency_")
 
-        if role == "aligner" and not _has_role_gear(state, role):
+        if role == "aligner" and not _h.has_role_gear(state, role):
             if (state.step or self._step_index) < _ALIGNER_GEAR_DELAY_STEPS:
                 self._clear_target_claim()
                 self._clear_sticky_target()
                 return self._miner_action(state, summary_prefix="delay_gear_")
 
-        if not _has_role_gear(state, role):
+        if not _h.has_role_gear(state, role):
             self._clear_target_claim()
             self._clear_sticky_target()
-            if not _team_can_afford_gear(state, role):
+            if not _h.team_can_afford_gear(state, role):
                 return self._miner_action(state, summary_prefix=f"fund_{role}_gear_")
             return self._acquire_role_gear(state, role)
 
@@ -470,7 +463,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
 
     def _acquire_role_gear(self, state: MettagridState, role: str) -> tuple[Action, str]:
         station_type = f"{role}_station"
-        current_pos = _absolute_position(state)
+        current_pos = _h.absolute_position(state)
         station = self._world_model.nearest(position=current_pos, entity_type=station_type)
         if station is not None:
             return self._move_to_known(state, station, summary=f"get_{role}_gear", vibe="change_vibe_gear")
@@ -514,12 +507,12 @@ class SemanticCogAgentPolicy(AgentPolicy):
         if hearts <= 0:
             self._clear_target_claim()
             self._clear_sticky_target()
-            if not _team_can_refill_hearts(state):
+            if not _h.team_can_refill_hearts(state):
                 return self._miner_action(state, summary_prefix="rebuild_hearts_")
             if hub is not None:
                 return self._move_to_known(state, hub, summary="acquire_heart", vibe="change_vibe_heart")
             return self._explore_action(state, role="aligner", summary="find_hub_for_heart")
-        if _should_batch_hearts(state, role="aligner", hub=hub):
+        if _h.should_batch_hearts(state, role="aligner", hub_position=hub.position if hub else None):
             self._clear_target_claim()
             self._clear_sticky_target()
             assert hub is not None
@@ -533,7 +526,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
 
         self._clear_target_claim()
         self._clear_sticky_target()
-        if _resource_total(state) > 0:
+        if _h.resource_total(state) > 0:
             depot = self._nearest_friendly_depot(state)
             if depot is not None:
                 return self._move_to_known(state, depot, summary="deposit_cargo", vibe="change_vibe_aligner")
@@ -545,12 +538,12 @@ class SemanticCogAgentPolicy(AgentPolicy):
         hub = self._nearest_hub(state)
         if hearts <= 0:
             self._clear_sticky_target()
-            if not _team_can_refill_hearts(state):
+            if not _h.team_can_refill_hearts(state):
                 return self._miner_action(state, summary_prefix="rebuild_hearts_")
             if hub is not None:
                 return self._move_to_known(state, hub, summary="acquire_heart", vibe="change_vibe_heart")
             return self._explore_action(state, role="scrambler", summary="find_hub_for_heart")
-        if _should_batch_hearts(state, role="scrambler", hub=hub):
+        if _h.should_batch_hearts(state, role="scrambler", hub_position=hub.position if hub else None):
             self._clear_sticky_target()
             assert hub is not None
             return self._move_to_known(state, hub, summary="batch_hearts", vibe="change_vibe_heart")
@@ -564,7 +557,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         return self._explore_action(state, role="scrambler", summary="find_enemy_junction")
 
     def _explore_action(self, state: MettagridState, *, role: str, summary: str) -> tuple[Action, str]:
-        current_pos = _absolute_position(state)
+        current_pos = _h.absolute_position(state)
         hub = self._nearest_hub(state)
         center = (hub.global_x, hub.global_y) if hub is not None else current_pos
         offsets = _h.explore_offsets(role)
@@ -576,7 +569,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
             offset_index = (self._explore_index + self._agent_id) % len(offsets)
             target = offsets[offset_index]
             absolute_target = (center[0] + target[0], center[1] + target[1])
-        return self._move_to_position(state, absolute_target, summary=summary, vibe=_role_vibe(role))
+        return self._move_to_position(state, absolute_target, summary=summary, vibe=_h.role_vibe(role))
 
     def _move_to_known(
         self,
@@ -600,7 +593,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
     ) -> tuple[Action, str]:
         self._current_target_position = target
         self._current_target_kind = self._current_target_kind or "position"
-        current = _absolute_position(state)
+        current = _h.absolute_position(state)
         next_step = self._next_step(current, target)
         if next_step is None:
             self._last_attempt = None
@@ -710,9 +703,9 @@ class SemanticCogAgentPolicy(AgentPolicy):
 
     def _nearest_hub(self, state: MettagridState) -> KnownEntity | None:
         hub = self._world_model.nearest(
-            position=_absolute_position(state),
+            position=_h.absolute_position(state),
             entity_type="hub",
-            predicate=lambda entity: entity.team == _team_id(state),
+            predicate=lambda entity: entity.team == _h.team_id(state),
         )
         if hub is not None:
             return hub
@@ -725,16 +718,16 @@ class SemanticCogAgentPolicy(AgentPolicy):
             global_x=bootstrap_offset[0],
             global_y=bootstrap_offset[1],
             labels=(),
-            team=_team_id(state),
-            owner=_team_id(state),
+            team=_h.team_id(state),
+            owner=_h.team_id(state),
             last_seen_step=state.step or self._step_index,
             attributes={},
         )
 
     def _nearest_friendly_depot(self, state: MettagridState) -> KnownEntity | None:
-        team_id = _team_id(state)
+        team_id = _h.team_id(state)
         depot = self._world_model.nearest(
-            position=_absolute_position(state),
+            position=_h.absolute_position(state),
             predicate=lambda entity: (
                 (entity.entity_type == "hub" and entity.team == team_id)
                 or (entity.entity_type == "junction" and entity.owner == team_id)
@@ -744,10 +737,10 @@ class SemanticCogAgentPolicy(AgentPolicy):
         if shared_friendly:
             shared_nearest = min(
                 shared_friendly,
-                key=lambda entity: (_h.manhattan(_absolute_position(state), entity.position), entity.position),
+                key=lambda entity: (_h.manhattan(_h.absolute_position(state), entity.position), entity.position),
             )
-            if depot is None or _h.manhattan(_absolute_position(state), shared_nearest.position) < _h.manhattan(
-                _absolute_position(state), depot.position
+            if depot is None or _h.manhattan(_h.absolute_position(state), shared_nearest.position) < _h.manhattan(
+                _h.absolute_position(state), depot.position
             ):
                 depot = shared_nearest
         if depot is not None:
@@ -814,8 +807,8 @@ class SemanticCogAgentPolicy(AgentPolicy):
         return list(by_position.values())
 
     def _nearest_alignable_neutral_junction(self, state: MettagridState) -> KnownEntity | None:
-        team_id = _team_id(state)
-        current_pos = _absolute_position(state)
+        team_id = _h.team_id(state)
+        current_pos = _h.absolute_position(state)
         hubs = self._world_model.entities(entity_type="hub", predicate=lambda entity: entity.team == team_id)
         friendly_junctions = self._known_junctions(state, predicate=lambda entity: entity.owner == team_id)
         network_sources = [*hubs, *friendly_junctions]
@@ -865,8 +858,8 @@ class SemanticCogAgentPolicy(AgentPolicy):
         if candidate is None:
             return sticky
 
-        current_pos = _absolute_position(state)
-        team_id = _team_id(state)
+        current_pos = _h.absolute_position(state)
+        team_id = _h.team_id(state)
         neutral_junctions = self._world_model.entities(
             entity_type="junction",
             predicate=lambda junction: junction.owner in {None, "neutral"},
@@ -901,7 +894,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
     def _sticky_align_target(self, state: MettagridState) -> KnownEntity | None:
         if self._sticky_target_kind != "junction" or self._sticky_target_position is None:
             return None
-        team_id = _team_id(state)
+        team_id = _h.team_id(state)
         hubs = self._world_model.entities(entity_type="hub", predicate=lambda entity: entity.team == team_id)
         friendly_junctions = self._known_junctions(state, predicate=lambda entity: entity.owner == team_id)
         target = next(
@@ -925,9 +918,9 @@ class SemanticCogAgentPolicy(AgentPolicy):
             self._clear_sticky_target()
             return None
 
-        current_pos = _absolute_position(state)
+        current_pos = _h.absolute_position(state)
         candidates: list[KnownEntity] = []
-        for resource_name in _resource_priority(state, resource_bias=self._resource_bias):
+        for resource_name in _h.resource_priority(state, resource_bias=self._resource_bias):
             matches = self._world_model.entities(
                 entity_type=f"{resource_name}_extractor",
                 predicate=lambda entity: _is_usable_recent_extractor(entity, step=state.step or self._step_index),
@@ -964,7 +957,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         hub = self._nearest_hub(state)
         if hub is None:
             return False
-        return _h.manhattan(_absolute_position(state), hub.position) <= 1
+        return _h.manhattan(_h.absolute_position(state), hub.position) <= 1
 
     def _sticky_miner_target(self, state: MettagridState) -> KnownEntity | None:
         if self._sticky_target_kind is None or self._sticky_target_position is None:
@@ -988,8 +981,8 @@ class SemanticCogAgentPolicy(AgentPolicy):
         return target
 
     def _best_scramble_target(self, state: MettagridState) -> KnownEntity | None:
-        team_id = _team_id(state)
-        current_pos = _absolute_position(state)
+        team_id = _h.team_id(state)
+        current_pos = _h.absolute_position(state)
         hub = self._nearest_hub(state)
         neutral_junctions = self._known_junctions(state, predicate=lambda entity: entity.owner in {None, "neutral"})
         enemy_junctions = self._known_junctions(
@@ -1044,7 +1037,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         if candidate is None:
             return sticky
 
-        current_pos = _absolute_position(state)
+        current_pos = _h.absolute_position(state)
         hub = self._nearest_hub(state)
         hub_position = current_pos if hub is None else hub.position
         neutral_junctions = self._world_model.entities(
@@ -1070,7 +1063,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
     def _sticky_scramble_target(self, state: MettagridState) -> KnownEntity | None:
         if self._sticky_target_kind != "junction" or self._sticky_target_position is None:
             return None
-        team_id = _team_id(state)
+        team_id = _h.team_id(state)
         target = next(
             (
                 entity
@@ -1089,17 +1082,17 @@ class SemanticCogAgentPolicy(AgentPolicy):
 
     def _macro_snapshot(self, state: MettagridState, role: str) -> dict[str, int | str | bool]:
         safe_target = self._nearest_friendly_depot(state)
-        safe_distance = 0 if safe_target is None else _h.manhattan(_absolute_position(state), safe_target.position)
+        safe_distance = 0 if safe_target is None else _h.manhattan(_h.absolute_position(state), safe_target.position)
         hp = int(state.self_state.inventory.get("hp", 0))
-        team_id = _team_id(state)
-        in_enemy_aoe = self._in_enemy_aoe(state, _absolute_position(state), team_id=team_id)
+        team_id = _h.team_id(state)
+        in_enemy_aoe = self._in_enemy_aoe(state, _h.absolute_position(state), team_id=team_id)
         low_hp_risk = self._should_retreat(state, role, safe_target)
         payload_at_risk = low_hp_risk and (
-            int(state.self_state.inventory.get("heart", 0)) > 0 or _resource_total(state) > 0
+            int(state.self_state.inventory.get("heart", 0)) > 0 or _h.resource_total(state) > 0
         )
         pressure_metrics = self._pressure_metrics(state)
         aligner_budget, scrambler_budget = self._pressure_budgets(state)
-        heart_supply = _heart_supply_capacity(state)
+        heart_supply = _h.heart_supply_capacity(state)
 
         macro_note = (
             f"frontier={pressure_metrics.frontier_neutral_junctions} "
@@ -1113,7 +1106,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
             "safe_distance": safe_distance,
             "low_hp_risk": low_hp_risk,
             "payload_at_risk": payload_at_risk,
-            "team_can_afford_role_gear": _team_can_afford_gear(state, role),
+            "team_can_afford_role_gear": _h.team_can_afford_gear(state, role),
             "in_enemy_aoe": in_enemy_aoe,
             "frontier_neutral_junctions": pressure_metrics.frontier_neutral_junctions,
             "best_frontier_coverage": pressure_metrics.best_frontier_coverage,
@@ -1126,7 +1119,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         }
 
     def _pressure_metrics(self, state: MettagridState) -> PressureMetrics:
-        team_id = _team_id(state)
+        team_id = _h.team_id(state)
         hub = self._nearest_hub(state)
         friendly_sources = []
         if hub is not None:
@@ -1173,13 +1166,13 @@ class SemanticCogAgentPolicy(AgentPolicy):
         step = state.step or self._step_index
 
         pressure_budget = 4
-        if step >= 40 and _team_min_resource(state) >= _MINING_ALIGNER_MIN_RESOURCE:
+        if step >= 40 and _h.team_min_resource(state) >= _MINING_ALIGNER_MIN_RESOURCE:
             pressure_budget = 5
 
         scrambler_budget = 0
         if step >= 1_500:
             scrambler_budget = 1
-        if step >= 5_000 and _team_can_refill_hearts(state):
+        if step >= 5_000 and _h.team_can_refill_hearts(state):
             scrambler_budget = 2
         aligner_budget = pressure_budget - scrambler_budget
         if objective == "resource_coverage":
@@ -1201,37 +1194,37 @@ class SemanticCogAgentPolicy(AgentPolicy):
     def _should_retreat(self, state: MettagridState, role: str, safe_target: KnownEntity | None) -> bool:
         hp = int(state.self_state.inventory.get("hp", 0))
         if safe_target is None:
-            return hp <= _retreat_threshold(state, role)
+            return hp <= _h.retreat_threshold(state, role)
 
-        safe_steps = max(0, _h.manhattan(_absolute_position(state), safe_target.position) - _JUNCTION_AOE_RANGE)
+        safe_steps = max(0, _h.manhattan(_h.absolute_position(state), safe_target.position) - _JUNCTION_AOE_RANGE)
         margin = _RETREAT_MARGIN
-        if self._in_enemy_aoe(state, _absolute_position(state), team_id=_team_id(state)):
+        if self._in_enemy_aoe(state, _h.absolute_position(state), team_id=_h.team_id(state)):
             margin += 10
         margin += int(state.self_state.inventory.get("heart", 0)) * 5
-        margin += min(_resource_total(state), 12) // 2
-        if not _has_role_gear(state, role):
+        margin += min(_h.resource_total(state), 12) // 2
+        if not _h.has_role_gear(state, role):
             margin += 10
         if (state.step or 0) >= 2_500:
             margin += 10 if role in {"aligner", "scrambler"} else 5
         return hp <= safe_steps + margin
 
     def _should_deposit_resources(self, state: MettagridState) -> bool:
-        cargo = _resource_total(state)
+        cargo = _h.resource_total(state)
         if cargo <= 0:
             return False
-        if cargo >= _deposit_threshold(state):
+        if cargo >= _h.deposit_threshold(state):
             return True
 
         safe_target = self._nearest_friendly_depot(state)
         if safe_target is None:
             return cargo >= 4
 
-        safe_distance = _h.manhattan(_absolute_position(state), safe_target.position)
+        safe_distance = _h.manhattan(_h.absolute_position(state), safe_target.position)
         if cargo >= 16 and safe_distance > 18:
             return True
         if cargo >= 8 and self._should_retreat(state, "miner", safe_target):
             return True
-        if cargo >= 12 and self._in_enemy_aoe(state, _absolute_position(state), team_id=_team_id(state)):
+        if cargo >= 12 and self._in_enemy_aoe(state, _h.absolute_position(state), team_id=_h.team_id(state)):
             return True
         return False
 
@@ -1241,7 +1234,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         return Action(name=action_name, vibe=vibe_name)
 
     def _update_stall_counter(self, state: MettagridState, current_pos: tuple[int, int]) -> None:
-        inventory_signature = _inventory_signature(state)
+        inventory_signature = _h.inventory_signature(state)
         if self._last_global_pos == current_pos and self._last_inventory_signature == inventory_signature:
             self._stalled_steps += 1
         else:
@@ -1290,14 +1283,14 @@ class SemanticCogAgentPolicy(AgentPolicy):
         return 0
 
     def _unstick_action(self, state: MettagridState, role: str) -> tuple[Action, str]:
-        current = _absolute_position(state)
+        current = _h.absolute_position(state)
         if role == "miner":
             self._world_model.forget_nearest(
                 position=current,
                 entity_type=f"{self._resource_bias}_extractor",
                 max_distance=2,
             )
-            for resource_name in _ELEMENTS:
+            for resource_name in _h._ELEMENTS:
                 self._world_model.forget_nearest(
                     position=current,
                     entity_type=f"{resource_name}_extractor",
@@ -1312,8 +1305,8 @@ class SemanticCogAgentPolicy(AgentPolicy):
             if nxt in blocked:
                 continue
             self._last_attempt = MoveAttempt(direction=direction, stationary_use=False)
-            return self._action(f"move_{direction}", vibe=_role_vibe(role)), f"unstick_{role}"
-        return self._hold(summary=f"unstick_{role}_hold", vibe=_role_vibe(role))
+            return self._action(f"move_{direction}", vibe=_h.role_vibe(role)), f"unstick_{role}"
+        return self._hold(summary=f"unstick_{role}_hold", vibe=_h.role_vibe(role))
 
 
 class MettagridSemanticPolicy(MultiAgentPolicy):
@@ -1341,165 +1334,6 @@ class MettagridSemanticPolicy(MultiAgentPolicy):
         self._shared_junctions.clear()
         for policy in self._agent_policies.values():
             policy.reset()
-
-
-def _absolute_position(state: MettagridState) -> tuple[int, int]:
-    return (
-        int(state.self_state.attributes.get("global_x", 0)),
-        int(state.self_state.attributes.get("global_y", 0)),
-    )
-
-
-def _attr_int(entity: SemanticEntity, name: str, default: int = 0) -> int:
-    value = entity.attributes.get(name)
-    return default if value is None else int(value)
-
-
-def _attr_str(entity: SemanticEntity, name: str) -> str | None:
-    value = entity.attributes.get(name)
-    if value is None:
-        return None
-    return str(value)
-
-
-def _has_role_gear(state: MettagridState, role: str) -> bool:
-    return int(state.self_state.inventory.get(role, 0)) > 0
-
-
-def _resource_total(state: MettagridState) -> int:
-    return sum(int(state.self_state.inventory.get(resource, 0)) for resource in _ELEMENTS)
-
-
-def _deposit_threshold(state: MettagridState) -> int:
-    if _has_role_gear(state, "miner"):
-        return 40
-    return 4
-
-
-def _team_id(state: MettagridState) -> str:
-    if state.team_summary is None:
-        return str(state.self_state.attributes.get("team", ""))
-    return state.team_summary.team_id
-
-
-def _needs_emergency_mining(state: MettagridState) -> bool:
-    if state.team_summary is None:
-        return False
-    return _team_min_resource(state) < _EMERGENCY_RESOURCE_LOW
-
-
-def _team_min_resource(state: MettagridState) -> int:
-    if state.team_summary is None:
-        return 0
-    return min(int(state.team_summary.shared_inventory.get(resource, 0)) for resource in _ELEMENTS)
-
-
-def _resource_priority(state: MettagridState, *, resource_bias: str) -> list[str]:
-    shared_inventory = {} if state.team_summary is None else state.team_summary.shared_inventory
-    return sorted(
-        _ELEMENTS,
-        key=lambda resource: (
-            int(shared_inventory.get(resource, 0)),
-            0 if resource == resource_bias else 1,
-            resource,
-        ),
-    )
-
-
-def _inventory_signature(state: MettagridState) -> tuple[tuple[str, int], ...]:
-    return tuple(sorted((name, int(value)) for name, value in state.self_state.inventory.items()))
-
-
-def _role_vibe(role: str) -> str:
-    if role in {"aligner", "miner", "scrambler", "scout"}:
-        return f"change_vibe_{role}"
-    return "change_vibe_default"
-
-
-def _retreat_threshold(state: MettagridState, role: str) -> int:
-    threshold = _HP_THRESHOLDS[role]
-    step = state.step or 0
-    if step >= 2_500:
-        if role in {"aligner", "scrambler"}:
-            threshold += 15
-        elif role == "miner":
-            threshold += 10
-    if not _has_role_gear(state, role):
-        threshold += 10
-    return threshold
-
-
-def _phase_name(state: MettagridState, role: str) -> str:
-    hp = int(state.self_state.inventory.get("hp", 0))
-    if hp <= _retreat_threshold(state, role):
-        return "retreat"
-    if not _has_role_gear(state, role):
-        if role != "miner" and not _team_can_afford_gear(state, role):
-            return "fund_gear"
-        return "regear"
-    if role in {"aligner", "scrambler"} and int(state.self_state.inventory.get("heart", 0)) <= 0:
-        return "hearts"
-    if role == "miner" and _resource_total(state) >= _deposit_threshold(state):
-        return "deposit"
-    if role == "miner":
-        return "economy"
-    if role == "aligner":
-        return "expand"
-    if role == "scrambler":
-        return "pressure"
-    return "explore"
-
-
-def _heart_batch_target(state: MettagridState, role: str) -> int:
-    if role not in _HEART_BATCH_TARGETS:
-        return 0
-    target = _HEART_BATCH_TARGETS[role]
-    step = state.step or 0
-    if role == "aligner" and step >= 3_000:
-        target = 3
-    return target
-
-
-def _team_can_afford_gear(state: MettagridState, role: str) -> bool:
-    if role not in _GEAR_COSTS:
-        return True
-    if state.team_summary is None:
-        return False
-    inventory = state.team_summary.shared_inventory
-    return all(int(inventory.get(resource, 0)) >= amount for resource, amount in _GEAR_COSTS[role].items())
-
-
-def _team_can_refill_hearts(state: MettagridState) -> bool:
-    if state.team_summary is None:
-        return False
-    inventory = state.team_summary.shared_inventory
-    if int(inventory.get("heart", 0)) > 0:
-        return True
-    return all(int(inventory.get(resource, 0)) >= 7 for resource in _ELEMENTS)
-
-
-def _heart_supply_capacity(state: MettagridState) -> int:
-    if state.team_summary is None:
-        return 0
-    inventory = state.team_summary.shared_inventory
-    return int(inventory.get("heart", 0)) + _team_min_resource(state) // 7
-
-
-def _should_batch_hearts(
-    state: MettagridState,
-    *,
-    role: str,
-    hub: KnownEntity | None,
-) -> bool:
-    if hub is None:
-        return False
-    hearts = int(state.self_state.inventory.get("heart", 0))
-    batch_target = _heart_batch_target(state, role)
-    if hearts <= 0 or hearts >= batch_target:
-        return False
-    if not _team_can_refill_hearts(state):
-        return False
-    return _h.manhattan(_absolute_position(state), hub.position) <= 1
 
 
 def _within_alignment_network(
