@@ -561,7 +561,7 @@ def train(
     seed_span: cc.Span | None = None,
     event_profiles: Sequence[EventProfile] | None = None,
     sweep_mode: bool = False,
-    routed_adapter: RoutedAdapterConfig | None = None,
+    routed_adapter: RoutedAdapterConfig | dict[str, object] | None = None,
 ) -> tools.TrainTool:
     teacher = _resolve_role_teacher(teacher)
     if isinstance(policy_architecture, str):
@@ -570,6 +570,11 @@ def train(
     if sweep_mode and routed_adapter is None and policy_architecture is None:
         routed_adapter = RoutedAdapterConfig(num_slots=num_agents)
         _apply_tuned_params(routed_adapter, "routed_adapter")
+
+    if isinstance(routed_adapter, dict):
+        routed_adapter_overrides = dict(routed_adapter)
+        routed_adapter_overrides.setdefault("num_slots", num_agents)
+        routed_adapter = RoutedAdapterConfig.model_validate(routed_adapter_overrides)
 
     if routed_adapter is not None and not routed_adapter.enabled:
         routed_adapter = None

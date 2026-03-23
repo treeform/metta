@@ -230,3 +230,37 @@ def test_parameter_batched_vmap_matches_loop_on_cuda(name: str, factory: Callabl
         torch.testing.assert_close(value, flat_loop_state[key], rtol=5e-4, atol=5e-4)
     for grad_vmap, grad_loop in zip(grads_vmap, grads_loop, strict=True):
         torch.testing.assert_close(grad_vmap, grad_loop, rtol=5e-4, atol=5e-4)
+
+
+@CUDA_REQUIRED
+@pytest.mark.cuda
+def test_slstm_parameter_batched_vmap_step_cuda_smoke() -> None:
+    torch.manual_seed(0)
+    device = torch.device("cuda")
+    dtype = torch.float32
+    ensemble = 2
+    batch = 2
+    hidden = 64
+
+    modules = [
+        sLSTMCore(sLSTMCoreConfig(hidden_size=hidden, num_heads=4, use_axon_layer=False)).to(device=device, dtype=dtype)
+        for _ in range(ensemble)
+    ]
+    for module in modules:
+        module.eval()
+
+    params_base, buffers_base = stack_module_state(modules)
+    state_base = torch.stack([module.init_state(batch=batch, device=device, dtype=dtype) for module in modules], dim=0)
+    x_base = torch.randn(batch, hidden, device=device, dtype=dtype)
+    resets = torch.zeros(batch, device=device, dtype=torch.bool)
+
+    params_vmap = _clone_params(params_base)
+    buffers_vmap = _clone_buffers(buffers_base)
+    state_vmap = state_base.clone(recurse=True)
+    x_vmap = x_base.detach().clone().requires_grad_(True)
+    y_vmap, next_state_vmap = _run_vmap(modules[0], params_vmap, buffers_vmap, state_vmap, x_vmap, resets)
+    grads_vmap = torch.autograd.grad(y_vmap.sum(), tuple(params_vmap.values()) + (x_vmap,))
+
+    assert y_vmap.shape == (ensemble, batch, hidden)
+    assert next_state_vmap.batch_size == torch.Size([ensemble, batch])
+    assert grads_vmap[-1].shape == x_vmap.shape
