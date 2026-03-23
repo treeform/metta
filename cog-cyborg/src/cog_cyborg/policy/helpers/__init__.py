@@ -5,6 +5,8 @@ Organized by concern:
 - geometry: Distance, direction, pathfinding, exploration offsets
 - resources: Inventory, team state, phase determination
 - targeting: Scoring, claiming, alignment network queries
+- cost_tracking: LLM API token usage aggregation
+- benchmarking: Run comparison and statistical analysis
 """
 
 from cog_cyborg.policy.helpers.geometry import (
