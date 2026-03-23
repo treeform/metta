@@ -106,6 +106,7 @@ for target in .claude/agents .codex/agents .cursor/agents .agent/subagents; do
   link_cogents "$target" subagents
 done
 
+link_cogents .codex/resources prompts
 link_cogents .agent/prompts prompts
 
 verify_cogents_layout

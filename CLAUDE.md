@@ -47,6 +47,7 @@ cloned as a sibling directory. Symlinks in this repo point there:
 - `.claude/agents` → `../../cogents/subagents`
 - `.codex/skills` → `../../cogents/skills`
 - `.codex/agents` → `../../cogents/subagents`
+- `.codex/resources` → `../../cogents/prompts`
 - `.cursor/skills` → `../../cogents/skills`
 - `.cursor/agents` → `../../cogents/subagents`
 - `.agent/prompts` → `../../cogents/prompts`

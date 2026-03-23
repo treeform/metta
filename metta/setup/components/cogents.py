@@ -12,6 +12,7 @@ SYMLINKS: dict[str, str] = {
     ".claude/agents": "subagents",
     ".codex/skills": "skills",
     ".codex/agents": "subagents",
+    ".codex/resources": "prompts",
     ".cursor/skills": "skills",
     ".cursor/agents": "subagents",
     ".agent/prompts": "prompts",

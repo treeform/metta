@@ -15,6 +15,11 @@ from metta.setup.components.cogents import SYMLINKS, CogentsSetup
 pytestmark = pytest.mark.setup
 
 
+def test_cogents_symlinks_include_codex_resources() -> None:
+    assert SYMLINKS[".codex/agents"] == "subagents"
+    assert SYMLINKS[".codex/resources"] == "prompts"
+
+
 def test_missing_cogents_paths_reports_missing_directories(tmp_path: Path) -> None:
     (tmp_path / "skills").mkdir()
 
