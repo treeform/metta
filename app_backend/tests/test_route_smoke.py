@@ -30,6 +30,12 @@ from metta.app_backend.models.tournament import (
 from metta.app_backend.test_support.client_adapter import get_user_headers
 from metta.app_backend.tournament.registry import SEASONS
 
+_COMPAT_VERSIONS_TARGET = "metta.app_backend.routes.tournament_routes.list_available_episode_runner_compat_versions"
+
+
+def _patch_compat_versions(*versions: str):
+    return patch(_COMPAT_VERSIONS_TARGET, new=AsyncMock(return_value=list(versions)))
+
 
 @pytest_asyncio.fixture
 async def seed_season(stats_repo: str) -> dict:  # type: ignore[unused-arg]
@@ -293,10 +299,7 @@ class TestTournamentRouteSmoke:
 
     @pytest.mark.asyncio
     async def test_list_available_compat_versions(self, test_client: TestClient):
-        with patch(
-            "metta.app_backend.routes.tournament_routes._list_available_episode_runner_compat_versions",
-            new=AsyncMock(return_value=["0.6", "0.5"]),
-        ):
+        with _patch_compat_versions("0.6", "0.5"):
             response = test_client.get("/tournament/compat-versions")
 
         assert response.status_code == 200
@@ -374,10 +377,7 @@ class TestTournamentRouteSmoke:
     async def test_roll_freeplay_season(
         self, test_client: TestClient, softmax_headers: dict, seed_rollable_freeplay_season: dict
     ):
-        with patch(
-            "metta.app_backend.routes.tournament_routes._list_available_episode_runner_compat_versions",
-            new=AsyncMock(return_value=["0.6"]),
-        ):
+        with _patch_compat_versions("0.6"):
             response = test_client.post(
                 f"/tournament/seasons/{seed_rollable_freeplay_season['season_id']}/roll",
                 json={"compat_version": "0.6"},
@@ -405,10 +405,7 @@ class TestTournamentRouteSmoke:
 
     @pytest.mark.asyncio
     async def test_roll_team_season(self, test_client: TestClient, softmax_headers: dict, seed_teams_season: dict):
-        with patch(
-            "metta.app_backend.routes.tournament_routes._list_available_episode_runner_compat_versions",
-            new=AsyncMock(return_value=["0.6"]),
-        ):
+        with _patch_compat_versions("0.6"):
             response = test_client.post(
                 f"/tournament/seasons/{seed_teams_season['season_id']}/roll",
                 json={"compat_version": "0.6"},
@@ -461,10 +458,7 @@ class TestTournamentRouteSmoke:
     async def test_roll_freeplay_by_season_id(
         self, test_client: TestClient, softmax_headers: dict, seed_rollable_freeplay_season: dict
     ):
-        with patch(
-            "metta.app_backend.routes.tournament_routes._list_available_episode_runner_compat_versions",
-            new=AsyncMock(return_value=["0.6"]),
-        ):
+        with _patch_compat_versions("0.6"):
             response = test_client.post(
                 f"/tournament/seasons/{seed_rollable_freeplay_season['season_id']}/roll",
                 json={"compat_version": "0.6"},
@@ -479,10 +473,7 @@ class TestTournamentRouteSmoke:
     async def test_roll_freeplay_with_migrate_active_players(
         self, test_client: TestClient, softmax_headers: dict, seed_rollable_freeplay_season: dict
     ):
-        with patch(
-            "metta.app_backend.routes.tournament_routes._list_available_episode_runner_compat_versions",
-            new=AsyncMock(return_value=["0.6"]),
-        ):
+        with _patch_compat_versions("0.6"):
             response = test_client.post(
                 f"/tournament/seasons/{seed_rollable_freeplay_season['season_id']}/roll",
                 json={"compat_version": "0.6", "migrate_active_players": True},
@@ -501,10 +492,7 @@ class TestTournamentRouteSmoke:
     async def test_roll_freeplay_rejects_unavailable_compat_version(
         self, test_client: TestClient, softmax_headers: dict, seed_rollable_freeplay_season: dict
     ):
-        with patch(
-            "metta.app_backend.routes.tournament_routes._list_available_episode_runner_compat_versions",
-            new=AsyncMock(return_value=["0.5"]),
-        ):
+        with _patch_compat_versions("0.5"):
             response = test_client.post(
                 f"/tournament/seasons/{seed_rollable_freeplay_season['season_id']}/roll",
                 json={"compat_version": "0.6"},
@@ -517,10 +505,7 @@ class TestTournamentRouteSmoke:
     async def test_update_current_season_compat_version(
         self, test_client: TestClient, softmax_headers: dict, seed_rollable_freeplay_season: dict
     ):
-        with patch(
-            "metta.app_backend.routes.tournament_routes._list_available_episode_runner_compat_versions",
-            new=AsyncMock(return_value=["0.7", "0.6"]),
-        ):
+        with _patch_compat_versions("0.7", "0.6"):
             response = test_client.post(
                 f"/tournament/seasons/{seed_rollable_freeplay_season['season_id']}"
                 "/update-current-season-compat-version",
@@ -550,10 +535,7 @@ class TestTournamentRouteSmoke:
     async def test_update_current_season_compat_version_rejects_unavailable(
         self, test_client: TestClient, softmax_headers: dict, seed_rollable_freeplay_season: dict
     ):
-        with patch(
-            "metta.app_backend.routes.tournament_routes._list_available_episode_runner_compat_versions",
-            new=AsyncMock(return_value=["0.6"]),
-        ):
+        with _patch_compat_versions("0.6"):
             response = test_client.post(
                 f"/tournament/seasons/{seed_rollable_freeplay_season['season_id']}"
                 "/update-current-season-compat-version",

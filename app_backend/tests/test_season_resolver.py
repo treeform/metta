@@ -1,37 +1,19 @@
+import pytest
+
 from metta.app_backend.tournament.season_resolver import parse_season_ref
 
 
-def test_parse_season_ref_simple_name():
-    name, version = parse_season_ref("beta-cogsguard")
-    assert name == "beta-cogsguard"
-    assert version is None
-
-
-def test_parse_season_ref_with_version():
-    name, version = parse_season_ref("beta-cogsguard:v2")
-    assert name == "beta-cogsguard"
-    assert version == 2
-
-
-def test_parse_season_ref_with_version_no_v():
-    name, version = parse_season_ref("beta-cogsguard:3")
-    assert name == "beta-cogsguard"
-    assert version == 3
-
-
-def test_parse_season_ref_with_invalid_version():
-    name, version = parse_season_ref("beta-cogsguard:invalid")
-    assert name == "beta-cogsguard:invalid"
-    assert version is None
-
-
-def test_parse_season_ref_with_invalid_v_version():
-    name, version = parse_season_ref("beta-cogsguard:vX")
-    assert name == "beta-cogsguard:vX"
-    assert version is None
-
-
-def test_parse_season_ref_with_empty_v_version():
-    name, version = parse_season_ref("beta-cogsguard:v")
-    assert name == "beta-cogsguard:v"
-    assert version is None
+@pytest.mark.parametrize(
+    ("season_ref", "expected"),
+    [
+        ("beta-cogsguard", ("beta-cogsguard", None)),
+        ("beta-cogsguard:v2", ("beta-cogsguard", 2)),
+        ("beta-cogsguard:3", ("beta-cogsguard", 3)),
+        ("foo:bar:v2", ("foo:bar", 2)),
+        ("beta-cogsguard:invalid", ("beta-cogsguard:invalid", None)),
+        ("beta-cogsguard:vX", ("beta-cogsguard:vX", None)),
+        ("beta-cogsguard:v", ("beta-cogsguard:v", None)),
+    ],
+)
+def test_parse_season_ref(season_ref: str, expected: tuple[str, int | None]) -> None:
+    assert parse_season_ref(season_ref) == expected

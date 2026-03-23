@@ -10,24 +10,10 @@ from sqlmodel import select
 
 from metta.app_backend.database import db_session
 from metta.app_backend.models.tournament import MettagridEnvConfig, Pool, PoolPlayer, Season
-from metta.app_backend.tournament.commissioners.base import CommissionerBase, MembershipChangeRequest
+from metta.app_backend.test_support.tournament import StubCommissioner, make_season
 from metta.app_backend.tournament.referees.base import MatchCounts, MatchRequest, RefereeBase
 from metta.app_backend.tournament.referees.envs import make_cogsguard_env
 from mettagrid.config.mettagrid_config import MettaGridConfig
-
-
-class _StubCommissioner(CommissionerBase):
-    season_name = "test-season"
-    display_name = "Test Season"
-    leaderboard_pool = None  # type: ignore[assignment]
-    entry_pool = None  # type: ignore[assignment]
-    referees: dict[str, RefereeBase] = {}
-
-    def get_new_submission_membership_changes(self, policy_version_id: UUID) -> list[MembershipChangeRequest]:
-        return []
-
-    async def get_membership_changes(self, pools: dict[str, Pool]) -> list[MembershipChangeRequest]:
-        return []
 
 
 class _StubReferee(RefereeBase):
@@ -92,7 +78,7 @@ async def test_create_env_config_persists_metadata(
 ) -> None:
     _ = stats_repo
     referee = _StubReferee()
-    commissioner = _StubCommissioner(season_id=uuid4())
+    commissioner = StubCommissioner(season_id=uuid4())
     compat_version = "0.5"
     git_commit = "deadbeef"
     monkeypatch.setattr("metta.app_backend.tournament.commissioners.base.settings.GIT_COMMIT", git_commit)
@@ -120,7 +106,7 @@ async def test_create_env_config_persists_metadata(
 @pytest.mark.asyncio
 async def test_get_or_create_env_config_allows_same_hash_across_env_names(stats_repo: str) -> None:
     _ = stats_repo
-    commissioner = _StubCommissioner(season_id=uuid4())
+    commissioner = StubCommissioner(season_id=uuid4())
     referee_a = _StubReferee()
     referee_b = _AltNameSameConfigReferee()
 
@@ -138,11 +124,11 @@ async def test_get_or_create_env_config_allows_same_hash_across_env_names(stats_
 async def test_ensure_pools_exist_rejects_compat_regeneration_on_server_mismatch(stats_repo: str) -> None:
     _ = stats_repo
     referee = _StubReferee()
-    commissioner = _StubCommissioner(season_id=uuid4())
+    commissioner = StubCommissioner(season_id=uuid4())
     season_id: UUID
 
     async with db_session() as session:
-        season = Season(name=f"compat-mismatch-{uuid4().hex[:8]}", canonical=True, compat_version="0.5")
+        season = make_season(f"compat-mismatch-{uuid4().hex[:8]}", compat_version="0.5")
         session.add(season)
         await session.flush()
         season_id = season.id
@@ -179,12 +165,12 @@ async def test_ensure_pools_exist_regenerates_pool_env_config_when_compat_change
 ) -> None:
     _ = stats_repo
     referee = _StubReferee()
-    commissioner = _StubCommissioner(season_id=uuid4())
+    commissioner = StubCommissioner(season_id=uuid4())
     season_id: UUID
     pool_id: UUID
 
     async with db_session() as session:
-        season = Season(name=f"compat-regenerate-{uuid4().hex[:8]}", canonical=True, compat_version="0.5")
+        season = make_season(f"compat-regenerate-{uuid4().hex[:8]}", compat_version="0.5")
         session.add(season)
         await session.flush()
         season_id = season.id
@@ -230,12 +216,12 @@ async def test_ensure_pools_exist_regenerates_pool_env_config_when_compat_change
 async def test_ensure_pools_exist_allows_existing_env_without_map_seed(stats_repo: str) -> None:
     _ = stats_repo
     referee = _StubReferee()
-    commissioner = _StubCommissioner(season_id=uuid4())
+    commissioner = StubCommissioner(season_id=uuid4())
     season_id: UUID
     env_id: UUID
 
     async with db_session() as session:
-        season = Season(name=f"missing-seed-{uuid4().hex[:8]}", canonical=True, compat_version="0.5")
+        season = make_season(f"missing-seed-{uuid4().hex[:8]}", compat_version="0.5")
         session.add(season)
         await session.flush()
         season_id = season.id

@@ -1,29 +1,25 @@
 from typing import cast
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from metta.app_backend.models.tournament import Pool, Season
+from metta.app_backend.models.tournament import Season
 from metta.app_backend.routes import tournament_routes
+from metta.app_backend.test_support.tournament import StubCommissioner, make_season
 from metta.app_backend.tournament import registry as tournament_registry
-from metta.app_backend.tournament.commissioners.base import CommissionerBase, MembershipChangeRequest
+from metta.app_backend.tournament.commissioners.base import CommissionerBase
 from metta.app_backend.tournament.commissioners.factory import build_commissioner
+from metta.app_backend.tournament.commissioners.teams.beta import BetaTeamsCommissioner
 from metta.app_backend.tournament.referees.base import RefereeBase
 
 
-class _DynamicCommissioner(CommissionerBase):
+class _DynamicCommissioner(StubCommissioner):
     season_name = "dynamic-season"
     display_name = "Dynamic Season"
     referees = cast(dict[str, RefereeBase], {"dynamic-pool": object()})
     leaderboard_pool = "dynamic-pool"
     entry_pool = "dynamic-pool"
-
-    def get_new_submission_membership_changes(self, policy_version_id: UUID) -> list[MembershipChangeRequest]:
-        return []
-
-    async def get_membership_changes(self, pools: dict[str, Pool]) -> list[MembershipChangeRequest]:
-        return []
 
 
 @pytest.mark.asyncio
@@ -34,8 +30,21 @@ async def test_build_commissioner_uses_live_registry_mapping(monkeypatch: pytest
 
 
 @pytest.mark.asyncio
+async def test_build_commissioner_loads_team_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    loaded: list[CommissionerBase] = []
+
+    async def _fake_load_config(self: CommissionerBase) -> None:
+        loaded.append(self)
+
+    monkeypatch.setattr(tournament_registry, "SEASONS", {BetaTeamsCommissioner.season_name: BetaTeamsCommissioner})
+    monkeypatch.setattr(BetaTeamsCommissioner, "_load_config", _fake_load_config)
+    commissioner = await build_commissioner(BetaTeamsCommissioner.season_name, season_id=uuid4())
+    assert loaded == [commissioner]
+
+
+@pytest.mark.asyncio
 async def test_resolve_season_uses_live_registry_mapping(monkeypatch: pytest.MonkeyPatch) -> None:
-    seeded_season = Season(name="dynamic-season", canonical=True, public=True)
+    seeded_season = make_season("dynamic-season")
     monkeypatch.setattr(tournament_registry, "SEASONS", {"dynamic-season": _DynamicCommissioner})
 
     async def _fake_resolve_season(_session: object, _name: str, _version: int | None = None) -> Season:

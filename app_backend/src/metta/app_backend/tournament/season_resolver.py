@@ -15,14 +15,10 @@ logger = logging.getLogger(__name__)
 
 
 def parse_season_ref(season_ref: str) -> tuple[str, int | None]:
-    if ":v" in season_ref:
-        name, version_str = season_ref.rsplit(":v", 1)
-        try:
-            return name, int(version_str)
-        except ValueError:
-            return season_ref, None
-    if ":" in season_ref:
-        name, version_str = season_ref.rsplit(":", 1)
+    for delimiter in (":v", ":"):
+        name, separator, version_str = season_ref.rpartition(delimiter)
+        if not separator:
+            continue
         try:
             return name, int(version_str)
         except ValueError:

@@ -68,16 +68,12 @@ from metta.app_backend.tournament.stage_stats import build_stage_stats_row, load
 logger = logging.getLogger(__name__)
 
 
-async def _list_available_episode_runner_compat_versions() -> list[str]:
-    return await list_available_episode_runner_compat_versions()
-
-
 async def _validate_requested_compat_version(raw_compat_version: str) -> str:
     compat_version = raw_compat_version.strip()
     if not compat_version:
         raise HTTPException(status_code=400, detail="compat_version is required")
 
-    available_compat_versions = await _list_available_episode_runner_compat_versions()
+    available_compat_versions = await list_available_episode_runner_compat_versions()
     if compat_version not in available_compat_versions:
         raise HTTPException(
             status_code=400,
@@ -706,7 +702,7 @@ def create_tournament_router() -> APIRouter:
     @router.get("/compat-versions")
     @timed_http_handler
     async def list_available_compat_versions(_user: NoAuthRequired) -> list[str]:
-        return await _list_available_episode_runner_compat_versions()
+        return await list_available_episode_runner_compat_versions()
 
     @router.get("/seasons/{season_name}/versions")
     @timed_http_handler

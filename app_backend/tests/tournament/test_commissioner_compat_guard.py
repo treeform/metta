@@ -1,43 +1,17 @@
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
 
 from metta.app_backend.models.tournament import Season
-from metta.app_backend.tournament.commissioners.base import CommissionerBase
-
-
-class _StubCommissioner(CommissionerBase):
-    season_name = "test-season"
-    display_name = "Test Season"
-    referees: dict = {}
-    leaderboard_pool = None  # type: ignore[assignment]
-    entry_pool = None  # type: ignore[assignment]
-
-    def get_new_submission_membership_changes(self, policy_version_id):
-        return []
-
-    async def get_membership_changes(self, pools):
-        return []
-
-
-def _make_season(*, compat_version: str | None = None, disabled_at=None) -> Season:
-    return Season(
-        id=uuid4(),
-        name="test-season",
-        version=1,
-        canonical=True,
-        compat_version=compat_version,
-        disabled_at=disabled_at,
-    )
+from metta.app_backend.test_support.tournament import StubCommissioner, make_db_session_context, make_season
 
 
 async def _run_n_iterations(
-    commissioner: _StubCommissioner,
+    commissioner: StubCommissioner,
     n: int,
     *,
     season: Season | None,
@@ -58,14 +32,7 @@ async def _run_n_iterations(
     class _StopLoop(Exception):
         pass
 
-    @asynccontextmanager
-    async def fake_db_session(*_, **__):
-        nonlocal in_db_session
-        in_db_session = True
-        try:
-            yield MagicMock()
-        finally:
-            in_db_session = False
+    fake_db_session = make_db_session_context()
 
     with (
         patch.object(commissioner, "_ensure_season_exists", new_callable=AsyncMock),
@@ -84,43 +51,39 @@ async def _run_n_iterations(
 async def test_server_compat_mismatch_runs_cycle():
     """Season requires 0.4 but server has 0.3 — cycle still runs.
     Env config resolution happens inside _run_cycle via _ensure_pools_exist, not in run()."""
-    commissioner = _StubCommissioner(season_id=uuid4())
-    season = _make_season(compat_version="0.4")
+    commissioner = StubCommissioner(season_id=uuid4())
+    season = make_season(compat_version="0.4")
     _, mock_run_cycle, _ = await _run_n_iterations(commissioner, 1, season=season, server_compat="0.3")
     mock_run_cycle.assert_called_once()
 
 
 @pytest.mark.asyncio
 async def test_server_compat_match_runs_cycle():
-    commissioner = _StubCommissioner(season_id=uuid4())
-    season = _make_season(compat_version="0.3")
+    commissioner = StubCommissioner(season_id=uuid4())
+    season = make_season(compat_version="0.3")
     _, mock_run_cycle, _ = await _run_n_iterations(commissioner, 1, season=season, server_compat="0.3")
     mock_run_cycle.assert_called_once()
 
 
 @pytest.mark.asyncio
 async def test_compat_none_runs_cycle():
-    commissioner = _StubCommissioner(season_id=uuid4())
-    season = _make_season(compat_version=None)
+    commissioner = StubCommissioner(season_id=uuid4())
+    season = make_season(compat_version=None)
     _, mock_run_cycle, _ = await _run_n_iterations(commissioner, 1, season=season, server_compat="0.3")
     mock_run_cycle.assert_called_once()
 
 
 @pytest.mark.asyncio
 async def test_disabled_season_exits():
-    commissioner = _StubCommissioner(season_id=uuid4())
-    season = _make_season(disabled_at=datetime.now(UTC))
+    commissioner = StubCommissioner(season_id=uuid4())
+    season = make_season(disabled_at=datetime.now(UTC))
     commissioner.season_id = season.id
-
-    @asynccontextmanager
-    async def fake_db_session(*_, **__):
-        yield MagicMock()
 
     with (
         patch.object(commissioner, "_ensure_season_exists", new_callable=AsyncMock),
         patch.object(commissioner, "_resolve_target_season", new_callable=AsyncMock, return_value=season),
         patch.object(commissioner, "_run_cycle", new_callable=AsyncMock, return_value=False) as mock_run_cycle,
-        patch("metta.app_backend.tournament.commissioners.base.db_session", fake_db_session),
+        patch("metta.app_backend.tournament.commissioners.base.db_session", make_db_session_context()),
         patch("metta.app_backend.tournament.commissioners.base.asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
         patch("metta.app_backend.tournament.commissioners.base.get_compat_version", return_value="0.3"),
     ):
