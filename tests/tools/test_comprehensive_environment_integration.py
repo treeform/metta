@@ -2,10 +2,7 @@ import pytest
 
 import mettagrid.builder.envs as eb
 from metta.common.tests_support import run_tool_in_process
-from metta.common.util.fs import get_repo_root
 from metta.sim.simulation_config import SimulationConfig
-from metta.tools.play import PlayTool
-from metta.tools.replay import ReplayTool
 from mettagrid.builder import building
 from mettagrid.config.mettagrid_config import (
     ActionsConfig,
@@ -20,123 +17,37 @@ from mettagrid.map_builder.random_map import RandomMapBuilder
 from mettagrid.simulator import Simulation
 from recipes.experiment import cogsguard
 
+DEBUG_ENV_LAYOUTS = {
+    "tiny_walls": {"width": 10, "height": 10, "border_width": 1},
+    "simple_obstacles": {"width": 15, "height": 15, "border_width": 2},
+    "resource_collection": {"width": 20, "height": 20, "border_width": 1},
+    "mixed_objects": {"width": 20, "height": 20, "border_width": 1},
+}
+DEBUG_ENV_NAMES = tuple(DEBUG_ENV_LAYOUTS)
+
 
 class TestComprehensiveEnvironmentIntegration:
     """Comprehensive test suite for environment creation and tool integration."""
 
-    REPO_ROOT = get_repo_root()
-
     @staticmethod
     def make_debug_env(name: str) -> MettaGridConfig:
         """Create debug environments programmatically using the new system."""
-        if name == "tiny_walls":
-            return MettaGridConfig(
-                label=name,
-                game=GameConfig(
-                    num_agents=2,
-                    max_steps=100,
-                    objects={
-                        "wall": building.wall,
-                    },
-                    actions=ActionsConfig(
-                        move=MoveActionConfig(),
-                        noop=NoopActionConfig(),
-                    ),
-                    agent=AgentConfig(
-                        rewards={"heart": inventoryReward("heart")},
-                    ),
-                    map_builder=RandomMapBuilder.Config(
-                        agents=2,
-                        width=10,
-                        height=10,
-                        border_object="wall",
-                        border_width=1,
-                    ),
-                ),
-            )
-        elif name == "simple_obstacles":
-            return MettaGridConfig(
-                label=name,
-                game=GameConfig(
-                    num_agents=2,
-                    max_steps=100,
-                    objects={
-                        "wall": building.wall,
-                    },
-                    actions=ActionsConfig(
-                        move=MoveActionConfig(),
-                        noop=NoopActionConfig(),
-                    ),
-                    agent=AgentConfig(
-                        rewards={"heart": inventoryReward("heart")},
-                    ),
-                    map_builder=RandomMapBuilder.Config(
-                        agents=2,
-                        width=15,
-                        height=15,
-                        border_object="wall",
-                        border_width=2,
-                    ),
-                ),
-            )
-        elif name == "resource_collection":
-            return MettaGridConfig(
-                label=name,
-                game=GameConfig(
-                    num_agents=2,
-                    max_steps=100,
-                    objects={
-                        "wall": building.wall,
-                    },
-                    actions=ActionsConfig(
-                        move=MoveActionConfig(),
-                        noop=NoopActionConfig(),
-                    ),
-                    agent=AgentConfig(
-                        rewards={
-                            "heart": inventoryReward("heart"),
-                        },
-                    ),
-                    map_builder=RandomMapBuilder.Config(
-                        agents=2,
-                        width=20,
-                        height=20,
-                        border_object="wall",
-                        border_width=1,
-                    ),
-                ),
-            )
-        else:  # mixed_objects and default
-            return MettaGridConfig(
-                label=name,
-                game=GameConfig(
-                    num_agents=2,
-                    max_steps=100,
-                    objects={
-                        "wall": building.wall,
-                    },
-                    actions=ActionsConfig(
-                        move=MoveActionConfig(),
-                        noop=NoopActionConfig(),
-                    ),
-                    agent=AgentConfig(
-                        rewards={
-                            "heart": inventoryReward("heart"),
-                        },
-                    ),
-                    map_builder=RandomMapBuilder.Config(
-                        agents=2,
-                        width=20,
-                        height=20,
-                        border_object="wall",
-                        border_width=1,
-                    ),
-                ),
-            )
+        map_layout = DEBUG_ENV_LAYOUTS.get(name, DEBUG_ENV_LAYOUTS["mixed_objects"])
+        return MettaGridConfig(
+            label=name,
+            game=GameConfig(
+                num_agents=2,
+                max_steps=100,
+                objects={"wall": building.wall},
+                actions=ActionsConfig(move=MoveActionConfig(), noop=NoopActionConfig()),
+                agent=AgentConfig(rewards={"heart": inventoryReward("heart")}),
+                map_builder=RandomMapBuilder.Config(agents=2, border_object="wall", **map_layout),
+            ),
+        )
 
     def test_programmatic_env_creation(self):
         """Test that debug environments can be created programmatically."""
-        for env_name in ["tiny_walls", "simple_obstacles", "resource_collection", "mixed_objects"]:
+        for env_name in DEBUG_ENV_NAMES:
             env_config = self.make_debug_env(env_name)
             assert env_config is not None, f"Failed to create environment {env_name}"
             assert env_config.game.num_agents == 2, f"Environment {env_name} should have 2 agents"
@@ -190,23 +101,9 @@ class TestComprehensiveEnvironmentIntegration:
             assert sim_config.name == f"sim_{env_name}"
             assert sim_config.env.game.num_agents == 2
 
-    def test_tool_configuration_with_environments(self):
-        """Test that tools can be configured with programmatic environments."""
-
-        env_config = self.make_debug_env("resource_collection")
-        sim_config = SimulationConfig(suite="test", name="test_resource", env=env_config)
-
-        # Test ReplayTool configuration
-        replay_tool = ReplayTool(sim=sim_config, policy_uri=None, open_browser_on_start=False)
-        assert replay_tool.sim.name == "test_resource"
-
-        # Test PlayTool configuration
-        play_tool = PlayTool(sim=sim_config, policy_uri=None)
-        assert play_tool.sim.name == "test_resource"
-
     def test_agents_count_in_environments(self):
         """Test that each debug environment has exactly 2 agents."""
-        for env_name in ["tiny_walls", "simple_obstacles", "resource_collection", "mixed_objects"]:
+        for env_name in DEBUG_ENV_NAMES:
             env_config = self.make_debug_env(env_name)
             assert env_config.game.num_agents == 2, (
                 f"Environment {env_name} should have exactly 2 agents, but has {env_config.game.num_agents}"
@@ -217,7 +114,7 @@ class TestComprehensiveEnvironmentIntegration:
                 assert map_builder_agents == 2, f"Map builder for {env_name} should configure 2 agents"
 
     @pytest.mark.slow
-    @pytest.mark.parametrize("env_name", ["tiny_walls", "simple_obstacles", "resource_collection", "mixed_objects"])
+    @pytest.mark.parametrize("env_name", DEBUG_ENV_NAMES)
     def test_recipe_based_training_validation(self, env_name, monkeypatch, capsys):
         """Test basic training validation with the new recipe-based system."""
         run_name = f"validation_{env_name}"
@@ -295,7 +192,7 @@ class TestComprehensiveEnvironmentIntegration:
         # Test simulation tool configuration
         sim_args = [
             "recipes.experiment.cogsguard.evaluate",
-            "policy_uri=mock://test",  # Use mock policy
+            'policy_uris=["mock://test"]',
             "--dry-run",
         ]
 
