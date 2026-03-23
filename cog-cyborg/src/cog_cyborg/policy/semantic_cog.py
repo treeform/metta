@@ -17,36 +17,19 @@ from mettagrid_sdk.games.cogsguard import (
 from mettagrid_sdk.sdk import MacroDirective, MettagridState, SemanticEntity
 
 from cog_cyborg.memory import MemoryStore
+from cog_cyborg.policy import helpers as _h
 from mettagrid.policy.policy import AgentPolicy, MultiAgentPolicy
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.simulator import Action
 from mettagrid.simulator.interface import AgentObservation
 
 _ELEMENTS = ("carbon", "oxygen", "germanium", "silicon")
-_MOVE_DELTAS = {
-    "north": (0, -1),
-    "south": (0, 1),
-    "east": (1, 0),
-    "west": (-1, 0),
-}
 _STATION_OFFSETS = {
     "aligner": (-3, 4),
     "scrambler": (-1, 4),
     "miner": (1, 4),
     "scout": (3, 4),
 }
-_ALIGNER_EXPLORE_OFFSETS = (
-    (0, -22),
-    (16, -16),
-    (22, 0),
-    (16, 16),
-    (0, 22),
-    (-16, 16),
-    (-22, 0),
-    (-16, -16),
-)
-_MINER_EXPLORE_OFFSETS = ((-28, -28), (28, -28), (-28, 28), (28, 28))
-_SCRAMBLER_EXPLORE_OFFSETS = ((36, -36), (36, 36), (-36, 36), (-36, -36))
 _HP_THRESHOLDS = COGSGUARD_ROLE_HP_THRESHOLDS
 _TEMP_BLOCK_STEPS = 10
 _HUB_ALIGN_DISTANCE = COGSGUARD_HUB_ALIGN_DISTANCE
@@ -226,7 +209,7 @@ class SharedWorldModel:
         candidates = self.entities(entity_type=entity_type, predicate=predicate)
         if not candidates:
             return None
-        return min(candidates, key=lambda entity: (_manhattan(position, entity.position), entity.position))
+        return min(candidates, key=lambda entity: (_h.manhattan(position, entity.position), entity.position))
 
     def occupied_cells(self, *, exclude: set[tuple[int, int]] | None = None) -> set[tuple[int, int]]:
         excluded = set() if exclude is None else exclude
@@ -264,7 +247,7 @@ class SharedWorldModel:
         max_distance: int,
     ) -> bool:
         nearest = self.nearest(position=position, entity_type=entity_type)
-        if nearest is None or _manhattan(position, nearest.position) > max_distance:
+        if nearest is None or _h.manhattan(position, nearest.position) > max_distance:
             return False
         key = f"{nearest.entity_type}@{nearest.global_x},{nearest.global_y}"
         self._entities.pop(key, None)
@@ -361,7 +344,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
             "heart_batch_target": _heart_batch_target(state, role),
             "target_kind": self._current_target_kind or "",
             "target_position": (
-                "" if self._current_target_position is None else _format_position(self._current_target_position)
+                "" if self._current_target_position is None else _h.format_position(self._current_target_position)
             ),
             "directive_role": directive.role or "",
             "directive_resource_bias": directive.resource_bias or "",
@@ -446,7 +429,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         ):
             self._clear_sticky_target()
         safe_target = self._nearest_hub(state)
-        safe_distance = 0 if safe_target is None else _manhattan(_absolute_position(state), safe_target.position)
+        safe_distance = 0 if safe_target is None else _h.manhattan(_absolute_position(state), safe_target.position)
         if self._should_retreat(state, role, safe_target):
             self._clear_target_claim()
             self._clear_sticky_target()
@@ -584,11 +567,11 @@ class SemanticCogAgentPolicy(AgentPolicy):
         current_pos = _absolute_position(state)
         hub = self._nearest_hub(state)
         center = (hub.global_x, hub.global_y) if hub is not None else current_pos
-        offsets = _explore_offsets(role)
+        offsets = _h.explore_offsets(role)
         offset_index = (self._explore_index + self._agent_id) % len(offsets)
         target = offsets[offset_index]
         absolute_target = (center[0] + target[0], center[1] + target[1])
-        if _manhattan(current_pos, absolute_target) <= 2:
+        if _h.manhattan(current_pos, absolute_target) <= 2:
             self._explore_index += 1
             offset_index = (self._explore_index + self._agent_id) % len(offsets)
             target = offsets[offset_index]
@@ -623,7 +606,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
             self._last_attempt = None
             return self._hold(summary=f"{summary}_hold", vibe=vibe)
 
-        direction = _direction_from_step(current, next_step)
+        direction = _h.direction_from_step(current, next_step)
         stationary_use = next_step == target and self._world_model.is_occupied(target)
         self._last_attempt = MoveAttempt(direction=direction, stationary_use=stationary_use)
         return self._action(f"move_{direction}", vibe=vibe), summary
@@ -671,7 +654,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
 
         blocked = self._world_model.occupied_cells(exclude={target})
         blocked.update(cell for cell, until_step in self._temp_blocks.items() if until_step >= self._step_index)
-        if _manhattan(current, target) <= 1:
+        if _h.manhattan(current, target) <= 1:
             return target
 
         min_x = min(current[0], target[0]) - _DEFAULT_BOUND_MARGIN
@@ -689,7 +672,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
                 break
             if cost > best_cost.get(node, cost):
                 continue
-            for dx, dy in _MOVE_DELTAS.values():
+            for dx, dy in _h._MOVE_DELTAS.values():
                 nxt = (node[0] + dx, node[1] + dy)
                 if nxt in blocked:
                     continue
@@ -700,11 +683,11 @@ class SemanticCogAgentPolicy(AgentPolicy):
                     continue
                 best_cost[nxt] = next_cost
                 came_from[nxt] = node
-                priority = next_cost + _manhattan(nxt, target)
+                priority = next_cost + _h.manhattan(nxt, target)
                 heapq.heappush(frontier, (priority, next_cost, nxt))
 
         if target not in came_from:
-            return _greedy_step(current, target, blocked)
+            return _h.greedy_step(current, target, blocked)
 
         step = target
         while came_from[step] != current:
@@ -721,7 +704,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
             return
         if self._last_attempt.stationary_use:
             return
-        dx, dy = _MOVE_DELTAS[self._last_attempt.direction]
+        dx, dy = _h._MOVE_DELTAS[self._last_attempt.direction]
         blocked_cell = (current_pos[0] + dx, current_pos[1] + dy)
         self._temp_blocks[blocked_cell] = self._step_index + _TEMP_BLOCK_STEPS
 
@@ -761,9 +744,9 @@ class SemanticCogAgentPolicy(AgentPolicy):
         if shared_friendly:
             shared_nearest = min(
                 shared_friendly,
-                key=lambda entity: (_manhattan(_absolute_position(state), entity.position), entity.position),
+                key=lambda entity: (_h.manhattan(_absolute_position(state), entity.position), entity.position),
             )
-            if depot is None or _manhattan(_absolute_position(state), shared_nearest.position) < _manhattan(
+            if depot is None or _h.manhattan(_absolute_position(state), shared_nearest.position) < _h.manhattan(
                 _absolute_position(state), depot.position
             ):
                 depot = shared_nearest
@@ -952,7 +935,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
             candidates.extend(
                 sorted(
                     matches,
-                    key=lambda entity: (_manhattan(current_pos, entity.position), entity.position),
+                    key=lambda entity: (_h.manhattan(current_pos, entity.position), entity.position),
                 )
             )
         if not candidates:
@@ -967,8 +950,8 @@ class SemanticCogAgentPolicy(AgentPolicy):
             return candidates[0]
 
         candidate = candidates[0]
-        sticky_distance = _manhattan(current_pos, sticky.position)
-        candidate_distance = _manhattan(current_pos, candidate.position)
+        sticky_distance = _h.manhattan(current_pos, sticky.position)
+        candidate_distance = _h.manhattan(current_pos, candidate.position)
         if candidate.position != sticky.position and candidate_distance + _TARGET_SWITCH_THRESHOLD < sticky_distance:
             return candidate
         return sticky
@@ -981,7 +964,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         hub = self._nearest_hub(state)
         if hub is None:
             return False
-        return _manhattan(_absolute_position(state), hub.position) <= 1
+        return _h.manhattan(_absolute_position(state), hub.position) <= 1
 
     def _sticky_miner_target(self, state: MettagridState) -> KnownEntity | None:
         if self._sticky_target_kind is None or self._sticky_target_position is None:
@@ -1106,7 +1089,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
 
     def _macro_snapshot(self, state: MettagridState, role: str) -> dict[str, int | str | bool]:
         safe_target = self._nearest_friendly_depot(state)
-        safe_distance = 0 if safe_target is None else _manhattan(_absolute_position(state), safe_target.position)
+        safe_distance = 0 if safe_target is None else _h.manhattan(_absolute_position(state), safe_target.position)
         hp = int(state.self_state.inventory.get("hp", 0))
         team_id = _team_id(state)
         in_enemy_aoe = self._in_enemy_aoe(state, _absolute_position(state), team_id=team_id)
@@ -1159,7 +1142,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
                 sum(
                     1
                     for neutral in unreachable_junctions
-                    if _manhattan(candidate.position, neutral.position) <= _JUNCTION_ALIGN_DISTANCE
+                    if _h.manhattan(candidate.position, neutral.position) <= _JUNCTION_ALIGN_DISTANCE
                 )
                 for candidate in frontier_junctions
             ),
@@ -1174,7 +1157,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
                 sum(
                     1
                     for neutral in neutral_junctions
-                    if _manhattan(enemy.position, neutral.position) <= _JUNCTION_AOE_RANGE
+                    if _h.manhattan(enemy.position, neutral.position) <= _JUNCTION_AOE_RANGE
                 )
                 for enemy in enemy_junctions
             ),
@@ -1211,7 +1194,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
             predicate=lambda entity: entity.owner not in {None, "neutral", team_id},
         )
         for enemy in enemies:
-            if _manhattan(position, enemy.position) <= _JUNCTION_AOE_RANGE:
+            if _h.manhattan(position, enemy.position) <= _JUNCTION_AOE_RANGE:
                 return True
         return False
 
@@ -1220,7 +1203,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         if safe_target is None:
             return hp <= _retreat_threshold(state, role)
 
-        safe_steps = max(0, _manhattan(_absolute_position(state), safe_target.position) - _JUNCTION_AOE_RANGE)
+        safe_steps = max(0, _h.manhattan(_absolute_position(state), safe_target.position) - _JUNCTION_AOE_RANGE)
         margin = _RETREAT_MARGIN
         if self._in_enemy_aoe(state, _absolute_position(state), team_id=_team_id(state)):
             margin += 10
@@ -1243,7 +1226,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         if safe_target is None:
             return cargo >= 4
 
-        safe_distance = _manhattan(_absolute_position(state), safe_target.position)
+        safe_distance = _h.manhattan(_absolute_position(state), safe_target.position)
         if cargo >= 16 and safe_distance > 18:
             return True
         if cargo >= 8 and self._should_retreat(state, "miner", safe_target):
@@ -1323,8 +1306,8 @@ class SemanticCogAgentPolicy(AgentPolicy):
         self._explore_index += 1
         blocked = self._world_model.occupied_cells()
         blocked.update(cell for cell, until_step in self._temp_blocks.items() if until_step >= self._step_index)
-        for direction in _unstick_directions(self._agent_id, self._step_index):
-            dx, dy = _MOVE_DELTAS[direction]
+        for direction in _h.unstick_directions(self._agent_id, self._step_index):
+            dx, dy = _h._MOVE_DELTAS[direction]
             nxt = (current[0] + dx, current[1] + dy)
             if nxt in blocked:
                 continue
@@ -1516,29 +1499,7 @@ def _should_batch_hearts(
         return False
     if not _team_can_refill_hearts(state):
         return False
-    return _manhattan(_absolute_position(state), hub.position) <= 1
-
-
-def _direction_from_step(current: tuple[int, int], next_step: tuple[int, int]) -> str:
-    dx = next_step[0] - current[0]
-    dy = next_step[1] - current[1]
-    if dx == 1:
-        return "east"
-    if dx == -1:
-        return "west"
-    if dy == 1:
-        return "south"
-    if dy == -1:
-        return "north"
-    raise ValueError(f"Non-adjacent step from {current} to {next_step}")
-
-
-def _manhattan(a: tuple[int, int], b: tuple[int, int]) -> int:
-    return abs(a[0] - b[0]) + abs(a[1] - b[1])
-
-
-def _format_position(position: tuple[int, int]) -> str:
-    return f"{position[0]},{position[1]}"
+    return _h.manhattan(_absolute_position(state), hub.position) <= 1
 
 
 def _within_alignment_network(
@@ -1547,7 +1508,7 @@ def _within_alignment_network(
 ) -> bool:
     for source in sources:
         max_distance = _HUB_ALIGN_DISTANCE if source.entity_type == "hub" else _JUNCTION_ALIGN_DISTANCE
-        if _manhattan(candidate, source.position) <= max_distance:
+        if _h.manhattan(candidate, source.position) <= max_distance:
             return True
     return False
 
@@ -1560,13 +1521,13 @@ def _aligner_target_score(
     enemy_junctions: list[KnownEntity],
     claimed_by_other: bool,
 ) -> tuple[float, float]:
-    distance = float(_manhattan(current_position, candidate.position))
+    distance = float(_h.manhattan(current_position, candidate.position))
     expansion = sum(
-        1 for entity in unreachable if _manhattan(candidate.position, entity.position) <= _JUNCTION_ALIGN_DISTANCE
+        1 for entity in unreachable if _h.manhattan(candidate.position, entity.position) <= _JUNCTION_ALIGN_DISTANCE
     )
     enemy_aoe = (
         1.0
-        if any(_manhattan(candidate.position, enemy.position) <= _JUNCTION_AOE_RANGE for enemy in enemy_junctions)
+        if any(_h.manhattan(candidate.position, enemy.position) <= _JUNCTION_AOE_RANGE for enemy in enemy_junctions)
         else 0.0
     )
     return (
@@ -1605,40 +1566,15 @@ def _scramble_target_score(
     candidate: KnownEntity,
     neutral_junctions: list[KnownEntity],
 ) -> tuple[float, float]:
-    distance = float(_manhattan(current_position, candidate.position))
+    distance = float(_h.manhattan(current_position, candidate.position))
     blocked_neutrals = sum(
-        1 for neutral in neutral_junctions if _manhattan(candidate.position, neutral.position) <= _JUNCTION_AOE_RANGE
+        1 for neutral in neutral_junctions if _h.manhattan(candidate.position, neutral.position) <= _JUNCTION_AOE_RANGE
     )
-    corner_pressure = min(_manhattan(hub_position, candidate.position) / 8.0, 10.0)
+    corner_pressure = min(_h.manhattan(hub_position, candidate.position) / 8.0, 10.0)
     return (
         distance - blocked_neutrals * 4.0 - corner_pressure,
         -float(blocked_neutrals),
     )
-
-
-def _greedy_step(
-    current: tuple[int, int],
-    target: tuple[int, int],
-    blocked: set[tuple[int, int]],
-) -> tuple[int, int] | None:
-    candidates = []
-    for direction, (dx, dy) in _MOVE_DELTAS.items():
-        nxt = (current[0] + dx, current[1] + dy)
-        if nxt in blocked:
-            continue
-        candidates.append((_manhattan(nxt, target), direction, nxt))
-    if not candidates:
-        return None
-    candidates.sort()
-    return candidates[0][2]
-
-
-def _explore_offsets(role: str) -> tuple[tuple[int, int], ...]:
-    if role == "miner":
-        return _MINER_EXPLORE_OFFSETS
-    if role == "scrambler":
-        return _SCRAMBLER_EXPLORE_OFFSETS
-    return _ALIGNER_EXPLORE_OFFSETS
 
 
 def _spawn_relative_station_target(agent_id: int, role: str) -> tuple[int, int] | None:
@@ -1646,13 +1582,3 @@ def _spawn_relative_station_target(agent_id: int, role: str) -> tuple[int, int] 
     if station_targets is None:
         return None
     return station_targets.get(agent_id)
-
-
-def _unstick_directions(agent_id: int, step_index: int) -> tuple[str, ...]:
-    orders = (
-        ("north", "east", "south", "west"),
-        ("east", "south", "west", "north"),
-        ("south", "west", "north", "east"),
-        ("west", "north", "east", "south"),
-    )
-    return orders[(agent_id + step_index) % len(orders)]
