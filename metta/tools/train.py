@@ -22,9 +22,10 @@ from metta.common.util.log_config import getRankAwareLogger, init_logging
 from metta.common.wandb.context import WandbConfig, WandbContext, WandbRun
 from metta.rl.checkpoint_manager import CheckpointManager
 from metta.rl.curriculum import Curriculum
+from metta.rl.external import inspect_external_env
 from metta.rl.loss.diff_horde import DiffHordeLossConfig
 from metta.rl.loss.losses import LossesConfig
-from metta.rl.policy_assets import PolicyAssetConfig, PolicyAssetRegistry
+from metta.rl.policy_assets import OptimizerConfig, PolicyAssetConfig, PolicyAssetRegistry
 from metta.rl.trainer import Trainer
 from metta.rl.trainer_config import TorchProfilerConfig, TrainerConfig
 from metta.rl.training import (
@@ -78,6 +79,24 @@ def _default_policy_architecture() -> PolicyArchitecture:
     from metta.agent.policies.default import DefaultPolicyConfig  # noqa: PLC0415
 
     return DefaultPolicyConfig()
+
+
+def _prewarm_cuda_extensions(
+    *,
+    distributed_helper: DistributedHelper,
+    system_device: str,
+    policy_assets: dict[str, PolicyAssetConfig],
+) -> None:
+    if torch.device(system_device).type != "cuda":
+        return
+
+    if distributed_helper.is_master():
+        from cortex import prewarm_policy_kernels  # noqa: PLC0415
+
+        for asset in policy_assets.values():
+            prewarm_policy_kernels(asset.architecture)
+
+    distributed_helper.synchronize()
 
 
 class TrainTool(Tool):
@@ -138,7 +157,7 @@ class TrainTool(Tool):
         if run_from_cli and self.group:
             self._validate_sweep_compatibility()
 
-        if self.wandb == WandbConfig.Unconfigured():
+        if self.wandb == WandbConfig.Unconfigured() and "wandb.enabled" not in args:
             self.wandb = auto_wandb_config(self.run)
 
         if self.group:
@@ -232,6 +251,11 @@ class TrainTool(Tool):
 
     def invoke(self, args: dict[str, str]) -> int | None:
         distributed_helper = DistributedHelper(self.system)
+        _prewarm_cuda_extensions(
+            distributed_helper=distributed_helper,
+            system_device=str(self.system.device),
+            policy_assets=self.policy_assets,
+        )
 
         losses_cfg = self.losses or self.trainer.losses
         # Only request per-step env info when a configured loss explicitly needs it. This keeps
@@ -411,6 +435,27 @@ class TrainTool(Tool):
         *,
         cuda_teacher=None,
     ) -> Trainer:
+        expected_batch_size = env.total_parallel_agents * self.trainer.bptt_horizon
+        expected_minibatch_size = min(self.trainer.minibatch_size, expected_batch_size)
+        if expected_minibatch_size % self.trainer.bptt_horizon != 0:
+            expected_minibatch_size = (expected_minibatch_size // self.trainer.bptt_horizon) * self.trainer.bptt_horizon
+        expected_minibatch_size = max(self.trainer.bptt_horizon, expected_minibatch_size)
+
+        if self.trainer.batch_size != expected_batch_size or self.trainer.minibatch_size != expected_minibatch_size:
+            logger.info(
+                "Aligning trainer batch geometry to env: batch_size %s -> %s, minibatch_size %s -> %s",
+                self.trainer.batch_size,
+                expected_batch_size,
+                self.trainer.minibatch_size,
+                expected_minibatch_size,
+            )
+            self.trainer = self.trainer.model_copy(
+                update={
+                    "batch_size": expected_batch_size,
+                    "minibatch_size": expected_minibatch_size,
+                }
+            )
+
         trainer = Trainer(
             self.trainer,
             env,
@@ -429,9 +474,24 @@ class TrainTool(Tool):
         return trainer
 
     def _finalize_policy_assets(self, *, run_from_cli: bool) -> None:
+        default_optimizer = OptimizerConfig()
+        shared_optimizer = self.trainer.optimizer.model_copy(deep=True)
+
         trainable_assets = [
             (name, cfg) for name, cfg in self.policy_assets.items() if cfg.trainable and cfg.optimizer is not None
         ]
+
+        synced_assets: list[str] = []
+        for name, cfg in trainable_assets:
+            if cfg.optimizer == default_optimizer and shared_optimizer != default_optimizer:
+                cfg.optimizer = shared_optimizer.model_copy(deep=True)
+                synced_assets.append(name)
+
+        if synced_assets:
+            logger.info(
+                "policy_assets[%s]: using trainer.optimizer defaults",
+                ", ".join(synced_assets),
+            )
 
         if run_from_cli:
             if len(trainable_assets) != 1:
@@ -595,8 +655,9 @@ class TrainTool(Tool):
         for component in self.extra_components:
             trainer.register(component)
 
-        for component in self.training_env.curriculum.get_trainer_components():
-            trainer.register(component)
+        if self.training_env.curriculum is not None:
+            for component in self.training_env.curriculum.get_trainer_components():
+                trainer.register(component)
 
         if self.scheduler is not None:
             trainer.register(LossScheduler(self.scheduler))
@@ -701,8 +762,13 @@ class TrainTool(Tool):
             self.training_env.forward_pass_minibatch_target_size, 4
         )
 
-        env_cfg = Curriculum(self.training_env.curriculum).get_task().config
-        num_agents = int(env_cfg.game.num_agents)
+        if self.training_env.source == "mettagrid":
+            assert self.training_env.curriculum is not None
+            env_cfg = Curriculum(self.training_env.curriculum).get_task().config
+            num_agents = int(env_cfg.game.num_agents)
+        else:
+            assert self.training_env.external is not None
+            num_agents = int(inspect_external_env(self.training_env.external).num_agents)
         num_workers = self.training_env.num_workers
         if self.training_env.vectorization == "serial":
             num_workers = 1
@@ -734,11 +800,17 @@ class TrainTool(Tool):
         self.checkpointer.epoch_interval = 1
 
         # Run evaluation after first epoch with short episodes for fast validation
-        self.evaluator.epoch_interval = 1
         self.evaluator.allow_eval_without_stats = True
+
+        if self.training_env.source != "mettagrid":
+            self.evaluator.epoch_interval = 0
+            return
+
+        self.evaluator.epoch_interval = 1
 
         # Create a short evaluation environment (100 steps instead of 1000+)
         # This makes evaluations complete in ~10-20 seconds instead of minutes
+        assert self.training_env.curriculum is not None
         curriculum = Curriculum(self.training_env.curriculum)
         eval_env = curriculum.get_task().config.model_copy(deep=True)
         eval_env.game.max_steps = 100

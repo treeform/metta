@@ -1,6 +1,6 @@
 profiles/
 eval_plots/
-external/
+/external/
 notebooks/**/resources
 
 # Environment and IDE

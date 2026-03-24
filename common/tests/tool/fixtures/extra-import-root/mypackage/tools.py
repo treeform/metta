@@ -70,6 +70,21 @@ class EffectiveConfigTool(Tool):
         return 0
 
 
+class PreparationArgsTool(Tool):
+    """Tool used to validate that apply_defaults_and_mutations sees overrides."""
+
+    value: str = "default"
+    prepared_value: str = "unset"
+
+    def apply_defaults_and_mutations(self, args: dict[str, str]) -> None:
+        self.prepared_value = args.get("value", "missing")
+
+    def invoke(self, args: dict[str, str]) -> int | None:
+        print(f"value={self.value}")
+        print(f"prepared_value={self.prepared_value}")
+        return 0
+
+
 class LiteralNoneTool(Tool):
     """Tool for regression testing string literal 'none' overrides."""
 

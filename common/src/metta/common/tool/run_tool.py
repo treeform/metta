@@ -573,6 +573,7 @@ constructor/function vs configuration overrides based on introspection.
     #   - If function: bind parameters from nested_cli/cli_args using annotations
     # ----------------------------------------------------------------------------------
     func_args_for_invoke: dict[str, str] = {}  # what we pass to tool.invoke (as strings)
+    preparation_args: dict[str, str] = {}
     try:
         if inspect.isclass(tool_maker) and issubclass(tool_maker, Tool):
             if known_args.verbose and nested_cli:
@@ -582,6 +583,7 @@ constructor/function vs configuration overrides based on introspection.
                     output_info(f"  {k} = {nested_cli[k]}")
             tool_cfg = tool_maker.model_validate(nested_cli)
             remaining_args = {}  # all dotted/top-level consumed by model validation
+            preparation_args = {k: str(v) for k, v in cli_args.items()}
         else:
             # Tool maker function that returns a Tool instance
             sig = inspect.signature(tool_maker)
@@ -705,9 +707,12 @@ constructor/function vs configuration overrides based on introspection.
                 output_exception(f"{red('Error applying override')} {key}={value}: {e}")
                 return 1
 
+    if not preparation_args:
+        preparation_args = {**func_args_for_invoke, **{key: str(value) for key, value in override_args.items()}}
+
     # Apply tool-specific defaults/mutations once, before any "explain/validate/run" flow.
     try:
-        tool_cfg.apply_defaults_and_mutations(func_args_for_invoke)
+        tool_cfg.apply_defaults_and_mutations(preparation_args)
     except Exception:
         output_exception(red("Tool config preparation failed"))
         return 1

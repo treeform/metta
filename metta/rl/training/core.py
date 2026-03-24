@@ -558,15 +558,29 @@ class CoreTrainingLoop:
             # Allow losses to mutate td (policy inference, bookkeeping, etc.)
             with context.stopwatch("_rollout.inference"):
                 context.training_env_id = training_env_id
-                self.trajectory_isolator.prepare_rollout_slices(rollout_td=td)
-                policy_batches = self.trajectory_isolator.build_rollout_policy_batches()
-                for batch in policy_batches:
-                    policy = context.policy_assets.get(batch.policy_name)
+                prepare_direct_rollout_step = getattr(self.trajectory_isolator, "prepare_direct_rollout_step", None)
+                finalize_direct_rollout_step = getattr(self.trajectory_isolator, "finalize_direct_rollout_step", None)
+                direct_rollout_step = None
+                if prepare_direct_rollout_step is not None and finalize_direct_rollout_step is not None:
+                    direct_rollout_step = prepare_direct_rollout_step(
+                        rollout_td=td,
+                        training_env_id=training_env_id,
+                    )
+                if direct_rollout_step is not None:
+                    policy = context.policy_assets.get(direct_rollout_step.policy_name)
                     with torch.no_grad():
-                        policy.forward(batch.stitched_td)
-                    self.trajectory_isolator.apply_rollout_policy_batch(batch)
-                self.trajectory_isolator.finalize_rollout_slices()
-                self.trajectory_isolator.writeback_rollout_tds(rollout_td=td)
+                        policy.forward(direct_rollout_step.policy_td)
+                    finalize_direct_rollout_step(direct_rollout_step)
+                else:
+                    self.trajectory_isolator.prepare_rollout_slices(rollout_td=td)
+                    policy_batches = self.trajectory_isolator.build_rollout_policy_batches()
+                    for batch in policy_batches:
+                        policy = context.policy_assets.get(batch.policy_name)
+                        with torch.no_grad():
+                            policy.forward(batch.stitched_td)
+                        self.trajectory_isolator.apply_rollout_policy_batch(batch)
+                    self.trajectory_isolator.finalize_rollout_slices()
+                    self.trajectory_isolator.writeback_rollout_tds(rollout_td=td)
                 # Some rollout postprocessors mutate rewards in-place (e.g. intrinsic shaping).
                 # Keep baseline init and EMA updates aligned to the finalized rewards.
                 rewards_f32 = td["rewards"].to(dtype=torch.float32)

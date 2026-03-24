@@ -223,7 +223,10 @@ class VectorizedTrainingEnvironment(TrainingEnvironment):
         num_workers = cfg.num_workers
         async_factor = cfg.async_factor
 
-        if cfg.vectorization == "serial":
+        if cfg.source == "external" and cfg.external is not None and cfg.external.api == "native_puffer":
+            num_workers = 1
+            async_factor = 1
+        elif cfg.vectorization == "serial":
             num_workers = 1
             async_factor = 1
         else:

@@ -198,7 +198,13 @@ class ProgressLogger(TrainerComponent):
         self._previous_agent_step = ctx.agent_step
 
     def _latest_metrics(self) -> Dict[str, float]:
+        metrics: Dict[str, float] = {}
         stats_reporter = getattr(self.context, "stats_reporter", None)
-        if stats_reporter is None:
-            return {}
-        return stats_reporter.get_latest_payload() or {}
+        if stats_reporter is not None:
+            metrics.update(stats_reporter.get_latest_payload() or {})
+
+        evaluator = getattr(self.context, "evaluator", None)
+        if evaluator is not None and hasattr(evaluator, "get_latest_payload"):
+            metrics.update(evaluator.get_latest_payload() or {})
+
+        return metrics

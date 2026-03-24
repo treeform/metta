@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from contextlib import closing
+
 import gymnasium as gym
 import numpy as np
 import torch
@@ -71,8 +73,7 @@ def test_vectorized_training_environment_supports_external_gymnasium_env() -> No
         num_workers=1,
         forward_pass_minibatch_target_size=1,
     )
-    env = VectorizedTrainingEnvironment(env_cfg)
-    try:
+    with closing(VectorizedTrainingEnvironment(env_cfg)) as env:
         observations, rewards, dones, truncateds, teacher_actions, info, training_env_id, mask, num_steps = (
             env.get_observations()
         )
@@ -90,8 +91,57 @@ def test_vectorized_training_environment_supports_external_gymnasium_env() -> No
         assert num_steps == int(mask.sum().item())
 
         env.send_actions(np.zeros(observations.shape[0], dtype=np.int32))
-    finally:
-        env.close()
+
+
+def test_vectorized_training_environment_supports_native_external_training_env() -> None:
+    env_cfg = TrainingEnvironmentConfig(
+        source="external",
+        curriculum=None,
+        external=ExternalEnvironmentConfig(
+            api="native_puffer",
+            factory_path="external_envs.popgym.make_popgym_puffer_env",
+            kwargs={"env_id": "popgym-PositionOnlyCartPoleEasy-v0"},
+        ),
+        vectorization="multiprocessing",
+        async_factor=2,
+        num_workers=2,
+        forward_pass_minibatch_target_size=4,
+    )
+    with closing(VectorizedTrainingEnvironment(env_cfg)) as env:
+        observations, rewards, dones, truncateds, teacher_actions, info, training_env_id, mask, num_steps = (
+            env.get_observations()
+        )
+
+        assert env.policy_env_info.observation_kind == "box"
+        assert tuple(env.single_observation_space.shape) == (2,)
+        assert int(env.single_action_space.n) == 2
+        assert env.batch_info.batch_size == 4
+        assert env.batch_info.num_envs == 4
+        assert env.total_parallel_agents == 4
+        assert observations.shape == (4, 2)
+        assert rewards.shape == (4,)
+        assert dones.shape == (4,)
+        assert truncateds.shape == (4,)
+        assert teacher_actions.shape == (4,)
+        assert isinstance(info, list)
+        assert isinstance(training_env_id, slice)
+        assert num_steps == int(mask.sum().item()) == 4
+
+        env.send_actions(np.zeros(observations.shape[0], dtype=np.int32))
+
+
+def test_inspect_external_env_supports_native_cartpole() -> None:
+    env_info = inspect_external_env(
+        ExternalEnvironmentConfig(
+            api="native_puffer",
+            factory_path="external_envs.popgym.make_cartpole_puffer_env",
+        )
+    )
+
+    assert env_info.num_agents == 1
+    assert tuple(env_info.single_observation_space.shape) == (4,)
+    assert int(env_info.single_action_space.n) == 2
+    assert env_info.policy_env_info.observation_kind == "box"
 
 
 def test_inspect_external_env_uses_box_adapter_defaults() -> None:

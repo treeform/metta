@@ -84,6 +84,9 @@ class NoOpEvaluator(TrainerComponent):
     def on_epoch_end(self, epoch: int) -> None:  # type: ignore[override]
         pass
 
+    def get_latest_payload(self) -> dict[str, float] | None:
+        return None
+
 
 def _resolve_eval_policy_uri(
     *,
@@ -346,6 +349,16 @@ class ExternalEvaluator(TrainerComponent):
         self._seed = seed
         self._wandb_run = wandb_run
         self._prev_epoch_for_evaluation: Optional[int] = None
+        self._latest_payload: dict[str, float] | None = None
+
+    def register(self, context) -> None:  # type: ignore[override]
+        super().register(context)
+        context.evaluator = self
+
+    def get_latest_payload(self) -> dict[str, float] | None:
+        if self._latest_payload is None:
+            return None
+        return self._latest_payload.copy()
 
     def should_evaluate(self, epoch: int) -> bool:
         interval = self._config.epoch_interval
@@ -405,6 +418,7 @@ class ExternalEvaluator(TrainerComponent):
             payload["evaluator/external_return_std"],
             payload["evaluator/external_length_mean"],
         )
+        self._latest_payload = payload.copy()
         if self._wandb_run:
             self._wandb_run.log(payload, step=self.context.agent_step)
 
@@ -413,6 +427,29 @@ class ExternalEvaluator(TrainerComponent):
         try:
             policy.reset()
             policy.reset_memory()
+
+            if self._env_config.api == "native_puffer":
+                observations, _infos = env.reset(seed=episode_seed)
+                dones = np.zeros(1, dtype=np.float32)
+                truncateds = np.zeros(1, dtype=np.float32)
+                episode_return = 0.0
+                episode_length = 0
+
+                while not (bool(dones[0]) or bool(truncateds[0])):
+                    action = self._compute_actions(
+                        policy,
+                        observations=observations,
+                        dones=dones,
+                        truncateds=truncateds,
+                        t_in_row=episode_length,
+                    )
+                    observations, rewards, terminals, truncations, _infos = env.step(action)
+                    episode_return += float(rewards[0])
+                    episode_length += 1
+                    dones = terminals.astype(np.float32, copy=False)
+                    truncateds = truncations.astype(np.float32, copy=False)
+
+                return episode_return, episode_length
 
             if self._env_config.api == "gymnasium":
                 observation, _info = env.reset(seed=episode_seed)

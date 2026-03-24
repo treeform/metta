@@ -6,7 +6,7 @@ import hashlib
 from pathlib import Path
 
 import torch
-from torch.utils.cpp_extension import load
+from cortex.kernels.cuda.extension_loader import safe_load_extension
 
 from metta.rl.training.cuda_teacher import register_cuda_teacher
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
@@ -103,7 +103,7 @@ class CudaThinkyPolicy:
         self.device = device
 
         # Compile CUDA extension (hash in name forces rebuild on header changes)
-        self._ext = load(
+        self._ext = safe_load_extension(
             name=f"thinky_cuda_{_sources_hash()}",
             sources=[str(CUDA_DIR / "thinky_cuda.cu")],
             extra_include_paths=[str(CUDA_DIR)],

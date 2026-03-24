@@ -1,34 +1,44 @@
 from __future__ import annotations
 
+from cortex.cells import sLSTMCellConfig
 from cortex.rl.feature_extractors import BoxMLPFeatureExtractorConfig
 
 from metta.agent.policies.default import DefaultPolicyConfig
-from metta.rl.trainer_config import TrainerConfig
-from metta.rl.training import TrainingEnvironmentConfig
 from metta.rl.training.teacher import TeacherConfig
-from recipes.experiment import cartpole, meltingpot, overcooked, popgym
+from recipes.external import cartpole, meltingpot, overcooked, popgym
 
 
 def test_cartpole_recipe_uses_external_env_defaults() -> None:
     tool = cartpole.train()
-    assert tool.training_env.external is not None
-    default_training_env = TrainingEnvironmentConfig(source="external", external=tool.training_env.external)
-    default_trainer = TrainerConfig()
 
     assert tool.training_env.source == "external"
-    assert tool.training_env.external.env_id == "CartPole-v1"
-    assert tool.training_env.async_factor == default_training_env.async_factor
-    assert (
-        tool.training_env.forward_pass_minibatch_target_size == default_training_env.forward_pass_minibatch_target_size
-    )
-    assert tool.training_env.auto_workers == default_training_env.auto_workers
-    assert tool.trainer.batch_size == default_trainer.batch_size
-    assert tool.trainer.minibatch_size == default_trainer.minibatch_size
-    assert tool.trainer.bptt_horizon == default_trainer.bptt_horizon
+    assert tool.training_env.external is not None
+    assert tool.training_env.external.api == "native_puffer"
+    assert tool.training_env.external.factory_path == "external_envs.popgym.make_cartpole_puffer_env"
+    assert tool.training_env.num_workers == 1
+    assert tool.training_env.auto_workers is False
+    assert tool.training_env.async_factor == 1
+    assert tool.training_env.forward_pass_minibatch_target_size == 1280
+    assert tool.trainer.total_timesteps == 15_000_000
+    assert tool.trainer.batch_size == 81_920
+    assert tool.trainer.minibatch_size == 81_920
+    assert tool.trainer.bptt_horizon == 64
+    assert tool.trainer.update_epochs == 2
+    assert tool.trainer.optimizer.learning_rate == 0.001
+    assert tool.trajectory_isolation.slices[0].advantage.gamma == 1.0
     assert tool.stats_reporter.progress_metric == "overview/reward"
+    tool.apply_defaults_and_mutations({"run": "local.test_cartpole"})
+    assert tool.policy_assets["learner0"].optimizer is not None
+    assert tool.policy_assets["learner0"].optimizer.learning_rate == 0.001
     architecture = tool.policy_assets["learner0"].architecture
     assert isinstance(architecture, DefaultPolicyConfig)
+    assert architecture.actor_hidden == 8
+    assert architecture.critic_hidden == 16
+    assert architecture.cortex_num_layers == 1
+    assert architecture.cortex_cells == [sLSTMCellConfig()]
     assert isinstance(architecture.feature_extractor, BoxMLPFeatureExtractorConfig)
+    assert architecture.feature_extractor.hidden_features == []
+    assert architecture.feature_extractor.output_dim == 8
 
 
 def test_cartpole_recipe_forces_trainer_side_teacher_execution() -> None:
@@ -49,12 +59,63 @@ def test_popgym_recipe_uses_factory_and_flatten_adapter() -> None:
 
     assert tool.training_env.source == "external"
     assert tool.training_env.external is not None
-    assert tool.training_env.external.factory_path == "metta.rl.public_envs.make_popgym_env"
-    assert tool.training_env.external.kwargs["env_id"] == "popgym-CountRecallEasy-v0"
-    assert tool.training_env.external.observation_adapter == "flatten"
+    assert tool.training_env.external.api == "native_puffer"
+    assert tool.training_env.external.factory_path == "external_envs.popgym.make_popgym_puffer_env"
+    assert tool.training_env.external.kwargs["env_id"] == "popgym-VelocityOnlyCartpoleEasy-v0"
+    assert tool.training_env.external.kwargs["antialias"] is False
+    assert tool.training_env.external.kwargs["previous_action"] is False
+    assert tool.training_env.external.kwargs["count_recall_fix_action_space"] is False
+    assert tool.training_env.external.kwargs["count_recall_error_clamp"] is None
+    assert tool.training_env.auto_workers is False
+    assert tool.training_env.num_workers == 1
+    assert tool.training_env.async_factor == 1
+    assert tool.training_env.forward_pass_minibatch_target_size == popgym.PPO_FORWARD_PASS_MINIBATCH_TARGET_SIZE
+    assert tool.trainer.total_timesteps == popgym.PPO_TOTAL_TIMESTEPS
+    assert tool.trainer.batch_size == popgym.PPO_BATCH_SIZE
+    assert tool.trainer.minibatch_size == popgym.PPO_MINIBATCH_SIZE
+    assert tool.trainer.bptt_horizon == popgym.PPO_BPTT_HORIZON
+    assert tool.trainer.update_epochs == popgym.PPO_UPDATE_EPOCHS
+    assert tool.trainer.optimizer.learning_rate == 0.001
+    assert tool.trajectory_isolation.slices[0].advantage.gamma == 1.0
+    assert tool.evaluator.epoch_interval == 10
+    assert tool.evaluator.num_external_episodes == 8
+    assert tool.stats_reporter.progress_metric == "overview/reward"
+    tool.apply_defaults_and_mutations({"run": "local.test_popgym"})
+    assert tool.policy_assets["learner0"].optimizer is not None
+    assert tool.policy_assets["learner0"].optimizer.learning_rate == 0.001
     architecture = tool.policy_assets["learner0"].architecture
     assert isinstance(architecture, DefaultPolicyConfig)
+    assert architecture.actor_hidden == 8
+    assert architecture.critic_hidden == 16
+    assert architecture.cortex_num_layers == 1
+    assert architecture.cortex_cells == [sLSTMCellConfig()]
     assert architecture.pass_state_during_training is True
+    assert isinstance(architecture.feature_extractor, BoxMLPFeatureExtractorConfig)
+    assert architecture.feature_extractor.hidden_features == []
+    assert architecture.feature_extractor.output_dim == 8
+
+
+def test_popgym_count_recall_recipe_keeps_count_recall_defaults() -> None:
+    tool = popgym.count_recall()
+
+    assert tool.training_env.external is not None
+    assert tool.training_env.external.api == "native_puffer"
+    assert tool.training_env.external.factory_path == "external_envs.popgym.make_popgym_puffer_env"
+    assert tool.training_env.external.kwargs["env_id"] == "popgym-CountRecallEasy-v0"
+    assert tool.training_env.external.kwargs["antialias"] is False
+    assert tool.training_env.external.kwargs["previous_action"] is False
+    assert tool.training_env.external.kwargs["count_recall_fix_action_space"] is True
+    assert tool.training_env.external.kwargs["count_recall_error_clamp"] == 4.0
+    assert tool.training_env.auto_workers is False
+    assert tool.training_env.num_workers == 1
+    assert tool.training_env.forward_pass_minibatch_target_size == popgym.PPO_FORWARD_PASS_MINIBATCH_TARGET_SIZE
+    assert tool.trainer.total_timesteps == popgym.PPO_TOTAL_TIMESTEPS
+    assert tool.trainer.batch_size == popgym.PPO_BATCH_SIZE
+    assert tool.trainer.minibatch_size == popgym.PPO_MINIBATCH_SIZE
+    assert tool.trainer.bptt_horizon == popgym.PPO_BPTT_HORIZON
+    assert tool.trainer.update_epochs == popgym.PPO_UPDATE_EPOCHS
+    assert tool.stats_reporter.progress_metric == "overview/reward"
+    assert tool.stats_reporter.progress_metric_label is None
 
 
 def test_popgym_battleship_recipe_enables_discrete_action_wrapper() -> None:
@@ -62,8 +123,11 @@ def test_popgym_battleship_recipe_enables_discrete_action_wrapper() -> None:
 
     assert tool.training_env.external is not None
     assert tool.training_env.external.kwargs["env_id"] == "popgym-BattleshipEasy-v0"
+    assert tool.training_env.external.kwargs["antialias"] is False
     assert tool.training_env.external.kwargs["previous_action"] is True
     assert tool.training_env.external.kwargs["discrete_action"] is True
+    assert tool.training_env.external.kwargs["count_recall_fix_action_space"] is False
+    assert tool.training_env.external.kwargs["count_recall_error_clamp"] is None
 
 
 def test_meltingpot_recipe_uses_flatten_defaults() -> None:

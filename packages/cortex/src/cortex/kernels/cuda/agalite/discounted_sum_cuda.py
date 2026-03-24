@@ -4,9 +4,9 @@ import os
 from typing import TYPE_CHECKING, Callable, Tuple
 
 import torch
+from cortex.kernels.cuda.extension_loader import safe_load_extension
 from cortex.utils import autograd_function_vmap_passthrough
 from torch.autograd import Function
-from torch.utils.cpp_extension import load
 
 if not TYPE_CHECKING:
     from torch._dynamo import disable
@@ -32,15 +32,18 @@ def _load_ext():
         os.path.join(_mod_path, "discounted_sum_binding.cpp"),
         os.path.join(_mod_path, "discounted_sum_kernels.cu"),
     ]
-    _ext = load(
+    _ext = safe_load_extension(
         name="agalite_discounted_sum",
         sources=sources,
         extra_cflags=["-O3"],
         extra_cuda_cflags=["-O3", "-Xptxas", "-O3"],
-        build_directory=None,
         verbose=False,
     )
     return _ext
+
+
+def prewarm_discounted_sum_cuda() -> None:
+    _load_ext()
 
 
 def _prepare_start_state(start_state: torch.Tensor, x: torch.Tensor) -> Tuple[torch.Tensor, Tuple[int, ...]]:
@@ -154,4 +157,4 @@ def discounted_sum_cuda(start_state: torch.Tensor, x: torch.Tensor, discounts: t
     return _DiscountedSumCUDA.apply(start_state, x, discounts)
 
 
-__all__ = ["discounted_sum_cuda"]
+__all__ = ["discounted_sum_cuda", "prewarm_discounted_sum_cuda"]

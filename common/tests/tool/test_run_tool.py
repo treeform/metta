@@ -163,6 +163,17 @@ def test_tool_preparation_runs_before_invoke(invoke_run_tool):
     assert "x=2" in output
 
 
+def test_tool_preparation_sees_post_construction_overrides(invoke_run_tool):
+    result = invoke_run_tool(
+        "mypackage.tools.PreparationArgsTool",
+        "value=override",
+    )
+    assert result.returncode == 0
+    output = result.stdout + result.stderr
+    assert "value=override" in output
+    assert "prepared_value=override" in output
+
+
 def test_two_token_not_treated_as_bare_tool(invoke_run_tool):
     """Verify two-token form 'tool recipe' is not treated as bare tool.
 

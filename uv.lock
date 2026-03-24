@@ -22,6 +22,7 @@ members = [
     "metta-app-backend",
     "metta-chatprop",
     "metta-common",
+    "metta-popgym",
     "metta-pr-similarity-mcp",
     "metta-replay-analysis",
     "mettagrid",
@@ -2493,6 +2494,7 @@ dependencies = [
     { name = "asana" },
     { name = "bidict" },
     { name = "boto3" },
+    { name = "cog-cognition" },
     { name = "cog-cyborg" },
     { name = "cogames" },
     { name = "cogames-agents" },
@@ -2519,6 +2521,7 @@ dependencies = [
     { name = "metta-app-backend" },
     { name = "metta-chatprop" },
     { name = "metta-common" },
+    { name = "metta-popgym" },
     { name = "metta-replay-analysis" },
     { name = "mettagrid-sdk" },
     { name = "ninja" },
@@ -2570,7 +2573,6 @@ mamba = [
 ]
 public-envs = [
     { name = "overcooked-ai" },
-    { name = "popgym" },
     { name = "shimmy", extra = ["meltingpot"] },
 ]
 tribal-village = [
@@ -2645,6 +2647,7 @@ requires-dist = [
     { name = "asana", specifier = ">=5.2.2" },
     { name = "bidict", specifier = ">=0.23.1" },
     { name = "boto3", specifier = ">=1.38.32" },
+    { name = "cog-cognition", editable = "cog-cognition" },
     { name = "cog-cyborg", editable = "cog-cyborg" },
     { name = "cogames", editable = "packages/cogames" },
     { name = "cogames-agents", editable = "cogames-agents" },
@@ -2673,6 +2676,7 @@ requires-dist = [
     { name = "metta-app-backend", editable = "app_backend" },
     { name = "metta-chatprop", editable = "chatprop" },
     { name = "metta-common", editable = "common" },
+    { name = "metta-popgym", editable = "external-envs/popgym" },
     { name = "metta-replay-analysis", editable = "replay_analysis" },
     { name = "mettagrid-sdk", editable = "mettagrid-sdk" },
     { name = "ninja", specifier = ">=1.11.1" },
@@ -2687,7 +2691,6 @@ requires-dist = [
     { name = "pettingzoo", specifier = ">=1.25" },
     { name = "pixie-python", specifier = ">=4.3.0" },
     { name = "plotly", specifier = ">=6.1.1" },
-    { name = "popgym", marker = "extra == 'public-envs'" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2.9" },
     { name = "pufferlib-core", editable = "packages/pufferlib-core" },
     { name = "pyarrow", specifier = ">=21.0.0" },
@@ -2959,6 +2962,21 @@ dev = [
     { name = "pytest-cov", specifier = ">=6.1.1" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "ruff", specifier = ">=0.11.13" },
+]
+
+[[package]]
+name = "metta-popgym"
+version = "0.1.0"
+source = { editable = "external-envs/popgym" }
+dependencies = [
+    { name = "numpy" },
+    { name = "pufferlib-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "numpy", specifier = ">=2.3.3,<3" },
+    { name = "pufferlib-core", editable = "packages/pufferlib-core" },
 ]
 
 [[package]]
@@ -4033,19 +4051,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/f9/e2/3e91f31a7d2b083fe6ef3fa267035b518369d9511ffab804f839851d2779/pluggy-1.6.0.tar.gz", hash = "sha256:7dcc130b76258d33b90f61b658791dede3486c3e6bfb003ee5c9bfb396dd22f3", size = 69412, upload-time = "2025-05-15T12:30:07.975Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/54/20/4d324d65cc6d9205fabedc306948156824eb9f0ee1633355a8f7ec5c66bf/pluggy-1.6.0-py3-none-any.whl", hash = "sha256:e920276dd6813095e9377c0bc5566d94c932c33b27a3e3945d8389c374dd4746", size = 20538, upload-time = "2025-05-15T12:30:06.134Z" },
-]
-
-[[package]]
-name = "popgym"
-version = "1.0.6"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "gymnasium" },
-    { name = "numpy" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/d7/00/5622284465ca906e457dcdf5aaec4b7d814d44bf339e4e0c90a700afe14d/popgym-1.0.6.tar.gz", hash = "sha256:87aeb14c3294780160c2b62572ebcc76b8f33b3a82c72fc4ce2aec0801f7ce2c", size = 72287, upload-time = "2024-04-03T09:10:53.087Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/47/b0/41fce7d8938e2a6514c55bb016390fddcf15466743675cb4f42f38031f6a/popgym-1.0.6-py3-none-any.whl", hash = "sha256:cb9f98f7424aefb78e88249f8ebb429fbc8d37de3d9810a5fa9d6b1ec9245c35", size = 104295, upload-time = "2024-04-03T09:10:51.198Z" },
 ]
 
 [[package]]

@@ -224,7 +224,7 @@ class SweepTool(Tool):
             self.sweep_dir = f"{self.system.data_dir}/sweeps/{self.sweep_name}"
 
         # Auto-configure wandb if not set (similar to TrainTool)
-        if self.wandb == WandbConfig.Unconfigured():
+        if self.wandb == WandbConfig.Unconfigured() and "wandb.enabled" not in args:
             self.wandb = auto_wandb_config(self.sweep_name)
 
         # Create sweep directory

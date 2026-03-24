@@ -14,6 +14,7 @@ dependencies = [
   "asana>=5.2.2",
   "bidict>=0.23.1",
   "boto3>=1.38.32",
+  "cog-cognition",
   "cogames",
   "cogames-agents",
   "cogames-rl-researcher",
@@ -40,6 +41,7 @@ dependencies = [
   "metta-app-backend",
   "metta-chatprop",
   "metta-common",
+  "metta-popgym",
   "metta-replay-analysis",
   "numpy==2.3.3",
   "ninja>=1.11.1",
@@ -94,12 +96,7 @@ license = "MIT"
 [project.optional-dependencies]
 tribal-village = ["tribal-village"]
 mamba = ["mamba-ssm"]
-public-envs = [
-  "shimmy[meltingpot]",
-  "dm-meltingpot; python_version < '3.12'",
-  "overcooked-ai",
-  "popgym",
-]
+public-envs = ["shimmy[meltingpot]", "dm-meltingpot; python_version < '3.12'", "overcooked-ai"]
 
 [dependency-groups]
 testing = [
@@ -151,7 +148,7 @@ filterwarnings = [
 markers = ["slow: marks tests as slow (deselect with '-m \"not slow\"')"]
 console_output_style = "progress"
 addopts = "-n auto --import-mode=importlib --ignore-glob=**/bazel-*"
-pythonpath = [".", "packages/mettagrid/python/src"]
+pythonpath = [".", "packages/mettagrid/python/src", "external-envs/popgym/src"]
 norecursedirs = ["bazel-*", ".bazel_output"]
 
 [tool.uv]
@@ -172,6 +169,7 @@ members = [
   "packages/cogames",
   "packages/cortex",
   "packages/gitta",
+  "external-envs/popgym",
   "mettagrid-sdk",
   "packages/mettagrid",
   "packages/pufferlib-core",
@@ -181,6 +179,7 @@ members = [
 ]
 
 [tool.uv.sources]
+cog-cognition = { workspace = true }
 cogames-agents = { workspace = true }
 cogames-rl-researcher = { workspace = true }
 cog-cyborg = { workspace = true }
@@ -191,6 +190,7 @@ mettagrid-sdk = { workspace = true }
 metta-agent = { workspace = true }
 metta-app-backend = { workspace = true }
 metta-common = { workspace = true }
+metta-popgym = { workspace = true }
 metta-replay-analysis = { workspace = true }
 pufferlib-core = { workspace = true }
 softmax = { workspace = true }

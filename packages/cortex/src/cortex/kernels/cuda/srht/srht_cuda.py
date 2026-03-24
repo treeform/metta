@@ -3,9 +3,9 @@ from __future__ import annotations
 import os
 
 import torch
+from cortex.kernels.cuda.extension_loader import safe_load_extension
 from cortex.utils import autograd_function_vmap_passthrough
 from torch.autograd import Function
-from torch.utils.cpp_extension import load
 
 _mod_path = os.path.dirname(__file__)
 _ext = None
@@ -16,7 +16,7 @@ def _load_ext():
     if _ext is not None:
         return _ext
 
-    _ext = load(
+    _ext = safe_load_extension(
         name="srht_cuda",
         sources=[
             os.path.join(_mod_path, "srht_binding.cpp"),
@@ -24,10 +24,13 @@ def _load_ext():
         ],
         extra_cflags=["-O3"],
         extra_cuda_cflags=["-O3", "-Xptxas", "-O3"],
-        build_directory=None,
         verbose=False,
     )
     return _ext
+
+
+def prewarm_srht_cuda() -> None:
+    _load_ext()
 
 
 class _SRHTCudaFunc(Function):
@@ -74,4 +77,4 @@ def srht_cuda(
     return _SRHTCudaFunc.apply(x_btd, signs_h, perm_h, normalize)
 
 
-__all__ = ["srht_cuda"]
+__all__ = ["srht_cuda", "prewarm_srht_cuda"]

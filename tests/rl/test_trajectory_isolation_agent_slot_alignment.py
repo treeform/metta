@@ -246,6 +246,72 @@ def test_build_rollout_policy_batches_single_slice_fast_path() -> None:
     assert torch.equal(updated["actions"], torch.zeros(2, dtype=torch.int32))
 
 
+def test_prepare_direct_rollout_step_single_slice_fast_path() -> None:
+    config = TrajectoryIsolationConfig(
+        slices=[
+            TrajectoryIsolationSliceConfig(
+                name="default",
+                env_ratio=1.0,
+                policies=["learner0"],
+                losses=[],
+            )
+        ]
+    )
+    isolator = TrajectoryIsolator(config=config)
+    runtime_slice = TrajectoryIsolationSliceRuntime(
+        cfg=config.slices[0],
+        lower=0.0,
+        upper=1.0,
+        env_mask=torch.tensor([True, True], dtype=torch.bool),
+    )
+    isolator._slice_plan = [runtime_slice]
+    isolator._context = SimpleNamespace(losses={}, current_slice_cfg=None)
+
+    rollout_td = TensorDict(
+        {"agent_slot_ids": torch.arange(2, dtype=torch.long).view(-1, 1)},
+        batch_size=[2],
+        device=torch.device("cpu"),
+    )
+
+    direct_step = isolator.prepare_direct_rollout_step(rollout_td=rollout_td, training_env_id=slice(0, 2))
+
+    assert direct_step is not None
+    assert direct_step.policy_name == "learner0"
+    assert direct_step.policy_td is rollout_td
+
+
+def test_prepare_direct_rollout_step_requires_full_slice_coverage() -> None:
+    config = TrajectoryIsolationConfig(
+        slices=[
+            TrajectoryIsolationSliceConfig(
+                name="default",
+                env_ratio=1.0,
+                policies=["learner0"],
+                losses=[],
+            )
+        ]
+    )
+    isolator = TrajectoryIsolator(config=config)
+    runtime_slice = TrajectoryIsolationSliceRuntime(
+        cfg=config.slices[0],
+        lower=0.0,
+        upper=1.0,
+        env_mask=torch.tensor([True, False], dtype=torch.bool),
+    )
+    isolator._slice_plan = [runtime_slice]
+    isolator._context = SimpleNamespace(losses={}, current_slice_cfg=None)
+
+    rollout_td = TensorDict(
+        {"agent_slot_ids": torch.arange(2, dtype=torch.long).view(-1, 1)},
+        batch_size=[2],
+        device=torch.device("cpu"),
+    )
+
+    direct_step = isolator.prepare_direct_rollout_step(rollout_td=rollout_td, training_env_id=slice(0, 2))
+
+    assert direct_step is None
+
+
 def test_writeback_rollout_tds_uses_direct_mode_for_compatible_shapes() -> None:
     config = TrajectoryIsolationConfig(
         slices=[

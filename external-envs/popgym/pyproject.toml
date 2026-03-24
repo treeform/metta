@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools==80.9.0", "wheel==0.45.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "metta-popgym"
+version = "0.1.0"
+description = "First-party POPGym environments for Metta"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+dependencies = ["numpy>=2.3.3,<3", "pufferlib-core"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["external_envs*"]
+namespaces = true
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.package-data]
+"external_envs.popgym" = ["py.typed"]

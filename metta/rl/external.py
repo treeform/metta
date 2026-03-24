@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from contextlib import closing
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -10,6 +11,7 @@ from pydantic import Field, model_validator
 
 import pufferlib
 import pufferlib.emulation
+import pufferlib.spaces
 import pufferlib.vector
 from mettagrid.base_config import Config
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
@@ -18,8 +20,22 @@ from mettagrid.util.module import load_symbol
 logger = logging.getLogger(__name__)
 
 
+def _to_gym_space(space: Any) -> gym.Space[Any]:
+    if isinstance(space, gym.Space):
+        return space
+    if isinstance(space, pufferlib.spaces.Box):
+        low = np.asarray(space.low)
+        high = np.asarray(space.high)
+        return gym.spaces.Box(low=low, high=high, shape=tuple(int(dim) for dim in space.shape), dtype=space.dtype)
+    if isinstance(space, pufferlib.spaces.Discrete):
+        return gym.spaces.Discrete(int(space.n))
+    if isinstance(space, pufferlib.spaces.MultiDiscrete):
+        return gym.spaces.MultiDiscrete(np.asarray(space.nvec, dtype=np.int64))
+    raise TypeError(f"Unsupported external space type {type(space).__name__}")
+
+
 class ExternalEnvironmentConfig(Config):
-    api: Literal["gymnasium", "pettingzoo_parallel"] = "gymnasium"
+    api: Literal["gymnasium", "pettingzoo_parallel", "native_puffer"] = "gymnasium"
     env_id: str | None = None
     factory_path: str | None = None
     kwargs: dict[str, Any] = Field(default_factory=dict)
@@ -34,7 +50,9 @@ class ExternalEnvironmentConfig(Config):
         if has_env_id == has_factory:
             raise ValueError("ExternalEnvironmentConfig requires exactly one of env_id or factory_path")
         if self.api != "gymnasium" and self.env_id is not None:
-            raise ValueError("env_id is only supported for gymnasium environments; use factory_path for PettingZoo")
+            raise ValueError(
+                "env_id is only supported for gymnasium environments; use factory_path for PettingZoo/native_puffer"
+            )
         return self
 
 
@@ -294,6 +312,9 @@ def _build_raw_env(cfg: ExternalEnvironmentConfig) -> Any:
 
 
 def _build_adapted_env(cfg: ExternalEnvironmentConfig) -> Any:
+    if cfg.api == "native_puffer":
+        raise ValueError("native_puffer environments do not use gymnasium observation adapters")
+
     env = _build_raw_env(cfg)
     if cfg.api == "gymnasium":
         adapter = _load_observation_adapter(cfg, env.observation_space)
@@ -307,13 +328,27 @@ def _build_adapted_env(cfg: ExternalEnvironmentConfig) -> Any:
 
 
 def make_external_env(cfg: ExternalEnvironmentConfig) -> Any:
+    if cfg.api == "native_puffer":
+        assert cfg.factory_path is not None
+        factory = load_symbol(cfg.factory_path)
+        if not callable(factory):
+            raise TypeError(f"Loaded native external env factory {cfg.factory_path!r} is not callable")
+        env = factory(num_envs=1, buf=None, seed=0, **cfg.kwargs)
+        if not isinstance(env, pufferlib.PufferEnv):
+            raise TypeError(
+                f"native_puffer external env factories must return a pufferlib.PufferEnv, got {type(env).__name__}"
+            )
+        return env
     return _build_adapted_env(cfg)
 
 
 def inspect_external_env(cfg: ExternalEnvironmentConfig) -> ExternalEnvInfo:
-    env = _build_adapted_env(cfg)
-    try:
-        if cfg.api == "gymnasium":
+    with closing(make_external_env(cfg)) as env:
+        if cfg.api == "native_puffer":
+            observation_space = _to_gym_space(env.single_observation_space)
+            action_space = _to_gym_space(env.single_action_space)
+            num_agents = int(env.num_agents)
+        elif cfg.api == "gymnasium":
             observation_space = env.observation_space
             action_space = env.action_space
             num_agents = 1
@@ -350,8 +385,6 @@ def inspect_external_env(cfg: ExternalEnvironmentConfig) -> ExternalEnvInfo:
             single_action_space=action_space,
             policy_env_info=policy_env_info,
         )
-    finally:
-        env.close()
 
 
 def make_external_env_func(
@@ -373,6 +406,18 @@ def make_external_vecenv(
     num_workers: int = 1,
     **kwargs,
 ) -> Any:
+    if cfg.api == "native_puffer":
+        assert cfg.factory_path is not None
+        factory = load_symbol(cfg.factory_path)
+        if not callable(factory):
+            raise TypeError(f"Loaded native external env factory {cfg.factory_path!r} is not callable")
+        return pufferlib.vector.make(
+            factory,
+            env_kwargs={"num_envs": num_envs, **cfg.kwargs},
+            backend=pufferlib.PufferEnv,
+            num_envs=1,
+        )
+
     is_serial = vectorization == "serial" or num_workers == 1
     if is_serial:
         vectorizer_cls = pufferlib.vector.Serial

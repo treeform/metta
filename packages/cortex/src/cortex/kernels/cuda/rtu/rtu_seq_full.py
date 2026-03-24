@@ -1,7 +1,7 @@
 import os
 from typing import Optional
 
-from torch.utils.cpp_extension import load
+from cortex.kernels.cuda.extension_loader import safe_load_extension
 
 _mod_path = os.path.dirname(__file__)
 _ext: Optional[object] = None
@@ -16,12 +16,11 @@ def _load_ext() -> object:
         os.path.join(_mod_path, "rtu_seq_full_binding.cpp"),
         os.path.join(_mod_path, "rtu_seq_full_kernels.cu"),
     ]
-    _ext = load(
+    _ext = safe_load_extension(
         name="rtu_seq_full",
         sources=sources,
         extra_cflags=["-O3"],
         extra_cuda_cflags=["-O3", "-Xptxas", "-O3"],
-        build_directory=None,
         verbose=False,
     )
     return _ext

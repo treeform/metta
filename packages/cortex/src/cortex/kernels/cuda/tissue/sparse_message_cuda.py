@@ -3,8 +3,8 @@ from __future__ import annotations
 import os
 
 import torch
+from cortex.kernels.cuda.extension_loader import safe_load_extension
 from torch.autograd import Function
-from torch.utils.cpp_extension import load
 
 _mod_path = os.path.dirname(__file__)
 _ext = None
@@ -14,7 +14,7 @@ def _load_ext():
     global _ext
     if _ext is not None:
         return _ext
-    _ext = load(
+    _ext = safe_load_extension(
         name="tissue_sparse_message_cuda",
         sources=[
             os.path.join(_mod_path, "sparse_message_binding.cpp"),
@@ -22,7 +22,6 @@ def _load_ext():
         ],
         extra_cflags=["-O3"],
         extra_cuda_cflags=["-O3", "-Xptxas", "-O3"],
-        build_directory=None,
         verbose=False,
     )
     return _ext

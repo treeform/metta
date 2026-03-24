@@ -381,6 +381,13 @@ class RolloutPolicyBatch:
     split_sizes: list[int]
 
 
+@dataclass(frozen=True)
+class DirectRolloutStep:
+    policy_name: str
+    policy_td: TensorDict
+    runtime_slice: TrajectoryIsolationSliceRuntime
+
+
 class TrajectoryIsolator(TrainerComponent):
     """Runtime controller for trajectory isolation."""
 
@@ -649,6 +656,44 @@ class TrajectoryIsolator(TrainerComponent):
             runtime_slice._run_loss_rollout_preprocesses(slice_td=slice_td, context=self.context)
             self._slice_tds_rollout_step[runtime_slice.name] = slice_td
             self._slice_masks_rollout_step[runtime_slice.name] = slice_mask
+
+    def prepare_direct_rollout_step(
+        self,
+        *,
+        rollout_td: TensorDict,
+        training_env_id: slice,
+    ) -> DirectRolloutStep | None:
+        if len(self._slice_plan) != 1:
+            return None
+
+        runtime_slice = self._slice_plan[0]
+        if len(runtime_slice.cfg.policies) != 1:
+            return None
+        if runtime_slice.cfg.primary_policy != runtime_slice.cfg.policies[0]:
+            return None
+        if runtime_slice.cfg.route_slot_ids is not None:
+            return None
+
+        slice_mask = runtime_slice.env_mask[training_env_id]
+        if slice_mask.numel() != int(rollout_td.batch_size[0]) or not bool(slice_mask.all()):
+            return None
+
+        policy_name = runtime_slice.cfg.primary_policy
+        slice_td = TensorDict({policy_name: rollout_td}, batch_size=rollout_td.batch_size, device=rollout_td.device)
+        runtime_slice._run_loss_rollout_preprocesses(slice_td=slice_td, context=self.context)
+        return DirectRolloutStep(
+            policy_name=policy_name,
+            policy_td=rollout_td,
+            runtime_slice=runtime_slice,
+        )
+
+    def finalize_direct_rollout_step(self, step: DirectRolloutStep) -> None:
+        slice_td = TensorDict(
+            {step.policy_name: step.policy_td},
+            batch_size=step.policy_td.batch_size,
+            device=step.policy_td.device,
+        )
+        step.runtime_slice._run_loss_rollout_postprocesses(slice_td=slice_td, context=self.context)
 
     def build_rollout_policy_batches(self) -> list[RolloutPolicyBatch]:
         """Create stitched policy batches for rollout inference."""

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from cortex.cells import sLSTMCellConfig
 from cortex.rl.feature_extractors import BoxMLPFeatureExtractorConfig
 
 from metta.agent.policies.default import DefaultPolicyConfig
@@ -11,22 +12,52 @@ from metta.rl.trainer_config import TrainerConfig
 from metta.rl.training.teacher import TeacherConfig
 from recipes.experiment._external_recipe_utils import build_external_train_tool
 
+PPO_TOTAL_TIMESTEPS = 15_000_000
+PPO_FORWARD_PASS_MINIBATCH_TARGET_SIZE = 1280
+PPO_BPTT_HORIZON = 64
+PPO_MINIBATCH_SIZE = 81_920
+PPO_UPDATE_EPOCHS = 2
+PPO_BATCH_SIZE = 81_920
+
+
+def _is_count_recall_env(env_id: str) -> bool:
+    return env_id.startswith("popgym-CountRecall")
+
+
+def _is_cartpole_env(env_id: str) -> bool:
+    return "cartpole" in env_id.lower()
+
 
 def train(
-    env_id: str = "popgym-CountRecallEasy-v0",
+    env_id: str = "popgym-VelocityOnlyCartpoleEasy-v0",
     *,
     antialias: bool = False,
     previous_action: bool = False,
     discrete_action: bool = False,
-    count_recall_fix_action_space: bool = False,
+    count_recall_fix_action_space: bool | None = None,
     count_recall_error_clamp: float | None = None,
     policy_architecture: Optional[PolicyArchitecture] = None,
     teacher: Optional[TeacherConfig] = None,
 ):
-    trainer_cfg = TrainerConfig(total_timesteps=1_000_000)
+    if _is_count_recall_env(env_id):
+        if count_recall_fix_action_space is None:
+            count_recall_fix_action_space = True
+        if count_recall_error_clamp is None:
+            count_recall_error_clamp = 4.0
+    elif count_recall_fix_action_space is None:
+        count_recall_fix_action_space = False
+
+    trainer_cfg = TrainerConfig(
+        total_timesteps=PPO_TOTAL_TIMESTEPS,
+        batch_size=PPO_BATCH_SIZE,
+        minibatch_size=PPO_MINIBATCH_SIZE,
+        bptt_horizon=PPO_BPTT_HORIZON,
+        update_epochs=PPO_UPDATE_EPOCHS,
+    )
+    trainer_cfg.optimizer.learning_rate = 0.001
     env_cfg = ExternalEnvironmentConfig(
-        api="gymnasium",
-        factory_path="metta.rl.public_envs.make_popgym_env",
+        api="native_puffer",
+        factory_path="external_envs.popgym.make_popgym_puffer_env",
         kwargs={
             "env_id": env_id,
             "antialias": antialias,
@@ -35,23 +66,30 @@ def train(
             "count_recall_fix_action_space": count_recall_fix_action_space,
             "count_recall_error_clamp": count_recall_error_clamp,
         },
-        observation_adapter="flatten",
     )
     policy_architecture = policy_architecture or DefaultPolicyConfig(
-        feature_extractor=BoxMLPFeatureExtractorConfig(),
+        feature_extractor=BoxMLPFeatureExtractorConfig(hidden_features=[], output_dim=8),
+        actor_hidden=8,
+        critic_hidden=16,
+        cortex_num_layers=1,
+        cortex_cells=[sLSTMCellConfig()],
         pass_state_during_training=True,
     )
-    return build_external_train_tool(
+    tool = build_external_train_tool(
         env_cfg=env_cfg,
         trainer_cfg=trainer_cfg,
         policy_architecture=policy_architecture,
         teacher=teacher,
     )
+    if _is_cartpole_env(env_id):
+        tool.evaluator.num_external_episodes = 8
+        return tool
+    return tool
 
 
 def count_recall(
     difficulty: str = "Easy",
-    count_recall_fix_action_space: bool = False,
+    count_recall_fix_action_space: bool | None = None,
     count_recall_error_clamp: float | None = None,
     policy_architecture: Optional[PolicyArchitecture] = None,
     teacher: Optional[TeacherConfig] = None,

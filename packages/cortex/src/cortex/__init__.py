@@ -52,6 +52,7 @@ from cortex.cores import (
     sLSTMCore,
 )
 from cortex.factory import build_cortex, build_from_dict
+from cortex.prewarm import prewarm_policy_kernels
 from cortex.routed_adapter import (
     RoutedAdapterHeadwiseLinearExpand,
     RoutedAdapterLinear,
@@ -169,6 +170,7 @@ __all__ = [
     # Factory functions
     "build_cortex",
     "build_from_dict",
+    "prewarm_policy_kernels",
     "build_multiscale_stack",
     "build_multiscale_stack_config",
     "build_tissue",

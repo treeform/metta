@@ -1,9 +1,9 @@
 import os
 from typing import Optional
 
+from cortex.kernels.cuda.extension_loader import safe_load_extension
 from torch import Tensor
 from torch.library import custom_op
-from torch.utils.cpp_extension import load
 
 _mod_path = os.path.dirname(__file__)
 _ext: Optional[object] = None
@@ -17,17 +17,18 @@ def _load_ext() -> object:
         os.path.join(_mod_path, "rtu_seq_allin_binding.cpp"),
         os.path.join(_mod_path, "rtu_seq_allin_kernels.cu"),
     ]
-    _ext = load(
+    _ext = safe_load_extension(
         name="rtu_seq_allin",
         sources=sources,
         extra_cflags=["-O3"],
         extra_cuda_cflags=["-O3", "-Xptxas", "-O3"],
-        # Use torch's default build cache under ~/.cache/torch_extensions
-        # (avoid creating per-arch folders inside the repo).
-        build_directory=None,
         verbose=False,
     )
     return _ext
+
+
+def prewarm_rtu_seq_allin() -> None:
+    _load_ext()
 
 
 @custom_op("cortex::rtu_seq_allin_forward", mutates_args=())
