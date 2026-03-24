@@ -25,8 +25,8 @@ def register_cuda_teacher(name: str):
 
     The decorated class must implement::
 
-        __init__(self, policy_env_info: PolicyEnvInterface, device: torch.device)
-        step_batch(self, observations: torch.Tensor, actions: torch.Tensor, dones: torch.Tensor | None = None) -> None
+        __init__(self, policy_env_info: PolicyEnvInterface, device: torch.device, policy_uri: str = "")
+        _cuda_step(self, observations: torch.Tensor, actions: torch.Tensor, dones: torch.Tensor | None = None) -> None
     """
 
     def decorator(cls):
@@ -75,7 +75,7 @@ class CudaTeacherRunner:
             available = ", ".join(sorted(_CUDA_TEACHER_REGISTRY)) or "(none)"
             raise ValueError(f"No CUDA teacher registered for '{short_name}'. Available: {available}")
 
-        self._policy = _CUDA_TEACHER_REGISTRY[short_name](policy_env_info, device)
+        self._policy = _CUDA_TEACHER_REGISTRY[short_name](policy_env_info, device, policy_uri=policy_uri)
 
     def step_batch(
         self,
@@ -90,4 +90,4 @@ class CudaTeacherRunner:
             actions: ``[N]`` int64 tensor on GPU, filled in-place.
             dones: ``[N]`` bool tensor on GPU, optional. Resets agent state on episode boundaries.
         """
-        self._policy.step_batch(observations, actions, dones)
+        self._policy._cuda_step(observations, actions, dones)
