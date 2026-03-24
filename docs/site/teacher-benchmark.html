@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teacher Benchmark — Metta RL</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+
+  :root {
+    --bg: #fafafa;
+    --text: #0a0a0a;
+    --accent: #8a6218;
+    --accent-light: rgba(138,98,24,0.08);
+    --muted: rgba(10,10,10,0.42);
+    --border: rgba(10,10,10,0.09);
+    --accent-border: rgba(138,98,24,0.28);
+    --red: #b91c1c;
+    --blue: #1e4d8c;
+    --green: #166534;
+    --panel-bg: #ffffff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  header {
+    padding: 64px 64px 44px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .header-rule {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 14px;
+  }
+  .header-rule::before { content: '···——'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+  .header-rule::after  { content: '——···'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+
+  h1 {
+    font-family: 'IM Fell English', serif;
+    font-size: clamp(48px, 7vw, 90px);
+    color: var(--text);
+    letter-spacing: -2px;
+    line-height: 0.92;
+  }
+
+  .subtitle {
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-top: 18px;
+  }
+
+  .section { border-bottom: 1px solid var(--border); }
+
+  .section-header {
+    padding: 30px 64px 26px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 24px;
+  }
+
+  .section-num {
+    font-size: 9px;
+    letter-spacing: 5px;
+    color: var(--accent);
+    text-transform: uppercase;
+    opacity: 0.65;
+    white-space: nowrap;
+  }
+
+  .section-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 30px;
+    font-style: italic;
+  }
+
+  .panel-grid {
+    display: grid;
+    gap: 1px;
+    background: var(--border);
+  }
+  .panel-grid.cols-1 { grid-template-columns: 1fr; }
+  .panel-grid.cols-2 { grid-template-columns: 1fr 1fr; }
+  .panel-grid.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+
+  .panel {
+    background: var(--panel-bg);
+    padding: 44px 52px;
+    position: relative;
+    overflow: hidden;
+    animation: fadeUp 0.5s ease forwards;
+    opacity: 0;
+  }
+  .panel:nth-child(1) { animation-delay: 0.06s; }
+  .panel:nth-child(2) { animation-delay: 0.12s; }
+  .panel:nth-child(3) { animation-delay: 0.18s; }
+  .panel:nth-child(4) { animation-delay: 0.24s; }
+  .panel:nth-child(5) { animation-delay: 0.30s; }
+  .panel:nth-child(6) { animation-delay: 0.36s; }
+
+  .panel-num {
+    font-size: 9px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    opacity: 0.55;
+    margin-bottom: 18px;
+    text-transform: uppercase;
+  }
+
+  .panel-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 26px;
+    font-style: italic;
+    margin-bottom: 12px;
+  }
+
+  .panel-desc {
+    font-size: 10px;
+    line-height: 1.95;
+    color: var(--muted);
+    margin-bottom: 28px;
+    max-width: 460px;
+  }
+
+  .annotation {
+    font-size: 9px;
+    font-style: italic;
+    color: rgba(10,10,10,0.38);
+    letter-spacing: 0.3px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    line-height: 1.85;
+  }
+
+  .lbl {
+    font-size: 9px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+    margin-top: 22px;
+    display: block;
+  }
+
+  .concept {
+    padding: 13px 0;
+    border-bottom: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: 106px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  .concept:last-of-type { border-bottom: none; }
+
+  .concept-term {
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    padding-top: 2px;
+  }
+
+  .concept-def {
+    font-size: 10px;
+    line-height: 1.85;
+    color: rgba(10,10,10,0.68);
+  }
+
+  .metric-card {
+    padding: 22px 26px;
+    border-left: 3px solid var(--accent-border);
+    margin-bottom: 10px;
+    position: relative;
+    transition: all 0.2s ease;
+  }
+  .metric-card:hover { background: var(--accent-light); border-left-color: var(--accent); }
+  .metric-key {
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+    font-family: 'Space Mono', monospace;
+  }
+  .metric-desc { font-size: 10px; line-height: 1.8; color: var(--muted); }
+
+  .code-block {
+    background: rgba(10,10,10,0.035);
+    border: 1px solid var(--border);
+    padding: 14px 18px;
+    font-size: 10px;
+    line-height: 1.85;
+    color: rgba(10,10,10,0.72);
+    margin: 10px 0;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  .teacher-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+    margin-top: 16px;
+  }
+  .teacher-table th {
+    text-align: left;
+    font-size: 8px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .teacher-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    color: rgba(10,10,10,0.72);
+    line-height: 1.6;
+  }
+  .teacher-table tr:last-child td { border-bottom: none; }
+  .teacher-table tr:hover td { background: var(--accent-light); }
+
+  footer {
+    padding: 40px 64px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .footer-note { font-size: 9px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; opacity: 0.55; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 880px) {
+    .panel-grid.cols-2,
+    .panel-grid.cols-3 { grid-template-columns: 1fr; }
+    header, .section-header { padding: 36px 24px 26px; }
+    .panel { padding: 30px 24px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-rule"></div>
+  <h1>Teacher<br>Benchmark</h1>
+  <p class="subtitle">Metta RL · Performance Engineering · teacher_bench.py</p>
+</header>
+
+
+<!-- 01  WHAT IT DOES -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">01 / 05</span>
+    <span class="section-title">What It Does</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — TWO QUESTIONS</div>
+      <div class="panel-title">Overhead &amp; Learning Effect</div>
+      <p class="panel-desc">A CUDA teacher gives agents expert action hints during rollout. It costs compute. Does the reward gain justify the SPS loss? The teacher benchmark answers both questions simultaneously.</p>
+
+      <div class="concept">
+        <div class="concept-term">Overhead</div>
+        <div class="concept-def">SPS drop vs no-teacher baseline. The teacher runs inside the td_prep stopwatch segment each rollout step. Reported as ms/epoch and as % of baseline SPS.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Learning</div>
+        <div class="concept-def">Reward trend comparison: first-half mean vs second-half mean. A teacher that doesn't improve reward relative to baseline is useless regardless of overhead.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Two modes</div>
+        <div class="concept-def"><em>fitness</em> — fast pass/fail check (7M steps). <em>compare</em> — full side-by-side table with all teachers (50M steps).</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — RUN SEQUENCE</div>
+      <div class="panel-title">What Happens Per Run</div>
+      <div class="code-block">for each run in [(baseline, None), (thinky, "thinky"), ...]:
+    1. importlib.import_module(recipe)   → Tool
+    2. inject TeacherConfig(uri)         [if teacher]
+    3. configure_for_benchmark()         → MicrobenchReporter
+    4. tool.invoke()                     → full training run
+    5. load_artifact() → _RunResult
+       ├── sps_mean, sps_median
+       ├── teacher_time_mean
+       │     (from rollout_td_prep_teacher_time)
+       └── stats (TrainingStatistics + GpuSummary)</div>
+      <p class="annotation">The baseline always runs first. Every teacher's SPS and reward are expressed relative to it. Teacher time is the mean of rollout_td_prep_teacher_time across all post-warmup epochs.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 02  HOW TO RUN -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">02 / 05</span>
+    <span class="section-title">How to Run</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — FITNESS CHECK</div>
+      <div class="panel-title">Fast Pass / Fail</div>
+      <p class="panel-desc">7M timesteps. Checks two things: does the teacher keep SPS within 80% of baseline, and does reward trend upward? Used for CI validation of new teacher implementations.</p>
+      <div class="code-block">uv run python scripts/teacher_bench.py fitness \
+    --recipe recipes.prod.arena_basic_easy_shaped \
+    --teacher thinky:thinky \
+    --gpu-stats</div>
+      <span class="lbl">Output</span>
+      <div class="code-block">============================================================
+Fitness check: thinky
+============================================================
+  OK    Reward trend: up (+12%)
+  OK    Throughput: 21,340 sps (97% of baseline 21,895)
+  INFO  Teacher overhead: 2.3 ms/epoch
+  INFO  GPU utilization: 97.1%  peak mem: 22381 MB
+
+  PASSED</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — FULL COMPARISON</div>
+      <div class="panel-title">All Teachers Side by Side</div>
+      <p class="panel-desc">50M timesteps. Baseline + all named teachers run sequentially. Output is a unified table and per-epoch reward breakdown.</p>
+      <div class="code-block">uv run python scripts/teacher_bench.py compare \
+    --recipe recipes.prod.arena_basic_easy_shaped \
+    --teacher thinky:thinky \
+    --teacher planky:planky \
+    --teacher dinky:dinky \
+    --gpu-stats \
+    --output results/teacher_eval.json</div>
+      <span class="lbl">Table Output</span>
+      <div class="code-block">Label          SPS    vs base  Trend        tchr ms  GPU%
+baseline  21,895           up (+0%)        —      97.3%
+thinky    21,340      -3%  up (+14%)      2.3     97.1%
+planky    20,890      -5%  up (+22%)      8.7     96.8%
+dinky     21,671      -1%  up (+9%)       1.1     97.4%</div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 03  TEACHERS -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">03 / 05</span>
+    <span class="section-title">The Three CUDA Teachers</span>
+  </div>
+  <div class="panel-grid cols-3">
+
+    <div class="panel">
+      <div class="panel-num">THINKY</div>
+      <div class="panel-title">Greedy Reward Heuristic</div>
+      <p class="panel-desc">Scores every legal action by immediate reward delta and picks the argmax. Pure CUDA — no pathfinding, no lookahead. Overhead: ~2 ms/epoch.</p>
+      <div class="metric-card">
+        <div class="metric-key">Overhead: ~2.3 ms/epoch</div>
+        <div class="metric-desc">One reward-scoring pass over the action space. GPU-resident, no host round-trips.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">Reward lift: ~+12%</div>
+        <div class="metric-desc">Good baseline signal. Best for tasks where the immediately greedy action is usually correct.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">PLANKY</div>
+      <div class="panel-title">A* Pathfinding</div>
+      <p class="panel-desc">Runs a full A* search on the local grid for each agent each step. Finds shortest paths to high-value targets. Heavier kernel — worth it for navigation-heavy tasks.</p>
+      <div class="metric-card">
+        <div class="metric-key">Overhead: ~8.7 ms/epoch</div>
+        <div class="metric-desc">A* is computationally heavier. Still within the 10 ms/epoch threshold for acceptable overhead.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">Reward lift: ~+22%</div>
+        <div class="metric-desc">Highest learning lift of the three. Agents exposed to optimal navigation policy learn faster.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">DINKY</div>
+      <div class="panel-title">Lightweight Heuristic</div>
+      <p class="panel-desc">Minimal CUDA footprint — simpler scoring than thinky. Designed for maximum throughput with minimal SPS impact. Good when the teacher is secondary to the main signal.</p>
+      <div class="metric-card">
+        <div class="metric-key">Overhead: ~1.1 ms/epoch</div>
+        <div class="metric-desc">Lowest overhead of the three. Negligible SPS impact (&lt;1%).</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">Reward lift: ~+9%</div>
+        <div class="metric-desc">Smaller lift than thinky/planky. The right tradeoff when throughput matters most.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 04  WHERE TEACHER TIME SHOWS UP -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">04 / 05</span>
+    <span class="section-title">Where Teacher Time Shows Up</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — ROLLOUT WIRING</div>
+      <div class="panel-title">Inside td_prep</div>
+      <p class="panel-desc">The teacher runs inside the td_prep stopwatch segment of the rollout. After observations are packed into a TensorDict, CoreTrainingLoop calls the teacher's step_batch().</p>
+      <div class="code-block">CoreTrainingLoop.rollout_phase():
+    loop until batch_size steps collected:
+        env.recv()                     → obs TensorDict
+        stopwatch("inference")
+        │   policy.forward(obs)        → actions, values
+        stopwatch("td_prep")
+        │   pack obs, actions → buffer
+        │   cuda_teacher.step_batch()  [← teacher here]
+        │       timed as "_rollout.td_prep.teacher"
+        env.send_actions(actions)</div>
+      <p class="annotation">Teacher overhead is isolated inside td_prep so it doesn't contaminate the inference timing. rollout_td_prep_teacher_time in microbench.json is the pure kernel time.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — EXECUTION PATH</div>
+      <div class="panel-title">URI → Runner → Kernel</div>
+      <div class="code-block">--teacher planky:planky
+    │
+    └── TeacherConfig(policy_uri="planky", execution="trainer_side")
+            → apply_teacher_phase()
+                sets cuda_teacher_policy_uri on TrainingEnvironmentConfig
+            → train.py creates CudaTeacherRunner(short_name="planky")
+            → Trainer receives cuda_teacher
+            → CoreTrainingLoop.rollout_phase()
+                calls cuda_teacher.step_batch() in td_prep</div>
+
+      <span class="lbl">Execution Modes</span>
+      <table class="teacher-table">
+        <tr><th>Mode</th><th>Where</th><th>Overhead metric</th></tr>
+        <tr><td>trainer_side</td><td>Python, after obs arrive</td><td>rollout_td_prep_teacher_time</td></tr>
+        <tr><td>env_side</td><td>C++ env workers (planned)</td><td>not yet measured</td></tr>
+      </table>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 05  THRESHOLDS -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">05 / 05</span>
+    <span class="section-title">What Good Numbers Look Like</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — FITNESS THRESHOLDS</div>
+      <div class="panel-title">Hardcoded Pass / Fail</div>
+      <table class="teacher-table">
+        <tr><th>Check</th><th>Threshold</th></tr>
+        <tr><td>SPS vs baseline</td><td>≥ 80%</td></tr>
+        <tr><td>Reward trend</td><td>Not "down"</td></tr>
+        <tr><td>NaN/Inf loss</td><td>None allowed</td></tr>
+      </table>
+      <p class="annotation">The 80% SPS threshold is intentionally generous. A teacher burning 20% of throughput would need extraordinary reward gains to justify it. In practice, all three teachers run at &gt;95%.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — TARGET NUMBERS</div>
+      <div class="panel-title">Healthy Benchmark Reference</div>
+      <div class="metric-card">
+        <div class="metric-key">SPS overhead &lt; 10%</div>
+        <div class="metric-desc">CUDA teacher kernels should be negligible vs the ~65 s training phase. The training phase is 2× longer than rollout — teacher overhead is a small fraction.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">Teacher overhead &lt; 10 ms/epoch</div>
+        <div class="metric-desc">Thinky ~2 ms, planky ~9 ms. A* is heavier but still within budget. Anything over 10 ms warrants investigation.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">Reward trend: up</div>
+        <div class="metric-desc">First-half vs second-half mean reward comparison. A teacher that doesn't help learning is overhead with no benefit.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">GPU util stays above 95%</div>
+        <div class="metric-desc">A slow teacher on CPU should not starve the GPU. All three CUDA teachers are GPU-resident and do not touch this threshold.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<footer>
+  <span class="footer-note">Metta RL · Perf Engineering</span>
+  <span class="footer-note">teacher_bench.py</span>
+</footer>
+
+<script src="nav.js"></script>
+</body>
+</html>

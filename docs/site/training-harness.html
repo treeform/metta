@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Training Harness — Metta RL</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+
+  :root {
+    --bg: #fafafa; --text: #0a0a0a; --accent: #8a6218;
+    --accent-light: rgba(138,98,24,0.08); --muted: rgba(10,10,10,0.42);
+    --border: rgba(10,10,10,0.09); --accent-border: rgba(138,98,24,0.28);
+    --red: #b91c1c; --blue: #1e4d8c; --green: #166534;
+    --purple: #5b21b6; --panel-bg: #ffffff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'Space Mono', monospace; min-height: 100vh; overflow-x: hidden; }
+
+  header { padding: 64px 64px 44px; border-bottom: 1px solid var(--border); }
+  .header-rule { display: flex; align-items: center; gap: 20px; margin-bottom: 14px; }
+  .header-rule::before { content: '···——'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+  .header-rule::after  { content: '——···'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+  h1 { font-family: 'IM Fell English', serif; font-size: clamp(48px, 7vw, 90px); letter-spacing: -2px; line-height: 0.92; }
+  .subtitle { font-size: 10px; color: var(--accent); letter-spacing: 4px; text-transform: uppercase; margin-top: 18px; }
+
+  .section { border-bottom: 1px solid var(--border); }
+  .section-header { padding: 30px 64px 26px; border-bottom: 1px solid var(--border); display: flex; align-items: baseline; gap: 24px; }
+  .section-num { font-size: 9px; letter-spacing: 5px; color: var(--accent); text-transform: uppercase; opacity: 0.65; white-space: nowrap; }
+  .section-title { font-family: 'IM Fell English', serif; font-size: 30px; font-style: italic; }
+
+  .panel-grid { display: grid; gap: 1px; background: var(--border); }
+  .panel-grid.cols-1 { grid-template-columns: 1fr; }
+  .panel-grid.cols-2 { grid-template-columns: 1fr 1fr; }
+  .panel-grid.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+
+  .panel { background: var(--panel-bg); padding: 44px 52px; animation: fadeUp 0.5s ease forwards; opacity: 0; }
+  .panel:nth-child(1) { animation-delay: 0.06s; }
+  .panel:nth-child(2) { animation-delay: 0.12s; }
+  .panel:nth-child(3) { animation-delay: 0.18s; }
+  .panel:nth-child(4) { animation-delay: 0.24s; }
+
+  .panel-num { font-size: 9px; letter-spacing: 4px; color: var(--accent); opacity: 0.55; margin-bottom: 18px; text-transform: uppercase; }
+  .panel-title { font-family: 'IM Fell English', serif; font-size: 26px; font-style: italic; margin-bottom: 12px; }
+  .panel-desc { font-size: 10px; line-height: 1.95; color: var(--muted); margin-bottom: 28px; max-width: 480px; }
+  .annotation { font-size: 9px; font-style: italic; color: rgba(10,10,10,0.38); margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); line-height: 1.85; }
+  .lbl { font-size: 9px; letter-spacing: 4px; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; margin-top: 22px; display: block; }
+
+  .concept { padding: 13px 0; border-bottom: 1px solid var(--border); display: grid; grid-template-columns: 120px 1fr; gap: 18px; align-items: start; }
+  .concept:last-of-type { border-bottom: none; }
+  .concept-term { font-size: 9px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); padding-top: 2px; }
+  .concept-def { font-size: 10px; line-height: 1.85; color: rgba(10,10,10,0.68); }
+
+  .metric-card { padding: 22px 26px; border-left: 3px solid var(--accent-border); margin-bottom: 10px; transition: all 0.2s ease; }
+  .metric-card:hover { background: var(--accent-light); border-left-color: var(--accent); }
+  .metric-key { font-size: 10px; color: var(--accent); letter-spacing: 0.5px; margin-bottom: 8px; }
+  .metric-desc { font-size: 10px; line-height: 1.8; color: var(--muted); }
+
+  .code-block { background: rgba(10,10,10,0.035); border: 1px solid var(--border); padding: 14px 18px; font-size: 10px; line-height: 1.85; color: rgba(10,10,10,0.72); margin: 10px 0; white-space: pre; overflow-x: auto; }
+
+  /* MODEL DIAGRAM */
+  .model-box {
+    border: 1px solid var(--accent-border);
+    padding: 14px 18px; margin-bottom: 1px;
+    background: var(--accent-light);
+  }
+  .model-box.plain { background: var(--panel-bg); border-color: var(--border); }
+  .model-box.artifact { background: rgba(30,77,140,0.05); border-color: rgba(30,77,140,0.3); }
+  .model-name { font-size: 11px; font-weight: 700; margin-bottom: 6px; color: var(--text); }
+  .model-name .model-tag { font-size: 8px; font-weight: 400; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); margin-left: 8px; opacity: 0.6; }
+  .model-name .model-tag.blue { color: var(--blue); }
+  .model-fields { font-size: 9px; line-height: 1.9; color: var(--muted); }
+  .model-fields .f-key { color: var(--text); opacity: 0.75; }
+  .model-fields .f-type { color: var(--accent); opacity: 0.7; }
+  .model-arrow { font-size: 11px; color: var(--accent); opacity: 0.4; padding: 3px 0 3px 20px; display: block; }
+
+  /* FUNCTION CARDS */
+  .fn-card { border: 1px solid var(--border); padding: 22px 26px; margin-bottom: 10px; }
+  .fn-sig { font-size: 10px; color: var(--accent); margin-bottom: 10px; letter-spacing: 0.3px; }
+  .fn-desc { font-size: 10px; line-height: 1.8; color: var(--muted); }
+  .fn-detail { font-size: 9px; line-height: 1.8; color: rgba(10,10,10,0.5); margin-top: 8px; }
+
+  /* PHASES TABLE */
+  .phase-table { width: 100%; border-collapse: collapse; font-size: 10px; margin-top: 14px; }
+  .phase-table th { text-align: left; font-size: 8px; letter-spacing: 3px; text-transform: uppercase; color: var(--accent); padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  .phase-table td { padding: 9px 12px; border-bottom: 1px solid var(--border); color: rgba(10,10,10,0.72); vertical-align: top; line-height: 1.5; }
+  .phase-table tr:last-child td { border-bottom: none; }
+  .phase-table tr:hover td { background: var(--accent-light); }
+  .phase-table td:first-child { color: var(--accent); font-size: 9px; white-space: nowrap; }
+
+  /* STRIP LIST */
+  .strip-item { display: flex; align-items: flex-start; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--border); font-size: 10px; }
+  .strip-item:last-child { border-bottom: none; }
+  .strip-icon { font-size: 11px; color: var(--red); opacity: 0.6; flex-shrink: 0; padding-top: 1px; }
+  .strip-icon.add { color: var(--green); }
+  .strip-body { line-height: 1.7; color: rgba(10,10,10,0.65); }
+  .strip-why { font-size: 9px; color: var(--muted); margin-top: 3px; }
+
+  footer { padding: 40px 64px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .footer-note { font-size: 9px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; opacity: 0.55; }
+
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+  @media (max-width: 880px) {
+    .panel-grid.cols-2, .panel-grid.cols-3 { grid-template-columns: 1fr; }
+    header, .section-header { padding: 36px 24px 26px; }
+    .panel { padding: 30px 24px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-rule"></div>
+  <h1>Training<br>Harness</h1>
+  <p class="subtitle">Metta RL · metta/perf/training_harness.py · shared benchmark foundation</p>
+</header>
+
+
+<!-- 01  WHAT IT IS -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">01 / 05</span>
+    <span class="section-title">What It Is &amp; What It Isn't</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — THE ONE IDEA</div>
+      <div class="panel-title">Configure, Inject, Run, Read</div>
+      <p class="panel-desc">The harness does not own the training loop. It never touches a gradient or an optimizer. What it does: configure a TrainTool to run clean (no wandb, no checkpoints, no eval), inject a MicrobenchReporter component that writes timing data to disk, run training via the normal recipe path, then read and analyse the resulting JSON file.</p>
+      <p class="panel-desc">This means the benchmark measures the <em>real</em> training code — not a stripped-down simulation of it. The exact same kernel, the exact same DDP logic, the exact same policy. Just with external services silenced and a reporter attached.</p>
+
+      <div class="concept">
+        <div class="concept-term">TrainTool</div>
+        <div class="concept-def">The recipe's Pydantic config tree. Training runs by calling tool.invoke(). The harness mutates it in-place before the call to configure benchmark mode.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">MicrobenchReporter</div>
+        <div class="concept-def">A TrainerComponent injected via extra_components. It uses Stopwatch segments to time each phase and writes one JSON record per epoch to disk. The harness reads this file after training finishes.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">The artifact</div>
+        <div class="concept-def">A JSON file written by MicrobenchReporter at the end of training. This file is the boundary — everything before it is training, everything after is analysis. The harness never reads live training state.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — DATA FLOW</div>
+      <div class="panel-title">What Happens in Order</div>
+      <div class="code-block">                    ┌─ training_perf_benchmark.py
+script              │  or teacher_bench.py
+                    │
+                    ▼
+            load_preset(name)
+            or importlib.import_module(recipe)
+                    │
+                    ▼  returns TrainTool
+            configure_for_benchmark(tool,
+                run_name=..., output_path=...,
+                warmup_epochs=N)
+                    │  strips: wandb, eval, checkpoints
+                    │  injects: MicrobenchReporter
+                    ▼
+            tool.invoke()           ← real training runs
+                    │
+                    │  MicrobenchReporter writes:
+                    │  microbench.json  (one row per epoch)
+                    ▼
+            load_artifact(path)     → MicrobenchArtifact
+                    │
+                    ▼
+            compute_training_statistics(artifact)
+                    │  → TrainingStatistics
+                    │     (SPS, CV, phases, GPU)
+                    ▼
+            print_phase_breakdown(stats)
+            print_gpu_summary(stats)
+            save_results(stats, ...) → results/baseline.json</div>
+      <p class="annotation">Both benchmark scripts follow exactly this flow. teacher_bench.py runs it multiple times in a loop — once for baseline, once per teacher — and then compares the resulting TrainingStatistics objects side by side.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 02  THE DATA MODEL -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">02 / 05</span>
+    <span class="section-title">The Data Model</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — HOW THE TYPES FIT TOGETHER</div>
+      <div class="panel-title">From Raw JSON to Saved Result</div>
+      <p class="panel-desc">Every type in the harness is a Pydantic model with extra="forbid". This means an old artifact missing a new field parses fine (if the field has a default), and a typo in a field name fails loudly at parse time rather than silently returning None.</p>
+
+      <div class="model-box artifact">
+        <div class="model-name">MicrobenchArtifact <span class="model-tag blue">the JSON file</span></div>
+        <div class="model-fields">
+          <span class="f-key">status</span>: <span class="f-type">str</span> &nbsp;·&nbsp;
+          <span class="f-key">warmup_epochs</span>: <span class="f-type">int</span><br>
+          <span class="f-key">records</span>: <span class="f-type">list[EpochRecord]</span> &nbsp;·&nbsp; all epochs<br>
+          <span class="f-key">effective_records</span>: <span class="f-type">list[EpochRecord]</span> &nbsp;·&nbsp; post-warmup only<br>
+          <span class="f-key">summary</span>: <span class="f-type">ArtifactSummary</span> &nbsp;·&nbsp; SPS percentiles<br>
+          <span class="f-key">run_metadata</span>: <span class="f-type">dict</span> &nbsp;·&nbsp; git, hardware, config
+        </div>
+      </div>
+      <span class="model-arrow">↓  contains many of:</span>
+      <div class="model-box">
+        <div class="model-name">EpochRecord <span class="model-tag">one row per epoch</span></div>
+        <div class="model-fields">
+          <span class="f-key">epoch</span>, <span class="f-key">agent_step</span>, <span class="f-key">sps</span><br>
+          <span class="f-key">train_time</span>, <span class="f-key">rollout_time</span>, <span class="f-key">stats_time</span><br>
+          <span class="f-key">rollout_inference_time</span>, <span class="f-key">rollout_env_wait_time</span><br>
+          <span class="f-key">rollout_td_prep_time</span>, <span class="f-key">rollout_td_prep_teacher_time</span><br>
+          <span class="f-key">rollout_send_time</span><br>
+          <span class="f-key">gpu_utilization_avg</span>, <span class="f-key">gpu_memory_used_mb</span><br>
+          <span class="f-key">reward</span>, <span class="f-key">policy_loss</span>
+        </div>
+      </div>
+      <span class="model-arrow">↓  compute_training_statistics() produces:</span>
+      <div class="model-box">
+        <div class="model-name">TrainingStatistics <span class="model-tag">derived analysis</span></div>
+        <div class="model-fields">
+          <span class="f-key">sps_mean</span>, <span class="f-key">sps_median</span>, <span class="f-key">sps_std</span>, <span class="f-key">cv</span><br>
+          <span class="f-key">stability</span>: <span class="f-type">str</span> &nbsp;·&nbsp; "Excellent (CV &lt; 5%)" etc.<br>
+          <span class="f-key">phases</span>: <span class="f-type">dict[str, PhaseStats]</span> &nbsp;·&nbsp; mean + %<br>
+          <span class="f-key">gpu</span>: <span class="f-type">GpuSummary | None</span>
+        </div>
+      </div>
+      <span class="model-arrow">↓  save_results() wraps into:</span>
+      <div class="model-box plain">
+        <div class="model-name">SavedResult <span class="model-tag">persisted to disk</span></div>
+        <div class="model-fields">
+          <span class="f-key">timestamp</span>, <span class="f-key">phase</span>, <span class="f-key">num_gpus</span><br>
+          <span class="f-key">config</span>: <span class="f-type">dict</span> &nbsp;·&nbsp; preset/recipe params<br>
+          <span class="f-key">metrics</span>: <span class="f-type">TrainingStatistics</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — KEY TYPES EXPLAINED</div>
+      <div class="panel-title">What Each Model Means</div>
+
+      <div class="metric-card">
+        <div class="metric-key">EpochRecord — the raw measurement</div>
+        <div class="metric-desc">One row per training epoch. Mirrors _EpochRecord in MicrobenchReporter but is intentionally a separate type — the JSON file is the boundary and you should be able to parse an artifact without importing the training code.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">effective_records — what gets analysed</div>
+        <div class="metric-desc">Only post-warmup epochs. Warmup epochs are excluded because the first epoch includes JIT compilation, torch.compile tracing, and GPU memory allocation — all one-time costs that inflate timing. Analysis always operates on effective_records.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">CV — coefficient of variation</div>
+        <div class="metric-desc">CV = std / mean. Tells you how stable the SPS measurement is across epochs. CV &lt; 5% = Excellent. CV &lt; 10% = Good. Anything above 20% means results are unreliable — probably not enough post-warmup epochs or the system was under load.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">GpuSummary — optional, read from SystemMonitor</div>
+        <div class="metric-desc">Sampled at 1 Hz by SystemMonitor in a background thread. MicrobenchReporter snapshots get_latest() once per epoch. None if no GPU is present — the harness degrades gracefully for CPU-only CI runs.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">Comparison — the diff between two runs</div>
+        <div class="metric-desc">compare_results() loads a SavedResult baseline from disk, computes the SPS delta, and shows per-phase percentage point changes. Phase changes over 0.5pp are reported. Used by training_perf_benchmark.py's --baseline flag.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 03  CONFIGURE_FOR_BENCHMARK -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">03 / 05</span>
+    <span class="section-title">configure_for_benchmark</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — WHAT IT STRIPS AND WHY</div>
+      <div class="panel-title">Making the Run Clean</div>
+      <p class="panel-desc">A production training run does many things beyond training: logs to wandb, evaluates policy every N epochs, saves checkpoints to S3, reports stats to the observatory. All of these add latency and noise. configure_for_benchmark turns them off so the SPS measurement reflects only the training loop itself.</p>
+
+      <div class="strip-item">
+        <div class="strip-icon">✕</div>
+        <div class="strip-body">
+          <strong>Wandb</strong> — tool.wandb = WandbConfig.Off()
+          <div class="strip-why">Wandb uploads happen in a background thread and can stall the training loop if the connection is slow or the buffer fills. Strips ~1–3% overhead on a fast connection, more on a slow one.</div>
+        </div>
+      </div>
+      <div class="strip-item">
+        <div class="strip-icon">✕</div>
+        <div class="strip-body">
+          <strong>Stats server</strong> — tool.stats_server_uri = None
+          <div class="strip-why">Observatory stats upload. Same reason as wandb — network IO in the critical path.</div>
+        </div>
+      </div>
+      <div class="strip-item">
+        <div class="strip-icon">✕</div>
+        <div class="strip-body">
+          <strong>Evaluator</strong> — epoch_interval = 0, evaluate_local = False
+          <div class="strip-why">Policy evaluation runs a separate rollout to measure episode reward. This adds a full rollout phase every N epochs. Disabled entirely — we're measuring throughput, not reward.</div>
+        </div>
+      </div>
+      <div class="strip-item">
+        <div class="strip-icon">✕</div>
+        <div class="strip-body">
+          <strong>Checkpointing</strong> — asset.checkpoint = False for all assets
+          <div class="strip-why">S3 uploads are slow and non-deterministic. Even local disk writes contaminate timing if they happen mid-epoch.</div>
+        </div>
+      </div>
+      <div class="strip-item">
+        <div class="strip-icon">✕</div>
+        <div class="strip-body">
+          <strong>Darwin auto-minimize</strong> — disable_macbook_optimize = True
+          <div class="strip-why">On Apple Silicon, a heuristic shrinks batch sizes to avoid memory pressure. Disabled so benchmarks are reproducible across dev machines.</div>
+        </div>
+      </div>
+      <div class="strip-item">
+        <div class="strip-icon add">+</div>
+        <div class="strip-body">
+          <strong>MicrobenchReporter</strong> — injected via tool.extra_components
+          <div class="strip-why">The reporter itself. Adds ~0.001% overhead — negligible. Runs on_epoch_end after the training phase and stats phase have already completed, so it doesn't contaminate the timing it measures.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — SIGNATURE AND USAGE</div>
+      <div class="panel-title">How to Call It</div>
+
+      <div class="code-block">configure_for_benchmark(
+    tool,
+    run_name  = "bench_quick_001",
+    output_path = Path("results/bench.json"),
+    warmup_epochs = 1,
+    print_per_epoch = False,     # prints SPS each epoch
+    run_metadata = {             # attached to artifact
+        "git": best_effort_git_info(),
+        "preset": "quick",
+    },
+)</div>
+
+      <span class="lbl">What MicrobenchReporter receives</span>
+      <div class="code-block">MicrobenchReporterConfig(
+    warmup_epochs = 1,
+    output_path   = Path("results/bench.json"),
+    print_per_epoch = False,
+)</div>
+
+      <span class="lbl">What the reporter writes (one record per epoch)</span>
+      <div class="code-block">{
+  "epoch": 2,
+  "agent_step": 16000000,
+  "sps": 21895.4,
+  "train_time": 64.823,
+  "rollout_time": 29.446,
+  "rollout_inference_time": 28.701,
+  "rollout_env_wait_time": 0.159,
+  "rollout_td_prep_time": 0.436,
+  "rollout_td_prep_teacher_time": null,
+  "rollout_send_time": 0.043,
+  "stats_time": 0.012,
+  "gpu_utilization_avg": 97.3,
+  "gpu_memory_used_mb": 22404.0,
+  "gpu_memory_percent": 99.3,
+  "reward": 0.0821,
+  "policy_loss": 0.0043
+}</div>
+      <p class="annotation">rollout_td_prep_teacher_time is null when no teacher is active. load_artifact() will parse this fine because the field defaults to None in EpochRecord.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 04  PRESETS AND PHASES -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">04 / 05</span>
+    <span class="section-title">Presets &amp; Tracked Phases</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — PRESETS</div>
+      <div class="panel-title">Named Training Configurations</div>
+      <p class="panel-desc">A preset is a frozen dataclass pairing a recipe module + function with a timestep budget and warmup count. load_preset() imports the module lazily — torch is not imported at module load time, keeping the harness fast to import in CI.</p>
+
+      <table class="phase-table">
+        <tr><th>Name</th><th>Steps</th><th>Warmup</th><th>Purpose</th></tr>
+        <tr>
+          <td>smoke</td>
+          <td style="color:var(--muted)">16</td>
+          <td style="color:var(--muted)">0</td>
+          <td>CI only. Uses a serial no-GPU recipe (recipes.experiment.ci). Verifies harness wiring — does not measure anything meaningful.</td>
+        </tr>
+        <tr>
+          <td>quick</td>
+          <td style="color:var(--muted)">8M</td>
+          <td style="color:var(--muted)">1</td>
+          <td>Fast sanity check. ~5–10 min on an L4. Catches most regressions. CV may be higher than standard — only 1–2 post-warmup epochs.</td>
+        </tr>
+        <tr>
+          <td>standard</td>
+          <td style="color:var(--muted)">10M</td>
+          <td style="color:var(--muted)">1</td>
+          <td>Stable measurement for scorecard entries. Enough post-warmup epochs to get CV &lt; 5%.</td>
+        </tr>
+        <tr>
+          <td>prod_single</td>
+          <td style="color:var(--muted)">100M</td>
+          <td style="color:var(--muted)">2</td>
+          <td>Full production config (train_100m function). Reference for multi-GPU scaling experiments.</td>
+        </tr>
+      </table>
+
+      <span class="lbl">Using a custom recipe instead of a preset</span>
+      <div class="code-block">module = importlib.import_module(
+    "recipes.prod.arena_basic_easy_shaped"
+)
+tool = module.train()
+tool.trainer.total_timesteps = 5_000_000
+configure_for_benchmark(tool, ...)</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — TRAINING_PHASES</div>
+      <div class="panel-title">The Seven Tracked Segments</div>
+      <p class="panel-desc">TRAINING_PHASES is a module-level constant list of EpochRecord field names. compute_training_statistics() and compare_results() both iterate over it. Adding a new phase means adding to this list — no other wiring needed.</p>
+
+      <table class="phase-table">
+        <tr><th>Phase</th><th>What it measures</th></tr>
+        <tr>
+          <td>rollout_inference_time</td>
+          <td>GPU forward passes during rollout — policy.forward() for every step batch.</td>
+        </tr>
+        <tr>
+          <td>train_time</td>
+          <td>The full training phase — advantage computation, minibatch loop, backward, optimizer step. Typically ~65–70% of epoch time.</td>
+        </tr>
+        <tr>
+          <td>rollout_env_wait_time</td>
+          <td>Time blocked waiting for the C++ env to return observations after send_actions(). Non-zero means env workers are a bottleneck.</td>
+        </tr>
+        <tr>
+          <td>rollout_td_prep_time</td>
+          <td>Packing observations and actions into the experience buffer TensorDict.</td>
+        </tr>
+        <tr>
+          <td>rollout_td_prep_teacher_time</td>
+          <td>Teacher CUDA kernel time, when a teacher is active. Zero (null) in baseline runs.</td>
+        </tr>
+        <tr>
+          <td>rollout_send_time</td>
+          <td>Sending actions back to the env workers. Usually &lt;0.1% of epoch time.</td>
+        </tr>
+        <tr>
+          <td>stats_time</td>
+          <td>StatsReporter aggregation — reward means, policy loss, wandb payload assembly. Excluded from GPU billing.</td>
+        </tr>
+      </table>
+      <p class="annotation">rollout_time in EpochRecord is a separate field — the sum of all rollout_* segments. It's used as a subtotal in print_phase_breakdown() but is not itself in TRAINING_PHASES.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 05  STATISTICS, COMPARISON, UTILITIES -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">05 / 05</span>
+    <span class="section-title">Statistics, Comparison &amp; Utilities</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — COMPUTE_TRAINING_STATISTICS</div>
+      <div class="panel-title">From Raw Epochs to Analysed Numbers</div>
+      <p class="panel-desc">The most important function after configure_for_benchmark. Takes a MicrobenchArtifact and produces a TrainingStatistics by computing percentiles, CV, per-phase means, and GPU summary from the effective_records.</p>
+
+      <div class="code-block">def compute_training_statistics(artifact):
+    effective = artifact.effective_records   # post-warmup only
+
+    # SPS statistics
+    sps_vals = [r.sps for r in effective]
+    sps_mean = artifact.summary.sps_mean     # pre-computed
+    sps_std  = statistics.stdev(sps_vals)
+    cv       = sps_std / sps_mean            # stability metric
+
+    # Per-phase means
+    for phase in TRAINING_PHASES:
+        vals = [getattr(r, phase) for r in effective]
+        mean = statistics.fmean(vals)
+        pct  = mean / epoch_total * 100      # fraction of epoch
+
+    # GPU summary from per-epoch snapshots
+    gpu = _compute_gpu_summary(effective)    # mean, p10, p90, peak
+
+    return TrainingStatistics(...)</div>
+
+      <span class="lbl">CV → stability label</span>
+      <div class="code-block">cv &lt; 0.05  →  "Excellent (CV &lt; 5%)"
+cv &lt; 0.10  →  "Good (CV &lt; 10%)"
+cv &lt; 0.20  →  "Fair (CV &lt; 20%)"
+cv ≥ 0.20  →  "Poor — results may be unreliable"</div>
+
+      <p class="annotation">Percentiles (_percentile) use linear interpolation, not the numpy default. This ensures consistent results across Python versions without a numpy dependency in the harness.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — COMPARISON AND UTILITIES</div>
+      <div class="panel-title">Baseline Diffs, Scaling, Profiler</div>
+
+      <div class="fn-card">
+        <div class="fn-sig">compare_results(baseline_path, current_stats, current_phase)</div>
+        <div class="fn-desc">Loads a SavedResult from disk, computes SPS delta as %, and per-phase percentage-point changes. Phase changes below 0.5pp are filtered from output. Returns a Comparison model.</div>
+        <div class="fn-detail">Used by training_perf_benchmark.py's --baseline flag. Multiple baselines → compare_multiple() returns list[Comparison].</div>
+      </div>
+
+      <div class="fn-card">
+        <div class="fn-sig">compute_scaling_efficiency(baseline, current)</div>
+        <div class="fn-desc">Returns actual_sps / (baseline_sps × num_gpus). A value of 1.0 means perfect linear scaling. Real DDP runs on L4 (PCIe, no NVLink) typically achieve 0.90–0.95 at 8 GPUs.</div>
+        <div class="fn-detail">baseline and current are SavedResult objects. current.num_gpus must be set — it defaults to 1, so multi-GPU runs need to pass --num-gpus explicitly.</div>
+      </div>
+
+      <div class="fn-card">
+        <div class="fn-sig">configure_torch_profiler(tool, *, profile_dir, profile_epoch, active_steps)</div>
+        <div class="fn-desc">Enables torch.profiler.profile for one epoch only (default epoch 3 — after warmup and JIT compilation). active_steps=100 records only 100 minibatch steps because a full-epoch trace is ~11 GB.</div>
+        <div class="fn-detail">Sets TORCH_PROFILER_FIRST_EPOCH env var + tool.torch_profiler fields. profile_dir accepts a file:// URI or a plain path (auto-converted).</div>
+      </div>
+
+      <div class="fn-card">
+        <div class="fn-sig">best_effort_git_info()</div>
+        <div class="fn-desc">Runs git rev-parse HEAD and git branch --show-current. Returns GitInfo(git_head, git_branch) or None if git is not available. Attached to the artifact's run_metadata so you can always trace a result back to a commit.</div>
+      </div>
+
+      <div class="fn-card">
+        <div class="fn-sig">generate_phase_report(results_dir)</div>
+        <div class="fn-desc">Reads all *.json SavedResult files from a directory, sorts by filename, and prints a multi-row table showing SPS and vs-baseline delta for each phase. Useful for reviewing a sequence of experiments as a progression.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<footer>
+  <span class="footer-note">Metta RL · Perf Engineering</span>
+  <span class="footer-note">metta/perf/training_harness.py</span>
+</footer>
+
+<script src="nav.js"></script>
+</body>
+</html>

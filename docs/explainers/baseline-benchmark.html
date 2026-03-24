@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Baseline Benchmark — Metta RL</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+
+  :root {
+    --bg: #fafafa;
+    --text: #0a0a0a;
+    --accent: #8a6218;
+    --accent-light: rgba(138,98,24,0.08);
+    --muted: rgba(10,10,10,0.42);
+    --border: rgba(10,10,10,0.09);
+    --accent-border: rgba(138,98,24,0.28);
+    --red: #b91c1c;
+    --blue: #1e4d8c;
+    --green: #166534;
+    --panel-bg: #ffffff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  header {
+    padding: 64px 64px 44px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .header-rule {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 14px;
+  }
+  .header-rule::before { content: '···——'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+  .header-rule::after  { content: '——···'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+
+  h1 {
+    font-family: 'IM Fell English', serif;
+    font-size: clamp(48px, 7vw, 90px);
+    color: var(--text);
+    letter-spacing: -2px;
+    line-height: 0.92;
+  }
+
+  .subtitle {
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-top: 18px;
+  }
+
+  .section { border-bottom: 1px solid var(--border); }
+
+  .section-header {
+    padding: 30px 64px 26px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 24px;
+  }
+
+  .section-num {
+    font-size: 9px;
+    letter-spacing: 5px;
+    color: var(--accent);
+    text-transform: uppercase;
+    opacity: 0.65;
+    white-space: nowrap;
+  }
+
+  .section-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 30px;
+    font-style: italic;
+  }
+
+  .panel-grid {
+    display: grid;
+    gap: 1px;
+    background: var(--border);
+  }
+  .panel-grid.cols-1 { grid-template-columns: 1fr; }
+  .panel-grid.cols-2 { grid-template-columns: 1fr 1fr; }
+  .panel-grid.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+
+  .panel {
+    background: var(--panel-bg);
+    padding: 44px 52px;
+    position: relative;
+    overflow: hidden;
+    animation: fadeUp 0.5s ease forwards;
+    opacity: 0;
+  }
+  .panel:nth-child(1) { animation-delay: 0.06s; }
+  .panel:nth-child(2) { animation-delay: 0.12s; }
+  .panel:nth-child(3) { animation-delay: 0.18s; }
+  .panel:nth-child(4) { animation-delay: 0.24s; }
+  .panel:nth-child(5) { animation-delay: 0.30s; }
+  .panel:nth-child(6) { animation-delay: 0.36s; }
+
+  .panel-num {
+    font-size: 9px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    opacity: 0.55;
+    margin-bottom: 18px;
+    text-transform: uppercase;
+  }
+
+  .panel-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 26px;
+    font-style: italic;
+    margin-bottom: 12px;
+  }
+
+  .panel-desc {
+    font-size: 10px;
+    line-height: 1.95;
+    color: var(--muted);
+    margin-bottom: 28px;
+    max-width: 460px;
+  }
+
+  .annotation {
+    font-size: 9px;
+    font-style: italic;
+    color: rgba(10,10,10,0.38);
+    letter-spacing: 0.3px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    line-height: 1.85;
+  }
+
+  .lbl {
+    font-size: 9px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+    margin-top: 22px;
+    display: block;
+  }
+
+  .concept {
+    padding: 13px 0;
+    border-bottom: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: 126px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  .concept:last-of-type { border-bottom: none; }
+
+  .concept-term {
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    padding-top: 2px;
+  }
+
+  .concept-def {
+    font-size: 10px;
+    line-height: 1.85;
+    color: rgba(10,10,10,0.68);
+  }
+
+  .metric-card {
+    padding: 22px 26px;
+    border-left: 3px solid var(--accent-border);
+    margin-bottom: 10px;
+    position: relative;
+    transition: all 0.2s ease;
+  }
+  .metric-card:hover { background: var(--accent-light); border-left-color: var(--accent); }
+  .metric-key {
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+    font-family: 'Space Mono', monospace;
+  }
+  .metric-desc { font-size: 10px; line-height: 1.8; color: var(--muted); }
+
+  .code-block {
+    background: rgba(10,10,10,0.035);
+    border: 1px solid var(--border);
+    padding: 14px 18px;
+    font-size: 10px;
+    line-height: 1.85;
+    color: rgba(10,10,10,0.72);
+    margin: 10px 0;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  .badge {
+    display: inline-block;
+    font-size: 8px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border: 1px solid;
+    margin-bottom: 10px;
+  }
+  .badge.live    { color: var(--green); border-color: rgba(22,101,52,0.3); background: rgba(22,101,52,0.05); }
+  .badge.note    { color: var(--blue);  border-color: rgba(30,77,140,0.3); background: rgba(30,77,140,0.05); }
+
+  footer {
+    padding: 40px 64px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .footer-note { font-size: 9px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; opacity: 0.55; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 880px) {
+    .panel-grid.cols-2,
+    .panel-grid.cols-3 { grid-template-columns: 1fr; }
+    header, .section-header { padding: 36px 24px 26px; }
+    .panel { padding: 30px 24px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-rule"></div>
+  <h1>Baseline<br>Benchmark</h1>
+  <p class="subtitle">Metta RL · Performance Engineering · training_perf_benchmark.py</p>
+</header>
+
+
+<!-- 01  WHAT IT DOES -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">01 / 05</span>
+    <span class="section-title">What It Does</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — PURPOSE</div>
+      <div class="panel-title">Raw Throughput Measurement</div>
+      <p class="panel-desc">Runs a full training recipe for a fixed number of timesteps, then reports where time went. No teacher. No distractions. Just: how fast is the GPU training, and which phase is the bottleneck?</p>
+
+      <div class="concept">
+        <div class="concept-term">Primary metric</div>
+        <div class="concept-def">SPS — agent steps per second averaged over post-warmup epochs. The single number that tells you if a change made training faster or slower.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Phase timing</div>
+        <div class="concept-def">Wall-clock seconds per epoch broken into rollout, inference, training, env wait, and td_prep. Tells you which phase owns the bottleneck.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">GPU stats</div>
+        <div class="concept-def">Utilization % and memory usage sampled at 1 Hz by SystemMonitor. GPU idle time is usually wasted money.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Artifact</div>
+        <div class="concept-def">microbench.json written per epoch by MicrobenchReporter. All analysis reads from this — not from live training state.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — DATA FLOW</div>
+      <div class="panel-title">How the Numbers Appear</div>
+      <div class="code-block">training_perf_benchmark.py
+    │
+    ├── load_preset() / importlib.import_module(recipe)
+    │       → Tool (Pydantic config tree)
+    ├── configure_for_benchmark()
+    │       → injects MicrobenchReporter component
+    ├── configure_torch_profiler()       [if --torch-profiler]
+    │       → sets TorchProfiler component
+    ├── tool.invoke()
+    │       → full training run to completion
+    │
+    └── load_artifact() → compute_training_statistics()
+        ├── print_phase_breakdown()
+        ├── print_gpu_summary()          [if --gpu-stats]
+        └── save_results() → results/baseline.json</div>
+      <p class="annotation">MicrobenchReporter writes one JSON record per epoch. TrainingStatistics is a Pydantic model that computes SPS percentiles, CV, per-phase means, and GpuSummary from those records.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 02  PRESETS -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">02 / 05</span>
+    <span class="section-title">Presets &amp; How to Run</span>
+  </div>
+  <div class="panel-grid cols-3">
+
+    <div class="panel">
+      <div class="panel-num">SMOKE</div>
+      <div class="panel-title">CI / No GPU</div>
+      <p class="panel-desc">200k timesteps. Zero warmup epochs. Completes in under two minutes on CPU. Used by CI to verify nothing is completely broken — not for measuring throughput.</p>
+      <div class="code-block">uv run python scripts/training_perf_benchmark.py \
+    --preset smoke</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">QUICK</div>
+      <div class="panel-title">Fast Sanity Check</div>
+      <p class="panel-desc">8M timesteps, 1 warmup epoch. Runs in ~20 minutes on an L4. Good for iteration — catches most regressions without waiting an hour.</p>
+      <div class="code-block">uv run python scripts/training_perf_benchmark.py \
+    --preset quick \
+    --gpu-stats</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">STANDARD</div>
+      <div class="panel-title">Stable Measurement</div>
+      <p class="panel-desc">50M timesteps, 2 warmup epochs. The authoritative number for scorecard entries and regression tracking. CV &lt; 5% = "Excellent stability".</p>
+      <div class="code-block">uv run python scripts/training_perf_benchmark.py \
+    --preset standard \
+    --gpu-stats \
+    --output results/baseline.json</div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 03  OUTPUT -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">03 / 05</span>
+    <span class="section-title">Reading the Output</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — PHASE BREAKDOWN</div>
+      <div class="panel-title">Where the Epoch Time Goes</div>
+      <div class="code-block">============================================================
+Training Benchmark Results
+============================================================
+  SPS: 21,895 +/- 191
+  Median SPS: 21,786
+  P10-P90: 21,784 - 22,050
+  Epochs: 3 (after warmup)
+  Stability: Excellent (CV &lt; 5%)
+
+  Phase                          Mean (s)   % of epoch
+  ----------------------------------------------------
+  rollout_inference_time           28.701        30.4%
+  train_time                       64.823        68.7%
+  rollout_env_wait_time             0.159         0.2%
+  rollout_td_prep_time              0.436         0.5%
+  rollout_send_time                 0.043         0.0%
+  rollout_time (subtotal)          29.446        31.2%
+
+  GPU Utilization                Mean        P10        P90
+  --------------------------------------------------------
+  utilization %                 97.3%      94.2%      99.8%
+  memory used (MB)              22404                 22404
+  memory %                      99.3%                 99.3%</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — KEY RATIOS</div>
+      <div class="panel-title">What to Watch</div>
+
+      <div class="metric-card">
+        <div class="metric-key">train_time / epoch  →  ~68%</div>
+        <div class="metric-desc">Backward pass + optimizer. Should dominate. If it drops below 60%, something else is stealing time.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">rollout_inference_time  →  ~30%</div>
+        <div class="metric-desc">GPU forward passes during rollout. High = good GPU use during collection. Low = CPU-bound rollout loop.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">rollout_env_wait_time  →  &lt;1%</div>
+        <div class="metric-desc">Time blocked waiting for C++ env workers. Non-zero means the env is a bottleneck, not the GPU.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">GPU util  →  &gt;95%</div>
+        <div class="metric-desc">Sampled at 1 Hz by SystemMonitor. Drops indicate the GPU is starved between phases — check CPU bottlenecks.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">GPU memory  →  ~99%</div>
+        <div class="metric-desc">The experience buffer is the dominant consumer (~22 GB on L4). Memory near 100% is expected and fine.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 04  COMPARISON & PROFILING -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">04 / 05</span>
+    <span class="section-title">Comparison &amp; Profiling</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — REGRESSION TRACKING</div>
+      <div class="panel-title">Before / After a Change</div>
+      <p class="panel-desc">Save a baseline JSON before the change, run again after, compare. The tool prints SPS delta and per-phase wall-time changes side by side.</p>
+      <div class="code-block"># Before the change
+uv run python scripts/training_perf_benchmark.py \
+    --preset standard \
+    --output results/baseline.json
+
+# ... make the change ...
+
+# After the change (compare in-place)
+uv run python scripts/training_perf_benchmark.py \
+    --preset standard \
+    --baseline results/baseline.json \
+    --phase after-change</div>
+      <p class="annotation">Comparison output includes a scorecard row you can paste into docs/perf/scorecard.md.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — KERNEL-LEVEL TRACES</div>
+      <div class="panel-title">Torch Profiler</div>
+      <p class="panel-desc">Enables torch.profiler.profile for the benchmark run. Traces are Chrome JSON (.json.gz), renderable to self-contained HTML with render_trace.py.</p>
+      <div class="code-block"># Capture a trace
+uv run python scripts/training_perf_benchmark.py \
+    --preset standard \
+    --torch-profiler \
+    --torch-profiler-dir /tmp/traces
+
+# Render to HTML
+uv run python scripts/render_trace.py \
+    /tmp/traces/trace_*_epoch_3.json.gz \
+    --output trace.html
+
+open trace.html</div>
+      <p class="annotation">The rendered HTML shows a flame timeline by phase, per-phase summary table, and a top-N kernel table sorted by total time.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 05  ARCHITECTURE -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">05 / 05</span>
+    <span class="section-title">Component Architecture</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — STOPWATCH SEGMENTS</div>
+      <div class="panel-title">How Phases Are Timed</div>
+      <p class="panel-desc">CoreTrainingLoop wraps each phase in a Stopwatch context. MicrobenchReporter reads accumulated times from the Stopwatch at epoch end and writes them to microbench.json.</p>
+      <div class="concept">
+        <div class="concept-term">_rollout</div>
+        <div class="concept-def">Entire rollout phase. Contains inference, env_wait, td_prep, send as sub-segments.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">_train</div>
+        <div class="concept-def">Entire training phase. Advantage computation + all minibatch update steps combined.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">inference</div>
+        <div class="concept-def">policy.forward() calls during rollout — the GPU inference time per step batch.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">td_prep</div>
+        <div class="concept-def">Packing observations and actions into the experience buffer. Teacher overhead appears here when a teacher is active.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — MONITORING</div>
+      <div class="panel-title">SystemMonitor &amp; MicrobenchReporter</div>
+      <p class="panel-desc">SystemMonitor runs in a background thread, sampling GPU utilization and memory at 1 Hz. MicrobenchReporter calls get_latest() once per epoch to snapshot the current values.</p>
+
+      <span class="lbl">EpochRecord fields (microbench.json)</span>
+      <div class="code-block">{
+  "epoch": 3,
+  "sps": 21895,
+  "reward": 0.0821,
+  "policy_loss": 0.0043,
+  "rollout_inference_time": 28.701,
+  "rollout_td_prep_time": 0.436,
+  "rollout_env_wait_time": 0.159,
+  "rollout_send_time": 0.043,
+  "train_time": 64.823,
+  "gpu_utilization_avg": 97.3,
+  "gpu_memory_used_mb": 22404,
+  "gpu_memory_percent": 99.3
+}</div>
+      <p class="annotation">Old artifacts without GPU fields parse fine — the fields default to None in TrainingStatistics.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<footer>
+  <span class="footer-note">Metta RL · Perf Engineering</span>
+  <span class="footer-note">training_perf_benchmark.py</span>
+</footer>
+
+</body>
+</html>

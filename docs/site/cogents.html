@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cogents — Metta RL</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+
+  :root {
+    --bg: #fafafa;
+    --text: #0a0a0a;
+    --accent: #8a6218;
+    --accent-light: rgba(138,98,24,0.08);
+    --muted: rgba(10,10,10,0.42);
+    --border: rgba(10,10,10,0.09);
+    --accent-border: rgba(138,98,24,0.28);
+    --red: #b91c1c;
+    --blue: #1e4d8c;
+    --green: #166534;
+    --panel-bg: #ffffff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  header {
+    padding: 64px 64px 44px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .header-rule {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 14px;
+  }
+  .header-rule::before { content: '···——'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+  .header-rule::after  { content: '——···'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+
+  h1 {
+    font-family: 'IM Fell English', serif;
+    font-size: clamp(48px, 7vw, 90px);
+    color: var(--text);
+    letter-spacing: -2px;
+    line-height: 0.92;
+  }
+
+  .subtitle {
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-top: 18px;
+  }
+
+  .section { border-bottom: 1px solid var(--border); }
+
+  .section-header {
+    padding: 30px 64px 26px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 24px;
+  }
+
+  .section-num {
+    font-size: 9px;
+    letter-spacing: 5px;
+    color: var(--accent);
+    text-transform: uppercase;
+    opacity: 0.65;
+    white-space: nowrap;
+  }
+
+  .section-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 30px;
+    font-style: italic;
+  }
+
+  .panel-grid {
+    display: grid;
+    gap: 1px;
+    background: var(--border);
+  }
+  .panel-grid.cols-1 { grid-template-columns: 1fr; }
+  .panel-grid.cols-2 { grid-template-columns: 1fr 1fr; }
+  .panel-grid.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+
+  .panel {
+    background: var(--panel-bg);
+    padding: 44px 52px;
+    position: relative;
+    overflow: hidden;
+    animation: fadeUp 0.5s ease forwards;
+    opacity: 0;
+  }
+  .panel:nth-child(1) { animation-delay: 0.06s; }
+  .panel:nth-child(2) { animation-delay: 0.12s; }
+  .panel:nth-child(3) { animation-delay: 0.18s; }
+  .panel:nth-child(4) { animation-delay: 0.24s; }
+  .panel:nth-child(5) { animation-delay: 0.30s; }
+  .panel:nth-child(6) { animation-delay: 0.36s; }
+
+  .panel-num {
+    font-size: 9px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    opacity: 0.55;
+    margin-bottom: 18px;
+    text-transform: uppercase;
+  }
+
+  .panel-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 26px;
+    font-style: italic;
+    margin-bottom: 12px;
+  }
+
+  .panel-desc {
+    font-size: 10px;
+    line-height: 1.95;
+    color: var(--muted);
+    margin-bottom: 28px;
+    max-width: 460px;
+  }
+
+  .annotation {
+    font-size: 9px;
+    font-style: italic;
+    color: rgba(10,10,10,0.38);
+    letter-spacing: 0.3px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    line-height: 1.85;
+  }
+
+  .lbl {
+    font-size: 9px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+    margin-top: 22px;
+    display: block;
+  }
+
+  .concept {
+    padding: 13px 0;
+    border-bottom: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: 126px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  .concept:last-of-type { border-bottom: none; }
+
+  .concept-term {
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    padding-top: 2px;
+  }
+
+  .concept-def {
+    font-size: 10px;
+    line-height: 1.85;
+    color: rgba(10,10,10,0.68);
+  }
+
+  .metric-card {
+    padding: 22px 26px;
+    border-left: 3px solid var(--accent-border);
+    margin-bottom: 10px;
+    position: relative;
+    transition: all 0.2s ease;
+  }
+  .metric-card:hover { background: var(--accent-light); border-left-color: var(--accent); }
+  .metric-key {
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+    font-family: 'Space Mono', monospace;
+  }
+  .metric-desc { font-size: 10px; line-height: 1.8; color: var(--muted); }
+
+  .code-block {
+    background: rgba(10,10,10,0.035);
+    border: 1px solid var(--border);
+    padding: 14px 18px;
+    font-size: 10px;
+    line-height: 1.85;
+    color: rgba(10,10,10,0.72);
+    margin: 10px 0;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  .badge {
+    display: inline-block;
+    font-size: 8px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border: 1px solid;
+    margin-bottom: 10px;
+  }
+  .badge.live  { color: var(--green); border-color: rgba(22,101,52,0.3); background: rgba(22,101,52,0.05); }
+  .badge.note  { color: var(--blue);  border-color: rgba(30,77,140,0.3); background: rgba(30,77,140,0.05); }
+  .badge.warn  { color: var(--accent); border-color: var(--accent-border); background: var(--accent-light); }
+
+  .flow {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin: 18px 0;
+    flex-wrap: wrap;
+  }
+  .flow-box {
+    padding: 10px 18px;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-light);
+    font-size: 9px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .flow-arrow {
+    font-size: 11px;
+    color: var(--accent);
+    opacity: 0.4;
+    padding: 0 8px;
+  }
+
+  .dir-tree {
+    font-size: 10px;
+    line-height: 2;
+    color: rgba(10,10,10,0.72);
+    padding: 16px 20px;
+    background: rgba(10,10,10,0.025);
+    border: 1px solid var(--border);
+    margin: 14px 0;
+  }
+  .dir-tree .dir  { color: var(--accent); font-weight: 700; }
+  .dir-tree .desc { color: var(--muted); font-size: 9px; font-style: italic; }
+
+  .step {
+    display: grid;
+    grid-template-columns: 32px 1fr;
+    gap: 18px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--border);
+    align-items: start;
+  }
+  .step:last-of-type { border-bottom: none; }
+  .step-num {
+    font-size: 16px;
+    font-family: 'IM Fell English', serif;
+    color: var(--accent);
+    opacity: 0.5;
+    text-align: right;
+    padding-top: 2px;
+  }
+  .step-body { font-size: 10px; line-height: 1.85; color: rgba(10,10,10,0.68); }
+  .step-body strong { color: var(--text); font-weight: 700; }
+
+  .skill-anatomy {
+    border: 1px solid var(--border);
+    margin: 14px 0;
+  }
+  .skill-anatomy-row {
+    display: grid;
+    grid-template-columns: 140px 1fr;
+    border-bottom: 1px solid var(--border);
+  }
+  .skill-anatomy-row:last-child { border-bottom: none; }
+  .skill-anatomy-key {
+    padding: 10px 14px;
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    border-right: 1px solid var(--border);
+    background: var(--accent-light);
+  }
+  .skill-anatomy-val {
+    padding: 10px 16px;
+    font-size: 10px;
+    line-height: 1.7;
+    color: rgba(10,10,10,0.68);
+  }
+
+  footer {
+    padding: 40px 64px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .footer-note { font-size: 9px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; opacity: 0.55; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 880px) {
+    .panel-grid.cols-2,
+    .panel-grid.cols-3 { grid-template-columns: 1fr; }
+    header, .section-header { padding: 36px 24px 26px; }
+    .panel { padding: 30px 24px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-rule"></div>
+  <h1>Cogents</h1>
+  <p class="subtitle">Metta RL · Agent Engineering · Shared Skills & Prompts</p>
+</header>
+
+
+<!-- 01  THE PROBLEM -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">01 / 05</span>
+    <span class="section-title">The Problem It Solves</span>
+  </div>
+  <div class="panel-grid cols-2">
+    <div class="panel">
+      <div class="panel-num">Background</div>
+      <div class="panel-title">Copy-paste workflows are bugs</div>
+      <p class="panel-desc">
+        As you build up a library of useful AI workflows — ways of asking Claude to run benchmarks,
+        write experiments, review code, commit cleanly — you face a distribution problem. Each project
+        needs the same workflows. The naive solution is to copy the files into each repo. That's how
+        you end up with five slightly-different versions of the same skill, all drifting independently.
+      </p>
+      <p class="panel-desc">
+        Cogents is the fix: a single private repo that holds every shared agent asset, mounted into
+        each project as a symlink. Update the skill once, every project gets it immediately.
+      </p>
+      <div class="annotation">Think of it as a shared library, but for agent behaviour rather than Python functions.</div>
+    </div>
+    <div class="panel">
+      <div class="panel-num">What Cogents Contains</div>
+      <div class="panel-title">Three kinds of assets</div>
+      <div class="concept">
+        <span class="concept-term">Skills</span>
+        <span class="concept-def">Slash commands for Claude Code. Type <code>/commit</code>, <code>/simplify</code>, <code>/benchmark</code> — Claude loads the skill's markdown prompt and executes it. Skills are just markdown files with a frontmatter header.</span>
+      </div>
+      <div class="concept">
+        <span class="concept-term">Subagents</span>
+        <span class="concept-def">Cursor-style agent definitions. Specialized agents with narrow mandates — a test runner, a PR reviewer, a lint fixer. They're loaded by Cursor and other IDEs that support subagent dispatch.</span>
+      </div>
+      <div class="concept">
+        <span class="concept-term">Prompts</span>
+        <span class="concept-def">Reusable prompt templates used by automation scripts, CI jobs, or programmatic calls to the Claude API. Not tied to any specific IDE.</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- 02  STRUCTURE -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">02 / 05</span>
+    <span class="section-title">How It's Wired In</span>
+  </div>
+  <div class="panel-grid cols-1">
+    <div class="panel">
+      <div class="panel-num">Physical Layout</div>
+      <div class="panel-title">One repo, many symlinks</div>
+      <p class="panel-desc">
+        Cogents lives as a sibling directory to each project. Symlinks inside each project point into it.
+        From Claude Code's perspective, <code>.claude/skills/</code> is just a folder full of markdown files —
+        it has no idea they're symlinked from another repo.
+      </p>
+
+      <span class="lbl">Directory structure on disk</span>
+      <div class="dir-tree">
+<span class="dir">~/Desktop/bases/base2/</span>
+├── <span class="dir">metta/</span>                    <span class="desc">← this project</span>
+│   ├── .claude/
+│   │   └── skills/       <span class="desc">→ ../../cogents/skills  (symlink)</span>
+│   ├── .codex/
+│   │   └── skills/       <span class="desc">→ ../../cogents/skills  (symlink)</span>
+│   └── .cursor/
+│       ├── skills/       <span class="desc">→ ../../cogents/skills  (symlink)</span>
+│       └── agents/       <span class="desc">→ ../../cogents/subagents  (symlink)</span>
+└── <span class="dir">cogents/</span>                  <span class="desc">← Metta-AI/cogents.git</span>
+    ├── skills/
+    │   ├── commit.md
+    │   ├── simplify.md
+    │   └── benchmark.md
+    ├── subagents/
+    └── prompts/
+      </div>
+
+      <div class="flow">
+        <div class="flow-box">cogents/skills/commit.md</div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-box">metta/.claude/skills/commit.md</div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-box">Claude Code sees /commit</div>
+      </div>
+
+      <div class="annotation">
+        The symlink is relative (<code>../../cogents/skills</code>), so it works regardless of where
+        the repos are cloned, as long as they're siblings. Running <code>./scripts/setup-cogents.sh</code>
+        handles the clone and all symlink wiring automatically.
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- 03  SETUP -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">03 / 05</span>
+    <span class="section-title">Getting Set Up</span>
+  </div>
+  <div class="panel-grid cols-2">
+    <div class="panel">
+      <div class="panel-num">First Time</div>
+      <div class="panel-title">Clone and wire</div>
+      <p class="panel-desc">
+        One command handles everything: cloning the cogents repo into the sibling directory,
+        creating all symlinks, and verifying the layout is correct.
+      </p>
+
+      <span class="lbl">Initial setup</span>
+      <div class="code-block"># From anywhere inside the metta repo
+./scripts/setup-cogents.sh
+
+# Requires SSH access to Metta-AI/cogents
+# Clones into ../cogents (sibling to metta/)
+# Wires .claude/skills, .codex/skills,
+# .cursor/skills, .cursor/agents, .agent/prompts</div>
+
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-body">Script detects the repo root via <code>git rev-parse</code>, then targets <code>$(dirname repo_root)/cogents</code>.</div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-body">If cogents isn't cloned yet, clones from <code>git@github.com:Metta-AI/cogents.git</code>. If already cloned and on main with no local changes, fast-forwards.</div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-body">Removes old symlinks and recreates them with correct relative paths for each target directory.</div>
+      </div>
+      <div class="step">
+        <div class="step-num">4</div>
+        <div class="step-body">Runs a Python verification pass to confirm required directories exist and aren't empty.</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-num">Global Sync</div>
+      <div class="panel-title">Skills everywhere</div>
+      <p class="panel-desc">
+        Claude Code also loads skills from <code>~/.claude/skills/</code> — your global user directory.
+        If you want cogents skills available in <em>every</em> project (not just metta), sync them globally.
+      </p>
+
+      <span class="lbl">Sync to global Claude config</span>
+      <div class="code-block">./scripts/skills-sync.sh
+
+# Copies skills to ~/.claude/skills/
+# and ~/.codex/skills/
+# Run this after updating cogents</div>
+
+      <span class="lbl">When to re-run</span>
+      <div class="concept">
+        <span class="concept-term">setup-cogents</span>
+        <span class="concept-def">Run once after cloning metta, or when cogents itself has moved. Fixes broken symlinks.</span>
+      </div>
+      <div class="concept">
+        <span class="concept-term">skills-sync</span>
+        <span class="concept-def">Run after pulling new skills from cogents, to propagate them to the global ~/.claude/skills/ directory.</span>
+      </div>
+
+      <div class="annotation">
+        The distinction: setup-cogents wires the project-level symlinks. skills-sync copies files
+        into your home directory so they're available globally. Both are idempotent — safe to run repeatedly.
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- 04  WRITING A SKILL -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">04 / 05</span>
+    <span class="section-title">Writing a Skill</span>
+  </div>
+  <div class="panel-grid cols-2">
+    <div class="panel">
+      <div class="panel-num">Anatomy</div>
+      <div class="panel-title">A skill is a markdown file</div>
+      <p class="panel-desc">
+        Skills are the simplest possible format: a markdown file with a YAML frontmatter header.
+        When you type <code>/skillname</code> in Claude Code, it reads the file and uses the body
+        as an instruction prompt, substituting <code>$ARGUMENTS</code> with whatever you typed after the slash command.
+      </p>
+
+      <span class="lbl">File: cogents/skills/benchmark.md</span>
+      <div class="code-block">---
+name: benchmark
+description: Run the training perf benchmark with the given preset
+---
+
+# Run Benchmark
+
+Run `scripts/training_perf_benchmark.py` with preset: $ARGUMENTS
+
+Steps:
+1. Confirm we're not on a prod machine
+2. Run: `uv run python scripts/training_perf_benchmark.py \
+     --preset $ARGUMENTS --gpu-stats`
+3. Print the phase breakdown table
+4. Save the result and show the artifact path</div>
+
+      <div class="skill-anatomy">
+        <div class="skill-anatomy-row">
+          <div class="skill-anatomy-key">name</div>
+          <div class="skill-anatomy-val">The slash command trigger. <code>name: benchmark</code> → user types <code>/benchmark smoke</code>.</div>
+        </div>
+        <div class="skill-anatomy-row">
+          <div class="skill-anatomy-key">description</div>
+          <div class="skill-anatomy-val">Shown in skill autocomplete / help listings. Keep it one sentence.</div>
+        </div>
+        <div class="skill-anatomy-row">
+          <div class="skill-anatomy-key">$ARGUMENTS</div>
+          <div class="skill-anatomy-val">Replaced with everything the user typed after <code>/benchmark</code>. Can appear multiple times.</div>
+        </div>
+        <div class="skill-anatomy-row">
+          <div class="skill-anatomy-key">body</div>
+          <div class="skill-anatomy-val">Plain markdown. Claude reads this as a system instruction. Write it like you're instructing an agent, not documenting a feature.</div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-num">Design Principles</div>
+      <div class="panel-title">What makes a good skill</div>
+
+      <div class="metric-card">
+        <div class="metric-key">Narrow mandate</div>
+        <div class="metric-desc">Each skill should do one thing. <code>/benchmark</code> runs a benchmark. <code>/commit</code> commits. Don't build swiss-army-knife skills — they become unpredictable.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">Imperative tone</div>
+        <div class="metric-desc">Write steps as commands, not descriptions. "Run X, then print Y" — not "This skill helps you run X and see Y." Claude is an executor, not a reader.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">Idempotent by default</div>
+        <div class="metric-desc">Skills should be safe to re-run. Avoid side effects that can't be undone. If a skill pushes to remote or modifies shared state, say so explicitly at the top.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">Real commands, not prose</div>
+        <div class="metric-desc">Include the exact shell commands. Claude can infer a lot, but exact flags, paths, and options in the skill body prevent hallucination drift across invocations.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">Short is better</div>
+        <div class="metric-desc">If your skill body is more than 20 lines, it's probably two skills. Long skills are harder to maintain and more likely to confuse the model on edge cases.</div>
+      </div>
+
+      <div class="annotation">
+        Skills live in cogents, not in project repos. If you catch yourself writing something project-specific
+        ("check if we're on the metta-prod cluster"), that logic belongs in a project script that the skill calls,
+        not in the skill itself.
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- 05  ADDING TO COGENTS -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">05 / 05</span>
+    <span class="section-title">Adding to Cogents</span>
+  </div>
+  <div class="panel-grid cols-2">
+    <div class="panel">
+      <div class="panel-num">Workflow</div>
+      <div class="panel-title">Create, test, commit</div>
+      <p class="panel-desc">
+        Because cogents is a separate git repo, adding a new skill is a separate commit from
+        the project work that motivated it. This keeps the two histories clean.
+      </p>
+
+      <span class="lbl">Step by step</span>
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-body"><strong>Write the skill</strong> in <code>cogents/skills/your-skill.md</code>. Test it by typing <code>/your-skill</code> in Claude Code — it should be immediately available via the symlink.</div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-body"><strong>Iterate locally.</strong> Edit the file, re-invoke the skill. No build step, no restart needed — Claude re-reads the file on every invocation.</div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-body"><strong>Commit to cogents.</strong> <code>cd ../cogents && git add skills/your-skill.md && git commit -m "add /your-skill"</code>. Push to main.</div>
+      </div>
+      <div class="step">
+        <div class="step-num">4</div>
+        <div class="step-body"><strong>Other machines get it</strong> by running <code>./scripts/setup-cogents.sh</code> again. The script fast-forwards cogents from origin/main automatically.</div>
+      </div>
+      <div class="step">
+        <div class="step-num">5</div>
+        <div class="step-body"><strong>Global sync</strong> (optional): <code>./scripts/skills-sync.sh</code> copies the new skill into <code>~/.claude/skills/</code> so it's available in every project.</div>
+      </div>
+
+      <div class="annotation">
+        Don't commit cogents changes from inside the metta repo. The symlink means you're editing the
+        cogents files in place, but <code>git status</code> inside metta won't see them. Always <code>cd ../cogents</code> first.
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-num">What Belongs Here</div>
+      <div class="panel-title">Shared vs project-specific</div>
+
+      <span class="lbl">Goes in cogents</span>
+      <div class="concept">
+        <span class="concept-term">Generic workflows</span>
+        <span class="concept-def"><code>/commit</code>, <code>/simplify</code>, <code>/review-pr</code> — these work the same in any repo.</span>
+      </div>
+      <div class="concept">
+        <span class="concept-term">Metta conventions</span>
+        <span class="concept-def">Skills that encode Metta-specific rules (use gt modify, no try/except, etc.) but don't depend on specific files or paths in a single repo.</span>
+      </div>
+      <div class="concept">
+        <span class="concept-term">Reusable prompts</span>
+        <span class="concept-def">Prompt templates used by multiple projects or multiple agents. Centralising them prevents drift.</span>
+      </div>
+
+      <span class="lbl" style="margin-top:28px">Stays in the project</span>
+      <div class="concept">
+        <span class="concept-term">Project scripts</span>
+        <span class="concept-def">The actual bash/Python that a skill might call. The skill says <em>what</em> to run; the project's <code>scripts/</code> directory has the <em>how</em>.</span>
+      </div>
+      <div class="concept">
+        <span class="concept-term">One-off prompts</span>
+        <span class="concept-def">Prompts written for a specific investigation or debug session. Keep them in <code>docs/plans/</code> (gitignored scratch space).</span>
+      </div>
+      <div class="concept">
+        <span class="concept-term">CLAUDE.md rules</span>
+        <span class="concept-def">Project-level instructions for Claude (the CLAUDE.md file). These belong in the repo they govern, not in cogents.</span>
+      </div>
+
+      <div class="annotation">
+        Rule of thumb: if you'd want the skill in a brand-new Metta project from day one, it belongs in cogents.
+        If it only makes sense given this repo's structure, keep it here.
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<footer>
+  <span class="footer-note">Cogents · Metta-AI/cogents</span>
+  <span class="footer-note">Agent Engineering · Skills · Prompts</span>
+</footer>
+
+<script src="nav.js"></script>
+</body>
+</html>

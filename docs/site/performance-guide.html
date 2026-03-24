@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Training Performance — Metta RL</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+
+  :root {
+    --bg: #fafafa;
+    --text: #0a0a0a;
+    --accent: #8a6218;
+    --accent-light: rgba(138,98,24,0.08);
+    --muted: rgba(10,10,10,0.42);
+    --border: rgba(10,10,10,0.09);
+    --accent-border: rgba(138,98,24,0.28);
+    --red: #b91c1c;
+    --blue: #1e4d8c;
+    --green: #166534;
+    --panel-bg: #ffffff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  header {
+    padding: 64px 64px 44px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .header-rule {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 14px;
+  }
+  .header-rule::before { content: '···——'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+  .header-rule::after  { content: '——···'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+
+  h1 {
+    font-family: 'IM Fell English', serif;
+    font-size: clamp(48px, 7vw, 90px);
+    color: var(--text);
+    letter-spacing: -2px;
+    line-height: 0.92;
+  }
+
+  .subtitle {
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-top: 18px;
+  }
+
+  /* ── SECTIONS ── */
+  .section { border-bottom: 1px solid var(--border); }
+
+  .section-header {
+    padding: 30px 64px 26px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 24px;
+  }
+
+  .section-num {
+    font-size: 9px;
+    letter-spacing: 5px;
+    color: var(--accent);
+    text-transform: uppercase;
+    opacity: 0.65;
+    white-space: nowrap;
+  }
+
+  .section-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 30px;
+    font-style: italic;
+  }
+
+  /* ── GRIDS ── */
+  .panel-grid {
+    display: grid;
+    gap: 1px;
+    background: var(--border);
+  }
+  .panel-grid.cols-1 { grid-template-columns: 1fr; }
+  .panel-grid.cols-2 { grid-template-columns: 1fr 1fr; }
+  .panel-grid.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+
+  .panel {
+    background: var(--panel-bg);
+    padding: 44px 52px;
+    position: relative;
+    overflow: hidden;
+    animation: fadeUp 0.5s ease forwards;
+    opacity: 0;
+  }
+  .panel:nth-child(1) { animation-delay: 0.06s; }
+  .panel:nth-child(2) { animation-delay: 0.12s; }
+  .panel:nth-child(3) { animation-delay: 0.18s; }
+  .panel:nth-child(4) { animation-delay: 0.24s; }
+  .panel:nth-child(5) { animation-delay: 0.30s; }
+  .panel:nth-child(6) { animation-delay: 0.36s; }
+
+  .panel-num {
+    font-size: 9px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    opacity: 0.55;
+    margin-bottom: 18px;
+    text-transform: uppercase;
+  }
+
+  .panel-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 26px;
+    font-style: italic;
+    margin-bottom: 12px;
+  }
+
+  .panel-desc {
+    font-size: 10px;
+    line-height: 1.95;
+    color: var(--muted);
+    margin-bottom: 28px;
+    max-width: 460px;
+  }
+
+  .annotation {
+    font-size: 9px;
+    font-style: italic;
+    color: rgba(10,10,10,0.38);
+    letter-spacing: 0.3px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    line-height: 1.85;
+  }
+
+  .lbl {
+    font-size: 9px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+    margin-top: 22px;
+    display: block;
+  }
+
+  /* ── CONCEPT ROWS ── */
+  .concept {
+    padding: 13px 0;
+    border-bottom: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: 106px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  .concept:last-of-type { border-bottom: none; }
+
+  .concept-term {
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    padding-top: 2px;
+  }
+
+  .concept-def {
+    font-size: 10px;
+    line-height: 1.85;
+    color: rgba(10,10,10,0.68);
+  }
+
+  /* ── METRIC CARDS ── */
+  .metric-card {
+    padding: 22px 26px;
+    border-left: 3px solid var(--accent-border);
+    margin-bottom: 10px;
+    position: relative;
+    transition: all 0.2s ease;
+  }
+  .metric-card:hover { background: var(--accent-light); border-left-color: var(--accent); }
+  .metric-key {
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+    font-family: 'Space Mono', monospace;
+  }
+  .metric-desc { font-size: 10px; line-height: 1.8; color: var(--muted); }
+
+  /* ── BADGES ── */
+  .badge {
+    display: inline-block;
+    font-size: 8px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border: 1px solid;
+    margin-bottom: 10px;
+  }
+  .badge.live    { color: var(--green); border-color: rgba(22,101,52,0.3); background: rgba(22,101,52,0.05); }
+  .badge.planned { color: var(--muted); border-color: var(--border); }
+
+  /* ── CODE BLOCKS ── */
+  .code-block {
+    background: rgba(10,10,10,0.035);
+    border: 1px solid var(--border);
+    padding: 14px 18px;
+    font-size: 10px;
+    line-height: 1.85;
+    color: rgba(10,10,10,0.72);
+    margin: 10px 0;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  /* ── SKILL CARDS ── */
+  .skill-card {
+    border: 1px solid var(--border);
+    padding: 22px 26px;
+    margin-bottom: 10px;
+    transition: all 0.2s ease;
+    cursor: default;
+  }
+  .skill-card:hover { border-color: var(--accent); transform: translateX(4px); }
+  .skill-card.planned { border-style: dashed; opacity: 0.72; }
+  .skill-name    { font-size: 13px; font-weight: 700; margin-bottom: 5px; }
+  .skill-trigger { font-size: 9px; letter-spacing: 1px; color: var(--muted); margin-bottom: 9px; }
+  .skill-desc    { font-size: 10px; line-height: 1.75; color: rgba(10,10,10,0.6); }
+
+  footer {
+    padding: 40px 64px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .footer-note { font-size: 9px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; opacity: 0.55; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 880px) {
+    .panel-grid.cols-2,
+    .panel-grid.cols-3 { grid-template-columns: 1fr; }
+    header, .section-header { padding: 36px 24px 26px; }
+    .panel { padding: 30px 24px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-rule"></div>
+  <h1>Training<br>Performance</h1>
+  <p class="subtitle">Metta RL · Performance Engineering · 2026</p>
+</header>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 01  WHAT IS TRAINING                                        -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">01 / 06</span>
+    <span class="section-title">What is Training?</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — FOR THE UNINITIATED</div>
+      <div class="panel-title">Reinforcement Learning</div>
+      <p class="panel-desc">A policy is a function: given a description of the world, output an action. Training means improving that function until agents behave usefully. Here is the vocabulary.</p>
+
+      <div class="concept">
+        <div class="concept-term">Environment</div>
+        <div class="concept-def">A simulated world. In Metta this is a grid populated with agents, objects, and rules. The environment runs independently and produces observations every step.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Agent</div>
+        <div class="concept-def">A participant. Each step it receives an observation, produces an action, and receives a scalar reward. Thousands run in parallel — all sharing one policy.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Observation</div>
+        <div class="concept-def">What the agent sees: a numerical tensor encoding nearby cells, inventory counts, orientation, and other agent features.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Reward</div>
+        <div class="concept-def">A scalar per step. Positive when useful things happen (collecting hearts), zero or negative otherwise. The policy is trained to maximise accumulated reward.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Policy</div>
+        <div class="concept-def">A neural network. Its weights are the thing being trained. Given an observation, it outputs a probability distribution over actions and a value estimate (how good is this situation?).</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">PPO</div>
+        <div class="concept-def">Proximal Policy Optimization — the learning algorithm. Collect a batch of experience, compute how much the policy should change, apply gradient descent. Repeat.</div>
+      </div>
+
+      <p class="annotation">We run thousands of agents simultaneously to generate data quickly. They are not independent learners — they are parallel instances of the same learner, all feeding into one gradient update.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — WHY THROUGHPUT MATTERS</div>
+      <div class="panel-title">Steps per Second</div>
+      <p class="panel-desc">Training quality is roughly proportional to how many environment steps are processed. Everything else equal, more steps per second means better policies per dollar — and it compounds.</p>
+
+      <svg viewBox="0 0 380 200" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;margin-bottom:22px">
+        <defs>
+          <marker id="ax" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto">
+            <polygon points="0 0, 6 2.5, 0 5" fill="rgba(10,10,10,0.2)"/>
+          </marker>
+        </defs>
+        <line x1="40" y1="170" x2="362" y2="170" stroke="rgba(10,10,10,0.1)" stroke-width="1" marker-end="url(#ax)"/>
+        <line x1="40" y1="170" x2="40" y2="14"  stroke="rgba(10,10,10,0.1)" stroke-width="1" marker-end="url(#ax)"/>
+        <text x="200" y="188" text-anchor="middle" fill="rgba(10,10,10,0.28)" font-family="Space Mono" font-size="8" letter-spacing="2">TRAINING STEPS</text>
+        <text x="22" y="95" text-anchor="middle" fill="rgba(10,10,10,0.28)" font-family="Space Mono" font-size="8" letter-spacing="2" transform="rotate(-90,22,95)">POLICY QUALITY</text>
+        <!-- slow curve -->
+        <path d="M 40 162 Q 130 130 210 95 Q 290 60 360 45" stroke="rgba(10,10,10,0.15)" stroke-width="1.5" stroke-dasharray="5 4" fill="none"/>
+        <text x="330" y="40" fill="rgba(10,10,10,0.25)" font-family="Space Mono" font-size="8">slow (1×)</text>
+        <!-- fast curve -->
+        <path d="M 40 162 Q 110 110 185 62 Q 260 22 360 18" stroke="#8a6218" stroke-width="2" fill="none"/>
+        <text x="320" y="14" fill="#8a6218" font-family="Space Mono" font-size="8">fast (1.26×)</text>
+        <!-- delta annotation -->
+        <line x1="260" y1="40" x2="260" y2="72" stroke="rgba(10,10,10,0.12)" stroke-width="1" stroke-dasharray="2 3"/>
+        <text x="264" y="52" fill="rgba(10,10,10,0.28)" font-family="Space Mono" font-size="7">same compute</text>
+        <text x="264" y="63" fill="rgba(10,10,10,0.28)" font-family="Space Mono" font-size="7">better policy</text>
+      </svg>
+
+      <div class="concept">
+        <div class="concept-term">SPS</div>
+        <div class="concept-def">Steps Per Second — the primary throughput metric. Counts agent-environment interactions processed per second across all workers and GPUs combined.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Epoch</div>
+        <div class="concept-def">One complete cycle: fill the experience buffer (rollout), train on it (training phase), log metrics (stats). SPS is measured per epoch and averaged across epochs.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Timestep Budget</div>
+        <div class="concept-def">Production runs use 100M–2B total steps. At 22k SPS (single GPU) a 100M run takes ~75 min. At 165k SPS (8-GPU DDP) the same budget runs in ~10 min.</div>
+      </div>
+
+      <p class="annotation">A sustained +10% SPS improvement across a 2B-step run saves ~2.7 GPU-hours. Multiply by training frequency and team size and it compounds into significant cost and iteration speed gains.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 02  THE TRAINING LOOP                                       -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">02 / 06</span>
+    <span class="section-title">The Training Loop</span>
+  </div>
+
+  <!-- Epoch overview — full width -->
+  <div class="panel-grid cols-1">
+    <div class="panel">
+      <div class="panel-num">EPOCH STRUCTURE</div>
+      <div class="panel-title">One Epoch: Rollout → Training → Stats</div>
+      <p class="panel-desc">Each epoch collects a fixed number of steps from the environment (rollout phase), trains the policy on that experience (training phase), then logs metrics and optionally checkpoints (stats). The loop repeats until the timestep budget is exhausted.</p>
+
+      <svg viewBox="0 0 800 148" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%">
+        <defs>
+          <marker id="a1" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="rgba(10,10,10,0.28)"/>
+          </marker>
+        </defs>
+        <!-- ROLLOUT -->
+        <rect x="16" y="28" width="240" height="72" fill="rgba(138,98,24,0.04)" stroke="rgba(138,98,24,0.38)" stroke-width="1"/>
+        <text x="136" y="58"  text-anchor="middle" fill="#0a0a0a" font-family="IM Fell English,serif" font-size="18" font-style="italic">Rollout</text>
+        <text x="136" y="76"  text-anchor="middle" fill="rgba(10,10,10,0.38)" font-family="Space Mono" font-size="7.5" letter-spacing="1.5">COLLECT EXPERIENCE</text>
+        <text x="136" y="92"  text-anchor="middle" fill="#8a6218" font-family="Space Mono" font-size="8.5">~35% of epoch time</text>
+        <!-- arrow -->
+        <line x1="258" y1="64" x2="296" y2="64" stroke="rgba(10,10,10,0.25)" stroke-width="1" marker-end="url(#a1)"/>
+        <!-- TRAINING PHASE -->
+        <rect x="298" y="28" width="300" height="72" fill="rgba(30,77,140,0.04)" stroke="rgba(30,77,140,0.32)" stroke-width="1"/>
+        <text x="448" y="58"  text-anchor="middle" fill="#0a0a0a" font-family="IM Fell English,serif" font-size="18" font-style="italic">Training Phase</text>
+        <text x="448" y="76"  text-anchor="middle" fill="rgba(10,10,10,0.38)" font-family="Space Mono" font-size="7.5" letter-spacing="1.5">GRADIENT UPDATES</text>
+        <text x="448" y="92"  text-anchor="middle" fill="#1e4d8c" font-family="Space Mono" font-size="8.5">~65% of epoch time</text>
+        <!-- arrow -->
+        <line x1="600" y1="64" x2="638" y2="64" stroke="rgba(10,10,10,0.25)" stroke-width="1" marker-end="url(#a1)"/>
+        <!-- STATS -->
+        <rect x="640" y="28" width="148" height="72" fill="rgba(10,10,10,0.018)" stroke="rgba(10,10,10,0.14)" stroke-width="1"/>
+        <text x="714" y="58"  text-anchor="middle" fill="#0a0a0a" font-family="IM Fell English,serif" font-size="18" font-style="italic">Stats</text>
+        <text x="714" y="76"  text-anchor="middle" fill="rgba(10,10,10,0.38)" font-family="Space Mono" font-size="7.5" letter-spacing="1.5">LOG · CHECKPOINT</text>
+        <text x="714" y="92"  text-anchor="middle" fill="rgba(10,10,10,0.32)" font-family="Space Mono" font-size="8.5">&lt;1% of epoch time</text>
+        <!-- loop -->
+        <path d="M 788 100 Q 788 132 404 132 Q 16 132 16 100" fill="none" stroke="rgba(10,10,10,0.13)" stroke-width="1" stroke-dasharray="4 4" marker-end="url(#a1)"/>
+        <text x="404" y="144" text-anchor="middle" fill="rgba(10,10,10,0.22)" font-family="Space Mono" font-size="7" letter-spacing="2">NEXT EPOCH</text>
+      </svg>
+
+      <p class="annotation">Typical split on a single L4 GPU: rollout 32–35%, training 65–68%, stats &lt;1%. On 8-GPU DDP the split is similar but absolute time per epoch shrinks as more steps are processed per second (165k SPS vs 22k).</p>
+    </div>
+  </div>
+
+  <div class="panel-grid cols-2">
+
+    <!-- Rollout detail -->
+    <div class="panel">
+      <div class="panel-num">ROLLOUT INTERNALS</div>
+      <div class="panel-title">Inside the Rollout Phase</div>
+      <p class="panel-desc">The rollout loop repeats until the experience buffer is full. Each iteration processes one batch of agents — observations arrive from the environment, tensors are prepared on GPU, the policy runs, then actions ship back to the environment.</p>
+
+      <svg viewBox="0 0 500 260" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;margin:16px 0">
+        <defs>
+          <marker id="a2" markerWidth="7" markerHeight="5" refX="6" refY="2.5" orient="auto">
+            <polygon points="0 0, 7 2.5, 0 5" fill="rgba(10,10,10,0.32)"/>
+          </marker>
+        </defs>
+        <!-- boxes -->
+        <rect x="8"   y="8" width="88" height="52" fill="rgba(138,98,24,0.05)" stroke="rgba(138,98,24,0.32)" stroke-width="1"/>
+        <text x="52"  y="30" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="8" font-weight="700" letter-spacing="1">ENV</text>
+        <text x="52"  y="44" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="8" font-weight="700" letter-spacing="1">WAIT</text>
+
+        <line x1="98" y1="34" x2="112" y2="34" stroke="rgba(10,10,10,0.28)" stroke-width="1" marker-end="url(#a2)"/>
+
+        <rect x="114" y="8" width="88" height="52" fill="rgba(138,98,24,0.05)" stroke="rgba(138,98,24,0.32)" stroke-width="1"/>
+        <text x="158" y="30" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="8" font-weight="700" letter-spacing="1">TD</text>
+        <text x="158" y="44" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="8" font-weight="700" letter-spacing="1">PREP</text>
+
+        <line x1="204" y1="34" x2="218" y2="34" stroke="rgba(10,10,10,0.28)" stroke-width="1" marker-end="url(#a2)"/>
+
+        <rect x="220" y="8" width="92" height="52" fill="rgba(30,77,140,0.06)" stroke="rgba(30,77,140,0.32)" stroke-width="1"/>
+        <text x="266" y="30" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="8" font-weight="700" letter-spacing="1">POLICY</text>
+        <text x="266" y="44" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="8" font-weight="700" letter-spacing="1">FORWARD</text>
+
+        <line x1="314" y1="34" x2="328" y2="34" stroke="rgba(10,10,10,0.28)" stroke-width="1" marker-end="url(#a2)"/>
+
+        <rect x="330" y="8" width="88" height="52" fill="rgba(138,98,24,0.05)" stroke="rgba(138,98,24,0.32)" stroke-width="1"/>
+        <text x="374" y="30" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="8" font-weight="700" letter-spacing="1">SEND</text>
+        <text x="374" y="44" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="8" font-weight="700" letter-spacing="1">ACTIONS</text>
+
+        <!-- loop arrow -->
+        <path d="M 418 60 Q 418 86 220 86 Q 8 86 8 60" fill="none" stroke="rgba(10,10,10,0.13)" stroke-width="1" stroke-dasharray="3 3" marker-end="url(#a2)"/>
+        <text x="213" y="98" text-anchor="middle" fill="rgba(10,10,10,0.22)" font-family="Space Mono" font-size="7" letter-spacing="1">REPEAT UNTIL BUFFER FULL</text>
+
+        <!-- sub-labels -->
+        <text x="52"  y="74" text-anchor="middle" fill="rgba(10,10,10,0.32)" font-family="Space Mono" font-size="7">obs · reward</text>
+        <text x="52"  y="84" text-anchor="middle" fill="rgba(10,10,10,0.32)" font-family="Space Mono" font-size="7">done flags</text>
+        <text x="158" y="74" text-anchor="middle" fill="rgba(10,10,10,0.32)" font-family="Space Mono" font-size="7">CPU→GPU</text>
+        <text x="158" y="84" text-anchor="middle" fill="rgba(10,10,10,0.32)" font-family="Space Mono" font-size="7">transfer</text>
+        <text x="266" y="74" text-anchor="middle" fill="rgba(10,10,10,0.32)" font-family="Space Mono" font-size="7">no_grad()</text>
+        <text x="266" y="84" text-anchor="middle" fill="rgba(10,10,10,0.32)" font-family="Space Mono" font-size="7">action logits</text>
+        <text x="374" y="74" text-anchor="middle" fill="rgba(10,10,10,0.32)" font-family="Space Mono" font-size="7">GPU→CPU</text>
+        <text x="374" y="84" text-anchor="middle" fill="rgba(10,10,10,0.32)" font-family="Space Mono" font-size="7">→ env.step()</text>
+
+        <!-- stopwatch legend -->
+        <line x1="8" y1="118" x2="492" y2="118" stroke="var(--border)" stroke-width="1"/>
+        <text x="8" y="134" fill="rgba(10,10,10,0.28)" font-family="Space Mono" font-size="8" letter-spacing="2">STOPWATCH KEYS  (context.stopwatch(...))</text>
+
+        <rect x="8"   y="144" width="192" height="22" fill="rgba(138,98,24,0.04)" stroke="rgba(138,98,24,0.2)" stroke-width="1"/>
+        <text x="18"  y="159" fill="rgba(10,10,10,0.55)" font-family="Space Mono" font-size="9">_rollout.env_wait</text>
+        <rect x="208" y="144" width="192" height="22" fill="rgba(138,98,24,0.04)" stroke="rgba(138,98,24,0.2)" stroke-width="1"/>
+        <text x="218" y="159" fill="rgba(10,10,10,0.55)" font-family="Space Mono" font-size="9">_rollout.td_prep</text>
+
+        <rect x="8"   y="172" width="192" height="22" fill="rgba(30,77,140,0.05)" stroke="rgba(30,77,140,0.2)" stroke-width="1"/>
+        <text x="18"  y="187" fill="rgba(10,10,10,0.55)" font-family="Space Mono" font-size="9">_rollout.inference</text>
+        <rect x="208" y="172" width="192" height="22" fill="rgba(138,98,24,0.04)" stroke="rgba(138,98,24,0.2)" stroke-width="1"/>
+        <text x="218" y="187" fill="rgba(10,10,10,0.55)" font-family="Space Mono" font-size="9">_rollout.send</text>
+
+        <rect x="8"   y="200" width="392" height="22" fill="rgba(185,28,28,0.04)" stroke="rgba(185,28,28,0.22)" stroke-width="1" stroke-dasharray="3 2"/>
+        <text x="18"  y="215" fill="rgba(10,10,10,0.52)" font-family="Space Mono" font-size="9">_rollout.td_prep.teacher  ← only when CUDA teacher is active</text>
+      </svg>
+
+      <p class="annotation">The policy forward pass during rollout runs under <code>torch.no_grad()</code> — no gradient tracking, just action selection. This is cheaper than the training-phase forward pass. The experience is stored to a ring buffer for the training phase.</p>
+    </div>
+
+    <!-- Training phase detail -->
+    <div class="panel">
+      <div class="panel-num">TRAINING PHASE INTERNALS</div>
+      <div class="panel-title">Inside the Training Phase</div>
+      <p class="panel-desc">Once the buffer is full the training phase computes advantages over the entire batch, then iterates through minibatches applying gradient updates. In DDP, gradients are reduced across all GPUs before each optimizer step.</p>
+
+      <svg viewBox="0 0 420 290" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;margin:16px 0">
+        <defs>
+          <marker id="a3" markerWidth="7" markerHeight="5" refX="6" refY="2.5" orient="auto">
+            <polygon points="0 0, 7 2.5, 0 5" fill="rgba(10,10,10,0.32)"/>
+          </marker>
+        </defs>
+        <!-- ADVANTAGE -->
+        <rect x="110" y="8" width="200" height="40" fill="rgba(138,98,24,0.05)" stroke="rgba(138,98,24,0.38)" stroke-width="1"/>
+        <text x="210" y="24" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="8" font-weight="700" letter-spacing="1">COMPUTE ADVANTAGE</text>
+        <text x="210" y="39" text-anchor="middle" fill="rgba(10,10,10,0.38)" font-family="Space Mono" font-size="7">GAE over full experience buffer</text>
+        <line x1="210" y1="50" x2="210" y2="68" stroke="rgba(10,10,10,0.22)" stroke-width="1" marker-end="url(#a3)"/>
+
+        <!-- minibatch loop -->
+        <rect x="14" y="70" width="392" height="172" fill="rgba(10,10,10,0.014)" stroke="rgba(10,10,10,0.1)" stroke-width="1" stroke-dasharray="4 3"/>
+        <text x="24" y="88" fill="rgba(10,10,10,0.22)" font-family="Space Mono" font-size="7" letter-spacing="2">FOR EACH MINIBATCH  (batch_size / minibatch_size iterations)</text>
+
+        <rect x="30"  y="96" width="72" height="50" fill="rgba(30,77,140,0.05)" stroke="rgba(30,77,140,0.28)" stroke-width="1"/>
+        <text x="66"  y="118" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5" font-weight="700">SAMPLE</text>
+        <text x="66"  y="132" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5" font-weight="700">MB</text>
+        <line x1="104" y1="121" x2="118" y2="121" stroke="rgba(10,10,10,0.22)" stroke-width="1" marker-end="url(#a3)"/>
+
+        <rect x="120" y="96" width="72" height="50" fill="rgba(30,77,140,0.05)" stroke="rgba(30,77,140,0.28)" stroke-width="1"/>
+        <text x="156" y="116" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5" font-weight="700">FORWARD</text>
+        <text x="156" y="130" text-anchor="middle" fill="rgba(10,10,10,0.38)" font-family="Space Mono" font-size="7">(autocast)</text>
+        <text x="156" y="142" text-anchor="middle" fill="rgba(10,10,10,0.28)" font-family="Space Mono" font-size="7">bf16 if enabled</text>
+        <line x1="194" y1="121" x2="208" y2="121" stroke="rgba(10,10,10,0.22)" stroke-width="1" marker-end="url(#a3)"/>
+
+        <rect x="210" y="96" width="62" height="50" fill="rgba(30,77,140,0.05)" stroke="rgba(30,77,140,0.28)" stroke-width="1"/>
+        <text x="241" y="118" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5" font-weight="700">PPO</text>
+        <text x="241" y="132" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5" font-weight="700">LOSS</text>
+        <line x1="274" y1="121" x2="288" y2="121" stroke="rgba(10,10,10,0.22)" stroke-width="1" marker-end="url(#a3)"/>
+
+        <rect x="290" y="96" width="100" height="50" fill="rgba(30,77,140,0.05)" stroke="rgba(30,77,140,0.28)" stroke-width="1"/>
+        <text x="340" y="116" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5" font-weight="700">BACKWARD</text>
+        <text x="340" y="130" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5">+</text>
+        <text x="340" y="142" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5" font-weight="700">OPTIMIZER</text>
+
+        <!-- DDP note -->
+        <text x="210" y="168" text-anchor="middle" fill="rgba(10,10,10,0.22)" font-family="Space Mono" font-size="7">DDP: allreduce gradients across GPUs before optimizer.step()</text>
+
+        <!-- loop back arrow -->
+        <path d="M 390 146 Q 405 158 405 196 Q 405 218 210 218 Q 14 218 14 200 Q 14 182 30 148" fill="none" stroke="rgba(10,10,10,0.1)" stroke-width="1" stroke-dasharray="3 3" marker-end="url(#a3)"/>
+        <text x="210" y="232" text-anchor="middle" fill="rgba(10,10,10,0.18)" font-family="Space Mono" font-size="7" letter-spacing="1">NEXT MINIBATCH</text>
+
+        <!-- example numbers -->
+        <text x="210" y="262" text-anchor="middle" fill="rgba(10,10,10,0.28)" font-family="Space Mono" font-size="8">Example: 2,088,960 / 15,360 = 136 minibatches per epoch</text>
+        <text x="210" y="278" text-anchor="middle" fill="#8a6218" font-family="Space Mono" font-size="8">+26% SPS with BF16 autocast on 8× L4 (167k → 210k)</text>
+      </svg>
+
+      <p class="annotation">The forward pass in training uses <code>torch.autocast("cuda", dtype=torch.bfloat16)</code> when BF16 is enabled. This halves memory bandwidth for linear layers and most activations while the RTU kernel stays in fp32 via explicit casts in its wrapper.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 03  WITH TEACHER                                            -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">03 / 06</span>
+    <span class="section-title">With Teacher</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">WHAT A TEACHER IS</div>
+      <div class="panel-title">Guided Learning</div>
+      <p class="panel-desc">A teacher is a pre-trained policy that provides action recommendations to the student during rollout. The student learns from both environment reward and imitation, accelerating learning on hard tasks by providing a strong prior.</p>
+
+      <div class="concept">
+        <div class="concept-term">CUDA Teacher</div>
+        <div class="concept-def">The teacher runs as a separate CUDA inference kernel (dinky, planky, or thinky — in order of size and quality). It slots inside the rollout loop's <code>td_prep</code> step, consuming the same observation and outputting a recommended action.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Teacher Cost</div>
+        <div class="concept-def">Every rollout step that runs the teacher adds latency inside <code>td_prep</code>. This is measured as <code>_rollout.td_prep.teacher</code> and is the primary overhead metric for teacher configurations.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Teacher Variants</div>
+        <div class="concept-def"><b>dinky</b> — smallest, fastest. <b>planky</b> — medium. <b>thinky</b> — largest, highest quality, most overhead. Each is a CUDA teacher with different capacity and inference cost.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Phased Training</div>
+        <div class="concept-def">Teacher guidance is typically applied in phase 1 only, then disabled. The scheduler switches phases mid-run. Each phase is benchmarked separately to isolate teacher cost.</div>
+      </div>
+
+      <p class="annotation">Teacher actions overwrite the default teacher_actions buffer. Only time inside <code>stopwatch("_rollout.td_prep.teacher")</code> is attributed to teacher overhead — the surrounding rollout structure is identical with or without a teacher.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">WHERE TEACHER SLOTS IN</div>
+      <div class="panel-title">Modified Rollout Loop</div>
+
+      <svg viewBox="0 0 440 220" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;margin:16px 0">
+        <defs>
+          <marker id="a4" markerWidth="7" markerHeight="5" refX="6" refY="2.5" orient="auto">
+            <polygon points="0 0, 7 2.5, 0 5" fill="rgba(10,10,10,0.32)"/>
+          </marker>
+          <marker id="a4r" markerWidth="7" markerHeight="5" refX="6" refY="2.5" orient="auto">
+            <polygon points="0 0, 7 2.5, 0 5" fill="#b91c1c"/>
+          </marker>
+        </defs>
+
+        <!-- labels -->
+        <text x="4" y="37" fill="rgba(10,10,10,0.28)" font-family="Space Mono" font-size="7">WITHOUT</text>
+        <text x="4" y="48" fill="rgba(10,10,10,0.28)" font-family="Space Mono" font-size="7">TEACHER</text>
+        <text x="4" y="127" fill="rgba(10,10,10,0.28)" font-family="Space Mono" font-size="7">WITH</text>
+        <text x="4" y="138" fill="rgba(10,10,10,0.28)" font-family="Space Mono" font-size="7">TEACHER</text>
+
+        <!-- without teacher -->
+        <rect x="68" y="16" width="64" height="34" fill="rgba(138,98,24,0.05)" stroke="rgba(138,98,24,0.3)" stroke-width="1"/>
+        <text x="100" y="37" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5">ENV WAIT</text>
+        <line x1="134" y1="33" x2="148" y2="33" stroke="rgba(10,10,10,0.25)" stroke-width="1" marker-end="url(#a4)"/>
+        <rect x="150" y="16" width="64" height="34" fill="rgba(138,98,24,0.05)" stroke="rgba(138,98,24,0.3)" stroke-width="1"/>
+        <text x="182" y="37" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5">TD PREP</text>
+        <line x1="216" y1="33" x2="230" y2="33" stroke="rgba(10,10,10,0.25)" stroke-width="1" marker-end="url(#a4)"/>
+        <rect x="232" y="16" width="64" height="34" fill="rgba(30,77,140,0.06)" stroke="rgba(30,77,140,0.3)" stroke-width="1"/>
+        <text x="264" y="37" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5">INFER</text>
+        <line x1="298" y1="33" x2="312" y2="33" stroke="rgba(10,10,10,0.25)" stroke-width="1" marker-end="url(#a4)"/>
+        <rect x="314" y="16" width="64" height="34" fill="rgba(138,98,24,0.05)" stroke="rgba(138,98,24,0.3)" stroke-width="1"/>
+        <text x="346" y="37" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5">SEND</text>
+
+        <!-- separator -->
+        <line x1="4" y1="72" x2="436" y2="72" stroke="var(--border)" stroke-width="1" stroke-dasharray="2 4"/>
+        <text x="220" y="84" text-anchor="middle" fill="rgba(10,10,10,0.18)" font-family="Space Mono" font-size="7">td_prep grows by teacher inference time per step</text>
+
+        <!-- with teacher -->
+        <rect x="68"  y="100" width="64" height="34" fill="rgba(138,98,24,0.05)" stroke="rgba(138,98,24,0.3)" stroke-width="1"/>
+        <text x="100" y="121" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5">ENV WAIT</text>
+        <line x1="134" y1="117" x2="148" y2="117" stroke="rgba(10,10,10,0.25)" stroke-width="1" marker-end="url(#a4)"/>
+
+        <rect x="150" y="100" width="64" height="34" fill="rgba(138,98,24,0.05)" stroke="rgba(138,98,24,0.3)" stroke-width="1"/>
+        <text x="182" y="121" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5">TD PREP</text>
+
+        <!-- teacher branch -->
+        <line x1="182" y1="134" x2="182" y2="152" stroke="#b91c1c" stroke-width="1.5" marker-end="url(#a4r)"/>
+        <rect x="148" y="154" width="68" height="28" fill="rgba(185,28,28,0.05)" stroke="rgba(185,28,28,0.38)" stroke-width="1" stroke-dasharray="3 2"/>
+        <text x="182" y="172" text-anchor="middle" fill="#b91c1c" font-family="Space Mono" font-size="7.5">TEACHER</text>
+        <text x="182" y="184" text-anchor="middle" fill="rgba(185,28,28,0.5)" font-family="Space Mono" font-size="7">td_prep.teacher</text>
+        <line x1="182" y1="186" x2="182" y2="204" stroke="#b91c1c" stroke-width="1" marker-end="url(#a4r)"/>
+        <text x="182" y="214" text-anchor="middle" fill="rgba(185,28,28,0.4)" font-family="Space Mono" font-size="7">→ teacher_actions</text>
+
+        <line x1="216" y1="117" x2="230" y2="117" stroke="rgba(10,10,10,0.25)" stroke-width="1" marker-end="url(#a4)"/>
+        <rect x="232" y="100" width="64" height="34" fill="rgba(30,77,140,0.06)" stroke="rgba(30,77,140,0.3)" stroke-width="1"/>
+        <text x="264" y="121" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5">INFER</text>
+        <line x1="298" y1="117" x2="312" y2="117" stroke="rgba(10,10,10,0.25)" stroke-width="1" marker-end="url(#a4)"/>
+        <rect x="314" y="100" width="64" height="34" fill="rgba(138,98,24,0.05)" stroke="rgba(138,98,24,0.3)" stroke-width="1"/>
+        <text x="346" y="121" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5">SEND</text>
+      </svg>
+
+      <p class="annotation">The teacher runs synchronously inside <code>td_prep</code> on a dedicated CUDA stream, partially overlapping data transfers. The student policy forward pass (INFER) is unchanged — it simply sees teacher_actions already populated in the tensor dict.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 04  PERFORMANCE METRICS                                     -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">04 / 06</span>
+    <span class="section-title">Performance Metrics</span>
+  </div>
+  <div class="panel-grid cols-3">
+
+    <div class="panel">
+      <div class="panel-num">METRIC 01</div>
+      <div class="panel-title">Steps per Second</div>
+      <p class="panel-desc">The primary throughput number. Counts agent-environment interactions processed per second, across all workers and GPUs combined.</p>
+      <span class="badge live">Live</span>
+      <div class="metric-card">
+        <div class="metric-key">sps_mean · sps_median · sps_p10 · sps_p90</div>
+        <div class="metric-desc">Measured per epoch, then summarised as mean ± std and P10–P90 range across all post-warmup epochs. CV &lt; 5% = Excellent stability, 5–15% = Acceptable, &gt;15% = Unstable.</div>
+      </div>
+      <p class="annotation">Higher is always better. Compare against a baseline JSON with <code>--baseline</code> to get a % delta. Warmup epochs are excluded from the summary to avoid cold-start distortion.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">METRIC 02</div>
+      <div class="panel-title">Phase Breakdown</div>
+      <p class="panel-desc">Wall-clock seconds spent in each phase of the epoch, expressed as both absolute time and fraction of total epoch wall time. Pinpoints where time is going.</p>
+      <span class="badge live">Live</span>
+      <div class="metric-card">
+        <div class="metric-key">rollout · train · stats · env_wait · td_prep · inference · send</div>
+        <div class="metric-desc">Measured via <code>context.stopwatch(key)</code> in <code>core.py</code>. Aggregated by <code>MicrobenchReporter</code>. Printed as a table after each run and stored in the result JSON.</div>
+      </div>
+      <p class="annotation">If rollout &gt;50% of epoch time, the CPU data pipeline or environment throughput is the bottleneck. If training &gt;70%, focus on GPU kernel efficiency (BF16, fused ops, larger minibatches).</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">METRIC 03</div>
+      <div class="panel-title">GPU Utilization</div>
+      <p class="panel-desc">Fraction of time the GPU is actively computing, sampled every ~1 second via <code>torch.cuda.utilization()</code> across all visible CUDA devices.</p>
+      <span class="badge live">Live</span>
+      <div class="metric-card">
+        <div class="metric-key">gpu_utilization_avg · P10 · P90</div>
+        <div class="metric-desc">Polled by <code>SystemMonitor</code> on a background thread. Read into each <code>EpochRecord</code> at epoch end via <code>system_monitor.get_latest()</code>. Summarised across post-warmup epochs.</div>
+      </div>
+      <p class="annotation">Low utilization (&lt;70%) during the training phase suggests the GPU is starved — data prep may be too slow or the minibatch too small. Target ≥85% for training-phase utilization.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">METRIC 04</div>
+      <div class="panel-title">GPU Memory</div>
+      <p class="panel-desc">Peak and mean GPU memory consumption in MB and as a fraction of total VRAM. Determines maximum viable batch size and BF16 headroom.</p>
+      <span class="badge live">Live</span>
+      <div class="metric-card">
+        <div class="metric-key">gpu_memory_used_mb · gpu_memory_percent</div>
+        <div class="metric-desc">Polled alongside utilization via <code>torch.cuda.mem_get_info()</code>. Summarised as mean and peak across post-warmup epochs and printed in the GPU summary block.</div>
+      </div>
+      <p class="annotation">BF16 halves activation memory. If fp32 is already near the VRAM cap, BF16 provides double value — it speeds up compute and simultaneously opens headroom for larger batch sizes.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">METRIC 05</div>
+      <div class="panel-title">Teacher Overhead</div>
+      <p class="panel-desc">Wall-clock time added per epoch by running the CUDA teacher. Isolated to the <code>_rollout.td_prep.teacher</code> stopwatch window, separate from the rest of td_prep.</p>
+      <span class="badge live">Live</span>
+      <div class="metric-card">
+        <div class="metric-key">rollout_td_prep_teacher_time</div>
+        <div class="metric-desc">Present only when a CUDA teacher is active. Compare <code>rollout_td_prep_time</code> with and without teacher to isolate inference cost. Also read the SPS delta — that is the end-to-end overhead.</div>
+      </div>
+      <p class="annotation">Teacher overhead is per-step, not per-epoch. A smaller teacher (dinky) has lower overhead than a larger one (thinky). Benchmark each variant to choose the right tradeoff for a given training budget.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">METRIC 06</div>
+      <div class="panel-title">Scaling Efficiency</div>
+      <p class="panel-desc">How efficiently SPS scales across multiple GPUs. Ideal linear scaling = 100%. Communication and synchronisation overhead drives it below 100% in practice.</p>
+      <span class="badge live">Live</span>
+      <div class="metric-card">
+        <div class="metric-key">SPS(N GPUs)  /  (N × SPS(1 GPU))</div>
+        <div class="metric-desc">Computed by passing a single-GPU baseline JSON via <code>--scaling-baseline</code>. Printed alongside the N-GPU result. Measured at ~94% efficiency on 8× L4 (167k vs ideal 176k SPS).</div>
+      </div>
+      <p class="annotation">DDP synchronises gradients via allreduce before each optimizer step — the primary scaling overhead for our model size. Larger models amortise communication cost better, improving efficiency.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 05  MEASUREMENT                                             -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">05 / 06</span>
+    <span class="section-title">Measurement</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">GENERAL THROUGHPUT</div>
+      <div class="panel-title">training_perf_benchmark.py</div>
+      <p class="panel-desc">Wraps any recipe, injects <code>MicrobenchReporter</code>, runs training, and outputs a structured JSON artifact. Does not modify the training loop — it only observes. Use via <code>/tr.bench</code> skill.</p>
+
+      <span class="lbl">Presets</span>
+      <div class="code-block">smoke        ~500k steps · ~2 min  (wiring check)
+quick        ~2M steps  · ~5 min
+standard     ~10M steps · ~15 min  (default)
+prod_single  ~50M steps · ~45 min</div>
+
+      <span class="lbl">Standard run on sandbox</span>
+      <div class="code-block">ssh ubuntu@98.80.15.48 "cd /home/ubuntu/metta && \
+  unset CUDA_VISIBLE_DEVICES && \
+  .venv/bin/python scripts/training_perf_benchmark.py \
+    --preset standard \
+    --output /tmp/result.json \
+    --gpu-stats"</div>
+
+      <span class="lbl">Compare to baseline</span>
+      <div class="code-block">training_perf_benchmark.py \
+  --preset standard \
+  --baseline /tmp/baseline.json \
+  --output /tmp/result.json</div>
+
+      <span class="lbl">Useful flags</span>
+      <div class="code-block">--bf16               BF16 autocast on training phase (+26% SPS on L4)
+--gpu-stats          GPU utilization & memory table
+--torch-profiler     capture kernel-level Chrome trace
+--scaling-baseline   path to 1-GPU JSON for scaling efficiency
+--num-gpus N         record GPU count for scaling calc</div>
+
+      <p class="annotation">Warmup epochs (excluded from summary) default to 1. The output JSON feeds <code>/tr.perf-scorecard</code>.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">TEACHER BENCHMARK</div>
+      <div class="panel-title">teacher_bench.py</div>
+      <p class="panel-desc">Dedicated teacher comparison script. Runs baseline + one or more teacher configs in a single invocation, computes SPS ratio, prints a unified table. Use via <code>/tr.bench-teacher</code> skill.</p>
+
+      <span class="lbl">Two modes</span>
+      <div class="code-block">fitness   ~10 min · pass/fail · did it crash, is reward trending up,
+          is SPS within threshold? Use for rapid iteration.
+
+compare   ~30 min · full run · baseline + all named teachers,
+          unified reward + throughput table.</div>
+
+      <span class="lbl">Compare mode (standard)</span>
+      <div class="code-block">ssh ubuntu@98.80.15.48 "cd /home/ubuntu/metta && \
+  unset CUDA_VISIBLE_DEVICES && \
+  .venv/bin/python scripts/teacher_bench.py compare \
+    --recipe recipes.experiment.cogsguard \
+    --recipe-fn train \
+    --total-timesteps 10000000 \
+    --teacher 'cuda_dinky:metta://policy/dinky?map_w=88&map_h=88' \
+    --output /tmp/result.json \
+    --gpu-stats"</div>
+
+      <span class="lbl">Teacher spec format</span>
+      <div class="code-block">label:uri
+  cuda_dinky:metta://policy/dinky
+  cuda_dinky:metta://policy/dinky?map_w=88&map_h=88
+
+label:execution:uri  (env_side = CPU, trainer_side = GPU default)
+  nim_planky:env_side:cogames_agents.policy.nim_agents.agents.NlankyAgentsMultiPolicy</div>
+
+      <span class="lbl">What to examine</span>
+      <div class="metric-card" style="margin-top:10px">
+        <div class="metric-key">sps_mean vs baseline</div>
+        <div class="metric-desc">End-to-end throughput ratio. &gt;80% passes the fitness threshold — below this the teacher costs more than it can plausibly gain.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">teacher_time_mean</div>
+        <div class="metric-desc">Pure teacher inference time per epoch (ms). Isolated to the <code>_rollout.td_prep.teacher</code> stopwatch — separate from baseline td_prep cost.</div>
+      </div>
+
+      <p class="annotation">Teacher hierarchy: <b>dinky</b> (smallest/fastest) → <b>planky</b> → <b>thinky</b> (best quality, most overhead). SPS delta is the number that matters for compute budgets.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 06  SKILLS & WORKFLOW                                       -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">06 / 07</span>
+    <span class="section-title">Skills &amp; Workflow</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">BENCHMARK SKILLS</div>
+      <div class="panel-title">Running Benchmarks</div>
+
+      <div class="skill-card">
+        <span class="badge live">Exists</span>
+        <div class="skill-name">/tr.bench</div>
+        <div class="skill-trigger">Use when: you want to measure general training throughput</div>
+        <div class="skill-desc">Syncs files to rl-sandbox-4, runs <code>training_perf_benchmark.py</code> with a preset or recipe, parses results, and prints a scorecard row. Accepts <code>--preset</code>, <code>--bf16</code>, <code>--gpu-stats</code>, <code>--baseline</code>, <code>--scaling-baseline</code>.</div>
+      </div>
+
+      <div class="skill-card">
+        <span class="badge live">Exists</span>
+        <div class="skill-name">/tr.bench-teacher</div>
+        <div class="skill-trigger">Use when: you want to measure teacher overhead or compare teacher variants</div>
+        <div class="skill-desc">Syncs files to rl-sandbox-4, runs <code>teacher_bench.py</code> in <b>compare</b> or <b>fitness</b> mode. Takes a teacher spec (<code>label:uri</code> or <code>label:execution:uri</code>). Baseline always included. Outputs SPS ratio table and teacher inference time.</div>
+      </div>
+
+      <div class="skill-card">
+        <span class="badge live">Exists</span>
+        <div class="skill-name">/ds.add-experiment</div>
+        <div class="skill-trigger">Use when: you have benchmark results and want to write them up</div>
+        <div class="skill-desc">Guides you through creating a new experiment HTML page, adding it to <code>nav.js</code> (sidebar), the mission page log table, and <code>index.html</code>. Covers all four touch points so nothing gets missed.</div>
+      </div>
+
+      <div class="skill-card">
+        <span class="badge live">Exists</span>
+        <div class="skill-name">/tr.perf-scorecard</div>
+        <div class="skill-trigger">Use when: you have a benchmark JSON and need to record it</div>
+        <div class="skill-desc">Reads a benchmark JSON artifact, formats a scorecard row, and appends it to <code>docs/perf/scorecard.md</code>.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">WORKFLOW</div>
+      <div class="panel-title">Standard Experiment Loop</div>
+
+      <svg viewBox="0 0 380 180" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;margin-top:8px;margin-bottom:20px">
+        <defs>
+          <marker id="a5" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto">
+            <polygon points="0 0, 6 2.5, 0 5" fill="rgba(10,10,10,0.3)"/>
+          </marker>
+        </defs>
+        <!-- row 1: general bench -->
+        <rect x="4"   y="10" width="80" height="30" fill="rgba(138,98,24,0.06)" stroke="rgba(138,98,24,0.32)" stroke-width="1"/>
+        <text x="44"  y="29" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5">/tr.bench</text>
+        <line x1="86" y1="25" x2="100" y2="25" stroke="rgba(10,10,10,0.25)" stroke-width="1" marker-end="url(#a5)"/>
+        <rect x="102" y="10" width="76" height="30" fill="rgba(10,10,10,0.02)" stroke="rgba(10,10,10,0.12)" stroke-width="1"/>
+        <text x="140" y="29" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5">results.json</text>
+        <line x1="180" y1="25" x2="194" y2="25" stroke="rgba(10,10,10,0.25)" stroke-width="1" marker-end="url(#a5)"/>
+        <rect x="196" y="10" width="80" height="30" fill="rgba(138,98,24,0.06)" stroke="rgba(138,98,24,0.32)" stroke-width="1"/>
+        <text x="236" y="29" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7.5">/tr.perf-scorecard</text>
+
+        <!-- separator -->
+        <line x1="4" y1="58" x2="376" y2="58" stroke="rgba(10,10,10,0.07)" stroke-width="1"/>
+
+        <!-- row 2: teacher bench -->
+        <rect x="4"   y="70" width="80" height="36" fill="rgba(138,98,24,0.06)" stroke="rgba(138,98,24,0.32)" stroke-width="1"/>
+        <text x="44"  y="85" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7">/tr.bench</text>
+        <text x="44"  y="98" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7">-teacher</text>
+        <line x1="86" y1="88" x2="100" y2="88" stroke="rgba(10,10,10,0.25)" stroke-width="1" marker-end="url(#a5)"/>
+        <rect x="102" y="70" width="76" height="36" fill="rgba(10,10,10,0.02)" stroke="rgba(10,10,10,0.12)" stroke-width="1"/>
+        <text x="140" y="85" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7">SPS table</text>
+        <text x="140" y="98" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7">+ overhead</text>
+        <line x1="180" y1="88" x2="194" y2="88" stroke="rgba(10,10,10,0.25)" stroke-width="1" marker-end="url(#a5)"/>
+        <rect x="196" y="70" width="80" height="36" fill="rgba(138,98,24,0.06)" stroke="rgba(138,98,24,0.32)" stroke-width="1"/>
+        <text x="236" y="85" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7">/ds.add</text>
+        <text x="236" y="98" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7">-experiment</text>
+        <line x1="278" y1="88" x2="292" y2="88" stroke="rgba(10,10,10,0.25)" stroke-width="1" marker-end="url(#a5)"/>
+        <rect x="294" y="70" width="82" height="36" fill="rgba(10,10,10,0.02)" stroke="rgba(10,10,10,0.12)" stroke-width="1"/>
+        <text x="335" y="85" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7">docs/site</text>
+        <text x="335" y="98" text-anchor="middle" fill="#0a0a0a" font-family="Space Mono" font-size="7">experiment</text>
+
+        <!-- separator -->
+        <line x1="4" y1="124" x2="376" y2="124" stroke="rgba(10,10,10,0.07)" stroke-width="1"/>
+
+        <text x="4" y="144" fill="rgba(10,10,10,0.22)" font-family="Space Mono" font-size="7">fitness mode: /tr.bench-teacher fitness → pass/fail in ~10 min</text>
+        <text x="4" y="158" fill="rgba(10,10,10,0.22)" font-family="Space Mono" font-size="7">compare mode: /tr.bench-teacher compare → full table in ~30 min</text>
+        <text x="4" y="172" fill="rgba(10,10,10,0.22)" font-family="Space Mono" font-size="7">Sandbox: rl-sandbox-4 · 8× L4 · 98.80.15.48</text>
+      </svg>
+
+      <p class="annotation">Both benchmark skills rsync changed files to the sandbox before running — no manual deploy step needed. Always run with <code>unset CUDA_VISIBLE_DEVICES</code> (sky exec sets it to empty string which disables CUDA).</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 07  TRACE RENDERER                                          -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">07 / 07</span>
+    <span class="section-title">Trace Renderer</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">OVERVIEW</div>
+      <div class="panel-title">render_trace.py</div>
+      <p class="panel-desc">
+        <code>scripts/render_trace.py</code> converts a torch profiler Chrome trace JSON into a
+        self-contained HTML report styled to match this site. No external JS dependencies — the output
+        is a single file you can open locally or commit to docs/site.
+      </p>
+      <p class="panel-desc">
+        Capture a trace with <code>--torch-profiler</code> in either benchmark script, then render it.
+        Supports single traces and side-by-side comparison of two traces (e.g. baseline vs teacher).
+      </p>
+      <div class="data-row"><span class="data-key">Sample output</span><span class="data-val"><a href="traces/sample-trace.html">traces/sample-trace.html</a></span></div>
+      <div class="data-row"><span class="data-key">Source</span><span class="data-val">scripts/render_trace.py</span></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">USAGE</div>
+      <div class="panel-title">Capture &amp; render</div>
+      <span class="lbl">Capture</span>
+      <div class="code-block">uv run python scripts/training_perf_benchmark.py \
+  --preset standard \
+  --torch-profiler \
+  --torch-profiler-dir /tmp/traces</div>
+      <span class="lbl">Render single trace</span>
+      <div class="code-block">uv run python scripts/render_trace.py \
+  /tmp/traces/baseline/ \
+  --output report.html</div>
+      <span class="lbl">Compare two traces</span>
+      <div class="code-block">uv run python scripts/render_trace.py \
+  --trace baseline:/tmp/traces/baseline/ \
+  --trace cuda:/tmp/traces/cuda/ \
+  --output comparison.html</div>
+    </div>
+
+  </div>
+</div>
+
+
+<footer>
+  <div class="footer-note">Metta RL · Training Performance · 2026</div>
+  <div class="footer-note">docs/perf/performance-guide.html</div>
+</footer>
+
+<script src="nav.js"></script>
+</body>
+</html>

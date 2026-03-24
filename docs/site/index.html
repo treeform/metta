@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Metta RL — Library</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+
+  :root {
+    --bg: #fafafa; --text: #0a0a0a; --accent: #8a6218;
+    --accent-light: rgba(138,98,24,0.08); --muted: rgba(10,10,10,0.42);
+    --border: rgba(10,10,10,0.09); --accent-border: rgba(138,98,24,0.28);
+    --red: #b91c1c; --blue: #1e4d8c; --green: #166534; --panel-bg: #ffffff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'Space Mono', monospace; min-height: 100vh; }
+
+  header { padding: 80px 64px 52px; border-bottom: 1px solid var(--border); }
+  .header-rule { display: flex; align-items: center; gap: 20px; margin-bottom: 14px; }
+  .header-rule::before { content: '···——'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+  .header-rule::after  { content: '——···'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+  h1 { font-family: 'IM Fell English', serif; font-size: clamp(52px, 8vw, 100px); letter-spacing: -2px; line-height: 0.9; }
+  .subtitle { font-size: 10px; color: var(--accent); letter-spacing: 4px; text-transform: uppercase; margin-top: 20px; }
+
+  .section { border-bottom: 1px solid var(--border); }
+  .section-header {
+    padding: 28px 64px 24px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: baseline; gap: 22px;
+  }
+  .section-num { font-size: 9px; letter-spacing: 5px; color: var(--accent); opacity: 0.55; text-transform: uppercase; white-space: nowrap; }
+  .section-title { font-family: 'IM Fell English', serif; font-size: 28px; font-style: italic; }
+
+  /* EXPLAINER CARDS */
+  .card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); }
+
+  .card {
+    background: var(--panel-bg); padding: 44px 48px;
+    text-decoration: none; color: inherit; display: block;
+    position: relative; transition: background 0.15s;
+    animation: fadeUp 0.5s ease forwards; opacity: 0;
+  }
+  .card:nth-child(1) { animation-delay: 0.07s; }
+  .card:nth-child(2) { animation-delay: 0.13s; }
+  .card:nth-child(3) { animation-delay: 0.19s; }
+  .card:nth-child(4) { animation-delay: 0.25s; }
+  .card:nth-child(5) { animation-delay: 0.31s; }
+  .card:hover { background: #f4f0e8; }
+  .card::after { content: '→'; position: absolute; bottom: 44px; right: 48px; font-size: 18px; color: var(--accent); opacity: 0; transform: translateX(-6px); transition: opacity 0.15s, transform 0.15s; }
+  .card:hover::after { opacity: 0.55; transform: translateX(0); }
+
+  .card-num { font-size: 9px; letter-spacing: 4px; color: var(--accent); opacity: 0.45; margin-bottom: 16px; text-transform: uppercase; }
+  .card-title { font-family: 'IM Fell English', serif; font-size: 28px; font-style: italic; line-height: 1.1; margin-bottom: 12px; }
+  .card-desc { font-size: 10px; line-height: 1.9; color: var(--muted); max-width: 380px; margin-bottom: 22px; }
+  .tag-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag { font-size: 7px; letter-spacing: 2px; text-transform: uppercase; padding: 3px 8px; border: 1px solid var(--accent-border); color: var(--accent); opacity: 0.65; }
+
+  /* MISSION BLOCK */
+  .mission-block {
+    background: var(--panel-bg); padding: 0;
+    animation: fadeUp 0.5s ease forwards; opacity: 0;
+    animation-delay: 0.08s;
+  }
+
+  .mission-header {
+    display: flex; align-items: center; gap: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .mission-link {
+    display: flex; align-items: center; gap: 14px; flex: 1;
+    padding: 28px 48px; text-decoration: none; color: inherit;
+    transition: background 0.15s;
+  }
+  .mission-link:hover { background: #f4f0e8; }
+  .mission-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .mission-dot.concluded { background: var(--accent); }
+  .mission-dot.active    { background: var(--green); }
+  .mission-title { font-family: 'IM Fell English', serif; font-size: 22px; font-style: italic; flex: 1; }
+  .mission-status {
+    font-size: 7px; letter-spacing: 3px; text-transform: uppercase;
+    padding: 3px 9px; border: 1px solid var(--accent-border); color: var(--accent); opacity: 0.65;
+  }
+  .mission-brief { font-size: 10px; color: var(--muted); line-height: 1.7; margin-left: auto; max-width: 320px; padding: 0 48px 0 0; }
+
+  .exp-list { padding: 0 48px 28px; }
+  .exp-row {
+    display: flex; align-items: center; gap: 14px; padding: 12px 0;
+    border-bottom: 1px solid var(--border); text-decoration: none; color: inherit;
+    transition: color 0.12s;
+  }
+  .exp-row:last-child { border-bottom: none; }
+  .exp-row:hover .exp-row-title { color: var(--accent); }
+  .exp-row-id { font-size: 8px; letter-spacing: 2px; color: var(--accent); opacity: 0.5; min-width: 60px; }
+  .exp-row-title { font-size: 10px; flex: 1; transition: color 0.12s; }
+  .exp-verdict {
+    font-size: 7px; letter-spacing: 2px; text-transform: uppercase;
+    padding: 2px 7px; border: 1px solid;
+  }
+  .exp-verdict.confirmed { color: var(--green); border-color: rgba(22,101,52,0.3); }
+  .exp-verdict.failed    { color: var(--red); border-color: rgba(185,28,28,0.3); }
+  .exp-verdict.pending   { color: var(--muted); border-color: var(--border); }
+  .exp-delta { font-size: 10px; min-width: 60px; text-align: right; }
+  .exp-delta.up { color: var(--green); }
+  .exp-delta.down { color: var(--red); }
+  .exp-delta.neutral { color: var(--muted); }
+
+  .exp-row.placeholder { opacity: 0.32; pointer-events: none; }
+
+  /* ABOUT */
+  .about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); }
+  .about-panel {
+    background: var(--panel-bg); padding: 40px 48px;
+    animation: fadeUp 0.5s ease forwards; opacity: 0;
+  }
+  .about-panel:nth-child(1) { animation-delay: 0.09s; }
+  .about-panel:nth-child(2) { animation-delay: 0.15s; }
+  .about-title { font-family: 'IM Fell English', serif; font-size: 20px; font-style: italic; margin-bottom: 12px; }
+  .about-text { font-size: 10px; line-height: 1.9; color: var(--muted); }
+  .about-text + .about-text { margin-top: 10px; }
+
+  footer { padding: 36px 64px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; }
+  .footer-note { font-size: 9px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; opacity: 0.45; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @media (max-width: 860px) {
+    .card-grid, .about-grid { grid-template-columns: 1fr; }
+    header, .section-header { padding-left: 24px; padding-right: 24px; }
+    .card, .mission-link, .exp-list, .about-panel { padding-left: 24px; padding-right: 24px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-rule"></div>
+  <h1>Metta RL<br>Library</h1>
+  <p class="subtitle">Architecture · Training · Performance · Research</p>
+</header>
+
+
+<!-- EXPLAINERS -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">Explainers</span>
+    <span class="section-title">Reference Documentation</span>
+  </div>
+  <div class="card-grid">
+
+    <a class="card" href="training-loop.html">
+      <div class="card-num">01</div>
+      <div class="card-title">Training Loop, Algorithm &amp; Architecture</div>
+      <p class="card-desc">The full epoch structure from rollout to optimizer step. V-trace PPO with TD(λ), the CortexTD neural architecture, sLSTM recurrence, and the TrainerComponent system.</p>
+      <div class="tag-row"><span class="tag">V-trace PPO</span><span class="tag">TD(λ)</span><span class="tag">sLSTM</span><span class="tag">CortexTD</span></div>
+    </a>
+
+    <a class="card" href="cortex-architecture.html">
+      <div class="card-num">02</div>
+      <div class="card-title">Cortex Library</div>
+      <p class="card-desc">The composable sequence model library. Memory cores, the scaffold system, CortexStack composition, Triton/CUDA kernel dispatch, and RL feature extractors.</p>
+      <div class="tag-row"><span class="tag">sLSTM</span><span class="tag">mLSTM</span><span class="tag">AGaLiTe</span><span class="tag">Triton</span><span class="tag">Scaffolds</span></div>
+    </a>
+
+    <a class="card" href="baseline-benchmark.html">
+      <div class="card-num">03</div>
+      <div class="card-title">Baseline Benchmark</div>
+      <p class="card-desc">training_perf_benchmark.py — raw training throughput without a teacher. Presets, phase timing, GPU stats, regression tracking, and torch profiler trace capture.</p>
+      <div class="tag-row"><span class="tag">SPS</span><span class="tag">Phase timing</span><span class="tag">GPU stats</span><span class="tag">Traces</span></div>
+    </a>
+
+    <a class="card" href="teacher-benchmark.html">
+      <div class="card-num">04</div>
+      <div class="card-title">Teacher Benchmark</div>
+      <p class="card-desc">teacher_bench.py — overhead and learning effect of CUDA teachers. Fitness and compare modes, the three teachers (thinky / planky / dinky), and what good numbers look like.</p>
+      <div class="tag-row"><span class="tag">Thinky</span><span class="tag">Planky</span><span class="tag">Dinky</span><span class="tag">Overhead</span></div>
+    </a>
+
+    <a class="card" href="performance-guide.html">
+      <div class="card-num">05</div>
+      <div class="card-title">Performance Guide</div>
+      <p class="card-desc">Comprehensive guide to profiling and optimizing training. Phase breakdown, GPU utilization, bottleneck identification, Amdahl's law applied to the training loop.</p>
+      <div class="tag-row"><span class="tag">Profiling</span><span class="tag">GPU util</span><span class="tag">Bottlenecks</span><span class="tag">Amdahl</span></div>
+    </a>
+
+  </div>
+</div>
+
+
+<!-- MISSIONS -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">Missions</span>
+    <span class="section-title">Directed Research Campaigns</span>
+  </div>
+  <div style="background:var(--border); display:grid; gap:1px;">
+
+    <div class="mission-block">
+      <div class="mission-header">
+        <a class="mission-link" href="mission-perf-optimization.html">
+          <div class="mission-dot concluded"></div>
+          <div class="mission-title">Performance Optimization</div>
+          <div class="mission-status">Concluded</div>
+        </a>
+        <div class="mission-brief">How fast can we train on current hardware without changing the algorithm or environment?</div>
+      </div>
+      <div class="exp-list">
+        <a class="exp-row" href="exp-001-bf16-autocast.html">
+          <span class="exp-row-id">EXP-001</span>
+          <span class="exp-row-title">BF16 Autocast on Training Phase</span>
+          <span class="exp-verdict confirmed">Confirmed</span>
+          <span class="exp-delta up">+26% SPS</span>
+        </a>
+        <div class="exp-row placeholder">
+          <span class="exp-row-id">EXP-002</span>
+          <span class="exp-row-title">torch.compile on Training Phase</span>
+          <span class="exp-verdict pending">Planned</span>
+          <span class="exp-delta neutral">est. +7–10%</span>
+        </div>
+        <div class="exp-row placeholder">
+          <span class="exp-row-id">EXP-003</span>
+          <span class="exp-row-title">Async Observation Encoding</span>
+          <span class="exp-verdict pending">Planned</span>
+          <span class="exp-delta neutral">est. +5–8%</span>
+        </div>
+        <div class="exp-row placeholder">
+          <span class="exp-row-id">EXP-004</span>
+          <span class="exp-row-title">BF16 Convergence Validation (200M steps)</span>
+          <span class="exp-verdict pending">Planned</span>
+          <span class="exp-delta neutral">validation</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="mission-block">
+      <div class="mission-header">
+        <a class="mission-link" href="mission-cuda-teacher-speed.html">
+          <div class="mission-dot active"></div>
+          <div class="mission-title">CUDA Teacher Speed</div>
+          <div class="mission-status">Active</div>
+        </a>
+        <div class="mission-brief">Can CUDA teachers (dinky, planky) sustain &gt;80% of baseline SPS? If the overhead erases the curriculum gain, there's no point.</div>
+      </div>
+      <div class="exp-list">
+        <a class="exp-row" href="exp-dinky-001-baseline.html">
+          <span class="exp-row-id">DINKY-001</span>
+          <span class="exp-row-title">Dinky Baseline (128×128 map)</span>
+          <span class="exp-verdict failed">Failed · 79%</span>
+          <span class="exp-delta down">−21% vs baseline</span>
+        </a>
+        <a class="exp-row" href="exp-dinky-002-map-64.html">
+          <span class="exp-row-id">DINKY-002</span>
+          <span class="exp-row-title">Dinky Map 128→64 (state −75%)</span>
+          <span class="exp-verdict confirmed">Passed · 90%</span>
+          <span class="exp-delta up">+4,358 SPS</span>
+        </a>
+        <a class="exp-row" href="exp-dinky-003-runtime-map.html">
+          <span class="exp-row-id">DINKY-003</span>
+          <span class="exp-row-title">Dinky Runtime Map Size (sweep 48–128)</span>
+          <span class="exp-verdict confirmed">Passed · 83%</span>
+          <span class="exp-delta neutral">88×88 recommended</span>
+        </a>
+        <a class="exp-row" href="exp-dinky-004-nim-comparison.html">
+          <span class="exp-row-id">DINKY-004</span>
+          <span class="exp-row-title">nim_dinky vs cuda_dinky</span>
+          <span class="exp-verdict confirmed">Confirmed · 87% cuda / 38% nim</span>
+          <span class="exp-delta neutral">CUDA 2.3× faster</span>
+        </a>
+        <div class="exp-row placeholder">
+          <span class="exp-row-id">PLANKY-001</span>
+          <span class="exp-row-title">Planky Baseline</span>
+          <span class="exp-verdict pending">Pending</span>
+          <span class="exp-delta neutral">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Placeholder mission -->
+    <div class="mission-block" style="opacity:0.32; pointer-events:none;">
+      <div class="mission-header">
+        <div class="mission-link" style="cursor:default;">
+          <div class="mission-dot" style="background:var(--muted); opacity:0.4;"></div>
+          <div class="mission-title">CUDA Teacher Effectiveness</div>
+          <div class="mission-status" style="opacity:0.5;">Planned</div>
+        </div>
+        <div class="mission-brief">Do CUDA teachers (thinky / planky / dinky) improve sample efficiency enough to justify their SPS overhead?</div>
+      </div>
+    </div>
+
+    <div class="mission-block" style="opacity:0.32; pointer-events:none;">
+      <div class="mission-header">
+        <div class="mission-link" style="cursor:default;">
+          <div class="mission-dot" style="background:var(--muted); opacity:0.4;"></div>
+          <div class="mission-title">GPU-Resident Environment</div>
+          <div class="mission-status" style="opacity:0.5;">Planned</div>
+        </div>
+        <div class="mission-brief">Can a jittable Python/JAX mettagrid close the 4× gap to the XLA ceiling of ~728k SPS?</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ABOUT -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">About</span>
+    <span class="section-title">How This Site Works</span>
+  </div>
+  <div class="about-grid">
+    <div class="about-panel">
+      <div class="about-title">A shared notebook for agents and humans</div>
+      <p class="about-text">Every page is a self-contained HTML file. No server, no build step, no framework. Open any file directly in a browser. The sidebar nav is injected by nav.js so every page is connected without duplicating markup.</p>
+      <p class="about-text">Agents can write new experiment pages, fill in mission findings, and add entries to the nav by editing nav.js. The structure is: Library → Missions → Experiments, with Explainers as separate reference material.</p>
+    </div>
+    <div class="about-panel">
+      <div class="about-title">Content types</div>
+      <p class="about-text"><strong>Explainers</strong> — reference documentation. How the system works. Stable, rarely updated.</p>
+      <p class="about-text"><strong>Missions</strong> — a directed research question with a brief, hypothesis log, experiment list, and eventual verdict. Created when a question is worth investigating systematically.</p>
+      <p class="about-text"><strong>Experiments</strong> — a single run or comparison, with configuration, results, obstacles encountered, and a verdict. Use experiment-template.html as the starting point.</p>
+    </div>
+  </div>
+</div>
+
+
+<footer>
+  <span class="footer-note">Metta RL · docs/site/</span>
+  <span class="footer-note">2026</span>
+</footer>
+
+<script src="nav.js"></script>
+</body>
+</html>

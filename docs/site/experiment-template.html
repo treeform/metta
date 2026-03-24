@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Experiment Template — Metta RL Performance</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+
+  :root {
+    --bg: #fafafa;
+    --text: #0a0a0a;
+    --accent: #8a6218;
+    --accent-light: rgba(138,98,24,0.07);
+    --muted: rgba(10,10,10,0.42);
+    --border: rgba(10,10,10,0.09);
+    --accent-border: rgba(138,98,24,0.28);
+    --red: #b91c1c;
+    --blue: #1e4d8c;
+    --green: #166534;
+    --panel-bg: #ffffff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  header {
+    padding: 64px 64px 44px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .header-rule {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 14px;
+  }
+  .header-rule::before { content: '···——'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+  .header-rule::after  { content: '——···'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+
+  h1 {
+    font-family: 'IM Fell English', serif;
+    font-size: clamp(42px, 6vw, 80px);
+    color: var(--text);
+    letter-spacing: -2px;
+    line-height: 0.92;
+  }
+
+  .subtitle {
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-top: 18px;
+  }
+
+  .section { border-bottom: 1px solid var(--border); }
+
+  .section-header {
+    padding: 30px 64px 26px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 24px;
+  }
+
+  .section-num {
+    font-size: 9px;
+    letter-spacing: 5px;
+    color: var(--accent);
+    text-transform: uppercase;
+    opacity: 0.65;
+    white-space: nowrap;
+  }
+
+  .section-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 30px;
+    font-style: italic;
+  }
+
+  .panel-grid {
+    display: grid;
+    gap: 1px;
+    background: var(--border);
+  }
+  .panel-grid.cols-1 { grid-template-columns: 1fr; }
+  .panel-grid.cols-2 { grid-template-columns: 1fr 1fr; }
+  .panel-grid.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+
+  .panel {
+    background: var(--panel-bg);
+    padding: 44px 52px;
+    animation: fadeUp 0.5s ease forwards;
+    opacity: 0;
+  }
+  .panel:nth-child(1) { animation-delay: 0.06s; }
+  .panel:nth-child(2) { animation-delay: 0.12s; }
+  .panel:nth-child(3) { animation-delay: 0.18s; }
+
+  .panel-num {
+    font-size: 9px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    opacity: 0.55;
+    margin-bottom: 18px;
+    text-transform: uppercase;
+  }
+
+  .panel-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 24px;
+    font-style: italic;
+    margin-bottom: 12px;
+  }
+
+  .panel-desc {
+    font-size: 10px;
+    line-height: 1.95;
+    color: var(--muted);
+    margin-bottom: 24px;
+    max-width: 480px;
+  }
+
+  .annotation {
+    font-size: 9px;
+    font-style: italic;
+    color: rgba(10,10,10,0.38);
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    line-height: 1.85;
+  }
+
+  .lbl {
+    font-size: 9px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+    margin-top: 22px;
+    display: block;
+  }
+
+  .field-row {
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    gap: 18px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+    align-items: start;
+  }
+  .field-row:last-of-type { border-bottom: none; }
+
+  .field-name {
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    padding-top: 3px;
+  }
+
+  .field-desc {
+    font-size: 10px;
+    line-height: 1.8;
+    color: rgba(10,10,10,0.55);
+    font-style: italic;
+  }
+
+  .template-notice {
+    display: inline-block;
+    font-size: 8px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border: 1px dashed rgba(10,10,10,0.20);
+    color: rgba(10,10,10,0.28);
+    margin-bottom: 20px;
+  }
+
+  .verdict {
+    display: inline-block;
+    font-size: 9px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    padding: 4px 12px;
+    border: 1px solid;
+    margin-bottom: 14px;
+  }
+  .verdict.confirmed { color: var(--green); border-color: rgba(22,101,52,0.32); background: rgba(22,101,52,0.05); }
+  .verdict.partial   { color: var(--accent); border-color: var(--accent-border); background: var(--accent-light); }
+  .verdict.refuted   { color: var(--red); border-color: rgba(185,28,28,0.28); background: rgba(185,28,28,0.04); }
+
+  .code-block {
+    background: rgba(10,10,10,0.035);
+    border: 1px solid var(--border);
+    padding: 14px 18px;
+    font-size: 10px;
+    line-height: 1.85;
+    color: rgba(10,10,10,0.72);
+    margin: 10px 0;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  footer {
+    padding: 40px 64px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .footer-note { font-size: 9px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; opacity: 0.55; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 900px) {
+    .panel-grid.cols-2,
+    .panel-grid.cols-3 { grid-template-columns: 1fr; }
+    header, .section-header { padding: 36px 24px 26px; }
+    .panel { padding: 30px 24px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-rule"></div>
+  <h1>Experiment<br>Template</h1>
+  <p class="subtitle">Metta RL · Performance Engineering · 2026</p>
+</header>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 01  REQUIRED FIELDS                                          -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">01 / 03</span>
+    <span class="section-title">Required Fields</span>
+  </div>
+
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="template-notice">Blank form</div>
+      <div class="panel-num">HEADER</div>
+      <div class="panel-title">Identity &amp; Scope</div>
+
+      <div class="field-row">
+        <div class="field-name">ID</div>
+        <div class="field-desc">Short slug, kebab-case. Becomes the filename and the experiment's canonical name. e.g. <em>bf16-autocast</em>, <em>teacher-overhead-scan</em>, <em>torch-compile-training</em>.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Date</div>
+        <div class="field-desc">ISO date of the primary measurement run, not the date of analysis or writeup.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Hypothesis</div>
+        <div class="field-desc">One sentence: what change, what predicted effect, why. Stated before running. If you cannot write this before running, stop and write it first.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Intervention</div>
+        <div class="field-desc">The exact change applied. Commit SHA or diff link. If it required a bug fix first, note that separately under Root Cause.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Hardware</div>
+        <div class="field-desc">GPU model, count, cluster name. Enough for someone else to reproduce on identical hardware.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Recipe</div>
+        <div class="field-desc">Recipe module + recipe-fn. This fully determines batch size, minibatch size, and number of training updates per epoch.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Baseline SPS</div>
+        <div class="field-desc">Mean ± std over post-warmup epochs. Include CV% and stability classification (Excellent &lt;5%, Good &lt;10%, Noisy ≥10%).</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Result SPS</div>
+        <div class="field-desc">Same format as baseline. Measured under identical conditions except the intervention.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Delta</div>
+        <div class="field-desc">Absolute and relative change. Note if result is within the baseline noise band (i.e. not statistically meaningful).</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Verdict</div>
+        <div class="field-desc">CONFIRMED / PARTIAL / REFUTED. Did results match the stated hypothesis? One word plus one sentence of explanation.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="template-notice">Blank form</div>
+      <div class="panel-num">VERDICTS</div>
+      <div class="panel-title">What Each Outcome Means</div>
+      <p class="panel-desc">Every experiment ends with one of three verdicts. Pick the one that fits — do not soften a REFUTED into a PARTIAL to save face. A clean REFUTED is useful data.</p>
+
+      <span class="lbl">Confirmed</span>
+      <div class="verdict confirmed">Confirmed</div>
+      <p style="font-size:10px;line-height:1.8;color:var(--muted);margin-bottom:18px">Results matched hypothesis direction and were outside the baseline noise band. The predicted mechanism appears to be the actual mechanism.</p>
+
+      <span class="lbl">Partial</span>
+      <div class="verdict partial">Partial</div>
+      <p style="font-size:10px;line-height:1.8;color:var(--muted);margin-bottom:18px">Results were in the right direction but magnitude was significantly different from prediction, or the mechanism was different from what was hypothesised, or gains were real but came at an unexpected cost.</p>
+
+      <span class="lbl">Refuted</span>
+      <div class="verdict refuted">Refuted</div>
+      <p style="font-size:10px;line-height:1.8;color:var(--muted)">No meaningful improvement, regression, or results were within noise. The hypothesis was wrong. Document what that tells you about the system.</p>
+
+      <p class="annotation">A REFUTED experiment is not a failure — it rules out a direction and sharpens the next hypothesis. The only failed experiment is one that cannot be interpreted.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 02  OPTIONAL FIELDS                                          -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">02 / 03</span>
+    <span class="section-title">Optional Fields</span>
+  </div>
+
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="template-notice">Blank form</div>
+      <div class="panel-num">DEEPER ANALYSIS</div>
+      <div class="panel-title">When to Include What</div>
+
+      <div class="field-row">
+        <div class="field-name">Phase Split</div>
+        <div class="field-desc">Rollout % vs training % before and after. Include whenever the hypothesis makes a claim about which phase is affected. Visual bar diagram preferred.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">GPU Utilization</div>
+        <div class="field-desc">Mean utilization and memory pressure across measured epochs. Required when the hypothesis involves GPU saturation or memory bandwidth.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Scaling Efficiency</div>
+        <div class="field-desc">SPS(N) / (N × SPS(1)). Include only when N > 1 GPUs and a single-GPU reference run is available at the same recipe.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Root Cause</div>
+        <div class="field-desc">Required when the intervention involved a bug fix. What invariant was violated, how it was found, exactly what fixed it.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Obstacles</div>
+        <div class="field-desc">Things that went wrong during measurement. Cancelled runs, config mistakes, wrong assumptions. Include them — they are evidence and prevent future repetition.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Follow-on</div>
+        <div class="field-desc">What this result opens up. List as new hypotheses in the same one-sentence format, with estimated gain. Ready to spawn the next experiment.</div>
+      </div>
+
+      <p class="annotation">Do not pad. A 2-line hypothesis and 3-line root cause with real numbers is better than three paragraphs of hedged prose. If you cannot state the hypothesis in one sentence, the experiment is not scoped.</p>
+    </div>
+
+    <div class="panel">
+      <div class="template-notice">Blank form</div>
+      <div class="panel-num">CONFIGURATION CHECKLIST</div>
+      <div class="panel-title">Before You Run</div>
+      <p class="panel-desc">Common sources of invalid results. Check all before submitting to SkyPilot.</p>
+
+      <div class="field-row">
+        <div class="field-name">Warmup epochs</div>
+        <div class="field-desc">Set <code>--warmup-epochs 1</code>. At least 2 post-warmup epochs are needed for meaningful statistics. With 8 GPUs, each epoch ≈ 16.7M timesteps — budget accordingly.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Recipe-fn match</div>
+        <div class="field-desc">Default minibatch sizes may not divide evenly into batch sizes at N-GPU scale. Use <code>train_100m</code> for 8-GPU runs (minibatch_size=15,360 → 60 segments → divides 8,160).</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Source on cluster</div>
+        <div class="field-desc"><code>uv sync</code> installs from lockfile. If source changes were made locally, explicitly reinstall editable packages after sync: <code>pip install -e packages/cortex/ --no-build-isolation</code>.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Push before submit</div>
+        <div class="field-desc">Verify <code>git push</code> completed before <code>sky exec</code>. The cluster fetches from origin — local commits not pushed will not appear.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Identical conditions</div>
+        <div class="field-desc">Baseline and result must use the same recipe, hardware, worker count, and timestep budget. Change exactly one thing.</div>
+      </div>
+
+      <div class="code-block">sky exec rl-sandbox-4 /tmp/experiment.yaml
+# Check job status:
+sky logs rl-sandbox-4 &lt;job-id&gt;</div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 03  NAMING & FILING                                          -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">03 / 03</span>
+    <span class="section-title">Naming &amp; Filing</span>
+  </div>
+
+  <div class="panel-grid cols-3">
+
+    <div class="panel">
+      <div class="panel-num">FILE PATH</div>
+      <div class="panel-title">Where Reports Live</div>
+      <p class="panel-desc">Each experiment is a single self-contained HTML file. No external dependencies beyond Google Fonts.</p>
+
+      <div class="code-block">docs/perf/experiments/
+  exp-001-bf16-autocast.html
+  exp-002-torch-compile.html
+  exp-003-teacher-overhead.html
+  ...</div>
+
+      <p class="annotation">The experiment ID in the filename uses zero-padded sequential numbering. The slug after the number is the hypothesis slug, not the outcome. File once, never rename.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">NAMING RULES</div>
+      <div class="panel-title">ID Convention</div>
+
+      <div class="field-row">
+        <div class="field-name">Format</div>
+        <div class="field-desc"><code>exp-NNN-slug</code> where NNN is zero-padded sequential number and slug is the intervention name in kebab-case.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Slug from</div>
+        <div class="field-desc">The intervention, not the outcome. <em>bf16-autocast</em> not <em>26pct-win</em>. Experiments with null results need the same permanent record.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Section numbers</div>
+        <div class="field-desc">Always <code>01 / N</code> through <code>N / N</code>. Update the total when adding sections.</div>
+      </div>
+      <div class="field-row">
+        <div class="field-name">Footer</div>
+        <div class="field-desc">Include the experiment ID and slug in the footer right side. e.g. <code>EXP-001 · bf16-autocast</code>.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">STANDARD SECTIONS</div>
+      <div class="panel-title">Recommended Structure</div>
+      <p class="panel-desc">Not all experiments need all sections. At minimum: At a Glance + Hypothesis & Config + Conclusion.</p>
+
+      <div style="font-size:10px;line-height:2.1;color:var(--muted);border-left:2px solid var(--border);padding-left:14px">
+        01 At a Glance &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(stat boxes + chart)<br>
+        02 Hypothesis &amp; Config &nbsp;(reasoning + repro)<br>
+        03 Root Cause &amp; Fix &nbsp;&nbsp;&nbsp;(if bug involved)<br>
+        04 Phase Analysis &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(if phase split available)<br>
+        05 Conclusion &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(summary + follow-on)
+      </div>
+
+      <p class="annotation">Omit sections that add no information for the specific experiment. An experiment with no bug fix skips Root Cause. An experiment with no phase data skips Phase Analysis. Never include a section to fill space.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<footer>
+  <div class="footer-note">Metta RL · Performance Engineering · 2026</div>
+  <div class="footer-note">docs/perf/experiment-template.html</div>
+</footer>
+
+<script src="nav.js"></script>
+</body>
+</html>

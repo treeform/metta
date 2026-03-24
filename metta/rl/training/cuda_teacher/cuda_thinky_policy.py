@@ -99,7 +99,7 @@ def _get_act(d: dict, key: str, fallback: str | None = None, default: int = 0) -
 
 @register_cuda_teacher("thinky")
 class CudaThinkyPolicy:
-    def __init__(self, policy_env_info: PolicyEnvInterface, device: torch.device):
+    def __init__(self, policy_env_info: PolicyEnvInterface, device: torch.device, policy_uri: str = ""):
         self.device = device
 
         # Compile CUDA extension (hash in name forces rebuild on header changes)
@@ -212,7 +212,7 @@ class CudaThinkyPolicy:
         self._states: torch.Tensor | None = None
         self._num_agents: int | None = None
 
-    def step_batch(
+    def _cuda_step(
         self,
         observations: torch.Tensor,
         actions: torch.Tensor,

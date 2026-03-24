@@ -497,13 +497,14 @@ class CoreTrainingLoop:
                     teacher_actions = ta.to(device=target_device, dtype=torch.long, non_blocking=True)
 
                 if self.cuda_teacher is not None:
-                    obs_gpu = o.to(device=self.device, non_blocking=True)
-                    ta_gpu = torch.empty(o.shape[0], device=self.device, dtype=torch.long)
-                    # CUDA teacher state must reset on any episode boundary, including time-limit truncations.
-                    episode_reset_mask_gpu = torch.logical_or(d, t).to(
-                        device=self.device, dtype=torch.bool, non_blocking=True
-                    )
-                    self.cuda_teacher.step_batch(obs_gpu, ta_gpu, episode_reset_mask_gpu)
+                    with context.stopwatch("_rollout.td_prep.teacher"):
+                        obs_gpu = o.to(device=self.device, non_blocking=True)
+                        ta_gpu = torch.empty(o.shape[0], device=self.device, dtype=torch.long)
+                        # CUDA teacher state must reset on any episode boundary, including time-limit truncations.
+                        episode_reset_mask_gpu = torch.logical_or(d, t).to(
+                            device=self.device, dtype=torch.bool, non_blocking=True
+                        )
+                        self.cuda_teacher.step_batch(obs_gpu, ta_gpu, episode_reset_mask_gpu)
                     teacher_actions = ta_gpu.to(device=target_device, dtype=torch.long, non_blocking=True)
 
                 if transfer_stream is not None:
@@ -911,6 +912,9 @@ class CoreTrainingLoop:
 
                 for loss_obj in self.losses.values():
                     loss_obj.on_mb_end(context, mb_idx)
+
+                if context.profiler_step is not None:
+                    context.profiler_step()
 
             epochs_trained += 1
             if stop_update_epoch:

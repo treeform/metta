@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Training Loop — Metta RL</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+
+  :root {
+    --bg: #fafafa;
+    --text: #0a0a0a;
+    --accent: #8a6218;
+    --accent-light: rgba(138,98,24,0.08);
+    --muted: rgba(10,10,10,0.42);
+    --border: rgba(10,10,10,0.09);
+    --accent-border: rgba(138,98,24,0.28);
+    --red: #b91c1c;
+    --blue: #1e4d8c;
+    --green: #166534;
+    --panel-bg: #ffffff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  header {
+    padding: 64px 64px 44px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .header-rule {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 14px;
+  }
+  .header-rule::before { content: '···——'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+  .header-rule::after  { content: '——···'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+
+  h1 {
+    font-family: 'IM Fell English', serif;
+    font-size: clamp(48px, 7vw, 90px);
+    color: var(--text);
+    letter-spacing: -2px;
+    line-height: 0.92;
+  }
+
+  .subtitle {
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-top: 18px;
+  }
+
+  .section { border-bottom: 1px solid var(--border); }
+
+  .section-header {
+    padding: 30px 64px 26px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 24px;
+  }
+
+  .section-num {
+    font-size: 9px;
+    letter-spacing: 5px;
+    color: var(--accent);
+    text-transform: uppercase;
+    opacity: 0.65;
+    white-space: nowrap;
+  }
+
+  .section-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 30px;
+    font-style: italic;
+  }
+
+  .panel-grid {
+    display: grid;
+    gap: 1px;
+    background: var(--border);
+  }
+  .panel-grid.cols-1 { grid-template-columns: 1fr; }
+  .panel-grid.cols-2 { grid-template-columns: 1fr 1fr; }
+  .panel-grid.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+
+  .panel {
+    background: var(--panel-bg);
+    padding: 44px 52px;
+    position: relative;
+    overflow: hidden;
+    animation: fadeUp 0.5s ease forwards;
+    opacity: 0;
+  }
+  .panel:nth-child(1) { animation-delay: 0.06s; }
+  .panel:nth-child(2) { animation-delay: 0.12s; }
+  .panel:nth-child(3) { animation-delay: 0.18s; }
+  .panel:nth-child(4) { animation-delay: 0.24s; }
+  .panel:nth-child(5) { animation-delay: 0.30s; }
+  .panel:nth-child(6) { animation-delay: 0.36s; }
+
+  .panel-num {
+    font-size: 9px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    opacity: 0.55;
+    margin-bottom: 18px;
+    text-transform: uppercase;
+  }
+
+  .panel-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 26px;
+    font-style: italic;
+    margin-bottom: 12px;
+  }
+
+  .panel-desc {
+    font-size: 10px;
+    line-height: 1.95;
+    color: var(--muted);
+    margin-bottom: 28px;
+    max-width: 480px;
+  }
+
+  .annotation {
+    font-size: 9px;
+    font-style: italic;
+    color: rgba(10,10,10,0.38);
+    letter-spacing: 0.3px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    line-height: 1.85;
+  }
+
+  .lbl {
+    font-size: 9px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+    margin-top: 22px;
+    display: block;
+  }
+
+  .concept {
+    padding: 13px 0;
+    border-bottom: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  .concept:last-of-type { border-bottom: none; }
+
+  .concept-term {
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    padding-top: 2px;
+  }
+
+  .concept-def {
+    font-size: 10px;
+    line-height: 1.85;
+    color: rgba(10,10,10,0.68);
+  }
+
+  .metric-card {
+    padding: 22px 26px;
+    border-left: 3px solid var(--accent-border);
+    margin-bottom: 10px;
+    position: relative;
+    transition: all 0.2s ease;
+  }
+  .metric-card:hover { background: var(--accent-light); border-left-color: var(--accent); }
+  .metric-key {
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+    font-family: 'Space Mono', monospace;
+  }
+  .metric-desc { font-size: 10px; line-height: 1.8; color: var(--muted); }
+
+  .code-block {
+    background: rgba(10,10,10,0.035);
+    border: 1px solid var(--border);
+    padding: 14px 18px;
+    font-size: 10px;
+    line-height: 1.85;
+    color: rgba(10,10,10,0.72);
+    margin: 10px 0;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  .arch-diagram {
+    background: rgba(10,10,10,0.022);
+    border: 1px solid var(--border);
+    padding: 22px 26px;
+    font-size: 10px;
+    line-height: 2.1;
+    color: rgba(10,10,10,0.72);
+    font-family: 'Space Mono', monospace;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  .component-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+    margin-top: 16px;
+  }
+  .component-table th {
+    text-align: left;
+    font-size: 8px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .component-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    color: rgba(10,10,10,0.72);
+    line-height: 1.6;
+    vertical-align: top;
+  }
+  .component-table tr:last-child td { border-bottom: none; }
+  .component-table tr:hover td { background: var(--accent-light); }
+  .component-table td:first-child { color: var(--accent); white-space: nowrap; }
+
+  footer {
+    padding: 40px 64px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .footer-note { font-size: 9px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; opacity: 0.55; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 880px) {
+    .panel-grid.cols-2,
+    .panel-grid.cols-3 { grid-template-columns: 1fr; }
+    header, .section-header { padding: 36px 24px 26px; }
+    .panel { padding: 30px 24px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-rule"></div>
+  <h1>Training Loop,<br>Algorithm &amp;<br>Architecture</h1>
+  <p class="subtitle">Metta RL · V-trace PPO · TD(λ) · CortexTD · sLSTM</p>
+</header>
+
+
+<!-- 01  HIGH-LEVEL LOOP -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">01 / 06</span>
+    <span class="section-title">High-Level Loop</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — EPOCH STRUCTURE</div>
+      <div class="panel-title">Three Phases Per Epoch</div>
+      <p class="panel-desc">Training runs until total_timesteps agent-steps are collected. Each iteration is one epoch, orchestrated by Trainer._run_epoch().</p>
+      <div class="code-block">while agent_step &lt; total_timesteps:
+    rollout_phase()    # collect experience from env
+    training_phase()   # update policy on collected experience
+    callbacks()        # logging, checkpointing, curriculum</div>
+
+      <div class="concept">
+        <div class="concept-term">Rollout</div>
+        <div class="concept-def">Fill the experience buffer with batch_size agent-steps. The GPU runs forward passes while C++ env workers step the simulation in parallel.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Training</div>
+        <div class="concept-def">Compute advantages over the collected buffer, then run minibatch gradient updates. The dominant phase at ~68% of epoch time.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Callbacks</div>
+        <div class="concept-def">TrainerComponents that run on_epoch_end: logging to wandb, checkpointing to S3, curriculum updates, KL-tuning of update epochs.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — ROLLOUT DETAIL</div>
+      <div class="panel-title">Inside rollout_phase()</div>
+      <div class="code-block">CoreTrainingLoop.rollout_phase()
+    loop until batch_size steps collected:
+        ├── env.recv()
+        │       → obs TensorDict (N agents × obs_dim)
+        ├── stopwatch("inference")
+        │   ├── policy.forward(obs)
+        │   │       → actions, log_probs, values
+        │   └── cuda_teacher.step_batch()   [if active]
+        ├── stopwatch("td_prep")
+        │   └── pack obs, actions, log_probs,
+        │         values → experience buffer row
+        └── env.send_actions(actions)</div>
+
+      <span class="lbl">Healthy Run Timing (21,895 SPS)</span>
+      <div class="code-block">Phase              Time     Notes
+inference          28.7 s   GPU forward passes
+env wait            0.16 s  workers keep up
+td_prep             0.44 s  obs packing + teacher
+send                0.04 s  CPU→GPU action transfer</div>
+      <p class="annotation">The experience buffer is a TensorDict of shape [total_agents, bptt_horizon]. At 97% GPU memory on an L4 (24 GB), this buffer is ~22 GB — the dominant memory consumer.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 02  ALGORITHM -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">02 / 06</span>
+    <span class="section-title">Algorithm: V-trace PPO + TD(λ)</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — ADVANTAGE COMPUTATION</div>
+      <div class="panel-title">V-trace TD(λ)</div>
+      <p class="panel-desc">Once per update epoch, before the minibatch loop, advantages are computed over the full experience buffer using a reverse-scan TD(λ) with V-trace importance weighting.</p>
+      <div class="code-block">centered_rewards = rewards - reward_baseline
+    # per-slice reward centering
+
+δ_t = r_t + γ · V(s_{t+1}) - V(s_t)
+    # TD error
+
+A_t = Σ_{k≥t} (γλ)^{k-t} · δ_k
+    # TD(λ) reverse scan</div>
+
+      <div class="concept">
+        <div class="concept-term">V-trace clip</div>
+        <div class="concept-def">Importance sampling ratios π(a|s)/π_old(a|s) clipped to [0, ρ_max]. Makes the algorithm off-policy safe for replay buffers.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">TD(λ) scan</div>
+        <div class="concept-def">The reverse scan is accelerated by a custom Triton kernel (td_lambda_reverse_scan_cuda). compute_puff_advantage runs on CPU tensors via pufferlib C++ op.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Reward centering</div>
+        <div class="concept-def">Each trajectory slice subtracts a per-slice baseline before advantage computation. Reduces variance from global reward scale differences between agents.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — MINIBATCH UPDATE</div>
+      <div class="panel-title">PPO Loss + Optimizer</div>
+      <div class="code-block">for update_epoch in range(update_epochs):    # typically 1
+    compute_advantages()
+    for mb_idx in range(num_minibatches):
+        sampled_idx = sample_indices(advantages)
+            # prioritized or uniform
+        mb = experience.buffer[sampled_idx]
+        policy_td = forward_policy_for_training(policy, mb)
+
+        loss = ppo_actor_loss(mb, policy_td, advantages)
+               + ppo_critic_loss(mb, policy_td)
+               [+ horde_loss()]
+               [+ bc_loss()]
+
+        loss.backward()
+        clip_grad_norm_(policy.parameters(), max_norm=0.5)
+        optimizer.step()</div>
+
+      <span class="lbl">Loss Functions</span>
+      <div class="code-block"># PPO actor (clipped surrogate)
+ratio = exp(log_π(a|s) - log_π_old(a|s))
+L_clip = -E[min(ratio·A, clip(ratio, 1-ε, 1+ε)·A)]
+
+# PPO critic (clipped value loss)
+L_critic = E[max((V - V_target)², (V_clipped - V_target)²)]</div>
+      <p class="annotation">Optimizer: ScheduleFree Adam (or AdamW). ScheduleFree switches between eval() during rollout and train() during update, eliminating the LR scheduler entirely.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 03  NEURAL ARCHITECTURE -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">03 / 06</span>
+    <span class="section-title">Neural Architecture</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — FULL FORWARD PASS</div>
+      <div class="panel-title">Obs to Actions</div>
+      <div class="arch-diagram">obs (tokens)
+    │
+    ▼
+ObsShim (TokenPerceiver mode)
+    Obs = bag of (feature_id, value) tokens.
+    Looks up feature embeddings, packs into
+    a token sequence. Output: [B,T,tokens,d_model]
+    │
+    ▼
+TokenPerceiverFeatureExtractor
+    Transformer-style attention over tokens.
+    Reduces variable-length bag → fixed vector.
+    Output: [B, T, d_hidden]   (d_hidden=512)
+    │
+    ▼
+CortexTD  (recurrent trunk, 2 layers)
+    Each layer: AGaLiTe → Axon → sLSTM
+    State carried across rollout steps.
+    Output: [B, T, d_hidden]
+    │
+    ├──────────────────────────┐
+    ▼                          ▼
+Actor MLP (256 hidden)   Critic MLP (512 hidden)
+    │                          │
+    ▼                          ▼
+Logits [B,T,num_actions]  V(s) [B,T,1]
+    │
+    ▼
+ActionProbs → categorical sample → action</div>
+      <p class="annotation">~2.8M parameters (2,817,717 on the quick preset). The actor head is smaller than the critic — the policy output is cheap; the value estimate is where the capacity goes.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — CORTEXTD LAYER</div>
+      <div class="panel-title">AGaLiTe → Axon → sLSTM</div>
+      <p class="panel-desc">Each of the 2 CortexTD layers stacks three sub-modules in sequence. The sLSTM carries hidden state across timesteps within the rollout.</p>
+
+      <div class="concept">
+        <div class="concept-term">AGaLiTe</div>
+        <div class="concept-def">Linear gated attention with consistent dropout. Mixes information across the token dimension without full quadratic attention cost.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Axon</div>
+        <div class="concept-def">Feedforward block with gated activation. Standard MLP-style transformation between the attention and recurrent layers.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">sLSTM</div>
+        <div class="concept-def">Scalar LSTM from xLSTM. Exponential gating in log-space arithmetic. O(1) per step. Runs in a single fused Triton kernel. See section 05 for the math.</div>
+      </div>
+
+      <span class="lbl">Optional Heads</span>
+      <div class="concept">
+        <div class="concept-term">Horde</div>
+        <div class="concept-def">Additional critic heads for auxiliary cumulants (generalized TD). Disabled by default (horde_num_cumulants=0).</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Vibe</div>
+        <div class="concept-def">Secondary action space for social signaling. If the env exposes vibe actions, a second actor head (vibe_logits) attaches to actor_hidden features.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 04  sLSTM -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">04 / 06</span>
+    <span class="section-title">sLSTM — Scalar LSTM Detail</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — RECURRENCE</div>
+      <div class="panel-title">Exponential Gating</div>
+      <p class="panel-desc">The sLSTM (from xLSTM) replaces the standard LSTM sigmoid gates with exponential gates in log-space arithmetic. The cell state magnitude can grow without saturation, allowing longer-horizon dependencies.</p>
+      <div class="code-block">z_t = exp(f_t) · c_{t-1} + exp(i_t) · tanh(z_t)
+    # cell state  (f = forget, i = input gate)
+
+o_t = sigmoid(output_gate) · tanh(c_t / n_t)
+    # output, normalized by running denominator n_t</div>
+
+      <div class="concept">
+        <div class="concept-term">Stability</div>
+        <div class="concept-def">exp(f_t) and exp(i_t) computed in log-space inside the Triton kernel to avoid overflow. No clipping needed.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">O(1) per step</div>
+        <div class="concept-def">The hidden state is a fixed-size vector regardless of sequence length. No attention matrix — suitable for real-time inference.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">State in buffer</div>
+        <div class="concept-def">The sLSTM state (c_t, n_t) is stored in the experience buffer and carried across rollout steps, giving the policy memory across the full episode.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — KERNEL IMPLEMENTATION</div>
+      <div class="panel-title">Fused Triton Forward + Backward</div>
+      <p class="panel-desc">Both the forward and backward passes run in single fused Triton kernels, called via torch.autograd.Function with setup_context (not the old forward(ctx, ...) style).</p>
+
+      <div class="code-block">class _rnn_fwbw(torch.autograd.Function):
+    @staticmethod
+    @custom_fwd(device_type="cuda", cast_inputs=dtype)
+    def forward(states_initial, Wx, R, b, resets, ...):
+        (all_states, last_state), all_gates = \
+            slstm_forward_sequence(...)
+        return all_states[1:], last_state, all_states, all_gates
+
+    @staticmethod
+    def setup_context(ctx, inputs, output):
+        ctx.save_for_backward(all_states, all_gates, R)
+        # PyTorch 2.9+: custom_bwd reads these from ctx
+        ctx._fwd_used_autocast = torch.is_autocast_enabled("cuda")
+        ctx._dtype = torch.get_autocast_dtype("cuda") \
+            if ctx._fwd_used_autocast else None
+
+    @staticmethod
+    @custom_bwd(device_type="cuda")
+    def backward(ctx, ...):
+        return slstm_backward_sequence(...)</div>
+      <p class="annotation">PyTorch 2.9 changed how custom_bwd reads autocast state. setup_context must manually set _fwd_used_autocast and _dtype or backward will raise AttributeError.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 05  TRAJECTORY ISOLATION & COMPONENTS -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">05 / 06</span>
+    <span class="section-title">Trajectory Isolation</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — TRAJECTORY ISOLATOR</div>
+      <div class="panel-title">Partitioning the Buffer</div>
+      <p class="panel-desc">Multiple "slices" of the [total_agents, bptt_horizon] experience buffer can be routed to different policies or loss functions. In the standard single-policy setup there is one slice covering all rows.</p>
+
+      <div class="concept">
+        <div class="concept-term">Single policy</div>
+        <div class="concept-def">One slice. All rows go through PPO actor + critic loss. The common case.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Teacher setup</div>
+        <div class="concept-def">Teacher trajectories can be isolated to a BC (behavioral cloning) loss while normal trajectories use PPO. TrajectoryIsolator manages the partition.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Implementation</div>
+        <div class="concept-def">TrajectoryIsolator is a TrainerComponent. It registers on_rollout_end and on_epoch_end callbacks, partitioning row indices before the minibatch loop.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — DISTRIBUTED TRAINING</div>
+      <div class="panel-title">DDP Multi-GPU</div>
+      <p class="panel-desc">DistributedHelper wraps each trainable policy in torch.nn.parallel.DistributedDataParallel. The experience buffer is per-rank. Advantage normalization aggregates across ranks via all_reduce.</p>
+
+      <div class="metric-card">
+        <div class="metric-key">All-reduce in backward()</div>
+        <div class="metric-desc">DDP hook fires during loss.backward(). Gradient synchronization is automatic — no manual sync needed after optimizer.step().</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">Per-rank experience</div>
+        <div class="metric-desc">Each GPU collects its own trajectories independently. Effective batch size scales linearly with num_gpus.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-key">Scaling efficiency</div>
+        <div class="metric-desc">Measured via --scaling-baseline flag. Ideal SPS = baseline_sps × num_gpus. Actual efficiency typically 85–95% depending on all-reduce overhead.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 06  COMPONENTS -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">06 / 06</span>
+    <span class="section-title">Component System</span>
+  </div>
+  <div class="panel-grid cols-1">
+    <div class="panel">
+      <div class="panel-num">A — TRAINER COMPONENTS</div>
+      <div class="panel-title">Everything Per-Epoch Is a TrainerComponent</div>
+      <p class="panel-desc">Components register callbacks (on_epoch_end, on_step, on_rollout_end, etc.) via Trainer.register(). Order of registration determines call order.</p>
+
+      <table class="component-table">
+        <tr>
+          <th>Component</th>
+          <th>What it does</th>
+        </tr>
+        <tr>
+          <td>MicrobenchReporter</td>
+          <td>Writes per-epoch timing + GPU stats to microbench.json artifact. The primary data source for both benchmark tools.</td>
+        </tr>
+        <tr>
+          <td>WandbReporter</td>
+          <td>Logs losses, SPS, reward to Weights &amp; Biases at each epoch_end.</td>
+        </tr>
+        <tr>
+          <td>ContextCheckpointer</td>
+          <td>Saves policy weights to S3 or local disk on a configurable schedule.</td>
+        </tr>
+        <tr>
+          <td>TorchProfiler</td>
+          <td>Wraps torch.profiler.profile for N epochs. Writes Chrome JSON traces for kernel-level analysis.</td>
+        </tr>
+        <tr>
+          <td>SystemMonitor</td>
+          <td>Samples GPU util + memory at 1 Hz in a background thread. MicrobenchReporter calls get_latest() to snapshot per-epoch GPU stats.</td>
+        </tr>
+        <tr>
+          <td>TrajectoryIsolator</td>
+          <td>Partitions experience buffer into per-policy slices. Routes teacher trajectories to BC loss, normal trajectories to PPO.</td>
+        </tr>
+        <tr>
+          <td>UpdateEpochsTuner</td>
+          <td>Adapts update_epochs dynamically based on KL divergence. Keeps the policy from updating too aggressively on stale data.</td>
+        </tr>
+      </table>
+
+      <p class="annotation">Components are registered in train.py. The order of Trainer.register() calls determines callback call order within each epoch phase. A component can depend on another by registering after it.</p>
+    </div>
+  </div>
+</div>
+
+
+<footer>
+  <span class="footer-note">Metta RL · V-trace PPO · CortexTD · sLSTM</span>
+  <span class="footer-note">CoreTrainingLoop · Trainer · TrainerComponent</span>
+</footer>
+
+<script src="nav.js"></script>
+</body>
+</html>

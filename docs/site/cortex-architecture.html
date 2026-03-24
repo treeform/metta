@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cortex Library — Metta RL</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+
+  :root {
+    --bg: #fafafa;
+    --text: #0a0a0a;
+    --accent: #8a6218;
+    --accent-light: rgba(138,98,24,0.08);
+    --muted: rgba(10,10,10,0.42);
+    --border: rgba(10,10,10,0.09);
+    --accent-border: rgba(138,98,24,0.28);
+    --red: #b91c1c;
+    --blue: #1e4d8c;
+    --green: #166534;
+    --purple: #5b21b6;
+    --panel-bg: #ffffff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  header {
+    padding: 64px 64px 44px;
+    border-bottom: 1px solid var(--border);
+  }
+  .header-rule {
+    display: flex; align-items: center; gap: 20px; margin-bottom: 14px;
+  }
+  .header-rule::before { content: '···——'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+  .header-rule::after  { content: '——···'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+
+  h1 {
+    font-family: 'IM Fell English', serif;
+    font-size: clamp(48px, 7vw, 90px);
+    letter-spacing: -2px;
+    line-height: 0.92;
+  }
+  .subtitle {
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-top: 18px;
+  }
+
+  /* SECTIONS */
+  .section { border-bottom: 1px solid var(--border); }
+  .section-header {
+    padding: 30px 64px 26px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: baseline; gap: 24px;
+  }
+  .section-num {
+    font-size: 9px; letter-spacing: 5px; color: var(--accent);
+    text-transform: uppercase; opacity: 0.65; white-space: nowrap;
+  }
+  .section-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 30px; font-style: italic;
+  }
+
+  /* GRIDS */
+  .panel-grid { display: grid; gap: 1px; background: var(--border); }
+  .panel-grid.cols-1 { grid-template-columns: 1fr; }
+  .panel-grid.cols-2 { grid-template-columns: 1fr 1fr; }
+  .panel-grid.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .panel-grid.cols-4 { grid-template-columns: 1fr 1fr 1fr 1fr; }
+  .panel-grid.cols-2-1 { grid-template-columns: 2fr 1fr; }
+  .panel-grid.cols-1-2 { grid-template-columns: 1fr 2fr; }
+
+  .panel {
+    background: var(--panel-bg); padding: 44px 52px;
+    position: relative; overflow: hidden;
+    animation: fadeUp 0.5s ease forwards; opacity: 0;
+  }
+  .panel:nth-child(1) { animation-delay: 0.06s; }
+  .panel:nth-child(2) { animation-delay: 0.12s; }
+  .panel:nth-child(3) { animation-delay: 0.18s; }
+  .panel:nth-child(4) { animation-delay: 0.24s; }
+  .panel:nth-child(5) { animation-delay: 0.30s; }
+  .panel:nth-child(6) { animation-delay: 0.36s; }
+  .panel:nth-child(7) { animation-delay: 0.42s; }
+  .panel:nth-child(8) { animation-delay: 0.48s; }
+
+  .panel-num {
+    font-size: 9px; letter-spacing: 4px; color: var(--accent);
+    opacity: 0.55; margin-bottom: 18px; text-transform: uppercase;
+  }
+  .panel-title {
+    font-family: 'IM Fell English', serif;
+    font-size: 26px; font-style: italic; margin-bottom: 12px;
+  }
+  .panel-desc {
+    font-size: 10px; line-height: 1.95; color: var(--muted);
+    margin-bottom: 28px; max-width: 480px;
+  }
+  .annotation {
+    font-size: 9px; font-style: italic; color: rgba(10,10,10,0.38);
+    letter-spacing: 0.3px; margin-top: 18px; padding-top: 14px;
+    border-top: 1px solid var(--border); line-height: 1.85;
+  }
+  .lbl {
+    font-size: 9px; letter-spacing: 4px; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 8px; margin-top: 22px; display: block;
+  }
+
+  /* CONCEPT ROWS */
+  .concept {
+    padding: 13px 0; border-bottom: 1px solid var(--border);
+    display: grid; grid-template-columns: 110px 1fr; gap: 18px; align-items: start;
+  }
+  .concept:last-of-type { border-bottom: none; }
+  .concept-term {
+    font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--accent); padding-top: 2px;
+  }
+  .concept-def { font-size: 10px; line-height: 1.85; color: rgba(10,10,10,0.68); }
+
+  /* METRIC CARDS */
+  .metric-card {
+    padding: 22px 26px; border-left: 3px solid var(--accent-border);
+    margin-bottom: 10px; transition: all 0.2s ease;
+  }
+  .metric-card:hover { background: var(--accent-light); border-left-color: var(--accent); }
+  .metric-key { font-size: 10px; color: var(--accent); letter-spacing: 0.5px; margin-bottom: 8px; }
+  .metric-desc { font-size: 10px; line-height: 1.8; color: var(--muted); }
+
+  /* CODE BLOCKS */
+  .code-block {
+    background: rgba(10,10,10,0.035); border: 1px solid var(--border);
+    padding: 14px 18px; font-size: 10px; line-height: 1.85;
+    color: rgba(10,10,10,0.72); margin: 10px 0; white-space: pre; overflow-x: auto;
+  }
+
+  /* TABLES */
+  .data-table {
+    width: 100%; border-collapse: collapse; font-size: 10px; margin-top: 16px;
+  }
+  .data-table th {
+    text-align: left; font-size: 8px; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--accent); padding: 8px 12px; border-bottom: 1px solid var(--border);
+  }
+  .data-table td {
+    padding: 9px 12px; border-bottom: 1px solid var(--border);
+    color: rgba(10,10,10,0.72); line-height: 1.5; vertical-align: top;
+  }
+  .data-table tr:last-child td { border-bottom: none; }
+  .data-table tr:hover td { background: var(--accent-light); }
+  .data-table td:first-child { color: var(--accent); white-space: nowrap; font-weight: 700; }
+
+  /* ARCH DIAGRAMS */
+  .arch {
+    background: rgba(10,10,10,0.022); border: 1px solid var(--border);
+    padding: 20px 24px; font-size: 10px; line-height: 2.0;
+    color: rgba(10,10,10,0.72); white-space: pre; overflow-x: auto;
+    font-family: 'Space Mono', monospace;
+  }
+
+  /* FLOW DIAGRAM — visual boxes with CSS */
+  .flow {
+    display: flex; flex-direction: column; align-items: flex-start;
+    gap: 0; margin: 16px 0;
+  }
+  .flow-box {
+    border: 1px solid var(--accent-border);
+    padding: 10px 20px; font-size: 10px; width: 100%; max-width: 420px;
+    background: var(--accent-light); position: relative;
+    color: rgba(10,10,10,0.8); line-height: 1.5;
+  }
+  .flow-box.core { border-color: rgba(30,77,140,0.35); background: rgba(30,77,140,0.05); }
+  .flow-box.kernel { border-color: rgba(91,33,182,0.3); background: rgba(91,33,182,0.04); }
+  .flow-box.output { border-color: rgba(22,101,52,0.3); background: rgba(22,101,52,0.05); }
+  .flow-box .box-label {
+    font-size: 8px; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 3px;
+  }
+  .flow-box .box-label.blue { color: var(--blue); }
+  .flow-box .box-label.purple { color: var(--purple); }
+  .flow-box .box-label.green { color: var(--green); }
+  .flow-box .box-name { font-weight: 700; font-size: 11px; }
+  .flow-box .box-shape { font-size: 9px; color: var(--muted); margin-top: 2px; }
+  .flow-arrow {
+    font-size: 14px; color: var(--accent); padding: 2px 20px;
+    opacity: 0.5;
+  }
+
+  /* CORE CARDS */
+  .core-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1px;
+    background: var(--border); margin: 0;
+  }
+  .core-card {
+    background: var(--panel-bg); padding: 28px 32px;
+    animation: fadeUp 0.5s ease forwards; opacity: 0;
+  }
+  .core-card:nth-child(1) { animation-delay: 0.08s; }
+  .core-card:nth-child(2) { animation-delay: 0.14s; }
+  .core-card:nth-child(3) { animation-delay: 0.20s; }
+  .core-card:nth-child(4) { animation-delay: 0.26s; }
+  .core-card:nth-child(5) { animation-delay: 0.32s; }
+  .core-card:nth-child(6) { animation-delay: 0.38s; }
+  .core-tag {
+    font-size: 8px; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 10px; opacity: 0.6;
+  }
+  .core-name {
+    font-family: 'IM Fell English', serif; font-size: 22px; font-style: italic;
+    margin-bottom: 6px;
+  }
+  .core-subtitle { font-size: 9px; color: var(--muted); letter-spacing: 1px; margin-bottom: 14px; }
+  .core-math {
+    background: rgba(10,10,10,0.03); border-left: 2px solid var(--accent-border);
+    padding: 10px 14px; font-size: 10px; line-height: 1.9;
+    color: rgba(10,10,10,0.65); margin: 10px 0; font-style: italic;
+    white-space: pre;
+  }
+  .core-stat {
+    display: flex; gap: 24px; margin-top: 14px; padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .stat { font-size: 9px; }
+  .stat-val { color: var(--accent); font-weight: 700; font-size: 12px; display: block; }
+  .stat-lbl { color: var(--muted); letter-spacing: 1px; font-size: 8px; }
+
+  /* SCAFFOLD DIAGRAM */
+  .scaffold-row {
+    display: flex; align-items: stretch; gap: 1px;
+    background: var(--border); margin: 12px 0;
+  }
+  .scaffold-cell {
+    flex: 1; background: var(--panel-bg); padding: 16px 18px;
+    font-size: 9px; line-height: 1.6; text-align: center;
+  }
+  .scaffold-cell.hi { background: var(--accent-light); }
+  .scaffold-cell .sc-label { font-size: 8px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+  .scaffold-cell .sc-name { font-family: 'IM Fell English', serif; font-size: 15px; font-style: italic; margin-bottom: 4px; }
+  .scaffold-cell .sc-desc { font-size: 8px; color: var(--muted); }
+
+  /* DIRECTORY TREE */
+  .dir-tree {
+    background: rgba(10,10,10,0.022); border: 1px solid var(--border);
+    padding: 20px 24px; font-size: 10px; line-height: 1.9;
+    color: rgba(10,10,10,0.65); white-space: pre; overflow-x: auto;
+  }
+  .dir-tree .dir { color: var(--accent); font-weight: 700; }
+
+  /* BACKEND BADGES */
+  .backend-row { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+  .be-badge {
+    padding: 5px 12px; font-size: 8px; letter-spacing: 2px; text-transform: uppercase;
+    border: 1px solid; display: inline-block;
+  }
+  .be-badge.pytorch { color: var(--red);    border-color: rgba(185,28,28,0.3);  background: rgba(185,28,28,0.05); }
+  .be-badge.triton  { color: var(--blue);   border-color: rgba(30,77,140,0.3);  background: rgba(30,77,140,0.05); }
+  .be-badge.cuda    { color: var(--purple); border-color: rgba(91,33,182,0.3);  background: rgba(91,33,182,0.05); }
+  .be-badge.cpu     { color: var(--muted);  border-color: var(--border); }
+
+  /* KERNEL DISPATCH VISUAL */
+  .dispatch-tree {
+    margin: 14px 0; font-size: 10px; line-height: 2.2; color: rgba(10,10,10,0.7);
+  }
+  .dt-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  .dt-indent { width: 24px; flex-shrink: 0; opacity: 0.25; font-size: 12px; }
+  .dt-node { flex: 1; }
+  .dt-badge { font-size: 8px; letter-spacing: 2px; text-transform: uppercase; padding: 2px 7px; border: 1px solid; }
+  .dt-badge.fast   { color: var(--green);  border-color: rgba(22,101,52,0.3); }
+  .dt-badge.medium { color: var(--blue);   border-color: rgba(30,77,140,0.3); }
+  .dt-badge.slow   { color: var(--muted);  border-color: var(--border); }
+
+  footer {
+    padding: 40px 64px; border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .footer-note { font-size: 9px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; opacity: 0.55; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 900px) {
+    .panel-grid.cols-2, .panel-grid.cols-3, .panel-grid.cols-4,
+    .panel-grid.cols-2-1, .panel-grid.cols-1-2,
+    .core-grid { grid-template-columns: 1fr; }
+    header, .section-header { padding: 36px 24px 26px; }
+    .panel, .core-card { padding: 30px 24px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-rule"></div>
+  <h1>Cortex<br>Library</h1>
+  <p class="subtitle">Neural Architecture · Memory Cores · Triton Kernels · RL Feature Extractors</p>
+</header>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 01  WHAT IS CORTEX                                          -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">01 / 08</span>
+    <span class="section-title">What is Cortex?</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — OVERVIEW</div>
+      <div class="panel-title">A Composable Sequence Model Library</div>
+      <p class="panel-desc">Cortex is a PyTorch library of recurrent memory cores, scaffolds that wrap them, and stacks that compose them into a full sequence model. It ships with Triton and CUDA kernels for production throughput, and falls back to pure PyTorch for CPU/CI.</p>
+
+      <div class="concept">
+        <div class="concept-term">Core</div>
+        <div class="concept-def">A MemoryCore — any module that takes (x, state, resets) and returns (y, new_state). The fundamental unit. sLSTM, mLSTM, AGaLiTe, Axon, Transformer-XL are all cores.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Scaffold</div>
+        <div class="concept-def">A wrapper around a core that adds projections, gating, FFN layers. Preserves the external hidden dimension. Turns a raw core into a full residual layer.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Stack</div>
+        <div class="concept-def">A CortexStack — a sequential list of scaffolds. The full model trunk. Carries state across timesteps as a nested TensorDict.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">Cell</div>
+        <div class="concept-def">A named (scaffold, core) pair — programmer-facing convenience. e.g. sLSTMCellConfig = PostUpGated scaffold wrapping sLSTMCore.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — THREE-LAYER ABSTRACTION</div>
+      <div class="panel-title">Core → Scaffold → Stack</div>
+
+      <div class="flow">
+        <div class="flow-box">
+          <div class="box-label">Input</div>
+          <div class="box-name">x</div>
+          <div class="box-shape">[B, T, d_hidden]</div>
+        </div>
+        <div class="flow-arrow">↓</div>
+        <div class="flow-box">
+          <div class="box-label">CortexStack</div>
+          <div class="box-name">Sequential Scaffolds</div>
+          <div class="box-shape">scaffold[0] → scaffold[1] → … → post_norm</div>
+        </div>
+        <div class="flow-arrow">↓  each scaffold:</div>
+        <div class="flow-box" style="margin-left:24px; max-width:380px;">
+          <div class="box-label">Scaffold</div>
+          <div class="box-name">pre-project → Core → post-project → gate</div>
+          <div class="box-shape">[B,T,D] → [B,T,D_inner] → Core → [B,T,D]</div>
+        </div>
+        <div class="flow-arrow" style="padding-left:44px;">↓  core:</div>
+        <div class="flow-box core" style="margin-left:48px; max-width:350px;">
+          <div class="box-label blue">MemoryCore</div>
+          <div class="box-name">forward(x, state, resets)</div>
+          <div class="box-shape">→ (y, new_state) · state is TensorDict</div>
+        </div>
+        <div class="flow-arrow" style="padding-left:48px;">↓  dispatches to:</div>
+        <div class="flow-box kernel" style="margin-left:72px; max-width:320px;">
+          <div class="box-label purple">Kernel</div>
+          <div class="box-name">Triton / CUDA / PyTorch</div>
+          <div class="box-shape">selected at runtime by dispatch.py</div>
+        </div>
+        <div class="flow-arrow">↓</div>
+        <div class="flow-box output">
+          <div class="box-label green">Output</div>
+          <div class="box-name">y</div>
+          <div class="box-shape">[B, T, d_hidden]  ·  state updated in-place</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 02  THE MEMORY CORES                                        -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">02 / 08</span>
+    <span class="section-title">The Memory Cores</span>
+  </div>
+
+  <div class="core-grid">
+
+    <div class="core-card">
+      <div class="core-tag">sLSTM · Structured LSTM</div>
+      <div class="core-name">Scalar LSTM</div>
+      <div class="core-subtitle">per-head exponential gating · fused Triton kernel</div>
+      <div class="core-math">c_t = exp(f_t)·c_{t-1} + exp(i_t)·tanh(z_t)
+o_t = sigmoid(gate) · tanh(c_t / n_t)
+      </div>
+      <p style="font-size:10px; line-height:1.8; color:var(--muted); margin-top:10px;">Replaces sigmoid gates with exponential gates computed in log-space. The cell state magnitude can grow without saturation — better long-horizon memory. Optional causal conv preprocessing. Optional AxonLayer gates.</p>
+      <div class="core-stat">
+        <div class="stat"><span class="stat-val">O(1)</span><span class="stat-lbl">per step</span></div>
+        <div class="stat"><span class="stat-val">4</span><span class="stat-lbl">default heads</span></div>
+        <div class="stat"><span class="stat-val">Triton</span><span class="stat-lbl">kernel</span></div>
+      </div>
+    </div>
+
+    <div class="core-card">
+      <div class="core-tag">mLSTM · Matrix LSTM</div>
+      <div class="core-name">Matrix LSTM</div>
+      <div class="core-subtitle">matrix-valued state · parallel chunk processing</div>
+      <div class="core-math">C_t = exp(f_t)·C_{t-1} + exp(i_t)·(v_t⊗k_t)
+h_t = o_t · (C_t·q_t / max(‖N_t·q_t‖, 1))
+      </div>
+      <p style="font-size:10px; line-height:1.8; color:var(--muted); margin-top:10px;">Uses a matrix cell state C ∈ ℝ^{D_k × D_v} instead of a vector. Enables associative recall via outer product updates. Processes sequences in parallel chunks for training, reverts to O(1) step for inference.</p>
+      <div class="core-stat">
+        <div class="stat"><span class="stat-val">D_k×D_v</span><span class="stat-lbl">state size</span></div>
+        <div class="stat"><span class="stat-val">64</span><span class="stat-lbl">chunk size</span></div>
+        <div class="stat"><span class="stat-val">Triton</span><span class="stat-lbl">kernel</span></div>
+      </div>
+    </div>
+
+    <div class="core-card">
+      <div class="core-tag">AGaLiTe · Oscillatory Attention</div>
+      <div class="core-name">AGaLiTe</div>
+      <div class="core-subtitle">linear gated attention · oscillatory basis · recurrent state</div>
+      <div class="core-math">φ(x) = p1·cos(ω·tick) + p2·sin(ω·tick) + p3
+S_t = γ·S_{t-1} + β·(K^T V)    (discounted sum)
+h_t = Q · S_t / N_t             (normalized output)
+      </div>
+      <p style="font-size:10px; line-height:1.8; color:var(--muted); margin-top:10px;">Feature-mapped attention with oscillatory basis functions. The recurrent state S_t accumulates key-value products with exponential decay γ, enabling the model to track temporal rhythms and phase relationships.</p>
+      <div class="core-stat">
+        <div class="stat"><span class="stat-val">r=2</span><span class="stat-lbl">osc. freqs</span></div>
+        <div class="stat"><span class="stat-val">η=6</span><span class="stat-lbl">expansion</span></div>
+        <div class="stat"><span class="stat-val">CUDA</span><span class="stat-lbl">kernel</span></div>
+      </div>
+    </div>
+
+    <div class="core-card">
+      <div class="core-tag">Axon · Streaming RTU</div>
+      <div class="core-name">Axon</div>
+      <div class="core-subtitle">diagonal recurrent unit · complex oscillatory dynamics</div>
+      <div class="core-math">h_t = diag(λ)·h_{t-1} + B·x_t
+λ = exp(-exp(ν) + i·exp(θ))    (stable complex)
+y_t = Re[C·h_t] + D·x_t
+      </div>
+      <p style="font-size:10px; line-height:1.8; color:var(--muted); margin-top:10px;">A Linear Recurrent Unit with diagonal state transition. Complex eigenvalues give oscillatory dynamics. Exp-exp parameterization of ν and θ guarantees |λ|≤1 (stable). Used as gate projections inside sLSTM and mLSTM via AxonLayer.</p>
+      <div class="core-stat">
+        <div class="stat"><span class="stat-val">O(1)</span><span class="stat-lbl">per step</span></div>
+        <div class="stat"><span class="stat-val">diag</span><span class="stat-lbl">state</span></div>
+        <div class="stat"><span class="stat-val">CUDA+Triton</span><span class="stat-lbl">kernel</span></div>
+      </div>
+    </div>
+
+    <div class="core-card">
+      <div class="core-tag">XL · Transformer-XL</div>
+      <div class="core-name">Transformer-XL</div>
+      <div class="core-subtitle">segment-level memory · relative position encoding</div>
+      <div class="core-math">Attention(Q, [mem; K], [mem; V])
+mem_{t+1} = sg(h_t)    (stop-gradient segment memory)
+pos_encoding = relative sinusoidal bias
+      </div>
+      <p style="font-size:10px; line-height:1.8; color:var(--muted); margin-top:10px;">Standard multi-head attention extended with a segment memory buffer. The previous segment's hidden states are cached and attended to without gradient flow. Provides quadratic-in-segment attention with linear overall complexity across segments.</p>
+      <div class="core-stat">
+        <div class="stat"><span class="stat-val">128</span><span class="stat-lbl">mem_len</span></div>
+        <div class="stat"><span class="stat-val">4</span><span class="stat-lbl">heads</span></div>
+        <div class="stat"><span class="stat-val">PyTorch</span><span class="stat-lbl">kernel</span></div>
+      </div>
+    </div>
+
+    <div class="core-card">
+      <div class="core-tag">CausalConv1d · Local Mixing</div>
+      <div class="core-name">Causal Conv1d</div>
+      <div class="core-subtitle">depthwise temporal convolution · stateful streaming</div>
+      <div class="core-math">y_t = Σ_{k=0}^{K-1} w_k · x_{t-k}
+state = last K-1 inputs (rolling buffer)
+channel_mixing: optionally mixes channels
+      </div>
+      <p style="font-size:10px; line-height:1.8; color:var(--muted); margin-top:10px;">Depthwise causal conv with a stateful rolling input buffer for streaming inference. Commonly used as a preprocessing layer inside sLSTM and mLSTM before the gate projections, providing short-range feature mixing before the recurrent layer.</p>
+      <div class="core-stat">
+        <div class="stat"><span class="stat-val">K=4</span><span class="stat-lbl">kernel size</span></div>
+        <div class="stat"><span class="stat-val">stateful</span><span class="stat-lbl">streaming</span></div>
+        <div class="stat"><span class="stat-val">Triton</span><span class="stat-lbl">kernel</span></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 03  SCAFFOLD SYSTEM                                         -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">03 / 08</span>
+    <span class="section-title">The Scaffold System</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — WHAT SCAFFOLDS DO</div>
+      <div class="panel-title">Wrapping a Core into a Layer</div>
+      <p class="panel-desc">A scaffold takes a MemoryCore and turns it into a full residual layer. It handles the projections in and out of the core's internal dimension, gating, and the residual connection — all while preserving the external d_hidden shape.</p>
+
+      <div class="concept">
+        <div class="concept-term">PassThrough</div>
+        <div class="concept-def">No projections. Core operates at d_hidden directly. Residual add only. Lowest parameter overhead.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">PreUp</div>
+        <div class="concept-def">Project x up to factor×d_hidden before the core. Core sees a wider representation. Activated with SiLU. Projected back down after.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">PreUpGated</div>
+        <div class="concept-def">Same as PreUp but adds a GRU-style gate on the residual. Used by mLSTM cells to control how much the core output updates the stream.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">PostUp</div>
+        <div class="concept-def">Core runs at d_hidden, then output goes through an FFN (expand → activate → contract). Like the MLP sublayer in a Transformer block.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">PostUpGated</div>
+        <div class="concept-def">PostUp + GTrXL-style gated residual scaling. Used by sLSTM cells. The gate learns when to trust the core output vs the residual stream.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — VISUAL COMPARISON</div>
+      <div class="panel-title">Six Scaffold Shapes</div>
+
+      <span class="lbl">PassThrough</span>
+      <div class="arch">x[D] ──────────────► Core[D] ──► + ──► y[D]
+      └───────────────────────────────────────┘ (residual)</div>
+
+      <span class="lbl">PreUp (mLSTM default)</span>
+      <div class="arch">x[D] ─► Linear[D→fD] ─► SiLU ─► Core[fD→D] ─► + ─► y[D]
+      └──────────────────────────────────────────────────┘</div>
+
+      <span class="lbl">PreUpGated (mLSTM cell)</span>
+      <div class="arch">x[D] ─► Linear[D→fD] ─► SiLU ─► Core[fD→D] ──┐
+      └──────────────────────────────► GRU gate ──►+──► y[D]</div>
+
+      <span class="lbl">PostUp (Axon cell)</span>
+      <div class="arch">x[D] ──► Core[D] ──► FFN[D→fD→D] ──► + ──► y[D]
+      └────────────────────────────────────────────┘</div>
+
+      <span class="lbl">PostUpGated (sLSTM cell — default for Metta)</span>
+      <div class="arch">x[D] ──► Core[D] ──► FFN[D→fD→D] ──┐
+      └─────────────────────► learned gate ──►+──► y[D]</div>
+
+      <span class="lbl">Column (MoE)</span>
+      <div class="arch">x[D] ──► Router ──► expert_i ──► weighted sum ──► y[D]
+              (selects from N scaffold experts per token)</div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 04  CORTEXSTACK COMPOSITION                                 -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">04 / 08</span>
+    <span class="section-title">Stack Composition &amp; Default Metta Config</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — HOW A STACK IS BUILT</div>
+      <div class="panel-title">CortexStack</div>
+      <p class="panel-desc">A CortexStack is a list of scaffold configs. Each scaffold is built with build_scaffold(cfg, d_hidden, build_core(cfg.core)), then wrapped in the ModuleList. The external dimension d_hidden is preserved throughout.</p>
+      <div class="code-block">CortexStackConfig(
+    d_hidden = 512,
+    post_norm = True,
+    scaffolds = [
+        PostUpGatedScaffoldConfig(
+            core = sLSTMCoreConfig(num_heads=4, ...),
+            expansion_factor = 4,
+        ),
+        PostUpGatedScaffoldConfig(
+            core = sLSTMCoreConfig(num_heads=4, ...),
+            expansion_factor = 4,
+        ),
+    ]
+)</div>
+      <div class="concept">
+        <div class="concept-term">State</div>
+        <div class="concept-def">A nested TensorDict. scaffold[i] writes to state["scaffold_0"], state["scaffold_1"], etc. Cores further nest their own keys inside.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">compile</div>
+        <div class="concept-def">compile_scaffolds=True wraps each scaffold in torch.compile() independently. Scaffolds compile in isolation so one failure doesn't break the whole stack.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — METTA DEFAULT: CortexTD</div>
+      <div class="panel-title">The Full Forward Pass (2 Layers)</div>
+      <div class="arch">obs tokens
+    │
+    ▼ ObsShim
+(feature_id, value) → embed lookup → [B,T,tokens,d_model]
+    │
+    ▼ TokenPerceiverFeatureExtractor
+cross-attention: latents attend to tokens
+    → [B, T, 512]         (d_hidden = 512)
+    │
+    ├─────── CortexStack ──────────────────────────────────
+    │  Layer 0: PostUpGatedScaffold
+    │    ├─ CausalConv1d (K=4, preprocessing)
+    │    ├─ sLSTMCore  (4 heads, Triton kernel)
+    │    └─ PostUp FFN (512→2048→512) + gate
+    │  Layer 1: PostUpGatedScaffold
+    │    ├─ CausalConv1d (K=4, preprocessing)
+    │    ├─ sLSTMCore  (4 heads, Triton kernel)
+    │    └─ PostUp FFN (512→2048→512) + gate
+    │  LayerNorm(512)
+    ├─────────────────────────────────────────────────────
+    │
+    ├──────────────────────────┐
+    ▼                          ▼
+Actor MLP                Critic MLP
+Linear(512→256)          Linear(512→512)
+SiLU                     SiLU
+Linear(256→n_actions)    Linear(512→1)
+    │                          │
+    ▼                          ▼
+logits [B,T,A]           V(s) [B,T,1]</div>
+      <p class="annotation">~2.8M parameters total. The experience buffer stores the sLSTM state (c_t, n_t per head × 2 layers) alongside observations, actions, and log-probs at each rollout step.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 05  AXON LAYER — THE GLUE                                   -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">05 / 08</span>
+    <span class="section-title">AxonLayer — Recurrent Gate Projections</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — WHAT IT IS</div>
+      <div class="panel-title">Linear + AxonCore in Parallel</div>
+      <p class="panel-desc">AxonLayer is a drop-in replacement for a Linear layer that adds a parallel recurrent path. Used inside sLSTMCore and mLSTMCore to give gate projections temporal memory — the gate values now depend on both the current input and accumulated history.</p>
+      <div class="arch">x[in] ──┬──► Linear[in→out] ──────────────┐
+        │                                     ▼
+        └──► AxonCore[in→out] (stateful) ──► + ──► output[out]
+              (streams RTU state through time)</div>
+
+      <div class="code-block">class AxonLayer(nn.Module):
+    def __init__(self, in_features, out_features, cfg, *, name, group):
+        self.linear = Linear(in_features, out_features)
+        self.core   = AxonCore(cfg)  # RTU with out_dim=out_features
+        # state lives at: state[group][name]
+
+    def forward(self, x, state=None, resets=None):
+        return self.linear(x) + core_out</div>
+      <p class="annotation">The AxonCore inside AxonLayer has out_dim ≠ hidden_size. This is the only place in the library where a core's output dimension differs from its internal dimension — enabled by a special enforce_out_dim_eq_hidden=False flag.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — WHY IT MATTERS</div>
+      <div class="panel-title">Making Gates Temporally Aware</div>
+      <p class="panel-desc">Standard sLSTM computes forget/input gates from x_t alone. With AxonLayer gates, the gate values accumulate a summary of past inputs via the RTU recurrence — letting the model adaptively shift between remembering and forgetting based on history, not just the current token.</p>
+
+      <span class="lbl">Inside sLSTMCore with use_axon_layer=True</span>
+      <div class="arch">x_t ──────────────────────────────────────────┐
+  │                                               │
+  ├──► if_fused: AxonLayer(H→2H)                 │
+  │      └──► (igate, fgate) for cell update      │
+  │                                               │
+  ├──► zo_fused: AxonLayer(H→2H)                 │
+  │      └──► (zeta, ogate) for output            │
+  │                                               │
+  └──► sLSTM cell update ◄────────────────────────┘
+        c_t, n_t carry state across steps</div>
+
+      <span class="lbl">Config</span>
+      <div class="code-block">sLSTMCoreConfig(
+    hidden_size = 512,
+    num_heads = 4,
+    use_axon_layer = True,          # gates become recurrent
+    axon_layer_config = AxonCoreConfig(
+        r_max = 1.0,
+        r_min = 0.0,
+        max_phase = 6.28,
+    ),
+    conv1d_kernel_size = 4,
+)</div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 06  KERNEL DISPATCH                                         -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">06 / 08</span>
+    <span class="section-title">Kernel Dispatch &amp; Backends</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — DISPATCH LOGIC</div>
+      <div class="panel-title">Best Available Backend at Runtime</div>
+      <p class="panel-desc">dispatch.py selects the fastest available implementation at runtime based on the tensor's device and whether Triton is installed. Pure PyTorch is always the fallback — CI runs on CPU, production runs Triton.</p>
+      <div class="code-block">def select_backend(
+    triton_fn,      # Triton kernel module path
+    pytorch_fn,     # Pure PyTorch fallback
+    tensor,         # Sample tensor for device check
+    allow_triton,   # Enable Triton when available
+    cuda_fn,        # CUDA kernel (optional)
+    allow_cuda,     # Enable CUDA kernel
+) -> Callable:
+    if tensor.is_cuda and allow_triton and TRITON_AVAILABLE:
+        return load(triton_fn)
+    elif tensor.is_cuda and allow_cuda and cuda_fn:
+        return load(cuda_fn)
+    else:
+        return pytorch_fn</div>
+
+      <div class="dispatch-tree">
+        <div class="dt-row">
+          <div class="dt-node" style="font-weight:700;">sLSTM sequence</div>
+        </div>
+        <div class="dt-row">
+          <div class="dt-indent">├─</div>
+          <div class="dt-node">CUDA + Triton available</div>
+          <div class="dt-badge fast">Triton fused fwbw</div>
+        </div>
+        <div class="dt-row">
+          <div class="dt-indent">├─</div>
+          <div class="dt-node">CUDA only</div>
+          <div class="dt-badge medium">PyTorch CUDA</div>
+        </div>
+        <div class="dt-row">
+          <div class="dt-indent">└─</div>
+          <div class="dt-node">CPU</div>
+          <div class="dt-badge slow">PyTorch CPU</div>
+        </div>
+      </div>
+
+      <div class="dispatch-tree" style="margin-top:16px;">
+        <div class="dt-row">
+          <div class="dt-node" style="font-weight:700;">mLSTM sequence</div>
+        </div>
+        <div class="dt-row">
+          <div class="dt-indent">├─</div>
+          <div class="dt-node">Triton available</div>
+          <div class="dt-badge fast">mlstm_chunkwise__xl_chunk</div>
+        </div>
+        <div class="dt-row">
+          <div class="dt-indent">└─</div>
+          <div class="dt-node">Fallback</div>
+          <div class="dt-badge slow">mlstm_chunkwise_simple (PyTorch)</div>
+        </div>
+      </div>
+
+      <div class="dispatch-tree" style="margin-top:16px;">
+        <div class="dt-row">
+          <div class="dt-node" style="font-weight:700;">RTU / Axon</div>
+        </div>
+        <div class="dt-row">
+          <div class="dt-indent">├─</div>
+          <div class="dt-node">Triton (long seqs)</div>
+          <div class="dt-badge fast">rtu_stream_diag_triton</div>
+        </div>
+        <div class="dt-row">
+          <div class="dt-indent">├─</div>
+          <div class="dt-node">CUDA (short seqs)</div>
+          <div class="dt-badge medium">rtu_stream_diag_cuda</div>
+        </div>
+        <div class="dt-row">
+          <div class="dt-indent">└─</div>
+          <div class="dt-node">CPU</div>
+          <div class="dt-badge slow">rtu_stream_diag_pytorch</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — BACKEND COVERAGE</div>
+      <div class="panel-title">What Each Kernel Implements</div>
+
+      <table class="data-table">
+        <tr>
+          <th>Kernel</th>
+          <th>Backends</th>
+          <th>Notes</th>
+        </tr>
+        <tr>
+          <td>sLSTM forward</td>
+          <td>
+            <span class="be-badge triton">triton</span>
+            <span class="be-badge pytorch">pytorch</span>
+          </td>
+          <td>Fused fwd+bwd Triton kernels. Uses custom_fwd + setup_context style for PyTorch 2.9+.</td>
+        </tr>
+        <tr>
+          <td>mLSTM chunkwise</td>
+          <td>
+            <span class="be-badge triton">triton</span>
+            <span class="be-badge pytorch">pytorch</span>
+          </td>
+          <td>Parallel inter/intra-chunk kernel. Recurrent step for single-token inference.</td>
+        </tr>
+        <tr>
+          <td>AGaLiTe discounted sum</td>
+          <td>
+            <span class="be-badge cuda">cuda</span>
+            <span class="be-badge pytorch">pytorch</span>
+          </td>
+          <td>Exponential moving average S_t = γ·S_{t-1} + β·(K^T V). GPU-resident.</td>
+        </tr>
+        <tr>
+          <td>RTU / Axon stream</td>
+          <td>
+            <span class="be-badge triton">triton</span>
+            <span class="be-badge cuda">cuda</span>
+            <span class="be-badge pytorch">pytorch</span>
+          </td>
+          <td>Diagonal and full-rank variants. CUDA chosen below cuda_seq_threshold.</td>
+        </tr>
+        <tr>
+          <td>CausalConv1d</td>
+          <td>
+            <span class="be-badge triton">triton</span>
+            <span class="be-badge pytorch">pytorch</span>
+          </td>
+          <td>Stateful depthwise conv. Triton version includes channel_mixing option.</td>
+        </tr>
+        <tr>
+          <td>SRHT</td>
+          <td>
+            <span class="be-badge cuda">cuda</span>
+            <span class="be-badge pytorch">pytorch</span>
+          </td>
+          <td>Structured Random Hadamard Transform. Used for random input projection in Axon variants.</td>
+        </tr>
+        <tr>
+          <td>TD(λ) scan</td>
+          <td>
+            <span class="be-badge triton">triton</span>
+          </td>
+          <td>Reverse-scan advantage computation. Not a core kernel — lives in metta/ training code.</td>
+        </tr>
+      </table>
+
+      <p class="annotation">All Triton kernels use torch.autograd.Function with setup_context (PyTorch 2.5+ style). setup_context must manually set ctx._fwd_used_autocast and ctx._dtype for PyTorch 2.9+ compatibility with @custom_bwd.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 07  RL FEATURE EXTRACTORS                                   -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">07 / 08</span>
+    <span class="section-title">RL Feature Extractors</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — TOKEN PERCEIVER</div>
+      <div class="panel-title">Bag of Tokens → Fixed Vector</div>
+      <p class="panel-desc">Metta observations are a variable-length bag of (feature_id, value) tokens. TokenPerceiverFeatureExtractor uses Perceiver-style cross-attention to reduce them to a fixed d_hidden vector before the CortexStack.</p>
+
+      <div class="flow">
+        <div class="flow-box">
+          <div class="box-label">Input</div>
+          <div class="box-name">obs tokens</div>
+          <div class="box-shape">[B, T, num_tokens, 2]  ·  (feature_id, value)</div>
+        </div>
+        <div class="flow-arrow">↓  TokenFourierEmbedder</div>
+        <div class="flow-box" style="max-width:460px;">
+          <div class="box-label">Feature Embeddings</div>
+          <div class="box-name">embed(feature_id) + Fourier(value)</div>
+          <div class="box-shape">[B, T, num_tokens, feat_dim]</div>
+        </div>
+        <div class="flow-arrow">↓  LayerNorm</div>
+        <div class="flow-box" style="max-width:460px;">
+          <div class="box-label">KV Projection</div>
+          <div class="box-name">Linear → (K, V) pairs from tokens</div>
+          <div class="box-shape">[B, T, num_tokens, 2·latent_dim]</div>
+        </div>
+        <div class="flow-arrow">↓  Cross-Attention (latents attend to tokens)</div>
+        <div class="flow-box" style="max-width:460px;">
+          <div class="box-label">Learnable Latents</div>
+          <div class="box-name">Q = latents [1, num_latents, latent_dim]</div>
+          <div class="box-shape">repeated across batch, attends to all tokens</div>
+        </div>
+        <div class="flow-arrow">↓  MLP refinement layers  ↓  LayerNorm  ↓  flatten</div>
+        <div class="flow-box output">
+          <div class="box-label green">Output</div>
+          <div class="box-name">fixed-size feature vector</div>
+          <div class="box-shape">[B, T, d_hidden]  ·  ready for CortexStack</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — FOURIER EMBEDDER</div>
+      <div class="panel-title">TokenFourierEmbedder</div>
+      <p class="panel-desc">Feature values span wildly different scales — inventory counts, distances, binary flags. The Fourier embedder encodes each value as a combination of sinusoidal basis functions at multiple frequencies, making the embedding scale-agnostic.</p>
+
+      <div class="code-block">class TokenFourierEmbedder(nn.Module):
+    # For each (feature_id, value):
+    #   embed  = feature_embedding[feature_id]
+    #   fourier= concat([
+    #       sin(value · freq_i),
+    #       cos(value · freq_i),
+    #   ] for i in range(n_frequencies))
+    #   output = Linear(embed + fourier → d_feat)</div>
+
+      <span class="lbl">Feature types in Metta obs</span>
+      <div class="concept">
+        <div class="concept-term">agent:group</div>
+        <div class="concept-def">Which team the nearby agent belongs to. Encoded as integer ID.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">inv:carbon</div>
+        <div class="concept-def">Inventory counts. Scale varies — Fourier encoding handles multi-scale naturally.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">lp:east</div>
+        <div class="concept-def">Local-patch directional features. Encodes spatial structure of nearby cells.</div>
+      </div>
+      <div class="concept">
+        <div class="concept-term">type:wall</div>
+        <div class="concept-def">Object type tags. Binary presence features, looked up from the tag registry.</div>
+      </div>
+
+      <p class="annotation">PolicyEnvInterface is the source of truth for feature IDs, action IDs, and tag IDs. The embedder table is indexed by feature_id — adding a new feature type to the env automatically extends the embedding table.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- 08  LIBRARY STRUCTURE                                       -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">08 / 08</span>
+    <span class="section-title">Library Structure</span>
+  </div>
+  <div class="panel-grid cols-2">
+
+    <div class="panel">
+      <div class="panel-num">A — DIRECTORY TREE</div>
+      <div class="panel-title">packages/cortex/src/cortex/</div>
+      <div class="dir-tree"><span class="dir">cortex/</span>
+├── __init__.py            exports: CortexStack, build_cortex, configs
+├── config.py              all Pydantic config classes
+├── cells.py               named (scaffold,core) pairs — programmer API
+├── types.py               Tensor, State, MaybeState, ResetMask
+├── factory.py             build_cortex(), build_from_dict()
+├── <span class="dir">cores/</span>                 MemoryCore implementations
+│   ├── base.py            MemoryCore ABC
+│   ├── slstm.py           sLSTMCore
+│   ├── mlstm.py           mLSTMCore
+│   ├── agalite.py         AGaLiTeCore
+│   ├── lstm.py            LSTMCore (standard)
+│   ├── conv.py            CausalConv1dCore
+│   ├── xl.py              XLCore (Transformer-XL)
+│   ├── registry.py        @register_core decorator + build_core()
+│   └── <span class="dir">core/</span>
+│       ├── axon_core.py   AxonCore (RTU)
+│       └── axon_layer.py  AxonLayer (Linear + AxonCore)
+├── <span class="dir">scaffolds/</span>             scaffold wrappers
+│   ├── base.py            BaseScaffold ABC
+│   ├── passthrough.py     PassThroughScaffold
+│   ├── preup.py           PreUpScaffold
+│   ├── preup_gated.py     PreUpGatedScaffold
+│   ├── postup.py          PostUpScaffold
+│   ├── postup_gated.py    PostUpGatedScaffold
+│   ├── adapter.py         AdapterScaffold
+│   ├── registry.py        @register_scaffold + build_scaffold()
+│   └── <span class="dir">column/</span>            MoE column scaffold
+│       ├── column.py      ColumnScaffold
+│       └── routers.py     router implementations
+├── <span class="dir">stacks/</span>
+│   ├── base.py            CortexStack
+│   ├── multiscale.py      MultiScaleStack
+│   └── auto.py            auto-detection helpers
+├── <span class="dir">kernels/</span>               backend implementations
+│   ├── dispatch.py        runtime backend selection
+│   ├── <span class="dir">pytorch/</span>           pure PyTorch (CPU fallback)
+│   ├── <span class="dir">triton/</span>            fused Triton kernels
+│   │   ├── slstm/         sLSTM fwd+bwd
+│   │   ├── mlstm/         mLSTM chunkwise fwd+bwd
+│   │   ├── rtu/           Axon RTU streaming
+│   │   └── conv1d/        causal conv
+│   └── <span class="dir">cuda/</span>              CUDA extensions
+│       ├── agalite/       discounted sum
+│       ├── rtu/           RTU diag + fullrank
+│       └── srht/          SRHT random projection
+└── <span class="dir">rl/</span>                    RL-specific modules
+    └── <span class="dir">feature_extractors/</span>
+        ├── token_perceiver.py  TokenPerceiverFeatureExtractor
+        ├── token_embed.py      TokenFourierEmbedder
+        ├── token_mlp.py        TokenMLPFeatureExtractor
+        └── box_cnn.py          BoxCNNFeatureExtractor</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-num">B — EXTENSION POINTS</div>
+      <div class="panel-title">How to Add a New Core</div>
+      <p class="panel-desc">The registry system means adding a new MemoryCore requires touching exactly three things: the config class, the implementation class, and zero wiring code.</p>
+
+      <span class="lbl">Step 1 — Config</span>
+      <div class="code-block">class MyCoreCoreConfig(CoreConfig):
+    core_type: Literal["mycore"] = "mycore"
+    hidden_size: int | None = None
+    my_param: int = 8</div>
+
+      <span class="lbl">Step 2 — Implementation</span>
+      <div class="code-block">@register_core(MyCoreCoreConfig)
+class MyCoreCore(MemoryCore):
+    def __init__(self, cfg: MyCoreCoreConfig):
+        super().__init__(cfg.hidden_size)
+        ...
+
+    def init_state(self, batch, *, device, dtype):
+        return TensorDict({"h": torch.zeros(...)})
+
+    def forward(self, x, state, *, resets=None):
+        h = state["h"] if state else torch.zeros(...)
+        y, h_new = my_kernel(x, h)
+        return y, TensorDict({"h": h_new})
+
+    def reset_state(self, state, mask):
+        state["h"] *= ~mask[..., None]
+        return state</div>
+
+      <span class="lbl">Step 3 — Use It</span>
+      <div class="code-block">CortexStackConfig(
+    d_hidden=512,
+    scaffolds=[
+        PostUpGatedScaffoldConfig(
+            core=MyCoreCoreConfig(my_param=16),
+        ),
+    ]
+)</div>
+
+      <p class="annotation">The @register_core decorator maps config class → implementation class. build_core() reads the core_type discriminator field and looks it up. No if/elif chains needed.</p>
+    </div>
+
+  </div>
+</div>
+
+
+<footer>
+  <span class="footer-note">Metta RL · Cortex Library</span>
+  <span class="footer-note">sLSTM · mLSTM · AGaLiTe · Axon · CortexStack</span>
+</footer>
+
+<script src="nav.js"></script>
+</body>
+</html>

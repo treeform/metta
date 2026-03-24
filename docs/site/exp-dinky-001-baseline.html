@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DINKY-001 · Baseline — CUDA Teacher Speed</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+  :root {
+    --bg: #fafafa; --text: #0a0a0a; --accent: #8a6218;
+    --accent-light: rgba(138,98,24,0.08); --muted: rgba(10,10,10,0.42);
+    --border: rgba(10,10,10,0.09); --accent-border: rgba(138,98,24,0.28);
+    --red: #b91c1c; --blue: #1e4d8c; --green: #166534; --panel-bg: #ffffff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'Space Mono', monospace; min-height: 100vh; overflow-x: hidden; }
+
+  header { padding: 64px 64px 44px; border-bottom: 1px solid var(--border); }
+  .header-rule { display: flex; align-items: center; gap: 20px; margin-bottom: 14px; }
+  .header-rule::before { content: '···——'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+  .header-rule::after  { content: '——···'; color: var(--accent); letter-spacing: 4px; font-size: 10px; }
+  .header-parent { font-size: 9px; color: var(--muted); letter-spacing: 3px; text-transform: uppercase; margin-bottom: 10px; }
+  .header-parent a { color: var(--accent); text-decoration: none; border-bottom: 1px solid var(--accent-border); }
+  h1 { font-family: 'IM Fell English', serif; font-size: clamp(36px, 5vw, 64px); letter-spacing: -2px; line-height: 0.92; }
+  .subtitle { font-size: 10px; color: var(--accent); letter-spacing: 4px; text-transform: uppercase; margin-top: 18px; }
+
+  .verdict-bar {
+    padding: 0 64px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 32px;
+    height: 48px; background: var(--panel-bg);
+  }
+  .verdict-chip { display: inline-block; font-size: 8px; letter-spacing: 3px; text-transform: uppercase; padding: 4px 12px; border: 1px solid; }
+  .verdict-chip.failed { color: var(--accent); border-color: var(--accent-border); background: var(--accent-light); }
+  .vstat { font-size: 9px; color: var(--muted); letter-spacing: 2px; }
+  .vstat strong { color: var(--text); }
+
+  .section { border-bottom: 1px solid var(--border); }
+  .section-header { padding: 30px 64px 26px; border-bottom: 1px solid var(--border); display: flex; align-items: baseline; gap: 24px; }
+  .section-num { font-size: 9px; letter-spacing: 5px; color: var(--accent); text-transform: uppercase; opacity: 0.65; white-space: nowrap; }
+  .section-title { font-family: 'IM Fell English', serif; font-size: 30px; font-style: italic; }
+
+  .panel-grid { display: grid; gap: 1px; background: var(--border); }
+  .panel-grid.cols-1 { grid-template-columns: 1fr; }
+  .panel-grid.cols-2 { grid-template-columns: 1fr 1fr; }
+  .panel { background: var(--panel-bg); padding: 44px 52px; animation: fadeUp 0.5s ease forwards; opacity: 0; }
+  .panel:nth-child(1) { animation-delay: 0.06s; }
+  .panel:nth-child(2) { animation-delay: 0.12s; }
+
+  .panel-num { font-size: 9px; letter-spacing: 4px; color: var(--accent); opacity: 0.55; margin-bottom: 18px; text-transform: uppercase; }
+  .panel-title { font-family: 'IM Fell English', serif; font-size: 26px; font-style: italic; margin-bottom: 12px; }
+  .panel-desc { font-size: 10px; line-height: 1.95; color: var(--muted); margin-bottom: 20px; max-width: 480px; }
+
+  .data-row { display: grid; grid-template-columns: 200px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 10px; }
+  .data-row:last-of-type { border-bottom: none; }
+  .data-key { color: var(--accent); font-size: 9px; letter-spacing: 1px; padding-top: 1px; }
+  .data-val { color: rgba(10,10,10,0.72); line-height: 1.6; }
+
+  .big-num { font-family: 'IM Fell English', serif; font-size: 52px; color: var(--accent); letter-spacing: -2px; line-height: 1; margin-bottom: 6px; }
+  .big-label { font-size: 9px; letter-spacing: 3px; text-transform: uppercase; color: var(--muted); margin-bottom: 22px; }
+
+  .metric-row { display: flex; gap: 48px; margin: 24px 0 28px; flex-wrap: wrap; }
+  .metric { }
+  .metric-val { font-family: 'IM Fell English', serif; font-size: 36px; letter-spacing: -1px; color: var(--text); line-height: 1; }
+  .metric-val.bad { color: var(--red); }
+  .metric-label { font-size: 8px; letter-spacing: 3px; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+
+  .code-block { background: rgba(10,10,10,0.035); border: 1px solid var(--border); padding: 14px 18px; font-size: 10px; line-height: 1.85; color: rgba(10,10,10,0.72); margin: 12px 0; white-space: pre; overflow-x: auto; }
+
+  .lbl { font-size: 9px; letter-spacing: 4px; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; margin-top: 22px; display: block; }
+
+  footer { padding: 40px 64px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .footer-note { font-size: 9px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; opacity: 0.55; }
+
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  @media (max-width: 880px) { .panel-grid.cols-2 { grid-template-columns: 1fr; } header, .section-header { padding: 36px 24px 26px; } .panel { padding: 30px 24px; } .verdict-bar { padding: 0 24px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-rule"></div>
+  <p class="header-parent"><a href="mission-cuda-teacher-speed.html">CUDA Teacher Speed</a> &nbsp;/&nbsp; DINKY-001</p>
+  <h1>Dinky<br>Baseline</h1>
+  <p class="subtitle">Experiment · 2026-03-18</p>
+</header>
+
+<div class="verdict-bar">
+  <span class="verdict-chip failed">Failed · 79%</span>
+  <span class="vstat"><strong>34,707</strong> SPS &nbsp;·&nbsp; threshold &gt;80% of <strong>43,908</strong> baseline</span>
+</div>
+
+
+<!-- 01 SETUP -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">01</span>
+    <span class="section-title">Setup</span>
+  </div>
+  <div class="panel-grid cols-2">
+    <div class="panel">
+      <div class="panel-num">Question</div>
+      <div class="panel-title">What is the cost of dinky at 128×128 map?</div>
+      <p class="panel-desc">
+        Establish the baseline overhead of the CUDA dinky teacher before any optimisation.
+        Dinky implements a simple "move toward nearest resource" policy using an internal
+        128×128 world-map maintained per-agent in GPU global memory.
+      </p>
+      <div class="data-row"><span class="data-key">Hardware</span><span class="data-val">rl-sandbox-4 · 8× NVIDIA L4 (48 MB L2 each)</span></div>
+      <div class="data-row"><span class="data-key">Recipe</span><span class="data-val">recipes.experiment.cogsguard:train · machina_1 · 1024 envs × 8 agents = 8,192 agents</span></div>
+      <div class="data-row"><span class="data-key">Timesteps</span><span class="data-val">8,000,000 · warmup_epochs=1 · 3 effective samples</span></div>
+      <div class="data-row"><span class="data-key">Teacher config</span><span class="data-val">cuda://dinky · DINKY_MAP_W=128 · DINKY_MAP_H=128</span></div>
+    </div>
+    <div class="panel">
+      <div class="panel-num">State layout</div>
+      <div class="panel-title">DinkyAgentState · 67,936 bytes/agent</div>
+      <p class="panel-desc">
+        The dominant field is the internal world map: a 128×128 array of compact cell structs
+        (DinkyCellCompact, 4 bytes each). At 16,384 cells × 4 bytes = 65,536 bytes per agent —
+        96% of total state.
+      </p>
+<pre class="code-block">struct DinkyAgentState {
+  DinkyCellCompact map[DINKY_MAP_H][DINKY_MAP_W];  // 65,536 B
+  int16_t origin_r, origin_c;                       //      4 B
+  uint8_t  step_dir, stuck_count;                   //      2 B
+  // ... misc fields ...                            //    394 B
+};                                           // total: ~67,936 B</pre>
+      <div class="data-row"><span class="data-key">Agents × state</span><span class="data-val">8,192 × 67,936 B = 530 MB total</span></div>
+      <div class="data-row"><span class="data-key">L4 L2 cache</span><span class="data-val">48 MB — state is 11× larger, every step is a cold read</span></div>
+    </div>
+  </div>
+</div>
+
+
+<!-- 02 RESULTS -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">02</span>
+    <span class="section-title">Results</span>
+  </div>
+  <div class="panel-grid cols-2">
+    <div class="panel">
+      <div class="panel-num">Throughput</div>
+      <div class="metric-row">
+        <div class="metric"><div class="metric-val bad">34,707</div><div class="metric-label">Teacher SPS (mean)</div></div>
+        <div class="metric"><div class="metric-val">43,908</div><div class="metric-label">Baseline SPS (mean)</div></div>
+        <div class="metric"><div class="metric-val bad">79%</div><div class="metric-label">Ratio (threshold 80%)</div></div>
+      </div>
+      <div class="data-row"><span class="data-key">Teacher epochs</span><span class="data-val">34,448 / 34,804 / 34,869 ksps</span></div>
+      <div class="data-row"><span class="data-key">Baseline epochs</span><span class="data-val">43,817 / 44,316 / 43,602 ksps</span></div>
+      <div class="data-row"><span class="data-key">Verdict</span><span class="data-val">FAILED — 1 percentage point below threshold</span></div>
+    </div>
+    <div class="panel">
+      <div class="panel-num">Phase breakdown</div>
+      <div class="panel-title">Rollout absorbs the overhead</div>
+      <p class="panel-desc">
+        Train time is unchanged — the teacher runs during rollout only.
+        Rollout proportion grows from 57% (baseline) to 65% (teacher),
+        a net overhead of ~8 percentage points.
+      </p>
+      <div class="data-row"><span class="data-key">Rollout %</span><span class="data-val">65% (teacher) vs 57% (baseline) · +8pp</span></div>
+      <div class="data-row"><span class="data-key">Train %</span><span class="data-val">35% (teacher) vs 43% (baseline) — unchanged absolute time</span></div>
+      <div class="data-row"><span class="data-key">GPU utilisation</span><span class="data-val">~12% with or without teacher — compute is NOT the bottleneck</span></div>
+      <div class="data-row"><span class="data-key">Teacher ms/epoch</span><span class="data-val">~118 ms pure teacher overhead per effective epoch</span></div>
+    </div>
+  </div>
+</div>
+
+
+<!-- 03 DIAGNOSIS -->
+<div class="section">
+  <div class="section-header">
+    <span class="section-num">03</span>
+    <span class="section-title">Diagnosis</span>
+  </div>
+  <div class="panel-grid cols-1">
+    <div class="panel">
+      <div class="panel-num">Root cause</div>
+      <div class="panel-title">Global memory bandwidth — the map is too big</div>
+      <p class="panel-desc">
+        GPU utilisation is 12% in both the baseline and teacher runs.
+        The kernel is not compute-bound. Each agent thread must load its entire
+        DinkyAgentState (~68 KB) from global memory on every rollout step.
+        With 8,192 agents this means loading 530 MB per step — far beyond
+        L2 cache capacity (48 MB on the L4).
+      </p>
+      <p class="panel-desc">
+        Additionally, five decision functions in <code>dinky_common.cuh</code> perform full
+        O(N²) map scans, iterating all 128×128 = 16,384 cells per agent per step.
+        Shrinking the map reduces both the struct size and the scan cost simultaneously.
+      </p>
+<pre class="code-block">// Five full map scans per agent per step in dinky_common.cuh:
+find_nearest_uncollected_resource()   // scan all cells
+find_nearest_resource_of_type()       // scan all cells
+scan_for_special_targets()            // scan all cells
+update_visibility_ring()              // write ring of cells
+expire_stale_cells()                  // scan all cells for age</pre>
+      <div class="data-row"><span class="data-key">Hypothesis</span><span class="data-val">Shrink map 128→64: state drops 4×, scan cost drops 4× → expect +10–15% SPS</span></div>
+      <div class="data-row"><span class="data-key">Next</span><span class="data-val">DINKY-002: one-line change — DINKY_MAP_W/H from 128 to 64</span></div>
+    </div>
+  </div>
+</div>
+
+
+<footer>
+  <span class="footer-note">DINKY-001 · Baseline</span>
+  <span class="footer-note">sam/cuda-teachers · 2026-03-18</span>
+</footer>
+
+<script src="nav.js"></script>
+</body>
+</html>
