@@ -1,17 +1,30 @@
 #!/usr/bin/env -S uv run
 
-"""Training performance benchmark.
+"""Training performance benchmark (baseline only — no teachers).
 
-Measures training SPS and timing breakdowns using MicrobenchReporter, with
-preset configs, baseline comparison, and scorecard integration.
+Two uses:
+
+  Profiling   Where is time going? Per-phase timing breakdown (rollout / train /
+              stats and sub-phases), GPU utilization and memory, optional torch
+              profiler trace for kernel-level analysis.
+
+  Regression  Did a code change make training faster or slower? Run before and
+              after, compare with --baseline. The saved --output JSON is also
+              the input baseline for teacher_bench.py.
 
 Usage:
     # Quick local benchmark (requires GPU)
     uv run python scripts/training_perf_benchmark.py --preset quick
 
-    # Stable measurement with baseline comparison
+    # Full profiling run with torch trace
+    uv run python scripts/training_perf_benchmark.py --preset standard \\
+        --torch-profiler --torch-profiler-dir results/traces
+
+    # Stable measurement → save baseline for teacher_bench.py
     uv run python scripts/training_perf_benchmark.py --preset standard \\
         --phase baseline --output results/baseline.json
+
+    # Compare two infrastructure phases
     uv run python scripts/training_perf_benchmark.py --preset standard \\
         --phase opt1 --output results/opt1.json --baseline results/baseline.json
 
@@ -33,23 +46,53 @@ import argparse
 import datetime as dt
 import importlib
 import json
+import os
 import sys
 from pathlib import Path
 
 from metta.perf.training_harness import (
     PRESET_CONFIGS,
+    SavedResult,
     best_effort_git_info,
     compare_multiple,
     compute_training_statistics,
     configure_for_benchmark,
+    configure_torch_profiler,
     generate_phase_report,
     load_artifact,
     load_preset,
     print_comparison,
+    print_gpu_summary,
     print_phase_breakdown,
+    print_scaling_summary,
     print_scorecard_row,
     save_results,
 )
+
+
+def _parse_recipe_args(fn: object, raw: list[str]) -> dict[str, object]:
+    """Parse key=value strings into typed kwargs for a recipe function."""
+    if not raw:
+        return {}
+    import inspect  # noqa: PLC0415
+
+    from metta.common.tool.run_tool import type_parse  # noqa: PLC0415
+
+    sig = inspect.signature(fn)  # type: ignore[arg-type]
+    kwargs: dict[str, object] = {}
+    for item in raw:
+        key, _, value = item.partition("=")
+        param = sig.parameters.get(key)
+        if param is None or param.annotation is inspect.Parameter.empty:
+            kwargs[key] = value
+            continue
+        # type_parse can fail on complex annotations (e.g. Sequence[str]).
+        # Fall back to raw string — Python's own dispatch handles str→Union[str,...].
+        try:
+            kwargs[key] = type_parse(value, param.annotation)
+        except Exception:
+            kwargs[key] = value
+    return kwargs
 
 
 def main() -> int:
@@ -72,6 +115,7 @@ def main() -> int:
     source.add_argument("--report", help="Generate phase summary from results directory and exit")
 
     parser.add_argument("--recipe-fn", default="train", help="Recipe function name (default: train)")
+    parser.add_argument("--recipe-arg", nargs="+", help="Recipe function args (key=value)")
     parser.add_argument("--run", default=None, help="Run name (default: training-bench-<timestamp>)")
     parser.add_argument("--total-timesteps", type=int, default=None, help="Override total timesteps")
     parser.add_argument("--warmup-epochs", type=int, default=None, help="Warmup epochs excluded from summary")
@@ -81,12 +125,28 @@ def main() -> int:
     parser.add_argument("--output", help="Save results to JSON file")
     parser.add_argument("--baseline", nargs="+", help="Compare against baseline JSON file(s)")
     parser.add_argument("--phase", default="", help="Label for this optimization phase")
+    parser.add_argument(
+        "--gpu-stats", action="store_true", default=None, help="Print GPU summary (default: auto-detect CUDA)"
+    )
+    parser.add_argument("--torch-profiler", action="store_true", help="Enable torch profiler trace capture")
+    parser.add_argument("--torch-profiler-dir", default=None, help="Torch profiler trace directory")
+    parser.add_argument(
+        "--render-trace", action="store_true", help="Run render_trace.py on the captured trace after training"
+    )  # noqa: E501
+    parser.add_argument("--scaling-baseline", default=None, help="Single-GPU baseline JSON for scaling efficiency")
+    parser.add_argument(
+        "--num-gpus", type=int, default=None, help="Number of GPUs (default: WORLD_SIZE env var, then 1)"
+    )
     args = parser.parse_args()
 
     # --report mode: generate summary and exit.
     if args.report:
         generate_phase_report(args.report)
         return 0
+
+    # In DDP (torchrun), only rank 0 should print/save results.
+    rank = int(os.environ.get("RANK", "0"))
+    is_main = rank == 0
 
     # Deferred import to avoid torch init until we actually need it.
     from metta.rl.torch_init import configure_torch_globally_for_performance  # noqa: PLC0415
@@ -109,12 +169,14 @@ def main() -> int:
     else:
         module = importlib.import_module(args.recipe)
         maker = getattr(module, args.recipe_fn)
-        tool = maker()
+        recipe_kwargs = _parse_recipe_args(maker, args.recipe_arg or [])
+        tool = maker(**recipe_kwargs)
         warmup_epochs = args.warmup_epochs if args.warmup_epochs is not None else 2
         config_label = f"training ({args.recipe}:{args.recipe_fn})"
-        config_info = {
+        config_info: dict = {
             "recipe": args.recipe,
             "recipe_fn": args.recipe_fn,
+            **({"recipe_args": recipe_kwargs} if recipe_kwargs else {}),
         }
 
     # Apply CLI overrides.
@@ -149,12 +211,24 @@ def main() -> int:
         run_metadata=run_metadata,
     )
 
-    print(f"Run: {run_name}")
-    print(f"Config: {config_label}")
-    print(f"Timesteps: {tool.trainer.total_timesteps:,}")
-    print(f"Warmup epochs: {warmup_epochs}")
-    if args.phase:
-        print(f"Phase: {args.phase}")
+    # Torch profiler setup (before invoke so TorchProfiler component picks it up).
+    if args.torch_profiler:
+        profiler_dir = args.torch_profiler_dir or str(artifact_path.parent / "torch_profiler")
+        configure_torch_profiler(tool, profile_dir=profiler_dir)
+
+    # Detect GPU count for scaling efficiency.
+    num_gpus = args.num_gpus or int(os.environ.get("WORLD_SIZE", "1"))
+
+    if is_main:
+        print(f"Run: {run_name}")
+        print(f"Config: {config_label}")
+        print(f"Timesteps: {tool.trainer.total_timesteps:,}")
+        print(f"Warmup epochs: {warmup_epochs}")
+        print(f"GPUs: {num_gpus}")
+        if args.phase:
+            print(f"Phase: {args.phase}")
+        if args.torch_profiler:
+            print(f"Torch profiler: enabled (traces → {profiler_dir})")
 
     # apply_defaults_and_mutations sees tool.run already set → run_from_cli=False,
     # which is safe for multi-policy recipes.
@@ -167,10 +241,14 @@ def main() -> int:
 
     exit_code = tool.invoke({"run": run_name}) or 0
     if exit_code != 0:
-        print(f"\nTraining exited with code {exit_code}", file=sys.stderr)
+        if is_main:
+            print(f"\nTraining exited with code {exit_code}", file=sys.stderr)
         return int(exit_code)
 
-    # Post-process artifact.
+    if not is_main:
+        return 0
+
+    # Post-process artifact (rank 0 only).
     artifact = load_artifact(artifact_path)
     stats = compute_training_statistics(artifact)
 
@@ -185,6 +263,15 @@ def main() -> int:
 
     print_phase_breakdown(stats)
 
+    # GPU summary (default: auto-detect CUDA availability).
+    show_gpu = args.gpu_stats
+    if show_gpu is None:
+        import torch  # noqa: PLC0415
+
+        show_gpu = torch.cuda.is_available()
+    if show_gpu:
+        print_gpu_summary(stats)
+
     try:
         if args.baseline:
             print(f"\n{'=' * 60}")
@@ -194,6 +281,18 @@ def main() -> int:
             comparisons = compare_multiple(baseline_paths, stats, args.phase or "current")
             for comparison in comparisons:
                 print_comparison(comparison)
+
+        # Scaling efficiency.
+        if args.scaling_baseline:
+            scaling_baseline = SavedResult.model_validate_json(Path(args.scaling_baseline).read_text(encoding="utf-8"))
+            current_result = SavedResult(
+                timestamp=dt.datetime.now(tz=dt.timezone.utc).isoformat(),
+                phase=args.phase or "current",
+                config=config_info,
+                metrics=stats,
+                num_gpus=num_gpus,
+            )
+            print_scaling_summary(scaling_baseline, current_result)
 
         print_scorecard_row(
             stats,
@@ -207,7 +306,19 @@ def main() -> int:
         # Positioned after baseline reads to avoid overwriting a file used as both --output and --baseline.
         if args.output:
             output_path = Path(args.output)
-            save_results(stats, config_info, args.phase, output_path)
+            save_results(stats, config_info, args.phase, output_path, num_gpus=num_gpus)
+
+    if args.torch_profiler and args.render_trace:
+        local_dir = profiler_dir.removeprefix("file://") if profiler_dir.startswith("file://") else profiler_dir
+        trace_dir = Path(local_dir)
+        report_path = trace_dir.parent / "trace_report.html"
+        import subprocess  # noqa: PLC0415
+
+        render_script = Path(__file__).parent / "render_trace.py"
+        subprocess.run(
+            [sys.executable, str(render_script), str(trace_dir), "--output", str(report_path)],
+            check=False,
+        )
 
     if stats.cv > 0.20:
         print("\nPerformance measurement unstable!", file=sys.stderr)

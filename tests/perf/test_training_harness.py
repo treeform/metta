@@ -21,6 +21,7 @@ from metta.perf.training_harness import (
     SavedResult,
     compare_multiple,
     compare_results,
+    compute_scaling_efficiency,
     compute_training_statistics,
     generate_phase_report,
     load_artifact,
@@ -40,6 +41,9 @@ def _make_artifact(
     rollout_inference_time: float = 0.44,
     rollout_send_time: float = 0.002,
     warmup_epochs: int = 2,
+    gpu_utilization_avg: float | None = None,
+    gpu_memory_used_mb: float | None = None,
+    gpu_memory_percent: float | None = None,
 ) -> MicrobenchArtifact:
     """Create a synthetic MicrobenchReporter artifact."""
     records: list[EpochRecord] = []
@@ -56,6 +60,9 @@ def _make_artifact(
             rollout_td_prep_time=rollout_td_prep_time,
             rollout_inference_time=rollout_inference_time,
             rollout_send_time=rollout_send_time,
+            gpu_utilization_avg=gpu_utilization_avg,
+            gpu_memory_used_mb=gpu_memory_used_mb,
+            gpu_memory_percent=gpu_memory_percent,
         )
         records.append(rec)
         if i > warmup_epochs:
@@ -224,7 +231,7 @@ class TestSaveAndLoadResults:
         raw = json.loads(path.read_text())
 
         # Top-level keys (exact — extra="forbid" guarantees no extras).
-        assert set(raw.keys()) == {"timestamp", "phase", "config", "metrics"}
+        assert set(raw.keys()) == {"timestamp", "phase", "config", "metrics", "num_gpus"}
 
         # Metrics keys (exact).
         assert set(raw["metrics"].keys()) == {
@@ -239,6 +246,7 @@ class TestSaveAndLoadResults:
             "phases",
             "rollout_mean",
             "rollout_pct",
+            "gpu",
         }
 
         # Every TRAINING_PHASE present with exact keys.
@@ -426,6 +434,110 @@ class TestGeneratePhaseReport:
         assert "baseline" in output
         assert "+0.0%" in output
         assert "Total improvement" not in output
+
+
+class TestGpuSummary:
+    def test_no_gpu_data(self):
+        """Without GPU fields, stats.gpu should be None."""
+        artifact = _make_artifact()
+        stats = compute_training_statistics(artifact)
+        assert stats.gpu is None
+
+    def test_with_gpu_data(self):
+        """GPU summary is computed when GPU fields are present."""
+        artifact = _make_artifact(
+            gpu_utilization_avg=85.0,
+            gpu_memory_used_mb=4096.0,
+            gpu_memory_percent=50.0,
+        )
+        stats = compute_training_statistics(artifact)
+        assert stats.gpu is not None
+        assert stats.gpu.utilization_mean == pytest.approx(85.0)
+        assert stats.gpu.memory_used_mb_mean == pytest.approx(4096.0)
+        assert stats.gpu.memory_percent_mean == pytest.approx(50.0)
+        assert stats.gpu.memory_used_mb_peak == pytest.approx(4096.0)
+        assert stats.gpu.memory_percent_peak == pytest.approx(50.0)
+
+    def test_gpu_summary_round_trip(self, tmp_path: Path):
+        """GPU summary survives save/load round-trip."""
+        artifact = _make_artifact(gpu_utilization_avg=90.0, gpu_memory_used_mb=8000.0, gpu_memory_percent=75.0)
+        stats = compute_training_statistics(artifact)
+        path = tmp_path / "result.json"
+        save_results(stats, {"preset": "quick"}, "baseline", path)
+
+        loaded = SavedResult.model_validate_json(path.read_text())
+        assert loaded.metrics.gpu is not None
+        assert loaded.metrics.gpu.utilization_mean == pytest.approx(90.0)
+
+    def test_gpu_none_round_trip(self, tmp_path: Path):
+        """gpu=None survives save/load."""
+        stats = compute_training_statistics(_make_artifact())
+        path = tmp_path / "result.json"
+        save_results(stats, {}, "baseline", path)
+
+        loaded = SavedResult.model_validate_json(path.read_text())
+        assert loaded.metrics.gpu is None
+
+
+class TestScalingEfficiency:
+    def test_perfect_scaling(self, tmp_path: Path):
+        """2 GPUs at 2x SPS = 100% efficiency."""
+        baseline_stats = compute_training_statistics(_make_artifact(sps=100000.0, sps_noise=0.0))
+        baseline = SavedResult(
+            timestamp="2024-01-01T00:00:00", phase="baseline", config={}, metrics=baseline_stats, num_gpus=1
+        )
+        current_stats = compute_training_statistics(_make_artifact(sps=200000.0, sps_noise=0.0))
+        current = SavedResult(
+            timestamp="2024-01-01T00:00:00", phase="scaled", config={}, metrics=current_stats, num_gpus=2
+        )
+        efficiency = compute_scaling_efficiency(baseline, current)
+        assert efficiency == pytest.approx(1.0, abs=0.02)
+
+    def test_imperfect_scaling(self, tmp_path: Path):
+        """2 GPUs at 1.6x SPS = 80% efficiency."""
+        baseline_stats = compute_training_statistics(_make_artifact(sps=100000.0, sps_noise=0.0))
+        baseline = SavedResult(
+            timestamp="2024-01-01T00:00:00", phase="baseline", config={}, metrics=baseline_stats, num_gpus=1
+        )
+        current_stats = compute_training_statistics(_make_artifact(sps=160000.0, sps_noise=0.0))
+        current = SavedResult(
+            timestamp="2024-01-01T00:00:00", phase="scaled", config={}, metrics=current_stats, num_gpus=2
+        )
+        efficiency = compute_scaling_efficiency(baseline, current)
+        assert efficiency == pytest.approx(0.8, abs=0.02)
+
+    def test_zero_baseline(self):
+        """Zero-SPS baseline returns 0.0 (no division error)."""
+        baseline_stats = compute_training_statistics(
+            _make_artifact(num_records=2, warmup_epochs=5).model_copy(
+                update={
+                    "effective_records": [],
+                    "summary": ArtifactSummary(sps_mean=0, sps_median=0, sps_p10=0, sps_p90=0, samples=0),
+                }
+            )
+        )
+        baseline = SavedResult(
+            timestamp="2024-01-01T00:00:00", phase="baseline", config={}, metrics=baseline_stats, num_gpus=1
+        )
+        current_stats = compute_training_statistics(_make_artifact())
+        current = SavedResult(
+            timestamp="2024-01-01T00:00:00", phase="scaled", config={}, metrics=current_stats, num_gpus=2
+        )
+        assert compute_scaling_efficiency(baseline, current) == 0.0
+
+    def test_num_gpus_default(self, tmp_path: Path):
+        """SavedResult.num_gpus defaults to 1 for old artifacts."""
+        stats = compute_training_statistics(_make_artifact())
+        path = tmp_path / "result.json"
+        save_results(stats, {}, "baseline", path)
+
+        # Remove num_gpus from JSON to simulate an old artifact.
+        raw = json.loads(path.read_text())
+        raw.pop("num_gpus", None)
+        path.write_text(json.dumps(raw))
+
+        loaded = SavedResult.model_validate_json(path.read_text())
+        assert loaded.num_gpus == 1
 
 
 class TestPresetNames:

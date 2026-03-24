@@ -47,6 +47,9 @@ class _EpochRecord:
     rollout_td_prep_time: float | None
     rollout_inference_time: float | None
     rollout_send_time: float | None
+    gpu_utilization_avg: float | None = None
+    gpu_memory_used_mb: float | None = None
+    gpu_memory_percent: float | None = None
 
 
 def _get_float(payload: dict[str, float], key: str) -> float | None:
@@ -103,6 +106,7 @@ class MicrobenchReporter(TrainerComponent):
         if not payload:
             return
 
+        system_monitor = getattr(self.context, "system_monitor", None)
         rec = _EpochRecord(
             epoch=int(epoch),
             agent_step=int(getattr(self.context, "agent_step", 0)),
@@ -114,6 +118,9 @@ class MicrobenchReporter(TrainerComponent):
             rollout_td_prep_time=_get_float(payload, "metric/rollout_td_prep_time"),
             rollout_inference_time=_get_float(payload, "metric/rollout_inference_time"),
             rollout_send_time=_get_float(payload, "metric/rollout_send_time"),
+            gpu_utilization_avg=system_monitor.get_latest("gpu_utilization_avg") if system_monitor else None,
+            gpu_memory_used_mb=system_monitor.get_latest("gpu_memory_used_mb_total") if system_monitor else None,
+            gpu_memory_percent=system_monitor.get_latest("gpu_memory_percent_avg") if system_monitor else None,
         )
         self._records.append(rec)
 

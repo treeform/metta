@@ -177,14 +177,12 @@ class TorchProfiler(TrainerComponent):
         run_dir: Optional[Path] = None,
         is_master: bool = True,
     ) -> None:
-        interval = getattr(profiler_config, "interval_epochs", 0)
-        super().__init__(epoch_interval=max(1, interval) if interval else 0)
+        super().__init__(epoch_interval=1)
         self._config = profiler_config
         self._wandb_run = wandb_run
         self._run_dir = run_dir
         self._is_master = is_master
         self._session: Optional[TorchProfileSession] = None
-        self._original_train_epoch = None
         self._master_only = True
         self._epoch_counter = 0
         self._original_profiler_step: Callable[[], None] | None = None
@@ -196,35 +194,38 @@ class TorchProfiler(TrainerComponent):
             return
 
         if self._session is None:
-            run_dir = self._run_dir
             self._session = TorchProfileSession(
                 master=self._is_master,
                 profiler_config=self._config,
                 wandb_run=self._wandb_run,
-                run_dir=run_dir,
+                run_dir=self._run_dir,
             )
 
-        original_train_epoch = context.get_train_epoch_callable()
         self._original_profiler_step = context.profiler_step
         context.profiler_step = self._session.step if self._session else None
 
-        def wrapped_train_epoch():
-            if self._session is None:
-                return original_train_epoch()
-            # Arm the profiler ahead of the epoch so short runs capture traces.
-            self._epoch_counter += 1
-            self._session.ensure_armed_for_epoch(self._epoch_counter, interval)
-            with self._session:
-                return original_train_epoch()
-
-        context.set_train_epoch_callable(wrapped_train_epoch)
-        self._original_train_epoch = original_train_epoch
+    def on_rollout_end(self) -> None:  # type: ignore[override]
+        """Arm and start the profiler after rollout, so only the train phase is captured."""
+        if self._session is None:
+            return
+        interval = getattr(self._config, "interval_epochs", 0)
+        if not interval:
+            return
+        self._epoch_counter += 1
+        self._session.ensure_armed_for_epoch(self._epoch_counter, interval)
+        if self._session._active:
+            self._session.__enter__()
 
     def on_epoch_end(self, epoch: int) -> None:  # type: ignore[override]
-        if self._session:
-            self._session.on_epoch_end(epoch)
+        """Stop the profiler after the training phase completes."""
+        if self._session and self._session._profiler is not None:
+            self._session.__exit__(None, None, None)
 
     def on_training_complete(self) -> None:  # type: ignore[override]
+        if self._session and self._session._profiler is not None:
+            self._session.__exit__(None, None, None)
         self.context.profiler_step = self._original_profiler_step
-        if self._original_train_epoch is not None:
-            self.context.set_train_epoch_callable(self._original_train_epoch)
+
+    def on_failure(self) -> None:  # type: ignore[override]
+        if self._session and self._session._profiler is not None:
+            self._session.__exit__(None, None, None)

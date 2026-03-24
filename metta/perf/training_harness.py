@@ -42,8 +42,14 @@ class EpochRecord(BaseModel):
     stats_time: float | None
     rollout_env_wait_time: float | None
     rollout_td_prep_time: float | None
+    rollout_td_prep_teacher_time: float | None = None
     rollout_inference_time: float | None
     rollout_send_time: float | None
+    gpu_utilization_avg: float | None = None
+    gpu_memory_used_mb: float | None = None
+    gpu_memory_percent: float | None = None
+    reward: float | None = None
+    policy_loss: float | None = None
 
 
 class ArtifactSummary(BaseModel):
@@ -75,6 +81,18 @@ class PhaseStats(BaseModel):
     pct: float
 
 
+class GpuSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    utilization_mean: float
+    utilization_p10: float
+    utilization_p90: float
+    memory_used_mb_mean: float
+    memory_used_mb_peak: float
+    memory_percent_mean: float
+    memory_percent_peak: float
+
+
 class TrainingStatistics(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -89,6 +107,7 @@ class TrainingStatistics(BaseModel):
     phases: dict[str, PhaseStats]
     rollout_mean: float
     rollout_pct: float
+    gpu: GpuSummary | None = None
 
 
 class SavedResult(BaseModel):
@@ -98,6 +117,7 @@ class SavedResult(BaseModel):
     phase: str
     config: dict[str, Any]
     metrics: TrainingStatistics
+    num_gpus: int = 1
 
 
 class Comparison(BaseModel):
@@ -154,11 +174,11 @@ PRESET_CONFIGS: dict[str, TrainingPreset] = {
     ),
     "quick": TrainingPreset(
         name="quick",
-        description="2M timesteps, arena, single GPU (~5-10 min)",
+        description="8M timesteps, arena, single GPU (~5-10 min)",
         recipe_module="recipes.prod.arena_basic_easy_shaped",
         recipe_function="train",
-        total_timesteps=2_000_000,
-        warmup_epochs=2,
+        total_timesteps=8_000_000,
+        warmup_epochs=1,
     ),
     "standard": TrainingPreset(
         name="standard",
@@ -166,7 +186,7 @@ PRESET_CONFIGS: dict[str, TrainingPreset] = {
         recipe_module="recipes.prod.arena_basic_easy_shaped",
         recipe_function="train",
         total_timesteps=10_000_000,
-        warmup_epochs=2,
+        warmup_epochs=1,
     ),
     "prod_single": TrainingPreset(
         name="prod_single",
@@ -184,6 +204,7 @@ TRAINING_PHASES = [
     "train_time",
     "rollout_env_wait_time",
     "rollout_td_prep_time",
+    "rollout_td_prep_teacher_time",
     "rollout_send_time",
     "stats_time",
 ]
@@ -280,6 +301,37 @@ def load_artifact(path: Path) -> MicrobenchArtifact:
     return MicrobenchArtifact.model_validate(json.loads(path.read_text(encoding="utf-8")))
 
 
+def _percentile(values: list[float], p: float) -> float:
+    if not values:
+        return 0.0
+    if len(values) == 1:
+        return float(values[0])
+    xs = sorted(float(v) for v in values)
+    n = len(xs)
+    pos = (n - 1) * (p / 100.0)
+    lo = int(pos)
+    hi = min(lo + 1, n - 1)
+    frac = pos - lo
+    return xs[lo] * (1.0 - frac) + xs[hi] * frac
+
+
+def _compute_gpu_summary(effective: list[EpochRecord]) -> GpuSummary | None:
+    util_vals = [r.gpu_utilization_avg for r in effective if r.gpu_utilization_avg is not None]
+    mem_mb_vals = [r.gpu_memory_used_mb for r in effective if r.gpu_memory_used_mb is not None]
+    mem_pct_vals = [r.gpu_memory_percent for r in effective if r.gpu_memory_percent is not None]
+    if not util_vals:
+        return None
+    return GpuSummary(
+        utilization_mean=statistics.fmean(util_vals),
+        utilization_p10=_percentile(util_vals, 10.0),
+        utilization_p90=_percentile(util_vals, 90.0),
+        memory_used_mb_mean=statistics.fmean(mem_mb_vals) if mem_mb_vals else 0.0,
+        memory_used_mb_peak=max(mem_mb_vals) if mem_mb_vals else 0.0,
+        memory_percent_mean=statistics.fmean(mem_pct_vals) if mem_pct_vals else 0.0,
+        memory_percent_peak=max(mem_pct_vals) if mem_pct_vals else 0.0,
+    )
+
+
 def compute_training_statistics(artifact: MicrobenchArtifact) -> TrainingStatistics:
     """Compute extended statistics from a MicrobenchReporter artifact.
 
@@ -326,6 +378,9 @@ def compute_training_statistics(artifact: MicrobenchArtifact) -> TrainingStatist
     else:
         stability = "Poor (CV >= 20%) - results may be unreliable"
 
+    # GPU summary from effective records.
+    gpu_summary = _compute_gpu_summary(effective)
+
     return TrainingStatistics(
         sps_mean=sps_mean,
         sps_median=sps_median,
@@ -338,6 +393,7 @@ def compute_training_statistics(artifact: MicrobenchArtifact) -> TrainingStatist
         phases=phase_stats,
         rollout_mean=rollout_mean,
         rollout_pct=rollout_pct,
+        gpu=gpu_summary,
     )
 
 
@@ -351,6 +407,8 @@ def save_results(
     config: dict[str, Any],
     phase: str,
     output_path: Path,
+    *,
+    num_gpus: int = 1,
 ) -> None:
     """Save benchmark results in the standard harness format."""
     result = SavedResult(
@@ -358,6 +416,7 @@ def save_results(
         phase=phase,
         config=config,
         metrics=stats,
+        num_gpus=num_gpus,
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(result.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8")
@@ -416,6 +475,21 @@ def print_phase_breakdown(stats: TrainingStatistics) -> None:
         print(f"  {phase_name:<28} {p.mean:>10.3f} {p.pct:>11.1f}%")
     print(f"  {'-' * 52}")
     print(f"  {'rollout_time (subtotal)':<28} {stats.rollout_mean:>10.3f} {stats.rollout_pct:>11.1f}%")
+
+
+def print_gpu_summary(stats: TrainingStatistics) -> None:
+    """Print GPU utilization and memory summary."""
+    gpu = stats.gpu
+    if gpu is None:
+        print("\n  GPU: no GPU data collected")
+        return
+
+    u = gpu
+    print(f"\n  {'GPU Utilization':<24} {'Mean':>10} {'P10':>10} {'P90':>10}")
+    print(f"  {'-' * 56}")
+    print(f"  {'utilization %':<24} {u.utilization_mean:>9.1f}% {u.utilization_p10:>9.1f}% {u.utilization_p90:>9.1f}%")
+    print(f"  {'memory used (MB)':<24} {u.memory_used_mb_mean:>10.0f} {'':>10} {u.memory_used_mb_peak:>10.0f}")
+    print(f"  {'memory %':<24} {u.memory_percent_mean:>9.1f}% {'':>10} {u.memory_percent_peak:>9.1f}%")
 
 
 def print_comparison(comparison: Comparison) -> None:
@@ -502,6 +576,55 @@ def generate_phase_report(results_dir: str) -> None:
 # ---------------------------------------------------------------------------
 # Utilities
 # ---------------------------------------------------------------------------
+
+
+def configure_torch_profiler(
+    tool: Any,
+    *,
+    profile_dir: str,
+    profile_epoch: int = 3,
+    active_steps: int = 100,
+) -> None:
+    """Enable torch profiling on a TrainTool for benchmark runs.
+
+    Captures a single trace on ``profile_epoch`` (default 3, after warmup and
+    JIT compilation).  Uses a large interval so only the forced epoch fires.
+    ``active_steps`` controls how many minibatch steps to record (default 100;
+    a full epoch is ~4000 steps and produces an 11 GB trace).
+    """
+    import os  # noqa: PLC0415
+
+    os.environ["TORCH_PROFILER_FIRST_EPOCH"] = str(profile_epoch)
+
+    if "://" not in profile_dir:
+        profile_dir = f"file://{Path(profile_dir).expanduser().resolve()}"
+    # Large interval so only the forced epoch fires (interval=1 would profile every epoch).
+    tool.torch_profiler.interval_epochs = 1_000_000
+    tool.torch_profiler.profile_dir = profile_dir
+    tool.torch_profiler.active_steps = active_steps
+
+
+def compute_scaling_efficiency(baseline: SavedResult, current: SavedResult) -> float:
+    """Compute multi-GPU scaling efficiency relative to a single-GPU baseline.
+
+    Returns the fraction of ideal linear scaling achieved (1.0 = perfect scaling).
+    """
+    ideal = baseline.metrics.sps_mean * current.num_gpus
+    return current.metrics.sps_mean / ideal if ideal > 0 else 0.0
+
+
+def print_scaling_summary(baseline: SavedResult, current: SavedResult) -> None:
+    """Print scaling efficiency summary."""
+    efficiency = compute_scaling_efficiency(baseline, current)
+    ideal_sps = baseline.metrics.sps_mean * current.num_gpus
+
+    print(f"\n{'=' * 60}")
+    print("Scaling Efficiency")
+    print(f"{'=' * 60}")
+    print(f"  Baseline: {baseline.metrics.sps_mean:,.0f} SPS ({baseline.num_gpus} GPU)")
+    print(f"  Current:  {current.metrics.sps_mean:,.0f} SPS ({current.num_gpus} GPUs)")
+    print(f"  Ideal:    {ideal_sps:,.0f} SPS (linear scaling)")
+    print(f"  Efficiency: {efficiency:.1%}")
 
 
 def best_effort_git_info() -> GitInfo | None:
