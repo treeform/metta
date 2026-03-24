@@ -167,3 +167,18 @@ def test_beta_cvc_v2_referees_use_8_agent_game():
     assert referees["qualifying"].num_agents == 8
     assert referees["competition"].env_name == "cogsguard_machina_1_8agents"
     assert referees["competition"].num_agents == 8
+
+
+def test_cogsguard_referees_default_to_8_agents():
+    self_play = CogsguardSelfPlayReferee()
+    pairing = CogsguardPairingReferee()
+
+    assert self_play.env_name == "cogsguard_8agents"
+    assert self_play.num_agents == 8
+    assert pairing.env_name == "cogsguard_8agents"
+    assert pairing.num_agents == 8
+    assert pairing.match_configurations == [
+        [0, 0, 1, 1, 1, 1, 1, 1],
+        [0, 0, 0, 0, 0, 0, 1, 1],
+        [0, 0, 0, 0, 1, 1, 1, 1],
+    ]
