@@ -13,6 +13,7 @@ This repo uses dot-separated namespaces for skill names (e.g., `pr.fix-ci`).
 | `do.`          | DevOps / infra / ops                                            | do.kiosk-update, do.mettabox-ops                 |
 | `cb.`          | Codebase analysis/refactor/cleanup                              | cb.review-main, cb.cleanup-refactor              |
 | `cg.`          | CoGames play / submit / dashboard                               | cg.play, cg.submit                               |
+| `game.`        | Game / player design loops, audits, profiling, and validation   | game.build-player, game.scrimmage-gauntlet       |
 | `sk.`          | Skill management (create/update/submit/sync skills)             | sk.make-skill, sk.submit-skill                   |
 | `t.`           | Testing                                                         | t.run-tests                                      |
 | `wt.`          | Git worktree utilities                                          | wt.cleanup                                       |
