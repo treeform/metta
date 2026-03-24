@@ -24,8 +24,8 @@ def get_default_openai_model() -> str:
     return DEFAULT_OPENAI_MODEL
 
 
-def get_default_anthropic_model(*, use_bedrock: bool) -> str:
-    if use_bedrock:
+def get_default_anthropic_model(*, api_key: str | None) -> str:
+    if should_use_anthropic_bedrock(api_key):
         model = os.getenv("ANTHROPIC_MODEL")
         if model:
             stripped = model.strip()
