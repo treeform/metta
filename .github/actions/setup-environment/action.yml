@@ -67,6 +67,12 @@ runs:
       run: |
         echo "$HOME/.nimby/nim/bin" >> "$GITHUB_PATH"
 
+    # Install OpenAL (dependency for sound in Mettascope)
+    - name: Install Linux OpenAL dependency
+      if: runner.os == 'Linux'
+      shell: bash
+      run: sudo apt install -y libopenal-dev
+
     - name: Cache Bazel build artifacts
       uses: actions/cache@v4
       with:
