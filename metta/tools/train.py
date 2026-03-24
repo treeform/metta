@@ -5,6 +5,7 @@ import multiprocessing
 import os
 import platform
 import re
+from collections import defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
@@ -24,6 +25,9 @@ from metta.rl.checkpoint_manager import CheckpointManager
 from metta.rl.curriculum import Curriculum
 from metta.rl.external import inspect_external_env
 from metta.rl.loss.diff_horde import DiffHordeLossConfig
+from metta.rl.loss.eer_kickstarter import EERKickstarterConfig
+from metta.rl.loss.kickstarter import KickstarterConfig
+from metta.rl.loss.logit_kickstarter import LogitKickstarterConfig
 from metta.rl.loss.losses import LossesConfig
 from metta.rl.policy_assets import OptimizerConfig, PolicyAssetConfig, PolicyAssetRegistry
 from metta.rl.trainer import Trainer
@@ -97,6 +101,41 @@ def _prewarm_cuda_extensions(
             prewarm_policy_kernels(asset.architecture)
 
     distributed_helper.synchronize()
+
+
+def _validate_kickstarter_teacher_assets(
+    *,
+    distributed_helper: DistributedHelper,
+    losses_cfg: LossesConfig,
+    policy_assets: dict[str, PolicyAssetConfig],
+) -> None:
+    teacher_losses_by_asset: defaultdict[str, list[str]] = defaultdict(list)
+    for loss_name, loss_cfg in losses_cfg:
+        if isinstance(loss_cfg, (KickstarterConfig, LogitKickstarterConfig, EERKickstarterConfig)):
+            teacher_losses_by_asset[loss_cfg.teacher].append(loss_name)
+
+    for teacher_name, loss_names in sorted(teacher_losses_by_asset.items()):
+        asset_cfg = policy_assets.get(teacher_name)
+        if asset_cfg is None or asset_cfg.uri is None:
+            continue
+
+        teacher_uri = asset_cfg.uri
+        payload = distributed_helper.call_on_master_and_broadcast(
+            lambda teacher_uri=teacher_uri: policy_spec_from_uri(teacher_uri).model_dump(mode="python")
+        )
+        assert payload is not None, "call_on_master_and_broadcast must return non-None payload"
+        policy_spec = PolicySpec.model_validate(payload)
+        if policy_spec.data_path is not None:
+            continue
+
+        losses_str = ", ".join(sorted(loss_names))
+        raise ValueError(
+            "Kickstarter-style teacher losses require a teacher bundle with checkpoint data, "
+            f"but policy_assets[{teacher_name!r}] from {teacher_uri!r} resolved to "
+            f"class_path={policy_spec.class_path!r}, data_path={policy_spec.data_path!r}. "
+            f"Configured losses: {losses_str}. Use a checkpoint policy URI or switch to a scripted teacher mode "
+            "(for example scripted.supervisor.mixed)."
+        )
 
 
 class TrainTool(Tool):
@@ -267,6 +306,12 @@ class TrainTool(Tool):
                 step_info_keys.update(loss_cfg.cumulants.required_info_keys())
         if step_info_keys:
             self.training_env.step_info_keys = tuple(sorted(step_info_keys))
+
+        _validate_kickstarter_teacher_assets(
+            distributed_helper=distributed_helper,
+            losses_cfg=losses_cfg,
+            policy_assets=self.policy_assets,
+        )
 
         sup_uri = self.training_env.supervisor_policy_uri
         supervisor_policy_spec: PolicySpec | None = None

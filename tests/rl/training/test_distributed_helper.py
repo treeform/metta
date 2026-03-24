@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 import torch
 
+import metta.rl.training.distributed_helper as distributed_helper_mod
 from metta.rl.system_config import SystemConfig
-from metta.rl.training.distributed_helper import DistributedHelper
+from metta.rl.training.distributed_helper import BroadcastFromMasterError, DistributedHelper
 
 
 @pytest.mark.parametrize(
@@ -53,3 +55,48 @@ def test_distributed_helper_uses_local_rank_cuda_device(
     assert helper.config.rank == 2
     assert helper.config.world_size == 4
     assert helper.config.distributed is True
+
+
+def _helper_for_broadcast(*, is_master: bool, distributed: bool = True) -> DistributedHelper:
+    helper = DistributedHelper.__new__(DistributedHelper)
+    helper.config = SimpleNamespace(
+        device="cpu",
+        is_master=is_master,
+        world_size=2 if distributed else 1,
+        rank=0 if is_master else 1,
+        local_rank=0 if is_master else 1,
+        distributed=distributed,
+    )
+    return helper
+
+
+def test_call_on_master_and_broadcast_returns_master_result(monkeypatch: pytest.MonkeyPatch) -> None:
+    helper = _helper_for_broadcast(is_master=True)
+    seen_payloads: list[object] = []
+
+    def fake_broadcast_object_list(objects: list[object], src: int) -> None:
+        assert src == 0
+        seen_payloads.append(objects[0])
+
+    monkeypatch.setattr(distributed_helper_mod.torch.distributed, "broadcast_object_list", fake_broadcast_object_list)
+
+    result = helper.call_on_master_and_broadcast(lambda: {"value": 7})
+
+    assert result == {"value": 7}
+    assert seen_payloads == [{"value": 7}]
+
+
+def test_call_on_master_and_broadcast_raises_on_worker_when_master_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    helper = _helper_for_broadcast(is_master=False)
+    failure = distributed_helper_mod._MasterCallFailure("Traceback...\nValueError: boom")
+
+    def fake_broadcast_object_list(objects: list[object], src: int) -> None:
+        assert src == 0
+        objects[0] = failure
+
+    monkeypatch.setattr(distributed_helper_mod.torch.distributed, "broadcast_object_list", fake_broadcast_object_list)
+
+    with pytest.raises(BroadcastFromMasterError, match="ValueError: boom"):
+        helper.call_on_master_and_broadcast(lambda: pytest.fail("worker should not run the master callable"))

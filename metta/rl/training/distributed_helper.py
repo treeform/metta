@@ -1,6 +1,9 @@
 """Helper for distributed training operations."""
 
 import os
+import traceback
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, Optional
 
 import torch
@@ -14,6 +17,15 @@ from metta.rl.training import TrainingEnvironmentConfig
 from mettagrid.base_config import Config
 
 logger = getRankAwareLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _MasterCallFailure:
+    traceback_text: str
+
+
+class BroadcastFromMasterError(RuntimeError):
+    """Raised when a master-only distributed setup step fails."""
 
 
 def distributed_world_size_and_rank_from_env(system_cfg: SystemConfig) -> tuple[int, int]:
@@ -203,6 +215,29 @@ class DistributedHelper:
         objects = [obj if self.is_master else None]
         torch.distributed.broadcast_object_list(objects, src=0)
         return objects[0]
+
+    def call_on_master_and_broadcast(self, fn: Callable[[], Any]) -> Any:
+        """Run a callable on the master rank and broadcast either the result or its failure.
+
+        This avoids peer ranks hanging in collectives when rank 0 fails during a master-only
+        setup step that must feed the rest of the distributed load path.
+        """
+        if not self.is_distributed:
+            return fn()
+
+        payload: Any = None
+        if self.is_master():
+            try:
+                payload = fn()
+            except Exception:
+                payload = _MasterCallFailure(traceback.format_exc())
+
+        result = self.broadcast_from_master(payload)
+        if isinstance(result, _MasterCallFailure):
+            raise BroadcastFromMasterError(
+                "Master rank failed during a distributed setup step:\n" + result.traceback_text
+            )
+        return result
 
     def should_log(self) -> bool:
         """Check if this process should perform logging."""

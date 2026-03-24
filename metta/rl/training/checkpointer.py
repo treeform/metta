@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from typing import Any, Callable, Optional, cast
+from typing import Any, Callable, Optional
 
 import torch
 from pydantic import Field
-from safetensors.torch import load_file as load_safetensors_file
 
 from metta.agent.policy import Policy, PolicyArchitecture
 from metta.rl.checkpoint_manager import CheckpointManager
@@ -16,6 +14,7 @@ from metta.rl.training import DistributedHelper, TrainerComponent
 from metta.rl.training.optimizer import is_schedulefree_optimizer
 from mettagrid.base_config import Config
 from mettagrid.policy.loader import initialize_or_load_policy
+from mettagrid.policy.policy import PolicySpec
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.util.module import load_symbol
 from mettagrid.util.uri_resolvers.schemes import policy_spec_from_uri, resolve_uri
@@ -75,41 +74,24 @@ class Checkpointer(TrainerComponent):
         load_device = torch.device(self._distributed.config.device)
 
         if self._distributed.is_distributed:
-            normalized_uri = self._distributed.broadcast_from_master(
-                resolve_uri(candidate_uri).canonical if self._distributed.is_master() and candidate_uri else None
+            normalized_uri = self._distributed.call_on_master_and_broadcast(
+                lambda: resolve_uri(candidate_uri).canonical if candidate_uri else None
             )
 
             if normalized_uri:
-                payload: tuple[str, dict[str, object], dict[str, torch.Tensor]] | None = None
-                if self._distributed.is_master():
-                    policy_spec = policy_spec_from_uri(normalized_uri)
-                    assert policy_spec.data_path is not None, "policy_spec.data_path must be set"
-                    state_dict = load_safetensors_file(str(Path(policy_spec.data_path).expanduser()))
-                    payload = (
-                        policy_spec.class_path,
-                        policy_spec.init_kwargs or {},
-                        {k: v.cpu() for k, v in state_dict.items()},
-                    )
-                payload = self._distributed.broadcast_from_master(payload)
-                assert payload is not None, "broadcast_from_master must return non-None payload"
-                class_path, init_kwargs, state_dict = payload
-                init_kwargs = dict(init_kwargs)
+                payload = self._distributed.call_on_master_and_broadcast(
+                    lambda: policy_spec_from_uri(normalized_uri, device=str(load_device)).model_dump(mode="python")
+                )
+                assert payload is not None, "call_on_master_and_broadcast must return non-None payload"
+                policy_spec = PolicySpec.model_validate(payload)
+                init_kwargs = dict(policy_spec.init_kwargs)
                 self._ensure_policy_code_available(
                     normalized_uri=normalized_uri,
-                    class_path=class_path,
+                    class_path=policy_spec.class_path,
                     init_kwargs=init_kwargs,
                 )
-                self._set_architecture_from_checkpoint(class_path, init_kwargs)
-                if "device" in init_kwargs:
-                    init_kwargs["device"] = str(load_device)
-                policy_class = cast(Callable[..., Any], load_symbol(class_path))
-                policy = policy_class(policy_env_info, **init_kwargs)
-                if hasattr(policy, "to"):
-                    policy = policy.to(load_device)
-                policy.load_state_dict(state_dict, strict=True)
-                initialize = getattr(policy, "initialize_to_environment", None)
-                if callable(initialize):
-                    initialize(policy_env_info, load_device)
+                self._set_architecture_from_checkpoint(policy_spec.class_path, init_kwargs)
+                policy = initialize_or_load_policy(policy_env_info, policy_spec, device_override=str(load_device))
 
                 if self._distributed.is_master():
                     self._latest_policy_uri = normalized_uri
@@ -117,7 +99,7 @@ class Checkpointer(TrainerComponent):
                 return policy
 
         if candidate_uri:
-            policy_spec = policy_spec_from_uri(candidate_uri)
+            policy_spec = policy_spec_from_uri(candidate_uri, device=str(load_device))
             self._set_architecture_from_checkpoint(policy_spec.class_path, policy_spec.init_kwargs or {})
             policy = initialize_or_load_policy(policy_env_info, policy_spec, device_override=str(load_device))
             self._latest_policy_uri = resolve_uri(candidate_uri).canonical
