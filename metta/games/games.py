@@ -61,3 +61,8 @@ try:
     from metta.games.hunger import game as _  # noqa: E402, F401
 except ImportError:
     pass
+
+try:
+    from metta.games.territories import game as _territories  # noqa: E402, F401
+except ImportError:
+    pass
