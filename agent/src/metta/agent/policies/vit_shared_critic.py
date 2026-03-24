@@ -28,7 +28,7 @@ class ViTSharedCriticConfig(PolicyArchitecture):
     latent_dim: int = Field(default=128)
     actor_hidden: int = Field(default=256)
     core_num_heads: int = Field(default=4)
-    max_tokens: int = Field(default=128)
+    max_tokens: int = Field(default=300)
     core_num_latents: int = Field(default=12)
     obs_shim_ignore_inventory_power_tokens: bool = True
 

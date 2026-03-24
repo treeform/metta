@@ -46,7 +46,7 @@ class PufferDefaultConfig(PolicyArchitecture):
             self.feature_extractor = TokenMLPFeatureExtractorConfig(
                 output_dim=int(self.hidden_size),
                 hidden_features=[],
-                max_tokens=200,
+                max_tokens=300,
                 ignore_inventory_power_tokens=False,
             )
         return self

@@ -84,6 +84,31 @@ TRAINING_COMPAT_REGISTRY: dict[str, TrainingCompatRecord] = {
             ),
         },
     ),
+    "1.2": TrainingCompatRecord(
+        version="1.2",
+        git_commit="0d579b947081286d13af39090b8498fa725945df",
+        env_compat_version="0.21",
+        notes=(
+            "Bump training compat after raising the default observation token budget to 300 and making token-budget "
+            "overflow fail fast. SPS floors are inherited from 1.1 until the wider observation baseline is re-audited."
+        ),
+        targets={
+            "arena_basic_easy_shaped.train_100m": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_100m",
+                metric="overview/sps",
+                expected_min=15_000,
+                topology="1xGPU",
+                notes="Inherited single-GPU stable SPS floor pending re-audit with the 300-token default.",
+            ),
+            "arena_basic_easy_shaped.train_2b": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_2b",
+                metric="overview/sps",
+                expected_min=52_000,
+                topology="4xGPU",
+                notes="Inherited multi-GPU stable SPS floor pending re-audit with the 300-token default.",
+            ),
+        },
+    ),
 }
 
 

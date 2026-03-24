@@ -19,7 +19,7 @@ class TokenPerceiverFeatureExtractorConfig(BaseModel):
     use_mask: bool = True
     pool: Literal["mean", "first", "none"] = "mean"
     coord_max_value: float = Field(default=10.0, gt=0.0)
-    max_tokens: int | None = Field(default=128, ge=1)
+    max_tokens: int | None = Field(default=300, ge=1)
     ignore_inventory_power_tokens: bool = True
 
 
@@ -34,7 +34,7 @@ class TokenMLPFeatureExtractorConfig(BaseModel):
     use_mask: bool = True
     pool: Literal["mean", "sum"] = "mean"
     coord_max_value: float = Field(default=10.0, gt=0.0)
-    max_tokens: int | None = Field(default=128, ge=1)
+    max_tokens: int | None = Field(default=300, ge=1)
     ignore_inventory_power_tokens: bool = True
 
 
