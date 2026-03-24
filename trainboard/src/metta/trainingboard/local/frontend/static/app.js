@@ -16,6 +16,7 @@ const TRAINING_STATUS_SERIES = [
   { key: 'OTHER', label: 'Other', colorVar: '--line' },
 ]
 const DEFAULT_TRAINING_RANGE = 'month'
+const TRAINING_RUN_ROW_LIMIT = 18
 let selectedTrainingRange = DEFAULT_TRAINING_RANGE
 let trainingRunsChart = null
 
@@ -530,23 +531,77 @@ function renderTrainingRangeControls(data) {
   })
 }
 
-function renderTrainingDashboard(data) {
+function formatTrainingRunTimestamp(submittedAt) {
+  const seconds = Number(submittedAt)
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    return '-'
+  }
+  return formatDate(seconds * 1000)
+}
+
+function trainingRunNameHtml(job) {
+  const name = escapeHtml(job?.job_name || `job ${job?.job_id || '-'}`)
+  const linkUrl = safeHttpUrl(job?.wandb_url)
+  if (!linkUrl) {
+    return name
+  }
+  return `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer">${name}</a>`
+}
+
+function trainingRunRowHtml(job) {
+  const status = normalizeTrainingStatus(job?.status).replaceAll('_', ' ')
+  const submittedAt = formatTrainingRunTimestamp(job?.submitted_at)
+  const command = escapeHtml(job.run_command || '-')
+  const metricLabel = escapeHtml(job.junction_held_metric || 'Junction held')
+  const metricValue = Number.isFinite(Number(job.junction_held_value)) ? formatNumber(job.junction_held_value, 3) : '-'
+
+  return `
+    <li class="training-run-row">
+      <div class="training-run-cell">
+        <div class="training-run-label">Experiment</div>
+        <div class="training-run-name">${trainingRunNameHtml(job)}</div>
+        <div class="training-run-meta">
+          <span>${escapeHtml(status)}</span>
+          <span>${escapeHtml(submittedAt)}</span>
+          <span>${escapeHtml(job?.user || '-')}</span>
+        </div>
+      </div>
+      <div class="training-run-cell">
+        <div class="training-run-label">Command</div>
+        <code class="training-run-command">${command}</code>
+      </div>
+      <div class="training-run-cell training-run-metric">
+        <div class="training-run-label">Junction Held</div>
+        <div class="training-run-metric-value">${metricValue}</div>
+        <div class="training-run-metric-key">${metricLabel}</div>
+      </div>
+    </li>
+  `
+}
+
+function renderTrainingRunsList(jobs) {
+  const listRoot = document.getElementById('trainingRunsList')
+  if (!listRoot) {
+    return
+  }
+  if (jobs.length === 0) {
+    listRoot.innerHTML = '<li class="feed-empty">No training runs in this time range.</li>'
+    return
+  }
+
+  const rows = [...jobs]
+    .sort((left, right) => (Number(right?.submitted_at) || 0) - (Number(left?.submitted_at) || 0))
+    .slice(0, TRAINING_RUN_ROW_LIMIT)
+  listRoot.innerHTML = rows.map(trainingRunRowHtml).join('')
+}
+
+function renderTrainingRunsChart(jobs) {
   const chartRoot = document.getElementById('trainingRunsChart')
   if (!chartRoot) {
     return
   }
-
-  renderTrainingRangeControls(data)
   destroyTrainingRunsChart()
-
-  const jobs = data?.jobs || []
-  if (!data?.available && jobs.length === 0) {
-    chartRoot.innerHTML = '<div class="feed-empty">Training runs snapshot is unavailable.</div>'
-    return
-  }
-
-  const filteredJobs = filterTrainingJobsByRange(jobs, selectedTrainingRange)
-  if (filteredJobs.length === 0) {
+  if (jobs.length === 0) {
     chartRoot.innerHTML = '<div class="feed-empty">No training runs in this time range.</div>'
     return
   }
@@ -557,7 +612,7 @@ function renderTrainingDashboard(data) {
     return
   }
 
-  const { labels, datasets } = buildTrainingSeries(filteredJobs)
+  const { labels, datasets } = buildTrainingSeries(jobs)
   if (labels.length === 0 || datasets.length === 0) {
     chartRoot.innerHTML = '<div class="feed-empty">No chartable run data in this time range.</div>'
     return
@@ -615,6 +670,28 @@ function renderTrainingDashboard(data) {
       },
     },
   })
+}
+
+function renderTrainingDashboard(data) {
+  const chartRoot = document.getElementById('trainingRunsChart')
+  const listRoot = document.getElementById('trainingRunsList')
+  if (!chartRoot || !listRoot) {
+    return
+  }
+
+  renderTrainingRangeControls(data)
+
+  const jobs = data?.jobs || []
+  if (!data?.available && jobs.length === 0) {
+    destroyTrainingRunsChart()
+    chartRoot.innerHTML = '<div class="feed-empty">Training runs snapshot is unavailable.</div>'
+    listRoot.innerHTML = '<li class="feed-empty">No training runs yet.</li>'
+    return
+  }
+
+  const filteredJobs = filterTrainingJobsByRange(jobs, selectedTrainingRange)
+  renderTrainingRunsList(filteredJobs)
+  renderTrainingRunsChart(filteredJobs)
 }
 
 async function fetchBoardData() {

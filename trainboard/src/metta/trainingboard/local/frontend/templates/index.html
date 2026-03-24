@@ -378,8 +378,14 @@
         color: var(--text);
         background: linear-gradient(180deg, var(--bg-soft), var(--pill-bg-end));
       }
-      .training-runs-chart {
+      .training-runs-layout {
         margin-top: 10px;
+        display: grid;
+        gap: 12px;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+        align-items: start;
+      }
+      .training-runs-chart {
         border: 1px solid var(--line-soft);
         border-radius: 12px;
         background: var(--list-bg);
@@ -389,6 +395,70 @@
       .training-runs-chart canvas {
         width: 100%;
         height: 320px;
+      }
+      .training-runs-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 10px;
+      }
+      .training-run-row {
+        border: 1px solid var(--line-soft);
+        border-radius: 18px;
+        background: var(--list-bg);
+        padding: 12px 14px;
+        display: grid;
+        gap: 12px;
+        grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.35fr) minmax(180px, 0.55fr);
+      }
+      .training-run-cell {
+        display: grid;
+        gap: 5px;
+        min-width: 0;
+      }
+      .training-run-label {
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        font-size: clamp(10px, 0.72vw, 12px);
+      }
+      .training-run-name,
+      .training-run-name a {
+        color: var(--text);
+        font-weight: 700;
+        font-size: clamp(0.98rem, 1vw, 1.08rem);
+        text-decoration: none;
+      }
+      .training-run-name a:hover,
+      .training-run-name a:focus-visible {
+        color: var(--focus-2);
+        text-decoration: underline;
+      }
+      .training-run-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        color: var(--muted);
+        font-size: clamp(11px, 0.82vw, 13px);
+      }
+      .training-run-command {
+        display: block;
+        overflow-wrap: anywhere;
+        font-family: "IBM Plex Mono", "SFMono-Regular", "Consolas", monospace;
+        font-size: clamp(11px, 0.82vw, 13px);
+        color: var(--detail);
+        white-space: pre-wrap;
+      }
+      .training-run-metric-value {
+        font-size: clamp(1.15rem, 1.15vw, 1.45rem);
+        font-weight: 700;
+        line-height: 1.1;
+      }
+      .training-run-metric-key {
+        color: var(--muted);
+        font-size: clamp(11px, 0.82vw, 13px);
+        overflow-wrap: anywhere;
       }
       .top-bets {
         border-radius: 24px;
@@ -766,7 +836,9 @@
           grid-template-columns: 1fr;
         }
         .system-columns,
-        .funnel-grid {
+        .funnel-grid,
+        .training-runs-layout,
+        .training-run-row {
           grid-template-columns: 1fr;
         }
       }
@@ -846,7 +918,12 @@
           </div>
         </div>
         <div class="training-range-controls" id="trainingRunsControls"></div>
-        <div class="training-runs-chart" id="trainingRunsChart"></div>
+        <div class="training-runs-layout">
+          <div class="training-runs-chart" id="trainingRunsChart"></div>
+          <ul class="training-runs-list" id="trainingRunsList">
+            <li class="feed-empty">No training runs yet.</li>
+          </ul>
+        </div>
       </section>
 
       <section class="top-bets">

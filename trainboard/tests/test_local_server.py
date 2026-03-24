@@ -276,6 +276,10 @@ def test_build_training_dashboard_snapshot_reads_local_file_when_s3_bucket_unset
                         "duration_seconds": 14400,
                         "user": "alice@softmax.com",
                         "resources": "1x[L4:4]",
+                        "wandb_url": "https://wandb.ai/metta-research/metta/runs/arena_train_v42",
+                        "run_command": "./tools/run.py recipes.experiment.cogsguard.train run=arena_train_v42",
+                        "junction_held_metric": "env_game/cogs/aligned.junction.held",
+                        "junction_held_value": 4.5,
                     }
                 ],
             }
@@ -287,6 +291,8 @@ def test_build_training_dashboard_snapshot_reads_local_file_when_s3_bucket_unset
     assert payload["available"] is True
     assert payload["generated_at"] == "2026-03-19T06:00:00Z"
     assert payload["jobs"][0]["job_id"] == 101
+    assert payload["jobs"][0]["run_command"] == "./tools/run.py recipes.experiment.cogsguard.train run=arena_train_v42"
+    assert payload["jobs"][0]["junction_held_value"] == 4.5
 
 
 def test_build_training_dashboard_snapshot_reports_unavailable_when_local_file_missing(

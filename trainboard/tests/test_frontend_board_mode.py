@@ -27,6 +27,7 @@ def test_template_defaults_to_board_mode_ui() -> None:
     assert 'id="researchFunnelStages"' in template
     assert 'id="trainingRunsControls"' in template
     assert 'id="trainingRunsChart"' in template
+    assert 'id="trainingRunsList"' in template
     assert "https://cdn.jsdelivr.net/npm/chart.js" in template
 
 
@@ -52,7 +53,23 @@ def test_app_enables_auto_refresh_and_buckets() -> None:
     assert "renderPipelineAssessments(pipeline)" in app_js
     assert "const trainingDashboard = board.training_dashboard || {}" in app_js
     assert "renderTrainingDashboard(trainingDashboard)" in app_js
+    assert "renderTrainingRunsList(filteredJobs)" in app_js
+    assert "renderTrainingRunsChart(filteredJobs)" in app_js
     assert "TRAINING_RANGE_OPTIONS" in app_js
+
+
+def test_app_renders_training_run_rows_with_command_and_metric() -> None:
+    app_js = _read(FRONTEND_ROOT / "static" / "app.js")
+    template = _read(FRONTEND_ROOT / "templates" / "index.html")
+
+    assert "function trainingRunRowHtml(job)" in app_js
+    assert "const listRoot = document.getElementById('trainingRunsList')" in app_js
+    assert "job.run_command || '-'" in app_js
+    assert "job.junction_held_metric || 'Junction held'" in app_js
+    assert "job.junction_held_value" in app_js
+    assert ".training-runs-list" in template
+    assert ".training-run-row" in template
+    assert ".training-run-command" in template
 
 
 def test_app_renders_all_twelve_task_metrics_for_top_bets() -> None:
