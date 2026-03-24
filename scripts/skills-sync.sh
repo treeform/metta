@@ -5,7 +5,7 @@
 # Usage:
 #   ./scripts/skills-sync.sh
 #   ./scripts/skills-sync.sh --force         # Replace existing directories/links
-#   ./scripts/skills-sync.sh <path>          # Sync from a specific cogents directory
+#   ./scripts/skills-sync.sh <path>          # Sync from a specific repo root or skills directory
 
 set -euo pipefail
 
@@ -24,17 +24,21 @@ for arg in "$@"; do
 done
 
 if [ -n "$COGENTS_OVERRIDE" ]; then
-  SKILLS_DIR="$COGENTS_OVERRIDE/skills"
-  SUBAGENTS_DIR="$COGENTS_OVERRIDE/subagents"
+  if [ -d "$COGENTS_OVERRIDE/skills" ]; then
+    SKILLS_DIR="$COGENTS_OVERRIDE/skills"
+    SUBAGENTS_DIR="$COGENTS_OVERRIDE/subagents"
+  else
+    SKILLS_DIR="$COGENTS_OVERRIDE"
+    SUBAGENTS_DIR=""
+  fi
 else
   REPO_ROOT=$(git rev-parse --show-toplevel 2> /dev/null || pwd)
+  "$REPO_ROOT/scripts/setup-cogents.sh"
+  SKILLS_DIR="$REPO_ROOT/.local/skills-catalog"
   COGENTS_DIR="${COGENTS_PATH:-$(dirname "$REPO_ROOT")/cogents}"
-  if [ -d "$COGENTS_DIR/skills" ]; then
-    "$REPO_ROOT/scripts/setup-cogents.sh"
-    SKILLS_DIR="$COGENTS_DIR/skills"
+  if [ -d "$COGENTS_DIR/subagents" ]; then
     SUBAGENTS_DIR="$COGENTS_DIR/subagents"
   else
-    SKILLS_DIR="$REPO_ROOT/skills"
     SUBAGENTS_DIR=""
   fi
 fi
@@ -67,10 +71,10 @@ if $FORCE; then
 fi
 
 SEEN_SKILLS=""
-FIND_CMD=(find "$SKILLS_DIR" -maxdepth 4 -name "SKILL.md" -type f -print)
+FIND_CMD=(find -L "$SKILLS_DIR" -maxdepth 4 -name "SKILL.md" -type f -print)
 
 while IFS= read -r skill_file; do
-  skill_path=$(dirname "$skill_file")
+  skill_path=$(cd "$(dirname "$skill_file")" && pwd -P)
   [ -f "$skill_path/.private" ] && continue
   skill_name=$(basename "$skill_path")
 

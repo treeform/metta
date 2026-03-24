@@ -40,26 +40,27 @@ These are written by claude for claude with love <3. Doing well is admirable and
 
 ## Cogents (Agent Definitions)
 
-Skills, subagents, and prompts live in the separate [`Metta-AI/cogents`](https://github.com/Metta-AI/cogents) repo,
-cloned as a sibling directory. Symlinks in this repo point there:
+Shared skills, subagents, and prompts live in the separate [`Metta-AI/cogents`](https://github.com/Metta-AI/cogents)
+repo, cloned as a sibling directory. Repo-local metta skills live in `skills/`. The local tool-facing skill catalog is a
+generated merge of `skills/` plus `../cogents/skills`, exposed through symlinks in this repo:
 
-- `.claude/skills` → `../../cogents/skills`
+- `.claude/skills` → `../.local/skills-catalog`
 - `.claude/agents` → `../../cogents/subagents`
-- `.codex/skills` → `../../cogents/skills`
+- `.codex/skills` → `../.local/skills-catalog`
 - `.codex/agents` → `../../cogents/subagents`
 - `.codex/resources` → `../../cogents/prompts`
-- `.cursor/skills` → `../../cogents/skills`
+- `.cursor/skills` → `../.local/skills-catalog`
 - `.cursor/agents` → `../../cogents/subagents`
 - `.agent/prompts` → `../../cogents/prompts`
 - `.agent/subagents` → `../../cogents/subagents`
 
-To set up cogents (clone/update + symlinks + shared checkout verification):
+To set up cogents (clone/update + merged skill catalog + symlinks + checkout verification):
 
 ```bash
 ./scripts/setup-cogents.sh
 ```
 
-To sync skills to your global `~/.claude/skills` and `~/.codex/skills`:
+To sync the merged local catalog to your global `~/.claude/skills` and `~/.codex/skills`:
 
 ```bash
 ./scripts/skills-sync.sh

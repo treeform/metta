@@ -184,7 +184,8 @@ mkdir -p "$SKILLS_DIR/$SKILL_NAME"
 ### 5c: Update docs if needed
 
 If the skill introduces a new prefix or namespace, update `$REPO_ROOT/docs/skills.md`. Do not append the skill to a
-manually maintained catalog; the live catalog is the `skills/` directory itself.
+manually maintained catalog; the live catalog is the repo's exposed skill view (`skills/` directly in simpler repos, or
+the merged local catalog in metta).
 
 ## Step 6: Submit
 

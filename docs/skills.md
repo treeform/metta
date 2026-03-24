@@ -36,8 +36,9 @@ This repo uses dot-separated namespaces for skill names (e.g., `pr.fix-ci`).
 
 ## Catalog discovery
 
-Do not duplicate the live shared skill inventory in this file. The canonical catalog is the sibling `cogents` checkout
-exposed in this repo at `.claude/skills/`, `.codex/skills/`, and `.cursor/skills/`.
+Do not duplicate the live skill inventory in this file. The canonical catalog is the merged local view exposed in this
+repo at `.claude/skills/`, `.codex/skills/`, and `.cursor/skills/`, built from repo-local `skills/` plus sibling
+`../cogents/skills`.
 
 To inspect the current catalog:
 

@@ -55,8 +55,9 @@ The git branch to create worktrees from on the metta repo (and cogents, with fal
 
 ### `--skill`
 
-Reads `SKILL.md` from the cogents repo (`Metta-AI/cogents`) at `skills/<name>/SKILL.md`. Skills are shared across all
-branches. The cogents repo tracks the same branch if it exists, otherwise falls back to `main`.
+Reads `SKILL.md` from the metta worktree first at `skills/<name>/SKILL.md`, then falls back to the cogents repo at
+`skills/<name>/SKILL.md`. This lets metta-specific skills stay in metta while shared skills remain in `cogents`. If the
+same skill name exists in both places, the runner fails loudly instead of guessing.
 
 ### `--prompt`
 

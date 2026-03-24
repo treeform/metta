@@ -24,6 +24,8 @@ import credentials as credentials_module
 import jwt
 from credentials import load_credentials
 
+from metta.setup.cogents_sync import merged_skill_dirs, skill_source_roots
+
 METTA_DIR = Path("/home/ubuntu/metta")
 COGENTS_DIR = Path("/home/ubuntu/cogents")
 WORKTREE_BASE = Path("/home/ubuntu/.agent/worktrees")
@@ -242,20 +244,32 @@ def _read_required_text(path: Path, error_label: str) -> str:
     return path.read_text()
 
 
+def resolve_skill_file(skill: str, metta_wt: Path, cogents_wt: Path) -> Path:
+    try:
+        return merged_skill_dirs(skill_source_roots(metta_wt, cogents_wt))[skill] / "SKILL.md"
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
+    except KeyError:
+        looked_in = ", ".join(str(root / skill / "SKILL.md") for root in (metta_wt / "skills", cogents_wt / "skills"))
+        print(f"ERROR: Skill file not found for {skill}. Looked in: {looked_in}", file=sys.stderr)
+        sys.exit(1)
+
+
 def read_content(
     skill: str | None, prompt: str | None, prompt_text: str | None, cogents_wt: Path, metta_wt: Path
 ) -> tuple[str, str]:
     """Read skill and/or prompt content. Returns (content, label).
 
-    Skills are read from the cogents worktree. Prompts are read from the metta
-    worktree (branch-specific). Both can be provided together — skill content
-    comes first, prompt content is appended as additional context.
+    Skills resolve from metta first and shared cogents second. Prompts are read
+    from the metta worktree (branch-specific). Both can be provided together —
+    skill content comes first, prompt content is appended as additional context.
     """
     parts: list[str] = []
     label_parts: list[str] = []
 
     if skill:
-        path = cogents_wt / "skills" / skill / "SKILL.md"
+        path = resolve_skill_file(skill, metta_wt, cogents_wt)
         parts.append(_read_required_text(path, "Skill file"))
         label_parts.append(f"skill-{skill}")
 
@@ -306,7 +320,7 @@ def run_agent(content: str, timeout_min: int, agent: str, cwd: Path) -> subproce
 def main():
     parser = argparse.ArgumentParser(description="Cogent agent runner")
     parser.add_argument("--branch", required=True, help="Git branch to check out")
-    parser.add_argument("--skill", help="Skill name (reads from cogents/skills/<name>/SKILL.md)")
+    parser.add_argument("--skill", help="Skill name (reads from metta/skills or cogents/skills)")
     parser.add_argument("--prompt", help="Prompt path (reads from devops/cogent/prompts/<path> in metta repo)")
     parser.add_argument("--prompt-text", help="Raw prompt text (used by poller for inline branch job prompts)")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_MIN, help="Timeout in minutes (default: 60)")

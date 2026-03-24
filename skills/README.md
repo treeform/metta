@@ -1,7 +1,6 @@
 # Skills
 
-This folder keeps repo-local and legacy skill definitions. Shared cross-repo skills live in the sibling `cogents`
-checkout.
+This folder keeps repo-local metta skill definitions. Shared cross-repo skills live in the sibling `cogents` checkout.
 
 Layout
 
@@ -10,15 +9,15 @@ Layout
 
 Installing skills locally
 
-- In this repo, `.codex/skills` and `.claude/skills` are symlinks to `../cogents/skills`.
-- Run `./scripts/setup-cogents.sh` to clone or fast-forward `../cogents` and verify the shared checkout layout.
+- Run `./scripts/setup-cogents.sh` to clone or fast-forward `../cogents`, verify the shared checkout layout, and rebuild
+  the merged local skill catalog at `.local/skills-catalog`.
 - To install skills outside the repo, run `./scripts/skills-sync.sh`.
 
 Notes
 
 - This repo does not assume a fixed Claude Code skills directory. Set `CLAUDE_SKILLS_DIR` explicitly.
-- Treat `../cogents/skills` as the shared source of truth. Use a `.private` file in a skill directory to exclude it from
-  bulk sync if needed.
-- Discover the live shared catalog from `../cogents/skills` (also exposed here as `.claude/skills`, `.codex/skills`, and
-  `.cursor/skills`).
+- Skills should live in the repo where they are actually used. Keep metta-specific skills here and shared skills in
+  `../cogents/skills`.
+- Use a `.private` file in a skill directory to exclude it from bulk sync if needed.
+- Discover the live merged catalog from `.claude/skills`, `.codex/skills`, or `.cursor/skills`.
 - `docs/ai/skills.md` explains setup and discovery instead of duplicating the inventory.

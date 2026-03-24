@@ -8,9 +8,10 @@ Prefix conventions and namespaces live in `docs/skills.md`.
 
 ### For Claude Code + Codex
 
-In this repo, `.claude/skills` and `.codex/skills` symlink to the sibling `cogents` checkout at `../cogents/skills`. Run
-`./scripts/setup-cogents.sh` to clone or fast-forward that checkout and verify the shared checkout layout. If you want
-to install those skills outside the repo, run:
+In this repo, `.claude/skills` and `.codex/skills` symlink to a generated merged catalog at `.local/skills-catalog`.
+`./scripts/setup-cogents.sh` clones or fast-forwards the sibling `../cogents` checkout, verifies the shared checkout
+layout, rejects duplicate skill names across `metta/skills` and `../cogents/skills`, and rebuilds the merged catalog.
+If you want to install that merged catalog outside the repo, run:
 
 ```bash
 ./scripts/skills-sync.sh
@@ -23,8 +24,9 @@ depending on a duplicate list in this repo.
 
 ## Discovering Skills
 
-Do not maintain a second copy of the shared skill inventory in `metta`. The live catalog is the sibling `cogents`
-checkout itself, exposed in-repo through `.claude/skills`, `.codex/skills`, and `.cursor/skills`.
+Do not maintain a second copy of the live skill inventory in `metta`. The live catalog is the merged local view exposed
+through `.claude/skills`, `.codex/skills`, and `.cursor/skills`, built from `metta/skills` plus sibling
+`../cogents/skills`.
 
 To inspect the current shared skills:
 

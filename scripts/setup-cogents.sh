@@ -49,45 +49,43 @@ update_existing_checkout() {
 }
 
 verify_cogents_layout() {
-  python3 - "$COGENTS_DIR" << 'PY'
+  python3 - "$REPO_ROOT" "$COGENTS_DIR" << 'PY'
 from pathlib import Path
 import sys
 
-from metta.setup.cogents_sync import empty_cogents_paths, missing_cogents_paths, missing_subagents
+from metta.setup.cogents_sync import (
+    build_skill_catalog,
+    checkout_layout_problems,
+    skill_catalog_dir,
+    skill_source_roots,
+)
 
-cogents_dir = Path(sys.argv[1])
-missing = missing_cogents_paths(cogents_dir)
-empty = empty_cogents_paths(cogents_dir)
-
-if missing:
-    print("Error: cogents checkout is missing required shared directories:")
-    for path_name in missing:
-        print(f"  - {path_name}")
-if empty:
-    print("Error: cogents checkout is missing discoverable shared content in:")
-    for path_name in empty:
-        print(f"  - {path_name}")
-
-bad_agents = missing_subagents(cogents_dir / "skills", cogents_dir / "subagents")
-if bad_agents:
-    print("Warning: skills reference subagent definitions not found in cogents:")
-    for agent_name in bad_agents:
-        print(f"  - {agent_name}")
-
-if missing or empty:
+repo_root = Path(sys.argv[1])
+cogents_dir = Path(sys.argv[2])
+problems = checkout_layout_problems(repo_root, cogents_dir)
+if problems:
+    print("Error: cogents checkout has problems:")
+    for problem in problems:
+        print(f"  - {problem}")
     raise SystemExit(1)
+
+build_skill_catalog(skill_source_roots(repo_root, cogents_dir), skill_catalog_dir(repo_root))
 PY
 }
 
-link_cogents() {
-  local link_rel="$1" target_subdir="$2"
+link_path() {
+  local link_rel="$1" target_path="$2"
   local link_parent="$REPO_ROOT/$(dirname "$link_rel")"
   mkdir -p "$link_parent"
-  rm -f "$REPO_ROOT/$link_rel"
+  if [ -L "$REPO_ROOT/$link_rel" ] || [ -f "$REPO_ROOT/$link_rel" ]; then
+    rm -f "$REPO_ROOT/$link_rel"
+  elif [ -e "$REPO_ROOT/$link_rel" ]; then
+    rm -rf "$REPO_ROOT/$link_rel"
+  fi
   local rel
-  rel=$(python3 -c "import os.path; print(os.path.relpath('$COGENTS_DIR', '$link_parent'))")
-  ln -s "$rel/$target_subdir" "$REPO_ROOT/$link_rel"
-  echo "  $link_rel -> $rel/$target_subdir"
+  rel=$(python3 -c "import os.path, sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))" "$target_path" "$link_parent")
+  ln -s "$rel" "$REPO_ROOT/$link_rel"
+  echo "  $link_rel -> $rel"
 }
 
 if [ ! -d "$COGENTS_DIR/.git" ]; then
@@ -97,19 +95,18 @@ if [ ! -d "$COGENTS_DIR/.git" ]; then
 fi
 
 update_existing_checkout
+verify_cogents_layout
 
 for target in .claude/skills .codex/skills .cursor/skills; do
-  link_cogents "$target" skills
+  link_path "$target" "$REPO_ROOT/.local/skills-catalog"
 done
 
 for target in .claude/agents .codex/agents .cursor/agents .agent/subagents; do
-  link_cogents "$target" subagents
+  link_path "$target" "$COGENTS_DIR/subagents"
 done
 
-link_cogents .codex/resources prompts
-link_cogents .agent/prompts prompts
-
-verify_cogents_layout
+link_path .codex/resources "$COGENTS_DIR/prompts"
+link_path .agent/prompts "$COGENTS_DIR/prompts"
 
 echo ""
 echo "Done. Cogents is at $COGENTS_DIR"

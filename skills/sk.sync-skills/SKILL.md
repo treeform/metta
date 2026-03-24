@@ -19,12 +19,19 @@ Symlink all skills from a directory to both Claude Code (`~/.claude/skills/`) an
 ## Step 1: Resolve Skills Directory
 
 ```bash
-# Use arg if provided, otherwise default to current repo
-SKILLS_DIR="${1:-$(git rev-parse --show-toplevel)/skills}"
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+
+# Use arg if provided. In metta, prefer the live merged catalog when available.
+if [ -d "$REPO_ROOT/.local/skills-catalog" ]; then
+  SKILLS_DIR="${1:-$REPO_ROOT/.local/skills-catalog}"
+else
+  SKILLS_DIR="${1:-$REPO_ROOT/skills}"
+fi
 ```
 
-Verify the directory exists and contains skill subdirectories (dirs with `SKILL.md` inside). Any skill directory with a
-`.private` file is skipped.
+Verify the directory exists and contains skill subdirectories (dirs with `SKILL.md` inside). In metta, build the merged
+catalog first with `./scripts/setup-cogents.sh` so `SKILLS_DIR` includes both `skills/` and sibling `../cogents/skills`.
+Any skill directory with a `.private` file is skipped.
 
 ## Step 2: Sync Symlinks
 

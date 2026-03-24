@@ -61,6 +61,50 @@ def _prepare_runner(monkeypatch, tmp_path):  # noqa: ANN001
     return runner, log_dir
 
 
+def test_resolve_skill_file_prefers_metta_skill(monkeypatch, tmp_path) -> None:
+    runner, _ = _prepare_runner(monkeypatch, tmp_path)
+    metta_wt = tmp_path / "metta-wt"
+    cogents_wt = tmp_path / "cogents-wt"
+    metta_skill = metta_wt / "skills" / "example.skill"
+    shared_skill = cogents_wt / "skills" / "shared.skill"
+    metta_skill.mkdir(parents=True)
+    shared_skill.mkdir(parents=True)
+    (metta_skill / "SKILL.md").write_text("local skill\n")
+    (shared_skill / "SKILL.md").write_text("shared skill\n")
+
+    path = runner.resolve_skill_file("example.skill", metta_wt, cogents_wt)
+
+    assert path == metta_skill / "SKILL.md"
+
+
+def test_resolve_skill_file_falls_back_to_shared_skill(monkeypatch, tmp_path) -> None:
+    runner, _ = _prepare_runner(monkeypatch, tmp_path)
+    metta_wt = tmp_path / "metta-wt"
+    cogents_wt = tmp_path / "cogents-wt"
+    shared_skill = cogents_wt / "skills" / "shared.skill"
+    shared_skill.mkdir(parents=True)
+    (shared_skill / "SKILL.md").write_text("shared skill\n")
+
+    path = runner.resolve_skill_file("shared.skill", metta_wt, cogents_wt)
+
+    assert path == shared_skill / "SKILL.md"
+
+
+def test_resolve_skill_file_rejects_duplicate_definitions(monkeypatch, tmp_path) -> None:
+    runner, _ = _prepare_runner(monkeypatch, tmp_path)
+    metta_wt = tmp_path / "metta-wt"
+    cogents_wt = tmp_path / "cogents-wt"
+    for root in (metta_wt, cogents_wt):
+        skill_dir = root / "skills" / "duplicate.skill"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text("duplicate skill\n")
+
+    with pytest.raises(SystemExit) as exc_info:
+        runner.resolve_skill_file("duplicate.skill", metta_wt, cogents_wt)
+
+    assert exc_info.value.code == 1
+
+
 def test_main_returns_nonzero_when_push_fails(monkeypatch, tmp_path) -> None:
     runner, _ = _prepare_runner(monkeypatch, tmp_path)
 

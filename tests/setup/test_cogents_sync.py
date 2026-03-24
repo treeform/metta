@@ -1,23 +1,34 @@
+import os
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from metta.setup.cogents_sync import (
+    build_skill_catalog,
+    duplicate_skill_names,
     empty_cogents_paths,
     missing_cogents_paths,
     missing_subagents,
+    skill_catalog_dir,
+    skill_source_roots,
     subagent_refs_in_skill,
     subagent_refs_in_skills_dir,
 )
-from metta.setup.components.cogents import SYMLINKS, CogentsSetup
+from metta.setup.components.cogents import COGENTS_SYMLINKS, SKILL_SYMLINKS, CogentsSetup
 
 pytestmark = pytest.mark.setup
 
 
+def _link(path: Path, target: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.symlink_to(target)
+
+
 def test_cogents_symlinks_include_codex_resources() -> None:
-    assert SYMLINKS[".codex/agents"] == "subagents"
-    assert SYMLINKS[".codex/resources"] == "prompts"
+    assert ".codex/skills" in SKILL_SYMLINKS
+    assert COGENTS_SYMLINKS[".codex/agents"] == "subagents"
+    assert COGENTS_SYMLINKS[".codex/resources"] == "prompts"
 
 
 def test_missing_cogents_paths_reports_missing_directories(tmp_path: Path) -> None:
@@ -33,6 +44,72 @@ def test_empty_cogents_paths_reports_directory_only_checkout(tmp_path: Path) -> 
     assert empty_cogents_paths(tmp_path) == ["skills", "subagents", "prompts"]
 
 
+def test_duplicate_skill_names_finds_cross_repo_collisions(tmp_path: Path) -> None:
+    repo_root = tmp_path / "repo"
+    cogents_root = tmp_path / "cogents"
+    local_skill = repo_root / "skills" / "shared-name"
+    shared_skill = cogents_root / "skills" / "shared-name"
+    local_skill.mkdir(parents=True)
+    shared_skill.mkdir(parents=True)
+    (local_skill / "SKILL.md").write_text("# Local\n")
+    (shared_skill / "SKILL.md").write_text("# Shared\n")
+
+    duplicates = duplicate_skill_names(skill_source_roots(repo_root, cogents_root))
+
+    assert set(duplicates) == {"shared-name"}
+    assert set(duplicates["shared-name"]) == {local_skill, shared_skill}
+
+
+def test_build_skill_catalog_merges_local_and_shared_skills(tmp_path: Path) -> None:
+    repo_root = tmp_path / "repo"
+    cogents_root = tmp_path / "cogents"
+    local_skill = repo_root / "skills" / "local-only"
+    shared_skill = cogents_root / "skills" / "shared-only"
+    local_skill.mkdir(parents=True)
+    shared_skill.mkdir(parents=True)
+    (local_skill / "SKILL.md").write_text("# Local\n")
+    (shared_skill / "SKILL.md").write_text("# Shared\n")
+
+    catalog_dir = skill_catalog_dir(repo_root)
+    build_skill_catalog(skill_source_roots(repo_root, cogents_root), catalog_dir)
+
+    assert (catalog_dir / "local-only").is_symlink()
+    assert (catalog_dir / "local-only").resolve() == local_skill.resolve()
+    assert (catalog_dir / "shared-only").is_symlink()
+    assert (catalog_dir / "shared-only").resolve() == shared_skill.resolve()
+
+
+def test_skills_sync_follows_symlinked_skill_dirs(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    source_skill = tmp_path / "source-skills" / "symlinked-skill"
+    source_skill.mkdir(parents=True)
+    (source_skill / "SKILL.md").write_text("# Example\n", encoding="utf-8")
+
+    catalog_dir = tmp_path / "catalog"
+    catalog_dir.mkdir()
+    (catalog_dir / "symlinked-skill").symlink_to(source_skill, target_is_directory=True)
+
+    sync_root = tmp_path / "synced"
+    env = {
+        **os.environ,
+        "CLAUDE_SKILLS_DIR": str(sync_root / "claude-skills"),
+        "CODEX_SKILLS_DIR": str(sync_root / "codex-skills"),
+        "CLAUDE_AGENTS_DIR": str(sync_root / "claude-agents"),
+        "CODEX_AGENTS_DIR": str(sync_root / "codex-agents"),
+    }
+    subprocess.run(
+        ["bash", "scripts/skills-sync.sh", "--force", str(catalog_dir)],
+        cwd=repo_root,
+        env=env,
+        check=True,
+    )
+
+    assert (sync_root / "claude-skills" / "symlinked-skill").is_symlink()
+    assert (sync_root / "claude-skills" / "symlinked-skill").resolve() == source_skill.resolve()
+    assert (sync_root / "codex-skills" / "symlinked-skill").is_symlink()
+    assert (sync_root / "codex-skills" / "symlinked-skill").resolve() == source_skill.resolve()
+
+
 def test_cogents_setup_check_installed_requires_checkout_layout(tmp_path: Path) -> None:
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
@@ -41,25 +118,65 @@ def test_cogents_setup_check_installed_requires_checkout_layout(tmp_path: Path) 
     for path_name in ("skills", "subagents", "prompts"):
         (cogents_root / path_name).mkdir()
 
-    for link_rel, target_subdir in SYMLINKS.items():
-        link = repo_root / link_rel
-        link.parent.mkdir(parents=True, exist_ok=True)
-        link.symlink_to(cogents_root / target_subdir)
+    catalog_dir = skill_catalog_dir(repo_root)
+    catalog_dir.parent.mkdir(parents=True, exist_ok=True)
+    catalog_dir.mkdir()
+    for link_rel in SKILL_SYMLINKS:
+        _link(repo_root / link_rel, catalog_dir)
+    for link_rel, target_subdir in COGENTS_SYMLINKS.items():
+        _link(repo_root / link_rel, cogents_root / target_subdir)
 
     setup = CogentsSetup()
     setup.repo_root = repo_root
 
     assert not setup.check_installed()
 
-    (cogents_root / "skills" / "example").mkdir()
-    (cogents_root / "skills" / "example" / "SKILL.md").write_text("# Example\n", encoding="utf-8")
+    local_skill = repo_root / "skills" / "local-only"
+    local_skill.mkdir(parents=True)
+    (local_skill / "SKILL.md").write_text("# Local\n", encoding="utf-8")
+    shared_skill = cogents_root / "skills" / "shared-only"
+    shared_skill.mkdir()
+    (shared_skill / "SKILL.md").write_text("# Shared\n", encoding="utf-8")
     (cogents_root / "subagents" / "example.md").write_text("# Example\n", encoding="utf-8")
     (cogents_root / "prompts" / "example.md").write_text("# Example\n", encoding="utf-8")
+    build_skill_catalog(skill_source_roots(repo_root, cogents_root), catalog_dir)
 
     assert setup.check_installed()
 
     (cogents_root / "prompts" / "example.md").unlink()
     (cogents_root / "prompts").rmdir()
+
+    assert not setup.check_installed()
+
+
+def test_cogents_setup_check_installed_fails_on_duplicate_skill_names(tmp_path: Path) -> None:
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    cogents_root = tmp_path / "cogents"
+    (cogents_root / ".git").mkdir(parents=True)
+    for path_name in ("skills", "subagents", "prompts"):
+        (cogents_root / path_name).mkdir()
+
+    duplicate_name = "duplicate-skill"
+    local_skill = repo_root / "skills" / duplicate_name
+    shared_skill = cogents_root / "skills" / duplicate_name
+    local_skill.mkdir(parents=True)
+    shared_skill.mkdir()
+    (local_skill / "SKILL.md").write_text("# Local\n", encoding="utf-8")
+    (shared_skill / "SKILL.md").write_text("# Shared\n", encoding="utf-8")
+    (cogents_root / "subagents" / "example.md").write_text("# Example\n", encoding="utf-8")
+    (cogents_root / "prompts" / "example.md").write_text("# Example\n", encoding="utf-8")
+
+    catalog_dir = skill_catalog_dir(repo_root)
+    catalog_dir.parent.mkdir(parents=True, exist_ok=True)
+    catalog_dir.mkdir()
+    for link_rel in SKILL_SYMLINKS:
+        _link(repo_root / link_rel, catalog_dir)
+    for link_rel, target_subdir in COGENTS_SYMLINKS.items():
+        _link(repo_root / link_rel, cogents_root / target_subdir)
+
+    setup = CogentsSetup()
+    setup.repo_root = repo_root
 
     assert not setup.check_installed()
 
@@ -132,17 +249,22 @@ def test_subagent_refs_skips_private_skills(tmp_path: Path) -> None:
     assert refs == {"_sub.rl.public.md"}
 
 
-def test_missing_subagents_finds_absent_definitions(tmp_path: Path) -> None:
-    skills_dir = tmp_path / "skills"
-    skill = skills_dir / "my.skill"
-    skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text(".agent/subagents/_sub.rl.foo.md\n.agent/subagents/_sub.rl.bar.md\n")
+def test_missing_subagents_finds_absent_definitions_across_skill_roots(tmp_path: Path) -> None:
+    repo_root = tmp_path / "repo"
+    cogents_root = tmp_path / "cogents"
+
+    local_skill = repo_root / "skills" / "local-skill"
+    shared_skill = cogents_root / "skills" / "shared-skill"
+    local_skill.mkdir(parents=True)
+    shared_skill.mkdir(parents=True)
+    (local_skill / "SKILL.md").write_text(".agent/subagents/_sub.rl.foo.md\n")
+    (shared_skill / "SKILL.md").write_text(".agent/subagents/_sub.rl.bar.md\n")
 
     subagents_dir = tmp_path / "subagents"
     subagents_dir.mkdir()
     (subagents_dir / "_sub.rl.foo.md").write_text("exists\n")
 
-    assert missing_subagents(skills_dir, subagents_dir) == ["_sub.rl.bar.md"]
+    assert missing_subagents(skill_source_roots(repo_root, cogents_root), subagents_dir) == ["_sub.rl.bar.md"]
 
 
 def test_missing_subagents_returns_empty_when_all_present(tmp_path: Path) -> None:
@@ -166,16 +288,18 @@ def test_check_installed_fails_when_subagent_refs_missing(tmp_path: Path) -> Non
     for path_name in ("skills", "subagents", "prompts"):
         (cogents_root / path_name).mkdir()
 
-    for link_rel, target_subdir in SYMLINKS.items():
-        link = repo_root / link_rel
-        link.parent.mkdir(parents=True, exist_ok=True)
-        link.symlink_to(cogents_root / target_subdir)
-
-    skill = cogents_root / "skills" / "my.skill"
-    skill.mkdir()
+    skill = repo_root / "skills" / "my.skill"
+    skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text(".agent/subagents/_sub.rl.missing.md\n")
     (cogents_root / "subagents" / "example.md").write_text("# Example\n")
     (cogents_root / "prompts" / "example.md").write_text("# Example\n")
+
+    catalog_dir = skill_catalog_dir(repo_root)
+    build_skill_catalog(skill_source_roots(repo_root, cogents_root), catalog_dir)
+    for link_rel in SKILL_SYMLINKS:
+        _link(repo_root / link_rel, catalog_dir)
+    for link_rel, target_subdir in COGENTS_SYMLINKS.items():
+        _link(repo_root / link_rel, cogents_root / target_subdir)
 
     setup = CogentsSetup()
     setup.repo_root = repo_root

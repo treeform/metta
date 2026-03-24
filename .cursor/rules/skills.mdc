@@ -6,14 +6,14 @@ alwaysApply: true
 
 # Shared Skills
 
-Skill files live in the `cogents` repo (symlinked at `skills/` via `.cursor/skills`).
-Agent prompts also live there (symlinked at `.agent/prompts`).
+Repo-local metta skills live in `skills/`. Shared cross-repo skills live in the sibling `cogents` repo. Cursor reads a
+generated merged catalog through `.cursor/skills/`, while prompts and subagents still come from `cogents`.
 Prefix conventions and namespaces live in `docs/skills.md`.
 
 ## Discovery
 
 This repo does not maintain a hardcoded shared-skill catalog.
-Discover the live shared skills from `.cursor/skills/` and use the directory name as the canonical skill name.
+Discover the live merged skills from `.cursor/skills/` and use the directory name as the canonical skill name.
 A healthy shared checkout needs discoverable entries under `.cursor/skills/`, `.cursor/agents/`, and `.agent/prompts/`;
 empty directories are not a valid install.
 
