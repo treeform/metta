@@ -34,10 +34,6 @@ class HungerGame(CoGameMission):
     max_steps: int = Field(default=250)  # 1 year; use multi_year_5 or multi_year_10 for longer
 
     @classmethod
-    def variant_module_prefixes(cls) -> tuple[str, ...]:
-        return ("metta.games.hunger.",)
-
-    @classmethod
     def create(cls, num_agents: int, max_steps: int) -> HungerGame:
         return cls(
             name="hunger",
