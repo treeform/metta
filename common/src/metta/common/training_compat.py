@@ -62,7 +62,7 @@ TRAINING_COMPAT_REGISTRY: dict[str, TrainingCompatRecord] = {
     "1.1": TrainingCompatRecord(
         version="1.1",
         git_commit="6ffbd507a3829ecd2b376219fcf803cf5892998e",
-        env_compat_version="0.19",
+        env_compat_version="0.20",
         notes=(
             "Bump training compat after auxiliary-loss, evaluator-selection, and checkpoint-restore changes. "
             "Targets are inherited from 1.0 until the updated trainer path is re-audited."
