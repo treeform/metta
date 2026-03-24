@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from cog_cyborg.provider_utils import get_default_anthropic_model
+from cog_cyborg.provider_utils import get_default_anthropic_model, should_use_anthropic_bedrock
 from cog_cyborg.providers.anthropic import build_anthropic_client
 from cog_cyborg.runtime.artifacts import ArtifactStore
 from cog_cyborg.runtime.pilot_runtime_common import (
@@ -64,10 +64,11 @@ class AnthropicPilotSession(PilotSession):
             file_path=anthropic_api_key_file or api_key_file,
             env_var="ANTHROPIC_API_KEY",
         )
+        use_bedrock = should_use_anthropic_bedrock(resolved_api_key)
         resolved_client = client if client is not None else build_anthropic_client(api_key=resolved_api_key)
         backend = _AnthropicCodeModeBackend(
             client=resolved_client,
-            model=model or get_default_anthropic_model(),
+            model=model or get_default_anthropic_model(use_bedrock=use_bedrock),
             max_tokens=max_tokens,
             temperature=temperature,
         )

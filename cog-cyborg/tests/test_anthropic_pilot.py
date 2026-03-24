@@ -11,6 +11,7 @@ from cog_cyborg.policy.anthropic_pilot import (
     AnthropicCyborgPolicy,
     AnthropicPilotSession,
 )
+from cog_cyborg.provider_utils import DEFAULT_ANTHROPIC_MODEL, DEFAULT_BEDROCK_MODEL
 from cog_cyborg.test_support import build_artifact_store
 from cog_cyborg.test_support import build_state as _support_build_state
 from mettagrid_sdk.sdk import (
@@ -125,6 +126,28 @@ def test_anthropic_backend_raises_on_empty_content() -> None:
     response = type("FakeResponse", (), {"content": []})()
     with pytest.raises(ValueError, match="did not include a text block"):
         pilot_runtime_mod._response_text(response)
+
+
+@pytest.mark.parametrize(
+    ("api_key", "expected_model"),
+    [
+        ("sk-direct-key", DEFAULT_ANTHROPIC_MODEL),
+        (None, DEFAULT_BEDROCK_MODEL),
+    ],
+)
+def test_anthropic_pilot_session_picks_default_model_for_resolved_provider(
+    monkeypatch: pytest.MonkeyPatch,
+    api_key: str | None,
+    expected_model: str,
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_USE_BEDROCK", raising=False)
+    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+    monkeypatch.setattr(pilot_runtime_mod, "build_anthropic_client", lambda *, api_key: _FakeClient(""))
+
+    session = AnthropicPilotSession(api_key=api_key)
+
+    assert cast(Any, session)._backend._model == expected_model
 
 
 def test_anthropic_backend_extracts_metadata_from_api_response(tmp_path: Path) -> None:
