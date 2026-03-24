@@ -32,6 +32,17 @@ _MAX_RAW_RESPONSE_CHARS = 4000
 _MAX_MONOLOGUE_TRANSCRIPT_CHARS = 200_000
 
 
+def _append_policy_update_retry_feedback(prompt: str, error: str) -> str:
+    return "\n\n".join(
+        [
+            prompt,
+            f"Previous output failed validation: {error}",
+            "Return only the compact JSON object matching the requested schema.",
+            "Ensure set_policy is valid executable Python with correct indentation and a callable step(sdk).",
+        ]
+    )
+
+
 def _merge_typed_scratchpad_lines(current_text: str, updated_text: str) -> str:
     current_values = scratchpad_key_lines(current_text.splitlines())
     updated_values = scratchpad_key_lines(updated_text.splitlines())
@@ -99,6 +110,29 @@ def _metadata_from_return_value(
         )
         if isinstance((value := return_value.get(key)), (str, int, float, bool))
     }
+
+
+def _should_retry_policy_update_error(exc: Exception) -> bool:
+    return isinstance(exc, SyntaxError)
+
+
+def _merge_policy_retry_metadata(
+    response: CodeReviewResponse,
+    *,
+    error: str,
+) -> CodeReviewResponse:
+    metadata = dict(response.metadata)
+    metadata["validation_retry_count"] = int(metadata.get("validation_retry_count", 0) or 0) + 1
+    metadata["policy_retry_validation_error"] = error
+    return response.model_copy(update={"metadata": metadata})
+
+
+def _build_repeated_policy_validation_exception(*, initial_error: str, retry_error: str) -> SyntaxError:
+    return SyntaxError(
+        "Generated invalid policy twice. "
+        f"First validation failed: {initial_error}. "
+        f"Retry validation failed: {retry_error}."
+    )
 
 
 class LivePolicyBundleSession:
@@ -269,49 +303,59 @@ class LivePolicyBundleSession:
         request_summary: str | None,
         triggering_log,
     ) -> CodeReviewResponse:
-        review_error: str | None = None
-        try:
-            response = self._backend(request)
-        except Exception as exc:
-            review_error = f"{type(exc).__name__}: {exc}"
-            response = CodeReviewResponse(
-                action="none",
-                review_summary=f"Review failed: {review_error}",
-                metadata={"review_error": review_error},
-            )
+        response, review_error = self._run_backend_review(request)
         policy_updated = False
         scratchpad_updated = False
         plan_updated = False
         policy_update_error: str | None = None
         policy_update_exception: Exception | None = None
-        next_scratchpad: str | None = None
-        if response.replace_scratchpad is not None and self._artifact_store is not None:
-            next_scratchpad = _merge_typed_scratchpad_lines(
-                self._artifact_store.read_scratchpad(),
-                response.replace_scratchpad,
-            )
-        if response.set_policy:
+        next_scratchpad = self._next_scratchpad(response)
+        current_request = request
+        policy_retry_error: str | None = None
+        while response.set_policy:
             try:
                 self._set_policy_source(
                     response.set_policy,
                     step=step,
                     agent_id=agent_id,
-                    prompt=request.prompt,
+                    prompt=current_request.prompt,
                     raw_response=_raw_response_text(response),
                     metadata=_merge_record_metadata(metadata, response.metadata),
                 )
                 policy_updated = True
+                break
             except Exception as exc:
-                policy_update_exception = exc
-                self._append_failed_generation_record(
-                    step=step,
-                    agent_id=agent_id,
-                    prompt=request.prompt,
-                    raw_response=_raw_response_text(response),
-                    policy_source=response.set_policy,
-                    error_message=f"{type(exc).__name__}: {exc}",
-                    metadata=_merge_record_metadata(metadata, response.metadata),
+                current_error = f"{type(exc).__name__}: {exc}"
+                if not _should_retry_policy_update_error(exc) or policy_retry_error is not None:
+                    policy_update_exception = (
+                        _build_repeated_policy_validation_exception(
+                            initial_error=policy_retry_error,
+                            retry_error=current_error,
+                        )
+                        if policy_retry_error is not None and _should_retry_policy_update_error(exc)
+                        else exc
+                    )
+                    self._append_failed_generation_record(
+                        step=step,
+                        agent_id=agent_id,
+                        prompt=current_request.prompt,
+                        raw_response=_raw_response_text(response),
+                        policy_source=response.set_policy,
+                        error_message=f"{type(policy_update_exception).__name__}: {policy_update_exception}",
+                        metadata=_merge_record_metadata(metadata, response.metadata),
+                    )
+                    break
+                policy_retry_error = current_error
+                current_request = request.model_copy(
+                    update={"prompt": _append_policy_update_retry_feedback(request.prompt, policy_retry_error)}
                 )
+                response, retry_review_error = self._run_backend_review(
+                    current_request,
+                    policy_retry_error=policy_retry_error,
+                )
+                if retry_review_error is not None:
+                    review_error = retry_review_error
+                next_scratchpad = self._next_scratchpad(response)
         if policy_update_exception is None and self._artifact_store is not None:
             if next_scratchpad is not None:
                 self._artifact_store.replace_scratchpad(next_scratchpad)
@@ -361,6 +405,34 @@ class LivePolicyBundleSession:
         if policy_update_exception is not None:
             raise policy_update_exception
         return response
+
+    def _run_backend_review(
+        self,
+        request: CodeReviewRequest,
+        *,
+        policy_retry_error: str | None = None,
+    ) -> tuple[CodeReviewResponse, str | None]:
+        review_error: str | None = None
+        try:
+            response = self._backend(request)
+        except Exception as exc:
+            review_error = f"{type(exc).__name__}: {exc}"
+            response = CodeReviewResponse(
+                action="none",
+                review_summary=f"Review failed: {review_error}",
+                metadata={"review_error": review_error},
+            )
+        if policy_retry_error is not None:
+            response = _merge_policy_retry_metadata(response, error=policy_retry_error)
+        return response, review_error
+
+    def _next_scratchpad(self, response: CodeReviewResponse) -> str | None:
+        if response.replace_scratchpad is None or self._artifact_store is None:
+            return None
+        return _merge_typed_scratchpad_lines(
+            self._artifact_store.read_scratchpad(),
+            response.replace_scratchpad,
+        )
 
     def _ensure_policy(
         self,

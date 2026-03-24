@@ -512,6 +512,84 @@ def test_live_policy_bundle_session_keeps_plan_and_scratchpad_when_initial_polic
     assert "llm_response:" in transcript
 
 
+def test_live_policy_bundle_session_retries_invalid_initial_policy_source(tmp_path: Path) -> None:
+    store = build_artifact_store(tmp_path)
+    backend = _FakeCodeBackend(
+        [
+            CodeReviewResponse(
+                action="memory_and_policy",
+                set_policy='def step(sdk):\n if True:\n return {"role": "miner"}',
+                replace_scratchpad="phase: broken",
+                replace_plan="# Plan\n- broken",
+                metadata={"raw_response_text": '{"set_policy":"broken"}'},
+            ),
+            CodeReviewResponse(
+                action="memory_and_policy",
+                set_policy='def step(sdk):\n    return {"role": "miner"}',
+                replace_scratchpad="phase: resource_coverage",
+                replace_plan="# Plan\n- recover",
+                metadata={"raw_response_text": '{"set_policy":"fixed"}'},
+            ),
+        ]
+    )
+    session = LivePolicyBundleSession(backend=backend, artifact_store=store)
+
+    result = session.execute(sdk=_build_sdk(), prompt="write live policy", step=5, agent_id=0, goal="coverage")
+
+    assert result.success is True
+    assert result.return_value == {"role": "miner"}
+    assert len(backend.calls) == 2
+    assert "Previous output failed validation: IndentationError:" in backend.calls[1].prompt
+    record = store.read_recent_generation_records(max_entries=1)[0]
+    assert record.success is True
+    assert record.metadata["validation_retry_count"] == 1
+    assert "IndentationError" in record.metadata["policy_retry_validation_error"]
+    assert store.read_plan() == "# Plan\n- recover"
+    assert store.read_scratchpad() == "phase: resource_coverage"
+    decision = store.read_recent_decision_records(max_entries=1)[0]
+    assert decision.policy_updated is True
+    assert decision.metadata["validation_retry_count"] == 1
+
+
+def test_live_policy_bundle_session_fails_loudly_after_repeated_invalid_initial_policy_source(tmp_path: Path) -> None:
+    store = build_artifact_store(tmp_path)
+    backend = _FakeCodeBackend(
+        [
+            CodeReviewResponse(
+                action="memory_and_policy",
+                set_policy='def step(sdk):\n if True:\n return {"role": "miner"}',
+                metadata={"raw_response_text": '{"set_policy":"broken-1"}'},
+            ),
+            CodeReviewResponse(
+                action="memory_and_policy",
+                set_policy='def step(sdk):\n if True:\n return {"role": "aligner"}',
+                metadata={"raw_response_text": '{"set_policy":"broken-2"}'},
+            ),
+        ]
+    )
+    session = LivePolicyBundleSession(backend=backend, artifact_store=store)
+
+    with pytest.raises(SyntaxError, match="Generated invalid policy twice"):
+        session.execute(sdk=_build_sdk(), prompt="write live policy", step=5, agent_id=0, goal="coverage")
+
+    assert len(backend.calls) == 2
+    record = store.read_recent_generation_records(max_entries=1)[0]
+    assert record.success is False
+    assert record.metadata["validation_retry_count"] == 1
+    assert "IndentationError" in record.metadata["policy_retry_validation_error"]
+    assert "Generated invalid policy twice." in record.error_message
+    assert "First validation failed: IndentationError:" in record.error_message
+    assert "Retry validation failed: IndentationError:" in record.error_message
+    assert store.read_main_source() == ""
+    assert store.read_scratchpad() == ""
+    assert store.read_plan() == ""
+    decision = store.read_recent_decision_records(max_entries=1)[0]
+    assert decision.policy_updated is False
+    assert "Generated invalid policy twice." in decision.metadata["policy_update_error"]
+    transcript = store.read_log_tail(max_chars=4000)
+    assert "policy_update_error: SyntaxError: Generated invalid policy twice." in transcript
+
+
 def test_live_policy_bundle_session_rolls_back_partial_policy_artifacts_when_generation_write_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
