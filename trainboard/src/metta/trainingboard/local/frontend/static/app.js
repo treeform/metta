@@ -982,7 +982,7 @@ function renderTrainingRunsChart(jobs) {
   }
   destroyTrainingRunsChart()
   if (jobs.length === 0) {
-    chartRoot.innerHTML = '<div class="feed-empty">No training runs in this time range.</div>'
+    chartRoot.innerHTML = '<div class="feed-empty">No W&B training runs in this time range.</div>'
     return
   }
 
@@ -994,11 +994,11 @@ function renderTrainingRunsChart(jobs) {
 
   const { labels, datasets } = buildTrainingSeries(jobs, selectedTrainingNormalization)
   if (labels.length === 0 || datasets.length === 0) {
-    chartRoot.innerHTML = '<div class="feed-empty">No chartable run data in this time range.</div>'
+    chartRoot.innerHTML = '<div class="feed-empty">No chartable W&B run data in this time range.</div>'
     return
   }
 
-  chartRoot.innerHTML = '<canvas id="trainingRunsCanvas" aria-label="Training runs over time" role="img"></canvas>'
+  chartRoot.innerHTML = '<canvas id="trainingRunsCanvas" aria-label="W&B training runs over time" role="img"></canvas>'
   const canvas = document.getElementById('trainingRunsCanvas')
   if (!canvas) {
     return
@@ -1071,7 +1071,7 @@ function renderTrainingDashboard(data) {
   const jobs = data?.jobs || []
   if (!data?.available && jobs.length === 0) {
     destroyTrainingRunsChart()
-    chartRoot.innerHTML = '<div class="feed-empty">Training runs snapshot is unavailable.</div>'
+    chartRoot.innerHTML = '<div class="feed-empty">W&B training snapshot is unavailable.</div>'
     if (latestBoardContext) {
       renderHeroSummary(latestBoardContext)
       renderSummaryFeed(latestBoardContext.summaryFeed)

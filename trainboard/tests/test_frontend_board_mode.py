@@ -38,6 +38,9 @@ def test_template_defaults_to_board_mode_ui() -> None:
     assert 'id="statusPrograms"' in template
     assert 'class="hero-status-grid"' in template
     assert "https://cdn.jsdelivr.net/npm/chart.js" in template
+    assert "Weights &amp; Biases training runs by day." in template
+    assert "summary feed pulls the newest run" in template
+    assert "snapshots alongside operator updates." in template
 
 
 def test_app_enables_auto_refresh_and_buckets() -> None:
@@ -78,6 +81,10 @@ def test_app_enables_auto_refresh_and_buckets() -> None:
     assert "groupSummaryFeedPosts(orderedPosts)" in app_js
     assert "const entries = groupedPosts.map(summaryFeedRowHtml).filter(Boolean)" in app_js
     assert "buildHatchPattern" in app_js
+    assert 'aria-label="W&B training runs over time"' in app_js
+    assert "No W&B training runs in this time range." in app_js
+    assert "No chartable W&B run data in this time range." in app_js
+    assert "W&B training snapshot is unavailable." in app_js
 
 
 def test_app_uses_uniform_three_column_summary_rows() -> None:
