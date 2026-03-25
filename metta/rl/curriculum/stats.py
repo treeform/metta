@@ -79,15 +79,6 @@ class BucketAnalyzer:
         self._density_stats_cache: dict[str, dict[str, float]] | None = None
         self._density_cache_valid = False
 
-    def extract_bucket_values(self, task) -> dict[str, Any]:
-        """Extract bucket values from a task's environment configuration."""
-        bucket_values = {}
-
-        if hasattr(task, "bucket_values"):
-            bucket_values = task.bucket_values
-
-        return bucket_values
-
     def update_task_completion(self, task_id: int, bucket_values: dict[str, Any], score: float) -> None:
         """Update bucket analysis with task completion data.
 

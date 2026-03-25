@@ -35,6 +35,21 @@ def test_tree_task_generator_scopes_tasks_to_interface_variants() -> None:
     assert task_env.game.actions.actions() == full_env.game.actions.actions()
 
 
+def test_tree_task_generator_emits_bucket_values_in_generated_task() -> None:
+    generator = TreeTaskGenerator.Config(
+        game="hunger",
+        num_agents=8,
+        max_steps=250,
+        mechanics=["digest"],
+        interface_variants=hunger_mechanics(),
+    ).create()
+
+    generated = generator.get_task(0)
+
+    assert generated.bucket_values["tree_depth"] == 1.0
+    assert generated.bucket_values["num_mechanics"] == 1.0
+
+
 def test_make_tree_curriculum_from_definition_uses_definition_defaults() -> None:
     definition = MechanicsTreeDefinition(
         game="hunger",

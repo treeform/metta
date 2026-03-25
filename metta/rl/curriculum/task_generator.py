@@ -115,7 +115,6 @@ class TaskGeneratorBase:
     def __init__(self, config: TaskGeneratorConfig):
         self._config = config
         self._overrides = config.overrides
-        self._last_bucket_values: dict[str, Any] = {}
 
     def get_task(self, task_id: int) -> GeneratedTask:
         """Generate a task using task_id as seed."""

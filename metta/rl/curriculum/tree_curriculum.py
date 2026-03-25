@@ -12,6 +12,7 @@ from metta.games.games import GAMES, make_game
 from metta.rl.curriculum.curriculum import CurriculumAlgorithmConfig, CurriculumEnvConfig
 from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
 from metta.rl.curriculum.task_generator import TaskGeneratorBase, TaskGeneratorConfig, _auto_bind_config
+from metta.rl.curriculum.types import GeneratedTask
 from mettagrid.config.mettagrid_config import MettaGridConfig
 
 
@@ -110,7 +111,7 @@ class TreeTaskGenerator(TaskGeneratorBase):
         )
         self._node_weights = [1.0 / float(node.depth) for node in self._nodes]
 
-    def _generate_task(self, task_id: int, rng: random.Random) -> MettaGridConfig:
+    def _generate_task(self, task_id: int, rng: random.Random) -> GeneratedTask:
         node = rng.choices(self._nodes, weights=self._node_weights, k=1)[0]
         env = make_game(
             self._config.game,
@@ -118,20 +119,15 @@ class TreeTaskGenerator(TaskGeneratorBase):
             max_steps=self._config.max_steps,
             variants=node.variants,
         )
-        scoped = env.model_copy(deep=True)
-        scoped.game.resource_names = list(
-            dict.fromkeys([*self._interface_env.game.resource_names, *scoped.game.resource_names])
-        )
-        scoped.game.tags = list(dict.fromkeys([*self._interface_env.game.tags, *scoped.game.tags]))
-        for name, object_cfg in self._interface_env.game.objects.items():
-            if name not in scoped.game.objects:
-                scoped.game.objects[name] = object_cfg.model_copy(deep=True)
+        scoped = _scope_to_interface(env, self._interface_env)
         scoped.label = f"{scoped.label}.tree_depth_{node.depth}"
-        self._last_bucket_values = {
-            "tree_depth": float(node.depth),
-            "num_mechanics": float(len(node.mechanics)),
-        }
-        return scoped
+        return GeneratedTask(
+            config=scoped,
+            bucket_values={
+                "tree_depth": float(node.depth),
+                "num_mechanics": float(len(node.mechanics)),
+            },
+        )
 
 
 _auto_bind_config(TreeTaskGenerator)
