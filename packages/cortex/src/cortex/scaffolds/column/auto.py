@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Sequence
 
-from pydantic import BaseModel
-
 from cortex.cells import CellConfig as PublicCellConfig
 from cortex.cells import default_cells
 from cortex.config import (
@@ -19,16 +17,10 @@ from cortex.scaffolds.column import ColumnScaffold
 from cortex.scaffolds.registry import build_scaffold
 
 
-def _clone_model(model: BaseModel) -> BaseModel:
-    if hasattr(model, "model_copy"):
-        return model.model_copy(deep=True)  # pydantic v2
-    return model.copy(deep=True)  # pydantic v1
-
-
 def _as_scaffold_config(cell: PublicCellConfig | ScaffoldConfig) -> ScaffoldConfig:
     if isinstance(cell, PublicCellConfig):
         return cell.as_scaffold_config()
-    return _clone_model(cell)  # type: ignore[return-value]
+    return cell.model_copy(deep=True)
 
 
 def build_column_auto_config(
