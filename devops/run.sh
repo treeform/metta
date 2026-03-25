@@ -1,7 +1,34 @@
 #!/bin/bash
 set -euo pipefail
 
-NUM_GPUS=${NUM_GPUS:-$(command -v nvidia-smi > /dev/null && nvidia-smi --list-gpus | wc -l || echo 1)}
+detect_num_gpus() {
+  if ! command -v nvidia-smi > /dev/null 2>&1; then
+    echo 1
+    return
+  fi
+
+  local gpu_count
+  gpu_count=$(nvidia-smi --list-gpus 2> /dev/null | wc -l || true)
+  gpu_count=${gpu_count//[[:space:]]/}
+  if [[ -z "${gpu_count}" || "${gpu_count}" == "0" ]]; then
+    echo 1
+    return
+  fi
+  echo "${gpu_count}"
+}
+
+detect_cuda_archs() {
+  if ! command -v nvidia-smi > /dev/null 2>&1; then
+    return
+  fi
+
+  nvidia-smi --query-gpu=compute_cap --format=csv,noheader,nounits 2> /dev/null \
+    | awk 'NF { print $1 }' \
+    | sort -u \
+    | paste -sd';' - || true
+}
+
+NUM_GPUS=${NUM_GPUS:-$(detect_num_gpus)}
 NUM_NODES=${NUM_NODES:-1}
 MASTER_ADDR=${MASTER_ADDR:-localhost}
 MASTER_PORT=${MASTER_PORT:-12345}
@@ -31,17 +58,7 @@ export PYTORCH_ALLOC_CONF="${PYTORCH_ALLOC_CONF_VALUE}"
 unset PYTORCH_CUDA_ALLOC_CONF
 
 if [[ "${TORCH_CUDA_ARCH_LIST:-}" == "" ]]; then
-  detected_cuda_archs=""
-  if command -v nvidia-smi > /dev/null 2>&1; then
-    detected_cuda_archs="$({
-      nvidia-smi --query-gpu=compute_cap --format=csv,noheader,nounits 2> /dev/null \
-        | awk 'NF { print $1 }' \
-        | sort -u \
-        | tr '\n' ';' \
-        | sed 's/;$//'
-    })"
-  fi
-
+  detected_cuda_archs=$(detect_cuda_archs)
   if [[ -n "$detected_cuda_archs" ]] && [[ "$detected_cuda_archs" =~ ^[0-9]+(\.[0-9]+)?(;[0-9]+(\.[0-9]+)?)*$ ]]; then
     export TORCH_CUDA_ARCH_LIST="$detected_cuda_archs"
     echo "[CONFIG] TORCH_CUDA_ARCH_LIST auto-detected: $TORCH_CUDA_ARCH_LIST"
