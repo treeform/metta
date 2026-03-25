@@ -182,7 +182,7 @@ class Checkpointer(TrainerComponent):
 
         # Log latest checkpoint URI to wandb if available
         stats_reporter = getattr(self.context, "stats_reporter", None)
-        wandb_run = getattr(stats_reporter, "wandb_run", None) if stats_reporter is not None else None
+        wandb_run = stats_reporter.wandb_run if stats_reporter is not None else None
         if wandb_run is not None:
             wandb_run.log(
                 {

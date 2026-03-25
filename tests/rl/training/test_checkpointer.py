@@ -14,6 +14,23 @@ class _FakeCheckpointManager:
         return None
 
 
+class _SavingCheckpointManager(_FakeCheckpointManager):
+    def __init__(self, uri: str) -> None:
+        self.uri = uri
+        self.saved_payloads: list[dict[str, object]] = []
+
+    def save_policy_checkpoint(self, *, state_dict, architecture, epoch, optimizer_state):
+        self.saved_payloads.append(
+            {
+                "state_dict": state_dict,
+                "architecture": architecture,
+                "epoch": epoch,
+                "optimizer_state": optimizer_state,
+            }
+        )
+        return self.uri
+
+
 class _FakeDistributed:
     def __init__(self, *, is_master: bool, worker_responses: list[object] | None = None) -> None:
         self._is_master = is_master
@@ -38,6 +55,19 @@ class _FakeDistributed:
     def call_on_master_and_broadcast(self, fn):
         payload = fn() if self._is_master else None
         return self.broadcast_from_master(payload)
+
+
+class _FakePolicy:
+    def state_dict(self):
+        return {"weights": 1}
+
+
+class _FakeWandbRun:
+    def __init__(self) -> None:
+        self.logged: list[tuple[dict[str, object], int | None]] = []
+
+    def log(self, payload, step=None) -> None:
+        self.logged.append((payload, step))
 
 
 @pytest.mark.parametrize("is_master", [True, False])
@@ -142,3 +172,50 @@ def test_non_distributed_checkpointer_resolves_policy_spec_with_load_device(monk
     assert policy_spec_calls == [(canonical_uri, "cpu", False)]
     assert initialize_calls == [(policy_spec, "cpu")]
     assert checkpointer._latest_policy_uri == canonical_uri
+
+
+def test_checkpointer_logs_checkpoint_uri_to_stats_reporter_wandb() -> None:
+    checkpoint_uri = "file://./train_dir/run/checkpoints/epoch_3"
+    checkpoint_manager = _SavingCheckpointManager(checkpoint_uri)
+    wandb_run = _FakeWandbRun()
+    checkpointer = Checkpointer(
+        config=CheckpointerConfig(epoch_interval=1),
+        checkpoint_manager=checkpoint_manager,
+        distributed_helper=SimpleNamespace(
+            config=SimpleNamespace(device="cpu"),
+            is_distributed=False,
+        ),
+        policy_architecture=SimpleNamespace(),
+        policy_getter=_FakePolicy,
+        policy_name="learner0",
+    )
+    checkpointer._context = SimpleNamespace(
+        latest_policy_uris={},
+        latest_saved_policy_epoch=None,
+        agent_step=123,
+        stats_reporter=SimpleNamespace(wandb_run=wandb_run),
+    )
+
+    checkpointer._save_policy(epoch=3)
+
+    assert checkpoint_manager.saved_payloads == [
+        {
+            "state_dict": {"weights": 1},
+            "architecture": checkpointer.policy_architecture,
+            "epoch": 3,
+            "optimizer_state": None,
+        }
+    ]
+    assert checkpointer.context.latest_policy_uris == {"learner0": checkpoint_uri}
+    assert checkpointer.context.latest_saved_policy_epoch == 3
+    assert wandb_run.logged == [
+        (
+            {
+                "checkpoint/latest_uri": checkpoint_uri,
+                "checkpoint/latest_epoch": 3.0,
+                "checkpoint/learner0/latest_uri": checkpoint_uri,
+                "checkpoint/learner0/latest_epoch": 3.0,
+            },
+            123,
+        )
+    ]
