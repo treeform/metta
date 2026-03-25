@@ -4,29 +4,29 @@ This repo uses dot-separated namespaces for skill names (e.g., `pr.fix-ci`).
 
 ## Prefix map
 
-| Prefix         | Domain / Intent                                                 | Examples                                         |
-| -------------- | --------------------------------------------------------------- | ------------------------------------------------ |
-| `pr.`          | PR/Graphite/GitHub workflow                                     | pr.fix-ci, pr.summary                            |
-| `st.`          | Stack management (Graphite stacks)                              | st.make-stack, st.split                          |
-| `tr.`          | Training / run orchestration                                    | tr.cogames-command                               |
-| `db.`          | Debugging / triage                                              | db.fix-traceback                                 |
-| `do.`          | DevOps / infra / ops                                            | do.kiosk-update, do.mettabox-ops                 |
-| `cb.`          | Codebase analysis/refactor/cleanup                              | cb.review-main, cb.cleanup-refactor              |
-| `cg.`          | CoGames play / submit / dashboard                               | cg.play, cg.submit                               |
-| `game.`        | Game / player design loops, audits, profiling, and validation   | game.build-player, game.scrimmage-gauntlet       |
-| `sk.`          | Skill management (create/update/submit/sync skills)             | sk.make-skill, sk.submit-skill                   |
-| `t.`           | Testing                                                         | t.run-tests                                      |
-| `wt.`          | Git worktree utilities                                          | wt.cleanup                                       |
-| `r.`           | Repo scaffolding / package creation                             | r.make-package                                   |
-| `cf.`          | Control-flow / meta-execution                                   | cf.really                                        |
-| `hr.`          | Hiring / recruiting pipeline                                    | hr.screen-resumes                                |
-| `n.`           | Nishad-specific variants (only when truly personal)             | n.debug-jobs                                     |
-| `relh.`        | Richard-specific variants (only when truly personal)            | relh.cb.branch-hygiene                           |
-| `rl.research.` | RL research pipeline (full flow + phase skills)                 | rl.research.begin, rl.research.task-characterize |
-| `rl.feature.`  | RL feature build pipeline (spec → algorithm → launch)           | rl.feature.begin                                 |
-| `rl.improve.`  | RL recipe improvement (diagnose → fix → launch → evaluate loop) | rl.improve.begin                                 |
-| `rl.analyze.`  | RL training run analysis (signal planning + analysis)           | rl.analyze.begin, rl.analyze.analyze             |
-| `rl.bug_fix.`  | RL bug investigation pipeline (symptom → mechanism → fix plan)  | rl.bug_fix.begin                                 |
+| Prefix         | Domain / Intent                                                       | Examples                                         |
+| -------------- | --------------------------------------------------------------------- | ------------------------------------------------ |
+| `pr.`          | PR/Graphite/GitHub workflow                                           | pr.fix-ci, pr.summary                            |
+| `st.`          | Stack management (Graphite stacks)                                    | st.make-stack, st.split                          |
+| `tr.`          | Training / run orchestration                                          | tr.cogames-command                               |
+| `db.`          | Debugging / triage                                                    | db.fix-traceback                                 |
+| `do.`          | DevOps / infra / ops                                                  | do.kiosk-update, do.mettabox-ops                 |
+| `cb.`          | Codebase analysis/refactor/cleanup                                    | cb.review-main, cb.cleanup-refactor              |
+| `cg.`          | CoGames play / submit / dashboard                                     | cg.play, cg.submit                               |
+| `cg.game.`     | CoGames game / player design loops, audits, profiling, and validation | cg.game.build-player, cg.game.scrimmage-gauntlet |
+| `sk.`          | Skill management (create/update/submit/sync skills)                   | sk.make-skill, sk.submit-skill                   |
+| `t.`           | Testing                                                               | t.run-tests                                      |
+| `wt.`          | Git worktree utilities                                                | wt.cleanup                                       |
+| `r.`           | Repo scaffolding / package creation                                   | r.make-package                                   |
+| `cf.`          | Control-flow / meta-execution                                         | cf.really                                        |
+| `hr.`          | Hiring / recruiting pipeline                                          | hr.screen-resumes                                |
+| `n.`           | Nishad-specific variants (only when truly personal)                   | n.debug-jobs                                     |
+| `relh.`        | Richard-specific variants (only when truly personal)                  | relh.cb.branch-hygiene                           |
+| `rl.research.` | RL research pipeline (full flow + phase skills)                       | rl.research.begin, rl.research.task-characterize |
+| `rl.feature.`  | RL feature build pipeline (spec → algorithm → launch)                 | rl.feature.begin                                 |
+| `rl.improve.`  | RL recipe improvement (diagnose → fix → launch → evaluate loop)       | rl.improve.begin                                 |
+| `rl.analyze.`  | RL training run analysis (signal planning + analysis)                 | rl.analyze.begin, rl.analyze.analyze             |
+| `rl.bug_fix.`  | RL bug investigation pipeline (symptom → mechanism → fix plan)        | rl.bug_fix.begin                                 |
 
 ## Rules
 

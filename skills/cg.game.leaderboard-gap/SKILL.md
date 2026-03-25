@@ -1,5 +1,5 @@
 ---
-name: game.leaderboard-gap
+name: cg.game.leaderboard-gap
 description:
   Use when a CoGames player works locally but still needs a rigorous gap analysis against baselines, scrimmage
   references, or current leaderboard contenders before more tuning.
@@ -12,7 +12,8 @@ description:
 Turn "it still loses" into a concrete gap table. Compare the candidate against the best local baselines and, when
 needed, against the current published leaderboard surface using the same mission, steps, seeds, and metrics.
 
-**Announce at start:** "I’m measuring the gap to the best baselines so we know exactly what the player still needs to close."
+**Announce at start:** "I’m measuring the gap to the best baselines so we know exactly what the player still needs to
+close."
 
 ## Steps
 
@@ -56,6 +57,8 @@ uv run cogames leaderboard --season <season>
 
 ## Integration
 
-**Uses:** `game.audit-complete-episode`, `game.profile-complete-episode`  
-**Called by:** `game.build-player`  
-**Pairs with:** `game.scrimmage-gauntlet`, `cg.submit`
+**Uses:** `cg.game.audit-complete-episode`, `cg.game.profile-complete-episode`
+
+**Called by:** `cg.game.build-player`
+
+**Pairs with:** `cg.game.scrimmage-gauntlet`, `cg.submit`

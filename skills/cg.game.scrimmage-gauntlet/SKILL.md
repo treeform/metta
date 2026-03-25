@@ -1,5 +1,5 @@
 ---
-name: game.scrimmage-gauntlet
+name: cg.game.scrimmage-gauntlet
 description:
   Use when a CoGames player needs repeatable local scrimmage gates before upload, especially when the goal is to match
   or exceed leaderboard-relevant baselines without regressions.
@@ -12,7 +12,8 @@ description:
 Run a repeatable local gauntlet until the candidate meets the bar. The gauntlet should start fast, escalate to
 full-episode checks, and stop treating single-seed wins as success.
 
-**Announce at start:** "I’m running the local scrimmage gauntlet now so we only promote players that actually clear the baseline bar."
+**Announce at start:** "I’m running the local scrimmage gauntlet now so we only promote players that actually clear the
+baseline bar."
 
 ## Steps
 
@@ -46,16 +47,18 @@ uv run python cogames-agents/scripts/compare_agents.py "$(ls -dt "$OUTDIR"/* | h
 
 ## Quick Reference
 
-| Stage           | Tool                    | Purpose                         |
-| --------------- | ----------------------- | ------------------------------- |
-| Fast loop       | `quick_eval.sh`         | cheap iteration                 |
-| Real gate       | `eval_cogas.sh`         | full metric check               |
-| Multi-agent run | `benchmark_agents.sh`   | compare against baselines       |
-| Ranking         | `compare_agents.py`     | inspect deltas                  |
-| Promotion       | `cg.submit`             | publish only after local success |
+| Stage           | Tool                  | Purpose                          |
+| --------------- | --------------------- | -------------------------------- |
+| Fast loop       | `quick_eval.sh`       | cheap iteration                  |
+| Real gate       | `eval_cogas.sh`       | full metric check                |
+| Multi-agent run | `benchmark_agents.sh` | compare against baselines        |
+| Ranking         | `compare_agents.py`   | inspect deltas                   |
+| Promotion       | `cg.submit`           | publish only after local success |
 
 ## Integration
 
-**Uses:** `game.leaderboard-gap`  
-**Called by:** `game.build-player`  
+**Uses:** `cg.game.leaderboard-gap`
+
+**Called by:** `cg.game.build-player`
+
 **Pairs with:** `cg.submit`, `cg.test`

@@ -1,5 +1,5 @@
 ---
-name: game.generate-assets
+name: cg.game.generate-assets
 description:
   Use when a CoGames-style game is mechanically working but still has missing, placeholder, wrongly themed, or
   non-namespaced art, terrain, or atlas entries.
@@ -12,16 +12,16 @@ description:
 Generate or reuse art only after the game already plays. The target is a game-local, namespaced asset set that matches
 the intended theme and renders cleanly in Mettascope without `unknown` placeholders.
 
-**Announce at start:** "I’m using game.generate-assets: I’ll generate or namespace the game’s art, then prove the atlas and render path are clean before moving on."
+**Announce at start:** "I’m using cg.game.generate-assets: I’ll generate or namespace the game’s art, then prove the
+atlas and render path are clean before moving on."
 
 ## Workflow
 
-1. Start from the live game, not the prompt list.
-   Run the current play command first and note exactly which entities are visually wrong: missing stations, wrong biome,
-   placeholder sprites, mixed folders, or unreadable terrain.
+1. Start from the live game, not the prompt list. Run the current play command first and note exactly which entities are
+   visually wrong: missing stations, wrong biome, placeholder sprites, mixed folders, or unreadable terrain.
 
-2. Find the game-local asset workflow.
-   Prefer the scripts and prompt TSV that already live with the game. Examples from prior branches:
+2. Find the game-local asset workflow. Prefer the scripts and prompt TSV that already live with the game. Examples from
+   prior branches:
 
    ```bash
    python metta/games/among_us/assets/scripts/generate_assets.py \
@@ -36,17 +36,15 @@ the intended theme and renders cleanly in Mettascope without `unknown` placehold
      --out-dir packages/mettagrid/nim/mettascope/data
    ```
 
-3. Namespace the assets per game.
-   Keep assets under a game-specific folder such as `data/amongus`, `data/overcooked`, or `data/diplomacy`. Do not mix
-   new sprites into shared generic folders if the game is supposed to own them.
+3. Namespace the assets per game. Keep assets under a game-specific folder such as `data/amongus`, `data/overcooked`, or
+   `data/diplomacy`. Do not mix new sprites into shared generic folders if the game is supposed to own them.
 
-4. Reuse nearby art when it is genuinely the right fit.
-   Borrow or adapt existing scripts/assets from similar games when that keeps the visual language coherent, but localize
-   the prompts, paths, and output names to the target game.
+4. Reuse nearby art when it is genuinely the right fit. Borrow or adapt existing scripts/assets from similar games when
+   that keeps the visual language coherent, but localize the prompts, paths, and output names to the target game.
 
-5. Verify the render path immediately.
-   Add focused asset tests near `tests/metta/games/<game>/test_assets.py`, then run a headless and GUI smoke check.
-   Fail the pass if the world still looks like the wrong game or if atlas warnings fall back to unknown placeholders.
+5. Verify the render path immediately. Add focused asset tests near `tests/metta/games/<game>/test_assets.py`, then run
+   a headless and GUI smoke check. Fail the pass if the world still looks like the wrong game or if atlas warnings fall
+   back to unknown placeholders.
 
 ## Exit Criteria
 
@@ -59,4 +57,5 @@ the intended theme and renders cleanly in Mettascope without `unknown` placehold
 ## Integration
 
 **Uses:** `cf.bop-it`, `t.run-tests`, `db.agent-browser-layout-debug`
-**Pairs with:** `game.core-mechanics`, `game.variant-tree`
+
+**Pairs with:** `cg.game.core-mechanics`, `cg.game.variant-tree`
