@@ -385,6 +385,86 @@ def test_build_summary_feed_merges_manual_posts_and_training_runs(
     assert payload["posts"][1]["related_ids"] == ["2026-03-24T120000Z-layout"]
     assert payload["posts"][1]["command"].startswith("./tools/run.py")
     assert payload["posts"][1]["metric_value"] == "7.210"
+    assert payload["posts"][1]["summary_header"] == "Cogsguard: Lab monthly compute running"
+    assert "This cogsguard training run is named" in payload["posts"][1]["summary_body"]
+
+
+def test_build_training_run_summary_generates_english_fallback_from_name_and_actor() -> None:
+    header, body = server_module._build_training_run_summary(
+        {
+            "job_name": "subho.cogsguard.no_teacher.no_routed.clips.objective_mine.march25",
+            "user": "subho@softmax.com",
+        }
+    )
+
+    assert header == "Cogsguard: Clips objective mine without teacher guidance without routed actions"
+    assert (
+        body
+        == "This cogsguard training run targets Clips objective mine without teacher guidance without routed actions. "
+        "It was started by subho@softmax.com on March 25."
+    )
+
+
+def test_build_training_run_summary_mentions_recipe_and_pr_when_available() -> None:
+    header, body = server_module._build_training_run_summary(
+        {
+            "job_name": "relh.pr10143.slankyteacherkick.adaworld.20260325c",
+            "user": "relh@softmax.com",
+            "run_command": (
+                "./tools/run.py recipes.experiment.cogsguard.train "
+                "run=relh.pr10143.slankyteacherkick.adaworld.20260325c"
+            ),
+        }
+    )
+
+    assert header == "Cogsguard: Slankyteacherkick adaworld"
+    assert body == (
+        'This cogsguard training run is named "slankyteacherkick adaworld". '
+        "It tracks PR 10143. It was started by relh@softmax.com on March 25."
+    )
+
+
+def test_build_summary_feed_attaches_generated_summary_fields_to_standalone_training_runs(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _reset_feed_cache_state()
+    _reset_training_dashboard_cache_state()
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_BUCKET_ENV, raising=False)
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_PREFIX_ENV, raising=False)
+
+    local_snapshot = tmp_path / "training-dashboard" / "latest.json"
+    local_snapshot.parent.mkdir(parents=True, exist_ok=True)
+    local_snapshot.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-03-25T19:21:37Z",
+                "jobs": [
+                    {
+                        "job_id": "subho.cogsguard.no_teacher.no_routed.clips.objective_mine.march25",
+                        "job_name": "subho.cogsguard.no_teacher.no_routed.clips.objective_mine.march25",
+                        "status": "FAILED",
+                        "submitted_at": 1742932828,
+                        "user": "subho@softmax.com",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    payload = server_module.build_summary_feed(tmp_path)
+
+    assert len(payload["posts"]) == 1
+    assert payload["posts"][0]["kind"] == "training_run"
+    assert payload["posts"][0]["summary_header"] == (
+        "Cogsguard: Clips objective mine without teacher guidance without routed actions"
+    )
+    assert (
+        payload["posts"][0]["summary_body"]
+        == "This cogsguard training run targets Clips objective mine without teacher guidance without routed actions. "
+        "It was started by subho@softmax.com on March 25."
+    )
 
 
 def test_build_training_dashboard_snapshot_reads_local_file_when_s3_bucket_unset(

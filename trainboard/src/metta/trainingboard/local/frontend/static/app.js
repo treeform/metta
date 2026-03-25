@@ -415,9 +415,9 @@ function summaryFeedRowHtml(group) {
 
   const summaryTime = formatDateOnly(primaryNarrative?.timestamp || firstPost.timestamp)
   const summaryStyle = primaryNarrative ? kindStyle(primaryNarrative.kind) : { badge: 'default', label: 'Summary' }
-  const summaryHeader = escapeHtml(primaryNarrative?.header || 'Summary N/A')
-  const summaryBody = escapeHtml(primaryNarrative?.body || 'No linked operator note yet.')
-  const isSummaryExpandable = String(primaryNarrative?.body || '').trim().length > 220
+  const summaryHeader = escapeHtml(primaryNarrative?.header || primaryRun?.summary_header || 'Summary N/A')
+  const summaryBody = escapeHtml(primaryNarrative?.body || primaryRun?.summary_body || 'No linked operator note yet.')
+  const isSummaryExpandable = String(primaryNarrative?.body || primaryRun?.summary_body || '').trim().length > 220
   const additionalNarratives = narrativePosts.slice(1)
   const secondaryTitles = additionalNarratives
     .slice(0, 2)

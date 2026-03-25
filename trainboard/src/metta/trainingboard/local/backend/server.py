@@ -6,6 +6,8 @@ import argparse
 import json
 import mimetypes
 import os
+import re
+import shlex
 import sys
 import time
 import urllib.parse
@@ -84,6 +86,24 @@ _feed_s3_client: Optional[Any] = None
 _training_dashboard_cache_payload: Optional[dict] = None
 _training_dashboard_cache_key: Optional[tuple[str, str, str, str]] = None
 _training_dashboard_cache_expires_at: float = 0.0
+_RUN_MONTH_PATTERN = re.compile(
+    r"^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|"
+    r"january|february|march|april|june|july|august|september|october|november|december)"
+    r"(\d{1,2})$",
+    re.IGNORECASE,
+)
+_RUN_COMPACT_DATE_PATTERN = re.compile(r"^(20\d{2})(\d{2})(\d{2})([a-z])?$", re.IGNORECASE)
+_RUN_PR_PATTERN = re.compile(r"^pr(\d+)$", re.IGNORECASE)
+_RUN_TOKEN_LABELS = {
+    "cogsguard": ("Cogsguard", True),
+    "clips": ("Clips", True),
+    "cogs": ("Cogs", True),
+    "objective_mine": ("objective mine", True),
+    "no_teacher": ("without teacher guidance", True),
+    "teacher": ("with teacher guidance", True),
+    "no_routed": ("without routed actions", True),
+    "routed": ("with routed actions", True),
+}
 
 
 def _normalize_base_path(raw: str) -> str:
@@ -586,6 +606,141 @@ def _iso_timestamp_from_unix_seconds(seconds: Any) -> str:
     return datetime.fromtimestamp(numeric, tz=UTC).isoformat().replace("+00:00", "Z")
 
 
+def _title_case_phrase(value: str) -> str:
+    phrase = value.strip()
+    if not phrase:
+        return ""
+    return phrase[0].upper() + phrase[1:]
+
+
+def _actor_handle(actor: str) -> str:
+    handle = actor.strip().split("@", 1)[0]
+    return handle.lower()
+
+
+def _extract_recipe_label(command: str) -> str:
+    if not command.strip():
+        return ""
+    try:
+        parts = shlex.split(command)
+    except ValueError:
+        parts = command.split()
+    for part in parts:
+        if part.endswith(".train"):
+            recipe_name = part.rsplit(".", 2)[-2].replace("_", " ").strip()
+            if recipe_name:
+                return _title_case_phrase(recipe_name)
+    return ""
+
+
+def _infer_recipe_label_from_tokens(tokens: list[str]) -> str:
+    for token in tokens:
+        normalized = token.strip().lower()
+        if normalized == "cogsguard":
+            return "Cogsguard"
+    return ""
+
+
+def _humanize_run_token(token: str) -> tuple[str, bool]:
+    normalized = token.strip().lower()
+    if not normalized:
+        return "", False
+    if normalized in _RUN_TOKEN_LABELS:
+        return _RUN_TOKEN_LABELS[normalized]
+    if normalized.startswith("routed_"):
+        suffix = token.split("_", 1)[1].replace("_", " ").strip()
+        if suffix:
+            return f"with routed {suffix}", True
+    if match := _RUN_PR_PATTERN.match(normalized):
+        return f"PR {match.group(1)}", True
+    if match := _RUN_MONTH_PATTERN.match(normalized):
+        month_token, day = match.groups()
+        month_name = month_token[:3].capitalize() if len(month_token) <= 3 else month_token.capitalize()
+        return f"{month_name} {int(day)}", True
+    if match := _RUN_COMPACT_DATE_PATTERN.match(normalized):
+        year, month, day, _suffix = match.groups()
+        try:
+            parsed_date = datetime(int(year), int(month), int(day), tzinfo=UTC)
+        except ValueError:
+            return token.replace("_", " "), False
+        return f"{parsed_date.strftime('%B')} {parsed_date.day}", True
+    return token.replace("_", " "), False
+
+
+def _build_training_run_summary(job: dict[str, Any]) -> tuple[str, str]:
+    job_name = str(job.get("job_name") or "").strip()
+    actor = str(job.get("user") or "").strip()
+    actor_key = _actor_handle(actor)
+    command = str(job.get("run_command") or "").strip()
+    recipe_label = _extract_recipe_label(command)
+    tokens = [token for token in job_name.split(".") if token]
+    if not recipe_label:
+        recipe_label = _infer_recipe_label_from_tokens(tokens)
+
+    subject_phrases: list[str] = []
+    modifier_phrases: list[str] = []
+    known_detail_count = 0
+    pr_labels: list[str] = []
+    date_labels: list[str] = []
+    for index, token in enumerate(tokens):
+        normalized = token.strip().lower()
+        if not normalized:
+            continue
+        if index == 0 and actor_key and normalized == actor_key:
+            continue
+        label, is_known = _humanize_run_token(token)
+        if not label:
+            continue
+        if label.startswith("PR "):
+            pr_labels.append(label)
+            continue
+        if _RUN_MONTH_PATTERN.match(normalized) or _RUN_COMPACT_DATE_PATTERN.match(normalized):
+            date_labels.append(label)
+            continue
+        if recipe_label and label.lower() == recipe_label.lower():
+            known_detail_count += int(is_known)
+            continue
+        if label.startswith(("with ", "without ")):
+            modifier_phrases.append(label)
+        else:
+            subject_phrases.append(label)
+        known_detail_count += int(is_known)
+
+    detail_phrases = [*subject_phrases, *modifier_phrases]
+    header_detail = " ".join(detail_phrases).strip()
+    if recipe_label and header_detail:
+        summary_header = f"{recipe_label}: {_title_case_phrase(header_detail)}"
+    elif header_detail:
+        summary_header = _title_case_phrase(header_detail)
+    elif recipe_label:
+        summary_header = f"{recipe_label} training run"
+    elif job_name:
+        summary_header = _title_case_phrase(job_name.replace(".", " ").replace("_", " "))
+    else:
+        summary_header = "Training run"
+
+    recipe_phrase = f"{recipe_label} training run" if recipe_label else "training run"
+    if header_detail and known_detail_count > 0:
+        lead = f"This {recipe_phrase.lower()} targets {header_detail}."
+    elif header_detail:
+        lead = f'This {recipe_phrase.lower()} is named "{header_detail}".'
+    elif job_name:
+        lead = f'This {recipe_phrase.lower()} is named "{job_name}".'
+    else:
+        lead = "This training run has no additional metadata yet."
+
+    details: list[str] = [lead]
+    if pr_labels:
+        details.append(f"It tracks {' and '.join(pr_labels)}.")
+    if actor and date_labels:
+        details.append(f"It was started by {actor} on {date_labels[0]}.")
+    elif actor:
+        details.append(f"It was started by {actor}.")
+    elif date_labels:
+        details.append(f"It was logged on {date_labels[0]}.")
+    return summary_header, " ".join(details)
+
+
 def _training_dashboard_feed_posts(training_dashboard: dict) -> list[FeedPost]:
     if not training_dashboard.get("available"):
         return []
@@ -613,12 +768,15 @@ def _training_dashboard_feed_posts(training_dashboard: dict) -> list[FeedPost]:
         related_ids = job.get("feed_related_ids") or job.get("related_ids") or []
         if isinstance(related_ids, str):
             related_ids = [related_ids]
+        summary_header, summary_body = _build_training_run_summary(job)
         post = FeedPost(
             post_id=f"training-run-{job_id or job_name}",
             kind="training_run",
             timestamp=_iso_timestamp_from_unix_seconds(submitted_at),
             header=job_name,
             body="",
+            summary_header=summary_header,
+            summary_body=summary_body,
             link_url=str(job.get("wandb_url") or ""),
             link_label="Open run",
             thread_id=str(job.get("feed_thread_id") or job.get("thread_id") or ""),

@@ -308,6 +308,8 @@ class FeedPost(BaseModel):
     timestamp: str
     header: str
     body: str = ""
+    summary_header: str = ""
+    summary_body: str = ""
     link_url: str = ""
     link_label: str = ""
     thread_id: str = ""

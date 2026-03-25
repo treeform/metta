@@ -92,7 +92,16 @@ def test_app_uses_uniform_three_column_summary_rows() -> None:
     assert "const metricLabel = escapeHtml(primaryRun?.metric_label || 'Junction held')" in app_js
     assert "const metricValue = escapeHtml(primaryRun?.metric_value || 'N/A')" in app_js
     assert "const runHeader = primaryRun" in app_js
-    assert "const summaryHeader = escapeHtml(primaryNarrative?.header || 'Summary N/A')" in app_js
+    assert (
+        "const summaryHeader = escapeHtml("
+        "primaryNarrative?.header || primaryRun?.summary_header || 'Summary N/A'"
+        ")" in app_js
+    )
+    assert (
+        "const summaryBody = escapeHtml("
+        "primaryNarrative?.body || primaryRun?.summary_body || 'No linked operator note yet.'"
+        ")" in app_js
+    )
     assert ".feed-item-run" in template
     assert ".feed-thread-row" in template
     assert ".feed-thread-rail" in template
