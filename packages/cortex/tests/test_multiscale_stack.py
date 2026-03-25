@@ -181,9 +181,6 @@ def test_multiscale_stack_parallel_matches_sequential_reference_with_resets() ->
 
 
 def test_multiscale_stack_compile_uses_column_expert_compile(monkeypatch: pytest.MonkeyPatch) -> None:
-    if not hasattr(torch, "compile"):
-        pytest.skip("torch.compile is unavailable")
-
     compiled_modules: list[torch.nn.Module] = []
 
     def fake_compile(module: torch.nn.Module) -> torch.nn.Module:

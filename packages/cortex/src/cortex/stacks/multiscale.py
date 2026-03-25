@@ -55,7 +55,7 @@ class MultiScaleStack(nn.Module):
         if compile_requested and not torch.cuda.is_available():
             logger.warning("Disabling scaffold compilation for MultiScaleStack: running on CPU.")
             compile_requested = False
-        if compile_requested and hasattr(torch, "compile"):
+        if compile_requested:
             self._compiled_shared_layers = self._compile_layers_for_training(self.shared_layers)
             self._compiled_split_layers = {
                 split: self._compile_layers_for_training(split_layers)
