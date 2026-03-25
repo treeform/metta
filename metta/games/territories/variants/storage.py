@@ -56,7 +56,7 @@ class StorageVariant(CoGameMissionVariant):
         )
 
         env.game.render.assets["cache"] = [
-            RenderAsset(asset="chest", resources=["food"]),
+            RenderAsset(asset="chest", resources={"food": 1}),
             RenderAsset(asset="chest"),
         ]
         env.game.render.object_status["cache"] = {

@@ -40,7 +40,7 @@ class CropsVariant(CoGameMissionVariant):
         )
 
         env.game.render.assets["crop"] = [
-            RenderAsset(asset="junction.working", resources=["food"]),
+            RenderAsset(asset="junction.working", resources={"food": 1}),
             RenderAsset(asset="junction"),
         ]
         env.game.render.object_status["crop"] = {

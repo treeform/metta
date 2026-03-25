@@ -48,7 +48,7 @@ class BarricadeVariant(CoGameMissionVariant):
         )
 
         env.game.render.assets["barricade"] = [
-            RenderAsset(asset="generator", resources=["wall_hp"]),
+            RenderAsset(asset="generator", resources={"wall_hp": 1}),
             RenderAsset(asset="generator"),
         ]
         env.game.render.object_status["barricade"] = {

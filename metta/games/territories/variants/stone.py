@@ -51,7 +51,7 @@ class StoneVariant(CoGameMissionVariant):
         )
 
         env.game.render.assets["stone_deposit"] = [
-            RenderAsset(asset="mine", resources=["stone"]),
+            RenderAsset(asset="mine", resources={"stone": 1}),
             RenderAsset(asset="mine"),
         ]
         env.game.render.object_status["stone_deposit"] = {

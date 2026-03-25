@@ -46,5 +46,5 @@ class HerbivoreVariant(CoGameMissionVariant):
         env.game.map_builder.instance.hub.stations.append("herbivore_station")
         env.game.map_builder.instance.hub.stations.append("herbivore_station")
 
-        env.game.render.assets["agent"].append(RenderAsset(asset="scout", resources=["herbivore"]))
+        env.game.render.assets["agent"].append(RenderAsset(asset="scout", resources={"herbivore": 1}))
         env.game.render.assets["herbivore_station"] = [RenderAsset(asset="scout")]

@@ -28,7 +28,7 @@ class PlantVariant(CoGameMissionVariant):
     def modify_env(self, mission, env: MettaGridConfig) -> None:
         env.game.objects["plant"] = plant_config()
         env.game.render.assets["plant"] = [
-            RenderAsset(asset="junction.working", resources=["food"]),
+            RenderAsset(asset="junction.working", resources={"food": 1}),
             RenderAsset(asset="junction"),
         ]
         env.game.render.object_status["plant"] = {
