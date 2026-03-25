@@ -239,7 +239,7 @@ class CortexStackConfig(BaseModel):
 
     scaffolds: list[SerializeAsAny[ScaffoldConfig]]
     d_hidden: int = Field(ge=1)
-    post_norm: bool = Field(default=True)
+    post_norm: bool = Field(default=False)
     compile_scaffolds: bool = Field(default=True)
     routed_adapter: RoutedAdapterConfig | None = Field(default=None)
 
@@ -293,7 +293,7 @@ class MultiScaleStackConfig(BaseModel):
         ge=1,
         description="Index of the first split-specific layer; all prior layers are shared.",
     )
-    post_norm: bool = Field(default=True)
+    post_norm: bool = Field(default=False)
     compile_scaffolds: bool = Field(default=True)
 
     @field_validator("splits")

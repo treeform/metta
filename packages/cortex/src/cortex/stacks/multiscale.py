@@ -507,7 +507,7 @@ def build_multiscale_stack_config(
     num_layers: int = 2,
     layers: Sequence[Sequence[PublicCellConfig | ScaffoldConfig]] | None = None,
     router: RouterConfig | None = None,
-    post_norm: bool = True,
+    post_norm: bool = False,
     compile_scaffolds: bool = True,
 ) -> MultiScaleStackConfig:
     configured_layers = _resolve_layers(num_layers=num_layers, layers=layers)
@@ -543,7 +543,7 @@ def build_multiscale_stack(
     num_layers: int = 2,
     layers: Sequence[Sequence[PublicCellConfig | ScaffoldConfig]] | None = None,
     router: RouterConfig | None = None,
-    post_norm: bool = True,
+    post_norm: bool = False,
     compile_scaffolds: bool = True,
 ) -> MultiScaleStack:
     cfg = build_multiscale_stack_config(
