@@ -7,7 +7,6 @@ from typing import Sequence, cast
 
 import torch
 import torch.nn as nn
-from pydantic import BaseModel
 from tensordict import TensorDict
 
 from cortex.cells import CellConfig as PublicCellConfig
@@ -571,13 +570,7 @@ def _resolve_layers(
         if not configured_layers:
             raise ValueError("layers produced no multiscale layers")
         return configured_layers
-    return [[cast(PublicCellConfig, _clone_model(cell)) for cell in default_cells()] for _ in range(num_layers)]
-
-
-def _clone_model(model: BaseModel) -> BaseModel:
-    if hasattr(model, "model_copy"):
-        return model.model_copy(deep=True)
-    return model.copy(deep=True)
+    return [[cast(PublicCellConfig, cell.model_copy(deep=True)) for cell in default_cells()] for _ in range(num_layers)]
 
 
 __all__ = [
