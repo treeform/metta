@@ -99,8 +99,7 @@ class TaskGenerator(Protocol):
 
 def _auto_bind_config(cls: type) -> None:
     """Bind a TaskGeneratorBase subclass's nested Config to it."""
-    if hasattr(cls, "Config"):
-        cls.Config._generator_cls = cls  # type: ignore[assignment]
+    cls.Config._generator_cls = cls  # type: ignore[assignment]
 
 
 class TaskGeneratorBase:
