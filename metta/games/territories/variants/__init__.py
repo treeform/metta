@@ -12,6 +12,7 @@ from metta.games.territories.variants.hp import HpVariant
 from metta.games.territories.variants.mating import MatingVariant
 from metta.games.territories.variants.metabolism import MetabolismVariant
 from metta.games.territories.variants.multi_year import MultiYear5Variant, MultiYear10Variant
+from metta.games.territories.variants.reproduction import ReproductionVariant
 from metta.games.territories.variants.seasons import SeasonsVariant
 from metta.games.territories.variants.stone import StoneVariant
 from metta.games.territories.variants.storage import StorageVariant
@@ -30,6 +31,7 @@ VARIANTS = [
     MetabolismVariant(),
     MultiYear5Variant(),
     MultiYear10Variant(),
+    ReproductionVariant(),
     SeasonsVariant(),
     StoneVariant(),
     StorageVariant(),

@@ -6,7 +6,7 @@ from cogames.core import CoGameMissionVariant, Deps
 from metta.games.territories.variants.combat import CombatVariant
 from metta.games.territories.variants.stone import StoneVariant
 from mettagrid.config.action_config import ChangeVibeActionConfig
-from mettagrid.config.filter import HandlerTarget, TargetLocEmptyFilter, VibeFilter
+from mettagrid.config.filter import HandlerTarget, ResourceFilter, TargetLocEmptyFilter, VibeFilter
 from mettagrid.config.handler_config import Handler
 from mettagrid.config.mettagrid_config import MettaGridConfig
 from mettagrid.config.mutation import ResourceDeltaMutation, SpawnObjectMutation
@@ -36,6 +36,7 @@ class BuildingVariant(CoGameMissionVariant):
             name="build_wall",
             filters=[
                 VibeFilter(target=HandlerTarget.ACTOR, vibe="hammer"),
+                ResourceFilter(target=HandlerTarget.ACTOR, resources={"stone": BUILD_STONE_COST}),
                 TargetLocEmptyFilter(),
             ],
             mutations=[

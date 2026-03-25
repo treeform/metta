@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from cogames.core import CoGameMissionVariant, Deps
 from metta.games.territories.variants.building import BuildingVariant
-from mettagrid.config.filter import HandlerTarget, TargetLocEmptyFilter, VibeFilter
+from mettagrid.config.filter import HandlerTarget, ResourceFilter, TargetLocEmptyFilter, VibeFilter
 from mettagrid.config.filter.vibe_filter import actorVibe
 from mettagrid.config.handler_config import Handler, withdraw
 from mettagrid.config.mettagrid_config import GridObjectConfig, InventoryConfig, MettaGridConfig
@@ -63,6 +63,7 @@ class BarricadeVariant(CoGameMissionVariant):
                     name="build_wall",
                     filters=[
                         VibeFilter(target=HandlerTarget.ACTOR, vibe="hammer"),
+                        ResourceFilter(target=HandlerTarget.ACTOR, resources={"stone": 1}),
                         TargetLocEmptyFilter(),
                     ],
                     mutations=[
