@@ -22,12 +22,6 @@ from cortex.config import (
 )
 
 
-def _clone_model(model: BaseModel) -> BaseModel:
-    if hasattr(model, "model_copy"):
-        return model.model_copy(deep=True)  # pydantic v2
-    return model.copy(deep=True)  # pydantic v1
-
-
 class CellConfig(BaseModel):
     """Public cell config: a scaffold with an optional nested core."""
 
@@ -37,9 +31,9 @@ class CellConfig(BaseModel):
     core: SerializeAsAny[CoreConfig | None] = Field(default=None)
 
     def as_scaffold_config(self) -> ScaffoldConfig:
-        scaffold = _clone_model(self.scaffold)
+        scaffold = self.scaffold.model_copy(deep=True)
         if self.core is not None:
-            scaffold.core = _clone_model(self.core)
+            scaffold.core = self.core.model_copy(deep=True)
         return scaffold  # type: ignore[return-value]
 
 
