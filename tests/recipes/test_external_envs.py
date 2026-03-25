@@ -130,6 +130,38 @@ def test_popgym_battleship_recipe_enables_discrete_action_wrapper() -> None:
     assert tool.training_env.external.kwargs["count_recall_error_clamp"] is None
 
 
+def test_popgym_repeat_previous_recipe_enables_history_wrappers() -> None:
+    tool = popgym.train(env_id="popgym-RepeatPreviousEasy-v0")
+
+    assert tool.training_env.external is not None
+    assert tool.training_env.external.kwargs["antialias"] is True
+    assert tool.training_env.external.kwargs["previous_action"] is True
+
+
+def test_popgym_repeat_first_recipe_enables_antialias_only() -> None:
+    tool = popgym.train(env_id="popgym-RepeatFirstEasy-v0")
+
+    assert tool.training_env.external is not None
+    assert tool.training_env.external.kwargs["antialias"] is True
+    assert tool.training_env.external.kwargs["previous_action"] is False
+
+
+def test_popgym_position_only_cartpole_enables_previous_action() -> None:
+    tool = popgym.train(env_id="popgym-PositionOnlyCartPoleEasy-v0")
+
+    assert tool.training_env.external is not None
+    assert tool.training_env.external.kwargs["antialias"] is False
+    assert tool.training_env.external.kwargs["previous_action"] is True
+
+
+def test_popgym_noisy_position_only_cartpole_enables_previous_action() -> None:
+    tool = popgym.train(env_id="popgym-NoisyPositionOnlyCartPoleEasy-v0")
+
+    assert tool.training_env.external is not None
+    assert tool.training_env.external.kwargs["antialias"] is False
+    assert tool.training_env.external.kwargs["previous_action"] is True
+
+
 def test_meltingpot_recipe_uses_flatten_defaults() -> None:
     tool = meltingpot.train()
 

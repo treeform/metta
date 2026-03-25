@@ -28,6 +28,22 @@ def _is_cartpole_env(env_id: str) -> bool:
     return "cartpole" in env_id.lower()
 
 
+def _is_position_only_cartpole_env(env_id: str) -> bool:
+    return env_id.startswith("popgym-PositionOnlyCartPole")
+
+
+def _is_noisy_position_only_cartpole_env(env_id: str) -> bool:
+    return env_id.startswith("popgym-NoisyPositionOnlyCartPole")
+
+
+def _is_repeat_previous_env(env_id: str) -> bool:
+    return env_id.startswith("popgym-RepeatPrevious")
+
+
+def _is_repeat_first_env(env_id: str) -> bool:
+    return env_id.startswith("popgym-RepeatFirst")
+
+
 def train(
     env_id: str = "popgym-VelocityOnlyCartpoleEasy-v0",
     *,
@@ -39,6 +55,13 @@ def train(
     policy_architecture: Optional[PolicyArchitecture] = None,
     teacher: Optional[TeacherConfig] = None,
 ):
+    if _is_repeat_previous_env(env_id):
+        antialias = True
+        previous_action = True
+    elif _is_position_only_cartpole_env(env_id) or _is_noisy_position_only_cartpole_env(env_id):
+        previous_action = True
+    elif _is_repeat_first_env(env_id):
+        antialias = True
     if _is_count_recall_env(env_id):
         if count_recall_fix_action_space is None:
             count_recall_fix_action_space = True
