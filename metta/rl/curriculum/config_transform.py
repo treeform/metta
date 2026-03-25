@@ -71,10 +71,8 @@ class ConfigTransformConfig(Config):
 
 
 def _auto_bind_config(cls: type) -> None:
-    """If *cls* has a nested ``Config(ConfigTransformConfig)``, bind it."""
-    cfg = getattr(cls, "Config", None)
-    if cfg is not None and isinstance(cfg, type) and issubclass(cfg, ConfigTransformConfig):
-        cfg._register_transform_cls(cls)
+    """Bind *cls* to its nested ``Config(ConfigTransformConfig)``."""
+    cls.Config._register_transform_cls(cls)
 
 
 # ---------------------------------------------------------------------------
