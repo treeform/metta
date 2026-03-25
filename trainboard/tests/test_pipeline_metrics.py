@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from metta.trainingboard.pipeline_metrics import (
+    _ensure_wandb_access,
     _extract_assignment_int,
     build_research_funnel_snapshot,
     build_research_programs_snapshot,
@@ -202,6 +203,44 @@ def test_training_pipeline_snapshot_leaves_primary_metric_empty_when_unlogged(ma
     assert snapshot.meaningful_results.primary_metric_coverage_ratio == 0.0
     assert snapshot.meaningful_results.measurable is False
     assert snapshot.assessments.meaningful_result_cadence.status == "not_measurable"
+
+
+def test_ensure_wandb_access_prefers_existing_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+    probe_calls: list[tuple[str, str]] = []
+
+    def _probe(*, entity: str, project: str) -> None:
+        probe_calls.append((entity, project))
+
+    monkeypatch.setattr("metta.trainingboard.pipeline_metrics._probe_wandb_project_access", _probe)
+    monkeypatch.setattr(
+        "metta.trainingboard.pipeline_metrics._load_wandb_api_key_from_secret",
+        lambda: (_ for _ in ()).throw(AssertionError("secret loading should not run")),
+    )
+
+    _ensure_wandb_access(entity="metta-research", project="metta")
+
+    assert probe_calls == [("metta-research", "metta")]
+
+
+def test_ensure_wandb_access_loads_secret_and_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    probe_calls: list[tuple[str, str]] = []
+    load_calls: list[str] = []
+
+    def _probe(*, entity: str, project: str) -> None:
+        probe_calls.append((entity, project))
+        if len(probe_calls) == 1:
+            raise RuntimeError("api_key not configured (no-tty)")
+
+    monkeypatch.setattr("metta.trainingboard.pipeline_metrics._probe_wandb_project_access", _probe)
+    monkeypatch.setattr(
+        "metta.trainingboard.pipeline_metrics._load_wandb_api_key_from_secret",
+        lambda: load_calls.append("WANDB_API_KEY") or True,
+    )
+
+    _ensure_wandb_access(entity="metta-research", project="metta")
+
+    assert probe_calls == [("metta-research", "metta"), ("metta-research", "metta")]
+    assert load_calls == ["WANDB_API_KEY"]
 
 
 def test_fetch_wandb_state_samples_skips_broken_summary_payload(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import math
+import os
 import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -11,6 +12,7 @@ from itertools import islice
 from pathlib import Path
 from typing import Optional, cast
 
+import boto3
 import yaml
 from pydantic import BaseModel, Field
 
@@ -59,6 +61,9 @@ _PAPER_HOST_PATTERN = re.compile(
 _REPO_PATTERN = re.compile(r"github\.com/[^\s)]+", re.IGNORECASE)
 _DIGIT_RUN_PATTERN = re.compile(r"\d{8,}")
 _ASSIGNMENT_PATTERN_TEMPLATE = r"^{name}(?:\s*:[^=]+)?\s*=\s*(?P<value>.+)$"
+WANDB_API_KEY_ENV = "WANDB_API_KEY"
+WANDB_SECRET_ID = "wandb/api-key"
+WANDB_SECRET_REGION = "us-east-1"
 
 
 class WandbRunSample(BaseModel):
@@ -77,6 +82,7 @@ def fetch_wandb_state_samples(
     per_state_limit: int,
     metric_keys: list[str] = QUALITY_METRIC_KEYS,
 ) -> list[WandbRunSample]:
+    _ensure_wandb_access(entity=entity, project=project)
     states = ("running", "finished", "crashed")
     with ThreadPoolExecutor(max_workers=len(states)) as executor:
         state_to_samples = {
@@ -94,6 +100,51 @@ def fetch_wandb_state_samples(
     for state in states:
         samples.extend(state_to_samples[state].result())
     return samples
+
+
+def _ensure_wandb_access(*, entity: str, project: str) -> None:
+    try:
+        _probe_wandb_project_access(entity=entity, project=project)
+        return
+    except Exception as exc:
+        auth_exc = exc
+
+    if _load_wandb_api_key_from_secret():
+        _probe_wandb_project_access(entity=entity, project=project)
+        return
+
+    raise auth_exc
+
+
+def _probe_wandb_project_access(*, entity: str, project: str) -> None:
+    runs = _wandb_api(timeout=12).runs(
+        f"{entity}/{project}",
+        filters={"state": "running"},
+        order="-created_at",
+        per_page=50,
+        lazy=True,
+    )
+    next(iter(runs), None)
+
+
+def _load_wandb_api_key_from_secret() -> bool:
+    if os.environ.get(WANDB_API_KEY_ENV, "").strip():
+        return True
+
+    secret_value = (
+        boto3.client("secretsmanager", region_name=WANDB_SECRET_REGION)
+        .get_secret_value(SecretId=WANDB_SECRET_ID)["SecretString"]
+        .strip()
+    )
+    if not secret_value:
+        return False
+    os.environ[WANDB_API_KEY_ENV] = secret_value
+    return True
+
+
+def _wandb_api(*, timeout: int) -> object:
+    wandb = importlib.import_module("wandb")
+    return wandb.Api(timeout=timeout)
 
 
 def build_training_pipeline_snapshot_from_samples(
