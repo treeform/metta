@@ -120,7 +120,7 @@ def test_obs_token_to_box_shim_ignores_out_of_bounds_spatial_tokens():
     assert box_obs[0, 0].sum().item() == 10.0
 
 
-def test_obs_token_to_box_shim_ignores_global_tokens():
+def test_obs_token_to_box_shim_places_global_tokens_at_center():
     policy_env_info = _build_policy_env_info()
     token_to_box = ObsTokenToBoxShim(policy_env_info, in_key="env_obs", out_key="box_obs")
 
@@ -132,9 +132,12 @@ def test_obs_token_to_box_shim_ignores_global_tokens():
 
     output_td = token_to_box(td)
     box_obs = output_td["box_obs"]
+    center_x = policy_env_info.obs_width // 2
+    center_y = policy_env_info.obs_height // 2
 
     assert box_obs[0, 0, 1, 0].item() == 10.0
-    assert box_obs.sum().item() == 10.0
+    assert box_obs[0, max_feature_id, center_x, center_y].item() == 200.0
+    assert box_obs.sum().item() == 210.0
 
 
 def test_obs_token_to_box_shim_invalid_tokens_do_not_clobber_index_zero():

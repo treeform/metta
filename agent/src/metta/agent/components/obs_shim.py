@@ -10,6 +10,9 @@ from metta.agent.components.component_config import ComponentConfig
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.policy.token_encoder import coordinates
 
+_PADDING = 0xFF
+_GLOBAL = 0xFE
+
 # =========================== Token-based observation shaping ===========================
 # The two nn.Module-based classes below are composed into ObsShaperTokens. You can simply call that class in your policy
 # for token-based observation shaping. Or you can manipulate the two classes below directly in your policy.
@@ -348,6 +351,8 @@ class ObsTokenToBoxShim(nn.Module):
         self.out_key = out_key
         self.out_width = policy_env_info.obs_width
         self.out_height = policy_env_info.obs_height
+        self._center_x = self.out_width // 2
+        self._center_y = self.out_height // 2
 
         # Determine num_layers directly from obs_features
         feature_list = list(policy_env_info.obs_features)
@@ -364,6 +369,14 @@ class ObsTokenToBoxShim(nn.Module):
 
         # Extract x/y coordinate indices (low nibble -> x/col, high nibble -> y/row)
         x_coord_indices, y_coord_indices = coordinates(token_observations, torch.long)
+        global_mask = coords_byte == _GLOBAL
+        if global_mask.any():
+            x_coord_indices = torch.where(
+                global_mask, torch.full_like(x_coord_indices, self._center_x), x_coord_indices
+            )
+            y_coord_indices = torch.where(
+                global_mask, torch.full_like(y_coord_indices, self._center_y), y_coord_indices
+            )
         atr_indices = token_observations[..., 1].long()  # Shape: [B_TT, M], ready for embedding
         atr_values = token_observations[..., 2].float()  # Shape: [B_TT, M]
 
@@ -377,8 +390,8 @@ class ObsTokenToBoxShim(nn.Module):
         )
         # Create mask for valid tokens
 
-        # 0xFF is padding, 0xFE is a global (non-spatial) token marker.
-        valid_tokens = (coords_byte != 0xFF) & (coords_byte != 0xFE)
+        # Keep global tokens by placing them at the center cell, consistent with GridObsWrapper.
+        valid_tokens = coords_byte != _PADDING
 
         # Additional validation: ensure indices are within valid range
         valid_spatial = (x_coord_indices < self.out_width) & (y_coord_indices < self.out_height)
