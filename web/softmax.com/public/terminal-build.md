@@ -1,0 +1,1 @@
+../../../packages/cogames/docs/ftue/terminal-build.md
