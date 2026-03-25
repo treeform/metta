@@ -42,9 +42,9 @@ def _get_act(act: dict, key: str, default: int = 0) -> int:
     return act.get(key, default)
 
 
-@register_cuda_teacher("dinky")
+@register_cuda_teacher("cinky")
 class CudaDinkyPolicy(MultiAgentPolicy):
-    short_names = ["dinky"]
+    short_names = ["cinky"]
 
     def __init__(
         self,
@@ -56,7 +56,7 @@ class CudaDinkyPolicy(MultiAgentPolicy):
         **kwargs,
     ):
         # Allow map_w/map_h to be overridden via URI query params, e.g.
-        # metta://policy/dinky?map_w=88&map_h=88
+        # metta://policy/cinky?map_w=88&map_h=88
         if policy_uri:
             qs = parse_qs(urlparse(policy_uri).query)
             if "map_w" in qs:

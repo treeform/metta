@@ -19,10 +19,10 @@ train.py
 
 Every teacher self-registers via `@register_cuda_teacher("name")` on its policy class.
 `CudaTeacherRunner` auto-discovers all sibling modules on first use, then looks up the
-short name from the URI (`metta://policy/dinky` → `"dinky"`).
+short name from the URI (`metta://policy/cinky` → `"cinky"`).
 
 URI query params are parsed by the policy's `__init__` and can override defaults:
-`metta://policy/dinky?map_w=88&map_h=88`
+`metta://policy/cinky?map_w=88&map_h=88`
 
 ### Compilation
 
@@ -86,7 +86,7 @@ in the `init_states` kernel. This avoids recompilation when map size changes.
 |---------|-----|-----|-------|
 | **thinky** | `metta://policy/thinky` | 128×128 compile-time | Largest, A* pathfinding, exploration |
 | **planky** | `metta://policy/planky` | runtime (default 128) | Medium, full planky logic, flat SPS across map sizes |
-| **dinky** | `metta://policy/dinky?map_w=88&map_h=88` | runtime (default 64, recommend 88) | Smallest/fastest, O(map area) sweeps |
+| **cinky** | `metta://policy/cinky?map_w=88&map_h=88` | runtime (default 64, recommend 88) | Smallest/fastest, O(map area) sweeps |
 
 ## Adding a New Teacher
 
@@ -150,9 +150,9 @@ maps to the `"myteacher"` key passed to `@register_cuda_teacher`.
 
 - **Bottleneck is global memory bandwidth**, not compute. GPU util ~12% with teachers —
   the GPU is not saturated. Each agent's state struct is read cold from global memory every step.
-- **Dinky** sweeps O(map_area) cells per step — cost scales with map size. Use 88×88 for
+- **Cinky** sweeps O(map_area) cells per step — cost scales with map size. Use 88×88 for
   tournament maps (machina_1).
 - **Planky** A* visits only cells along the path — flat SPS across all map sizes.
-- **Thinky** has inline map arrays — changing map size requires recompilation. Use planky/dinky
+- **Thinky** has inline map arrays — changing map size requires recompilation. Use planky/cinky
   pattern for runtime flexibility.
 - Fitness threshold: >80% of baseline SPS. Below this the teacher costs more than it can gain.
