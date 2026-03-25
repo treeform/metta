@@ -10,15 +10,22 @@ from torch import Tensor
 from metta.rl import mps
 
 
-def _has_pufferlib_advantage_op() -> bool:
-    namespace = getattr(torch.ops, "pufferlib", None)
-    return namespace is not None and hasattr(namespace, "compute_puff_advantage")
+def _has_pufferlib_advantage_kernel(dispatch_key: str) -> bool:
+    try:
+        return bool(torch._C._dispatch_has_kernel_for_dispatch_key("pufferlib::compute_puff_advantage", dispatch_key))
+    except RuntimeError:
+        return False
+
+
+def _has_pufferlib_advantage_cpu_kernel() -> bool:
+    return _has_pufferlib_advantage_kernel("CPU")
+
+
+def _has_pufferlib_advantage_cuda_kernel() -> bool:
+    return _has_pufferlib_advantage_kernel("CUDA")
 
 
 def _ensure_pufferlib_advantage_op_registered() -> None:
-    if _has_pufferlib_advantage_op():
-        return
-
     try:
         importlib.import_module("pufferlib._C")
     except ImportError as err:
@@ -27,7 +34,7 @@ def _ensure_pufferlib_advantage_op_registered() -> None:
             "(likely missing CUDA runtime). Install CUDA torch or build pufferlib-core from source."
         ) from err
 
-    if not _has_pufferlib_advantage_op():
+    if not (_has_pufferlib_advantage_cpu_kernel() or _has_pufferlib_advantage_cuda_kernel()):
         raise RuntimeError(
             "pufferlib Torch op registration missing: expected "
             "torch.ops.pufferlib.compute_puff_advantage after importing pufferlib._C"
@@ -128,22 +135,25 @@ def compute_advantage(
 ) -> Tensor:
     """CUDA kernel for puffer advantage with automatic CPU & MPS fallback."""
 
-    # Move tensors to device and compute advantage
-    # for mps (macbook pro)
-    # for rocm (amd gpu) - pytorch has hip version
-    if str(device) == "mps" or torch.version.hip is not None:
+    backend = "mps" if device.type == "mps" or torch.version.hip is not None else device.type
+    if backend == "mps":
         return mps.advantage(
             values, rewards, dones, importance_sampling_ratio, vtrace_rho_clip, vtrace_c_clip, gamma, gae_lambda, device
         )
 
-    # CUDA implementation using custom kernel
     _ensure_pufferlib_advantage_op_registered()
+    if backend == "cuda" and not _has_pufferlib_advantage_cuda_kernel():
+        raise RuntimeError(
+            "system.device resolved to CUDA, but pufferlib-core was built without its CUDA advantage kernel. "
+            "Reinstall pufferlib-core after setting CUDA_HOME/CUDA_PATH (or adding nvcc to PATH), or run with "
+            "system.device=cpu."
+        )
 
     tensors = [values, rewards, dones, importance_sampling_ratio, advantages]
     tensors = [t.to(device) for t in tensors]
     values, rewards, dones, importance_sampling_ratio, advantages = tensors
 
-    device_context = torch.cuda.device(device) if device.type == "cuda" else nullcontext()
+    device_context = torch.cuda.device(device) if backend == "cuda" else nullcontext()
     with device_context:
         torch.ops.pufferlib.compute_puff_advantage(
             values,

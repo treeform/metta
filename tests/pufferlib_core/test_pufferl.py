@@ -10,8 +10,18 @@ import textwrap
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+BUILD_CONFIG_PATH = REPO_ROOT / "packages" / "pufferlib-core" / "build_config.py"
 PUFFERLIB_SRC = REPO_ROOT / "packages" / "pufferlib-core" / "src"
 PUFFERLIB_PKG = PUFFERLIB_SRC / "pufferlib"
+
+
+def _load_build_config_module():
+    spec = importlib.util.spec_from_file_location("pufferlib_core_build_config", BUILD_CONFIG_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def _run_pufferl_script(script: str) -> subprocess.CompletedProcess[str]:
@@ -117,3 +127,70 @@ def test_compute_puff_advantage_falls_back_to_cpu() -> None:
         "['cpu', 'cpu', 'cpu', 'cpu', 'cpu']",
         "[[7.0, 7.0, 7.0, 7.0], [7.0, 7.0, 7.0, 7.0]]",
     ]
+
+
+def test_resolve_extension_build_config_requires_nvcc_for_cuda_home_build() -> None:
+    module = _load_build_config_module()
+
+    config = module.resolve_extension_build_config(
+        force_cuda=False,
+        disable_cuda=False,
+        cuda_home="/usr/local/cuda-12.8",
+        cuda_available=True,
+        has_nvcc=False,
+    )
+
+    assert config.build_with_cuda is False
+    assert config.cuda_home == "/usr/local/cuda-12.8"
+    assert config.warning is not None
+    assert "nvcc" in config.warning
+
+
+def test_resolve_extension_build_config_uses_cuda_home_with_nvcc() -> None:
+    module = _load_build_config_module()
+
+    config = module.resolve_extension_build_config(
+        force_cuda=False,
+        disable_cuda=False,
+        cuda_home="/usr/local/cuda-12.8",
+        cuda_available=True,
+        has_nvcc=True,
+    )
+
+    assert config.build_with_cuda is True
+    assert config.cuda_home == "/usr/local/cuda-12.8"
+    assert config.warning is None
+
+
+def test_resolve_extension_build_config_warns_when_gpu_visible_but_toolkit_missing() -> None:
+    module = _load_build_config_module()
+
+    config = module.resolve_extension_build_config(
+        force_cuda=False,
+        disable_cuda=False,
+        cuda_home=None,
+        cuda_available=True,
+    )
+
+    assert config.build_with_cuda is False
+    assert config.warning is not None
+    assert "CPU-only" in config.warning
+    assert "CUDA_HOME" in config.warning
+
+
+def test_resolve_extension_build_config_raises_when_cuda_is_forced_without_toolkit() -> None:
+    module = _load_build_config_module()
+
+    try:
+        module.resolve_extension_build_config(
+            force_cuda=True,
+            disable_cuda=False,
+            cuda_home="/usr/local/cuda-12.8",
+            cuda_available=True,
+            has_nvcc=False,
+        )
+    except RuntimeError as err:
+        assert "PUFFERLIB_BUILD_CUDA=1" in str(err)
+        assert "nvcc" in str(err)
+    else:
+        raise AssertionError("Expected forcing CUDA without a toolkit to fail")

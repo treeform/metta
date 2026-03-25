@@ -78,14 +78,15 @@ def test_td_lambda_reverse_scan_cuda_matches_pytorch() -> None:
 
 
 def test_ensure_pufferlib_advantage_op_registered_imports_pufferlib_c(monkeypatch: pytest.MonkeyPatch) -> None:
-    state = {"has_op": False}
+    state = {"has_cpu_kernel": False}
     calls: list[str] = []
 
-    monkeypatch.setattr(advantage_module, "_has_pufferlib_advantage_op", lambda: state["has_op"])
+    monkeypatch.setattr(advantage_module, "_has_pufferlib_advantage_cpu_kernel", lambda: state["has_cpu_kernel"])
+    monkeypatch.setattr(advantage_module, "_has_pufferlib_advantage_cuda_kernel", lambda: False)
 
     def fake_import_module(name: str) -> object:
         calls.append(name)
-        state["has_op"] = True
+        state["has_cpu_kernel"] = True
         return object()
 
     monkeypatch.setattr(advantage_module.importlib, "import_module", fake_import_module)
@@ -98,8 +99,32 @@ def test_ensure_pufferlib_advantage_op_registered_imports_pufferlib_c(monkeypatc
 def test_ensure_pufferlib_advantage_op_registered_raises_when_registration_still_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(advantage_module, "_has_pufferlib_advantage_op", lambda: False)
+    monkeypatch.setattr(advantage_module, "_has_pufferlib_advantage_cpu_kernel", lambda: False)
+    monkeypatch.setattr(advantage_module, "_has_pufferlib_advantage_cuda_kernel", lambda: False)
     monkeypatch.setattr(advantage_module.importlib, "import_module", lambda _name: object())
 
     with pytest.raises(RuntimeError, match="pufferlib Torch op registration missing"):
         advantage_module._ensure_pufferlib_advantage_op_registered()
+
+
+def test_compute_advantage_raises_clear_error_when_cuda_kernel_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(advantage_module, "_ensure_pufferlib_advantage_op_registered", lambda: None)
+    monkeypatch.setattr(advantage_module, "_has_pufferlib_advantage_cuda_kernel", lambda: False)
+    monkeypatch.setattr(advantage_module.torch.version, "hip", None, raising=False)
+
+    zeros = torch.zeros((2, 4), dtype=torch.float32)
+    ones = torch.ones((2, 4), dtype=torch.float32)
+
+    with pytest.raises(RuntimeError, match="built without its CUDA advantage kernel"):
+        advantage_module.compute_advantage(
+            values=zeros,
+            rewards=zeros,
+            dones=zeros,
+            importance_sampling_ratio=ones,
+            advantages=zeros.clone(),
+            gamma=0.99,
+            gae_lambda=0.95,
+            device=torch.device("cuda:0"),
+        )
