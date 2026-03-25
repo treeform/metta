@@ -434,6 +434,7 @@ def _build_ranked_task(record: ResearchPaperRecord, llm_scores: Optional[LLMTask
         gid=record.gid,
         title=record.title,
         permalink_url=record.permalink_url,
+        notes_excerpt=record.notes.strip()[:320],
         axis_scores=axis_scores,
         execution_scores=execution_scores,
         impact_score=impact_score,

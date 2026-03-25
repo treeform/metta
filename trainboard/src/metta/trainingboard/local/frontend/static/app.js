@@ -8,6 +8,10 @@ const TRAINING_RANGE_OPTIONS = [
   { id: 'three_months', label: '3 Months', days: 90 },
   { id: 'all', label: 'All Time', days: null },
 ]
+const TRAINING_NORMALIZATION_OPTIONS = [
+  { id: 'compute', label: 'Compute', unit: 'compute-hours' },
+  { id: 'wall_clock', label: 'Wall Clock', unit: 'hours' },
+]
 const TRAINING_STATUS_SERIES = [
   { key: 'SUCCEEDED', label: 'Succeeded', colorVar: '--focus' },
   { key: 'FAILED', label: 'Failed', colorVar: '--danger' },
@@ -16,9 +20,23 @@ const TRAINING_STATUS_SERIES = [
   { key: 'OTHER', label: 'Other', colorVar: '--line' },
 ]
 const DEFAULT_TRAINING_RANGE = 'month'
-const TRAINING_RUN_ROW_LIMIT = 18
+const DEFAULT_TRAINING_NORMALIZATION = 'compute'
+const TRAINING_RUN_ROW_LIMIT = 8
+const RELATIVE_ACCELERATOR_SCALE = {
+  H100: 4.0,
+  H200: 4.5,
+  A100: 2.4,
+  V100: 1.25,
+  L40S: 1.7,
+  L4: 1.0,
+  A10G: 0.8,
+  T4: 0.35,
+}
 let selectedTrainingRange = DEFAULT_TRAINING_RANGE
+let selectedTrainingNormalization = DEFAULT_TRAINING_NORMALIZATION
 let trainingRunsChart = null
+const hatchPatternCache = new Map()
+let latestBoardContext = null
 
 function readBasePath() {
   const meta = document.querySelector('meta[name="trainboard-base-path"]')
@@ -180,6 +198,8 @@ function betItemHtml(task, impactMetrics, executionMetrics) {
   const orderedImpactMetrics = impactMetrics && impactMetrics.length ? impactMetrics : Object.keys(IMPACT_METRIC_META)
   const orderedExecutionMetrics =
     executionMetrics && executionMetrics.length ? executionMetrics : Object.keys(EXECUTION_METRIC_META)
+  const detailCopy = String(task.notes_excerpt || '').trim()
+  const isExpandable = detailCopy.length > 0
   const metricPills = [
     ...orderedImpactMetrics.map((metricId) => {
       const meta = IMPACT_METRIC_META[metricId] || { short: metricId, long: metricId }
@@ -190,11 +210,38 @@ function betItemHtml(task, impactMetrics, executionMetrics) {
       return metricPillHtml(meta.short, executionScores[metricId], meta.long)
     }),
   ].join('')
+  const detailHtml = isExpandable
+    ? `
+    <div class="expandable-content" data-expand-target>
+      <div class="bet-detail-copy clamped">${escapeHtml(detailCopy || 'No operator notes captured for this task yet.')}</div>
+      <div class="bet-score-grid">
+        <div class="bet-score-card">
+          <div class="bet-score-label">Priority</div>
+          <div class="bet-score-value">${formatNumber(task.priority_score, 2)}</div>
+        </div>
+        <div class="bet-score-card">
+          <div class="bet-score-label">Impact</div>
+          <div class="bet-score-value">${formatNumber(task.impact_score, 2)}</div>
+        </div>
+        <div class="bet-score-card">
+          <div class="bet-score-label">Feasibility</div>
+          <div class="bet-score-value">${formatNumber(task.feasibility_score, 2)}</div>
+        </div>
+        <div class="bet-score-card">
+          <div class="bet-score-label">Evidence</div>
+          <div class="bet-score-value">${formatPercent(task.evidence_confidence, 0)}</div>
+        </div>
+      </div>
+    </div>
+  `
+    : ''
   return `
-    <li>
+    <li class="${isExpandable ? 'is-collapsible' : ''}">
       <div class="bet-axis">${escapeHtml(axisLabel)}</div>
       <div class="bet-title"><a href="${taskUrl}" target="_blank" rel="noopener noreferrer">${taskTitle}</a></div>
       <div class="bet-metrics">${metricPills}</div>
+      ${detailHtml}
+      ${isExpandable ? expandToggleHtml() : ''}
     </li>
   `
 }
@@ -265,6 +312,7 @@ function formatDateOnly(value) {
 const KIND_STYLES = {
   analysis: { badge: 'analysis', label: 'Analysis' },
   experiment: { badge: 'experiment', label: 'Experiment' },
+  training_run: { badge: 'training-run', label: 'Training Run' },
 }
 
 function kindStyle(kind) {
@@ -274,38 +322,218 @@ function kindStyle(kind) {
   return KIND_STYLES[key] || { badge: 'default', label: kind || 'Update' }
 }
 
-function feedItemHtml(post) {
-  const style = kindStyle(post.kind)
-  const header = escapeHtml(post.header || 'Untitled')
-  const bodyText = escapeHtml(post.body || '')
-  const time = formatDateOnly(post.timestamp)
-  const linkUrl = safeHttpUrl(post.link_url)
-  const linkHtml = linkUrl
-    ? `<div class="feed-item-link"><a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer">View details &rarr;</a></div>`
-    : ''
+function expandToggleHtml(label = 'Expand', collapseLabel = 'Collapse') {
+  return `<button type="button" class="expand-toggle" data-expand-toggle data-expand-label="${escapeHtml(label)}" data-collapse-label="${escapeHtml(collapseLabel)}">${escapeHtml(label)}</button>`
+}
+
+function feedTimestampMs(timestamp) {
+  const parsed = new Date(timestamp)
+  return Number.isFinite(parsed.getTime()) ? parsed.getTime() : 0
+}
+
+function trainingRunTimestampMs(job) {
+  const seconds = Number(job?.submitted_at)
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0
+}
+
+function trainingRunStatusTone(status) {
+  const normalized = normalizeTrainingStatus(status)
+  if (normalized === 'RUNNING') return 'running'
+  if (normalized === 'SUCCEEDED') return 'succeeded'
+  if (normalized === 'FAILED') return 'failed'
+  if (normalized === 'CANCELLED') return 'cancelled'
+  return 'default'
+}
+
+function prettyFeedKey(value) {
+  return String(value || '')
+    .replace(/^thread:/i, '')
+    .replace(/^feed:/i, '')
+    .replace(/[-_]+/g, ' ')
+    .trim()
+}
+
+function trainingFeedPostInRange(post) {
+  if (post.kind !== 'training_run') {
+    return true
+  }
+  const range = TRAINING_RANGE_OPTIONS.find((option) => option.id === selectedTrainingRange) || TRAINING_RANGE_OPTIONS[1]
+  if (range.days === null) {
+    return true
+  }
+  const cutoffMs = Date.now() - range.days * 24 * 60 * 60 * 1000
+  return feedTimestampMs(post.timestamp) >= cutoffMs
+}
+
+function feedLinkHtml(post, fallbackLabel = 'View details') {
+  const linkUrl = safeHttpUrl(post?.link_url)
+  if (!linkUrl) {
+    return ''
+  }
+  const linkLabel = escapeHtml(post?.link_label || fallbackLabel)
+  return `<div class="feed-item-link"><a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer">${linkLabel} &rarr;</a></div>`
+}
+
+function groupSummaryFeedPosts(posts) {
+  const groups = []
+  const threadGroups = new Map()
+  for (const post of posts) {
+    if (!trainingFeedPostInRange(post)) {
+      continue
+    }
+    const threadId = String(post.thread_id || '').trim()
+    if (!threadId) {
+      groups.push({ threadId: '', posts: [post] })
+      continue
+    }
+    if (!threadGroups.has(threadId)) {
+      const group = { threadId, posts: [] }
+      threadGroups.set(threadId, group)
+      groups.push(group)
+    }
+    threadGroups.get(threadId).posts.push(post)
+  }
+  return groups
+}
+
+function summaryFeedRowHtml(group) {
+  const posts = group.posts || []
+  const narrativePosts = posts.filter((post) => post.kind !== 'training_run')
+  const runPosts = posts.filter((post) => post.kind === 'training_run')
+  const primaryNarrative = narrativePosts[0] || null
+  const primaryRun = runPosts[0] || null
+  const firstPost = posts[0] || null
+  if (!firstPost) {
+    return ''
+  }
+
+  const threadSource = String(group.threadId || primaryNarrative?.thread_id || primaryRun?.thread_id || '').trim()
+  const threadLabel = escapeHtml(prettyFeedKey(threadSource) || threadSource || 'standalone')
+  const relatedCount = Math.max(0, posts.length - 1)
+  const groupMeta = threadSource ? `Thread ${threadLabel} · ${relatedCount} linked` : 'Standalone entry'
+  const railStatusMeta = threadSource ? `Thread ${threadLabel}` : 'Standalone entry'
+
+  const summaryTime = formatDateOnly(primaryNarrative?.timestamp || firstPost.timestamp)
+  const summaryStyle = primaryNarrative ? kindStyle(primaryNarrative.kind) : { badge: 'default', label: 'Summary' }
+  const summaryHeader = escapeHtml(primaryNarrative?.header || 'Summary N/A')
+  const summaryBody = escapeHtml(primaryNarrative?.body || 'No linked operator note yet.')
+  const isSummaryExpandable = String(primaryNarrative?.body || '').trim().length > 220
+  const additionalNarratives = narrativePosts.slice(1)
+  const secondaryTitles = additionalNarratives
+    .slice(0, 2)
+    .map((post) => escapeHtml(post.header || 'Untitled'))
+    .join(' · ')
+  const secondaryNarrativesHtml =
+    additionalNarratives.length > 0
+      ? `<div class="feed-thread-related-list">Also linked: ${secondaryTitles}${additionalNarratives.length > 2 ? ` +${additionalNarratives.length - 2} more` : ''}</div>`
+      : ''
+  const summaryLinkHtml = primaryNarrative ? feedLinkHtml(primaryNarrative, 'View note') : ''
+
+  const statusKey = normalizeTrainingStatus(primaryRun?.status)
+  const statusLabel = primaryRun ? statusKey.replaceAll('_', ' ') : 'N/A'
+  const statusTone = primaryRun ? trainingRunStatusTone(primaryRun.status) : 'default'
+  const runTime = primaryRun ? formatDate(primaryRun.timestamp) : 'N/A'
+  const actor = escapeHtml(primaryRun?.actor || primaryRun?.meta?.[0] || 'N/A')
+  const command = escapeHtml(primaryRun?.command || 'N/A')
+  const metricLabel = escapeHtml(primaryRun?.metric_label || 'Junction held')
+  const metricValue = escapeHtml(primaryRun?.metric_value || 'N/A')
+  const extraRunsLabel =
+    runPosts.length > 1 ? `<div class="feed-thread-related-list">${runPosts.length - 1} more runs linked</div>` : ''
+  const runHeader = primaryRun
+    ? trainingRunNameHtml({ job_name: primaryRun.header, wandb_url: primaryRun.link_url })
+    : 'Training Run N/A'
+  const runMeta = primaryRun ? actor : 'No linked training run yet.'
+  const runLinkHtml = primaryRun ? feedLinkHtml(primaryRun, 'Open run') : ''
+
   return `
-    <li class="feed-item">
-      <div class="feed-item-top">
-        <span class="feed-kind-badge ${style.badge}">${escapeHtml(style.label)}</span>
-        <span class="feed-time">${time}</span>
-      </div>
-      <div class="feed-item-header">${header}</div>
-      <div class="feed-item-body">${bodyText}</div>
-      ${linkHtml}
+    <li class="feed-thread-row">
+      <article class="feed-thread-card feed-thread-summary${isSummaryExpandable ? ' is-collapsible' : ''}">
+        <div class="feed-item-top">
+          <span class="feed-kind-badge ${summaryStyle.badge}">${escapeHtml(summaryStyle.label)}</span>
+          <span class="feed-time">${summaryTime}</span>
+        </div>
+        <div class="feed-item-header">${summaryHeader}</div>
+        <div class="feed-thread-group-meta">${groupMeta}</div>
+        ${secondaryNarrativesHtml}
+        <div class="feed-item-body${isSummaryExpandable ? ' clamped' : ''}" data-expand-target>${summaryBody}</div>
+        ${isSummaryExpandable ? expandToggleHtml('Expand note', 'Collapse note') : ''}
+        ${summaryLinkHtml}
+      </article>
+      <article class="feed-thread-card feed-thread-run${primaryRun ? ' feed-item-run' : ' feed-thread-placeholder'}">
+        <div class="feed-item-top">
+          <span class="feed-kind-badge training-run">Training Run</span>
+          <span class="feed-status-chip ${statusTone}">${escapeHtml(statusLabel)}</span>
+          <span class="feed-time">${escapeHtml(runTime)}</span>
+        </div>
+        <div class="feed-item-header">${runHeader}</div>
+        <div class="feed-thread-group-meta">${runMeta}</div>
+        ${extraRunsLabel}
+        <div class="feed-run-detail-grid">
+          <div class="feed-run-detail-card wide">
+            <div class="feed-run-detail-label">Command</div>
+            <code class="feed-run-command">${command}</code>
+          </div>
+        </div>
+        ${runLinkHtml}
+      </article>
+      <aside class="feed-thread-rail">
+        <div class="feed-thread-stat">
+          <div class="feed-run-detail-label">Operator</div>
+          <div class="feed-run-detail-value">${actor}</div>
+          <div class="feed-run-detail-meta">${escapeHtml(runTime)}</div>
+        </div>
+        <div class="feed-thread-stat">
+          <div class="feed-run-detail-label">Status</div>
+          <div class="feed-run-detail-value">${escapeHtml(statusLabel)}</div>
+          <div class="feed-run-detail-meta">${railStatusMeta}</div>
+        </div>
+        <div class="feed-thread-stat metric">
+          <div class="feed-run-detail-label">Junction Held</div>
+          <div class="feed-thread-metric-value">${metricValue}</div>
+          <div class="feed-run-detail-meta">${metricLabel}</div>
+        </div>
+      </aside>
     </li>
   `
 }
 
-function renderAnalysisFeed(feed) {
+function wireExpandables(root) {
+  if (!root) {
+    return
+  }
+  root.querySelectorAll('[data-expand-toggle]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const container = button.closest('.is-collapsible')
+      if (!container) {
+        return
+      }
+      const target = container.querySelector('[data-expand-target]')
+      const nextExpanded = !container.classList.contains('is-expanded')
+      container.classList.toggle('is-expanded', nextExpanded)
+      if (target) {
+        target.classList.toggle('clamped', !nextExpanded)
+      }
+      const expandLabel = button.getAttribute('data-expand-label') || 'Expand'
+      const collapseLabel = button.getAttribute('data-collapse-label') || 'Collapse'
+      button.textContent = nextExpanded ? collapseLabel : expandLabel
+    })
+  })
+}
+
+function renderSummaryFeed(feed) {
   const listRoot = document.getElementById('analysisFeedList')
   if (!listRoot) return
 
-  const posts = feed?.posts || []
-  if (posts.length === 0) {
+  const orderedPosts = [...(feed?.posts || [])].sort((left, right) => feedTimestampMs(right.timestamp) - feedTimestampMs(left.timestamp))
+  const groupedPosts = groupSummaryFeedPosts(orderedPosts)
+  const entries = groupedPosts.map(summaryFeedRowHtml).filter(Boolean)
+
+  if (entries.length === 0) {
     listRoot.innerHTML = '<li class="feed-empty">No feed updates yet.</li>'
     return
   }
-  listRoot.innerHTML = posts.map(feedItemHtml).join('')
+  listRoot.innerHTML = entries.join('')
+  wireExpandables(listRoot)
 }
 
 function renderPipelineSnapshot(pipeline) {
@@ -418,6 +646,70 @@ function renderResearchFunnel(funnel) {
   ].join('')
 }
 
+function programMetricHtml(label, value) {
+  return `
+    <div class="program-metric">
+      <div class="program-metric-label">${escapeHtml(label)}</div>
+      <div class="program-metric-value">${escapeHtml(String(value))}</div>
+    </div>
+  `
+}
+
+function researchProgramHtml(program) {
+  const sourceProjects = (program.source_project_gids || []).join(', ')
+  const isExpandable = Boolean(sourceProjects || program.pi_source)
+  return `
+    <article class="program-card${isExpandable ? ' is-collapsible' : ''}">
+      <div class="program-card-top">
+        <div>
+          <h3 class="program-title">${escapeHtml(program.program_name || program.program_id || 'Program')}</h3>
+          <p class="program-meta">Human PI: ${escapeHtml(program.human_pi || 'Unassigned')}</p>
+        </div>
+        <span class="pill">${escapeHtml(String(program.task_count || 0))} tasks</span>
+      </div>
+      <div class="program-metrics">
+        ${programMetricHtml('Experiments', Number(program.experiment_count || 0))}
+        ${programMetricHtml('Interventions', Number(program.intervention_count || 0))}
+        ${programMetricHtml('Implemented', Number(program.implemented_count || 0))}
+        ${programMetricHtml('Papers', Number(program.papers_ingested_count || 0))}
+        ${programMetricHtml('Tracked FLOPs', program.tracked_flops_label || 'Untracked')}
+      </div>
+      ${
+        isExpandable
+          ? `
+        <div class="expandable-content" data-expand-target>
+          <ul class="kv-list">
+            <li><span>PI source</span><strong>${escapeHtml(program.pi_source || 'Unknown')}</strong></li>
+            <li><span>Project IDs</span><strong>${escapeHtml(sourceProjects || '-')}</strong></li>
+          </ul>
+        </div>
+        ${expandToggleHtml('Details')}`
+          : ''
+      }
+    </article>
+  `
+}
+
+function renderResearchPrograms(snapshot) {
+  const listRoot = document.getElementById('researchProgramsList')
+  const metaRoot = document.getElementById('researchProgramsMeta')
+  if (!listRoot || !metaRoot) {
+    return
+  }
+
+  const programs = snapshot?.programs || []
+  metaRoot.textContent = `${Number(snapshot?.program_count || 0)} programs | ${Number(snapshot?.experiment_count || 0)} experiments | ${Number(snapshot?.papers_ingested_count || 0)} papers`
+
+  if (programs.length === 0) {
+    listRoot.innerHTML =
+      '<article class="program-card"><div class="feed-empty">No research programs derived yet.</div></article>'
+    return
+  }
+
+  listRoot.innerHTML = programs.map(researchProgramHtml).join('')
+  wireExpandables(listRoot)
+}
+
 function renderPipelineAudit(audit) {
   const summaryRoot = document.getElementById('pipelineBaselineSummary')
   if (!summaryRoot) {
@@ -453,14 +745,88 @@ function cssVar(name, fallback) {
   return value || fallback
 }
 
+function buildHatchPattern(ctx, color, runCount) {
+  const density = Math.max(1, Number(runCount) || 0)
+  const spacing = density <= 1 ? 14 : density <= 3 ? 10 : density <= 6 ? 7 : 5
+  const cacheKey = `${color}:${spacing}`
+  if (hatchPatternCache.has(cacheKey)) {
+    return hatchPatternCache.get(cacheKey)
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = 22
+  canvas.height = 22
+  const patternCtx = canvas.getContext('2d')
+  if (!patternCtx) {
+    return color
+  }
+  patternCtx.fillStyle = color
+  patternCtx.globalAlpha = 0.22
+  patternCtx.fillRect(0, 0, canvas.width, canvas.height)
+  patternCtx.globalAlpha = 0.95
+  patternCtx.strokeStyle = color
+  patternCtx.lineWidth = 1.5
+  for (let offset = -canvas.height; offset < canvas.width + canvas.height; offset += spacing) {
+    patternCtx.beginPath()
+    patternCtx.moveTo(offset, canvas.height)
+    patternCtx.lineTo(offset + canvas.height, 0)
+    patternCtx.stroke()
+  }
+  const pattern = ctx.createPattern(canvas, 'repeat') || color
+  hatchPatternCache.set(cacheKey, pattern)
+  return pattern
+}
+
 function normalizeTrainingStatus(status) {
   const parts = String(status || '').split('.')
   const normalized = String(parts[parts.length - 1] || '').toUpperCase()
   if (normalized.includes('SUCCEEDED')) return 'SUCCEEDED'
-  if (normalized.includes('FAILED')) return 'FAILED'
+  if (normalized.includes('FAILED') || normalized.includes('ERROR') || normalized.includes('CRASH')) return 'FAILED'
   if (normalized.includes('RUNNING')) return 'RUNNING'
   if (normalized.includes('CANCELLED')) return 'CANCELLED'
   return 'OTHER'
+}
+
+function parseTrainingResources(rawResources) {
+  const raw = String(rawResources || '')
+    .trim()
+    .toUpperCase()
+  if (!raw) {
+    return { nodeCount: 1, acceleratorCount: 1, accelerator: '', scale: 1 }
+  }
+  const nodeCountMatch = raw.match(/^(\d+)X\[/)
+  const acceleratorMatch = raw.match(/\[([A-Z0-9]+):(\d+)\]/)
+  const nodeCount = nodeCountMatch ? Math.max(1, Number(nodeCountMatch[1])) : 1
+  const accelerator = acceleratorMatch ? acceleratorMatch[1] : ''
+  const acceleratorCount = acceleratorMatch ? Math.max(1, Number(acceleratorMatch[2])) : 1
+  return {
+    nodeCount,
+    acceleratorCount,
+    accelerator,
+    scale: RELATIVE_ACCELERATOR_SCALE[accelerator] || 1,
+  }
+}
+
+function trainingDurationHours(job) {
+  const durationSeconds = Number(job?.duration_seconds)
+  if (Number.isFinite(durationSeconds) && durationSeconds > 0) {
+    return durationSeconds / 3600
+  }
+  const submittedAt = Number(job?.submitted_at)
+  if (!Number.isFinite(submittedAt) || submittedAt <= 0) {
+    return 0
+  }
+  const endAt = Number(job?.end_at)
+  const stopAt = Number.isFinite(endAt) && endAt > 0 ? endAt : Date.now() / 1000
+  return Math.max(0, (stopAt - submittedAt) / 3600)
+}
+
+function trainingMagnitude(job, normalizationId) {
+  const wallClockHours = trainingDurationHours(job)
+  if (normalizationId === 'wall_clock') {
+    return wallClockHours
+  }
+  const resources = parseTrainingResources(job?.resources)
+  return wallClockHours * resources.nodeCount * resources.acceleratorCount * resources.scale
 }
 
 function submittedDayKey(job) {
@@ -476,33 +842,46 @@ function filterTrainingJobsByRange(jobs, rangeId) {
   return jobs.filter((job) => Number(job?.submitted_at) >= cutoff)
 }
 
-function buildTrainingSeries(jobs) {
+function buildTrainingSeries(jobs, normalizationId) {
   const countsByDay = new Map()
   for (const job of jobs) {
     const day = submittedDayKey(job)
     if (!day) continue
     if (!countsByDay.has(day)) {
       countsByDay.set(day, {
-        SUCCEEDED: 0,
-        FAILED: 0,
-        RUNNING: 0,
-        CANCELLED: 0,
-        OTHER: 0,
+        SUCCEEDED: { magnitude: 0, runs: 0 },
+        FAILED: { magnitude: 0, runs: 0 },
+        RUNNING: { magnitude: 0, runs: 0 },
+        CANCELLED: { magnitude: 0, runs: 0 },
+        OTHER: { magnitude: 0, runs: 0 },
       })
     }
     const status = normalizeTrainingStatus(job?.status)
-    countsByDay.get(day)[status] += 1
+    const bucket = countsByDay.get(day)[status]
+    bucket.runs += 1
+    bucket.magnitude += trainingMagnitude(job, normalizationId)
   }
 
   const labels = [...countsByDay.keys()].sort()
   const datasets = TRAINING_STATUS_SERIES.map((series) => ({
     label: series.label,
-    data: labels.map((label) => countsByDay.get(label)[series.key]),
+    data: labels.map((label) => {
+      const bucket = countsByDay.get(label)[series.key]
+      return {
+        x: label,
+        y: Number(bucket.magnitude.toFixed(2)),
+        runCount: bucket.runs,
+      }
+    }),
     stack: 'runs',
-    backgroundColor: cssVar(series.colorVar, '#6b7f99'),
+    colorVar: series.colorVar,
+    backgroundColor(context) {
+      const color = cssVar(series.colorVar, '#6b7f99')
+      return buildHatchPattern(context.chart.ctx, color, Number(context.raw?.runCount || 0))
+    },
     borderColor: cssVar(series.colorVar, '#6b7f99'),
     borderWidth: 1,
-  })).filter((dataset) => dataset.data.some((value) => value > 0))
+  })).filter((dataset) => dataset.data.some((value) => Number(value.y) > 0))
   return { labels, datasets }
 }
 
@@ -514,18 +893,57 @@ function destroyTrainingRunsChart() {
   trainingRunsChart = null
 }
 
-function renderTrainingRangeControls(data) {
+function selectedTrainingUnit() {
+  const option =
+    TRAINING_NORMALIZATION_OPTIONS.find((entry) => entry.id === selectedTrainingNormalization) ||
+    TRAINING_NORMALIZATION_OPTIONS[0]
+  return option.unit
+}
+
+function selectedTrainingRangeLabel() {
+  const option = TRAINING_RANGE_OPTIONS.find((entry) => entry.id === selectedTrainingRange) || TRAINING_RANGE_OPTIONS[1]
+  return option.label
+}
+
+function selectedTrainingNormalizationLabel() {
+  const option =
+    TRAINING_NORMALIZATION_OPTIONS.find((entry) => entry.id === selectedTrainingNormalization) ||
+    TRAINING_NORMALIZATION_OPTIONS[0]
+  return option.label
+}
+
+function renderTrainingControls(data) {
   const controlsRoot = document.getElementById('trainingRunsControls')
   if (!controlsRoot) return
 
-  controlsRoot.innerHTML = TRAINING_RANGE_OPTIONS.map((option) => {
+  const rangeControls = TRAINING_RANGE_OPTIONS.map((option) => {
     const activeClass = option.id === selectedTrainingRange ? ' training-range-pill-active' : ''
     return `<button type="button" class="pill${activeClass}" data-range="${option.id}">${option.label}</button>`
   }).join('')
+  const normalizationControls = TRAINING_NORMALIZATION_OPTIONS.map((option) => {
+    const activeClass = option.id === selectedTrainingNormalization ? ' training-range-pill-active' : ''
+    return `<button type="button" class="pill${activeClass}" data-normalization="${option.id}">${option.label}</button>`
+  }).join('')
+  controlsRoot.innerHTML = `
+    <div class="training-controls-group">
+      <span class="training-controls-label">Range</span>
+      ${rangeControls}
+    </div>
+    <div class="training-controls-group">
+      <span class="training-controls-label">Normalize</span>
+      ${normalizationControls}
+    </div>
+  `
 
   controlsRoot.querySelectorAll('[data-range]').forEach((button) => {
     button.addEventListener('click', () => {
       selectedTrainingRange = button.getAttribute('data-range') || DEFAULT_TRAINING_RANGE
+      renderTrainingDashboard(data)
+    })
+  })
+  controlsRoot.querySelectorAll('[data-normalization]').forEach((button) => {
+    button.addEventListener('click', () => {
+      selectedTrainingNormalization = button.getAttribute('data-normalization') || DEFAULT_TRAINING_NORMALIZATION
       renderTrainingDashboard(data)
     })
   })
@@ -548,53 +966,6 @@ function trainingRunNameHtml(job) {
   return `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer">${name}</a>`
 }
 
-function trainingRunRowHtml(job) {
-  const status = normalizeTrainingStatus(job?.status).replaceAll('_', ' ')
-  const submittedAt = formatTrainingRunTimestamp(job?.submitted_at)
-  const command = escapeHtml(job.run_command || '-')
-  const metricLabel = escapeHtml(job.junction_held_metric || 'Junction held')
-  const metricValue = Number.isFinite(Number(job.junction_held_value)) ? formatNumber(job.junction_held_value, 3) : '-'
-
-  return `
-    <li class="training-run-row">
-      <div class="training-run-cell">
-        <div class="training-run-label">Experiment</div>
-        <div class="training-run-name">${trainingRunNameHtml(job)}</div>
-        <div class="training-run-meta">
-          <span>${escapeHtml(status)}</span>
-          <span>${escapeHtml(submittedAt)}</span>
-          <span>${escapeHtml(job?.user || '-')}</span>
-        </div>
-      </div>
-      <div class="training-run-cell">
-        <div class="training-run-label">Command</div>
-        <code class="training-run-command">${command}</code>
-      </div>
-      <div class="training-run-cell training-run-metric">
-        <div class="training-run-label">Junction Held</div>
-        <div class="training-run-metric-value">${metricValue}</div>
-        <div class="training-run-metric-key">${metricLabel}</div>
-      </div>
-    </li>
-  `
-}
-
-function renderTrainingRunsList(jobs) {
-  const listRoot = document.getElementById('trainingRunsList')
-  if (!listRoot) {
-    return
-  }
-  if (jobs.length === 0) {
-    listRoot.innerHTML = '<li class="feed-empty">No training runs in this time range.</li>'
-    return
-  }
-
-  const rows = [...jobs]
-    .sort((left, right) => (Number(right?.submitted_at) || 0) - (Number(left?.submitted_at) || 0))
-    .slice(0, TRAINING_RUN_ROW_LIMIT)
-  listRoot.innerHTML = rows.map(trainingRunRowHtml).join('')
-}
-
 function renderTrainingRunsChart(jobs) {
   const chartRoot = document.getElementById('trainingRunsChart')
   if (!chartRoot) {
@@ -612,7 +983,7 @@ function renderTrainingRunsChart(jobs) {
     return
   }
 
-  const { labels, datasets } = buildTrainingSeries(jobs)
+  const { labels, datasets } = buildTrainingSeries(jobs, selectedTrainingNormalization)
   if (labels.length === 0 || datasets.length === 0) {
     chartRoot.innerHTML = '<div class="feed-empty">No chartable run data in this time range.</div>'
     return
@@ -648,7 +1019,6 @@ function renderTrainingRunsChart(jobs) {
           stacked: true,
           beginAtZero: true,
           ticks: {
-            precision: 0,
             color: cssVar('--muted', '#586b85'),
           },
           grid: {
@@ -656,7 +1026,7 @@ function renderTrainingRunsChart(jobs) {
           },
           title: {
             display: true,
-            text: 'Runs',
+            text: selectedTrainingNormalization === 'compute' ? 'Compute-Adjusted Hours' : 'Wall-Clock Hours',
             color: cssVar('--text', '#102033'),
           },
         },
@@ -667,6 +1037,15 @@ function renderTrainingRunsChart(jobs) {
             color: cssVar('--text', '#102033'),
           },
         },
+        tooltip: {
+          callbacks: {
+            label(context) {
+              const magnitude = Number(context.raw?.y || 0)
+              const runCount = Number(context.raw?.runCount || 0)
+              return `${context.dataset.label}: ${formatNumber(magnitude, 2)} ${selectedTrainingUnit()} | ${runCount} run${runCount === 1 ? '' : 's'}`
+            },
+          },
+        },
       },
     },
   })
@@ -674,24 +1053,86 @@ function renderTrainingRunsChart(jobs) {
 
 function renderTrainingDashboard(data) {
   const chartRoot = document.getElementById('trainingRunsChart')
-  const listRoot = document.getElementById('trainingRunsList')
-  if (!chartRoot || !listRoot) {
+  if (!chartRoot) {
     return
   }
 
-  renderTrainingRangeControls(data)
+  renderTrainingControls(data)
 
   const jobs = data?.jobs || []
   if (!data?.available && jobs.length === 0) {
     destroyTrainingRunsChart()
     chartRoot.innerHTML = '<div class="feed-empty">Training runs snapshot is unavailable.</div>'
-    listRoot.innerHTML = '<li class="feed-empty">No training runs yet.</li>'
+    if (latestBoardContext) {
+      renderHeroSummary(latestBoardContext)
+      renderSummaryFeed(latestBoardContext.summaryFeed)
+    }
     return
   }
 
   const filteredJobs = filterTrainingJobsByRange(jobs, selectedTrainingRange)
-  renderTrainingRunsList(filteredJobs)
   renderTrainingRunsChart(filteredJobs)
+  if (latestBoardContext) {
+    renderHeroSummary(latestBoardContext)
+    renderSummaryFeed(latestBoardContext.summaryFeed)
+  }
+}
+
+function renderHeroSummary(context) {
+  const generatedNode = document.getElementById('generatedAt')
+  const scoringNode = document.getElementById('scoringMode')
+  const rangeNode = document.getElementById('statusRange')
+  const normalizationNode = document.getElementById('statusNormalization')
+  const runsNode = document.getElementById('statusTrainingRuns')
+  const runningNode = document.getElementById('statusRunningNow')
+  const programsNode = document.getElementById('statusPrograms')
+  const rankedTasksNode = document.getElementById('statusRankedTasks')
+  if (
+    !generatedNode ||
+    !scoringNode ||
+    !rangeNode ||
+    !normalizationNode ||
+    !runsNode ||
+    !runningNode ||
+    !programsNode ||
+    !rankedTasksNode
+  ) {
+    return
+  }
+
+  const snapshot = context?.snapshot || {}
+  const taskRanking = context?.taskRanking || {}
+  const pipeline = context?.pipeline || {}
+  const researchPrograms = context?.researchPrograms || {}
+  const trainingDashboard = context?.trainingDashboard || {}
+
+  const llmScoredTasks = Number(snapshot?.llm_scored_tasks || 0)
+  const tasksTotal = Number(snapshot?.tasks_total || 0)
+  const scoringSource = snapshot?.scoring_source || 'llm_only'
+  const scoringLabel = scoringSource === 'llm_only' ? 'LLM only' : scoringSource
+  const filteredTrainingRuns = filterTrainingJobsByRange(trainingDashboard?.jobs || [], selectedTrainingRange)
+  const runningNow = Number(pipeline?.experiments?.running_now || 0)
+  const rankedTasks = Number((taskRanking?.ranked_tasks || []).length)
+  const programs = Number(researchPrograms?.program_count || 0)
+  const axisCount = Number((snapshot?.ranked_axes || []).length)
+  const scoringSummary = scoringSource === 'llm_only' ? `LLM ${llmScoredTasks}/${tasksTotal}` : `${scoringLabel} ${llmScoredTasks}/${tasksTotal}`
+
+  generatedNode.textContent = `updated ${formatDate(snapshot.generated_at)}`
+  scoringNode.textContent = scoringSummary
+  rangeNode.textContent = selectedTrainingRangeLabel()
+  normalizationNode.textContent = selectedTrainingNormalizationLabel()
+  runsNode.textContent = String(filteredTrainingRuns.length)
+  runningNode.textContent = String(runningNow)
+  programsNode.textContent = String(programs)
+  rankedTasksNode.textContent = String(rankedTasks)
+
+  const statusParts = [`${llmScoredTasks}/${tasksTotal} scored`, `${axisCount} axes`]
+  if (pipeline?.available === false) {
+    statusParts.push('pipeline offline')
+  } else {
+    statusParts.push(`${runningNow} running`)
+  }
+  setStatus(statusParts.join(' | '))
 }
 
 async function fetchBoardData() {
@@ -703,7 +1144,16 @@ async function fetchBoardData() {
   return response.json()
 }
 
-function renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit, analysisFeed, trainingDashboard) {
+function renderDashboard(
+  summaryFeed,
+  snapshot,
+  taskRanking,
+  pipeline,
+  funnel,
+  researchPrograms,
+  pipelineAudit,
+  trainingDashboard
+) {
   const generatedNode = document.getElementById('generatedAt')
   const scoringNode = document.getElementById('scoringMode')
   const panelRoot = document.getElementById('axisPanels')
@@ -713,13 +1163,6 @@ function renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit,
   }
 
   const rankedAxes = snapshot?.ranked_axes || []
-  const llmScoredTasks = Number(snapshot?.llm_scored_tasks || 0)
-  const tasksTotal = Number(snapshot?.tasks_total || 0)
-  const scoringSource = snapshot?.scoring_source || 'llm_only'
-  const scoringLabel = scoringSource === 'llm_only' ? 'LLM only' : scoringSource
-
-  generatedNode.textContent = `generated: ${formatDate(snapshot.generated_at)}`
-  scoringNode.textContent = `scoring: ${scoringLabel} (${llmScoredTasks}/${tasksTotal})`
 
   panelRoot.innerHTML = rankedAxes.map(axisPanelHtml).join('')
   const rankedTasks = taskRanking?.ranked_tasks || []
@@ -733,12 +1176,15 @@ function renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit,
     bucketHtml('Next', 'next', nextTasks, impactMetrics, executionMetrics),
     bucketHtml('Later', 'later', laterTasks, impactMetrics, executionMetrics),
   ].join('')
-  renderAnalysisFeed(analysisFeed)
+  wireExpandables(topBetsRoot)
+  renderSummaryFeed(summaryFeed)
   renderPipelineSnapshot(pipeline)
   renderPipelineAssessments(pipeline)
   renderPipelineAudit(pipelineAudit)
   renderResearchFunnel(funnel)
+  renderResearchPrograms(researchPrograms)
   renderTrainingDashboard(trainingDashboard)
+  renderHeroSummary(latestBoardContext)
 }
 
 async function refreshDashboard(trigger = 'manual') {
@@ -749,24 +1195,31 @@ async function refreshDashboard(trigger = 'manual') {
   setStatus(trigger === 'auto' ? 'Auto-refreshing board...' : 'Refreshing board...')
   try {
     const board = await fetchBoardData()
+    const summaryFeed = board.summary_feed || {}
     const snapshot = board.dashboard || {}
     const taskRanking = board.task_ranking || {}
     const pipeline = board.pipeline || {}
     const pipelineAudit = board.pipeline_audit || {}
     const funnel = board.research_funnel || {}
-    const analysisFeed = board.summary_feed || {}
+    const researchPrograms = board.research_programs || {}
     const trainingDashboard = board.training_dashboard || {}
-    renderDashboard(snapshot, taskRanking, pipeline, funnel, pipelineAudit, analysisFeed, trainingDashboard)
-    const betCount = (taskRanking?.ranked_tasks || []).length
-    const axisCount = (snapshot?.ranked_axes || []).length
-    const llmScoredTasks = Number(snapshot?.llm_scored_tasks || 0)
-    const tasksTotal = Number(snapshot?.tasks_total || 0)
-    const runningNow = Number(pipeline?.experiments?.running_now || 0)
-    const allTrainingRuns = trainingDashboard?.jobs || []
-    const filteredTrainingRuns = filterTrainingJobsByRange(allTrainingRuns, selectedTrainingRange)
-    const trainingRuns = filteredTrainingRuns.length
-    setStatus(
-      `Updated ${formatDate(snapshot.generated_at)} | running ${runningNow} | ${trainingRuns} runs | ${axisCount} axes | llm ${llmScoredTasks}/${tasksTotal} | ${betCount} ranked tasks | auto-refresh ${Math.floor(AUTO_REFRESH_MS / 1000)}s`
+    latestBoardContext = {
+      summaryFeed,
+      snapshot,
+      taskRanking,
+      pipeline,
+      researchPrograms,
+      trainingDashboard,
+    }
+    renderDashboard(
+      summaryFeed,
+      snapshot,
+      taskRanking,
+      pipeline,
+      funnel,
+      researchPrograms,
+      pipelineAudit,
+      trainingDashboard,
     )
   } catch (error) {
     setStatus(`Failed to load dashboard: ${error.message}`, true)

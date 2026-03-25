@@ -111,6 +111,7 @@ class RankedTask(BaseModel):
     gid: str
     title: str
     permalink_url: str
+    notes_excerpt: str = ""
     axis_scores: dict[AxisId, float]
     execution_scores: TaskExecutionScores
     impact_score: float = Field(ge=0.0, le=1.0)
@@ -236,6 +237,31 @@ class ResearchFunnelSnapshot(BaseModel):
     stages: ResearchFunnelStages
 
 
+class ResearchProgramSummary(BaseModel):
+    program_id: str
+    program_name: str
+    source_project_gids: list[str]
+    human_pi: str
+    pi_source: str
+    task_count: int = Field(ge=0)
+    experiment_count: int = Field(ge=0)
+    intervention_count: int = Field(ge=0)
+    implemented_count: int = Field(ge=0)
+    papers_ingested_count: int = Field(ge=0)
+    tracked_flops_label: str = "Untracked"
+
+
+class ResearchProgramsSnapshot(BaseModel):
+    generated_at: str
+    program_count: int = Field(ge=0)
+    task_count: int = Field(ge=0)
+    experiment_count: int = Field(ge=0)
+    intervention_count: int = Field(ge=0)
+    implemented_count: int = Field(ge=0)
+    papers_ingested_count: int = Field(ge=0)
+    programs: list[ResearchProgramSummary]
+
+
 class CogsguardTrainDefaultsAudit(BaseModel):
     command: str
     default_layout: str
@@ -277,11 +303,21 @@ class TrainingPipelineAuditSnapshot(BaseModel):
 
 
 class FeedPost(BaseModel):
+    post_id: str = ""
     kind: str
     timestamp: str
     header: str
     body: str = ""
     link_url: str = ""
+    link_label: str = ""
+    thread_id: str = ""
+    related_ids: list[str] = Field(default_factory=list)
+    actor: str = ""
+    status: str = ""
+    meta: list[str] = Field(default_factory=list)
+    command: str = ""
+    metric_label: str = ""
+    metric_value: str = ""
 
 
 class SummaryFeed(BaseModel):

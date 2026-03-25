@@ -133,12 +133,20 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
         "build_training_dashboard_snapshot",
         lambda _state_dir: {"available": True, "generated_at": "2026-03-19T00:00:00Z", "jobs": []},
     )
+    monkeypatch.setattr(
+        server_module,
+        "build_research_programs_snapshot",
+        lambda _papers: SimpleNamespace(
+            model_dump=lambda: {"program_count": 1, "programs": [{"program_name": "Misc & Forwarded"}]}
+        ),
+    )
     payload = build_board_payload_for_state_dir(tmp_path)
     assert "dashboard" in payload
     assert "task_ranking" in payload
     assert "pipeline" in payload
     assert "pipeline_audit" in payload
     assert "research_funnel" in payload
+    assert "research_programs" in payload
     assert "training_dashboard" in payload
     assert len(payload["dashboard"]["ranked_axes"]) == 6
     assert "scoring_source" in payload["dashboard"]
@@ -152,8 +160,14 @@ def test_build_summary_feed_reads_local_files_when_s3_bucket_unset(
     tmp_path: Path,
 ) -> None:
     _reset_feed_cache_state()
+    _reset_training_dashboard_cache_state()
     monkeypatch.delenv(server_module.TRAINBOARD_S3_BUCKET_ENV, raising=False)
     monkeypatch.delenv(server_module.TRAINBOARD_S3_PREFIX_ENV, raising=False)
+    monkeypatch.setattr(
+        server_module,
+        "build_training_dashboard_snapshot",
+        lambda _state_dir: {"available": False, "generated_at": None, "jobs": [], "notes": []},
+    )
 
     feed_dir = tmp_path / server_module.FEED_DIR_NAME
     feed_dir.mkdir(parents=True, exist_ok=True)
@@ -185,13 +199,70 @@ def test_build_summary_feed_reads_local_files_when_s3_bucket_unset(
     assert [post["header"] for post in payload["posts"]] == ["New post", "Old post"]
 
 
+def test_build_summary_feed_refreshes_when_local_feed_changes_without_cache_reset(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _reset_feed_cache_state()
+    _reset_training_dashboard_cache_state()
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_BUCKET_ENV, raising=False)
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_PREFIX_ENV, raising=False)
+    monkeypatch.setattr(
+        server_module,
+        "build_training_dashboard_snapshot",
+        lambda _state_dir: {"available": False, "generated_at": None, "jobs": [], "notes": []},
+    )
+
+    feed_dir = tmp_path / server_module.FEED_DIR_NAME
+    feed_dir.mkdir(parents=True, exist_ok=True)
+    first_post = feed_dir / "2026-03-17T120000Z-old.json"
+    first_post.write_text(
+        json.dumps(
+            {
+                "kind": "status_update",
+                "timestamp": "2026-03-17T12:00:00Z",
+                "header": "Old post",
+                "body": "old body",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    first_payload = server_module.build_summary_feed(tmp_path)
+    assert [post["header"] for post in first_payload["posts"]] == ["Old post"]
+
+    second_post = feed_dir / "2026-03-18T120000Z-new.json"
+    second_post.write_text(
+        json.dumps(
+            {
+                "kind": "analysis_report",
+                "timestamp": "2026-03-18T12:00:00Z",
+                "header": "New post",
+                "body": "new body",
+            }
+        ),
+        encoding="utf-8",
+    )
+    first_stat = second_post.stat()
+    os.utime(second_post, ns=(first_stat.st_atime_ns, first_stat.st_mtime_ns + 1_000_000))
+
+    second_payload = server_module.build_summary_feed(tmp_path)
+    assert [post["header"] for post in second_payload["posts"]] == ["New post", "Old post"]
+
+
 def test_build_summary_feed_reads_s3_files_when_bucket_is_configured(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
     _reset_feed_cache_state()
+    _reset_training_dashboard_cache_state()
     monkeypatch.setenv(server_module.TRAINBOARD_S3_BUCKET_ENV, "observatory-private")
     monkeypatch.setenv(server_module.TRAINBOARD_S3_PREFIX_ENV, "/custom-root/")
+    monkeypatch.setattr(
+        server_module,
+        "build_training_dashboard_snapshot",
+        lambda _state_dir: {"available": False, "generated_at": None, "jobs": [], "notes": []},
+    )
 
     objects_by_key = {
         "custom-root/feed/2026-03-17T120000Z-old.json": {
@@ -252,6 +323,70 @@ def test_build_summary_feed_reads_s3_files_when_bucket_is_configured(
     assert payload["posts"][0]["link_url"] == "https://example.com/report"
 
 
+def test_build_summary_feed_merges_manual_posts_and_training_runs(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _reset_feed_cache_state()
+    _reset_training_dashboard_cache_state()
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_BUCKET_ENV, raising=False)
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_PREFIX_ENV, raising=False)
+
+    feed_dir = tmp_path / server_module.FEED_DIR_NAME
+    feed_dir.mkdir(parents=True, exist_ok=True)
+    (feed_dir / "2026-03-24T120000Z-layout.json").write_text(
+        json.dumps(
+            {
+                "kind": "analysis",
+                "timestamp": "2026-03-24T12:00:00Z",
+                "header": "Laboratory overview refreshed",
+                "body": "Board layout updated.",
+                "thread_id": "laboratory-refresh",
+                "related_ids": ["lab.monthly.compute.running"],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    local_snapshot = tmp_path / "training-dashboard" / "latest.json"
+    local_snapshot.parent.mkdir(parents=True, exist_ok=True)
+    local_snapshot.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-03-24T16:00:00Z",
+                "jobs": [
+                    {
+                        "job_id": 101,
+                        "job_name": "lab.monthly.compute.running",
+                        "status": "RUNNING",
+                        "submitted_at": 1711292400,
+                        "user": "edison@softmax.com",
+                        "wandb_url": "https://wandb.ai/metta-research/metta/runs/lab.monthly.compute.running",
+                        "run_command": (
+                            "./tools/run.py recipes.experiment.cogsguard.train run=lab.monthly.compute.running"
+                        ),
+                        "junction_held_metric": "env_game/cogs/aligned.junction.held",
+                        "junction_held_value": 7.21,
+                        "feed_thread_id": "laboratory-refresh",
+                        "feed_related_ids": ["2026-03-24T120000Z-layout"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    payload = server_module.build_summary_feed(tmp_path)
+
+    assert payload["posts"][0]["kind"] == "analysis"
+    assert payload["posts"][1]["kind"] == "training_run"
+    assert payload["posts"][1]["header"] == "lab.monthly.compute.running"
+    assert payload["posts"][1]["thread_id"] == "laboratory-refresh"
+    assert payload["posts"][1]["related_ids"] == ["2026-03-24T120000Z-layout"]
+    assert payload["posts"][1]["command"].startswith("./tools/run.py")
+    assert payload["posts"][1]["metric_value"] == "7.210"
+
+
 def test_build_training_dashboard_snapshot_reads_local_file_when_s3_bucket_unset(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -293,6 +428,47 @@ def test_build_training_dashboard_snapshot_reads_local_file_when_s3_bucket_unset
     assert payload["jobs"][0]["job_id"] == 101
     assert payload["jobs"][0]["run_command"] == "./tools/run.py recipes.experiment.cogsguard.train run=arena_train_v42"
     assert payload["jobs"][0]["junction_held_value"] == 4.5
+
+
+def test_build_training_dashboard_snapshot_refreshes_when_local_file_changes_without_cache_reset(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _reset_training_dashboard_cache_state()
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_BUCKET_ENV, raising=False)
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_PREFIX_ENV, raising=False)
+
+    local_snapshot = tmp_path / "training-dashboard" / "latest.json"
+    local_snapshot.parent.mkdir(parents=True, exist_ok=True)
+    local_snapshot.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-03-19T06:00:00Z",
+                "jobs": [{"job_id": 101, "job_name": "arena_train_v42"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    first_payload = build_training_dashboard_snapshot(tmp_path)
+    assert first_payload["generated_at"] == "2026-03-19T06:00:00Z"
+    assert first_payload["jobs"][0]["job_id"] == 101
+
+    local_snapshot.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-03-19T07:00:00Z",
+                "jobs": [{"job_id": 202, "job_name": "arena_train_v43"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    updated_stat = local_snapshot.stat()
+    os.utime(local_snapshot, ns=(updated_stat.st_atime_ns, updated_stat.st_mtime_ns + 1_000_000))
+
+    second_payload = build_training_dashboard_snapshot(tmp_path)
+    assert second_payload["generated_at"] == "2026-03-19T07:00:00Z"
+    assert second_payload["jobs"][0]["job_id"] == 202
 
 
 def test_build_training_dashboard_snapshot_reports_unavailable_when_local_file_missing(
@@ -399,9 +575,11 @@ def test_pipeline_and_funnel_routes_respect_base_path(monkeypatch, tmp_path: Pat
     pipeline_payload = {"available": True, "experiments": {"running_now": 2}}
     audit_payload = {"supports_multi_policy_training": True}
     funnel_payload = {"tasks_total": 4, "stages": {"paper_selected": 3}}
+    program_payload = {"program_count": 2, "programs": [{"program_name": "Misc & Forwarded"}]}
     monkeypatch.setattr(server_module, "build_pipeline_snapshot", lambda: pipeline_payload)
     monkeypatch.setattr(server_module, "build_pipeline_audit", lambda: audit_payload)
     monkeypatch.setattr(server_module, "build_research_funnel_for_state_dir", lambda _state_dir: funnel_payload)
+    monkeypatch.setattr(server_module, "build_research_programs_for_state_dir", lambda _state_dir: program_payload)
 
     class _StubHandler:
         def __init__(self, path: str) -> None:
@@ -426,6 +604,10 @@ def test_pipeline_and_funnel_routes_respect_base_path(monkeypatch, tmp_path: Pat
     audit_handler = _StubHandler("/train-board/api/v1/pipeline-audit")
     server_module.TrainingBoardHandler.do_GET(audit_handler)
     assert audit_handler.responses == [(200, audit_payload)]
+
+    program_handler = _StubHandler("/train-board/api/v1/research-programs")
+    server_module.TrainingBoardHandler.do_GET(program_handler)
+    assert program_handler.responses == [(200, program_payload)]
 
     off_prefix_handler = _StubHandler("/api/v1/pipeline")
     server_module.TrainingBoardHandler.do_GET(off_prefix_handler)

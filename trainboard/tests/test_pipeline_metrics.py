@@ -7,6 +7,7 @@ import pytest
 from metta.trainingboard.pipeline_metrics import (
     _extract_assignment_int,
     build_research_funnel_snapshot,
+    build_research_programs_snapshot,
     build_training_pipeline_snapshot_from_samples,
     fetch_wandb_state_samples,
 )
@@ -75,6 +76,59 @@ def test_research_funnel_snapshot_tracks_paper_repo_impl_stages(
     assert snapshot.stages.implemented_in_metta == 1
     assert snapshot.stages.paper_to_repo_conversion == 0.667
     assert snapshot.stages.repo_to_impl_conversion == 0.5
+
+
+def test_research_programs_snapshot_groups_projects_and_infers_pi(make_paper) -> None:
+    papers = [
+        make_paper(
+            "paper-1",
+            title="Survey task",
+            permalink_url="https://app.asana.com/1/1209016784099267/project/1209041170403476/task/paper-1",
+            custom_fields={"Should Read": "Emmett Shear", "Read By": "Emmett Shear"},
+            paper_links=["https://arxiv.org/abs/1111.11111"],
+        ),
+        make_paper(
+            "task-1",
+            title="Build experiment tracker",
+            notes="Author repo https://github.com/org/repo",
+            permalink_url="https://app.asana.com/1/1209016784099267/project/1209041170403484/task/task-1",
+            custom_fields={"Task Type": "Implementation", "Status": "In Progress"},
+        ),
+        make_paper(
+            "task-2",
+            title="Curriculum cleanup",
+            permalink_url="https://app.asana.com/1/1209016784099267/project/1209041170403490/task/task-2",
+            custom_fields={"Status": "Completed"},
+        ),
+    ]
+
+    snapshot = build_research_programs_snapshot(papers)
+
+    assert snapshot.program_count == 2
+    assert snapshot.task_count == 3
+    assert snapshot.experiment_count == 2
+    assert snapshot.intervention_count == 2
+    assert snapshot.implemented_count == 1
+    assert snapshot.papers_ingested_count == 1
+
+    programs_by_name = {program.program_name: program for program in snapshot.programs}
+    misc = programs_by_name["Misc & Forwarded"]
+    assert misc.source_project_gids == ["1209041170403476", "1209041170403484"]
+    assert misc.human_pi == "Emmett Shear"
+    assert misc.task_count == 2
+    assert misc.experiment_count == 1
+    assert misc.intervention_count == 1
+    assert misc.implemented_count == 0
+    assert misc.papers_ingested_count == 1
+    assert misc.tracked_flops_label == "Untracked"
+
+    kickstarting = programs_by_name["Kick-Starting + Supervised Learning"]
+    assert kickstarting.task_count == 1
+    assert kickstarting.experiment_count == 1
+    assert kickstarting.intervention_count == 1
+    assert kickstarting.implemented_count == 1
+    assert kickstarting.papers_ingested_count == 0
+    assert kickstarting.human_pi == "Unassigned"
 
 
 def test_training_pipeline_snapshot_computes_concurrency_and_meaningful_rate(make_wandb_sample) -> None:

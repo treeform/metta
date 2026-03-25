@@ -60,6 +60,7 @@
         --progress-fill-start: #37b78c;
         --progress-fill-end: #4486ee;
         --shadow-card: 0 22px 46px rgba(18, 34, 57, 0.12);
+        --page-max-width: 1680px;
       }
       :root[data-theme="dark"] {
         color-scheme: dark;
@@ -146,7 +147,7 @@
         font-family: inherit;
       }
       main {
-        width: min(1560px, calc(100vw - 32px));
+        width: min(var(--page-max-width), calc(100vw - 32px));
         margin: 0 auto;
         padding: 12px 0 38px;
         display: grid;
@@ -172,8 +173,8 @@
         background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), var(--bg-panel));
         padding: 22px;
         display: grid;
-        grid-template-columns: minmax(0, 1.3fr) minmax(320px, 0.95fr);
         gap: 18px;
+        min-width: 0;
       }
       :root[data-theme="dark"] .hero,
       :root[data-theme="dark"] .feed,
@@ -193,10 +194,66 @@
           background: linear-gradient(180deg, rgba(12, 22, 39, 0.94), var(--bg-panel));
         }
       }
-      .hero-copy {
+      .hero-top-grid {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: minmax(0, 1.08fr) repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        align-items: stretch;
+        min-width: 0;
+      }
+      .hero-card {
         display: grid;
         align-content: start;
         gap: 12px;
+        min-width: 0;
+        height: 100%;
+      }
+      .hero-panel {
+        border-radius: 24px;
+        border: 1px solid var(--line);
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), var(--bg-soft));
+        padding: 16px 18px;
+        box-shadow: var(--shadow-card);
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+      }
+      :root[data-theme="dark"] .hero-panel {
+        background: linear-gradient(180deg, rgba(13, 27, 44, 0.96), rgba(16, 30, 47, 0.86));
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme]) .hero-panel {
+          background: linear-gradient(180deg, rgba(13, 27, 44, 0.96), rgba(16, 30, 47, 0.86));
+        }
+      }
+      .hero-panel-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .hero-panel-kicker {
+        margin: 0;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        font-size: 0.68rem;
+      }
+      .hero-panel-title {
+        margin: 4px 0 0;
+        font-size: clamp(1.2rem, 1.8vw, 1.7rem);
+      }
+      .hero-panel-copy {
+        margin: 0;
+        color: var(--detail);
+        font-size: 0.92rem;
+        line-height: 1.55;
+        max-width: 62ch;
+      }
+      .hero-intro-card {
+        padding: 18px 20px;
       }
       .hero-kicker,
       .section-kicker {
@@ -217,28 +274,46 @@
       }
       .hero-status-card {
         display: grid;
-        gap: 12px;
-        padding: 16px 18px;
-        border-radius: 22px;
-        border: 1px solid var(--line);
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), var(--bg-soft));
-      }
-      :root[data-theme="dark"] .hero-status-card {
-        background: linear-gradient(180deg, rgba(13, 27, 44, 0.96), rgba(16, 30, 47, 0.86));
-      }
-      @media (prefers-color-scheme: dark) {
-        :root:not([data-theme]) .hero-status-card {
-          background: linear-gradient(180deg, rgba(13, 27, 44, 0.96), rgba(16, 30, 47, 0.86));
-        }
+        gap: 10px;
+        min-width: 0;
+        height: 100%;
       }
       .hero-line {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         flex-wrap: wrap;
+        min-width: 0;
+      }
+      .hero-status-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        min-width: 0;
+      }
+      .hero-mini-stat {
+        border: 1px solid var(--line-soft);
+        border-radius: 16px;
+        background: var(--legend-bg);
+        padding: 8px 10px;
+        display: grid;
+        gap: 3px;
+      }
+      .hero-mini-label {
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-size: 0.6rem;
+      }
+      .hero-mini-value {
+        font-size: clamp(0.96rem, 1.15vw, 1.14rem);
+        font-weight: 700;
+        line-height: 1.1;
       }
       .hero-line-2 {
         min-width: 0;
+        display: grid;
+        margin-top: auto;
       }
       .hero-desc,
       .section-copy {
@@ -251,20 +326,20 @@
         display: block;
         color: var(--muted);
         border: 1px solid var(--line-soft);
-        border-radius: 18px;
+        border-radius: 16px;
         background: var(--legend-bg);
-        padding: 10px 12px;
-        font-size: clamp(10px, 0.75vw, 12px);
+        padding: 8px 10px;
+        font-size: clamp(10px, 0.72vw, 11px);
         letter-spacing: 0.01em;
-        line-height: 1.5;
+        line-height: 1.35;
         font-family: "IBM Plex Mono", "SFMono-Regular", "Consolas", monospace;
       }
       .pill {
         border: 1px solid var(--line-strong);
         border-radius: 999px;
         background: linear-gradient(180deg, var(--pill-bg-start), var(--pill-bg-end));
-        padding: 6px 10px;
-        font-size: clamp(11px, 0.8vw, 13px);
+        padding: 5px 8px;
+        font-size: clamp(10px, 0.74vw, 12px);
       }
       .pill-accent {
         border-color: var(--pill-accent-border);
@@ -272,8 +347,9 @@
       }
       .status-inline {
         color: var(--muted);
-        font-size: 0.86rem;
-        line-height: 1.5;
+        font-size: 0.8rem;
+        line-height: 1.4;
+        min-width: 0;
       }
       .status-inline.error {
         color: var(--danger);
@@ -334,13 +410,31 @@
         white-space: nowrap;
       }
       .feed-item-header {
+        color: var(--text);
         font-weight: 700;
         font-size: clamp(1rem, 1.1vw, 1.15rem);
+      }
+      .feed-item-header a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .feed-item-header a:hover,
+      .feed-item-header a:focus-visible {
+        color: var(--focus-2);
+        text-decoration: underline;
       }
       .feed-item-body {
         color: var(--detail);
         font-size: 0.94rem;
         line-height: 1.5;
+        max-width: 68ch;
+      }
+      .feed-item-body.clamped,
+      .bet-detail-copy.clamped {
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
       }
       .feed-item-link a {
         color: var(--focus-2);
@@ -352,16 +446,173 @@
         color: var(--focus);
         text-decoration: underline;
       }
+      .feed-thread-row {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr) minmax(220px, 0.68fr);
+        align-items: stretch;
+      }
+      .feed-thread-card,
+      .feed-thread-rail {
+        border: 1px solid var(--line-soft);
+        border-radius: 18px;
+        background: var(--list-bg);
+        padding: 12px 14px;
+        display: grid;
+        gap: 8px;
+        min-width: 0;
+      }
+      .feed-thread-group-meta,
+      .feed-thread-related-list {
+        color: var(--muted);
+        font-size: 0.82rem;
+        line-height: 1.45;
+      }
+      .feed-thread-rail {
+        align-content: start;
+      }
+      .feed-thread-stat {
+        border: 1px solid var(--line-soft);
+        border-radius: 14px;
+        background: var(--legend-bg);
+        padding: 10px 12px;
+        display: grid;
+        gap: 5px;
+      }
+      .feed-thread-metric-value {
+        font-size: clamp(1.24rem, 1.3vw, 1.5rem);
+        font-weight: 700;
+        line-height: 1.1;
+      }
+      .feed-item-run {
+        gap: 8px;
+      }
+      .feed-kind-badge.training-run {
+        border: 1px solid var(--line-strong);
+        color: var(--detail);
+        background: var(--legend-bg);
+      }
+      .feed-status-chip {
+        border-radius: 999px;
+        padding: 3px 8px;
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        white-space: nowrap;
+      }
+      .feed-status-chip.running {
+        border: 1px solid var(--bet-next-border);
+        color: var(--focus-2);
+        background: var(--bg-soft);
+      }
+      .feed-status-chip.succeeded {
+        border: 1px solid var(--bet-now-border);
+        color: var(--focus);
+        background: var(--bg-soft);
+      }
+      .feed-status-chip.failed {
+        border: 1px solid rgba(171, 33, 53, 0.28);
+        color: var(--danger);
+        background: var(--bg-soft);
+      }
+      .feed-status-chip.cancelled,
+      .feed-status-chip.default {
+        border: 1px solid var(--line-strong);
+        color: var(--muted);
+        background: var(--bg-soft);
+      }
+      .feed-run-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 0.84rem;
+        line-height: 1.45;
+      }
+      .feed-run-detail-grid {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .feed-run-detail-card {
+        border: 1px solid var(--line-soft);
+        border-radius: 14px;
+        background: var(--legend-bg);
+        padding: 10px 12px;
+        display: grid;
+        gap: 5px;
+      }
+      .feed-run-detail-card.wide {
+        grid-column: 1 / -1;
+      }
+      .feed-run-detail-label {
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        font-size: 0.68rem;
+      }
+      .feed-run-detail-value {
+        font-weight: 700;
+        line-height: 1.3;
+      }
+      .feed-run-detail-meta {
+        color: var(--muted);
+        font-size: 0.82rem;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+      }
       .feed-empty {
         color: var(--muted);
         font-size: 0.94rem;
         padding: 10px 0;
       }
+      .expand-toggle {
+        justify-self: start;
+        border: 1px solid var(--line-soft);
+        border-radius: 999px;
+        background: var(--legend-bg);
+        color: var(--focus-2);
+        font: inherit;
+        font-size: 0.82rem;
+        padding: 5px 10px;
+        cursor: pointer;
+        transition: border-color 120ms ease, color 120ms ease, transform 120ms ease;
+      }
+      .expand-toggle:hover,
+      .expand-toggle:focus-visible {
+        border-color: var(--focus-2);
+        color: var(--focus);
+        transform: translateY(-1px);
+      }
+      .expandable-content {
+        max-height: 0;
+        overflow: hidden;
+        opacity: 0;
+        transition: max-height 180ms ease, opacity 180ms ease, margin-top 180ms ease;
+      }
+      .is-expanded .expandable-content {
+        max-height: 420px;
+        opacity: 1;
+        margin-top: 8px;
+      }
       .training-range-controls {
-        margin-top: 10px;
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
+        align-items: center;
+      }
+      .training-controls-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .training-controls-label {
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-size: 0.68rem;
       }
       .training-range-controls .pill {
         color: var(--muted);
@@ -378,87 +629,40 @@
         color: var(--text);
         background: linear-gradient(180deg, var(--bg-soft), var(--pill-bg-end));
       }
-      .training-runs-layout {
-        margin-top: 10px;
+      .hero-training-head {
+        align-items: end;
+      }
+      .hero-training-copy {
         display: grid;
-        gap: 12px;
-        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-        align-items: start;
+        gap: 10px;
+        min-width: 0;
+      }
+      .hero-training-copy .hero-panel-copy {
+        max-width: 72ch;
+      }
+      .hero-training-head .training-range-controls {
+        justify-content: flex-end;
+        align-self: start;
       }
       .training-runs-chart {
         border: 1px solid var(--line-soft);
         border-radius: 12px;
         background: var(--list-bg);
         padding: 10px;
-        min-height: 280px;
+        min-height: 380px;
+        min-width: 0;
       }
       .training-runs-chart canvas {
         width: 100%;
-        height: 320px;
+        height: 380px;
       }
-      .training-runs-list {
-        margin: 0;
-        padding: 0;
-        list-style: none;
-        display: grid;
-        gap: 10px;
-      }
-      .training-run-row {
-        border: 1px solid var(--line-soft);
-        border-radius: 18px;
-        background: var(--list-bg);
-        padding: 12px 14px;
-        display: grid;
-        gap: 12px;
-        grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.35fr) minmax(180px, 0.55fr);
-      }
-      .training-run-cell {
-        display: grid;
-        gap: 5px;
-        min-width: 0;
-      }
-      .training-run-label {
-        color: var(--muted);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        font-size: clamp(10px, 0.72vw, 12px);
-      }
-      .training-run-name,
-      .training-run-name a {
-        color: var(--text);
-        font-weight: 700;
-        font-size: clamp(0.98rem, 1vw, 1.08rem);
-        text-decoration: none;
-      }
-      .training-run-name a:hover,
-      .training-run-name a:focus-visible {
-        color: var(--focus-2);
-        text-decoration: underline;
-      }
-      .training-run-meta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        color: var(--muted);
-        font-size: clamp(11px, 0.82vw, 13px);
-      }
-      .training-run-command {
+      .feed-run-command {
         display: block;
         overflow-wrap: anywhere;
         font-family: "IBM Plex Mono", "SFMono-Regular", "Consolas", monospace;
         font-size: clamp(11px, 0.82vw, 13px);
         color: var(--detail);
         white-space: pre-wrap;
-      }
-      .training-run-metric-value {
-        font-size: clamp(1.15rem, 1.15vw, 1.45rem);
-        font-weight: 700;
-        line-height: 1.1;
-      }
-      .training-run-metric-key {
-        color: var(--muted);
-        font-size: clamp(11px, 0.82vw, 13px);
-        overflow-wrap: anywhere;
       }
       .top-bets {
         border-radius: 24px;
@@ -543,6 +747,35 @@
         color: var(--muted);
         font-size: clamp(12px, 0.9vw, 15px);
         line-height: 1.45;
+      }
+      .bet-detail-copy {
+        color: var(--detail);
+        font-size: 0.92rem;
+        line-height: 1.55;
+        max-width: 66ch;
+      }
+      .bet-score-grid {
+        display: grid;
+        gap: 6px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-top: 8px;
+      }
+      .bet-score-card {
+        border: 1px solid var(--line-soft);
+        border-radius: 12px;
+        background: var(--legend-bg);
+        padding: 8px 10px;
+      }
+      .bet-score-label {
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        font-size: 0.68rem;
+      }
+      .bet-score-value {
+        margin-top: 4px;
+        font-weight: 700;
+        font-size: 1rem;
       }
       .bet-metrics {
         margin-top: 6px;
@@ -672,6 +905,12 @@
         background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), var(--bg-panel));
         padding: 18px;
       }
+      .hero-panel .system-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .hero-panel .system-grid > .health-card:only-child {
+        grid-column: 1 / -1;
+      }
       .system-grid {
         display: grid;
         gap: 12px;
@@ -704,6 +943,7 @@
         color: var(--muted);
         font-size: clamp(11px, 0.82vw, 14px);
         line-height: 1.45;
+        overflow-wrap: anywhere;
       }
       .assessment-card {
         border-radius: 18px;
@@ -782,6 +1022,63 @@
         gap: 12px;
         grid-template-columns: 2fr 1fr;
       }
+      .program-grid {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat(3, minmax(260px, 1fr));
+      }
+      .program-card {
+        border-radius: 20px;
+        border: 1px solid var(--line);
+        background: var(--list-bg);
+        padding: 14px;
+        box-shadow: var(--shadow-card);
+        display: grid;
+        gap: 10px;
+      }
+      .program-card-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+        gap: 10px;
+      }
+      .program-title {
+        margin: 0;
+        font-size: clamp(1rem, 1.15vw, 1.28rem);
+      }
+      .program-meta {
+        margin: 4px 0 0;
+        color: var(--detail);
+        font-size: 0.9rem;
+        max-width: 48ch;
+      }
+      .program-metrics {
+        display: grid;
+        gap: 8px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .program-metric {
+        border: 1px solid var(--line-soft);
+        border-radius: 14px;
+        background: var(--legend-bg);
+        padding: 9px 10px;
+      }
+      .program-metric-label {
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        font-size: 0.66rem;
+      }
+      .program-metric-value {
+        margin-top: 4px;
+        font-weight: 700;
+        font-size: 1.05rem;
+      }
+      .section-inline-meta {
+        color: var(--muted);
+        font-size: 0.9rem;
+        line-height: 1.5;
+      }
       .funnel-stages {
         display: grid;
         gap: 10px;
@@ -819,9 +1116,12 @@
         height: 100%;
         background: linear-gradient(90deg, var(--progress-fill-start), var(--progress-fill-end));
       }
-      @media (max-width: 1380px) {
-        .hero {
-          grid-template-columns: 1fr;
+      @media (max-width: 1180px) {
+        .hero-top-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .hero-intro-card {
+          grid-column: 1 / -1;
         }
         .bet-grid {
           grid-template-columns: repeat(2, minmax(240px, 1fr));
@@ -829,22 +1129,60 @@
         .grid {
           grid-template-columns: repeat(2, minmax(260px, 1fr));
         }
+        .program-grid {
+          grid-template-columns: repeat(2, minmax(240px, 1fr));
+        }
         .system-grid {
           grid-template-columns: repeat(2, minmax(180px, 1fr));
         }
         .assessment-grid {
           grid-template-columns: 1fr;
         }
+        .feed-thread-row {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .feed-thread-rail {
+          grid-column: 1 / -1;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
         .system-columns,
-        .funnel-grid,
-        .training-runs-layout,
-        .training-run-row {
-          grid-template-columns: 1fr;
+        .funnel-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .hero-training-head {
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .hero-training-head .training-range-controls {
+          justify-content: flex-start;
         }
       }
       @media (max-width: 880px) {
+        .hero-top-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .hero-intro-card {
+          grid-column: auto;
+        }
         .bet-grid {
           grid-template-columns: 1fr;
+        }
+        .program-grid {
+          grid-template-columns: 1fr;
+        }
+        .hero-status-grid,
+        .hero-panel .system-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .feed-thread-row {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .feed-thread-rail {
+          grid-column: auto;
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .feed-run-detail-grid {
+          grid-template-columns: minmax(0, 1fr);
         }
       }
       @media (max-width: 760px) {
@@ -853,7 +1191,7 @@
           padding-bottom: 24px;
         }
         .grid {
-          grid-template-columns: 1fr;
+          grid-template-columns: minmax(0, 1fr);
         }
         .hero,
         .feed,
@@ -869,39 +1207,95 @@
         .hero h1 {
           font-size: clamp(2.2rem, 12vw, 3rem);
         }
+        .hero-status-card {
+          padding: 14px;
+        }
       }
     </style>
   </head>
   <body>
     <main>
       <section class="hero">
-        <div class="hero-copy">
-          <p class="hero-kicker">Training Orchestration Surface</p>
-          <h1>Train Board</h1>
-          <p class="hero-desc"></p>
-        </div>
-        <div class="hero-stack">
-          <div class="hero-status-card">
+        <div class="hero-top-grid">
+          <article class="hero-panel hero-card hero-intro-card">
+            <p class="hero-kicker">Training Orchestration Surface</p>
+            <h1>Train Board</h1>
+            <p class="hero-desc">
+              Monthly by default, with run magnitude normalized by compute or wall-clock time and program summaries
+              derived from the current research cache.
+            </p>
+          </article>
+          <article class="hero-panel hero-card hero-status-card">
+            <div><h2 class="hero-panel-title">Snapshot</h2></div>
             <div class="hero-line">
-              <span class="pill" id="generatedAt">generated: -</span>
-              <span class="pill" id="scoringMode">scoring: LLM only (0/0)</span>
-              <span class="pill pill-accent">board mode: auto-refresh every 45s</span>
+              <span class="pill" id="generatedAt">updated -</span>
+              <span class="pill" id="scoringMode">LLM 0/0</span>
+              <span class="pill pill-accent">45s refresh</span>
+            </div>
+            <div class="hero-status-grid">
+              <div class="hero-mini-stat">
+                <span class="hero-mini-label">Range</span>
+                <strong class="hero-mini-value" id="statusRange">Month</strong>
+              </div>
+              <div class="hero-mini-stat">
+                <span class="hero-mini-label">Norm</span>
+                <strong class="hero-mini-value" id="statusNormalization">Compute</strong>
+              </div>
+              <div class="hero-mini-stat">
+                <span class="hero-mini-label">Runs</span>
+                <strong class="hero-mini-value" id="statusTrainingRuns">0</strong>
+              </div>
+              <div class="hero-mini-stat">
+                <span class="hero-mini-label">Running</span>
+                <strong class="hero-mini-value" id="statusRunningNow">0</strong>
+              </div>
+              <div class="hero-mini-stat">
+                <span class="hero-mini-label">Programs</span>
+                <strong class="hero-mini-value" id="statusPrograms">0</strong>
+              </div>
+              <div class="hero-mini-stat">
+                <span class="hero-mini-label">Tasks</span>
+                <strong class="hero-mini-value" id="statusRankedTasks">0</strong>
+              </div>
             </div>
             <span class="status-inline" id="status">Loading dashboard...</span>
-          </div>
-          <div class="hero-line-2">
-            <span class="hero-metric-legend">
-              score = 1 exp-par + 2 exp-qual + 3 loss-par + 4 loss-sig + 5 param-par + 6 hyper + S simp + T time +
-              F risk + D deps + M meas + R revert
-            </span>
-          </div>
+            <div class="hero-line-2">
+              <span class="hero-metric-legend">1-6 impact | S/T/F/D/M/R execution</span>
+            </div>
+          </article>
+          <article class="hero-panel hero-card hero-pipeline-card">
+            <div class="hero-panel-head">
+              <div>
+                <p class="hero-panel-kicker">Pipeline Readiness</p>
+                <h2 class="hero-panel-title">Training Pipeline Health</h2>
+              </div>
+            </div>
+            <p class="hero-panel-copy">
+              Compact health summary up top; deeper search coverage and cadence diagnostics stay in the systems section.
+            </p>
+            <div class="system-grid" id="pipelineHealthCards"></div>
+          </article>
         </div>
+        <article class="hero-panel hero-training-card">
+          <div class="hero-panel-head hero-training-head">
+            <div class="hero-training-copy">
+              <p class="hero-panel-kicker">Execution Throughput</p>
+              <h2 class="hero-panel-title">Training Runs</h2>
+              <p class="hero-panel-copy">
+                Bar height tracks normalized run magnitude, hatch density tracks run count, and recent run logs flow
+                into the summary feed alongside operator updates.
+              </p>
+            </div>
+            <div class="training-range-controls" id="trainingRunsControls"></div>
+          </div>
+          <div class="training-runs-chart" id="trainingRunsChart"></div>
+        </article>
       </section>
 
       <section class="feed">
         <div class="section-head">
           <div>
-            <p class="section-kicker">Operator Updates</p>
+            <p class="section-kicker">Operator Updates &amp; Run Logs</p>
             <h2>Summary Feed</h2>
           </div>
         </div>
@@ -909,23 +1303,6 @@
           <li class="feed-empty">No feed updates yet.</li>
         </ul>
       </section>
-
-      <section class="feed">
-        <div class="section-head">
-          <div>
-            <p class="section-kicker">Execution Throughput</p>
-            <h2>Training Runs</h2>
-          </div>
-        </div>
-        <div class="training-range-controls" id="trainingRunsControls"></div>
-        <div class="training-runs-layout">
-          <div class="training-runs-chart" id="trainingRunsChart"></div>
-          <ul class="training-runs-list" id="trainingRunsList">
-            <li class="feed-empty">No training runs yet.</li>
-          </ul>
-        </div>
-      </section>
-
       <section class="top-bets">
         <div class="section-head">
           <div>
@@ -943,7 +1320,6 @@
             <h2>Training Pipeline Health</h2>
           </div>
         </div>
-        <div class="system-grid" id="pipelineHealthCards"></div>
         <div class="assessment-grid" id="pipelineAssessmentCards"></div>
         <div class="system-columns">
           <article class="system-panel">
@@ -984,6 +1360,17 @@
             <ul class="kv-list" id="researchFunnelSummary"></ul>
           </article>
         </div>
+      </section>
+
+      <section class="systems">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">Program Portfolio</p>
+            <h2>Research Programs</h2>
+          </div>
+          <div class="section-inline-meta" id="researchProgramsMeta">Programs are derived from the current Asana cache.</div>
+        </div>
+        <div class="program-grid" id="researchProgramsList"></div>
       </section>
 
       <section class="grid" id="axisPanels"></section>

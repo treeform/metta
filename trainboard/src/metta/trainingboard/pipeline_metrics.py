@@ -9,8 +9,9 @@ from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from itertools import islice
 from pathlib import Path
-from typing import Optional
+from typing import Optional, cast
 
+import yaml
 from pydantic import BaseModel, Field
 
 from metta.trainingboard.models import (
@@ -25,6 +26,8 @@ from metta.trainingboard.models import (
     ResearchFunnelSnapshot,
     ResearchFunnelStages,
     ResearchPaperRecord,
+    ResearchProgramsSnapshot,
+    ResearchProgramSummary,
     SearchCoverageMetrics,
     TrainingExperimentMetrics,
     TrainingPipelineAssessments,
@@ -211,6 +214,93 @@ def build_research_funnel_snapshot(
         paper_repo_tasks=paper_repo_tasks,
         paper_repo_implemented_tasks=paper_repo_implemented_tasks,
         stages=stages,
+    )
+
+
+def build_research_programs_snapshot(papers: list[ResearchPaperRecord]) -> ResearchProgramsSnapshot:
+    repo_root = _discover_repo_root()
+    program_names_by_gid = _asana_project_names_by_gid(repo_root=repo_root)
+    grouped: dict[str, dict[str, object]] = {}
+
+    for paper in papers:
+        project_gid = _project_gid_from_permalink(paper.permalink_url)
+        program_key = program_names_by_gid.get(project_gid) or project_gid or "unknown"
+        program_name = program_names_by_gid.get(project_gid) or _fallback_program_name(project_gid)
+        bucket = grouped.setdefault(
+            program_key,
+            {
+                "program_name": program_name,
+                "source_project_gids": set(),
+                "people": Counter(),
+                "task_count": 0,
+                "experiment_count": 0,
+                "intervention_count": 0,
+                "implemented_count": 0,
+                "papers_ingested_count": 0,
+            },
+        )
+        source_project_gids = bucket["source_project_gids"]
+        people = bucket["people"]
+        task_count = bucket["task_count"]
+        experiment_count = bucket["experiment_count"]
+        intervention_count = bucket["intervention_count"]
+        implemented_count = bucket["implemented_count"]
+        papers_ingested_count = bucket["papers_ingested_count"]
+
+        if project_gid:
+            cast(set[str], source_project_gids).add(project_gid)
+        bucket["task_count"] = int(task_count) + 1
+
+        has_paper_signal = _has_paper_signal(paper)
+        if not has_paper_signal:
+            bucket["experiment_count"] = int(experiment_count) + 1
+        if _is_intervention_task(paper, has_paper_signal=has_paper_signal):
+            bucket["intervention_count"] = int(intervention_count) + 1
+        if _is_implemented(_implementation_status(paper)):
+            bucket["implemented_count"] = int(implemented_count) + 1
+        if has_paper_signal:
+            bucket["papers_ingested_count"] = int(papers_ingested_count) + 1
+
+        for person in _record_people(paper):
+            cast(Counter[str], people)[person] += 1
+
+    programs: list[ResearchProgramSummary] = []
+    for program_key, bucket in sorted(
+        grouped.items(),
+        key=lambda item: (-int(item[1]["task_count"]), str(item[1]["program_name"]), item[0]),
+    ):
+        people = cast(Counter[str], bucket["people"])
+        if people:
+            human_pi = people.most_common(1)[0][0]
+            pi_source = "Inferred from Should Read / Read By"
+        else:
+            human_pi = "Unassigned"
+            pi_source = "No people metadata in cache"
+
+        programs.append(
+            ResearchProgramSummary(
+                program_id=program_key,
+                program_name=str(bucket["program_name"]),
+                source_project_gids=sorted(cast(set[str], bucket["source_project_gids"])),
+                human_pi=human_pi,
+                pi_source=pi_source,
+                task_count=int(bucket["task_count"]),
+                experiment_count=int(bucket["experiment_count"]),
+                intervention_count=int(bucket["intervention_count"]),
+                implemented_count=int(bucket["implemented_count"]),
+                papers_ingested_count=int(bucket["papers_ingested_count"]),
+            )
+        )
+
+    return ResearchProgramsSnapshot(
+        generated_at=datetime.now(tz=UTC).isoformat(),
+        program_count=len(programs),
+        task_count=sum(program.task_count for program in programs),
+        experiment_count=sum(program.experiment_count for program in programs),
+        intervention_count=sum(program.intervention_count for program in programs),
+        implemented_count=sum(program.implemented_count for program in programs),
+        papers_ingested_count=sum(program.papers_ingested_count for program in programs),
+        programs=programs,
     )
 
 
@@ -487,6 +577,42 @@ def _safe_ratio(numerator: int, denominator: int) -> float:
     return numerator / denominator
 
 
+def _project_gid_from_permalink(permalink_url: str) -> str:
+    if "/project/" not in permalink_url:
+        return ""
+    return permalink_url.split("/project/", 1)[1].split("/", 1)[0]
+
+
+def _fallback_program_name(project_gid: str) -> str:
+    if not project_gid:
+        return "Unknown Project"
+    return f"Project {project_gid[-4:]}"
+
+
+def _record_people(paper: ResearchPaperRecord) -> list[str]:
+    seen: dict[str, None] = {}
+    for field_name in ("Should Read", "Read By"):
+        raw = paper.custom_fields.get(field_name, "")
+        for candidate in raw.split(","):
+            name = candidate.strip()
+            if name:
+                seen.setdefault(name, None)
+    return list(seen.keys())
+
+
+def _has_execution_tracking_fields(paper: ResearchPaperRecord) -> bool:
+    tracked_fields = {"Implementation Status", "Status", "Task Type", "Priority", "Success Metric", "Launch Stage"}
+    return any(field_name in paper.custom_fields for field_name in tracked_fields)
+
+
+def _is_intervention_task(paper: ResearchPaperRecord, *, has_paper_signal: Optional[bool] = None) -> bool:
+    if has_paper_signal is None:
+        has_paper_signal = _has_paper_signal(paper)
+    if has_paper_signal:
+        return False
+    return _has_execution_tracking_fields(paper) or _has_repo_signal(paper)
+
+
 def _implementation_status(paper: ResearchPaperRecord) -> str:
     custom_fields = paper.custom_fields
     return custom_fields.get("Implementation Status") or custom_fields.get("Status") or "Unknown"
@@ -586,6 +712,24 @@ def _discover_repo_root() -> Path:
             return parent
     msg = "Could not resolve repository root for training pipeline audit."
     raise RuntimeError(msg)
+
+
+@lru_cache(maxsize=1)
+def _asana_project_names_by_gid(*, repo_root: Path) -> dict[str, str]:
+    config_path = repo_root / "gastown" / "scripts" / "asana_config.yaml"
+    if not config_path.is_file():
+        return {}
+    raw = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    projects = (raw.get("asana") or {}).get("projects") or []
+    mapping: dict[str, str] = {}
+    for project in projects:
+        if not isinstance(project, dict):
+            continue
+        gid = str(project.get("gid", "")).strip()
+        name = str(project.get("name", "")).strip()
+        if gid and name:
+            mapping[gid] = name
+    return mapping
 
 
 def _assignment_match(text: str, name: str) -> re.Match[str] | None:

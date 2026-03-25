@@ -18,9 +18,18 @@ FEED_DIR_NAME = "feed"
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Post a trainboard feed item to S3")
     parser.add_argument("--kind", required=True, help="Feed item kind (free-form string)")
+    parser.add_argument("--post-id", default="", help="Optional stable feed post id")
     parser.add_argument("--header", required=True, help="Feed item header text")
     parser.add_argument("--body", required=True, help="Feed item body text")
     parser.add_argument("--link-url", default="", help="Optional link URL")
+    parser.add_argument("--link-label", default="", help="Optional link label")
+    parser.add_argument("--thread-id", default="", help="Optional thread id for related cards")
+    parser.add_argument(
+        "--related-id",
+        action="append",
+        default=[],
+        help="Optional related post id; may be passed multiple times",
+    )
     parser.add_argument("--bucket", default=DEFAULT_BUCKET, help=f"S3 bucket name (default: {DEFAULT_BUCKET})")
     parser.add_argument(
         "--prefix",
@@ -54,15 +63,23 @@ def _key_timestamp(now: datetime) -> str:
     return now.strftime("%Y-%m-%dT%H%M%SZ")
 
 
-def build_payload(args: argparse.Namespace, *, now: datetime) -> dict[str, str]:
-    payload: dict[str, str] = {
+def build_payload(args: argparse.Namespace, *, now: datetime) -> dict[str, object]:
+    payload: dict[str, object] = {
         "kind": args.kind,
         "timestamp": _iso_timestamp(now),
         "header": args.header,
         "body": args.body,
     }
+    if args.post_id:
+        payload["post_id"] = args.post_id
     if args.link_url:
         payload["link_url"] = args.link_url
+    if args.link_label:
+        payload["link_label"] = args.link_label
+    if args.thread_id:
+        payload["thread_id"] = args.thread_id
+    if args.related_id:
+        payload["related_ids"] = args.related_id
     return payload
 
 

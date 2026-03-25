@@ -34,6 +34,7 @@ from metta.trainingboard.models import (
 from metta.trainingboard.normalized_cache import load_normalized_records
 from metta.trainingboard.pipeline_metrics import (
     build_research_funnel_snapshot,
+    build_research_programs_snapshot,
     build_training_pipeline_audit_snapshot,
     build_training_pipeline_snapshot_from_samples,
     fetch_wandb_state_samples,
@@ -77,11 +78,11 @@ TRAINING_DASHBOARD_DIR_NAME = "training-dashboard"
 TRAINING_DASHBOARD_LATEST_FILE_NAME = "latest.json"
 TRAINING_DASHBOARD_CACHE_TTL_SECONDS = 3600
 _feed_cache_payload: Optional[dict] = None
-_feed_cache_key: Optional[tuple[str, str, str]] = None
+_feed_cache_key: Optional[tuple[str, str, str, str, str]] = None
 _feed_cache_expires_at: float = 0.0
 _feed_s3_client: Optional[Any] = None
 _training_dashboard_cache_payload: Optional[dict] = None
-_training_dashboard_cache_key: Optional[tuple[str, str, str]] = None
+_training_dashboard_cache_key: Optional[tuple[str, str, str, str]] = None
 _training_dashboard_cache_expires_at: float = 0.0
 
 
@@ -251,9 +252,10 @@ def build_task_ranking_for_state_dir(state_dir: Path, limit: int = 60, leaderboa
 
 def build_board_payload_for_state_dir(state_dir: Path) -> dict:
     papers, llm_scores_by_gid, llm_cache_path = _load_board_inputs_for_state_dir(state_dir)
+    training_dashboard = build_training_dashboard_snapshot(state_dir)
     return {
-        "summary_feed": build_summary_feed(state_dir),
-        "training_dashboard": build_training_dashboard_snapshot(state_dir),
+        "summary_feed": build_summary_feed(state_dir, training_dashboard=training_dashboard),
+        "training_dashboard": training_dashboard,
         "dashboard": build_dashboard_payload(
             papers, llm_scores_by_gid=llm_scores_by_gid, llm_cache_path=llm_cache_path
         ),
@@ -268,6 +270,7 @@ def build_board_payload_for_state_dir(state_dir: Path) -> dict:
             papers,
             llm_scores_by_gid=llm_scores_by_gid,
         ).model_dump(),
+        "research_programs": build_research_programs_snapshot(papers).model_dump(),
     }
 
 
@@ -409,11 +412,19 @@ def _training_dashboard_local_path_for_state_dir(state_dir: Path) -> Path:
     return state_dir.expanduser() / TRAINING_DASHBOARD_DIR_NAME / TRAINING_DASHBOARD_LATEST_FILE_NAME
 
 
-def _training_dashboard_cache_key_for_env(state_dir: Path) -> tuple[str, str, str]:
+def _training_dashboard_local_source_marker(local_path: Path) -> str:
+    if not local_path.is_file():
+        return "missing"
+    stat = local_path.stat()
+    return f"{stat.st_mtime_ns}:{stat.st_size}"
+
+
+def _training_dashboard_cache_key_for_env(state_dir: Path) -> tuple[str, str, str, str]:
     bucket = _trainboard_s3_bucket()
     if bucket:
-        return ("s3", bucket, _training_dashboard_s3_key())
-    return ("local", str(_training_dashboard_local_path_for_state_dir(state_dir)), "")
+        return ("s3", bucket, _training_dashboard_s3_key(), "")
+    local_path = _training_dashboard_local_path_for_state_dir(state_dir)
+    return ("local", str(local_path), "", _training_dashboard_local_source_marker(local_path))
 
 
 def _training_dashboard_unavailable_payload(note: str) -> dict:
@@ -478,11 +489,34 @@ def build_training_dashboard_snapshot(state_dir: Path) -> dict:
     return payload
 
 
-def _feed_cache_key_for_state_dir(state_dir: Path) -> tuple[str, str, str]:
+def _feed_local_source_marker(feed_dir: Path) -> str:
+    if not feed_dir.is_dir():
+        return "missing"
+    file_count = 0
+    latest_mtime_ns = 0
+    total_size = 0
+    for path in feed_dir.glob("*.json"):
+        file_count += 1
+        stat = path.stat()
+        latest_mtime_ns = max(latest_mtime_ns, stat.st_mtime_ns)
+        total_size += stat.st_size
+    return f"{file_count}:{latest_mtime_ns}:{total_size}"
+
+
+def _feed_cache_key_for_state_dir(
+    state_dir: Path, *, training_dashboard: Optional[dict] = None
+) -> tuple[str, str, str, str, str]:
     bucket = _trainboard_s3_bucket()
+    source_marker = ""
+    training_marker = ""
+    if training_dashboard is not None:
+        training_marker = str(training_dashboard.get("generated_at") or "")
+        if not training_marker and training_dashboard.get("available") is False:
+            training_marker = "unavailable"
     if bucket:
-        return ("s3", bucket, _feed_s3_prefix())
-    return ("local", str(state_dir.expanduser()), "")
+        return ("s3", bucket, _feed_s3_prefix(), source_marker, training_marker)
+    source_marker = _feed_local_source_marker(_feed_dir_for_state_dir(state_dir))
+    return ("local", str(state_dir.expanduser()), "", source_marker, training_marker)
 
 
 def _feed_s3_client_for_load() -> Any:
@@ -490,6 +524,22 @@ def _feed_s3_client_for_load() -> Any:
     if _feed_s3_client is None:
         _feed_s3_client = boto3.client("s3")
     return _feed_s3_client
+
+
+def _normalize_feed_post_payload(raw: dict[str, Any], *, fallback_post_id: str) -> FeedPost:
+    payload = dict(raw)
+    if "id" in payload and "post_id" not in payload:
+        payload["post_id"] = payload.pop("id")
+    if "post_id" not in payload or not payload["post_id"]:
+        payload["post_id"] = fallback_post_id
+    if "related_ids" not in payload and "related_id" in payload:
+        related = payload.pop("related_id")
+        payload["related_ids"] = [related] if related else []
+    if "thread" in payload and "thread_id" not in payload:
+        payload["thread_id"] = payload.pop("thread")
+    if "link_text" in payload and "link_label" not in payload:
+        payload["link_label"] = payload.pop("link_text")
+    return FeedPost.model_validate(payload)
 
 
 def _load_feed_posts_from_local(feed_dir: Path) -> list[FeedPost]:
@@ -501,7 +551,7 @@ def _load_feed_posts_from_local(feed_dir: Path) -> list[FeedPost]:
         if "timestamp" not in raw or not raw["timestamp"]:
             mtime = path.stat().st_mtime
             raw["timestamp"] = datetime.fromtimestamp(mtime, tz=UTC).isoformat()
-        posts.append(FeedPost.model_validate(raw))
+        posts.append(_normalize_feed_post_payload(raw, fallback_post_id=path.stem))
     return posts
 
 
@@ -519,7 +569,8 @@ def _load_feed_posts_from_s3(*, bucket: str, prefix: str) -> list[FeedPost]:
     for key in sorted(keys, reverse=True):
         response = s3_client.get_object(Bucket=bucket, Key=key)
         raw = json.loads(response["Body"].read())
-        posts.append(FeedPost.model_validate(raw))
+        fallback_post_id = Path(key).stem
+        posts.append(_normalize_feed_post_payload(raw, fallback_post_id=fallback_post_id))
     return posts
 
 
@@ -530,14 +581,71 @@ def _load_feed_posts(state_dir: Path) -> list[FeedPost]:
     return _load_feed_posts_from_local(_feed_dir_for_state_dir(state_dir))
 
 
-def build_summary_feed(state_dir: Path) -> dict:
+def _iso_timestamp_from_unix_seconds(seconds: Any) -> str:
+    numeric = float(seconds)
+    return datetime.fromtimestamp(numeric, tz=UTC).isoformat().replace("+00:00", "Z")
+
+
+def _training_dashboard_feed_posts(training_dashboard: dict) -> list[FeedPost]:
+    if not training_dashboard.get("available"):
+        return []
+
+    posts: list[FeedPost] = []
+    for job in training_dashboard.get("jobs", []):
+        submitted_at = job.get("submitted_at")
+        if submitted_at in (None, ""):
+            continue
+        job_id = job.get("job_id")
+        job_name = str(job.get("job_name") or f"job-{job_id or 'unknown'}")
+        metric_value = job.get("junction_held_value")
+        formatted_metric_value = ""
+        if metric_value not in (None, ""):
+            try:
+                formatted_metric_value = f"{float(metric_value):.3f}"
+            except (TypeError, ValueError):
+                formatted_metric_value = str(metric_value)
+        meta = [str(job.get("user") or "-")]
+        if formatted_metric_value:
+            meta.append(f"Junction Held {formatted_metric_value}")
+        metric_label = str(job.get("junction_held_metric") or "Junction held")
+        if metric_label:
+            meta.append(metric_label)
+        related_ids = job.get("feed_related_ids") or job.get("related_ids") or []
+        if isinstance(related_ids, str):
+            related_ids = [related_ids]
+        post = FeedPost(
+            post_id=f"training-run-{job_id or job_name}",
+            kind="training_run",
+            timestamp=_iso_timestamp_from_unix_seconds(submitted_at),
+            header=job_name,
+            body="",
+            link_url=str(job.get("wandb_url") or ""),
+            link_label="Open run",
+            thread_id=str(job.get("feed_thread_id") or job.get("thread_id") or ""),
+            related_ids=[str(entry) for entry in related_ids if str(entry).strip()],
+            actor=str(job.get("user") or ""),
+            status=str(job.get("status") or ""),
+            meta=meta,
+            command=str(job.get("run_command") or ""),
+            metric_label=metric_label,
+            metric_value=formatted_metric_value,
+        )
+        posts.append(post)
+    return posts
+
+
+def build_summary_feed(state_dir: Path, *, training_dashboard: Optional[dict] = None) -> dict:
     global _feed_cache_payload, _feed_cache_key, _feed_cache_expires_at
     now = time.monotonic()
-    cache_key = _feed_cache_key_for_state_dir(state_dir)
+    dashboard_snapshot = (
+        training_dashboard if training_dashboard is not None else build_training_dashboard_snapshot(state_dir)
+    )
+    cache_key = _feed_cache_key_for_state_dir(state_dir, training_dashboard=dashboard_snapshot)
     if _feed_cache_payload is not None and _feed_cache_key == cache_key and now < _feed_cache_expires_at:
         return _feed_cache_payload
 
     posts = _load_feed_posts(state_dir)
+    posts.extend(_training_dashboard_feed_posts(dashboard_snapshot))
     payload = SummaryFeed.build(posts).model_dump()
     _feed_cache_payload = payload
     _feed_cache_key = cache_key
@@ -551,6 +659,11 @@ def build_research_funnel_for_state_dir(state_dir: Path) -> dict:
         papers,
         llm_scores_by_gid=llm_scores_by_gid,
     ).model_dump()
+
+
+def build_research_programs_for_state_dir(state_dir: Path) -> dict:
+    papers, _, _ = _load_board_inputs_for_state_dir(state_dir)
+    return build_research_programs_snapshot(papers).model_dump()
 
 
 def _resolve_frontend_target(base: Path, file_name: str) -> Optional[Path]:
@@ -618,6 +731,7 @@ class TrainingBoardHandler(BaseHTTPRequestHandler):
             "/api/v1/pipeline": build_pipeline_snapshot,
             "/api/v1/pipeline-audit": build_pipeline_audit,
             "/api/v1/research-funnel": lambda: build_research_funnel_for_state_dir(self.server.state_dir),
+            "/api/v1/research-programs": lambda: build_research_programs_for_state_dir(self.server.state_dir),
         }
         if request_path in api_payload_builders:
             self._write_json(200, api_payload_builders[request_path]())
