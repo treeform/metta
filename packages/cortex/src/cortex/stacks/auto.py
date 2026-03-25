@@ -83,33 +83,18 @@ def _resolve_layers(
         if not configured_layers:
             raise ValueError("layers produced no Column scaffolds")
         return configured_layers
-    return [[cast(PublicCellConfig, _clone_model(cell)) for cell in default_cells()] for _ in range(num_layers)]
-
-
-def _clone_model(model: BaseModel) -> BaseModel:
-    if hasattr(model, "model_copy"):
-        return model.model_copy(deep=True)  # pydantic v2
-    return model.copy(deep=True)  # pydantic v1
+    return [[cast(PublicCellConfig, cell.model_copy(deep=True)) for cell in default_cells()] for _ in range(num_layers)]
 
 
 def _merge_model(model: BaseModel, update: BaseModel) -> BaseModel:
     """Return a new model with explicitly set fields from update overriding model."""
-    fields_set = getattr(update, "model_fields_set", None) or getattr(update, "__fields_set__", None)
-    if hasattr(model, "model_copy") and hasattr(update, "model_dump"):
-        if fields_set:
-            dump_all = update.model_dump()
-            upd = {k: dump_all[k] for k in fields_set if k in dump_all}
-        else:
-            upd = update.model_dump(exclude_unset=True)
-        return model.model_copy(update=upd)  # type: ignore[attr-defined]
-    upd_data = update.dict()
+    fields_set = update.model_fields_set
+    upd_data = update.model_dump()
     if fields_set:
         upd = {k: upd_data[k] for k in fields_set if k in upd_data}
     else:
-        upd = update.dict(exclude_unset=True)
-    data = model.dict()
-    data.update(upd)
-    return type(model)(**data)
+        upd = update.model_dump(exclude_unset=True)
+    return model.model_copy(update=upd)
 
 
 def _apply_overrides_model(model: BaseModel, overrides: Iterable[BaseModel]) -> BaseModel:
@@ -117,8 +102,8 @@ def _apply_overrides_model(model: BaseModel, overrides: Iterable[BaseModel]) -> 
         if isinstance(model, type(override)):
             return _merge_model(model, override)
 
-    cloned = _clone_model(model)
-    fields = getattr(cloned, "model_fields", None) or getattr(cloned, "__fields__", {})
+    cloned = model.model_copy(deep=True)
+    fields = type(cloned).model_fields
     for name in fields:
         value = getattr(cloned, name, None)
         new_value = _apply_overrides_value(value, overrides)
