@@ -71,6 +71,7 @@ def test_app_enables_auto_refresh_and_buckets() -> None:
     assert "function renderSummaryFeed(feed)" in app_js
     assert "renderSummaryFeed(latestBoardContext.summaryFeed)" in app_js
     assert "TRAINING_RANGE_OPTIONS" in app_js
+    assert "const DEFAULT_TRAINING_RANGE = 'week'" in app_js
     assert "TRAINING_NORMALIZATION_OPTIONS" in app_js
     assert "selectedTrainingNormalization" in app_js
     assert 'data-expand-label="${escapeHtml(label)}"' in app_js
@@ -92,6 +93,8 @@ def test_app_uses_uniform_three_column_summary_rows() -> None:
     assert "const metricLabel = escapeHtml(primaryRun?.metric_label || 'Junction held')" in app_js
     assert "const metricValue = escapeHtml(primaryRun?.metric_value || 'N/A')" in app_js
     assert "const runHeader = primaryRun" in app_js
+    assert "const isSyntheticTrainingGroup = threadSource.startsWith('training-group:')" in app_js
+    assert "related training runs" in app_js
     assert (
         "const summaryHeader = escapeHtml("
         "primaryNarrative?.header || primaryRun?.summary_header || 'Summary N/A'"

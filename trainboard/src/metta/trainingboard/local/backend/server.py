@@ -11,6 +11,7 @@ import shlex
 import sys
 import time
 import urllib.parse
+from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -94,6 +95,7 @@ _RUN_MONTH_PATTERN = re.compile(
 )
 _RUN_COMPACT_DATE_PATTERN = re.compile(r"^(20\d{2})(\d{2})(\d{2})([a-z])?$", re.IGNORECASE)
 _RUN_PR_PATTERN = re.compile(r"^pr(\d+)$", re.IGNORECASE)
+_TRAINING_GROUP_THREAD_PREFIX = "training-group:"
 _RUN_TOKEN_LABELS = {
     "cogsguard": ("Cogsguard", True),
     "clips": ("Clips", True),
@@ -741,12 +743,132 @@ def _build_training_run_summary(job: dict[str, Any]) -> tuple[str, str]:
     return summary_header, " ".join(details)
 
 
+def _should_skip_training_feed_job(job: dict[str, Any]) -> bool:
+    actor = str(job.get("user") or "").strip().lower()
+    job_name = str(job.get("job_name") or "").strip().lower()
+    if actor == "github":
+        return True
+    return job_name.startswith("runner.checks.")
+
+
+def _looks_like_training_group_suffix(token: str) -> bool:
+    normalized = token.strip().lower()
+    if not normalized:
+        return False
+    if _RUN_MONTH_PATTERN.match(normalized) or _RUN_COMPACT_DATE_PATTERN.match(normalized):
+        return True
+    return normalized.isdigit() and len(normalized) <= 4
+
+
+def _normalized_training_group_name(job_name: str) -> str:
+    tokens = [token.strip() for token in job_name.split(".") if token.strip()]
+    while len(tokens) > 2 and _looks_like_training_group_suffix(tokens[-1]):
+        tokens.pop()
+    return ".".join(tokens) if tokens else job_name.strip()
+
+
+def _training_group_slug(value: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", value.strip().lower()).strip("-")
+    return slug or "unknown"
+
+
+def _training_group_key(post: FeedPost) -> tuple[str, str]:
+    actor_slug = _training_group_slug(post.actor or "unknown")
+    group_name = _normalized_training_group_name(post.header or "")
+    return actor_slug, group_name or (post.header or "")
+
+
+def _training_group_thread_id(post: FeedPost) -> str:
+    actor_slug, group_name = _training_group_key(post)
+    encoded_group_name = urllib.parse.quote(group_name, safe="")
+    return f"{_TRAINING_GROUP_THREAD_PREFIX}{actor_slug}:{encoded_group_name}"
+
+
+def _training_group_status_summary(posts: list[FeedPost]) -> str:
+    ordered_statuses = ["RUNNING", "FAILED_SETUP", "FAILED_CONTROLLER", "FAILED", "CANCELLED", "SUCCEEDED"]
+    counts = Counter(str(post.status or "").strip().upper() or "UNKNOWN" for post in posts)
+    labels: list[str] = []
+    for status in ordered_statuses:
+        count = counts.pop(status, 0)
+        if count:
+            labels.append(f"{count} {status.lower().replace('_', ' ')}")
+    for status, count in sorted(counts.items()):
+        labels.append(f"{count} {status.lower().replace('_', ' ')}")
+    return ", ".join(labels)
+
+
+def _month_day_label_from_iso(timestamp: str) -> str:
+    if not timestamp:
+        return ""
+    try:
+        parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    return f"{parsed.strftime('%B')} {parsed.day}"
+
+
+def _grouped_training_run_summary(posts: list[FeedPost]) -> tuple[str, str]:
+    newest_post = max(posts, key=lambda post: post.timestamp)
+    run_name = _normalized_training_group_name(newest_post.header or "") or newest_post.header
+    command = newest_post.command
+    summary_header, _summary_body = _build_training_run_summary(
+        {
+            "job_name": run_name,
+            "user": newest_post.actor,
+            "run_command": command,
+        }
+    )
+    if len(posts) > 1:
+        summary_header = f"{summary_header} ({len(posts)} runs)"
+
+    distinct_headers = {post.header for post in posts if post.header.strip()}
+    if len(distinct_headers) == 1:
+        lead = f"{len(posts)} runs with this exact name are grouped here."
+    else:
+        lead = f"{len(posts)} related training runs from the same run family are grouped here."
+
+    body_parts = [lead]
+    status_summary = _training_group_status_summary(posts)
+    if status_summary:
+        body_parts.append(f"Statuses: {status_summary}.")
+    latest_started = _month_day_label_from_iso(newest_post.timestamp)
+    if newest_post.actor and latest_started:
+        body_parts.append(f"Latest run was started by {newest_post.actor} on {latest_started}.")
+    elif newest_post.actor:
+        body_parts.append(f"Latest run was started by {newest_post.actor}.")
+    if len(distinct_headers) > 1:
+        body_parts.append(f'Latest run: "{newest_post.header}".')
+    return summary_header, " ".join(body_parts)
+
+
+def _group_standalone_training_feed_posts(posts: list[FeedPost]) -> list[FeedPost]:
+    grouped_posts: dict[tuple[str, str], list[FeedPost]] = {}
+    for post in posts:
+        if str(post.thread_id or "").strip():
+            continue
+        grouped_posts.setdefault(_training_group_key(post), []).append(post)
+
+    for posts_in_group in grouped_posts.values():
+        if len(posts_in_group) <= 1:
+            continue
+        synthetic_thread_id = _training_group_thread_id(posts_in_group[0])
+        summary_header, summary_body = _grouped_training_run_summary(posts_in_group)
+        newest_post = max(posts_in_group, key=lambda post: post.timestamp)
+        for post in posts_in_group:
+            post.thread_id = synthetic_thread_id
+        newest_post.summary_header = summary_header
+        newest_post.summary_body = summary_body
+    return posts
+
+
 def _training_dashboard_feed_posts(training_dashboard: dict) -> list[FeedPost]:
     if not training_dashboard.get("available"):
         return []
 
     posts: list[FeedPost] = []
     for job in training_dashboard.get("jobs", []):
+        if _should_skip_training_feed_job(job):
+            continue
         submitted_at = job.get("submitted_at")
         if submitted_at in (None, ""):
             continue
@@ -789,7 +911,7 @@ def _training_dashboard_feed_posts(training_dashboard: dict) -> list[FeedPost]:
             metric_value=formatted_metric_value,
         )
         posts.append(post)
-    return posts
+    return _group_standalone_training_feed_posts(posts)
 
 
 def build_summary_feed(state_dir: Path, *, training_dashboard: Optional[dict] = None) -> dict:

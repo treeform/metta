@@ -467,6 +467,174 @@ def test_build_summary_feed_attaches_generated_summary_fields_to_standalone_trai
     )
 
 
+def test_build_summary_feed_skips_github_ci_training_runs(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _reset_feed_cache_state()
+    _reset_training_dashboard_cache_state()
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_BUCKET_ENV, raising=False)
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_PREFIX_ENV, raising=False)
+
+    local_snapshot = tmp_path / "training-dashboard" / "latest.json"
+    local_snapshot.parent.mkdir(parents=True, exist_ok=True)
+    local_snapshot.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-03-25T19:21:37Z",
+                "jobs": [
+                    {
+                        "job_id": "runner.checks.2026.03.25-030236-arena_basic_easy_shaped.train_100m",
+                        "job_name": "runner.checks.2026.03.25-030236-arena_basic_easy_shaped.train_100m",
+                        "status": "FAILED_SETUP",
+                        "submitted_at": 1742868000,
+                        "user": "github",
+                    },
+                    {
+                        "job_id": "ak.bottleneck_v25_sync_tasks",
+                        "job_name": "ak.bottleneck_v25_sync_tasks",
+                        "status": "RUNNING",
+                        "submitted_at": 1742931694,
+                        "user": "akerbec@softmax.com",
+                        "wandb_url": "https://wandb.ai/metta-research/metta/runs/ak.bottleneck_v25_sync_tasks",
+                        "run_command": (
+                            "./tools/run.py recipes.experiment.cogsguard_bottleneck.train_uniform "
+                            "size=large normalize_rewards=True task_period=512 run=ak.bottleneck_v25_sync_tasks"
+                        ),
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    payload = server_module.build_summary_feed(tmp_path)
+
+    assert [post["header"] for post in payload["posts"]] == ["ak.bottleneck_v25_sync_tasks"]
+
+
+def test_build_summary_feed_groups_duplicate_standalone_training_runs_by_exact_name(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _reset_feed_cache_state()
+    _reset_training_dashboard_cache_state()
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_BUCKET_ENV, raising=False)
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_PREFIX_ENV, raising=False)
+
+    local_snapshot = tmp_path / "training-dashboard" / "latest.json"
+    local_snapshot.parent.mkdir(parents=True, exist_ok=True)
+    local_snapshot.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-03-25T19:21:37Z",
+                "jobs": [
+                    {
+                        "job_id": "subho-1",
+                        "job_name": "subho.cogsguard.no_teacher.no_routed.clips.objective_mine.march25",
+                        "status": "FAILED_SETUP",
+                        "submitted_at": 1742932828,
+                        "user": "subho@softmax.com",
+                    },
+                    {
+                        "job_id": "subho-2",
+                        "job_name": "subho.cogsguard.no_teacher.no_routed.clips.objective_mine.march25",
+                        "status": "FAILED_SETUP",
+                        "submitted_at": 1742936428,
+                        "user": "subho@softmax.com",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    payload = server_module.build_summary_feed(tmp_path)
+
+    assert len(payload["posts"]) == 2
+    assert {post["thread_id"] for post in payload["posts"]} == {
+        "training-group:subho-softmax-com:subho.cogsguard.no_teacher.no_routed.clips.objective_mine"
+    }
+    assert payload["posts"][0]["summary_header"].endswith("(2 runs)")
+    assert "2 runs with this exact name are grouped here." in payload["posts"][0]["summary_body"]
+
+
+def test_build_summary_feed_groups_related_training_runs_by_family(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _reset_feed_cache_state()
+    _reset_training_dashboard_cache_state()
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_BUCKET_ENV, raising=False)
+    monkeypatch.delenv(server_module.TRAINBOARD_S3_PREFIX_ENV, raising=False)
+
+    local_snapshot = tmp_path / "training-dashboard" / "latest.json"
+    local_snapshot.parent.mkdir(parents=True, exist_ok=True)
+    local_snapshot.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-03-25T19:21:37Z",
+                "jobs": [
+                    {
+                        "job_id": "ada-1",
+                        "job_name": "av.ada_smal.03.19.01",
+                        "status": "FAILED",
+                        "submitted_at": 1742370447,
+                        "user": "alexv@softmax.com",
+                    },
+                    {
+                        "job_id": "ada-2",
+                        "job_name": "av.ada_smal.03.19.02",
+                        "status": "SUCCEEDED",
+                        "submitted_at": 1742371223,
+                        "user": "alexv@softmax.com",
+                    },
+                    {
+                        "job_id": "ada-3",
+                        "job_name": "av.ada_smal.03.19.03",
+                        "status": "RUNNING",
+                        "submitted_at": 1742372324,
+                        "user": "alexv@softmax.com",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    payload = server_module.build_summary_feed(tmp_path)
+
+    assert len(payload["posts"]) == 3
+    assert {post["thread_id"] for post in payload["posts"]} == {"training-group:alexv-softmax-com:av.ada_smal"}
+    assert payload["posts"][0]["summary_header"].endswith("(3 runs)")
+    assert "3 related training runs from the same run family are grouped here." in payload["posts"][0]["summary_body"]
+    assert "Statuses: 1 running, 1 failed, 1 succeeded." in payload["posts"][0]["summary_body"]
+    assert 'Latest run: "av.ada_smal.03.19.03".' in payload["posts"][0]["summary_body"]
+
+
+def test_training_group_thread_id_preserves_punctuation_distinctions() -> None:
+    dot_variant = server_module._training_group_thread_id(
+        server_module.FeedPost(
+            kind="training_run",
+            timestamp="2026-03-25T00:00:00Z",
+            header="foo.bar.01",
+            actor="relh@softmax.com",
+            status="RUNNING",
+        )
+    )
+    dash_variant = server_module._training_group_thread_id(
+        server_module.FeedPost(
+            kind="training_run",
+            timestamp="2026-03-25T00:00:00Z",
+            header="foo-bar.01",
+            actor="relh@softmax.com",
+            status="RUNNING",
+        )
+    )
+
+    assert dot_variant != dash_variant
+
+
 def test_build_training_dashboard_snapshot_reads_local_file_when_s3_bucket_unset(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

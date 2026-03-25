@@ -19,7 +19,7 @@ const TRAINING_STATUS_SERIES = [
   { key: 'CANCELLED', label: 'Cancelled', colorVar: '--muted' },
   { key: 'OTHER', label: 'Other', colorVar: '--line' },
 ]
-const DEFAULT_TRAINING_RANGE = 'month'
+const DEFAULT_TRAINING_RANGE = 'week'
 const DEFAULT_TRAINING_NORMALIZATION = 'compute'
 const TRAINING_RUN_ROW_LIMIT = 8
 const RELATIVE_ACCELERATOR_SCALE = {
@@ -408,10 +408,19 @@ function summaryFeedRowHtml(group) {
   }
 
   const threadSource = String(group.threadId || primaryNarrative?.thread_id || primaryRun?.thread_id || '').trim()
+  const isSyntheticTrainingGroup = threadSource.startsWith('training-group:')
   const threadLabel = escapeHtml(prettyFeedKey(threadSource) || threadSource || 'standalone')
   const relatedCount = Math.max(0, posts.length - 1)
-  const groupMeta = threadSource ? `Thread ${threadLabel} · ${relatedCount} linked` : 'Standalone entry'
-  const railStatusMeta = threadSource ? `Thread ${threadLabel}` : 'Standalone entry'
+  const groupMeta = isSyntheticTrainingGroup
+    ? `${runPosts.length} related training runs`
+    : threadSource
+      ? `Thread ${threadLabel} · ${relatedCount} linked`
+      : 'Standalone entry'
+  const railStatusMeta = isSyntheticTrainingGroup
+    ? `${runPosts.length} grouped runs`
+    : threadSource
+      ? `Thread ${threadLabel}`
+      : 'Standalone entry'
 
   const summaryTime = formatDateOnly(primaryNarrative?.timestamp || firstPost.timestamp)
   const summaryStyle = primaryNarrative ? kindStyle(primaryNarrative.kind) : { badge: 'default', label: 'Summary' }
