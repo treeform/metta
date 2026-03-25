@@ -1,5 +1,8 @@
+from types import SimpleNamespace
+
 import pytest
 
+import metta.setup.components.system_packages.bootstrap as bootstrap_mod
 from metta.setup.components.system_packages.bootstrap import version_ge
 
 
@@ -41,3 +44,31 @@ class TestVersionGe:
     )
     def test_real_versions(self, current, required, expected):
         assert version_ge(current, required) is expected
+
+
+def test_install_system_packages_linux_installs_openal_dev(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bootstrap_mod.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(
+        bootstrap_mod.shutil,
+        "which",
+        lambda cmd: {
+            "apt-get": "/usr/bin/apt-get",
+            "dpkg": "/usr/bin/dpkg",
+            "git": "/usr/bin/git",
+            "g++": "/usr/bin/g++",
+        }.get(cmd),
+    )
+    monkeypatch.setattr(bootstrap_mod, "_apt_package_installed", lambda package: False)
+
+    commands: list[list[str]] = []
+
+    def run_command(cmd: list[str], **kwargs) -> SimpleNamespace:
+        commands.append(cmd)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    bootstrap_mod.install_system_packages(run_command, non_interactive=True)
+
+    assert commands == [
+        ["sudo", "apt-get", "update"],
+        ["sudo", "apt-get", "install", "-y", "libopenal-dev"],
+    ]

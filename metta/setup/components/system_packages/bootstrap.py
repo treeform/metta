@@ -3,7 +3,7 @@
 Handles installation of critical bootstrap dependencies needed before core.py can run:
 - bazel (via bazelisk)
 - nimby + nim
-- git, g++ (via system package manager)
+- git, g++, OpenAL headers (via system package manager)
 """
 
 import argparse
@@ -89,6 +89,12 @@ def version_ge(current: str | None, required: str) -> bool:
     return cur >= req
 
 
+def _apt_package_installed(package: str) -> bool:
+    if not shutil.which("dpkg"):
+        return False
+    return subprocess.run(["dpkg", "-s", package], check=False, capture_output=True).returncode == 0
+
+
 def check_bootstrap_deps() -> bool:
     """Check bootstrap deps using the current PATH (no temporary additions)."""
     # Check git
@@ -97,6 +103,9 @@ def check_bootstrap_deps() -> bool:
 
     # Check g++
     if not shutil.which("g++"):
+        return False
+
+    if platform.system() == "Linux" and shutil.which("apt-get") and not _apt_package_installed("libopenal-dev"):
         return False
 
     if not shutil.which("bazel"):
@@ -167,7 +176,7 @@ def _simple_run_command(
 
 
 def install_system_packages(run_command=None, non_interactive: bool = False) -> None:
-    """Install git and g++ via system package manager."""
+    """Install bootstrap system packages required before uv sync."""
     if run_command is None:
         run_command = _simple_run_command
 
@@ -184,6 +193,8 @@ def install_system_packages(run_command=None, non_interactive: bool = False) -> 
                 packages.append("git")
             if not shutil.which("g++"):
                 packages.append("build-essential")
+            if not _apt_package_installed("libopenal-dev"):
+                packages.append("libopenal-dev")
             if packages:
                 info(f"Installing {', '.join(packages)} via apt...")
                 run_command(["sudo", "apt-get", "update"], non_interactive=non_interactive, capture_output=False)
@@ -366,8 +377,8 @@ def _install_nimby(target_nimby_path: Path) -> None:
 
 
 def install_bootstrap_deps(run_command=None, non_interactive: bool = False) -> None:
-    """Install all bootstrap dependencies: bazel, nimby, nim, git, g++."""
-    # Install git and g++ via package manager
+    """Install all bootstrap dependencies: bazel, nimby, nim, git, g++, OpenAL headers."""
+    # Install system packages required before workspace builds
     install_system_packages(run_command, non_interactive=non_interactive)
 
     # Install bazel (via bazelisk)
@@ -382,7 +393,9 @@ def main() -> None:
     # Use argparse here instead of typer so that this script runs before any project
     # dependencies (typer/rich/etc.) are installed. argparse is in the stdlib.
 
-    parser = argparse.ArgumentParser(description="Install bootstrap dependencies (bazel, nimby, nim, git, g++)")
+    parser = argparse.ArgumentParser(
+        description="Install bootstrap dependencies (bazel, nimby, nim, git, g++, OpenAL headers)"
+    )
     parser.add_argument(
         "--non-interactive",
         action="store_true",

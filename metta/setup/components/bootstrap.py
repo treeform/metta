@@ -3,7 +3,7 @@
 Installs critical bootstrap dependencies needed before other components:
 - bazel (via bazelisk)
 - nimby + nim
-- git, g++ (via system package manager)
+- git, g++, OpenAL headers (via system package manager)
 """
 
 from typing_extensions import override
@@ -26,7 +26,7 @@ class BootstrapSetup(SetupModule):
     @property
     @override
     def description(self) -> str:
-        return "Bootstrap dependencies (bazel, nimby, nim, git, g++)"
+        return "Bootstrap dependencies (bazel, nimby, nim, git, g++, OpenAL headers)"
 
     @override
     def dependencies(self) -> list[str]:
