@@ -9,10 +9,11 @@ import random
 
 import pytest
 
+import metta.rl.curriculum as cc
 from cogames.games.cogs_vs_clips.game.multi_team import GEAR
 from cogames.play import ELEMENTS
 from metta.agent.policies.puffer_default import PufferDefaultConfig
-from metta.rl.curriculum.task_generator import BucketedTaskGenerator, SingleTaskGenerator, TaskGeneratorSet
+from metta.rl.curriculum.task_generator import TaskGeneratorSet
 from metta.rl.training.teacher import TeacherConfig
 from metta.sweep.parameter_config import ParameterConfig
 
@@ -140,17 +141,23 @@ class TestCogsguardCurriculum:
         )
         task_generator = curriculum.task_generator
         assert task_generator is not None
+        labels: list[str] = []
+        cc.visit_task_generator_mg_configs(task_generator, lambda env: labels.append(env.label or ""))
+        assert any("cogsguard_fixed_" in label for label in labels)
+
+    def test_make_curriculum_buckets_map_builder_seed(self) -> None:
+        curriculum = cogsguard.make_curriculum(
+            num_agents=4,
+            include_eval_missions=False,
+            include_fixed_maps=False,
+        )
+        task_generator = curriculum.task_generator
         configs = (
             task_generator.task_generators if isinstance(task_generator, TaskGeneratorSet.Config) else [task_generator]
         )
-        labels = []
-        for config in configs:
-            if not isinstance(config, BucketedTaskGenerator.Config):
-                continue
-            child = config.child_generator_config
-            if isinstance(child, SingleTaskGenerator.Config):
-                labels.append(child.mg_config.label)
-        assert any("cogsguard_fixed_" in label for label in labels)
+
+        assert configs
+        assert all("game.map_builder.seed" in config.buckets for config in configs)
 
     def test_make_curriculum_max_steps_buckets(self) -> None:
         buckets = [500, 1000, 2000]
@@ -163,12 +170,8 @@ class TestCogsguardCurriculum:
         )
         task_generator = curriculum.task_generator
         assert isinstance(task_generator, TaskGeneratorSet.Config)
-        steps = []
-        for config in task_generator.task_generators:
-            assert isinstance(config, BucketedTaskGenerator.Config)
-            child = config.child_generator_config
-            assert isinstance(child, SingleTaskGenerator.Config)
-            steps.append(child.mg_config.game.max_steps)
+        steps: list[int] = []
+        cc.visit_task_generator_mg_configs(task_generator, lambda env: steps.append(env.game.max_steps))
         assert sorted(set(steps)) == buckets
 
     def test_simulations_returns_valid_configs(self) -> None:

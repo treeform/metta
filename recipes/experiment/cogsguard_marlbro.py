@@ -216,16 +216,7 @@ def _apply_role_ids(env: MettaGridConfig, role_ids: Sequence[int]) -> None:
 
 
 def _set_role_id_assignment(curriculum: CurriculumConfig, role_ids: Sequence[int]) -> None:
-    def _apply(task_generator_config: object) -> None:
-        if hasattr(task_generator_config, "env"):
-            _apply_role_ids(task_generator_config.env, role_ids)
-        if hasattr(task_generator_config, "task_generators"):
-            for child in task_generator_config.task_generators:
-                _apply(child)
-        if hasattr(task_generator_config, "child_generator_config"):
-            _apply(task_generator_config.child_generator_config)
-
-    _apply(curriculum.task_generator)
+    cc.visit_task_generator_mg_configs(curriculum.task_generator, lambda env: _apply_role_ids(env, role_ids))
 
 
 def build_two_policy_role_train_tool(
@@ -433,34 +424,21 @@ def build_two_policy_role_train_tool(
 
 
 def _apply_role_conditional_rewards(curriculum: CurriculumConfig) -> None:
-    def _apply(task_generator_config: object) -> None:
-        if hasattr(task_generator_config, "env"):
-            apply_reward_variants(task_generator_config.env, variants=["role_conditional"])
-        if hasattr(task_generator_config, "task_generators"):
-            for child in task_generator_config.task_generators:
-                _apply(child)
-        if hasattr(task_generator_config, "child_generator_config"):
-            _apply(task_generator_config.child_generator_config)
-
-    _apply(curriculum.task_generator)
+    cc.visit_task_generator_mg_configs(
+        curriculum.task_generator,
+        lambda env: apply_reward_variants(env, variants=["role_conditional"]),
+    )
 
 
 def _apply_aligner_training_settings(curriculum: CurriculumConfig) -> None:
-    def _apply(task_generator_config: object) -> None:
-        if hasattr(task_generator_config, "env"):
-            env = task_generator_config.env
-            for agent_cfg in env.game.agents:
-                agent_cfg.inventory.limits["heart"].max = 3
-            for object_name, object_cfg in env.game.objects.items():
-                if object_name.endswith(":hub"):
-                    object_cfg.inventory.initial["heart"] = 120
-        if hasattr(task_generator_config, "task_generators"):
-            for child in task_generator_config.task_generators:
-                _apply(child)
-        if hasattr(task_generator_config, "child_generator_config"):
-            _apply(task_generator_config.child_generator_config)
+    def _apply(env: MettaGridConfig) -> None:
+        for agent_cfg in env.game.agents:
+            agent_cfg.inventory.limits["heart"].max = 3
+        for object_name, object_cfg in env.game.objects.items():
+            if object_name.endswith(":hub"):
+                object_cfg.inventory.initial["heart"] = 120
 
-    _apply(curriculum.task_generator)
+    cc.visit_task_generator_mg_configs(curriculum.task_generator, _apply)
 
 
 def train(

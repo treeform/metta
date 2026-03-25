@@ -209,6 +209,11 @@ def _apply_full_vibes(env_cfg) -> None:
         env_cfg.game.agent.vibe = 0
 
 
+def _prepare_env_cfg(env_cfg) -> None:
+    env_cfg.game.max_steps = 10000
+    _apply_full_vibes(env_cfg)
+
+
 def _lookup_default_teacher_policy_uri(
     *,
     server_url: str | None = None,
@@ -268,9 +273,7 @@ def train(
     tt.system.torch_deterministic = False
 
     # Explicitly keep full vibe/action definitions so saved checkpoints remain compatible.
-    env_cfg = tt.training_env.curriculum.task_generator.env
-    env_cfg.game.max_steps = 10000
-    _apply_full_vibes(env_cfg)
+    cc.visit_task_generator_mg_configs(tt.training_env.curriculum.task_generator, _prepare_env_cfg)
 
     eval_variant_names = _normalize_variant_names(
         variants=eval_variants,
@@ -280,8 +283,7 @@ def train(
         mission="machina_1.open_world",
         variants=eval_variant_names or None,
     )
-    eval_env.game.max_steps = 10000
-    _apply_full_vibes(eval_env)
+    _prepare_env_cfg(eval_env)
     tt.evaluator.simulations = [
         SimulationConfig(
             suite="cogs_vs_clips",

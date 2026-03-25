@@ -78,8 +78,8 @@ def curriculum(
 
     task_generator = cc.CyclicTaskGeneratorSet.Config(
         task_generators=[
-            cc.SingleTaskGenerator.Config(mg_config=ore_env),
-            cc.SingleTaskGenerator.Config(mg_config=battery_env),
+            cc.single_task(ore_env),
+            cc.single_task(battery_env),
         ],
     )
 

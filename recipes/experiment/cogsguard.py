@@ -418,10 +418,6 @@ def _resolve_max_steps_buckets(max_steps: int, max_steps_buckets: Sequence[int] 
     return sorted(set(buckets))
 
 
-def _supports_seed_bucket(env: MettaGridConfig) -> bool:
-    return isinstance(env.game.map_builder, MapGen.Config)
-
-
 def make_env(
     num_agents: int = DEFAULT_NUM_AGENTS,
     max_steps: int = DEFAULT_MAX_STEPS,
@@ -458,8 +454,12 @@ def make_curriculum(
     if algorithm_config is None:
         algorithm_config = DiscreteRandomConfig()
 
+    resolved_seed_span = seed_span or cc.Span(0, 1_000_000)
+
     if env is not None:
-        task_generators = [cc.bucketed(env)] if _supports_seed_bucket(env) else [cc.single_task(env)]
+        task_generator = cc.bucketed(env)
+        task_generator.add_bucket("game.map_builder.seed", [resolved_seed_span])
+        task_generators = [task_generator]
     else:
         resolved_variants, resolved_rewards = split_variants(variants)
         resolved_event_profiles = resolve_event_profiles(event_profiles)
@@ -469,58 +469,50 @@ def make_curriculum(
         for bucket_steps in resolved_max_steps:
             for event_profile in resolved_event_profiles:
                 event_name = event_profile.name if label_event_profiles else None
-                task_generators.append(
-                    cc.bucketed(
-                        _make_env_from_variants(
-                            num_agents=num_agents,
-                            max_steps=bucket_steps,
-                            variants=resolved_variants,
-                            reward_variants=resolved_rewards,
-                            event_profile_name=event_name,
-                            clips_overrides=event_profile.clips_overrides,
-                            weather_overrides=event_profile.weather_overrides,
-                            layout=layout,
-                        )
+                task_generator = cc.bucketed(
+                    _make_env_from_variants(
+                        num_agents=num_agents,
+                        max_steps=bucket_steps,
+                        variants=resolved_variants,
+                        reward_variants=resolved_rewards,
+                        event_profile_name=event_name,
+                        clips_overrides=event_profile.clips_overrides,
+                        weather_overrides=event_profile.weather_overrides,
+                        layout=layout,
                     )
                 )
+                task_generator.add_bucket("game.map_builder.seed", [resolved_seed_span])
+                task_generators.append(task_generator)
             if include_eval_missions:
                 for event_profile in resolved_event_profiles:
                     event_name = event_profile.name if label_event_profiles else None
-                    task_generators.extend(
-                        cc.bucketed(env_cfg)
-                        for env_cfg in _make_eval_envs(
-                            num_agents=num_agents,
-                            max_steps=bucket_steps,
-                            variants=resolved_variants,
-                            reward_variants=resolved_rewards,
-                            event_profile_name=event_name,
-                            clips_overrides=event_profile.clips_overrides,
-                            weather_overrides=event_profile.weather_overrides,
-                        )
-                    )
+                    for env_cfg in _make_eval_envs(
+                        num_agents=num_agents,
+                        max_steps=bucket_steps,
+                        variants=resolved_variants,
+                        reward_variants=resolved_rewards,
+                        event_profile_name=event_name,
+                        clips_overrides=event_profile.clips_overrides,
+                        weather_overrides=event_profile.weather_overrides,
+                    ):
+                        task_generator = cc.bucketed(env_cfg)
+                        task_generator.add_bucket("game.map_builder.seed", [resolved_seed_span])
+                        task_generators.append(task_generator)
             if include_fixed_maps:
                 for event_profile in resolved_event_profiles:
                     event_name = event_profile.name if label_event_profiles else None
-                    task_generators.extend(
-                        cc.bucketed(env_cfg)
-                        for env_cfg in _make_fixed_map_envs(
-                            num_agents=num_agents,
-                            max_steps=bucket_steps,
-                            variants=resolved_variants,
-                            reward_variants=resolved_rewards,
-                            event_profile_name=event_name,
-                            clips_overrides=event_profile.clips_overrides,
-                            weather_overrides=event_profile.weather_overrides,
-                        )
-                    )
-
-    if seed_span is None:
-        seed_span = cc.Span(0, 1_000_000)
-
-    for task_gen in task_generators:
-        child = task_gen.child_generator_config
-        if isinstance(child, cc.SingleTaskGenerator.Config) and _supports_seed_bucket(child.mg_config):
-            task_gen.add_bucket("game.map_builder.seed", [seed_span])
+                    for env_cfg in _make_fixed_map_envs(
+                        num_agents=num_agents,
+                        max_steps=bucket_steps,
+                        variants=resolved_variants,
+                        reward_variants=resolved_rewards,
+                        event_profile_name=event_name,
+                        clips_overrides=event_profile.clips_overrides,
+                        weather_overrides=event_profile.weather_overrides,
+                    ):
+                        task_generator = cc.bucketed(env_cfg)
+                        task_generator.add_bucket("game.map_builder.seed", [resolved_seed_span])
+                        task_generators.append(task_generator)
 
     tasks = task_generators[0] if len(task_generators) == 1 else cc.merge(task_generators)
 

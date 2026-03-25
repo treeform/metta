@@ -127,3 +127,16 @@ def mock_task_generator():
 def curriculum_helper():
     """Create a curriculum test helper instance."""
     return CurriculumTestHelper()
+
+
+def test_visit_task_generator_mg_configs_traverses_nested_fixed_env_leaves() -> None:
+    from mettagrid.config.mettagrid_config import MettaGridConfig  # noqa: PLC0415
+
+    env_a = MettaGridConfig(label="env_a")
+    env_b = MettaGridConfig(label="env_b")
+    task_generator = cc.merge([cc.bucketed(env_a), cc.bucketed(env_b)])
+    labels: list[str | None] = []
+
+    cc.visit_task_generator_mg_configs(task_generator, lambda env: labels.append(env.label))
+
+    assert labels == ["env_a", "env_b"]

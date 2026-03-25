@@ -5,6 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
+import metta.rl.curriculum as cc
+from mettagrid.config import vibes
+from mettagrid.config.mettagrid_config import MettaGridConfig
 from recipes.experiment import machina_1
 
 
@@ -15,15 +18,13 @@ def _entry(*, rank: int, name: str, policy_id: str | None):
     )
 
 
-def _make_fake_env() -> SimpleNamespace:
-    return SimpleNamespace(
-        game=SimpleNamespace(
-            vibe_names=[],
-            actions=SimpleNamespace(change_vibe=SimpleNamespace(vibes=[])),
-            agent=SimpleNamespace(vibe=0),
-            max_steps=0,
-        )
-    )
+def _make_fake_env() -> MettaGridConfig:
+    env = MettaGridConfig()
+    env.game.vibe_names = []
+    env.game.actions.change_vibe.vibes = []
+    env.game.agent.vibe = 0
+    env.game.max_steps = 0
+    return env
 
 
 def test_lookup_default_teacher_policy_uri_uses_top_ranked_dinky(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -113,7 +114,7 @@ def test_train_use_default_teacher_resolves_current_dinky(monkeypatch: pytest.Mo
         _ = kwargs
         training_env = SimpleNamespace(
             supervisor_policy_uri=None if teacher is None else teacher.policy_uri,
-            curriculum=SimpleNamespace(task_generator=SimpleNamespace(env=_make_fake_env())),
+            curriculum=SimpleNamespace(task_generator=cc.single_task(_make_fake_env())),
         )
         return SimpleNamespace(
             policy_assets={"learner0": SimpleNamespace(architecture=None)},
@@ -130,3 +131,18 @@ def test_train_use_default_teacher_resolves_current_dinky(monkeypatch: pytest.Mo
     tool = machina_1.train(use_default_teacher=True)
 
     assert tool.training_env.supervisor_policy_uri == teacher_uri
+
+
+def test_train_uses_current_single_task_curriculum_shape() -> None:
+    tool = machina_1.train()
+
+    assert isinstance(tool.training_env.curriculum.task_generator, cc.SingleTaskGenerator.Config)
+
+    training_env_cfg = tool.training_env.curriculum.task_generator.mg_config
+
+    assert training_env_cfg.game.max_steps == 10000
+    assert training_env_cfg.game.vibe_names == [v.name for v in vibes.VIBES]
+
+    eval_env_cfg = tool.evaluator.simulations[0].env
+    assert eval_env_cfg.game.max_steps == 10000
+    assert eval_env_cfg.game.vibe_names == [v.name for v in vibes.VIBES]

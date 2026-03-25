@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from mettagrid.config.mettagrid_config import MettaGridConfig
 
 from .config_transform import (
@@ -108,6 +110,7 @@ __all__ = [
     "single_task",
     "merge",
     "env_curriculum",
+    "visit_task_generator_mg_configs",
     "fcp",
     "policy_pool",
     "reward_variants",
@@ -134,6 +137,31 @@ def merge(task_generator_configs: list[AnyTaskGeneratorConfig]) -> TaskGenerator
 def env_curriculum(mg_config: MettaGridConfig) -> CurriculumEnvConfig:
     """Create a curriculum configuration from an MettaGridConfig."""
     return CurriculumEnvConfig(task_generator=SingleTaskGenerator.Config(mg_config=mg_config))
+
+
+def visit_task_generator_mg_configs(
+    task_generator_config: AnyTaskGeneratorConfig,
+    visitor: Callable[[MettaGridConfig], None],
+) -> None:
+    """Apply a visitor to each fixed MettaGridConfig leaf in a task generator config tree."""
+    if isinstance(task_generator_config, SingleTaskGenerator.Config):
+        visitor(task_generator_config.mg_config)
+        return
+
+    if isinstance(task_generator_config, (TaskGeneratorSet.Config, CyclicTaskGeneratorSet.Config)):
+        for child in task_generator_config.task_generators:
+            visit_task_generator_mg_configs(child, visitor)
+        return
+
+    if isinstance(task_generator_config, BucketedTaskGenerator.Config):
+        visit_task_generator_mg_configs(task_generator_config.child_generator_config, visitor)
+        return
+
+    if isinstance(task_generator_config, TransformingTaskGenerator.Config):
+        visit_task_generator_mg_configs(task_generator_config.child, visitor)
+        return
+
+    raise TypeError(f"{type(task_generator_config).__name__} does not expose fixed MettaGridConfig leaves")
 
 
 def fcp(target_policy: str, pool_sources: list[PoolSource]) -> FictitiousCoplayConfig:

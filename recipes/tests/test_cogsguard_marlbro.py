@@ -3,9 +3,11 @@ from __future__ import annotations
 import pytest
 from cortex.config import RoutedAdapterConfig
 
+import metta.rl.curriculum as cc
 from metta.agent.policies.cnn_shared_critic import CnnSharedCriticConfig
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.rl.training.teacher import TeacherConfig
+from mettagrid.config.game_value import inv
 from recipes.experiment import cogsguard_marlbro as marlbro
 
 
@@ -101,6 +103,26 @@ def test_marlbro_train_keeps_separate_policies_without_routed_adapter() -> None:
     assert isinstance(tool.policy_assets["aligner_policy"].architecture, CnnSharedCriticConfig)
     assert tool.policy_assets["miner_policy"].architecture.cortex_routed_adapter is None
     assert tool.policy_assets["aligner_policy"].architecture.cortex_routed_adapter is None
+
+
+def test_marlbro_applies_role_settings_to_curriculum_leaf_envs() -> None:
+    tool = marlbro.train()
+    envs = []
+
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+
+    assert envs
+    for env in envs:
+        assert "role_id" in env.game.resource_names
+        assert inv("agent.role_id") in env.game.obs.global_obs.obs
+        assert [agent.inventory.initial["role_id"] for agent in env.game.agents] == [0, 0, 0, 0, 1, 1, 1, 1]
+        assert env.game.actions.change_vibe.enabled is False
+        assert all(agent.inventory.limits["heart"].max == 3 for agent in env.game.agents)
+        assert all(
+            object_cfg.inventory.initial["heart"] == 120
+            for object_name, object_cfg in env.game.objects.items()
+            if object_name.endswith(":hub")
+        )
 
 
 def test_marlbro_route_slot_ids_require_routed_adapter() -> None:

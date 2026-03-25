@@ -5,6 +5,7 @@ import numpy as np
 import metta.rl.curriculum as cc
 from metta.rl.curriculum import Curriculum, CurriculumEnvConfig, SingleTaskGenerator
 from metta.rl.curriculum.curriculum_env import CurriculumEnv
+from metta.rl.vecenv import make_vecenv
 from mettagrid.config.mettagrid_config import MettaGridConfig
 from mettagrid.envs.mettagrid_puffer_env import MettaGridPufferEnv
 from mettagrid.envs.stats_tracker import StatsTracker
@@ -138,3 +139,18 @@ def test_curriculum_with_multiple_tasks_runs_both():
 
     env.close()
     stats_writer.close()
+
+
+def test_multiprocessing_vecenv_preserves_native_info_dicts():
+    env_cfg = MettaGridConfig.EmptyRoom(num_agents=2)
+    curriculum = Curriculum(CurriculumEnvConfig(task_generator=SingleTaskGenerator.Config(mg_config=env_cfg)))
+    vecenv = make_vecenv(curriculum, "multiprocessing", num_envs=4, batch_size=4, num_workers=4)
+
+    try:
+        vecenv.async_reset(seed=0)
+        _, _, _, _, _, infos, _, _ = vecenv.recv()
+    finally:
+        vecenv.close()
+
+    assert infos
+    assert all(isinstance(info, dict) for info in infos)

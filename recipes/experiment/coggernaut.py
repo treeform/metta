@@ -16,7 +16,7 @@ from cortex.rl.feature_extractors import BoxCNNFeatureExtractorConfig
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.train.cogsguard_curriculum import EventProfile
+from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile
 from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
@@ -87,29 +87,14 @@ def _apply_role_ids(env: MettaGridConfig, role_ids: Sequence[int]) -> None:
 
 
 def _set_role_id_assignment(curriculum: CurriculumConfig, role_ids: Sequence[int]) -> None:
-    def _apply(task_generator_config: object) -> None:
-        if hasattr(task_generator_config, "env"):
-            _apply_role_ids(task_generator_config.env, role_ids)
-        if hasattr(task_generator_config, "task_generators"):
-            for child in task_generator_config.task_generators:
-                _apply(child)
-        if hasattr(task_generator_config, "child_generator_config"):
-            _apply(task_generator_config.child_generator_config)
-
-    _apply(curriculum.task_generator)
+    cc.visit_task_generator_mg_configs(curriculum.task_generator, lambda env: _apply_role_ids(env, role_ids))
 
 
 def _apply_role_conditional_rewards(curriculum: CurriculumConfig) -> None:
-    def _apply(task_generator_config: object) -> None:
-        if hasattr(task_generator_config, "env"):
-            apply_reward_variants(task_generator_config.env, variants=["role_conditional"])
-        if hasattr(task_generator_config, "task_generators"):
-            for child in task_generator_config.task_generators:
-                _apply(child)
-        if hasattr(task_generator_config, "child_generator_config"):
-            _apply(task_generator_config.child_generator_config)
-
-    _apply(curriculum.task_generator)
+    cc.visit_task_generator_mg_configs(
+        curriculum.task_generator,
+        lambda env: apply_reward_variants(env, variants=["role_conditional"]),
+    )
 
 
 def build_two_policy_role_train_tool(
