@@ -42,7 +42,8 @@ These are written by claude for claude with love <3. Doing well is admirable and
 
 Shared skills, subagents, and prompts live in the separate [`Metta-AI/cogents`](https://github.com/Metta-AI/cogents)
 repo, cloned as a sibling directory. Repo-local metta skills live in `skills/`. The local tool-facing skill catalog is a
-generated merge of `skills/` plus `../cogents/skills`, exposed through symlinks in this repo:
+generated merge of `skills/`, `../cogents/skills`, and `../cogents/src/mind/skills`. Earlier roots shadow later ones,
+so repo-local metta skills stay canonical when names drift. The catalog is exposed through symlinks in this repo:
 
 - `.claude/skills` → `../.local/skills-catalog`
 - `.claude/agents` → `../../cogents/subagents`

@@ -90,19 +90,35 @@ def test_resolve_skill_file_falls_back_to_shared_skill(monkeypatch, tmp_path) ->
     assert path == shared_skill / "SKILL.md"
 
 
-def test_resolve_skill_file_rejects_duplicate_definitions(monkeypatch, tmp_path) -> None:
+def test_resolve_skill_file_falls_back_to_legacy_skill(monkeypatch, tmp_path) -> None:
     runner, _ = _prepare_runner(monkeypatch, tmp_path)
     metta_wt = tmp_path / "metta-wt"
     cogents_wt = tmp_path / "cogents-wt"
-    for root in (metta_wt, cogents_wt):
-        skill_dir = root / "skills" / "duplicate.skill"
+    legacy_skill = cogents_wt / "src" / "mind" / "skills" / "legacy.skill"
+    legacy_skill.mkdir(parents=True)
+    (legacy_skill / "SKILL.md").write_text("legacy skill\n")
+
+    path = runner.resolve_skill_file("legacy.skill", metta_wt, cogents_wt)
+
+    assert path == legacy_skill / "SKILL.md"
+
+
+def test_resolve_skill_file_prefers_metta_on_duplicate_definitions(monkeypatch, tmp_path) -> None:
+    runner, _ = _prepare_runner(monkeypatch, tmp_path)
+    metta_wt = tmp_path / "metta-wt"
+    cogents_wt = tmp_path / "cogents-wt"
+    metta_skill = metta_wt / "skills" / "duplicate.skill"
+    shared_skill = cogents_wt / "skills" / "duplicate.skill"
+    legacy_skill = cogents_wt / "src" / "mind" / "skills" / "duplicate.skill"
+    for skill_dir in (metta_skill, shared_skill, legacy_skill):
         skill_dir.mkdir(parents=True)
-        (skill_dir / "SKILL.md").write_text("duplicate skill\n")
+    (metta_skill / "SKILL.md").write_text("metta skill\n")
+    (shared_skill / "SKILL.md").write_text("shared skill\n")
+    (legacy_skill / "SKILL.md").write_text("legacy skill\n")
 
-    with pytest.raises(SystemExit) as exc_info:
-        runner.resolve_skill_file("duplicate.skill", metta_wt, cogents_wt)
+    path = runner.resolve_skill_file("duplicate.skill", metta_wt, cogents_wt)
 
-    assert exc_info.value.code == 1
+    assert path == metta_skill / "SKILL.md"
 
 
 def test_main_returns_nonzero_when_push_fails(monkeypatch, tmp_path) -> None:

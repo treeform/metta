@@ -1,6 +1,7 @@
 # Skills
 
-This folder keeps repo-local metta skill definitions. Shared cross-repo skills live in the sibling `cogents` checkout.
+This folder keeps repo-local metta skill definitions. Shared and runtime-fallback skills live in the sibling `cogents`
+checkout.
 
 Layout
 
@@ -16,8 +17,13 @@ Installing skills locally
 Notes
 
 - This repo does not assume a fixed Claude Code skills directory. Set `CLAUDE_SKILLS_DIR` explicitly.
-- Skills should live in the repo where they are actually used. Keep metta-specific skills here and shared skills in
-  `../cogents/skills`.
+- The live catalog is built with precedence:
+  `metta/skills` -> `../cogents/skills` -> `../cogents/src/mind/skills`.
+- Skills should live in the repo where they are actually used. Keep metta-specific operator skills here, shared markdown
+  skills in `../cogents/skills`, and legacy/runtime fallback markdown skills in `../cogents/src/mind/skills` until
+  they are migrated.
+- If the same skill name exists in multiple roots, the earlier root shadows the later one.
+- `./scripts/setup-cogents.sh` warns when same-named skills drift across roots so cleanup candidates stay visible.
 - Use a `.private` file in a skill directory to exclude it from bulk sync if needed.
 - Discover the live merged catalog from `.claude/skills`, `.codex/skills`, or `.cursor/skills`.
 - `docs/ai/skills.md` explains setup and discovery instead of duplicating the inventory.

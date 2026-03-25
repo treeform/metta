@@ -6,6 +6,7 @@ import pytest
 
 from metta.setup.cogents_sync import (
     build_skill_catalog,
+    drifted_skill_names,
     duplicate_skill_names,
     empty_cogents_paths,
     missing_cogents_paths,
@@ -60,23 +61,75 @@ def test_duplicate_skill_names_finds_cross_repo_collisions(tmp_path: Path) -> No
     assert set(duplicates["shared-name"]) == {local_skill, shared_skill}
 
 
-def test_build_skill_catalog_merges_local_and_shared_skills(tmp_path: Path) -> None:
+def test_drifted_skill_names_ignores_identical_duplicates(tmp_path: Path) -> None:
     repo_root = tmp_path / "repo"
     cogents_root = tmp_path / "cogents"
-    local_skill = repo_root / "skills" / "local-only"
-    shared_skill = cogents_root / "skills" / "shared-only"
+    local_skill = repo_root / "skills" / "shared-name"
+    shared_skill = cogents_root / "skills" / "shared-name"
     local_skill.mkdir(parents=True)
     shared_skill.mkdir(parents=True)
+    (local_skill / "SKILL.md").write_text("# Shared\n", encoding="utf-8")
+    (shared_skill / "SKILL.md").write_text("# Shared\n", encoding="utf-8")
+
+    assert drifted_skill_names(skill_source_roots(repo_root, cogents_root)) == {}
+
+
+def test_drifted_skill_names_flags_different_duplicates(tmp_path: Path) -> None:
+    repo_root = tmp_path / "repo"
+    cogents_root = tmp_path / "cogents"
+    local_skill = repo_root / "skills" / "shared-name"
+    shared_skill = cogents_root / "skills" / "shared-name"
+    local_skill.mkdir(parents=True)
+    shared_skill.mkdir(parents=True)
+    (local_skill / "SKILL.md").write_text("# Local\n", encoding="utf-8")
+    (shared_skill / "SKILL.md").write_text("# Shared\n", encoding="utf-8")
+
+    drifted = drifted_skill_names(skill_source_roots(repo_root, cogents_root))
+
+    assert set(drifted) == {"shared-name"}
+    assert set(drifted["shared-name"]) == {local_skill, shared_skill}
+
+
+def test_skill_source_roots_includes_legacy_cogent_mind_skills(tmp_path: Path) -> None:
+    repo_root = tmp_path / "repo"
+    cogents_root = tmp_path / "cogents"
+    (repo_root / "skills").mkdir(parents=True)
+    (cogents_root / "skills").mkdir(parents=True)
+    legacy_skills = cogents_root / "src" / "mind" / "skills"
+    legacy_skills.mkdir(parents=True)
+
+    assert skill_source_roots(repo_root, cogents_root) == (
+        repo_root / "skills",
+        cogents_root / "skills",
+        legacy_skills,
+    )
+
+
+def test_build_skill_catalog_prefers_local_then_shared_then_legacy_skills(tmp_path: Path) -> None:
+    repo_root = tmp_path / "repo"
+    cogents_root = tmp_path / "cogents"
+    local_skill = repo_root / "skills" / "shared-name"
+    shared_duplicate = cogents_root / "skills" / "shared-name"
+    shared_unique = cogents_root / "skills" / "shared-only"
+    legacy_duplicate = cogents_root / "src" / "mind" / "skills" / "shared-name"
+    legacy_unique = cogents_root / "src" / "mind" / "skills" / "legacy-only"
+    for skill_dir in (local_skill, shared_duplicate, shared_unique, legacy_duplicate, legacy_unique):
+        skill_dir.mkdir(parents=True)
     (local_skill / "SKILL.md").write_text("# Local\n")
-    (shared_skill / "SKILL.md").write_text("# Shared\n")
+    (shared_duplicate / "SKILL.md").write_text("# Shared duplicate\n")
+    (shared_unique / "SKILL.md").write_text("# Shared unique\n")
+    (legacy_duplicate / "SKILL.md").write_text("# Legacy duplicate\n")
+    (legacy_unique / "SKILL.md").write_text("# Legacy unique\n")
 
     catalog_dir = skill_catalog_dir(repo_root)
     build_skill_catalog(skill_source_roots(repo_root, cogents_root), catalog_dir)
 
-    assert (catalog_dir / "local-only").is_symlink()
-    assert (catalog_dir / "local-only").resolve() == local_skill.resolve()
+    assert (catalog_dir / "shared-name").is_symlink()
+    assert (catalog_dir / "shared-name").resolve() == local_skill.resolve()
     assert (catalog_dir / "shared-only").is_symlink()
-    assert (catalog_dir / "shared-only").resolve() == shared_skill.resolve()
+    assert (catalog_dir / "shared-only").resolve() == shared_unique.resolve()
+    assert (catalog_dir / "legacy-only").is_symlink()
+    assert (catalog_dir / "legacy-only").resolve() == legacy_unique.resolve()
 
 
 def test_skills_sync_follows_symlinked_skill_dirs(tmp_path: Path) -> None:
@@ -149,7 +202,7 @@ def test_cogents_setup_check_installed_requires_checkout_layout(tmp_path: Path) 
     assert not setup.check_installed()
 
 
-def test_cogents_setup_check_installed_fails_on_duplicate_skill_names(tmp_path: Path) -> None:
+def test_cogents_setup_check_installed_allows_shadowed_skill_names(tmp_path: Path) -> None:
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     cogents_root = tmp_path / "cogents"
@@ -178,7 +231,9 @@ def test_cogents_setup_check_installed_fails_on_duplicate_skill_names(tmp_path: 
     setup = CogentsSetup()
     setup.repo_root = repo_root
 
-    assert not setup.check_installed()
+    build_skill_catalog(skill_source_roots(repo_root, cogents_root), catalog_dir)
+
+    assert setup.check_installed()
 
 
 def test_cogents_setup_skips_diverged_main_checkout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

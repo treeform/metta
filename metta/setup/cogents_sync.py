@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 from collections import defaultdict
+from hashlib import sha256
 from pathlib import Path
 from typing import Iterable
 
@@ -61,7 +62,13 @@ def _normalize_skill_roots(skill_roots: Path | Iterable[Path]) -> tuple[Path, ..
 
 
 def skill_source_roots(repo_root: Path, cogents_dir: Path) -> tuple[Path, ...]:
-    roots = [repo_root / "skills", cogents_dir / "skills"]
+    # Precedence is left-to-right: repo-local metta skills override shared cogents skills,
+    # which override legacy/runtime markdown skills under cogents/src/mind/skills.
+    roots = [
+        repo_root / "skills",
+        cogents_dir / "skills",
+        cogents_dir / "src" / "mind" / "skills",
+    ]
     return tuple(root for root in roots if root.is_dir())
 
 
@@ -102,15 +109,39 @@ def format_duplicate_skill_names(duplicates: dict[str, list[Path]]) -> str:
     )
 
 
-def merged_skill_dirs(skill_roots: Path | Iterable[Path]) -> dict[str, Path]:
-    duplicates = duplicate_skill_names(skill_roots)
-    if duplicates:
-        raise ValueError(f"Duplicate skill definitions found: {format_duplicate_skill_names(duplicates)}")
+def summarize_skill_names(skill_names: Iterable[str], *, max_names: int = 12) -> str:
+    names = sorted(skill_names)
+    if not names:
+        return ""
+    if len(names) <= max_names:
+        return ", ".join(names)
+    remaining = len(names) - max_names
+    return f"{', '.join(names[:max_names])}, ... (+{remaining} more)"
 
+
+def _skill_dir_signature(skill_dir: Path) -> tuple[tuple[str, str], ...]:
+    signature: list[tuple[str, str]] = []
+    for path in sorted(candidate for candidate in skill_dir.rglob("*") if candidate.is_file()):
+        relative_path = str(path.relative_to(skill_dir))
+        digest = sha256(path.read_bytes()).hexdigest()
+        signature.append((relative_path, digest))
+    return tuple(signature)
+
+
+def drifted_skill_names(skill_roots: Path | Iterable[Path]) -> dict[str, list[Path]]:
+    drifted: dict[str, list[Path]] = {}
+    for skill_name, paths in duplicate_skill_names(skill_roots).items():
+        signatures = {_skill_dir_signature(path) for path in paths}
+        if len(signatures) > 1:
+            drifted[skill_name] = paths
+    return drifted
+
+
+def merged_skill_dirs(skill_roots: Path | Iterable[Path]) -> dict[str, Path]:
     merged: dict[str, Path] = {}
     for skills_dir in _normalize_skill_roots(skill_roots):
         for skill_dir in discover_skill_dirs(skills_dir):
-            merged[skill_dir.name] = skill_dir
+            merged.setdefault(skill_dir.name, skill_dir)
     return merged
 
 
@@ -139,11 +170,6 @@ def checkout_layout_problems(repo_root: Path, cogents_dir: Path) -> list[str]:
         problems.append(f"missing discoverable shared content in: {', '.join(empty)}")
 
     skill_roots = skill_source_roots(repo_root, cogents_dir)
-    duplicates = duplicate_skill_names(skill_roots)
-    if duplicates:
-        details = format_duplicate_skill_names(duplicates)
-        problems.append(f"duplicate skill definitions found across metta and cogents: {details}")
-
     bad_agents = missing_subagents(skill_roots, cogents_dir / "subagents")
     if bad_agents:
         problems.append(f"skills reference missing subagent definitions: {', '.join(bad_agents)}")

@@ -245,13 +245,14 @@ def _read_required_text(path: Path, error_label: str) -> str:
 
 
 def resolve_skill_file(skill: str, metta_wt: Path, cogents_wt: Path) -> Path:
+    skill_roots = skill_source_roots(metta_wt, cogents_wt)
     try:
-        return merged_skill_dirs(skill_source_roots(metta_wt, cogents_wt))[skill] / "SKILL.md"
+        return merged_skill_dirs(skill_roots)[skill] / "SKILL.md"
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)
     except KeyError:
-        looked_in = ", ".join(str(root / skill / "SKILL.md") for root in (metta_wt / "skills", cogents_wt / "skills"))
+        looked_in = ", ".join(str(root / skill / "SKILL.md") for root in skill_roots)
         print(f"ERROR: Skill file not found for {skill}. Looked in: {looked_in}", file=sys.stderr)
         sys.exit(1)
 
@@ -261,9 +262,10 @@ def read_content(
 ) -> tuple[str, str]:
     """Read skill and/or prompt content. Returns (content, label).
 
-    Skills resolve from metta first and shared cogents second. Prompts are read
-    from the metta worktree (branch-specific). Both can be provided together —
-    skill content comes first, prompt content is appended as additional context.
+    Skills resolve from metta first, then shared cogents skills, then legacy
+    runtime markdown skills. Prompts are read from the metta worktree
+    (branch-specific). Both can be provided together — skill content comes
+    first, prompt content is appended as additional context.
     """
     parts: list[str] = []
     label_parts: list[str] = []

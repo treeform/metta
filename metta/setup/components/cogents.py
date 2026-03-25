@@ -5,9 +5,11 @@ from pathlib import Path
 from metta.setup.cogents_sync import (
     build_skill_catalog,
     checkout_layout_problems,
+    drifted_skill_names,
     merged_skill_dirs,
     skill_catalog_dir,
     skill_source_roots,
+    summarize_skill_names,
 )
 from metta.setup.components.base import SetupModule
 from metta.setup.registry import register_module
@@ -180,8 +182,15 @@ class CogentsSetup(SetupModule):
 
         self._ensure_checkout_layout(cogents)
 
+        skill_roots = self._skill_roots(cogents)
         catalog_dir = self._skill_catalog_dir()
-        build_skill_catalog(self._skill_roots(cogents), catalog_dir)
+        build_skill_catalog(skill_roots, catalog_dir)
+        drifted = drifted_skill_names(skill_roots)
+        if drifted:
+            warning(
+                "Shadowed skill drift detected across metta/cogents; "
+                f"earlier roots win in the local catalog. Affected skills: {summarize_skill_names(drifted)}"
+            )
         for link_rel in SKILL_SYMLINKS:
             self._link_path(self.repo_root / link_rel, catalog_dir)
         for link_rel, target_subdir in COGENTS_SYMLINKS.items():

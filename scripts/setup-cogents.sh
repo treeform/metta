@@ -56,8 +56,10 @@ import sys
 from metta.setup.cogents_sync import (
     build_skill_catalog,
     checkout_layout_problems,
+    drifted_skill_names,
     skill_catalog_dir,
     skill_source_roots,
+    summarize_skill_names,
 )
 
 repo_root = Path(sys.argv[1])
@@ -69,7 +71,14 @@ if problems:
         print(f"  - {problem}")
     raise SystemExit(1)
 
-build_skill_catalog(skill_source_roots(repo_root, cogents_dir), skill_catalog_dir(repo_root))
+skill_roots = skill_source_roots(repo_root, cogents_dir)
+build_skill_catalog(skill_roots, skill_catalog_dir(repo_root))
+drifted = drifted_skill_names(skill_roots)
+if drifted:
+    print(
+        "Warning: shadowed skill drift detected across metta/cogents. "
+        f"Earlier roots win in the local catalog. Affected skills: {summarize_skill_names(drifted)}"
+    )
 PY
 }
 
