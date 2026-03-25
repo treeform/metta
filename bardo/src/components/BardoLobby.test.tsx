@@ -145,7 +145,7 @@ describe('BardoLobby', () => {
     expect(screen.getByRole('button', { name: 'Clear' })).toBeTruthy()
   })
 
-  it('renders launch pods with the shared generator sprite instead of seeded junction icons', async () => {
+  it('renders launch pods and policy actors with the expected mettascope sprites', async () => {
     const { container } = render(<BardoLobby />)
 
     await screen.findByText('Alpha Season v1')
@@ -153,6 +153,12 @@ describe('BardoLobby', () => {
     const portalSprites = Array.from(container.querySelectorAll('.bardo-building-portal .bardo-portal-sprite'))
     expect(portalSprites.length).toBeGreaterThan(0)
     expect(portalSprites.every((sprite) => sprite.getAttribute('src')?.includes('generator_blue.png'))).toBe(true)
+
+    const policySprites = Array.from(container.querySelectorAll('.bardo-policy .bardo-policy-sprite'))
+    expect(policySprites.length).toBeGreaterThan(0)
+    expect(policySprites.every((sprite) => sprite.getAttribute('src')?.includes('/assets/mettascope/agents/'))).toBe(
+      true
+    )
   })
 
   it('keeps idle policies without a submitted season inside the commons hall', async () => {

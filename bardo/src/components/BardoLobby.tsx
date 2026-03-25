@@ -205,10 +205,10 @@ const METTASCOPE_BUILDING_SPRITES = [
 ].map((path) => prefixBardoPath(BARDO_BASE_PATH, path))
 const METTASCOPE_ESCAPE_POD_SPRITE = prefixBardoPath(BARDO_BASE_PATH, '/assets/mettascope/objects/generator_blue.png')
 const METTASCOPE_POLICY_SPRITES = [
-  '/assets/mettascope/objects/aligner.png',
-  '/assets/mettascope/objects/miner.png',
-  '/assets/mettascope/objects/scout.png',
-  '/assets/mettascope/objects/scrambler.png',
+  '/assets/mettascope/agents/aligner.png',
+  '/assets/mettascope/agents/miner.png',
+  '/assets/mettascope/agents/scout.png',
+  '/assets/mettascope/agents/scrambler.png',
 ].map((path) => prefixBardoPath(BARDO_BASE_PATH, path))
 const METTASCOPE_CARRIER_SPRITE = prefixBardoPath(BARDO_BASE_PATH, '/assets/mettascope/objects/ship.png')
 const BARDO_WALL_ATLAS = prefixBardoPath(BARDO_BASE_PATH, '/assets/mettascope/wall_atlas.png')
@@ -889,7 +889,6 @@ export function BardoLobby() {
   const shownPolicyCount = displayWorld?.policies.length ?? 0
   const totalPolicies = displayWorld?.totalPolicies ?? shownPolicyCount
   const isSampledView = shownPolicyCount < totalPolicies
-  const submittedCount = displayWorld?.policies.filter((policy) => policy.seasonIds.length > 0).length ?? 0
   const commonsCount =
     displayWorld?.policies.filter((policy) => policy.seasonIds.length === 0 && policy.activeJobIds.length === 0)
       .length ?? 0
