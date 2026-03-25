@@ -96,7 +96,7 @@ jobs:
             exit 0
           fi
 
-          VERSION=$(python -c "import pathlib,re; p=pathlib.Path('packages/cortex/pyproject.toml').read_text(); u=pathlib.Path('uv.lock').read_text(); mp=re.search(r'(?m)^version = \\\"(\\\\d+\\\\.\\\\d+\\\\.\\\\d+)\\\"$', p); mu=re.search(r'\\[\\[package\\]\\]\\\\nname = \\\"cortexcore\\\"\\\\nversion = \\\"(\\\\d+\\\\.\\\\d+\\\\.\\\\d+)\\\"', u); print(mp.group(1) if (mp and mu and mp.group(1)==mu.group(1)) else '')")
+          VERSION=$(python -c 'import pathlib,re; p=pathlib.Path("packages/cortex/pyproject.toml").read_text(); u=pathlib.Path("uv.lock").read_text(); mp=re.search(r"(?m)^version = \"(\d+\.\d+\.\d+)\"$", p); mu=re.search(r"\[\[package\]\]\nname = \"cortexcore\"\nversion = \"(\d+\.\d+\.\d+)\"", u); print(mp.group(1) if (mp and mu and mp.group(1)==mu.group(1)) else "")')
 
           if [[ -z "$VERSION" ]]; then
             echo "Version mismatch or missing cortexcore version metadata."

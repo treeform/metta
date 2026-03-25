@@ -71,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          BEFORE=$(python -c "import pathlib,re; t=pathlib.Path('packages/cortex/pyproject.toml').read_text(); m=re.search(r'(?m)^version = \\\"(\\\\d+\\\\.\\\\d+\\\\.\\\\d+)\\\"$', t); print(m.group(1) if m else '')")
+          BEFORE=$(python -c 'import pathlib,re; t=pathlib.Path("packages/cortex/pyproject.toml").read_text(); m=re.search(r"(?m)^version = \"(\d+\.\d+\.\d+)\"$", t); print(m.group(1) if m else "")')
           VERSION_INPUT="${{ github.event_name == 'workflow_dispatch' && inputs.version || '' }}"
           BUMP_INPUT="${{ github.event_name == 'workflow_dispatch' && inputs.bump || 'patch' }}"
 
@@ -81,7 +81,7 @@ jobs:
             python scripts/bump_cortexcore_version.py --bump "$BUMP_INPUT"
           fi
 
-          AFTER=$(python -c "import pathlib,re; t=pathlib.Path('packages/cortex/pyproject.toml').read_text(); m=re.search(r'(?m)^version = \\\"(\\\\d+\\\\.\\\\d+\\\\.\\\\d+)\\\"$', t); print(m.group(1) if m else '')")
+          AFTER=$(python -c 'import pathlib,re; t=pathlib.Path("packages/cortex/pyproject.toml").read_text(); m=re.search(r"(?m)^version = \"(\d+\.\d+\.\d+)\"$", t); print(m.group(1) if m else "")')
 
           if [[ "$BEFORE" == "$AFTER" ]]; then
             echo "Version did not change ($BEFORE)."
