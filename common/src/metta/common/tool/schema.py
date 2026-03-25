@@ -10,6 +10,7 @@ from enum import Enum
 from typing import Any, Union, get_args, get_origin
 
 from pydantic import BaseModel
+from pydantic_core import PydanticUndefined
 
 
 def get_type_str(annotation: Any) -> str:
@@ -62,8 +63,7 @@ def serialize_default(value: Any) -> Any:
     """Serialize a default value to JSON-compatible format."""
     if value is None:
         return None
-    # Handle PydanticUndefined
-    if str(type(value).__name__) == "PydanticUndefinedType":
+    if value is PydanticUndefined:
         return None
     if isinstance(value, (str, int, float, bool)):
         return value
@@ -187,12 +187,7 @@ def extract_schema(
         default_val = None
         has_default = False
 
-        # Check for PydanticUndefined
-        if (
-            field.default is not None
-            and field.default is not ...
-            and str(type(field.default).__name__) != "PydanticUndefinedType"
-        ):
+        if field.default not in (None, ..., PydanticUndefined):
             default_val = field.default
             has_default = True
 

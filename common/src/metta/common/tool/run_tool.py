@@ -209,7 +209,7 @@ def get_tool_fields(tool_class: type[Tool]) -> set[str]:
     for base in tool_class.__mro__:
         if base is Tool:
             break
-        if issubclass(base, BaseModel) and hasattr(base, "model_fields"):
+        if issubclass(base, BaseModel):
             fields.update(base.model_fields)
     return fields
 
