@@ -16,10 +16,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,9 @@ DEFAULT_LOCAL_PATH = Path("~/.trainingboard/training-dashboard/latest.json").exp
 SKYPILOT_API_SERVER = "https://skypilot-api.softmax-research.net"
 DEFAULT_WANDB_ENTITY = "metta-research"
 DEFAULT_WANDB_PROJECT = "metta"
+DEFAULT_WANDB_RECENT_RUN_LIMIT = 400
+_SANDBOX_HOST_PATTERN = re.compile(r"-sandbox-\d+$")
+_INTERNAL_SNAPSHOT_KEYS = {"managed_job_name", "matched_managed_job_names", "wandb_run_id"}
 JUNCTION_HELD_METRIC_KEYS = [
     "env_game/cogs/aligned.junction.held",
     "env_game/clips/aligned.junction.held",
@@ -152,6 +156,18 @@ def _optional_float(value: Any) -> float | None:
     return None
 
 
+def _optional_epoch_seconds(value: Any) -> int | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return int(dt.timestamp())
+
+
 def _format_run_command(metadata: dict[str, Any]) -> str:
     code_path = str(metadata.get("codePath") or "").strip()
     program = str(metadata.get("program") or "").strip()
@@ -182,30 +198,192 @@ def _extract_junction_held_metric(summary: dict[str, Any]) -> tuple[str | None, 
     return None, None
 
 
-def _load_wandb_run(*, entity: str, project: str, run_id: str) -> Any:
-    return wandb.Api(timeout=20).run(f"{entity}/{project}/{run_id}")
+def _wandb_api(*, timeout: int = 20) -> Any:
+    return wandb.Api(timeout=timeout)
 
 
-def _wandb_fields_for_job(*, job_name: str, entity: str, project: str) -> dict[str, Any]:
-    run = _load_wandb_run(entity=entity, project=project, run_id=job_name)
-    metadata = dict(run.metadata or {})
-    summary = dict(run.summary or {})
-    metric_key, metric_value = _extract_junction_held_metric(summary)
+def _wandb_project_accessible(*, entity: str, project: str) -> bool:
+    try:
+        runs = _wandb_api().runs(f"{entity}/{project}", order="-created_at", per_page=1)
+        next(iter(runs), None)
+    except Exception:
+        return False
+    return True
+
+
+def _ensure_wandb_access(*, entity: str, project: str) -> None:
+    if _wandb_project_accessible(entity=entity, project=project):
+        return
+    load_credentials(["WANDB_API_KEY"])
+    if _wandb_project_accessible(entity=entity, project=project):
+        return
+    raise RuntimeError(f"W&B access is not configured for {entity}/{project}")
+
+
+def _load_recent_wandb_runs(*, entity: str, project: str, limit: int = DEFAULT_WANDB_RECENT_RUN_LIMIT) -> list[Any]:
+    runs = _wandb_api().runs(
+        f"{entity}/{project}",
+        order="-created_at",
+        per_page=max(50, min(200, limit)),
+        lazy=False,
+    )
+    return list(islice(runs, max(1, limit)))
+
+
+def _sandbox_host(host: str) -> bool:
+    normalized = host.strip().lower()
+    return bool(normalized) and _SANDBOX_HOST_PATTERN.search(normalized) is not None
+
+
+def _wandb_run_names(run: Any) -> set[str]:
     return {
-        "wandb_url": f"https://wandb.ai/{entity}/{project}/runs/{job_name}",
+        candidate
+        for candidate in (
+            str(getattr(run, "id", "")).strip(),
+            str(getattr(run, "name", "")).strip(),
+            str(getattr(run, "display_name", "")).strip(),
+        )
+        if candidate
+    }
+
+
+def _wandb_actor_name(*, run: Any, tags: list[str]) -> str:
+    for tag in tags:
+        if tag.startswith("user:"):
+            return tag.split(":", 1)[1]
+    user = getattr(run, "user", None)
+    return str(getattr(user, "username", "") or getattr(user, "name", "") or "").strip()
+
+
+def _wandb_status(state: Any) -> str:
+    normalized = str(state).strip().lower()
+    if normalized == "running":
+        return "RUNNING"
+    if normalized == "finished":
+        return "SUCCEEDED"
+    if normalized in {"failed", "crashed"}:
+        return "FAILED"
+    if normalized in {"cancelled", "killed"}:
+        return "CANCELLED"
+    return str(state).upper()
+
+
+def _looks_like_training_run(*, metadata: dict[str, Any], summary: dict[str, Any]) -> bool:
+    args = [str(arg) for arg in list(metadata.get("args") or [])]
+    if any(arg == "train" or arg.endswith(".train") for arg in args):
+        return True
+    command = _format_run_command(metadata)
+    if " train " in f" {command} ":
+        return True
+    metric_key, _ = _extract_junction_held_metric(summary)
+    return metric_key is not None
+
+
+def _wandb_job_record(*, run: Any, entity: str, project: str) -> dict[str, Any] | None:
+    metadata = dict(getattr(run, "metadata", {}) or {})
+    summary = dict(getattr(run, "summary", {}) or {})
+    created_at = _optional_epoch_seconds(getattr(run, "created_at", None))
+    if created_at is None:
+        return None
+    runtime_seconds = _optional_int(summary.get("_runtime"))
+    metric_key, metric_value = _extract_junction_held_metric(summary)
+    tags = [str(tag) for tag in list(getattr(run, "tags", []) or [])]
+    run_id = str(getattr(run, "id", "")).strip()
+    job_name = str(getattr(run, "display_name", None) or getattr(run, "name", None) or run_id)
+    end_at = None
+    if str(getattr(run, "state", "")).lower() != "running" and runtime_seconds is not None:
+        end_at = created_at + runtime_seconds
+    return {
+        "job_id": run_id,
+        "job_name": job_name,
+        "wandb_run_id": run_id,
+        "status": _wandb_status(getattr(run, "state", "")),
+        "submitted_at": created_at,
+        "end_at": end_at,
+        "duration_seconds": runtime_seconds,
+        "user": _wandb_actor_name(run=run, tags=tags),
+        "resources": "",
+        "wandb_url": str(getattr(run, "url", "") or f"https://wandb.ai/{entity}/{project}/runs/{run_id}"),
         "run_command": _format_run_command(metadata),
         "junction_held_metric": metric_key,
         "junction_held_value": metric_value,
+        "host": str(metadata.get("host") or ""),
     }
 
 
-def _missing_wandb_fields() -> dict[str, None]:
-    return {
-        "wandb_url": None,
-        "run_command": None,
-        "junction_held_metric": None,
-        "junction_held_value": None,
-    }
+def _build_wandb_snapshot_job_records(
+    *,
+    entity: str,
+    project: str,
+    managed_job_names: set[str],
+) -> list[dict[str, Any]]:
+    jobs: list[dict[str, Any]] = []
+    for run in _load_recent_wandb_runs(entity=entity, project=project):
+        metadata = dict(getattr(run, "metadata", {}) or {})
+        summary = dict(getattr(run, "summary", {}) or {})
+        host = str(metadata.get("host") or "")
+        names = _wandb_run_names(run)
+        matched_managed_job_names = sorted(names & managed_job_names)
+        matches_managed_job = bool(matched_managed_job_names)
+        if not matches_managed_job and not _sandbox_host(host):
+            continue
+        if not matches_managed_job and not _looks_like_training_run(metadata=metadata, summary=summary):
+            continue
+        job = _wandb_job_record(run=run, entity=entity, project=project)
+        if job is not None:
+            if matched_managed_job_names:
+                job["matched_managed_job_names"] = matched_managed_job_names
+            jobs.append(job)
+    return jobs
+
+
+def _snapshot_job_keys(job: dict[str, Any]) -> set[str]:
+    keys: set[str] = set()
+    if managed_job_name := str(job.get("managed_job_name") or "").strip():
+        keys.add(f"managed:{managed_job_name}")
+    for matched_name in list(job.get("matched_managed_job_names") or []):
+        if normalized := str(matched_name).strip():
+            keys.add(f"managed:{normalized}")
+    if wandb_run_id := str(job.get("wandb_run_id") or "").strip():
+        keys.add(f"wandb:{wandb_run_id}")
+    elif job_id := str(job.get("job_id") or "").strip():
+        keys.add(f"job:{job_id}")
+    return keys
+
+
+def _merge_snapshot_jobs(
+    managed_jobs: list[dict[str, Any]],
+    wandb_jobs: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    merged: list[dict[str, Any]] = []
+    key_to_index: dict[str, int] = {}
+    for job in managed_jobs:
+        merged.append(dict(job))
+        index = len(merged) - 1
+        for key in _snapshot_job_keys(job):
+            key_to_index.setdefault(key, index)
+
+    for job in wandb_jobs:
+        keys = _snapshot_job_keys(job)
+        existing_index = next((key_to_index[key] for key in keys if key in key_to_index), None)
+        if existing_index is None:
+            merged.append(dict(job))
+            index = len(merged) - 1
+            for key in keys:
+                key_to_index.setdefault(key, index)
+            continue
+
+        existing_job = merged[existing_index]
+        for field, value in job.items():
+            if existing_job.get(field) in (None, "", []):
+                existing_job[field] = value
+        for key in keys:
+            key_to_index.setdefault(key, existing_index)
+
+    return [
+        {key: value for key, value in job.items() if key not in _INTERNAL_SNAPSHOT_KEYS}
+        for job in sorted(merged, key=lambda job: _optional_int(job.get("submitted_at")) or 0)
+    ]
 
 
 def _build_snapshot_job_records() -> list[dict[str, Any]]:
@@ -215,6 +393,7 @@ def _build_snapshot_job_records() -> list[dict[str, Any]]:
         {
             "job_id": int(job["job_id"]),
             "job_name": str(job["job_name"]),
+            "managed_job_name": str(job["job_name"]),
             "status": _normalize_status(job["status"]),
             "submitted_at": _optional_int(job["submitted_at"]),
             "end_at": _optional_int(job["end_at"]),
@@ -226,38 +405,15 @@ def _build_snapshot_job_records() -> list[dict[str, Any]]:
     ]
 
 
-def _enrich_snapshot_jobs_with_wandb(
-    jobs: list[dict[str, Any]],
-    *,
-    entity: str,
-    project: str,
-) -> list[dict[str, Any]]:
-    if not jobs:
-        return []
-
-    job_names = list(dict.fromkeys(job["job_name"] for job in jobs))
-    max_workers = min(16, max(1, len(job_names)))
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        futures_by_name = {
-            job_name: executor.submit(_wandb_fields_for_job, job_name=job_name, entity=entity, project=project)
-            for job_name in job_names
-        }
-    wandb_fields_by_name = {}
-    for job_name in job_names:
-        try:
-            wandb_fields_by_name[job_name] = futures_by_name[job_name].result()
-        except Exception as exc:
-            print(f"warning: failed to fetch W&B metadata for {job_name}: {exc}", file=sys.stderr)
-            wandb_fields_by_name[job_name] = _missing_wandb_fields()
-    return [{**job, **wandb_fields_by_name[job["job_name"]]} for job in jobs]
-
-
 def _build_snapshot_jobs(*, wandb_entity: str, wandb_project: str) -> list[dict[str, Any]]:
-    return _enrich_snapshot_jobs_with_wandb(
-        _build_snapshot_job_records(),
+    managed_jobs = _build_snapshot_job_records()
+    managed_job_names = {str(job["job_name"]).strip() for job in managed_jobs if str(job.get("job_name") or "").strip()}
+    wandb_jobs = _build_wandb_snapshot_job_records(
         entity=wandb_entity,
         project=wandb_project,
+        managed_job_names=managed_job_names,
     )
+    return _merge_snapshot_jobs(managed_jobs, wandb_jobs)
 
 
 def _build_snapshot(*, wandb_entity: str, wandb_project: str) -> dict[str, Any]:
@@ -311,8 +467,9 @@ def _write_s3(*, snapshot: dict[str, Any], bucket: str, prefix: str, archive: bo
 
 def main() -> None:
     args = _parse_args()
-    load_credentials(["SKYPILOT_API_TOKEN", "WANDB_API_KEY"])
+    load_credentials(["SKYPILOT_API_TOKEN"])
     _ensure_skypilot_auth()
+    _ensure_wandb_access(entity=args.wandb_entity, project=args.wandb_project)
     snapshot = _build_snapshot(wandb_entity=args.wandb_entity, wandb_project=args.wandb_project)
 
     if args.local:

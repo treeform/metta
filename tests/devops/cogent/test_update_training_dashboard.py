@@ -18,10 +18,30 @@ def _load_update_training_dashboard_module():
 
 
 class _FakeRun:
-    def __init__(self, run_id: str, *, metadata: dict, summary: dict) -> None:
+    def __init__(
+        self,
+        run_id: str,
+        *,
+        metadata: dict,
+        summary: dict,
+        state: str = "finished",
+        created_at: str = "2026-03-24T12:00:00Z",
+        username: str = "relhsoftmax",
+        name: str | None = None,
+        display_name: str | None = None,
+        url: str | None = None,
+        tags: list[str] | None = None,
+    ) -> None:
         self.id = run_id
+        self.name = name or run_id
+        self.display_name = display_name or self.name
         self.metadata = metadata
         self.summary = summary
+        self.state = state
+        self.created_at = created_at
+        self.user = type("User", (), {"username": username, "name": username})()
+        self.url = url or f"https://wandb.ai/metta-research/metta/runs/{run_id}"
+        self.tags = tags or []
 
 
 def test_format_run_command_prefers_repo_relative_code_path() -> None:
@@ -55,25 +75,13 @@ def test_extract_junction_held_metric_prefers_non_avg_priority_keys() -> None:
     assert metric_value == 2.5
 
 
-def test_enrich_snapshot_jobs_adds_wandb_command_metric_and_url(monkeypatch) -> None:
+def test_build_wandb_snapshot_job_records_adds_sandbox_run(monkeypatch) -> None:
     dashboard = _load_update_training_dashboard_module()
-    jobs = [
-        {
-            "job_id": 101,
-            "job_name": "alice.cogsguard.20260324",
-            "status": "RUNNING",
-            "submitted_at": 1742284800,
-            "end_at": None,
-            "duration_seconds": None,
-            "user": "alice@softmax.com",
-            "resources": "1x[L4:4]",
-        }
-    ]
-
     fake_run = _FakeRun(
         "alice.cogsguard.20260324",
         metadata={
             "codePath": "tools/run.py",
+            "host": "alice-sandbox-1",
             "args": [
                 "recipes.experiment.cogsguard.train",
                 "run=alice.cogsguard.20260324",
@@ -81,25 +89,28 @@ def test_enrich_snapshot_jobs_adds_wandb_command_metric_and_url(monkeypatch) -> 
             ],
         },
         summary={"env_game/cogs/aligned.junction.held": 7.25},
+        state="running",
+        tags=["user:alice"],
     )
-    monkeypatch.setattr(dashboard, "_load_wandb_run", lambda **_kwargs: fake_run)
+    monkeypatch.setattr(dashboard, "_load_recent_wandb_runs", lambda **_kwargs: [fake_run])
 
-    enriched = dashboard._enrich_snapshot_jobs_with_wandb(
-        jobs,
+    enriched = dashboard._build_wandb_snapshot_job_records(
         entity="metta-research",
         project="metta",
+        managed_job_names=set(),
     )
 
     assert enriched == [
         {
-            "job_id": 101,
+            "job_id": "alice.cogsguard.20260324",
             "job_name": "alice.cogsguard.20260324",
+            "wandb_run_id": "alice.cogsguard.20260324",
             "status": "RUNNING",
-            "submitted_at": 1742284800,
+            "submitted_at": 1774353600,
             "end_at": None,
             "duration_seconds": None,
-            "user": "alice@softmax.com",
-            "resources": "1x[L4:4]",
+            "user": "alice",
+            "resources": "",
             "wandb_url": "https://wandb.ai/metta-research/metta/runs/alice.cogsguard.20260324",
             "run_command": (
                 "./tools/run.py recipes.experiment.cogsguard.train "
@@ -107,88 +118,145 @@ def test_enrich_snapshot_jobs_adds_wandb_command_metric_and_url(monkeypatch) -> 
             ),
             "junction_held_metric": "env_game/cogs/aligned.junction.held",
             "junction_held_value": 7.25,
+            "host": "alice-sandbox-1",
         }
     ]
 
 
-def test_enrich_snapshot_jobs_tolerates_wandb_lookup_failures(monkeypatch, capsys) -> None:
+def test_build_wandb_snapshot_job_records_ignores_local_runs(monkeypatch) -> None:
     dashboard = _load_update_training_dashboard_module()
-    jobs = [
-        {
-            "job_id": 101,
-            "job_name": "missing.run",
-            "status": "FAILED",
-            "submitted_at": 1742284800,
-            "end_at": 1742285800,
-            "duration_seconds": 1000,
-            "user": "alice@softmax.com",
-            "resources": "1x[L4:1]",
-        },
-        {
-            "job_id": 102,
-            "job_name": "present.run",
-            "status": "RUNNING",
-            "submitted_at": 1742284801,
-            "end_at": None,
-            "duration_seconds": None,
-            "user": "bob@softmax.com",
-            "resources": "1x[L4:4]",
-        },
-    ]
-
-    fake_run = _FakeRun(
+    local_run = _FakeRun(
         "present.run",
         metadata={
             "codePath": "tools/run.py",
+            "host": "mbp.local",
             "args": ["recipes.experiment.cogsguard.train", "run=present.run"],
         },
         summary={"env_game/cogs/aligned.junction.held": 3.5},
     )
+    monkeypatch.setattr(dashboard, "_load_recent_wandb_runs", lambda **_kwargs: [local_run])
 
-    def _fake_load_wandb_run(*, run_id: str, **_kwargs):
-        if run_id == "missing.run":
-            raise RuntimeError("run not found")
-        assert run_id == "present.run"
-        return fake_run
-
-    monkeypatch.setattr(dashboard, "_load_wandb_run", _fake_load_wandb_run)
-
-    enriched = dashboard._enrich_snapshot_jobs_with_wandb(
-        jobs,
+    enriched = dashboard._build_wandb_snapshot_job_records(
         entity="metta-research",
         project="metta",
+        managed_job_names=set(),
     )
 
-    assert enriched == [
+    assert enriched == []
+
+
+def test_merge_snapshot_jobs_fills_managed_job_with_wandb_fields_and_dedupes() -> None:
+    dashboard = _load_update_training_dashboard_module()
+
+    merged = dashboard._merge_snapshot_jobs(
+        [
+            {
+                "job_id": 101,
+                "job_name": "present.run",
+                "managed_job_name": "present.run",
+                "status": "RUNNING",
+                "submitted_at": 1742284800,
+                "end_at": None,
+                "duration_seconds": None,
+                "user": "alice@softmax.com",
+                "resources": "1x[L4:4]",
+            }
+        ],
+        [
+            {
+                "job_id": "present.run",
+                "job_name": "present.run",
+                "wandb_run_id": "present.run",
+                "matched_managed_job_names": ["present.run"],
+                "status": "SUCCEEDED",
+                "submitted_at": 1742284801,
+                "end_at": None,
+                "duration_seconds": None,
+                "user": "alice",
+                "resources": "",
+                "wandb_url": "https://wandb.ai/metta-research/metta/runs/present.run",
+                "run_command": "./tools/run.py recipes.experiment.cogsguard.train run=present.run",
+                "junction_held_metric": "env_game/cogs/aligned.junction.held",
+                "junction_held_value": 3.5,
+            }
+        ],
+    )
+
+    assert merged == [
         {
             "job_id": 101,
-            "job_name": "missing.run",
-            "status": "FAILED",
-            "submitted_at": 1742284800,
-            "end_at": 1742285800,
-            "duration_seconds": 1000,
-            "user": "alice@softmax.com",
-            "resources": "1x[L4:1]",
-            "wandb_url": None,
-            "run_command": None,
-            "junction_held_metric": None,
-            "junction_held_value": None,
-        },
-        {
-            "job_id": 102,
             "job_name": "present.run",
             "status": "RUNNING",
-            "submitted_at": 1742284801,
+            "submitted_at": 1742284800,
             "end_at": None,
             "duration_seconds": None,
-            "user": "bob@softmax.com",
+            "user": "alice@softmax.com",
             "resources": "1x[L4:4]",
             "wandb_url": "https://wandb.ai/metta-research/metta/runs/present.run",
             "run_command": "./tools/run.py recipes.experiment.cogsguard.train run=present.run",
             "junction_held_metric": "env_game/cogs/aligned.junction.held",
             "junction_held_value": 3.5,
+        }
+    ]
+
+
+def test_merge_snapshot_jobs_keeps_duplicate_wandb_job_names_separate() -> None:
+    dashboard = _load_update_training_dashboard_module()
+
+    merged = dashboard._merge_snapshot_jobs(
+        [],
+        [
+            {
+                "job_id": "run-a",
+                "job_name": "shared-name",
+                "wandb_run_id": "run-a",
+                "status": "SUCCEEDED",
+                "submitted_at": 1742284800,
+            },
+            {
+                "job_id": "run-b",
+                "job_name": "shared-name",
+                "wandb_run_id": "run-b",
+                "status": "SUCCEEDED",
+                "submitted_at": 1742284801,
+            },
+        ],
+    )
+
+    assert merged == [
+        {
+            "job_id": "run-a",
+            "job_name": "shared-name",
+            "status": "SUCCEEDED",
+            "submitted_at": 1742284800,
+        },
+        {
+            "job_id": "run-b",
+            "job_name": "shared-name",
+            "status": "SUCCEEDED",
+            "submitted_at": 1742284801,
         },
     ]
 
-    captured = capsys.readouterr()
-    assert "failed to fetch W&B metadata for missing.run" in captured.err
+
+def test_ensure_wandb_access_prefers_existing_auth(monkeypatch) -> None:
+    dashboard = _load_update_training_dashboard_module()
+    calls: list[list[str]] = []
+    monkeypatch.setattr(dashboard, "_wandb_project_accessible", lambda **_kwargs: True)
+    monkeypatch.setattr(dashboard, "load_credentials", lambda keys: calls.append(keys))
+
+    dashboard._ensure_wandb_access(entity="metta-research", project="metta")
+
+    assert calls == []
+
+
+def test_ensure_wandb_access_falls_back_to_secret(monkeypatch) -> None:
+    dashboard = _load_update_training_dashboard_module()
+    accessibility = iter([False, True])
+    calls: list[list[str]] = []
+    monkeypatch.setattr(dashboard, "_wandb_project_accessible", lambda **_kwargs: next(accessibility))
+    monkeypatch.setattr(dashboard, "load_credentials", lambda keys: calls.append(keys))
+
+    dashboard._ensure_wandb_access(entity="metta-research", project="metta")
+
+    assert calls == [["WANDB_API_KEY"]]
