@@ -55,6 +55,8 @@
         --bet-now-border: rgba(53, 141, 99, 0.34);
         --bet-next-border: rgba(77, 127, 196, 0.34);
         --bet-later-border: rgba(168, 124, 63, 0.34);
+        --focus-summary-bg-start: rgba(255, 255, 255, 0.9);
+        --focus-summary-bg-end: rgba(235, 244, 239, 0.94);
         --list-bg: rgba(250, 253, 255, 0.98);
         --progress-track-bg: rgba(223, 232, 243, 0.94);
         --progress-fill-start: #37b78c;
@@ -90,6 +92,8 @@
         --bet-now-border: rgba(55, 183, 140, 0.32);
         --bet-next-border: rgba(90, 152, 245, 0.3);
         --bet-later-border: rgba(210, 154, 84, 0.32);
+        --focus-summary-bg-start: rgba(17, 37, 50, 0.98);
+        --focus-summary-bg-end: rgba(12, 24, 39, 0.96);
         --list-bg: rgba(12, 22, 39, 0.96);
         --progress-track-bg: rgba(18, 40, 67, 0.92);
         --progress-fill-start: #37b78c;
@@ -125,6 +129,8 @@
           --bet-now-border: rgba(55, 183, 140, 0.32);
           --bet-next-border: rgba(90, 152, 245, 0.3);
           --bet-later-border: rgba(210, 154, 84, 0.32);
+          --focus-summary-bg-start: rgba(17, 37, 50, 0.98);
+          --focus-summary-bg-end: rgba(12, 24, 39, 0.96);
           --list-bg: rgba(12, 22, 39, 0.96);
           --progress-track-bg: rgba(18, 40, 67, 0.92);
           --progress-fill-start: #37b78c;
@@ -767,7 +773,7 @@
       .focus-summary-card {
         border: 1px solid var(--bet-now-border);
         border-radius: 16px;
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0.84), var(--bg-soft));
+        background: linear-gradient(180deg, var(--focus-summary-bg-start), var(--focus-summary-bg-end));
         padding: 12px;
         display: grid;
         gap: 6px;

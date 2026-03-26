@@ -16,3 +16,9 @@ def test_trainboard_index_serves_theme_bootstrap_contract() -> None:
     assert ':root[data-theme="dark"]' in response.text
     assert "@media (prefers-color-scheme: dark)" in response.text
     assert ":root:not([data-theme])" in response.text
+    assert "--focus-summary-bg-start" in response.text
+    assert "--focus-summary-bg-end" in response.text
+    assert (
+        "background: linear-gradient(180deg, var(--focus-summary-bg-start), var(--focus-summary-bg-end));"
+        in response.text
+    )
