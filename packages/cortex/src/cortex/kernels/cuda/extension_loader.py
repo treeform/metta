@@ -34,22 +34,22 @@ def _maybe_clear_stale_lock(name: str) -> None:
         return
 
     extension_path = build_dir / f"{name}.so"
+    if extension_path.exists():
+        logger.warning(
+            "Removing torch extension lock for %s at %s because compiled extension %s already exists",
+            name,
+            lock_path,
+            extension_path,
+        )
+        lock_path.unlink(missing_ok=True)
+        return
+
     try:
         lock_age_sec = time.time() - lock_path.stat().st_mtime
     except FileNotFoundError:
         return
 
     if lock_age_sec <= _STALE_LOCK_MAX_AGE_SEC:
-        return
-
-    if extension_path.exists():
-        logger.warning(
-            "Removing old torch extension lock for %s at %s (age %.1fs, extension present)",
-            name,
-            lock_path,
-            lock_age_sec,
-        )
-        lock_path.unlink(missing_ok=True)
         return
 
     logger.warning(
