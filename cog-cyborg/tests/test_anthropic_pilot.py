@@ -280,6 +280,7 @@ def test_anthropic_cyborg_policy_starts_from_slanky_without_initial_llm_generati
 
     assert action_zero.name == expected_zero.name
     assert action_one.name == expected_one.name
+    assert isinstance(cast(Any, agent_zero)._slanky_agent_policy, SlankyAgentPolicy)
     assert agent_zero._current_directive.objective == "resource_coverage"
     assert agent_zero._current_directive.note == "starter_slanky"
     assert infos_zero["pilot_low_level_policy"] == "slanky"
@@ -293,6 +294,21 @@ def test_anthropic_cyborg_policy_starts_from_slanky_without_initial_llm_generati
     assert "__sidecar_debug__" not in infos_one
     assert "## Step" in infos_one["__monologue_transcript_tail"]
     assert len(fake_client.messages.calls) == 0
+
+
+def test_slanky_agent_policy_reuses_shared_state_object() -> None:
+    mission = make_cogsguard_mission(num_agents=2, max_steps=20)
+    env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env())
+    config = build_slanky_config(env_info)
+    shared: dict[str, object] = {}
+
+    agent_zero = SlankyAgentPolicy(env_info, agent_id=0, config=config, shared=shared)
+    agent_one = SlankyAgentPolicy(env_info, agent_id=1, config=config, shared=shared)
+
+    assert cast(Any, agent_zero)._shared is shared
+    assert cast(Any, agent_one)._shared is shared
+    assert cast(Any, agent_zero)._base_policy._shared is shared
+    assert cast(Any, agent_one)._base_policy._shared is shared
 
 
 def test_anthropic_cyborg_policy_collects_resources_in_live_simulation() -> None:

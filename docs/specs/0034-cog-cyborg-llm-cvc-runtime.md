@@ -10,8 +10,8 @@
 bounded `main.py`, editable `memory.md`, editable `plan.md`, and append-only runtime artifacts. `main.py` defines
 `step(sdk)` and returns a `MacroDirective`-shaped dict describing strategy, not primitive actions. The default starter
 `main.py` is seeded locally, so first startup does not require an initial LLM generation. The canonical low-level
-executor is the vendored slanky policy, and `PilotAgentPolicy` maps the strategic directive onto that base before each
-step.
+executor is the vendored slanky policy surface, and each `PilotAgentPolicy` directly owns a canonical
+`SlankyAgentPolicy` that the runtime steers before each step.
 
 `AnthropicCyborgPolicy` is the canonical live entrypoint on `main`. `OpenAICyborgPolicy` is the same runtime shape with
 a different provider backend. Both use the same per-cog session model, bounded execution contract, review loop, artifact
@@ -33,7 +33,7 @@ executor that turns returned directives into actual gameplay.
 
 - Keep one spec that describes the canonical cog-cyborg runtime on `main`.
 - Describe the concrete runtime stack from `AnthropicCyborgPolicy` / `OpenAICyborgPolicy` down to vendored
-  `SlankyPolicy`.
+  `SlankyAgentPolicy`.
 - Describe the exact per-cog workspace and artifact model that the runtime maintains today.
 - Describe how first startup seeds a local starter `main.py` instead of forcing an initial LLM generation.
 - Describe how `step(sdk)` is executed, validated, reviewed, and replaced.
@@ -59,7 +59,7 @@ The runtime on `main` is:
 4. one `PilotSession` per cog
 5. one `LivePolicyBundleSession` per cog
 6. bounded execution of `main.py` as `step(sdk)`
-7. vendored `SlankyPolicy` as the low-level executor
+7. vendored `SlankyAgentPolicy` as the per-cog low-level executor
 8. Cogsguard simulator semantics below that
 
 The control split is simple:
@@ -67,7 +67,7 @@ The control split is simple:
 - the LLM writes and revises a small `main.py`
 - `main.py` returns a strategic directive
 - `PilotAgentPolicy` maps the useful parts of that directive onto the slanky low-level base
-- `SlankyPolicy` turns that into concrete simulator actions
+- `SlankyAgentPolicy` turns that into concrete simulator actions
 - the runtime owns prompting, review scheduling, validation, artifacts, and transcript/debug projection
 
 ### Public Entry Surface
@@ -329,13 +329,13 @@ The queueing model is intentionally small:
 
 ### Low-Level Execution Layer
 
-The canonical low-level executor is the vendored `SlankyPolicy`.
+The canonical low-level executor is the vendored `SlankyAgentPolicy`.
 
 On each step:
 
 - `PilotAgentPolicy` builds the current `MettagridState` and runs `main.py`
 - the returned `MacroDirective` updates cyborg runtime state and transcript/debug context
-- `PilotAgentPolicy` pushes the currently meaningful controls into slanky before stepping:
+- `PilotAgentPolicy` pushes the currently meaningful controls into its owned slanky agent before stepping:
   - `role` can request a slanky role change
   - `resource_bias` can override the current target resource selection
 - slanky then chooses the concrete simulator action

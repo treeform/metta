@@ -156,13 +156,13 @@ def test_agent_policy_infos_omit_empty_optional_fields() -> None:
 
 def test_agent_policy_syncs_role_and_resource_bias_into_slanky_state() -> None:
     agent_policy, _recording_session = _make_agent_policy_with_recording()
-    agent_policy._low_level_agent_policy.reset()
+    agent_policy._slanky_agent_policy.reset()
 
     agent_policy._sync_low_level_directive(
         MacroDirective(role="aligner", resource_bias="silicon")
     )
 
-    agent_state = agent_policy._low_level_agent_policy._state
+    agent_state = agent_policy._slanky_agent_policy.agent_state
     assert agent_state is not None
     assert agent_state.blackboard["change_role"] == "aligner"
     assert agent_state.blackboard["target_resource"] == "silicon"

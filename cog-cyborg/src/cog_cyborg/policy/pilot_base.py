@@ -124,13 +124,12 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             shared_junctions=shared_junctions,
         )
         self._pilot_session = pilot_session
-        self._low_level_agent_policy = slanky_agent_policy
+        self._slanky_agent_policy = slanky_agent_policy
         self._memory = build_pilot_memory_store(pilot_session.artifact_store)
         self._recent_runtime_observations: deque[_RuntimeObservation] = deque(
             maxlen=_RUNTIME_OBSERVATION_WINDOW
         )
         self._runtime_review_steps: dict[str, int] = {}
-        self._forced_resource_bias: str | None = None
 
     @property
     def infos(self) -> dict[str, Any]:
@@ -174,8 +173,7 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         self._memory = build_pilot_memory_store(self._pilot_session.artifact_store)
         self._recent_runtime_observations.clear()
         self._runtime_review_steps.clear()
-        self._forced_resource_bias = None
-        self._low_level_agent_policy.reset(simulation=simulation)
+        self._slanky_agent_policy.reset(simulation=simulation)
 
     def _step_with_low_level_base(
         self, *, obs, state: MettagridState, directive: MacroDirective
@@ -197,8 +195,8 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         )
         self._current_directive = directive
         self._sync_low_level_directive(directive)
-        action = self._low_level_agent_policy.step(obs)
-        low_level_infos = dict(self._low_level_agent_policy.infos)
+        action = self._slanky_agent_policy.step(obs)
+        low_level_infos = dict(self._slanky_agent_policy.infos)
         goal = str(low_level_infos.get("goal", ""))
         mining = str(low_level_infos.get("mining", ""))
         target_position = str(low_level_infos.get("target", ""))
@@ -221,26 +219,11 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         return action
 
     def _sync_low_level_directive(self, directive: MacroDirective) -> None:
-        if not getattr(self._low_level_agent_policy, "_state_initialized", False):
-            self._low_level_agent_policy.reset()
-        agent_state = getattr(self._low_level_agent_policy, "_state", None)
-        if agent_state is None:
-            return
-        blackboard = agent_state.blackboard
-        if directive.role is not None and directive.role != agent_state.role:
-            blackboard["change_role"] = directive.role
-        if directive.resource_bias is not None:
-            blackboard["target_resource"] = directive.resource_bias
-            blackboard["_target_resource_step"] = self._step_index
-            self._forced_resource_bias = directive.resource_bias
-            return
-        if (
-            self._forced_resource_bias is not None
-            and blackboard.get("target_resource") == self._forced_resource_bias
-        ):
-            blackboard.pop("target_resource", None)
-            blackboard.pop("_target_resource_step", None)
-        self._forced_resource_bias = None
+        self._slanky_agent_policy.apply_strategy(
+            role=directive.role,
+            resource_bias=directive.resource_bias,
+            step_index=self._step_index,
+        )
 
     def _schedule_runtime_review(
         self,
