@@ -2,14 +2,21 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import anyio
 import pytest
+from mcp.client.session import ClientSession
+from mcp.client.stdio import StdioServerParameters, stdio_client
 
 from scripts import google_doc_comments_auth as auth
 from scripts import google_doc_comments_common as common
 from scripts import google_doc_comments_mcp as mcp
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _write_token(path: Path, scopes: list[str]) -> None:
@@ -64,6 +71,34 @@ def test_auth_status_reports_required_scope(monkeypatch: pytest.MonkeyPatch, tmp
     assert status["token_exists"] is True
     assert status["has_required_scope"] is True
     assert status["granted_scopes"] == [common.DRIVE_READONLY_SCOPE]
+
+
+def test_auth_script_supports_help_when_run_directly() -> None:
+    result = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts/google_doc_comments_auth.py"), "--help"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "Authorize Google Drive comment access for Codex." in result.stdout
+
+
+def test_mcp_script_initializes_when_run_directly() -> None:
+    async def initialize_server() -> str:
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=[str(REPO_ROOT / "scripts/google_doc_comments_mcp.py")],
+            cwd=REPO_ROOT,
+        )
+        async with stdio_client(params) as (read_stream, write_stream):
+            async with ClientSession(read_stream, write_stream) as session:
+                result = await session.initialize()
+                return result.serverInfo.name
+
+    assert anyio.run(initialize_server) == mcp.SERVER_NAME
 
 
 def test_fetch_comments_filters_resolved_threads(monkeypatch: pytest.MonkeyPatch) -> None:
