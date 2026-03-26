@@ -555,7 +555,7 @@ function renderPipelineSnapshot(pipeline) {
 
   if (!pipeline.available) {
     cardsRoot.innerHTML = healthCardHtml('Pipeline Metrics', 'Unavailable', (pipeline.notes || [])[0] || '-')
-    coverageRoot.innerHTML = kvRowHtml('Status', 'Enable W&B metrics')
+    coverageRoot.innerHTML = kvRowHtml('Status', 'Snapshot unavailable')
     meaningfulRoot.innerHTML = kvRowHtml('Status', 'Not measurable')
     return
   }
@@ -609,7 +609,7 @@ function renderPipelineAssessments(pipeline) {
     assessmentsRoot.innerHTML = assessmentCardHtml('Pipeline assessments', {
       status: 'not_measurable',
       headline: 'Live metrics are unavailable.',
-      detail: (pipeline.notes || [])[0] || 'Enable live W&B metrics.',
+      detail: (pipeline.notes || [])[0] || 'Pipeline snapshot unavailable.',
     })
     return
   }

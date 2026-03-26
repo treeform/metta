@@ -11,7 +11,6 @@ from metta.trainingboard.local.backend.server import (
     build_board_payload_for_state_dir,
     build_dashboard_for_state_dir,
     build_pipeline_audit,
-    build_pipeline_snapshot,
     build_task_ranking_for_state_dir,
     build_training_dashboard_snapshot,
     cache_path_for_state_dir,
@@ -106,9 +105,6 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     load_counts = {"papers": 0, "llm": 0}
-    server_module._pipeline_cache_payload = None
-    server_module._pipeline_cache_key = None
-    server_module._pipeline_cache_expires_at = 0.0
     server_module._pipeline_audit_cache_payload = None
     server_module._pipeline_audit_cache_expires_at = 0.0
     monkeypatch.setattr(
@@ -121,8 +117,6 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
         "load_llm_scores_by_gid",
         lambda _path: load_counts.__setitem__("llm", load_counts["llm"] + 1) or {},
     )
-    pipeline_payload = {"available": True, "experiments": {"running_now": 2}}
-    monkeypatch.setattr(server_module, "build_pipeline_snapshot", lambda: pipeline_payload)
     monkeypatch.setattr(
         server_module,
         "build_pipeline_audit",
@@ -131,7 +125,17 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
     monkeypatch.setattr(
         server_module,
         "build_training_dashboard_snapshot",
-        lambda _state_dir: {"available": True, "generated_at": "2026-03-19T00:00:00Z", "jobs": []},
+        lambda _state_dir: {
+            "available": True,
+            "generated_at": "2026-03-19T00:00:00Z",
+            "jobs": [],
+            "pipeline": {
+                "generated_at": "2026-03-19T00:00:00Z",
+                "available": True,
+                "source": "training_dashboard_snapshot",
+                "experiments": {"running_now": 2},
+            },
+        },
     )
     monkeypatch.setattr(
         server_module,
@@ -151,6 +155,7 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
     assert len(payload["dashboard"]["ranked_axes"]) == 6
     assert "scoring_source" in payload["dashboard"]
     assert "ranked_tasks" in payload["task_ranking"]
+    assert payload["pipeline"]["experiments"]["running_now"] == 2
     assert payload["pipeline_audit"]["supports_multi_policy_training"] is True
     assert load_counts == {"papers": 1, "llm": 1}
 
@@ -824,7 +829,7 @@ def test_pipeline_and_funnel_routes_respect_base_path(monkeypatch, tmp_path: Pat
     audit_payload = {"supports_multi_policy_training": True}
     funnel_payload = {"tasks_total": 4, "stages": {"paper_selected": 3}}
     program_payload = {"program_count": 2, "programs": [{"program_name": "Misc & Forwarded"}]}
-    monkeypatch.setattr(server_module, "build_pipeline_snapshot", lambda: pipeline_payload)
+    monkeypatch.setattr(server_module, "build_pipeline_snapshot_for_state_dir", lambda _state_dir: pipeline_payload)
     monkeypatch.setattr(server_module, "build_pipeline_audit", lambda: audit_payload)
     monkeypatch.setattr(server_module, "build_research_funnel_for_state_dir", lambda _state_dir: funnel_payload)
     monkeypatch.setattr(server_module, "build_research_programs_for_state_dir", lambda _state_dir: program_payload)
@@ -870,21 +875,40 @@ def test_build_pipeline_audit_has_canonical_keys() -> None:
     assert "loss_inventory" in payload
 
 
-def test_pipeline_snapshot_returns_unavailable_when_wandb_fetch_fails(monkeypatch) -> None:
-    monkeypatch.setenv(server_module.WANDB_ENABLE_ENV, "1")
-    monkeypatch.setattr(server_module, "_pipeline_cache_payload", None)
-    monkeypatch.setattr(server_module, "_pipeline_cache_key", None)
-    monkeypatch.setattr(server_module, "_pipeline_cache_expires_at", 0.0)
+def test_pipeline_snapshot_reads_embedded_training_dashboard_snapshot(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(
         server_module,
-        "fetch_wandb_state_samples",
-        lambda **_kwargs: (_ for _ in ()).throw(RuntimeError("simulated wandb failure")),
+        "build_training_dashboard_snapshot",
+        lambda _state_dir: {
+            "available": True,
+            "generated_at": "2026-03-20T00:00:00Z",
+            "jobs": [],
+            "pipeline": {
+                "generated_at": "2026-03-20T00:00:00Z",
+                "available": True,
+                "source": "training_dashboard_snapshot",
+                "experiments": {"running_now": 3},
+            },
+        },
     )
 
-    payload = build_pipeline_snapshot()
+    payload = server_module.build_pipeline_snapshot_for_state_dir(tmp_path)
+    assert payload["available"] is True
+    assert payload["source"] == "training_dashboard_snapshot"
+    assert payload["experiments"]["running_now"] == 3
+
+
+def test_pipeline_snapshot_returns_unavailable_when_snapshot_has_no_pipeline(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "build_training_dashboard_snapshot",
+        lambda _state_dir: {"available": True, "generated_at": "2026-03-20T00:00:00Z", "jobs": []},
+    )
+
+    payload = server_module.build_pipeline_snapshot_for_state_dir(tmp_path)
     assert payload["available"] is False
-    assert "Pipeline metrics unavailable" in payload["notes"][0]
-    assert "simulated wandb failure" in payload["notes"][0]
+    assert payload["source"] == "training_dashboard_snapshot"
+    assert "missing" in payload["notes"][0].lower()
 
 
 def test_pipeline_audit_returns_degraded_payload_when_build_fails(monkeypatch) -> None:

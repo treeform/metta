@@ -260,3 +260,22 @@ def test_ensure_wandb_access_falls_back_to_secret(monkeypatch) -> None:
     dashboard._ensure_wandb_access(entity="metta-research", project="metta")
 
     assert calls == [["WANDB_API_KEY"]]
+
+
+def test_build_snapshot_includes_pipeline_metrics(monkeypatch) -> None:
+    dashboard = _load_update_training_dashboard_module()
+    monkeypatch.setattr(dashboard, "_build_snapshot_jobs", lambda **_kwargs: [{"job_id": 1, "job_name": "run-1"}])
+    monkeypatch.setattr(
+        dashboard,
+        "_build_pipeline_snapshot",
+        lambda **_kwargs: {"available": True, "source": "wandb_state_samples", "experiments": {"running_now": 2}},
+    )
+
+    snapshot = dashboard._build_snapshot(wandb_entity="metta-research", wandb_project="metta")
+
+    assert snapshot["jobs"] == [{"job_id": 1, "job_name": "run-1"}]
+    assert snapshot["pipeline"] == {
+        "available": True,
+        "source": "wandb_state_samples",
+        "experiments": {"running_now": 2},
+    }

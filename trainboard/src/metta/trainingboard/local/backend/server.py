@@ -39,8 +39,6 @@ from metta.trainingboard.pipeline_metrics import (
     build_research_funnel_snapshot,
     build_research_programs_snapshot,
     build_training_pipeline_audit_snapshot,
-    build_training_pipeline_snapshot_from_samples,
-    fetch_wandb_state_samples,
 )
 from metta.trainingboard.scoring import (
     build_dashboard_snapshot,
@@ -56,18 +54,8 @@ DEFAULT_CACHE_RELATIVE_PATH = Path("cache/asana_research_cache.ndjson")
 DEFAULT_REPO_CACHE_FILE_NAME = "asana_research_cache.ndjson"
 DEFAULT_REPO_LLM_CACHE_FILE_NAME = "task_llm_scores.ndjson"
 REPO_CACHE_DIRECTORY = Path("trainboard/data")
-WANDB_ENABLE_ENV = "TRAININGBOARD_ENABLE_WANDB_METRICS"
-WANDB_ENTITY_ENV = "TRAININGBOARD_WANDB_ENTITY"
-WANDB_PROJECT_ENV = "TRAININGBOARD_WANDB_PROJECT"
-WANDB_STATE_LIMIT_ENV = "TRAININGBOARD_WANDB_STATE_LIMIT"
-WANDB_DEFAULT_ENTITY = "metta-research"
-WANDB_DEFAULT_PROJECT = "metta"
-PIPELINE_CACHE_TTL_SECONDS = 300
 PIPELINE_AUDIT_CACHE_TTL_SECONDS = 1800
 
-_pipeline_cache_payload: Optional[dict] = None
-_pipeline_cache_key: Optional[tuple[str, str, int]] = None
-_pipeline_cache_expires_at: float = 0.0
 _pipeline_audit_cache_payload: Optional[dict] = None
 _pipeline_audit_cache_expires_at: float = 0.0
 
@@ -275,6 +263,7 @@ def build_task_ranking_for_state_dir(state_dir: Path, limit: int = 60, leaderboa
 def build_board_payload_for_state_dir(state_dir: Path) -> dict:
     papers, llm_scores_by_gid, llm_cache_path = _load_board_inputs_for_state_dir(state_dir)
     training_dashboard = build_training_dashboard_snapshot(state_dir)
+    pipeline_snapshot = _pipeline_snapshot_from_training_dashboard(training_dashboard)
     return {
         "summary_feed": build_summary_feed(state_dir, training_dashboard=training_dashboard),
         "training_dashboard": training_dashboard,
@@ -286,7 +275,7 @@ def build_board_payload_for_state_dir(state_dir: Path) -> dict:
             llm_scores_by_gid=llm_scores_by_gid,
             llm_cache_path=llm_cache_path,
         ),
-        "pipeline": build_pipeline_snapshot(),
+        "pipeline": pipeline_snapshot,
         "pipeline_audit": build_pipeline_audit(),
         "research_funnel": build_research_funnel_snapshot(
             papers,
@@ -296,63 +285,27 @@ def build_board_payload_for_state_dir(state_dir: Path) -> dict:
     }
 
 
-def _wandb_metrics_enabled() -> bool:
-    raw_value = os.environ.get(WANDB_ENABLE_ENV)
-    if raw_value is None:
-        return True
-    return raw_value.strip().lower() in {"1", "true", "yes", "on"}
+def _pipeline_snapshot_from_training_dashboard(training_dashboard: dict) -> dict:
+    pipeline = training_dashboard.get("pipeline")
+    if isinstance(pipeline, dict) and pipeline:
+        return pipeline
+
+    notes = training_dashboard.get("notes") or []
+    note = str(notes[0]) if notes else "Pipeline snapshot missing from training dashboard snapshot."
+    return TrainingPipelineSnapshot(
+        generated_at=str(training_dashboard.get("generated_at") or datetime.now(tz=UTC).isoformat()),
+        available=False,
+        source="training_dashboard_snapshot",
+        notes=[note],
+    ).model_dump()
 
 
-def _wandb_per_state_limit() -> int:
-    raw_limit = os.environ.get(WANDB_STATE_LIMIT_ENV, "30").strip()
-    if not raw_limit.isdigit():
-        return 30
-    numeric_limit = int(raw_limit)
-    return max(10, min(1000, numeric_limit))
+def build_pipeline_snapshot_for_state_dir(state_dir: Path) -> dict:
+    return _pipeline_snapshot_from_training_dashboard(build_training_dashboard_snapshot(state_dir))
 
 
 def build_pipeline_snapshot() -> dict:
-    if not _wandb_metrics_enabled():
-        return TrainingPipelineSnapshot(
-            generated_at=datetime.now(tz=UTC).isoformat(),
-            available=False,
-            source="wandb_state_samples",
-            notes=[f"Set {WANDB_ENABLE_ENV}=1 (or unset it) to enable live pipeline metrics."],
-        ).model_dump()
-
-    entity = os.environ.get(WANDB_ENTITY_ENV, WANDB_DEFAULT_ENTITY)
-    project = os.environ.get(WANDB_PROJECT_ENV, WANDB_DEFAULT_PROJECT)
-    per_state_limit = _wandb_per_state_limit()
-    cache_key = (entity, project, per_state_limit)
-    now_monotonic = time.monotonic()
-
-    global _pipeline_cache_payload, _pipeline_cache_key, _pipeline_cache_expires_at
-    if (
-        _pipeline_cache_payload is not None
-        and _pipeline_cache_key == cache_key
-        and now_monotonic < _pipeline_cache_expires_at
-    ):
-        return _pipeline_cache_payload
-
-    try:
-        samples = fetch_wandb_state_samples(
-            entity=entity,
-            project=project,
-            per_state_limit=per_state_limit,
-        )
-        payload = build_training_pipeline_snapshot_from_samples(samples).model_dump()
-    except Exception as exc:
-        payload = TrainingPipelineSnapshot(
-            generated_at=datetime.now(tz=UTC).isoformat(),
-            available=False,
-            source="wandb_state_samples",
-            notes=[f"Pipeline metrics unavailable: {type(exc).__name__}: {exc}"],
-        ).model_dump()
-
-    _pipeline_cache_payload = payload
-    _pipeline_cache_key = cache_key
-    _pipeline_cache_expires_at = now_monotonic + PIPELINE_CACHE_TTL_SECONDS
-    return payload
+    return build_pipeline_snapshot_for_state_dir(DEFAULT_STATE_DIR)
 
 
 def build_pipeline_audit() -> dict:
@@ -1008,7 +961,7 @@ class TrainingBoardHandler(BaseHTTPRequestHandler):
             "/api/v1/dashboard": lambda: build_dashboard_for_state_dir(self.server.state_dir),
             "/api/v1/board": lambda: build_board_payload_for_state_dir(self.server.state_dir),
             "/api/v1/summary-feed": lambda: build_summary_feed(self.server.state_dir),
-            "/api/v1/pipeline": build_pipeline_snapshot,
+            "/api/v1/pipeline": lambda: build_pipeline_snapshot_for_state_dir(self.server.state_dir),
             "/api/v1/pipeline-audit": build_pipeline_audit,
             "/api/v1/research-funnel": lambda: build_research_funnel_for_state_dir(self.server.state_dir),
             "/api/v1/research-programs": lambda: build_research_programs_for_state_dir(self.server.state_dir),

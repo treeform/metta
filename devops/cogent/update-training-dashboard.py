@@ -28,11 +28,16 @@ import boto3
 import sky
 import sky.jobs
 import wandb
+from credentials import load_credentials
 from sky.server.common import get_server_url
 from sky.skylet import constants as skylet_constants
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from credentials import load_credentials
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TRAINBOARD_SRC_ROOT = REPO_ROOT / "trainboard" / "src"
+if str(TRAINBOARD_SRC_ROOT) not in sys.path:
+    sys.path.append(str(TRAINBOARD_SRC_ROOT))
+
+from metta.trainingboard import pipeline_metrics  # noqa: E402
 
 DEFAULT_BUCKET = "observatory-private"
 DEFAULT_PREFIX = "trainboard/training-dashboard"
@@ -41,6 +46,7 @@ SKYPILOT_API_SERVER = "https://skypilot-api.softmax-research.net"
 DEFAULT_WANDB_ENTITY = "metta-research"
 DEFAULT_WANDB_PROJECT = "metta"
 DEFAULT_WANDB_RECENT_RUN_LIMIT = 400
+DEFAULT_PIPELINE_STATE_LIMIT = 30
 _SANDBOX_HOST_PATTERN = re.compile(r"-sandbox-\d+$")
 _INTERNAL_SNAPSHOT_KEYS = {"managed_job_name", "matched_managed_job_names", "wandb_run_id"}
 JUNCTION_HELD_METRIC_KEYS = [
@@ -416,10 +422,20 @@ def _build_snapshot_jobs(*, wandb_entity: str, wandb_project: str) -> list[dict[
     return _merge_snapshot_jobs(managed_jobs, wandb_jobs)
 
 
+def _build_pipeline_snapshot(*, wandb_entity: str, wandb_project: str) -> dict[str, Any]:
+    samples = pipeline_metrics.fetch_wandb_state_samples(
+        entity=wandb_entity,
+        project=wandb_project,
+        per_state_limit=DEFAULT_PIPELINE_STATE_LIMIT,
+    )
+    return pipeline_metrics.build_training_pipeline_snapshot_from_samples(samples).model_dump()
+
+
 def _build_snapshot(*, wandb_entity: str, wandb_project: str) -> dict[str, Any]:
     return {
         "generated_at": _utc_now_iso(),
         "jobs": _build_snapshot_jobs(wandb_entity=wandb_entity, wandb_project=wandb_project),
+        "pipeline": _build_pipeline_snapshot(wandb_entity=wandb_entity, wandb_project=wandb_project),
     }
 
 
