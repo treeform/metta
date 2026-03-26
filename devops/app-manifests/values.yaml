@@ -46,8 +46,6 @@ apps:
     namespace: monitoring
     tier: infrastructure
     automated: null
-    syncOptions:
-      - ServerSideApply=true
 
   - name: datadog
     namespace: monitoring
@@ -79,8 +77,6 @@ apps:
     namespace: argocd
     tier: infrastructure
     automated: null
-    syncOptions:
-      - ServerSideApply=true
     source:
       repoURL: git@github.com:Metta-AI/metta.git
       path: devops/argocd
