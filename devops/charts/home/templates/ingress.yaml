@@ -13,7 +13,6 @@ metadata:
     nginx.ingress.kubernetes.io/hsts: "true"
     nginx.ingress.kubernetes.io/hsts-include-subdomains: "true"
     nginx.ingress.kubernetes.io/hsts-max-age: "31536000"
-    cert-manager.io/cluster-issuer: {{ .Values.cert_manager_issuer | required "cert_manager_issuer is required" }}
 spec:
   ingressClassName: nginx
   rules:
@@ -27,7 +26,3 @@ spec:
                 name: home
                 port:
                   number: 80
-  tls:
-    - hosts:
-        - {{ .Values.host | required "host is required" }}
-      secretName: home-tls
