@@ -118,9 +118,53 @@ def test_build_wandb_snapshot_job_records_adds_sandbox_run(monkeypatch) -> None:
             ),
             "junction_held_metric": "env_game/cogs/aligned.junction.held",
             "junction_held_value": 7.25,
+            "latest_step": None,
             "host": "alice-sandbox-1",
         }
     ]
+
+
+def test_build_wandb_snapshot_job_records_captures_latest_step(monkeypatch) -> None:
+    dashboard = _load_update_training_dashboard_module()
+    fake_run = _FakeRun(
+        "teacher.run",
+        metadata={
+            "codePath": "tools/run.py",
+            "host": "teacher-sandbox-2",
+            "args": [
+                "recipes.experiment.cogsguard.train",
+                "run=teacher.run",
+            ],
+        },
+        summary={
+            "env_game/cogs/aligned.junction.held": 2.5,
+            "metric/agent_step": 700_000_000,
+        },
+        state="running",
+        tags=["user:teacher"],
+    )
+    monkeypatch.setattr(dashboard, "_load_recent_wandb_runs", lambda **_kwargs: [fake_run])
+
+    enriched = dashboard._build_wandb_snapshot_job_records(
+        entity="metta-research",
+        project="metta",
+        managed_job_names=set(),
+    )
+
+    assert enriched[0]["latest_step"] == 700_000_000
+
+
+def test_extract_latest_step_prefers_metric_agent_step() -> None:
+    dashboard = _load_update_training_dashboard_module()
+
+    latest_step = dashboard._extract_latest_step(
+        {
+            "metric/agent_step": 700_000_000,
+            "_step": 42,
+        }
+    )
+
+    assert latest_step == 700_000_000
 
 
 def test_build_wandb_snapshot_job_records_ignores_local_runs(monkeypatch) -> None:

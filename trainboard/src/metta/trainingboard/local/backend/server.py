@@ -84,6 +84,14 @@ _RUN_MONTH_PATTERN = re.compile(
 _RUN_COMPACT_DATE_PATTERN = re.compile(r"^(20\d{2})(\d{2})(\d{2})([a-z])?$", re.IGNORECASE)
 _RUN_PR_PATTERN = re.compile(r"^pr(\d+)$", re.IGNORECASE)
 _TRAINING_GROUP_THREAD_PREFIX = "training-group:"
+_TRAINING_FOCUS_TIMING_NOTE = "Human time, LLM loop time, and frustration are not instrumented in the current snapshot."
+_ANALYSIS_METRIC_LINE_PATTERN = re.compile(
+    r"(?im)^\s*(?:[-*]\s+)?(?:\*\*)?(?P<label>[^:\n]+?)(?:\*\*)?:\s*"
+    r"candidate mean (?P<candidate>[-+]?\d+(?:\.\d+)?) "
+    r"vs control mean (?P<control>[-+]?\d+(?:\.\d+)?)"
+    r",\s*Δ\s*=\s*(?P<delta>[-+]?\d+(?:\.\d+)?)"
+    r".*?—\s*(?:\*\*)?(?P<significance>significant|not significant)(?:\*\*)?\s*$"
+)
 _RUN_TOKEN_LABELS = {
     "cogsguard": ("Cogsguard", True),
     "clips": ("Clips", True),
@@ -263,10 +271,12 @@ def build_task_ranking_for_state_dir(state_dir: Path, limit: int = 60, leaderboa
 def build_board_payload_for_state_dir(state_dir: Path) -> dict:
     papers, llm_scores_by_gid, llm_cache_path = _load_board_inputs_for_state_dir(state_dir)
     training_dashboard = build_training_dashboard_snapshot(state_dir)
+    summary_feed = build_summary_feed(state_dir, training_dashboard=training_dashboard)
     pipeline_snapshot = _pipeline_snapshot_from_training_dashboard(training_dashboard)
     return {
-        "summary_feed": build_summary_feed(state_dir, training_dashboard=training_dashboard),
+        "summary_feed": summary_feed,
         "training_dashboard": training_dashboard,
+        "training_focus_dashboard": build_training_focus_dashboard(summary_feed, training_dashboard),
         "dashboard": build_dashboard_payload(
             papers, llm_scores_by_gid=llm_scores_by_gid, llm_cache_path=llm_cache_path
         ),
@@ -738,16 +748,7 @@ def _training_group_thread_id(post: FeedPost) -> str:
 
 
 def _training_group_status_summary(posts: list[FeedPost]) -> str:
-    ordered_statuses = ["RUNNING", "FAILED_SETUP", "FAILED_CONTROLLER", "FAILED", "CANCELLED", "SUCCEEDED"]
-    counts = Counter(str(post.status or "").strip().upper() or "UNKNOWN" for post in posts)
-    labels: list[str] = []
-    for status in ordered_statuses:
-        count = counts.pop(status, 0)
-        if count:
-            labels.append(f"{count} {status.lower().replace('_', ' ')}")
-    for status, count in sorted(counts.items()):
-        labels.append(f"{count} {status.lower().replace('_', ' ')}")
-    return ", ".join(labels)
+    return _training_status_summary([str(post.status or "") for post in posts])
 
 
 def _month_day_label_from_iso(timestamp: str) -> str:
@@ -884,6 +885,394 @@ def build_summary_feed(state_dir: Path, *, training_dashboard: Optional[dict] = 
     _feed_cache_key = cache_key
     _feed_cache_expires_at = now + FEED_CACHE_TTL_SECONDS
     return payload
+
+
+def _strip_analysis_report_prefix(header: str) -> str:
+    cleaned = re.sub(r"^\s*\[analysis_report\]\s*", "", header.strip(), flags=re.IGNORECASE)
+    if cleaned and cleaned[0].islower():
+        return cleaned[0].upper() + cleaned[1:]
+    return cleaned
+
+
+def _extract_named_field(text: str, label: str) -> str:
+    pattern = re.compile(rf"(?im)^\s*(?:[-*]\s+)?(?:\d+\.\s+)?(?:\*\*)?{re.escape(label)}(?:\*\*)?:\s*(.+?)\s*$")
+    match = pattern.search(text)
+    if not match:
+        return ""
+    return match.group(1).strip()
+
+
+def _split_sentences(text: str) -> list[str]:
+    normalized = re.sub(r"\s+", " ", text.strip())
+    if not normalized:
+        return []
+    return [part.strip() for part in re.split(r"(?<=[.!?])\s+", normalized) if part.strip()]
+
+
+def _first_matching_sentence(text: str, patterns: list[str]) -> str:
+    lowered_patterns = [pattern.lower() for pattern in patterns]
+    for sentence in _split_sentences(text):
+        lowered_sentence = sentence.lower()
+        if any(pattern in lowered_sentence for pattern in lowered_patterns):
+            return sentence
+    return ""
+
+
+def _analysis_narrative_lines(text: str) -> list[str]:
+    lines = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if _ANALYSIS_METRIC_LINE_PATTERN.match(line):
+            continue
+        lowered = line.lower()
+        if lowered.startswith(("* approach:", "* baseline:", "* evaluation:", "* verdict:")):
+            continue
+        if lowered.startswith(("recommended next step:", "critical caveat:")):
+            continue
+        if lowered.startswith(("* recommended next step:", "* critical caveat:")):
+            continue
+        if line.startswith("* "):
+            continue
+        lines.append(line)
+    return lines
+
+
+def _findings_sentence(text: str) -> str:
+    narrative_lines = _analysis_narrative_lines(text)
+    if not narrative_lines:
+        return ""
+    if len(narrative_lines) == 1:
+        return narrative_lines[0]
+    return narrative_lines[-1]
+
+
+def _parse_metric_rollup(text: str) -> dict[str, Any]:
+    metrics: list[dict[str, Any]] = []
+    for match in _ANALYSIS_METRIC_LINE_PATTERN.finditer(text):
+        label = match.group("label").strip()
+        delta = float(match.group("delta"))
+        significance = match.group("significance").strip().lower() == "significant"
+        metrics.append(
+            {
+                "label": label,
+                "delta": delta,
+                "significant": significance,
+            }
+        )
+    if not metrics:
+        return {
+            "tracked_metric_count": 0,
+            "improved_metric_count": 0,
+            "significant_positive_metric_count": 0,
+            "summary": "",
+        }
+
+    improved = [metric for metric in metrics if metric["delta"] > 0]
+    significant_positive = [metric for metric in improved if metric["significant"]]
+    tracked_count = len(metrics)
+    improved_count = len(improved)
+    significant_positive_count = len(significant_positive)
+    summary = ""
+    if tracked_count == improved_count and significant_positive_count == tracked_count:
+        summary = f"All {tracked_count} tracked resources improved significantly."
+    elif improved_count > 0 and significant_positive_count == 1:
+        strongest = significant_positive[0]["label"].replace(" Deposited", "").lower()
+        summary = (
+            f"{improved_count} of {tracked_count} tracked resources improved, "
+            f"but {strongest} was the only significant gain."
+        )
+    elif improved_count > 0 and significant_positive_count > 1:
+        summary = (
+            f"{improved_count} of {tracked_count} tracked resources improved, "
+            f"with {significant_positive_count} significant gains."
+        )
+    elif improved_count > 0:
+        summary = f"{improved_count} of {tracked_count} tracked resources improved, but none were significant."
+    else:
+        summary = "No tracked resources improved against control."
+    return {
+        "tracked_metric_count": tracked_count,
+        "improved_metric_count": improved_count,
+        "significant_positive_metric_count": significant_positive_count,
+        "summary": summary,
+    }
+
+
+def _title_from_summary_header(summary_header: str) -> str:
+    if ":" in summary_header:
+        return summary_header.split(":", 1)[1].strip()
+    return summary_header.strip()
+
+
+def _parse_iso_timestamp(raw: str) -> Optional[datetime]:
+    if not raw:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def _date_range_label(timestamps: list[str]) -> str:
+    parsed = sorted(
+        timestamp for timestamp in (_parse_iso_timestamp(raw) for raw in timestamps) if timestamp is not None
+    )
+    if not parsed:
+        return ""
+    first = parsed[0]
+    last = parsed[-1]
+    if first.date() == last.date():
+        return f"{first.strftime('%B')} {first.day}"
+    return f"{first.strftime('%B')} {first.day} to {last.strftime('%B')} {last.day}"
+
+
+def _format_duration_label(duration_seconds: int) -> str:
+    if duration_seconds <= 0:
+        return "0h"
+    hours = duration_seconds // 3600
+    minutes = (duration_seconds % 3600) // 60
+    days = hours // 24
+    remaining_hours = hours % 24
+    if days:
+        if remaining_hours:
+            return f"{days}d {remaining_hours}h"
+        return f"{days}d"
+    if hours:
+        return f"{hours}h"
+    if minutes:
+        return f"{minutes}m"
+    return "<1m"
+
+
+def _format_large_count(value: int) -> str:
+    if value >= 1_000_000_000:
+        return f"{value / 1_000_000_000:.1f}B"
+    if value >= 1_000_000:
+        return f"{value / 1_000_000:.1f}M"
+    if value >= 1_000:
+        return f"{value / 1_000:.1f}K"
+    return str(value)
+
+
+def _training_status_summary(statuses: list[str]) -> str:
+    ordered_statuses = ["RUNNING", "FAILED_SETUP", "FAILED_CONTROLLER", "FAILED", "CANCELLED", "SUCCEEDED"]
+    counts = Counter(status.strip().upper() or "UNKNOWN" for status in statuses)
+    labels: list[str] = []
+    for status in ordered_statuses:
+        count = counts.pop(status, 0)
+        if count:
+            labels.append(f"{count} {status.lower().replace('_', ' ')}")
+    for status, count in sorted(counts.items()):
+        labels.append(f"{count} {status.lower().replace('_', ' ')}")
+    return ", ".join(labels)
+
+
+def _training_focus_timing(wall_clock_seconds: int) -> dict[str, Any]:
+    return {
+        "wall_clock_seconds": wall_clock_seconds,
+        "wall_clock_label": _format_duration_label(wall_clock_seconds),
+        "human_time_label": "Untracked",
+        "llm_loop_time_label": "Untracked",
+        "frustration_label": "Untracked",
+        "note": _TRAINING_FOCUS_TIMING_NOTE,
+    }
+
+
+def _empty_metric_rollup() -> dict[str, Any]:
+    return {
+        "tracked_metric_count": 0,
+        "improved_metric_count": 0,
+        "significant_positive_metric_count": 0,
+        "summary": "",
+    }
+
+
+def _infer_goal_label(*, title: str, body: str, run_names: list[str]) -> str:
+    haystack = " ".join([title, body, *run_names]).lower()
+    if any(keyword in haystack for keyword in ("vicreg", "future attribute", "auxiliary", "distributional return")):
+        return "Dense losses"
+    if any(keyword in haystack for keyword in ("teacher", "distill", "kickstart", "clon")):
+        return "Teacher / distillation"
+    if any(keyword in haystack for keyword in ("fabric", "cognitivesubstrate", "popgym", "wrapper tuning", "runtime")):
+        return "Architecture / environment"
+    if any(keyword in haystack for keyword in ("anomaly", "state tracking", "memory")):
+        return "Anomaly investigation"
+    return "Training systems"
+
+
+def _is_training_focus_note_kind(kind: Any) -> bool:
+    normalized = str(kind or "").strip().lower()
+    return normalized == "analysis_report" or normalized.startswith("experiment")
+
+
+def _group_training_focus_posts(posts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    grouped: dict[str, dict[str, Any]] = {}
+    ordered_groups: list[dict[str, Any]] = []
+    ordered_posts = sorted(posts, key=lambda post: str(post.get("timestamp") or ""), reverse=True)
+    for post in ordered_posts:
+        thread_id = str(post.get("thread_id") or "").strip() or str(post.get("post_id") or "").strip()
+        if not thread_id:
+            thread_id = f"standalone:{post.get('header', '')}:{post.get('timestamp', '')}"
+        group = grouped.get(thread_id)
+        if group is None:
+            group = {"thread_id": thread_id, "posts": []}
+            grouped[thread_id] = group
+            ordered_groups.append(group)
+        group["posts"].append(post)
+    return ordered_groups
+
+
+def _matching_training_jobs(group: dict[str, Any], training_dashboard: dict) -> list[dict[str, Any]]:
+    posts = list(group.get("posts") or [])
+    thread_id = str(group.get("thread_id") or "").strip()
+    run_names = {str(post.get("header") or "").strip() for post in posts if post.get("kind") == "training_run"}
+    matching: list[dict[str, Any]] = []
+    for job in list(training_dashboard.get("jobs") or []):
+        job_thread_id = str(job.get("feed_thread_id") or job.get("thread_id") or "").strip()
+        job_name = str(job.get("job_name") or "").strip()
+        if thread_id and job_thread_id and job_thread_id == thread_id:
+            matching.append(job)
+            continue
+        if job_name and job_name in run_names:
+            matching.append(job)
+    return matching
+
+
+def _training_focus_experiment(group: dict[str, Any], training_dashboard: dict) -> Optional[dict[str, Any]]:
+    posts = list(group.get("posts") or [])
+    training_posts = [post for post in posts if post.get("kind") == "training_run"]
+    narrative_posts = [post for post in posts if _is_training_focus_note_kind(post.get("kind"))]
+    if not training_posts and not narrative_posts:
+        return None
+    primary_note = narrative_posts[0] if narrative_posts else None
+    primary_run = training_posts[0] if training_posts else None
+    matching_jobs = _matching_training_jobs(group, training_dashboard)
+    run_names = [
+        str(post.get("header") or "").strip() for post in training_posts if str(post.get("header") or "").strip()
+    ]
+    title = _strip_analysis_report_prefix(str(primary_note.get("header") or "")) if primary_note else ""
+    if not title and primary_run:
+        title = _title_from_summary_header(str(primary_run.get("summary_header") or "")) or str(
+            primary_run.get("header") or ""
+        )
+    if not title:
+        title = "Training experiment"
+
+    body = str(primary_note.get("body") or "") if primary_note else ""
+    goal_label = _infer_goal_label(title=title, body=body, run_names=run_names)
+    range_label = _date_range_label([str(post.get("timestamp") or "") for post in posts])
+
+    wall_clock_seconds = sum(
+        int(job.get("duration_seconds") or 0) for job in matching_jobs if job.get("duration_seconds")
+    )
+    latest_step = max(
+        (int(job.get("latest_step") or 0) for job in matching_jobs if job.get("latest_step") is not None), default=0
+    )
+    status_summary = _training_status_summary(
+        [str(job.get("status") or "") for job in matching_jobs]
+    ) or _training_status_summary([str(post.get("status") or "") for post in training_posts])
+
+    if primary_note:
+        why_it_ran = _first_matching_sentence(
+            body,
+            ["motivation was to", "hypothesis is that", "goal was to", "test whether"],
+        )
+        resource_rollup = _parse_metric_rollup(body)
+        findings = _findings_sentence(body)
+        verdict = _extract_named_field(body, "Verdict").upper()
+        plain_english_result = findings
+        if resource_rollup["summary"]:
+            verdict_prefix = verdict.title() if verdict else "Result"
+            plain_english_result = f"{verdict_prefix}: {resource_rollup['summary']}"
+        experiment = {
+            "thread_id": str(group.get("thread_id") or ""),
+            "title": title,
+            "category_label": goal_label,
+            "date_range_label": range_label,
+            "executive_summary": f"{goal_label} experiment. {(_split_sentences(body) or [''])[0]}".strip(),
+            "why_it_ran": why_it_ran or "Goal not captured in the linked note yet.",
+            "what_changed": _extract_named_field(body, "Approach") or "Run metadata only.",
+            "what_it_involved": _extract_named_field(body, "Evaluation")
+            or f"{len(training_posts)} runs over {range_label}.",
+            "findings": findings or "Linked note does not summarize the findings yet.",
+            "plain_english_result": plain_english_result
+            or "Linked note does not translate the result into plain English yet.",
+            "verdict": verdict,
+            "next_step": _extract_named_field(body, "Recommended next step"),
+            "biggest_confound": _extract_named_field(body, "Critical caveat"),
+            "status_summary": status_summary,
+            "run_count": len(training_posts),
+            "latest_step": latest_step or None,
+            "latest_step_label": _format_large_count(latest_step) if latest_step else "Untracked",
+            "timing": _training_focus_timing(wall_clock_seconds),
+            "resource_rollup": resource_rollup,
+            "primary_link_url": str(primary_note.get("link_url") or ""),
+            "primary_link_label": str(primary_note.get("link_label") or "Open note"),
+        }
+        return experiment
+
+    fallback_summary = str(primary_run.get("summary_body") or "") if primary_run else ""
+    fallback_findings = _split_sentences(fallback_summary)[0] if fallback_summary else "Run metadata only."
+    return {
+        "thread_id": str(group.get("thread_id") or ""),
+        "title": title,
+        "category_label": goal_label,
+        "date_range_label": range_label,
+        "executive_summary": f"{goal_label} experiment derived from run metadata.",
+        "why_it_ran": "Goal not captured in the linked note yet.",
+        "what_changed": "Run metadata only.",
+        "what_it_involved": f"{len(training_posts)} run{'s' if len(training_posts) != 1 else ''} over {range_label}.",
+        "findings": fallback_findings,
+        "plain_english_result": "No linked operator writeup yet; this card is derived from run metadata.",
+        "verdict": "",
+        "next_step": "",
+        "biggest_confound": "",
+        "status_summary": status_summary,
+        "run_count": len(training_posts),
+        "latest_step": latest_step or None,
+        "latest_step_label": _format_large_count(latest_step) if latest_step else "Untracked",
+        "timing": _training_focus_timing(wall_clock_seconds),
+        "resource_rollup": _empty_metric_rollup(),
+        "primary_link_url": str(primary_run.get("link_url") or ""),
+        "primary_link_label": str(primary_run.get("link_label") or "Open run"),
+    }
+
+
+def build_training_focus_dashboard(summary_feed: dict, training_dashboard: dict) -> dict:
+    groups_by_goal: dict[str, list[dict[str, Any]]] = {}
+    grouped_posts = _group_training_focus_posts(list(summary_feed.get("posts") or []))
+    experiments: list[dict[str, Any]] = []
+    for group in grouped_posts:
+        experiment = _training_focus_experiment(group, training_dashboard)
+        if experiment is None:
+            continue
+        experiments.append(experiment)
+        groups_by_goal.setdefault(experiment["category_label"], []).append(experiment)
+
+    goal_groups = [
+        {
+            "goal_id": re.sub(r"[^a-z0-9]+", "-", goal.lower()).strip("-"),
+            "goal_label": goal,
+            "experiment_count": len(goal_experiments),
+            "experiments": goal_experiments,
+        }
+        for goal, goal_experiments in sorted(groups_by_goal.items(), key=lambda item: item[0])
+    ]
+    overall_range_label = _date_range_label(
+        [str(post.get("timestamp") or "") for post in list(summary_feed.get("posts") or [])]
+    )
+    return {
+        "generated_at": str(training_dashboard.get("generated_at") or summary_feed.get("generated_at") or ""),
+        "available": bool(experiments),
+        "range_label": overall_range_label,
+        "timing_note": _TRAINING_FOCUS_TIMING_NOTE,
+        "goal_groups": goal_groups,
+    }
 
 
 def build_research_funnel_for_state_dir(state_dir: Path) -> dict:

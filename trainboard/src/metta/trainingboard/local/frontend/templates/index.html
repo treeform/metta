@@ -154,6 +154,7 @@
         gap: 16px;
       }
       .hero,
+      .focus-board,
       .feed,
       .top-bets,
       .systems,
@@ -177,6 +178,7 @@
         min-width: 0;
       }
       :root[data-theme="dark"] .hero,
+      :root[data-theme="dark"] .focus-board,
       :root[data-theme="dark"] .feed,
       :root[data-theme="dark"] .top-bets,
       :root[data-theme="dark"] .systems,
@@ -186,6 +188,7 @@
       }
       @media (prefers-color-scheme: dark) {
         :root:not([data-theme]) .hero,
+        :root:not([data-theme]) .focus-board,
         :root:not([data-theme]) .feed,
         :root:not([data-theme]) .top-bets,
         :root:not([data-theme]) .systems,
@@ -656,6 +659,201 @@
         width: 100%;
         height: 380px;
       }
+      .focus-board {
+        border-radius: 24px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), var(--bg-panel));
+        padding: 18px;
+      }
+      .focus-meta {
+        color: var(--muted);
+        font-size: 0.92rem;
+        line-height: 1.5;
+      }
+      .focus-goal-grid {
+        display: grid;
+        gap: 12px;
+      }
+      .focus-goal-card {
+        border-radius: 20px;
+        border: 1px solid var(--line);
+        background: linear-gradient(180deg, var(--list-bg), var(--legend-bg));
+        padding: 14px;
+        display: grid;
+        gap: 12px;
+      }
+      .focus-goal-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .focus-goal-head h3 {
+        margin: 4px 0 0;
+        font-size: clamp(1.08rem, 1.3vw, 1.42rem);
+      }
+      .focus-goal-copy {
+        margin: 0;
+        color: var(--detail);
+        font-size: 0.93rem;
+        line-height: 1.55;
+        max-width: 72ch;
+      }
+      .focus-experiment-grid {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat(2, minmax(320px, 1fr));
+      }
+      .focus-experiment-card {
+        border: 1px solid var(--line-soft);
+        border-radius: 18px;
+        background: linear-gradient(180deg, var(--legend-bg), var(--list-bg));
+        padding: 14px;
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+      }
+      .focus-experiment-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .focus-experiment-title {
+        margin: 0;
+        font-size: clamp(1rem, 1.12vw, 1.24rem);
+        line-height: 1.3;
+      }
+      .focus-experiment-subtitle {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 0.84rem;
+        line-height: 1.45;
+      }
+      .focus-chip-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        justify-content: flex-end;
+      }
+      .focus-chip {
+        border: 1px solid var(--line-strong);
+        border-radius: 999px;
+        background: var(--bg-soft);
+        padding: 4px 9px;
+        font-size: 0.68rem;
+        font-weight: 700;
+        line-height: 1.2;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        white-space: nowrap;
+      }
+      .focus-chip.good {
+        border-color: var(--bet-now-border);
+        color: var(--focus);
+      }
+      .focus-chip.mixed {
+        border-color: var(--bet-later-border);
+        color: var(--focus-3);
+      }
+      .focus-chip.risk {
+        border-color: rgba(171, 33, 53, 0.28);
+        color: var(--danger);
+      }
+      .focus-chip.default {
+        color: var(--muted);
+      }
+      .focus-summary-card {
+        border: 1px solid var(--bet-now-border);
+        border-radius: 16px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.84), var(--bg-soft));
+        padding: 12px;
+        display: grid;
+        gap: 6px;
+      }
+      .focus-summary-label {
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-size: 0.66rem;
+      }
+      .focus-summary-text {
+        color: var(--text);
+        font-size: 0.98rem;
+        font-weight: 700;
+        line-height: 1.45;
+      }
+      .focus-summary-subtext {
+        color: var(--detail);
+        font-size: 0.92rem;
+        line-height: 1.55;
+      }
+      .focus-stat-grid {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .focus-stat-card,
+      .focus-detail-card {
+        border: 1px solid var(--line-soft);
+        border-radius: 14px;
+        background: var(--legend-bg);
+        padding: 10px 12px;
+        display: grid;
+        gap: 5px;
+      }
+      .focus-stat-label,
+      .focus-detail-label {
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        font-size: 0.68rem;
+      }
+      .focus-stat-value {
+        font-size: clamp(0.98rem, 1.08vw, 1.16rem);
+        font-weight: 700;
+        line-height: 1.25;
+      }
+      .focus-stat-meta {
+        color: var(--muted);
+        font-size: 0.8rem;
+        line-height: 1.4;
+      }
+      .focus-detail-grid {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .focus-detail-value {
+        color: var(--detail);
+        font-size: 0.92rem;
+        line-height: 1.55;
+      }
+      .focus-metric-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .focus-metric-pill {
+        border: 1px solid var(--line-soft);
+        border-radius: 999px;
+        background: var(--legend-bg);
+        padding: 4px 9px;
+        color: var(--detail);
+        font-size: 0.8rem;
+        line-height: 1.35;
+      }
+      .focus-link a {
+        color: var(--focus-2);
+        font-size: 0.9rem;
+        text-decoration: none;
+      }
+      .focus-link a:hover,
+      .focus-link a:focus-visible {
+        color: var(--focus);
+        text-decoration: underline;
+      }
       .feed-run-command {
         display: block;
         overflow-wrap: anywhere;
@@ -677,6 +875,7 @@
         margin-bottom: 14px;
       }
       .top-bets h2,
+      .focus-board h2,
       .systems h2,
       .funnel h2 {
         margin: 0;
@@ -1129,6 +1328,9 @@
         .grid {
           grid-template-columns: repeat(2, minmax(260px, 1fr));
         }
+        .focus-experiment-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
         .program-grid {
           grid-template-columns: repeat(2, minmax(240px, 1fr));
         }
@@ -1167,6 +1369,10 @@
         .bet-grid {
           grid-template-columns: 1fr;
         }
+        .focus-stat-grid,
+        .focus-detail-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
         .program-grid {
           grid-template-columns: 1fr;
         }
@@ -1194,6 +1400,7 @@
           grid-template-columns: minmax(0, 1fr);
         }
         .hero,
+        .focus-board,
         .feed,
         .top-bets,
         .systems,
@@ -1221,8 +1428,8 @@
             <p class="hero-kicker">Training Orchestration Surface</p>
             <h1>Train Board</h1>
             <p class="hero-desc">
-              Monthly by default, with run magnitude normalized by compute or wall-clock time and program summaries
-              derived from the current research cache.
+              Grouped by research goal, with experiment briefs that say what changed, why it ran, how long it took,
+              what happened, and what to do next.
             </p>
           </article>
           <article class="hero-panel hero-card hero-status-card">
@@ -1283,8 +1490,8 @@
               <h2 class="hero-panel-title">Training Runs</h2>
               <p class="hero-panel-copy">
                 Bars summarize Weights &amp; Biases training runs by day. Height tracks normalized runtime, hatch
-                density tracks how many runs landed in each bucket, and the summary feed pulls the newest run
-                snapshots alongside operator updates.
+                density tracks how many runs landed in each bucket, and the focus dashboard below groups linked
+                writeups into decision-ready experiment cards.
               </p>
             </div>
             <div class="training-range-controls" id="trainingRunsControls"></div>
@@ -1293,11 +1500,33 @@
         </article>
       </section>
 
+      <section class="focus-board">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">Research Goals</p>
+            <h2>Training Focus Dashboard</h2>
+            <p class="section-copy">
+              Group experiments by goal, start each card with a stats block and executive summary, then show why the
+              work ran, what changed, what it involved, the findings, the plain-English result, timing, confounds, and
+              next steps.
+            </p>
+          </div>
+          <div class="focus-meta" id="trainingFocusMeta">No grouped experiment briefs yet.</div>
+        </div>
+        <div class="focus-goal-grid" id="trainingFocusGoals">
+          <div class="feed-empty">No grouped experiment briefs yet.</div>
+        </div>
+      </section>
+
       <section class="feed">
         <div class="section-head">
           <div>
-            <p class="section-kicker">Operator Updates &amp; Run Logs</p>
-            <h2>Summary Feed</h2>
+            <p class="section-kicker">Chronological Log</p>
+            <h2>Operator Notes &amp; Run Links</h2>
+            <p class="section-copy">
+              Raw note threads and attached runs stay here in timeline order. Use the focus dashboard above for the
+              grouped decision surface.
+            </p>
           </div>
         </div>
         <ul class="feed-list" id="analysisFeedList">

@@ -204,6 +204,14 @@ def _extract_junction_held_metric(summary: dict[str, Any]) -> tuple[str | None, 
     return None, None
 
 
+def _extract_latest_step(summary: dict[str, Any]) -> int | None:
+    for key in ("metric/agent_step", "_step", "global_step", "trainer/global_step", "trainer_step"):
+        value = _optional_int(summary.get(key))
+        if value is not None:
+            return value
+    return None
+
+
 def _wandb_api(*, timeout: int = 20) -> Any:
     return wandb.Api(timeout=timeout)
 
@@ -293,6 +301,7 @@ def _wandb_job_record(*, run: Any, entity: str, project: str) -> dict[str, Any] 
         return None
     runtime_seconds = _optional_int(summary.get("_runtime"))
     metric_key, metric_value = _extract_junction_held_metric(summary)
+    latest_step = _extract_latest_step(summary)
     tags = [str(tag) for tag in list(getattr(run, "tags", []) or [])]
     run_id = str(getattr(run, "id", "")).strip()
     job_name = str(getattr(run, "display_name", None) or getattr(run, "name", None) or run_id)
@@ -313,6 +322,7 @@ def _wandb_job_record(*, run: Any, entity: str, project: str) -> dict[str, Any] 
         "run_command": _format_run_command(metadata),
         "junction_held_metric": metric_key,
         "junction_held_value": metric_value,
+        "latest_step": latest_step,
         "host": str(metadata.get("host") or ""),
     }
 

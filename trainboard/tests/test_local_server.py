@@ -13,6 +13,7 @@ from metta.trainingboard.local.backend.server import (
     build_pipeline_audit,
     build_task_ranking_for_state_dir,
     build_training_dashboard_snapshot,
+    build_training_focus_dashboard,
     cache_path_for_state_dir,
     dashboard_cache_path_for_state_dir,
     default_repo_cache_path,
@@ -152,6 +153,7 @@ def test_build_board_payload_for_state_dir_contains_dashboard_and_ranking(
     assert "research_funnel" in payload
     assert "research_programs" in payload
     assert "training_dashboard" in payload
+    assert "training_focus_dashboard" in payload
     assert len(payload["dashboard"]["ranked_axes"]) == 6
     assert "scoring_source" in payload["dashboard"]
     assert "ranked_tasks" in payload["task_ranking"]
@@ -615,6 +617,262 @@ def test_build_summary_feed_groups_related_training_runs_by_family(
     assert "3 related training runs from the same run family are grouped here." in payload["posts"][0]["summary_body"]
     assert "Statuses: 1 running, 1 failed, 1 succeeded." in payload["posts"][0]["summary_body"]
     assert 'Latest run: "av.ada_smal.03.19.03".' in payload["posts"][0]["summary_body"]
+
+
+def test_build_training_focus_dashboard_groups_experiments_by_goal_and_parses_report_fields() -> None:
+    summary_feed = {
+        "generated_at": "2026-03-26T00:00:00Z",
+        "posts": [
+            {
+                "post_id": "future-pred-note",
+                "kind": "analysis_report",
+                "timestamp": "2026-03-25T00:18:00Z",
+                "header": "[analysis_report] future attribute prediction auxiliary loss on PPO miner policy",
+                "body": (
+                    "The candidate group adds a Future Attribute Prediction (FAP) auxiliary head to a standard PPO "
+                    "miner backbone. The motivation was to test whether predicting future inventory attributes would "
+                    "improve miner deposition behavior.\n"
+                    "* Approach: add a Future Attribute Prediction head to PPO miner training\n"
+                    "* Baseline: PPO miner backbone without the auxiliary head\n"
+                    "* Evaluation: 3 candidate runs vs 5 control runs over steps 0-700M\n"
+                    "* Verdict: MIXED\n"
+                    "* Carbon Deposited: candidate mean 164.89 vs control mean 165.41, Δ = -0.52 "
+                    "(95% CI: [-117.0, +98.5]) — not significant\n"
+                    "* Silicon Deposited: candidate mean 203.77 vs control mean 154.84, Δ = +48.93 "
+                    "(95% CI: [-17.1, +117.1]) — not significant\n"
+                    "* Germanium Deposited: candidate mean 154.12 vs control mean 150.54, Δ = +3.58 "
+                    "(95% CI: [-115.6, +98.6]) — not significant\n"
+                    "* Oxygen Deposited: candidate mean 196.32 vs control mean 147.20, Δ = +49.12 "
+                    "(95% CI: [+10.5, +92.4]) — significant\n"
+                    "Oxygen deposition showed a statistically significant improvement under FAP, while the other "
+                    "resources were inconclusive.\n"
+                    "Recommended next step: Repeat with matched infrastructure and more seeds.\n"
+                    "Critical caveat: One candidate run was broken and the candidate jobs ran much faster than the "
+                    "controls."
+                ),
+                "thread_id": "dense-losses-fap",
+                "link_url": "https://example.com/fap-report",
+                "link_label": "Open note",
+            },
+            {
+                "post_id": "training-run-fap-1",
+                "kind": "training_run",
+                "timestamp": "2026-03-24T22:00:00Z",
+                "header": "av.future_pred_probe.03.24.01",
+                "thread_id": "dense-losses-fap",
+                "actor": "edison@softmax.com",
+                "status": "FAILED",
+                "summary_header": "Cogsguard: Future pred probe",
+                "summary_body": "Fallback summary.",
+            },
+            {
+                "post_id": "training-run-fap-2",
+                "kind": "training_run",
+                "timestamp": "2026-03-25T05:00:00Z",
+                "header": "av.future_pred_probe.03.24.02",
+                "thread_id": "dense-losses-fap",
+                "actor": "edison@softmax.com",
+                "status": "SUCCEEDED",
+                "summary_header": "Cogsguard: Future pred probe",
+                "summary_body": "Fallback summary.",
+            },
+        ],
+    }
+    training_dashboard = {
+        "available": True,
+        "generated_at": "2026-03-26T00:00:00Z",
+        "jobs": [
+            {
+                "job_id": "fap-1",
+                "job_name": "av.future_pred_probe.03.24.01",
+                "status": "FAILED",
+                "submitted_at": 1742853600,
+                "end_at": 1742860800,
+                "duration_seconds": 7200,
+                "user": "edison@softmax.com",
+                "resources": "1x[L4:4]",
+                "wandb_url": "https://wandb.ai/example/fap-1",
+                "run_command": "./tools/run.py recipes.experiment.cogsguard.train run=av.future_pred_probe.03.24.01",
+                "junction_held_metric": "env_game/cogs/aligned.junction.held",
+                "junction_held_value": 4.5,
+                "latest_step": 320_000_000,
+                "feed_thread_id": "dense-losses-fap",
+            },
+            {
+                "job_id": "fap-2",
+                "job_name": "av.future_pred_probe.03.24.02",
+                "status": "SUCCEEDED",
+                "submitted_at": 1742878800,
+                "end_at": 1742889600,
+                "duration_seconds": 10_800,
+                "user": "edison@softmax.com",
+                "resources": "1x[L4:4]",
+                "wandb_url": "https://wandb.ai/example/fap-2",
+                "run_command": "./tools/run.py recipes.experiment.cogsguard.train run=av.future_pred_probe.03.24.02",
+                "junction_held_metric": "env_game/cogs/aligned.junction.held",
+                "junction_held_value": 7.25,
+                "latest_step": 700_000_000,
+                "feed_thread_id": "dense-losses-fap",
+            },
+        ],
+    }
+
+    payload = build_training_focus_dashboard(summary_feed, training_dashboard)
+
+    assert payload["available"] is True
+    assert payload["range_label"] == "March 24 to March 25"
+    assert payload["goal_groups"][0]["goal_label"] == "Dense losses"
+    assert payload["goal_groups"][0]["experiment_count"] == 1
+
+    experiment = payload["goal_groups"][0]["experiments"][0]
+    assert experiment["title"] == "Future attribute prediction auxiliary loss on PPO miner policy"
+    assert experiment["category_label"] == "Dense losses"
+    assert experiment["date_range_label"] == "March 24 to March 25"
+    assert experiment["verdict"] == "MIXED"
+    assert experiment["why_it_ran"].startswith("The motivation was to test whether predicting future inventory")
+    assert experiment["what_changed"] == "add a Future Attribute Prediction head to PPO miner training"
+    assert experiment["what_it_involved"] == "3 candidate runs vs 5 control runs over steps 0-700M"
+    assert experiment["plain_english_result"] == (
+        "Mixed: 3 of 4 tracked resources improved, but oxygen was the only significant gain."
+    )
+    assert experiment["findings"].startswith("Oxygen deposition showed a statistically significant improvement")
+    assert experiment["next_step"] == "Repeat with matched infrastructure and more seeds."
+    assert experiment["biggest_confound"].startswith("One candidate run was broken")
+    assert experiment["timing"]["wall_clock_label"] == "5h"
+    assert experiment["timing"]["human_time_label"] == "Untracked"
+    assert experiment["timing"]["llm_loop_time_label"] == "Untracked"
+    assert experiment["timing"]["frustration_label"] == "Untracked"
+    assert experiment["status_summary"] == "1 failed, 1 succeeded"
+    assert experiment["run_count"] == 2
+    assert experiment["latest_step"] == 700_000_000
+    assert experiment["latest_step_label"] == "700.0M"
+
+
+def test_build_training_focus_dashboard_falls_back_to_run_metadata_for_training_only_groups() -> None:
+    summary_feed = {
+        "generated_at": "2026-03-26T00:00:00Z",
+        "posts": [
+            {
+                "post_id": "training-run-1",
+                "kind": "training_run",
+                "timestamp": "2026-03-25T01:00:00Z",
+                "header": "subho.cogsguard.no_teacher.no_routed.clips.objective_mine.march25",
+                "thread_id": (
+                    "training-group:subho-softmax-com:subho.cogsguard.no_teacher.no_routed.clips.objective_mine"
+                ),
+                "actor": "subho@softmax.com",
+                "status": "FAILED_SETUP",
+                "summary_header": "Cogsguard: Clips objective mine without teacher guidance without routed actions",
+                "summary_body": (
+                    "This cogsguard training run targets Clips objective mine without teacher guidance without routed "
+                    "actions. It was started by subho@softmax.com on March 25."
+                ),
+            }
+        ],
+    }
+    training_dashboard = {
+        "available": True,
+        "generated_at": "2026-03-26T00:00:00Z",
+        "jobs": [
+            {
+                "job_id": "run-1",
+                "job_name": "subho.cogsguard.no_teacher.no_routed.clips.objective_mine.march25",
+                "status": "FAILED_SETUP",
+                "submitted_at": 1742864400,
+                "end_at": 1742868000,
+                "duration_seconds": 3600,
+                "user": "subho@softmax.com",
+                "resources": "1x[L4:4]",
+                "run_command": (
+                    "./tools/run.py recipes.experiment.cogsguard.train "
+                    "run=subho.cogsguard.no_teacher.no_routed.clips.objective_mine.march25"
+                ),
+                "latest_step": 12_000_000,
+            }
+        ],
+    }
+
+    payload = build_training_focus_dashboard(summary_feed, training_dashboard)
+
+    assert payload["goal_groups"][0]["goal_label"] == "Teacher / distillation"
+    experiment = payload["goal_groups"][0]["experiments"][0]
+    assert experiment["title"] == "Clips objective mine without teacher guidance without routed actions"
+    assert experiment["date_range_label"] == "March 25"
+    assert experiment["executive_summary"].startswith("Teacher / distillation experiment")
+    assert experiment["why_it_ran"] == "Goal not captured in the linked note yet."
+    assert experiment["what_changed"] == "Run metadata only."
+    assert experiment["what_it_involved"] == "1 run over March 25."
+    assert experiment["findings"] == (
+        "This cogsguard training run targets Clips objective mine without teacher guidance without routed actions."
+    )
+    assert (
+        experiment["plain_english_result"] == "No linked operator writeup yet; this card is derived from run metadata."
+    )
+    assert experiment["timing"]["wall_clock_label"] == "1h"
+    assert experiment["latest_step_label"] == "12.0M"
+
+
+def test_build_training_focus_dashboard_ignores_operational_updates() -> None:
+    summary_feed = {
+        "generated_at": "2026-03-26T00:00:00Z",
+        "posts": [
+            {
+                "post_id": "status-only",
+                "kind": "status_update",
+                "timestamp": "2026-03-24T08:00:00Z",
+                "header": "Queue status",
+                "body": "GPU queue is stable.",
+                "thread_id": "ops-status",
+            },
+            {
+                "post_id": "runtime-analysis",
+                "kind": "analysis",
+                "timestamp": "2026-03-25T01:00:00Z",
+                "header": "Runtime stall triage",
+                "body": "Goal was to inspect runtime stalls before the next launch window.",
+                "thread_id": "ops-thread",
+            },
+            {
+                "post_id": "runtime-run",
+                "kind": "training_run",
+                "timestamp": "2026-03-25T02:00:00Z",
+                "header": "relh.fabric_runtime.20260325",
+                "thread_id": "ops-thread",
+                "actor": "relh@softmax.com",
+                "status": "RUNNING",
+                "summary_header": "Cogsguard: Fabric runtime tuning",
+                "summary_body": "This cogsguard training run targets Fabric runtime tuning.",
+            },
+        ],
+    }
+    training_dashboard = {
+        "available": True,
+        "generated_at": "2026-03-26T00:00:00Z",
+        "jobs": [
+            {
+                "job_id": "runtime-1",
+                "job_name": "relh.fabric_runtime.20260325",
+                "status": "RUNNING",
+                "submitted_at": 1742864400,
+                "end_at": None,
+                "duration_seconds": 1800,
+                "user": "relh@softmax.com",
+                "resources": "1x[L4:4]",
+                "run_command": ("./tools/run.py recipes.experiment.cogsguard.train run=relh.fabric_runtime.20260325"),
+                "latest_step": 42_000_000,
+                "feed_thread_id": "ops-thread",
+            }
+        ],
+    }
+
+    payload = build_training_focus_dashboard(summary_feed, training_dashboard)
+
+    assert sum(group["experiment_count"] for group in payload["goal_groups"]) == 1
+    experiment = payload["goal_groups"][0]["experiments"][0]
+    assert experiment["title"] == "Fabric runtime tuning"
+    assert experiment["why_it_ran"] == "Goal not captured in the linked note yet."
+    assert experiment["what_changed"] == "Run metadata only."
+    assert experiment["latest_step_label"] == "42.0M"
 
 
 def test_training_group_thread_id_preserves_punctuation_distinctions() -> None:
