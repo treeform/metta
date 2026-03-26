@@ -118,16 +118,16 @@ class DatadogMonitorsClient:
         app_key = self._get_app_key()
 
         if not api_key:
-            raise RuntimeError("Missing Datadog API key (datadog/api-key in Secrets Manager)")
+            raise RuntimeError("Missing Datadog API key (set DD_API_KEY or datadog/api-key in Secrets Manager)")
         if not app_key:
-            raise RuntimeError("Missing Datadog app key (datadog/app-key in Secrets Manager)")
+            raise RuntimeError("Missing Datadog app key (set DD_APP_KEY or datadog/app-key in Secrets Manager)")
 
         configuration.api_key["apiKeyAuth"] = api_key
         configuration.api_key["appKeyAuth"] = app_key
         return configuration
 
     def _get_api_key(self) -> str | None:
-        return get_secretsmanager_secret("datadog/api-key", require_exists=False)
+        return os.environ.get("DD_API_KEY") or get_secretsmanager_secret("datadog/api-key", require_exists=False)
 
     def _get_app_key(self) -> str | None:
-        return get_secretsmanager_secret("datadog/app-key", require_exists=False)
+        return os.environ.get("DD_APP_KEY") or get_secretsmanager_secret("datadog/app-key", require_exists=False)

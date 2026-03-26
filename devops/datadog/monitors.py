@@ -8,14 +8,10 @@ from __future__ import annotations
 
 import re
 
-from devops.stable.stable_check_groups import StableCheckGroup
-from devops.stable.stable_check_lifecycle import StableCheckLifecycle
 from devops.stable.stable_check_metrics import (
     STABLE_CHECK_COMPLETED_AT_METRIC,
     STABLE_CHECK_EFFECTIVE_STATUS_SERVICE_CHECK,
-    job_path_to_job_tag,
 )
-from devops.stable.stable_check_registry import discover_stable_checks
 from metta.common.compat_version import get_compat_version
 
 WEBHOOK_DISCORD = "@webhook-Discord"
@@ -830,23 +826,39 @@ ALL_MONITORS = [
 ]
 
 
-def _stable_runner_stale_monitor(job_tag: str) -> dict:
+def stable_runner_stale_grouped_monitor() -> dict:
+    """Single grouped monitor for all active stable-check jobs.
+
+    Fires one alert group per job tag when no completed_at metric has been
+    reported in the last 28h. Filters to lifecycle:active and excludes
+    internal_training_heavy (nightly-only jobs that are not expected to run
+    continuously). Groups auto-resolve once Datadog expires the metric series
+    (~14 days after the last data point).
+
+    Note: grouped monitors can only alert on jobs that have emitted at least
+    one metric. A brand-new job that has never run will not generate a group
+    and will not be caught by this monitor until its first completed run
+    (successful or failed — completed_at is emitted on any completion).
+    """
     return {
-        "name": f"[Stable] {job_tag} stale ({STABLE_STALE_HOURS}h)",
+        "name": "[Stable] Stale CI Job (28h)",
         "type": "query alert",
         "query": (
             f"avg({STABLE_STALE_QUERY_LOOKBACK}):"
-            f"default_zero(avg:{STABLE_CHECK_COMPLETED_AT_METRIC}{{job:{job_tag}}}) < 1"
+            f"default_zero(avg:{STABLE_CHECK_COMPLETED_AT_METRIC}"
+            f"{{lifecycle:active,!check_group:internal_training_heavy}}) by {{job}} < 1"
         ),
+        # {{{{job.name}}}} → Datadog template variable {{job.name}} after f-string escaping
         "message": (
-            f"No stable run reported for `{job_tag}` in the last {STABLE_STALE_HOURS} hours.\n\n{WEBHOOK_STABLE_ALERTS}"
+            f"No stable run reported for `{{{{job.name}}}}` in the last {STABLE_STALE_HOURS} hours.\n\n"
+            f"Note: new jobs won't alert until their first completed run emits a metric.\n\n"
+            f"{WEBHOOK_STABLE_ALERTS}"
         ),
         "tags": [
             "team:infra",
             "managed-by:code",
             "service:stable-runner",
             "scope:testing",
-            f"stable_job:{job_tag}",
         ],
         "priority": 3,
         "thresholds": {"critical": 1},
@@ -859,21 +871,29 @@ def _stable_runner_stale_monitor(job_tag: str) -> dict:
     }
 
 
-def _stable_runner_failed_monitor(job_tag: str) -> dict:
+def stable_runner_failed_grouped_monitor() -> dict:
+    """Single grouped service-check monitor for all active stable-check jobs.
+
+    Fires one alert group per job tag when the latest effective status is
+    CRITICAL. Filters to lifecycle:active (excludes quarantined/not_implemented
+    jobs) and excludes internal_training_heavy jobs that are not expected to
+    run continuously.
+    """
     return {
-        "name": f"[Stable] {job_tag} latest failed",
+        "name": "[Stable] Latest Failed CI Job",
         "type": "service check",
         "query": (
-            f'"{STABLE_CHECK_EFFECTIVE_STATUS_SERVICE_CHECK}".over("job:{job_tag}").by("job")'
+            f'"{STABLE_CHECK_EFFECTIVE_STATUS_SERVICE_CHECK}"'
+            f'.over("lifecycle:active,!check_group:internal_training_heavy").by("job")'
             f".last({STABLE_FAILED_SERVICE_CHECK_LAST_COUNT}).count_by_status()"
         ),
-        "message": (f"Latest stable run for `{job_tag}` is failed.\n\n{WEBHOOK_STABLE_ALERTS}"),
+        # {{{{job.name}}}} → Datadog template variable {{job.name}} after f-string escaping
+        "message": (f"Latest stable run for `{{{{job.name}}}}` is failed.\n\n{WEBHOOK_STABLE_ALERTS}"),
         "tags": [
             "team:infra",
             "managed-by:code",
             "service:stable-runner",
             "scope:testing",
-            f"stable_job:{job_tag}",
         ],
         "priority": 2,
         "thresholds": {"critical": 1},
@@ -885,23 +905,8 @@ def _stable_runner_failed_monitor(job_tag: str) -> dict:
     }
 
 
-def _should_create_stable_monitors(check: object) -> bool:
-    lifecycle = getattr(check, "lifecycle", None)
-    if lifecycle is not StableCheckLifecycle.ACTIVE:
-        return False
-    check_group = getattr(check, "check_group", None)
-    if check_group is StableCheckGroup.INTERNAL_TRAINING_HEAVY:
-        return False
-    return True
-
-
 def get_all_monitor_configs() -> list[dict]:
     configs = [_add_monitor_key_tag(m()) for m in ALL_MONITORS]
-    for check in discover_stable_checks():
-        if not _should_create_stable_monitors(check):
-            continue
-        check_path = f"{check.func.__module__}.{check.func.__name__}"
-        job_tag = job_path_to_job_tag(check_path)
-        configs.append(_add_monitor_key_tag(_stable_runner_stale_monitor(job_tag)))
-        configs.append(_add_monitor_key_tag(_stable_runner_failed_monitor(job_tag)))
+    configs.append(_add_monitor_key_tag(stable_runner_stale_grouped_monitor()))
+    configs.append(_add_monitor_key_tag(stable_runner_failed_grouped_monitor()))
     return configs

@@ -1,0 +1,36 @@
+name: "Sync Datadog Monitors"
+
+# Syncs monitor definitions to Datadog on every merge to main.
+# Runs --prune yes so orphaned monitors (e.g. from deleted recipes) are deleted automatically.
+# See devops/datadog/monitors.py and docs/specs/0035-ci-stable-monitor-consolidation.md.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    name: "Sync"
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Environment
+        uses: ./.github/actions/setup-environment
+        with:
+          install-mode: "runtime"
+
+      - name: Sync Datadog monitors (prune orphans)
+        env:
+          DD_API_KEY: ${{ secrets.DD_API_KEY }}
+          DD_APP_KEY: ${{ secrets.DD_APP_KEY }}
+        run: uv run python -m devops.datadog.cli monitors sync --prune yes

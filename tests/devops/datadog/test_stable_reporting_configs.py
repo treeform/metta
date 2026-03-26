@@ -1,11 +1,8 @@
 from __future__ import annotations
 
 from collections import Counter
-from types import SimpleNamespace
 
 import devops.datadog.monitors as monitors
-from devops.stable.stable_check_groups import StableCheckGroup
-from devops.stable.stable_check_lifecycle import StableCheckLifecycle
 from devops.stable.stable_check_metrics import (
     STABLE_CHECK_COMPLETED_AT_METRIC,
     STABLE_CHECK_EFFECTIVE_STATUS_SERVICE_CHECK,
@@ -88,58 +85,36 @@ def test_monitor_names_are_unique() -> None:
     assert not duplicates, f"Duplicate monitor names found: {duplicates}"
 
 
-def test_stable_monitors_generated_per_job(monkeypatch) -> None:
-    monkeypatch.setattr(
-        monitors,
-        "discover_stable_checks",
-        lambda: [
-            SimpleNamespace(
-                func=SimpleNamespace(__module__="recipes.prod.job_a", __name__="check"),
-                lifecycle=StableCheckLifecycle.ACTIVE,
-                check_group=StableCheckGroup.LIVE_TESTS_LIGHT,
-            ),
-            SimpleNamespace(
-                func=SimpleNamespace(__module__="recipes.prod.job_b", __name__="check"),
-                lifecycle=StableCheckLifecycle.QUARANTINED,
-                check_group=StableCheckGroup.LIVE_TESTS_LIGHT,
-            ),
-            SimpleNamespace(
-                func=SimpleNamespace(__module__="recipes.prod.job_c", __name__="check"),
-                lifecycle=StableCheckLifecycle.ACTIVE,
-                check_group=StableCheckGroup.INTERNAL_TRAINING_HEAVY,
-            ),
-        ],
-    )
-
+def test_stable_grouped_monitors() -> None:
     configs = monitors.get_all_monitor_configs()
-    names = {config["name"] for config in configs}
-    assert "[Stable] prod_job_a_check stale (28h)" in names
-    assert "[Stable] prod_job_a_check latest failed" in names
-    assert "[Stable] prod_job_b_check stale (28h)" not in names
-    assert "[Stable] prod_job_b_check latest failed" not in names
-    assert "[Stable] prod_job_c_check stale (28h)" not in names
-    assert "[Stable] prod_job_c_check latest failed" not in names
-
     stable_configs = [config for config in configs if config["name"].startswith("[Stable] ")]
     assert len(stable_configs) == 2
+
     for config in stable_configs:
         assert "scope:testing" in config["tags"]
+        assert "managed-by:code" in config["tags"]
         assert monitors.WEBHOOK_STABLE_ALERTS in config["message"]
 
-    stale_monitor = next(config for config in stable_configs if config["name"].endswith("stale (28h)"))
+    stale_monitor = next(config for config in stable_configs if "Stale" in config["name"])
+    assert stale_monitor["name"] == "[Stable] Stale CI Job (28h)"
     assert stale_monitor["type"] == "query alert"
     assert f"avg({monitors.STABLE_STALE_QUERY_LOOKBACK})" in stale_monitor["query"]
     assert "default_zero(" in stale_monitor["query"]
     assert STABLE_CHECK_COMPLETED_AT_METRIC in stale_monitor["query"]
-    assert "{job:prod_job_a_check}" in stale_monitor["query"]
+    assert "lifecycle:active" in stale_monitor["query"]
+    assert "!check_group:internal_training_heavy" in stale_monitor["query"]
+    assert "by {job}" in stale_monitor["query"]
     assert stale_monitor["query"].endswith(" < 1")
     assert stale_monitor["thresholds"]["critical"] == 1
     assert stale_monitor["options"]["notify_no_data"] is False
     assert stale_monitor["options"]["require_full_window"] is False
     assert "no_data_timeframe" not in stale_monitor["options"]
 
-    failed_monitor = next(config for config in stable_configs if config["name"].endswith("latest failed"))
+    failed_monitor = next(config for config in stable_configs if "Failed" in config["name"])
+    assert failed_monitor["name"] == "[Stable] Latest Failed CI Job"
     assert failed_monitor["type"] == "service check"
     assert STABLE_CHECK_EFFECTIVE_STATUS_SERVICE_CHECK in failed_monitor["query"]
     assert f".last({monitors.STABLE_FAILED_SERVICE_CHECK_LAST_COUNT}).count_by_status()" in failed_monitor["query"]
-    assert '.over("job:prod_job_a_check")' in failed_monitor["query"]
+    assert '.by("job")' in failed_monitor["query"]
+    assert "lifecycle:active" in failed_monitor["query"]
+    assert "!check_group:internal_training_heavy" in failed_monitor["query"]
