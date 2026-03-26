@@ -91,9 +91,9 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
     sections = [
         "You are maintaining an executable live workspace for one individual Cogsguard cyborg.",
         (
-            "The low-level baseline can either use the vendored slanky policy directly or the semantic baseline "
-            "that handles movement, pathing, mining, deposits, retreating, gear acquisition, heart handling, "
-            "junction alignment, and scrambling."
+            f'The low-level executor is the vendored "{STARTER_POLICY_NAME}" policy, which handles movement, '
+            "pathing, mining, deposits, retreating, gear acquisition, heart handling, junction alignment, "
+            "and scrambling."
         ),
         "This cog only makes strategic choices by returning a MacroDirective-shaped dict from step(sdk).",
         "You control exactly one cog. Do not assume a shared team planner exists.",
@@ -152,22 +152,19 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
             '- resource_bias: "carbon", "oxygen", "germanium", or "silicon"',
             '- objective: "resource_coverage", "economy_bootstrap", or "aligner_pressure"',
             "- note: short string",
-            (
-                f'- metadata.delegate_policy: optional "{STARTER_POLICY_NAME}" to keep '
-                "the vendored slanky low-level policy in control"
-            ),
             "Directive semantics:",
-            "- use target_entity_id as the strongest control primitive when one exact extractor or junction "
-            "should stay pinned",
-            "- use target_region when lane pressure or exploration should stay broad instead of pinning one entity",
+            (
+                f'- role and resource_bias are the most direct ways to steer the current "{STARTER_POLICY_NAME}" '
+                "low-level base"
+            ),
+            "- objective updates the current strategic phase tracked by the cyborg runtime",
+            "- note is transcript/debug context only",
+            "- target_entity_id and target_region are strategic hints for reviews and future rewrites; "
+            "do not treat them as exact low-level action locks in the current runtime",
             "- use resource_bias only to prefer a resource type among viable extractors; it does not lock "
             "one extractor",
-            (
-                f"- when metadata.delegate_policy is {STARTER_POLICY_NAME}, the low-level slanky policy controls "
-                "actions directly until you remove or change that delegate"
-            ),
             "- if telemetry shows extractor oscillation or one productive extractor, prefer "
-            "target_entity_id over resource_bias",
+            "changing resource_bias, role, or phase over adding more helper logic",
             "Constraints:",
             "- never write import or from ... import lines; bounded main.py rejects them",
             "- LogRecord and ReviewRequest are already available by name inside main.py",
@@ -454,6 +451,13 @@ class PilotSession:
     @property
     def last_generation_reason(self) -> str:
         return self._last_generation_reason
+
+    @property
+    def using_local_starter_policy(self) -> bool:
+        initial_policy_source = self._initial_policy_source
+        if initial_policy_source is None:
+            return False
+        return self._live_policy.policy_source == initial_policy_source
 
     @property
     def last_generation_step(self) -> int | None:
@@ -758,7 +762,7 @@ class PilotSession:
                     ),
                     (
                         "- prefer one simpler stable directive and let it run long enough to observe "
-                        "whether the selected low-level baseline can actually execute it"
+                        f'whether the "{STARTER_POLICY_NAME}" low-level base can actually execute it'
                     ),
                     (
                         "- for single-cog pressure, avoid scrambler unless enemy_seen or a working "
@@ -774,8 +778,8 @@ class PilotSession:
                 "- update plan.md when priorities or helper structure change",
                 "- trim helpers that no longer matter for the current phase",
                 (
-                    "- use target_entity_id for one exact extractor or junction, and target_region "
-                    "for broader lane steering"
+                    "- use role/resource_bias/objective as the main control surface for the current "
+                    f'"{STARTER_POLICY_NAME}"-backed runtime'
                 ),
                 (
                     "- do not describe resource_bias as a lock; it is only a resource preference "
@@ -784,8 +788,8 @@ class PilotSession:
                 "- prefer keyed sdk.memory[...] updates over per-step sdk.replace_scratchpad(...) rewrites",
                 "- prefer milestone logs with LogRecord(..., review=ReviewRequest(...)) over ad hoc runtime wrappers",
                 (
-                    "- if telemetry shows extractor oscillation, change target_entity_id, "
-                    "target_region, resource_bias, or phase instead of only relaxing an exit threshold"
+                    "- if telemetry shows extractor oscillation, change role, resource_bias, or phase "
+                    "instead of only relaxing an exit threshold"
                 ),
                 (
                     "- if resource_coverage is still active after productive mining, change the "
@@ -793,11 +797,11 @@ class PilotSession:
                 ),
                 (
                     "- if economy_bootstrap has run for many steps with hearts still at zero, change "
-                    "target_entity_id, target_region, helper usage, or phase instead of only waiting longer"
+                    "role, resource_bias, helper usage, or phase instead of only waiting longer"
                 ),
                 (
                     "- if aligner_pressure has run for many steps without visible map-control progress, "
-                    "change target_region, role, or phase instead of holding one lane forever"
+                    "change role, resource_bias, or phase instead of holding one lane forever"
                 ),
                 (
                     "- if generation_count is already high, simplify instead of adding more role "
@@ -1021,8 +1025,6 @@ def _coerce_macro_directive(raw: Any, *, default_objective: str) -> MacroDirecti
             for key, value in raw_metadata.items()
             if isinstance(key, str) and isinstance(value, (str, int, float, bool))
         }
-    if "delegate_policy" in raw and isinstance(raw["delegate_policy"], str):
-        metadata["delegate_policy"] = raw["delegate_policy"]
     return MacroDirective(
         role=role,
         target_entity_id=target_entity_id,

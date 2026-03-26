@@ -5,7 +5,6 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, cast
-from unittest.mock import patch
 
 from cog_cyborg.memory import MemoryStore
 from cog_cyborg.policy.anthropic_pilot import AnthropicCyborgPolicy
@@ -22,7 +21,6 @@ from cog_cyborg.runtime.pilot_runtime_common import (
     build_pilot_artifact_store,
     build_pilot_memory_store,
 )
-from cog_cyborg.runtime.starter_policy import STARTER_POLICY_NAME
 from cog_cyborg.test_support import build_artifact_store
 from cog_cyborg.test_support import build_state as _support_build_state
 from mettagrid_sdk.sdk import (
@@ -76,7 +74,9 @@ class _RecordingPilotSession:
     def __init__(self) -> None:
         self.artifact_store = None
         self.generation_count = 1
+        self.last_generation_reason = "manual_review"
         self.last_generation_step: int | None = None
+        self.using_local_starter_policy = False
         self.runtime_reviews: list[dict[str, str]] = []
 
     def monologue_transcript_tail(self) -> str:
@@ -102,6 +102,7 @@ def test_agent_policy_infos_keep_curated_subset() -> None:
     agent_policy, _recording_session = _make_agent_policy_with_recording()
     agent_policy._infos = {
         "role": "miner",
+        "goal": "MineResource",
         "subtask": "mine_silicon",
         "summary": "mine_silicon",
         "phase": "resource_coverage",
@@ -109,21 +110,22 @@ def test_agent_policy_infos_keep_curated_subset() -> None:
         "hp": 50,
         "target_kind": "silicon_extractor",
         "target_position": "12,10",
-        "directive_role": "miner",
+        "mining": "silicon",
         "directive_resource_bias": "silicon",
         "directive_objective": "resource_coverage",
-        "directive_note": "hold east",
-        "directive_target_entity_id": "extractor-1",
-        "directive_target_region": "east",
         "safe_distance": 3,
         "macro_note": "frontier=1 best_cover=0",
     }
 
     assert agent_policy.infos == {
+        "pilot_low_level_policy": "slanky",
+        "role": "miner",
+        "goal": "MineResource",
         "subtask": "mine_silicon",
         "phase": "resource_coverage",
         "target_kind": "silicon_extractor",
         "target_position": "12,10",
+        "mining": "silicon",
     }
 
 
@@ -131,20 +133,43 @@ def test_agent_policy_infos_omit_empty_optional_fields() -> None:
     agent_policy, _recording_session = _make_agent_policy_with_recording()
     agent_policy._infos = {
         "role": "miner",
+        "goal": "",
         "subtask": "get_miner_gear",
         "phase": "regear",
         "heart": 0,
         "hp": 40,
         "target_kind": "",
         "target_position": "",
+        "mining": "",
         "directive_objective": "",
         "directive_resource_bias": "",
     }
 
     assert agent_policy.infos == {
+        "pilot_low_level_policy": "slanky",
+        "role": "miner",
+        "goal": "",
         "subtask": "get_miner_gear",
         "phase": "regear",
     }
+
+
+def test_agent_policy_syncs_role_and_resource_bias_into_slanky_state() -> None:
+    agent_policy, _recording_session = _make_agent_policy_with_recording()
+    agent_policy._low_level_agent_policy.reset()
+
+    agent_policy._sync_low_level_directive(
+        MacroDirective(role="aligner", resource_bias="silicon")
+    )
+
+    agent_state = agent_policy._low_level_agent_policy._state
+    assert agent_state is not None
+    assert agent_state.blackboard["change_role"] == "aligner"
+    assert agent_state.blackboard["target_resource"] == "silicon"
+
+    agent_policy._sync_low_level_directive(MacroDirective())
+
+    assert "target_resource" not in agent_state.blackboard
 
 
 def _directive_policy_source(
@@ -853,35 +878,9 @@ def _make_agent_policy_with_recording() -> tuple[
     return agent_policy, recording_session
 
 
-def test_agent_policy_step_still_checks_runtime_reviews_for_starter_delegate() -> None:
-    agent_policy, recording_session = _make_agent_policy_with_recording()
-    state = _build_state(step=24)
-    review_checks: list[str] = []
-    cast(Any, recording_session).directive_for_state = lambda *_args, **_kwargs: (
-        MacroDirective(
-            objective="resource_coverage",
-            metadata={"delegate_policy": STARTER_POLICY_NAME},
-        )
-    )
-    cast(Any, agent_policy)._step_with_slanky = lambda **_kwargs: "delegated-action"
-    cast(Any, agent_policy)._maybe_schedule_runtime_review = (
-        lambda: review_checks.append("called")
-    )
-
-    fake_surface = type(
-        "_FakeSurface",
-        (),
-        {"build_state_with_events": lambda self, *_args, **_kwargs: state},
-    )()
-
-    with patch("cog_cyborg.policy.pilot_base._COGSGUARD_SURFACE", fake_surface):
-        action = agent_policy.step(obs=object())
-
-    assert action == "delegated-action"
-    assert review_checks == ["called"]
-
-
-def test_agent_policy_step_with_slanky_populates_runtime_review_fields() -> None:
+def test_agent_policy_step_with_low_level_base_populates_runtime_review_fields() -> (
+    None
+):
     agent_policy, _recording_session = _make_agent_policy_with_recording()
     state = _build_state(step=24, inventory={"heart": 2})
     directive = MacroDirective(
@@ -891,7 +890,7 @@ def test_agent_policy_step_with_slanky_populates_runtime_review_fields() -> None
     )
 
     def _fake_slanky_step(_obs: object) -> str:
-        cast(Any, agent_policy)._slanky_agent_policy._infos = {
+        cast(Any, agent_policy)._low_level_agent_policy._infos = {
             "role": "miner",
             "goal": "MineResource",
             "target": "12,10",
@@ -899,9 +898,9 @@ def test_agent_policy_step_with_slanky_populates_runtime_review_fields() -> None
         }
         return "delegated-action"
 
-    cast(Any, agent_policy)._slanky_agent_policy.step = _fake_slanky_step
+    cast(Any, agent_policy)._low_level_agent_policy.step = _fake_slanky_step
 
-    action = agent_policy._step_with_slanky(
+    action = agent_policy._step_with_low_level_base(
         obs=object(),
         state=state,
         directive=directive,
@@ -938,7 +937,7 @@ def test_agent_policy_requests_review_for_two_cell_oscillation() -> None:
     review = recording_session.runtime_reviews[0]
     assert review["trigger_name"] == "runtime_oscillation"
     assert "two-cell loop" in review["request_summary"]
-    assert "change target, resource_bias, or phase" in review["request_summary"]
+    assert "change role, resource_bias, or phase" in review["request_summary"]
     assert "mine_silicon" in review["extra_context"]
     assert "12,10" in review["extra_context"]
     assert "oscillation_steps: 6" in review["extra_context"]
@@ -1061,6 +1060,54 @@ def test_agent_policy_requests_review_for_resource_coverage_stagnation() -> None
     assert "resource_coverage" in review["request_summary"]
     assert "generation_count: 1" in review["extra_context"]
     assert "mine_carbon" in review["extra_context"]
+
+
+def test_agent_policy_can_review_first_backend_generated_policy() -> None:
+    agent_policy, recording_session = _make_agent_policy_with_recording()
+    recording_session.last_generation_reason = "initial_generation"
+
+    positions = [(10, 10), (10, 11), (10, 12), (10, 11)] * 3
+    targets = ["12,10", "13,10"] * 6
+    for step, (position, target_position) in enumerate(
+        zip(positions, targets, strict=True), start=96
+    ):
+        agent_policy._step_index = step
+        agent_policy._last_global_pos = position
+        agent_policy._infos = {
+            "subtask": "mine_carbon",
+            "summary": "mine_carbon",
+            "target_kind": "carbon_extractor",
+            "target_position": target_position,
+            "directive_objective": "resource_coverage",
+        }
+        agent_policy._maybe_schedule_runtime_review()
+
+    assert len(recording_session.runtime_reviews) == 1
+    assert recording_session.runtime_reviews[0]["trigger_name"] == "runtime_stagnation"
+
+
+def test_agent_policy_skips_review_for_seeded_starter_policy() -> None:
+    agent_policy, recording_session = _make_agent_policy_with_recording()
+    recording_session.last_generation_reason = "initial_generation"
+    recording_session.using_local_starter_policy = True
+
+    positions = [(10, 10), (10, 11), (10, 12), (10, 11)] * 3
+    targets = ["12,10", "13,10"] * 6
+    for step, (position, target_position) in enumerate(
+        zip(positions, targets, strict=True), start=96
+    ):
+        agent_policy._step_index = step
+        agent_policy._last_global_pos = position
+        agent_policy._infos = {
+            "subtask": "mine_carbon",
+            "summary": "mine_carbon",
+            "target_kind": "carbon_extractor",
+            "target_position": target_position,
+            "directive_objective": "resource_coverage",
+        }
+        agent_policy._maybe_schedule_runtime_review()
+
+    assert recording_session.runtime_reviews == []
 
 
 def test_agent_policy_can_revisit_resource_coverage_stagnation_after_a_rewrite() -> (
@@ -1192,7 +1239,7 @@ def test_agent_policy_requests_review_for_aligner_pressure_stagnation() -> None:
     review = recording_session.runtime_reviews[0]
     assert review["trigger_name"] == "runtime_stagnation"
     assert "aligner_pressure" in review["request_summary"]
-    assert "target_region, role, or phase" in review["request_summary"]
+    assert "role, resource_bias, or phase" in review["request_summary"]
     assert "current_target_kind: junction" in review["extra_context"]
     assert "generation_count: 5" in review["extra_context"]
 

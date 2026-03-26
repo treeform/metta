@@ -124,39 +124,31 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             shared_junctions=shared_junctions,
         )
         self._pilot_session = pilot_session
-        self._slanky_agent_policy = slanky_agent_policy
+        self._low_level_agent_policy = slanky_agent_policy
         self._memory = build_pilot_memory_store(pilot_session.artifact_store)
         self._recent_runtime_observations: deque[_RuntimeObservation] = deque(
             maxlen=_RUNTIME_OBSERVATION_WINDOW
         )
         self._runtime_review_steps: dict[str, int] = {}
-        self._directive_override: MacroDirective | None = None
-
-    def _macro_directive(self, state: MettagridState) -> MacroDirective:
-        if self._directive_override is not None:
-            directive = self._directive_override
-            self._directive_override = None
-            return directive
-        return self._pilot_session.directive_for_state(state, memory=self._memory)
+        self._forced_resource_bias: str | None = None
 
     @property
     def infos(self) -> dict[str, Any]:
         visible: dict[str, Any] = {}
         if self._infos:
-            if (
-                "pilot_delegate_policy" in self._infos
-                and self._infos["pilot_delegate_policy"] == STARTER_POLICY_NAME
-            ):
-                visible = dict(self._infos)
-            else:
-                visible = {
-                    "subtask": self._infos["subtask"],
-                    "phase": self._infos["phase"],
-                }
-                if self._infos["target_kind"]:
-                    visible["target_kind"] = self._infos["target_kind"]
-                if self._infos["target_position"]:
-                    visible["target_position"] = self._infos["target_position"]
+            visible = {
+                "pilot_low_level_policy": STARTER_POLICY_NAME,
+                "role": self._infos["role"],
+                "goal": self._infos["goal"],
+                "subtask": self._infos["subtask"],
+                "phase": self._infos["phase"],
+            }
+            if self._infos["target_kind"]:
+                visible["target_kind"] = self._infos["target_kind"]
+            if self._infos["target_position"]:
+                visible["target_position"] = self._infos["target_position"]
+            if self._infos["mining"]:
+                visible["mining"] = self._infos["mining"]
         transcript_tail = self._pilot_session.monologue_transcript_tail()
         if transcript_tail:
             visible["__monologue_transcript_tail"] = transcript_tail
@@ -171,15 +163,9 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             previous_state=self._previous_state,
         )
         directive = self._pilot_session.directive_for_state(state, memory=self._memory)
-        if (
-            "delegate_policy" in directive.metadata
-            and directive.metadata["delegate_policy"] == STARTER_POLICY_NAME
-        ):
-            action = self._step_with_slanky(obs=obs, state=state, directive=directive)
-            self._maybe_schedule_runtime_review()
-            return action
-        self._directive_override = directive
-        action = super().step(obs)
+        action = self._step_with_low_level_base(
+            obs=obs, state=state, directive=directive
+        )
         self._maybe_schedule_runtime_review()
         return action
 
@@ -188,10 +174,10 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         self._memory = build_pilot_memory_store(self._pilot_session.artifact_store)
         self._recent_runtime_observations.clear()
         self._runtime_review_steps.clear()
-        self._directive_override = None
-        self._slanky_agent_policy.reset(simulation=simulation)
+        self._forced_resource_bias = None
+        self._low_level_agent_policy.reset(simulation=simulation)
 
-    def _step_with_slanky(
+    def _step_with_low_level_base(
         self, *, obs, state: MettagridState, directive: MacroDirective
     ) -> Any:
         self._step_index = self._step_index + 1 if state.step is None else state.step
@@ -210,8 +196,9 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             obs_height=self.policy_env_info.obs_height,
         )
         self._current_directive = directive
-        action = self._slanky_agent_policy.step(obs)
-        low_level_infos = dict(self._slanky_agent_policy.infos)
+        self._sync_low_level_directive(directive)
+        action = self._low_level_agent_policy.step(obs)
+        low_level_infos = dict(self._low_level_agent_policy.infos)
         goal = str(low_level_infos.get("goal", ""))
         mining = str(low_level_infos.get("mining", ""))
         target_position = str(low_level_infos.get("target", ""))
@@ -225,14 +212,35 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             "target_position": target_position,
             "heart": int(state.self_state.inventory.get("heart", 0)),
             "directive_resource_bias": directive.resource_bias or "",
-            "pilot_delegate_policy": STARTER_POLICY_NAME,
             "directive_objective": directive.objective or "",
-            "directive_note": directive.note,
+            "mining": mining,
         }
         self._previous_state = state
         self._last_global_pos = _h.absolute_position(state)
         self._last_inventory_signature = _h.inventory_signature(state)
         return action
+
+    def _sync_low_level_directive(self, directive: MacroDirective) -> None:
+        if not getattr(self._low_level_agent_policy, "_state_initialized", False):
+            self._low_level_agent_policy.reset()
+        agent_state = getattr(self._low_level_agent_policy, "_state", None)
+        if agent_state is None:
+            return
+        blackboard = agent_state.blackboard
+        if directive.role is not None and directive.role != agent_state.role:
+            blackboard["change_role"] = directive.role
+        if directive.resource_bias is not None:
+            blackboard["target_resource"] = directive.resource_bias
+            blackboard["_target_resource_step"] = self._step_index
+            self._forced_resource_bias = directive.resource_bias
+            return
+        if (
+            self._forced_resource_bias is not None
+            and blackboard.get("target_resource") == self._forced_resource_bias
+        ):
+            blackboard.pop("target_resource", None)
+            blackboard.pop("_target_resource_step", None)
+        self._forced_resource_bias = None
 
     def _schedule_runtime_review(
         self,
@@ -298,6 +306,13 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         current_position = self._last_global_pos
         if current_position is None:
             return
+        if (
+            getattr(self._pilot_session, "using_local_starter_policy", False)
+            and getattr(self._pilot_session, "generation_count", 0) <= 1
+            and getattr(self._pilot_session, "last_generation_reason", "manual_review")
+            == "initial_generation"
+        ):
+            return
         observation = _RuntimeObservation(
             step=self._step_index,
             position=current_position,
@@ -318,7 +333,7 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             latest = self._recent_runtime_observations[-1]
             request_summary = (
                 "Detected a two-cell loop while following the same extractor target. "
-                "Rewrite the local policy to change target, resource_bias, or phase so the semantic baseline "
+                "Rewrite the local policy to change role, resource_bias, or phase so the slanky low-level base "
                 "can break the loop."
             )
             self._schedule_runtime_review(
@@ -459,7 +474,7 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             latest = self._recent_runtime_observations[-1]
             request_summary = (
                 "Still stuck in aligner_pressure without visible map-control progress. "
-                "Rewrite the local policy to change target_region, role, or phase "
+                "Rewrite the local policy to change role, resource_bias, or phase "
                 "so the cog stops hovering in one lane."
             )
             self._schedule_runtime_review(

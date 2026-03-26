@@ -280,15 +280,15 @@ def test_anthropic_cyborg_policy_starts_from_slanky_without_initial_llm_generati
 
     assert action_zero.name == expected_zero.name
     assert action_one.name == expected_one.name
-    assert agent_zero._current_directive.metadata["delegate_policy"] == "slanky"
     assert agent_zero._current_directive.objective == "resource_coverage"
-    assert infos_zero["pilot_delegate_policy"] == "slanky"
+    assert agent_zero._current_directive.note == "starter_slanky"
+    assert infos_zero["pilot_low_level_policy"] == "slanky"
     assert infos_zero["goal"]
     assert "__sidecar_debug__" not in infos_zero
     assert "## Step" in infos_zero["__monologue_transcript_tail"]
-    assert agent_one._current_directive.metadata["delegate_policy"] == "slanky"
     assert agent_one._current_directive.objective == "resource_coverage"
-    assert infos_one["pilot_delegate_policy"] == "slanky"
+    assert agent_one._current_directive.note == "starter_slanky"
+    assert infos_one["pilot_low_level_policy"] == "slanky"
     assert infos_one["goal"]
     assert "__sidecar_debug__" not in infos_one
     assert "## Step" in infos_one["__monologue_transcript_tail"]

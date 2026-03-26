@@ -123,15 +123,24 @@ def test_live_policy_bundle_session_can_seed_local_starter_policy_without_backen
     )
 
     assert result.success is True
-    assert result.return_value["metadata"]["delegate_policy"] == "slanky"
+    assert result.return_value == {
+        "objective": "resource_coverage",
+        "note": "starter_slanky",
+    }
     assert store.read_main_source().endswith(
-        '"metadata": {"delegate_policy": "slanky"},\n    }'
+        'return {"objective": "resource_coverage", "note": "starter_slanky"}'
     )
     assert (
         store.read_recent_generation_records(max_entries=1)[0].metadata[
             "starter_policy"
         ]
         is True
+    )
+    assert (
+        store.read_recent_generation_records(max_entries=1)[0].metadata[
+            "starter_policy_name"
+        ]
+        == "slanky"
     )
     assert "starter_policy" in store.read_log_tail(max_chars=4000)
     assert backend.calls == []

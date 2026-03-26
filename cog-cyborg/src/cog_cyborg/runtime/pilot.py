@@ -527,7 +527,7 @@ class LivePolicyBundleSession:
             metadata,
             {
                 "starter_policy": True,
-                "delegate_policy": STARTER_POLICY_NAME,
+                "starter_policy_name": STARTER_POLICY_NAME,
             },
         )
         self._set_policy_source(

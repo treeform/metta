@@ -9,14 +9,13 @@
 `cog_cyborg` on `main` is a code-mode runtime for Cogsguard CvC play. Each cog gets its own live workspace with a
 bounded `main.py`, editable `memory.md`, editable `plan.md`, and append-only runtime artifacts. `main.py` defines
 `step(sdk)` and returns a `MacroDirective`-shaped dict describing strategy, not primitive actions. The default starter
-`main.py` is now seeded locally and delegates low-level control to the vendored slanky policy, so first startup does
-not require an initial LLM generation. Later rewrites can keep that delegate or hand control back to the semantic
-baseline, which handles movement, mining, deposits, gear pickup, retreating, heart handling, junction alignment, and
-scrambling.
+`main.py` is seeded locally, so first startup does not require an initial LLM generation. The canonical low-level
+executor is the vendored slanky policy, and `PilotAgentPolicy` maps the strategic directive onto that base before each
+step.
 
 `AnthropicCyborgPolicy` is the canonical live entrypoint on `main`. `OpenAICyborgPolicy` is the same runtime shape with
 a different provider backend. Both use the same per-cog session model, bounded execution contract, review loop, artifact
-layout, and semantic handoff.
+layout, and slanky-backed low-level handoff.
 
 ## Problem
 
@@ -28,13 +27,13 @@ the implemented system.
 
 Describe the current runtime exactly as shipped on `main`: the public entrypoints, the per-cog session lifecycle, the
 bounded `main.py` contract, the starter seeding path, the review/update loop, the artifact bundle, and the low-level
-executors that turn returned directives into actual gameplay.
+executor that turns returned directives into actual gameplay.
 
 ## Goals
 
 - Keep one spec that describes the canonical cog-cyborg runtime on `main`.
-- Describe the concrete runtime stack from `AnthropicCyborgPolicy` / `OpenAICyborgPolicy` down to
-  `SemanticCogAgentPolicy`.
+- Describe the concrete runtime stack from `AnthropicCyborgPolicy` / `OpenAICyborgPolicy` down to vendored
+  `SlankyPolicy`.
 - Describe the exact per-cog workspace and artifact model that the runtime maintains today.
 - Describe how first startup seeds a local starter `main.py` instead of forcing an initial LLM generation.
 - Describe how `step(sdk)` is executed, validated, reviewed, and replaced.
@@ -60,16 +59,15 @@ The runtime on `main` is:
 4. one `PilotSession` per cog
 5. one `LivePolicyBundleSession` per cog
 6. bounded execution of `main.py` as `step(sdk)`
-7. default low-level delegation to vendored `SlankyPolicy` when `metadata.delegate_policy == "slanky"`
-8. otherwise `SemanticCogAgentPolicy`
-9. Cogsguard simulator semantics below that
+7. vendored `SlankyPolicy` as the low-level executor
+8. Cogsguard simulator semantics below that
 
 The control split is simple:
 
 - the LLM writes and revises a small `main.py`
-- `main.py` returns a semantic directive, optionally with `metadata.delegate_policy`
-- the default starter directive keeps vendored slanky in control
-- otherwise `SemanticCogAgentPolicy` turns that directive into concrete simulator actions
+- `main.py` returns a strategic directive
+- `PilotAgentPolicy` maps the useful parts of that directive onto the slanky low-level base
+- `SlankyPolicy` turns that into concrete simulator actions
 - the runtime owns prompting, review scheduling, validation, artifacts, and transcript/debug projection
 
 ### Public Entry Surface
@@ -139,20 +137,17 @@ The returned dict is coerced into `MacroDirective`. The runtime currently recogn
 - `resource_bias`
 - `objective`
 - `note`
-- `metadata.delegate_policy`
 
 Semantics of those fields:
 
-- `role` selects the semantic behavior family such as miner, aligner, or scrambler
-- `target_entity_id` is the strongest control primitive and pins one exact known entity
-- `target_region` biases a broader lane or region when one exact target should not be pinned yet
-- `resource_bias` is a resource preference over viable extractors, not a hard lock
+- `role` is the strongest current way to change the slanky role/goal family
+- `target_entity_id` is retained as a strategic hint for reviews and later rewrites
+- `target_region` is retained as a strategic hint for reviews and later rewrites
+- `resource_bias` is the strongest current way to bias mining toward one resource type
 - `objective` sets the current strategic phase
 - `note` is debug/context only
-- `metadata.delegate_policy == "slanky"` keeps the vendored slanky low-level policy in control
 
-If `role` is omitted, `SemanticCogAgentPolicy` still chooses a role from the current objective and agent budget when
-the semantic executor is active.
+If `role` is omitted, slanky keeps its current role assignment.
 
 ### Bounded Execution Contract
 
@@ -177,10 +172,7 @@ bundle entrypoint, but it is compiled and executed in-process by `LivePolicyBund
 returns:
 
 ```python
-{
-    "note": "starter_slanky",
-    "metadata": {"delegate_policy": "slanky"},
-}
+{"objective": "resource_coverage", "note": "starter_slanky"}
 ```
 
 That starter path records a generation/transcript artifact, but it does not call the provider backend. The first LLM
@@ -295,7 +287,7 @@ contains `review=ReviewRequest(...)`.
 
 ### Runtime-Authored Reviews
 
-The policy code is not the only review source. `PilotAgentPolicy` also monitors the semantic executor and can enqueue
+The policy code is not the only review source. `PilotAgentPolicy` also monitors the low-level executor and can enqueue
 runtime-authored review logs when low-level behavior gets stuck. Current triggers include:
 
 - two-cell extractor oscillation
@@ -337,25 +329,19 @@ The queueing model is intentionally small:
 
 ### Low-Level Execution Layer
 
-The runtime currently has two low-level execution paths for actual gameplay.
+The canonical low-level executor is the vendored `SlankyPolicy`.
 
-Default starter path:
+On each step:
 
-- when `metadata.delegate_policy == "slanky"`, `PilotAgentPolicy` delegates actions directly to the vendored
-  `SlankyPolicy`
-- the cyborg runtime still owns `main.py`, artifacts, transcripts, reviews, and the decision about when to keep or
-  remove that delegate
+- `PilotAgentPolicy` builds the current `MettagridState` and runs `main.py`
+- the returned `MacroDirective` updates cyborg runtime state and transcript/debug context
+- `PilotAgentPolicy` pushes the currently meaningful controls into slanky before stepping:
+  - `role` can request a slanky role change
+  - `resource_bias` can override the current target resource selection
+- slanky then chooses the concrete simulator action
 
-Semantic path:
-
-- when no delegate is active, `SemanticCogAgentPolicy` executes the directive
-- it:
-
-- sanitizes the returned directive
-- chooses a role when the directive omits one
-- updates shared world state from visible entities
-- handles low-level navigation, mining, deposits, retreating, gear pickup, junction alignment, and scrambling
-- tracks current subtask, target, oscillation, and other low-level telemetry
+The runtime still owns `main.py`, artifacts, reviews, transcript projection, and the decision about when rewrites are
+needed.
 
 The LLM does not return primitive simulator actions. A low-level policy remains responsible for acting quickly and
 consistently inside the environment.
