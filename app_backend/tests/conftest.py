@@ -159,6 +159,21 @@ def mock_dispatch_job(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("metta.app_backend.routes.job_routes.dispatch_job", stub_dispatch)
 
 
+@pytest.fixture(autouse=True)
+def mock_assay_dispatch(monkeypatch: pytest.MonkeyPatch):
+    """Prevent real k8s dispatch from assay route job creation.
+
+    This stubs out _create_episode_jobs entirely so route-level tests don't
+    need k8s. The actual job creation + dispatch logic needs a dedicated
+    integration test with a real DB and mocked dispatcher (not yet written).
+    """
+
+    async def stub_create_episode_jobs(run, missions):
+        return [(None, spec.mission_name) for spec in missions for _ in range(spec.num_episodes)]
+
+    monkeypatch.setattr("metta.app_backend.routes.assay_routes._create_episode_jobs", stub_create_episode_jobs)
+
+
 # Function-scoped fixtures using template database cloning for test isolation
 @pytest.fixture
 def db_context(template_db_uri: str) -> Iterator[str]:

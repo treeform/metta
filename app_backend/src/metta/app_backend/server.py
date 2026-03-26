@@ -25,6 +25,7 @@ from metta.app_backend.otel.http_metrics import HttpMetricsMiddleware
 from metta.app_backend.otel.metrics import init_meter_provider
 from metta.app_backend.routes import (
     admin_routes,
+    assay_routes,
     episode_routes,
     job_routes,
     service_accounts_routes,
@@ -225,6 +226,7 @@ def create_app() -> fastapi.FastAPI:
         admin_routes.create_admin_router(),
         smart_plug_routes.create_smart_plug_router(),
         service_accounts_routes.create_service_accounts_router(),
+        assay_routes.create_assay_router(),
     ]
     for router in routers:
         app.include_router(router)

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel
+from pydantic import Field as PydanticField
 from sqlalchemy import TIMESTAMP, Column, ForeignKey, Index, Uuid, text
 from sqlalchemy import Enum as SQLEnum
 from sqlmodel import Field, Relationship, SQLModel
@@ -15,55 +16,40 @@ if TYPE_CHECKING:
 
 class AssayStatus(str, Enum):
     pending = "pending"
-    scanning = "scanning"
     completed = "completed"
     failed = "failed"
 
 
-# --- Pydantic shapes for JSONB columns ---
+# --- Pydantic shapes ---
 
 
 class MissionSpec(BaseModel):
-    mission_name: str
+    mission_name: str = PydanticField(min_length=1)
     env_config: dict[str, Any]  # fully resolved MettaGridConfig (cog count baked into num_agents)
-    episodes_per_case: int = 3
-    max_steps: int = 10000
-
-
-class AxisScore(BaseModel):
-    axis: str
-    score: float  # normalized 0–1
-    confirmed: bool  # False if too few episodes to be reliable
-
-
-class DoctorNote(BaseModel):
-    symptoms: list[str]
-    prescriptions: list[str]
-
-
-class MissionResult(BaseModel):
-    mean_reward: float
-    timeout_rate: float
-    move_success: float
-
-
-class AssayResult(BaseModel):
-    axes: list[AxisScore]
-    dominant_issue: str | None
-    doctor_note: DoctorNote
-    per_mission: dict[str, MissionResult]  # keyed by mission_name
-    partial: bool
-    episodes_used: int
-    episodes_total: int
+    num_episodes: int = PydanticField(default=3, gt=0)
+    max_steps: int = PydanticField(default=10000, gt=0)
 
 
 # --- SQLModel tables ---
 
 
-class AssayRun(SQLModel, table=True):
+class _AssayRunFields(SQLModel):
+    """Shared fields for AssayRun and its request model.
+
+    Plain Pydantic fields only — no sa_column, no ForeignKey.
+    The ORM table adds the SA column metadata itself.
+    """
+
+    policy_version_id: UUID
+    name: str | None = Field(default=None)
+    compat_version: str | None = Field(default=None)
+
+
+class AssayRun(_AssayRunFields, table=True):
     __tablename__ = "assay_runs"  # type: ignore[assignment]
     __table_args__ = (
         Index("idx_assay_runs_policy_version", "policy_version_id"),
+        Index("idx_assay_runs_user_created", "user_id", text("created_at DESC")),
         Index("idx_assay_runs_status", "status"),
         Index(
             "idx_assay_runs_dedup",
@@ -71,27 +57,23 @@ class AssayRun(SQLModel, table=True):
             text("COALESCE(compat_version, '')"),
             text("name"),
             unique=True,
-            postgresql_where=text("status IN ('pending', 'scanning') AND name IS NOT NULL"),
+            postgresql_where=text("status = 'pending' AND name IS NOT NULL"),
         ),
     )
 
     id: UUID = Field(
         default_factory=uuid4, primary_key=True, sa_column_kwargs={"server_default": text("uuid_generate_v4()")}
     )
-    policy_version_id: UUID = Field(
+    policy_version_id: UUID = Field(  # type: ignore[assignment]
         sa_column=Column(Uuid, ForeignKey("policy_versions.id", ondelete="CASCADE"), nullable=False)
     )
     user_id: str
-    name: str | None = Field(default=None)  # optional label e.g. "cvc_evals"
-    compat_version: str | None = Field(default=None)
     status: AssayStatus = Field(
-        default=AssayStatus.scanning,
+        default=AssayStatus.pending,
         sa_type=SQLEnum(AssayStatus, name="assay_status"),
-        sa_column_kwargs={"server_default": text("'scanning'::assay_status")},
+        sa_column_kwargs={"server_default": text("'pending'::assay_status")},
     )
     total_jobs: int = Field(default=0, sa_column_kwargs={"server_default": text("0")})
-    completed_jobs: int = Field(default=0, sa_column_kwargs={"server_default": text("0")})
-    failed_jobs: int = Field(default=0, sa_column_kwargs={"server_default": text("0")})
     error: str | None = Field(default=None)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),

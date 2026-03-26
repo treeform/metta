@@ -587,6 +587,65 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/assay/runs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Assay Runs */
+    get: operations["list_assay_runs_assay_runs_get"];
+    put?: never;
+    /** Create Assay Run */
+    post: operations["create_assay_run_assay_runs_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/assay/runs/{run_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Assay Run */
+    get: operations["get_assay_run_assay_runs__run_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/assay/runs/{run_id}/finalize": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Finalize Assay Run
+     * @description Materialize terminal status for a run whose jobs have all finished.
+     *
+     *     Callers (CLI --watch, CI) should POST here after polling shows all jobs done.
+     *     This writes back the derived completed/failed status so the dedup index
+     *     correctly releases the run name for reuse.
+     */
+    post: operations["finalize_assay_run_assay_runs__run_id__finalize_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -624,6 +683,48 @@ export interface components {
         [key: string]: number;
       };
     };
+    /** AssayRunResponse */
+    AssayRunResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /** User Id */
+      user_id: string;
+      /** Name */
+      name: string | null;
+      /** Compat Version */
+      compat_version: string | null;
+      status: components["schemas"]["AssayStatus"];
+      /** Total Jobs */
+      total_jobs: number;
+      /** Completed Jobs */
+      completed_jobs: number;
+      /** Failed Jobs */
+      failed_jobs: number;
+      /** Error */
+      error: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Started At */
+      started_at: string | null;
+      /** Completed At */
+      completed_at: string | null;
+    };
+    /**
+     * AssayStatus
+     * @enum {string}
+     */
+    AssayStatus: "pending" | "completed" | "failed";
     /**
      * BulkEpisodeUploadResponse
      * @description Response for bulk episode upload.
@@ -663,6 +764,20 @@ export interface components {
       policy_secret_env?: {
         [key: string]: string;
       };
+    };
+    /** CreateAssayRunRequest */
+    CreateAssayRunRequest: {
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /** Name */
+      name?: string | null;
+      /** Compat Version */
+      compat_version?: string | null;
+      /** Missions */
+      missions: components["schemas"]["MissionSpec"][];
     };
     /** EpisodeQueryRequest */
     EpisodeQueryRequest: {
@@ -922,6 +1037,25 @@ export interface components {
        * @description ISO 8601 timestamp of the membership change
        */
       created_at: string;
+    };
+    /** MissionSpec */
+    MissionSpec: {
+      /** Mission Name */
+      mission_name: string;
+      /** Env Config */
+      env_config: {
+        [key: string]: unknown;
+      };
+      /**
+       * Num Episodes
+       * @default 3
+       */
+      num_episodes: number;
+      /**
+       * Max Steps
+       * @default 10000
+       */
+      max_steps: number;
     };
     /** PoliciesResponse */
     PoliciesResponse: {
@@ -2699,6 +2833,132 @@ export interface operations {
             | components["schemas"]["LeaderboardEntry"][]
             | components["schemas"]["TeamSummary"][]
             | components["schemas"]["ScorePoliciesLeaderboardEntry"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_assay_runs_assay_runs_get: {
+    parameters: {
+      query?: {
+        policy_version_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssayRunResponse"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_assay_run_assay_runs_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateAssayRunRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssayRunResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_assay_run_assay_runs__run_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssayRunResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  finalize_assay_run_assay_runs__run_id__finalize_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssayRunResponse"];
         };
       };
       /** @description Validation Error */
