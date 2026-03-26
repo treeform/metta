@@ -152,7 +152,7 @@ def get_cvc_sweep_search_space() -> dict[str, ParameterSpec]:
             search_center=0.99,
         ),
         **SP.categorical(
-            "trainer.losses.ppo_critic.vf_clip_coef",
+            "trainer.losses.ppo_critic.aux_coef",
             choices=[0.0, 0.1, 0.2, 0.3],
         ),
         **SP.categorical(

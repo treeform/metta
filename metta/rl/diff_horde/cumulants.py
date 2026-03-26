@@ -28,6 +28,16 @@ def _zeros_from_composite(spec: Composite, *, batch_size: int) -> TensorDict:
     return spec.zero(torch.Size([batch_size]))
 
 
+def _policy_device(policy: Any) -> torch.device | None:
+    first_param = next(policy.parameters(), None)
+    if first_param is not None:
+        return first_param.device
+    first_buffer = next(policy.buffers(), None)
+    if first_buffer is not None:
+        return first_buffer.device
+    return None
+
+
 def _parse_slice_bounds(slice_str: str) -> tuple[int, int]:
     parts = slice_str.split(":")
     if len(parts) != 2:
@@ -209,6 +219,10 @@ class DiffHordeCumulantsConfig(Config):
         for spec in unresolved:
             if spec.key in sample_td:
                 inferred_sizes[spec.key] = _flattened_size(values=sample_td[spec.key], batch_size=batch_size)
+
+        policy_device = _policy_device(policy)
+        if policy_device is not None:
+            sample_td = sample_td.to(policy_device)
 
         with torch.no_grad():
             policy_td = policy(sample_td.clone())

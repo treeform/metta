@@ -21,6 +21,7 @@ _ARCHITECTURE_SPECS: dict[str, str] = {
     "trxl": "metta.agent.policies.trxl.TRXLConfig",
     "fast": "metta.agent.policies.fast.FastConfig",
     "fast_dynamics": "metta.agent.policies.fast_dynamics.FastDynamicsConfig",
+    "cognitive_substrate": "metta.agent.policies.cognitive_substrate.CognitiveSubstratePolicyConfig",
     "memory_free": "metta.agent.policies.memory_free.MemoryFreeConfig",
     "puffer": "metta.agent.policies.puffer.PufferPolicyConfig",
     "cortex": "metta.agent.policies.cortex.CortexBaseConfig",

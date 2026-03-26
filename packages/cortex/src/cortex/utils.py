@@ -22,7 +22,9 @@ else:
 
 logger = logging.getLogger(__name__)
 
-_disable_triton_env = os.getenv("CORTEX_DISABLE_TRITON") or os.getenv("CORTEX_FORCE_PYTORCH")
+_force_pytorch_env = os.getenv("CORTEX_FORCE_PYTORCH")
+_force_pytorch = str(_force_pytorch_env).lower() in {"1", "true", "yes"}
+_disable_triton_env = os.getenv("CORTEX_DISABLE_TRITON") or _force_pytorch_env
 _disable_triton = str(_disable_triton_env).lower() in {"1", "true", "yes"}
 
 if _disable_triton:
@@ -106,11 +108,12 @@ def select_backend(
     allow_cuda: bool = False,
 ) -> Callable:
     """Select CUDA, Triton, or PyTorch backend with lazy loading support."""
-    cuda_fn_resolved = _lazy_import(cuda_fn) if (cuda_fn and torch.cuda.is_available()) else None
+    allow_cuda_backend = allow_cuda and not _force_pytorch
+    cuda_fn_resolved = _lazy_import(cuda_fn) if (cuda_fn and torch.cuda.is_available() and allow_cuda_backend) else None
     triton_fn_resolved = _lazy_import(triton_fn) if (triton_fn and TRITON_AVAILABLE) else None
     pytorch_fn_resolved = _lazy_import(pytorch_fn)
 
-    if allow_cuda and cuda_fn_resolved is not None and tensor.is_cuda:
+    if allow_cuda_backend and cuda_fn_resolved is not None and tensor.is_cuda:
         logger.debug(
             "Using CUDA backend for %s (device=%s, dtype=%s)",
             getattr(cuda_fn_resolved, "__name__", "cuda_fn"),
@@ -134,6 +137,8 @@ def select_backend(
         reasons.append("Triton not allowed for this call")
     elif not tensor.is_cuda:
         reasons.append(f"tensor on {tensor.device}")
+    if _force_pytorch:
+        reasons.append("forced PyTorch backend")
 
     reason_str = ", ".join(reasons) if reasons else "unknown reason"
     if pytorch_fn_resolved is None:

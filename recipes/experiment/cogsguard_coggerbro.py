@@ -194,14 +194,14 @@ def train(
                 agent_range=(0, 4),
                 env_ratio=_INITIAL_SUPERVISED_RATIO,
                 policies=["miner_policy"],
-                losses=["ppo_actor_miner", "ppo_critic_miner", "action_supervised_miner"],
+                losses=["ppo_critic_miner", "ppo_actor_miner", "action_supervised_miner"],
             ),
             TrajectoryIsolationSliceConfig(
                 name="miner_pure",
                 agent_range=(0, 4),
                 env_ratio=_INITIAL_PURE_RATIO,
                 policies=["miner_policy"],
-                losses=["ppo_actor_miner", "ppo_critic_miner"],
+                losses=["ppo_critic_miner", "ppo_actor_miner"],
             ),
             # --- Policy B (agents 4-7) ---
             TrajectoryIsolationSliceConfig(
@@ -209,14 +209,14 @@ def train(
                 agent_range=(4, 8),
                 env_ratio=_INITIAL_SUPERVISED_RATIO,
                 policies=["aligner_policy"],
-                losses=["ppo_actor_aligner", "ppo_critic_aligner", "action_supervised_aligner"],
+                losses=["ppo_critic_aligner", "ppo_actor_aligner", "action_supervised_aligner"],
             ),
             TrajectoryIsolationSliceConfig(
                 name="aligner_pure",
                 agent_range=(4, 8),
                 env_ratio=_INITIAL_PURE_RATIO,
                 policies=["aligner_policy"],
-                losses=["ppo_actor_aligner", "ppo_critic_aligner"],
+                losses=["ppo_critic_aligner", "ppo_actor_aligner"],
             ),
         ],
         rules=anneal_rules,

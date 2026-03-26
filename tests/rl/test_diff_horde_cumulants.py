@@ -1,6 +1,7 @@
 import pytest
 import torch
 from tensordict import TensorDict
+from torchrl.data import Composite, UnboundedContinuous
 
 from metta.rl.diff_horde.cumulants import DiffHordeCumulantExtractor, DiffHordeCumulantsConfig
 from mettagrid.config.id_map import ObservationFeatureSpec
@@ -131,3 +132,26 @@ def test_td_key_whole_vector_auto_sizes_from_extracted_shape() -> None:
     torch.testing.assert_close(out, expected)
     assert cfg.specs[0].size == 4
     assert cfg.num_cumulants == 4
+
+
+class _MetaPolicy(torch.nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.weight = torch.nn.Parameter(torch.zeros((), device="meta"))
+
+    def get_agent_experience_spec(self) -> Composite:
+        return Composite(obs=UnboundedContinuous(shape=torch.Size([2]), dtype=torch.float32))
+
+    def forward(self, td: TensorDict) -> TensorDict:
+        assert td["obs"].device.type == "meta"
+        out = td.clone()
+        out["core"] = torch.zeros((td.batch_size[0], 3), device=self.weight.device, dtype=torch.float32)
+        return out
+
+
+def test_infer_td_key_sizes_from_policy_uses_policy_device() -> None:
+    cfg = DiffHordeCumulantsConfig.model_validate({"core_all": {"kind": "td_key", "key": "core"}})
+
+    cfg.infer_td_key_sizes_from_policy(_MetaPolicy())
+
+    assert cfg.specs[0].size == 3

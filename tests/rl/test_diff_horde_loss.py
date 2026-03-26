@@ -263,7 +263,7 @@ def test_ppo_critic_rollout_resyncs_baseline_from_context_state() -> None:
     policy = _ToyPolicy()
     registry = _PolicyRegistry(policy)
     env = SimpleNamespace(single_action_space=gym_spaces.Discrete(4))
-    cfg = PPOCriticConfig(critic_update="gtd_lambda")
+    cfg = PPOCriticConfig()
     loss = cfg.create(registry, SimpleNamespace(), env, torch.device("cpu"), "ppo_critic")
     context = _make_context(registry)
 

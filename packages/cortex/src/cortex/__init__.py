@@ -11,6 +11,19 @@ from cortex.cells import (
     mLSTMCellConfig,
     sLSTMCellConfig,
 )
+from cortex.cognitive_substrate import (
+    DecisionBox,
+    DefaultDecisionBox,
+    DefaultPredictiveBox,
+    DefaultSuccessorBox,
+    PredictiveBox,
+    SuccessorBox,
+    future_valid_mask,
+    masked_kl_from_target_log_probs,
+    masked_mean,
+    masked_mse,
+    successor_intrinsic_reward,
+)
 from cortex.config import (
     AdapterScaffoldConfig,
     AGaLiTeCoreConfig,
@@ -175,6 +188,18 @@ __all__ = [
     "build_multiscale_stack_config",
     "build_tissue",
     "init_tissue",
+    # Cognitive substrate
+    "DecisionBox",
+    "PredictiveBox",
+    "SuccessorBox",
+    "DefaultDecisionBox",
+    "DefaultPredictiveBox",
+    "DefaultSuccessorBox",
+    "future_valid_mask",
+    "masked_mean",
+    "masked_mse",
+    "masked_kl_from_target_log_probs",
+    "successor_intrinsic_reward",
     # Utils
     "TRITON_AVAILABLE",
     "select_backend",

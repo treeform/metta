@@ -97,8 +97,8 @@ def test_marlbro_train_keeps_separate_policies_without_routed_adapter() -> None:
     assert slices["aligner_slice"].policies == ["aligner_policy"]
     assert slices["miner_slice"].route_slot_ids is None
     assert slices["aligner_slice"].route_slot_ids is None
-    assert slices["miner_slice"].losses == ["ppo_actor_miner", "ppo_critic_miner"]
-    assert slices["aligner_slice"].losses == ["ppo_actor_aligner", "ppo_critic_aligner"]
+    assert slices["miner_slice"].losses == ["ppo_critic_miner", "ppo_actor_miner"]
+    assert slices["aligner_slice"].losses == ["ppo_critic_aligner", "ppo_actor_aligner"]
     assert isinstance(tool.policy_assets["miner_policy"].architecture, CnnSharedCriticConfig)
     assert isinstance(tool.policy_assets["aligner_policy"].architecture, CnnSharedCriticConfig)
     assert tool.policy_assets["miner_policy"].architecture.cortex_routed_adapter is None

@@ -95,16 +95,19 @@ class LossesConfig(Config):
             if not vibe_loss_names and base_actor is not None:
                 split_loss_coef = float(base_actor.loss_coef) / 2.0
                 base_actor.loss_coef = split_loss_coef
+                vibe_actor_cfg = base_actor.model_copy(
+                    update={
+                        "actor_name": "vibe",
+                        "log_prob_key": "vibe_act_log_prob",
+                        "entropy_key": "vibe_entropy",
+                        "loss_coef": split_loss_coef,
+                        "replay_ratio_key": "vibe_ratio",
+                        "extra_action_keys": ["vibe_actions"],
+                    }
+                )
                 self.add_loss(
                     "ppo_vibe_actor",
-                    PPOActorConfig(
-                        actor_name="vibe",
-                        log_prob_key="vibe_act_log_prob",
-                        entropy_key="vibe_entropy",
-                        loss_coef=split_loss_coef,
-                        replay_ratio_key="vibe_ratio",
-                        extra_action_keys=["vibe_actions"],
-                    ),
+                    vibe_actor_cfg,
                 )
                 vibe_loss_names = ["ppo_vibe_actor"]
 

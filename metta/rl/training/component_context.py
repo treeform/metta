@@ -96,6 +96,7 @@ class ComponentContext:
         # Scheduler-related state
         self.loss_run_gates: Dict[str, Dict[str, bool]] = {}
         self.loss_scheduler: Any | None = None
+        self.current_slice_cfg: Any | None = None
 
         self.get_train_epoch_fn = get_train_epoch_fn
         self.set_train_epoch_fn = set_train_epoch_fn

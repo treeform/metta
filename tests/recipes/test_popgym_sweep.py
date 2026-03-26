@@ -131,6 +131,27 @@ def test_list_popgym_env_ids_uses_first_party_registry() -> None:
     assert "popgym-PositionOnlyPendulumEasy-v0" in env_ids
 
 
+def test_select_env_ids_supports_round_robin_sharding() -> None:
+    module = _load_popgym_sweep_module()
+
+    env_ids = [f"popgym-Test{i}-v0" for i in range(7)]
+
+    assert module._select_env_ids(env_ids, env_slice_count=1, env_slice_index=0) == env_ids
+    assert module._select_env_ids(env_ids, env_slice_count=3, env_slice_index=0) == [
+        "popgym-Test0-v0",
+        "popgym-Test3-v0",
+        "popgym-Test6-v0",
+    ]
+    assert module._select_env_ids(env_ids, env_slice_count=3, env_slice_index=1) == [
+        "popgym-Test1-v0",
+        "popgym-Test4-v0",
+    ]
+    assert module._select_env_ids(env_ids, env_slice_count=3, env_slice_index=2) == [
+        "popgym-Test2-v0",
+        "popgym-Test5-v0",
+    ]
+
+
 def test_unsupported_reason_marks_continuous_popgym_envs() -> None:
     module = _load_popgym_sweep_module()
 
@@ -138,3 +159,31 @@ def test_unsupported_reason_marks_continuous_popgym_envs() -> None:
         "unsupported action space Box in current external trainer"
     )
     assert module._unsupported_reason("popgym-CountRecallEasy-v0") is None
+
+
+def test_load_recipe_module_supports_cognitive_substrate() -> None:
+    module = _load_popgym_sweep_module()
+
+    recipe_module = module._load_recipe_module("recipes.experiment.cognitive_substrate")
+
+    assert recipe_module.__name__ == "recipes.experiment.cognitive_substrate"
+    assert callable(recipe_module.train)
+
+
+def test_run_sh_training_command_uses_selected_recipe_module() -> None:
+    module = _load_popgym_sweep_module()
+
+    command = module._run_sh_training_command(
+        env_id="popgym-CountRecallEasy-v0",
+        run_name="local.popgym_sweep.test.CountRecallEasy",
+        target_epochs=10,
+        target_timesteps=1000,
+        device="cuda:0",
+        train_wandb=False,
+        master_port=12600,
+        num_gpus=8,
+        recipe_module="recipes.experiment.cognitive_substrate",
+    )
+
+    assert command[0] == "./devops/run.sh"
+    assert command[1] == "recipes.experiment.cognitive_substrate.train"

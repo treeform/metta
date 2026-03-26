@@ -36,7 +36,7 @@ def test_losses_config_wires_vibe_actor_for_split_action_env() -> None:
     assert "vibe_actions" in vibe_actor.extra_action_keys
 
     default_slice = trajectory_isolation.slices[0]
-    assert default_slice.losses == ["ppo_actor", "ppo_vibe_actor", "ppo_critic"]
+    assert default_slice.losses == ["ppo_critic", "ppo_actor", "ppo_vibe_actor"]
 
 
 def test_losses_config_prunes_vibe_actor_for_non_split_env_and_restores_primary_weight() -> None:
@@ -57,7 +57,7 @@ def test_losses_config_prunes_vibe_actor_for_non_split_env_and_restores_primary_
     assert "vibe_actions" not in losses["ppo_actor"].extra_action_keys
 
     default_slice = trajectory_isolation.slices[0]
-    assert default_slice.losses == ["ppo_actor", "ppo_critic"]
+    assert default_slice.losses == ["ppo_critic", "ppo_actor"]
 
 
 def test_losses_config_vibe_wiring_is_idempotent() -> None:

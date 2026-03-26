@@ -204,7 +204,7 @@ def test_ppo_critic_teacher_rho_uses_behavior_logprob() -> None:
     policy = _ToyPolicy()
     registry = _PolicyRegistry(policy)
     env = SimpleNamespace(single_action_space=gym_spaces.Discrete(4))
-    cfg = PPOCriticConfig(critic_update="gtd_lambda", rho_clip=1.5)
+    cfg = PPOCriticConfig(rho_clip=1.5)
     loss = cfg.create(registry, SimpleNamespace(), env, torch.device("cpu"), "ppo_critic")
     losses_for_context = _actor_losses(registry=registry, env=env)
     losses_for_context["ppo_critic"] = loss
@@ -248,7 +248,7 @@ def test_ppo_critic_teacher_rho_uses_behavior_logprob() -> None:
             env_ratio=1.0,
             policies=["learner0"],
             primary_policy="learner0",
-            losses=["ppo_actor", "ppo_vibe_actor", "ppo_critic"],
+            losses=["ppo_critic", "ppo_actor", "ppo_vibe_actor"],
         ),
         policy_assets=registry,
         losses=losses_for_context,
@@ -277,7 +277,7 @@ def test_ppo_critic_td_lambda_offpolicy_applies_to_student_slices() -> None:
     policy = _ToyPolicy()
     registry = _PolicyRegistry(policy)
     env = SimpleNamespace(single_action_space=gym_spaces.Discrete(4))
-    cfg = PPOCriticConfig(critic_update="gtd_lambda", rho_clip=1.0)
+    cfg = PPOCriticConfig(rho_clip=1.0)
     loss = cfg.create(registry, SimpleNamespace(), env, torch.device("cpu"), "ppo_critic")
     losses_for_context = _actor_losses(registry=registry, env=env)
     losses_for_context["ppo_critic"] = loss
@@ -319,7 +319,7 @@ def test_ppo_critic_td_lambda_offpolicy_applies_to_student_slices() -> None:
             env_ratio=1.0,
             policies=["learner0"],
             primary_policy="learner0",
-            losses=["ppo_actor", "ppo_vibe_actor", "ppo_critic"],
+            losses=["ppo_critic", "ppo_actor", "ppo_vibe_actor"],
         ),
         policy_assets=registry,
         losses=losses_for_context,
@@ -357,7 +357,7 @@ def test_ppo_critic_gtd_lambda_materializes_returns() -> None:
     policy = _ToyPolicy()
     registry = _PolicyRegistry(policy)
     env = SimpleNamespace(single_action_space=gym_spaces.Discrete(4))
-    cfg = PPOCriticConfig(critic_update="gtd_lambda", rho_clip=1.0)
+    cfg = PPOCriticConfig(rho_clip=1.0)
     loss = cfg.create(registry, SimpleNamespace(), env, torch.device("cpu"), "ppo_critic")
     losses_for_context = _actor_losses(registry=registry, env=env)
     losses_for_context["ppo_critic"] = loss
@@ -399,7 +399,7 @@ def test_ppo_critic_gtd_lambda_materializes_returns() -> None:
             env_ratio=1.0,
             policies=["learner0"],
             primary_policy="learner0",
-            losses=["ppo_actor", "ppo_vibe_actor", "ppo_critic"],
+            losses=["ppo_critic", "ppo_actor", "ppo_vibe_actor"],
         ),
         policy_assets=registry,
         losses=losses_for_context,
@@ -438,7 +438,7 @@ def test_ppo_critic_gtd_lambda_treats_truncateds_as_episode_boundaries() -> None
     policy = _ToyPolicy()
     registry = _PolicyRegistry(policy)
     env = SimpleNamespace(single_action_space=gym_spaces.Discrete(4))
-    cfg = PPOCriticConfig(critic_update="gtd_lambda", rho_clip=1.0)
+    cfg = PPOCriticConfig(rho_clip=1.0)
     loss = cfg.create(registry, SimpleNamespace(), env, torch.device("cpu"), "ppo_critic")
     losses_for_context = _actor_losses(registry=registry, env=env)
     losses_for_context["ppo_critic"] = loss
@@ -478,7 +478,7 @@ def test_ppo_critic_gtd_lambda_treats_truncateds_as_episode_boundaries() -> None
             env_ratio=1.0,
             policies=["learner0"],
             primary_policy="learner0",
-            losses=["ppo_actor", "ppo_vibe_actor", "ppo_critic"],
+            losses=["ppo_critic", "ppo_actor", "ppo_vibe_actor"],
         ),
         policy_assets=registry,
         losses=losses_for_context,

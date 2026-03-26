@@ -367,7 +367,7 @@ def build_two_policy_role_train_tool(
                 agent_range=cfg.agent_range,
                 env_ratio=1.0,
                 policies=[cfg.policy_name],
-                losses=[f"ppo_actor_{cfg.loss_suffix}", f"ppo_critic_{cfg.loss_suffix}"],
+                losses=[f"ppo_critic_{cfg.loss_suffix}", f"ppo_actor_{cfg.loss_suffix}"],
                 route_slot_ids=cfg.route_slot_ids,
             )
             for cfg in resolved_slice_configs

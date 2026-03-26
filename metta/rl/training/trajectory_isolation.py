@@ -277,7 +277,7 @@ def default_trajectory_isolation_config() -> TrajectoryIsolationConfig:
                 name="default",
                 env_ratio=1.0,
                 policies=["learner0"],
-                losses=["ppo_actor", "ppo_critic"],
+                losses=["ppo_critic", "ppo_actor"],
             )
         ]
     )

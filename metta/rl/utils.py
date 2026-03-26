@@ -122,13 +122,19 @@ def forward_policy_for_training(
     """
     policy_td, B, TT = prepare_policy_forward_td(minibatch, policy_spec, clone=False)
 
-    flat_actions = minibatch["actions"].reshape(B * TT, -1)
+    flat_actions: Tensor | None = None
+    if "actions" in minibatch:
+        flat_actions = minibatch["actions"].reshape(B * TT, -1)
     if "vibe_actions" in minibatch:
+        assert flat_actions is not None, "vibe_actions require actions in training minibatch"
         flat_vibe_actions = minibatch["vibe_actions"].reshape(B * TT, -1)
         flat_actions = torch.cat((flat_actions, flat_vibe_actions), dim=1)
 
     policy.reset_memory()
-    policy_td = policy.forward(policy_td, action=flat_actions)
+    if flat_actions is None:
+        policy_td = policy.forward(policy_td)
+    else:
+        policy_td = policy.forward(policy_td, action=flat_actions)
     return policy_td.reshape(B, TT)
 
 

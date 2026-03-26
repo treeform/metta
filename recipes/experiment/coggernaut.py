@@ -178,7 +178,7 @@ def build_two_policy_role_train_tool(
                 agent_range=agent_range,
                 env_ratio=1.0,
                 policies=[policy_name],
-                losses=[f"ppo_actor_{loss_suffix}", f"ppo_critic_{loss_suffix}"],
+                losses=[f"ppo_critic_{loss_suffix}", f"ppo_actor_{loss_suffix}"],
             )
             for slice_name, agent_range, policy_name, loss_suffix in slice_configs
         ],

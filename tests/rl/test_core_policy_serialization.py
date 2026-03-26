@@ -11,6 +11,7 @@ from cortex.rl.feature_extractors import (
 from cortex.stacks import build_cortex_auto_config
 
 from metta.agent.components.drama.config import DramaWorldModelConfig
+from metta.agent.policies.cognitive_substrate import CognitiveSubstratePolicyConfig
 from metta.agent.policies.cortex import CortexBaseConfig
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policies.drama_policy import DramaPolicyConfig
@@ -78,6 +79,15 @@ def _assert_round_trip(
             ),
             None,
             id="explicit-cortex-stack",
+        ),
+        pytest.param(
+            CognitiveSubstratePolicyConfig(
+                feature_extractor=BoxMLPFeatureExtractorConfig(output_dim=64, hidden_features=[96]),
+                substrate_compile=False,
+                predictive_horizon=2,
+            ),
+            None,
+            id="cognitive-substrate",
         ),
         pytest.param(DramaPolicyConfig(), None, id="drama-policy"),
         pytest.param(CortexBaseConfig(), "CortexBaseConfig", id="cortex-base"),

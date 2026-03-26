@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import math
 import os
@@ -17,10 +18,13 @@ from typing import Literal, Optional
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 _REPO_ROOT = str(Path(__file__).resolve().parents[2])
+_POPGYM_SRC = str(Path(__file__).resolve().parents[2] / "external-envs" / "popgym" / "src")
 if sys.path and sys.path[0] == _SCRIPT_DIR:
     sys.path.pop(0)
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
+if _POPGYM_SRC not in sys.path:
+    sys.path.insert(0, _POPGYM_SRC)
 
 import numpy as np
 import torch
@@ -117,6 +121,23 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--device", default="cuda", help="Training device for per-env runs.")
     parser.add_argument(
+        "--env-slice-count",
+        type=int,
+        default=1,
+        help="Split the sorted POPGym env list into N round-robin slices and run only one slice.",
+    )
+    parser.add_argument(
+        "--env-slice-index",
+        type=int,
+        default=0,
+        help="0-based round-robin slice index to run when --env-slice-count > 1.",
+    )
+    parser.add_argument(
+        "--recipe-module",
+        default="recipes.external.popgym",
+        help="Recipe module providing train(**kwargs) for each POPGym env.",
+    )
+    parser.add_argument(
         "--launcher",
         choices=("inline", "run_sh"),
         default="inline",
@@ -141,7 +162,19 @@ def _parse_args() -> argparse.Namespace:
         default=False,
         help="Also allow each per-env training run to create its own W&B run under the sweep group.",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.env_slice_count <= 0:
+        parser.error("--env-slice-count must be >= 1")
+    if not (0 <= args.env_slice_index < args.env_slice_count):
+        parser.error("--env-slice-index must satisfy 0 <= index < count")
+    return args
+
+
+def _load_recipe_module(recipe_module: str):
+    module = importlib.import_module(recipe_module)
+    if not hasattr(module, "train"):
+        raise AttributeError(f"{recipe_module} must define train(**kwargs)")
+    return module
 
 
 def _recipe_kwargs_for_env(env_id: str) -> dict[str, object]:
@@ -188,6 +221,12 @@ def _list_popgym_env_ids() -> list[str]:
 
 def _unsupported_reason(env_id: str) -> Optional[str]:
     return unsupported_reason_for_popgym_env(env_id)
+
+
+def _select_env_ids(env_ids: list[str], *, env_slice_count: int, env_slice_index: int) -> list[str]:
+    if env_slice_count == 1:
+        return env_ids
+    return [env_id for idx, env_id in enumerate(env_ids) if idx % env_slice_count == env_slice_index]
 
 
 def _append_jsonl(path: Path, payload: Config) -> None:
@@ -491,7 +530,8 @@ def _run_single_env(args: argparse.Namespace) -> PopgymSweepResult:
     )
     run_name = _run_name_for_env(sweep_run, args.env_id)
 
-    tool = popgym.train(**_recipe_kwargs_for_env(args.env_id))
+    recipe_module = _load_recipe_module(str(args.recipe_module))
+    tool = recipe_module.train(**_recipe_kwargs_for_env(args.env_id))
     tool.run = run_name
     tool.system.device = args.device
     tool.system.local_only = True
@@ -530,6 +570,7 @@ def _run_single_env(args: argparse.Namespace) -> PopgymSweepResult:
             "target_timesteps": tool.trainer.total_timesteps,
             "async_factor": tool.training_env.async_factor,
             "forward_pass_minibatch_target_size": tool.training_env.forward_pass_minibatch_target_size,
+            "recipe_module": str(args.recipe_module),
         },
         flush=True,
     )
@@ -545,6 +586,7 @@ def _run_single_env(args: argparse.Namespace) -> PopgymSweepResult:
             train_wandb=bool(args.train_wandb),
             master_port=int(args.master_port_base),
             num_gpus=int(args.num_gpus),
+            recipe_module=str(args.recipe_module),
         )
         exit_code = subprocess.run(
             train_command,
@@ -673,6 +715,8 @@ def _single_env_command(
         str(args.total_timesteps),
         "--device",
         str(args.device),
+        "--recipe-module",
+        str(args.recipe_module),
         "--launcher",
         str(args.launcher),
         "--num-gpus",
@@ -694,10 +738,11 @@ def _run_sh_training_command(
     train_wandb: bool,
     master_port: int,
     num_gpus: int,
+    recipe_module: str,
 ) -> list[str]:
     command = [
         "./devops/run.sh",
-        "recipes.external.popgym.train",
+        f"{recipe_module}.train",
         f"run={run_name}",
         f"env_id={env_id}",
         f"system.device={device}",
@@ -745,7 +790,11 @@ def _run_sweep(args: argparse.Namespace) -> int:
     results_path.touch()
     summary_path.touch()
 
-    env_ids = _list_popgym_env_ids()
+    env_ids = _select_env_ids(
+        _list_popgym_env_ids(),
+        env_slice_count=int(args.env_slice_count),
+        env_slice_index=int(args.env_slice_index),
+    )
     config_path.write_text(
         json.dumps(
             {
@@ -756,6 +805,9 @@ def _run_sweep(args: argparse.Namespace) -> int:
                 "min_epochs": args.min_epochs,
                 "total_timesteps": args.total_timesteps,
                 "device": args.device,
+                "env_slice_count": int(args.env_slice_count),
+                "env_slice_index": int(args.env_slice_index),
+                "recipe_module": args.recipe_module,
                 "wandb": bool(args.wandb),
                 "train_wandb": bool(args.train_wandb),
                 "env_ids": env_ids,
@@ -783,6 +835,9 @@ def _run_sweep(args: argparse.Namespace) -> int:
             "min_epochs": int(args.min_epochs),
             "total_timesteps": int(args.total_timesteps),
             "device": str(args.device),
+            "env_slice_count": int(args.env_slice_count),
+            "env_slice_index": int(args.env_slice_index),
+            "recipe_module": str(args.recipe_module),
             "env_ids": env_ids,
             "train_wandb": bool(args.train_wandb),
         },
