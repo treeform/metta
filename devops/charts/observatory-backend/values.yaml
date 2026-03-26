@@ -15,8 +15,6 @@ serviceAccount:
 # created by terraform
 secret_name: observatory-backend-env
 
-cert_manager_issuer: letsencrypt
-
 replicaCount: 2
 
 episodeRunnerImage:

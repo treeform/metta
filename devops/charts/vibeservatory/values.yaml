@@ -14,8 +14,6 @@ serviceAccount:
 
 secret_name: vibeservatory-env
 
-cert_manager_issuer: letsencrypt
-
 replicaCount: 2
 
 env:

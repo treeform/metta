@@ -41,8 +41,6 @@ skypilot:
   ingress:
     tls:
       enabled: true
-    annotations:
-      cert-manager.io/cluster-issuer: letsencrypt
     host: skypilot-api.softmax-research.net
   auth:
     oauth:

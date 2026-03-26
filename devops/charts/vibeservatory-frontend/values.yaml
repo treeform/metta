@@ -9,8 +9,6 @@ image:
   name: metta-app-frontend
   tag: "" # will be set by CI/CD pipeline
 
-cert_manager_issuer: letsencrypt
-
 replicaCount: 2
 
 resources:

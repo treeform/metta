@@ -3,8 +3,7 @@ kind: Ingress
 metadata:
   name: {{ .Release.Name }}
   annotations:
-    cert-manager.io/cluster-issuer: {{ .Values.cert_manager_issuer | required "cert_manager_issuer is required" }}
-
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
 spec:
   ingressClassName: nginx
   {{- $primaryHost := .Values.host | required "host is required" }}
@@ -22,9 +21,3 @@ spec:
             port:
               number: 80
   {{- end }}
-  tls:
-  - hosts:
-    {{- range $host := $hosts }}
-    - {{ $host }}
-    {{- end }}
-    secretName: {{ .Release.Name }}-tls

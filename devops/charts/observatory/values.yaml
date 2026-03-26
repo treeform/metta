@@ -1,2 +1,1 @@
 host: observatory.softmax-research.net
-cert_manager_issuer: letsencrypt
