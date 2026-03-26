@@ -8,6 +8,7 @@ import pytest
 from sqlmodel import col, func, select
 
 import metta.app_backend.tournament.settings as tournament_settings
+from cogames.games.cogs_vs_clips.game.clips.ship import count_clips_ships_in_map_config
 from metta.app_backend.database import db_session, get_db
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import (
@@ -244,6 +245,25 @@ def test_cogsguard_game_make_env():
     game = GameEnvGenerator(num_agents=8)
     env = game.generate(seed=42)
     assert env.game.num_agents == 8
+
+
+@pytest.mark.parametrize(
+    ("env_name", "change_vibe_enabled"),
+    [
+        ("cogsguard_machina_1_no_clips_8agents", True),
+        ("cogsguard_machina_1_no_clips_no_vibes_8agents", False),
+    ],
+)
+def test_no_clips_tournament_envs_disable_clips(env_name: str, change_vibe_enabled: bool) -> None:
+    env = GameEnvGenerator(env_name=env_name, num_agents=8).generate(seed=42)
+
+    assert count_clips_ships_in_map_config(env.game.map_builder) == 0
+    assert not any(name.startswith("clips:ship") for name in env.game.objects)
+    assert not any(
+        name.startswith("neutral_to_clips") or name.startswith("cogs_to_neutral") for name in env.game.events
+    )
+    assert not any(mq.tag == "net:clips" for mq in env.game.materialize_queries)
+    assert env.game.actions.change_vibe.enabled is change_vibe_enabled
 
 
 def test_game_registry_rejects_mismatched_num_agents():

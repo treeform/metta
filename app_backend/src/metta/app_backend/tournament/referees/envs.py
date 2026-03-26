@@ -5,14 +5,11 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from cogames.games.cogs_vs_clips.game.damage import DamageVariant
-from cogames.games.cogs_vs_clips.game.days import DaysVariant
+from cogames.games.cogs_vs_clips.game import NoClipsVariant
 from cogames.games.cogs_vs_clips.missions.machina_1 import (
-    MACHINA_1_MAP_BUILDER,
     make_cogsguard_mission,
     make_machina1_mission,
 )
-from cogames.games.cogs_vs_clips.missions.mission import CvCMission
 from mettagrid.config.mettagrid_config import MettaGridConfig
 
 GameFactory = Callable[[int, int], MettaGridConfig]
@@ -46,35 +43,15 @@ def make_cvc_env(seed: int, num_agents: int) -> MettaGridConfig:
 
 
 def make_no_clips_env(seed: int, num_agents: int) -> MettaGridConfig:
-    mission = CvCMission(
-        name="no_clips",
-        description="CogsGuard Machina1 with clips disabled",
-        map_builder=MACHINA_1_MAP_BUILDER,
-        num_agents=num_agents,
-        num_cogs=num_agents,
-        min_cogs=1,
-        max_cogs=20,
-        max_steps=10000,
-    ).with_variants([DamageVariant(), DaysVariant()])
+    mission = make_machina1_mission(num_agents=num_agents).with_variants([NoClipsVariant()])
     env = mission.make_env()
     env.game.map_builder.seed = seed  # type: ignore
     return env
 
 
 def make_no_clips_no_vibes_env(seed: int, num_agents: int) -> MettaGridConfig:
-    mission = CvCMission(
-        name="no_clips_no_vibes",
-        description="CogsGuard Machina1 with clips and vibe changing disabled",
-        map_builder=MACHINA_1_MAP_BUILDER,
-        num_agents=num_agents,
-        num_cogs=num_agents,
-        min_cogs=1,
-        max_cogs=20,
-        max_steps=10000,
-    ).with_variants([DamageVariant(), DaysVariant()])
-    env = mission.make_env()
+    env = make_no_clips_env(seed=seed, num_agents=num_agents)
     env.game.actions.change_vibe.enabled = False
-    env.game.map_builder.seed = seed  # type: ignore
     return env
 
 
