@@ -12,3 +12,9 @@ spec:
     - http01:
         ingress:
           ingressClassName: nginx
+    - dns01:
+        route53:
+          region: us-east-1
+      selector:
+        dnsNames:
+          - "*.softmax-research.net"

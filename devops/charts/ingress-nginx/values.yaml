@@ -1,5 +1,8 @@
 ingress-nginx:
   controller:
+    # Stage 2: uncomment after wildcard-softmax-research-net-tls cert is Ready
+    # extraArgs:
+    #   default-ssl-certificate: ingress-nginx/wildcard-softmax-research-net-tls
     replicaCount: 3
     nodeSelector:
       workload-type: infra
