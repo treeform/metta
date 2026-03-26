@@ -798,16 +798,15 @@ def test_build_training_focus_dashboard_falls_back_to_run_metadata_for_training_
     experiment = payload["goal_groups"][0]["experiments"][0]
     assert experiment["title"] == "Clips objective mine without teacher guidance without routed actions"
     assert experiment["date_range_label"] == "March 25"
-    assert experiment["executive_summary"].startswith("Teacher / distillation experiment")
-    assert experiment["why_it_ran"] == "Goal not captured in the linked note yet."
-    assert experiment["what_changed"] == "Run metadata only."
+    assert experiment["executive_summary"] == ""
+    assert experiment["why_it_ran"] == ""
+    assert experiment["what_changed"] == ""
     assert experiment["what_it_involved"] == "1 run over March 25."
-    assert experiment["findings"] == (
-        "This cogsguard training run targets Clips objective mine without teacher guidance without routed actions."
-    )
     assert (
-        experiment["plain_english_result"] == "No linked operator writeup yet; this card is derived from run metadata."
+        experiment["plain_english_result"]
+        == "This cogsguard training run targets Clips objective mine without teacher guidance without routed actions."
     )
+    assert experiment["findings"] == ""
     assert experiment["timing"]["wall_clock_label"] == "1h"
     assert experiment["latest_step_label"] == "12.0M"
 
@@ -870,9 +869,81 @@ def test_build_training_focus_dashboard_ignores_operational_updates() -> None:
     assert sum(group["experiment_count"] for group in payload["goal_groups"]) == 1
     experiment = payload["goal_groups"][0]["experiments"][0]
     assert experiment["title"] == "Fabric runtime tuning"
-    assert experiment["why_it_ran"] == "Goal not captured in the linked note yet."
-    assert experiment["what_changed"] == "Run metadata only."
+    assert experiment["why_it_ran"] == ""
+    assert experiment["what_changed"] == ""
+    assert experiment["plain_english_result"] == "This cogsguard training run targets Fabric runtime tuning."
     assert experiment["latest_step_label"] == "42.0M"
+
+
+def test_build_training_focus_dashboard_strips_markdown_from_note_fields() -> None:
+    summary_feed = {
+        "generated_at": "2026-03-26T00:00:00Z",
+        "posts": [
+            {
+                "post_id": "analysis-1",
+                "kind": "analysis_report",
+                "timestamp": "2026-03-25T06:00:00Z",
+                "header": "[analysis_report] Future attribute prediction auxiliary loss on PPO miner policy",
+                "thread_id": "dense-losses-thread",
+                "body": (
+                    "Dense losses experiment. The candidate group adds a Future Attribute Prediction (FAP) auxiliary "
+                    "head to a standard PPO miner backbone.\n\n"
+                    "Oxygen deposition improved with FAP, but one candidate run appears broken.\n"
+                    "**Verdict:** mixed\n"
+                    "**Approach:** add a Future Attribute Prediction head to PPO miner training\n"
+                    "**Evaluation:** 3 candidate runs vs 5 control runs over steps 0-700M\n"
+                    "**Critical caveat:** One candidate run was broken.\n"
+                    "**Recommended next step:** Repeat with matched infrastructure and more seeds.\n"
+                ),
+                "link_url": "https://example.com/note",
+                "link_label": "Open note",
+            }
+        ],
+    }
+    training_dashboard = {"available": True, "generated_at": "2026-03-26T00:00:00Z", "jobs": []}
+
+    payload = build_training_focus_dashboard(summary_feed, training_dashboard)
+
+    experiment = payload["goal_groups"][0]["experiments"][0]
+    assert experiment["verdict"] == "MIXED"
+    assert experiment["what_changed"] == "add a Future Attribute Prediction head to PPO miner training"
+    assert experiment["what_it_involved"] == "3 candidate runs vs 5 control runs over steps 0-700M"
+    assert experiment["findings"] == "Oxygen deposition improved with FAP, but one candidate run appears broken."
+    assert (
+        experiment["plain_english_result"]
+        == "Oxygen deposition improved with FAP, but one candidate run appears broken."
+    )
+    assert experiment["biggest_confound"] == "One candidate run was broken."
+    assert experiment["next_step"] == "Repeat with matched infrastructure and more seeds."
+
+
+def test_build_training_focus_dashboard_ignores_blank_named_fields_in_findings() -> None:
+    summary_feed = {
+        "generated_at": "2026-03-26T00:00:00Z",
+        "posts": [
+            {
+                "post_id": "analysis-blank-fields",
+                "kind": "analysis_report",
+                "timestamp": "2026-03-25T06:00:00Z",
+                "header": "[analysis_report] Sparse dense-losses note",
+                "thread_id": "dense-losses-blank-fields",
+                "body": (
+                    "Dense losses experiment. Candidate stayed roughly flat.\n\n"
+                    "Critical caveat:\n"
+                    "Recommended next step:\n"
+                ),
+            }
+        ],
+    }
+    training_dashboard = {"available": True, "generated_at": "2026-03-26T00:00:00Z", "jobs": []}
+
+    payload = build_training_focus_dashboard(summary_feed, training_dashboard)
+
+    experiment = payload["goal_groups"][0]["experiments"][0]
+    assert experiment["findings"] == "Dense losses experiment. Candidate stayed roughly flat."
+    assert experiment["plain_english_result"] == "Dense losses experiment. Candidate stayed roughly flat."
+    assert experiment["biggest_confound"] == ""
+    assert experiment["next_step"] == ""
 
 
 def test_training_group_thread_id_preserves_punctuation_distinctions() -> None:

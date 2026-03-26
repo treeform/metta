@@ -894,16 +894,30 @@ def _strip_analysis_report_prefix(header: str) -> str:
     return cleaned
 
 
+def _clean_training_focus_text(text: str) -> str:
+    normalized = re.sub(r"\s+", " ", text.strip())
+    if not normalized:
+        return ""
+    normalized = normalized.replace("**", "")
+    normalized = re.sub(r"^(?:[-*]\s+)+", "", normalized)
+    return normalized.strip()
+
+
+def _training_focus_named_field_pattern(label: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"(?im)^\s*(?:[-*]\s+)?(?:\d+\.\s+)?(?:\*\*)?{re.escape(label)}(?:\*\*:|:\*\*|:)[ \t]*([^\r\n]*)\s*$"
+    )
+
+
 def _extract_named_field(text: str, label: str) -> str:
-    pattern = re.compile(rf"(?im)^\s*(?:[-*]\s+)?(?:\d+\.\s+)?(?:\*\*)?{re.escape(label)}(?:\*\*)?:\s*(.+?)\s*$")
-    match = pattern.search(text)
+    match = _training_focus_named_field_pattern(label).search(text)
     if not match:
         return ""
-    return match.group(1).strip()
+    return _clean_training_focus_text(match.group(1))
 
 
 def _split_sentences(text: str) -> list[str]:
-    normalized = re.sub(r"\s+", " ", text.strip())
+    normalized = _clean_training_focus_text(text)
     if not normalized:
         return []
     return [part.strip() for part in re.split(r"(?<=[.!?])\s+", normalized) if part.strip()]
@@ -919,6 +933,7 @@ def _first_matching_sentence(text: str, patterns: list[str]) -> str:
 
 
 def _analysis_narrative_lines(text: str) -> list[str]:
+    named_fields = ("Approach", "Baseline", "Evaluation", "Verdict", "Recommended next step", "Critical caveat")
     lines = []
     for raw_line in text.splitlines():
         line = raw_line.strip()
@@ -926,16 +941,13 @@ def _analysis_narrative_lines(text: str) -> list[str]:
             continue
         if _ANALYSIS_METRIC_LINE_PATTERN.match(line):
             continue
-        lowered = line.lower()
-        if lowered.startswith(("* approach:", "* baseline:", "* evaluation:", "* verdict:")):
-            continue
-        if lowered.startswith(("recommended next step:", "critical caveat:")):
-            continue
-        if lowered.startswith(("* recommended next step:", "* critical caveat:")):
+        if any(_training_focus_named_field_pattern(label).match(line) for label in named_fields):
             continue
         if line.startswith("* "):
             continue
-        lines.append(line)
+        cleaned = _clean_training_focus_text(line)
+        if cleaned:
+            lines.append(cleaned)
     return lines
 
 
@@ -1186,6 +1198,7 @@ def _training_focus_experiment(group: dict[str, Any], training_dashboard: dict) 
         findings = _findings_sentence(body)
         verdict = _extract_named_field(body, "Verdict").upper()
         plain_english_result = findings
+        executive_summary_sentence = (_split_sentences(body) or [""])[0]
         if resource_rollup["summary"]:
             verdict_prefix = verdict.title() if verdict else "Result"
             plain_english_result = f"{verdict_prefix}: {resource_rollup['summary']}"
@@ -1194,14 +1207,19 @@ def _training_focus_experiment(group: dict[str, Any], training_dashboard: dict) 
             "title": title,
             "category_label": goal_label,
             "date_range_label": range_label,
-            "executive_summary": f"{goal_label} experiment. {(_split_sentences(body) or [''])[0]}".strip(),
-            "why_it_ran": why_it_ran or "Goal not captured in the linked note yet.",
-            "what_changed": _extract_named_field(body, "Approach") or "Run metadata only.",
+            "executive_summary": _clean_training_focus_text(f"{goal_label} experiment. {executive_summary_sentence}")
+            if executive_summary_sentence
+            else "",
+            "why_it_ran": why_it_ran,
+            "what_changed": _extract_named_field(body, "Approach"),
             "what_it_involved": _extract_named_field(body, "Evaluation")
-            or f"{len(training_posts)} runs over {range_label}.",
-            "findings": findings or "Linked note does not summarize the findings yet.",
-            "plain_english_result": plain_english_result
-            or "Linked note does not translate the result into plain English yet.",
+            or (
+                f"{len(training_posts)} run{'s' if len(training_posts) != 1 else ''} over {range_label}."
+                if training_posts
+                else ""
+            ),
+            "findings": findings,
+            "plain_english_result": plain_english_result or findings or (_split_sentences(body) or [""])[0],
             "verdict": verdict,
             "next_step": _extract_named_field(body, "Recommended next step"),
             "biggest_confound": _extract_named_field(body, "Critical caveat"),
@@ -1217,18 +1235,18 @@ def _training_focus_experiment(group: dict[str, Any], training_dashboard: dict) 
         return experiment
 
     fallback_summary = str(primary_run.get("summary_body") or "") if primary_run else ""
-    fallback_findings = _split_sentences(fallback_summary)[0] if fallback_summary else "Run metadata only."
+    fallback_findings = _split_sentences(fallback_summary)[0] if fallback_summary else ""
     return {
         "thread_id": str(group.get("thread_id") or ""),
         "title": title,
         "category_label": goal_label,
         "date_range_label": range_label,
-        "executive_summary": f"{goal_label} experiment derived from run metadata.",
-        "why_it_ran": "Goal not captured in the linked note yet.",
-        "what_changed": "Run metadata only.",
+        "executive_summary": "",
+        "why_it_ran": "",
+        "what_changed": "",
         "what_it_involved": f"{len(training_posts)} run{'s' if len(training_posts) != 1 else ''} over {range_label}.",
-        "findings": fallback_findings,
-        "plain_english_result": "No linked operator writeup yet; this card is derived from run metadata.",
+        "findings": "",
+        "plain_english_result": fallback_findings,
         "verdict": "",
         "next_step": "",
         "biggest_confound": "",

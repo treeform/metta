@@ -19,6 +19,17 @@ const TRAINING_STATUS_SERIES = [
   { key: 'CANCELLED', label: 'Cancelled', colorVar: '--muted' },
   { key: 'OTHER', label: 'Other', colorVar: '--line' },
 ]
+const DEFAULT_TRAINING_FOCUS_TIMING_NOTE =
+  'Human time, LLM loop time, and frustration are not instrumented in the current snapshot.'
+const FOCUS_PLACEHOLDER_TEXTS = new Set([
+  'goal not captured in the linked note yet.',
+  'run metadata only.',
+  'linked note does not summarize the findings yet.',
+  'linked note does not translate the result into plain english yet.',
+  'no linked operator writeup yet; this card is derived from run metadata.',
+  'not captured yet.',
+  'untracked',
+])
 const DEFAULT_TRAINING_RANGE = 'week'
 const DEFAULT_TRAINING_NORMALIZATION = 'compute'
 const TRAINING_RUN_ROW_LIMIT = 8
@@ -357,7 +368,8 @@ function trainingFeedPostInRange(post) {
   if (post.kind !== 'training_run') {
     return true
   }
-  const range = TRAINING_RANGE_OPTIONS.find((option) => option.id === selectedTrainingRange) || TRAINING_RANGE_OPTIONS[1]
+  const range =
+    TRAINING_RANGE_OPTIONS.find((option) => option.id === selectedTrainingRange) || TRAINING_RANGE_OPTIONS[1]
   if (range.days === null) {
     return true
   }
@@ -533,7 +545,9 @@ function renderSummaryFeed(feed) {
   const listRoot = document.getElementById('analysisFeedList')
   if (!listRoot) return
 
-  const orderedPosts = [...(feed?.posts || [])].sort((left, right) => feedTimestampMs(right.timestamp) - feedTimestampMs(left.timestamp))
+  const orderedPosts = [...(feed?.posts || [])].sort(
+    (left, right) => feedTimestampMs(right.timestamp) - feedTimestampMs(left.timestamp)
+  )
   const groupedPosts = groupSummaryFeedPosts(orderedPosts)
   const entries = groupedPosts.map(summaryFeedRowHtml).filter(Boolean)
 
@@ -922,7 +936,9 @@ function selectedTrainingNormalizationLabel() {
 }
 
 function focusVerdictTone(verdict) {
-  const normalized = String(verdict || '').trim().toLowerCase()
+  const normalized = String(verdict || '')
+    .trim()
+    .toLowerCase()
   if (!normalized) {
     return 'default'
   }
@@ -958,18 +974,47 @@ function focusChipHtml(label, value, tone = 'default') {
   return `<span class="focus-chip ${escapeHtml(tone)}">${escapeHtml(label)}: ${escapeHtml(text)}</span>`
 }
 
+function normalizeFocusText(value) {
+  return String(value || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function focusComparisonText(value) {
+  return normalizeFocusText(value).toLowerCase()
+}
+
+function focusIsPlaceholderText(value) {
+  const text = focusComparisonText(value)
+  return !text || FOCUS_PLACEHOLDER_TEXTS.has(text)
+}
+
+function focusMeaningfulText(value) {
+  return focusIsPlaceholderText(value) ? '' : normalizeFocusText(value)
+}
+
+function focusTextsMatch(left, right) {
+  const normalizedLeft = focusComparisonText(left)
+  const normalizedRight = focusComparisonText(right)
+  return Boolean(normalizedLeft) && normalizedLeft === normalizedRight
+}
+
 function focusStatHtml(label, value, meta = '') {
+  const metaText = normalizeFocusText(meta)
   return `
     <article class="focus-stat-card">
       <div class="focus-stat-label">${escapeHtml(label)}</div>
       <div class="focus-stat-value">${escapeHtml(String(value || '-'))}</div>
-      <div class="focus-stat-meta">${escapeHtml(meta || '-')}</div>
+      ${metaText ? `<div class="focus-stat-meta">${escapeHtml(metaText)}</div>` : ''}
     </article>
   `
 }
 
 function focusDetailHtml(label, value) {
-  const text = String(value || '').trim() || 'Not captured yet.'
+  const text = focusMeaningfulText(value)
+  if (!text) {
+    return ''
+  }
   return `
     <article class="focus-detail-card">
       <div class="focus-detail-label">${escapeHtml(label)}</div>
@@ -995,7 +1040,10 @@ function focusLinkHtml(url, label) {
 }
 
 function focusDetailGridHtml(items) {
-  return items.map(([label, value]) => focusDetailHtml(label, value)).join('')
+  return items
+    .map(([label, value]) => focusDetailHtml(label, value))
+    .filter(Boolean)
+    .join('')
 }
 
 function focusExperimentCardHtml(experiment) {
@@ -1011,6 +1059,13 @@ function focusExperimentCardHtml(experiment) {
   ]
     .filter(Boolean)
     .join('')
+  const summaryText =
+    focusMeaningfulText(experiment?.plain_english_result) ||
+    focusMeaningfulText(experiment?.findings) ||
+    focusMeaningfulText(experiment?.executive_summary) ||
+    'No concise result captured yet.'
+  const summarySubtextRaw = focusMeaningfulText(experiment?.executive_summary)
+  const summarySubtext = focusTextsMatch(summaryText, summarySubtextRaw) ? '' : summarySubtextRaw
   const rollup = experiment?.resource_rollup || {}
   const metricPills = [
     rollup?.summary ? focusMetricPillHtml(rollup.summary) : '',
@@ -1028,16 +1083,22 @@ function focusExperimentCardHtml(experiment) {
     .join('')
   const timing = experiment?.timing || {}
   const statCards = [
-    focusStatHtml('Range', experiment?.date_range_label || 'Untracked', 'Covers day X to day Y'),
-    focusStatHtml('Runs', experiment?.run_count || 0, experiment?.status_summary || 'No linked runs'),
-    focusStatHtml('Latest Step', experiment?.latest_step_label || 'Untracked', 'Progress marker'),
-    focusStatHtml('Wall Clock', timing?.wall_clock_label || 'Untracked', 'Tracked runtime'),
+    focusMeaningfulText(experiment?.date_range_label) ? focusStatHtml('Range', experiment?.date_range_label) : '',
+    Number(experiment?.run_count || 0) > 0 || normalizeFocusText(experiment?.status_summary)
+      ? focusStatHtml('Runs', experiment?.run_count || 0, experiment?.status_summary)
+      : '',
+    !focusIsPlaceholderText(experiment?.latest_step_label)
+      ? focusStatHtml('Latest Step', experiment?.latest_step_label)
+      : '',
+    !focusIsPlaceholderText(timing?.wall_clock_label) && focusComparisonText(timing?.wall_clock_label) !== '0h'
+      ? focusStatHtml('Wall Clock', timing?.wall_clock_label)
+      : '',
   ].join('')
   const experimentDetails = focusDetailGridHtml([
     ['Why We Did It', experiment?.why_it_ran],
     ['What Changed', experiment?.what_changed],
     ['What Was Involved', experiment?.what_it_involved],
-    ['Findings', experiment?.findings],
+    ['Findings', focusTextsMatch(summaryText, experiment?.findings) ? '' : experiment?.findings],
     ['Biggest Confound', experiment?.biggest_confound],
     ['Next Step', experiment?.next_step],
   ])
@@ -1045,8 +1106,9 @@ function focusExperimentCardHtml(experiment) {
     ['Human Time', timing?.human_time_label],
     ['LLM Loop Time', timing?.llm_loop_time_label],
     ['Frustration', timing?.frustration_label],
-    ['Timing Note', timing?.note || 'Human, LLM, and frustration timing are still uninstrumented.'],
+    ['Timing Note', focusTextsMatch(timing?.note, DEFAULT_TRAINING_FOCUS_TIMING_NOTE) ? '' : timing?.note],
   ])
+  const chipsHtml = chips ? `<div class="focus-chip-row">${chips}</div>` : ''
 
   return `
     <article class="focus-experiment-card">
@@ -1055,28 +1117,38 @@ function focusExperimentCardHtml(experiment) {
           <h4 class="focus-experiment-title">${title}</h4>
           <p class="focus-experiment-subtitle">${escapeHtml(subtitle || 'Grouped experiment brief')}</p>
         </div>
-        <div class="focus-chip-row">${chips || focusChipHtml('Verdict', 'Unspecified')}</div>
+        ${chipsHtml}
       </div>
       <article class="focus-summary-card">
         <div class="focus-summary-label">Plain-English Result</div>
-        <div class="focus-summary-text">${escapeHtml(experiment?.plain_english_result || 'No plain-English result captured yet.')}</div>
-        <div class="focus-summary-subtext">${escapeHtml(experiment?.executive_summary || 'No executive summary captured yet.')}</div>
+        <div class="focus-summary-text">${escapeHtml(summaryText)}</div>
+        ${summarySubtext ? `<div class="focus-summary-subtext">${escapeHtml(summarySubtext)}</div>` : ''}
       </article>
-      <div class="focus-stat-grid">${statCards}</div>
-      <div class="focus-detail-grid">${experimentDetails}</div>
-      <div class="focus-detail-grid">${timingDetails}</div>
+      ${statCards ? `<div class="focus-stat-grid">${statCards}</div>` : ''}
+      ${experimentDetails ? `<div class="focus-detail-grid">${experimentDetails}</div>` : ''}
+      ${timingDetails ? `<div class="focus-detail-grid">${timingDetails}</div>` : ''}
       ${metricPills ? `<div class="focus-metric-row">${metricPills}</div>` : ''}
       ${focusLinkHtml(experiment?.primary_link_url, experiment?.primary_link_label || 'Open analysis')}
     </article>
   `
 }
 
+function focusGoalCopy(group) {
+  const experiments = group?.experiments || []
+  for (const experiment of experiments) {
+    const summary = focusMeaningfulText(experiment?.executive_summary)
+    if (summary && !focusTextsMatch(summary, experiment?.plain_english_result)) {
+      return summary
+    }
+  }
+  return ''
+}
+
 function focusGoalGroupHtml(group) {
   const experiments = group?.experiments || []
   const goalLabel = group?.goal_label || 'Training systems'
   const experimentCount = Number(group?.experiment_count || experiments.length)
-  const goalCopy =
-    experiments[0]?.executive_summary || 'Grouped experiments with shared motivation, results, and next steps.'
+  const goalCopy = focusGoalCopy(group)
   return `
     <article class="focus-goal-card">
       <div class="focus-goal-head">
@@ -1086,7 +1158,7 @@ function focusGoalGroupHtml(group) {
         </div>
         <span class="pill">${experimentCount} experiment${experimentCount === 1 ? '' : 's'}</span>
       </div>
-      <p class="focus-goal-copy">${escapeHtml(goalCopy)}</p>
+      ${goalCopy ? `<p class="focus-goal-copy">${escapeHtml(goalCopy)}</p>` : ''}
       <div class="focus-experiment-grid">${experiments.map(focusExperimentCardHtml).join('')}</div>
     </article>
   `
@@ -1316,7 +1388,10 @@ function renderHeroSummary(context) {
   const rankedTasks = Number((taskRanking?.ranked_tasks || []).length)
   const programs = Number(researchPrograms?.program_count || 0)
   const axisCount = Number((snapshot?.ranked_axes || []).length)
-  const scoringSummary = scoringSource === 'llm_only' ? `LLM ${llmScoredTasks}/${tasksTotal}` : `${scoringLabel} ${llmScoredTasks}/${tasksTotal}`
+  const scoringSummary =
+    scoringSource === 'llm_only'
+      ? `LLM ${llmScoredTasks}/${tasksTotal}`
+      : `${scoringLabel} ${llmScoredTasks}/${tasksTotal}`
 
   generatedNode.textContent = `updated ${formatDate(snapshot.generated_at)}`
   scoringNode.textContent = scoringSummary
@@ -1429,7 +1504,7 @@ async function refreshDashboard(trigger = 'manual') {
       researchPrograms,
       pipelineAudit,
       trainingDashboard,
-      trainingFocus,
+      trainingFocus
     )
   } catch (error) {
     setStatus(`Failed to load dashboard: ${error.message}`, true)
