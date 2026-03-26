@@ -4,7 +4,10 @@ from cog_cyborg.policy import MettagridSemanticPolicy
 from cog_cyborg.policy.helpers import _GEAR_COSTS
 from cog_cyborg.policy.helpers import phase_name as _phase_name
 from cog_cyborg.policy.semantic_cog import _HUB_OFFSETS, SharedWorldModel
-from mettagrid_sdk.games.cogsguard import COGSGUARD_BOOTSTRAP_HUB_OFFSETS, COGSGUARD_GEAR_COSTS
+from mettagrid_sdk.games.cogsguard import (
+    COGSGUARD_BOOTSTRAP_HUB_OFFSETS,
+    COGSGUARD_GEAR_COSTS,
+)
 from mettagrid_sdk.games.cogsguard.prompt_adapter import CogsguardPromptAdapter
 from mettagrid_sdk.sdk import (
     GridPosition,
@@ -48,13 +51,17 @@ class _TargetDirectivePolicy(MettagridSemanticPolicy):
 def _directive_role_for_objective(objective: str, *, agent_id: int) -> str:
     mission = make_cogsguard_mission(num_agents=8, max_steps=20)
     env = mission.make_env()
-    policy = MettagridSemanticPolicy(PolicyEnvInterface.from_mg_cfg(env)).agent_policy(agent_id)
+    policy = MettagridSemanticPolicy(PolicyEnvInterface.from_mg_cfg(env)).agent_policy(
+        agent_id
+    )
     policy._macro_directive = lambda state: MacroDirective(objective=objective)  # type: ignore[method-assign]
     policy.step(Simulation(env).agent(agent_id).observation)
     return str(policy.infos["role"])
 
 
-def test_semantic_policy_produces_valid_action_on_live_observation(cogsguard_env_info) -> None:
+def test_semantic_policy_produces_valid_action_on_live_observation(
+    cogsguard_env_info,
+) -> None:
     mission = make_cogsguard_mission(num_agents=8, max_steps=20)
     sim = Simulation(mission.make_env())
     policy = MettagridSemanticPolicy(cogsguard_env_info)
@@ -77,23 +84,47 @@ def test_semantic_policy_surfaces_recent_event_types_after_observation_transitio
     previous_obs = make_observation(
         cogsguard_env_info,
         [
-            make_tag_token(cogsguard_env_info, "team:cogs", row=center_row, col=center_col),
-            make_tag_token(cogsguard_env_info, "type:agent", row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "inv:aligner", 1, row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "agent_id", 0, row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "agent:group", 0, row=center_row, col=center_col),
+            make_tag_token(
+                cogsguard_env_info, "team:cogs", row=center_row, col=center_col
+            ),
+            make_tag_token(
+                cogsguard_env_info, "type:agent", row=center_row, col=center_col
+            ),
+            make_token(
+                cogsguard_env_info, "inv:aligner", 1, row=center_row, col=center_col
+            ),
+            make_token(
+                cogsguard_env_info, "agent_id", 0, row=center_row, col=center_col
+            ),
+            make_token(
+                cogsguard_env_info, "agent:group", 0, row=center_row, col=center_col
+            ),
         ],
     )
     current_obs = make_observation(
         cogsguard_env_info,
         [
-            make_tag_token(cogsguard_env_info, "team:cogs", row=center_row, col=center_col),
-            make_tag_token(cogsguard_env_info, "type:agent", row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "inv:aligner", 1, row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "inv:heart", 1, row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "agent_id", 0, row=center_row, col=center_col),
-            make_token(cogsguard_env_info, "agent:group", 0, row=center_row, col=center_col),
-            make_tag_token(cogsguard_env_info, "type:junction", row=center_row - 1, col=center_col),
+            make_tag_token(
+                cogsguard_env_info, "team:cogs", row=center_row, col=center_col
+            ),
+            make_tag_token(
+                cogsguard_env_info, "type:agent", row=center_row, col=center_col
+            ),
+            make_token(
+                cogsguard_env_info, "inv:aligner", 1, row=center_row, col=center_col
+            ),
+            make_token(
+                cogsguard_env_info, "inv:heart", 1, row=center_row, col=center_col
+            ),
+            make_token(
+                cogsguard_env_info, "agent_id", 0, row=center_row, col=center_col
+            ),
+            make_token(
+                cogsguard_env_info, "agent:group", 0, row=center_row, col=center_col
+            ),
+            make_tag_token(
+                cogsguard_env_info, "type:junction", row=center_row - 1, col=center_col
+            ),
         ],
     )
 
@@ -131,7 +162,9 @@ def test_semantic_policy_applies_typed_macro_directive(cogsguard_env_info) -> No
     assert agent_policy.infos["directive_note"] == "test-opening"
 
 
-def test_semantic_policy_resource_coverage_objective_keeps_pressure_agents_mining() -> None:
+def test_semantic_policy_resource_coverage_objective_keeps_pressure_agents_mining() -> (
+    None
+):
     assert _directive_role_for_objective("resource_coverage", agent_id=4) == "miner"
 
 
@@ -141,7 +174,11 @@ def test_semantic_policy_economy_bootstrap_only_uses_small_aligner_group() -> No
 
 
 def test_semantic_policy_surfaces_tactical_skill_library(cogsguard_env_info) -> None:
-    library = MettagridSemanticPolicy(cogsguard_env_info).agent_policy(0).render_skill_library()
+    library = (
+        MettagridSemanticPolicy(cogsguard_env_info)
+        .agent_policy(0)
+        .render_skill_library()
+    )
 
     assert library == CogsguardPromptAdapter().render_skill_library()
     assert "resource_coverage" in library
@@ -149,7 +186,9 @@ def test_semantic_policy_surfaces_tactical_skill_library(cogsguard_env_info) -> 
     assert "lane_pressure" in library
 
 
-def test_semantic_policy_unsticks_two_cell_extractor_oscillation(cogsguard_env_info) -> None:
+def test_semantic_policy_unsticks_two_cell_extractor_oscillation(
+    cogsguard_env_info,
+) -> None:
     policy = MettagridSemanticPolicy(cogsguard_env_info).agent_policy(0)
     for position in ((0, 0), (1, 0), (0, 0), (1, 0)):
         policy._current_target_kind = "germanium_extractor"
@@ -177,7 +216,9 @@ def test_semantic_policy_unsticks_two_cell_extractor_oscillation(cogsguard_env_i
     assert action.name in cogsguard_env_info.action_names
 
 
-def test_semantic_policy_resets_resource_bias_after_directive_step(cogsguard_env_info) -> None:
+def test_semantic_policy_resets_resource_bias_after_directive_step(
+    cogsguard_env_info,
+) -> None:
     mission = make_cogsguard_mission(num_agents=8, max_steps=20)
     sim = Simulation(mission.make_env())
     agent_policy = MettagridSemanticPolicy(cogsguard_env_info).agent_policy(0)
@@ -213,7 +254,9 @@ def test_shared_world_model_prunes_missing_extractors_in_visible_window() -> Non
     initial_state = MettagridState(
         game="cogsguard",
         step=1,
-        self_state=SelfState(entity_id="agent-0", entity_type="agent", position=GridPosition(x=0, y=0)),
+        self_state=SelfState(
+            entity_id="agent-0", entity_type="agent", position=GridPosition(x=0, y=0)
+        ),
         visible_entities=[
             SemanticEntity(
                 entity_id="germanium_extractor@5,0",
@@ -232,7 +275,9 @@ def test_shared_world_model_prunes_missing_extractors_in_visible_window() -> Non
         obs_height=13,
     )
 
-    assert world_model.nearest(position=(0, 0), entity_type="germanium_extractor") is None
+    assert (
+        world_model.nearest(position=(0, 0), entity_type="germanium_extractor") is None
+    )
 
 
 def test_agent_policy_reset_clears_world_model(cogsguard_env_info) -> None:
@@ -251,7 +296,12 @@ def test_agent_policy_reset_clears_world_model(cogsguard_env_info) -> None:
                 entity_id="hub@0,3",
                 entity_type="hub",
                 position=GridPosition(x=0, y=3),
-                attributes={"global_x": 0, "global_y": 3, "team": "cogs", "owner": "cogs"},
+                attributes={
+                    "global_x": 0,
+                    "global_y": 3,
+                    "team": "cogs",
+                    "owner": "cogs",
+                },
             )
         ],
     )
@@ -282,12 +332,23 @@ def test_aligner_batches_hearts_when_adjacent_to_hub(cogsguard_env_info) -> None
                 entity_id="hub@0,3",
                 entity_type="hub",
                 position=GridPosition(x=0, y=3),
-                attributes={"global_x": 0, "global_y": 3, "team": "cogs", "owner": "cogs"},
+                attributes={
+                    "global_x": 0,
+                    "global_y": 3,
+                    "team": "cogs",
+                    "owner": "cogs",
+                },
             )
         ],
         team_summary=TeamSummary(
             team_id="cogs",
-            shared_inventory={"heart": 1, "carbon": 40, "oxygen": 40, "germanium": 40, "silicon": 40},
+            shared_inventory={
+                "heart": 1,
+                "carbon": 40,
+                "oxygen": 40,
+                "germanium": 40,
+                "silicon": 40,
+            },
         ),
     )
     world_model.update(state)
@@ -299,7 +360,9 @@ def test_aligner_batches_hearts_when_adjacent_to_hub(cogsguard_env_info) -> None
     assert policy._current_target_kind == "hub"
 
 
-def test_aligner_target_claims_reduce_same_junction_collisions(cogsguard_env_info) -> None:
+def test_aligner_target_claims_reduce_same_junction_collisions(
+    cogsguard_env_info,
+) -> None:
     policy = MettagridSemanticPolicy(cogsguard_env_info)
     agent_zero = policy.agent_policy(0)
     agent_one = policy.agent_policy(1)
@@ -319,7 +382,12 @@ def test_aligner_target_claims_reduce_same_junction_collisions(cogsguard_env_inf
                 entity_id="hub@0,0",
                 entity_type="hub",
                 position=GridPosition(x=0, y=0),
-                attributes={"global_x": 0, "global_y": 0, "team": "cogs", "owner": "cogs"},
+                attributes={
+                    "global_x": 0,
+                    "global_y": 0,
+                    "team": "cogs",
+                    "owner": "cogs",
+                },
             ),
             SemanticEntity(
                 entity_id="junction@5,0",
@@ -348,7 +416,9 @@ def test_aligner_target_claims_reduce_same_junction_collisions(cogsguard_env_inf
     assert target.position == (6, 0)
 
 
-def test_semantic_policy_uses_directive_target_entity_for_aligner_choice(cogsguard_env_info) -> None:
+def test_semantic_policy_uses_directive_target_entity_for_aligner_choice(
+    cogsguard_env_info,
+) -> None:
     policy = _TargetDirectivePolicy(cogsguard_env_info).agent_policy(0)
     state = MettagridState(
         game="cogsguard",
@@ -365,7 +435,12 @@ def test_semantic_policy_uses_directive_target_entity_for_aligner_choice(cogsgua
                 entity_id="hub@0,0",
                 entity_type="hub",
                 position=GridPosition(x=0, y=0),
-                attributes={"global_x": 0, "global_y": 0, "team": "cogs", "owner": "cogs"},
+                attributes={
+                    "global_x": 0,
+                    "global_y": 0,
+                    "team": "cogs",
+                    "owner": "cogs",
+                },
             ),
             SemanticEntity(
                 entity_id="junction@5,0",
@@ -385,7 +460,9 @@ def test_semantic_policy_uses_directive_target_entity_for_aligner_choice(cogsgua
         team_summary=TeamSummary(team_id="cogs"),
     )
     policy._world_model.update(state)
-    policy._current_directive = MacroDirective(target_entity_id="junction@6,0", target_region="west_lane")
+    policy._current_directive = MacroDirective(
+        target_entity_id="junction@6,0", target_region="west_lane"
+    )
 
     target = policy._nearest_alignable_neutral_junction(state)
 
@@ -393,7 +470,9 @@ def test_semantic_policy_uses_directive_target_entity_for_aligner_choice(cogsgua
     assert target.position == (6, 0)
 
 
-def test_semantic_policy_uses_directive_target_entity_for_miner_choice(cogsguard_env_info) -> None:
+def test_semantic_policy_uses_directive_target_entity_for_miner_choice(
+    cogsguard_env_info,
+) -> None:
     agent = MettagridSemanticPolicy(cogsguard_env_info).agent_policy(0)
     state = MettagridState(
         game="cogsguard",
@@ -422,12 +501,19 @@ def test_semantic_policy_uses_directive_target_entity_for_miner_choice(cogsguard
         ],
         team_summary=TeamSummary(
             team_id="cogs",
-            shared_inventory={"carbon": 0, "oxygen": 20, "germanium": 20, "silicon": 20},
+            shared_inventory={
+                "carbon": 0,
+                "oxygen": 20,
+                "germanium": 20,
+                "silicon": 20,
+            },
         ),
     )
     agent._world_model.update(state)
     agent._resource_bias = "carbon"
-    agent._current_directive = MacroDirective(role="miner", target_entity_id="carbon_extractor@5,0")
+    agent._current_directive = MacroDirective(
+        role="miner", target_entity_id="carbon_extractor@5,0"
+    )
 
     action, summary = agent._miner_action(state)
 
@@ -436,12 +522,16 @@ def test_semantic_policy_uses_directive_target_entity_for_miner_choice(cogsguard
     assert agent._current_target_position == (5, 0)
 
 
-def test_pressure_budget_keeps_old_opening_until_economy_unlocks_fifth_pressure_role(cogsguard_env_info) -> None:
+def test_pressure_budget_keeps_old_opening_until_economy_unlocks_fifth_pressure_role(
+    cogsguard_env_info,
+) -> None:
     policy = MettagridSemanticPolicy(cogsguard_env_info)
     opening_state = MettagridState(
         game="cogsguard",
         step=25,
-        self_state=SelfState(entity_id="agent-0", entity_type="agent", position=GridPosition(x=0, y=0)),
+        self_state=SelfState(
+            entity_id="agent-0", entity_type="agent", position=GridPosition(x=0, y=0)
+        ),
         team_summary=TeamSummary(
             team_id="cogs",
             shared_inventory={"carbon": 0, "oxygen": 0, "germanium": 0, "silicon": 0},
@@ -450,14 +540,23 @@ def test_pressure_budget_keeps_old_opening_until_economy_unlocks_fifth_pressure_
     locked_mid_state = opening_state.model_copy(
         update={
             "step": 50,
-            "self_state": SelfState(entity_id="agent-3", entity_type="agent", position=GridPosition(x=0, y=0)),
+            "self_state": SelfState(
+                entity_id="agent-3",
+                entity_type="agent",
+                position=GridPosition(x=0, y=0),
+            ),
         }
     )
     promoted_mid_state = locked_mid_state.model_copy(
         update={
             "team_summary": TeamSummary(
                 team_id="cogs",
-                shared_inventory={"carbon": 20, "oxygen": 20, "germanium": 20, "silicon": 20},
+                shared_inventory={
+                    "carbon": 20,
+                    "oxygen": 20,
+                    "germanium": 20,
+                    "silicon": 20,
+                },
             )
         }
     )
@@ -467,7 +566,11 @@ def test_pressure_budget_keeps_old_opening_until_economy_unlocks_fifth_pressure_
         policy.agent_policy(4)._desired_role(
             opening_state.model_copy(
                 update={
-                    "self_state": SelfState(entity_id="agent-4", entity_type="agent", position=GridPosition(x=0, y=0))
+                    "self_state": SelfState(
+                        entity_id="agent-4",
+                        entity_type="agent",
+                        position=GridPosition(x=0, y=0),
+                    )
                 }
             )
         )
@@ -477,7 +580,11 @@ def test_pressure_budget_keeps_old_opening_until_economy_unlocks_fifth_pressure_
         policy.agent_policy(7)._desired_role(
             opening_state.model_copy(
                 update={
-                    "self_state": SelfState(entity_id="agent-7", entity_type="agent", position=GridPosition(x=0, y=0))
+                    "self_state": SelfState(
+                        entity_id="agent-7",
+                        entity_type="agent",
+                        position=GridPosition(x=0, y=0),
+                    )
                 }
             )
         )
@@ -487,7 +594,11 @@ def test_pressure_budget_keeps_old_opening_until_economy_unlocks_fifth_pressure_
         policy.agent_policy(3)._desired_role(
             opening_state.model_copy(
                 update={
-                    "self_state": SelfState(entity_id="agent-3", entity_type="agent", position=GridPosition(x=0, y=0))
+                    "self_state": SelfState(
+                        entity_id="agent-3",
+                        entity_type="agent",
+                        position=GridPosition(x=0, y=0),
+                    )
                 }
             )
         )
@@ -497,20 +608,29 @@ def test_pressure_budget_keeps_old_opening_until_economy_unlocks_fifth_pressure_
     assert policy.agent_policy(3)._desired_role(promoted_mid_state) == "aligner"
 
 
-def test_pressure_budget_enables_scramblers_then_demotes_extra_pressure_roles(cogsguard_env_info) -> None:
+def test_pressure_budget_enables_scramblers_then_demotes_extra_pressure_roles(
+    cogsguard_env_info,
+) -> None:
     policy = MettagridSemanticPolicy(cogsguard_env_info)
     agent_three = policy.agent_policy(3)
     agent_seven = policy.agent_policy(7)
     mid_pressure_state = MettagridState(
         game="cogsguard",
         step=2_000,
-        self_state=SelfState(entity_id="agent-3", entity_type="agent", position=GridPosition(x=0, y=0)),
+        self_state=SelfState(
+            entity_id="agent-3", entity_type="agent", position=GridPosition(x=0, y=0)
+        ),
         visible_entities=[
             SemanticEntity(
                 entity_id="hub@0,0",
                 entity_type="hub",
                 position=GridPosition(x=0, y=0),
-                attributes={"global_x": 0, "global_y": 0, "team": "cogs", "owner": "cogs"},
+                attributes={
+                    "global_x": 0,
+                    "global_y": 0,
+                    "team": "cogs",
+                    "owner": "cogs",
+                },
             ),
             SemanticEntity(
                 entity_id="junction@10,0",
@@ -539,7 +659,13 @@ def test_pressure_budget_enables_scramblers_then_demotes_extra_pressure_roles(co
         ],
         team_summary=TeamSummary(
             team_id="cogs",
-            shared_inventory={"heart": 0, "carbon": 28, "oxygen": 28, "germanium": 28, "silicon": 28},
+            shared_inventory={
+                "heart": 0,
+                "carbon": 28,
+                "oxygen": 28,
+                "germanium": 28,
+                "silicon": 28,
+            },
         ),
     )
     late_starved_state = mid_pressure_state.model_copy(
@@ -547,7 +673,13 @@ def test_pressure_budget_enables_scramblers_then_demotes_extra_pressure_roles(co
             "step": 4_500,
             "team_summary": TeamSummary(
                 team_id="cogs",
-                shared_inventory={"heart": 0, "carbon": 6, "oxygen": 6, "germanium": 6, "silicon": 6},
+                shared_inventory={
+                    "heart": 0,
+                    "carbon": 6,
+                    "oxygen": 6,
+                    "germanium": 6,
+                    "silicon": 6,
+                },
             ),
         }
     )
@@ -561,7 +693,11 @@ def test_pressure_budget_enables_scramblers_then_demotes_extra_pressure_roles(co
         agent_seven._desired_role(
             mid_pressure_state.model_copy(
                 update={
-                    "self_state": SelfState(entity_id="agent-7", entity_type="agent", position=GridPosition(x=0, y=0))
+                    "self_state": SelfState(
+                        entity_id="agent-7",
+                        entity_type="agent",
+                        position=GridPosition(x=0, y=0),
+                    )
                 }
             )
         )
@@ -589,7 +725,12 @@ def test_aligners_fan_out_to_different_explore_spokes(cogsguard_env_info) -> Non
                 entity_id="hub@0,0",
                 entity_type="hub",
                 position=GridPosition(x=0, y=0),
-                attributes={"global_x": 0, "global_y": 0, "team": "cogs", "owner": "cogs"},
+                attributes={
+                    "global_x": 0,
+                    "global_y": 0,
+                    "team": "cogs",
+                    "owner": "cogs",
+                },
             )
         ],
         team_summary=TeamSummary(team_id="cogs"),
@@ -601,7 +742,9 @@ def test_aligners_fan_out_to_different_explore_spokes(cogsguard_env_info) -> Non
     assert agent_four._current_target_position != agent_five._current_target_position
 
 
-def test_aligners_keep_sticky_target_until_a_materially_better_one_exists(cogsguard_env_info) -> None:
+def test_aligners_keep_sticky_target_until_a_materially_better_one_exists(
+    cogsguard_env_info,
+) -> None:
     policy = MettagridSemanticPolicy(cogsguard_env_info)
     agent = policy.agent_policy(4)
     state = MettagridState(
@@ -619,7 +762,12 @@ def test_aligners_keep_sticky_target_until_a_materially_better_one_exists(cogsgu
                 entity_id="hub@0,0",
                 entity_type="hub",
                 position=GridPosition(x=0, y=0),
-                attributes={"global_x": 0, "global_y": 0, "team": "cogs", "owner": "cogs"},
+                attributes={
+                    "global_x": 0,
+                    "global_y": 0,
+                    "team": "cogs",
+                    "owner": "cogs",
+                },
             ),
             SemanticEntity(
                 entity_id="junction@5,0",
@@ -645,7 +793,9 @@ def test_aligners_keep_sticky_target_until_a_materially_better_one_exists(cogsgu
     assert target.position == (6, 0)
 
 
-def test_miners_keep_sticky_extractor_target_until_a_materially_better_one_exists(cogsguard_env_info) -> None:
+def test_miners_keep_sticky_extractor_target_until_a_materially_better_one_exists(
+    cogsguard_env_info,
+) -> None:
     agent = MettagridSemanticPolicy(cogsguard_env_info).agent_policy(0)
     state = MettagridState(
         game="cogsguard",
@@ -673,7 +823,12 @@ def test_miners_keep_sticky_extractor_target_until_a_materially_better_one_exist
         ],
         team_summary=TeamSummary(
             team_id="cogs",
-            shared_inventory={"carbon": 20, "oxygen": 20, "germanium": 0, "silicon": 20},
+            shared_inventory={
+                "carbon": 20,
+                "oxygen": 20,
+                "germanium": 0,
+                "silicon": 20,
+            },
         ),
     )
     agent._world_model.update(state)
@@ -711,7 +866,12 @@ def test_miner_ignores_stale_extractors(cogsguard_env_info) -> None:
         ],
         team_summary=TeamSummary(
             team_id="cogs",
-            shared_inventory={"carbon": 0, "oxygen": 20, "germanium": 20, "silicon": 20},
+            shared_inventory={
+                "carbon": 0,
+                "oxygen": 20,
+                "germanium": 20,
+                "silicon": 20,
+            },
         ),
     )
     current_state = stale_state.model_copy(update={"step": 700})
@@ -723,7 +883,9 @@ def test_miner_ignores_stale_extractors(cogsguard_env_info) -> None:
     assert action.name in {"move_north", "move_south", "move_east", "move_west"}
 
 
-def test_miner_resets_remembered_extractor_targets_when_stalled_at_hub(cogsguard_env_info) -> None:
+def test_miner_resets_remembered_extractor_targets_when_stalled_at_hub(
+    cogsguard_env_info,
+) -> None:
     agent = MettagridSemanticPolicy(cogsguard_env_info).agent_policy(0)
     previous_state = MettagridState(
         game="cogsguard",
@@ -740,7 +902,12 @@ def test_miner_resets_remembered_extractor_targets_when_stalled_at_hub(cogsguard
                 entity_id="hub@0,0",
                 entity_type="hub",
                 position=GridPosition(x=0, y=0),
-                attributes={"global_x": 0, "global_y": 0, "team": "cogs", "owner": "cogs"},
+                attributes={
+                    "global_x": 0,
+                    "global_y": 0,
+                    "team": "cogs",
+                    "owner": "cogs",
+                },
             ),
             SemanticEntity(
                 entity_id="germanium_extractor@6,0",
@@ -766,7 +933,12 @@ def test_miner_resets_remembered_extractor_targets_when_stalled_at_hub(cogsguard
                 entity_id="hub@0,0",
                 entity_type="hub",
                 position=GridPosition(x=0, y=0),
-                attributes={"global_x": 0, "global_y": 0, "team": "cogs", "owner": "cogs"},
+                attributes={
+                    "global_x": 0,
+                    "global_y": 0,
+                    "team": "cogs",
+                    "owner": "cogs",
+                },
             )
         ],
         team_summary=TeamSummary(team_id="cogs"),
@@ -784,7 +956,9 @@ def test_miner_resets_remembered_extractor_targets_when_stalled_at_hub(cogsguard
     assert agent._sticky_target_kind is None
 
 
-def test_aligner_rebuilds_heart_supply_when_team_cannot_refill(cogsguard_env_info) -> None:
+def test_aligner_rebuilds_heart_supply_when_team_cannot_refill(
+    cogsguard_env_info,
+) -> None:
     world_model = SharedWorldModel()
     agent = MettagridSemanticPolicy(cogsguard_env_info).agent_policy(4)
     agent._world_model = world_model
@@ -803,7 +977,12 @@ def test_aligner_rebuilds_heart_supply_when_team_cannot_refill(cogsguard_env_inf
                 entity_id="hub@0,1",
                 entity_type="hub",
                 position=GridPosition(x=0, y=1),
-                attributes={"global_x": 0, "global_y": 1, "team": "cogs", "owner": "cogs"},
+                attributes={
+                    "global_x": 0,
+                    "global_y": 1,
+                    "team": "cogs",
+                    "owner": "cogs",
+                },
             ),
             SemanticEntity(
                 entity_id="carbon_extractor@5,0",
@@ -814,7 +993,13 @@ def test_aligner_rebuilds_heart_supply_when_team_cannot_refill(cogsguard_env_inf
         ],
         team_summary=TeamSummary(
             team_id="cogs",
-            shared_inventory={"heart": 0, "carbon": 6, "oxygen": 6, "germanium": 6, "silicon": 6},
+            shared_inventory={
+                "heart": 0,
+                "carbon": 6,
+                "oxygen": 6,
+                "germanium": 6,
+                "silicon": 6,
+            },
         ),
     )
     world_model.update(state)
@@ -826,7 +1011,9 @@ def test_aligner_rebuilds_heart_supply_when_team_cannot_refill(cogsguard_env_inf
     assert agent._current_target_position == (5, 0)
 
 
-def test_scrambler_rebuilds_heart_supply_when_team_cannot_refill(cogsguard_env_info) -> None:
+def test_scrambler_rebuilds_heart_supply_when_team_cannot_refill(
+    cogsguard_env_info,
+) -> None:
     world_model = SharedWorldModel()
     agent = MettagridSemanticPolicy(cogsguard_env_info).agent_policy(7)
     agent._world_model = world_model
@@ -845,7 +1032,12 @@ def test_scrambler_rebuilds_heart_supply_when_team_cannot_refill(cogsguard_env_i
                 entity_id="hub@0,1",
                 entity_type="hub",
                 position=GridPosition(x=0, y=1),
-                attributes={"global_x": 0, "global_y": 1, "team": "cogs", "owner": "cogs"},
+                attributes={
+                    "global_x": 0,
+                    "global_y": 1,
+                    "team": "cogs",
+                    "owner": "cogs",
+                },
             ),
             SemanticEntity(
                 entity_id="oxygen_extractor@5,0",
@@ -856,7 +1048,13 @@ def test_scrambler_rebuilds_heart_supply_when_team_cannot_refill(cogsguard_env_i
         ],
         team_summary=TeamSummary(
             team_id="cogs",
-            shared_inventory={"heart": 0, "carbon": 10, "oxygen": 4, "germanium": 10, "silicon": 10},
+            shared_inventory={
+                "heart": 0,
+                "carbon": 10,
+                "oxygen": 4,
+                "germanium": 10,
+                "silicon": 10,
+            },
         ),
     )
     world_model.update(state)

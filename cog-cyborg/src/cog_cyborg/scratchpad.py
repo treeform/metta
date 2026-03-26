@@ -5,7 +5,9 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
-SCRATCHPAD_LINE_RE = re.compile(r"^(?P<prefix>\s*(?:-\s*)?)(?P<key>[A-Za-z0-9_.-]+)\s*(?P<sep>:|=)\s*(?P<value>.*)$")
+SCRATCHPAD_LINE_RE = re.compile(
+    r"^(?P<prefix>\s*(?:-\s*)?)(?P<key>[A-Za-z0-9_.-]+)\s*(?P<sep>:|=)\s*(?P<value>.*)$"
+)
 
 
 def parse_scratchpad_value(text: str) -> Any:

@@ -33,7 +33,9 @@ class _FakeUsage:
 
 
 class _FakeCompletionResponse:
-    def __init__(self, text: str, prompt_tokens: int = 100, completion_tokens: int = 50) -> None:
+    def __init__(
+        self, text: str, prompt_tokens: int = 100, completion_tokens: int = 50
+    ) -> None:
         self.choices = [_FakeChoice(text)]
         self.usage = _FakeUsage(prompt_tokens, completion_tokens)
 
@@ -56,7 +58,9 @@ class _FakeOpenAIClient:
         self.chat.completions = _FakeChatCompletions(texts)
 
 
-def _make_backend(texts: str | list[str]) -> tuple[_OpenAICodeModeBackend, _FakeOpenAIClient]:
+def _make_backend(
+    texts: str | list[str],
+) -> tuple[_OpenAICodeModeBackend, _FakeOpenAIClient]:
     client = _FakeOpenAIClient(texts)
     backend = _OpenAICodeModeBackend(
         client=client,
@@ -113,7 +117,9 @@ def _directive_policy_source(
             ]
         )
     else:
-        lines.append(f"    return {{'role': {role!r}, 'objective': current, 'note': {note!r}}}")
+        lines.append(
+            f"    return {{'role': {role!r}, 'objective': current, 'note': {note!r}}}"
+        )
     return "\n".join(lines)
 
 
@@ -169,7 +175,9 @@ def test_get_default_openai_model_env_override(monkeypatch) -> None:
 
 def test_openai_backend_extracts_text_from_choices() -> None:
     class _FakeMessage:
-        content = '{"set_policy": "def step(sdk):\\n    return {}", "review_summary": "ok"}'
+        content = (
+            '{"set_policy": "def step(sdk):\\n    return {}", "review_summary": "ok"}'
+        )
 
     class _FakeChoice:
         message = _FakeMessage()
@@ -193,8 +201,12 @@ def test_openai_backend_extracts_text_from_choices() -> None:
     class _FakeClient:
         chat = _FakeChat()
 
-    backend = _OpenAICodeModeBackend(client=_FakeClient(), model="gpt-4.1", max_tokens=2200, temperature=0.0)
-    request = CodeReviewRequest(agent_id=1, step=1, trigger_name="initial_generation", prompt="Generate.")
+    backend = _OpenAICodeModeBackend(
+        client=_FakeClient(), model="gpt-4.1", max_tokens=2200, temperature=0.0
+    )
+    request = CodeReviewRequest(
+        agent_id=1, step=1, trigger_name="initial_generation", prompt="Generate."
+    )
     response = backend(request)
 
     assert response.set_policy == "def step(sdk):\n    return {}"
@@ -205,7 +217,9 @@ def test_openai_backend_extracts_text_from_choices() -> None:
 
 def test_openai_backend_handles_none_usage() -> None:
     class _FakeMessage:
-        content = '{"set_policy": "def step(sdk):\\n    return {}", "review_summary": "ok"}'
+        content = (
+            '{"set_policy": "def step(sdk):\\n    return {}", "review_summary": "ok"}'
+        )
 
     class _FakeChoice:
         message = _FakeMessage()
@@ -225,8 +239,12 @@ def test_openai_backend_handles_none_usage() -> None:
     class _FakeClient:
         chat = _FakeChat()
 
-    backend = _OpenAICodeModeBackend(client=_FakeClient(), model="gpt-4.1", max_tokens=2200, temperature=0.0)
-    request = CodeReviewRequest(agent_id=1, step=1, trigger_name="initial_generation", prompt="Generate.")
+    backend = _OpenAICodeModeBackend(
+        client=_FakeClient(), model="gpt-4.1", max_tokens=2200, temperature=0.0
+    )
+    request = CodeReviewRequest(
+        agent_id=1, step=1, trigger_name="initial_generation", prompt="Generate."
+    )
     response = backend(request)
 
     assert response.set_policy is not None
@@ -261,8 +279,12 @@ def test_openai_backend_handles_empty_content() -> None:
     class _FakeClient:
         chat = _FakeChat()
 
-    backend = _OpenAICodeModeBackend(client=_FakeClient(), model="gpt-4.1", max_tokens=2200, temperature=0.0)
-    request = CodeReviewRequest(agent_id=1, step=1, trigger_name="initial_generation", prompt="Generate.")
+    backend = _OpenAICodeModeBackend(
+        client=_FakeClient(), model="gpt-4.1", max_tokens=2200, temperature=0.0
+    )
+    request = CodeReviewRequest(
+        agent_id=1, step=1, trigger_name="initial_generation", prompt="Generate."
+    )
 
     with pytest.raises(ValueError):
         backend(request)
@@ -426,7 +448,9 @@ def test_openai_cyborg_policy_parses_record_step_traces_false_string() -> None:
     assert cast(Any, policy)._pilot_session_kwargs["record_step_traces"] is False
 
 
-def test_openai_cyborg_policy_uses_debug_artifact_dir_from_env(monkeypatch, tmp_path) -> None:
+def test_openai_cyborg_policy_uses_debug_artifact_dir_from_env(
+    monkeypatch, tmp_path
+) -> None:
     monkeypatch.setenv(DEBUG_ARTIFACT_DIR_ENV, str(tmp_path))
     mission = make_cogsguard_mission(num_agents=1, max_steps=20)
     env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env())
@@ -434,7 +458,9 @@ def test_openai_cyborg_policy_uses_debug_artifact_dir_from_env(monkeypatch, tmp_
     policy = OpenAICyborgPolicy(
         env_info,
         model="gpt-4.1",
-        client=_FakeOpenAIClient(_review_response(_directive_policy_source(note="opening coverage"))),
+        client=_FakeOpenAIClient(
+            _review_response(_directive_policy_source(note="opening coverage"))
+        ),
     )
     agent_policy = policy.agent_policy(0)
 

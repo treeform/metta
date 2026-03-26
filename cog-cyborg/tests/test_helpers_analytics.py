@@ -164,7 +164,11 @@ class TestSummarizeRun:
                     {
                         "step": 0,
                         "success": True,
-                        "metadata": {"input_tokens": 1000, "output_tokens": 500, "api_latency_ms": 800.0},
+                        "metadata": {
+                            "input_tokens": 1000,
+                            "output_tokens": 500,
+                            "api_latency_ms": 800.0,
+                        },
                     }
                 )
                 + "\n"
@@ -172,7 +176,11 @@ class TestSummarizeRun:
                     {
                         "step": 50,
                         "success": True,
-                        "metadata": {"input_tokens": 900, "output_tokens": 400, "api_latency_ms": 600.0},
+                        "metadata": {
+                            "input_tokens": 900,
+                            "output_tokens": 400,
+                            "api_latency_ms": 600.0,
+                        },
                     }
                 )
                 + "\n"
@@ -183,14 +191,21 @@ class TestSummarizeRun:
                 json.dumps(
                     {
                         "trigger_name": "runtime_oscillation",
-                        "metadata": {"input_tokens": 200, "output_tokens": 100, "api_latency_ms": 300.0},
+                        "metadata": {
+                            "input_tokens": 200,
+                            "output_tokens": 100,
+                            "api_latency_ms": 300.0,
+                        },
                     }
                 )
                 + "\n"
             )
 
             trace_path = artifact_dir / "experience_trace.jsonl"
-            traces = [json.dumps({"step": i, "agent_id": 0, "metadata": {"heart": i // 10}}) for i in range(100)]
+            traces = [
+                json.dumps({"step": i, "agent_id": 0, "metadata": {"heart": i // 10}})
+                for i in range(100)
+            ]
             trace_path.write_text("\n".join(traces) + "\n")
 
             summary = summarize_run(artifact_dir)
@@ -227,8 +242,13 @@ class TestCompareRuns:
                     )
                     + "\n"
                 )
-                traces = [json.dumps({"step": i, "metadata": {}}) for i in range(50 + run_id * 10)]
-                (run_dir / "experience_trace.jsonl").write_text("\n".join(traces) + "\n")
+                traces = [
+                    json.dumps({"step": i, "metadata": {}})
+                    for i in range(50 + run_id * 10)
+                ]
+                (run_dir / "experience_trace.jsonl").write_text(
+                    "\n".join(traces) + "\n"
+                )
 
             run_dirs = [Path(tmp) / f"run_{i}" for i in range(2)]
             metrics = compare_runs(run_dirs)

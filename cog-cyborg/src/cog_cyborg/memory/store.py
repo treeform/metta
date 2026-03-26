@@ -17,7 +17,11 @@ from mettagrid_sdk.sdk import (
 )
 
 from cog_cyborg.memory.retrieval import render_retrieved_context, retrieve_records
-from cog_cyborg.scratchpad import SCRATCHPAD_LINE_RE, parse_scratchpad_value, render_scratchpad_value
+from cog_cyborg.scratchpad import (
+    SCRATCHPAD_LINE_RE,
+    parse_scratchpad_value,
+    render_scratchpad_value,
+)
 
 _MISSING = object()
 
@@ -42,7 +46,9 @@ class MemoryStore:
             self._scratchpad_file.parent.mkdir(parents=True, exist_ok=True)
 
     @classmethod
-    def from_file(cls, backing_file: Path, *, scratchpad_file: Path | None = None) -> "MemoryStore":
+    def from_file(
+        cls, backing_file: Path, *, scratchpad_file: Path | None = None
+    ) -> "MemoryStore":
         if not backing_file.exists():
             return cls(backing_file=backing_file, scratchpad_file=scratchpad_file)
         records = []
@@ -194,7 +200,9 @@ class MemoryStore:
     def recent_records(self, limit: int = 10) -> list[MemoryRecord]:
         return self._records[-limit:]
 
-    def retrieve(self, query: MemoryQuery, limit: int = 10) -> list[RetrievedMemoryRecord]:
+    def retrieve(
+        self, query: MemoryQuery, limit: int = 10
+    ) -> list[RetrievedMemoryRecord]:
         return retrieve_records(self._records, query, limit=limit)
 
     def render_prompt_context(self, query: MemoryQuery, limit: int = 6) -> str:
@@ -250,10 +258,16 @@ class MemoryStore:
                     updated_lines.append(line)
                     continue
                 if not replaced:
-                    updated_lines.append(f"{match.group('prefix')}{key}: {rendered_value}")
+                    updated_lines.append(
+                        f"{match.group('prefix')}{key}: {rendered_value}"
+                    )
                     replaced = True
             if not replaced:
-                updated_lines.append(f"- {key}: {rendered_value}" if updated_lines else f"{key}: {rendered_value}")
+                updated_lines.append(
+                    f"- {key}: {rendered_value}"
+                    if updated_lines
+                    else f"{key}: {rendered_value}"
+                )
             self._write_scratchpad_locked("\n".join(updated_lines))
 
     def _scratchpad_value(self, key: str) -> Any:
@@ -270,7 +284,9 @@ class MemoryStore:
 
     def _write_scratchpad_locked(self, text: str) -> None:
         assert self._scratchpad_file is not None
-        tmp_path = self._scratchpad_file.with_suffix(f"{self._scratchpad_file.suffix}.tmp")
+        tmp_path = self._scratchpad_file.with_suffix(
+            f"{self._scratchpad_file.suffix}.tmp"
+        )
         tmp_path.write_text(text, encoding="utf-8")
         tmp_path.replace(self._scratchpad_file)
 

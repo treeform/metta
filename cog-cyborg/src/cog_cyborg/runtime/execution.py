@@ -105,12 +105,18 @@ def compile_policy(policy_update: PolicyUpdate) -> CompiledPolicy:
         "ReviewRequest": ReviewRequest,
         _DEADLINE_CHECK_NAME: _noop_deadline_check,
     }
-    exec(compile(instrumented_module, "<mettagrid-sdk-policy>", "exec"), namespace, namespace)
+    exec(
+        compile(instrumented_module, "<mettagrid-sdk-policy>", "exec"),
+        namespace,
+        namespace,
+    )
     if "step" not in namespace or not callable(namespace["step"]):
         raise BoundedPolicyError("policy must define callable step(sdk)")
     step_fn = namespace["step"]
     _validate_step_signature(step_fn)
-    return CompiledPolicy(source=policy_update.source, step_fn=step_fn, namespace=namespace)
+    return CompiledPolicy(
+        source=policy_update.source, step_fn=step_fn, namespace=namespace
+    )
 
 
 def execute_compiled_policy(
@@ -122,7 +128,9 @@ def execute_compiled_policy(
     buffered_log = BufferedLogSink(sdk.log)
     sandbox_sdk = replace(sdk, log=buffered_log)
     try:
-        return_value = _run_step_with_timeout(compiled_policy, sandbox_sdk, timeout_seconds=timeout_seconds)
+        return_value = _run_step_with_timeout(
+            compiled_policy, sandbox_sdk, timeout_seconds=timeout_seconds
+        )
     except Exception as exc:
         return PolicyExecutionResult(
             success=False,
@@ -143,14 +151,24 @@ def execute_compiled_policy(
 def render_sdk_reference(sdk: MettagridSDK, *, memory_limit: int = 5) -> str:
     state = sdk.state
     visible_counts = Counter(entity.entity_type for entity in state.visible_entities)
-    visible_text = ", ".join(f"{name}={visible_counts[name]}" for name in sorted(visible_counts)) or "none"
-    action_lines = [f"- {action.name}: {action.description}" for action in sdk.actions.list_actions()] or ["- none"]
-    helper_lines = [f"- {helper.name}: {helper.description}" for helper in sdk.helpers.list_capabilities()] or [
-        "- none"
-    ]
+    visible_text = (
+        ", ".join(f"{name}={visible_counts[name]}" for name in sorted(visible_counts))
+        or "none"
+    )
+    action_lines = [
+        f"- {action.name}: {action.description}"
+        for action in sdk.actions.list_actions()
+    ] or ["- none"]
+    helper_lines = [
+        f"- {helper.name}: {helper.description}"
+        for helper in sdk.helpers.list_capabilities()
+    ] or ["- none"]
     memory_query = MemoryQuery.from_state(state)
     retrieved_records = sdk.memory.retrieve(memory_query, limit=memory_limit)
-    memory_lines = [f"- {item.record.kind}:{item.record.record_id} {item.record.summary}" for item in retrieved_records]
+    memory_lines = [
+        f"- {item.record.kind}:{item.record.record_id} {item.record.summary}"
+        for item in retrieved_records
+    ]
     if not memory_lines:
         memory_lines = [
             f"- {record.kind}:{record.record_id} {record.summary}"
@@ -159,7 +177,11 @@ def render_sdk_reference(sdk: MettagridSDK, *, memory_limit: int = 5) -> str:
     if not memory_lines:
         memory_lines = ["- none"]
     scratchpad_text = sdk.memory.read_scratchpad().strip()
-    progress_lines = ["- none"] if sdk.progress is None else sdk.progress.render(max_metrics=None).splitlines()
+    progress_lines = (
+        ["- none"]
+        if sdk.progress is None
+        else sdk.progress.render(max_metrics=None).splitlines()
+    )
     cogsguard_notes = []
     if state.game == "cogsguard":
         objective = "" if sdk.progress is None else sdk.progress.objective
@@ -201,18 +223,28 @@ def _validate_policy_ast(module: ast.Module) -> None:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             raise BoundedPolicyError("imports are not allowed in sdk policy code")
         if isinstance(node, (ast.Global, ast.Nonlocal)):
-            raise BoundedPolicyError("global and nonlocal declarations are not allowed in sdk policy code")
+            raise BoundedPolicyError(
+                "global and nonlocal declarations are not allowed in sdk policy code"
+            )
         if isinstance(node, ast.Name) and node.id.startswith("__"):
             raise BoundedPolicyError("dunder names are not allowed in sdk policy code")
         if isinstance(node, ast.Attribute) and node.attr.startswith("__"):
-            raise BoundedPolicyError("dunder attributes are not allowed in sdk policy code")
+            raise BoundedPolicyError(
+                "dunder attributes are not allowed in sdk policy code"
+            )
 
     for node in module.body:
-        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+        if (
+            isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
             continue
         if isinstance(node, ast.FunctionDef):
             continue
-        raise BoundedPolicyError("policy may only contain top-level function definitions")
+        raise BoundedPolicyError(
+            "policy may only contain top-level function definitions"
+        )
 
 
 def _validate_step_signature(step_fn: Any) -> None:
@@ -221,7 +253,10 @@ def _validate_step_signature(step_fn: Any) -> None:
     if len(parameters) != 1:
         raise BoundedPolicyError("policy step must have signature step(sdk)")
     parameter = parameters[0]
-    if parameter.kind not in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD):
+    if parameter.kind not in (
+        inspect.Parameter.POSITIONAL_ONLY,
+        inspect.Parameter.POSITIONAL_OR_KEYWORD,
+    ):
         raise BoundedPolicyError("policy step must have signature step(sdk)")
     if parameter.name != "sdk":
         raise BoundedPolicyError("policy step must have signature step(sdk)")
@@ -250,7 +285,11 @@ def _inject_deadline_checks(module: ast.Module) -> ast.Module:
 
 
 def _is_docstring_statement(node: ast.stmt) -> bool:
-    return isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+    return (
+        isinstance(node, ast.Expr)
+        and isinstance(node.value, ast.Constant)
+        and isinstance(node.value.value, str)
+    )
 
 
 class _DeadlineCheckInjector(ast.NodeTransformer):
@@ -266,9 +305,15 @@ class _DeadlineCheckInjector(ast.NodeTransformer):
             template_node,
         )
 
-    def _prepend_check(self, body: list[ast.stmt], template_node: ast.AST) -> list[ast.stmt]:
+    def _prepend_check(
+        self, body: list[ast.stmt], template_node: ast.AST
+    ) -> list[ast.stmt]:
         insert_at = 1 if body and _is_docstring_statement(body[0]) else 0
-        return [*body[:insert_at], self._check_statement(template_node), *body[insert_at:]]
+        return [
+            *body[:insert_at],
+            self._check_statement(template_node),
+            *body[insert_at:],
+        ]
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.AST:  # noqa: N802
         node = cast(ast.FunctionDef, self.generic_visit(node))
@@ -286,8 +331,12 @@ class _DeadlineCheckInjector(ast.NodeTransformer):
         return node
 
 
-def _run_step_with_timeout(compiled_policy: CompiledPolicy, sdk: Any, *, timeout_seconds: float) -> Any:
-    previous_deadline_check = compiled_policy.namespace.get(_DEADLINE_CHECK_NAME, _noop_deadline_check)
+def _run_step_with_timeout(
+    compiled_policy: CompiledPolicy, sdk: Any, *, timeout_seconds: float
+) -> Any:
+    previous_deadline_check = compiled_policy.namespace.get(
+        _DEADLINE_CHECK_NAME, _noop_deadline_check
+    )
     if timeout_seconds <= 0:
         compiled_policy.namespace[_DEADLINE_CHECK_NAME] = _noop_deadline_check
         try:
@@ -299,11 +348,16 @@ def _run_step_with_timeout(compiled_policy: CompiledPolicy, sdk: Any, *, timeout
 
     def _cooperative_deadline_check() -> None:
         if time.perf_counter() >= deadline:
-            raise PolicyExecutionTimeoutError(f"policy step exceeded {timeout_seconds:.2f}s timeout")
+            raise PolicyExecutionTimeoutError(
+                f"policy step exceeded {timeout_seconds:.2f}s timeout"
+            )
 
     compiled_policy.namespace[_DEADLINE_CHECK_NAME] = _cooperative_deadline_check
 
-    if not _supports_signal_timeout() or threading.current_thread() is not threading.main_thread():
+    if (
+        not _supports_signal_timeout()
+        or threading.current_thread() is not threading.main_thread()
+    ):
         try:
             return compiled_policy.step_fn(sdk)
         finally:
@@ -312,7 +366,9 @@ def _run_step_with_timeout(compiled_policy: CompiledPolicy, sdk: Any, *, timeout
     previous_handler = signal.getsignal(signal.SIGALRM)
 
     def _handle_timeout(_signum, _frame) -> None:
-        raise PolicyExecutionTimeoutError(f"policy step exceeded {timeout_seconds:.2f}s timeout")
+        raise PolicyExecutionTimeoutError(
+            f"policy step exceeded {timeout_seconds:.2f}s timeout"
+        )
 
     signal.signal(signal.SIGALRM, _handle_timeout)
     signal.setitimer(signal.ITIMER_REAL, timeout_seconds)

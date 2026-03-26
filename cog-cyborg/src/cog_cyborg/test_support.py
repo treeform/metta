@@ -45,7 +45,10 @@ class ScratchpadMemoryStub:
         recency_score: float = 0.0,
         importance_score: float = 0.0,
     ) -> None:
-        self._records = list(records or [MemoryRecord(record_id="evt-1", kind="event", summary="opening")])
+        self._records = list(
+            records
+            or [MemoryRecord(record_id="evt-1", kind="event", summary="opening")]
+        )
         self._scratchpad = scratchpad
         self._prompt_context = prompt_context
         self._retrieved_score = retrieved_score
@@ -56,7 +59,9 @@ class ScratchpadMemoryStub:
     def recent_records(self, limit: int = 10) -> list[MemoryRecord]:
         return self._records[:limit]
 
-    def retrieve(self, query: MemoryQuery, limit: int = 10) -> list[RetrievedMemoryRecord]:
+    def retrieve(
+        self, query: MemoryQuery, limit: int = 10
+    ) -> list[RetrievedMemoryRecord]:
         del query
         return [
             RetrievedMemoryRecord(
@@ -150,7 +155,13 @@ def build_sdk(
         MettagridSDK(
             state=resolved_state,
             actions=actions
-            or ActionCatalog([ActionDescriptor(name="return_macro_directive", description="return a directive")]),
+            or ActionCatalog(
+                [
+                    ActionDescriptor(
+                        name="return_macro_directive", description="return a directive"
+                    )
+                ]
+            ),
             helpers=StateHelperCatalog(resolved_state) if helpers is None else helpers,
             memory=ScratchpadMemoryStub() if memory is None else memory,
             log=resolved_log,
@@ -175,7 +186,10 @@ def build_state(
     recent_events: list[Any] | None = None,
     team_id: str = "cogs",
 ) -> MettagridState:
-    self_attributes: dict[str, str | int | float | bool] = {"agent_id": agent_id, "team": team_id}
+    self_attributes: dict[str, str | int | float | bool] = {
+        "agent_id": agent_id,
+        "team": team_id,
+    }
     if attributes is not None:
         self_attributes.update(attributes)
     return MettagridState(

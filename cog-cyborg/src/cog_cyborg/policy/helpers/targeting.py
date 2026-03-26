@@ -20,7 +20,11 @@ def within_alignment_network(
     sources: list[KnownEntity],
 ) -> bool:
     for source in sources:
-        max_distance = _HUB_ALIGN_DISTANCE if source.entity_type == "hub" else _JUNCTION_ALIGN_DISTANCE
+        max_distance = (
+            _HUB_ALIGN_DISTANCE
+            if source.entity_type == "hub"
+            else _JUNCTION_ALIGN_DISTANCE
+        )
         if manhattan(candidate, source.position) <= max_distance:
             return True
     return False
@@ -36,11 +40,16 @@ def aligner_target_score(
 ) -> tuple[float, float]:
     distance = float(manhattan(current_position, candidate.position))
     expansion = sum(
-        1 for entity in unreachable if manhattan(candidate.position, entity.position) <= _JUNCTION_ALIGN_DISTANCE
+        1
+        for entity in unreachable
+        if manhattan(candidate.position, entity.position) <= _JUNCTION_ALIGN_DISTANCE
     )
     enemy_aoe = (
         1.0
-        if any(manhattan(candidate.position, enemy.position) <= _JUNCTION_AOE_RANGE for enemy in enemy_junctions)
+        if any(
+            manhattan(candidate.position, enemy.position) <= _JUNCTION_AOE_RANGE
+            for enemy in enemy_junctions
+        )
         else 0.0
     )
     return (
@@ -81,7 +90,9 @@ def scramble_target_score(
 ) -> tuple[float, float]:
     distance = float(manhattan(current_position, candidate.position))
     blocked_neutrals = sum(
-        1 for neutral in neutral_junctions if manhattan(candidate.position, neutral.position) <= _JUNCTION_AOE_RANGE
+        1
+        for neutral in neutral_junctions
+        if manhattan(candidate.position, neutral.position) <= _JUNCTION_AOE_RANGE
     )
     corner_pressure = min(manhattan(hub_position, candidate.position) / 8.0, 10.0)
     return (

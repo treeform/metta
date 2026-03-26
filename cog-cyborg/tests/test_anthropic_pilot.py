@@ -6,6 +6,19 @@ from typing import Any, cast
 
 import cog_cyborg.runtime.anthropic_pilot as pilot_runtime_mod
 import pytest
+from cogas_agents.policy.scripted_agent.slanky.context import (
+    SlankyContext,
+    StateSnapshot,
+)
+from cogas_agents.policy.scripted_agent.slanky.entity_map import Entity, EntityMap
+from cogas_agents.policy.scripted_agent.slanky.goals.aligner import AlignJunctionGoal
+from cogas_agents.policy.scripted_agent.slanky.navigator import Navigator
+from cogas_agents.policy.scripted_agent.slanky.policy import (
+    SlankyBrain,
+    SlankyAgentPolicy,
+    SlankyPolicy,
+    build_slanky_config,
+)
 from cog_cyborg.memory import MemoryStore
 from cog_cyborg.policy.anthropic_pilot import (
     AnthropicCyborgPolicy,
@@ -72,7 +85,9 @@ def _directive_policy_source(
             ]
         )
     else:
-        lines.append(f"    return {{'role': {role!r}, 'objective': current, 'note': {note!r}}}")
+        lines.append(
+            f"    return {{'role': {role!r}, 'objective': current, 'note': {note!r}}}"
+        )
     return "\n".join(lines)
 
 
@@ -143,7 +158,9 @@ def test_anthropic_pilot_session_picks_default_model_for_resolved_provider(
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("CLAUDE_CODE_USE_BEDROCK", raising=False)
     monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
-    monkeypatch.setattr(pilot_runtime_mod, "build_anthropic_client", lambda *, api_key: _FakeClient(""))
+    monkeypatch.setattr(
+        pilot_runtime_mod, "build_anthropic_client", lambda *, api_key: _FakeClient("")
+    )
 
     session = AnthropicPilotSession(api_key=api_key)
 
@@ -175,7 +192,9 @@ def test_anthropic_backend_extracts_metadata_from_api_response(tmp_path: Path) -
         messages = _FakeMessagesWithMetadata()
 
     store = build_artifact_store(tmp_path)
-    session = AnthropicPilotSession(client=_FakeClientWithMetadata(), model="fake", artifact_store=store)
+    session = AnthropicPilotSession(
+        client=_FakeClientWithMetadata(), model="fake", artifact_store=store
+    )
     directive = session.directive_for_state(_build_state(step=1), memory=MemoryStore())
     decision = store.read_recent_decision_records(max_entries=1)[0]
 
@@ -215,7 +234,9 @@ def test_anthropic_cyborg_policy_parses_record_step_traces_false_string() -> Non
     assert cast(Any, policy)._pilot_session_kwargs["record_step_traces"] is False
 
 
-def test_anthropic_cyborg_policy_keeps_runtime_timeout_in_sync_with_rollout_timeout() -> None:
+def test_anthropic_cyborg_policy_keeps_runtime_timeout_in_sync_with_rollout_timeout() -> (
+    None
+):
     mission = make_cogsguard_mission(num_agents=1, max_steps=20)
     env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env())
 
@@ -235,46 +256,47 @@ def test_anthropic_cyborg_policy_keeps_runtime_timeout_in_sync_with_rollout_time
     assert session.timeout_seconds == 45.0
 
 
-def test_anthropic_cyborg_policy_uses_per_agent_pilots_to_steer_semantic_baseline() -> None:
-    fake_client = _FakeClient(_review_response(_directive_policy_source(note="opening coverage")))
+def test_anthropic_cyborg_policy_starts_from_slanky_without_initial_llm_generation() -> (
+    None
+):
+    fake_client = _FakeClient("")
 
     mission = make_cogsguard_mission(num_agents=8, max_steps=20)
     env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env())
     sim = Simulation(mission.make_env())
-    policy = AnthropicCyborgPolicy(env_info, model="fake", client=fake_client, background_reviews=False)
+    policy = AnthropicCyborgPolicy(
+        env_info, model="fake", client=fake_client, background_reviews=False
+    )
+    slanky = SlankyPolicy(env_info)
 
     agent_zero = policy.agent_policy(0)
     action_zero = agent_zero.step(sim.agent(0).observation)
+    expected_zero = slanky.agent_policy(0).step(sim.agent(0).observation)
     infos_zero = agent_zero.infos
     agent_one = policy.agent_policy(1)
     action_one = agent_one.step(sim.agent(1).observation)
+    expected_one = slanky.agent_policy(1).step(sim.agent(1).observation)
     infos_one = agent_one.infos
 
-    assert action_zero.name in env_info.action_names
-    assert action_one.name in env_info.action_names
-    assert agent_zero._current_directive.role == "miner"
-    assert agent_zero._current_directive.resource_bias == "carbon"
+    assert action_zero.name == expected_zero.name
+    assert action_one.name == expected_one.name
+    assert agent_zero._current_directive.metadata["delegate_policy"] == "slanky"
     assert agent_zero._current_directive.objective == "resource_coverage"
-    assert infos_zero["subtask"]
-    assert infos_zero["phase"]
-    visible_infos_zero = {key: value for key, value in infos_zero.items() if not key.startswith("__")}
-    assert set(visible_infos_zero) <= {"subtask", "phase", "target_kind", "target_position"}
+    assert infos_zero["pilot_delegate_policy"] == "slanky"
+    assert infos_zero["goal"]
     assert "__sidecar_debug__" not in infos_zero
     assert "## Step" in infos_zero["__monologue_transcript_tail"]
-    assert agent_one._current_directive.role == "miner"
-    assert agent_one._current_directive.resource_bias == "oxygen"
+    assert agent_one._current_directive.metadata["delegate_policy"] == "slanky"
     assert agent_one._current_directive.objective == "resource_coverage"
-    assert infos_one["subtask"]
-    assert infos_one["phase"]
-    visible_infos_one = {key: value for key, value in infos_one.items() if not key.startswith("__")}
-    assert set(visible_infos_one) <= {"subtask", "phase", "target_kind", "target_position"}
+    assert infos_one["pilot_delegate_policy"] == "slanky"
+    assert infos_one["goal"]
     assert "__sidecar_debug__" not in infos_one
     assert "## Step" in infos_one["__monologue_transcript_tail"]
-    assert len(fake_client.messages.calls) == 2
+    assert len(fake_client.messages.calls) == 0
 
 
 def test_anthropic_cyborg_policy_collects_resources_in_live_simulation() -> None:
-    fake_client = _FakeClient(_review_response(_directive_policy_source(note="opening coverage")))
+    fake_client = _FakeClient("")
 
     mission = make_cogsguard_mission(num_agents=8, max_steps=120)
     env_cfg = mission.make_env()
@@ -289,10 +311,195 @@ def test_anthropic_cyborg_policy_collects_resources_in_live_simulation() -> None
         sim.step()
 
     gained_by_resource = {
-        resource: sum(agent_stats.get(f"{resource}.gained", 0.0) for agent_stats in sim.episode_stats["agent"])
+        resource: sum(
+            agent_stats.get(f"{resource}.gained", 0.0)
+            for agent_stats in sim.episode_stats["agent"]
+        )
         for resource in ("carbon", "oxygen", "germanium", "silicon")
     }
 
     assert any(amount > 0 for amount in gained_by_resource.values())
     assert sum(gained_by_resource.values()) > 0
-    assert len(fake_client.messages.calls) >= sim.num_agents
+
+
+def test_slanky_single_agent_miner_resolves_team_alignment_and_gets_gear() -> None:
+    mission = make_cogsguard_mission(num_agents=1, max_steps=25)
+    env_cfg = mission.make_env()
+    env_info = PolicyEnvInterface.from_mg_cfg(env_cfg)
+    sim = Simulation(env_cfg, seed=42)
+    policy = SlankyAgentPolicy(
+        env_info,
+        agent_id=0,
+        config=build_slanky_config(env_info),
+        shared={},
+    )
+
+    for _step in range(25):
+        action = policy.step(sim.agent(0).observation)
+        sim.agent(0).set_action(action)
+        sim.step()
+
+    agent_state = policy.agent_state
+    assert agent_state is not None
+    assert agent_state.my_team_alignment == "cogs"
+    assert sim.episode_stats["agent"][0].get("miner.gained", 0.0) >= 1.0
+
+
+def test_aligner_does_not_retarget_just_aligned_junction_on_stale_map() -> None:
+    entity_map = EntityMap()
+    entity_map.entities[(0, 0)] = Entity(
+        type="hub", properties={"alignment": "cogs"}, last_seen=10
+    )
+    entity_map._type_index["hub"] = {(0, 0)}
+    entity_map.entities[(1, 0)] = Entity(
+        type="junction", properties={"alignment": None}, last_seen=10
+    )
+    entity_map.entities[(3, 0)] = Entity(
+        type="junction", properties={"alignment": None}, last_seen=10
+    )
+    entity_map._type_index["junction"] = {(1, 0), (3, 0)}
+
+    goal = AlignJunctionGoal()
+    ctx = SlankyContext(
+        state=StateSnapshot(position=(0, 0), heart=1, aligner_gear=True),
+        role="aligner",
+        map=entity_map,
+        blackboard={
+            "_align_nav_target": (1, 0),
+            "_align_prev_heart": 2,
+        },
+        navigator=Navigator(),
+        trace=None,
+        action_names=[],
+        agent_id=0,
+        step=10,
+        team_alignment="cogs",
+        shared={"_claimed_junctions": {}, "_shared_junctions": {}},
+    )
+
+    goal._track_contested_junctions(ctx)
+
+    assert ctx.blackboard["_aligned_junctions"] == {(1, 0): 10}
+    assert goal._find_best_target(ctx) == (3, 0)
+
+
+def test_aligner_does_not_retarget_previously_aligned_junction_without_fresh_contradiction() -> (
+    None
+):
+    entity_map = EntityMap()
+    entity_map.entities[(0, 0)] = Entity(
+        type="hub", properties={"alignment": "cogs"}, last_seen=80
+    )
+    entity_map._type_index["hub"] = {(0, 0)}
+    entity_map.entities[(1, 0)] = Entity(
+        type="junction", properties={"alignment": None}, last_seen=40
+    )
+    entity_map.entities[(3, 0)] = Entity(
+        type="junction", properties={"alignment": None}, last_seen=80
+    )
+    entity_map._type_index["junction"] = {(1, 0), (3, 0)}
+
+    goal = AlignJunctionGoal()
+    ctx = SlankyContext(
+        state=StateSnapshot(position=(0, 0), heart=1, aligner_gear=True),
+        role="aligner",
+        map=entity_map,
+        blackboard={"_aligned_junctions": {(1, 0): 40}},
+        navigator=Navigator(),
+        trace=None,
+        action_names=[],
+        agent_id=0,
+        step=80,
+        team_alignment="cogs",
+        shared={"_claimed_junctions": {}, "_shared_junctions": {}},
+    )
+
+    assert goal._find_best_target(ctx) == (3, 0)
+
+
+def test_aligner_drops_alignment_memory_after_fresh_neutral_observation() -> None:
+    entity_map = EntityMap()
+    entity_map.entities[(0, 0)] = Entity(
+        type="hub", properties={"alignment": "cogs"}, last_seen=12
+    )
+    entity_map._type_index["hub"] = {(0, 0)}
+    entity_map.entities[(1, 0)] = Entity(
+        type="junction", properties={"alignment": None}, last_seen=12
+    )
+    entity_map._type_index["junction"] = {(1, 0)}
+
+    goal = AlignJunctionGoal()
+    ctx = SlankyContext(
+        state=StateSnapshot(position=(0, 0), heart=1, aligner_gear=True),
+        role="aligner",
+        map=entity_map,
+        blackboard={"_aligned_junctions": {(1, 0): 10}, "_align_prev_heart": 1},
+        navigator=Navigator(),
+        trace=None,
+        action_names=[],
+        agent_id=0,
+        step=12,
+        team_alignment="cogs",
+        shared={"_claimed_junctions": {}, "_shared_junctions": {}},
+    )
+
+    goal._track_contested_junctions(ctx)
+
+    assert ctx.blackboard["_aligned_junctions"] == {}
+    assert ctx.blackboard["_contested_junctions"] == {(1, 0): 1}
+
+
+def test_slanky_role_change_clears_stale_aligner_claims_and_nav_state() -> None:
+    mission = make_cogsguard_mission(num_agents=1, max_steps=25)
+    env_cfg = mission.make_env()
+    env_info = PolicyEnvInterface.from_mg_cfg(env_cfg)
+    sim = Simulation(env_cfg, seed=42)
+    shared: dict[str, object] = {"_claimed_junctions": {(2, 3): (0, 10)}}
+    policy = SlankyAgentPolicy(
+        env_info,
+        agent_id=0,
+        config=build_slanky_config(env_info),
+        shared=shared,
+    )
+    policy.reset(simulation=sim)
+
+    agent_state = policy.agent_state
+    assert agent_state is not None
+    agent_state.role = "aligner"
+    agent_state.blackboard["_align_nav_target"] = (2, 3)
+    agent_state.blackboard["_align_nav_steps"] = 4
+
+    policy.apply_strategy(role="miner", resource_bias=None, step_index=11)
+    _ = policy.step(sim.agent(0).observation)
+
+    agent_state = policy.agent_state
+    assert agent_state is not None
+    assert agent_state.role == "miner"
+    assert "_align_nav_target" not in agent_state.blackboard
+    assert "_align_nav_steps" not in agent_state.blackboard
+    assert shared["_claimed_junctions"] == {}
+
+
+def test_slanky_idle_reset_still_clears_cached_targets_without_tracing() -> None:
+    mission = make_cogsguard_mission(num_agents=1, max_steps=60)
+    env_cfg = mission.make_env()
+    env_info = PolicyEnvInterface.from_mg_cfg(env_cfg)
+    brain = SlankyBrain(
+        env_info,
+        agent_id=0,
+        role="miner",
+        trace_enabled=False,
+        shared={},
+    )
+    agent_state = brain.initial_agent_state()
+    agent_state.step = 40
+    agent_state.blackboard["_last_useful_step"] = 0
+    agent_state.blackboard["target_resource"] = "silicon"
+    agent_state.navigator._cached_path = [(0, 0), (0, 1)]
+    agent_state.navigator._cached_target = (0, 1)
+
+    brain._apply_idle_reset(agent_state, trace=None)
+
+    assert agent_state.navigator._cached_path is None
+    assert agent_state.navigator._cached_target is None
+    assert "target_resource" not in agent_state.blackboard

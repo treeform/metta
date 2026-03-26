@@ -12,7 +12,7 @@ dependencies = ["anthropic[bedrock]>=0.64.0", "mettagrid-sdk", "openai>=1.50.0",
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["cog_cyborg", "cog_cyborg.*"]
+include = ["cog_cyborg", "cog_cyborg.*", "cogas_agents", "cogas_agents.*"]
 
 [tool.setuptools]
 include-package-data = true
@@ -23,6 +23,9 @@ cog_cyborg = ["py.typed"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/cogas_agents/**/*.py" = ["B007", "B023", "E501", "F541", "F841"]
 
 [tool.coverage.run]
 source = ["cog_cyborg"]

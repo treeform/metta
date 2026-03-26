@@ -5,11 +5,16 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import patch
 
 from cog_cyborg.memory import MemoryStore
 from cog_cyborg.policy.anthropic_pilot import AnthropicCyborgPolicy
 from cog_cyborg.policy.pilot_base import PilotAgentPolicy
-from cog_cyborg.providers import CodeReviewRequest, CodeReviewResponse, coerce_code_review_response
+from cog_cyborg.providers import (
+    CodeReviewRequest,
+    CodeReviewResponse,
+    coerce_code_review_response,
+)
 from cog_cyborg.runtime import ArtifactStore
 from cog_cyborg.runtime.pilot_runtime_common import (
     PilotSession,
@@ -17,11 +22,13 @@ from cog_cyborg.runtime.pilot_runtime_common import (
     build_pilot_artifact_store,
     build_pilot_memory_store,
 )
+from cog_cyborg.runtime.starter_policy import STARTER_POLICY_NAME
 from cog_cyborg.test_support import build_artifact_store
 from cog_cyborg.test_support import build_state as _support_build_state
 from mettagrid_sdk.sdk import (
     GridPosition,
     LogRecord,
+    MacroDirective,
     ReviewRequest,
     SemanticEvent,
 )
@@ -186,7 +193,9 @@ def _directive_policy_source(
             ]
         )
     else:
-        lines.append(f"    return {{'role': {role!r}, 'objective': current, 'note': {note!r}}}")
+        lines.append(
+            f"    return {{'role': {role!r}, 'objective': current, 'note': {note!r}}}"
+        )
     return "\n".join(lines)
 
 
@@ -225,7 +234,9 @@ def _build_state(
     )
 
 
-def _make_session(texts: str | list[str], **kwargs) -> tuple[PilotSession, _FakeBackend]:
+def _make_session(
+    texts: str | list[str], **kwargs
+) -> tuple[PilotSession, _FakeBackend]:
     backend = _FakeBackend(texts)
     session = PilotSession(backend=backend, **kwargs)
     return session, backend
@@ -263,7 +274,9 @@ def test_build_code_review_prompt_includes_goal_and_trigger() -> None:
 
 
 def test_pilot_session_generates_typed_directives() -> None:
-    session, _ = _make_session(_review_response(_directive_policy_source(note="opening coverage")))
+    session, _ = _make_session(
+        _review_response(_directive_policy_source(note="opening coverage"))
+    )
     memory = MemoryStore()
 
     directive = session.directive_for_state(_build_state(step=1), memory=memory)
@@ -302,8 +315,12 @@ def test_pilot_session_tracks_live_returned_objective() -> None:
     assert session.current_objective == "aligner_pressure"
 
 
-def test_pilot_session_does_not_outer_replan_on_local_events_without_review_logs() -> None:
-    session, backend = _make_session(_review_response(_directive_policy_source(note="opening coverage")))
+def test_pilot_session_does_not_outer_replan_on_local_events_without_review_logs() -> (
+    None
+):
+    session, backend = _make_session(
+        _review_response(_directive_policy_source(note="opening coverage"))
+    )
     memory = MemoryStore()
 
     session.directive_for_state(_build_state(step=1), memory=memory)
@@ -332,8 +349,12 @@ def test_pilot_session_does_not_outer_replan_on_local_events_without_review_logs
     assert len(backend.calls) == 1
 
 
-def test_pilot_session_does_not_outer_replan_on_objective_change_without_review_logs() -> None:
-    session, backend = _make_session(_review_response(_directive_policy_source(note="opening coverage")))
+def test_pilot_session_does_not_outer_replan_on_objective_change_without_review_logs() -> (
+    None
+):
+    session, backend = _make_session(
+        _review_response(_directive_policy_source(note="opening coverage"))
+    )
     memory = MemoryStore()
 
     opening = session.directive_for_state(_build_state(step=1), memory=memory)
@@ -364,21 +385,39 @@ def test_pilot_session_does_not_regress_objective_after_aligner_pressure() -> No
     session.directive_for_state(
         _build_state(
             step=1,
-            shared_inventory={"carbon": 1, "oxygen": 1, "germanium": 1, "silicon": 1, "heart": 1},
+            shared_inventory={
+                "carbon": 1,
+                "oxygen": 1,
+                "germanium": 1,
+                "silicon": 1,
+                "heart": 1,
+            },
         ),
         memory=memory,
     )
     session.directive_for_state(
         _build_state(
             step=2,
-            shared_inventory={"carbon": 1, "oxygen": 1, "germanium": 1, "silicon": 1, "heart": 1},
+            shared_inventory={
+                "carbon": 1,
+                "oxygen": 1,
+                "germanium": 1,
+                "silicon": 1,
+                "heart": 1,
+            },
         ),
         memory=memory,
     )
     steady = session.directive_for_state(
         _build_state(
             step=3,
-            shared_inventory={"carbon": 1, "oxygen": 1, "germanium": 1, "silicon": 1, "heart": 0},
+            shared_inventory={
+                "carbon": 1,
+                "oxygen": 1,
+                "germanium": 1,
+                "silicon": 1,
+                "heart": 0,
+            },
         ),
         memory=memory,
     )
@@ -391,8 +430,12 @@ def test_pilot_session_does_not_regress_objective_after_aligner_pressure() -> No
 def test_pilot_session_applies_runtime_review_logs() -> None:
     session, backend = _make_session(
         [
-            _review_response(_directive_policy_source(note="opening coverage", review_step=2)),
-            _review_response(_directive_policy_source(role="aligner", note="requested rewrite")),
+            _review_response(
+                _directive_policy_source(note="opening coverage", review_step=2)
+            ),
+            _review_response(
+                _directive_policy_source(role="aligner", note="requested rewrite")
+            ),
         ]
     )
     memory = MemoryStore()
@@ -442,7 +485,9 @@ def test_pilot_session_applies_pending_runtime_reviews() -> None:
                     review_trigger_name="runtime_oscillation",
                 )
             ),
-            _review_response(_directive_policy_source(role="aligner", note="broke silicon loop")),
+            _review_response(
+                _directive_policy_source(role="aligner", note="broke silicon loop")
+            ),
         ]
     )
     memory = MemoryStore()
@@ -474,7 +519,9 @@ def test_pilot_session_applies_pending_runtime_reviews() -> None:
     assert session.last_generation_reason == "runtime_oscillation"
 
 
-def test_pilot_session_keeps_only_latest_queued_background_review(tmp_path: Path) -> None:
+def test_pilot_session_keeps_only_latest_queued_background_review(
+    tmp_path: Path,
+) -> None:
     store = build_artifact_store(tmp_path)
     session, backend = _make_blocking_session(
         [
@@ -488,7 +535,9 @@ def test_pilot_session_keeps_only_latest_queued_background_review(tmp_path: Path
                         '                level="warning",',
                         '                message="Enemy on east lane.",',
                         "                step=sdk.state.step,",
-                        ('                review=ReviewRequest(trigger_name="enemy_seen", prompt="Switch roles."),'),
+                        (
+                            '                review=ReviewRequest(trigger_name="enemy_seen", prompt="Switch roles."),'
+                        ),
                         "            )",
                         "        )",
                         "    return {",
@@ -500,8 +549,12 @@ def test_pilot_session_keeps_only_latest_queued_background_review(tmp_path: Path
                     ]
                 )
             ),
-            _review_response(_directive_policy_source(role="aligner", note="selected review")),
-            _review_response(_directive_policy_source(role="miner", note="follow-up selected review")),
+            _review_response(
+                _directive_policy_source(role="aligner", note="selected review")
+            ),
+            _review_response(
+                _directive_policy_source(role="miner", note="follow-up selected review")
+            ),
         ],
         blocking_call_index=1,
         background_reviews=True,
@@ -545,8 +598,14 @@ def test_pilot_session_keeps_only_latest_queued_background_review(tmp_path: Path
 
     transcript_while_blocked = store.read_log_tail(max_chars=4000)
     assert "Switch roles." in transcript_while_blocked
-    assert "Detected a two-cell mining loop around silicon." not in transcript_while_blocked
-    assert "Detected a repeated two-cell mining loop around silicon." not in transcript_while_blocked
+    assert (
+        "Detected a two-cell mining loop around silicon."
+        not in transcript_while_blocked
+    )
+    assert (
+        "Detected a repeated two-cell mining loop around silicon."
+        not in transcript_while_blocked
+    )
 
     backend.release.set()
     _wait_for(lambda: len(backend.calls) == 3)
@@ -555,20 +614,29 @@ def test_pilot_session_keeps_only_latest_queued_background_review(tmp_path: Path
     queued_request = backend.calls[2]
     transcript = store.read_log_tail(max_chars=4000)
     assert queued_request.trigger_name == "runtime_oscillation"
-    assert "Detected a repeated two-cell mining loop around silicon." in queued_request.prompt
+    assert (
+        "Detected a repeated two-cell mining loop around silicon."
+        in queued_request.prompt
+    )
     assert "positions: 10,11 -> 10,10 -> 10,11 -> 10,10" in queued_request.prompt
-    assert "Detected a two-cell mining loop around silicon." not in queued_request.prompt
+    assert (
+        "Detected a two-cell mining loop around silicon." not in queued_request.prompt
+    )
     assert "Review request: Switch roles." not in queued_request.prompt
     assert "Detected a repeated two-cell mining loop around silicon." in transcript
     assert "Detected a two-cell mining loop around silicon." not in transcript
 
 
-def test_pilot_session_drops_duplicate_background_review_while_same_review_is_inflight(tmp_path: Path) -> None:
+def test_pilot_session_drops_duplicate_background_review_while_same_review_is_inflight(
+    tmp_path: Path,
+) -> None:
     store = build_artifact_store(tmp_path)
     session, backend = _make_blocking_session(
         [
             _review_response(_directive_policy_source(note="opening coverage")),
-            _review_response(_directive_policy_source(role="aligner", note="broke silicon loop")),
+            _review_response(
+                _directive_policy_source(role="aligner", note="broke silicon loop")
+            ),
         ],
         blocking_call_index=1,
         background_reviews=True,
@@ -588,7 +656,9 @@ def test_pilot_session_drops_duplicate_background_review_while_same_review_is_in
             prompt="Detected a two-cell mining loop around silicon.",
         ),
     )
-    review_context = "Recent low-level telemetry:\n- positions: 10,10 -> 10,11 -> 10,10 -> 10,11"
+    review_context = (
+        "Recent low-level telemetry:\n- positions: 10,10 -> 10,11 -> 10,10 -> 10,11"
+    )
     session.schedule_runtime_log(record=review_record, extra_context=review_context)
     session.directive_for_state(_build_state(step=2), memory=memory)
     assert backend.entered.wait(timeout=1.0)
@@ -636,7 +706,9 @@ def test_pilot_session_supports_targeted_macro_directives() -> None:
 
 
 def test_pilot_build_sdk_surfaces_objective_and_resource_context() -> None:
-    session, _ = _make_session(_review_response(_directive_policy_source(note="opening coverage")))
+    session, _ = _make_session(
+        _review_response(_directive_policy_source(note="opening coverage"))
+    )
     memory = MemoryStore()
     session.directive_for_state(_build_state(step=1), memory=memory)
 
@@ -694,7 +766,9 @@ def test_pilot_session_persists_per_agent_artifacts(tmp_path: Path) -> None:
     assert "initial_generation" in artifact_store.log_file.read_text(encoding="utf-8")
 
 
-def test_pilot_session_exposes_live_plan_helpers_to_generated_policy(tmp_path: Path) -> None:
+def test_pilot_session_exposes_live_plan_helpers_to_generated_policy(
+    tmp_path: Path,
+) -> None:
     store = build_artifact_store(tmp_path)
     session, _ = _make_session(
         _review_response(
@@ -718,7 +792,9 @@ def test_pilot_session_exposes_live_plan_helpers_to_generated_policy(tmp_path: P
     assert store.read_plan() == "# Plan\n- Hold east lane"
 
 
-def test_build_memory_store_reloads_persisted_semantic_memory_and_scratchpad(tmp_path: Path) -> None:
+def test_build_memory_store_reloads_persisted_semantic_memory_and_scratchpad(
+    tmp_path: Path,
+) -> None:
     artifact_store = build_pilot_artifact_store(tmp_path, agent_id=0)
     assert artifact_store is not None
     memory = build_pilot_memory_store(artifact_store)
@@ -733,13 +809,17 @@ def test_build_memory_store_reloads_persisted_semantic_memory_and_scratchpad(tmp
 
     reloaded = build_pilot_memory_store(artifact_store)
 
-    assert [record.summary for record in reloaded.recent_records(limit=1)] == ["Enemy spotted east."]
+    assert [record.summary for record in reloaded.recent_records(limit=1)] == [
+        "Enemy spotted east."
+    ]
     scratchpad_only_store = ArtifactStore(scratchpad_file=tmp_path / "memory-only.md")
     build_pilot_memory_store(scratchpad_only_store)["goal"] = "hold east"
     assert build_pilot_memory_store(scratchpad_only_store)["goal"] == "hold east"
 
 
-def _make_agent_policy_with_recording() -> tuple[PilotAgentPolicy, _RecordingPilotSession]:
+def _make_agent_policy_with_recording() -> tuple[
+    PilotAgentPolicy, _RecordingPilotSession
+]:
     """Build a PilotAgentPolicy wired to a _RecordingPilotSession via PilotCyborgPolicy.
 
     We use the Anthropic subclasses as concrete implementations since PilotCyborgPolicy
@@ -771,6 +851,70 @@ def _make_agent_policy_with_recording() -> tuple[PilotAgentPolicy, _RecordingPil
     agent_policy = cast(PilotAgentPolicy, policy.agent_policy(0))
     cast(Any, agent_policy)._pilot_session = recording_session
     return agent_policy, recording_session
+
+
+def test_agent_policy_step_still_checks_runtime_reviews_for_starter_delegate() -> None:
+    agent_policy, recording_session = _make_agent_policy_with_recording()
+    state = _build_state(step=24)
+    review_checks: list[str] = []
+    cast(Any, recording_session).directive_for_state = lambda *_args, **_kwargs: (
+        MacroDirective(
+            objective="resource_coverage",
+            metadata={"delegate_policy": STARTER_POLICY_NAME},
+        )
+    )
+    cast(Any, agent_policy)._step_with_slanky = lambda **_kwargs: "delegated-action"
+    cast(Any, agent_policy)._maybe_schedule_runtime_review = (
+        lambda: review_checks.append("called")
+    )
+
+    fake_surface = type(
+        "_FakeSurface",
+        (),
+        {"build_state_with_events": lambda self, *_args, **_kwargs: state},
+    )()
+
+    with patch("cog_cyborg.policy.pilot_base._COGSGUARD_SURFACE", fake_surface):
+        action = agent_policy.step(obs=object())
+
+    assert action == "delegated-action"
+    assert review_checks == ["called"]
+
+
+def test_agent_policy_step_with_slanky_populates_runtime_review_fields() -> None:
+    agent_policy, _recording_session = _make_agent_policy_with_recording()
+    state = _build_state(step=24, inventory={"heart": 2})
+    directive = MacroDirective(
+        objective="resource_coverage",
+        note="starter_slanky",
+        resource_bias="silicon",
+    )
+
+    def _fake_slanky_step(_obs: object) -> str:
+        cast(Any, agent_policy)._slanky_agent_policy._infos = {
+            "role": "miner",
+            "goal": "MineResource",
+            "target": "12,10",
+            "mining": "silicon",
+        }
+        return "delegated-action"
+
+    cast(Any, agent_policy)._slanky_agent_policy.step = _fake_slanky_step
+
+    action = agent_policy._step_with_slanky(
+        obs=object(),
+        state=state,
+        directive=directive,
+    )
+
+    assert action == "delegated-action"
+    assert agent_policy._infos["subtask"] == "mine_silicon"
+    assert agent_policy._infos["summary"] == "mine_silicon"
+    assert agent_policy._infos["phase"] == "resource_coverage"
+    assert agent_policy._infos["target_kind"] == "silicon_extractor"
+    assert agent_policy._infos["target_position"] == "12,10"
+    assert agent_policy._infos["heart"] == 2
+    assert agent_policy._infos["directive_resource_bias"] == "silicon"
 
 
 def test_agent_policy_requests_review_for_two_cell_oscillation() -> None:
@@ -829,7 +973,16 @@ def test_agent_policy_requests_review_for_extractor_target_fixation() -> None:
 def test_agent_policy_requests_review_for_productive_bias_mismatch() -> None:
     agent_policy, recording_session = _make_agent_policy_with_recording()
 
-    positions = [(10, 10), (10, 11), (10, 12), (10, 11), (10, 10), (10, 9), (10, 10), (10, 11)]
+    positions = [
+        (10, 10),
+        (10, 11),
+        (10, 12),
+        (10, 11),
+        (10, 10),
+        (10, 9),
+        (10, 10),
+        (10, 11),
+    ]
     for step, position in enumerate(positions, start=24):
         agent_policy._step_index = step
         agent_policy._last_global_pos = position
@@ -856,7 +1009,16 @@ def test_agent_policy_requests_review_for_productive_bias_mismatch() -> None:
 def test_agent_policy_does_not_review_when_bias_matches_productive_extractor() -> None:
     agent_policy, recording_session = _make_agent_policy_with_recording()
 
-    positions = [(10, 10), (10, 11), (10, 12), (10, 11), (10, 10), (10, 9), (10, 10), (10, 11)]
+    positions = [
+        (10, 10),
+        (10, 11),
+        (10, 12),
+        (10, 11),
+        (10, 10),
+        (10, 9),
+        (10, 10),
+        (10, 11),
+    ]
     for step, position in enumerate(positions, start=24):
         agent_policy._step_index = step
         agent_policy._last_global_pos = position
@@ -879,7 +1041,9 @@ def test_agent_policy_requests_review_for_resource_coverage_stagnation() -> None
 
     positions = [(10, 10), (10, 11), (10, 12), (10, 11)] * 3
     targets = ["12,10", "13,10"] * 6
-    for step, (position, target_position) in enumerate(zip(positions, targets, strict=True), start=96):
+    for step, (position, target_position) in enumerate(
+        zip(positions, targets, strict=True), start=96
+    ):
         agent_policy._step_index = step
         agent_policy._last_global_pos = position
         agent_policy._infos = {
@@ -899,13 +1063,17 @@ def test_agent_policy_requests_review_for_resource_coverage_stagnation() -> None
     assert "mine_carbon" in review["extra_context"]
 
 
-def test_agent_policy_can_revisit_resource_coverage_stagnation_after_a_rewrite() -> None:
+def test_agent_policy_can_revisit_resource_coverage_stagnation_after_a_rewrite() -> (
+    None
+):
     agent_policy, recording_session = _make_agent_policy_with_recording()
     recording_session.generation_count = 2
 
     positions = [(10, 10), (10, 11), (10, 12), (10, 11)] * 3
     targets = ["12,10", "13,10"] * 6
-    for step, (position, target_position) in enumerate(zip(positions, targets, strict=True), start=320):
+    for step, (position, target_position) in enumerate(
+        zip(positions, targets, strict=True), start=320
+    ):
         agent_policy._step_index = step
         agent_policy._last_global_pos = position
         agent_policy._infos = {
@@ -930,7 +1098,12 @@ def test_agent_policy_requests_review_for_economy_bootstrap_stagnation() -> None
 
     positions = [(10, 10), (10, 11), (10, 12), (10, 11)] * 3
     targets = ["-8,10", "-8,10", "-8,10", "-8,10"] * 3
-    subtasks = ["mine_germanium", "mine_germanium", "deposit_resources", "find_extractors"] * 3
+    subtasks = [
+        "mine_germanium",
+        "mine_germanium",
+        "deposit_resources",
+        "find_extractors",
+    ] * 3
     for step, (position, target_position, subtask) in enumerate(
         zip(positions, targets, subtasks, strict=True),
         start=160,
@@ -962,7 +1135,12 @@ def test_agent_policy_waits_before_repeating_stagnation_after_recent_rewrite() -
 
     positions = [(10, 10), (10, 11), (10, 12), (10, 11)] * 3
     targets = ["-8,10", "-8,10", "-8,10", "-8,10"] * 3
-    subtasks = ["mine_germanium", "mine_germanium", "deposit_resources", "find_extractors"] * 3
+    subtasks = [
+        "mine_germanium",
+        "mine_germanium",
+        "deposit_resources",
+        "find_extractors",
+    ] * 3
     for step, (position, target_position, subtask) in enumerate(
         zip(positions, targets, subtasks, strict=True),
         start=160,
@@ -988,7 +1166,12 @@ def test_agent_policy_requests_review_for_aligner_pressure_stagnation() -> None:
 
     positions = [(5, 5), (5, 6), (5, 7), (5, 6)] * 3
     targets = ["5,-32", "5,-32", "5,-32", "5,-32"] * 3
-    subtasks = ["find_neutral_junction", "align_junction", "align_junction", "retreat_to_hub"] * 3
+    subtasks = [
+        "find_neutral_junction",
+        "align_junction",
+        "align_junction",
+        "retreat_to_hub",
+    ] * 3
     for step, (position, target_position, subtask) in enumerate(
         zip(positions, targets, subtasks, strict=True),
         start=220,
@@ -1021,7 +1204,12 @@ def test_agent_policy_extends_quiet_period_after_high_churn_rewrite() -> None:
 
     positions = [(5, 5), (5, 6), (5, 7), (5, 6)] * 3
     targets = ["5,-32", "5,-32", "5,-32", "5,-32"] * 3
-    subtasks = ["find_neutral_junction", "align_junction", "align_junction", "retreat_to_hub"] * 3
+    subtasks = [
+        "find_neutral_junction",
+        "align_junction",
+        "align_junction",
+        "retreat_to_hub",
+    ] * 3
     for step, (position, target_position, subtask) in enumerate(
         zip(positions, targets, subtasks, strict=True),
         start=413,
@@ -1047,8 +1235,15 @@ def test_agent_policy_slows_bootstrap_stagnation_after_many_rewrites() -> None:
 
     def feed_bootstrap_window(*, start_step: int, target_position: str) -> None:
         positions = [(10, 10), (10, 11), (10, 12), (10, 11)] * 3
-        subtasks = ["mine_germanium", "mine_germanium", "deposit_resources", "find_extractors"] * 3
-        for step, (position, subtask) in enumerate(zip(positions, subtasks, strict=True), start=start_step):
+        subtasks = [
+            "mine_germanium",
+            "mine_germanium",
+            "deposit_resources",
+            "find_extractors",
+        ] * 3
+        for step, (position, subtask) in enumerate(
+            zip(positions, subtasks, strict=True), start=start_step
+        ):
             agent_policy._step_index = step
             agent_policy._last_global_pos = position
             agent_policy._infos = {
@@ -1074,8 +1269,15 @@ def test_agent_policy_revisits_aligner_pressure_after_cooldown() -> None:
 
     def feed_pressure_window(*, start_step: int, target_position: str) -> None:
         positions = [(5, 5), (5, 6), (5, 7), (5, 6)] * 3
-        subtasks = ["find_neutral_junction", "align_junction", "align_junction", "retreat_to_hub"] * 3
-        for step, (position, subtask) in enumerate(zip(positions, subtasks, strict=True), start=start_step):
+        subtasks = [
+            "find_neutral_junction",
+            "align_junction",
+            "align_junction",
+            "retreat_to_hub",
+        ] * 3
+        for step, (position, subtask) in enumerate(
+            zip(positions, subtasks, strict=True), start=start_step
+        ):
             agent_policy._step_index = step
             agent_policy._last_global_pos = position
             agent_policy._infos = {
@@ -1092,8 +1294,14 @@ def test_agent_policy_revisits_aligner_pressure_after_cooldown() -> None:
     feed_pressure_window(start_step=317, target_position="7,-28")
 
     assert len(recording_session.runtime_reviews) == 2
-    assert all(review["trigger_name"] == "runtime_stagnation" for review in recording_session.runtime_reviews)
-    assert "current_target_position: 7,-28" in recording_session.runtime_reviews[-1]["extra_context"]
+    assert all(
+        review["trigger_name"] == "runtime_stagnation"
+        for review in recording_session.runtime_reviews
+    )
+    assert (
+        "current_target_position: 7,-28"
+        in recording_session.runtime_reviews[-1]["extra_context"]
+    )
 
 
 def test_agent_policy_applies_global_stagnation_cooldown_after_high_churn() -> None:
@@ -1101,8 +1309,15 @@ def test_agent_policy_applies_global_stagnation_cooldown_after_high_churn() -> N
     recording_session.generation_count = 6
 
     pressure_positions = [(5, 5), (5, 6), (5, 7), (5, 6)] * 3
-    pressure_subtasks = ["find_neutral_junction", "align_junction", "align_junction", "retreat_to_hub"] * 3
-    for step, (position, subtask) in enumerate(zip(pressure_positions, pressure_subtasks, strict=True), start=220):
+    pressure_subtasks = [
+        "find_neutral_junction",
+        "align_junction",
+        "align_junction",
+        "retreat_to_hub",
+    ] * 3
+    for step, (position, subtask) in enumerate(
+        zip(pressure_positions, pressure_subtasks, strict=True), start=220
+    ):
         agent_policy._step_index = step
         agent_policy._last_global_pos = position
         agent_policy._infos = {
@@ -1142,8 +1357,15 @@ def test_agent_policy_slows_stagnation_reviews_after_high_churn() -> None:
 
     def feed_pressure_window(*, start_step: int, target_position: str) -> None:
         positions = [(5, 5), (5, 6), (5, 7), (5, 6)] * 3
-        subtasks = ["find_neutral_junction", "align_junction", "align_junction", "retreat_to_hub"] * 3
-        for step, (position, subtask) in enumerate(zip(positions, subtasks, strict=True), start=start_step):
+        subtasks = [
+            "find_neutral_junction",
+            "align_junction",
+            "align_junction",
+            "retreat_to_hub",
+        ] * 3
+        for step, (position, subtask) in enumerate(
+            zip(positions, subtasks, strict=True), start=start_step
+        ):
             agent_policy._step_index = step
             agent_policy._last_global_pos = position
             agent_policy._infos = {
@@ -1168,8 +1390,15 @@ def test_agent_policy_applies_global_stagnation_cooldown_after_extreme_churn() -
     recording_session.generation_count = 12
 
     pressure_positions = [(5, 5), (5, 6), (5, 7), (5, 6)] * 3
-    pressure_subtasks = ["find_neutral_junction", "align_junction", "align_junction", "retreat_to_hub"] * 3
-    for step, (position, subtask) in enumerate(zip(pressure_positions, pressure_subtasks, strict=True), start=220):
+    pressure_subtasks = [
+        "find_neutral_junction",
+        "align_junction",
+        "align_junction",
+        "retreat_to_hub",
+    ] * 3
+    for step, (position, subtask) in enumerate(
+        zip(pressure_positions, pressure_subtasks, strict=True), start=220
+    ):
         agent_policy._step_index = step
         agent_policy._last_global_pos = position
         agent_policy._infos = {

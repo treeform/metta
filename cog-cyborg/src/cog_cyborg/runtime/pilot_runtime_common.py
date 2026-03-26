@@ -6,7 +6,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from mettagrid_sdk.games.cogsguard import CogsguardProgressTracker, CogsguardPromptAdapter
+from mettagrid_sdk.games.cogsguard import (
+    CogsguardProgressTracker,
+    CogsguardPromptAdapter,
+)
 from mettagrid_sdk.sdk import (
     ActionCatalog,
     ActionDescriptor,
@@ -22,15 +25,18 @@ from mettagrid_sdk.sdk import (
 )
 
 from cog_cyborg.memory import MemoryStore
-from cog_cyborg.providers import CodeReviewRequest, CodeReviewResponse, coerce_code_review_response
+from cog_cyborg.providers import (
+    CodeReviewRequest,
+    CodeReviewResponse,
+    coerce_code_review_response,
+)
 from cog_cyborg.runtime.artifacts import ArtifactStore
 from cog_cyborg.runtime.execution import render_sdk_reference
 from cog_cyborg.runtime.pilot import LivePolicyBundleSession
+from cog_cyborg.runtime.starter_policy import STARTER_POLICY_NAME
 
 _ELEMENTS = ("carbon", "oxygen", "germanium", "silicon")
-DEFAULT_GOAL = (
-    "Resource coverage first, then bootstrap heart production, then convert the economy into aligner pressure."
-)
+DEFAULT_GOAL = "Resource coverage first, then bootstrap heart production, then convert the economy into aligner pressure."
 DEFAULT_MAX_TOKENS = 2200
 DEFAULT_TEMPERATURE = 0.0
 DEFAULT_PILOT_TIMEOUT_SECONDS = 0.05
@@ -85,8 +91,9 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
     sections = [
         "You are maintaining an executable live workspace for one individual Cogsguard cyborg.",
         (
-            "The low-level semantic baseline already handles movement, pathing, mining, deposits, retreating, "
-            "gear acquisition, heart handling, junction alignment, and scrambling."
+            "The low-level baseline can either use the vendored slanky policy directly or the semantic baseline "
+            "that handles movement, pathing, mining, deposits, retreating, gear acquisition, heart handling, "
+            "junction alignment, and scrambling."
         ),
         "This cog only makes strategic choices by returning a MacroDirective-shaped dict from step(sdk).",
         "You control exactly one cog. Do not assume a shared team planner exists.",
@@ -145,12 +152,20 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
             '- resource_bias: "carbon", "oxygen", "germanium", or "silicon"',
             '- objective: "resource_coverage", "economy_bootstrap", or "aligner_pressure"',
             "- note: short string",
+            (
+                f'- metadata.delegate_policy: optional "{STARTER_POLICY_NAME}" to keep '
+                "the vendored slanky low-level policy in control"
+            ),
             "Directive semantics:",
             "- use target_entity_id as the strongest control primitive when one exact extractor or junction "
             "should stay pinned",
             "- use target_region when lane pressure or exploration should stay broad instead of pinning one entity",
             "- use resource_bias only to prefer a resource type among viable extractors; it does not lock "
             "one extractor",
+            (
+                f"- when metadata.delegate_policy is {STARTER_POLICY_NAME}, the low-level slanky policy controls "
+                "actions directly until you remove or change that delegate"
+            ),
             "- if telemetry shows extractor oscillation or one productive extractor, prefer "
             "target_entity_id over resource_bias",
             "Constraints:",
@@ -181,7 +196,9 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
                 "- sdk.helpers.shared_inventory() may already be non-zero at step 1; do not skip phases "
                 "from totals alone"
             ),
-            ("- if missing resources remain or hearts are zero, stay conservative before jumping to aligner_pressure"),
+            (
+                "- if missing resources remain or hearts are zero, stay conservative before jumping to aligner_pressure"
+            ),
             (
                 "- for single-cog or sparse-team openings, resource_coverage must have an explicit time/resource "
                 "escape hatch; do not wait forever for sdk.helpers.missing_resources() to become empty"
@@ -226,7 +243,9 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
             ),
             'Do not return a top-level "main.py" key.',
             'Do not put objects inside "set_policy"; it must be a single Python source string.',
-            ('Action is inferred from which update fields you include; do not add a redundant top-level "action" key.'),
+            (
+                'Action is inferred from which update fields you include; do not add a redundant top-level "action" key.'
+            ),
             f"Goal: {request.goal or 'unspecified'}",
             f"Trigger: {request.trigger_name or 'manual'}",
             "Operator request:",
@@ -272,7 +291,9 @@ class CodeModeBackend:
     and return a normalized tuple of (raw_text, stop_reason, input_tokens, output_tokens, latency_ms).
     """
 
-    def __init__(self, *, client: Any, model: str, max_tokens: int, temperature: float) -> None:
+    def __init__(
+        self, *, client: Any, model: str, max_tokens: int, temperature: float
+    ) -> None:
         self._client = client
         self._model = model
         self._max_tokens = max_tokens
@@ -280,7 +301,9 @@ class CodeModeBackend:
 
     def __call__(self, request: CodeReviewRequest) -> CodeReviewResponse:
         prompt = build_code_review_prompt(request)
-        raw_text, stop_reason, input_tokens, output_tokens, latency_ms = self._request_review(prompt)
+        raw_text, stop_reason, input_tokens, output_tokens, latency_ms = (
+            self._request_review(prompt)
+        )
         retry_validation_error: str | None = None
         validation_retry_count = 0
         try:
@@ -288,8 +311,12 @@ class CodeModeBackend:
         except ValueError as exc:
             retry_validation_error = str(exc)
             validation_retry_count = 1
-            retry_prompt = append_validation_retry_feedback(prompt, retry_validation_error)
-            raw_text, stop_reason, input_tokens, output_tokens, retry_latency_ms = self._request_review(retry_prompt)
+            retry_prompt = append_validation_retry_feedback(
+                prompt, retry_validation_error
+            )
+            raw_text, stop_reason, input_tokens, output_tokens, retry_latency_ms = (
+                self._request_review(retry_prompt)
+            )
             latency_ms += retry_latency_ms
             coerced = coerce_code_review_response(raw_text)
         metadata = dict(coerced.metadata)
@@ -306,7 +333,9 @@ class CodeModeBackend:
             metadata.setdefault("retry_validation_error", retry_validation_error)
         return coerced.model_copy(update={"metadata": metadata})
 
-    def _request_review(self, prompt: str) -> tuple[str, str | None, int | None, int | None, float]:
+    def _request_review(
+        self, prompt: str
+    ) -> tuple[str, str | None, int | None, int | None, float]:
         raise NotImplementedError
 
 
@@ -362,6 +391,7 @@ class PilotSession:
         *,
         backend: Callable[[CodeReviewRequest], CodeReviewResponse],
         goal: str = DEFAULT_GOAL,
+        initial_policy_source: str | None = None,
         timeout_seconds: float = DEFAULT_PILOT_TIMEOUT_SECONDS,
         record_step_traces: bool = True,
         background_reviews: bool = False,
@@ -371,6 +401,7 @@ class PilotSession:
         self._backend = backend
         self._goal = goal
         self._artifact_store = artifact_store
+        self._initial_policy_source = initial_policy_source
         self._timeout_seconds = timeout_seconds
         self._record_step_traces = record_step_traces
         self._background_reviews = background_reviews
@@ -392,6 +423,7 @@ class PilotSession:
     def _build_live_policy_session(self) -> LivePolicyBundleSession:
         return LivePolicyBundleSession(
             backend=self._backend,
+            initial_policy_source=self._initial_policy_source,
             artifact_store=self._artifact_store,
             timeout_seconds=self._timeout_seconds,
             record_step_traces=self._record_step_traces,
@@ -461,7 +493,9 @@ class PilotSession:
                 return
             self._pending_runtime_log = pending_log
 
-    def directive_for_state(self, state: MettagridState, *, memory: MemoryStore) -> MacroDirective:
+    def directive_for_state(
+        self, state: MettagridState, *, memory: MemoryStore
+    ) -> MacroDirective:
         sdk = self._build_sdk(state, memory=memory)
         prompt = self._build_review_prompt(sdk, memory=memory)
         step = state.step or 0
@@ -476,7 +510,11 @@ class PilotSession:
             self._pending_runtime_log = None
             live_policy = self._live_policy
             revision = self._revision
-        runtime_review_context = "" if pending_runtime_log is None else _runtime_review_context(pending_runtime_log)
+        runtime_review_context = (
+            ""
+            if pending_runtime_log is None
+            else _runtime_review_context(pending_runtime_log)
+        )
 
         if self._background_reviews:
             if pending_runtime_log is not None and live_policy.policy_source:
@@ -496,7 +534,9 @@ class PilotSession:
                     )
                 )
 
-            def _queue_selected_review(triggering_log: LogRecord, request_source: str) -> None:
+            def _queue_selected_review(
+                triggering_log: LogRecord, request_source: str
+            ) -> None:
                 self._schedule_background_review(
                     _BackgroundReview(
                         live_policy=live_policy,
@@ -566,36 +606,57 @@ class PilotSession:
             )
 
         if not result.success:
-            error_text = result.error_type or result.error_message or "generation_failed"
-            return MacroDirective(objective=self._current_objective, note=f"pilot_unavailable:{error_text}")
-        directive = _coerce_macro_directive(result.return_value, default_objective=self._current_objective)
+            error_text = (
+                result.error_type or result.error_message or "generation_failed"
+            )
+            return MacroDirective(
+                objective=self._current_objective,
+                note=f"pilot_unavailable:{error_text}",
+            )
+        directive = _coerce_macro_directive(
+            result.return_value, default_objective=self._current_objective
+        )
         if directive.objective:
             self._current_objective = directive.objective
         return directive
 
     def _build_sdk(self, state: MettagridState, *, memory: MemoryStore) -> MettagridSDK:
         self._update_seen_resources(state)
-        missing_resources = [resource for resource in _ELEMENTS if resource not in self._shared_context.seen_resources]
+        missing_resources = [
+            resource
+            for resource in _ELEMENTS
+            if resource not in self._shared_context.seen_resources
+        ]
         self._current_objective = _advance_objective(
             self._current_objective,
             _current_opening_objective(state, missing_resources=missing_resources),
         )
         team_summary = state.team_summary
         if team_summary is None:
-            team_summary = TeamSummary(team_id=str(state.self_state.attributes.get("team", "")))
+            team_summary = TeamSummary(
+                team_id=str(state.self_state.attributes.get("team", ""))
+            )
         augmented_team_summary = team_summary.model_copy(
             update={
                 "shared_objectives": _unique(
                     [
                         *team_summary.shared_objectives,
                         f"current_objective:{self._current_objective}",
-                        *(f"seen_resource:{resource}" for resource in sorted(self._shared_context.seen_resources)),
-                        *(f"missing_resource:{resource}" for resource in missing_resources),
+                        *(
+                            f"seen_resource:{resource}"
+                            for resource in sorted(self._shared_context.seen_resources)
+                        ),
+                        *(
+                            f"missing_resource:{resource}"
+                            for resource in missing_resources
+                        ),
                     ]
                 )
             }
         )
-        augmented_state = state.model_copy(update={"team_summary": augmented_team_summary})
+        augmented_state = state.model_copy(
+            update={"team_summary": augmented_team_summary}
+        )
         progress = self._progress_tracker.snapshot(
             augmented_state,
             objective=self._current_objective,
@@ -608,7 +669,9 @@ class PilotSession:
                 [
                     ActionDescriptor(
                         name="return_macro_directive",
-                        description=("Return a MacroDirective-shaped dict and optionally request a pilot review."),
+                        description=(
+                            "Return a MacroDirective-shaped dict and optionally request a pilot review."
+                        ),
                     )
                 ]
             ),
@@ -623,10 +686,13 @@ class PilotSession:
         if state.team_summary is not None:
             if self._shared_context.initial_shared_inventory is None:
                 self._shared_context.initial_shared_inventory = {
-                    resource: int(state.team_summary.shared_inventory.get(resource, 0)) for resource in _ELEMENTS
+                    resource: int(state.team_summary.shared_inventory.get(resource, 0))
+                    for resource in _ELEMENTS
                 }
             for resource in _ELEMENTS:
-                current_amount = int(state.team_summary.shared_inventory.get(resource, 0))
+                current_amount = int(
+                    state.team_summary.shared_inventory.get(resource, 0)
+                )
                 baseline_amount = (
                     0
                     if self._shared_context.initial_shared_inventory is None
@@ -674,7 +740,12 @@ class PilotSession:
         helper_summary = sdk.helpers.render_capability_summary(max_items=12)
         if helper_summary:
             sections.extend(["Compact helper capabilities:", helper_summary])
-        sections.extend(["Available Cogsguard tactical skills:", _COGSGUARD_PROMPT_ADAPTER.render_skill_library()])
+        sections.extend(
+            [
+                "Available Cogsguard tactical skills:",
+                _COGSGUARD_PROMPT_ADAPTER.render_skill_library(),
+            ]
+        )
         if self._generation_count >= 5:
             sections.extend(
                 [
@@ -687,7 +758,7 @@ class PilotSession:
                     ),
                     (
                         "- prefer one simpler stable directive and let it run long enough to observe "
-                        "whether the semantic baseline can actually execute it"
+                        "whether the selected low-level baseline can actually execute it"
                     ),
                     (
                         "- for single-cog pressure, avoid scrambler unless enemy_seen or a working "
@@ -738,7 +809,9 @@ class PilotSession:
         )
         return "\n".join(sections)
 
-    def _should_process_execution_review_request(self, request: ReviewRequest, step: int) -> bool:
+    def _should_process_execution_review_request(
+        self, request: ReviewRequest, step: int
+    ) -> bool:
         if request.trigger_name != "phase_shift":
             return True
         last_generation_step = self._last_generation_step
@@ -750,20 +823,31 @@ class PilotSession:
             return True
         return step - last_generation_step >= _HIGH_CHURN_PHASE_SHIFT_QUIET_STEPS
 
-    def _record_policy_update_locked(self, *, policy_before: str, reason: str | None, step: int) -> None:
+    def _record_policy_update_locked(
+        self, *, policy_before: str, reason: str | None, step: int
+    ) -> None:
         if self._live_policy.policy_source == policy_before:
             return
         self._generation_count += 1
         self._last_generation_step = step
-        self._last_generation_reason = "initial_generation" if not policy_before else reason or "manual_review"
+        self._last_generation_reason = (
+            "initial_generation" if not policy_before else reason or "manual_review"
+        )
 
-    def _record_policy_update(self, *, policy_before: str, reason: str | None, step: int) -> None:
+    def _record_policy_update(
+        self, *, policy_before: str, reason: str | None, step: int
+    ) -> None:
         with self._lock:
-            self._record_policy_update_locked(policy_before=policy_before, reason=reason, step=step)
+            self._record_policy_update_locked(
+                policy_before=policy_before, reason=reason, step=step
+            )
 
     def _schedule_background_review(self, review: _BackgroundReview) -> None:
         with self._lock:
-            if review.revision != self._revision or review.live_policy is not self._live_policy:
+            if (
+                review.revision != self._revision
+                or review.live_policy is not self._live_policy
+            ):
                 return
             review_identity = review.identity()
             if (
@@ -808,12 +892,19 @@ class PilotSession:
                 append_request_transcript=review.append_request_transcript,
             )
             with self._lock:
-                if review.revision != self._revision or review.live_policy is not self._live_policy:
+                if (
+                    review.revision != self._revision
+                    or review.live_policy is not self._live_policy
+                ):
                     return
                 completion_step = max(review.step, self._last_seen_step or review.step)
                 self._record_policy_update_locked(
                     policy_before=policy_before,
-                    reason=(None if review.record.review is None else review.record.review.trigger_name),
+                    reason=(
+                        None
+                        if review.record.review is None
+                        else review.record.review.trigger_name
+                    ),
                     step=completion_step,
                 )
         finally:
@@ -821,13 +912,19 @@ class PilotSession:
 
     def _finish_background_review(self, review: _BackgroundReview) -> None:
         with self._lock:
-            if self._active_background_review == review and self._background_review_thread is not None:
+            if (
+                self._active_background_review == review
+                and self._background_review_thread is not None
+            ):
                 self._background_review_thread = None
                 self._active_background_review = None
                 next_review = self._queued_background_review
                 self._queued_background_review = None
                 if next_review is not None:
-                    if next_review.revision == self._revision and next_review.live_policy is self._live_policy:
+                    if (
+                        next_review.revision == self._revision
+                        and next_review.live_policy is self._live_policy
+                    ):
                         self._start_background_review_locked(next_review)
 
     def _drop_background_reviews_locked(self) -> None:
@@ -844,10 +941,14 @@ class PilotSession:
         return None
 
 
-def build_pilot_artifact_store(artifact_root: Path | None, *, agent_id: int) -> ArtifactStore | None:
+def build_pilot_artifact_store(
+    artifact_root: Path | None, *, agent_id: int
+) -> ArtifactStore | None:
     if artifact_root is None:
         return None
-    return ArtifactStore.for_code_mode_bundle(artifact_root / f"agent-{agent_id}", prefix="pilot")
+    return ArtifactStore.for_code_mode_bundle(
+        artifact_root / f"agent-{agent_id}", prefix="pilot"
+    )
 
 
 def build_pilot_memory_store(artifact_store: ArtifactStore | None) -> MemoryStore:
@@ -861,7 +962,9 @@ def build_pilot_memory_store(artifact_store: ArtifactStore | None) -> MemoryStor
     )
 
 
-def _current_opening_objective(state: MettagridState, *, missing_resources: list[str]) -> str:
+def _current_opening_objective(
+    state: MettagridState, *, missing_resources: list[str]
+) -> str:
     if missing_resources:
         return "resource_coverage"
     if _heart_economy_online(state):
@@ -890,12 +993,36 @@ def _coerce_macro_directive(raw: Any, *, default_objective: str) -> MacroDirecti
         return MacroDirective(objective=default_objective)
     role = raw["role"] if "role" in raw and isinstance(raw["role"], str) else None
     target_entity_id = (
-        raw["target_entity_id"] if "target_entity_id" in raw and isinstance(raw["target_entity_id"], str) else None
+        raw["target_entity_id"]
+        if "target_entity_id" in raw and isinstance(raw["target_entity_id"], str)
+        else None
     )
-    target_region = raw["target_region"] if "target_region" in raw and isinstance(raw["target_region"], str) else None
-    resource_bias = raw["resource_bias"] if "resource_bias" in raw and isinstance(raw["resource_bias"], str) else None
-    objective = raw["objective"] if "objective" in raw and isinstance(raw["objective"], str) else default_objective
+    target_region = (
+        raw["target_region"]
+        if "target_region" in raw and isinstance(raw["target_region"], str)
+        else None
+    )
+    resource_bias = (
+        raw["resource_bias"]
+        if "resource_bias" in raw and isinstance(raw["resource_bias"], str)
+        else None
+    )
+    objective = (
+        raw["objective"]
+        if "objective" in raw and isinstance(raw["objective"], str)
+        else default_objective
+    )
     note = raw["note"] if "note" in raw and isinstance(raw["note"], str) else ""
+    raw_metadata = raw.get("metadata", {})
+    metadata = {}
+    if isinstance(raw_metadata, dict):
+        metadata = {
+            key: value
+            for key, value in raw_metadata.items()
+            if isinstance(key, str) and isinstance(value, (str, int, float, bool))
+        }
+    if "delegate_policy" in raw and isinstance(raw["delegate_policy"], str):
+        metadata["delegate_policy"] = raw["delegate_policy"]
     return MacroDirective(
         role=role,
         target_entity_id=target_entity_id,
@@ -903,6 +1030,7 @@ def _coerce_macro_directive(raw: Any, *, default_objective: str) -> MacroDirecti
         resource_bias=resource_bias,
         objective=objective,
         note=note,
+        metadata=metadata,
     )
 
 

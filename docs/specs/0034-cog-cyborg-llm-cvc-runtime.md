@@ -1,6 +1,6 @@
 # Cog Cyborg Runtime For LLM CvC Play
 
-> **Status:** Implemented **Author:** Richard + Codex **Updated:** 2026-03-21 **Scope:** `cog-cyborg`,
+> **Status:** Implemented **Author:** Richard + Codex **Updated:** 2026-03-25 **Scope:** `cog-cyborg`,
 > `packages/mettagrid`, `packages/cogames` **Supersedes:** the former `0031`, `0032`, and `0033` cyborg-spec stack as
 > the single current-state runtime reference for LLM CvC play on `main`.
 
@@ -8,8 +8,11 @@
 
 `cog_cyborg` on `main` is a code-mode runtime for Cogsguard CvC play. Each cog gets its own live workspace with a
 bounded `main.py`, editable `memory.md`, editable `plan.md`, and append-only runtime artifacts. `main.py` defines
-`step(sdk)` and returns a `MacroDirective`-shaped dict describing strategy, not primitive actions. The semantic baseline
-handles movement, mining, deposits, gear pickup, retreating, heart handling, junction alignment, and scrambling.
+`step(sdk)` and returns a `MacroDirective`-shaped dict describing strategy, not primitive actions. The default starter
+`main.py` is now seeded locally and delegates low-level control to the vendored slanky policy, so first startup does
+not require an initial LLM generation. Later rewrites can keep that delegate or hand control back to the semantic
+baseline, which handles movement, mining, deposits, gear pickup, retreating, heart handling, junction alignment, and
+scrambling.
 
 `AnthropicCyborgPolicy` is the canonical live entrypoint on `main`. `OpenAICyborgPolicy` is the same runtime shape with
 a different provider backend. Both use the same per-cog session model, bounded execution contract, review loop, artifact
@@ -24,8 +27,8 @@ the implemented system.
 ## Solution
 
 Describe the current runtime exactly as shipped on `main`: the public entrypoints, the per-cog session lifecycle, the
-bounded `main.py` contract, the review/update loop, the artifact bundle, and the semantic executor that turns returned
-directives into actual gameplay.
+bounded `main.py` contract, the starter seeding path, the review/update loop, the artifact bundle, and the low-level
+executors that turn returned directives into actual gameplay.
 
 ## Goals
 
@@ -33,6 +36,7 @@ directives into actual gameplay.
 - Describe the concrete runtime stack from `AnthropicCyborgPolicy` / `OpenAICyborgPolicy` down to
   `SemanticCogAgentPolicy`.
 - Describe the exact per-cog workspace and artifact model that the runtime maintains today.
+- Describe how first startup seeds a local starter `main.py` instead of forcing an initial LLM generation.
 - Describe how `step(sdk)` is executed, validated, reviewed, and replaced.
 - Describe the current review scheduling model, including Anthropic background reviews.
 - Describe how transcript/debug data reaches rollout and the Mettascope Monologue panel.
@@ -56,14 +60,16 @@ The runtime on `main` is:
 4. one `PilotSession` per cog
 5. one `LivePolicyBundleSession` per cog
 6. bounded execution of `main.py` as `step(sdk)`
-7. `SemanticCogAgentPolicy`
-8. Cogsguard simulator semantics below that
+7. default low-level delegation to vendored `SlankyPolicy` when `metadata.delegate_policy == "slanky"`
+8. otherwise `SemanticCogAgentPolicy`
+9. Cogsguard simulator semantics below that
 
 The control split is simple:
 
 - the LLM writes and revises a small `main.py`
-- `main.py` returns a semantic directive
-- `SemanticCogAgentPolicy` turns that directive into concrete simulator actions
+- `main.py` returns a semantic directive, optionally with `metadata.delegate_policy`
+- the default starter directive keeps vendored slanky in control
+- otherwise `SemanticCogAgentPolicy` turns that directive into concrete simulator actions
 - the runtime owns prompting, review scheduling, validation, artifacts, and transcript/debug projection
 
 ### Public Entry Surface
@@ -133,6 +139,7 @@ The returned dict is coerced into `MacroDirective`. The runtime currently recogn
 - `resource_bias`
 - `objective`
 - `note`
+- `metadata.delegate_policy`
 
 Semantics of those fields:
 
@@ -142,8 +149,10 @@ Semantics of those fields:
 - `resource_bias` is a resource preference over viable extractors, not a hard lock
 - `objective` sets the current strategic phase
 - `note` is debug/context only
+- `metadata.delegate_policy == "slanky"` keeps the vendored slanky low-level policy in control
 
-If `role` is omitted, `SemanticCogAgentPolicy` still chooses a role from the current objective and agent budget.
+If `role` is omitted, `SemanticCogAgentPolicy` still chooses a role from the current objective and agent budget when
+the semantic executor is active.
 
 ### Bounded Execution Contract
 
@@ -160,6 +169,22 @@ contract is:
 
 This means the canonical runtime does not launch an external player process today. `main.py` is persisted as the live
 bundle entrypoint, but it is compiled and executed in-process by `LivePolicyBundleSession`.
+
+### Starter Seeding
+
+`LivePolicyBundleSession` can optionally seed a local starter `main.py` before any backend call. The canonical
+`AnthropicCyborgPolicy` / `OpenAICyborgPolicy` path on `main` now does this by writing a tiny bounded policy that
+returns:
+
+```python
+{
+    "note": "starter_slanky",
+    "metadata": {"delegate_policy": "slanky"},
+}
+```
+
+That starter path records a generation/transcript artifact, but it does not call the provider backend. The first LLM
+call therefore happens later, when runtime telemetry or policy-authored review requests decide a rewrite is needed.
 
 ### Workspace And Artifact Layout
 
@@ -245,8 +270,9 @@ The built-in opening heuristic advances through the current default phases:
 The current loop is:
 
 1. `directive_for_state(...)` builds the SDK and review prompt for one cog and one step.
-2. If no compiled policy exists yet, `LivePolicyBundleSession` emits `initial_generation`.
-3. The backend receives a `CodeReviewRequest` containing:
+2. If no compiled policy exists yet, `LivePolicyBundleSession` either seeds the configured local starter `main.py` or,
+   if no starter is configured, emits `initial_generation`.
+3. When a backend review is needed, the backend receives a `CodeReviewRequest` containing:
    - prompt
    - trigger name
    - current `main.py`
@@ -262,7 +288,7 @@ The current loop is:
 5. The runtime validates the response, compiles any new `main.py`, merges typed scratchpad lines when needed, applies
    updates, and records generation/decision/transcript artifacts.
 6. The accepted `main.py` runs as `step(sdk)`.
-7. The returned dict is coerced into `MacroDirective` and handed to the semantic executor.
+7. The returned dict is coerced into `MacroDirective` and handed to the active low-level executor.
 
 At most one execution-time review request is selected from a step: the first `LogRecord` emitted by `step(sdk)` that
 contains `review=ReviewRequest(...)`.
@@ -309,9 +335,21 @@ The queueing model is intentionally small:
 - one latest queued background review per cog
 - if multiple reviews arrive while one is running, only the most recent queued review is retained
 
-### Semantic Execution Layer
+### Low-Level Execution Layer
 
-`SemanticCogAgentPolicy` is still the executor for actual gameplay. It:
+The runtime currently has two low-level execution paths for actual gameplay.
+
+Default starter path:
+
+- when `metadata.delegate_policy == "slanky"`, `PilotAgentPolicy` delegates actions directly to the vendored
+  `SlankyPolicy`
+- the cyborg runtime still owns `main.py`, artifacts, transcripts, reviews, and the decision about when to keep or
+  remove that delegate
+
+Semantic path:
+
+- when no delegate is active, `SemanticCogAgentPolicy` executes the directive
+- it:
 
 - sanitizes the returned directive
 - chooses a role when the directive omits one
@@ -319,7 +357,7 @@ The queueing model is intentionally small:
 - handles low-level navigation, mining, deposits, retreating, gear pickup, junction alignment, and scrambling
 - tracks current subtask, target, oscillation, and other low-level telemetry
 
-The LLM does not return primitive simulator actions. The semantic baseline remains responsible for acting quickly and
+The LLM does not return primitive simulator actions. A low-level policy remains responsible for acting quickly and
 consistently inside the environment.
 
 ### Debug And Transcript Surface

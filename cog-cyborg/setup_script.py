@@ -5,7 +5,11 @@ from pathlib import Path
 
 def strip_workspace_sources(pyproject_path: Path) -> None:
     lines = pyproject_path.read_text().splitlines()
-    cleaned = [line for line in lines if "workspace" not in line and line.strip() != "[tool.uv.sources]"]
+    cleaned = [
+        line
+        for line in lines
+        if "workspace" not in line and line.strip() != "[tool.uv.sources]"
+    ]
     pyproject_path.write_text("\n".join(cleaned) + "\n")
 
 

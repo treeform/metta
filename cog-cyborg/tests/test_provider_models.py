@@ -24,13 +24,17 @@ def test_coerce_code_review_response_accepts_wrapped_json() -> None:
 
 
 def test_coerce_code_review_response_accepts_model_instance() -> None:
-    response = coerce_code_review_response(CodeReviewResponse(action="memory", replace_scratchpad="Retreat to hub."))
+    response = coerce_code_review_response(
+        CodeReviewResponse(action="memory", replace_scratchpad="Retreat to hub.")
+    )
 
     assert response.action == "memory"
     assert response.replace_scratchpad == "Retreat to hub."
 
 
-def test_coerce_code_review_response_infers_action_without_explicit_action_field() -> None:
+def test_coerce_code_review_response_infers_action_without_explicit_action_field() -> (
+    None
+):
     response = coerce_code_review_response(
         {
             "set_policy": 'def step(sdk):\n    return {"role": "miner"}',
@@ -43,7 +47,9 @@ def test_coerce_code_review_response_infers_action_without_explicit_action_field
     assert response.replace_plan == "# Plan\n- Open coverage"
 
 
-def test_coerce_code_review_response_promotes_none_action_when_canonical_fields_update_files() -> None:
+def test_coerce_code_review_response_promotes_none_action_when_canonical_fields_update_files() -> (
+    None
+):
     response = coerce_code_review_response(
         {
             "action": "none",
@@ -69,8 +75,12 @@ def test_coerce_code_review_response_rejects_legacy_nested_payloads() -> None:
                 json.dumps(
                     {
                         "action": "memory_and_policy",
-                        "set_policy": {"main.py": 'def step(sdk):\n    return {"objective": "aligner_pressure"}'},
-                        "replace_plan": {"plan.md": "# Plan\n- Save hearts\n- Rotate to pressure"},
+                        "set_policy": {
+                            "main.py": 'def step(sdk):\n    return {"objective": "aligner_pressure"}'
+                        },
+                        "replace_plan": {
+                            "plan.md": "# Plan\n- Save hearts\n- Rotate to pressure"
+                        },
                     }
                 ),
                 "```",
@@ -84,7 +94,9 @@ def test_coerce_code_review_response_rejects_legacy_nested_payloads() -> None:
     assert response.review_summary == ""
 
 
-def test_coerce_code_review_response_promotes_none_action_when_payload_updates_files() -> None:
+def test_coerce_code_review_response_promotes_none_action_when_payload_updates_files() -> (
+    None
+):
     response = coerce_code_review_response(
         {
             "action": "none",
@@ -98,7 +110,9 @@ def test_coerce_code_review_response_promotes_none_action_when_payload_updates_f
     assert response.replace_scratchpad == "phase: resource_coverage"
 
 
-def test_coerce_code_review_response_promotes_partial_action_when_payload_adds_second_update() -> None:
+def test_coerce_code_review_response_promotes_partial_action_when_payload_adds_second_update() -> (
+    None
+):
     response = coerce_code_review_response(
         {
             "action": "memory",
@@ -107,7 +121,10 @@ def test_coerce_code_review_response_promotes_partial_action_when_payload_adds_s
     )
 
     assert response.action == "policy"
-    assert response.set_policy == 'def step(sdk):\n    return {"objective": "aligner_pressure"}'
+    assert (
+        response.set_policy
+        == 'def step(sdk):\n    return {"objective": "aligner_pressure"}'
+    )
 
 
 def test_coerce_code_review_response_accepts_canonical_plan_field() -> None:

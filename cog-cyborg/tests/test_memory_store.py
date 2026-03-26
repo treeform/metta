@@ -48,7 +48,10 @@ def test_memory_store_persists_typed_records(tmp_path: Path) -> None:
     records = reloaded_store.recent_records(limit=3)
 
     assert [record.kind for record in records] == ["event", "plan", "belief"]
-    assert records[-1].summary == "East lane is contested and usually has enemy scramblers."
+    assert (
+        records[-1].summary
+        == "East lane is contested and usually has enemy scramblers."
+    )
 
 
 def test_memory_store_can_append_semantic_events() -> None:
@@ -74,7 +77,10 @@ def test_memory_store_can_append_semantic_events() -> None:
     assert len(created) == 1
     assert created[0].kind == "event"
     assert created[0].event_type == "junction_owner_changed"
-    assert store.recent_records(limit=1)[0].evidence_ids == ["previous_owner=neutral", "current_owner=cogs"]
+    assert store.recent_records(limit=1)[0].evidence_ids == [
+        "previous_owner=neutral",
+        "current_owner=cogs",
+    ]
 
 
 def test_memory_store_persists_and_reads_scratchpad(tmp_path: Path) -> None:
@@ -97,7 +103,9 @@ def test_memory_store_persists_and_reads_scratchpad(tmp_path: Path) -> None:
 def test_memory_store_supports_keyed_scratchpad_updates(tmp_path: Path) -> None:
     scratchpad_file = tmp_path / "memory.md"
     store = MemoryStore(scratchpad_file=scratchpad_file)
-    store.replace_scratchpad('# World Model\n- phase: resource_coverage\n- inv: {"carbon": 1}')
+    store.replace_scratchpad(
+        '# World Model\n- phase: resource_coverage\n- inv: {"carbon": 1}'
+    )
 
     assert store.get("phase") == "resource_coverage"
     assert store["inv"] == {"carbon": 1}
@@ -122,4 +130,7 @@ def test_scratchpad_helpers_parse_and_render_typed_values() -> None:
     assert parse_scratchpad_value('{"carbon": 1}') == {"carbon": 1}
     assert parse_scratchpad_value("false") is False
     assert parse_scratchpad_value("plain text") == "plain text"
-    assert render_scratchpad_value({"silicon": 2, "carbon": 1}) == '{"carbon": 1, "silicon": 2}'
+    assert (
+        render_scratchpad_value({"silicon": 2, "carbon": 1})
+        == '{"carbon": 1, "silicon": 2}'
+    )

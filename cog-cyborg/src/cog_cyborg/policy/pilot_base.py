@@ -4,6 +4,10 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
+from cogas_agents.policy.scripted_agent.slanky.policy import (
+    SlankyAgentPolicy,
+    build_slanky_config,
+)
 from mettagrid_sdk.sdk import (
     LogRecord,
     MacroDirective,
@@ -11,7 +15,13 @@ from mettagrid_sdk.sdk import (
     ReviewRequest,
 )
 
-from cog_cyborg.policy.semantic_cog import MettagridSemanticPolicy, SemanticCogAgentPolicy, SharedWorldModel
+from cog_cyborg.policy import helpers as _h
+from cog_cyborg.policy.semantic_cog import (
+    MettagridSemanticPolicy,
+    SemanticCogAgentPolicy,
+    SharedWorldModel,
+    _COGSGUARD_SURFACE,
+)
 from cog_cyborg.runtime.artifacts import resolve_debug_artifact_root
 from cog_cyborg.runtime.pilot_runtime_common import (
     DEFAULT_GOAL,
@@ -22,6 +32,10 @@ from cog_cyborg.runtime.pilot_runtime_common import (
     build_pilot_artifact_store,
     build_pilot_memory_store,
     coerce_bool_arg,
+)
+from cog_cyborg.runtime.starter_policy import (
+    STARTER_POLICY_NAME,
+    slanky_starter_policy_source,
 )
 from mettagrid.policy.policy import AgentPolicy
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
@@ -53,6 +67,17 @@ _PRESSURE_STAGNATION_REVIEW_COOLDOWN_STEPS = 96
 _POST_REWRITE_RUNTIME_REVIEW_QUIET_STEPS = 96
 _HIGH_CHURN_POST_REWRITE_RUNTIME_REVIEW_QUIET_STEPS = 128
 _HIGH_CHURN_GLOBAL_STAGNATION_MIN_GENERATION_COUNT = 6
+_SLANKY_GOAL_MARKERS = (
+    ("AlignJunction", "align_junction", "junction"),
+    ("ScrambleJunction", "scramble_junction", "junction"),
+    ("DepositCargo", "deposit_resources", "depot"),
+    ("GetHearts", "acquire_heart", "hub"),
+    ("GetMinerGear", "get_miner_gear", "miner_station"),
+    ("GetAlignerGear", "get_aligner_gear", "aligner_station"),
+    ("GetScramblerGear", "get_scrambler_gear", "scrambler_station"),
+    ("GetScoutGear", "get_scout_gear", "scout_station"),
+    ("Explore", "explore", ""),
+)
 
 
 @dataclass(slots=True)
@@ -67,6 +92,18 @@ class _RuntimeObservation:
     heart: int
 
 
+def _slanky_goal_summary(
+    goal: str, mining_resource: str, target_position: str
+) -> tuple[str, str]:
+    if mining_resource:
+        target_kind = f"{mining_resource}_extractor" if target_position else ""
+        return f"mine_{mining_resource}", target_kind
+    for marker, subtask, target_kind in _SLANKY_GOAL_MARKERS:
+        if marker in goal:
+            return subtask, target_kind if target_position else ""
+    return goal or STARTER_POLICY_NAME, ""
+
+
 class PilotAgentPolicy(SemanticCogAgentPolicy):
     def __init__(
         self,
@@ -77,6 +114,7 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         shared_claims: dict[tuple[int, int], tuple[int, int]],
         shared_junctions: dict[tuple[int, int], tuple[str | None, int]],
         pilot_session: PilotSession,
+        slanky_agent_policy: SlankyAgentPolicy,
     ) -> None:
         super().__init__(
             policy_env_info,
@@ -86,31 +124,61 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             shared_junctions=shared_junctions,
         )
         self._pilot_session = pilot_session
+        self._slanky_agent_policy = slanky_agent_policy
         self._memory = build_pilot_memory_store(pilot_session.artifact_store)
-        self._recent_runtime_observations: deque[_RuntimeObservation] = deque(maxlen=_RUNTIME_OBSERVATION_WINDOW)
+        self._recent_runtime_observations: deque[_RuntimeObservation] = deque(
+            maxlen=_RUNTIME_OBSERVATION_WINDOW
+        )
         self._runtime_review_steps: dict[str, int] = {}
+        self._directive_override: MacroDirective | None = None
 
     def _macro_directive(self, state: MettagridState) -> MacroDirective:
+        if self._directive_override is not None:
+            directive = self._directive_override
+            self._directive_override = None
+            return directive
         return self._pilot_session.directive_for_state(state, memory=self._memory)
 
     @property
     def infos(self) -> dict[str, Any]:
         visible: dict[str, Any] = {}
         if self._infos:
-            visible = {
-                "subtask": self._infos["subtask"],
-                "phase": self._infos["phase"],
-            }
-            if self._infos["target_kind"]:
-                visible["target_kind"] = self._infos["target_kind"]
-            if self._infos["target_position"]:
-                visible["target_position"] = self._infos["target_position"]
+            if (
+                "pilot_delegate_policy" in self._infos
+                and self._infos["pilot_delegate_policy"] == STARTER_POLICY_NAME
+            ):
+                visible = dict(self._infos)
+            else:
+                visible = {
+                    "subtask": self._infos["subtask"],
+                    "phase": self._infos["phase"],
+                }
+                if self._infos["target_kind"]:
+                    visible["target_kind"] = self._infos["target_kind"]
+                if self._infos["target_position"]:
+                    visible["target_position"] = self._infos["target_position"]
         transcript_tail = self._pilot_session.monologue_transcript_tail()
         if transcript_tail:
             visible["__monologue_transcript_tail"] = transcript_tail
         return visible
 
     def step(self, obs) -> Any:
+        next_step = self._step_index + 1
+        state = _COGSGUARD_SURFACE.build_state_with_events(
+            obs,
+            policy_env_info=self.policy_env_info,
+            step=next_step,
+            previous_state=self._previous_state,
+        )
+        directive = self._pilot_session.directive_for_state(state, memory=self._memory)
+        if (
+            "delegate_policy" in directive.metadata
+            and directive.metadata["delegate_policy"] == STARTER_POLICY_NAME
+        ):
+            action = self._step_with_slanky(obs=obs, state=state, directive=directive)
+            self._maybe_schedule_runtime_review()
+            return action
+        self._directive_override = directive
         action = super().step(obs)
         self._maybe_schedule_runtime_review()
         return action
@@ -120,6 +188,51 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         self._memory = build_pilot_memory_store(self._pilot_session.artifact_store)
         self._recent_runtime_observations.clear()
         self._runtime_review_steps.clear()
+        self._directive_override = None
+        self._slanky_agent_policy.reset(simulation=simulation)
+
+    def _step_with_slanky(
+        self, *, obs, state: MettagridState, directive: MacroDirective
+    ) -> Any:
+        self._step_index = self._step_index + 1 if state.step is None else state.step
+        self._memory.append_semantic_events(
+            state.recent_events,
+            game=state.game,
+            role_context=state.self_state.role,
+            tags=[state.self_state.role or "unknown"],
+        )
+        self._world_model.update(state)
+        self._update_shared_junctions(state)
+        self._world_model.prune_missing_extractors(
+            current_position=_h.absolute_position(state),
+            visible_entities=state.visible_entities,
+            obs_width=self.policy_env_info.obs_width,
+            obs_height=self.policy_env_info.obs_height,
+        )
+        self._current_directive = directive
+        action = self._slanky_agent_policy.step(obs)
+        low_level_infos = dict(self._slanky_agent_policy.infos)
+        goal = str(low_level_infos.get("goal", ""))
+        mining = str(low_level_infos.get("mining", ""))
+        target_position = str(low_level_infos.get("target", ""))
+        subtask, target_kind = _slanky_goal_summary(goal, mining, target_position)
+        self._infos = {
+            **low_level_infos,
+            "subtask": subtask,
+            "summary": subtask,
+            "phase": directive.objective or "",
+            "target_kind": target_kind,
+            "target_position": target_position,
+            "heart": int(state.self_state.inventory.get("heart", 0)),
+            "directive_resource_bias": directive.resource_bias or "",
+            "pilot_delegate_policy": STARTER_POLICY_NAME,
+            "directive_objective": directive.objective or "",
+            "directive_note": directive.note,
+        }
+        self._previous_state = state
+        self._last_global_pos = _h.absolute_position(state)
+        self._last_inventory_signature = _h.inventory_signature(state)
+        return action
 
     def _schedule_runtime_review(
         self,
@@ -141,26 +254,42 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
                 ),
                 data=data,
             ),
-            extra_context="\n".join(["Recent low-level telemetry:", self._runtime_positions_line(), *extra_lines]),
+            extra_context="\n".join(
+                [
+                    "Recent low-level telemetry:",
+                    self._runtime_positions_line(),
+                    *extra_lines,
+                ]
+            ),
         )
 
     def _runtime_positions_line(self) -> str:
         return "- positions: " + " -> ".join(
-            _format_runtime_position(item.position) for item in self._recent_runtime_observations
+            _format_runtime_position(item.position)
+            for item in self._recent_runtime_observations
         )
 
     def _runtime_subtasks_line(self) -> str:
-        return "- subtasks: " + " | ".join(item.subtask for item in self._recent_runtime_observations)
+        return "- subtasks: " + " | ".join(
+            item.subtask for item in self._recent_runtime_observations
+        )
 
     def _runtime_targets_line(self) -> str:
-        return "- targets: " + " | ".join(item.target_position or "-" for item in self._recent_runtime_observations)
+        return "- targets: " + " | ".join(
+            item.target_position or "-" for item in self._recent_runtime_observations
+        )
 
     def _runtime_hearts_line(self) -> str:
-        return "- hearts: " + " | ".join(str(item.heart) for item in self._recent_runtime_observations)
+        return "- hearts: " + " | ".join(
+            str(item.heart) for item in self._recent_runtime_observations
+        )
 
     def _review_ready(self, key: str, *, cooldown_steps: int) -> bool:
         last_review_step = self._runtime_review_steps.get(key)
-        return last_review_step is None or self._step_index - last_review_step >= cooldown_steps
+        return (
+            last_review_step is None
+            or self._step_index - last_review_step >= cooldown_steps
+        )
 
     def _mark_review_step(self, key: str) -> None:
         self._runtime_review_steps[key] = self._step_index
@@ -181,7 +310,9 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         )
         self._recent_runtime_observations.append(observation)
         if self._is_two_cell_extractor_oscillation():
-            if not self._review_ready("runtime_oscillation", cooldown_steps=_OSCILLATION_REVIEW_COOLDOWN_STEPS):
+            if not self._review_ready(
+                "runtime_oscillation", cooldown_steps=_OSCILLATION_REVIEW_COOLDOWN_STEPS
+            ):
                 return
             self._mark_review_step("runtime_oscillation")
             latest = self._recent_runtime_observations[-1]
@@ -212,7 +343,10 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             return
         productive_resource = self._productive_bias_mismatch_resource()
         if productive_resource is not None:
-            if not self._review_ready("runtime_bias_mismatch", cooldown_steps=_BIAS_MISMATCH_REVIEW_COOLDOWN_STEPS):
+            if not self._review_ready(
+                "runtime_bias_mismatch",
+                cooldown_steps=_BIAS_MISMATCH_REVIEW_COOLDOWN_STEPS,
+            ):
                 return
             self._mark_review_step("runtime_bias_mismatch")
             latest = self._recent_runtime_observations[-1]
@@ -405,7 +539,10 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         return cooldown_steps
 
     def _stagnation_cooldown_steps(self, base_steps: int) -> int:
-        if self._pilot_session.generation_count >= _HIGH_CHURN_GLOBAL_STAGNATION_MIN_GENERATION_COUNT:
+        if (
+            self._pilot_session.generation_count
+            >= _HIGH_CHURN_GLOBAL_STAGNATION_MIN_GENERATION_COUNT
+        ):
             return max(base_steps * 2, 512)
         return base_steps
 
@@ -414,21 +551,29 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         if not self._review_ready(key, cooldown_steps=cooldown_steps):
             return False
         if (
-            self._pilot_session.generation_count >= _HIGH_CHURN_GLOBAL_STAGNATION_MIN_GENERATION_COUNT
-            and not self._review_ready("runtime_stagnation_any", cooldown_steps=cooldown_steps)
+            self._pilot_session.generation_count
+            >= _HIGH_CHURN_GLOBAL_STAGNATION_MIN_GENERATION_COUNT
+            and not self._review_ready(
+                "runtime_stagnation_any", cooldown_steps=cooldown_steps
+            )
         ):
             return False
         return True
 
     def _mark_stagnation_review_step(self, key: str) -> None:
         self._mark_review_step(key)
-        if self._pilot_session.generation_count >= _HIGH_CHURN_GLOBAL_STAGNATION_MIN_GENERATION_COUNT:
+        if (
+            self._pilot_session.generation_count
+            >= _HIGH_CHURN_GLOBAL_STAGNATION_MIN_GENERATION_COUNT
+        ):
             self._mark_review_step("runtime_stagnation_any")
 
     def _is_two_cell_extractor_oscillation(self) -> bool:
         if len(self._recent_runtime_observations) < _OSCILLATION_HISTORY_STEPS:
             return False
-        observations = list(self._recent_runtime_observations)[-_OSCILLATION_HISTORY_STEPS:]
+        observations = list(self._recent_runtime_observations)[
+            -_OSCILLATION_HISTORY_STEPS:
+        ]
         first = observations[0]
         second = observations[1]
         if first.position == second.position:
@@ -456,12 +601,20 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             return False
         if len(self._recent_runtime_observations) < _STAGNATION_HISTORY_STEPS:
             return False
-        observations = list(self._recent_runtime_observations)[-_STAGNATION_HISTORY_STEPS:]
-        if any(observation.objective != "resource_coverage" for observation in observations):
+        observations = list(self._recent_runtime_observations)[
+            -_STAGNATION_HISTORY_STEPS:
+        ]
+        if any(
+            observation.objective != "resource_coverage" for observation in observations
+        ):
             return False
         if len({observation.subtask for observation in observations}) > 3:
             return False
-        target_positions = {observation.target_position for observation in observations if observation.target_position}
+        target_positions = {
+            observation.target_position
+            for observation in observations
+            if observation.target_position
+        }
         return len(target_positions) <= 2
 
     def _productive_bias_mismatch_resource(self) -> str | None:
@@ -469,26 +622,38 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             return None
         if len(self._recent_runtime_observations) < _BIAS_MISMATCH_HISTORY_STEPS:
             return None
-        observations = list(self._recent_runtime_observations)[-_BIAS_MISMATCH_HISTORY_STEPS:]
+        observations = list(self._recent_runtime_observations)[
+            -_BIAS_MISMATCH_HISTORY_STEPS:
+        ]
         latest = observations[-1]
         bias = latest.directive_resource_bias
         if bias not in _ELEMENTS:
             return None
-        if any(observation.objective != "resource_coverage" for observation in observations):
+        if any(
+            observation.objective != "resource_coverage" for observation in observations
+        ):
             return None
-        if any(observation.directive_resource_bias != bias for observation in observations):
+        if any(
+            observation.directive_resource_bias != bias for observation in observations
+        ):
             return None
         productive_resources = [
             observation.target_kind.removesuffix("_extractor")
             for observation in observations
-            if observation.subtask.startswith("mine_") and observation.target_kind.endswith("_extractor")
+            if observation.subtask.startswith("mine_")
+            and observation.target_kind.endswith("_extractor")
         ]
         if len(productive_resources) < 4:
             return None
-        dominant_resource = max(set(productive_resources), key=productive_resources.count)
+        dominant_resource = max(
+            set(productive_resources), key=productive_resources.count
+        )
         if dominant_resource == bias:
             return None
-        if productive_resources.count(dominant_resource) < len(productive_resources) - 1:
+        if (
+            productive_resources.count(dominant_resource)
+            < len(productive_resources) - 1
+        ):
             return None
         return dominant_resource
 
@@ -497,14 +662,22 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             return False
         if len(self._recent_runtime_observations) < _BOOTSTRAP_STAGNATION_HISTORY_STEPS:
             return False
-        observations = list(self._recent_runtime_observations)[-_BOOTSTRAP_STAGNATION_HISTORY_STEPS:]
-        if any(observation.objective != "economy_bootstrap" for observation in observations):
+        observations = list(self._recent_runtime_observations)[
+            -_BOOTSTRAP_STAGNATION_HISTORY_STEPS:
+        ]
+        if any(
+            observation.objective != "economy_bootstrap" for observation in observations
+        ):
             return False
         if any(observation.heart > 0 for observation in observations):
             return False
         if len({observation.subtask for observation in observations}) > 4:
             return False
-        target_positions = {observation.target_position for observation in observations if observation.target_position}
+        target_positions = {
+            observation.target_position
+            for observation in observations
+            if observation.target_position
+        }
         return len(target_positions) <= 2
 
     def _is_aligner_pressure_stagnant(self) -> bool:
@@ -512,12 +685,20 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             return False
         if len(self._recent_runtime_observations) < _PRESSURE_STAGNATION_HISTORY_STEPS:
             return False
-        observations = list(self._recent_runtime_observations)[-_PRESSURE_STAGNATION_HISTORY_STEPS:]
-        if any(observation.objective != "aligner_pressure" for observation in observations):
+        observations = list(self._recent_runtime_observations)[
+            -_PRESSURE_STAGNATION_HISTORY_STEPS:
+        ]
+        if any(
+            observation.objective != "aligner_pressure" for observation in observations
+        ):
             return False
         if len({observation.subtask for observation in observations}) > 4:
             return False
-        target_positions = {observation.target_position for observation in observations if observation.target_position}
+        target_positions = {
+            observation.target_position
+            for observation in observations
+            if observation.target_position
+        }
         return len(target_positions) <= 2
 
     def _is_extractor_target_fixated(self) -> bool:
@@ -525,7 +706,9 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             return False
         if len(self._recent_runtime_observations) < _TARGET_FIXATION_HISTORY_STEPS:
             return False
-        observations = list(self._recent_runtime_observations)[-_TARGET_FIXATION_HISTORY_STEPS:]
+        observations = list(self._recent_runtime_observations)[
+            -_TARGET_FIXATION_HISTORY_STEPS:
+        ]
         latest = observations[-1]
         if not latest.subtask.startswith("mine_"):
             return False
@@ -533,9 +716,13 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
             return False
         if not latest.target_position:
             return False
-        if any(observation.objective != "resource_coverage" for observation in observations):
+        if any(
+            observation.objective != "resource_coverage" for observation in observations
+        ):
             return False
-        if any(not observation.subtask.startswith("mine_") for observation in observations):
+        if any(
+            not observation.subtask.startswith("mine_") for observation in observations
+        ):
             return False
         if len({observation.target_kind for observation in observations}) != 1:
             return False
@@ -559,6 +746,8 @@ class PilotCyborgPolicy(MettagridSemanticPolicy):
     ) -> None:
         super().__init__(policy_env_info, device=device)
         self._artifact_root = resolve_debug_artifact_root(kwargs.get("artifact_dir"))
+        self._slanky_config = build_slanky_config(policy_env_info)
+        self._slanky_shared: dict[str, Any] = {}
         self._shared_pilot_context = SharedPilotContext()
         self._pilot_sessions: dict[int, PilotSession] = {}
         self._pilot_session_kwargs = {
@@ -568,7 +757,10 @@ class PilotCyborgPolicy(MettagridSemanticPolicy):
             "max_tokens": int(kwargs.get("max_tokens", DEFAULT_MAX_TOKENS)),
             "temperature": float(kwargs.get("temperature", DEFAULT_TEMPERATURE)),
             "goal": str(kwargs.get("goal", DEFAULT_GOAL)),
-            "record_step_traces": coerce_bool_arg(kwargs.get("record_step_traces"), default=True),
+            "initial_policy_source": slanky_starter_policy_source(),
+            "record_step_traces": coerce_bool_arg(
+                kwargs.get("record_step_traces"), default=True
+            ),
             "background_reviews": coerce_bool_arg(
                 kwargs.get("background_reviews"),
                 default=self._background_reviews_default,
@@ -591,7 +783,9 @@ class PilotCyborgPolicy(MettagridSemanticPolicy):
                 self._pilot_sessions[agent_id] = self._session_class(
                     **self._pilot_session_kwargs,
                     timeout_seconds=self.action_timeout_ms / 1000.0,
-                    artifact_store=build_pilot_artifact_store(self._artifact_root, agent_id=agent_id),
+                    artifact_store=build_pilot_artifact_store(
+                        self._artifact_root, agent_id=agent_id
+                    ),
                 )
             self._agent_policies[agent_id] = self._agent_policy_class(
                 self.policy_env_info,
@@ -600,6 +794,12 @@ class PilotCyborgPolicy(MettagridSemanticPolicy):
                 shared_claims=self._shared_claims,
                 shared_junctions=self._shared_junctions,
                 pilot_session=self._pilot_sessions[agent_id],
+                slanky_agent_policy=SlankyAgentPolicy(
+                    self.policy_env_info,
+                    agent_id=agent_id,
+                    config=self._slanky_config,
+                    shared=self._slanky_shared,
+                ),
             )
         return self._agent_policies[agent_id]
 
@@ -607,6 +807,7 @@ class PilotCyborgPolicy(MettagridSemanticPolicy):
         self._shared_pilot_context.reset()
         for pilot_session in self._pilot_sessions.values():
             pilot_session.reset()
+        self._slanky_shared.clear()
         super().reset()
 
 

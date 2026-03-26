@@ -23,7 +23,9 @@ __all__ = [
 
 
 class _AnthropicCodeModeBackend(CodeModeBackend):
-    def _request_review(self, prompt: str) -> tuple[str, str | None, int | None, int | None, float]:
+    def _request_review(
+        self, prompt: str
+    ) -> tuple[str, str | None, int | None, int | None, float]:
         start = time.perf_counter()
         response = self._client.messages.create(
             model=self._model,
@@ -53,6 +55,7 @@ class AnthropicPilotSession(PilotSession):
         max_tokens: int = DEFAULT_MAX_TOKENS,
         temperature: float = DEFAULT_TEMPERATURE,
         goal: str = DEFAULT_GOAL,
+        initial_policy_source: str | None = None,
         timeout_seconds: float = DEFAULT_PILOT_TIMEOUT_SECONDS,
         record_step_traces: bool = True,
         background_reviews: bool = False,
@@ -64,7 +67,11 @@ class AnthropicPilotSession(PilotSession):
             file_path=anthropic_api_key_file or api_key_file,
             env_var="ANTHROPIC_API_KEY",
         )
-        resolved_client = client if client is not None else build_anthropic_client(api_key=resolved_api_key)
+        resolved_client = (
+            client
+            if client is not None
+            else build_anthropic_client(api_key=resolved_api_key)
+        )
         backend = _AnthropicCodeModeBackend(
             client=resolved_client,
             model=model or get_default_anthropic_model(api_key=resolved_api_key),
@@ -74,6 +81,7 @@ class AnthropicPilotSession(PilotSession):
         super().__init__(
             backend=backend,
             goal=goal,
+            initial_policy_source=initial_policy_source,
             timeout_seconds=timeout_seconds,
             record_step_traces=record_step_traces,
             background_reviews=background_reviews,

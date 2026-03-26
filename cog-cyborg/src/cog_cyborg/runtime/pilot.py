@@ -26,7 +26,12 @@ from cog_cyborg.runtime.models import (
     PolicyGenerationRecord,
     ReviewDecisionRecord,
 )
-from cog_cyborg.scratchpad import SCRATCHPAD_LINE_RE, scratchpad_key_lines, scratchpad_line_value
+from cog_cyborg.runtime.starter_policy import STARTER_POLICY_NAME
+from cog_cyborg.scratchpad import (
+    SCRATCHPAD_LINE_RE,
+    scratchpad_key_lines,
+    scratchpad_line_value,
+)
 
 _MAX_RAW_RESPONSE_CHARS = 4000
 _MAX_MONOLOGUE_TRANSCRIPT_CHARS = 200_000
@@ -78,7 +83,9 @@ def _merge_typed_scratchpad_lines(current_text: str, updated_text: str) -> str:
     return "\n".join(merged_lines)
 
 
-def _should_preserve_typed_scratchpad_line(current_line: str, updated_line: str) -> bool:
+def _should_preserve_typed_scratchpad_line(
+    current_line: str, updated_line: str
+) -> bool:
     current_value = scratchpad_line_value(current_line)
     updated_value = scratchpad_line_value(updated_line)
     return not isinstance(current_value, str) and isinstance(updated_value, str)
@@ -122,12 +129,16 @@ def _merge_policy_retry_metadata(
     error: str,
 ) -> CodeReviewResponse:
     metadata = dict(response.metadata)
-    metadata["validation_retry_count"] = int(metadata.get("validation_retry_count", 0) or 0) + 1
+    metadata["validation_retry_count"] = (
+        int(metadata.get("validation_retry_count", 0) or 0) + 1
+    )
     metadata["policy_retry_validation_error"] = error
     return response.model_copy(update={"metadata": metadata})
 
 
-def _build_repeated_policy_validation_exception(*, initial_error: str, retry_error: str) -> SyntaxError:
+def _build_repeated_policy_validation_exception(
+    *, initial_error: str, retry_error: str
+) -> SyntaxError:
     return SyntaxError(
         "Generated invalid policy twice. "
         f"First validation failed: {initial_error}. "
@@ -140,12 +151,15 @@ class LivePolicyBundleSession:
         self,
         *,
         backend: Callable[[CodeReviewRequest], CodeReviewResponse],
+        initial_policy_source: str | None = None,
         artifact_store: ArtifactStore | None = None,
         timeout_seconds: float = DEFAULT_POLICY_TIMEOUT_SECONDS,
         record_step_traces: bool = True,
-        should_process_review_request: Callable[[ReviewRequest, int], bool] | None = None,
+        should_process_review_request: Callable[[ReviewRequest, int], bool]
+        | None = None,
     ) -> None:
         self._backend = backend
+        self._initial_policy_source = initial_policy_source
         self._artifact_store = artifact_store
         self._timeout_seconds = timeout_seconds
         self._record_step_traces = record_step_traces
@@ -198,8 +212,12 @@ class LivePolicyBundleSession:
         compiled_policy = self._compiled_policy
         assert compiled_policy is not None
 
-        result = execute_compiled_policy(compiled_policy, sdk, timeout_seconds=self._timeout_seconds)
-        execution_metadata = _merge_review_metadata(metadata, _metadata_from_return_value(result.return_value))
+        result = execute_compiled_policy(
+            compiled_policy, sdk, timeout_seconds=self._timeout_seconds
+        )
+        execution_metadata = _merge_review_metadata(
+            metadata, _metadata_from_return_value(result.return_value)
+        )
         current_source = self._policy_source
         if self._artifact_store is not None and self._record_step_traces:
             self._artifact_store.append_execution_record(
@@ -326,13 +344,17 @@ class LivePolicyBundleSession:
                 break
             except Exception as exc:
                 current_error = f"{type(exc).__name__}: {exc}"
-                if not _should_retry_policy_update_error(exc) or policy_retry_error is not None:
+                if (
+                    not _should_retry_policy_update_error(exc)
+                    or policy_retry_error is not None
+                ):
                     policy_update_exception = (
                         _build_repeated_policy_validation_exception(
                             initial_error=policy_retry_error,
                             retry_error=current_error,
                         )
-                        if policy_retry_error is not None and _should_retry_policy_update_error(exc)
+                        if policy_retry_error is not None
+                        and _should_retry_policy_update_error(exc)
                         else exc
                     )
                     self._append_failed_generation_record(
@@ -347,7 +369,11 @@ class LivePolicyBundleSession:
                     break
                 policy_retry_error = current_error
                 current_request = request.model_copy(
-                    update={"prompt": _append_policy_update_retry_feedback(request.prompt, policy_retry_error)}
+                    update={
+                        "prompt": _append_policy_update_retry_feedback(
+                            request.prompt, policy_retry_error
+                        )
+                    }
                 )
                 response, retry_review_error = self._run_backend_review(
                     current_request,
@@ -383,8 +409,16 @@ class LivePolicyBundleSession:
                     metadata=_merge_record_metadata(
                         metadata,
                         response.metadata,
-                        (None if review_error is None else {"review_error": review_error}),
-                        (None if policy_update_error is None else {"policy_update_error": policy_update_error}),
+                        (
+                            None
+                            if review_error is None
+                            else {"review_error": review_error}
+                        ),
+                        (
+                            None
+                            if policy_update_error is None
+                            else {"policy_update_error": policy_update_error}
+                        ),
                     ),
                 )
             )
@@ -446,6 +480,15 @@ class LivePolicyBundleSession:
     ) -> None:
         if self._compiled_policy is not None:
             return
+        if self._initial_policy_source is not None:
+            self._seed_initial_policy(
+                policy_source=self._initial_policy_source,
+                prompt=prompt,
+                step=step,
+                agent_id=agent_id,
+                metadata=metadata,
+            )
+            return
         response = self.process_log_review(
             record=LogRecord(
                 level="info",
@@ -467,7 +510,42 @@ class LivePolicyBundleSession:
             append_request_transcript=True,
         )
         if not response.set_policy:
-            raise ValueError("Live policy backend did not return set_policy for initial generation")
+            raise ValueError(
+                "Live policy backend did not return set_policy for initial generation"
+            )
+
+    def _seed_initial_policy(
+        self,
+        *,
+        policy_source: str,
+        prompt: str,
+        step: int,
+        agent_id: int,
+        metadata: dict[str, str | int | float | bool] | None,
+    ) -> None:
+        seed_metadata = _merge_review_metadata(
+            metadata,
+            {
+                "starter_policy": True,
+                "delegate_policy": STARTER_POLICY_NAME,
+            },
+        )
+        self._set_policy_source(
+            policy_source,
+            step=step,
+            agent_id=agent_id,
+            prompt=prompt,
+            raw_response=f'{{"starter_policy":"{STARTER_POLICY_NAME}"}}',
+            metadata=seed_metadata,
+        )
+        self._append_transcript_lines(
+            [
+                f"## Step {step} Agent {agent_id} runtime -> starter_policy",
+                "starter_policy:",
+                "- source: local",
+                f"- name: {STARTER_POLICY_NAME}",
+            ]
+        )
 
     def _set_policy_source(
         self,
@@ -483,7 +561,9 @@ class LivePolicyBundleSession:
         if self._artifact_store is not None:
             main_file = self._artifact_store.main_file
             previous_main_source = (
-                None if main_file is None or not main_file.exists() else main_file.read_text(encoding="utf-8")
+                None
+                if main_file is None or not main_file.exists()
+                else main_file.read_text(encoding="utf-8")
             )
             try:
                 self._artifact_store.write_main_source(policy_source)
@@ -551,8 +631,14 @@ class LivePolicyBundleSession:
             trigger_name=trigger_name,
             prompt=prompt,
             current_main_source=self._policy_source,
-            current_plan=("" if self._artifact_store is None else self._artifact_store.read_plan()),
-            current_scratchpad=("" if self._artifact_store is None else self._artifact_store.read_scratchpad()),
+            current_plan=(
+                "" if self._artifact_store is None else self._artifact_store.read_plan()
+            ),
+            current_scratchpad=(
+                ""
+                if self._artifact_store is None
+                else self._artifact_store.read_scratchpad()
+            ),
             experience_tail=(
                 ""
                 if self._artifact_store is None
@@ -562,14 +648,18 @@ class LivePolicyBundleSession:
                     include_scratchpad=False,
                 )
             ),
-            decision_log_tail=("" if self._artifact_store is None else self._decision_log_tail()),
+            decision_log_tail=(
+                "" if self._artifact_store is None else self._decision_log_tail()
+            ),
             metadata={} if metadata is None else dict(metadata),
         )
 
     def _decision_log_tail(self, max_entries: int = 6) -> str:
         if self._artifact_store is None:
             return ""
-        records = self._artifact_store.read_recent_decision_records(max_entries=max_entries)
+        records = self._artifact_store.read_recent_decision_records(
+            max_entries=max_entries
+        )
         if not records:
             return ""
         return "\n".join(
@@ -639,21 +729,25 @@ class LivePolicyBundleSession:
             lines.append(f"review_error: {review_error}")
         if response.review_summary:
             lines.append(f"summary: {response.review_summary}")
-        api_line = _format_api_metadata(response.metadata if isinstance(response.metadata, dict) else {})
+        api_line = _format_api_metadata(
+            response.metadata if isinstance(response.metadata, dict) else {}
+        )
         if api_line:
             lines.append(f"api: {api_line}")
         raw_response = _raw_response_text(response)
         if raw_response:
             lines.append("llm_response:")
-            lines.extend(_render_text_block(_pretty_json_or_text(raw_response), indent="  "))
+            lines.extend(
+                _render_text_block(_pretty_json_or_text(raw_response), indent="  ")
+            )
         self._append_transcript_lines(lines)
 
     def _append_transcript_lines(self, lines: list[str]) -> None:
         appended = "\n".join([*lines, ""]) + "\n"
         with self._monologue_lock:
-            self._monologue_transcript_tail = (self._monologue_transcript_tail + appended)[
-                -_MAX_MONOLOGUE_TRANSCRIPT_CHARS:
-            ]
+            self._monologue_transcript_tail = (
+                self._monologue_transcript_tail + appended
+            )[-_MAX_MONOLOGUE_TRANSCRIPT_CHARS:]
         if self._artifact_store is not None:
             self._artifact_store.append_log_text(appended)
 
@@ -693,7 +787,9 @@ def _serialize_log_record(record: Any) -> dict[str, Any]:
 
 
 def _serialize_review_request(request: Any) -> dict[str, Any]:
-    payload: dict[str, Any] = {"trigger_name": _string_or_none(getattr(request, "trigger_name", None)) or ""}
+    payload: dict[str, Any] = {
+        "trigger_name": _string_or_none(getattr(request, "trigger_name", None)) or ""
+    }
     prompt = _string_or_none(getattr(request, "prompt", None))
     if prompt:
         payload["prompt"] = prompt
@@ -797,4 +893,8 @@ def _int_or_none(value: Any) -> int | None:
 
 
 def _float_or_none(value: Any) -> float | None:
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    return (
+        float(value)
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+        else None
+    )

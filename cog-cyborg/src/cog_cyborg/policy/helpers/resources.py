@@ -38,7 +38,9 @@ def has_role_gear(state: MettagridState, role: str) -> bool:
 
 
 def resource_total(state: MettagridState) -> int:
-    return sum(int(state.self_state.inventory.get(resource, 0)) for resource in _ELEMENTS)
+    return sum(
+        int(state.self_state.inventory.get(resource, 0)) for resource in _ELEMENTS
+    )
 
 
 def deposit_threshold(state: MettagridState) -> int:
@@ -56,7 +58,10 @@ def team_id(state: MettagridState) -> str:
 def team_min_resource(state: MettagridState) -> int:
     if state.team_summary is None:
         return 0
-    return min(int(state.team_summary.shared_inventory.get(resource, 0)) for resource in _ELEMENTS)
+    return min(
+        int(state.team_summary.shared_inventory.get(resource, 0))
+        for resource in _ELEMENTS
+    )
 
 
 def needs_emergency_mining(state: MettagridState) -> bool:
@@ -66,7 +71,9 @@ def needs_emergency_mining(state: MettagridState) -> bool:
 
 
 def resource_priority(state: MettagridState, *, resource_bias: str) -> list[str]:
-    shared_inventory = {} if state.team_summary is None else state.team_summary.shared_inventory
+    shared_inventory = (
+        {} if state.team_summary is None else state.team_summary.shared_inventory
+    )
     return sorted(
         _ELEMENTS,
         key=lambda resource: (
@@ -78,7 +85,9 @@ def resource_priority(state: MettagridState, *, resource_bias: str) -> list[str]
 
 
 def inventory_signature(state: MettagridState) -> tuple[tuple[str, int], ...]:
-    return tuple(sorted((name, int(value)) for name, value in state.self_state.inventory.items()))
+    return tuple(
+        sorted((name, int(value)) for name, value in state.self_state.inventory.items())
+    )
 
 
 def role_vibe(role: str) -> str:
@@ -108,7 +117,10 @@ def phase_name(state: MettagridState, role: str) -> str:
         if role != "miner" and not team_can_afford_gear(state, role):
             return "fund_gear"
         return "regear"
-    if role in {"aligner", "scrambler"} and int(state.self_state.inventory.get("heart", 0)) <= 0:
+    if (
+        role in {"aligner", "scrambler"}
+        and int(state.self_state.inventory.get("heart", 0)) <= 0
+    ):
         return "hearts"
     if role == "miner" and resource_total(state) >= deposit_threshold(state):
         return "deposit"
@@ -137,7 +149,10 @@ def team_can_afford_gear(state: MettagridState, role: str) -> bool:
     if state.team_summary is None:
         return False
     inventory = state.team_summary.shared_inventory
-    return all(int(inventory.get(resource, 0)) >= amount for resource, amount in _GEAR_COSTS[role].items())
+    return all(
+        int(inventory.get(resource, 0)) >= amount
+        for resource, amount in _GEAR_COSTS[role].items()
+    )
 
 
 def team_can_refill_hearts(state: MettagridState) -> bool:

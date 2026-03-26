@@ -57,7 +57,9 @@ def _score_record(record: MemoryRecord, query: MemoryQuery) -> RetrievedMemoryRe
     relevance_score = _relevance_score(record, query)
     recency_score = _recency_score(record, query)
     importance_score = _importance_score(record)
-    total_score = round(relevance_score * 0.6 + recency_score * 0.2 + importance_score * 0.2, 4)
+    total_score = round(
+        relevance_score * 0.6 + recency_score * 0.2 + importance_score * 0.2, 4
+    )
     return RetrievedMemoryRecord(
         record=record,
         score=total_score,

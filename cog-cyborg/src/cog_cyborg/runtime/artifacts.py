@@ -10,7 +10,11 @@ from mettagrid_sdk.sdk import MemoryQuery, MemoryRecord
 
 from cog_cyborg.memory.store import MemoryStore
 from cog_cyborg.runtime.execution import PolicyExecutionRecord
-from cog_cyborg.runtime.models import ExperienceTraceRecord, PolicyGenerationRecord, ReviewDecisionRecord
+from cog_cyborg.runtime.models import (
+    ExperienceTraceRecord,
+    PolicyGenerationRecord,
+    ReviewDecisionRecord,
+)
 
 _PYTHON_SHEBANG = "#!/usr/bin/env python3\n"
 CODE_MODE_MAIN_FILE = "main.py"
@@ -43,9 +47,13 @@ def resolve_debug_artifact_root(root: str | Path | None) -> Path | None:
 
 def render_debug_artifact_summary(artifact_root: Path, *, tail_lines: int) -> str:
     lines = ["Policy Debug Artifacts", str(artifact_root)]
-    agent_roots = sorted(path for path in artifact_root.glob("agent-*") if path.is_dir())
+    agent_roots = sorted(
+        path for path in artifact_root.glob("agent-*") if path.is_dir()
+    )
     if not agent_roots:
-        lines.append("No policy debug artifacts were written. The active policy may not support artifact_dir.")
+        lines.append(
+            "No policy debug artifacts were written. The active policy may not support artifact_dir."
+        )
         return "\n".join(lines)
 
     found_error = False
@@ -55,12 +63,23 @@ def render_debug_artifact_summary(artifact_root: Path, *, tail_lines: int) -> st
         if not transcript_path.exists():
             continue
         found_transcript = True
-        transcript_lines = transcript_path.read_text(encoding="utf-8", errors="ignore").splitlines()
-        error_lines = [line for line in transcript_lines if line.startswith(_DEBUG_ERROR_PREFIXES)]
+        transcript_lines = transcript_path.read_text(
+            encoding="utf-8", errors="ignore"
+        ).splitlines()
+        error_lines = [
+            line for line in transcript_lines if line.startswith(_DEBUG_ERROR_PREFIXES)
+        ]
         if not error_lines:
             continue
         found_error = True
-        lines.extend(["", f"{agent_root.name} errors", str(transcript_path), *error_lines[-tail_lines:]])
+        lines.extend(
+            [
+                "",
+                f"{agent_root.name} errors",
+                str(transcript_path),
+                *error_lines[-tail_lines:],
+            ]
+        )
     if found_error:
         return "\n".join(lines)
 
@@ -68,11 +87,15 @@ def render_debug_artifact_summary(artifact_root: Path, *, tail_lines: int) -> st
         transcript_path = agent_root / CODE_MODE_TRANSCRIPT_FILE
         if not transcript_path.exists():
             continue
-        transcript_lines = transcript_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        transcript_lines = transcript_path.read_text(
+            encoding="utf-8", errors="ignore"
+        ).splitlines()
         tail = transcript_lines[-tail_lines:]
         if not tail:
             continue
-        lines.extend(["", f"{agent_root.name} transcript tail", str(transcript_path), *tail])
+        lines.extend(
+            ["", f"{agent_root.name} transcript tail", str(transcript_path), *tail]
+        )
 
     if not found_transcript:
         lines.append("No review transcripts were written yet.")
@@ -88,7 +111,9 @@ class ArtifactStore:
         def __init__(self) -> None:
             self.lock = threading.Lock()
 
-    _append_locks: weakref.WeakValueDictionary[Path, _PathAppendLock] = weakref.WeakValueDictionary()
+    _append_locks: weakref.WeakValueDictionary[Path, _PathAppendLock] = (
+        weakref.WeakValueDictionary()
+    )
     _append_locks_guard = threading.Lock()
 
     @classmethod
@@ -170,7 +195,9 @@ class ArtifactStore:
     def append_semantic_record(self, record: MemoryRecord) -> None:
         if self.semantic_memory_file is None:
             return
-        self._append_text_atomic(self.semantic_memory_file, record.model_dump_json() + "\n")
+        self._append_text_atomic(
+            self.semantic_memory_file, record.model_dump_json() + "\n"
+        )
 
     def append_log_text(self, text: str) -> None:
         if self.log_file is None:
@@ -182,7 +209,11 @@ class ArtifactStore:
     def write_main_source(self, source: str) -> None:
         if self.main_file is None:
             return
-        text = source if source.startswith(_PYTHON_SHEBANG) else f"{_PYTHON_SHEBANG}{source.lstrip()}"
+        text = (
+            source
+            if source.startswith(_PYTHON_SHEBANG)
+            else f"{_PYTHON_SHEBANG}{source.lstrip()}"
+        )
         self.main_file.write_text(text, encoding="utf-8")
         try:
             self.main_file.chmod(self.main_file.stat().st_mode | 0o755)
@@ -192,7 +223,9 @@ class ArtifactStore:
     def read_main_source(self, max_chars: int = 6000) -> str:
         if self.main_file is None or not self.main_file.exists():
             return ""
-        return _strip_python_shebang(self.main_file.read_text(encoding="utf-8"))[-max_chars:]
+        return _strip_python_shebang(self.main_file.read_text(encoding="utf-8"))[
+            -max_chars:
+        ]
 
     def replace_scratchpad(self, text: str) -> None:
         if self.scratchpad_file is None:
@@ -235,17 +268,29 @@ class ArtifactStore:
             return ""
         return self._read_tail_text(self.log_file, max_chars=max_chars).strip()
 
-    def read_recent_execution_records(self, max_entries: int = 8) -> list[PolicyExecutionRecord]:
+    def read_recent_execution_records(
+        self, max_entries: int = 8
+    ) -> list[PolicyExecutionRecord]:
         if self.execution_file is None or not self.execution_file.exists():
             return []
         selected = self._read_tail_lines(self.execution_file, max_lines=max_entries)
-        return [PolicyExecutionRecord.model_validate_json(line) for line in selected if line.strip()]
+        return [
+            PolicyExecutionRecord.model_validate_json(line)
+            for line in selected
+            if line.strip()
+        ]
 
-    def read_recent_generation_records(self, max_entries: int = 8) -> list[PolicyGenerationRecord]:
+    def read_recent_generation_records(
+        self, max_entries: int = 8
+    ) -> list[PolicyGenerationRecord]:
         if self.generation_file is None or not self.generation_file.exists():
             return []
         selected = self._read_tail_lines(self.generation_file, max_lines=max_entries)
-        return [PolicyGenerationRecord.model_validate_json(line) for line in selected if line.strip()]
+        return [
+            PolicyGenerationRecord.model_validate_json(line)
+            for line in selected
+            if line.strip()
+        ]
 
     def read_recent_semantic_records(self, max_entries: int = 8) -> list[MemoryRecord]:
         if self.semantic_memory_file is None or not self.semantic_memory_file.exists():
@@ -253,17 +298,29 @@ class ArtifactStore:
         store = MemoryStore.from_file(self.semantic_memory_file)
         return store.recent_records(limit=max_entries)
 
-    def read_recent_experience_records(self, max_entries: int = 8) -> list[ExperienceTraceRecord]:
+    def read_recent_experience_records(
+        self, max_entries: int = 8
+    ) -> list[ExperienceTraceRecord]:
         if self.experience_file is None or not self.experience_file.exists():
             return []
         selected = self._read_tail_lines(self.experience_file, max_lines=max_entries)
-        return [ExperienceTraceRecord.model_validate_json(line) for line in selected if line.strip()]
+        return [
+            ExperienceTraceRecord.model_validate_json(line)
+            for line in selected
+            if line.strip()
+        ]
 
-    def read_recent_decision_records(self, max_entries: int = 8) -> list[ReviewDecisionRecord]:
+    def read_recent_decision_records(
+        self, max_entries: int = 8
+    ) -> list[ReviewDecisionRecord]:
         if self.decision_file is None or not self.decision_file.exists():
             return []
         selected = self._read_tail_lines(self.decision_file, max_lines=max_entries)
-        return [ReviewDecisionRecord.model_validate_json(line) for line in selected if line.strip()]
+        return [
+            ReviewDecisionRecord.model_validate_json(line)
+            for line in selected
+            if line.strip()
+        ]
 
     def build_prompt_context(
         self,
@@ -281,43 +338,79 @@ class ArtifactStore:
         sections: list[str] = []
         semantic_context = ""
 
-        main_text = self.read_main_source(max_chars=max_policy_chars) if include_main_source else ""
+        main_text = (
+            self.read_main_source(max_chars=max_policy_chars)
+            if include_main_source
+            else ""
+        )
         if main_text:
             sections.append(f"=== LIVE MAIN.PY ===\n{main_text}")
 
-        strategy_text = self.read_strategy(max_chars=max_strategy_chars) if include_plan else ""
+        strategy_text = (
+            self.read_strategy(max_chars=max_strategy_chars) if include_plan else ""
+        )
         if strategy_text:
             sections.append(f"=== LIVE PLAN.MD ===\n{strategy_text}")
 
-        scratchpad_text = self.read_scratchpad(max_chars=max_strategy_chars) if include_scratchpad else ""
+        scratchpad_text = (
+            self.read_scratchpad(max_chars=max_strategy_chars)
+            if include_scratchpad
+            else ""
+        )
         if scratchpad_text:
             sections.append(f"=== PRIVATE SCRATCHPAD ===\n{scratchpad_text}")
-        if self.semantic_memory_file is not None and self.semantic_memory_file.exists() and memory_query is not None:
+        if (
+            self.semantic_memory_file is not None
+            and self.semantic_memory_file.exists()
+            and memory_query is not None
+        ):
             semantic_store = MemoryStore.from_file(self.semantic_memory_file)
-            semantic_context = semantic_store.render_prompt_context(memory_query, limit=max_semantic_records)
+            semantic_context = semantic_store.render_prompt_context(
+                memory_query, limit=max_semantic_records
+            )
             if semantic_context:
                 sections.append(semantic_context)
-        if self.semantic_memory_file is not None and self.semantic_memory_file.exists() and memory_query is None:
-            semantic_records = self.read_recent_semantic_records(max_entries=max_semantic_records)
+        if (
+            self.semantic_memory_file is not None
+            and self.semantic_memory_file.exists()
+            and memory_query is None
+        ):
+            semantic_records = self.read_recent_semantic_records(
+                max_entries=max_semantic_records
+            )
             if semantic_records:
                 lines = ["=== SEMANTIC MEMORY RECORDS ==="]
                 for record in semantic_records:
-                    lines.append(f"  - [{record.kind}] step={record.step} {record.summary}")
+                    lines.append(
+                        f"  - [{record.kind}] step={record.step} {record.summary}"
+                    )
                 sections.append("\n".join(lines))
         log_tail = self.read_log_tail(max_chars=max_log_chars)
         if log_tail:
             sections.append(f"=== REVIEW TRANSCRIPT LOG ===\n{log_tail}")
 
-        recent_execution = self.read_recent_execution_records(max_entries=max_memory_entries)
+        recent_execution = self.read_recent_execution_records(
+            max_entries=max_memory_entries
+        )
         if recent_execution:
             lines = ["=== SDK EXECUTION RECORDS ==="]
             for item in recent_execution:
-                log_text = ", ".join(f"{record.level}:{record.message}" for record in item.result.logs[-3:]) or "none"
+                log_text = (
+                    ", ".join(
+                        f"{record.level}:{record.message}"
+                        for record in item.result.logs[-3:]
+                    )
+                    or "none"
+                )
                 outcome = item.result.return_repr or item.result.error_message or "none"
-                lines.append(f"  - step {item.step}: success={item.result.success}, return={outcome}, logs[{log_text}]")
+                lines.append(
+                    f"  - step {item.step}: success={item.result.success}, return={outcome}, logs[{log_text}]"
+                )
             sections.append("\n".join(lines))
 
-        recent_generation = self.read_recent_generation_records(max_entries=max_memory_entries)
+        recent_generation = self.read_recent_generation_records(
+            max_entries=max_memory_entries
+        )
         if recent_generation:
             lines = ["=== SDK GENERATION RECORDS ==="]
             for item in recent_generation:
@@ -329,16 +422,22 @@ class ArtifactStore:
                 )
             sections.append("\n".join(lines))
 
-        recent_experience = self.read_recent_experience_records(max_entries=max_memory_entries)
+        recent_experience = self.read_recent_experience_records(
+            max_entries=max_memory_entries
+        )
         if recent_experience:
             lines = ["=== EXPERIENCE TRACE ==="]
             for item in recent_experience:
                 log_text = ", ".join(item.logs[-3:]) or "none"
                 return_text = item.return_repr or "none"
-                lines.append(f"  - step {item.step}: return={return_text}, logs[{log_text}], obs={item.summary}")
+                lines.append(
+                    f"  - step {item.step}: return={return_text}, logs[{log_text}], obs={item.summary}"
+                )
             sections.append("\n".join(lines))
 
-        recent_decisions = self.read_recent_decision_records(max_entries=max_memory_entries)
+        recent_decisions = self.read_recent_decision_records(
+            max_entries=max_memory_entries
+        )
         if recent_decisions:
             lines = ["=== REVIEW DECISIONS ==="]
             for item in recent_decisions:

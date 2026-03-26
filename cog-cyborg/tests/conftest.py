@@ -41,7 +41,9 @@ def _make_token(
         if row is None or col is None:
             raise ValueError("row and col are required for spatial tokens")
         packed = PackedCoordinate.pack(row, col)
-    return ObservationToken(feature=feature, value=value, raw_token=(packed, feature.id, value))
+    return ObservationToken(
+        feature=feature, value=value, raw_token=(packed, feature.id, value)
+    )
 
 
 def _make_tag_token(

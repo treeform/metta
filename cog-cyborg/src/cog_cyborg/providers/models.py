@@ -32,11 +32,15 @@ class CodeReviewResponse(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-def coerce_code_review_response(raw_response: str | dict[str, Any] | CodeReviewResponse) -> CodeReviewResponse:
+def coerce_code_review_response(
+    raw_response: str | dict[str, Any] | CodeReviewResponse,
+) -> CodeReviewResponse:
     if isinstance(raw_response, CodeReviewResponse):
         return raw_response
     if isinstance(raw_response, dict):
-        return CodeReviewResponse.model_validate(_normalize_code_review_payload(raw_response))
+        return CodeReviewResponse.model_validate(
+            _normalize_code_review_payload(raw_response)
+        )
 
     text = _strip_fenced_block(raw_response.strip())
     try:

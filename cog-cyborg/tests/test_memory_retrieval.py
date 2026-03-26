@@ -117,5 +117,8 @@ def test_memory_retrieval_does_not_treat_future_steps_as_maximally_recent() -> N
         limit=2,
     )
 
-    assert [item.record.record_id for item in retrieved] == ["belief-current", "belief-future"]
+    assert [item.record.record_id for item in retrieved] == [
+        "belief-current",
+        "belief-future",
+    ]
     assert retrieved[0].recency_score > retrieved[1].recency_score

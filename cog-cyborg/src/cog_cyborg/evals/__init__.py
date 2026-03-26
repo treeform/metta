@@ -21,7 +21,10 @@ _EXPORTS = {
     "ScenarioResult": ("cog_cognition.evals", "SemanticScenarioResult"),
     "ScenarioStepResult": ("cog_cognition.evals", "SemanticScenarioStepResult"),
     "SemanticPolicyDecision": ("cog_cognition.evals", "SemanticPolicyDecision"),
-    "SemanticPolicyEvaluationHarness": ("cog_cognition.evals", "SemanticPolicyEvaluationHarness"),
+    "SemanticPolicyEvaluationHarness": (
+        "cog_cognition.evals",
+        "SemanticPolicyEvaluationHarness",
+    ),
 }
 
 

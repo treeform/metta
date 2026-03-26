@@ -24,7 +24,9 @@ from cog_cyborg.policy.helpers.benchmarking import (
 def discover_agent_dirs(run_dir: Path) -> list[Path]:
     """Find agent-N subdirectories inside a run directory."""
     candidates = sorted(run_dir.iterdir())
-    agent_dirs = [d for d in candidates if d.is_dir() and (d / "experience_trace.jsonl").exists()]
+    agent_dirs = [
+        d for d in candidates if d.is_dir() and (d / "experience_trace.jsonl").exists()
+    ]
     if not agent_dirs:
         if (run_dir / "experience_trace.jsonl").exists():
             return [run_dir]
@@ -33,7 +35,9 @@ def discover_agent_dirs(run_dir: Path) -> list[Path]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Compare cyborg policy runs")
-    parser.add_argument("run_dirs", nargs="+", type=Path, help="Run directories to compare")
+    parser.add_argument(
+        "run_dirs", nargs="+", type=Path, help="Run directories to compare"
+    )
     parser.add_argument(
         "--outlier-threshold",
         "-t",
@@ -44,7 +48,9 @@ def main() -> None:
     args = parser.parse_args()
 
     print("=" * 90)
-    print(f"CYBORG RUN COMPARISON (outlier threshold: {args.outlier_threshold} std devs)")
+    print(
+        f"CYBORG RUN COMPARISON (outlier threshold: {args.outlier_threshold} std devs)"
+    )
     print("=" * 90)
 
     for run_dir in args.run_dirs:
@@ -94,7 +100,9 @@ def main() -> None:
         for run_dir in args.run_dirs:
             agent_dirs = discover_agent_dirs(run_dir)
             if agent_dirs:
-                run_metrics[run_dir.name] = compare_runs(agent_dirs, outlier_threshold=args.outlier_threshold)
+                run_metrics[run_dir.name] = compare_runs(
+                    agent_dirs, outlier_threshold=args.outlier_threshold
+                )
 
         if len(run_metrics) >= 2:
             names = list(run_metrics.keys())

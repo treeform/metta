@@ -7,7 +7,11 @@ from pathlib import Path
 from cog_cyborg.memory import MemoryStore
 from cog_cyborg.runtime.artifacts import ArtifactStore, render_debug_artifact_summary
 from cog_cyborg.runtime.execution import PolicyExecutionRecord, PolicyExecutionResult
-from cog_cyborg.runtime.models import ExperienceTraceRecord, PolicyGenerationRecord, ReviewDecisionRecord
+from cog_cyborg.runtime.models import (
+    ExperienceTraceRecord,
+    PolicyGenerationRecord,
+    ReviewDecisionRecord,
+)
 from mettagrid_sdk.sdk import GridPosition, LogRecord, MemoryQuery
 
 
@@ -49,10 +53,14 @@ def test_artifact_store_strategy_and_prompt_context(tmp_path: Path) -> None:
         assert marker in context
 
 
-def test_artifact_store_plan_tail_and_append_preserve_large_existing_plan(tmp_path: Path) -> None:
+def test_artifact_store_plan_tail_and_append_preserve_large_existing_plan(
+    tmp_path: Path,
+) -> None:
     strategy_file = tmp_path / "plan.md"
     store = ArtifactStore(strategy_file=strategy_file)
-    original_plan = "# Plan\n" + "\n".join(f"- step {index:03d} {'x' * 80}" for index in range(200))
+    original_plan = "# Plan\n" + "\n".join(
+        f"- step {index:03d} {'x' * 80}" for index in range(200)
+    )
 
     store.replace_plan(original_plan)
 
@@ -60,7 +68,10 @@ def test_artifact_store_plan_tail_and_append_preserve_large_existing_plan(tmp_pa
     assert "step 199" in strategy_tail
 
     store.append_plan("\n- appended follow-up")
-    assert strategy_file.read_text(encoding="utf-8") == original_plan + "\n- appended follow-up"
+    assert (
+        strategy_file.read_text(encoding="utf-8")
+        == original_plan + "\n- appended follow-up"
+    )
 
 
 def test_artifact_store_reads_recent_execution_records(tmp_path: Path) -> None:
@@ -87,7 +98,9 @@ def test_artifact_store_reads_recent_execution_records(tmp_path: Path) -> None:
     assert records[-1].result.return_repr == "3"
 
 
-def test_artifact_store_reports_generation_updates_without_repeating_live_main(tmp_path: Path) -> None:
+def test_artifact_store_reports_generation_updates_without_repeating_live_main(
+    tmp_path: Path,
+) -> None:
     store = ArtifactStore(
         main_file=tmp_path / "main.py",
         generation_file=tmp_path / "generation.jsonl",
@@ -117,7 +130,9 @@ def test_artifact_store_reports_generation_updates_without_repeating_live_main(t
     assert 'return {"role": "aligner"}' not in context
 
 
-def test_artifact_store_reports_failed_generation_without_live_main(tmp_path: Path) -> None:
+def test_artifact_store_reports_failed_generation_without_live_main(
+    tmp_path: Path,
+) -> None:
     store = ArtifactStore(generation_file=tmp_path / "generation.jsonl")
     store.append_generation_record(
         PolicyGenerationRecord(
@@ -187,16 +202,32 @@ def test_artifact_store_supports_live_bundle_files(tmp_path: Path) -> None:
     assert os.access(main_file, os.X_OK)
     assert "Shift on pressure" in store.read_plan()
     assert "aligners on contact" in store.read_scratchpad()
-    assert store.read_recent_experience_records(max_entries=1)[0].summary == "Enemy spotted east."
-    assert store.read_recent_decision_records(max_entries=1)[0].trigger_name == "enemy_seen"
-    for marker in ("LIVE MAIN.PY", "LIVE PLAN.MD", "PRIVATE SCRATCHPAD", "EXPERIENCE TRACE", "REVIEW DECISIONS"):
+    assert (
+        store.read_recent_experience_records(max_entries=1)[0].summary
+        == "Enemy spotted east."
+    )
+    assert (
+        store.read_recent_decision_records(max_entries=1)[0].trigger_name
+        == "enemy_seen"
+    )
+    for marker in (
+        "LIVE MAIN.PY",
+        "LIVE PLAN.MD",
+        "PRIVATE SCRATCHPAD",
+        "EXPERIENCE TRACE",
+        "REVIEW DECISIONS",
+    ):
         assert marker in context
 
 
 def test_artifact_store_exposes_code_mode_bundle_layout(tmp_path: Path) -> None:
-    store = ArtifactStore.for_code_mode_bundle(tmp_path, log_file_name="review_transcript.log")
+    store = ArtifactStore.for_code_mode_bundle(
+        tmp_path, log_file_name="review_transcript.log"
+    )
 
-    store.write_main_source('def step(sdk):\n    return {"objective": "resource_coverage"}')
+    store.write_main_source(
+        'def step(sdk):\n    return {"objective": "resource_coverage"}'
+    )
 
     assert store.main_file == tmp_path / "main.py"
     assert store.strategy_file == tmp_path / "plan.md"
@@ -206,11 +237,15 @@ def test_artifact_store_exposes_code_mode_bundle_layout(tmp_path: Path) -> None:
     assert store.log_file == tmp_path / "review_transcript.log"
     assert store.semantic_memory_file == tmp_path / "pilot_semantic_memory.jsonl"
     assert store.main_file is not None
-    assert store.main_file.read_text(encoding="utf-8").startswith("#!/usr/bin/env python3\n")
+    assert store.main_file.read_text(encoding="utf-8").startswith(
+        "#!/usr/bin/env python3\n"
+    )
     assert store.read_main_source().startswith("def step(sdk):")
 
 
-def test_artifact_store_ignores_missing_main_file_during_chmod(tmp_path: Path, monkeypatch) -> None:
+def test_artifact_store_ignores_missing_main_file_during_chmod(
+    tmp_path: Path, monkeypatch
+) -> None:
     store = ArtifactStore(main_file=tmp_path / "main.py")
     original_stat = Path.stat
 
@@ -224,7 +259,9 @@ def test_artifact_store_ignores_missing_main_file_during_chmod(tmp_path: Path, m
     store.write_main_source('def step(sdk):\n    return {"role": "miner"}')
 
     assert store.main_file is not None
-    assert store.main_file.read_text(encoding="utf-8").startswith("#!/usr/bin/env python3\n")
+    assert store.main_file.read_text(encoding="utf-8").startswith(
+        "#!/usr/bin/env python3\n"
+    )
 
 
 def test_artifact_store_append_lock_cache_does_not_retain_completed_paths(
@@ -296,7 +333,9 @@ def test_artifact_store_can_exclude_live_workspace_files_from_prompt_context(
     store.replace_plan("# Plan\n- Open with miners")
     store.replace_scratchpad("Hold east lane.")
     store.append_experience_record(
-        ExperienceTraceRecord(step=3, agent_id=0, summary="Enemy spotted east.", policy_source="main.py")
+        ExperienceTraceRecord(
+            step=3, agent_id=0, summary="Enemy spotted east.", policy_source="main.py"
+        )
     )
 
     context = store.build_prompt_context(
@@ -322,7 +361,9 @@ def test_artifact_store_appends_log_text(tmp_path: Path) -> None:
     assert "step=2 review requested" in store.read_log_tail()
 
 
-def test_render_debug_artifact_summary_surfaces_transcript_errors(tmp_path: Path) -> None:
+def test_render_debug_artifact_summary_surfaces_transcript_errors(
+    tmp_path: Path,
+) -> None:
     transcript_path = tmp_path / "agent-0" / "review_transcript.log"
     transcript_path.parent.mkdir(parents=True, exist_ok=True)
     transcript_path.write_text(

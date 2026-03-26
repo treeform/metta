@@ -43,7 +43,9 @@ def _build_state(*, step: int) -> MettagridState:
 
 def test_anthropic_pilot_build_sdk_includes_progress_snapshot() -> None:
     session = AnthropicPilotSession(
-        client=_FakeClient(json.dumps({"set_policy": 'def step(sdk):\n    return {"role": "miner"}'})),
+        client=_FakeClient(
+            json.dumps({"set_policy": 'def step(sdk):\n    return {"role": "miner"}'})
+        ),
         model="fake",
     )
     memory = MemoryStore()

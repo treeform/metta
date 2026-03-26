@@ -32,11 +32,19 @@ class MetricStats:
 
     @property
     def variance(self) -> float | None:
-        return statistics.variance(self.filtered_values) if len(self.filtered_values) > 1 else None
+        return (
+            statistics.variance(self.filtered_values)
+            if len(self.filtered_values) > 1
+            else None
+        )
 
     @property
     def std_dev(self) -> float | None:
-        return statistics.stdev(self.filtered_values) if len(self.filtered_values) > 1 else None
+        return (
+            statistics.stdev(self.filtered_values)
+            if len(self.filtered_values) > 1
+            else None
+        )
 
     @property
     def min_val(self) -> float | None:
@@ -47,7 +55,9 @@ class MetricStats:
         return max(self.filtered_values) if self.filtered_values else None
 
 
-def filter_outliers(values: list[float], threshold: float = 2.0) -> tuple[list[float], int]:
+def filter_outliers(
+    values: list[float], threshold: float = 2.0
+) -> tuple[list[float], int]:
     """Filter outliers beyond threshold standard deviations from mean.
 
     Returns (filtered_values, num_outliers_removed).
@@ -62,10 +72,14 @@ def filter_outliers(values: list[float], threshold: float = 2.0) -> tuple[list[f
     return filtered, len(values) - len(filtered)
 
 
-def compute_metric_stats(values: list[float], outlier_threshold: float = 2.0) -> MetricStats:
+def compute_metric_stats(
+    values: list[float], outlier_threshold: float = 2.0
+) -> MetricStats:
     """Compute statistics for a metric with outlier filtering."""
     stats = MetricStats(values=values.copy())
-    stats.filtered_values, stats.outliers_removed = filter_outliers(values, outlier_threshold)
+    stats.filtered_values, stats.outliers_removed = filter_outliers(
+        values, outlier_threshold
+    )
     return stats
 
 
@@ -178,7 +192,9 @@ def detect_stagnation_periods(traces: list[dict]) -> list[StagnationPeriod]:
                 )
             else:
                 current.end_step = step
-                current.peak_steps_since_progress = max(current.peak_steps_since_progress, since_progress)
+                current.peak_steps_since_progress = max(
+                    current.peak_steps_since_progress, since_progress
+                )
         else:
             if current is not None:
                 periods.append(current)
@@ -213,9 +229,13 @@ def summarize_stagnation(
 
     for period in periods:
         result.total_stalled_steps += period.duration
-        result.peak_steps_since_progress = max(result.peak_steps_since_progress, period.peak_steps_since_progress)
+        result.peak_steps_since_progress = max(
+            result.peak_steps_since_progress, period.peak_steps_since_progress
+        )
         obj = period.objective or "unknown"
-        result.stalls_by_objective[obj] = result.stalls_by_objective.get(obj, 0) + period.duration
+        result.stalls_by_objective[obj] = (
+            result.stalls_by_objective.get(obj, 0) + period.duration
+        )
         if period.duration > result.longest_stall_duration:
             result.longest_stall_duration = period.duration
             result.longest_stall_objective = period.objective
@@ -316,7 +336,9 @@ class RunSummary:
 
     @property
     def avg_output_tokens_per_gen(self) -> float:
-        return statistics.mean(self.gen_output_tokens) if self.gen_output_tokens else 0.0
+        return (
+            statistics.mean(self.gen_output_tokens) if self.gen_output_tokens else 0.0
+        )
 
     @property
     def rewrite_success_rate(self) -> float:
@@ -407,7 +429,9 @@ def summarize_run(artifact_dir: Path) -> RunSummary:
 
         objective = metadata.get("objective", "")
         if objective:
-            summary.objective_steps[objective] = summary.objective_steps.get(objective, 0) + 1
+            summary.objective_steps[objective] = (
+                summary.objective_steps.get(objective, 0) + 1
+            )
             if prev_objective is not None and objective != prev_objective:
                 summary.objective_transitions += 1
             prev_objective = objective
@@ -428,7 +452,9 @@ def summarize_run(artifact_dir: Path) -> RunSummary:
 
         bias = metadata.get("resource_bias", "")
         if bias:
-            summary.resource_bias_steps[bias] = summary.resource_bias_steps.get(bias, 0) + 1
+            summary.resource_bias_steps[bias] = (
+                summary.resource_bias_steps.get(bias, 0) + 1
+            )
 
         # Track production metrics from progress
         progress = extract_progress_metrics(trace.get("summary", ""))
@@ -462,8 +488,12 @@ def summarize_run(artifact_dir: Path) -> RunSummary:
         last_progress = extract_progress_metrics(traces[-1].get("summary", ""))
         summary.final_hearts = int(last_progress.get("heart_total", 0))
         summary.final_resource_units = int(last_progress.get("team_resource_units", 0))
-        summary.resource_types_seen_final = int(last_progress.get("resource_types_seen", 0))
-        summary.friendly_junctions_final = int(last_progress.get("friendly_junctions_visible", 0))
+        summary.resource_types_seen_final = int(
+            last_progress.get("resource_types_seen", 0)
+        )
+        summary.friendly_junctions_final = int(
+            last_progress.get("friendly_junctions_visible", 0)
+        )
 
     summary.stagnation = summarize_stagnation(traces, summary.total_steps)
 
@@ -486,42 +516,78 @@ def compare_runs(
     summaries = [summarize_run(d) for d in run_dirs]
 
     return {
-        "total_tokens": compute_metric_stats([float(s.total_tokens) for s in summaries], outlier_threshold),
-        "input_tokens": compute_metric_stats([float(s.total_input_tokens) for s in summaries], outlier_threshold),
-        "output_tokens": compute_metric_stats([float(s.total_output_tokens) for s in summaries], outlier_threshold),
-        "avg_input_per_gen": compute_metric_stats([s.avg_input_tokens_per_gen for s in summaries], outlier_threshold),
-        "avg_output_per_gen": compute_metric_stats([s.avg_output_tokens_per_gen for s in summaries], outlier_threshold),
-        "generation_count": compute_metric_stats([float(s.generation_count) for s in summaries], outlier_threshold),
-        "review_count": compute_metric_stats([float(s.review_count) for s in summaries], outlier_threshold),
-        "rewrite_success_rate": compute_metric_stats([s.rewrite_success_rate for s in summaries], outlier_threshold),
-        "validation_retry_rate": compute_metric_stats([s.validation_retry_rate for s in summaries], outlier_threshold),
-        "total_steps": compute_metric_stats([float(s.total_steps) for s in summaries], outlier_threshold),
-        "latency_ms": compute_metric_stats([s.total_latency_ms for s in summaries], outlier_threshold),
-        "final_hearts": compute_metric_stats([float(s.final_hearts) for s in summaries], outlier_threshold),
-        "errors": compute_metric_stats([float(s.errors) for s in summaries], outlier_threshold),
-        "review_errors": compute_metric_stats([float(s.review_errors) for s in summaries], outlier_threshold),
+        "total_tokens": compute_metric_stats(
+            [float(s.total_tokens) for s in summaries], outlier_threshold
+        ),
+        "input_tokens": compute_metric_stats(
+            [float(s.total_input_tokens) for s in summaries], outlier_threshold
+        ),
+        "output_tokens": compute_metric_stats(
+            [float(s.total_output_tokens) for s in summaries], outlier_threshold
+        ),
+        "avg_input_per_gen": compute_metric_stats(
+            [s.avg_input_tokens_per_gen for s in summaries], outlier_threshold
+        ),
+        "avg_output_per_gen": compute_metric_stats(
+            [s.avg_output_tokens_per_gen for s in summaries], outlier_threshold
+        ),
+        "generation_count": compute_metric_stats(
+            [float(s.generation_count) for s in summaries], outlier_threshold
+        ),
+        "review_count": compute_metric_stats(
+            [float(s.review_count) for s in summaries], outlier_threshold
+        ),
+        "rewrite_success_rate": compute_metric_stats(
+            [s.rewrite_success_rate for s in summaries], outlier_threshold
+        ),
+        "validation_retry_rate": compute_metric_stats(
+            [s.validation_retry_rate for s in summaries], outlier_threshold
+        ),
+        "total_steps": compute_metric_stats(
+            [float(s.total_steps) for s in summaries], outlier_threshold
+        ),
+        "latency_ms": compute_metric_stats(
+            [s.total_latency_ms for s in summaries], outlier_threshold
+        ),
+        "final_hearts": compute_metric_stats(
+            [float(s.final_hearts) for s in summaries], outlier_threshold
+        ),
+        "errors": compute_metric_stats(
+            [float(s.errors) for s in summaries], outlier_threshold
+        ),
+        "review_errors": compute_metric_stats(
+            [float(s.review_errors) for s in summaries], outlier_threshold
+        ),
         "objective_transitions": compute_metric_stats(
             [float(s.objective_transitions) for s in summaries], outlier_threshold
         ),
-        "distinct_goals": compute_metric_stats([float(s.distinct_goals) for s in summaries], outlier_threshold),
+        "distinct_goals": compute_metric_stats(
+            [float(s.distinct_goals) for s in summaries], outlier_threshold
+        ),
         "distinct_targets": compute_metric_stats(
             [float(s.distinct_target_entities) for s in summaries], outlier_threshold
         ),
-        "stalled_fraction": compute_metric_stats([s.stagnation.stalled_fraction for s in summaries], outlier_threshold),
+        "stalled_fraction": compute_metric_stats(
+            [s.stagnation.stalled_fraction for s in summaries], outlier_threshold
+        ),
         "longest_stall": compute_metric_stats(
-            [float(s.stagnation.longest_stall_duration) for s in summaries], outlier_threshold
+            [float(s.stagnation.longest_stall_duration) for s in summaries],
+            outlier_threshold,
         ),
         "peak_no_progress": compute_metric_stats(
-            [float(s.stagnation.peak_steps_since_progress) for s in summaries], outlier_threshold
+            [float(s.stagnation.peak_steps_since_progress) for s in summaries],
+            outlier_threshold,
         ),
         "num_stall_periods": compute_metric_stats(
-            [float(s.stagnation.num_stall_periods) for s in summaries], outlier_threshold
+            [float(s.stagnation.num_stall_periods) for s in summaries],
+            outlier_threshold,
         ),
         "final_resource_units": compute_metric_stats(
             [float(s.final_resource_units) for s in summaries], outlier_threshold
         ),
         "resource_growth": compute_metric_stats(
-            [float(s.final_resource_units - s.start_resource_units) for s in summaries], outlier_threshold
+            [float(s.final_resource_units - s.start_resource_units) for s in summaries],
+            outlier_threshold,
         ),
         "peak_resource_units": compute_metric_stats(
             [float(s.peak_resource_units) for s in summaries], outlier_threshold

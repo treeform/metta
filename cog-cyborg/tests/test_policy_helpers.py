@@ -35,7 +35,13 @@ from cog_cyborg.policy.helpers import (
     unstick_directions,
     within_alignment_network,
 )
-from mettagrid_sdk.sdk import GridPosition, MettagridState, SelfState, SemanticEntity, TeamSummary
+from mettagrid_sdk.sdk import (
+    GridPosition,
+    MettagridState,
+    SelfState,
+    SemanticEntity,
+    TeamSummary,
+)
 
 
 def _make_state(
@@ -225,7 +231,9 @@ class TestHasRoleGear:
 
 class TestResourceTotal:
     def test_sums_elements(self):
-        state = _make_state(inventory={"carbon": 10, "oxygen": 5, "germanium": 3, "silicon": 2})
+        state = _make_state(
+            inventory={"carbon": 10, "oxygen": 5, "germanium": 3, "silicon": 2}
+        )
         assert resource_total(state) == 20
 
     def test_zero_when_empty(self):
@@ -256,7 +264,9 @@ class TestTeamId:
 class TestTeamMinResource:
     def test_returns_minimum(self):
         inv = {"carbon": 10, "oxygen": 5, "germanium": 8, "silicon": 3}
-        state = _make_state(team_summary=TeamSummary(team_id="cogs", shared_inventory=inv))
+        state = _make_state(
+            team_summary=TeamSummary(team_id="cogs", shared_inventory=inv)
+        )
         assert team_min_resource(state) == 3
 
     def test_no_team_returns_zero(self):
@@ -267,25 +277,33 @@ class TestTeamMinResource:
 class TestNeedsEmergencyMining:
     def test_true_when_low(self):
         inv = {"carbon": 2, "oxygen": 2, "germanium": 2, "silicon": 2}
-        state = _make_state(team_summary=TeamSummary(team_id="cogs", shared_inventory=inv))
+        state = _make_state(
+            team_summary=TeamSummary(team_id="cogs", shared_inventory=inv)
+        )
         assert needs_emergency_mining(state) is True
 
     def test_false_when_sufficient(self):
         inv = {"carbon": 10, "oxygen": 10, "germanium": 10, "silicon": 10}
-        state = _make_state(team_summary=TeamSummary(team_id="cogs", shared_inventory=inv))
+        state = _make_state(
+            team_summary=TeamSummary(team_id="cogs", shared_inventory=inv)
+        )
         assert needs_emergency_mining(state) is False
 
 
 class TestResourcePriority:
     def test_biased_resource_first_when_tied(self):
         inv = {"carbon": 5, "oxygen": 5, "germanium": 5, "silicon": 5}
-        state = _make_state(team_summary=TeamSummary(team_id="cogs", shared_inventory=inv))
+        state = _make_state(
+            team_summary=TeamSummary(team_id="cogs", shared_inventory=inv)
+        )
         result = resource_priority(state, resource_bias="oxygen")
         assert result[0] == "oxygen"
 
     def test_lowest_resource_first(self):
         inv = {"carbon": 10, "oxygen": 1, "germanium": 5, "silicon": 5}
-        state = _make_state(team_summary=TeamSummary(team_id="cogs", shared_inventory=inv))
+        state = _make_state(
+            team_summary=TeamSummary(team_id="cogs", shared_inventory=inv)
+        )
         result = resource_priority(state, resource_bias="carbon")
         assert result[0] == "oxygen"
 
@@ -309,14 +327,18 @@ class TestRoleVibe:
 class TestRetreatThreshold:
     def test_late_game_aligner_boost(self):
         state = _make_state(step=3000, inventory={"aligner": 1, "hp": 100})
-        threshold_early = retreat_threshold(_make_state(step=100, inventory={"aligner": 1}), "aligner")
+        threshold_early = retreat_threshold(
+            _make_state(step=100, inventory={"aligner": 1}), "aligner"
+        )
         threshold_late = retreat_threshold(state, "aligner")
         assert threshold_late > threshold_early
 
     def test_no_gear_penalty(self):
         state_gear = _make_state(inventory={"miner": 1})
         state_no_gear = _make_state(inventory={})
-        assert retreat_threshold(state_no_gear, "miner") > retreat_threshold(state_gear, "miner")
+        assert retreat_threshold(state_no_gear, "miner") > retreat_threshold(
+            state_gear, "miner"
+        )
 
 
 class TestPhaseName:
@@ -329,7 +351,14 @@ class TestPhaseName:
         assert phase_name(state, "miner") == "economy"
 
     def test_deposit_when_full(self):
-        inv = {"hp": 100, "miner": 1, "carbon": 20, "oxygen": 10, "germanium": 10, "silicon": 10}
+        inv = {
+            "hp": 100,
+            "miner": 1,
+            "carbon": 20,
+            "oxygen": 10,
+            "germanium": 10,
+            "silicon": 10,
+        }
         state = _make_state(inventory=inv)
         assert phase_name(state, "miner") == "deposit"
 
@@ -359,7 +388,9 @@ class TestHeartBatchTarget:
 class TestTeamCanAffordGear:
     def test_affordable(self):
         inv = {"carbon": 50, "oxygen": 50, "germanium": 50, "silicon": 50}
-        state = _make_state(team_summary=TeamSummary(team_id="cogs", shared_inventory=inv))
+        state = _make_state(
+            team_summary=TeamSummary(team_id="cogs", shared_inventory=inv)
+        )
         assert team_can_afford_gear(state, "aligner") is True
 
     def test_no_team_summary(self):
@@ -370,24 +401,32 @@ class TestTeamCanAffordGear:
 class TestTeamCanRefillHearts:
     def test_has_hearts_in_inventory(self):
         inv = {"heart": 1}
-        state = _make_state(team_summary=TeamSummary(team_id="cogs", shared_inventory=inv))
+        state = _make_state(
+            team_summary=TeamSummary(team_id="cogs", shared_inventory=inv)
+        )
         assert team_can_refill_hearts(state) is True
 
     def test_can_craft_hearts(self):
         inv = {"carbon": 10, "oxygen": 10, "germanium": 10, "silicon": 10}
-        state = _make_state(team_summary=TeamSummary(team_id="cogs", shared_inventory=inv))
+        state = _make_state(
+            team_summary=TeamSummary(team_id="cogs", shared_inventory=inv)
+        )
         assert team_can_refill_hearts(state) is True
 
     def test_cannot_refill(self):
         inv = {"carbon": 1}
-        state = _make_state(team_summary=TeamSummary(team_id="cogs", shared_inventory=inv))
+        state = _make_state(
+            team_summary=TeamSummary(team_id="cogs", shared_inventory=inv)
+        )
         assert team_can_refill_hearts(state) is False
 
 
 class TestHeartSupplyCapacity:
     def test_hearts_plus_craftable(self):
         inv = {"heart": 2, "carbon": 14, "oxygen": 14, "germanium": 14, "silicon": 14}
-        state = _make_state(team_summary=TeamSummary(team_id="cogs", shared_inventory=inv))
+        state = _make_state(
+            team_summary=TeamSummary(team_id="cogs", shared_inventory=inv)
+        )
         assert heart_supply_capacity(state) == 4  # 2 existing + 14//7 = 2 craftable
 
     def test_no_team(self):
@@ -416,7 +455,9 @@ class TestShouldBatchHearts:
             inventory={"heart": 2},
             team_summary=TeamSummary(team_id="cogs", shared_inventory=inv),
         )
-        assert should_batch_hearts(state, role="aligner", hub_position=(10, 10)) is False
+        assert (
+            should_batch_hearts(state, role="aligner", hub_position=(10, 10)) is False
+        )
 
 
 # ---------------------------------------------------------------------------

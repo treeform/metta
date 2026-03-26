@@ -12,7 +12,12 @@ from cog_cyborg.runtime import (
     execute_compiled_policy,
     render_sdk_reference,
 )
-from cog_cyborg.test_support import ScratchpadMemoryStub, build_sdk, build_state, neutral_junction
+from cog_cyborg.test_support import (
+    ScratchpadMemoryStub,
+    build_sdk,
+    build_state,
+    neutral_junction,
+)
 from mettagrid_sdk.sdk import (
     ActionCatalog,
     ActionDescriptor,
@@ -30,7 +35,11 @@ def _execute_policy_source(
     *,
     timeout_seconds: float = execution.DEFAULT_POLICY_TIMEOUT_SECONDS,
 ) -> execution.PolicyExecutionResult:
-    return execute_compiled_policy(compile_policy(PolicyUpdate(source=source)), sdk, timeout_seconds=timeout_seconds)
+    return execute_compiled_policy(
+        compile_policy(PolicyUpdate(source=source)),
+        sdk,
+        timeout_seconds=timeout_seconds,
+    )
 
 
 def test_compile_policy_rejects_old_signature() -> None:
@@ -40,7 +49,11 @@ def test_compile_policy_rejects_old_signature() -> None:
 
 def test_compile_policy_rejects_imports() -> None:
     with pytest.raises(BoundedPolicyError, match="imports are not allowed"):
-        compile_policy(PolicyUpdate(source='import os\n\ndef step(sdk):\n    return os.getenv("HOME")'))
+        compile_policy(
+            PolicyUpdate(
+                source='import os\n\ndef step(sdk):\n    return os.getenv("HOME")'
+            )
+        )
 
 
 def test_execute_compiled_policy_captures_logs_and_return_value() -> None:
@@ -56,7 +69,10 @@ def test_execute_compiled_policy_captures_logs_and_return_value() -> None:
     )
 
     assert result.success is True
-    assert result.return_value == {"action": "capture_junction", "target": "junction@1,0"}
+    assert result.return_value == {
+        "action": "capture_junction",
+        "target": "junction@1,0",
+    }
     assert result.logs[0].message == "choosing target"
     assert log.records[0].message == "choosing target"
 
@@ -119,7 +135,10 @@ def test_execute_compiled_policy_supports_sdk_scratchpad_helpers() -> None:
     )
 
     assert result.success is True
-    assert result.return_value == {"previous": "phase: resource_coverage", "phase": "aligner_pressure"}
+    assert result.return_value == {
+        "previous": "phase: resource_coverage",
+        "phase": "aligner_pressure",
+    }
     assert sdk.memory.read_scratchpad().endswith("lock: junction@1,0")
 
 
@@ -140,7 +159,10 @@ def test_execute_compiled_policy_supports_scratchpad_memory_access() -> None:
     )
 
     assert result.success is True
-    assert result.return_value == {"previous_phase": "resource_coverage", "phase": "aligner_pressure"}
+    assert result.return_value == {
+        "previous_phase": "resource_coverage",
+        "phase": "aligner_pressure",
+    }
     assert memory.get("missing") == ["oxygen", "silicon"]
     assert "aligner_pressure" in memory.read_scratchpad()
 
@@ -208,7 +230,9 @@ def test_execute_compiled_policy_allows_exception_builtin() -> None:
 def test_execute_compiled_policy_times_out_infinite_loop() -> None:
     sdk, _ = _build_sdk()
 
-    result = _execute_policy_source("def step(sdk):\n    while True:\n        pass", sdk, timeout_seconds=0.01)
+    result = _execute_policy_source(
+        "def step(sdk):\n    while True:\n        pass", sdk, timeout_seconds=0.01
+    )
 
     assert result.success is False
     assert result.error_type == "PolicyExecutionTimeoutError"
@@ -237,11 +261,15 @@ def test_execute_compiled_policy_times_out_infinite_loop_off_main_thread() -> No
     assert "timeout" in (result.error_message or "")
 
 
-def test_execute_compiled_policy_times_out_without_signal_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_execute_compiled_policy_times_out_without_signal_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     sdk, _ = _build_sdk()
     monkeypatch.setattr(execution, "_supports_signal_timeout", lambda: False)
 
-    result = _execute_policy_source("def step(sdk):\n    while True:\n        pass", sdk, timeout_seconds=0.01)
+    result = _execute_policy_source(
+        "def step(sdk):\n    while True:\n        pass", sdk, timeout_seconds=0.01
+    )
 
     assert result.success is False
     assert result.error_type == "PolicyExecutionTimeoutError"
@@ -274,7 +302,9 @@ def _build_sdk() -> tuple[MettagridSDK, object]:
             labels=["friendly"],
             status=["has_heart"],
             visible_entities=[neutral_junction()],
-            known_world=KnownWorldState(explored_regions=["spawn"], frontier_regions=["east_lane"]),
+            known_world=KnownWorldState(
+                explored_regions=["spawn"], frontier_regions=["east_lane"]
+            ),
         ),
         actions=ActionCatalog(
             [

@@ -31,7 +31,9 @@ def test_resolve_api_key_uses_file_before_env(monkeypatch, tmp_path: Path) -> No
     assert value == "file-key"
 
 
-def test_resolve_api_key_ignores_blank_direct_value(monkeypatch, tmp_path: Path) -> None:
+def test_resolve_api_key_ignores_blank_direct_value(
+    monkeypatch, tmp_path: Path
+) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "env-key")
     key_file = tmp_path / "anthropic.key"
     key_file.write_text("file-key\n")
@@ -44,7 +46,9 @@ def test_resolve_api_key_ignores_blank_direct_value(monkeypatch, tmp_path: Path)
     assert value == "file-key"
 
 
-def test_resolve_api_key_falls_back_to_env_when_file_missing(monkeypatch, tmp_path: Path) -> None:
+def test_resolve_api_key_falls_back_to_env_when_file_missing(
+    monkeypatch, tmp_path: Path
+) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "env-key")
 
     value = resolve_api_key(
