@@ -75,6 +75,7 @@ jobs:
           CIBW_BEFORE_ALL_LINUX: |
             ARCH="$(uname -m)"
             python3 -m pip install "pip<25"
+            dnf install -y openal-soft-devel
 
             # Install Bazelisk
             if [ "$ARCH" = "aarch64" ]; then
