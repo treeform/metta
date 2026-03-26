@@ -2,119 +2,175 @@
   description = "Metta development environment";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nixpkgs-python.url = "github:cachix/nixpkgs-python";
   };
 
-  nixConfig = {
-    extra-substituters = [
-      "https://nixpkgs-python.cachix.org"
-    ];
-    extra-trusted-public-keys = [
-      "nixpkgs-python.cachix.org-1:hxjI7pFxTyuTHn2NkvWCrAUcNZLNS3ZAvfYNuYifcEU="
-    ];
-  };
-
-  outputs = { self, nixpkgs, nixpkgs-unstable, nixpkgs-python, ... }:
+  outputs = { self, nixpkgs, nixpkgs-unstable, ... }:
     let
-      system = "x86_64-linux";
-      pkgs = import nixpkgs {
-        inherit system;
-        config.allowUnfree = true;
+      supportedSystems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
+      forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
+
+      nimbyRelease = {
+        x86_64-linux   = { suffix = "Linux-X64";   hash = "sha256-jh5cJ2nGV/WZ+xXcTu8b2GHN7omMYpPSpi3zAML2VMU="; };
+        aarch64-linux  = { suffix = "Linux-ARM64"; hash = "sha256-MJWc9sCCZlS3jC2RgNOQspma0/wtXX5pt4AoUZ7kjKk="; };
+        aarch64-darwin = { suffix = "macOS-ARM64"; hash = "sha256-JDGFj9jjksALrvvrHOwaFzR3V1lBRkFHU5gzyLm2sCw="; };
       };
-      unstable = import nixpkgs-unstable {
-        inherit system;
-        config.allowUnfree = true;
-      };
-      mettaPython = nixpkgs-python.packages.${system}."3.12.11";
     in
     {
-      devShells.${system}.default = pkgs.mkShell {
-        name = "metta-dev";
+      devShells = forAllSystems (system:
+        let
+          pkgs = import nixpkgs {
+            inherit system;
+            config.allowUnfree = true;
+          };
+          unstable = import nixpkgs-unstable {
+            inherit system;
+            config.allowUnfree = true;
+          };
+          mettaPython = unstable.python312;
+          isLinux = pkgs.lib.hasSuffix "linux" system;
+          isDarwin = pkgs.lib.hasSuffix "darwin" system;
+          nimbyInfo = nimbyRelease.${system};
+          nimby = pkgs.stdenv.mkDerivation {
+            pname = "nimby";
+            version = "0.1.26";
+            src = pkgs.fetchurl {
+              url = "https://github.com/treeform/nimby/releases/download/0.1.26/nimby-${nimbyInfo.suffix}";
+              hash = nimbyInfo.hash;
+            };
+            nativeBuildInputs = pkgs.lib.optionals isLinux [ pkgs.autoPatchelfHook ];
+            buildInputs = pkgs.lib.optionals isLinux [ pkgs.glibc ];
+            dontUnpack = true;
+            installPhase = "install -D $src $out/bin/nimby";
+          };
+          # Wrap bazelisk so it's available as `bazel`.
+          bazel = pkgs.runCommand "bazel-wrapper" {} ''
+            mkdir -p $out/bin
+            ln -s ${pkgs.bazelisk}/bin/bazelisk $out/bin/bazel
+            ln -s ${pkgs.bazelisk}/bin/bazelisk $out/bin/bazelisk
+          '';
+          # Dynamic linker path for patchelf'ing binaries that nimby downloads.
+          nixDynamicLinker = pkgs.lib.fileContents "${pkgs.stdenv.cc}/nix-support/dynamic-linker";
 
-        buildInputs = with pkgs; [
-          mettaPython
-          unstable.uv
-          bazel_7
-          stdenv.cc.cc.lib
-          pnpm
-          nodejs_22
-          typescript
+          linuxPackages = with pkgs; [
+            emscripten
+            xorg.libX11
+            xorg.libXext
+            xorg.libXcursor
+            libGL
+            openal
+            udev
+            libevdev
+          ];
+        in
+        {
+          default = pkgs.mkShell {
+            name = "metta-dev";
 
-          nim
-          nimble
-          emscripten
-          xorg.libX11
-          xorg.libXext
-          xorg.libXcursor
-          libGL
-          curl
-          udev
-          libevdev
-          openal
-          zlib
-          zstd
+            buildInputs = with pkgs; [
+              mettaPython
+              unstable.uv
+              bazel
+              stdenv.cc.cc.lib
+              nodejs_22
+              pnpm
+              prettier
+              turbo
+              typescript
 
-          python3Packages.jupyterlab
-        ];
+              argocd
+              gh
+              git
+              gnutar
+              nimby
+              patchelf
+              curl
+              zlib
+              zstd
 
-        shellHook = ''
-          # Prevent uv from downloading its own Python
-          export UV_PYTHON="${mettaPython}/bin/python3.12"
-          # Clear PYTHONPATH to avoid conflicts
-          export PYTHONPATH=""
+              python3Packages.jupyterlab
+            ] ++ pkgs.lib.optionals isLinux linuxPackages;
 
-          # Set LD_LIBRARY_PATH for bazel to run properly during uv sync
-          export LD_LIBRARY_PATH="${pkgs.stdenv.cc.cc.lib}/lib:$LD_LIBRARY_PATH"
+            shellHook = ''
+              # Prevent uv from downloading its own Python
+              export UV_PYTHON="${mettaPython}/bin/python3.12"
+              # Clear PYTHONPATH to avoid conflicts
+              export PYTHONPATH=""
 
-          # Provide X/GL shared libraries for mettascope.
-          export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.xorg.libX11 pkgs.xorg.libXext pkgs.xorg.libXcursor pkgs.libGL pkgs.curl pkgs.udev pkgs.libevdev pkgs.zlib pkgs.openal ]}:$LD_LIBRARY_PATH"
+              # Set LD_LIBRARY_PATH for bazel to run properly during uv sync
+              export LD_LIBRARY_PATH="${pkgs.stdenv.cc.cc.lib}/lib:''${LD_LIBRARY_PATH:-}"
+            '' + pkgs.lib.optionalString isLinux ''
+              # Provide X/GL shared libraries for mettascope.
+              export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.xorg.libX11 pkgs.xorg.libXext pkgs.xorg.libXcursor pkgs.libGL pkgs.openal pkgs.curl pkgs.udev pkgs.libevdev pkgs.zlib]}:$LD_LIBRARY_PATH"
 
-          # Add zstd library path for PyTorch dependencies
-          export LD_LIBRARY_PATH="${pkgs.zstd.out}/lib:$LD_LIBRARY_PATH"
+              # Add zstd library path for PyTorch dependencies
+              export LD_LIBRARY_PATH="${pkgs.zstd.out}/lib:$LD_LIBRARY_PATH"
 
-          # Use a writable cache for Emscripten.
-          # Emscripten default cache points to the read-only nix store, which does not work.
-          export EM_CACHE="$HOME/.cache/emscripten"
-          mkdir -p "$EM_CACHE"
+              # Install Nim via nimby. Downloaded binaries need patchelf for nix.
+              export PATH="$HOME/.nimby/nim/bin:$PATH"
+              NIM_VERSION=$(cat .nim-version)
+              if ! nim --version 2>/dev/null | grep -q "Nim Compiler Version $NIM_VERSION"; then
+                echo "# Installing Nim $NIM_VERSION via nimby..."
+                nimby use "$NIM_VERSION"
+                for bin in "$HOME"/.nimby/nim/bin/nim*; do
+                  [ -f "$bin" ] && patchelf --set-interpreter "${nixDynamicLinker}" "$bin" 2>/dev/null || true
+                done
+              fi
 
-          # Check for AMD GPU (ROCm support) by looking for /dev/kfd
-          if [ -e "/dev/kfd" ]; then
-            echo "# AMD GPU detected, configuring PyTorch for ROCm 6.4"
-            export FORCE_CUDA=0
+              # Use a writable cache for Emscripten.
+              # Emscripten default cache points to the read-only nix store, which does not work.
+              export EM_CACHE="$HOME/.cache/emscripten"
+              mkdir -p "$EM_CACHE"
 
-            # Create and activate virtual environment with uv
-            uv sync
-            source .venv/bin/activate
+              # Check for AMD GPU (ROCm support) by looking for /dev/kfd
+              if [ -e "/dev/kfd" ]; then
+                echo "# AMD GPU detected, configuring PyTorch for ROCm 6.4"
+                export FORCE_CUDA=0
 
-            # Check if ROCm PyTorch is already installed to avoid slow reinstall
-            if python -c "import torch; print(torch.__version__)" 2>/dev/null | grep -q "rocm"; then
-              echo "# ROCm PyTorch already installed, skipping reinstall"
-            else
-              echo "# Installing ROCm PyTorch..."
-              pip install --force-reinstall --extra-index-url https://download.pytorch.org/whl/rocm6.4 torch==2.9.0+rocm6.4 pytorch-triton-rocm==3.5.0
-            fi
-          else
-            echo "# No AMD GPU detected, using default PyTorch installation"
-            # Create and activate a virtual environment with uv
-            uv sync
-            source .venv/bin/activate
-          fi
+                # Create and activate virtual environment with uv
+                uv sync
+                source .venv/bin/activate
 
-          echo "# Python version: $(python --version)"
-          echo "# uv version: $(uv --version)"
-          echo "# -------------------------------------------"
-          echo "# ./tools/run.py train arena run=my_experiment evaluator.evaluate_remote=false"
-          echo "# ./tools/run.py play arena policy_uri=file://./train-dir/my_experiment/checkpoints/YOUR-CHECKPOINT-HERE"
-          echo "# ./tools/run.py replay arena policy_uri=file://./train-dir/my_experiment/checkpoints/YOUR-CHECKPOINT-HERE"
-          echo "# -------------------------------------------"
-          echo "# Jupyter commands:"
-          echo "#   jupyter lab                                    # Start JupyterLab"
-          echo "#   jupyter lab notebooks/colab/Cogames_Training.ipynb  # Open specific notebook"
-          echo "#   jupyter notebook                               # Start classic Jupyter"
-          echo "# -------------------------------------------"
-        '';
-      };
+                # Check if ROCm PyTorch is already installed to avoid slow reinstall
+                if python -c "import torch; print(torch.__version__)" 2>/dev/null | grep -q "rocm"; then
+                  echo "# ROCm PyTorch already installed, skipping reinstall"
+                else
+                  echo "# Installing ROCm PyTorch..."
+                  pip install --force-reinstall --extra-index-url https://download.pytorch.org/whl/rocm6.4 torch==2.9.0+rocm6.4 pytorch-triton-rocm==3.5.0
+                fi
+              else
+                echo "# No AMD GPU detected, using default PyTorch installation"
+                # Create and activate a virtual environment with uv
+                uv sync
+                source .venv/bin/activate
+              fi
+            '' + pkgs.lib.optionalString isDarwin ''
+              # Install Nim via nimby (no patchelf needed on macOS).
+              export PATH="$HOME/.nimby/nim/bin:$PATH"
+              NIM_VERSION=$(cat .nim-version)
+              if ! nim --version 2>/dev/null | grep -q "Nim Compiler Version $NIM_VERSION"; then
+                echo "# Installing Nim $NIM_VERSION via nimby..."
+                nimby use "$NIM_VERSION"
+              fi
+
+              uv sync
+              source .venv/bin/activate
+            '' + ''
+              echo "# Python version: $(python --version)"
+              echo "# uv version: $(uv --version)"
+              echo "# -------------------------------------------"
+              echo "# ./tools/run.py train arena run=my_experiment evaluator.evaluate_remote=false"
+              echo "# ./tools/run.py play arena policy_uri=file://./train-dir/my_experiment/checkpoints/YOUR-CHECKPOINT-HERE"
+              echo "# ./tools/run.py replay arena policy_uri=file://./train-dir/my_experiment/checkpoints/YOUR-CHECKPOINT-HERE"
+              echo "# -------------------------------------------"
+              echo "# Jupyter commands:"
+              echo "#   jupyter lab                                    # Start JupyterLab"
+              echo "#   jupyter lab notebooks/colab/Cogames_Training.ipynb  # Open specific notebook"
+              echo "#   jupyter notebook                               # Start classic Jupyter"
+              echo "# -------------------------------------------"
+            '';
+          };
+        });
     };
 }
