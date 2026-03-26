@@ -32,6 +32,8 @@ SECRET_IDS: dict[str, str] = {
     "ASANA_AGENT_USER_GID": "asana/agent-user-gid",
     "ASANA_RUNNING_TAG_GID": "asana/running-tag-gid",
     "SKYPILOT_API_TOKEN": "skypilot/api-token",
+    "GOOGLE_TRAINBOARD_DOCS_SERVICE_ACCOUNT_JSON": "google/trainboard-docs-service-account-json",
+    "GOOGLE_TRAINBOARD_DOC_ID": "google/trainboard-doc-id",
 }
 
 _cache: dict[str, str] = {}

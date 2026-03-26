@@ -92,19 +92,35 @@ resource "aws_iam_role_policy" "cogent_trainboard_s3" {
   role = aws_iam_role.cogent.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect = "Allow"
-      Action = [
-        "s3:PutObject",
-      ]
-      Resource = "arn:aws:s3:::observatory-private/trainboard/*"
-    }]
+    Statement = [
+      {
+        Sid      = "TrainboardWrite"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject"]
+        Resource = "arn:aws:s3:::observatory-private/trainboard/*"
+      },
+      {
+        Sid      = "TrainboardFeedList"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = "arn:aws:s3:::observatory-private"
+        Condition = {
+          StringLike = { "s3:prefix" = "trainboard/feed/*" }
+        }
+      },
+      {
+        Sid      = "TrainboardFeedRead"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject"]
+        Resource = "arn:aws:s3:::observatory-private/trainboard/feed/*"
+      },
+    ]
   })
 }
 
 # observatory-private bucket policy is managed outside this Terraform workspace.
-# Apply this statement to the bucket policy in account 751442549699 to allow
-# cross-account writes from the cogent role:
+# Apply these statements to the bucket policy in account 751442549699 to allow
+# cross-account access from the cogent role:
 #
 # {
 #   "Version": "2012-10-17",
@@ -112,11 +128,24 @@ resource "aws_iam_role_policy" "cogent_trainboard_s3" {
 #     {
 #       "Sid": "AllowCogentTrainboardWrites",
 #       "Effect": "Allow",
-#       "Principal": {
-#         "AWS": "arn:aws:iam::015142856185:role/cogent-role"
-#       },
+#       "Principal": { "AWS": "arn:aws:iam::015142856185:role/cogent-role" },
 #       "Action": "s3:PutObject",
 #       "Resource": "arn:aws:s3:::observatory-private/trainboard/*"
+#     },
+#     {
+#       "Sid": "AllowCogentTrainboardFeedList",
+#       "Effect": "Allow",
+#       "Principal": { "AWS": "arn:aws:iam::015142856185:role/cogent-role" },
+#       "Action": "s3:ListBucket",
+#       "Resource": "arn:aws:s3:::observatory-private",
+#       "Condition": { "StringLike": { "s3:prefix": "trainboard/feed/*" } }
+#     },
+#     {
+#       "Sid": "AllowCogentTrainboardFeedRead",
+#       "Effect": "Allow",
+#       "Principal": { "AWS": "arn:aws:iam::015142856185:role/cogent-role" },
+#       "Action": "s3:GetObject",
+#       "Resource": "arn:aws:s3:::observatory-private/trainboard/feed/*"
 #     }
 #   ]
 # }

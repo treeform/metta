@@ -142,6 +142,45 @@ When serving/ranking, trainingboard prefers the newer of repo vs state caches.
 - Auto-refresh is every 45 seconds.
 - Header includes a compact legend for the 12 metric abbreviations.
 
-## Helper Script
+## Feed Export to Google Docs
 
-`trainboard/scripts/ingest_asana_project.sh` is a small wrapper around `trainingboard ingest-asana`.
+`trainboard/scripts/export-feed-to-gdoc.py` reads feed items from S3 and writes a human-readable report to a Google
+Doc. Designed to run on the cogent EC2 instance (on-demand via Asana or manually).
+
+### Required secrets (AWS Secrets Manager)
+
+| Env var | Secret ID |
+| ------- | --------- |
+| `GOOGLE_TRAINBOARD_DOCS_SERVICE_ACCOUNT_JSON` | `google/trainboard-docs-service-account-json` |
+| `GOOGLE_TRAINBOARD_DOC_ID` | `google/trainboard-doc-id` |
+
+The script fetches these from Secrets Manager automatically if not already in the environment.
+
+### Required IAM permissions
+
+The cogent role needs `s3:ListBucket` (prefix-scoped to `trainboard/feed/*`) and `s3:GetObject` on
+`observatory-private/trainboard/feed/*`. These are defined in `devops/tf/sandbox/cogent.tf`. If the bucket is
+cross-account, the bucket policy must also grant these actions to `arn:aws:iam::015142856185:role/cogent-role`.
+
+### Usage
+
+```bash
+cd /home/ubuntu/metta
+uv run ./trainboard/scripts/export-feed-to-gdoc.py
+
+# Dry run (prints report to stdout, skips Google Doc write)
+uv run ./trainboard/scripts/export-feed-to-gdoc.py --dry-run
+
+# Overrides
+uv run ./trainboard/scripts/export-feed-to-gdoc.py --bucket observatory-private --prefix trainboard/ --max-posts 50
+```
+
+### Triggering via Asana
+
+Create a task, assign it to the Cogent user (`cogents@softmax.com`), and set the description to instruct the agent to
+run the export script. The poller picks it up within one minute.
+
+## Helper Scripts
+
+- `trainboard/scripts/ingest_asana_project.sh` — wrapper around `trainingboard ingest-asana`
+- `trainboard/scripts/export-feed-to-gdoc.py` — feed export to Google Docs (see above)

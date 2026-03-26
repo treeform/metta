@@ -24,9 +24,11 @@ import credentials as credentials_module
 import jwt
 from credentials import load_credentials
 
-from metta.setup.cogents_sync import merged_skill_dirs, skill_source_roots
-
 METTA_DIR = Path("/home/ubuntu/metta")
+
+sys.path.insert(0, str(METTA_DIR))
+from metta.setup.cogents_sync import merged_skill_dirs, skill_source_roots  # noqa: E402, I001
+
 COGENTS_DIR = Path("/home/ubuntu/cogents")
 WORKTREE_BASE = Path("/home/ubuntu/.agent/worktrees")
 LOG_DIR = Path.home() / ".agent/logs"
