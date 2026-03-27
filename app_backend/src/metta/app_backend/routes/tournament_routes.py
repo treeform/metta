@@ -56,7 +56,6 @@ from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import exclude_from_public_docs, public_api
 from metta.app_backend.tournament import registry as tournament_registry
 from metta.app_backend.tournament.commissioners.base import CommissionerBase
-from metta.app_backend.tournament.commissioners.beta import BetaCommissioner
 from metta.app_backend.tournament.commissioners.factory import build_commissioner
 from metta.app_backend.tournament.commissioners.teams.base import TeamCommissionerBase
 from metta.app_backend.tournament.progress import StageStats, TeamTournamentProgress
@@ -813,11 +812,7 @@ def create_tournament_router() -> APIRouter:
         session: AsyncSession = Depends(get_session),
         mine: bool = Query(default=False, description="Filter to only policies owned by the authenticated user"),
     ) -> list[PolicySummary]:
-        _, season, commissioner = await _resolve_season_and_commissioner_or_404(
-            session,
-            season_name,
-            user=user,
-        )
+        _, season = await _resolve_season_or_404(session, season_name, user=user)
         query = (
             select(PolicyVersion)
             .join(PolicyVersion.pool_players)
@@ -891,10 +886,6 @@ def create_tournament_router() -> APIRouter:
                     entered_at=min(pp.created_at for pp in season_pool_players).isoformat(),
                 )
             )
-
-        if isinstance(commissioner, BetaCommissioner):
-            visible_policy_ids = await commissioner.get_visible_policy_version_ids()
-            results = [result for result in results if result.policy.id in visible_policy_ids]
 
         return sorted(results, key=lambda x: x.entered_at, reverse=True)
 

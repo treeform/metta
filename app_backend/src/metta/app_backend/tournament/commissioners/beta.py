@@ -1,15 +1,12 @@
 import logging
-from datetime import datetime
 from uuid import UUID
 
 from sqlmodel import col, func, select
 
 # pyright: reportArgumentType=false
-from metta.app_backend.database import get_db, with_db
-from metta.app_backend.models.policies import Policy, PolicyVersion
+from metta.app_backend.database import get_db
 from metta.app_backend.models.tournament import Match, MatchPlayer, MatchStatus, MembershipAction, Pool, PoolPlayer
 from metta.app_backend.tournament.commissioners.base import CommissionerBase, MembershipChangeRequest
-from metta.app_backend.tournament.referees.base import LeaderboardStatsRow
 from metta.app_backend.tournament.referees.pairing import PairingReferee
 from metta.app_backend.tournament.referees.selfplay import MAX_FAILED_ATTEMPTS, SelfPlayReferee
 from metta.app_backend.tournament.settings import PROMOTION_MIN_SCORE
@@ -28,70 +25,6 @@ class BetaCommissioner(CommissionerBase):
     }
     summary = "Policies start in qualifying; promoted to competition if score meets threshold"
     promotion_min_score = PROMOTION_MIN_SCORE
-
-    async def _get_freeplay_policy_display_ids_from_rows(
-        self,
-        leaderboard_rows: list[LeaderboardStatsRow],
-    ) -> set[UUID]:
-        session = get_db()
-        policy_rows = (
-            await session.execute(
-                select(
-                    Policy.user_id,
-                    PolicyVersion.id,
-                    func.min(PoolPlayer.created_at).label("entered_at"),
-                )
-                .join(PolicyVersion.policy)
-                .join(PolicyVersion.pool_players)
-                .join(PoolPlayer.pool)
-                .where(Pool.season_id == self.season_id)
-                .group_by(Policy.user_id, PolicyVersion.id)
-            )
-        ).all()
-
-        if not policy_rows:
-            return set()
-
-        latest_by_user: dict[str, tuple[datetime, UUID]] = {}
-        policy_owner_and_entry_by_id: dict[UUID, tuple[str, datetime]] = {}
-        for user_id, policy_version_id, entered_at in policy_rows:
-            if entered_at is None:
-                continue
-            policy_owner_and_entry_by_id[policy_version_id] = (user_id, entered_at)
-            current_latest = latest_by_user.get(user_id)
-            candidate = (entered_at, str(policy_version_id))
-            if current_latest is None or candidate > (current_latest[0], str(current_latest[1])):
-                latest_by_user[user_id] = (entered_at, policy_version_id)
-
-        visible_ids = {policy_version_id for _, policy_version_id in latest_by_user.values()}
-
-        best_by_user: dict[str, tuple[float, datetime, str, UUID]] = {}
-        for row in leaderboard_rows:
-            owner_and_entry = policy_owner_and_entry_by_id.get(row.policy_version_id)
-            if owner_and_entry is None:
-                continue
-            user_id, entered_at = owner_and_entry
-            candidate = (row.score, entered_at, str(row.policy_version_id), row.policy_version_id)
-            current_best = best_by_user.get(user_id)
-            if current_best is None or candidate > current_best:
-                best_by_user[user_id] = candidate
-
-        visible_ids.update(policy_version_id for _, _, _, policy_version_id in best_by_user.values())
-        return visible_ids
-
-    @with_db
-    async def get_visible_policy_version_ids(self, pool_name: str | None = None) -> set[UUID]:
-        leaderboard_rows = await super().get_leaderboard_with_stats(pool_name=pool_name)
-        return await self._get_freeplay_policy_display_ids_from_rows(leaderboard_rows)
-
-    @with_db
-    async def get_leaderboard_with_stats(self, pool_name: str | None = None) -> list[LeaderboardStatsRow]:
-        leaderboard_rows = await super().get_leaderboard_with_stats(pool_name=pool_name)
-        if not leaderboard_rows:
-            return []
-
-        visible_ids = await self._get_freeplay_policy_display_ids_from_rows(leaderboard_rows)
-        return [row for row in leaderboard_rows if row.policy_version_id in visible_ids]
 
     def get_new_submission_membership_changes(self, policy_version_id: UUID) -> list[MembershipChangeRequest]:
         return [
