@@ -234,6 +234,20 @@ def test_anthropic_cyborg_policy_parses_record_step_traces_false_string() -> Non
     assert cast(Any, policy)._pilot_session_kwargs["record_step_traces"] is False
 
 
+def test_anthropic_cyborg_policy_parses_starter_review_step_string() -> None:
+    mission = make_cogsguard_mission(num_agents=1, max_steps=20)
+    env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env())
+
+    policy = AnthropicCyborgPolicy(
+        env_info,
+        model="fake",
+        client=_FakeClient(""),
+        starter_review_step="240",
+    )
+
+    assert cast(Any, policy)._starter_review_step == 240
+
+
 def test_anthropic_cyborg_policy_keeps_runtime_timeout_in_sync_with_rollout_timeout() -> (
     None
 ):
@@ -336,6 +350,44 @@ def test_anthropic_cyborg_policy_collects_resources_in_live_simulation() -> None
 
     assert any(amount > 0 for amount in gained_by_resource.values())
     assert sum(gained_by_resource.values()) > 0
+
+
+def test_anthropic_cyborg_policy_processes_starter_review_checkpoint() -> None:
+    fake_client = _FakeClient(
+        _review_response(_directive_policy_source(note="checkpoint rewrite"))
+    )
+
+    mission = make_cogsguard_mission(num_agents=1, max_steps=180)
+    env_cfg = mission.make_env()
+    env_info = PolicyEnvInterface.from_mg_cfg(env_cfg)
+    sim = Simulation(env_cfg, seed=42)
+    policy = AnthropicCyborgPolicy(
+        env_info,
+        model="fake",
+        client=fake_client,
+        background_reviews=False,
+        starter_review_step=160,
+    )
+
+    for _step in range(159):
+        action = policy.agent_policy(0).step(sim.agent(0).observation)
+        sim.agent(0).set_action(action)
+        sim.step()
+
+    assert len(fake_client.messages.calls) == 0
+
+    for _step in range(2):
+        action = policy.agent_policy(0).step(sim.agent(0).observation)
+        sim.agent(0).set_action(action)
+        sim.step()
+
+    session = cast(Any, policy)._pilot_sessions[0]
+    agent_policy = cast(Any, policy.agent_policy(0))
+
+    assert len(fake_client.messages.calls) == 1
+    assert session.generation_count == 2
+    assert session.last_generation_reason == "starter_review_checkpoint"
+    assert agent_policy._current_directive.note == "checkpoint rewrite"
 
 
 def test_slanky_single_agent_miner_resolves_team_alignment_and_gets_gear() -> None:

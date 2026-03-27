@@ -842,7 +842,9 @@ def test_build_memory_store_reloads_persisted_semantic_memory_and_scratchpad(
     assert build_pilot_memory_store(scratchpad_only_store)["goal"] == "hold east"
 
 
-def _make_agent_policy_with_recording() -> tuple[CogletPolicy, _RecordingPilotSession]:
+def _make_agent_policy_with_recording(
+    *, starter_review_step: int = 160
+) -> tuple[CogletPolicy, _RecordingPilotSession]:
     """Build a CogletPolicy wired to a _RecordingPilotSession via CyborgCogPolicy.
 
     We use the Anthropic subclasses as concrete implementations since CyborgCogPolicy
@@ -870,7 +872,12 @@ def _make_agent_policy_with_recording() -> tuple[CogletPolicy, _RecordingPilotSe
         def __init__(self) -> None:
             self.messages = _FakeMessages()
 
-    policy = AnthropicCyborgPolicy(env_info, model="fake", client=_FakeClient())
+    policy = AnthropicCyborgPolicy(
+        env_info,
+        model="fake",
+        client=_FakeClient(),
+        starter_review_step=starter_review_step,
+    )
     agent_policy = cast(CogletPolicy, policy.agent_policy(0))
     cast(Any, agent_policy)._pilot_session = recording_session
     return agent_policy, recording_session
@@ -1106,6 +1113,129 @@ def test_agent_policy_skips_review_for_seeded_starter_policy() -> None:
         agent_policy._maybe_schedule_runtime_review()
 
     assert recording_session.runtime_reviews == []
+
+
+def test_agent_policy_requests_one_starter_review_checkpoint() -> None:
+    agent_policy, recording_session = _make_agent_policy_with_recording(
+        starter_review_step=160
+    )
+    recording_session.last_generation_reason = "initial_generation"
+    recording_session.using_local_starter_policy = True
+
+    for step in range(156, 163):
+        agent_policy._step_index = step
+        agent_policy._last_global_pos = (10, 10 + (step - 156))
+        agent_policy._infos = {
+            "subtask": "mine_silicon",
+            "summary": "mine_silicon",
+            "target_kind": "silicon_extractor",
+            "target_position": "12,10",
+            "directive_objective": "resource_coverage",
+            "directive_resource_bias": "silicon",
+            "heart": 1,
+        }
+        agent_policy._maybe_schedule_runtime_review()
+
+    assert len(recording_session.runtime_reviews) == 1
+    review = recording_session.runtime_reviews[0]
+    assert review["trigger_name"] == "starter_review_checkpoint"
+    assert (
+        "Starter slanky reached the planned review checkpoint."
+        in review["request_summary"]
+    )
+    assert "mine_silicon" in review["extra_context"]
+    assert "starter_review_step: 160" in review["extra_context"]
+
+
+def test_agent_policy_retries_starter_review_checkpoint_when_still_seeded() -> None:
+    agent_policy, recording_session = _make_agent_policy_with_recording(
+        starter_review_step=160
+    )
+    recording_session.last_generation_reason = "initial_generation"
+    recording_session.using_local_starter_policy = True
+
+    for step in (160, 200, 256):
+        agent_policy._step_index = step
+        agent_policy._last_global_pos = (10, 10 + (step - 160))
+        agent_policy._infos = {
+            "subtask": "mine_silicon",
+            "summary": "mine_silicon",
+            "target_kind": "silicon_extractor",
+            "target_position": "12,10",
+            "directive_objective": "resource_coverage",
+            "directive_resource_bias": "silicon",
+            "heart": 1,
+        }
+        agent_policy._maybe_schedule_runtime_review()
+
+    assert [review["trigger_name"] for review in recording_session.runtime_reviews] == [
+        "starter_review_checkpoint",
+        "starter_review_checkpoint",
+    ]
+
+
+def test_agent_policy_can_disable_starter_review_checkpoint() -> None:
+    agent_policy, recording_session = _make_agent_policy_with_recording(
+        starter_review_step=0
+    )
+    recording_session.last_generation_reason = "initial_generation"
+    recording_session.using_local_starter_policy = True
+
+    for step in range(156, 163):
+        agent_policy._step_index = step
+        agent_policy._last_global_pos = (10, 10 + (step - 156))
+        agent_policy._infos = {
+            "subtask": "mine_silicon",
+            "summary": "mine_silicon",
+            "target_kind": "silicon_extractor",
+            "target_position": "12,10",
+            "directive_objective": "resource_coverage",
+            "directive_resource_bias": "silicon",
+            "heart": 1,
+        }
+        agent_policy._maybe_schedule_runtime_review()
+
+    assert recording_session.runtime_reviews == []
+
+
+def test_agent_policy_clears_seeded_runtime_history_after_rewrite() -> None:
+    agent_policy, recording_session = _make_agent_policy_with_recording(
+        starter_review_step=0
+    )
+    recording_session.last_generation_reason = "initial_generation"
+    recording_session.using_local_starter_policy = True
+
+    starter_positions = [(10, 10), (10, 11), (10, 10), (10, 11), (10, 10)]
+    for step, position in enumerate(starter_positions, start=156):
+        agent_policy._step_index = step
+        agent_policy._last_global_pos = position
+        agent_policy._infos = {
+            "subtask": "mine_silicon",
+            "summary": "mine_silicon",
+            "target_kind": "silicon_extractor",
+            "target_position": "12,10",
+            "directive_objective": "resource_coverage",
+            "oscillation_steps": 6,
+        }
+        agent_policy._maybe_schedule_runtime_review()
+
+    recording_session.generation_count = 2
+    recording_session.using_local_starter_policy = False
+    recording_session.last_generation_reason = "runtime_review"
+    agent_policy._step_index = 161
+    agent_policy._last_global_pos = (10, 11)
+    agent_policy._infos = {
+        "subtask": "mine_silicon",
+        "summary": "mine_silicon",
+        "target_kind": "silicon_extractor",
+        "target_position": "12,10",
+        "directive_objective": "resource_coverage",
+        "oscillation_steps": 6,
+    }
+    agent_policy._maybe_schedule_runtime_review()
+
+    assert recording_session.runtime_reviews == []
+    assert len(cast(Any, agent_policy)._recent_runtime_observations) == 1
 
 
 def test_agent_policy_can_revisit_resource_coverage_stagnation_after_a_rewrite() -> (

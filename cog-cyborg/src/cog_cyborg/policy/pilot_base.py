@@ -64,6 +64,7 @@ _BOOTSTRAP_STAGNATION_REVIEW_COOLDOWN_STEPS = 192
 _PRESSURE_STAGNATION_HISTORY_STEPS = 12
 _PRESSURE_STAGNATION_REVIEW_MIN_STEP = 220
 _PRESSURE_STAGNATION_REVIEW_COOLDOWN_STEPS = 96
+_STARTER_REVIEW_RETRY_COOLDOWN_STEPS = 96
 _POST_REWRITE_RUNTIME_REVIEW_QUIET_STEPS = 96
 _HIGH_CHURN_POST_REWRITE_RUNTIME_REVIEW_QUIET_STEPS = 128
 _HIGH_CHURN_GLOBAL_STAGNATION_MIN_GENERATION_COUNT = 6
@@ -115,6 +116,7 @@ class CogletPolicy(SemanticCogAgentPolicy):
         shared_junctions: dict[tuple[int, int], tuple[str | None, int]],
         pilot_session: PilotSession,
         slanky_agent_policy: SlankyAgentPolicy,
+        starter_review_step: int,
     ) -> None:
         super().__init__(
             policy_env_info,
@@ -125,11 +127,18 @@ class CogletPolicy(SemanticCogAgentPolicy):
         )
         self._pilot_session = pilot_session
         self._slanky_agent_policy = slanky_agent_policy
+        self._starter_review_step = starter_review_step
         self._memory = build_pilot_memory_store(pilot_session.artifact_store)
         self._recent_runtime_observations: deque[_RuntimeObservation] = deque(
             maxlen=_RUNTIME_OBSERVATION_WINDOW
         )
         self._runtime_review_steps: dict[str, int] = {}
+        self._runtime_observation_generation_count = int(
+            getattr(pilot_session, "generation_count", 0)
+        )
+        self._runtime_observation_seeded_starter_policy = (
+            self._using_seeded_starter_policy()
+        )
 
     @property
     def infos(self) -> dict[str, Any]:
@@ -173,6 +182,12 @@ class CogletPolicy(SemanticCogAgentPolicy):
         self._memory = build_pilot_memory_store(self._pilot_session.artifact_store)
         self._recent_runtime_observations.clear()
         self._runtime_review_steps.clear()
+        self._runtime_observation_generation_count = int(
+            getattr(self._pilot_session, "generation_count", 0)
+        )
+        self._runtime_observation_seeded_starter_policy = (
+            self._using_seeded_starter_policy()
+        )
         self._slanky_agent_policy.reset(simulation=simulation)
 
     def _step_with_low_level_base(
@@ -285,17 +300,76 @@ class CogletPolicy(SemanticCogAgentPolicy):
     def _mark_review_step(self, key: str) -> None:
         self._runtime_review_steps[key] = self._step_index
 
-    def _maybe_schedule_runtime_review(self) -> None:
-        current_position = self._last_global_pos
-        if current_position is None:
-            return
-        if (
+    def _using_seeded_starter_policy(self) -> bool:
+        return (
             getattr(self._pilot_session, "using_local_starter_policy", False)
             and getattr(self._pilot_session, "generation_count", 0) <= 1
             and getattr(self._pilot_session, "last_generation_reason", "manual_review")
             == "initial_generation"
+        )
+
+    def _maybe_schedule_starter_review(self) -> None:
+        if (
+            self._starter_review_step <= 0
+            or self._step_index < self._starter_review_step
         ):
             return
+        if not self._review_ready(
+            "starter_review_checkpoint",
+            cooldown_steps=_STARTER_REVIEW_RETRY_COOLDOWN_STEPS,
+        ):
+            return
+        latest = self._recent_runtime_observations[-1]
+        request_summary = (
+            "Starter slanky reached the planned review checkpoint. "
+            "Rewrite the local policy to keep the working base behavior, but change role, resource_bias, "
+            "objective, or helper usage where the recent low-level telemetry shows it getting stuck or missing "
+            "strategic opportunities."
+        )
+        self._schedule_runtime_review(
+            message="Starter slanky review checkpoint reached.",
+            trigger_name="starter_review_checkpoint",
+            request_summary=request_summary,
+            data={
+                "subtask": latest.subtask,
+                "target_kind": latest.target_kind,
+                "target_position": latest.target_position,
+                "objective": latest.objective or "resource_coverage",
+                "directive_resource_bias": latest.directive_resource_bias or "-",
+                "heart": latest.heart,
+                "starter_review_step": self._starter_review_step,
+            },
+            extra_lines=[
+                self._runtime_subtasks_line(),
+                self._runtime_targets_line(),
+                self._runtime_hearts_line(),
+                f"- current_subtask: {latest.subtask}",
+                f"- current_target_kind: {latest.target_kind}",
+                f"- current_target_position: {latest.target_position}",
+                f"- objective: {latest.objective or 'resource_coverage'}",
+                f"- directive_resource_bias: {latest.directive_resource_bias or '-'}",
+                f"- heart: {latest.heart}",
+                f"- starter_review_step: {self._starter_review_step}",
+            ],
+        )
+        self._mark_review_step("starter_review_checkpoint")
+
+    def _refresh_runtime_observation_window(self) -> None:
+        generation_count = int(getattr(self._pilot_session, "generation_count", 0))
+        seeded_starter_policy = self._using_seeded_starter_policy()
+        if (
+            generation_count != self._runtime_observation_generation_count
+            or seeded_starter_policy != self._runtime_observation_seeded_starter_policy
+        ):
+            self._recent_runtime_observations.clear()
+        self._runtime_observation_generation_count = generation_count
+        self._runtime_observation_seeded_starter_policy = seeded_starter_policy
+
+    def _maybe_schedule_runtime_review(self) -> None:
+        current_position = self._last_global_pos
+        if current_position is None:
+            return
+        self._refresh_runtime_observation_window()
         observation = _RuntimeObservation(
             step=self._step_index,
             position=current_position,
@@ -307,6 +381,9 @@ class CogletPolicy(SemanticCogAgentPolicy):
             heart=int(self._infos.get("heart", 0)),
         )
         self._recent_runtime_observations.append(observation)
+        if self._using_seeded_starter_policy():
+            self._maybe_schedule_starter_review()
+            return
         if self._is_two_cell_extractor_oscillation():
             if not self._review_ready(
                 "runtime_oscillation", cooldown_steps=_OSCILLATION_REVIEW_COOLDOWN_STEPS
@@ -745,6 +822,7 @@ class CyborgCogPolicy(MettagridSemanticPolicy):
         super().__init__(policy_env_info, device=device)
         self._artifact_root = resolve_debug_artifact_root(kwargs.get("artifact_dir"))
         self._slanky_config = build_slanky_config(policy_env_info)
+        self._starter_review_step = max(0, int(kwargs.get("starter_review_step", 160)))
         self._slanky_shared: dict[str, Any] = {}
         self._shared_pilot_context = SharedPilotContext()
         self._pilot_sessions: dict[int, PilotSession] = {}
@@ -798,6 +876,7 @@ class CyborgCogPolicy(MettagridSemanticPolicy):
                     config=self._slanky_config,
                     shared=self._slanky_shared,
                 ),
+                starter_review_step=self._starter_review_step,
             )
         return self._agent_policies[agent_id]
 
