@@ -126,7 +126,7 @@
               export LD_LIBRARY_PATH="${pkgs.stdenv.cc.cc.lib}/lib:''${LD_LIBRARY_PATH:-}"
             '' + pkgs.lib.optionalString isLinux ''
               # Provide X/GL shared libraries for mettascope.
-              export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.xorg.libX11 pkgs.xorg.libXext pkgs.xorg.libXcursor pkgs.libGL pkgs.openal pkgs.curl pkgs.udev pkgs.libevdev pkgs.zlib]}:$LD_LIBRARY_PATH"
+              export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.xorg.libX11 pkgs.xorg.libXext pkgs.xorg.libXcursor pkgs.libGL pkgs.openal pkgs.openssl pkgs.curl pkgs.udev pkgs.libevdev pkgs.zlib]}:$LD_LIBRARY_PATH"
 
               # Add zstd library path for PyTorch dependencies
               export LD_LIBRARY_PATH="${pkgs.zstd.out}/lib:$LD_LIBRARY_PATH"
