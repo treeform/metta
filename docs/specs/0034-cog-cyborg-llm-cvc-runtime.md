@@ -10,7 +10,7 @@
 bounded `main.py`, editable `memory.md`, editable `plan.md`, and append-only runtime artifacts. `main.py` defines
 `step(sdk)` and returns a `MacroDirective`-shaped dict describing strategy, not primitive actions. The default starter
 `main.py` is seeded locally, so first startup does not require an initial LLM generation. The canonical low-level
-executor is the vendored slanky policy surface, and each `PilotAgentPolicy` directly owns a canonical
+executor is the vendored slanky policy surface, and each `CogletPolicy` directly owns a canonical
 `SlankyAgentPolicy` that the runtime steers before each step.
 
 `AnthropicCyborgPolicy` is the canonical live entrypoint on `main`. `OpenAICyborgPolicy` is the same runtime shape with
@@ -54,8 +54,8 @@ executor that turns returned directives into actual gameplay.
 The runtime on `main` is:
 
 1. `AnthropicCyborgPolicy` or `OpenAICyborgPolicy`
-2. `PilotCyborgPolicy`
-3. one `PilotAgentPolicy` per cog
+2. `CyborgCogPolicy`
+3. one `CogletPolicy` per cog
 4. one `PilotSession` per cog
 5. one `LivePolicyBundleSession` per cog
 6. bounded execution of `main.py` as `step(sdk)`
@@ -66,7 +66,7 @@ The control split is simple:
 
 - the LLM writes and revises a small `main.py`
 - `main.py` returns a strategic directive
-- `PilotAgentPolicy` maps the useful parts of that directive onto the slanky low-level base
+- `CogletPolicy` maps the useful parts of that directive onto the slanky low-level base
 - `SlankyAgentPolicy` turns that into concrete simulator actions
 - the runtime owns prompting, review scheduling, validation, artifacts, and transcript/debug projection
 
@@ -77,7 +77,7 @@ The public live policy classes are:
 - `AnthropicCyborgPolicy`
 - `OpenAICyborgPolicy`
 
-Both extend `PilotCyborgPolicy`. The provider-specific subclasses only supply:
+Both extend `CyborgCogPolicy`. The provider-specific subclasses only supply:
 
 - the provider session class
 - provider credential kwargs
@@ -94,10 +94,10 @@ default.
 
 ### Per-Cog Session Model
 
-`PilotCyborgPolicy.agent_policy(agent_id)` creates one isolated runtime stack per cog:
+`CyborgCogPolicy.agent_policy(agent_id)` creates one isolated runtime stack per cog:
 
 - one `PilotSession`
-- one `PilotAgentPolicy`
+- one `CogletPolicy`
 - one artifact root under `agent-{id}` when artifacts are enabled
 
 Isolation is per cog:
@@ -287,7 +287,7 @@ contains `review=ReviewRequest(...)`.
 
 ### Runtime-Authored Reviews
 
-The policy code is not the only review source. `PilotAgentPolicy` also monitors the low-level executor and can enqueue
+The policy code is not the only review source. `CogletPolicy` also monitors the low-level executor and can enqueue
 runtime-authored review logs when low-level behavior gets stuck. Current triggers include:
 
 - two-cell extractor oscillation
@@ -333,9 +333,9 @@ The canonical low-level executor is the vendored `SlankyAgentPolicy`.
 
 On each step:
 
-- `PilotAgentPolicy` builds the current `MettagridState` and runs `main.py`
+- `CogletPolicy` builds the current `MettagridState` and runs `main.py`
 - the returned `MacroDirective` updates cyborg runtime state and transcript/debug context
-- `PilotAgentPolicy` pushes the currently meaningful controls into its owned slanky agent before stepping:
+- `CogletPolicy` pushes the currently meaningful controls into its owned slanky agent before stepping:
   - `role` can request a slanky role change
   - `resource_bias` can override the current target resource selection
 - slanky then chooses the concrete simulator action
@@ -348,7 +348,7 @@ consistently inside the environment.
 
 ### Debug And Transcript Surface
 
-`PilotAgentPolicy.infos` exports the current cyborg state through:
+`CogletPolicy.infos` exports the current cyborg state through:
 
 - `pilot_generation_count`
 - `pilot_objective`

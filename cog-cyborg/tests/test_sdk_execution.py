@@ -286,8 +286,14 @@ def test_render_sdk_reference_includes_actions_helpers_and_memory() -> None:
     assert "capture_junction" in rendered
     assert "select_nearest_junction" in rendered
     assert "CONTROL PRIMITIVES" in rendered
-    assert "target_entity_id: exact focus lock" in rendered
-    assert "resource_bias: resource-type preference only" in rendered
+    assert (
+        "target_entity_id: strategic hint recorded for reviews and later rewrites"
+        in rendered
+    )
+    assert (
+        "role/resource_bias/objective: steer the slanky-backed low-level base and current phase"
+        in rendered
+    )
     assert "SCRATCHPAD" in rendered
     assert "Capture neutral junctions with hearts." in rendered
     assert "Saw neutral junction." in rendered

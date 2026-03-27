@@ -1,6 +1,19 @@
 from __future__ import annotations
 
+from cog_cyborg.policy import CogletPolicy, CyborgCogPolicy
+from cog_cyborg.policy.anthropic_pilot import (
+    AnthropicCogletPolicy,
+    AnthropicCyborgPolicy,
+)
+from cog_cyborg.policy.openai_pilot import OpenAICogletPolicy, OpenAICyborgPolicy
 from mettagrid.policy.loader import resolve_policy_class_path
+
+
+def test_provider_policies_use_coglet_and_cyborg_cog_base_names() -> None:
+    assert issubclass(AnthropicCogletPolicy, CogletPolicy)
+    assert issubclass(OpenAICogletPolicy, CogletPolicy)
+    assert issubclass(AnthropicCyborgPolicy, CyborgCogPolicy)
+    assert issubclass(OpenAICyborgPolicy, CyborgCogPolicy)
 
 
 def test_anthropic_cyborg_policy_short_names_resolve() -> None:

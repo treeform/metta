@@ -2,24 +2,24 @@ from __future__ import annotations
 
 from typing import Any
 
-from cog_cyborg.policy.pilot_base import PilotAgentPolicy, PilotCyborgPolicy
+from cog_cyborg.policy.pilot_base import CogletPolicy, CyborgCogPolicy
 from cog_cyborg.runtime.anthropic_pilot import AnthropicPilotSession
 
 __all__ = [
     "AnthropicCyborgPolicy",
-    "AnthropicPilotAgentPolicy",
+    "AnthropicCogletPolicy",
     "AnthropicPilotSession",
 ]
 
 
-class AnthropicPilotAgentPolicy(PilotAgentPolicy):
+class AnthropicCogletPolicy(CogletPolicy):
     pass
 
 
-class AnthropicCyborgPolicy(PilotCyborgPolicy):
+class AnthropicCyborgPolicy(CyborgCogPolicy):
     short_names = ["anthropic-cyborg", "claude-cyborg", "cyborg-anthropic"]
     _session_class = AnthropicPilotSession
-    _agent_policy_class = AnthropicPilotAgentPolicy
+    _agent_policy_class = AnthropicCogletPolicy
     _background_reviews_default = True
 
     def _provider_session_kwargs(self, kwargs: dict[str, Any]) -> dict[str, Any]:

@@ -8,7 +8,7 @@ from typing import Any, cast
 
 from cog_cyborg.memory import MemoryStore
 from cog_cyborg.policy.anthropic_pilot import AnthropicCyborgPolicy
-from cog_cyborg.policy.pilot_base import PilotAgentPolicy
+from cog_cyborg.policy.pilot_base import CogletPolicy
 from cog_cyborg.providers import (
     CodeReviewRequest,
     CodeReviewResponse,
@@ -842,13 +842,11 @@ def test_build_memory_store_reloads_persisted_semantic_memory_and_scratchpad(
     assert build_pilot_memory_store(scratchpad_only_store)["goal"] == "hold east"
 
 
-def _make_agent_policy_with_recording() -> tuple[
-    PilotAgentPolicy, _RecordingPilotSession
-]:
-    """Build a PilotAgentPolicy wired to a _RecordingPilotSession via PilotCyborgPolicy.
+def _make_agent_policy_with_recording() -> tuple[CogletPolicy, _RecordingPilotSession]:
+    """Build a CogletPolicy wired to a _RecordingPilotSession via CyborgCogPolicy.
 
-    We use the Anthropic subclasses as concrete implementations since PilotCyborgPolicy
-    is abstract; the telemetry logic lives entirely in the base PilotAgentPolicy.
+    We use the Anthropic subclasses as concrete implementations since CyborgCogPolicy
+    is abstract; the telemetry logic lives entirely in the base CogletPolicy.
     """
     mission = make_cogsguard_mission(num_agents=1, max_steps=max(900, 1))
     env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env())
@@ -873,7 +871,7 @@ def _make_agent_policy_with_recording() -> tuple[
             self.messages = _FakeMessages()
 
     policy = AnthropicCyborgPolicy(env_info, model="fake", client=_FakeClient())
-    agent_policy = cast(PilotAgentPolicy, policy.agent_policy(0))
+    agent_policy = cast(CogletPolicy, policy.agent_policy(0))
     cast(Any, agent_policy)._pilot_session = recording_session
     return agent_policy, recording_session
 
@@ -890,7 +888,7 @@ def test_agent_policy_step_with_low_level_base_populates_runtime_review_fields()
     )
 
     def _fake_slanky_step(_obs: object) -> str:
-        cast(Any, agent_policy)._low_level_agent_policy._infos = {
+        cast(Any, agent_policy)._slanky_agent_policy._infos = {
             "role": "miner",
             "goal": "MineResource",
             "target": "12,10",
@@ -898,7 +896,7 @@ def test_agent_policy_step_with_low_level_base_populates_runtime_review_fields()
         }
         return "delegated-action"
 
-    cast(Any, agent_policy)._low_level_agent_policy.step = _fake_slanky_step
+    cast(Any, agent_policy)._slanky_agent_policy.step = _fake_slanky_step
 
     action = agent_policy._step_with_low_level_base(
         obs=object(),

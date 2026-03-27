@@ -41,8 +41,8 @@ from mettagrid.policy.policy import AgentPolicy
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 
 __all__ = [
-    "PilotAgentPolicy",
-    "PilotCyborgPolicy",
+    "CogletPolicy",
+    "CyborgCogPolicy",
 ]
 
 _ELEMENTS = ("carbon", "oxygen", "germanium", "silicon")
@@ -104,7 +104,7 @@ def _slanky_goal_summary(
     return goal or STARTER_POLICY_NAME, ""
 
 
-class PilotAgentPolicy(SemanticCogAgentPolicy):
+class CogletPolicy(SemanticCogAgentPolicy):
     def __init__(
         self,
         policy_env_info: PolicyEnvInterface,
@@ -730,9 +730,9 @@ class PilotAgentPolicy(SemanticCogAgentPolicy):
         return len(positions) <= 4
 
 
-class PilotCyborgPolicy(MettagridSemanticPolicy):
+class CyborgCogPolicy(MettagridSemanticPolicy):
     _session_class: type[PilotSession]
-    _agent_policy_class: type[PilotAgentPolicy]
+    _agent_policy_class: type[CogletPolicy]
     minimum_action_timeout_ms = 30_000
     _background_reviews_default = False
 
