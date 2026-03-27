@@ -23,7 +23,7 @@ pip install cortexcore
 - [Architecture](#architecture)
   - [Why This Design](#why-this-design)
   - [Uniform Interface Design](#uniform-interface-design)
-  - [Tissues](#tissues)
+  - [Fabric](#fabric)
 - [Quick Start](#quick-start)
   - [Built-In Cells](#built-in-cells)
   - [Global Overrides](#global-overrides)
@@ -117,9 +117,9 @@ Typical state structure:
 
 This uniformity lets you treat a deep memory stack like any other recurrent module.
 
-### Tissues
+### Fabric
 
-Cortex also includes a standalone **tissue** substrate. A tissue is not a layered stack. It is a spatial recurrent
+Cortex also includes a standalone **fabric** substrate. A fabric is not a layered stack. It is a spatial recurrent
 medium made of many small cells arranged on a 2D or 3D lattice, with sparse local communication defined by anatomy.
 
 Biologically, the intuition is closer to a small cortical patch than to a sequence of layers:
@@ -129,43 +129,43 @@ Biologically, the intuition is closer to a small cortical patch than to a sequen
 - boundary cells act as sensory or readout interfaces
 - information can propagate through the substrate over multiple timesteps
 
-Feature-wise, a tissue has four pieces:
+Feature-wise, a fabric has four pieces:
 
 1. **Anatomy**
    - the lattice shape, cell arrangement, and initial sparse connectivity mask
    - built from `width`, `height`, optional `depth`, local radius, optional patch edges, and boundary port widths
 2. **Cell families**
-   - recurrent cell types assigned across the recurrent tissue population
+   - recurrent cell types assigned across the recurrent fabric population
    - the current built-in families are `sLSTM` and `AxonCell`
 3. **Visible cell snapshot**
    - a persistent tensor `state["cells"]` with shape `[B, N, H_cell]`
-   - this is the visible tissue state used for the next timestep's message passing
+   - this is the visible fabric state used for the next timestep's message passing
 4. **Private family state**
    - per-family recurrent internals stored alongside `state["cells"]`
 
 The public builder flow is:
 
 ```python
-from cortex.tissue import TissueConfig, TissueFamilyConfig, build_tissue, init_tissue
+from cortex.fabric import FabricConfig, FabricFamilyConfig, build_fabric, init_fabric
 
-spec = init_tissue(
-    TissueConfig(
+spec = init_fabric(
+    FabricConfig(
         width=32,
         height=32,
         hidden_size=16,
         families={
-            "slstm": TissueFamilyConfig(family_type="slstm"),
-            "axoncell": TissueFamilyConfig(family_type="axoncell"),
+            "slstm": FabricFamilyConfig(family_type="slstm"),
+            "axoncell": FabricFamilyConfig(family_type="axoncell"),
         },
         cell_mix={"slstm": 0.7, "axoncell": 0.3},
         default_k=1,
     )
 )
 
-tissue = build_tissue(spec, d_hidden=128)
+fabric = build_fabric(spec, d_hidden=128)
 ```
 
-`init_tissue(...)` constructs the static anatomy and returns a `TissueSpec` with:
+`init_fabric(...)` constructs the static anatomy and returns a `FabricSpec` with:
 
 - coordinates
 - family layout
@@ -173,32 +173,32 @@ tissue = build_tissue(spec, d_hidden=128)
 - sparse neighbor tables
 - slot embeddings
 
-`build_tissue(...)` returns either:
+`build_fabric(...)` returns either:
 
-- `TissueRuntime` if you want direct cell-space access, or
-- `Tissue` if you provide `d_hidden` and want input/output projection between external hidden vectors and boundary cells
+- `FabricRuntime` if you want direct cell-space access, or
+- `Fabric` if you provide `d_hidden` and want input/output projection between external hidden vectors and boundary cells
 
-At runtime, tissues support two execution modes:
+At runtime, fabrics support two execution modes:
 
 - `mode="stream"`
   - canonical exact semantics
-  - one true tissue timestep at a time
+  - one true fabric timestep at a time
   - sequence input `[B, T, H]` is processed as a scan over `T`
   - this matches repeated single-step calls, including final cell state
 - `mode="diffusion"`
   - batched alternative over `[B, T, ...]`
-  - useful for faster experimentation, but not semantically identical to exact streaming when tissue propagation over
+  - useful for faster experimentation, but not semantically identical to exact streaming when fabric propagation over
     time matters
 
 For exact stream semantics, the carried state includes:
 
-- `state["cells"]`: previous visible tissue snapshot, `[B, N, H_cell]`
+- `state["cells"]`: previous visible fabric snapshot, `[B, N, H_cell]`
 - one private state block per active family
 
-That means timestep `t+1` starts its message passing from the actual final visible tissue state of timestep `t`, not
+That means timestep `t+1` starts its message passing from the actual final visible fabric state of timestep `t`, not
 from a freshly reinitialized tensor.
 
-The tissue execution model is:
+The fabric execution model is:
 
 1. inject current external input into boundary input cells
 2. compute sparse masked cell-to-cell messages
@@ -206,14 +206,14 @@ The tissue execution model is:
 4. materialize output boundary cells for readout
 5. carry the full visible cell snapshot forward
 
-This makes tissue useful when you want:
+This makes fabric useful when you want:
 
 - persistent spatial state
 - local communication rather than all-to-all mixing
 - explicit control over anatomical shape and connectivity
 - streaming semantics that match one-timestep-at-a-time operation
 
-There is also a standalone tissue visualizer under `cortex.visualization` for inspecting anatomies and connection
+There is also a standalone fabric visualizer under `cortex.visualization` for inspecting anatomies and connection
 structure interactively.
 
 ## Quick Start
@@ -776,8 +776,8 @@ Complete worked examples:
 - `cortex.cores`: core implementations and registration
 - `cortex.scaffolds`: scaffold implementations, columns, and builders
 - `cortex.stacks`: stack classes and auto-builders
-- `cortex.tissue`: anatomy builders, tissue runtime, and tissue adapter module
-- `cortex.visualization`: standalone visualization tools, including the tissue visualizer
+- `cortex.fabric`: anatomy builders, fabric runtime, and fabric adapter module
+- `cortex.visualization`: standalone visualization tools, including the fabric visualizer
 
 For most use cases:
 

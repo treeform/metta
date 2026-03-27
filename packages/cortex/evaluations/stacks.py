@@ -29,9 +29,9 @@ from cortex.config import (
     mLSTMCoreConfig,
     sLSTMCoreConfig,
 )
+from cortex.fabric import FabricConfig, FabricFamilyConfig, build_fabric, init_fabric
 from cortex.factory import build_cortex
 from cortex.stacks import CortexStack, build_cortex_auto_stack, build_hf_stack
-from cortex.tissue import TissueConfig, TissueFamilyConfig, build_tissue, init_tissue
 
 # cortex_auto_stack is implemented in core (cortex.stacks.auto);
 # this module simply imports and registers it below.
@@ -190,7 +190,7 @@ def build_smollm_stack(*, model_name: str = "HuggingFaceTB/SmolLM-360M") -> Cort
     )
 
 
-def build_tissue_stack(
+def build_fabric_stack(
     *,
     task_name: str | None = None,
     d_hidden: int = 128,
@@ -205,13 +205,13 @@ def build_tissue_stack(
     wrap: bool | None = None,
     seed: int | None = None,
 ) -> torch.nn.Module:
-    task_preset = _get_tissue_task_preset(task_name)
-    tissue_seed = int(torch.initial_seed() % (2**31)) if seed is None else int(seed)
-    cfg = TissueConfig(
+    task_preset = _get_fabric_task_preset(task_name)
+    fabric_seed = int(torch.initial_seed() % (2**31)) if seed is None else int(seed)
+    cfg = FabricConfig(
         width=task_preset["width"] if width is None else width,
         height=task_preset["height"] if height is None else height,
         hidden_size=task_preset["cell_hidden_size"] if cell_hidden_size is None else cell_hidden_size,
-        families={"slstm": TissueFamilyConfig(family_type="slstm")},
+        families={"slstm": FabricFamilyConfig(family_type="slstm")},
         cell_mix={"slstm": 1.0},
         cell_arrangement="x_bands",
         local_radius=task_preset["local_radius"] if local_radius is None else local_radius,
@@ -226,10 +226,10 @@ def build_tissue_stack(
         projection_region_shape=(1, 2),
         use_family_cuda_streams=False,
         family_init_noise_std=0.05,
-        seed=tissue_seed,
+        seed=fabric_seed,
     )
-    spec = init_tissue(cfg)
-    return build_tissue(spec, d_hidden=d_hidden)
+    spec = init_fabric(cfg)
+    return build_fabric(spec, d_hidden=d_hidden)
 
 
 # Registry of available stacks for the evaluation harness
@@ -280,9 +280,9 @@ STACKS: Dict[str, StackSpec] = {
         ),
         d_hidden=128,
     ),
-    "tissue": StackSpec(
-        name="tissue_stack",
-        builder=lambda **kwargs: build_tissue_stack(**kwargs),
+    "fabric": StackSpec(
+        name="fabric_stack",
+        builder=lambda **kwargs: build_fabric_stack(**kwargs),
         d_hidden=128,
         default_lr=2e-3,
     ),
@@ -303,11 +303,11 @@ __all__ = [
     "build_axons_preup",
     "build_cortex_auto_stack",
     "build_smollm_stack",
-    "build_tissue_stack",
+    "build_fabric_stack",
 ]
 
 
-def _get_tissue_task_preset(task_name: str | None) -> dict[str, int | float | bool]:
+def _get_fabric_task_preset(task_name: str | None) -> dict[str, int | float | bool]:
     base = {
         "cell_hidden_size": 16,
         "width": 3,

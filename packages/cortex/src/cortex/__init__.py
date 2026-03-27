@@ -64,6 +64,16 @@ from cortex.cores import (
     register_core,
     sLSTMCore,
 )
+from cortex.fabric import (
+    AnatomySpec,
+    Fabric,
+    FabricConfig,
+    FabricFamilyConfig,
+    FabricRuntime,
+    FabricSpec,
+    build_fabric,
+    init_fabric,
+)
 from cortex.factory import build_cortex, build_from_dict
 from cortex.prewarm import prewarm_policy_kernels
 from cortex.routed_adapter import (
@@ -93,16 +103,6 @@ from cortex.stacks import (
     MultiScaleStack,
     build_multiscale_stack,
     build_multiscale_stack_config,
-)
-from cortex.tissue import (
-    AnatomySpec,
-    Tissue,
-    TissueConfig,
-    TissueFamilyConfig,
-    TissueRuntime,
-    TissueSpec,
-    build_tissue,
-    init_tissue,
 )
 from cortex.types import MaybeState, ResetMask, State, Tensor
 from cortex.utils import TRITON_AVAILABLE, select_backend
@@ -142,8 +142,8 @@ __all__ = [
     # Main classes
     "CortexStack",
     "MultiScaleStack",
-    "Tissue",
-    "TissueRuntime",
+    "Fabric",
+    "FabricRuntime",
     # Cores
     "MemoryCore",
     "AxonCore",
@@ -186,8 +186,8 @@ __all__ = [
     "prewarm_policy_kernels",
     "build_multiscale_stack",
     "build_multiscale_stack_config",
-    "build_tissue",
-    "init_tissue",
+    "build_fabric",
+    "init_fabric",
     # Cognitive substrate
     "DecisionBox",
     "PredictiveBox",
@@ -207,9 +207,9 @@ __all__ = [
     "ConsistentDropout",
     "ConsistentDropoutModule",
     "reset_consistent_dropout",
-    # Tissue
+    # Fabric
     "AnatomySpec",
-    "TissueConfig",
-    "TissueFamilyConfig",
-    "TissueSpec",
+    "FabricConfig",
+    "FabricFamilyConfig",
+    "FabricSpec",
 ]

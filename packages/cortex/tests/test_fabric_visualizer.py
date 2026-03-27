@@ -4,25 +4,25 @@ import json
 import threading
 from urllib import request
 
-from cortex.tissue import TissueConfig, TissueFamilyConfig, init_tissue
-from cortex.visualization.tissue import (
-    TissueVisualizerControls,
-    build_tissue_scene,
-    render_tissue_html,
-    serve_tissue_visualizer,
-    write_tissue_html,
+from cortex.fabric import FabricConfig, FabricFamilyConfig, init_fabric
+from cortex.visualization.fabric import (
+    FabricVisualizerControls,
+    build_fabric_scene,
+    render_fabric_html,
+    serve_fabric_visualizer,
+    write_fabric_html,
 )
 
 
-def test_build_tissue_scene_tracks_ports_and_edge_families():
-    spec = init_tissue(
-        TissueConfig(
+def test_build_fabric_scene_tracks_ports_and_edge_families():
+    spec = init_fabric(
+        FabricConfig(
             width=5,
             height=4,
             hidden_size=8,
             families={
-                "slstm": TissueFamilyConfig(family_type="slstm"),
-                "axoncell": TissueFamilyConfig(family_type="axoncell"),
+                "slstm": FabricFamilyConfig(family_type="slstm"),
+                "axoncell": FabricFamilyConfig(family_type="axoncell"),
             },
             cell_mix={"slstm": 0.5, "axoncell": 0.5},
             patch_edges_per_cell=1,
@@ -33,7 +33,7 @@ def test_build_tissue_scene_tracks_ports_and_edge_families():
         )
     )
 
-    scene = build_tissue_scene(spec, title="Frontal Tissue", max_edges=512)
+    scene = build_fabric_scene(spec, title="Frontal Fabric", max_edges=512)
 
     assert scene.coord_dim == 2
     assert scene.metrics.num_cells == spec.anatomy.num_cells
@@ -47,14 +47,14 @@ def test_build_tissue_scene_tracks_ports_and_edge_families():
     assert scene.metrics.num_wraparound_edges >= 0
 
 
-def test_build_tissue_scene_marks_wraparound_edges():
-    wrapped = build_tissue_scene(
-        init_tissue(
-            TissueConfig(
+def test_build_fabric_scene_marks_wraparound_edges():
+    wrapped = build_fabric_scene(
+        init_fabric(
+            FabricConfig(
                 width=4,
                 height=4,
                 hidden_size=8,
-                families={"slstm": TissueFamilyConfig(family_type="slstm")},
+                families={"slstm": FabricFamilyConfig(family_type="slstm")},
                 cell_mix={"slstm": 1.0},
                 patch_edges_per_cell=0,
                 input_band_width=1,
@@ -66,13 +66,13 @@ def test_build_tissue_scene_marks_wraparound_edges():
         ),
         max_edges=1024,
     )
-    unwrapped = build_tissue_scene(
-        init_tissue(
-            TissueConfig(
+    unwrapped = build_fabric_scene(
+        init_fabric(
+            FabricConfig(
                 width=4,
                 height=4,
                 hidden_size=8,
-                families={"slstm": TissueFamilyConfig(family_type="slstm")},
+                families={"slstm": FabricFamilyConfig(family_type="slstm")},
                 cell_mix={"slstm": 1.0},
                 patch_edges_per_cell=0,
                 input_band_width=1,
@@ -91,21 +91,21 @@ def test_build_tissue_scene_marks_wraparound_edges():
     assert all(not edge.wraparound for edge in unwrapped.edges)
 
 
-def test_build_tissue_scene_projects_3d_geometry():
-    spec = init_tissue(
-        TissueConfig(
+def test_build_fabric_scene_projects_3d_geometry():
+    spec = init_fabric(
+        FabricConfig(
             width=3,
             height=3,
             depth=2,
             hidden_size=4,
-            families={"slstm": TissueFamilyConfig(family_type="slstm")},
+            families={"slstm": FabricFamilyConfig(family_type="slstm")},
             cell_mix={"slstm": 1.0},
             projection_region_shape=(1, 1, 1),
             wrap=False,
         )
     )
 
-    scene = build_tissue_scene(spec, title="Volumetric Tissue", max_edges=256)
+    scene = build_fabric_scene(spec, title="Volumetric Fabric", max_edges=256)
 
     assert scene.coord_dim == 3
     assert any(node.depth > 0.0 for node in scene.nodes)
@@ -116,37 +116,37 @@ def test_build_tissue_scene_projects_3d_geometry():
     assert any(node.space[2] < 0.0 for node in scene.nodes)
 
 
-def test_render_tissue_html_embeds_scene_json_and_styles(tmp_path):
-    spec = init_tissue(TissueConfig(width=4, height=4, hidden_size=8))
-    scene = build_tissue_scene(spec, title="Neural Atlas", max_edges=128)
+def test_render_fabric_html_embeds_scene_json_and_styles(tmp_path):
+    spec = init_fabric(FabricConfig(width=4, height=4, hidden_size=8))
+    scene = build_fabric_scene(spec, title="Neural Atlas", max_edges=128)
 
-    html = render_tissue_html(scene)
+    html = render_fabric_html(scene)
 
     assert "Neural Atlas" in html
-    assert "tissue-scene-data" in html
+    assert "fabric-scene-data" in html
     assert "synaptic-haze" in html
     assert 'id="scene-form"' in html
-    assert "Render tissue" in html
+    assert "Render fabric" in html
     assert "Reset orbit" in html
     assert "Drag to orbit" in html
     assert "stopPropagation" in html
     assert "Wrap loop" in html
     assert "num_wraparound_edges" in html
 
-    json_payload = html.split('<script type="application/json" id="tissue-scene-data">', 1)[1].split("</script>", 1)[0]
+    json_payload = html.split('<script type="application/json" id="fabric-scene-data">', 1)[1].split("</script>", 1)[0]
     loaded = json.loads(json_payload)
     assert loaded["title"] == "Neural Atlas"
     assert loaded["metrics"]["num_cells"] == spec.anatomy.num_cells
 
-    output_path = tmp_path / "tissue.html"
-    write_tissue_html(spec, output_path, title="Neural Atlas", max_edges=128)
+    output_path = tmp_path / "fabric.html"
+    write_fabric_html(spec, output_path, title="Neural Atlas", max_edges=128)
     assert output_path.exists()
     assert "Neural Atlas" in output_path.read_text()
 
 
-def test_tissue_visualizer_server_serves_page_and_scene_json():
-    controls = TissueVisualizerControls(width=4, height=4, hidden_size=8, max_edges=128, title="Interactive Atlas")
-    server = serve_tissue_visualizer(host="127.0.0.1", port=0, controls=controls)
+def test_fabric_visualizer_server_serves_page_and_scene_json():
+    controls = FabricVisualizerControls(width=4, height=4, hidden_size=8, max_edges=128, title="Interactive Atlas")
+    server = serve_fabric_visualizer(host="127.0.0.1", port=0, controls=controls)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

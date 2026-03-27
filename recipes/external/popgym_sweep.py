@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import inspect
 import json
 import math
 import os
@@ -47,6 +48,7 @@ from recipes.external import popgym
 class PopgymSweepResult(Config):
     status: Literal["ok", "unsupported", "failed"]
     env_id: str
+    policy_architecture: Optional[str] = None
     run_name: Optional[str] = None
     policy_uri: Optional[str] = None
     reason: Optional[str] = None
@@ -121,6 +123,11 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--device", default="cuda", help="Training device for per-env runs.")
     parser.add_argument(
+        "--policy-architecture",
+        default=None,
+        help="Optional policy architecture short name or config path passed to recipes.external.popgym.train.",
+    )
+    parser.add_argument(
         "--env-slice-count",
         type=int,
         default=1,
@@ -175,6 +182,10 @@ def _load_recipe_module(recipe_module: str):
     if not hasattr(module, "train"):
         raise AttributeError(f"{recipe_module} must define train(**kwargs)")
     return module
+
+
+def _recipe_accepts_policy_architecture(recipe_module) -> bool:
+    return "policy_architecture" in inspect.signature(recipe_module.train).parameters
 
 
 def _recipe_kwargs_for_env(env_id: str) -> dict[str, object]:
@@ -531,7 +542,10 @@ def _run_single_env(args: argparse.Namespace) -> PopgymSweepResult:
     run_name = _run_name_for_env(sweep_run, args.env_id)
 
     recipe_module = _load_recipe_module(str(args.recipe_module))
-    tool = recipe_module.train(**_recipe_kwargs_for_env(args.env_id))
+    recipe_kwargs = _recipe_kwargs_for_env(args.env_id)
+    if args.policy_architecture is not None and _recipe_accepts_policy_architecture(recipe_module):
+        recipe_kwargs["policy_architecture"] = args.policy_architecture
+    tool = recipe_module.train(**recipe_kwargs)
     tool.run = run_name
     tool.system.device = args.device
     tool.system.local_only = True
@@ -583,6 +597,7 @@ def _run_single_env(args: argparse.Namespace) -> PopgymSweepResult:
             target_epochs=target_epochs,
             target_timesteps=int(tool.trainer.total_timesteps),
             device=str(args.device),
+            policy_architecture=args.policy_architecture,
             train_wandb=bool(args.train_wandb),
             master_port=int(args.master_port_base),
             num_gpus=int(args.num_gpus),
@@ -644,6 +659,7 @@ def _run_single_env(args: argparse.Namespace) -> PopgymSweepResult:
     result = PopgymSweepResult(
         status="ok",
         env_id=args.env_id,
+        policy_architecture=args.policy_architecture,
         run_name=run_name,
         policy_uri=policy_uri,
         episodes=args.episodes,
@@ -724,6 +740,8 @@ def _single_env_command(
         "--master-port-base",
         str(args.master_port_base),
     ]
+    if args.policy_architecture is not None:
+        command.extend(["--policy-architecture", str(args.policy_architecture)])
     command.append("--train-wandb" if args.train_wandb else "--no-train-wandb")
     return command
 
@@ -735,6 +753,7 @@ def _run_sh_training_command(
     target_epochs: int,
     target_timesteps: int,
     device: str,
+    policy_architecture: str | None,
     train_wandb: bool,
     master_port: int,
     num_gpus: int,
@@ -751,6 +770,8 @@ def _run_sh_training_command(
         f"trainer.total_timesteps={target_timesteps}",
         "stats_reporter.report_to_console=false",
     ]
+    if policy_architecture is not None and _recipe_accepts_policy_architecture(_load_recipe_module(recipe_module)):
+        command.append(f"policy_architecture={policy_architecture}")
     if train_wandb:
         command.append("wandb.enabled=true")
     else:
@@ -808,6 +829,7 @@ def _run_sweep(args: argparse.Namespace) -> int:
                 "env_slice_count": int(args.env_slice_count),
                 "env_slice_index": int(args.env_slice_index),
                 "recipe_module": args.recipe_module,
+                "policy_architecture": args.policy_architecture,
                 "wandb": bool(args.wandb),
                 "train_wandb": bool(args.train_wandb),
                 "env_ids": env_ids,
@@ -838,6 +860,7 @@ def _run_sweep(args: argparse.Namespace) -> int:
             "env_slice_count": int(args.env_slice_count),
             "env_slice_index": int(args.env_slice_index),
             "recipe_module": str(args.recipe_module),
+            "policy_architecture": args.policy_architecture,
             "env_ids": env_ids,
             "train_wandb": bool(args.train_wandb),
         },

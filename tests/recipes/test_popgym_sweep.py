@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 
 def _load_popgym_sweep_module():
@@ -179,6 +180,7 @@ def test_run_sh_training_command_uses_selected_recipe_module() -> None:
         target_epochs=10,
         target_timesteps=1000,
         device="cuda:0",
+        policy_architecture=None,
         train_wandb=False,
         master_port=12600,
         num_gpus=8,
@@ -187,3 +189,77 @@ def test_run_sh_training_command_uses_selected_recipe_module() -> None:
 
     assert command[0] == "./devops/run.sh"
     assert command[1] == "recipes.experiment.cognitive_substrate.train"
+
+
+def test_run_sh_training_command_forwards_policy_architecture_when_supported() -> None:
+    module = _load_popgym_sweep_module()
+
+    command = module._run_sh_training_command(
+        env_id="popgym-CountRecallEasy-v0",
+        run_name="local.popgym_sweep.test.CountRecallEasy",
+        target_epochs=50,
+        target_timesteps=15_007_744,
+        device="cuda",
+        policy_architecture="fabric",
+        train_wandb=False,
+        master_port=12600,
+        num_gpus=8,
+        recipe_module="recipes.external.popgym",
+    )
+
+    assert "policy_architecture=fabric" in command
+
+
+def test_single_env_command_forwards_policy_architecture_flag() -> None:
+    module = _load_popgym_sweep_module()
+
+    args = SimpleNamespace(
+        episodes=16,
+        seed_base=10_000,
+        min_epochs=50,
+        total_timesteps=15_000_000,
+        device="cuda",
+        policy_architecture="fabric",
+        recipe_module="recipes.external.popgym",
+        launcher="run_sh",
+        num_gpus=8,
+        master_port_base=12600,
+        train_wandb=False,
+    )
+    command = module._single_env_command(
+        script_path=Path("/tmp/popgym_sweep.py"),
+        sweep_run="local.popgym_sweep.test",
+        output_path=Path("/tmp/out.json"),
+        env_id="popgym-CountRecallEasy-v0",
+        args=args,
+    )
+
+    policy_arch_idx = command.index("--policy-architecture")
+    assert command[policy_arch_idx + 1] == "fabric"
+
+
+def test_single_env_command_omits_policy_architecture_when_unset() -> None:
+    module = _load_popgym_sweep_module()
+
+    args = SimpleNamespace(
+        episodes=16,
+        seed_base=10_000,
+        min_epochs=50,
+        total_timesteps=15_000_000,
+        device="cuda",
+        policy_architecture=None,
+        recipe_module="recipes.external.popgym",
+        launcher="run_sh",
+        num_gpus=8,
+        master_port_base=12600,
+        train_wandb=False,
+    )
+    command = module._single_env_command(
+        script_path=Path("/tmp/popgym_sweep.py"),
+        sweep_run="local.popgym_sweep.test",
+        output_path=Path("/tmp/out.json"),
+        env_id="popgym-CountRecallEasy-v0",
+        args=args,
+    )
+
+    assert "--policy-architecture" not in command

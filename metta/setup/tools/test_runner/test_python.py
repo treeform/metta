@@ -140,7 +140,6 @@ def _execute_ci_packages(
     report_dir: Path,
 ) -> list[PackageResult]:
     index_map = {package.key: index for index, package in enumerate(packages)}
-    futures = []
     results: list[PackageResult] = []
 
     def _run_ci_package(
@@ -166,8 +165,22 @@ def _execute_ci_packages(
             duration=duration,
         )
 
+    pairs = list(zip(packages, targets, strict=True))
+    serial_prefix: list[tuple[Package, str]] = []
+    parallel_pairs = pairs
+    if pairs and pairs[0][0].key == "tests":
+        # The top-level tests/ shard is materially larger than the package suites.
+        # Running it concurrently on the small CI runners slows the sibling shard
+        # enough to trip per-package pytest timeouts, so let it run alone first.
+        serial_prefix = [pairs[0]]
+        parallel_pairs = pairs[1:]
+
+    for package, target in serial_prefix:
+        results.append(_run_ci_package(package, target, base_cmd, report_dir))
+
+    futures = []
     with ThreadPoolExecutor(max_workers=2) as pool:
-        for package, target in zip(packages, targets, strict=True):
+        for package, target in parallel_pairs:
             futures.append(pool.submit(_run_ci_package, package, target, base_cmd, report_dir))
 
         for future in as_completed(futures):

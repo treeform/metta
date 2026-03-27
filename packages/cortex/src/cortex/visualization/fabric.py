@@ -11,11 +11,11 @@ from typing import Literal
 import torch
 from pydantic import BaseModel, Field
 
-from cortex.tissue.anatomy import TissueSpec, init_tissue
-from cortex.tissue.config import TissueConfig, TissueFamilyConfig
+from cortex.fabric.anatomy import FabricSpec, init_fabric
+from cortex.fabric.config import FabricConfig, FabricFamilyConfig
 
 
-class TissueSceneNode(BaseModel):
+class FabricSceneNode(BaseModel):
     cell_id: int
     role: Literal["input", "output", "recurrent"]
     family: str
@@ -28,7 +28,7 @@ class TissueSceneNode(BaseModel):
     coord: tuple[float, ...]
 
 
-class TissueSceneEdge(BaseModel):
+class FabricSceneEdge(BaseModel):
     source: int
     target: int
     edge_type: Literal["local", "patch"]
@@ -38,7 +38,7 @@ class TissueSceneEdge(BaseModel):
     wraparound: bool
 
 
-class TissueSceneMetrics(BaseModel):
+class FabricSceneMetrics(BaseModel):
     coord_shape: tuple[int, ...]
     num_cells: int
     num_edges: int
@@ -52,16 +52,16 @@ class TissueSceneMetrics(BaseModel):
     family_counts: dict[str, int]
 
 
-class TissueScene(BaseModel):
+class FabricScene(BaseModel):
     title: str
     coord_dim: int
-    nodes: list[TissueSceneNode]
-    edges: list[TissueSceneEdge]
-    metrics: TissueSceneMetrics
+    nodes: list[FabricSceneNode]
+    edges: list[FabricSceneEdge]
+    metrics: FabricSceneMetrics
 
 
-class TissueVisualizerControls(BaseModel):
-    title: str = Field(default="Cortex Tissue Atlas")
+class FabricVisualizerControls(BaseModel):
+    title: str = Field(default="Cortex Fabric Atlas")
     max_edges: int = Field(default=4000, ge=64)
     width: int = Field(default=16, ge=1)
     height: int = Field(default=12, ge=1)
@@ -79,29 +79,29 @@ class TissueVisualizerControls(BaseModel):
     slstm_mix: float = Field(default=0.65, ge=0.0, le=1.0)
     seed: int = 0
 
-    def to_tissue_config(self) -> TissueConfig:
+    def to_fabric_config(self) -> FabricConfig:
         if self.family_mode == "slstm":
-            families = {"slstm": TissueFamilyConfig(family_type="slstm")}
+            families = {"slstm": FabricFamilyConfig(family_type="slstm")}
             cell_mix = {"slstm": 1.0}
         elif self.family_mode == "axoncell":
-            families = {"axoncell": TissueFamilyConfig(family_type="axoncell")}
+            families = {"axoncell": FabricFamilyConfig(family_type="axoncell")}
             cell_mix = {"axoncell": 1.0}
         else:
             slstm_mix = float(self.slstm_mix)
             axon_mix = 1.0 - slstm_mix
             if slstm_mix == 0.0:
-                families = {"axoncell": TissueFamilyConfig(family_type="axoncell")}
+                families = {"axoncell": FabricFamilyConfig(family_type="axoncell")}
                 cell_mix = {"axoncell": 1.0}
             elif axon_mix == 0.0:
-                families = {"slstm": TissueFamilyConfig(family_type="slstm")}
+                families = {"slstm": FabricFamilyConfig(family_type="slstm")}
                 cell_mix = {"slstm": 1.0}
             else:
                 families = {
-                    "slstm": TissueFamilyConfig(family_type="slstm"),
-                    "axoncell": TissueFamilyConfig(family_type="axoncell"),
+                    "slstm": FabricFamilyConfig(family_type="slstm"),
+                    "axoncell": FabricFamilyConfig(family_type="axoncell"),
                 }
                 cell_mix = {"slstm": slstm_mix, "axoncell": axon_mix}
-        return TissueConfig(
+        return FabricConfig(
             width=self.width,
             height=self.height,
             depth=self.depth,
@@ -120,13 +120,13 @@ class TissueVisualizerControls(BaseModel):
         )
 
     @classmethod
-    def from_tissue_spec(
+    def from_fabric_spec(
         cls,
-        spec: TissueSpec,
+        spec: FabricSpec,
         *,
-        title: str = "Cortex Tissue Atlas",
+        title: str = "Cortex Fabric Atlas",
         max_edges: int = 4000,
-    ) -> TissueVisualizerControls:
+    ) -> FabricVisualizerControls:
         family_mode = "mixed"
         slstm_mix = float(spec.config.cell_mix.get("slstm", 0.0))
         if tuple(spec.family_names) == ("slstm",):
@@ -156,14 +156,14 @@ class TissueVisualizerControls(BaseModel):
         )
 
 
-def build_tissue_scene(spec: TissueSpec, *, title: str = "Cortex Tissue Atlas", max_edges: int = 4000) -> TissueScene:
+def build_fabric_scene(spec: FabricSpec, *, title: str = "Cortex Fabric Atlas", max_edges: int = 4000) -> FabricScene:
     projected_xy, depth, space = _project_coords(spec)
     nodes = _build_scene_nodes(spec, projected_xy, depth, space)
     edges = _build_scene_edges(spec, max_edges=max_edges)
     num_local_edges = sum(1 for edge in edges if edge.edge_type == "local")
     num_patch_edges = sum(1 for edge in edges if edge.edge_type == "patch")
     num_wraparound_edges = sum(1 for edge in edges if edge.wraparound)
-    metrics = TissueSceneMetrics(
+    metrics = FabricSceneMetrics(
         coord_shape=tuple(int(v) for v in spec.config.coord_shape),
         num_cells=int(spec.anatomy.num_cells),
         num_edges=len(edges),
@@ -176,7 +176,7 @@ def build_tissue_scene(spec: TissueSpec, *, title: str = "Cortex Tissue Atlas", 
         wrap=bool(spec.config.wrap),
         family_counts=_family_counts(spec),
     )
-    return TissueScene(
+    return FabricScene(
         title=title,
         coord_dim=int(spec.anatomy.coord_dim),
         nodes=nodes,
@@ -185,13 +185,13 @@ def build_tissue_scene(spec: TissueSpec, *, title: str = "Cortex Tissue Atlas", 
     )
 
 
-def render_tissue_html(
-    scene: TissueScene,
+def render_fabric_html(
+    scene: FabricScene,
     *,
-    controls: TissueVisualizerControls | None = None,
+    controls: FabricVisualizerControls | None = None,
     api_path: str | None = None,
 ) -> str:
-    visualizer_controls = controls or TissueVisualizerControls(title=scene.title)
+    visualizer_controls = controls or FabricVisualizerControls(title=scene.title)
     html_text = _HTML_TEMPLATE
     html_text = html_text.replace("__TITLE__", html.escape(scene.title))
     html_text = html_text.replace("__SCENE_JSON__", scene.model_dump_json(indent=2))
@@ -200,39 +200,39 @@ def render_tissue_html(
     return html_text
 
 
-def write_tissue_html(
-    spec: TissueSpec,
+def write_fabric_html(
+    spec: FabricSpec,
     path: str | Path,
     *,
-    title: str = "Cortex Tissue Atlas",
+    title: str = "Cortex Fabric Atlas",
     max_edges: int = 4000,
 ) -> Path:
     output_path = Path(path)
-    scene = build_tissue_scene(spec, title=title, max_edges=max_edges)
-    controls = TissueVisualizerControls.from_tissue_spec(spec, title=title, max_edges=max_edges)
-    output_path.write_text(render_tissue_html(scene, controls=controls), encoding="utf-8")
+    scene = build_fabric_scene(spec, title=title, max_edges=max_edges)
+    controls = FabricVisualizerControls.from_fabric_spec(spec, title=title, max_edges=max_edges)
+    output_path.write_text(render_fabric_html(scene, controls=controls), encoding="utf-8")
     return output_path
 
 
-def serve_tissue_visualizer(
+def serve_fabric_visualizer(
     *,
     host: str = "127.0.0.1",
     port: int = 8765,
-    controls: TissueVisualizerControls | None = None,
+    controls: FabricVisualizerControls | None = None,
 ) -> ThreadingHTTPServer:
-    initial_controls = controls or TissueVisualizerControls()
+    initial_controls = controls or FabricVisualizerControls()
 
-    class TissueVisualizerHandler(BaseHTTPRequestHandler):
+    class FabricVisualizerHandler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             if self.path not in {"/", "/index.html"}:
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
-            scene = build_tissue_scene(
-                init_tissue(initial_controls.to_tissue_config()),
+            scene = build_fabric_scene(
+                init_fabric(initial_controls.to_fabric_config()),
                 title=initial_controls.title,
                 max_edges=initial_controls.max_edges,
             )
-            page = render_tissue_html(scene, controls=initial_controls, api_path="/api/scene")
+            page = render_fabric_html(scene, controls=initial_controls, api_path="/api/scene")
             body = page.encode("utf-8")
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -246,9 +246,9 @@ def serve_tissue_visualizer(
                 return
             length = int(self.headers["Content-Length"])
             payload = self.rfile.read(length)
-            controls = TissueVisualizerControls.model_validate_json(payload)
-            scene = build_tissue_scene(
-                init_tissue(controls.to_tissue_config()),
+            controls = FabricVisualizerControls.model_validate_json(payload)
+            scene = build_fabric_scene(
+                init_fabric(controls.to_fabric_config()),
                 title=controls.title,
                 max_edges=controls.max_edges,
             )
@@ -262,16 +262,16 @@ def serve_tissue_visualizer(
         def log_message(self, format: str, *args: object) -> None:
             return
 
-    return ThreadingHTTPServer((host, port), TissueVisualizerHandler)
+    return ThreadingHTTPServer((host, port), FabricVisualizerHandler)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Render or serve a futuristic Cortex tissue anatomy visualizer.")
-    parser.add_argument("--output", type=Path, default=Path("tissue_visualizer.html"))
+    parser = argparse.ArgumentParser(description="Render or serve a futuristic Cortex fabric anatomy visualizer.")
+    parser.add_argument("--output", type=Path, default=Path("fabric_visualizer.html"))
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--title", default="Cortex Tissue Atlas")
+    parser.add_argument("--title", default="Cortex Fabric Atlas")
     parser.add_argument("--max-edges", type=int, default=4000)
     parser.add_argument("--width", type=int, default=16)
     parser.add_argument("--height", type=int, default=12)
@@ -289,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--slstm-mix", type=float, default=0.65)
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args(argv)
-    controls = TissueVisualizerControls(
+    controls = FabricVisualizerControls(
         title=args.title,
         max_edges=args.max_edges,
         width=args.width,
@@ -309,29 +309,29 @@ def main(argv: list[str] | None = None) -> int:
         seed=args.seed,
     )
     if args.serve:
-        server = serve_tissue_visualizer(host=args.host, port=args.port, controls=controls)
-        print(f"Tissue visualizer listening at http://{args.host}:{args.port}")
+        server = serve_fabric_visualizer(host=args.host, port=args.port, controls=controls)
+        print(f"Fabric visualizer listening at http://{args.host}:{args.port}")
         server.serve_forever()
         return 0
-    spec = init_tissue(controls.to_tissue_config())
-    output = write_tissue_html(spec, args.output, title=controls.title, max_edges=controls.max_edges)
-    print(f"Wrote tissue visualizer to {output}")
+    spec = init_fabric(controls.to_fabric_config())
+    output = write_fabric_html(spec, args.output, title=controls.title, max_edges=controls.max_edges)
+    print(f"Wrote fabric visualizer to {output}")
     return 0
 
 
 def _build_scene_nodes(
-    spec: TissueSpec,
+    spec: FabricSpec,
     projected_xy: torch.Tensor,
     depth: torch.Tensor,
     space: torch.Tensor,
-) -> list[TissueSceneNode]:
+) -> list[FabricSceneNode]:
     family_names = spec.family_names
     fan_in = spec.anatomy.neighbor_valid.sum(dim=1)
     input_mask = torch.zeros(spec.anatomy.num_cells, dtype=torch.bool)
     output_mask = torch.zeros(spec.anatomy.num_cells, dtype=torch.bool)
     input_mask[spec.input_cell_idx] = True
     output_mask[spec.output_cell_idx] = True
-    nodes: list[TissueSceneNode] = []
+    nodes: list[FabricSceneNode] = []
     for cell_id in range(spec.anatomy.num_cells):
         if bool(input_mask[cell_id]):
             role = "input"
@@ -345,7 +345,7 @@ def _build_scene_nodes(
             family = family_names[family_idx]
         coord = tuple(float(v) for v in spec.anatomy.coords[cell_id].tolist())
         nodes.append(
-            TissueSceneNode(
+            FabricSceneNode(
                 cell_id=cell_id,
                 role=role,
                 family=family,
@@ -361,7 +361,7 @@ def _build_scene_nodes(
     return nodes
 
 
-def _build_scene_edges(spec: TissueSpec, *, max_edges: int) -> list[TissueSceneEdge]:
+def _build_scene_edges(spec: FabricSpec, *, max_edges: int) -> list[FabricSceneEdge]:
     valid = torch.nonzero(spec.anatomy.neighbor_valid, as_tuple=False)
     if valid.numel() == 0:
         return []
@@ -372,7 +372,7 @@ def _build_scene_edges(spec: TissueSpec, *, max_edges: int) -> list[TissueSceneE
         distance = float(spec.anatomy.edge_distance[recv_idx, slot_idx].item())
         delay = int(spec.anatomy.edge_delay[recv_idx, slot_idx].item()) if spec.anatomy.edge_delay is not None else 1
         edge_records.append(
-            TissueSceneEdge(
+            FabricSceneEdge(
                 source=send_idx,
                 target=int(recv_idx),
                 edge_type=edge_kind,
@@ -413,7 +413,7 @@ def _sample_indices(indices: list[int], count: int) -> list[int]:
     return sampled[:count]
 
 
-def _project_coords(spec: TissueSpec) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+def _project_coords(spec: FabricSpec) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     coords = spec.anatomy.coords.to(torch.float32)
     extent = torch.tensor([max(size - 1, 1) for size in spec.config.coord_shape], dtype=torch.float32)
     norm = coords / extent.view(1, -1)
@@ -458,7 +458,7 @@ def _project_coords(spec: TissueSpec) -> tuple[torch.Tensor, torch.Tensor, torch
     return projected, depth, space
 
 
-def _is_wraparound_edge(spec: TissueSpec, *, recv_idx: int, send_idx: int) -> bool:
+def _is_wraparound_edge(spec: FabricSpec, *, recv_idx: int, send_idx: int) -> bool:
     if not spec.config.wrap:
         return False
     recv = spec.anatomy.coords[recv_idx]
@@ -468,7 +468,7 @@ def _is_wraparound_edge(spec: TissueSpec, *, recv_idx: int, send_idx: int) -> bo
     return bool((diff > (0.5 * extent)).any().item())
 
 
-def _family_counts(spec: TissueSpec) -> dict[str, int]:
+def _family_counts(spec: FabricSpec) -> dict[str, int]:
     counts: dict[str, int] = {}
     for family_idx, family_name in enumerate(spec.family_names):
         counts[family_name] = int((spec.anatomy.cell_layout == family_idx).sum().item())
@@ -948,10 +948,10 @@ _HTML_TEMPLATE = """<!doctype html>
     <section class="panel control-panel">
       <div class="synaptic-haze"></div>
       <div>
-        <div class="eyebrow">Cortex Tissue Visualizer</div>
+        <div class="eyebrow">Cortex Fabric Visualizer</div>
         <h1>Neural atlas for living lattice anatomy</h1>
         <p class="subtext">
-          Tune a tissue spec, regenerate the anatomy in place, and inspect how local and patch connections braid into a
+          Tune a fabric spec, regenerate the anatomy in place, and inspect how local and patch connections braid into a
           brain-like cortical sheet.
         </p>
       </div>
@@ -1039,7 +1039,7 @@ _HTML_TEMPLATE = """<!doctype html>
         </div>
 
         <div class="button-row" style="margin-top: 18px;">
-          <button type="submit">Render tissue</button>
+          <button type="submit">Render fabric</button>
           <button type="button" class="secondary" data-preset="cortical-sheet">Cortical sheet</button>
           <button type="button" class="secondary" data-preset="sensory-ribbon">Sensory ribbon</button>
           <button type="button" class="secondary" data-preset="wrap-loop">Wrap loop</button>
@@ -1070,7 +1070,7 @@ _HTML_TEMPLATE = """<!doctype html>
 
       <div class="scene-grid">
         <div class="viewport" id="viewport">
-          <svg id="tissue-stage" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid meet" aria-label="Tissue anatomy">
+          <svg id="fabric-stage" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid meet" aria-label="Fabric anatomy">
             <defs>
               <filter id="softBlur">
                 <feGaussianBlur stdDeviation="5"></feGaussianBlur>
@@ -1081,7 +1081,7 @@ _HTML_TEMPLATE = """<!doctype html>
             <g id="node-layer"></g>
           </svg>
           <div class="viewport-hud">
-            <div id="camera-hint" class="camera-hint">Drag to orbit 3D tissues</div>
+            <div id="camera-hint" class="camera-hint">Drag to orbit 3D fabrics</div>
             <button type="button" id="reset-camera" class="hud-button secondary">Reset orbit</button>
           </div>
         </div>
@@ -1097,22 +1097,22 @@ _HTML_TEMPLATE = """<!doctype html>
           </div>
           <div class="status-card">
             <div class="eyebrow">Render status</div>
-            <div id="status-text">Ready. Tune the tissue spec and re-render.</div>
+            <div id="status-text">Ready. Tune the fabric spec and re-render.</div>
           </div>
         </div>
       </div>
     </section>
   </div>
 
-  <script type="application/json" id="tissue-scene-data">__SCENE_JSON__</script>
+  <script type="application/json" id="fabric-scene-data">__SCENE_JSON__</script>
   <script type="application/json" id="visualizer-controls-data">__CONTROLS_JSON__</script>
   <script>
     const apiPath = __API_PATH__;
-    let currentScene = JSON.parse(document.getElementById('tissue-scene-data').textContent);
+    let currentScene = JSON.parse(document.getElementById('fabric-scene-data').textContent);
     let currentControls = JSON.parse(document.getElementById('visualizer-controls-data').textContent);
     let activeNodeId = null;
 
-    const stage = document.getElementById('tissue-stage');
+    const stage = document.getElementById('fabric-stage');
     const viewportEl = document.getElementById('viewport');
     const edgeLayer = document.getElementById('edge-layer');
     const nodeLayer = document.getElementById('node-layer');
@@ -1356,7 +1356,7 @@ _HTML_TEMPLATE = """<!doctype html>
       if (currentScene.coord_dim !== 3) {
         viewportEl.classList.remove('orbit-enabled', 'is-orbiting');
         resetCameraButton.disabled = true;
-        cameraHintEl.textContent = '2D tissue projection';
+        cameraHintEl.textContent = '2D fabric projection';
         return;
       }
       viewportEl.classList.add('orbit-enabled');
@@ -1619,8 +1619,8 @@ _HTML_TEMPLATE = """<!doctype html>
         viewportEl.releasePointerCapture(event.pointerId);
       }
       statusEl.textContent = currentScene.coord_dim === 3
-        ? '3D tissue orbit ready. Drag to rotate or scroll to zoom.'
-        : '2D tissue projection ready.';
+        ? '3D fabric orbit ready. Drag to rotate or scroll to zoom.'
+        : '2D fabric projection ready.';
     }
 
     function readControls() {
@@ -1652,7 +1652,7 @@ _HTML_TEMPLATE = """<!doctype html>
         statusEl.textContent = 'Static export loaded. Start the visualizer with --serve to regenerate anatomy live.';
         return;
       }
-      statusEl.textContent = 'Rendering fresh tissue anatomy...';
+      statusEl.textContent = 'Rendering fresh fabric anatomy...';
       const response = await fetch(apiPath, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1694,7 +1694,7 @@ _HTML_TEMPLATE = """<!doctype html>
       };
       viewportEl.classList.add('is-orbiting');
       viewportEl.setPointerCapture(event.pointerId);
-      statusEl.textContent = 'Orbiting tissue volume...';
+      statusEl.textContent = 'Orbiting fabric volume...';
     });
 
     viewportEl.addEventListener('pointermove', (event) => {
@@ -1731,7 +1731,7 @@ _HTML_TEMPLATE = """<!doctype html>
       layoutStage();
       statusEl.textContent = currentScene.coord_dim === 3
         ? 'Camera reset to default orbit.'
-        : '2D tissues use a flat projection.';
+        : '2D fabrics use a flat projection.';
     });
 
     document.querySelectorAll('[data-preset]').forEach((button) => {
@@ -1754,3 +1754,17 @@ _HTML_TEMPLATE = """<!doctype html>
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+__all__ = [
+    "FabricScene",
+    "FabricSceneEdge",
+    "FabricSceneMetrics",
+    "FabricSceneNode",
+    "FabricVisualizerControls",
+    "build_fabric_scene",
+    "main",
+    "render_fabric_html",
+    "serve_fabric_visualizer",
+    "write_fabric_html",
+]

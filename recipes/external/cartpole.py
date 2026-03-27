@@ -11,10 +11,11 @@ from metta.rl.external import ExternalEnvironmentConfig
 from metta.rl.trainer_config import TrainerConfig
 from metta.rl.training.teacher import TeacherConfig
 from recipes.experiment._external_recipe_utils import build_external_train_tool
+from recipes.experiment.architectures import get_architecture
 
 
 def train(
-    policy_architecture: Optional[PolicyArchitecture] = None,
+    policy_architecture: PolicyArchitecture | str | None = None,
     teacher: Optional[TeacherConfig] = None,
 ):
     trainer_cfg = TrainerConfig(
@@ -30,6 +31,8 @@ def train(
         factory_path="external_envs.popgym.make_cartpole_puffer_env",
         action_names=("left", "right"),
     )
+    if isinstance(policy_architecture, str):
+        policy_architecture = get_architecture(policy_architecture)
     policy_architecture = policy_architecture or DefaultPolicyConfig(
         feature_extractor=BoxMLPFeatureExtractorConfig(hidden_features=[], output_dim=8),
         actor_hidden=8,

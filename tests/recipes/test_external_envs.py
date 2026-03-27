@@ -4,6 +4,8 @@ from cortex.cells import sLSTMCellConfig
 from cortex.rl.feature_extractors import BoxMLPFeatureExtractorConfig
 
 from metta.agent.policies.default import DefaultPolicyConfig
+from metta.agent.policies.fabric import FabricPolicyConfig
+from metta.perf.popgym_semantic_baseline import SemanticPopgymBaselineConfig
 from metta.rl.training.teacher import TeacherConfig
 from recipes.external import cartpole, meltingpot, overcooked, popgym
 
@@ -52,6 +54,12 @@ def test_cartpole_recipe_forces_trainer_side_teacher_execution() -> None:
 
     assert tool.training_env.supervisor_policy_uri is None
     assert tool.training_env.cuda_teacher_policy_uri == "metta://policy/random"
+
+
+def test_cartpole_recipe_accepts_architecture_short_name() -> None:
+    tool = cartpole.train(policy_architecture="fabric")
+    architecture = tool.policy_assets["learner0"].architecture
+    assert isinstance(architecture, FabricPolicyConfig)
 
 
 def test_popgym_recipe_uses_factory_and_flatten_adapter() -> None:
@@ -116,6 +124,19 @@ def test_popgym_count_recall_recipe_keeps_count_recall_defaults() -> None:
     assert tool.trainer.update_epochs == popgym.PPO_UPDATE_EPOCHS
     assert tool.stats_reporter.progress_metric == "overview/reward"
     assert tool.stats_reporter.progress_metric_label is None
+
+
+def test_popgym_recipe_accepts_architecture_short_name() -> None:
+    tool = popgym.train(policy_architecture="fabric")
+    architecture = tool.policy_assets["learner0"].architecture
+    assert isinstance(architecture, FabricPolicyConfig)
+
+
+def test_popgym_recipe_accepts_fabric_matched_semantic_baseline() -> None:
+    tool = popgym.train(policy_architecture=popgym.FABRIC_MATCHED_SEMANTIC_BASELINE)
+    architecture = tool.policy_assets["learner0"].architecture
+    assert isinstance(architecture, SemanticPopgymBaselineConfig)
+    assert architecture.multiscale_stack_cfg.num_inner_steps == FabricPolicyConfig().fabric.default_k
 
 
 def test_popgym_battleship_recipe_enables_discrete_action_wrapper() -> None:

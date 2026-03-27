@@ -15,7 +15,7 @@ def _load_ext():
     if _ext is not None:
         return _ext
     _ext = safe_load_extension(
-        name="tissue_sparse_message_cuda",
+        name="fabric_sparse_message_cuda",
         sources=[
             os.path.join(_mod_path, "sparse_message_binding.cpp"),
             os.path.join(_mod_path, "sparse_message_kernels.cu"),
@@ -27,7 +27,7 @@ def _load_ext():
     return _ext
 
 
-class _TissueSparseMessageCUDA(Function):
+class _FabricSparseMessageCUDA(Function):
     @staticmethod
     def forward(
         q: torch.Tensor,
@@ -92,7 +92,7 @@ class _TissueSparseMessageCUDA(Function):
         return grad_q, grad_k, grad_v, None, None, None, None, None, None, None
 
 
-def tissue_sparse_message_cuda(
+def fabric_sparse_message_cuda(
     q: torch.Tensor,
     k_all: torch.Tensor,
     v_all: torch.Tensor,
@@ -105,7 +105,7 @@ def tissue_sparse_message_cuda(
     distance_scale: float,
     use_delay: bool,
 ) -> torch.Tensor:
-    return _TissueSparseMessageCUDA.apply(
+    return _FabricSparseMessageCUDA.apply(
         q,
         k_all,
         v_all,
@@ -119,4 +119,4 @@ def tissue_sparse_message_cuda(
     )
 
 
-__all__ = ["tissue_sparse_message_cuda"]
+__all__ = ["fabric_sparse_message_cuda"]

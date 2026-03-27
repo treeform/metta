@@ -5,12 +5,12 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 
-class TissueFamilyConfig(BaseModel):
+class FabricFamilyConfig(BaseModel):
     family_type: Literal["slstm", "axoncell"]
     num_heads: int | None = Field(default=None, ge=1)
 
 
-class TissueConfig(BaseModel):
+class FabricConfig(BaseModel):
     width: int = Field(ge=1)
     height: int = Field(ge=1)
     depth: int = Field(default=1, ge=1)
@@ -36,8 +36,8 @@ class TissueConfig(BaseModel):
     projection_region_shape: tuple[int, ...] | None = None
     cell_arrangement: Literal["random", "x_bands"] = Field(default="random")
 
-    families: dict[str, TissueFamilyConfig] = Field(
-        default_factory=lambda: {"slstm": TissueFamilyConfig(family_type="slstm")}
+    families: dict[str, FabricFamilyConfig] = Field(
+        default_factory=lambda: {"slstm": FabricFamilyConfig(family_type="slstm")}
     )
     cell_mix: dict[str, float] = Field(default_factory=lambda: {"slstm": 1.0})
 
@@ -65,7 +65,7 @@ class TissueConfig(BaseModel):
         return 2 if self.depth == 1 else 3
 
     @model_validator(mode="after")
-    def _apply_defaults_and_validate(self) -> TissueConfig:
+    def _apply_defaults_and_validate(self) -> FabricConfig:
         if self.d_public is None:
             self.d_public = self.hidden_size
         if self.d_msg is None:
@@ -82,7 +82,7 @@ class TissueConfig(BaseModel):
         if not self.families:
             raise ValueError("families must not be empty")
         if len(self.families) > 2:
-            raise ValueError("v1 supports at most two tissue families")
+            raise ValueError("v1 supports at most two fabric families")
         family_keys = set(self.families.keys())
         mix_keys = set(self.cell_mix.keys())
         if family_keys != mix_keys:
@@ -100,4 +100,4 @@ class TissueConfig(BaseModel):
         return self
 
 
-__all__ = ["TissueConfig", "TissueFamilyConfig"]
+__all__ = ["FabricConfig", "FabricFamilyConfig"]

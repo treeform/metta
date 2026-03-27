@@ -11,7 +11,7 @@ uv run python packages/cortex/benchmarks/run.py --list
 uv run python packages/cortex/benchmarks/run.py <benchmark_key> [--device cuda] [--warmup N] [--iterations M]
 ```
 
-Keys: `rtu`, `slstm`, `mlstm`, `lstm`, `conv1d`, `axons`, `linear_vs_axon`, `tissue`.
+Keys: `rtu`, `slstm`, `mlstm`, `lstm`, `conv1d`, `axons`, `linear_vs_axon`, `fabric`.
 
 ### RTU (streaming diag)
 
@@ -117,16 +117,16 @@ Compares `nn.Linear(H,H)` with `AxonCore(out_dim=H)` for identical inputs, repor
 parameter counts, and peak CUDA memory. **Performance:** PyTorch (cuDNN) is typically faster. Triton kernel optimized
 for per-timestep reset case.
 
-### Tissue vs small stacks (forward)
+### Fabric vs small stacks (forward)
 
 ```bash
-uv run python packages/cortex/benchmarks/run.py tissue --device cuda
+uv run python packages/cortex/benchmarks/run.py fabric --device cuda
 ```
 
-Compares standalone tissue forward throughput against the existing `sLSTM` and `Axons` stack recipes on identical
+Compares standalone fabric forward throughput against the existing `sLSTM` and `Axons` stack recipes on identical
 `[B, T, H]` inputs. The included `k=0` case measures the anatomy/message/readout floor with no recurrent family
 updates, while the `k>0` cases show how family choice and thinking steps drive the throughput gap. The benchmark now
-also includes a `slstm_slow` case that forces a non-Triton-friendly head layout so the tissue `sLSTM` perf cliff is
+also includes a `slstm_slow` case that forces a non-Triton-friendly head layout so the fabric `sLSTM` perf cliff is
 measurable directly.
 
 ## Requirements

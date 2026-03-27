@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Dict, Tuple
 
 import torch
-from cortex.tissue import TissueConfig, TissueFamilyConfig, build_tissue, init_tissue
+from cortex.fabric import FabricConfig, FabricFamilyConfig, build_fabric, init_fabric
 from evaluations.stacks import build_axons_preup, build_slstm_postup
 
 from .common import (
@@ -43,8 +43,8 @@ def _run_case(case: BenchmarkCase, settings: BenchmarkSettings) -> Dict[str, obj
 
     slstm_stack = build_slstm_postup(d_hidden=d_hidden).to(device=device, dtype=settings.dtype).eval()
     axons_stack = build_axons_preup(d_hidden=d_hidden).to(device=device, dtype=settings.dtype).eval()
-    tissue_stack = (
-        _build_tissue_stack(
+    fabric_stack = (
+        _build_fabric_stack(
             family_mode=family_mode,
             k=k,
             width=width,
@@ -64,9 +64,9 @@ def _run_case(case: BenchmarkCase, settings: BenchmarkSettings) -> Dict[str, obj
         with torch.no_grad():
             return axons_stack(x)
 
-    def run_tissue():
+    def run_fabric():
         with torch.no_grad():
-            return tissue_stack(x)
+            return fabric_stack(x)
 
     _, slstm_dt = measure_callable(
         run_slstm,
@@ -80,8 +80,8 @@ def _run_case(case: BenchmarkCase, settings: BenchmarkSettings) -> Dict[str, obj
         iterations=settings.iterations,
         synchronize=synchronize,
     )
-    _, tissue_dt = measure_callable(
-        run_tissue,
+    _, fabric_dt = measure_callable(
+        run_fabric,
         warmup=settings.warmup,
         iterations=settings.iterations,
         synchronize=synchronize,
@@ -89,16 +89,16 @@ def _run_case(case: BenchmarkCase, settings: BenchmarkSettings) -> Dict[str, obj
 
     tokens = batch * seq
     return {
-        "tissue_ms": tissue_dt * 1000.0,
-        "tissue_tok_s": tokens / tissue_dt,
+        "fabric_ms": fabric_dt * 1000.0,
+        "fabric_tok_s": tokens / fabric_dt,
         "slstm_ms": slstm_dt * 1000.0,
         "axons_ms": axons_dt * 1000.0,
-        "vs_slstm": tissue_dt / slstm_dt if slstm_dt > 0 else None,
-        "vs_axons": tissue_dt / axons_dt if axons_dt > 0 else None,
+        "vs_slstm": fabric_dt / slstm_dt if slstm_dt > 0 else None,
+        "vs_axons": fabric_dt / axons_dt if axons_dt > 0 else None,
     }
 
 
-def _build_tissue_stack(
+def _build_fabric_stack(
     *,
     family_mode: str,
     k: int,
@@ -109,23 +109,23 @@ def _build_tissue_stack(
 ) -> torch.nn.Module:
     if family_mode == "mixed":
         families = {
-            "axoncell": TissueFamilyConfig(family_type="axoncell"),
-            "slstm": TissueFamilyConfig(family_type="slstm"),
+            "axoncell": FabricFamilyConfig(family_type="axoncell"),
+            "slstm": FabricFamilyConfig(family_type="slstm"),
         }
         cell_mix = {"axoncell": 0.5, "slstm": 0.5}
     elif family_mode == "axon":
-        families = {"axoncell": TissueFamilyConfig(family_type="axoncell")}
+        families = {"axoncell": FabricFamilyConfig(family_type="axoncell")}
         cell_mix = {"axoncell": 1.0}
     elif family_mode == "slstm":
-        families = {"slstm": TissueFamilyConfig(family_type="slstm")}
+        families = {"slstm": FabricFamilyConfig(family_type="slstm")}
         cell_mix = {"slstm": 1.0}
     elif family_mode == "slstm_slow":
-        families = {"slstm": TissueFamilyConfig(family_type="slstm", num_heads=4)}
+        families = {"slstm": FabricFamilyConfig(family_type="slstm", num_heads=4)}
         cell_mix = {"slstm": 1.0}
     else:
         raise ValueError(f"Unknown family_mode={family_mode}")
 
-    cfg = TissueConfig(
+    cfg = FabricConfig(
         width=width,
         height=height,
         hidden_size=cell_hidden,
@@ -145,23 +145,23 @@ def _build_tissue_stack(
         use_family_cuda_streams=False,
         seed=7,
     )
-    return build_tissue(init_tissue(cfg), d_hidden=d_hidden)
+    return build_fabric(init_fabric(cfg), d_hidden=d_hidden)
 
 
 register(
     BenchmarkDefinition(
-        key="tissue",
-        title="Tissue vs small-stack forward throughput",
+        key="fabric",
+        title="Fabric vs small-stack forward throughput",
         description=(
-            "Compare standalone tissue forward throughput against the existing sLSTM and Axons stack recipes "
+            "Compare standalone fabric forward throughput against the existing sLSTM and Axons stack recipes "
             "on identical [B,T,H] inputs."
         ),
         configs=CONFIGS,
         format_config=_format_config,
         run_case=_run_case,
         columns=(
-            ColumnSpec("tissue_ms", "Tissue (ms)", lambda v: f"{float(v):.3f}"),
-            ColumnSpec("tissue_tok_s", "Tissue tok/s", lambda v: f"{float(v):.1f}"),
+            ColumnSpec("fabric_ms", "Fabric (ms)", lambda v: f"{float(v):.3f}"),
+            ColumnSpec("fabric_tok_s", "Fabric tok/s", lambda v: f"{float(v):.1f}"),
             ColumnSpec("slstm_ms", "sLSTM (ms)", lambda v: f"{float(v):.3f}"),
             ColumnSpec("axons_ms", "Axons (ms)", lambda v: f"{float(v):.3f}"),
             ColumnSpec("vs_slstm", "vs sLSTM", lambda v: f"{float(v):.2f}x"),
@@ -170,7 +170,7 @@ register(
         default_warmup=3,
         default_iterations=10,
         notes=(
-            "This benchmark is intentionally forward-only so it can compare tissue against the current small-stack "
+            "This benchmark is intentionally forward-only so it can compare fabric against the current small-stack "
             "recipes directly. The k=0 case measures the anatomy/message/readout floor with no recurrent family "
             "updates."
         ),

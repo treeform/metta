@@ -19,6 +19,7 @@ Divergence sources (all produce move-direction disagreements, never goal/action-
 
 import pytest
 import torch
+from cortex.kernels.cuda.extension_loader import safe_load_extension
 
 from mettagrid.policy.policy import PolicySpec
 from tests.rl.cuda_teacher_harness import run_comparison
@@ -28,6 +29,17 @@ pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not 
 
 _SUPERVISOR_SPEC = PolicySpec(class_path="cogames_agents.policy.nim_agents.agents.NlankyAgentsMultiPolicy")
 
+if torch.cuda.is_available():
+    from metta.rl.training.cuda_teacher.cuda_planky_policy import CUDA_DIR, _sources_hash
+
+    safe_load_extension(
+        name=f"planky_cuda_{_sources_hash()}",
+        sources=[str(CUDA_DIR / "planky_cuda.cu")],
+        extra_include_paths=[str(CUDA_DIR)],
+        extra_cuda_cflags=["-O3", "--use_fast_math"],
+        verbose=False,
+    )
+
 
 def _cuda_planky_factory(policy_env_info, device):
     from metta.rl.training.cuda_teacher.cuda_planky_policy import CudaPlankyPolicy  # noqa: PLC0415
@@ -35,6 +47,7 @@ def _cuda_planky_factory(policy_env_info, device):
     return CudaPlankyPolicy(policy_env_info, device)
 
 
+@pytest.mark.timeout(300)
 def test_cuda_planky_targets_visible():
     """When targets are immediately visible, CUDA and Nim should agree well."""
     pct, _, _ = run_comparison(

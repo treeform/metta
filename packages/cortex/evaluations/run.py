@@ -584,8 +584,8 @@ def _build_optimizer(
             "None" if axon_weight_decay is None else f"{axon_weight_decay}",
         )
         return torch.optim.AdamW(param_groups)
-    tissue_weight_decay = 0.0 if getattr(stack, "spec", None) is not None else None
-    effective_weight_decay = tissue_weight_decay if weight_decay is None else float(weight_decay)
+    fabric_weight_decay = 0.0 if getattr(stack, "spec", None) is not None else None
+    effective_weight_decay = fabric_weight_decay if weight_decay is None else float(weight_decay)
     opt_kwargs: dict[str, float] = {"lr": lr}
     if effective_weight_decay is not None:
         opt_kwargs["weight_decay"] = effective_weight_decay
@@ -1285,7 +1285,7 @@ def main() -> None:
     for name, spec in to_run.items():
         logging.info("starting stack=%s d_hidden=%d", name, spec.d_hidden)
         build_kwargs = {}
-        if name == "tissue":
+        if name == "fabric":
             build_kwargs = {"task_name": task.name, "seed": args.seed}
         stack = spec.builder(**build_kwargs).to(device)
         if args.lr is None:

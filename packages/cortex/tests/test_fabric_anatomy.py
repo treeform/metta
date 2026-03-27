@@ -1,18 +1,18 @@
 from __future__ import annotations
 
 import torch
-from cortex.tissue import TissueConfig, TissueFamilyConfig, init_tissue
+from cortex.fabric import FabricConfig, FabricFamilyConfig, init_fabric
 
 
-def test_init_tissue_builds_2d_anatomy_with_ports_and_neighbors():
-    spec = init_tissue(
-        TissueConfig(
+def test_init_fabric_builds_2d_anatomy_with_ports_and_neighbors():
+    spec = init_fabric(
+        FabricConfig(
             width=4,
             height=3,
             hidden_size=8,
             families={
-                "slstm": TissueFamilyConfig(family_type="slstm"),
-                "axoncell": TissueFamilyConfig(family_type="axoncell"),
+                "slstm": FabricFamilyConfig(family_type="slstm"),
+                "axoncell": FabricFamilyConfig(family_type="axoncell"),
             },
             cell_mix={"slstm": 0.5, "axoncell": 0.5},
             projection_region_shape=(2, 1),
@@ -32,9 +32,9 @@ def test_init_tissue_builds_2d_anatomy_with_ports_and_neighbors():
     assert bool((spec.anatomy.edge_distance[spec.anatomy.neighbor_valid] > 0).all())
 
 
-def test_init_tissue_builds_3d_anatomy():
-    spec = init_tissue(
-        TissueConfig(
+def test_init_fabric_builds_3d_anatomy():
+    spec = init_fabric(
+        FabricConfig(
             width=3,
             height=2,
             depth=2,
@@ -48,15 +48,15 @@ def test_init_tissue_builds_3d_anatomy():
     assert spec.anatomy.num_cells == 12
 
 
-def test_init_tissue_supports_banded_family_arrangement():
-    spec = init_tissue(
-        TissueConfig(
+def test_init_fabric_supports_banded_family_arrangement():
+    spec = init_fabric(
+        FabricConfig(
             width=4,
             height=2,
             hidden_size=8,
             families={
-                "axoncell": TissueFamilyConfig(family_type="axoncell"),
-                "slstm": TissueFamilyConfig(family_type="slstm"),
+                "axoncell": FabricFamilyConfig(family_type="axoncell"),
+                "slstm": FabricFamilyConfig(family_type="slstm"),
             },
             cell_mix={"axoncell": 0.25, "slstm": 0.75},
             cell_arrangement="x_bands",
@@ -74,14 +74,14 @@ def test_init_tissue_supports_banded_family_arrangement():
 
 
 def test_port_cells_use_source_sink_connectivity():
-    spec = init_tissue(
-        TissueConfig(
+    spec = init_fabric(
+        FabricConfig(
             width=4,
             height=3,
             hidden_size=8,
             families={
-                "slstm": TissueFamilyConfig(family_type="slstm"),
-                "axoncell": TissueFamilyConfig(family_type="axoncell"),
+                "slstm": FabricFamilyConfig(family_type="slstm"),
+                "axoncell": FabricFamilyConfig(family_type="axoncell"),
             },
             cell_mix={"slstm": 0.5, "axoncell": 0.5},
             input_band_width=1,
@@ -101,12 +101,12 @@ def test_port_cells_use_source_sink_connectivity():
 
 
 def test_output_cells_do_not_read_directly_from_input_cells():
-    spec = init_tissue(
-        TissueConfig(
+    spec = init_fabric(
+        FabricConfig(
             width=3,
             height=8,
             hidden_size=8,
-            families={"slstm": TissueFamilyConfig(family_type="slstm")},
+            families={"slstm": FabricFamilyConfig(family_type="slstm")},
             cell_mix={"slstm": 1.0},
             input_band_width=1,
             output_band_width=1,

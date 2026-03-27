@@ -19,7 +19,7 @@ inline void check_launch(const char *name) {
               cudaGetErrorString(err));
 }
 
-__global__ void tissue_sparse_message_forward_kernel(
+__global__ void fabric_sparse_message_forward_kernel(
     const float *__restrict__ q, const float *__restrict__ k_all,
     const float *__restrict__ v_all, const int64_t *__restrict__ neighbor_idx,
     const bool *__restrict__ neighbor_valid,
@@ -98,7 +98,7 @@ __global__ void tissue_sparse_message_forward_kernel(
   }
 }
 
-__global__ void tissue_sparse_message_backward_kernel(
+__global__ void fabric_sparse_message_backward_kernel(
     const float *__restrict__ grad_msg, const float *__restrict__ q,
     const float *__restrict__ k_all, const float *__restrict__ v_all,
     const int64_t *__restrict__ neighbor_idx,
@@ -219,7 +219,7 @@ __global__ void tissue_sparse_message_backward_kernel(
 
 } // namespace
 
-std::vector<at::Tensor> tissue_sparse_message_forward_cuda(
+std::vector<at::Tensor> fabric_sparse_message_forward_cuda(
     at::Tensor q, at::Tensor k_all, at::Tensor v_all, at::Tensor neighbor_idx,
     at::Tensor neighbor_valid, at::Tensor edge_distance, at::Tensor edge_delay,
     at::Tensor step_flat, double distance_scale, bool use_delay) {
@@ -268,18 +268,18 @@ std::vector<at::Tensor> tissue_sparse_message_forward_cuda(
   const dim3 grid(BT, R);
   const int threads = 32;
   const size_t shared_bytes = static_cast<size_t>(2 * M) * sizeof(float);
-  tissue_sparse_message_forward_kernel<<<grid, threads, shared_bytes>>>(
+  fabric_sparse_message_forward_kernel<<<grid, threads, shared_bytes>>>(
       q.data_ptr<float>(), k_all.data_ptr<float>(), v_all.data_ptr<float>(),
       neighbor_idx.data_ptr<int64_t>(), neighbor_valid.data_ptr<bool>(),
       edge_distance.data_ptr<float>(), edge_delay.data_ptr<int64_t>(),
       step_flat.data_ptr<int64_t>(), out.data_ptr<float>(), BT, R, S, M, d_k, d_v,
       1.0f / std::sqrt(static_cast<float>(d_k)),
       static_cast<float>(distance_scale), use_delay);
-  check_launch("tissue_sparse_message_forward_kernel");
+  check_launch("fabric_sparse_message_forward_kernel");
   return {out};
 }
 
-std::vector<at::Tensor> tissue_sparse_message_backward_cuda(
+std::vector<at::Tensor> fabric_sparse_message_backward_cuda(
     at::Tensor grad_msg, at::Tensor q, at::Tensor k_all, at::Tensor v_all,
     at::Tensor neighbor_idx, at::Tensor neighbor_valid, at::Tensor edge_distance,
     at::Tensor edge_delay, at::Tensor step_flat, double distance_scale,
@@ -340,7 +340,7 @@ std::vector<at::Tensor> tissue_sparse_message_backward_cuda(
   const dim3 grid(BT, R);
   const int threads = 32;
   const size_t shared_bytes = static_cast<size_t>(4 * M) * sizeof(float);
-  tissue_sparse_message_backward_kernel<<<grid, threads, shared_bytes>>>(
+  fabric_sparse_message_backward_kernel<<<grid, threads, shared_bytes>>>(
       grad_msg.data_ptr<float>(), q.data_ptr<float>(), k_all.data_ptr<float>(),
       v_all.data_ptr<float>(), neighbor_idx.data_ptr<int64_t>(),
       neighbor_valid.data_ptr<bool>(), edge_distance.data_ptr<float>(),
@@ -349,6 +349,6 @@ std::vector<at::Tensor> tissue_sparse_message_backward_cuda(
       grad_v.data_ptr<float>(), BT, R, S, M, d_k, d_v,
       1.0f / std::sqrt(static_cast<float>(d_k)),
       static_cast<float>(distance_scale), use_delay);
-  check_launch("tissue_sparse_message_backward_kernel");
+  check_launch("fabric_sparse_message_backward_kernel");
   return {grad_q, grad_k, grad_v};
 }

@@ -25,6 +25,7 @@ _ARCHITECTURE_SPECS: dict[str, str] = {
     "memory_free": "metta.agent.policies.memory_free.MemoryFreeConfig",
     "puffer": "metta.agent.policies.puffer.PufferPolicyConfig",
     "cortex": "metta.agent.policies.cortex.CortexBaseConfig",
+    "fabric": "metta.agent.policies.fabric.FabricPolicyConfig",
     # Alternative stacks
     "agalite": "metta.agent.policies.agalite.AGaLiTeConfig",
     "mamba": "metta.agent.policies.mamba_sliding.MambaSlidingConfig",

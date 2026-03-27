@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import torch
 
-from cortex.tissue.config import TissueConfig
+from cortex.fabric.config import FabricConfig
 
 
 @dataclass(frozen=True)
@@ -23,8 +23,8 @@ class AnatomySpec:
 
 
 @dataclass(frozen=True)
-class TissueSpec:
-    config: TissueConfig
+class FabricSpec:
+    config: FabricConfig
     anatomy: AnatomySpec
     family_names: tuple[str, ...]
     recurrent_cell_idx: torch.Tensor
@@ -35,8 +35,8 @@ class TissueSpec:
     slot_init: torch.Tensor
 
 
-def init_tissue(config: TissueConfig | None = None, **kwargs) -> TissueSpec:
-    cfg = config if config is not None else TissueConfig(**kwargs)
+def init_fabric(config: FabricConfig | None = None, **kwargs) -> FabricSpec:
+    cfg = config if config is not None else FabricConfig(**kwargs)
     coords = _build_coords(cfg)
     family_names = tuple(cfg.families.keys())
     input_cell_idx, output_cell_idx = _build_ports(cfg, coords)
@@ -70,7 +70,7 @@ def init_tissue(config: TissueConfig | None = None, **kwargs) -> TissueSpec:
         edge_delay=edge_delay,
         metadata={"shape": cfg.coord_shape, "wrap": cfg.wrap},
     )
-    return TissueSpec(
+    return FabricSpec(
         config=cfg,
         anatomy=anatomy,
         family_names=family_names,
@@ -83,12 +83,12 @@ def init_tissue(config: TissueConfig | None = None, **kwargs) -> TissueSpec:
     )
 
 
-def _build_coords(cfg: TissueConfig) -> torch.Tensor:
+def _build_coords(cfg: FabricConfig) -> torch.Tensor:
     axes = [torch.arange(size, dtype=torch.float32) for size in cfg.coord_shape]
     return torch.cartesian_prod(*axes)
 
 
-def _assign_cells(cfg: TissueConfig, coords: torch.Tensor, family_names: tuple[str, ...]) -> torch.Tensor:
+def _assign_cells(cfg: FabricConfig, coords: torch.Tensor, family_names: tuple[str, ...]) -> torch.Tensor:
     num_cells = coords.shape[0]
     weights = torch.tensor([cfg.cell_mix[name] for name in family_names], dtype=torch.float64)
     weights = weights / weights.sum()
@@ -115,7 +115,7 @@ def _assign_cells(cfg: TissueConfig, coords: torch.Tensor, family_names: tuple[s
 
 
 def _build_sparse_graph(
-    cfg: TissueConfig,
+    cfg: FabricConfig,
     coords: torch.Tensor,
     *,
     input_cell_idx: torch.Tensor,
@@ -181,7 +181,7 @@ def _build_sparse_graph(
 
     max_neighbors = max((len(items) for items in neighbors), default=0)
     if max_neighbors == 0:
-        raise ValueError("tissue graph has no edges; increase local_radius or change anatomy size")
+        raise ValueError("fabric graph has no edges; increase local_radius or change anatomy size")
 
     neighbor_idx = torch.zeros(num_cells, max_neighbors, dtype=torch.long)
     neighbor_valid = torch.zeros(num_cells, max_neighbors, dtype=torch.bool)
@@ -224,7 +224,7 @@ def _lexsort_key(coords: torch.Tensor) -> torch.Tensor:
     return key
 
 
-def _build_kv_groups(cfg: TissueConfig, coords: torch.Tensor) -> tuple[torch.Tensor, int]:
+def _build_kv_groups(cfg: FabricConfig, coords: torch.Tensor) -> tuple[torch.Tensor, int]:
     if cfg.projection_region_shape is None:
         region_shape = tuple(max(1, size // 4) for size in cfg.coord_shape)
     else:
@@ -242,7 +242,7 @@ def _build_kv_groups(cfg: TissueConfig, coords: torch.Tensor) -> tuple[torch.Ten
     return kv_group_id.to(torch.long), num_groups
 
 
-def _build_ports(cfg: TissueConfig, coords: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+def _build_ports(cfg: FabricConfig, coords: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     x_coord = coords[:, 0]
     input_mask = x_coord < float(cfg.input_band_width)
     output_mask = x_coord >= float(cfg.width - cfg.output_band_width)
@@ -261,12 +261,12 @@ def _build_recurrent_cells(num_cells: int, input_idx: torch.Tensor, output_idx: 
     recurrent_mask[output_idx] = False
     recurrent_idx = torch.nonzero(recurrent_mask, as_tuple=False).reshape(-1).to(torch.long)
     if recurrent_idx.numel() == 0:
-        raise ValueError("tissue must contain at least one recurrent cell after reserving boundary port cells")
+        raise ValueError("fabric must contain at least one recurrent cell after reserving boundary port cells")
     return recurrent_idx
 
 
 def _build_slot_init(
-    cfg: TissueConfig,
+    cfg: FabricConfig,
     coords: torch.Tensor,
     cell_layout: torch.Tensor,
     recurrent_idx: torch.Tensor,
@@ -295,4 +295,4 @@ def _build_slot_init(
     return slot + noise
 
 
-__all__ = ["AnatomySpec", "TissueSpec", "init_tissue"]
+__all__ = ["AnatomySpec", "FabricSpec", "init_fabric"]

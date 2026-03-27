@@ -427,6 +427,48 @@ def run_slstm_sequence(
         )
         return y_out, last_states  # type: ignore[return-value]
 
+    y_out, last_state = run_slstm_sequence_packed(
+        Wx=Wx,
+        R=R,
+        b=b,
+        initial_states=initial_states,
+        resets=resets,
+        hidden_size=hidden_size,
+        num_heads=num_heads,
+        head_dim=head_dim,
+        outnorm_weight=outnorm_weight,
+        outnorm_bias=outnorm_bias,
+        outnorm_eps=outnorm_eps,
+        dropout=dropout,
+        is_step=is_step,
+    )
+    return (
+        y_out,
+        tuple(last_state[index].reshape(batch, hidden_size) for index in range(4)),
+    )
+
+
+def run_slstm_sequence_packed(
+    *,
+    Wx: torch.Tensor,
+    R: torch.Tensor,
+    b: torch.Tensor,
+    initial_states: torch.Tensor,
+    resets: torch.Tensor | None,
+    hidden_size: int,
+    num_heads: int,
+    head_dim: int,
+    outnorm_weight: torch.Tensor | None,
+    outnorm_bias: torch.Tensor | None,
+    outnorm_eps: float,
+    dropout: torch.nn.Module,
+    is_step: bool,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    if is_batchedtensor(R):
+        raise NotImplementedError("Packed sLSTM helper does not support vmapped parameter batches")
+
+    batch, seq_len = Wx.shape[:2]
+    allow_triton = head_dim >= 16 and (head_dim & (head_dim - 1)) == 0 and head_dim <= 512
     all_states, last_state = select_backend(
         triton_fn="cortex.kernels.triton.slstm:slstm_sequence_triton",
         pytorch_fn=slstm_sequence_pytorch,
@@ -450,10 +492,7 @@ def run_slstm_sequence(
         .transpose(1, 2)
         .reshape(batch, seq_len, hidden_size)
     )
-    return (
-        y_out[:, 0, :] if is_step else y_out,
-        tuple(last_state[index].reshape(batch, hidden_size) for index in range(4)),
-    )
+    return y_out[:, 0, :] if is_step else y_out, last_state
 
 
 def run_mlstm(
@@ -665,4 +704,5 @@ __all__ = [
     "run_discounted_sum",
     "run_mlstm",
     "run_slstm_sequence",
+    "run_slstm_sequence_packed",
 ]

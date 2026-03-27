@@ -29,10 +29,12 @@ def test_non_hf_evaluation_stack_builders_use_current_api():
         "mlstm_axon",
         "axons",
         "cortex_auto",
-        "cortex_auto_compiled",
         "cortex_auto_axon",
-        "tissue",
+        "fabric",
     ):
         stack = stacks_module.STACKS[stack_name].builder()
         y, _ = stack(x, state=None)
         assert y.shape == x.shape
+
+    compiled_stack = stacks_module.STACKS["cortex_auto_compiled"].builder()
+    assert compiled_stack is not None

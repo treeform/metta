@@ -6,11 +6,17 @@ from cortex.cells import sLSTMCellConfig
 from cortex.rl.feature_extractors import BoxMLPFeatureExtractorConfig
 
 from metta.agent.policies.default import DefaultPolicyConfig
+from metta.agent.policies.fabric import FabricPolicyConfig
 from metta.agent.policy import PolicyArchitecture
-from metta.rl.external import ExternalEnvironmentConfig
+from metta.perf.popgym_param_match import (
+    count_policy_architecture_params,
+    find_param_matched_popgym_baseline,
+)
+from metta.rl.external import ExternalEnvironmentConfig, inspect_external_env
 from metta.rl.trainer_config import TrainerConfig
 from metta.rl.training.teacher import TeacherConfig
 from recipes.experiment._external_recipe_utils import build_external_train_tool
+from recipes.experiment.architectures import get_architecture
 
 PPO_TOTAL_TIMESTEPS = 15_000_000
 PPO_FORWARD_PASS_MINIBATCH_TARGET_SIZE = 1280
@@ -18,6 +24,7 @@ PPO_BPTT_HORIZON = 64
 PPO_MINIBATCH_SIZE = 81_920
 PPO_UPDATE_EPOCHS = 2
 PPO_BATCH_SIZE = 81_920
+FABRIC_MATCHED_SEMANTIC_BASELINE = "fabric_matched_semantic_baseline"
 
 
 def _is_count_recall_env(env_id: str) -> bool:
@@ -44,6 +51,27 @@ def _is_repeat_first_env(env_id: str) -> bool:
     return env_id.startswith("popgym-RepeatFirst")
 
 
+def _resolve_policy_architecture(
+    policy_architecture: PolicyArchitecture | str | None,
+    *,
+    env_cfg: ExternalEnvironmentConfig,
+) -> PolicyArchitecture | None:
+    if not isinstance(policy_architecture, str):
+        return policy_architecture
+    if policy_architecture != FABRIC_MATCHED_SEMANTIC_BASELINE:
+        return get_architecture(policy_architecture)
+
+    env_info = inspect_external_env(env_cfg)
+    fabric_architecture = FabricPolicyConfig()
+    fabric_params = count_policy_architecture_params(env_info.policy_env_info, fabric_architecture)
+    return find_param_matched_popgym_baseline(
+        env_info.policy_env_info,
+        target_total_params=fabric_params.total,
+        baseline_kind="semantic_multiscale",
+        num_inner_steps=int(fabric_architecture.fabric.default_k),
+    ).architecture
+
+
 def train(
     env_id: str = "popgym-VelocityOnlyCartpoleEasy-v0",
     *,
@@ -52,7 +80,7 @@ def train(
     discrete_action: bool = False,
     count_recall_fix_action_space: bool | None = None,
     count_recall_error_clamp: float | None = None,
-    policy_architecture: Optional[PolicyArchitecture] = None,
+    policy_architecture: PolicyArchitecture | str | None = None,
     teacher: Optional[TeacherConfig] = None,
 ):
     if _is_repeat_previous_env(env_id):
@@ -90,6 +118,7 @@ def train(
             "count_recall_error_clamp": count_recall_error_clamp,
         },
     )
+    policy_architecture = _resolve_policy_architecture(policy_architecture, env_cfg=env_cfg)
     policy_architecture = policy_architecture or DefaultPolicyConfig(
         feature_extractor=BoxMLPFeatureExtractorConfig(hidden_features=[], output_dim=8),
         actor_hidden=8,
@@ -114,7 +143,7 @@ def count_recall(
     difficulty: str = "Easy",
     count_recall_fix_action_space: bool | None = None,
     count_recall_error_clamp: float | None = None,
-    policy_architecture: Optional[PolicyArchitecture] = None,
+    policy_architecture: PolicyArchitecture | str | None = None,
     teacher: Optional[TeacherConfig] = None,
 ):
     return train(
@@ -128,7 +157,7 @@ def count_recall(
 
 def battleship(
     difficulty: str = "Easy",
-    policy_architecture: Optional[PolicyArchitecture] = None,
+    policy_architecture: PolicyArchitecture | str | None = None,
     teacher: Optional[TeacherConfig] = None,
 ):
     return train(

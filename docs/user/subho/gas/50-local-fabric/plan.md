@@ -1,23 +1,23 @@
-# Standalone Digital Cortical Tissue
+# Standalone Digital Cortical Fabric
 
 ## Scope
 
-Subsystem: `cortex.tissue`
+Subsystem: `cortex.fabric`
 
 Reference:
 - [formalization.md](../formalization.md)
 - especially Section 15 for the fixed-query, masked local message-passing model
 
 Planning note:
-- this plan no longer treats tissue as a post-baseline General Agent Substrate backend
-- the tissue should exist as a standalone Cortex feature with its own anatomy builders, runtime, tests, and adapters
-- General Agent Substrate may consume the tissue later, but the tissue must not depend on General Agent Substrate work to exist
+- this plan no longer treats fabric as a post-baseline General Agent Substrate backend
+- the fabric should exist as a standalone Cortex feature with its own anatomy builders, runtime, tests, and adapters
+- General Agent Substrate may consume the fabric later, but the fabric must not depend on General Agent Substrate work to exist
 
 This workstream covers:
 
-- anatomy construction for 2D and 3D tissues
+- anatomy construction for 2D and 3D fabrics
 - sparse initial connectivity masks derived from anatomy
-- a standalone tissue runtime with explicit inner thinking steps
+- a standalone fabric runtime with explicit inner thinking steps
 - tiny per-cell recurrent dynamics parallelized over the cell axis
 - generic input and readout adapters attached through designated cell sets
 
@@ -57,7 +57,7 @@ The only explicit runtime loop is:
 
 - `for s in range(k_max):`
 
-### 3. Tissue is cell-axis parallel
+### 3. Fabric is cell-axis parallel
 
 Cells are tiny in this design, with hidden size typically `4` or `8`.
 That means the runtime must optimize for the cell axis `N` as the main parallel axis.
@@ -96,7 +96,7 @@ The first implementation should support two anatomy builders.
 
 ### `grid_2d`
 
-A dense rectangular tissue sheet:
+A dense rectangular fabric sheet:
 
 - shape: `width x height`
 - coordinates: `(x, y)`
@@ -106,7 +106,7 @@ This is the recommended starting anatomy.
 
 ### `grid_3d`
 
-A dense rectangular tissue volume:
+A dense rectangular fabric volume:
 
 - shape: `width x height x depth`
 - coordinates: `(x, y, z)`
@@ -175,7 +175,7 @@ Sender-side variation comes from coarse projection groups derived from anatomy.
 
 Recommended v1 defaults:
 
-- `W_Q` shared globally across the whole tissue
+- `W_Q` shared globally across the whole fabric
 - `W_K` shared within coarse nearby regions
 - `W_V` shared within coarse nearby regions
 
@@ -227,19 +227,19 @@ Examples:
 
 Ports should be represented in a separate `AttachmentLayout`, not folded into anatomy.
 
-## Tissue API
+## Fabric API
 
 The API should support both minimal and advanced usage.
 
 ### Minimal API
 
 ```python
-spec = init_tissue(
+spec = init_fabric(
     width=64,
     height=64,
     hidden_size=8,
 )
-tissue = build_tissue(spec)
+fabric = build_fabric(spec)
 ```
 
 ### Runtime-controlled `k`
@@ -247,7 +247,7 @@ tissue = build_tissue(spec)
 `k` must be a runtime input, not only a construction-time constant:
 
 ```python
-outputs, state = tissue(inputs=inputs, state=state, k=4)
+outputs, state = fabric(inputs=inputs, state=state, k=4)
 ```
 
 Supported forms:
@@ -304,7 +304,7 @@ The advanced config should still allow full override, but the minimal constructo
 
 ### Reference sample experiment defaults
 
-For the first real standalone tissue experiment in the evaluation harness, use:
+For the first real standalone fabric experiment in the evaluation harness, use:
 
 - two families:
   - `sLSTM`
@@ -456,7 +456,7 @@ Important notes:
 
 - the only explicit runtime loop is over `k_max`
 - inactive rows are masked, not skipped by a `BT` loop
-- all tissue math is parallel over `BT` and `N`
+- all fabric math is parallel over `BT` and `N`
 
 ## Readout Path
 
@@ -473,21 +473,21 @@ This yields one readout vector per output head:
 - optional WM
 - optional SF
 
-These are generic tissue readouts.
-Any later General Agent Substrate integration should wrap them instead of redefining the tissue runtime.
+These are generic fabric readouts.
+Any later General Agent Substrate integration should wrap them instead of redefining the fabric runtime.
 
 ## Recommended File Adds
 
-- `packages/cortex/src/cortex/tissue/config.py`
-- `packages/cortex/src/cortex/tissue/anatomy.py`
-- `packages/cortex/src/cortex/tissue/comm.py`
-- `packages/cortex/src/cortex/tissue/ports.py`
-- `packages/cortex/src/cortex/tissue/runtime.py`
-- `packages/cortex/src/cortex/tissue/families.py`
-- `packages/cortex/src/cortex/tissue/readout.py`
-- `packages/cortex/tests/test_tissue_anatomy.py`
-- `packages/cortex/tests/test_tissue_runtime.py`
-- `packages/cortex/tests/test_tissue_vmap_parity.py`
+- `packages/cortex/src/cortex/fabric/config.py`
+- `packages/cortex/src/cortex/fabric/anatomy.py`
+- `packages/cortex/src/cortex/fabric/comm.py`
+- `packages/cortex/src/cortex/fabric/ports.py`
+- `packages/cortex/src/cortex/fabric/runtime.py`
+- `packages/cortex/src/cortex/fabric/families.py`
+- `packages/cortex/src/cortex/fabric/readout.py`
+- `packages/cortex/tests/test_fabric_anatomy.py`
+- `packages/cortex/tests/test_fabric_runtime.py`
+- `packages/cortex/tests/test_fabric_vmap_parity.py`
 
 ## Delivery Order
 
@@ -508,7 +508,7 @@ Acceptance:
 
 Implement:
 
-- minimal `init_tissue(...)`
+- minimal `init_fabric(...)`
 - advanced overrides
 - runtime-controlled `k`
 
@@ -527,7 +527,7 @@ Implement:
 
 Acceptance:
 
-- sparse attention matches a dense reference on tiny tissues
+- sparse attention matches a dense reference on tiny fabrics
 
 ### 4. Tiny cell runtime
 
@@ -557,17 +557,17 @@ Acceptance:
 
 Implement:
 
-- a synthetic end-to-end example using the tissue without General Agent Substrate
+- a synthetic end-to-end example using the fabric without General Agent Substrate
 
 Acceptance:
 
-- users can run a small standalone tissue forward pass with controlled `k`
+- users can run a small standalone fabric forward pass with controlled `k`
 
 ### 7. Evaluation-harness training validation
 
 Implement:
 
-- one registered tissue stack or tissue-backed model in `packages/cortex/evaluations`
+- one registered fabric stack or fabric-backed model in `packages/cortex/evaluations`
 - a reference sample experiment using:
   - `sLSTM`
   - `AxonCell`
@@ -575,7 +575,7 @@ Implement:
 
 Acceptance:
 
-- the tissue stack can be trained with `packages/cortex/evaluations/run.py`
+- the fabric stack can be trained with `packages/cortex/evaluations/run.py`
 - training runs end to end on the tasks already present in `packages/cortex/evaluations`
 - the model reaches non-trivial performance above chance on those tasks
 
@@ -591,7 +591,7 @@ Required tests:
   - scalar
   - `[B]`
   - `[B, T]`
-- sparse attention matches a dense reference on tiny tissues
+- sparse attention matches a dense reference on tiny fabrics
 - tiny cell update matches a reference implementation
 - port injection affects only input-port cells
 - output pooling reads only output-port cells
@@ -599,11 +599,11 @@ Required tests:
 
 Final validation:
 
-- register a standalone tissue-based stack in `packages/cortex/evaluations/stacks.py`
+- register a standalone fabric-based stack in `packages/cortex/evaluations/stacks.py`
 - use `sLSTM` and `AxonCell` as the two family types for the reference experiment
 - train on the tasks already supported by the evaluation harness:
   - delayed recall
   - majority
   - dyck
-- successful approach means the training harness runs end to end and the tissue stack learns those tasks to above-chance
+- successful approach means the training harness runs end to end and the fabric stack learns those tasks to above-chance
   performance
