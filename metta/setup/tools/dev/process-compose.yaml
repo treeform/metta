@@ -207,3 +207,5 @@ processes:
     depends_on:
       postgres-init:
         condition: process_completed_successfully
+      server:
+        condition: process_healthy
