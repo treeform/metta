@@ -16,6 +16,12 @@
         aarch64-linux  = { suffix = "Linux-ARM64"; hash = "sha256-MJWc9sCCZlS3jC2RgNOQspma0/wtXX5pt4AoUZ7kjKk="; };
         aarch64-darwin = { suffix = "macOS-ARM64"; hash = "sha256-JDGFj9jjksALrvvrHOwaFzR3V1lBRkFHU5gzyLm2sCw="; };
       };
+
+      bazelRelease = {
+        x86_64-linux   = { suffix = "linux-x86_64"; hash = "sha256-xEqT8lOYxo+QT6HRm2HTId5sDS8J3KN117wNyblChAM="; };
+        aarch64-linux  = { suffix = "linux-arm64";  hash = "sha256-yrI8WdPTnF5TgvEs0Ra0dEWv3/mBNRbBiuPuiDazA38="; };
+        aarch64-darwin = { suffix = "darwin-arm64"; hash = "sha256-LDzOVIpLapeipSZ3Ehh7eEtScUxKKwYT5zhrFWadeDw="; };
+      };
     in
     {
       devShells = forAllSystems (system:
@@ -44,12 +50,30 @@
             dontUnpack = true;
             installPhase = "install -D $src $out/bin/nimby";
           };
-          # Wrap bazelisk so it's available as `bazel`.
-          bazel = pkgs.runCommand "bazel-wrapper" {} ''
+          bazelInfo = bazelRelease.${system};
+          bazelJdk = pkgs.jdk21_headless;
+          # Bazel's release binary is an ELF stub with an appended zip archive.
+          # autoPatchelfHook corrupts the zip, so we only patch the interpreter.
+          # The wrapper also sets --server_javabase so Bazel uses a nix JDK
+          # instead of its embedded one (which has a hardcoded dynamic linker).
+          bazel = pkgs.runCommand "bazel-9.0.0" {
+            src = pkgs.fetchurl {
+              url = "https://github.com/bazelbuild/bazel/releases/download/9.0.0/bazel-9.0.0-${bazelInfo.suffix}";
+              hash = bazelInfo.hash;
+            };
+            nativeBuildInputs = pkgs.lib.optionals isLinux [ pkgs.patchelf ];
+          } (''
             mkdir -p $out/bin
-            ln -s ${pkgs.bazelisk}/bin/bazelisk $out/bin/bazel
-            ln -s ${pkgs.bazelisk}/bin/bazelisk $out/bin/bazelisk
-          '';
+            install -m755 $src $out/bin/bazel-real
+          '' + pkgs.lib.optionalString isLinux ''
+            patchelf --set-interpreter ${nixDynamicLinker} $out/bin/bazel-real
+          '' + ''
+            cat > $out/bin/bazel <<'WRAPPER'
+            #!/usr/bin/env bash
+            exec "$0-real" --server_javabase="${bazelJdk}" "$@"
+            WRAPPER
+            chmod +x $out/bin/bazel
+          '');
           # Dynamic linker path for patchelf'ing binaries that nimby downloads.
           nixDynamicLinker = pkgs.lib.fileContents "${pkgs.stdenv.cc}/nix-support/dynamic-linker";
 
