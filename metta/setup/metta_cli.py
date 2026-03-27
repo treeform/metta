@@ -25,6 +25,7 @@ from rich.table import Table
 import gitta as git
 from devops.datadog.cli import app as datadog_app
 from metta.common.tool.tool_path import resolve_and_load_tool_maker
+from metta.common.util.cli import enforce_nix_environment
 from metta.common.util.fs import get_repo_root
 from metta.common.util.log_config import init_logging
 from metta.setup.components.base import SetupModuleStatus
@@ -800,6 +801,7 @@ app.command(name="publish", help="Create and push a release tag for a package")(
 
 
 def cli_entry() -> None:
+    enforce_nix_environment()
     init_logging()
     app()
 

@@ -69,6 +69,12 @@ check_cmd() {
   return $?
 }
 
+if [ "${METTA_USE_NIX:-0}" = "1" ] && [ -z "${IN_NIX_SHELL:-}" ]; then
+  echo "Error: METTA_USE_NIX is set but you are not inside the Nix flake environment."
+  echo "Run 'nix develop' first, then re-run ./install.sh"
+  exit 1
+fi
+
 echo "Welcome to Metta!"
 
 # Install uv if not present

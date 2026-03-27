@@ -29,6 +29,7 @@ from metta.common.tool.package_compat import parse_package_compat_args, run_in_c
 from metta.common.tool.recipe_registry import recipe_registry
 from metta.common.tool.schema import get_pydantic_field_info, get_type_str
 from metta.common.tool.tool_path import parse_two_token_syntax, resolve_and_load_tool_maker
+from metta.common.util.cli import enforce_nix_environment
 from metta.common.util.log_config import init_logging, init_mettagrid_system_environment
 from metta.common.util.text_styles import bold, cyan, green, red, yellow
 
@@ -442,6 +443,7 @@ constructor/function vs configuration overrides based on introspection.
 
     # Parse known args; keep unknowns to validate separation between runner flags and tool args
     known_args, unknown_args = parser.parse_known_args()
+    enforce_nix_environment()
     console = Console()
 
     if known_args.game_version and known_args.compat_version:
