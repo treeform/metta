@@ -42,6 +42,9 @@ class CogentsSetup(SetupModule):
         return "Agent definitions repo (skills, subagents, prompts)"
 
     def _cogents_dir(self) -> Path:
+        env = os.environ.get("COGENTS_PATH")
+        if env:
+            return Path(env)
         return self.repo_root.parent / "cogents"
 
     def _skill_catalog_dir(self) -> Path:
