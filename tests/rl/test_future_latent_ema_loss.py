@@ -71,7 +71,14 @@ def test_future_latent_ema_loss_matches_manual_target() -> None:
         },
         batch_size=[1, 4],
     )
-    shared_loss_data = TensorDict({"policy_td": policy_td}, batch_size=[1, 4])
+    sampled_mb = TensorDict(
+        {
+            "dones": torch.zeros(1, 4, 1, dtype=torch.bool),
+            "truncateds": torch.zeros(1, 4, 1, dtype=torch.bool),
+        },
+        batch_size=[1, 4],
+    )
+    shared_loss_data = TensorDict({"policy_td": policy_td, "sampled_mb": sampled_mb}, batch_size=[])
 
     # Manually compute EMA target for comparison.
     decay = 0.5
@@ -101,7 +108,7 @@ def test_future_latent_ema_loss_skips_when_predictions_missing() -> None:
         },
         batch_size=[1, 3],
     )
-    shared_loss_data = TensorDict({"policy_td": policy_td}, batch_size=[1, 3])
+    shared_loss_data = TensorDict({"policy_td": policy_td}, batch_size=[])
 
     context = cast(ComponentContext, SimpleNamespace())
     computed_loss, _, _ = loss.run_train(shared_loss_data, context, mb_idx=0)
@@ -109,3 +116,81 @@ def test_future_latent_ema_loss_skips_when_predictions_missing() -> None:
     assert computed_loss.item() == pytest.approx(0.0)
     assert loss.loss_tracker is not None
     assert not loss.loss_tracker["future_latent_ema_mse"]
+
+
+def test_future_latent_ema_masks_done_windows() -> None:
+    loss = _build_loss(decay=0.5, horizon=2)
+
+    core = torch.tensor(
+        [
+            [
+                [1.0, 1.0],
+                [2.0, 2.0],
+                [20.0, 20.0],
+                [40.0, 40.0],
+            ]
+        ],
+        dtype=torch.float32,
+    )
+    policy_td = TensorDict(
+        {
+            "core": core,
+            "future_latent_pred": torch.zeros_like(core),
+        },
+        batch_size=[1, 4],
+    )
+    policy_td["future_latent_pred"][:, 1, :] = torch.tensor([26.666666, 26.666666], dtype=torch.float32)
+    sampled_mb = TensorDict(
+        {
+            "dones": torch.tensor([[[1], [0], [0], [0]]], dtype=torch.bool),
+            "truncateds": torch.zeros(1, 4, 1, dtype=torch.bool),
+        },
+        batch_size=[1, 4],
+    )
+    shared_loss_data = TensorDict({"policy_td": policy_td, "sampled_mb": sampled_mb}, batch_size=[])
+
+    context = cast(ComponentContext, SimpleNamespace())
+    computed_loss, _, _ = loss.run_train(shared_loss_data, context, mb_idx=0)
+
+    assert computed_loss.item() == pytest.approx(0.0)
+    assert loss.loss_tracker["future_latent_ema_valid_fraction"][-1] == pytest.approx(0.5)
+
+
+def test_future_latent_ema_keeps_zero_loss_connected_when_all_windows_are_masked() -> None:
+    loss = _build_loss(decay=0.5, horizon=2)
+
+    core = torch.tensor(
+        [
+            [
+                [1.0, 1.0],
+                [2.0, 2.0],
+                [20.0, 20.0],
+                [40.0, 40.0],
+            ]
+        ],
+        dtype=torch.float32,
+    )
+    future_latent_pred = torch.zeros_like(core, requires_grad=True)
+    policy_td = TensorDict(
+        {
+            "core": core,
+            "future_latent_pred": future_latent_pred,
+        },
+        batch_size=[1, 4],
+    )
+    sampled_mb = TensorDict(
+        {
+            "dones": torch.ones(1, 4, 1, dtype=torch.bool),
+            "truncateds": torch.zeros(1, 4, 1, dtype=torch.bool),
+        },
+        batch_size=[1, 4],
+    )
+    shared_loss_data = TensorDict({"policy_td": policy_td, "sampled_mb": sampled_mb}, batch_size=[])
+
+    context = cast(ComponentContext, SimpleNamespace())
+    computed_loss, _, _ = loss.run_train(shared_loss_data, context, mb_idx=0)
+    computed_loss.backward()
+
+    assert computed_loss.item() == pytest.approx(0.0)
+    assert future_latent_pred.grad is not None
+    assert future_latent_pred.grad.abs().sum().item() == pytest.approx(0.0)

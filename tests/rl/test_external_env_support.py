@@ -9,6 +9,7 @@ from cortex.rl.feature_extractors import BoxMLPFeatureExtractorConfig
 from tensordict import TensorDict
 
 from metta.agent.policies.default import DefaultPolicyConfig
+from metta.agent.policies.default_future_latent import DefaultFutureLatentConfig
 from metta.rl.external import ExternalEnvironmentConfig, inspect_external_env
 from metta.rl.training import TrainingEnvironmentConfig, VectorizedTrainingEnvironment
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
@@ -62,6 +63,43 @@ def test_default_policy_supports_external_box_observations() -> None:
     assert out["logits"].shape == (total, 2)
     assert out["actions"].shape == (total,)
     assert out["values"].shape == (total,)
+
+
+def test_default_future_latent_policy_supports_external_box_observations() -> None:
+    env_info = PolicyEnvInterface.from_spaces(
+        observation_space=torchrl_box(shape=(4,)),
+        action_space=torchrl_discrete(2),
+        num_agents=1,
+    )
+    policy = DefaultFutureLatentConfig(
+        feature_extractor=BoxMLPFeatureExtractorConfig(hidden_features=[32], output_dim=32),
+        cortex_num_layers=1,
+        actor_hidden=32,
+        critic_hidden=32,
+        future_latent_hidden=32,
+    ).make_policy(env_info)
+    policy.initialize_to_environment(env_info, torch.device("cpu"))
+
+    total = 3
+    td = TensorDict(
+        {
+            "env_obs": torch.randn(total, 4, dtype=torch.float32),
+            "dones": torch.zeros(total, dtype=torch.float32),
+            "truncateds": torch.zeros(total, dtype=torch.float32),
+            "agent_slot_ids": torch.arange(total, dtype=torch.long).view(total, 1),
+            "row_id": torch.arange(total, dtype=torch.long),
+            "t_in_row": torch.zeros(total, dtype=torch.long),
+            "batch": torch.full((total,), total, dtype=torch.long),
+            "bptt": torch.ones(total, dtype=torch.long),
+        },
+        batch_size=[total],
+    )
+
+    out = policy(td)
+    assert out["logits"].shape == (total, 2)
+    assert out["actions"].shape == (total,)
+    assert out["values"].shape == (total,)
+    assert out["future_latent_pred"].shape == (total, 32)
 
 
 def test_vectorized_training_environment_supports_external_gymnasium_env() -> None:

@@ -9,6 +9,7 @@ from tensordict import TensorDict
 from torch import Tensor
 
 from metta.agent.policy import Policy
+from metta.rl.advantage import episode_boundary_mask
 from metta.rl.loss.loss import Loss, LossConfig
 from metta.rl.training import ComponentContext, TrainingEnvironment
 
@@ -19,6 +20,10 @@ class FutureLatentEMALossConfig(LossConfig):
     ema_decay: float = Field(default=0.9, ge=0.0, lt=1.0, description="Exponential moving average decay factor.")
     prediction_horizon: int = Field(default=4, ge=1, description="Number of future steps to include in the EMA target.")
     loss_coef: float = Field(default=1.0, ge=0.0, description="Multiplier applied to the computed loss value.")
+    exclude_done_transitions: bool = Field(
+        default=True,
+        description="Skip EMA targets whose future window crosses a done or truncation boundary.",
+    )
 
     def create(
         self,
@@ -53,10 +58,8 @@ class FutureLatentEMALoss(Loss):
         context: ComponentContext,
         mb_idx: int,
     ) -> tuple[Tensor, TensorDict, bool]:
-        policy_td_raw = shared_loss_data.get("policy_td")
-        if policy_td_raw is None:
-            return self._zero(), shared_loss_data, False
-        policy_td = cast(TensorDict, policy_td_raw)
+        _ = context, mb_idx
+        policy_td = cast(TensorDict, shared_loss_data["policy_td"])
 
         if "future_latent_pred" not in policy_td:
             return self._zero(), shared_loss_data, False
@@ -101,7 +104,63 @@ class FutureLatentEMALoss(Loss):
 
         target_time_len = ema_targets.size(1)
         aligned_predictions = future_pred[:, :target_time_len, :]
+        valid_mask = self._valid_target_mask(
+            shared_loss_data,
+            batch_size=batch_size,
+            time_steps=time_steps,
+            horizon=horizon,
+        )
+        if valid_mask is not None:
+            weights = valid_mask.to(device=aligned_predictions.device, dtype=aligned_predictions.dtype).unsqueeze(-1)
+            denom = weights.sum() * aligned_predictions.shape[-1]
+            if denom <= 0:
+                return aligned_predictions.sum() * 0.0, shared_loss_data, False
+            squared_error = (aligned_predictions - ema_targets).square() * weights
+            loss = squared_error.sum() / denom
+            self.loss_tracker["future_latent_ema_valid_fraction"].append(float(valid_mask.float().mean().item()))
+        else:
+            loss = F.mse_loss(aligned_predictions, ema_targets)
 
-        loss = F.mse_loss(aligned_predictions, ema_targets) * self.cfg.loss_coef
+        loss = loss * self.cfg.loss_coef
         self.loss_tracker["future_latent_ema_mse"].append(float(loss.item()))
         return loss, shared_loss_data, False
+
+    def _valid_target_mask(
+        self,
+        shared_loss_data: TensorDict,
+        *,
+        batch_size: int,
+        time_steps: int,
+        horizon: int,
+    ) -> Tensor | None:
+        if not self.cfg.exclude_done_transitions:
+            return None
+
+        minibatch = cast(TensorDict, shared_loss_data["sampled_mb"])
+        dones = self._boundary_flags(minibatch, key="dones", batch_size=batch_size, time_steps=time_steps)
+        truncateds = self._boundary_flags(minibatch, key="truncateds", batch_size=batch_size, time_steps=time_steps)
+        boundary_mask = episode_boundary_mask(dones, truncateds)
+
+        target_time_len = time_steps - horizon
+        if target_time_len <= 0:
+            return None
+        boundary_windows = boundary_mask.unfold(dimension=1, size=horizon, step=1)[:, :target_time_len, :]
+        return ~boundary_windows.any(dim=-1)
+
+    def _boundary_flags(
+        self,
+        minibatch: TensorDict,
+        *,
+        key: str,
+        batch_size: int,
+        time_steps: int,
+    ) -> Tensor:
+        flags = minibatch[key].to(dtype=torch.bool)
+        if flags.dim() == 3:
+            flags = flags.squeeze(-1)
+        if flags.shape != (batch_size, time_steps):
+            raise ValueError(
+                f"FutureLatentEMALoss expected '{key}' to have shape {(batch_size, time_steps)}, "
+                f"got {tuple(flags.shape)}."
+            )
+        return flags
