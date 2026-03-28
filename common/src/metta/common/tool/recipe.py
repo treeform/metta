@@ -70,7 +70,12 @@ class Recipe:
     @classmethod
     def load(cls, module_path: str) -> Optional["Recipe"]:
         """Try to load a recipe from a module path. e.g. 'recipes.game.hunger'"""
-        if importlib.util.find_spec(module_path) is None:
+        try:
+            spec = importlib.util.find_spec(module_path)
+        except ModuleNotFoundError:
+            return None
+
+        if spec is None:
             return None
 
         try:

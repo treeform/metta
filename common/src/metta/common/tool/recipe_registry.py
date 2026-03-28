@@ -39,11 +39,24 @@ class RecipeRegistry:
 
     def get(self, module_path: str) -> Recipe | None:
         """Get a recipe by module path (tries both short and full paths)."""
-        self._ensure_discovered()
-
         # Try exact match first
         if module_path in self.path_to_recipe:
             return self.path_to_recipe[module_path]
+
+        # Fast path for short names: check cached canonical namespaces first, then try
+        # direct loads in prefix order before falling back to a full registry scan.
+        if not module_path.startswith("recipes."):
+            for prefix in RECIPE_SEARCH_PREFIXES:
+                full_path = f"{prefix}.{module_path}"
+                if recipe := self.path_to_recipe.get(full_path):
+                    return recipe
+                recipe = Recipe.load(full_path)
+                if recipe is None or not recipe.get_explicit_tool_makers():
+                    continue
+                self.path_to_recipe[full_path] = recipe
+                return recipe
+
+        self._ensure_discovered()
 
         # Try with configured recipe prefixes if it's a short name.
         if not module_path.startswith("recipes."):

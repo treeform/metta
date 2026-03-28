@@ -19,6 +19,21 @@ def test_short_hunger_recipe_resolves_to_canonical_namespace() -> None:
         recipe_registry.clear()
 
 
+def test_short_hunger_recipe_resolves_without_full_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
+    recipe_registry.clear()
+    try:
+        monkeypatch.setattr(
+            recipe_registry,
+            "_ensure_discovered",
+            lambda: (_ for _ in ()).throw(AssertionError("full recipe discovery should not run")),
+        )
+        recipe = recipe_registry.get("hunger")
+        assert recipe is not None
+        assert recipe.module_name == "recipes.game.hunger"
+    finally:
+        recipe_registry.clear()
+
+
 def test_short_cogsguard_train_tool_path_prefers_canonical_namespace() -> None:
     recipe_registry.clear()
     try:
