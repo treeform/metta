@@ -24,6 +24,13 @@ from recipes.experiment import cogsguard
 from recipes.prod import cogsguard_stable
 
 
+def _getattr_path(target: object, dotted_path: str) -> object:
+    current = target
+    for part in dotted_path.split("."):
+        current = getattr(current, part)
+    return current
+
+
 class TestCogsguardEnvironment:
     """Test cogsguard environment creation and basic operation."""
 
@@ -275,7 +282,7 @@ def test_train_uses_tuned_defaults_as_single_source_of_truth() -> None:
         if prefix == "routed_adapter":
             continue
 
-        actual = cogsguard._getattr_path(prefix_to_target[prefix], dotted_path)
+        actual = _getattr_path(prefix_to_target[prefix], dotted_path)
         if isinstance(expected, float):
             assert actual == pytest.approx(expected)
         else:
