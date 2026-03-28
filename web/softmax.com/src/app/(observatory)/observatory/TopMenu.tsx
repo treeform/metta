@@ -10,7 +10,7 @@ import {
   useHover,
   useInteractions,
 } from "@floating-ui/react";
-import { CSSProperties, FC, PropsWithChildren, use, useState } from "react";
+import { FC, PropsWithChildren, use, useState } from "react";
 
 import { AutoRefreshBadge } from "@observatory/components/AutoRefreshBadge";
 import {
@@ -43,29 +43,16 @@ const MenuLink: FC<
     href: string;
     isActive: boolean;
     className?: string;
-    activeClassName?: string;
-    inactiveClassName?: string;
-    style?: CSSProperties;
   }>
-> = ({
-  href,
-  children,
-  isActive = false,
-  className,
-  activeClassName,
-  inactiveClassName,
-  style,
-}) => {
+> = ({ href, children, isActive, className }) => {
   return (
     <Link
       href={href}
-      style={style}
       className={clsx(
-        "hover:bg-surface-alt border-b-2 px-5 py-4 no-underline transition-all duration-200",
+        "hover:bg-surface-alt border-b-2 px-4 py-3 whitespace-nowrap no-underline transition-all duration-200 md:px-5 md:py-4",
         isActive
-          ? (activeClassName ?? "border-blue-500 text-blue-500")
-          : (inactiveClassName ??
-              "text-foreground-muted hover:text-foreground border-transparent"),
+          ? "border-blue-500 text-blue-500"
+          : "text-foreground-muted hover:text-foreground border-transparent",
         className,
       )}
     >
@@ -74,8 +61,14 @@ const MenuLink: FC<
   );
 };
 
+type MenuLinkItem = {
+  href: string;
+  isActive: boolean;
+  label: string;
+};
+
 const ExperimentalDropdown: FC<{
-  links: { href: string; isActive: boolean; label: string }[];
+  links: MenuLinkItem[];
 }> = ({ links }) => {
   const [isOpen, setIsOpen] = useState(false);
   const anyActive = links.some((l) => l.isActive);
@@ -153,7 +146,53 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
   const isUniverseActive = pathname.startsWith("/observatory/universe");
   const isFreeplayActive = pathname.startsWith("/observatory/freeplay");
   const isTournamentActive = pathname.startsWith("/observatory/tournament");
-  const vibeservatoryMenuLinks = [
+  const primaryLinks: MenuLinkItem[] = [
+    {
+      href: policiesRoute(),
+      isActive: isPoliciesActive,
+      label: "Policies",
+    },
+    {
+      href: tournamentRoute({ mode: "freeplay" }),
+      isActive: isFreeplayActive,
+      label: "Freeplay",
+    },
+    {
+      href: tournamentRoute({ mode: "tournament" }),
+      isActive: isTournamentActive,
+      label: "Tournament",
+    },
+  ];
+
+  if (isSoftmaxTeamMember) {
+    primaryLinks.unshift({
+      href: universeRoute(),
+      isActive: isUniverseActive,
+      label: "Universe",
+    });
+    primaryLinks.push(
+      {
+        href: episodeJobsRoute(),
+        isActive: pathname.startsWith("/observatory/episode-job"),
+        label: "Episode Jobs",
+      },
+      {
+        href: sqlQueryRoute(),
+        isActive: pathname === "/observatory/sql-query",
+        label: "SQL Query",
+      },
+    );
+  }
+
+  if (isSoftmaxAdmin) {
+    primaryLinks.push({
+      href: adminUsersRoute(),
+      isActive: pathname.startsWith("/observatory/admin"),
+      label: "Admin",
+    });
+  }
+
+  const vibeservatoryMenuLinks: MenuLinkItem[] = [
     {
       href: bardoRoute(),
       isActive: pathname.startsWith("/observatory/bardo"),
@@ -190,12 +229,28 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
       label: "Smart Plugs",
     },
   ];
+  const roleLabel = actAsExternal
+    ? "External"
+    : isActuallySoftmaxAdmin
+      ? "Admin"
+      : "Softmax";
+  const roleClassName = clsx(
+    "text-[10px] font-medium",
+    actAsExternal
+      ? "text-yellow-600 dark:text-yellow-400"
+      : isActuallySoftmaxAdmin
+        ? "text-blue-600 dark:text-blue-400"
+        : "text-foreground-muted",
+  );
 
   return (
-    <nav className="border-border-strong bg-surface flex items-stretch border-b px-6">
+    <nav
+      className="border-border-strong bg-surface flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3 md:flex-nowrap md:gap-y-0 md:px-6 md:py-0"
+      data-testid="top-menu-shell"
+    >
       <Link
         href="/observatory"
-        className="flex shrink-0 items-center gap-2 py-4 pr-6 no-underline"
+        className="order-1 flex min-w-0 shrink items-center gap-2 no-underline md:py-4 md:pr-6"
       >
         <img
           src="/Assets/Softmax brand mark.svg"
@@ -203,58 +258,14 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
           aria-hidden="true"
           className="h-6 w-auto"
         />
-        <span className="text-foreground text-sm font-semibold">
+        <span className="text-foreground text-sm font-semibold whitespace-nowrap">
           Observatory
         </span>
       </Link>
-      <div className="flex min-w-0 flex-1">
-        {isSoftmaxTeamMember && (
-          <MenuLink href={universeRoute()} isActive={isUniverseActive}>
-            Universe
-          </MenuLink>
-        )}
-        <MenuLink href={policiesRoute()} isActive={isPoliciesActive}>
-          Policies
-        </MenuLink>
-        <MenuLink
-          href={tournamentRoute({ mode: "freeplay" })}
-          isActive={isFreeplayActive}
-        >
-          Freeplay
-        </MenuLink>
-        <MenuLink
-          href={tournamentRoute({ mode: "tournament" })}
-          isActive={isTournamentActive}
-        >
-          Tournament
-        </MenuLink>
-        {isSoftmaxTeamMember && (
-          <>
-            <MenuLink
-              href={episodeJobsRoute()}
-              isActive={pathname.startsWith("/observatory/episode-job")}
-            >
-              Episode Jobs
-            </MenuLink>
-            <MenuLink
-              href={sqlQueryRoute()}
-              isActive={pathname === "/observatory/sql-query"}
-            >
-              SQL Query
-            </MenuLink>
-            {isSoftmaxAdmin && (
-              <MenuLink
-                href={adminUsersRoute()}
-                isActive={pathname.startsWith("/observatory/admin")}
-              >
-                Admin
-              </MenuLink>
-            )}
-            <ExperimentalDropdown links={vibeservatoryMenuLinks} />
-          </>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-3">
+      <div
+        className="order-2 ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3 md:order-3 md:flex-none md:shrink-0"
+        data-testid="top-menu-controls"
+      >
         <AutoRefreshBadge />
         <Dropdown
           render={({ close }) => (
@@ -282,28 +293,45 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
             API Docs
           </span>
         </Dropdown>
-        <div className="flex flex-col items-end">
+        <div className="flex max-w-[12rem] min-w-0 flex-col items-end">
           <UserDropdown currentUser={currentUser} devMode={devMode} />
           {isActuallySoftmaxTeamMember && (
-            <span
-              className={clsx(
-                "text-[10px] font-medium",
-                actAsExternal
-                  ? "text-yellow-600 dark:text-yellow-400"
-                  : isActuallySoftmaxAdmin
-                    ? "text-blue-600 dark:text-blue-400"
-                    : "text-foreground-muted",
-              )}
-            >
-              {actAsExternal
-                ? "External"
-                : isActuallySoftmaxAdmin
-                  ? "Admin"
-                  : "Softmax"}
-            </span>
+            <span className={roleClassName}>{roleLabel}</span>
           )}
         </div>
         <ThemeToggle />
+      </div>
+      <div
+        className="border-border-strong order-3 -mx-4 basis-full overflow-x-auto overflow-y-hidden border-t md:order-2 md:mx-0 md:min-w-0 md:flex-1 md:basis-auto md:border-t-0"
+        data-testid="top-menu-links-scroll"
+      >
+        <div className="flex min-w-max items-stretch px-2 md:min-w-0 md:px-0">
+          {primaryLinks.map((link) => (
+            <MenuLink key={link.href} href={link.href} isActive={link.isActive}>
+              {link.label}
+            </MenuLink>
+          ))}
+          {isSoftmaxTeamMember && (
+            <>
+              <div
+                className="hidden md:flex"
+                data-testid="experimental-dropdown-desktop"
+              >
+                <ExperimentalDropdown links={vibeservatoryMenuLinks} />
+              </div>
+              {vibeservatoryMenuLinks.map((link) => (
+                <MenuLink
+                  key={link.href}
+                  href={link.href}
+                  isActive={link.isActive}
+                  className="md:hidden"
+                >
+                  {link.label}
+                </MenuLink>
+              ))}
+            </>
+          )}
+        </div>
       </div>
     </nav>
   );

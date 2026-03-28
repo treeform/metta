@@ -82,7 +82,10 @@ export const UserDropdown: FC<{ currentUser: string; devMode: boolean }> = ({
         </DropdownMenu>
       )}
     >
-      <span className="text-foreground-muted hover:text-foreground cursor-pointer text-sm transition-colors">
+      <span
+        className="text-foreground-muted hover:text-foreground inline-block max-w-full cursor-pointer truncate text-sm transition-colors"
+        data-testid="user-dropdown-trigger"
+      >
         {currentUser}
       </span>
     </Dropdown>
