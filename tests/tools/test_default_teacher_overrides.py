@@ -1,5 +1,7 @@
+from metta.agent.policies.default import DefaultPolicyConfig
+from metta.rl.loss.self_distillation import SelfDistillationConfig
 from metta.rl.training.teacher import TeacherConfig
-from recipes.experiment import cogsguard
+from recipes.experiment import cogsguard, cogsguard_self_distill
 
 
 def test_cogsguard_default_teacher_accepts_cli_overrides() -> None:
@@ -160,3 +162,42 @@ def test_cogsguard_diff_horde_loss_override_knobs() -> None:
     assert diff_horde_cfg.lambda_ == 0.9
     assert diff_horde_cfg.normalize_cumulants is True
     assert diff_horde_cfg.cumulant_centering == "ema"
+
+
+def test_cogsguard_self_distillation_accepts_cli_overrides() -> None:
+    self_distillation = SelfDistillationConfig.model_validate(
+        {
+            "ema_decay": 0.99,
+            "action_loss_coef": 0.2,
+            "value_loss_coef": 0.05,
+            "temperature": 1.5,
+        }
+    )
+
+    tool = cogsguard_self_distill.train(self_distillation=self_distillation)
+
+    cfg = tool.trainer.losses["self_distillation"]
+    assert cfg.ema_decay == 0.99
+    assert cfg.action_loss_coef == 0.2
+    assert cfg.value_loss_coef == 0.05
+    assert cfg.temperature == 1.5
+    assert "self_distillation" in tool.trajectory_isolation.slices[0].losses
+
+
+def test_cogsguard_self_distill_recipe_enables_loss_by_default() -> None:
+    tool = cogsguard_self_distill.train()
+
+    cfg = tool.trainer.losses["self_distillation"]
+    assert isinstance(cfg, SelfDistillationConfig)
+    learner_arch = tool.policy_assets["learner0"].architecture
+    assert learner_arch is not None
+    assert learner_arch.cortex_routed_adapter is not None
+    assert learner_arch.cortex_routed_adapter.rank == 8
+
+
+def test_cogsguard_self_distill_recipe_preserves_explicit_architecture() -> None:
+    custom_arch = DefaultPolicyConfig(actor_hidden=192)
+
+    tool = cogsguard_self_distill.train(policy_architecture=custom_arch)
+
+    assert tool.policy_assets["learner0"].architecture is custom_arch

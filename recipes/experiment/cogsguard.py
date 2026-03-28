@@ -714,7 +714,6 @@ def train(
         for target_slice in matching_slices:
             if "diff_horde" not in target_slice.losses:
                 target_slice.losses.append("diff_horde")
-
     tt.stats_reporter.progress_metric = "env_game/cogs/aligned.junction.held"
     tt.stats_reporter.default_zero_metrics = tt.stats_reporter.default_zero_metrics + (
         "env_game/cogs/aligned.junction.held",
