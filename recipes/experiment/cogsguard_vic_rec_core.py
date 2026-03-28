@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+from typing import Sequence
+
+import metta.tools as tools
+from metta.rl.loss.vic_rec_core import VICRecCoreLossConfig
+from recipes.experiment import cogsguard as base_cogsguard
+from recipes.experiment import cogsguard_predictive
+
+DEFAULT_VIC_REC_CORE = VICRecCoreLossConfig()
+
+
+def train(
+    variants: str | Sequence[str] | None = ("objective_mine",),
+    layout: base_cogsguard._CogsGuardLayout = base_cogsguard.DEFAULT_LAYOUT,
+    num_agents: int = base_cogsguard.DEFAULT_NUM_AGENTS,
+    max_steps: int = 1_000,
+    vic_rec_core: VICRecCoreLossConfig | dict[str, object] | None = None,
+    **kwargs,
+) -> tools.TrainTool:
+    if isinstance(vic_rec_core, dict):
+        vic_rec_core = VICRecCoreLossConfig.model_validate(vic_rec_core)
+    return cogsguard_predictive.train(
+        mode="vic_rec_core",
+        variants=variants,
+        layout=layout,
+        num_agents=num_agents,
+        max_steps=max_steps,
+        vic_rec_core=DEFAULT_VIC_REC_CORE if vic_rec_core is None else vic_rec_core,
+        **kwargs,
+    )
+
+
+def evaluate(
+    policy_uris: str | Sequence[str] | None = None,
+    variants: str | Sequence[str] | None = None,
+    layout: base_cogsguard._CogsGuardLayout = base_cogsguard.DEFAULT_LAYOUT,
+) -> tools.EvaluateTool:
+    return base_cogsguard.evaluate(policy_uris=policy_uris, variants=variants, layout=layout)
+
+
+def play(
+    policy_uri: str | None = None,
+    variants: str | Sequence[str] | None = None,
+    layout: base_cogsguard._CogsGuardLayout = base_cogsguard.DEFAULT_LAYOUT,
+) -> tools.PlayTool:
+    return base_cogsguard.play(policy_uri=policy_uri, variants=variants, layout=layout)
+
+
+def replay(
+    policy_uri: str | None = None,
+    variants: str | Sequence[str] | None = None,
+    layout: base_cogsguard._CogsGuardLayout = base_cogsguard.DEFAULT_LAYOUT,
+) -> tools.ReplayTool:
+    return base_cogsguard.replay(policy_uri=policy_uri, variants=variants, layout=layout)
