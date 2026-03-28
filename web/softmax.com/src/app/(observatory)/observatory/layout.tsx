@@ -22,6 +22,8 @@ import { Repo } from "@observatory/lib/repo";
 import { getApiHeadersFromSession } from "@/observatory/auth/server";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
 
+const bodyClassName = "bg-background overflow-y-scroll";
+
 async function getSessionUserId(): Promise<string | null> {
   try {
     const session = await auth();
@@ -37,7 +39,7 @@ export default async function RootLayout({ children }: PropsWithChildren) {
   if (!userId) {
     return (
       <html lang="en" suppressHydrationWarning>
-        <body className="overflow-y-scroll">
+        <body className={bodyClassName}>
           <ThemeProvider>
             <div className="bg-background mx-auto flex min-h-screen flex-col items-center justify-center">
               <h1 className="text-foreground mb-0 text-2xl font-semibold">
@@ -61,7 +63,7 @@ export default async function RootLayout({ children }: PropsWithChildren) {
   if (!dbUser?.profileCompleted || dbUser.tosVersion !== CURRENT_TOS_VERSION) {
     return (
       <html lang="en" suppressHydrationWarning>
-        <body className="overflow-y-scroll">
+        <body className={bodyClassName}>
           <ThemeProvider>
             <div className="bg-background mx-auto flex min-h-screen flex-col items-center justify-center">
               <h1 className="text-foreground mb-0 text-2xl font-semibold">
@@ -96,7 +98,7 @@ export default async function RootLayout({ children }: PropsWithChildren) {
 
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="overflow-y-scroll">
+      <body className={bodyClassName}>
         <ThemeProvider>
           <NuqsAdapter>
             <AppProvider
@@ -106,12 +108,14 @@ export default async function RootLayout({ children }: PropsWithChildren) {
             >
               <AutoRefreshProvider>
                 <ResetErrorProvider>
-                  <div className="flex min-h-screen flex-col font-sans">
+                  <div className="flex min-h-screen min-w-0 flex-col font-sans">
                     <TopMenu
                       currentUser={user.email}
                       devMode={!!config.authToken}
                     />
-                    <div className="bg-background flex-1">{children}</div>
+                    <div className="bg-background min-w-0 flex-1">
+                      {children}
+                    </div>
                   </div>
                   <ServerDebugDrain />
                   <RequestDebugPanel />

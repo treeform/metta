@@ -12,7 +12,7 @@ export const UniverseCard: FC<
   return (
     <div
       className={clsx(
-        "bg-surface border-border rounded-lg border shadow-sm",
+        "bg-surface border-border min-w-0 rounded-lg border shadow-sm",
         className,
       )}
     >
@@ -28,7 +28,13 @@ export const UniverseCard: FC<
           </div>
         </div>
       )}
-      <div className={clsx(padding === "sm" ? "p-3" : "p-5", contentClassName)}>
+      <div
+        className={clsx(
+          "min-w-0",
+          padding === "sm" ? "p-3" : "p-5",
+          contentClassName,
+        )}
+      >
         {children}
       </div>
     </div>

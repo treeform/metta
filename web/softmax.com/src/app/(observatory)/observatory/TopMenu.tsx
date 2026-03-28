@@ -245,7 +245,7 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
 
   return (
     <nav
-      className="border-border-strong bg-surface flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3 md:flex-nowrap md:gap-y-0 md:px-6 md:py-0"
+      className="border-border-strong bg-surface flex flex-wrap items-start gap-x-4 gap-y-2 border-b px-4 py-3 md:flex-nowrap md:items-center md:gap-y-0 md:px-6 md:py-0"
       data-testid="top-menu-shell"
     >
       <Link

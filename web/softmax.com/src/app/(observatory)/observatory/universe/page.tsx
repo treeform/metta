@@ -464,8 +464,8 @@ export default async function UniversePage() {
 
   return (
     <SoftmaxGuard>
-      <div className="grid gap-5 p-[3px] xl:grid-cols-2 xl:items-stretch">
-        <div className="space-y-3 xl:contents">
+      <div className="grid min-w-0 gap-5 p-[3px] xl:grid-cols-2 xl:items-stretch">
+        <div className="min-w-0 space-y-3 xl:contents">
           <UniverseCard
             padding="sm"
             className="relative h-full overflow-hidden rounded-[1.75rem] border-white/10 shadow-[0_28px_70px_-42px_rgba(15,23,42,0.8)] xl:col-start-1 xl:row-start-1 dark:bg-[radial-gradient(circle_at_top_left,rgba(59,130,246,0.16),transparent_30%),radial-gradient(circle_at_82%_18%,rgba(148,163,184,0.1),transparent_24%),linear-gradient(135deg,rgba(15,23,42,0.98),rgba(2,6,23,0.98))]"
@@ -605,7 +605,7 @@ export default async function UniversePage() {
           </div>
         </div>
 
-        <div className="space-y-3 xl:contents">
+        <div className="min-w-0 space-y-3 xl:contents">
           <UniverseCard
             padding="sm"
             className="relative h-full overflow-hidden rounded-[1.75rem] border-white/10 shadow-[0_28px_70px_-42px_rgba(15,23,42,0.8)] xl:col-start-2 xl:row-start-1 dark:bg-[radial-gradient(circle_at_top_right,rgba(56,189,248,0.16),transparent_28%),radial-gradient(circle_at_70%_18%,rgba(96,165,250,0.12),transparent_22%),linear-gradient(180deg,rgba(15,23,42,0.98),rgba(2,6,23,0.98))]"

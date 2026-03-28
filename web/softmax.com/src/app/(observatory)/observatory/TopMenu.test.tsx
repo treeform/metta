@@ -123,6 +123,9 @@ describe("TopMenu", () => {
     expect(screen.getByTestId("top-menu-shell").className).toContain(
       "flex-wrap",
     );
+    expect(screen.getByTestId("top-menu-shell").className).toContain(
+      "items-start",
+    );
     expect(screen.getByTestId("top-menu-controls").className).toContain(
       "flex-wrap",
     );
