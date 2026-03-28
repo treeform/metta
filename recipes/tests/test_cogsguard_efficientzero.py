@@ -1,3 +1,5 @@
+import inspect
+
 from metta.agent.policies.default_future_latent import DefaultFutureLatentConfig
 from metta.rl.loss.future_latent_ema import FutureLatentEMALossConfig
 from metta.rl.training.teacher import TeacherConfig
@@ -51,3 +53,7 @@ def test_cogsguard_efficientzero_recipe_keeps_loss_on_student_slice_for_sliced_t
     assert all(("future_latent_ema" in losses) == ("ppo_critic" in losses) for losses in slice_losses.values())
     assert tool.scheduler is not None
     assert {gate.loss_instance_name for gate in tool.scheduler.run_gates} == {"teacher_led", "student_led"}
+
+
+def test_cogsguard_efficientzero_recipe_exposes_teacher_override() -> None:
+    assert "teacher" in inspect.signature(cogsguard_efficientzero.train).parameters

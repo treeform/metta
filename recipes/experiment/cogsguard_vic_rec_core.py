@@ -4,6 +4,7 @@ from typing import Sequence
 
 import metta.tools as tools
 from metta.rl.loss.vic_rec_core import VICRecCoreLossConfig
+from metta.rl.training.teacher import TeacherConfig
 from recipes.experiment import cogsguard as base_cogsguard
 from recipes.experiment import cogsguard_predictive
 
@@ -15,9 +16,12 @@ def train(
     layout: base_cogsguard._CogsGuardLayout = base_cogsguard.DEFAULT_LAYOUT,
     num_agents: int = base_cogsguard.DEFAULT_NUM_AGENTS,
     max_steps: int = 1_000,
+    teacher: TeacherConfig | dict[str, object] | None = None,
     vic_rec_core: VICRecCoreLossConfig | dict[str, object] | None = None,
     **kwargs,
 ) -> tools.TrainTool:
+    if isinstance(teacher, dict):
+        teacher = TeacherConfig.model_validate(teacher)
     if isinstance(vic_rec_core, dict):
         vic_rec_core = VICRecCoreLossConfig.model_validate(vic_rec_core)
     return cogsguard_predictive.train(
@@ -26,6 +30,7 @@ def train(
         layout=layout,
         num_agents=num_agents,
         max_steps=max_steps,
+        teacher=teacher,
         vic_rec_core=DEFAULT_VIC_REC_CORE if vic_rec_core is None else vic_rec_core,
         **kwargs,
     )

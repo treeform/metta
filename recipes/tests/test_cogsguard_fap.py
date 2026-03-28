@@ -1,3 +1,5 @@
+import inspect
+
 from metta.agent.policies.default_future_attr_pred import DefaultFutureAttrPredConfig
 from metta.rl.loss.future_attribute_prediction import FutureAttributePredictionLossConfig
 from metta.rl.training.teacher import TeacherConfig
@@ -69,3 +71,7 @@ def test_cogsguard_fap_recipe_copies_default_loss_config(monkeypatch) -> None:
     assert second is captured[1]
     assert second is not first
     assert second.loss_coef == cogsguard_fap.DEFAULT_FAP.loss_coef
+
+
+def test_cogsguard_fap_recipe_exposes_teacher_override() -> None:
+    assert "teacher" in inspect.signature(cogsguard_fap.train).parameters

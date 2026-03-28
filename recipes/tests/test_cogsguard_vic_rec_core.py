@@ -1,3 +1,5 @@
+import inspect
+
 from metta.rl.loss.vic_rec_core import VICRecCoreLossConfig
 from metta.rl.training.teacher import TeacherConfig
 from recipes.experiment import cogsguard_vic_rec_core
@@ -45,3 +47,7 @@ def test_cogsguard_vic_rec_core_recipe_keeps_loss_on_student_slice_for_sliced_te
     assert all(("vic_rec_core" in losses) == ("ppo_critic" in losses) for losses in slice_losses.values())
     assert tool.scheduler is not None
     assert {gate.loss_instance_name for gate in tool.scheduler.run_gates} == {"teacher_led", "student_led"}
+
+
+def test_cogsguard_vic_rec_core_recipe_exposes_teacher_override() -> None:
+    assert "teacher" in inspect.signature(cogsguard_vic_rec_core.train).parameters

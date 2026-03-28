@@ -1,3 +1,5 @@
+import inspect
+
 from metta.rl.loss.ada_world import AdaWorldLossConfig
 from metta.rl.training.teacher import TeacherConfig
 from recipes.experiment import cogsguard_ada_world
@@ -45,3 +47,7 @@ def test_cogsguard_ada_world_recipe_keeps_loss_on_student_slice_for_sliced_teach
     assert all(("ada_world" in losses) == ("ppo_critic" in losses) for losses in slice_losses.values())
     assert tool.scheduler is not None
     assert {gate.loss_instance_name for gate in tool.scheduler.run_gates} == {"teacher_led", "student_led"}
+
+
+def test_cogsguard_ada_world_recipe_exposes_teacher_override() -> None:
+    assert "teacher" in inspect.signature(cogsguard_ada_world.train).parameters
