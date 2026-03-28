@@ -8,6 +8,7 @@ from tensordict import TensorDict
 from torch import Tensor
 from torch.nn import functional as F
 
+from metta.agent.policy import DistributedPolicy
 from metta.rl.loss.loss import Loss, LossConfig
 from metta.rl.policy_assets import PolicyAssetRegistry
 from metta.rl.training import ComponentContext
@@ -92,7 +93,9 @@ class EMA(Loss):
     def _ensure_target_model(self) -> None:
         if self.target_model is not None:
             return
-        self.target_model = copy.deepcopy(self.policy)
+        source_policy = self.policy.module if isinstance(self.policy, DistributedPolicy) else self.policy
+        self.target_model = copy.deepcopy(source_policy).to(self.device)
+        self.target_model.train(source_policy.training)
         for param in self.target_model.parameters():
             param.requires_grad = False
 

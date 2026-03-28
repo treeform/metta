@@ -97,7 +97,6 @@ if [[ ! -e ".venv" ]]; then
     echo "[INFO] Linked .venv -> ${PARENT_REPO_DIR}/.venv"
   fi
 fi
-
 echo "[INFO] Starting training..."
 
 # Start Datadog agent if configured (must be in run phase, not setup, due to SkyPilot subprocess cleanup)

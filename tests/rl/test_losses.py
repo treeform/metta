@@ -13,10 +13,11 @@ from metta.agent.components.actor import ActorHeadConfig
 from metta.agent.policies.cnn_shared_critic import CnnSharedCriticConfig
 from metta.agent.policies.default_future_attr_pred import DefaultFutureAttrPredConfig
 from metta.agent.policies.vit_future_attr_pred import ViTFutureAttrPredConfig
-from metta.agent.policy import Policy
+from metta.agent.policy import DistributedDataParallel, DistributedPolicy, Policy
 from metta.rl.loss.action_supervised import ActionSupervisedConfig
 from metta.rl.loss.cmpo import CMPOConfig
 from metta.rl.loss.eer_cloner import EERClonerConfig
+from metta.rl.loss.ema import EMAConfig
 from metta.rl.loss.loss import Loss
 from metta.rl.loss.stable_latent import StableLatentStateConfig
 from metta.rl.training.trajectory_isolation import TrajectoryIsolationSliceConfig
@@ -69,8 +70,8 @@ class DummyPolicy(Policy):
 class DummyLoss(Loss):
     """Loss subclass exposing the base-class helpers for testing."""
 
-    def __init__(self) -> None:
-        policy = DummyPolicy()
+    def __init__(self, policy: DummyPolicy | None = None) -> None:
+        policy = DummyPolicy() if policy is None else policy
         trainer_cfg = SimpleNamespace()
         env = SimpleNamespace()
         loss_cfg = SimpleNamespace()
@@ -98,6 +99,29 @@ def test_zero_loss_tracker_clears_values() -> None:
     loss.zero_loss_tracker()
 
     assert all(len(values) == 0 for values in loss.loss_tracker.values())
+
+
+def test_ema_target_clone_uses_wrapped_policy_module(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_ddp_init(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        object.__setattr__(self, "module", kwargs["module"])
+
+    monkeypatch.setattr(DistributedDataParallel, "__init__", fake_ddp_init)
+    source_policy = DummyPolicy()
+    wrapped_policy = DistributedPolicy(source_policy, torch.device("cpu"))
+    loss = EMAConfig().create(source_policy, SimpleNamespace(), SimpleNamespace(), torch.device("cpu"), "ema")
+    loss.attach_context(
+        SimpleNamespace(
+            current_slice_cfg=TrajectoryIsolationSliceConfig(name="default", env_ratio=1.0, policies=["learner0"]),
+            policy_assets={"learner0": wrapped_policy},
+        )
+    )
+
+    loss._ensure_target_model()
+
+    assert isinstance(loss.target_model, DummyPolicy)
+    assert loss.target_model is not source_policy
+    for source_param, cloned_param in zip(source_policy.parameters(), loss.target_model.parameters(), strict=True):
+        assert torch.allclose(source_param, cloned_param)
 
 
 @pytest.fixture
@@ -298,15 +322,31 @@ def test_action_supervised_skips_invalid_teacher_labels_in_rollout_and_train() -
     context = SimpleNamespace(
         current_slice_cfg=TrajectoryIsolationSliceConfig(name="default", env_ratio=1.0, policies=["primary"])
     )
+    full_log_probs = torch.tensor(
+        [
+            [-9.0, -1.0, -2.0, -3.0, -4.0],
+            [-8.0, -7.0, -6.0, -5.0, -4.0],
+            [-0.5, -1.5, -2.5, -3.5, -4.5],
+        ],
+        dtype=torch.float32,
+    )
+    vibe_full_log_probs = torch.tensor(
+        [
+            [-0.1, -0.2],
+            [-0.3, -0.4],
+            [-0.5, -0.6],
+        ],
+        dtype=torch.float32,
+    )
     student_td = TensorDict(
         {
-            "teacher_actions": torch.tensor([1, 99, 2], dtype=torch.long),
+            "teacher_actions": torch.tensor([1, 99, 6], dtype=torch.long),
             "actions": torch.tensor([0, 0, 0], dtype=torch.int32),
             "vibe_actions": torch.tensor([0, 0, 0], dtype=torch.int32),
-            "full_log_probs": torch.zeros(3, 5, dtype=torch.float32),
-            "vibe_full_log_probs": torch.zeros(3, 2, dtype=torch.float32),
-            "act_log_prob": torch.zeros(3, dtype=torch.float32),
-            "vibe_act_log_prob": torch.zeros(3, dtype=torch.float32),
+            "full_log_probs": full_log_probs,
+            "vibe_full_log_probs": vibe_full_log_probs,
+            "act_log_prob": torch.tensor([9.0, 8.0, 7.0], dtype=torch.float32),
+            "vibe_act_log_prob": torch.tensor([6.0, 5.0, 4.0], dtype=torch.float32),
         },
         batch_size=[3],
     )
@@ -315,14 +355,16 @@ def test_action_supervised_skips_invalid_teacher_labels_in_rollout_and_train() -
     loss.run_rollout_preprocess(rollout_td, context)
     loss.run_rollout_postprocess(rollout_td, context)
 
-    np.testing.assert_array_equal(student_td["actions"].cpu().numpy(), np.array([1, 0, 2], dtype=np.int32))
-    np.testing.assert_array_equal(student_td["vibe_actions"].cpu().numpy(), np.array([0, 0, 0], dtype=np.int32))
+    np.testing.assert_array_equal(student_td["actions"].cpu().numpy(), np.array([1, 0, 0], dtype=np.int32))
+    np.testing.assert_array_equal(student_td["vibe_actions"].cpu().numpy(), np.array([0, 0, 1], dtype=np.int32))
     np.testing.assert_array_equal(student_td["teacher_mask"].cpu().numpy(), np.array([True, False, True]))
+    np.testing.assert_allclose(student_td["act_log_prob"].cpu().numpy(), np.array([-1.0, 8.0, -0.5]))
+    np.testing.assert_allclose(student_td["vibe_act_log_prob"].cpu().numpy(), np.array([-0.1, 5.0, -0.6]))
 
     shared_loss_data = TensorDict(
         {
             "sampled_mb": TensorDict(
-                {"teacher_actions": torch.tensor([[1, 99, 2]], dtype=torch.long)},
+                {"teacher_actions": torch.tensor([[1, 99, 6]], dtype=torch.long)},
                 batch_size=[1, 3],
             ),
             "policy_td": TensorDict(

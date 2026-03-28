@@ -96,12 +96,28 @@ class ActionSupervised(Loss):
         if bool(teacher_mask.any()):
             student_td["actions"][teacher_mask] = teacher_actions[teacher_mask]
             if "act_log_prob" in student_td:
-                student_td["act_log_prob"][teacher_mask] = 0.0
+                teacher_action_log_probs = (
+                    student_td["full_log_probs"]
+                    .gather(
+                        dim=-1,
+                        index=core_teacher_actions.unsqueeze(-1),
+                    )
+                    .squeeze(-1)
+                )
+                student_td["act_log_prob"][teacher_mask] = teacher_action_log_probs[teacher_mask]
             if "vibe_actions" in student_td:
                 vibe_actions = teacher_vibe_actions.to(dtype=student_td["vibe_actions"].dtype)
                 student_td["vibe_actions"][teacher_mask] = vibe_actions[teacher_mask]
                 if "vibe_act_log_prob" in student_td:
-                    student_td["vibe_act_log_prob"][teacher_mask] = 0.0
+                    teacher_vibe_log_probs = (
+                        student_td["vibe_full_log_probs"]
+                        .gather(
+                            dim=-1,
+                            index=teacher_vibe_actions.unsqueeze(-1),
+                        )
+                        .squeeze(-1)
+                    )
+                    student_td["vibe_act_log_prob"][teacher_mask] = teacher_vibe_log_probs[teacher_mask]
 
     def run_train(
         self,

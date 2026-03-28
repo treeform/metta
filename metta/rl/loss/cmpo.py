@@ -337,7 +337,9 @@ class CMPO(Loss):
         self._ensure_context(context)
         if self.prior_model is None:
             # π_prior in CMPO; EMA helps stabilize off-policy updates.
-            self.prior_model = copy.deepcopy(self.policy).to(self.device)
+            source_policy = self.policy.module if isinstance(self.policy, DistributedPolicy) else self.policy
+            self.prior_model = copy.deepcopy(source_policy).to(self.device)
+            self.prior_model.train(source_policy.training)
             for param in self.prior_model.parameters():
                 param.requires_grad = False
 
