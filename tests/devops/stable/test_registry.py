@@ -23,16 +23,20 @@ def test_discover_jobs_filters_by_check_group() -> None:
 
     assert "ci.play_smoke" in training_light_names
     assert "arena_basic_easy_shaped.train_100m" not in training_light_names
+    assert "cogsguard_stable.train_1b" not in training_light_names
 
     assert "arena_basic_easy_shaped.train_100m" in training_heavy_names
     assert "arena_basic_easy_shaped.train_2b" in training_heavy_names
+    assert "cogsguard_stable.train_1b" in training_heavy_names
     assert "ci.play_smoke" not in training_heavy_names
 
     # Live checks may be empty on infra-only branches, but must not include training checks.
     assert "ci.play_smoke" not in live_light_names
     assert "arena_basic_easy_shaped.train_100m" not in live_light_names
+    assert "cogsguard_stable.train_1b" not in live_light_names
     assert "ci.play_smoke" not in live_heavy_names
     assert "arena_basic_easy_shaped.train_100m" not in live_heavy_names
+    assert "cogsguard_stable.train_1b" not in live_heavy_names
 
 
 def test_discover_jobs_unfiltered_contains_ci_and_prod_checks() -> None:
@@ -40,6 +44,7 @@ def test_discover_jobs_unfiltered_contains_ci_and_prod_checks() -> None:
     assert "ci.play_smoke" in names
     assert "arena_basic_easy_shaped.train_100m" in names
     assert "arena_basic_easy_shaped.train_2b" in names
+    assert "cogsguard_stable.train_1b" in names
 
 
 def test_prod_training_checks_use_training_compat_thresholds() -> None:
@@ -91,6 +96,20 @@ def test_specs_to_jobs_uses_function_check_adapter_for_stable_check() -> None:
     assert len(jobs) == 1
     assert jobs[0].cmd[:4] == ["uv", "run", "./tools/run.py", "devops.stable.stable_function_check_tool.run_check_tool"]
     assert jobs[0].cmd[4] == "check_path=devops.stable.function_checks.cogames_submission.install_cogames"
+
+
+def test_cogsguard_stable_train_check_wires_acceptance_gate_into_job() -> None:
+    check_config = next(config for config in discover_stable_checks() if config.name == "cogsguard_stable.train_1b")
+    jobs = stable_check_configs_to_jobs([check_config], prefix="test.stable")
+
+    assert [(criterion.metric, criterion.threshold) for criterion in check_config.acceptance] == [
+        ("overview/sps", 150_000),
+        ("env_game/cogs/aligned.junction.held", 1.0),
+    ]
+    assert [(criterion.metric, criterion.threshold) for criterion in jobs[0].acceptance] == [
+        ("overview/sps", 150_000),
+        ("env_game/cogs/aligned.junction.held", 1.0),
+    ]
 
 
 def test_specs_to_jobs_includes_lifecycle_metadata() -> None:

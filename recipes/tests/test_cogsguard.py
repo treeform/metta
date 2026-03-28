@@ -10,6 +10,7 @@ import random
 import pytest
 
 import metta.rl.curriculum as cc
+from cogames.games.cogs_vs_clips.game.clips import count_clips_ships_in_map_config
 from cogames.games.cogs_vs_clips.game.multi_team import GEAR
 from cogames.play import ELEMENTS
 from metta.agent.policies.puffer_default import PufferDefaultConfig
@@ -20,6 +21,7 @@ from metta.sweep.parameter_config import ParameterConfig
 # Import after cogsguard to avoid circular import issues
 from mettagrid.simulator import Simulation
 from recipes.experiment import cogsguard
+from recipes.prod import cogsguard_stable
 
 
 class TestCogsguardEnvironment:
@@ -280,6 +282,30 @@ def test_train_uses_tuned_defaults_as_single_source_of_truth() -> None:
             assert actual == expected
 
     assert tool.checkpointer.epoch_interval == tool.evaluator.epoch_interval
+
+
+def test_stable_teacher_baseline_matches_canonical_cogsguard_setup() -> None:
+    tool = cogsguard_stable.train_teacher_baseline()
+    env = tool.training_env.curriculum.task_generator.child_generator_config.mg_config
+
+    assert tool.system.device == "cuda:0"
+    assert tool.trainer.total_timesteps == 50_000_000_000
+    assert tool.training_env.supervisor_policy_uri == TeacherConfig().policy_uri
+    assert tool.trainer.losses.has_loss("supervisor")
+    assert tool.scheduler is not None
+    assert env.game.num_agents == 8
+    assert env.label == "cogsguard_machina_1.basic.objective_mine"
+    assert count_clips_ships_in_map_config(env.game.map_builder) == 0
+    assert "cogs_to_neutral" not in env.game.events
+    assert "neutral_to_clips" not in env.game.events
+
+
+def test_stable_teacher_baseline_stable_check_caps_timesteps_to_1b() -> None:
+    tool = cogsguard_stable.train_1b()
+
+    assert tool.system.device == "cuda:0"
+    assert tool.trainer.total_timesteps == 1_000_000_000
+    assert tool.training_env.supervisor_policy_uri == TeacherConfig().policy_uri
 
 
 def test_train_sweep_mode_uses_best_auc_routed_adapter_defaults() -> None:
