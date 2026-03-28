@@ -23,7 +23,7 @@ detect_cuda_archs() {
   fi
 
   nvidia-smi --query-gpu=compute_cap --format=csv,noheader,nounits 2> /dev/null \
-    | awk 'NF { print $1 }' \
+    | awk '/^[0-9]+(\.[0-9]+)?$/ { print $1 }' \
     | sort -u \
     | paste -sd';' - || true
 }
@@ -50,6 +50,11 @@ export WANDB_DIR="./wandb"
 export DATA_DIR=${DATA_DIR:-./train_dir}
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}
 
+if command -v nvidia-smi > /dev/null 2>&1 && [[ -z "${CUDA_VISIBLE_DEVICES:-}" ]]; then
+  export CUDA_VISIBLE_DEVICES="$(seq -s, 0 $((NUM_GPUS - 1)))"
+  echo "[INFO] Setting CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}"
+fi
+
 PYTORCH_ALLOC_CONF_VALUE=${PYTORCH_ALLOC_CONF:-${PYTORCH_CUDA_ALLOC_CONF:-}}
 if [[ "${PYTORCH_ALLOC_CONF_VALUE:-}" != *"expandable_segments"* ]]; then
   PYTORCH_ALLOC_CONF_VALUE="${PYTORCH_ALLOC_CONF_VALUE:+${PYTORCH_ALLOC_CONF_VALUE},}expandable_segments:True"
@@ -65,6 +70,31 @@ if [[ "${TORCH_CUDA_ARCH_LIST:-}" == "" ]]; then
   else
     unset TORCH_CUDA_ARCH_LIST
     echo "[CONFIG] TORCH_CUDA_ARCH_LIST detection failed; relying on PyTorch default"
+  fi
+fi
+
+if [[ -L ".venv" && ! -e ".venv" ]]; then
+  rm -f .venv
+fi
+if [[ ! -e ".venv" ]]; then
+  case "$(pwd)" in
+    */.worktrees/*)
+      PARENT_REPO_DIR="${PWD%%/.worktrees/*}"
+      ;;
+    */worktrees/*)
+      PARENT_REPO_DIR="${PWD%%/worktrees/*}"
+      ;;
+    *)
+      PARENT_REPO_DIR=""
+      ;;
+  esac
+  if [[ -n "${PARENT_REPO_DIR}" ]] \
+    && [[ -d "${PARENT_REPO_DIR}/.venv" ]] \
+    && [[ -f "${PARENT_REPO_DIR}/uv.lock" ]] \
+    && [[ -f "uv.lock" ]] \
+    && cmp -s "uv.lock" "${PARENT_REPO_DIR}/uv.lock"; then
+    ln -s "${PARENT_REPO_DIR}/.venv" .venv
+    echo "[INFO] Linked .venv -> ${PARENT_REPO_DIR}/.venv"
   fi
 fi
 
