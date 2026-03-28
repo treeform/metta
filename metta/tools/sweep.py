@@ -103,6 +103,7 @@ class SweepSchedulerType(StrEnum):
 
     ASYNC_CAPPED = "async_capped"
     GRID_SEARCH = "grid_search"
+    HYPERBAND = "hyperband"
 
 
 class SweepTool(Tool):
@@ -146,6 +147,10 @@ class SweepTool(Tool):
     # AsyncCapped-specific knobs
     max_concurrent_evals: int = 1
     liar_strategy: str = "best"  # one of: best | mean | worst
+    # Hyperband-specific knobs
+    min_resource: int = 100_000_000
+    max_resource: int = 300_000_000
+    reduction_factor: int = 3
 
     # Controller settings
     max_parallel_jobs: int = 6
@@ -299,7 +304,7 @@ class SweepTool(Tool):
         else:
             raise ValueError(f"Unsupported dispatcher type: {self.dispatcher_type}")
 
-        # Create scheduler (batched synced or async capped)
+        # Create scheduler
         if self.scheduler_type == SweepSchedulerType.ASYNC_CAPPED:
             scheduler_config = AsyncCappedSchedulerConfig(
                 max_trials=self.max_trials,
@@ -319,6 +324,28 @@ class SweepTool(Tool):
                 sweep_config_hash=sweep_config_hash,
             )
             scheduler = AsyncCappedOptimizingScheduler(scheduler_config)
+        elif self.scheduler_type == SweepSchedulerType.HYPERBAND:
+            from metta.sweep.schedulers.hyperband import HyperbandScheduler, HyperbandSchedulerConfig  # noqa: PLC0415
+
+            scheduler_config = HyperbandSchedulerConfig(
+                max_trials=self.max_trials,
+                recipe_module=self.recipe_module,
+                train_entrypoint=self.train_entrypoint,
+                eval_entrypoint=self.eval_entrypoint,
+                eval_overrides=self.eval_overrides,
+                stats_server_uri=self.stats_server_uri,
+                gpus=self.gpus,
+                nodes=self.nodes,
+                experiment_id=self.sweep_name,
+                protein_config=protein_config,
+                max_concurrent_evals=self.max_concurrent_evals,
+                min_resource=self.min_resource,
+                max_resource=self.max_resource,
+                reduction_factor=self.reduction_factor,
+                base_overrides=base_overrides,
+                sweep_config_hash=sweep_config_hash,
+            )
+            scheduler = HyperbandScheduler(scheduler_config)
         else:
             # GRID_SEARCH scheduler: derive categorical parameters and enumerate
             # Keep local import for slow loading metta.sweep.schedulers.grid_search
@@ -485,14 +512,23 @@ class SweepTool(Tool):
             "recipe_module": self.recipe_module,
             "train_entrypoint": self.train_entrypoint,
             "eval_entrypoint": self.eval_entrypoint,
+            "scheduler_type": self.scheduler_type,
             "metric": self.protein_metric,
             "goal": self.protein_goal,
             "cost_key": self.cost_key,
+            "max_trials": self.max_trials,
+            "max_concurrent_evals": self.max_concurrent_evals,
             "protein_settings": self.protein_settings.model_dump(),
             "eval_overrides": _normalize_value(self.eval_overrides),
             "parameters": _normalize_value(parameters),
             "base_overrides": _normalize_value(base_overrides),
         }
+        if self.scheduler_type == SweepSchedulerType.ASYNC_CAPPED:
+            payload["liar_strategy"] = self.liar_strategy
+        if self.scheduler_type == SweepSchedulerType.HYPERBAND:
+            payload["min_resource"] = self.min_resource
+            payload["max_resource"] = self.max_resource
+            payload["reduction_factor"] = self.reduction_factor
         if self.scheduler_type == SweepSchedulerType.GRID_SEARCH and self.grid_parameters:
             payload["grid_parameters"] = _normalize_value(self.grid_parameters)
         data = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)

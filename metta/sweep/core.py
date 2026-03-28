@@ -18,6 +18,26 @@ if TYPE_CHECKING:
     from metta.tools.sweep import SweepTool
 
 
+def _normalize_search_space(
+    search_space: Union[Dict[str, ParameterSpec], List[Dict[str, ParameterSpec]]],
+) -> Dict[str, ParameterSpec]:
+    if isinstance(search_space, dict):
+        return search_space
+
+    flat_params: dict[str, ParameterSpec] = {}
+    for item in search_space:
+        if not isinstance(item, dict):
+            raise ValueError(f"List items must be dicts, got {type(item)}")
+        if len(item) != 1:
+            raise ValueError(f"Each dict in list must have exactly one key-value pair, got {len(item)} keys")
+        flat_params.update(item)
+    return flat_params
+
+
+def _resolve_max_concurrent_evals(max_concurrent_evals: Optional[int], num_parallel_trials: int) -> int:
+    return max_concurrent_evals if max_concurrent_evals is not None else min(2, num_parallel_trials)
+
+
 class SweepParameters:
     """Parameter configuration builder and standard presets."""
 
@@ -168,46 +188,71 @@ def make_sweep(
     Returns:
         Configured SweepTool
     """
-    # Convert list of single-item dicts to flat dict
-    if isinstance(search_space, list):
-        flat_params = {}
-        for item in search_space:
-            if not isinstance(item, dict):
-                raise ValueError(f"List items must be dicts, got {type(item)}")
-            if len(item) != 1:
-                raise ValueError(f"Each dict in list must have exactly one key-value pair, got {len(item)} keys")
-            flat_params.update(item)
-        search_space = flat_params
+    search_space = _normalize_search_space(search_space)
 
     # Keep local imports: SweepSchedulerType, SweepTool are slow loading
     from metta.tools.sweep import SweepSchedulerType, SweepTool  # noqa: PLC0415
 
-    protein_goal = goal
-    protein_settings = ProteinSettings()
-
-    scheduler_type = SweepSchedulerType.ASYNC_CAPPED
-    scheduler_config = {
-        "max_concurrent_evals": (
-            max_concurrent_evals if max_concurrent_evals is not None else min(2, num_parallel_trials)
-        ),
-        "liar_strategy": liar_strategy,
-    }
-
     return SweepTool(
         sweep_name=name,
         protein_metric=metric_key,
-        protein_goal=protein_goal,
-        protein_settings=protein_settings,
+        protein_goal=goal,
+        protein_settings=ProteinSettings(),
         search_space=search_space,
         recipe_module=recipe,
         train_entrypoint=train_entrypoint,
         eval_entrypoint=eval_entrypoint,
         max_trials=max_trials,
         max_parallel_jobs=num_parallel_trials,
-        scheduler_type=scheduler_type,
+        scheduler_type=SweepSchedulerType.ASYNC_CAPPED,
         eval_overrides=eval_overrides or {},
         cost_key=cost_key,
-        **scheduler_config,
+        max_concurrent_evals=_resolve_max_concurrent_evals(max_concurrent_evals, num_parallel_trials),
+        liar_strategy=liar_strategy,
+    )
+
+
+def make_hyperband_sweep(
+    name: str,
+    recipe: str,
+    train_entrypoint: str,
+    eval_entrypoint: str,
+    metric_key: str,
+    search_space: Union[Dict[str, ParameterSpec], List[Dict[str, ParameterSpec]]],
+    min_resource: int,
+    max_resource: int,
+    reduction_factor: int = 3,
+    cost_key: Optional[str] = None,
+    max_trials: int = 5,
+    num_parallel_trials: int = 1,
+    eval_overrides: Optional[Dict] = None,
+    goal: Literal["maximize", "minimize"] = "maximize",
+    max_concurrent_evals: Optional[int] = None,
+) -> SweepTool:
+    """Create a Hyperband sweep that allocates rung budgets via trainer.total_timesteps."""
+
+    search_space = _normalize_search_space(search_space)
+
+    from metta.tools.sweep import SweepSchedulerType, SweepTool  # noqa: PLC0415
+
+    return SweepTool(
+        sweep_name=name,
+        protein_metric=metric_key,
+        protein_goal=goal,
+        protein_settings=ProteinSettings(),
+        search_space=search_space,
+        recipe_module=recipe,
+        train_entrypoint=train_entrypoint,
+        eval_entrypoint=eval_entrypoint,
+        max_trials=max_trials,
+        max_parallel_jobs=num_parallel_trials,
+        scheduler_type=SweepSchedulerType.HYPERBAND,
+        eval_overrides=eval_overrides or {},
+        cost_key=cost_key,
+        max_concurrent_evals=_resolve_max_concurrent_evals(max_concurrent_evals, num_parallel_trials),
+        min_resource=min_resource,
+        max_resource=max_resource,
+        reduction_factor=reduction_factor,
     )
 
 
