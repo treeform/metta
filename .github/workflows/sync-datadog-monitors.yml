@@ -29,8 +29,11 @@ jobs:
         with:
           install-mode: "runtime"
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE }}
+          aws-region: us-east-1
+
       - name: Sync Datadog monitors (prune orphans)
-        env:
-          DD_API_KEY: ${{ secrets.DD_API_KEY }}
-          DD_APP_KEY: ${{ secrets.DD_APP_KEY }}
         run: uv run python -m devops.datadog.cli monitors sync --prune yes
