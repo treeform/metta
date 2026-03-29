@@ -153,7 +153,7 @@ pythonpath = [".", "packages/mettagrid/python/src", "external-envs/popgym/src"]
 norecursedirs = ["bazel-*", ".bazel_output"]
 
 [tool.uv]
-required-version = ">=0.9.0"
+required-version = ">=0.8.0"
 cache-keys = [{ file = "pyproject.toml" }]
 default-groups = ["interactive", "dev"]
 
