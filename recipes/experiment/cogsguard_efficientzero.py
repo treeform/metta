@@ -5,6 +5,7 @@ from typing import Any, Sequence
 import metta.tools as tools
 from metta.rl.training.teacher import TeacherConfig
 from recipes.experiment import cogsguard as base_cogsguard
+from recipes.experiment import cogsguard_future_latent
 
 DEFAULT_EFFICIENTZERO_CONSISTENCY_COEF = 0.1
 DEFAULT_EFFICIENTZERO_CONSISTENCY_DECAY = 0.9
@@ -26,7 +27,7 @@ def train(
 ) -> tools.TrainTool:
     if isinstance(teacher, dict):
         teacher = TeacherConfig.model_validate(teacher)
-    return base_cogsguard.train(
+    return cogsguard_future_latent.train(
         variants=variants,
         layout=layout,
         num_agents=num_agents,
