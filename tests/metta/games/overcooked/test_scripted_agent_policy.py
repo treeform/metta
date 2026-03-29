@@ -1,7 +1,8 @@
 import gymnasium as gym
 import numpy as np
 
-from metta.games.overcooked.agent.overcooked_agent.policy import OvercookedBrain
+from metta.games.overcooked.agent.overcooked_agent.entity_map import Entity
+from metta.games.overcooked.agent.overcooked_agent.policy import OvercookedAgentState, OvercookedBrain
 from metta.games.overcooked.game import QUEUE_FRIES, QUEUE_SOUP
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.types import Action
@@ -67,3 +68,65 @@ def test_cook_action_bootstraps_fries_when_fries_are_queued(monkeypatch) -> None
     assert action == Action(name="recipe:fries")
     assert recipe_calls == ["fries"]
     assert state.fries_bootstrap_done is False
+
+
+def test_choose_action_refreshes_order_board_when_never_seen(monkeypatch) -> None:
+    brain = OvercookedBrain(_mock_policy_env_info(num_agents=1), agent_id=0)
+    state = OvercookedAgentState(agent_id=0, role="all_rounder", step=5)
+
+    monkeypatch.setattr(brain, "_route_to_station", lambda _state, station_type: Action(name=f"route:{station_type}"))
+
+    action = brain._choose_action(state)
+
+    assert action == Action(name="route:order_board")
+
+
+def test_choose_action_multi_agent_prep_does_not_force_initial_board_refresh(monkeypatch) -> None:
+    brain = OvercookedBrain(_mock_policy_env_info(num_agents=4), agent_id=0)
+    state = OvercookedAgentState(agent_id=0, role="prep", step=5)
+
+    monkeypatch.setattr(brain, "_route_to_station", lambda _state, station_type: Action(name=f"route:{station_type}"))
+    monkeypatch.setattr(
+        brain,
+        "_prep_action",
+        lambda _state, _board_inventory, _chop_inventory, _cook_inventory, _active_recipe: Action(name="prep"),
+    )
+
+    action = brain._choose_action(state)
+
+    assert action == Action(name="prep")
+
+
+def test_choose_action_treats_empty_visible_board_as_seen(monkeypatch) -> None:
+    brain = OvercookedBrain(_mock_policy_env_info(num_agents=1), agent_id=0)
+    state = OvercookedAgentState(agent_id=0, role="all_rounder", step=5)
+    state.entity_map.entities[(0, 1)] = Entity(type="order_board", properties={}, last_seen=5)
+
+    monkeypatch.setattr(brain, "_route_to_station", lambda _state, station_type: Action(name=f"route:{station_type}"))
+    monkeypatch.setattr(
+        brain,
+        "_recipe_action",
+        lambda _state, _active_recipe, _chop_inventory, _cook_inventory, _fryer_inventory: Action(name="recipe"),
+    )
+
+    action = brain._choose_action(state)
+
+    assert action == Action(name="recipe")
+    assert state.board_last_seen_step == 5
+
+
+def test_choose_action_refreshes_when_board_is_only_stale_cache(monkeypatch) -> None:
+    brain = OvercookedBrain(_mock_policy_env_info(num_agents=1), agent_id=0)
+    state = OvercookedAgentState(agent_id=0, role="all_rounder", step=26, board_last_seen_step=1)
+    state.entity_map.entities[(0, 1)] = Entity(type="order_board", properties={}, last_seen=4)
+
+    monkeypatch.setattr(brain, "_route_to_station", lambda _state, station_type: Action(name=f"route:{station_type}"))
+    monkeypatch.setattr(
+        brain,
+        "_recipe_action",
+        lambda _state, _active_recipe, _chop_inventory, _cook_inventory, _fryer_inventory: Action(name="recipe"),
+    )
+
+    action = brain._choose_action(state)
+
+    assert action == Action(name="route:order_board")

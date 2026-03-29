@@ -131,6 +131,7 @@ class OvercookedBrain(StatefulPolicyImpl[OvercookedAgentState]):
         return action, state
 
     def _choose_action(self, state: OvercookedAgentState) -> Action:
+        board_visible = self._has_visible_object(state, "order_board")
         board_inventory = self._latest_object_inventory(state, "order_board")
         chop_inventory = self._latest_object_inventory(state, "chopping_station")
         cook_inventory = self._latest_object_inventory(state, "cooking_station")
@@ -138,7 +139,7 @@ class OvercookedBrain(StatefulPolicyImpl[OvercookedAgentState]):
         wash_inventory = self._latest_object_inventory(state, "wash_station")
         active_recipe = state.recipe_preference
 
-        if board_inventory:
+        if board_visible:
             active_recipe = _active_recipe(board_inventory, state.recipe_preference)
             state.recipe_preference = active_recipe
             state.board_last_seen_step = state.step
@@ -176,7 +177,10 @@ class OvercookedBrain(StatefulPolicyImpl[OvercookedAgentState]):
             else:
                 state.active_station_task = None
 
-        if state.board_last_seen_step and state.step - state.board_last_seen_step > BOARD_REFRESH_STEPS:
+        needs_initial_board_refresh = state.board_last_seen_step == 0 and (
+            self._num_agents == 1 or state.role == "server"
+        )
+        if needs_initial_board_refresh or state.step - state.board_last_seen_step > BOARD_REFRESH_STEPS:
             return self._route_to_station(state, "order_board")
 
         inv = state.inventory
@@ -525,6 +529,9 @@ class OvercookedBrain(StatefulPolicyImpl[OvercookedAgentState]):
             return {}
         entities.sort(key=lambda pair: pair[1].last_seen, reverse=True)
         return entities[0][1].properties
+
+    def _has_visible_object(self, state: OvercookedAgentState, object_type: str) -> bool:
+        return any(entity.last_seen == state.step for _, entity in state.entity_map.find(object_type))
 
     def _nearest_counter(
         self,

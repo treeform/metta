@@ -133,6 +133,13 @@ def test_overcooked_registers_scripted_policy_defaults() -> None:
     assert info["policy_packages"] == ["metta.games.overcooked.agent.overcooked_agent"]
 
 
+def test_build_ticket_specs_excludes_terminal_step_arrivals() -> None:
+    ticket_specs = build_ticket_specs(max_steps=36, interarrival=18)
+
+    assert [ticket.arrival for ticket in ticket_specs] == [0, 18]
+    assert all(ticket.arrival < 36 for ticket in ticket_specs)
+
+
 def test_overcooked_easy_variant_relaxes_ticket_pressure() -> None:
     env = make_game("overcooked", num_agents=4, max_steps=120, variants=["easy"])
     assert env.game.map_builder.instance.randomize_spawn_positions is False

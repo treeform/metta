@@ -273,7 +273,7 @@ def build_ticket_specs(
     specs: list[TicketSpec] = []
     arrival = first_arrival
     idx = 0
-    while arrival <= max_steps:
+    while arrival < max_steps:
         recipe = RECIPE_CYCLE[idx % len(RECIPE_CYCLE)]
         specs.append(
             TicketSpec(
@@ -727,7 +727,7 @@ def order_events(
     if not enable_queue_orders:
         return {}
 
-    allowed_recipes = enabled_recipes if enabled_recipes is not None else {"salad", "soup", "fries"}
+    allowed_recipes = enabled_recipes or {"salad", "soup", "fries"}
     enabled_ticket_specs = [ticket for ticket in ticket_specs if ticket.recipe in allowed_recipes]
     if not enabled_ticket_specs:
         return {}

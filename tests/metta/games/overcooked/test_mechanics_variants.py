@@ -4,7 +4,7 @@ import pytest
 
 from cogames.variants import VariantRegistry
 from metta.games.games import make_game
-from metta.games.overcooked.game import OvercookedGame
+from metta.games.overcooked.game import OvercookedGame, build_ticket_specs
 from metta.games.overcooked.variants import (
     build_variant_registry,
     overcooked_mechanics,
@@ -156,6 +156,13 @@ def test_salad_recipe_variant_scopes_orders_and_serving_to_salad() -> None:
     serving_handlers = env.game.objects["serving_station"].on_use_handlers
     assert serving_handlers
     assert all(name.endswith("_salad") for name in serving_handlers)
+
+
+def test_queue_orders_variant_keeps_default_ticket_arrivals_even_without_recipe_mechanics() -> None:
+    env = make_game("overcooked", num_agents=4, max_steps=120, variants=["queue_orders"])
+
+    arrivals = [name for name in env.game.events if name.startswith("ticket_arrival_")]
+    assert len(arrivals) == len(build_ticket_specs(max_steps=120))
 
 
 def test_soup_recipe_variant_disables_burn_by_default() -> None:
