@@ -122,25 +122,64 @@ Read tool: /tmp/resume_TASK_GID.pdf
 
 #### Step 2c: Evaluate Against Rubric
 
-Read the rubric:
+Read the rubric and hiring dimensions:
 
 ```
 Read tool: docs/resume-screen-rubric.md
+Read tool: docs/hiring-dimensions.md
 ```
 
-Evaluate the candidate on all dimensions from the rubric:
+**Dimension Ratings (1-5):**
 
-1. Technical Caliber
-2. AI/ML Relevance
-3. Application Quality
-4. Visa Status
-5. Referral / Source Signal
+Rate each candidate on the three dimensions assessable at resume screen (see `docs/hiring-dimensions.md`):
 
-Apply the decision framework to arrive at one of: **ADVANCE**, **LEAN ADVANCE**, **LEAN REJECT**, or **REJECT**.
+1. **Technical Caliber** (1-5): Can they build hard things? Look for systems-level depth (C++, Rust, low-level work),
+   novel system building vs. integration/glue, publications, top-tier org experience. A 5 means elite systems depth
+   (e.g. built a compiler competitive with GCC, kernel from scratch, published at top ML venues). A 1 means only
+   classroom projects or shallow integration work.
+
+2. **Ownership** (1-5): Do they drive outcomes? Look at the "proud of" answer — does it reveal curiosity, depth, and
+   going beyond what was asked? Look for 0-to-1 building, founding/shipping products, independent projects with real
+   users. A 5 means solo-founded and shipped a product or drove major outcomes end-to-end. A 1 means no evidence of
+   initiative beyond assigned work.
+
+3. **Mission Alignment** (1-5): Do they care about Softmax specifically? Look at "Why Softmax?" for understanding of
+   multi-agent RL, alignment through cooperation, game environments. Look for genuine philosophical engagement with
+   alignment, not just buzzwords. **WARNING:** Many candidates parrot the job posting back verbatim — phrases like
+   "theory of mind, adaptive goal setting, and teamwork" appear in 13+ applications and are near-zero signal. To score
+   above a 2, the candidate must go beyond restating what Softmax does — they need their own perspective, a connection
+   to their specific work, or insight that couldn't come from skimming the posting. A 5 means deep, original engagement
+   with Softmax's approach to alignment. A 3 means job-posting language plus genuine connection to their own work. A 1
+   means no Softmax-specific content, generic "AI is the future", or pure job-posting parroting.
+
+**Also evaluate (not scored, but factored into decision):**
+- AI/ML Relevance: direct ML work, RL, alignment/safety, games/simulation
+- Visa Status: standard bar for citizens/OPT, higher bar for employer sponsorship
+- Referral / Source Signal: referral (positive), HN (neutral), job boards (slightly negative)
+- Application Quality: watch for templated/mass-applied answers, jargon without substance. Flag suspected
+  LLM-written applications for the interviewer rather than treating them as positive signal.
+
+**Decision formula — Tech and Ownership determine the decision; Mission can upgrade but not downgrade:**
+
+Compute `S = 2 * Ownership + Technical Caliber`. Then:
+
+- **ADVANCE**: Tech >= 4 AND Own >= 3. Also: Tech >= 3 AND Own >= 3 AND Mission >= 4 (genuinely original mission
+  engagement can upgrade from LEAN ADVANCE). Historical CC1 pass rate: 100%. CC2 pass rate: 100%.
+- **LEAN ADVANCE**: S >= 8 but doesn't qualify for ADVANCE. These candidates clear the threshold but are missing
+  one strong dimension — either high Ownership with lower Tech (e.g. T:2 O:3), or high Tech with lower Ownership
+  (e.g. T:4 O:2). Historical CC1 pass rate: 71%. For low-Tech candidates, note **elevated CC2 risk** and flag for
+  the CC1 interviewer to probe technical depth.
+- **LEAN REJECT**: S is 6-7. Historical CC1 pass rate: 14%. Almost never worth a call unless there is a specific
+  exceptional signal (e.g. main-conference publication, strong referral) that the scores don't capture.
+- **REJECT**: S < 6. Should not be advanced.
+
+Mission alignment has asymmetric signal at resume screen: genuinely original thinking is a real positive, but
+job-posting parroting and LLM-generated answers are noise. Many candidates with Mission=1 (blank or one-liner)
+passed CC1 on Tech+Ownership alone. Do not downgrade a strong Tech+Own candidate for low mission.
 
 #### Step 2d: Post Comment & Set Field
 
-Post a structured comment on the Asana task:
+Post a structured comment on the Asana task with dimension scores and evaluation:
 
 ```bash
 curl -s -X POST -H "Authorization: Bearer $ASANA_TOKEN" \
@@ -148,7 +187,7 @@ curl -s -X POST -H "Authorization: Bearer $ASANA_TOKEN" \
   "https://app.asana.com/api/1.0/tasks/TASK_GID/stories" \
   -d '{
     "data": {
-      "text": "Claude'\''s suggestion: RECOMMENDATION\n\nKey Signals:\n- Signal 1\n- Signal 2\n\nConcerns for Interviewer:\n- Concern 1\n\nRationale:\nBrief explanation."
+      "text": "Claude'\''s suggestion: RECOMMENDATION\n\nDimension Scores (1-5):\nTechnical Caliber: X/5 — [brief justification]\nOwnership: X/5 — [brief justification]\nMission Alignment: X/5 — [brief justification]\n\nKey Signals:\n- [Most important positive or negative signal]\n- [Second signal]\n\nConcerns for Interviewer (if advancing):\n- [What to probe in the call]\n\nRationale:\n[1-3 sentences on the decisive factor(s)]"
     }
   }'
 ```
@@ -176,13 +215,13 @@ curl -s -X PUT -H "Authorization: Bearer $ASANA_TOKEN" \
 
 ### Step 3: Output Summary
 
-After processing all candidates, output a summary table:
+After processing all candidates, output a summary table sorted by total score (descending):
 
 ```
-| Candidate | Recommendation | Key Signal |
-|---|---|---|
-| Name | ADVANCE | Top-tier org + relevant AI work |
-| Name | REJECT | Generic application, no AI connection |
+| Candidate | Tech | Own | Mission | Total | Recommendation | Key Signal |
+|---|---|---|---|---|---|---|
+| Name | 4 | 5 | 4 | 13 | ADVANCE | Custom agentic framework, solo-shipped SaaS |
+| Name | 5 | 3 | 1 | 11 | ADVANCE | Elite systems depth, mission=1 does not downgrade |
 ```
 
 Include the total count: "Screened X candidates: Y advanced, Z rejected."
@@ -208,3 +247,4 @@ Include the total count: "Screened X candidates: Y advanced, Z rejected."
 **References:**
 
 - `docs/resume-screen-rubric.md` -- evaluation criteria and calibration examples
+- `docs/hiring-dimensions.md` -- dimension definitions and what each stage can assess
