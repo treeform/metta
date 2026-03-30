@@ -14,11 +14,11 @@ replicaCount: 2
 resources:
   requests:
     cpu: 1000m
-    memory: 256Mi
+    memory: 512Mi
     ephemeral-storage: 2Gi
   limits:
     cpu: 2000m
-    memory: 1Gi
+    memory: 1536Mi
 
 datadog:
   enabled: true

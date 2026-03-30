@@ -53,11 +53,21 @@ spec:
             value: "{{ .Values.diagnose.port }}"
           ports:
             - containerPort: 3000
+          startupProbe:
+            httpGet:
+              path: "{{ .Values.healthPath | default "/bardo" }}"
+              port: 3000
+            periodSeconds: 2
+            failureThreshold: 30
           livenessProbe:
             httpGet:
               path: "{{ .Values.healthPath | default "/bardo" }}"
               port: 3000
+            periodSeconds: 10
+            failureThreshold: 3
           readinessProbe:
             httpGet:
               path: "{{ .Values.healthPath | default "/bardo" }}"
               port: 3000
+            periodSeconds: 5
+            failureThreshold: 2
