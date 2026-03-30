@@ -847,7 +847,7 @@ def stable_runner_stale_grouped_monitor() -> dict:
         "query": (
             f"avg({STABLE_STALE_QUERY_LOOKBACK}):"
             f"default_zero(avg:{STABLE_CHECK_COMPLETED_AT_METRIC}"
-            f"{{lifecycle:active,!check_group:internal_training_heavy}}) by {{job}} < 1"
+            f"{{lifecycle:active,!check_group:internal_training_heavy}} by {{job}}) < 1"
         ),
         # {{{{job.name}}}} → Datadog template variable {{job.name}} after f-string escaping
         "message": (
