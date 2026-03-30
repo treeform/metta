@@ -1,11 +1,11 @@
 ---
 name: cg.test
-description: Test cogames play across renderers - headless, vibescope, and MettaScope for 100 steps each
+description: Test cogames play across renderers - headless and MettaScope for 100 steps each
 ---
 
 # CoGames Test
 
-Run cogames play with nlanky across all three renderers to validate everything works.
+Run cogames play with nlanky across renderers to validate everything works.
 
 ## Steps
 
@@ -17,13 +17,7 @@ Run each sequentially. All use `--autostart` and 100 steps.
 uv run cogames play --mission cogsguard_machina_1.basic --policy "metta://policy/nlanky" --render=none --steps=100 --autostart
 ```
 
-### Step 2: Vibescope
-
-```bash
-uv run cogames play --mission cogsguard_machina_1.basic --policy "metta://policy/nlanky" --render=vibescope --steps=100 --autostart
-```
-
-### Step 3: MettaScope
+### Step 2: MettaScope
 
 ```bash
 uv run cogames play --mission cogsguard_machina_1.basic --policy "metta://policy/nlanky" --render=gui --steps=100 --autostart

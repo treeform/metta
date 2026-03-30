@@ -294,7 +294,6 @@ group, frozen state, compass, inventory amounts (multi-token base-256), vibe, ep
 
 - `mettascope/` - Interactive grid visualization (108 .nim files): simulation engine, replay playback, pathfinding,
   heatmap shaders, UI panels
-- `vibescope/` - Vibe visualization tool
 
 ---
 
