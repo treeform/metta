@@ -150,8 +150,11 @@ async def _maybe_materialize(run_ids: list[UUID], counts: dict[UUID, tuple[int, 
     """Opportunistically write back terminal status via a separate writer session.
 
     Called from read-only GET handlers so that finished runs get materialized
-    even if no one calls the explicit /finalize endpoint.
+    even if no one calls the explicit /finalize endpoint.  Must bypass the
+    context-var session (which is read-only for GET) and open a fresh writer.
     """
+    from metta.app_backend.database import _get_session_factory  # noqa: PLC0415
+
     # Only bother opening a writer session if there's something to update
     pending_ids = [
         rid
@@ -160,7 +163,8 @@ async def _maybe_materialize(run_ids: list[UUID], counts: dict[UUID, tuple[int, 
     ]
     if not pending_ids:
         return
-    async with db_session() as session:
+    factory = _get_session_factory(read_only=False)
+    async with factory() as session:
         runs = [(await session.get(AssayRun, rid)) for rid in pending_ids]
         runs = [r for r in runs if r is not None and r.status not in (AssayStatus.completed, AssayStatus.failed)]
         if runs:
