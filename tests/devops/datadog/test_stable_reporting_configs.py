@@ -44,6 +44,7 @@ def test_k8s_crashloopbackoff_monitor_pages_on_call() -> None:
     config = monitors.k8s_crashloopbackoff_monitor()
     assert config["type"] == "query alert"
     assert "reason:crashloopbackoff" in config["query"]
+    assert "!env:experimental" in config["query"]
     assert "!kube_namespace:monitoring" in config["query"]
     assert monitors.WEBHOOK_DISCORD in config["message"]
     assert monitors.WEBHOOK_ONCALL in config["message"]

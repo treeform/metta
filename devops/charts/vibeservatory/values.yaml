@@ -28,7 +28,7 @@ env:
 
 datadog:
   enabled: true
-  env: production # no previews for now
+  env: experimental # exclude vibeservatory from production-only infra monitors
 
 chatprop:
   path: /chatprop

@@ -2,7 +2,7 @@ host: vibeservatory.softmax-research.net
 
 apiUrl: https://api.vibeservatory.softmax-research.net
 observatoryAuthCookieName: observatory_auth_token
-healthPath: /bardo
+healthPath: /healthz
 
 image:
   registry: 751442549699.dkr.ecr.us-east-1.amazonaws.com
@@ -22,7 +22,7 @@ resources:
 
 datadog:
   enabled: true
-  env: production # overridden by CI/CD pipeline as needed
+  env: experimental # exclude vibeservatory from production-only infra monitors
 
 bardo:
   proxyUrl: http://127.0.0.1:5175/bardo

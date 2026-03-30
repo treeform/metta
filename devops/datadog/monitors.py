@@ -101,12 +101,13 @@ def k8s_crashloopbackoff_monitor() -> dict:
     Uses max(last_10m) so brief restarts don't trigger - only fires if a pod has
     been in CrashLoopBackOff for the entire 10-minute window.
 
-    Excludes monitoring namespace, skypilot-monitor, pr-similarity-cache,
-    PR deployments, and all preview environments.
+    Excludes experimental/preview pods plus monitoring namespace,
+    skypilot-monitor, pr-similarity-cache, and PR deployments.
     """
 
-    exclude_tags = ", ".join(
+    monitor_tags = ", ".join(
         [
+            "!env:experimental",
             "!kube_namespace:monitoring",
             "!env:preview",
             "!pod_name:skypilot-monitor*",
@@ -122,7 +123,7 @@ def k8s_crashloopbackoff_monitor() -> dict:
         "query": (
             "max(last_10m):default_zero("
             "max:kubernetes_state.container.status_report.count.waiting{"
-            "reason:crashloopbackoff, " + exclude_tags + "} by {kube_cluster_name,kube_namespace,pod_name}"
+            "reason:crashloopbackoff, " + monitor_tags + "} by {kube_cluster_name,kube_namespace,pod_name}"
             ") >= 1"
         ),
         "message": (
