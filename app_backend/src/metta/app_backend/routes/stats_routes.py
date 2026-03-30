@@ -258,22 +258,23 @@ def create_stats_router() -> APIRouter:
         name: str, user_id: str, s3_key: str, policy_version_id: uuid.UUID | None = None
     ) -> PolicyVersionResponse:
         s3_path = f"s3://{policy_s3_bucket}/{s3_key}"
-        try:
-            policy_id = await policy_queries.upsert_policy(name=name, user_id=user_id, attributes={})
-        except PolicyNameTakenError as e:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from None
-        policy_version_id = await policy_queries.create_policy_version(
-            policy_id=policy_id,
-            s3_path=s3_path,
-            git_hash=None,
-            policy_spec={},
-            attributes={},
-            id=policy_version_id,
-        )
-        pv = await policy_queries.get_policy_version_with_name(policy_version_id)
-        if pv is None:
-            raise HTTPException(status_code=500, detail="Failed to retrieve created policy version")
-        return PolicyVersionResponse(id=policy_version_id, name=pv.policy.name, version=pv.version)
+        async with db_session():
+            try:
+                policy_id = await policy_queries.upsert_policy(name=name, user_id=user_id, attributes={})
+            except PolicyNameTakenError as e:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from None
+            policy_version_id = await policy_queries.create_policy_version(
+                policy_id=policy_id,
+                s3_path=s3_path,
+                git_hash=None,
+                policy_spec={},
+                attributes={},
+                id=policy_version_id,
+            )
+            pv = await policy_queries.get_policy_version_with_name(policy_version_id)
+            if pv is None:
+                raise HTTPException(status_code=500, detail="Failed to retrieve created policy version")
+            return PolicyVersionResponse(id=policy_version_id, name=pv.policy.name, version=pv.version)
 
     @router.post("/policies")
     @timed_http_handler
