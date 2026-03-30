@@ -130,10 +130,12 @@ cluster_test_jobs.json
 # MettaScope
 packages/mettagrid/nim/mettascope/dist/
 packages/mettagrid/nim/mettascope/bindings/generated/
+packages/mettagrid/nim/vibescope/bindings/generated/
 mettascope.out
 packages/mettagrid/nim/mettascope/src/tmp
 packages/mettagrid/python/src/mettagrid/nim/mettascope/
 packages/mettagrid/nim/mettascope/nim.cfg
+packages/mettagrid/nim/vibescope/nim.cfg
 !packages/mettagrid/nim/mettascope/data/resources/
 cogames-agents/src/cogames_agents/policy/nim_agents/nim.cfg
 packages/tribal_village/nim.cfg
