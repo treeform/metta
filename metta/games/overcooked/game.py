@@ -14,10 +14,10 @@ from cogames.core import CoGameMission, CoGameMissionVariant
 from metta.games.games import register
 from metta.games.overcooked.defaults import FRIES_BURN_TICKS, FRIES_COOK_TICKS, SOUP_BURN_TICKS, SOUP_COOK_TICKS
 from metta.games.overcooked.variants import (
-    build_variant_registry,
+    HIDDEN_VARIANT_NAMES,
     normalize_variant_names,
     parse_variants,
-    requires_explicit_mechanics_surface,
+    resolve_variant_selection,
 )
 from mettagrid.config.action_config import (
     ActionsConfig,
@@ -982,7 +982,7 @@ class OvercookedGame(CoGameMission):
         requested_names = normalize_variant_names(
             [variant.name if isinstance(variant, CoGameMissionVariant) else variant for variant in variants]
         )
-        if requires_explicit_mechanics_surface(requested_names):
+        if any(name in HIDDEN_VARIANT_NAMES for name in requested_names):
             copy.default_variant = None
         return copy
 
@@ -994,7 +994,7 @@ class OvercookedGame(CoGameMission):
         return normalize_variant_names(names)
 
     def _resolved_settings(self) -> OvercookedSettings:
-        self._variant_registry = build_variant_registry(self._active_variant_names())
+        self._variant_registry = resolve_variant_selection(self._active_variant_names())
         settings = OvercookedSettings.from_mission(self)
         for variant in self._variant_registry.configured():
             if hasattr(variant, "modify_mission"):

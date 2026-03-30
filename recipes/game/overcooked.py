@@ -9,7 +9,7 @@ import metta.tools as tools
 from metta.common.tool import Tool
 from metta.games.games import GAMES, make_game
 from metta.games.overcooked.tree_curriculum import make_overcooked_tree_curriculum
-from metta.games.overcooked.variants import overcooked_mechanics
+from metta.games.overcooked.variants import OVERCOOKED_MECHANICS
 from metta.rl.curriculum import env_curriculum
 from metta.rl.training import EvaluatorConfig, TrainingEnvironmentConfig
 from metta.sim.simulation_config import SimulationConfig
@@ -163,7 +163,7 @@ def train(
         curriculum = make_overcooked_tree_curriculum(
             num_agents=effective_num_agents,
             max_steps=steps,
-            mechanics=overcooked_mechanics(),
+            mechanics=list(OVERCOOKED_MECHANICS),
         )
 
     variant_sets = (tuple(variant_list),) if variant_list else DEFAULT_EVAL_VARIANT_SETS

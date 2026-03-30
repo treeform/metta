@@ -4,7 +4,7 @@ from metta.games.overcooked.tree_curriculum import (
     build_overcooked_tree_nodes,
     make_overcooked_tree_curriculum,
 )
-from metta.games.overcooked.variants import overcooked_mechanics, resolved_variant_names
+from metta.games.overcooked.variants import OVERCOOKED_MECHANICS, parse_variants
 from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
 
 
@@ -21,8 +21,7 @@ def test_overcooked_tree_nodes_are_dependency_closed_and_multi_depth() -> None:
         assert node.variants not in seen
         seen.add(node.variants)
 
-        resolved = tuple(resolved_variant_names(list(node.mechanics)))
-        assert node.variants == resolved
+        assert node.variants == tuple(variant.name for variant in parse_variants(list(node.mechanics)))
 
 
 def test_overcooked_tree_task_generator_scopes_env_to_full_interface() -> None:
@@ -79,15 +78,15 @@ def test_overcooked_tree_curriculum_keeps_full_interface_with_subset_mechanics()
 
 
 def test_overcooked_mechanics_list_is_non_empty() -> None:
-    mechanics = overcooked_mechanics()
+    mechanics = OVERCOOKED_MECHANICS
     assert mechanics
     assert mechanics[0] == "salad_recipe"
 
 
 def test_overcooked_mechanics_excludes_interface_and_internal_variants() -> None:
-    assert "full" not in overcooked_mechanics()
-    assert "reset_mechanics" not in overcooked_mechanics()
-    assert "queue_orders" not in overcooked_mechanics()
+    assert "full" not in OVERCOOKED_MECHANICS
+    assert "reset_mechanics" not in OVERCOOKED_MECHANICS
+    assert "queue_orders" not in OVERCOOKED_MECHANICS
     assert {
         "salad_recipe",
         "soup_recipe",
@@ -95,4 +94,4 @@ def test_overcooked_mechanics_excludes_interface_and_internal_variants() -> None
         "dishwashing",
         "soup_burn",
         "fries_burn",
-    } == set(overcooked_mechanics())
+    } == set(OVERCOOKED_MECHANICS)

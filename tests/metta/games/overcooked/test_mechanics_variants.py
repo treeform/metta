@@ -6,10 +6,10 @@ from cogames.variants import VariantRegistry
 from metta.games.games import make_game
 from metta.games.overcooked.game import OvercookedGame, build_ticket_specs
 from metta.games.overcooked.variants import (
-    build_variant_registry,
-    overcooked_mechanics,
+    OVERCOOKED_MECHANICS,
+    normalize_variant_names,
     parse_variants,
-    resolved_variant_names,
+    resolve_variant_selection,
 )
 from metta.games.overcooked.variants.difficulty import HardVariant, TutorialVariant
 from metta.games.overcooked.variants.layout import LayoutLineVariant
@@ -47,8 +47,8 @@ class RecordingVariantAccess:
 
 
 def test_parse_full_variant_resolves_mechanics_dependencies() -> None:
-    resolved = resolved_variant_names(["full"])
-    assert set(resolved) == {
+    configured_names = tuple(variant.name for variant in parse_variants(["full"]))
+    assert set(configured_names) == {
         "reset_mechanics",
         "queue_orders",
         "salad_recipe",
@@ -59,25 +59,25 @@ def test_parse_full_variant_resolves_mechanics_dependencies() -> None:
         "fries_burn",
         "full",
     }
-    assert resolved.index("reset_mechanics") < resolved.index("queue_orders")
-    assert resolved.index("soup_recipe") < resolved.index("soup_burn")
-    assert resolved.index("fries_recipe") < resolved.index("fries_burn")
-    assert resolved.index("full") == len(resolved) - 1
+    assert configured_names.index("reset_mechanics") < configured_names.index("queue_orders")
+    assert configured_names.index("soup_recipe") < configured_names.index("soup_burn")
+    assert configured_names.index("fries_recipe") < configured_names.index("fries_burn")
+    assert configured_names.index("full") == len(configured_names) - 1
 
 
 def test_parse_rush_hour_variant_resolves_hard_dependency_first() -> None:
-    resolved = resolved_variant_names(["rush_hour"])
-    assert resolved[-2:] == ["hard", "rush_hour"]
-    assert "full" in resolved
-    assert resolved.index("full") < resolved.index("hard")
+    configured_names = tuple(variant.name for variant in parse_variants(["rush_hour"]))
+    assert configured_names[-2:] == ("hard", "rush_hour")
+    assert "full" in configured_names
+    assert configured_names.index("full") < configured_names.index("hard")
 
 
 def test_parse_tutorial_variant_resolves_salad_and_layout_foundation() -> None:
-    resolved = resolved_variant_names(["tutorial"])
-    assert "salad_recipe" in resolved
-    assert "layout_line" in resolved
-    assert resolved.index("salad_recipe") < resolved.index("tutorial")
-    assert resolved.index("layout_line") < resolved.index("tutorial")
+    configured_names = tuple(variant.name for variant in parse_variants(["tutorial"]))
+    assert "salad_recipe" in configured_names
+    assert "layout_line" in configured_names
+    assert configured_names.index("salad_recipe") < configured_names.index("tutorial")
+    assert configured_names.index("layout_line") < configured_names.index("tutorial")
 
 
 def test_parse_variants_uses_local_variant_types() -> None:
@@ -85,8 +85,8 @@ def test_parse_variants_uses_local_variant_types() -> None:
     assert isinstance(resolved[-1], FullMechanicsVariant)
 
 
-def test_build_variant_registry_uses_registry_backed_factory() -> None:
-    registry = build_variant_registry(["full"])
+def test_resolve_variant_selection_uses_registry_backed_factory() -> None:
+    registry = resolve_variant_selection(["full"])
     assert registry.get("full") is not None
     assert isinstance(registry.get("full"), FullMechanicsVariant)
 
@@ -118,14 +118,15 @@ def test_parse_variants_rejects_unknown_name() -> None:
 
 
 def test_parse_variants_dedupes_requested_names_preserving_order() -> None:
-    resolved = resolved_variant_names(["rush_hour", "rush_hour", "hard", "hard"])
-    assert resolved.count("hard") == 1
-    assert resolved.count("rush_hour") == 1
-    assert resolved[-2:] == ["hard", "rush_hour"]
+    configured_names = tuple(variant.name for variant in parse_variants(["rush_hour", "rush_hour", "hard", "hard"]))
+    assert tuple(normalize_variant_names(["rush_hour", "rush_hour", "hard", "hard"])) == ("rush_hour", "hard")
+    assert configured_names.count("hard") == 1
+    assert configured_names.count("rush_hour") == 1
+    assert configured_names[-2:] == ("hard", "rush_hour")
 
 
 def test_overcooked_curriculum_mechanics_exclude_timing_stress_variants() -> None:
-    mechanics = overcooked_mechanics()
+    mechanics = OVERCOOKED_MECHANICS
     assert "short_cook" not in mechanics
     assert "long_cook" not in mechanics
     assert "fast_burn" not in mechanics

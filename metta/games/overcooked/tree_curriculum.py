@@ -4,7 +4,7 @@ from typing import Sequence
 
 from pydantic import Field
 
-from metta.games.overcooked.variants import OVERCOOKED_INTERFACE_VARIANTS, overcooked_mechanics
+from metta.games.overcooked.variants import OVERCOOKED_INTERFACE_VARIANTS, OVERCOOKED_MECHANICS
 from metta.rl.curriculum.curriculum import CurriculumAlgorithmConfig, CurriculumConfig
 from metta.rl.curriculum.task_generator import _auto_bind_config
 from metta.rl.curriculum.tree_curriculum import (
@@ -15,11 +15,9 @@ from metta.rl.curriculum.tree_curriculum import (
     make_tree_curriculum_from_definition,
 )
 
-_OVERCOOKED_MECHANICS = tuple(overcooked_mechanics())
-
 OVERCOOKED_MECHANICS_TREE = MechanicsTreeDefinition(
     game="overcooked",
-    mechanics=_OVERCOOKED_MECHANICS,
+    mechanics=OVERCOOKED_MECHANICS,
     interface_variants=OVERCOOKED_INTERFACE_VARIANTS,
     max_steps=300,
 )
@@ -43,7 +41,7 @@ def build_overcooked_tree_nodes(
 class OvercookedTreeTaskGenerator(TreeTaskGenerator):
     class Config(TreeTaskGenerator.Config):
         game: str = "overcooked"
-        mechanics: list[str] = Field(default_factory=lambda: list(_OVERCOOKED_MECHANICS))
+        mechanics: list[str] = Field(default_factory=lambda: list(OVERCOOKED_MECHANICS))
         max_steps: int = Field(default=300, ge=1)
         interface_variants: list[str] | None = Field(default_factory=lambda: list(OVERCOOKED_INTERFACE_VARIANTS))
 
