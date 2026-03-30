@@ -208,13 +208,20 @@ async def _create_episode_jobs(run: AssayRun, missions: list[MissionSpec]) -> li
             session.add(AssayJob(assay_run_id=run.id, job_id=db_job.id, mission_name=mission_name))
         await session.commit()
 
-    # Phase 2: dispatch each job outside the DB session (sync k8s I/O)
+    # Phase 2: dispatch each job and immediately mark it dispatched so the
+    # event processor can transition it through running → completed.
     s3_keys = {0: s3_key}
     pv_ids = {0: run.policy_version_id}
     dispatched_count = 0
     try:
         for db_job, _ in db_jobs:
             await asyncio.to_thread(dispatch_job, db_job, policy_s3_keys=s3_keys, policy_version_ids=pv_ids)
+            async with db_session() as session:
+                job = await session.get(JobRequest, db_job.id)
+                if job is not None and job.status == JobStatus.pending:
+                    job.status = JobStatus.dispatched
+                    job.dispatched_at = datetime.now(UTC)
+                await session.commit()
             dispatched_count += 1
     except Exception as exc:
         logger.exception("Dispatch failed for assay run %s after %d/%d jobs", run.id, dispatched_count, len(db_jobs))
