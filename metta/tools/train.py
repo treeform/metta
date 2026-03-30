@@ -241,14 +241,18 @@ class TrainTool(Tool):
         world_size, rank = distributed_world_size_and_rank_from_env(self.system)
         if world_size > 1:
             if self.trainer.scale_batches_by_world_size:
+                scaled_minibatch_size = self.trainer.minibatch_size // world_size
+                self.trainer.minibatch_size = max(self.trainer.bptt_horizon, scaled_minibatch_size)
                 self.trainer.batch_size = self.trainer.batch_size // world_size
                 self.training_env.forward_pass_minibatch_target_size = max(
                     1, self.training_env.forward_pass_minibatch_target_size // world_size
                 )
                 logger.info(
-                    "Scaled batch config for %s processes: batch_size=%s, forward_pass_minibatch_target_size=%s",
+                    "Scaled batch config for %s processes: batch_size=%s, minibatch_size=%s, "
+                    "forward_pass_minibatch_target_size=%s",
                     world_size,
                     self.trainer.batch_size,
+                    self.trainer.minibatch_size,
                     self.training_env.forward_pass_minibatch_target_size,
                 )
             self.training_env.seed += rank

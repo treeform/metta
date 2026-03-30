@@ -240,8 +240,47 @@ class PufferLSTMPolicy(Policy):
             self._rollout_c.index_copy_(0, agent_slot_ids, c_next_t.detach())
         else:
             x_seq = encoded.view(B, TT, hidden_size).transpose(0, 1)  # (TT, B, H)
-            y, _ = self.lstm(x_seq)
-            core = y.transpose(0, 1).reshape(B * TT, hidden_size)
+            dones = td.get("dones")
+            truncateds = td.get("truncateds")
+            t_in_row = td.get("t_in_row")
+
+            if dones is None:
+                dones_seq = torch.zeros((TT, B), device=device, dtype=torch.float32)
+            else:
+                dones_seq = dones.view(B, TT).transpose(0, 1).to(device=device, dtype=torch.float32)
+            if truncateds is None:
+                truncateds_seq = torch.zeros((TT, B), device=device, dtype=torch.float32)
+            else:
+                truncateds_seq = truncateds.view(B, TT).transpose(0, 1).to(device=device, dtype=torch.float32)
+            if t_in_row is None:
+                t_in_row_seq = torch.arange(TT, device=device, dtype=torch.long).view(TT, 1).expand(TT, B)
+            else:
+                t_in_row_seq = t_in_row.view(B, TT).transpose(0, 1).to(device=device, dtype=torch.long)
+
+            h = torch.zeros((B, num_layers, hidden_size), device=device, dtype=encoded.dtype)
+            c = torch.zeros((B, num_layers, hidden_size), device=device, dtype=encoded.dtype)
+            outputs: list[torch.Tensor] = []
+            for t in range(TT):
+                reset_mask = (dones_seq[t] > 0.0) | (truncateds_seq[t] > 0.0) | (t_in_row_seq[t] == 0)
+                if bool(reset_mask.any()):
+                    h = h.clone()
+                    c = c.clone()
+                    h[reset_mask] = 0
+                    c[reset_mask] = 0
+
+                core_t = x_seq[t]
+                h_next = []
+                c_next = []
+                for i in range(num_layers):
+                    h_i, c_i = self.cell[i](core_t, (h[:, i], c[:, i]))
+                    core_t = h_i
+                    h_next.append(h_i)
+                    c_next.append(c_i)
+                h = torch.stack(h_next, dim=1)
+                c = torch.stack(c_next, dim=1)
+                outputs.append(core_t)
+
+            core = torch.stack(outputs, dim=0).transpose(0, 1).reshape(B * TT, hidden_size)
 
         logits = self.actor(core)
         values = self.value(core).squeeze(-1)

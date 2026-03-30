@@ -83,24 +83,31 @@ def test_popgym_recipe_uses_factory_and_flatten_adapter() -> None:
     assert tool.trainer.minibatch_size == popgym.PPO_MINIBATCH_SIZE
     assert tool.trainer.bptt_horizon == popgym.PPO_BPTT_HORIZON
     assert tool.trainer.update_epochs == popgym.PPO_UPDATE_EPOCHS
+    assert tool.trainer.scale_batches_by_world_size is True
+    assert tool.trainer.optimizer.type == "adam"
     assert tool.trainer.optimizer.learning_rate == 0.001
-    assert tool.trajectory_isolation.slices[0].advantage.gamma == 1.0
-    assert tool.evaluator.epoch_interval == 10
+    assert tool.trainer.optimizer.weight_decay == 0.0
+    assert tool.trajectory_isolation.slices[0].advantage.gamma == 0.995
+    assert tool.trajectory_isolation.slices[0].advantage.reward_centering.enabled is False
+    assert tool.evaluator.epoch_interval == popgym.POPGYM_END_ONLY_EPOCH_INTERVAL
     assert tool.evaluator.num_external_episodes == 8
+    assert tool.checkpointer.epoch_interval == popgym.POPGYM_END_ONLY_EPOCH_INTERVAL
+    assert len(tool.extra_components) == 1
+    assert tool.extra_components[0].__class__.__name__ == "_PopgymFinalExternalEval"
     assert tool.stats_reporter.progress_metric == "overview/reward"
     tool.apply_defaults_and_mutations({"run": "local.test_popgym"})
     assert tool.policy_assets["learner0"].optimizer is not None
     assert tool.policy_assets["learner0"].optimizer.learning_rate == 0.001
     architecture = tool.policy_assets["learner0"].architecture
     assert isinstance(architecture, DefaultPolicyConfig)
-    assert architecture.actor_hidden == 8
-    assert architecture.critic_hidden == 16
-    assert architecture.cortex_num_layers == 1
-    assert architecture.cortex_cells == [sLSTMCellConfig()]
-    assert architecture.pass_state_during_training is True
     assert isinstance(architecture.feature_extractor, BoxMLPFeatureExtractorConfig)
     assert architecture.feature_extractor.hidden_features == []
-    assert architecture.feature_extractor.output_dim == 8
+    assert architecture.feature_extractor.output_dim == 72
+    assert architecture.actor_hidden == 144
+    assert architecture.critic_hidden == 144
+    assert architecture.cortex_num_layers == 1
+    assert architecture.pass_state_during_training is True
+    assert architecture.cortex_cells == [sLSTMCellConfig()]
 
 
 def test_popgym_count_recall_recipe_keeps_count_recall_defaults() -> None:
@@ -122,14 +129,31 @@ def test_popgym_count_recall_recipe_keeps_count_recall_defaults() -> None:
     assert tool.trainer.minibatch_size == popgym.PPO_MINIBATCH_SIZE
     assert tool.trainer.bptt_horizon == popgym.PPO_BPTT_HORIZON
     assert tool.trainer.update_epochs == popgym.PPO_UPDATE_EPOCHS
+    assert tool.trainer.scale_batches_by_world_size is True
+    assert tool.trainer.optimizer.type == "adam"
+    assert tool.trainer.optimizer.learning_rate == 0.001
+    assert tool.trainer.optimizer.weight_decay == 0.0
+    assert tool.trajectory_isolation.slices[0].advantage.gamma == 0.995
+    assert tool.trajectory_isolation.slices[0].advantage.reward_centering.enabled is False
+    assert tool.evaluator.epoch_interval == popgym.POPGYM_END_ONLY_EPOCH_INTERVAL
+    assert tool.checkpointer.epoch_interval == popgym.POPGYM_END_ONLY_EPOCH_INTERVAL
+    assert len(tool.extra_components) == 1
+    assert tool.extra_components[0].__class__.__name__ == "_PopgymFinalExternalEval"
     assert tool.stats_reporter.progress_metric == "overview/reward"
     assert tool.stats_reporter.progress_metric_label is None
+    assert isinstance(tool.policy_assets["learner0"].architecture, DefaultPolicyConfig)
 
 
 def test_popgym_recipe_accepts_architecture_short_name() -> None:
     tool = popgym.train(policy_architecture="fabric")
     architecture = tool.policy_assets["learner0"].architecture
     assert isinstance(architecture, FabricPolicyConfig)
+    assert tool.trainer.optimizer.type == "adamw_schedulefree"
+    assert tool.trainer.optimizer.weight_decay == 0.01
+    assert tool.trajectory_isolation.slices[0].advantage.gamma == 1.0
+    assert tool.trajectory_isolation.slices[0].advantage.reward_centering.enabled is True
+    assert len(tool.extra_components) == 1
+    assert tool.extra_components[0].__class__.__name__ == "_PopgymFinalExternalEval"
 
 
 def test_popgym_recipe_accepts_fabric_matched_semantic_baseline() -> None:
@@ -137,6 +161,10 @@ def test_popgym_recipe_accepts_fabric_matched_semantic_baseline() -> None:
     architecture = tool.policy_assets["learner0"].architecture
     assert isinstance(architecture, SemanticPopgymBaselineConfig)
     assert architecture.multiscale_stack_cfg.num_inner_steps == FabricPolicyConfig().fabric.default_k
+    assert tool.trainer.optimizer.type == "adam"
+    assert tool.trainer.optimizer.weight_decay == 0.0
+    assert tool.trajectory_isolation.slices[0].advantage.gamma == 0.995
+    assert tool.trajectory_isolation.slices[0].advantage.reward_centering.enabled is False
 
 
 def test_popgym_battleship_recipe_enables_discrete_action_wrapper() -> None:
@@ -173,6 +201,19 @@ def test_popgym_position_only_cartpole_enables_previous_action() -> None:
     assert tool.training_env.external is not None
     assert tool.training_env.external.kwargs["antialias"] is False
     assert tool.training_env.external.kwargs["previous_action"] is True
+
+
+def test_popgym_velocity_only_cartpole_uses_puffer_style_ppo_defaults() -> None:
+    tool = popgym.train(env_id="popgym-VelocityOnlyCartpoleEasy-v0")
+
+    assert tool.training_env.external is not None
+    assert tool.training_env.external.kwargs["antialias"] is False
+    assert tool.training_env.external.kwargs["previous_action"] is False
+    assert tool.trainer.optimizer.type == "adam"
+    assert tool.trainer.optimizer.learning_rate == 0.001
+    assert tool.trainer.optimizer.weight_decay == 0.0
+    assert tool.trajectory_isolation.slices[0].advantage.gamma == 0.995
+    assert tool.trajectory_isolation.slices[0].advantage.reward_centering.enabled is False
 
 
 def test_popgym_noisy_position_only_cartpole_enables_previous_action() -> None:

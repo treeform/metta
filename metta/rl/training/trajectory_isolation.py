@@ -495,11 +495,15 @@ class TrajectoryIsolator(TrainerComponent):
             slice_mask = runtime_slice.env_mask
             if slice_mask.numel() == 0:
                 continue
-            initial_mean = runtime_slice.cfg.advantage.reward_centering.initial_reward_mean
-            if initial_mean is None:
-                means[slice_mask] = torch.nan
+            reward_centering_cfg = runtime_slice.cfg.advantage.reward_centering
+            if not getattr(reward_centering_cfg, "enabled", True):
+                means[slice_mask] = 0.0
             else:
-                means[slice_mask] = float(initial_mean)
+                initial_mean = reward_centering_cfg.initial_reward_mean
+                if initial_mean is None:
+                    means[slice_mask] = torch.nan
+                else:
+                    means[slice_mask] = float(initial_mean)
             assigned |= slice_mask
 
         if not bool(assigned.all()):

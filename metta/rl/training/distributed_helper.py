@@ -161,6 +161,8 @@ class DistributedHelper:
             return
 
         # Scale batch sizes by world size
+        scaled_minibatch_size = trainer_cfg.minibatch_size // self.get_world_size()
+        trainer_cfg.minibatch_size = max(trainer_cfg.bptt_horizon, scaled_minibatch_size)
         trainer_cfg.batch_size = trainer_cfg.batch_size // self.get_world_size()
 
         # Scale forward pass minibatch size
@@ -169,9 +171,11 @@ class DistributedHelper:
         )
 
         logger.info(
-            "Scaled batch config for %s processes: batch_size=%s, forward_pass_minibatch_target_size=%s",
+            "Scaled batch config for %s processes: batch_size=%s, minibatch_size=%s, "
+            "forward_pass_minibatch_target_size=%s",
             self.get_world_size(),
             trainer_cfg.batch_size,
+            trainer_cfg.minibatch_size,
             env_cfg.forward_pass_minibatch_target_size
             if env_cfg is not None
             else getattr(trainer_cfg, "forward_pass_minibatch_target_size", "n/a"),

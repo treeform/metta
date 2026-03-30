@@ -85,14 +85,25 @@ class PPOCritic(Loss):
 
         agent_ids = student_td["agent_slot_ids"].squeeze(-1).to(dtype=torch.long)
         rewards = student_td["rewards"].to(device=self.reward_phi_bar_agentF.device, dtype=torch.float32).reshape(-1, 1)
+        reward_centering_cfg = context.current_slice_cfg.advantage.reward_centering
+        reward_centering_enabled = bool(getattr(reward_centering_cfg, "enabled", True))
         avg_reward = context.state.avg_reward
-        if isinstance(avg_reward, Tensor) and avg_reward.numel() == int(context.experience.total_agents):
+        if (
+            reward_centering_enabled
+            and isinstance(avg_reward, Tensor)
+            and avg_reward.numel() == int(context.experience.total_agents)
+        ):
             baseline_b1 = (
                 avg_reward[agent_ids].to(device=self.reward_phi_bar_agentF.device, dtype=torch.float32).reshape(-1, 1)
             )
+        elif not reward_centering_enabled:
+            baseline_b1 = torch.zeros_like(rewards)
         else:
             baseline_b1 = self.reward_phi_bar_agentF[agent_ids]
-        uninitialized = torch.isnan(baseline_b1)
+        if reward_centering_enabled:
+            uninitialized = torch.isnan(baseline_b1)
+        else:
+            uninitialized = torch.zeros_like(baseline_b1, dtype=torch.bool)
         if bool(uninitialized.any()):
             # Initialize each agent baseline from the first observed reward.
             baseline_b1 = torch.where(uninitialized, rewards, baseline_b1)
@@ -100,14 +111,15 @@ class PPOCritic(Loss):
             self.reward_phi_bar_agentF[agent_ids] = baseline_b1
         student_td["reward_baseline"] = baseline_b1.squeeze(-1).detach()
 
-        eta = float(context.current_slice_cfg.advantage.reward_centering.beta)
-        with torch.no_grad():
-            diff_horde_update_phi_bar_agents_(
-                phi_bar_agentF=self.reward_phi_bar_agentF,
-                agent_ids_b=agent_ids,
-                phi_bF=rewards,
-                eta=eta,
-            )
+        if reward_centering_enabled:
+            eta = float(reward_centering_cfg.beta)
+            with torch.no_grad():
+                diff_horde_update_phi_bar_agents_(
+                    phi_bar_agentF=self.reward_phi_bar_agentF,
+                    agent_ids_b=agent_ids,
+                    phi_bF=rewards,
+                    eta=eta,
+                )
 
     def _ensure_reward_phi_bar_agentF(self, *, total_agents: int, context: ComponentContext) -> None:
         expected = (total_agents, 1)
