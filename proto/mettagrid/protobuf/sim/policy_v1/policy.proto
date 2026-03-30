@@ -20,14 +20,15 @@ edition = "2023";
 
 package mettagrid.protobuf.sim.policy_v1;
 
-// AgentObservations contains the game engine's observations for a single
-// agent for a given tick of the game.
 message AgentObservations {
     int32 agent_id = 1 [json_name="agent_id"];
 
     // The observations for this agent, in a dense format, as announced in
     // PreparePolicyRequest.observations_format.
     bytes observations = 2 [json_name="observations"];
+
+    // Talk sidecar observations visible in the agent's egocentric window.
+    repeated VisibleTalk visible_talk = 3 [json_name="visible_talk"];
 
     enum Format {
         AGENT_OBSERVATIONS_FORMAT_UNKNOWN = 0;
@@ -71,6 +72,8 @@ message AgentActions {
     // action_id indexes into GameRules.Action
     repeated int32 action_id = 2 [json_name="action_id"];
 
+    // Optional talk sidecar paired with the selected action.
+    string talk_text = 3 [json_name="talk_text"];
 }
 
 message BatchStepResponse {
@@ -119,6 +122,16 @@ message GameRules {
 message TalkConfig {
     int32 max_length = 1 [json_name="max_length"];
     int32 cooldown_steps = 2 [json_name="cooldown_steps"];
+}
+
+// AgentObservations contains the game engine's observations for a single
+// agent for a given tick of the game.
+message VisibleTalk {
+    int32 agent_id = 1 [json_name="agent_id"];
+    int32 row = 2 [json_name="row"];
+    int32 col = 3 [json_name="col"];
+    int32 remaining_steps = 4 [json_name="remaining_steps"];
+    string text = 5 [json_name="text"];
 }
 
 message PolicyEnvInterface {
