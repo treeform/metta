@@ -14,26 +14,38 @@ from cog_cyborg.runtime.artifacts import (
 _DEFAULT_ACTION_TIMEOUT_MS = 30_000
 
 
-def _render_was_explicit(args: list[str]) -> bool:
-    return any(arg in {"-r", "--render"} or arg.startswith("--render=") for arg in args)
-
-
-def _action_timeout_was_explicit(args: list[str]) -> bool:
-    return any(arg == "--action-timeout-ms" or arg.startswith("--action-timeout-ms=") for arg in args)
+def _option_was_explicit(args: list[str], option: str, *, short_option: str | None = None) -> bool:
+    """Return whether forwarded CLI args already set a given option."""
+    option_names = {option}
+    if short_option is not None:
+        option_names.add(short_option)
+    return any(arg in option_names or arg.startswith(f"{option}=") for arg in args)
 
 
 def _normalize_play_args(raw_args: list[str]) -> list[str]:
+    """Strip wrapper separators and redundant `cogames play` prefixes from forwarded args."""
     play_args = list(raw_args)
     if play_args and play_args[0] == "--":
         play_args = play_args[1:]
     if play_args[:2] == ["cogames", "play"]:
-        return play_args[2:]
-    if play_args[:1] == ["play"]:
-        return play_args[1:]
+        play_args = play_args[2:]
+    elif play_args[:1] == ["play"]:
+        play_args = play_args[1:]
     return play_args
 
 
+def _build_play_command(play_args: list[str]) -> list[str]:
+    """Apply default debug-play flags unless the forwarded command already set them."""
+    command = ["cogames", "play", *play_args]
+    if not _option_was_explicit(play_args, "--action-timeout-ms"):
+        command.extend(["--action-timeout-ms", str(_DEFAULT_ACTION_TIMEOUT_MS)])
+    if not _option_was_explicit(play_args, "--render", short_option="-r"):
+        command.extend(["--render", "log"])
+    return command
+
+
 def main(argv: list[str] | None = None) -> int:
+    """Run `cogames play` with debug artifact capture and a summary of the results."""
     parser = argparse.ArgumentParser(
         description="Run `cogames play` with cyborg artifact capture and a transcript summary."
     )
@@ -48,14 +60,9 @@ def main(argv: list[str] | None = None) -> int:
     play_args = _normalize_play_args(parsed.play_args)
     if not play_args:
         parser.error("pass `cogames play` arguments after `--`")
+    command = _build_play_command(play_args)
 
     artifact_root = prepare_debug_artifact_root(parsed.artifact_dir)
-    command = ["cogames", "play", *play_args]
-    if not _action_timeout_was_explicit(play_args):
-        command.extend(["--action-timeout-ms", str(_DEFAULT_ACTION_TIMEOUT_MS)])
-    if not _render_was_explicit(play_args):
-        command.extend(["--render", "log"])
-
     env = os.environ.copy()
     env[DEBUG_ARTIFACT_DIR_ENV] = str(artifact_root)
 
