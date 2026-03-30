@@ -144,6 +144,10 @@ describe("TopMenu", () => {
     expect(
       screen.getByTestId("experimental-dropdown-desktop").className,
     ).toContain("hidden");
+    expect(
+      screen.getByRole("link", { name: "Observatory" }).className,
+    ).toContain("overflow-hidden");
+    expect(screen.getByText("Observatory").className).toContain("truncate");
     expect(screen.getByTestId("user-dropdown-trigger").className).toContain(
       "truncate",
     );

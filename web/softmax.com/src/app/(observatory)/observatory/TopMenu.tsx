@@ -250,15 +250,15 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
     >
       <Link
         href="/observatory"
-        className="order-1 flex min-w-0 shrink items-center gap-2 no-underline md:py-4 md:pr-6"
+        className="order-1 flex min-w-0 shrink items-center gap-2 overflow-hidden no-underline md:py-4 md:pr-6"
       >
         <img
           src="/Assets/Softmax brand mark.svg"
           alt=""
           aria-hidden="true"
-          className="h-6 w-auto"
+          className="h-6 w-auto shrink-0"
         />
-        <span className="text-foreground text-sm font-semibold whitespace-nowrap">
+        <span className="text-foreground min-w-0 truncate text-sm font-semibold">
           Observatory
         </span>
       </Link>
