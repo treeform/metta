@@ -1,5 +1,30 @@
 data "aws_caller_identity" "current" {}
 
+locals {
+  softmax_com_inference_profile_arns = [
+    aws_bedrock_inference_profile.softmax_com_haiku.arn,
+    aws_bedrock_inference_profile.softmax_com_sonnet.arn,
+    aws_bedrock_inference_profile.softmax_com_opus.arn,
+  ]
+
+  softmax_com_regional_foundation_model_arns = [
+    "arn:aws:bedrock:${var.region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0",
+    "arn:aws:bedrock:${var.region}::foundation-model/anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "arn:aws:bedrock:${var.region}::foundation-model/anthropic.claude-opus-4-6-v1",
+  ]
+
+  softmax_com_global_foundation_model_arns = [
+    "arn:aws:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0",
+    "arn:aws:bedrock:::foundation-model/anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "arn:aws:bedrock:::foundation-model/anthropic.claude-opus-4-6-v1",
+  ]
+
+  softmax_com_bedrock_invoke_actions = [
+    "bedrock:InvokeModel",
+    "bedrock:InvokeModelWithResponseStream",
+  ]
+}
+
 resource "aws_bedrock_inference_profile" "softmax_com_haiku" {
   name        = "softmax-com-haiku"
   description = "Softmax.com default chat inference profile"
@@ -53,16 +78,30 @@ resource "aws_iam_policy" "softmax_com_bedrock" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect = "Allow"
-        Action = [
-          "bedrock:InvokeModel",
-          "bedrock:InvokeModelWithResponseStream",
-        ]
-        Resource = [
-          aws_bedrock_inference_profile.softmax_com_haiku.arn,
-          aws_bedrock_inference_profile.softmax_com_sonnet.arn,
-          aws_bedrock_inference_profile.softmax_com_opus.arn,
-        ]
+        Effect   = "Allow"
+        Action   = local.softmax_com_bedrock_invoke_actions
+        Resource = local.softmax_com_inference_profile_arns
+      },
+      {
+        Effect   = "Allow"
+        Action   = local.softmax_com_bedrock_invoke_actions
+        Resource = local.softmax_com_regional_foundation_model_arns
+        Condition = {
+          StringEquals = {
+            "bedrock:InferenceProfileArn" = local.softmax_com_inference_profile_arns
+          }
+        }
+      },
+      {
+        Effect   = "Allow"
+        Action   = local.softmax_com_bedrock_invoke_actions
+        Resource = local.softmax_com_global_foundation_model_arns
+        Condition = {
+          StringEquals = {
+            "aws:RequestedRegion"         = "unspecified"
+            "bedrock:InferenceProfileArn" = local.softmax_com_inference_profile_arns
+          }
+        }
       },
     ]
   })
