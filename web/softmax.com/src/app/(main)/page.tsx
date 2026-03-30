@@ -8,6 +8,7 @@
  */
 
 import { CogsguardScreenshotGallery } from "@/components/CogsguardScreenshotGallery";
+import { HomepageAuthLink } from "@/components/HomepageAuthLink";
 import { HomepageAgentPrompt } from "@/components/HomepageAgentPrompt";
 import { HomepageHeroVideo } from "@/components/HomepageHeroVideo";
 import { MissionMurmurationBirds } from "@/components/MissionMurmurationBirds";
@@ -331,8 +332,19 @@ export default function Home() {
           background: "#fffdf4",
           minHeight: "100vh",
           width: "100%",
+          position: "relative",
         }}
       >
+        <div
+          style={{
+            position: "absolute",
+            top: "0.8rem",
+            right: "1rem",
+            zIndex: 1,
+          }}
+        >
+          <HomepageAuthLink />
+        </div>
         <div
           style={{
             maxWidth: "62rem",
