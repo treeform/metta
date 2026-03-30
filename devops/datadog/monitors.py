@@ -293,7 +293,7 @@ def job_lifecycle_failure_rate_monitor() -> dict:
             "error_type:(pod_not_found OR pod_deleted OR result_missing OR result_error),"
             "service:observatory-backend}.as_count() / "
             "(sum:job.state_transition{to_status:failed,service:observatory-backend}.as_count() + "
-            "sum:job.state_transition{to_status:completed,service:observatory-backend}.as_count())) * 100 > 10 && "
+            "sum:job.state_transition{to_status:completed,service:observatory-backend}.as_count())) * 100 > 15 && "
             "sum(last_15m):sum:job.state_transition{to_status:failed,service:observatory-backend}.as_count() > 10"
         ),
         "message": (
@@ -331,7 +331,7 @@ def job_high_oom_rate_monitor() -> dict:
         "query": (
             "sum(last_15m):"
             "(sum:job.state_transition{to_status:failed,error_type:oom,service:observatory-backend}.as_count() / "
-            "sum:job.state_transition{to_status:failed,service:observatory-backend}.as_count()) * 100 > 5 && "
+            "sum:job.state_transition{to_status:failed,service:observatory-backend}.as_count()) * 100 > 10 && "
             "sum(last_15m):sum:job.state_transition{to_status:failed,service:observatory-backend}.as_count() > 10"
         ),
         "message": (
@@ -400,7 +400,7 @@ def job_dispatched_queue_stuck_monitor() -> dict:
         "name": "[Tournament] High Dispatched Queue",
         "type": "query alert",
         "query": (
-            f"avg(last_10m):avg:job.outstanding_count{{status:dispatched,{TOURNAMENT_EPISODE_METRIC_FILTER}}} > 25"
+            f"avg(last_10m):avg:job.outstanding_count{{status:dispatched,{TOURNAMENT_EPISODE_METRIC_FILTER}}} > 100"
         ),
         "message": (
             "{{value}} jobs are stuck in dispatched state over the last 10 minutes.\n\n"
@@ -426,15 +426,15 @@ def job_dispatched_queue_stuck_monitor() -> dict:
 def job_slow_dispatch_monitor() -> dict:
     """Monitor for slow job dispatch times.
 
-    Alerts when p95 dispatch time (pending -> running) exceeds 2 minutes,
+    Alerts when p95 dispatch time (pending -> running) exceeds 3 minutes,
     indicating K8s scheduling issues. Note: only measures completed dispatches.
     """
     return {
         "name": "[Tournament] Slow Job Dispatch",
         "type": "query alert",
-        "query": "avg(last_30m):p95:job.stage_duration{stage:dispatched,service:observatory-backend}",
+        "query": "avg(last_30m):p95:job.stage_duration{stage:dispatched,service:observatory-backend} > 180",
         "message": (
-            "P95 dispatch time is {{value}}s (threshold: 120s).\n\n"
+            "P95 dispatch time is {{value}}s (threshold: 180s).\n\n"
             "Possible causes:\n"
             "- K8s node scaling issues\n"
             "- Resource constraints (CPU/memory/GPU unavailable)\n"
@@ -568,7 +568,7 @@ def tournament_unscored_completed_matches_monitor() -> dict:
         "name": "[Tournament] Completed Matches Waiting for Scores",
         "type": "query alert",
         "query": (
-            "avg(last_15m):max:tournament.unscored_completed_matches{service:observatory-backend,env:production} > 10"
+            "avg(last_15m):max:tournament.unscored_completed_matches{service:observatory-backend,env:production} > 80"
         ),
         "message": (
             "{{value}} completed matches still have unscored players.\n\n"
