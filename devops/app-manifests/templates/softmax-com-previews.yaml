@@ -31,6 +31,9 @@ spec:
           valuesObject:
             image:
               tag: "sha-{{ "{{.head_sha}}" }}"
+            serviceAccount:
+              create: false
+              name: softmax-com
             host: "softmax-com-preview-{{ "{{.number}}" }}.softmax-research.net"
             internal_host: ""
             frontend:

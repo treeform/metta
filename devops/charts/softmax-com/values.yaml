@@ -3,6 +3,12 @@ image:
   name: softmax-com
   tag: "" # will be set by CI/CD pipeline
 
+serviceAccount:
+  create: true
+  name: softmax-com
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::751442549699:role/softmax-com
+
 # Primary public hostname. Cloudflare handles TLS for production (softmax.com).
 host: softmax.com
 # Optional second hostname that bypasses Cloudflare. Gets its own ingress rule.

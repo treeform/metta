@@ -20,6 +20,7 @@ spec:
         - key: workload-type
           value: prod-apps
           effect: NoSchedule
+      serviceAccountName: {{ .Values.serviceAccount.name }}
       containers:
         - name: nextjs
           image: "{{ .Values.image.registry }}/{{ .Values.image.name }}:{{ required "image.tag" .Values.image.tag }}"
