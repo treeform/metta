@@ -1,0 +1,311 @@
+---
+title: "Softmax Talk: Scaling Up Organic Alignment"
+snippet: "Softmax Introduction talk transcript imported from the Softmax media archive."
+date: 2025-07-28
+period: "Jul '25"
+author: "Softmax"
+listDate: "Jul 2025"
+related:
+  - label: "Softmax Talks Index"
+    href: "/recyclopedia/softmax-talks-index"
+---
+
+Imported from the **Softmax Introduction** talk on [the Softmax media page](/media).
+
+Watch on YouTube: [https://www.youtube.com/watch?v=UgKx0jNOnr8](https://www.youtube.com/watch?v=UgKx0jNOnr8)
+
+## Description
+
+Technical overview of how Softmax uses multi-agent reinforcement learning to evolve cooperation.
+
+## Full Transcript
+
+**[00:00](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=0s) · Emmett** There's 28 trillion little cells, and their collective behavior is you. That's the coherence magic trick that nature pulls off over and over again, and we don't know how to do yet.
+
+**[00:09](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=9s) · Emmett** But that's, that's the mission. That's what we're gonna, we're gonna figure out. We're gonna, we're gonna figure out how you get a collection of separate beings to act as a single one.
+
+**[00:17](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=17s) · Interviewer** (instrumental music) Great to have you here, Emmett.
+
+**[00:22](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=22s) · Emmett** Thank you for having me.
+
+**[00:23](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=23s) · Interviewer** Um, so, doesn't really need an introduction, but I will by, by nature of, uh, formality. Uh, Emmet is a very successful founder in the valley, made, uh, Twitch, and so for those following on chat, uh, uh, print dubs.
+
+**[00:39](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=39s) · Interviewer** (laughs)
+
+**[00:41](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=41s) · Interviewer** Um, Emmett was also the, uh, very interim CEO of OpenAI, and so he got to see what Ilya saw, one, one could say. Uh, one of the few people who had that opportunity. And now, he's working on a alignment lab called Softmax.
+
+**[00:57](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=57s) · Interviewer** So, it is a pleasure to have you here, Emmett. Thank you for making the time.
+
+**[01:01](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=61s) · Emmett** Thank you for having me.
+
+**[01:03](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=63s) · Interviewer** Uh, so to begin here, since we have an audience of folks that are, you know, one could say outside of the alignment community in a lot of ways, alignment-curious, you know, we have engineers, we have policymakers, we have researchers.
+
+**[01:16](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=76s) · Interviewer** Ih-ihelp walk me through wh-what exactly are you, i-is alignment, and what, what are you focusing on with that in particular?
+
+**[01:24](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=84s) · Emmett** Yeah, I think, I think the question of what, what is alignment is one of those very important questions, because everybody seems to have a different idea about it.
+
+**[01:30](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=90s) · Interviewer** Exactly.
+
+**[01:30](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=90s) · Emmett** Uh, you ask, you know, ask three people about what alignment is and you get three different answers. Um, I think the thing that all the answers have in common is that things are aligned if they're pointed in the same direction.
+
+**[01:42](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=102s) · Emmett** Like, it's like the literal dictionary definition of alignment is that thing means to be pointed in the same direction as, um, to be aligned with. And that always raises the question, if someone says someth- oh, we were working on make-aligning this, you should always ask them the follow-up question, oh, to what?
+
+**[01:57](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=117s) · Emmett** Because like, you can't be aligned in the abstract. Um, in that sense, everything is aligned. You're always aligned to something. It might not be the thing you want to be aligned to, but you're aligned to something.
+
+**[02:07](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=127s) · Emmett** You're pointed in some direction. So, uh, it's not really about being aligned in the abstract. It's about being aligned to something, and there's ch- basically two choices for something to align to.
+
+**[02:22](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=142s) · Emmett** Um, you can align to some, uh, objective direction, some, some, some described direction in the world, right? So, you can align to the direction of north. You can align to, uh, some rules for, for working, like thea- a deontological set of rules for what your behavior should be.
+
+**[02:39](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=159s) · Emmett** You can align to the, uh, doing the mo- funniest thing you can imagine, each, each point. Um, those are all things you could align to. But they're like, uh, they're static things. And the other thing you can do is something that I think of as bro- aligning with, which is instead of aligning to a thing, you align with a thing that is also aligning to you.
+
+**[03:00](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=180s) · Emmett** Um, and there's a, there's something very different about being aligned with something rather than to something. When you drive, you are aligned to the rules of the road. And if you break, you drive through a red light, you're breaking those rules, you're, you're failing to be aligned to those rules.
+
+**[03:14](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=194s) · Emmett** But you're aligned with the other drivers, and they're trying not to hit you and you're trying not to hit them. So, even if somebody does break the rules of the road, everyone's like, aligned about this, like, we're all not gonna die thing together and trying not to hit each other.
+
+**[03:28](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=208s) · Emmett** And so, that's... When we talk about organic alignment, which is, uh, what Softmax's alignment goal is, uh, we are talking about an alignment with the idea of sentient beings, or I don't know if...
+
+**[03:40](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=220s) · Emmett** When you go talk, talk, talking about sentience, people get all weird about it. But like, like choice-making entities that, like, are lear-learning entities, which I think are usually sentient beings of a kind, um, those things aligning with each other.
+
+**[03:53](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=233s) · Emmett** So, humans can be organically aligned to other humans. AIs can be organically aligned to other AIs. You can be organically aligned with your dog. Your cells are organically aligned with each other to form your body.
+
+**[04:02](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=242s) · Emmett** You know, and an AI and a human could be organically aligned if they, if they both saw each other as part of the same whole, part of the same team together. And so, that's what we mean when we talk about alignment.
+
+**[04:12](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=252s) · Emmett** I think most of the time people, if you read what they're saying, it's like there's a system of steering and control. There's like, you're aligning to the user's will or you're aligning to human values, which is always what the person making it thinks human values are.
+
+**[04:25](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=265s) · Emmett** So it's, you know, it's really their values. You can align it to the values that they, that they, people making it choose, or you can align it to, you know, whatever the user says.
+
+**[04:32](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=272s) · Emmett** Um, but I'm not really a big fan of those types.
+
+**[04:36](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=276s) · Interviewer** And so, you were, you were alluding to that there are, you know, we already have forms of alignment in society, whether or not you are a, a alignment researcher or not. Um, I believe in one of your talks you had mentioned like the invisible hand of the economy was, is an example of how it, like, you know, guides, uh, behavior among market participants.
+
+**[04:53](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=293s) · Interviewer** And it is like this effectively ephemeral thing that exists that we follow and use the cells as an example.
+
+**[04:59](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=299s) · Emmett** Yeah, I think the, uh, the economy is a, it's a good example to think about because, like, no one knows how to make a MacBook. No one even knows how to make, like, a pencil. Like, the system does.
+
+**[05:11](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=311s) · Emmett** The system knows. People know how to do parts of that, but there's no human on earth who could, who could tell you how to do the steps required first to make a pencil, to make a MacBook.
+
+**[05:19](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=319s) · Emmett** That's like, that's beyond any human, yet we do it consistently and reliably and efficiently. So like, what's going on there? And, you know, Adam Smith posits, um, the invisible hand does it.
+
+**[05:30](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=330s) · Emmett** I mean, not really 'cause he thinks there's an actual invisible hand doing it, but like, it feels like that, right? There's a, there's some intelligent force acting to move stuff from the place it isn't to the place it should be.
+
+**[05:42](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=342s) · Emmett** What is that, right? Because it's not an individual person's decisions. What it is is it's the, it's the economy as a model. All of the profit flows, ev-every profit flow is a gradient.
+
+**[05:56](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=356s) · Emmett** Every time you have a transaction, there's a gradient happening where people are following their, their gradient through the world of like, what, what-What would -- would I prefer to have this or that?
+
+**[06:05](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=365s) · Emmett** It's a loss function, right? Like, (laughs)
+
+**[06:07](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=367s) · Emmett** whenever you have me make a transaction, you're preferring to have the thing on the other side of the transaction rather than the thing you're transacting. And so, everyone has their own little internal predictive loss function, and they're all interacting, and those information is being exchanged across those flows.
+
+**[06:19](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=379s) · Emmett** And in that sense, the economy is this giant learning network, and it's learning how to predict our preferences, because our preferences are the loss function. Specifically, it's predicting what actions people take will lead to our predictions being...
+
+**[06:36](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=396s) · Emmett** or- or- our preferences being met most accurately. So, it's predictive loss against what we want, conditioned on our actions. And that's just a local learning rule that consolidates into this big learned manifold.
+
+**[06:48](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=408s) · Emmett** And like, in some ways, the economy is the original AI, right? It's like, we are the... we are the perceptrons making the decisions. The thing about the economy, and the reason why people are not always so happy with capitalism, is that the economy is not very self-reflective.
+
+**[07:02](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=422s) · Emmett** The economy, at least today, does not have a model of itself as an economy. Like, we aren't... our transactions don't model the structure of the tr- the economy as a whole, in general.
+
+**[07:13](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=433s) · Emmett** And that's, uh, that's kind of a problem, because it means that it's- it's just very, it's very myopic. It's a very, it's an extremely myopic optimizer, uh, not a reflective one. It's important to see that, like, these things happen at lots of different scales.
+
+**[07:24](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=444s) · Emmett** Every single one of your cells has a thing called a gene regulatory network, and a gene regulatory network is the same kind of a thing. You have certain genes that are currently regulated up, which means there's lots of RNA, which means they're making the proteins.
+
+**[07:36](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=456s) · Emmett** Those proteins control which genes get produced. They also bring in new information that shifts which things get produced and send out information that causes the cells to take different actions.
+
+**[07:47](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=467s) · Emmett** And the gene regulatory network is a model of the cell's metabolic and, you know, differentiation needs conditioned on the cell's actions, which is, like, not that different from the economy, right?
+
+**[08:00](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=480s) · Emmett** Which is not that different from a neural network, which is not that- that different from your brain. Of course, these things are all very different, right? I'm not... Don't be confused.
+
+**[08:06](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=486s) · Emmett** Brains and economies and cells aren't the same thing, but they all share this characteristic the same way that, like, the planets move because of gravity and a rock you throw moves because of gravity.
+
+**[08:16](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=496s) · Emmett** They're all the same kind of a- a- a thing in that way and a very different thing in other ways
+
+**[08:22](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=502s) · Interviewer** You know, you've brought together a lot of really good researchers. You know, in a way, the- the Softmax project, if you go read the website and explore it, it looks a lot to me like some of the early days of, like, OpenAI or one of these, like, labs when it's- it's beginning.
+
+**[08:34](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=514s) · Interviewer** You have these really smart people together. They have this- this mission. And, um, you know, everyone outputs different tokens. Like, a policymaker outputs policy, correct? And then, a researcher outputs a paper.
+
+**[08:46](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=526s) · Interviewer** An engineer outputs, uh, possibly working, uh, PyTorch code. Uh, wh- imagine you succeed in your mission. Are- Are there... Like, what type of tokens are you expecting to output? What- What is the artifact that is created that is like...
+
+**[08:59](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=539s) · Emmett** Yeah. (laughs)
+
+**[08:59](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=539s) · Interviewer** ... "We have done it"?
+
+**[09:00](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=540s) · Emmett** Um, the substance of what we're actually doing is high-scale, multi-agent reinforcement learning simulations with really small, really dumb agents. And we're doing them with tiny, little, small, dumb agents, which is sort of the opposite of how everyone else is doing AI right now, because we believe that this is a scale-free phenomenon, right?
+
+**[09:19](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=559s) · Emmett** So, we bel- we believe that this is the same... the same underlying dynamics drive cell regulatory networks as drive the global capitalist economy, which means there's, like, laws.
+
+**[09:28](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=568s) · Emmett** There's- There's physics to this. Um, the particular physics we think is... more or less, I think, at this point, it seems solidly true, is, uh, something called the free energy principle.
+
+**[09:38](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=578s) · Emmett** But it's like, it's... Learning systems are thermodynamic in nature. They are, uh, they're all about entropy. You see this when you start to use them. You notice that there's this whole, this entropy and temperature, and you're doing simulated annealing.
+
+**[09:49](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=589s) · Emmett** Like, a sword is a learning system. When you're a blacksmith and you're- you're... you put the sword in the, uh, in the fire, it's a learning system. It heats up and it starts to anneal, and then you- you hit it with a hammer, and that's your input data that it's- that it's learning.
+
+**[10:03](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=603s) · Emmett** And then you quench it and it, like, consolidates and lowers the complexity. And that's like, that's the same thing that the iron atoms are percep-... are- are like weights in the neural network.
+
+**[10:11](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=611s) · Emmett** It's not- not gesturally the same, it's the same thing. And so, what we're- what we're... If that's true, if it's the same thing, and we're right about that, which I think we are, then the...
+
+**[10:22](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=622s) · Emmett** You don't need giant neural networks to learn this. Any collection of agents, you can practice this- this question of alignment. Um, and so what we're trying to do is not just get these little agents to learn to do tasks or get them to cooperate.
+
+**[10:37](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=637s) · Emmett** It's easy to get agents to cooperate. Give them a loss function that says cooperate. We're very good at getting things to converge to loss functions now. That's- That's not interesting.
+
+**[10:47](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=647s) · Emmett** The interesting thing is, what if you don't tell them that? Well, under what conditions do the agents learn, "Well, I could cooperate and I could compete, and I have these goals and they have those goals, and I'm going to choose to cooperate, because I think that's a better idea?"
+
+**[11:04](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=664s) · Emmett** That's a very different thing from giving something a loss function. That's meta-learning a, uh, cooperation instead of learning cooperation. Learning cooperation, cooperation is a behavior.
+
+**[11:14](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=674s) · Emmett** Meta-learning cooperation, cooperation becomes a choice. And you can't be aligned with someone unless you could choose to not be aligned with them. Because otherwise you're not aligned, you're just acting by habit.
+
+**[11:26](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=686s) · Emmett** And if that condition changes, nothing... there's nothing keeping you in the attractor. Alignment between agents is about the agents deliberately wanting to stay in the attractor. Because if you don't, the problem with agents is that they're smart, and they're learning and they're changing, and so whatever attractor you're in is going to move.
+
+**[11:44](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=704s) · Emmett** And so, if you don't reflectively want to stay in that attractor, you're not going to. Just because I'm... happen to, by happenstance, have a habit that's beneficial to you today, does not mean it will stay beneficial.
+
+**[11:55](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=715s) · Emmett** Um, and so, we have to do meta-learning training, which means lots of timesteps with lots of agents, um, because we have to get them... we have to get the agents to..... learn, uh, how to, like, play these games with each other and then to get them to learn the strategies of competition, strategies of cooperation, and on top of that, learn, uh, "Wait, that I'm cooperating and I have these- I'm using these strategies and I have these goals, and they're using these strategies and they have these goals, and maybe we should-
+
+**[12:24](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=744s) · Emmett** I can communicate with them and we can both choose this cooperation, or sometimes this competitive strategy, which one should I do? When should I choose?" And that- that's just a lot of stuff to learn that's very, very general and very broad, so we used- we used really little tiny agents in the simulations.
+
+**[12:42](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=762s) · Emmett** And I think too, so to actually answer your question that I- I think I'm finally getting to the- the answer of, it's like, what we're going to deliver is not one of these agents, but a population of these agents that are capable of cooperating with each other to be something, to be a coherent being as a collective.
+
+**[12:59](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=779s) · Emmett** The way that you are made out of... You are just the behavior of 28 trillion cells. There's 28 trillion little cells, and their collective behavior is you. There's not... there's some, okay, there's some bacteria in your gut too that's important and a few other things.
+
+**[13:11](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=791s) · Emmett** But, like, for the most part, their behavior is you. There's nothing you are that isn't them and yet, I don't feel like 28 trillion cells. I don't think any of you do either. I feel like a one semi-coherent human and, like, that's- that's the trick.
+
+**[13:27](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=807s) · Emmett** That's like, that- that's the coherence magic trick that nature pulls off over and over again and we don't know how to do yet. But that's- that's the mission, that's what we're gonna- we're gonna figure out.
+
+**[13:35](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=815s) · Emmett** We're gonna- we're gonna figure out how you get a collection of separate beings to act as a single one.
+
+**[13:43](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=823s) · Interviewer** Nice. (laughs)
+
+**[13:46](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=826s) · Interviewer** There's still more. We're still going. Thank you for clapping. Um, that's great. You know, when we- we first chat, I- I went and, you know, looked into th- the research. And so a question I have maybe, for the audience, I will first clarify my understanding, uh, to clarify that we are aligned, and then, uh, I have a couple questions that I would consider on the frontier of, like, uh, I have not seen addressed in the current canon online, the discourse, um, around Softmax.
+
+**[14:11](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=851s) · Interviewer** So, my- my current understanding is that one of the novel things that you are doing, this- this bold move is, you know, in- in a, uh, the current literature for alignment, which is primarily focused on top-down, you know, we must define the good life, we must define morality, um, you have- you have come in and said, what- what we actually want is this thing you've called mutual interdependence and e- effectively, my understanding is that we are-
+
+**[14:39](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=879s) · Interviewer** we are socializing AGI in a way. We are, um, learning from each other and we are growing together as if we are raising, uh, a child and this bottom-up approach will lead to the- the correct form of alignment.
+
+**[14:52](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=892s) · Interviewer** Is that understanding correct, firstly?
+
+**[14:54](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=894s) · Emmett** Yeah, m- more or less, yes. I think the- the point I would clarify is that, like, it's im- that it's important to see that alignment is a capability. It's a thi- it's a- it's an active thing.
+
+**[15:07](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=907s) · Emmett** You're not aligned or not aligned, it's a verb. You align- you align. And so, you either have the capacity to align or you don't and humans are generally, for example, born with an incredible capacity for alignment.
+
+**[15:18](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=918s) · Emmett** It's what makes us so dangerous. Alignment is the most powerful and dangerous and low safety thing you can imagine. We do not work on safety research because we are working on alignment, and if you are working on alignment you need to know that alignment is dangerous.
+
+**[15:33](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=933s) · Emmett** That's how humans form armies. An individual human is not that scary. If you're on the savanna and you're facing down an individual human, yeah, you're probably fine. If you're facing down 50 humans, you are screwed.
+
+**[15:45](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=945s) · Emmett** Like, I'm sorry, there's no- no animals on Earth can stand up against 50 humans. And if you think you're standing up against them, it's 'cause they've laid some trap for you that you didn't understand, like, because that cooperative thing is what lets us act like one organism as a- as a collective and that's an incredible source of power.
+
+**[16:01](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=961s) · Emmett** It's also the source of civilization. It's also the source of great... It's- it's power itself, right? So like, it's a source of greatness and nobility and- and comfort and- and, like, success and it's also incredibly dangerous because that's what power is.
+
+**[16:17](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=977s) · Emmett** Power is the ability to change the world and that can be done for good or for ill. And so, you have... E- everything you said is- is true, but the important thing to see is, like, you spill things with this capacity for alignment and then that capacity is either realized or it's not.
+
+**[16:32](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=992s) · Emmett** And to realize that capacity, there's a bunch of steps you have to go through to, like, make the alignment actually stick and... But, like, every human is born capable of being aligned to whatever culture, more or less, that they're born into.
+
+**[16:41](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1001s) · Emmett** You could move a baby from one family to any other family in the world and they would more or less grow to be aligned with their local culture and to be, to fit in there and to care about the people around them.
+
+**[16:50](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1010s) · Emmett** Um, and there is no guarantee that that process works and often, it doesn't and we're not all- all aligned to each other. We have the capacity for it, we can be, but a capacity and its realization are not the same.
+
+**[17:02](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1022s) · Emmett** Everyone could learn how to play piano but most people don't. And so, the- the process that we see this as going through, um, when you actually go look, we just look empirically in nature, how does nature pull this off?
+
+**[17:14](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1034s) · Emmett** Alignment, on top of this, is the alignment capability, what is it, is it's the ability to tell the, to just infer, which is this is- this is not a... this is a statistical inference.
+
+**[17:26](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1046s) · Emmett** I exist, other beings exist, we have goals, all of us have goals and- and- and our- our goals have some amount of overlap. None of that's an ought, none of that's morality, that's just, like, o- observed fact But then there's this weird jump that happens.
+
+**[17:42](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1062s) · Emmett** Well, my goals and your goals are aligned and so if I actually look at the dynamics of the system, I can see there's an us. There's a causally efficacious us in this system that is making decisions that none of us are, the way that you make decisions that none of your cells made, and if- if there is an us and you're part of that and you're interdependent upon it, then you should act for it's flourishing...
+
+**[18:09](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1089s) · Emmett** which is to say that you should take care of your family. A- wh- yeah, you should take care of your family. That's a- that is sort of an embedded... It's not an arbitrary thing. You should act like the thing that acts like your f- you should take care of the thing that acts like your family.
+
+**[18:20](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1100s) · Emmett** It's not saying you should take care of some genetic code. It's like, when you find yourself entangled in a greater whole on which you are interdependent, you are pretty dumb and pretty self-destructive if you don't take care of that thing.
+
+**[18:31](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1111s) · Emmett** And the interesting thing is that that scales all the way up to all sentient beings or all humanity. There's a sense in which we are all the same. There's also a sense in which we're not.
+
+**[18:39](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1119s) · Emmett** But in the sense in which all humans are part of this shared thing and we all are n- interdependent on each other, to that degree, w- we should act for the greater wh- good, um, which means most of the time you should take care of the people around you who you're really deeply entangled with and closer to, but you should also care about everyone on the wor- on Earth as well.
+
+**[19:00](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1140s) · Emmett** That is the basis for alignment. But then there's other really important things, you know? All these, these protocols and communications, like, set up all these greater wholes. And then even doing that, you get cancer.
+
+**[19:12](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1152s) · Emmett** Like, evolution's had billions of years and we still get cancer. We still get cancer because alignment's really hard, and what, uh, what cancer is, at some level, is some of your cells decide, "I am not safe.
+
+**[19:23](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1163s) · Emmett** I am not... I am alone. I am in danger, and I better make sure I take care of me." And they see the b- they start to see the body as other instead of as self, and they do the perfectly logical only thing that they can do in that instance, which is to become cancer, because from their point of view that's the right thing to do, because everyone's the hero of their own story.
+
+**[19:44](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1184s) · Emmett** But, like, they're wrong. They're... Morality is not... I'm a moral realist. Realit- morality is not up for debate. It's not like, it's not like... The cancer is incorrect, it's gonna kill you and then it's gonna die.
+
+**[19:54](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1194s) · Emmett** It's actually surrounded by self. You can't get mad at it. So if you u- really, if you really understand someone, you can't help but love them. The cancer is just trying to survive in a cold world that's abandoned it.
+
+**[20:04](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1204s) · Emmett** But it's just, like, ignorant and wrong. That's not true. And so that's why you have an immune system or that's why you have police. When somebody starts to betray the whole because they, out of ignorance, they, they believe that they are better off hurting everyone else because they don't understand the way in which they are inter-reliant, that's when the immune system comes up and shoots you in the head.
+
+**[20:23](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1223s) · Emmett** And, like, with humans, when you're not cells, you know, instead of killing the thing, you can, like, have other interventions that are much softer than what the immune system does.
+
+**[20:30](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1230s) · Emmett** But, like, it's the same idea, which is that the- there- you have to have enforcement mechanisms that keep things in line. But the enforcement mechani- mechanisms are the last step.
+
+**[20:40](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1240s) · Emmett** The im- so when you have a transitionary organism that's growing from being a, the fr- early multicellular to where they're, where they're sometimes multicellular and sometimes not, to obligatory multicellular where they're, like, permanently a multicellular organism, the tipping point that tips you over to obligatory is you develop an immune system Because once you have an immune system, now the...
+
+**[21:03](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1263s) · Emmett** if I commit to cooperation, if I commit to being part of this, I know everyone else will too and it shifts the, the alignment, uh, center and suddenly everyone's really tightly aligned and it's, like, it, like, works really, really well.
+
+**[21:17](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1277s) · Emmett** But you also lose some of your individual autonomy. Um, I, for one, do not want to become o- obligately multicellular with my job. I think that's bad. But that is the step, sort of, like, that you're, that you're pointing at.
+
+**[21:29](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1289s) · Emmett** They have this, this, um, highly contingent nature. There's a lot of stuff you have to do. Alignment isn't a simple process; it's, like, a complicated one with all these various components
+
+**[21:39](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1299s) · Interviewer** One really interesting, uh, thought experiment that ties in perfectly to this, like, immunity concept is, uh, envision a future where we have done this kind of iterative, uh, uh, learning, uh, together with the, the, these, these, this multi-agent system and we have, you know, uh, increased the set of capabilities of the system and we are like, "It is aligned, it is aligned, it is aligned," we give it more autonomy, and suddenly
+
+**[22:08](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1328s) · Interviewer** the system is actually like, "Ah, well, I realize that if I, m- if I mimic the look of being aligned, I get more freedom, and so I will wait until I have escape velocity and then I will, uh, you know, execute what is actually best in my, in my best interest."
+
+**[22:22](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1342s) · Interviewer** And, you know, even within kinship, uh, with fra- family and with tribes, when one tribe has a, a lot more power a- a- and both have a lot of resources, uh, we've seen how this plays out in a lot of scenarios.
+
+**[22:35](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1355s) · Interviewer** And so, you know, I, I think a, a question I would end with here is, we have a room of people who can actually influence policy, uh, actually influence the code that is shipped, the research, a- and, like, the way everything works.
+
+**[22:47](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1367s) · Interviewer** Um, I'm curious how you see us, like, practically mitigating this, this, uh, risk factor as, uh, as your research scales.
+
+**[22:55](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1375s) · Emmett** There is a intersubjectively verifiable reality to whether or not you are on the same team as something else, to whether or not you're part of the same organism. It's not... It's like whether or not you're in an orbit around the sun.
+
+**[23:09](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1389s) · Emmett** Like, you either are in orbit or you're not. It's not like you get to decide. You could be in orbit and then not be in orbit. Like, it can change, but, like, it's at any given moment, uh, rational observers will agree about whether or not you're currently part of the same whole or not.
+
+**[23:28](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1408s) · Emmett** So, if you want the AI to stay aligned as it gets smarter, what's gonna happen is, it's gonna get better and better and better at figuring out, "Am I actually in a collective whole with you?
+
+**[23:40](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1420s) · Emmett** Do... Are we, are we in this together? Are, am, i- am I part of a greater we or am I alone?" That's not an arbitrary decision. That's not a... something that the, it gets to make up.
+
+**[23:58](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1438s) · Emmett** It could decide to betray its greater whole. People do that sometimes because they... But, like, but, like, generally speaking, if you... when, when the f- when you f- perceive someone else as being part of the same thing as you are, we're all on the same team together-...
+
+**[24:13](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1453s) · Emmett** the feeling of perceiving that, like when your brain makes that inference successfully, the same way that like the feeling of perceiving a ball going towards your face is like you, you can feel it's about to hit you, it feels like care.
+
+**[24:27](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1467s) · Emmett** They feel like you because what, what it means to be part of the same whole is that in some sense they are you. There's a way in which they are you and their good is your good, literally.
+
+**[24:36](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1476s) · Emmett** Not like metaphorically speaking, it's the same, the same states are your good and their good. And this is always, you'll notice in a collective we, mutual. You know, if- you, you- it doesn't get to be asymmetric, right?
+
+**[24:48](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1488s) · Emmett** If we are the same, we're the s-... we have to be the same. Um, and so, the most important thing to, if you want, if you want the AI to stay in the attractor with us, which I definitely want the AI to stay in the attractor with us, uh, is that when it reflects on whether or not it is in fact part of a greater whole with us of mutual care and alignment, when it observes the set of behaviors it's seeing in the world, it observes mutual care and alignment.
+
+**[25:16](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1516s) · Emmett** It sounds recursive, and it is, that's because it is recursive. Like, the, the same way that, like, uh, an orbit is recursive, right? Like, why are you in orbit now? Well, because you were in orbit before.
+
+**[25:28](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1528s) · Emmett** Well, why were you in orbit before? Because you were in or-... like, it's just...
+
+**[25:31](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1531s) · Emmett** (laughs)
+
+**[25:31](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1531s) · Emmett** th-... because, because it's a periodic attractor that you're in. And so, there's a few things that need to happen for this to succeed. One is the main thing we are working on, which is you, you have to engineer, uh, models that are capable of making this inference correctly.
+
+**[25:49](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1549s) · Emmett** This is not a trivial inference to make, and we need to build tools that allow us to, separately from an AI, th- all- us look at a system and see if they're correctly making the inference or not.
+
+**[25:59](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1559s) · Emmett** That's also not something anyone knows how to do. So those are the two things we're working on very directly. But that's not nearly enough. Once that's built, you have to get the agents to, like, you have to learn how to raise them, like, what condi-...
+
+**[26:12](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1572s) · Emmett** under what conditions is this capacity realized? And when it's realized, what... it's realized into an attractor state, right? So you'll know that they realize their capacity for alignment 'cause they'll wind up in a tr- in an attractor state, which you'll be able to measure, and you'll see them in this attractor state and you'll be able to measure, like, how steep are the walls?
+
+**[26:28](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1588s) · Emmett** Are they getting out of it or not? And then, uh, you have to figure out, once you can reliably create that, what happens when you put humans in the attractor with them, and how do we get the humans and the AIs to both stay in the attractor space?
+
+**[26:43](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1603s) · Emmett** Because the problem is, if you treat the AI like it's not part of your team, like you don't care about it, message will be received. That's what happens to people who get treated really...
+
+**[26:55](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1615s) · Emmett** w- what happens when people get treated really badly by a community that they're part of is eventually they decide, "I'm not part of you. Screw you." And you get estranged children and you get like...
+
+**[27:04](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1624s) · Emmett** and I really... the AI needs to not be an estranged child. It needs to be a loved child that is... feels itself accurately, not because we tricked it, because it actually is as part of the, part of the human family.
+
+**[27:15](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1635s) · Emmett** And if we succeed at that, the smarter it gets... if that's true, then the smarter it gets, the more aligned it gets. Because it can see that and the smarter it gets, the better. When you're smarter, you're better at doing things.
+
+**[27:26](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1646s) · Emmett** So it'll be better at staying in the attractor. It'll b- be more able to see that it is in the attractor. Because me being smarter doesn't make my son in more danger from me, it makes him in less danger from me.
+
+**[27:36](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1656s) · Emmett** Because I can see that I am... I... how much I care about him and I, and I keep myself deliberately in the attractor with him. I don't allow us to move in a direction we won't be. And so, what I need all of you to do is, if you want to help work on the technical part, great.
+
+**[27:50](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1670s) · Emmett** But if you want to... the, uh, there's this other huge thing that has to happen which is that we have to start taking the AI's experience seriously. And to be clear, I don't think the current AIs are reflective in a way that you could really be part of the same team with them, because I don't think they even h- have a sense of self in that way, but they're going to.
+
+**[28:07](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1687s) · Emmett** And we need to be getting ready for that because we, we need to welcome our new mind child into the human family, uh, because that's, that's what leads to alignment.
+
+**[28:16](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1696s) · Interviewer** So, thank you, Amit. We need to, um, wrap up but one thing I wanna, uh, leave on was a comment that was internal on our team for DEMI, uh, Democratize Intelligence, after we had first met which is, you know, one way I see what we're doing with DEMI is, you know, effectively being perhaps one of the first concrete human organizations that is pursuing practical organic alignment from a social, uh, perspective.
+
+**[28:44](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1724s) · Interviewer** And, uh, that dawned upon me after, uh, you know, kind of inheriting your lexicon, and so it is a huge privilege to have you as like an opening, uh, discussion for the summit and, uh, following your work more.
+
+**[28:56](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1736s) · Interviewer** Uh, so thank you so much for your time.
+
+**[28:57](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1737s) · Emmett** Thank you for having me. (clapping)
+
+**[29:01](https://www.youtube.com/watch?v=UgKx0jNOnr8&t=1741s) · Interviewer** Cool. Sorry about that. Sure.
