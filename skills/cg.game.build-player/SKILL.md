@@ -12,6 +12,11 @@ description:
 This is the meta-skill for making a strong CoGames player. It composes the focused `cg.game.*` skills into one loop that
 starts with prior-art mining and ends with a local gauntlet that is strong enough to justify upload.
 
+This is the player/policy branch of the `cg.game` suite. Use it after the mission rules are stable. If the work is
+really about creating a new game or overhauling game mechanics/content, start with `cg.game.new-game` or
+`cg.game.build-game` instead. Use it once the game package already runs and the remaining risk is policy quality rather
+than game definition.
+
 **Announce at start:** "I’m running the full player-build loop: mine prior work, map mechanics, audit and profile full
 episodes, close the leaderboard gap, then clear the scrimmage gauntlet."
 

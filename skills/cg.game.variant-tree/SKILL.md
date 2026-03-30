@@ -54,4 +54,6 @@ registry, and prove the default/full paths still agree."
 
 **Uses:** `tr.cogames-variant-debug`, `t.run-tests`, `cf.bop-it`
 
+**Called by:** `cg.game.build-game`, `cg.game.new-game`
+
 **Pairs with:** `cg.game.core-mechanics`, `cg.game.generate-assets`

@@ -58,4 +58,6 @@ atlas and render path are clean before moving on."
 
 **Uses:** `cf.bop-it`, `t.run-tests`, `db.agent-browser-layout-debug`
 
+**Called by:** `cg.game.build-game`, `cg.game.new-game`
+
 **Pairs with:** `cg.game.core-mechanics`, `cg.game.variant-tree`

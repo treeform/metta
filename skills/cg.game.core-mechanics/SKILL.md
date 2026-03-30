@@ -19,7 +19,8 @@ playtests before touching art or variant factoring."
 
 1. Ground the target. Read the current game README/CONTEXT, recipe entrypoints, nearby tests, old Codex logs, and the
    real game or prompt. Write down the concrete loop you must preserve: roles, stations, win conditions, map/layout
-   expectations, and what players should obviously see on screen.
+   expectations, and what players should obviously see on screen. For net-new games, this contract should come from
+   `cg.game.new-game`; for overhauls, derive it before editing.
 
 2. Check the existing entrypoint immediately. Use the repo-native play command before editing:
 
@@ -54,5 +55,7 @@ playtests before touching art or variant factoring."
 ## Integration
 
 **Uses:** `cf.bop-it`, `t.run-tests`, `cg.play`, `tr.cogames-variant-debug`
+
+**Called by:** `cg.game.build-game`, `cg.game.new-game`
 
 **Pairs with:** `cg.game.generate-assets`, `cg.game.variant-tree`
