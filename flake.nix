@@ -132,7 +132,7 @@
               export LD_LIBRARY_PATH="${pkgs.zstd.out}/lib:$LD_LIBRARY_PATH"
 
               # Install Nim via nimby. Downloaded binaries need patchelf for nix.
-              export PATH="$HOME/.nimby/nim/bin:$PATH"
+              export PATH="${nimby}/bin:$HOME/.nimby/nim/bin:$PATH"
               NIM_VERSION=$(cat .nim-version)
               if ! nim --version 2>/dev/null | grep -q "Nim Compiler Version $NIM_VERSION"; then
                 echo "# Installing Nim $NIM_VERSION via nimby..."
@@ -171,7 +171,7 @@
               fi
             '' + pkgs.lib.optionalString isDarwin ''
               # Install Nim via nimby (no patchelf needed on macOS).
-              export PATH="$HOME/.nimby/nim/bin:$PATH"
+              export PATH="${nimby}/bin:$HOME/.nimby/nim/bin:$PATH"
               NIM_VERSION=$(cat .nim-version)
               if ! nim --version 2>/dev/null | grep -q "Nim Compiler Version $NIM_VERSION"; then
                 echo "# Installing Nim $NIM_VERSION via nimby..."
