@@ -109,6 +109,9 @@ echo "Installing bootstrap dependencies..."
 # Use --no-sync so we don't attempt a dependency sync before Bazel/Nim/Nimby exist
 uv run --no-sync python -m metta.setup.components.system_packages.bootstrap $NON_INTERACTIVE_ADDITION
 
+# Limit concurrent downloads to avoid saturating proxy bandwidth (default 50).
+export UV_CONCURRENT_DOWNLOADS="${UV_CONCURRENT_DOWNLOADS:-8}"
+
 uv sync
 uv run python -m metta.setup.metta_cli install $PROFILE_ADDITION $NON_INTERACTIVE_ADDITION $NO_CHECK_STATUS_ADDITION $NO_CLEAN_ADDITION
 if [ "$INSTALL_CUDA_EXTRAS" = "1" ]; then
