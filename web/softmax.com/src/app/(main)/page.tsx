@@ -45,7 +45,7 @@ const topCogsguardScreenshots = [
     title: "Territory control",
     imageSrc: "/cogames/cogsguard-screenshots/full%20map.png",
     description:
-      "Teams compete to control junctions and expand their friendly territory.",
+      "In Cogs vs Clips, teams compete to control junctions and expand their friendly territory.",
   },
   {
     title: "Gear station",
@@ -54,7 +54,7 @@ const topCogsguardScreenshots = [
       "Gear stations let cogs switch between four roles: miner, aligner, scrambler, and scout.",
   },
   {
-    title: "Miner selected",
+    title: "Miner role selected",
     imageSrc: "/cogames/cogsguard-screenshots/miner%20closeup%20unselected.png",
     description:
       "Miners collect resources and craft them into hearts for aligners to spend.",
@@ -113,71 +113,93 @@ function CogamesOverviewItem({
   title,
   description,
   children,
+  centerHeader = true,
+  justifyBody = false,
+  bodyMaxWidth,
+  mobileBodyMaxWidth,
 }: {
   icon: PlayCogamesIconName;
-  title: string;
-  description: string;
+  title: React.ReactNode;
+  description: React.ReactNode;
   children?: React.ReactNode;
+  centerHeader?: boolean;
+  justifyBody?: boolean;
+  bodyMaxWidth?: string;
+  mobileBodyMaxWidth?: string;
 }) {
   return (
     <div
-      style={{
-        display: "grid",
-        gap: children ? "0.5rem" : 0,
-        minWidth: 0,
-      }}
+      className="cogames-overview-item"
+      style={
+        {
+          "--cogames-body-max-width": bodyMaxWidth ?? "100%",
+          "--cogames-body-max-width-mobile":
+            mobileBodyMaxWidth ?? bodyMaxWidth ?? "100%",
+          display: "grid",
+          gap: "0.75rem",
+          minWidth: 0,
+          alignContent: "start",
+        } as React.CSSProperties
+      }
     >
       <div
         style={{
-          display: "flex",
-          alignItems: "flex-start",
-          gap: "0.85rem",
-          maxWidth: "43rem",
+          display: "grid",
+          gap: "0.75rem",
           minWidth: 0,
+          justifyItems: centerHeader ? "center" : "start",
+          textAlign: centerHeader ? "center" : "left",
         }}
       >
         <div
           style={{
-            flexShrink: 0,
-            width: "2rem",
-            height: "2rem",
+            width: "3.5rem",
+            height: "3.5rem",
             color: "black",
+            justifySelf: centerHeader ? "center" : "start",
           }}
         >
           <PlayCogamesIcon icon={icon} />
         </div>
-        <div style={{ minWidth: 0 }}>
-          <div
-            style={{
-              font: "600 14px/21px 'Merriweather Sans', sans-serif",
-              textTransform: "uppercase",
-              letterSpacing: "0.02em",
-              color: "black",
-              marginBottom: "0.25rem",
-            }}
-          >
-            {title}
-          </div>
-          <p
-            style={{
-              font: "400 16px/24px 'Merriweather Sans', sans-serif",
-              margin: 0,
-              color: "black",
-            }}
-          >
-            {description}
-          </p>
+        <div
+          style={{
+            font: "600 14px/21px 'Merriweather Sans', sans-serif",
+            textTransform: "uppercase",
+            letterSpacing: "0.02em",
+            color: "black",
+            textAlign: centerHeader ? "center" : "left",
+            justifySelf: centerHeader ? "center" : "start",
+            width: "100%",
+          }}
+        >
+          {title}
+        </div>
+        <div
+          className="cogames-overview-body"
+          style={{
+            minWidth: 0,
+            textAlign: justifyBody ? "justify" : "left",
+            width: "100%",
+            maxWidth: "var(--cogames-body-max-width)",
+            justifySelf: "center",
+          }}
+        >
+          {description}
         </div>
       </div>
       {children ? (
         <div
+          className="cogames-overview-body"
           style={{
             display: "grid",
             gap: "0.45rem",
-            paddingLeft: "2.85rem",
             minWidth: 0,
-            maxWidth: "100%",
             boxSizing: "border-box",
+            textAlign: justifyBody ? "justify" : "left",
+            justifyItems: "stretch",
+            width: "100%",
+            maxWidth: "var(--cogames-body-max-width)",
+            justifySelf: "center",
           }}
         >
           {children}
@@ -233,6 +255,62 @@ export default function Home() {
           background-size: 100% 100px;
         }
 
+        .inline-package-link {
+          display: inline-block;
+          position: relative;
+          font: 500 0.95em/1.4 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'Liberation Mono', monospace;
+          padding: 0.05em 0.42em;
+          z-index: 0;
+        }
+        .inline-package-link::before {
+          content: "";
+          position: absolute;
+          inset: -0.04em -0.12em;
+          border-radius: 0.38rem;
+          background: linear-gradient(-2.5deg, rgba(133, 158, 190, 0.2), rgba(133, 158, 190, 0.12));
+          box-shadow: inset 0 0 0 1px rgba(133, 158, 190, 0.18);
+          transform: rotate(-1.2deg);
+          transform-origin: center;
+          z-index: -1;
+        }
+        .inline-package-link:hover {
+          background: transparent;
+        }
+        .inline-package-link:hover::before {
+          background: linear-gradient(-2.5deg, rgba(133, 158, 190, 0.28), rgba(133, 158, 190, 0.16));
+        }
+
+        .cogames-cute-list {
+          list-style: none;
+          margin: 0;
+          padding: 0 0 0 0.55rem;
+          display: grid;
+          gap: 0.35rem;
+        }
+        .cogames-cute-list li {
+          position: relative;
+          padding-left: 0.95rem;
+        }
+        .cogames-cute-list li::before {
+          content: "";
+          position: absolute;
+          left: 0;
+          top: 0.75em;
+          width: 0.52rem;
+          height: 0.52rem;
+          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M12.6 3.4c1.7-.2 3 .7 3.8 1.8.8 1.1 2.4 1.6 3.1 2.8.8 1.3.4 2.8.7 4.2.3 1.7 1.4 3.1 1 4.7-.4 1.5-2 2.4-3.4 3-1.2.5-2.3 1.5-3.6 1.7-1.4.3-2.7-.5-4.1-.6-1.6-.2-3.5.1-4.7-1-.9-.9-.8-2.5-1.2-3.8-.4-1.5-1.8-2.8-1.6-4.4.2-1.5 1.8-2.4 2.7-3.5.8-.9 1.2-2.2 2.3-2.8 1.3-.8 2.9-.4 4.4-.9.2-.1.4-.1.6-.1Z'/%3E%3C/svg%3E");
+          background-repeat: no-repeat;
+          background-size: contain;
+          background-position: center;
+          transform: translateY(-50%) rotate(-10deg);
+        }
+        .cogames-cute-list li:nth-child(2n)::before {
+          transform: translateY(-50%) rotate(8deg) scale(0.96);
+        }
+        .cogames-cute-list li:nth-child(3n)::before {
+          transform: translateY(-50%) rotate(-3deg) scale(1.04);
+        }
+
         /* Connect section items */
         .connect-item {
           display: flex;
@@ -283,6 +361,13 @@ export default function Home() {
           background-size: 100% 100px;
         }
 
+        .cogames-overview-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 1.4rem;
+          margin-bottom: 2rem;
+        }
+
         .cogsguard-shot {
           outline: none;
         }
@@ -319,6 +404,14 @@ export default function Home() {
           .cogsguard-shot[data-touch="true"][data-open="true"] .cogsguard-shot-overlay,
           .cogsguard-shot[data-touch="true"]:focus-visible .cogsguard-shot-overlay {
             opacity: 1;
+          }
+        }
+        @media (max-width: 760px) {
+          .cogames-overview-grid {
+            grid-template-columns: 1fr;
+          }
+          .cogames-overview-item .cogames-overview-body {
+            max-width: var(--cogames-body-max-width-mobile);
           }
         }
       `}</style>
@@ -419,56 +512,166 @@ export default function Home() {
             <HomepageVideoPanel style={{ marginBottom: "2.5rem" }} />
             <SectionHeading>Play, Train, and Build with Cogames</SectionHeading>
             <SectionIntro>
-              <IasLink href="https://github.com/Metta-AI/cogames">
-                Cogames
-              </IasLink>{" "}
-              is an open source package and live benchmark for making social
-              intelligence games and training against them.
+              Cogames are social intelligence games, and{" "}
+              <span className="inline-package-link">
+                <IasLink href="https://github.com/Metta-AI/cogames">
+                  cogames
+                </IasLink>
+              </span>{" "}
+              is our open source package and live benchmark to play them.
             </SectionIntro>
 
-            <div
-              style={{
-                display: "grid",
-                gap: "1.4rem",
-                marginBottom: "2rem",
-              }}
-            >
-              <CogamesOverviewItem
-                icon="play"
-                title="Play Our First Cogame: Cogs vs Clips"
-                description="In Cogs vs Clips, teams of loyal Cogs capture and defend territory."
-              >
-                <p
-                  style={{
-                    font: "400 16px/24px 'Merriweather Sans', sans-serif",
-                    margin: 0,
-                    color: "black",
-                  }}
+            <div style={{ maxWidth: "43rem", marginBottom: "2rem" }}>
+              <div className="cogames-overview-grid">
+                <CogamesOverviewItem
+                  icon="play"
+                  mobileBodyMaxWidth="18rem"
+                  title={
+                    <>
+                      Play & compete
+                      <br />
+                      in existing games
+                    </>
+                  }
+                  description={
+                    <>
+                      <p
+                        style={{
+                          font: "400 16px/24px 'Merriweather Sans', sans-serif",
+                          margin: 0,
+                          color: "black",
+                        }}
+                      >
+                        In our first game, agents cooperate to capture and
+                        defend territory against other teams.
+                      </p>
+                    </>
+                  }
                 >
-                  Tell your agent:
-                </p>
-                <div>
-                  <HomepageAgentPrompt />
-                </div>
-              </CogamesOverviewItem>
+                  <p
+                    style={{
+                      font: "400 16px/24px 'Merriweather Sans', sans-serif",
+                      margin: 0,
+                      color: "black",
+                    }}
+                  >
+                    Tell your agent:
+                  </p>
+                  <div>
+                    <HomepageAgentPrompt />
+                  </div>
+                </CogamesOverviewItem>
 
-              <CogamesOverviewItem
-                icon="train"
-                title="Train your agent"
-                description="Training for cogames is a great way to level up social intelligence. Cogames offers agent skill files, an optional integrated PufferLib-based RL PPO trainer, high quality experience logs, and a diagnostic eval suite."
-              />
+                <CogamesOverviewItem
+                  icon="train"
+                  title={
+                    <>
+                      Train your agent
+                      <br />
+                      for social play
+                    </>
+                  }
+                  bodyMaxWidth="16rem"
+                  mobileBodyMaxWidth="18rem"
+                  description={
+                    <>
+                      <p
+                        style={{
+                          font: "400 16px/24px 'Merriweather Sans', sans-serif",
+                          margin: 0,
+                          color: "black",
+                        }}
+                      >
+                        Cogames comes with:
+                      </p>
+                      <ul
+                        className="cogames-cute-list"
+                        style={{
+                          font: "400 16px/24px 'Merriweather Sans', sans-serif",
+                          margin: "0.45rem 0 0",
+                          color: "black",
+                        }}
+                      >
+                        <li>skill files</li>
+                        <li>PufferLib-based PPO trainer</li>
+                        <li>diagnostic evals</li>
+                        <li>free eval infrastructure</li>
+                      </ul>
+                      <p
+                        style={{
+                          font: "400 16px/24px 'Merriweather Sans', sans-serif",
+                          margin: "0.75rem 0 0",
+                          color: "black",
+                        }}
+                      >
+                        Get started with our{" "}
+                        <span className="inline-package-link">
+                          <IasLink href="https://github.com/Metta-AI/cogames/blob/main/README.md">
+                            README
+                          </IasLink>
+                        </span>
+                        .
+                      </p>
+                    </>
+                  }
+                />
 
-              <CogamesOverviewItem
-                icon="mod"
-                title="Mod a game, or make your own"
-                description="Cogames are built using libraries of composable game rules called variants. Variants have the power to change almost anything about the game, from adding or removing mechanics to adding new victory conditions. You can use Cogs vs Clips as a base, or start from scratch."
-              />
+                <CogamesOverviewItem
+                  icon="mod"
+                  title={
+                    <>
+                      Make your own
+                      <br />
+                      games and benchmarks
+                    </>
+                  }
+                  centerHeader
+                  justifyBody
+                  bodyMaxWidth="16rem"
+                  mobileBodyMaxWidth="18rem"
+                  description={
+                    <>
+                      <p
+                        style={{
+                          font: "400 16px/24px 'Merriweather Sans', sans-serif",
+                          margin: 0,
+                          color: "black",
+                        }}
+                      >
+                        Build your own social game or evaluation suite, and host
+                        it on our benchmark infrastructure for free.
+                      </p>
+                      <p
+                        style={{
+                          font: "400 16px/24px 'Merriweather Sans', sans-serif",
+                          margin: "0.75rem 0 0",
+                          color: "black",
+                        }}
+                      >
+                        Full guide coming soon.
+                      </p>
+                    </>
+                  }
+                />
+              </div>
             </div>
 
-            <div style={{ marginTop: "1.85rem" }}>
-              <CogsguardScreenshotGallery
-                screenshots={topCogsguardScreenshots}
-              />
+            <div style={{ marginTop: "2.35rem" }}>
+              <p
+                style={{
+                  font: "400 16px/24px 'Merriweather Sans', sans-serif",
+                  margin: "0 0 0.9rem",
+                  color: "black",
+                  maxWidth: "34rem",
+                }}
+              >
+                Sneak preview of our first cogame, Cogs vs Clips:
+              </p>
+              <div style={{ maxWidth: "34rem" }}>
+                <CogsguardScreenshotGallery
+                  screenshots={topCogsguardScreenshots}
+                />
+              </div>
             </div>
           </section>
 

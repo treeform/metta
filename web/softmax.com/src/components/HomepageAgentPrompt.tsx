@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 const AGENT_PROMPT = "Let's follow softmax.com/play.md";
 const AGENT_PROMPT_LABEL = "Let's follow softmax.com/play.md";
 const MONO_FONT = "ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace";
+const PROMPT_TILT = "-0.18deg";
 
 export function HomepageAgentPrompt() {
   const [copied, setCopied] = useState(false);
@@ -42,22 +43,45 @@ export function HomepageAgentPrompt() {
         maxWidth: "22rem",
         minWidth: 0,
         padding:
-          "clamp(0.4rem, 1.8vw, 0.5rem) clamp(0.4rem, 1.8vw, 0.5rem) clamp(0.4rem, 1.8vw, 0.5rem) clamp(0.62rem, 2.6vw, 0.85rem)",
+          "clamp(0.48rem, 2vw, 0.58rem) clamp(0.48rem, 2vw, 0.58rem) clamp(0.48rem, 2vw, 0.58rem) clamp(0.8rem, 2.8vw, 0.96rem)",
         boxSizing: "border-box",
-        borderRadius: "4px",
-        overflow: "hidden",
-        background:
-          "linear-gradient(135deg, #262f27 0%, #1e261f 58%, #181d19 100%)",
-        boxShadow:
-          "inset 0 1px 0 rgba(255,255,255,0.035), inset 0 11px 18px rgba(255,255,255,0.02), 0 8px 14px rgba(12,19,12,0.08)",
       }}
     >
       <div
         style={{
           position: "absolute",
-          inset: 0,
+          inset: "0.08rem -0.14rem 0.08rem -0.16rem",
+          borderRadius: "0.16rem",
+          transform: `rotate(${PROMPT_TILT})`,
+          transformOrigin: "center",
           background:
-            "radial-gradient(circle at 18% 16%, rgba(255,255,255,0.045), transparent 26%), radial-gradient(circle at 74% 22%, rgba(255,255,255,0.03), transparent 22%)",
+            "radial-gradient(140% 115% at 14% 12%, rgba(255,255,255,0.11) 0, rgba(255,255,255,0.04) 9%, rgba(255,255,255,0.01) 19%, transparent 34%), radial-gradient(105% 80% at 84% 24%, rgba(255,255,255,0.08) 0, rgba(255,255,255,0.03) 10%, transparent 30%), radial-gradient(120% 96% at 31% 78%, rgba(255,255,255,0.07) 0, rgba(255,255,255,0.025) 8%, transparent 27%), radial-gradient(88% 68% at 68% 82%, rgba(0,0,0,0.16) 0, rgba(0,0,0,0.06) 18%, transparent 42%), linear-gradient(107deg, transparent 0%, rgba(255,255,255,0.022) 16%, transparent 29%, rgba(255,255,255,0.018) 41%, transparent 53%, rgba(255,255,255,0.016) 67%, transparent 100%), linear-gradient(173deg, rgba(73,88,74,0.22) 0%, rgba(30,36,31,0.18) 46%, rgba(18,22,19,0.24) 100%), #171c18",
+          boxShadow: "0 4px 10px rgba(12,19,12,0.08)",
+          pointerEvents: "none",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          inset: "0.05rem -0.18rem 0.14rem -0.1rem",
+          borderRadius: "0.12rem",
+          transform: `rotate(${PROMPT_TILT})`,
+          transformOrigin: "center",
+          background:
+            "linear-gradient(90deg, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0.025) 30%, rgba(255,255,255,0.045) 65%, rgba(255,255,255,0.02) 100%)",
+          opacity: 0.75,
+          pointerEvents: "none",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          inset: "0.18rem -0.08rem 0.18rem -0.12rem",
+          transform: "rotate(0.12deg)",
+          transformOrigin: "center",
+          background:
+            "linear-gradient(90deg, transparent 0%, rgba(10,12,10,0.16) 18%, rgba(10,12,10,0.1) 50%, rgba(10,12,10,0.16) 82%, transparent 100%)",
+          opacity: 0.42,
           pointerEvents: "none",
         }}
       />
@@ -65,65 +89,78 @@ export function HomepageAgentPrompt() {
         style={{
           position: "relative",
           zIndex: 1,
-          minWidth: 0,
-          overflow: "hidden",
+          display: "contents",
         }}
       >
-        <code
+        <div
           style={{
-            display: "block",
-            margin: 0,
+            position: "relative",
+            zIndex: 1,
             minWidth: 0,
-            fontFamily: MONO_FONT,
-            fontSize: "clamp(0.68rem, 2.45vw, 0.8rem)",
-            fontWeight: 500,
-            lineHeight: 1.35,
-            letterSpacing: "0.01em",
-            whiteSpace: "normal",
-            overflowWrap: "anywhere",
-            color: "#f5f7f2",
+            overflow: "hidden",
+            transform: `rotate(${PROMPT_TILT})`,
+            transformOrigin: "center",
           }}
         >
-          {AGENT_PROMPT_LABEL}
-        </code>
+          <code
+            style={{
+              display: "block",
+              margin: 0,
+              minWidth: 0,
+              fontFamily: MONO_FONT,
+              fontSize: "clamp(0.66rem, 2.2vw, 0.76rem)",
+              fontWeight: 500,
+              lineHeight: 1.35,
+              letterSpacing: "0.01em",
+              whiteSpace: "normal",
+              overflowWrap: "anywhere",
+              color: "#f5f7f2",
+            }}
+          >
+            {AGENT_PROMPT_LABEL}
+          </code>
+        </div>
+        <button
+          type="button"
+          onClick={handleCopy}
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
+          onFocus={() => setIsHovered(true)}
+          onBlur={() => setIsHovered(false)}
+          aria-label={copied ? "Copied prompt" : "Copy prompt"}
+          title={copied ? "Copied" : "Copy"}
+          style={{
+            position: "relative",
+            zIndex: 1,
+            flexShrink: 0,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: "clamp(1.65rem, 6vw, 1.9rem)",
+            height: "clamp(1.65rem, 6vw, 1.9rem)",
+            border: copied
+              ? "1px solid rgba(245,247,242,0.14)"
+              : isHovered
+                ? "1px solid rgba(133, 158, 190, 0.55)"
+                : "1px solid rgba(245,247,242,0.14)",
+            borderRadius: "4px",
+            background: copied
+              ? "#f5f7f2"
+              : isHovered
+                ? "rgba(133, 158, 190, 0.12)"
+                : "rgba(24, 29, 25, 0.44)",
+            backdropFilter: copied ? "none" : "blur(0.4px)",
+            color: copied ? "#171c18" : isHovered ? "#859EBE" : "#f5f7f2",
+            cursor: "pointer",
+            transition:
+              "background 0.12s ease, color 0.12s ease, border-color 0.12s ease",
+            transform: `rotate(${PROMPT_TILT})`,
+            transformOrigin: "center",
+          }}
+        >
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </button>
       </div>
-      <button
-        type="button"
-        onClick={handleCopy}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
-        onFocus={() => setIsHovered(true)}
-        onBlur={() => setIsHovered(false)}
-        aria-label={copied ? "Copied prompt" : "Copy prompt"}
-        title={copied ? "Copied" : "Copy"}
-        style={{
-          position: "relative",
-          zIndex: 1,
-          flexShrink: 0,
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: "clamp(1.65rem, 6vw, 1.9rem)",
-          height: "clamp(1.65rem, 6vw, 1.9rem)",
-          border: copied
-            ? "1px solid rgba(245,247,242,0.14)"
-            : isHovered
-              ? "1px solid rgba(133, 158, 190, 0.55)"
-              : "1px solid rgba(245,247,242,0.14)",
-          borderRadius: "4px",
-          background: copied
-            ? "#f5f7f2"
-            : isHovered
-              ? "rgba(133, 158, 190, 0.14)"
-              : "rgba(24, 29, 25, 0.96)",
-          color: copied ? "#171c18" : isHovered ? "#859EBE" : "#f5f7f2",
-          cursor: "pointer",
-          transition:
-            "background 0.12s ease, color 0.12s ease, border-color 0.12s ease",
-        }}
-      >
-        {copied ? <CheckIcon /> : <CopyIcon />}
-      </button>
     </div>
   );
 }
