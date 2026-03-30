@@ -23,3 +23,9 @@ variable "jobs_namespace" {
   type    = string
   default = "jobs"
 }
+
+variable "vpc_flow_log_retention_days" {
+  type        = number
+  default     = 7
+  description = "Retention in days for Tournament VPC Flow Logs in CloudWatch."
+}
