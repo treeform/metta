@@ -57,7 +57,7 @@ export function HomepageHeroVideo({ autoPlay = true }: { autoPlay?: boolean }) {
       poster="/CogsClips_TrailerV5_trimmed_v1_poster.jpg"
     >
       <source
-        src="https://softmax-public.s3.amazonaws.com/softmax-com/images/CogsClips_TrailerV5_trimmed_v1.mp4"
+        src="https://softmax-public.s3.amazonaws.com/softmax-com/images/CogsClips_TrailerV6.mp4"
         type="video/mp4"
       />
     </video>
