@@ -17,7 +17,7 @@ Policy diagnostics are local-only today. Researchers run `cogames diagnose` on t
 
 - [x] Server-side assay runs triggered on demand via CLI and API
 - [x] Named, idempotent runs with live completion tracking (no background tracker needed)
-- [ ] Structured results (axis scores + doctor note) — deferred to follow-up PR
+- [x] Structured results (axis scores + per-mission metrics) via `GET /assay/runs/{id}/results`
 
 ## Non-Goals
 
@@ -111,6 +111,11 @@ GET /assay/runs/{id}
 GET /assay/runs?policy_version_id={uuid}
   → list[AssayRunResponse] (always scoped to caller)
 
+GET /assay/runs/{id}/results
+  → AssayResultsResponse (per-mission metrics + axis scores)
+  → HTTP 404 if not found or not owned by caller
+  → HTTP 409 if run is still pending
+
 POST /assay/runs/{id}/finalize
   → AssayRunResponse (materializes terminal status)
   → HTTP 404 if not found or not owned by caller
@@ -135,7 +140,7 @@ The CLI builds the full mission spec list locally and POSTs it inline. Jobs are 
 
 ## Future
 
-- **Scoring**: `GET /assay/runs/{id}/results` returning axis scores, doctor note, and per-mission breakdown. Computed on demand from raw episode metrics.
+- **Doctor note**: full diagnosis with symptoms, prescriptions, probe confirmation capping, and baseline normalization. V1 scoring returns raw axis scores only.
 - **Cancellation**: `POST /assay/runs/{id}/cancel` — transitions to `failed` and best-effort cancels outstanding jobs.
 - **Auto-trigger on submit**: requires a server-side source of default missions.
 - **Retention/cleanup**: background job to archive old runs.

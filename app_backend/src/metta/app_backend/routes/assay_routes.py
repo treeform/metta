@@ -28,6 +28,7 @@ from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest, J
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import public_api
+from metta.app_backend.scoring import AssayResultsResponse, compute_assay_results
 
 logger = logging.getLogger(__name__)
 
@@ -337,6 +338,20 @@ def create_assay_router() -> APIRouter:
         counts = await _job_counts_bulk(session, [r.id for r in runs])
         await _maybe_materialize([r.id for r in runs], counts)
         return [AssayRunResponse.from_run(r, *counts.get(r.id, (0, 0))) for r in runs]
+
+    @router.get("/runs/{run_id}/results", response_model=AssayResultsResponse)
+    @timed_http_handler
+    async def get_assay_results(run_id: UUID, user: ExternalUser, session: DbSession) -> AssayResultsResponse:
+        run = await session.get(AssayRun, run_id)
+        if run is None or run.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Assay run not found")
+        counts = await _job_counts_bulk(session, [run_id])
+        await _maybe_materialize([run_id], counts)
+        completed, failed = counts.get(run_id, (0, 0))
+        status = _derive_status(run, completed, failed)
+        if status == AssayStatus.pending:
+            raise HTTPException(status_code=409, detail="Assay run is still pending")
+        return await compute_assay_results(session, run_id, status)
 
     @router.post("/runs/{run_id}/finalize", response_model=AssayRunResponse)
     @timed_http_handler

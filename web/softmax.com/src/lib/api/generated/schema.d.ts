@@ -639,6 +639,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/assay/runs/{run_id}/results": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Assay Results */
+    get: operations["get_assay_results_assay_runs__run_id__results_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/assay/runs/{run_id}/finalize": {
     parameters: {
       query?: never;
@@ -700,6 +717,16 @@ export interface components {
         [key: string]: number;
       };
     };
+    /** AssayResultsResponse */
+    AssayResultsResponse: {
+      status: components["schemas"]["AssayStatus"];
+      /** Missions */
+      missions: {
+        [key: string]: components["schemas"]["MissionMetrics"];
+      };
+      /** Axes */
+      axes: components["schemas"]["AxisScore"][];
+    };
     /** AssayRunResponse */
     AssayRunResponse: {
       /**
@@ -742,6 +769,13 @@ export interface components {
      * @enum {string}
      */
     AssayStatus: "pending" | "completed" | "failed";
+    /** AxisScore */
+    AxisScore: {
+      axis: components["schemas"]["DiagnoseAxis"];
+      /** Score */
+      score: number;
+      derived_metrics: components["schemas"]["MissionMetrics"];
+    };
     /**
      * BulkEpisodeUploadResponse
      * @description Response for bulk episode upload.
@@ -796,6 +830,11 @@ export interface components {
       /** Missions */
       missions: components["schemas"]["MissionSpec"][];
     };
+    /**
+     * DiagnoseAxis
+     * @enum {string}
+     */
+    DiagnoseAxis: "stability" | "efficiency" | "control";
     /** EpisodeQueryRequest */
     EpisodeQueryRequest: {
       /** Primary Policy Version Ids */
@@ -1072,6 +1111,39 @@ export interface components {
        * @description ISO 8601 timestamp of the membership change
        */
       created_at: string;
+    };
+    /** MissionMetrics */
+    MissionMetrics: {
+      /**
+       * Reward Variance
+       * @default 0
+       */
+      reward_variance: number;
+      /**
+       * Non Zero Episode Pct
+       * @default 0
+       */
+      non_zero_episode_pct: number;
+      /**
+       * Timeout Rate
+       * @default 0
+       */
+      timeout_rate: number;
+      /**
+       * Mean Move Success
+       * @default 0
+       */
+      mean_move_success: number;
+      /**
+       * Mean Action Failed
+       * @default 0
+       */
+      mean_action_failed: number;
+      /**
+       * Mean Stuck Steps
+       * @default 0
+       */
+      mean_stuck_steps: number;
     };
     /** MissionSpec */
     MissionSpec: {
@@ -2997,6 +3069,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AssayRunResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_assay_results_assay_runs__run_id__results_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssayResultsResponse"];
         };
       };
       /** @description Validation Error */

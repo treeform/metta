@@ -24,6 +24,11 @@ DEFAULT_EPISODE_AGENT_METRIC_ALLOWLIST: tuple[str, ...] = (
     "junction.aligned",
     "junction.aligned_by_agent",
     "death",
+    # Assay scoring metrics (axis scores for stability, efficiency, control)
+    "action_timeout",
+    "action.move.success",
+    "action.failed",
+    "status.max_steps_without_motion",
 )
 
 
