@@ -32,19 +32,26 @@ _SUPERVISOR_SPEC = PolicySpec(class_path="cogames_agents.policy.nim_agents.agent
 if torch.cuda.is_available():
     from metta.rl.training.cuda_teacher.cuda_planky_policy import CUDA_DIR, _sources_hash
 
-    safe_load_extension(
+    _PLANKY_EXT = safe_load_extension(
         name=f"planky_cuda_{_sources_hash()}",
         sources=[str(CUDA_DIR / "planky_cuda.cu")],
         extra_include_paths=[str(CUDA_DIR)],
         extra_cuda_cflags=["-O3", "--use_fast_math"],
         verbose=False,
     )
+else:
+    _PLANKY_EXT = None
 
 
 def _cuda_planky_factory(policy_env_info, device):
     from metta.rl.training.cuda_teacher.cuda_planky_policy import CudaPlankyPolicy  # noqa: PLC0415
 
     return CudaPlankyPolicy(policy_env_info, device)
+
+
+def test_cuda_planky_accepts_cogsguard_scale_role_tables():
+    roles_tensor = torch.zeros(4096, dtype=torch.int8)
+    _PLANKY_EXT.set_roles(roles_tensor, -1)
 
 
 @pytest.mark.timeout(300)

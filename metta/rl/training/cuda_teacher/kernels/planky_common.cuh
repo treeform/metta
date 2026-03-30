@@ -124,8 +124,9 @@ struct PlankyEnvConfig {
 
 __constant__ PlankyEnvConfig d_planky_cfg;
 
-// Per-agent role assignment (up to 128 agents)
-__constant__ int8_t d_agent_roles[128];
+// Large enough for current batched Cogsguard rollouts.
+constexpr int kMaxPlankyAgentRoles = 4096;
+__constant__ int8_t d_agent_roles[kMaxPlankyAgentRoles];
 
 // Agent ID of first aligner that converts to scrambler at step 1000
 // -1 if none

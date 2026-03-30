@@ -71,7 +71,7 @@ __global__ void planky_step_kernel(
         bb->align_target_my = -1;
 
         // Reset role from constant memory
-        state->assigned_role = d_agent_roles[agent_id < 128 ? agent_id : 0];
+        state->assigned_role = d_agent_roles[agent_id < kMaxPlankyAgentRoles ? agent_id : 0];
         state->effective_role = state->assigned_role;
 
         // Convert-to-scrambler step
@@ -403,10 +403,17 @@ void planky_set_roles(
 ) {
     TORCH_CHECK(roles_tensor.dtype() == torch::kInt8, "roles must be int8");
     int N = roles_tensor.size(0);
-    TORCH_CHECK(N <= 128, "planky_set_roles: N=", N, " exceeds max 128 agents; increase d_agent_roles array size");
-    int8_t roles_buf[128] = {};
+    TORCH_CHECK(
+        N <= kMaxPlankyAgentRoles,
+        "planky_set_roles: N=",
+        N,
+        " exceeds max ",
+        kMaxPlankyAgentRoles,
+        " agents; increase d_agent_roles array size"
+    );
+    int8_t roles_buf[kMaxPlankyAgentRoles] = {};
     memcpy(roles_buf, roles_tensor.data_ptr<int8_t>(), N * sizeof(int8_t));
-    cudaMemcpyToSymbol(d_agent_roles, roles_buf, 128 * sizeof(int8_t));
+    cudaMemcpyToSymbol(d_agent_roles, roles_buf, kMaxPlankyAgentRoles * sizeof(int8_t));
     cudaMemcpyToSymbol(d_convert_scrambler_id, &convert_scrambler_id, sizeof(int));
 }
 
@@ -458,7 +465,7 @@ __global__ void planky_init_states_kernel(
     bb->align_target_my = -1;
 
     // Set role from constant memory
-    s->assigned_role = d_agent_roles[i < 128 ? i : 0];
+    s->assigned_role = d_agent_roles[i < kMaxPlankyAgentRoles ? i : 0];
     s->effective_role = s->assigned_role;
     s->convert_scrambler_step = (i == d_convert_scrambler_id) ? 1000 : -1;
 
