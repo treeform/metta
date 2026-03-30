@@ -9,9 +9,11 @@ import {
 const DEFAULT_BEDROCK_REGION =
   process.env.AWS_REGION ?? process.env.AWS_DEFAULT_REGION ?? "us-east-1";
 export const BEDROCK_MODEL_IDS = {
-  haiku: "TODO_REPLACE_WITH_TERRAFORM_APPLIED_SOFTMAX_COM_HAIKU_PROFILE_ARN",
-  sonnet: "TODO_REPLACE_WITH_TERRAFORM_APPLIED_SOFTMAX_COM_SONNET_PROFILE_ARN",
-  opus: "TODO_REPLACE_WITH_TERRAFORM_APPLIED_SOFTMAX_COM_OPUS_PROFILE_ARN",
+  haiku:
+    "arn:aws:bedrock:us-east-1:751442549699:application-inference-profile/ofev5tg1f9fn",
+  sonnet:
+    "arn:aws:bedrock:us-east-1:751442549699:application-inference-profile/h1r0063qq5lr",
+  opus: "arn:aws:bedrock:us-east-1:751442549699:application-inference-profile/2dudlje08q7f",
 } as const;
 
 const runtimeClient = new BedrockRuntimeClient({
