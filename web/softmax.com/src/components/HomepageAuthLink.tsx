@@ -1,7 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { TrackedLink } from "@/components/analytics/TrackedLink";
+import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
+import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 
 type AuthState = "unknown" | "authenticated" | "unauthenticated";
 const UNAUTHENTICATED_LABEL = "sign in";
@@ -41,8 +43,13 @@ export function HomepageAuthLink() {
   }, []);
 
   return (
-    <Link
+    <TrackedLink
       href="/observatory"
+      analyticsEvent={ANALYTICS_EVENTS.homepageDashboardLinkClicked}
+      analyticsProperties={{
+        source: ANALYTICS_SOURCES.homepage,
+        auth_state: authState,
+      }}
       className="ias-link"
       style={{
         display: "inline-grid",
@@ -81,6 +88,6 @@ export function HomepageAuthLink() {
           }
         }
       `}</style>
-    </Link>
+    </TrackedLink>
   );
 }

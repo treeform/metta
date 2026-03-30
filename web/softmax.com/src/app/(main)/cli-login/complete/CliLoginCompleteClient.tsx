@@ -3,6 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/Button";
+import { TrackedButton } from "@/components/analytics/TrackedButton";
+import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
+import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 
 const DEFAULT_COGAMES_LOGIN_SERVER = "https://softmax.com/api";
 
@@ -122,9 +125,18 @@ export function CliLoginCompleteClient({
             {token}
           </code>
           <div className="flex flex-wrap gap-3">
-            <Button type="button" onClick={copyToken} theme="primary">
+            <TrackedButton
+              type="button"
+              onClick={copyToken}
+              theme="primary"
+              analyticsEvent={ANALYTICS_EVENTS.cliLoginPageTokenCopied}
+              analyticsProperties={{
+                login_server: loginServer,
+                source: ANALYTICS_SOURCES.cliLoginPage,
+              }}
+            >
               {copiedToken ? "copied token" : "copy token"}
-            </Button>
+            </TrackedButton>
           </div>
         </section>
       ) : null}
@@ -147,9 +159,18 @@ export function CliLoginCompleteClient({
           {command}
         </code>
         <div className="flex flex-wrap gap-3">
-          <Button type="button" onClick={copyCommand} theme="primary">
+          <TrackedButton
+            type="button"
+            onClick={copyCommand}
+            theme="primary"
+            analyticsEvent={ANALYTICS_EVENTS.cliLoginPageAuthCommandCopied}
+            analyticsProperties={{
+              login_server: loginServer,
+              source: ANALYTICS_SOURCES.cliLoginPage,
+            }}
+          >
             {copiedCommand ? "copied command" : "copy command"}
-          </Button>
+          </TrackedButton>
         </div>
       </section>
     </div>

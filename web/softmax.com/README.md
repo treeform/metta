@@ -11,6 +11,21 @@ A nextjs app that serves MDX-based static content and dynamic content, including
 
 The site should be available at `http://localhost:3002`.
 
+### Local analytics setup
+
+The website uses PostHog for client-side analytics and session replay.
+
+`softmax.com` sends analytics to the production PostHog project. Any other
+hostname, including `localhost` and preview deployments, sends analytics to the
+non-production PostHog project.
+
+Recommended workflow:
+
+1. Run `metta dev softmax-com --backend local`.
+2. Open `http://localhost:3002`.
+3. Confirm events in PostHog live events for the non-production project.
+4. Generate a short local session and confirm the replay appears.
+
 ### Updating Nextjs pages
 
 These can be modified within `app/`, and updates here should be reflected even quicker.

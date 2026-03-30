@@ -3,7 +3,10 @@ import { z } from "zod";
 
 import { Prisma } from "@/generated/prisma/client";
 import { auth } from "@/lib/auth";
+import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
+import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 import { prisma } from "@/lib/db/prisma";
+import { captureServerAnalyticsEvent } from "@/lib/analytics/server";
 import { CURRENT_TOS_VERSION } from "@/lib/tos";
 
 const updateProfileSchema = z.object({
@@ -205,6 +208,18 @@ export async function POST(request: Request) {
           consentMarketing: true,
         },
       });
+    });
+
+    await captureServerAnalyticsEvent({
+      requestHeaders: request.headers,
+      distinctId: userId,
+      event: ANALYTICS_EVENTS.apiAccountProfileUpdated,
+      properties: {
+        profile_completed: updatedUser.profileCompleted,
+        consent_service_updates: updatedUser.consentServiceUpdates,
+        consent_marketing: updatedUser.consentMarketing,
+        source: ANALYTICS_SOURCES.api,
+      },
     });
 
     return NextResponse.json({ user: updatedUser });

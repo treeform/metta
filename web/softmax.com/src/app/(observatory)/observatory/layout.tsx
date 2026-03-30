@@ -7,6 +7,7 @@ import { PropsWithChildren } from "react";
 import { ToastContainer } from "react-toastify";
 
 import { AccountSignInPrompt } from "@/components/account/AccountSignInPrompt";
+import { ObservatoryAnalyticsContext } from "@/components/analytics/ObservatoryAnalyticsContext";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { CURRENT_TOS_VERSION } from "@/lib/tos";
@@ -106,6 +107,12 @@ export default async function RootLayout({ children }: PropsWithChildren) {
               isSoftmaxTeamMember={user?.isSoftmaxTeamMember}
               isSoftmaxAdmin={observatoryUser.is_softmax_admin}
             >
+              <ObservatoryAnalyticsContext
+                userId={user.id}
+                email={user.email}
+                isActuallySoftmaxTeamMember={user.isSoftmaxTeamMember}
+                isActuallySoftmaxAdmin={observatoryUser.is_softmax_admin}
+              />
               <AutoRefreshProvider>
                 <ResetErrorProvider>
                   <div className="flex min-h-screen min-w-0 flex-col font-sans">

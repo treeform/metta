@@ -1,8 +1,13 @@
 "use client";
-import { signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { FC, use } from "react";
 
+import {
+  captureAnalyticsEvent,
+  performTrackedSignOut,
+} from "@/lib/analytics/client";
+import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
+import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 import { AppContext } from "@observatory-app/AppContext";
 import {
   Dropdown,
@@ -44,6 +49,12 @@ export const UserDropdown: FC<{ currentUser: string; devMode: boolean }> = ({
                   actAsExternal ? "Act as Softmax user" : "Act as external user"
                 }
                 onClick={() => {
+                  captureAnalyticsEvent(
+                    actAsExternal
+                      ? ANALYTICS_EVENTS.observatoryNavbarActAsSoftmaxClicked
+                      : ANALYTICS_EVENTS.observatoryNavbarActAsExternalClicked,
+                    { source: ANALYTICS_SOURCES.observatoryNavbar },
+                  );
                   toggleActAsExternal();
                   close();
                   router.refresh();
@@ -75,7 +86,12 @@ export const UserDropdown: FC<{ currentUser: string; devMode: boolean }> = ({
               title="Sign out"
               onClick={() => {
                 close();
-                signOut();
+                performTrackedSignOut({
+                  event: ANALYTICS_EVENTS.observatoryNavbarSignOutClicked,
+                  properties: {
+                    source: ANALYTICS_SOURCES.observatoryNavbar,
+                  },
+                });
               }}
             />
           )}

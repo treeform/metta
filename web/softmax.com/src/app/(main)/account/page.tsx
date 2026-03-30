@@ -3,6 +3,8 @@ import { AccountSignInPrompt } from "@/components/account/AccountSignInPrompt";
 import { H2 } from "@/components/H2";
 import { LinkButton } from "@/components/LinkButton";
 import { auth } from "@/lib/auth";
+import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
+import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 import { prisma } from "@/lib/db/prisma";
 
 export const metadata = {
@@ -78,7 +80,14 @@ export default async function AccountPage() {
           </div>
           <div className="flex gap-4">
             {profileCompleted && (
-              <LinkButton href="/observatory" theme="primary">
+              <LinkButton
+                href="/observatory"
+                theme="primary"
+                analyticsEvent={
+                  ANALYTICS_EVENTS.accountPageObservatoryOpenClicked
+                }
+                analyticsProperties={{ source: ANALYTICS_SOURCES.accountPage }}
+              >
                 Open Observatory
               </LinkButton>
             )}

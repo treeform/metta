@@ -9,7 +9,10 @@ import Google from "next-auth/providers/google";
 
 import { PrismaAdapter } from "@auth/prisma-adapter";
 
+import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
+import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 import { announceNewSoftmaxSignup } from "@/lib/discord-announcements";
+import { captureServerAnalyticsEvent } from "@/lib/analytics/server";
 import { prisma } from "./db/prisma";
 
 function buildAuthConfig(): NextAuthConfig {
@@ -115,9 +118,38 @@ function buildAuthConfig(): NextAuthConfig {
     },
     events: {
       async signIn({ user, account, profile, isNewUser }) {
-        if (!isNewUser || !account) {
+        if (!account) {
           return;
         }
+        if (!user.id) {
+          throw new Error("Expected authenticated user to have an id");
+        }
+
+        await captureServerAnalyticsEvent({
+          distinctId: user.id,
+          event: ANALYTICS_EVENTS.apiAccountSignedIn,
+          properties: {
+            is_new_user: isNewUser,
+            provider: account.provider,
+            source: ANALYTICS_SOURCES.api,
+          },
+        });
+
+        if (isNewUser) {
+          await captureServerAnalyticsEvent({
+            distinctId: user.id,
+            event: ANALYTICS_EVENTS.apiAccountCreated,
+            properties: {
+              provider: account.provider,
+              source: ANALYTICS_SOURCES.api,
+            },
+          });
+        }
+
+        if (!isNewUser) {
+          return;
+        }
+
         await announceNewSoftmaxSignup({ user, account, profile });
       },
     },

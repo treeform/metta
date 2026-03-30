@@ -1,10 +1,14 @@
 import crypto from "crypto";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { AccountCard } from "@/components/account/AccountCard";
 import { AccountSignInPrompt } from "@/components/account/AccountSignInPrompt";
+import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
+import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
+import { captureServerAnalyticsEvent } from "@/lib/analytics/server";
 
 import { getCliCallbackState } from "./callback";
 
@@ -40,6 +44,17 @@ export default async function CliLoginPage({
     ? callbackParam[0]
     : callbackParam;
   const { callback, hasInvalidCallback } = getCliCallbackState(callbackValue);
+  const callbackOrigin = (() => {
+    if (!callback) {
+      return null;
+    }
+
+    try {
+      return new URL(callback).origin;
+    } catch {
+      return null;
+    }
+  })();
 
   if (hasInvalidCallback) {
     return <CliLoginErrorCard />;
@@ -80,6 +95,7 @@ export default async function CliLoginPage({
   });
 
   if (dbUser?.profileCompleted) {
+    const headerStore = await headers();
     const token = crypto.randomBytes(32).toString("base64url");
     const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
     const expirationTime = new Date();
@@ -91,6 +107,17 @@ export default async function CliLoginPage({
         name: "CLI Token",
         tokenHash,
         expirationTime,
+      },
+    });
+
+    await captureServerAnalyticsEvent({
+      requestHeaders: headerStore,
+      distinctId: session.user.id,
+      event: ANALYTICS_EVENTS.apiCliLoginTokenIssued,
+      properties: {
+        callback_present: !!callback,
+        callback_origin: callbackOrigin,
+        source: ANALYTICS_SOURCES.api,
       },
     });
 

@@ -4,6 +4,8 @@
  */
 
 import Link from "next/link";
+import { ApplyButton } from "./ApplyButton";
+import { JOB_SLUGS } from "./constants";
 
 const FONT_URL =
   "https://fonts.googleapis.com/css2?family=Merriweather:ital,opsz,wght@0,18..144,300..900;1,18..144,300..900&family=Merriweather+Sans:ital,wght@0,300..800;1,300..800&display=swap";
@@ -160,7 +162,7 @@ const RolesIndex = () => (
       }}
     >
       <li className="contents-row">
-        <a href="#software-engineer" className="contents-entry">
+        <a href={`#${JOB_SLUGS.softwareEngineer}`} className="contents-entry">
           <span className="contents-index">I</span>
           <div>
             <span className="contents-link">Software Engineer</span>
@@ -169,7 +171,7 @@ const RolesIndex = () => (
         </a>
       </li>
       <li className="contents-row">
-        <a href="#software-engineer-contractor" className="contents-entry">
+        <a href={`#${JOB_SLUGS.sdeContractor}`} className="contents-entry">
           <span className="contents-index">II</span>
           <div>
             <span className="contents-link">
@@ -181,30 +183,6 @@ const RolesIndex = () => (
       </li>
     </ol>
   </nav>
-);
-
-const ApplyButton = () => (
-  <a
-    href={APPLY_URL}
-    target="_blank"
-    rel="noopener noreferrer"
-    className="apply-btn"
-    style={{
-      display: "inline-block",
-      marginTop: "0.7rem",
-      padding: "0.68em 1.28em",
-      font: "600 17px/1 'Merriweather Sans', sans-serif",
-      color: "#fffdf4",
-      background: "linear-gradient(150deg, #1a3875 0%, #0e2758 100%)",
-      border: "1.5px solid #859ebe",
-      borderRadius: "4px",
-      textDecoration: "none",
-      letterSpacing: "0.02em",
-      boxShadow: "0 2px 8px rgba(14, 39, 88, 0.18)",
-    }}
-  >
-    Apply
-  </a>
 );
 
 // ─── Icon ──────────────────────────────────────────────────────────────────
@@ -440,7 +418,7 @@ export default function JobsPage() {
           <RolesIndex />
 
           {/* ── JOB 1: SOFTWARE ENGINEER ────────────────────────────────────── */}
-          <H2 id="software-engineer" sectionMark="I">
+          <H2 id={JOB_SLUGS.softwareEngineer} sectionMark="I">
             Software Engineer
           </H2>
           <Meta>San Francisco, CA · Full-time</Meta>
@@ -523,12 +501,12 @@ export default function JobsPage() {
             principal engineer at larger organizations.
           </P>
 
-          <ApplyButton />
+          <ApplyButton jobSlug={JOB_SLUGS.softwareEngineer} />
 
           <Divider margin="2.45rem 0" />
 
           {/* ── JOB 2: CONTRACTOR ───────────────────────────────────────────── */}
-          <H2 id="software-engineer-contractor" sectionMark="II">
+          <H2 id={JOB_SLUGS.sdeContractor} sectionMark="II">
             Software Engineer — Contractor
           </H2>
           <Meta>Remote · Global · From $60/hr</Meta>
@@ -589,7 +567,7 @@ export default function JobsPage() {
             <li>Background in data visualization or analytics tools</li>
           </UL>
 
-          <ApplyButton />
+          <ApplyButton jobSlug={JOB_SLUGS.sdeContractor} />
 
           <Divider margin="2.45rem 0" />
 

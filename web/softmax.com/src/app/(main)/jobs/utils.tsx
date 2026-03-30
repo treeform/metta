@@ -8,6 +8,7 @@ import {
   getMdxDocument,
   MdxDocument,
 } from "@/lib/mdxCollection";
+import { JOB_SLUGS } from "./constants";
 
 const jobSchema = z.object({
   name: z.string(),
@@ -18,8 +19,8 @@ export type Job = MdxDocument<typeof jobSchema>;
 
 const dir = "src/app/(main)/jobs/jobs";
 const legacyJobAnchors = {
-  softwareengineer: "software-engineer",
-  sdecontractor: "software-engineer-contractor",
+  [JOB_SLUGS.softwareEngineer]: JOB_SLUGS.softwareEngineer,
+  [JOB_SLUGS.sdeContractor]: JOB_SLUGS.sdeContractor,
 } as const;
 
 const AboutSoftmax = () => (

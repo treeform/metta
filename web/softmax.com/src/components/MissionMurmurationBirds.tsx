@@ -1,6 +1,9 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
+import { captureAnalyticsEvent } from "@/lib/analytics/client";
+import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
+import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 
 type Boid = {
   x: number;
@@ -32,6 +35,7 @@ const FOOD_CONSUMPTION_RATE = 0.00014;
 const FOOD_DROPS_ENABLED = true;
 const BOID_STROKES = ["#8f5b3f", "#b36e4e", "#6e8050", "#9a6a8a"];
 const BIRD_SCALE = 1.28;
+const MIN_INCREMENTAL_DWELL_MS = 1000;
 
 function clampSpeed(vx: number, vy: number): [number, number] {
   const speed = Math.hypot(vx, vy) || 1;
@@ -75,6 +79,8 @@ export function MissionMurmurationBirds() {
     let isInViewport = true;
     let isDocumentVisible = document.visibilityState === "visible";
     let isTouchMode = false;
+    let hoverStartedAt: number | null = null;
+    let pointerDwellMs = 0;
     const pointer = {
       x: 0,
       y: 0,
@@ -138,6 +144,30 @@ export function MissionMurmurationBirds() {
       pointer.active = true;
     };
 
+    const maybeCaptureDwell = (incrementalDwellMs: number) => {
+      if (incrementalDwellMs < MIN_INCREMENTAL_DWELL_MS) {
+        return;
+      }
+
+      captureAnalyticsEvent(ANALYTICS_EVENTS.homepageBoydAreaDwelled, {
+        source: ANALYTICS_SOURCES.homepage,
+        interaction_type: "pointer",
+        incremental_dwell_s: Math.round((incrementalDwellMs / 1000) * 10) / 10,
+        cumulative_dwell_s: Math.round((pointerDwellMs / 1000) * 10) / 10,
+      });
+    };
+
+    const endPointerHover = () => {
+      if (hoverStartedAt === null) {
+        return;
+      }
+
+      const incrementalDwellMs = performance.now() - hoverStartedAt;
+      pointerDwellMs += incrementalDwellMs;
+      hoverStartedAt = null;
+      maybeCaptureDwell(incrementalDwellMs);
+    };
+
     const placeFoodDrop = (event: PointerEvent) => {
       if (!FOOD_DROPS_ENABLED || isTouchMode || event.button !== 0) {
         return;
@@ -156,6 +186,14 @@ export function MissionMurmurationBirds() {
 
     const handlePointerDown = (event: PointerEvent) => {
       updatePointer(event);
+      const interactionType =
+        event.pointerType === "touch" ? "touch" : "pointer";
+
+      captureAnalyticsEvent(ANALYTICS_EVENTS.homepageBoydAreaClicked, {
+        source: ANALYTICS_SOURCES.homepage,
+        interaction_type: event.pointerType === "touch" ? "touch" : "pointer",
+      });
+
       placeFoodDrop(event);
     };
 
@@ -166,7 +204,15 @@ export function MissionMurmurationBirds() {
     };
 
     const clearPointer = () => {
+      endPointerHover();
       pointer.active = false;
+    };
+
+    const handlePointerEnter = () => {
+      if (isTouchMode || hoverStartedAt !== null) {
+        return;
+      }
+      hoverStartedAt = performance.now();
     };
 
     const drawFoodDrop = (drop: FoodDrop, now: number) => {
@@ -471,6 +517,7 @@ export function MissionMurmurationBirds() {
 
     observer.observe(container);
     resizeObserver.observe(canvas);
+    container.addEventListener("pointerenter", handlePointerEnter);
     container.addEventListener("pointermove", updatePointer);
     container.addEventListener("pointerdown", handlePointerDown);
     container.addEventListener("pointerup", handlePointerEnd);
@@ -483,11 +530,13 @@ export function MissionMurmurationBirds() {
     return () => {
       observer.disconnect();
       resizeObserver.disconnect();
+      container.removeEventListener("pointerenter", handlePointerEnter);
       container.removeEventListener("pointermove", updatePointer);
       container.removeEventListener("pointerdown", handlePointerDown);
       container.removeEventListener("pointerup", handlePointerEnd);
       container.removeEventListener("pointercancel", handlePointerEnd);
       container.removeEventListener("pointerleave", clearPointer);
+      endPointerHover();
       touchMedia.removeEventListener("change", updateInteractionMode);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("resize", resize);

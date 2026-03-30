@@ -12,6 +12,9 @@ import { HomepageAuthLink } from "@/components/HomepageAuthLink";
 import { HomepageAgentPrompt } from "@/components/HomepageAgentPrompt";
 import { HomepageHeroVideo } from "@/components/HomepageHeroVideo";
 import { MissionMurmurationBirds } from "@/components/MissionMurmurationBirds";
+import { TrackedLink } from "@/components/analytics/TrackedLink";
+import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
+import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 import Link from "next/link";
 
 const FONT_URL =
@@ -514,9 +517,16 @@ export default function Home() {
             <SectionIntro>
               Cogames are social intelligence games, and{" "}
               <span className="inline-package-link">
-                <IasLink href="https://github.com/Metta-AI/cogames">
+                <TrackedLink
+                  href="https://github.com/Metta-AI/cogames"
+                  className="ias-link"
+                  analyticsEvent={ANALYTICS_EVENTS.homepageCogamesRepoClicked}
+                  analyticsProperties={{ source: ANALYTICS_SOURCES.homepage }}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   cogames
-                </IasLink>
+                </TrackedLink>
               </span>{" "}
               is our open source package and live benchmark to play them.
             </SectionIntro>
@@ -606,9 +616,20 @@ export default function Home() {
                       >
                         Get started with our{" "}
                         <span className="inline-package-link">
-                          <IasLink href="https://github.com/Metta-AI/cogames/blob/main/README.md">
+                          <TrackedLink
+                            href="https://github.com/Metta-AI/cogames/tree/main?tab=readme-ov-file#quick-start"
+                            className="ias-link"
+                            analyticsEvent={
+                              ANALYTICS_EVENTS.homepageCogamesReadmeClicked
+                            }
+                            analyticsProperties={{
+                              source: ANALYTICS_SOURCES.homepage,
+                            }}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
                             README
-                          </IasLink>
+                          </TrackedLink>
                         </span>
                         .
                       </p>

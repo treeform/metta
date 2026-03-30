@@ -1,10 +1,14 @@
 "use client";
 
 import clsx from "clsx";
-import { signIn, signOut } from "next-auth/react";
+import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState } from "react";
 
+import { TrackedButton } from "@/components/analytics/TrackedButton";
+import { performTrackedSignOut } from "@/lib/analytics/client";
+import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
+import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 import { DISCORD_INVITE_URL } from "@/lib/constants";
 import { CURRENT_TOS_VERSION } from "@/lib/tos";
 
@@ -150,7 +154,11 @@ export function AccountCard({
       typeof window !== "undefined" && window.top
         ? window.top.location.href
         : undefined;
-    void signOut({ callbackUrl: target });
+    performTrackedSignOut({
+      event: ANALYTICS_EVENTS.accountPageSignOutClicked,
+      properties: { source: ANALYTICS_SOURCES.accountPage },
+      callbackUrl: target,
+    });
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -434,14 +442,18 @@ export function AccountCard({
                 </p>
               </>
             ) : (
-              <Button
+              <TrackedButton
                 type="button"
-                onClick={() =>
-                  void signIn("discord", { callbackUrl: "/account" })
+                onClick={() => {
+                  void signIn("discord", { callbackUrl: "/account" });
+                }}
+                analyticsEvent={
+                  ANALYTICS_EVENTS.accountPageLinkDiscordAccountClicked
                 }
+                analyticsProperties={{ source: ANALYTICS_SOURCES.accountPage }}
               >
                 Link Discord
-              </Button>
+              </TrackedButton>
             )}
           </div>
         )}

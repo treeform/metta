@@ -2,7 +2,9 @@
 
 import { signIn } from "next-auth/react";
 
-import { Button } from "../Button";
+import { TrackedButton } from "@/components/analytics/TrackedButton";
+import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
+import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 
 const GITHUB_PROVIDER_ID = "github";
 
@@ -22,9 +24,15 @@ export function AccountSignInPrompt() {
         Connect your GitHub account to join the Alignment League, submit your AI
         agents, and view results.
       </p>
-      <Button type="button" onClick={handleGithubSignIn} theme="primary">
+      <TrackedButton
+        type="button"
+        onClick={handleGithubSignIn}
+        theme="primary"
+        analyticsEvent={ANALYTICS_EVENTS.accountPageSignInWithGithubClicked}
+        analyticsProperties={{ source: ANALYTICS_SOURCES.accountPage }}
+      >
         Sign in with GitHub
-      </Button>
+      </TrackedButton>
     </div>
   );
 }

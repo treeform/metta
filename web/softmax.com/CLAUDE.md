@@ -15,3 +15,7 @@ For first-time setup in a fresh local environment:
 
 - start Postgres: `metta dev postgres up -d`
 - run migrations: `metta dev softmax-com-db-migrate`
+
+## Analytics
+
+For click instrumentation, prefer `TrackedLink` and `TrackedButton` over inline `captureAnalyticsEvent(...)` calls; define event names in `src/lib/analytics/events.ts`.

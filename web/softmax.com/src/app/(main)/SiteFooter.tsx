@@ -1,8 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { FC, SVGProps } from "react";
 
+import { TrackedLink } from "@/components/analytics/TrackedLink";
+import { ANALYTICS_EVENTS, AnalyticsEventName } from "@/lib/analytics/events";
+import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 import {
   CONTACT_EMAIL,
   CONTACT_EMAIL_MAILTO,
@@ -12,21 +14,24 @@ import {
 const IconLink: FC<{
   href: string;
   label: string;
+  analyticsEvent: AnalyticsEventName;
   children: React.ReactNode;
   className?: string;
-}> = ({ href, label, children, className }) => (
-  <a
+}> = ({ href, label, analyticsEvent, children, className }) => (
+  <TrackedLink
     href={href}
     target="_blank"
     rel="noopener noreferrer"
-    aria-label={label}
+    ariaLabel={label}
+    analyticsEvent={analyticsEvent}
+    analyticsProperties={{ source: ANALYTICS_SOURCES.footer }}
     className={
       className ??
       "text-[#999] transition-colors duration-200 hover:text-[#333]"
     }
   >
     {children}
-  </a>
+  </TrackedLink>
 );
 
 const iconProps: SVGProps<SVGSVGElement> = {
@@ -58,13 +63,25 @@ export const SiteFooter: FC = () => {
   return (
     <footer className="w-full pt-6 pb-10 text-center text-sm leading-snug">
       <div className="flex justify-center gap-5 pb-4">
-        <IconLink href={DISCORD_INVITE_URL} label="Discord">
+        <IconLink
+          href={DISCORD_INVITE_URL}
+          label="Discord"
+          analyticsEvent={ANALYTICS_EVENTS.footerDiscordClicked}
+        >
           <DiscordIcon />
         </IconLink>
-        <IconLink href="https://x.com/softmaxresearch" label="X (Twitter)">
+        <IconLink
+          href="https://x.com/softmaxresearch"
+          label="X (Twitter)"
+          analyticsEvent={ANALYTICS_EVENTS.footerTwitterClicked}
+        >
           <XIcon />
         </IconLink>
-        <IconLink href="https://github.com/metta-ai" label="GitHub">
+        <IconLink
+          href="https://github.com/metta-ai"
+          label="GitHub"
+          analyticsEvent={ANALYTICS_EVENTS.footerGithubClicked}
+        >
           <GitHubIcon />
         </IconLink>
       </div>
@@ -73,17 +90,32 @@ export const SiteFooter: FC = () => {
         may we all find alignment - softmax, 2025-2026
       </p>
       <p className="my-1">
-        <Link href={CONTACT_EMAIL_MAILTO} className="ias-link ias-link-muted">
+        <TrackedLink
+          href={CONTACT_EMAIL_MAILTO}
+          className="ias-link ias-link-muted"
+          analyticsEvent={ANALYTICS_EVENTS.footerContactEmailClicked}
+          analyticsProperties={{ source: ANALYTICS_SOURCES.footer }}
+        >
           {CONTACT_EMAIL}
-        </Link>
+        </TrackedLink>
         <span className="mx-2 text-[#ccc]">·</span>
-        <Link href="/terms" className="ias-link ias-link-muted">
+        <TrackedLink
+          href="/terms"
+          className="ias-link ias-link-muted"
+          analyticsEvent={ANALYTICS_EVENTS.footerTermsClicked}
+          analyticsProperties={{ source: ANALYTICS_SOURCES.footer }}
+        >
           Terms of Service
-        </Link>
+        </TrackedLink>
         <span className="mx-2 text-[#ccc]">·</span>
-        <Link href="/privacy" className="ias-link ias-link-muted">
+        <TrackedLink
+          href="/privacy"
+          className="ias-link ias-link-muted"
+          analyticsEvent={ANALYTICS_EVENTS.footerPrivacyClicked}
+          analyticsProperties={{ source: ANALYTICS_SOURCES.footer }}
+        >
           Privacy Policy
-        </Link>
+        </TrackedLink>
       </p>
     </footer>
   );
