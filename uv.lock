@@ -848,7 +848,7 @@ wheels = [
 
 [[package]]
 name = "cortexcore"
-version = "0.1.7"
+version = "0.1.8"
 source = { editable = "packages/cortex" }
 dependencies = [
     { name = "einops" },
