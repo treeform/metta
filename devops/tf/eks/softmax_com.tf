@@ -1,3 +1,32 @@
+data "aws_caller_identity" "current" {}
+
+resource "aws_bedrock_inference_profile" "softmax_com_haiku" {
+  name        = "softmax-com-haiku"
+  description = "Softmax.com default chat inference profile"
+
+  model_source {
+    copy_from = "arn:aws:bedrock:${var.region}:${data.aws_caller_identity.current.account_id}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0"
+  }
+}
+
+resource "aws_bedrock_inference_profile" "softmax_com_opus" {
+  name        = "softmax-com-opus"
+  description = "Softmax.com Rheomode inference profile"
+
+  model_source {
+    copy_from = "arn:aws:bedrock:${var.region}:${data.aws_caller_identity.current.account_id}:inference-profile/global.anthropic.claude-opus-4-6-v1"
+  }
+}
+
+resource "aws_bedrock_inference_profile" "softmax_com_sonnet" {
+  name        = "softmax-com-sonnet"
+  description = "Softmax.com stronger general-purpose inference profile"
+
+  model_source {
+    copy_from = "arn:aws:bedrock:${var.region}:${data.aws_caller_identity.current.account_id}:inference-profile/global.anthropic.claude-sonnet-4-5-20250929-v1:0"
+  }
+}
+
 module "softmax_com_irsa" {
   source  = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts-eks"
   version = "~> 5.34"
@@ -22,17 +51,20 @@ resource "aws_iam_policy" "softmax_com_bedrock" {
   name = "softmax-com-bedrock-access"
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect = "Allow"
-      Action = [
-        "bedrock:InvokeModel",
-        "bedrock:InvokeModelWithResponseStream",
-      ]
-      Resource = [
-        "arn:aws:bedrock:*:*:inference-profile/*",
-        "arn:aws:bedrock:*:*:foundation-model/*",
-      ]
-    }]
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "bedrock:InvokeModel",
+          "bedrock:InvokeModelWithResponseStream",
+        ]
+        Resource = [
+          aws_bedrock_inference_profile.softmax_com_haiku.arn,
+          aws_bedrock_inference_profile.softmax_com_sonnet.arn,
+          aws_bedrock_inference_profile.softmax_com_opus.arn,
+        ]
+      },
+    ]
   })
 }
 

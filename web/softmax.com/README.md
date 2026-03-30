@@ -26,10 +26,28 @@ Recommended workflow:
 3. Confirm events in PostHog live events for the non-production project.
 4. Generate a short local session and confirm the replay appears.
 
-### Production Bedrock setup
+### Local Bedrock setup for Recyclopedia
 
-Softmax.com LLM calls should run server-side through Amazon Bedrock from the
-Next.js app.
+Softmax.com LLM calls run server-side through Amazon Bedrock from the Next.js app.
+
+For local development:
+
+1. Authenticate with AWS SSO using a profile that has Bedrock access, for example:
+   `aws sso login --profile softmax`
+2. Export an AWS profile and region in the shell where you start the site:
+   `export AWS_PROFILE=softmax`
+   `export AWS_REGION=us-east-1`
+3. Start the frontend with `metta dev softmax-com --backend local`
+
+You can exercise the local route with:
+
+```bash
+curl -X POST http://localhost:3002/api/recyclopedia/chat \
+  -H 'content-type: application/json' \
+  -d '{"slug":"recyclopedia","question":"Summarize this note."}'
+```
+
+### Production Bedrock setup
 
 - The `softmax-com` frontend should run with a dedicated Kubernetes service account.
 - Keep all provider auth server-side; do not expose model credentials to the browser.

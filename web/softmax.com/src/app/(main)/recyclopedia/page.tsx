@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import Link from "next/link";
 
+import { PageChatWidget } from "./PageChatWidget";
 import { RecyclopediaHeader } from "./RecyclopediaHeader";
 import styles from "./recyclopedia.module.css";
 import { formatListDate, getSortedNotes } from "./utils";
@@ -16,10 +17,18 @@ export default async function RecyclopediaPage() {
   const featuredNotes = notes.filter((note) => note.frontmatter.featured);
   const notesToShow =
     featuredNotes.length > 0 ? featuredNotes : notes.slice(0, 8);
+  const pageContext = [
+    "You are looking at the Recyclopedia index page.",
+    "Available notes on this page:",
+    ...notesToShow.map(
+      (note) =>
+        `- ${note.frontmatter.title}: ${note.frontmatter.snippet ?? note.frontmatter.excerpt ?? "No summary available."}`,
+    ),
+  ].join("\n");
 
   return (
     <div className={styles.page}>
-      <main className={styles.main}>
+      <main id="recyclopedia-page-content" className={styles.main}>
         <RecyclopediaHeader isIndex />
 
         <dl className={styles.macrodata}>
@@ -63,6 +72,10 @@ export default async function RecyclopediaPage() {
           </ul>
         </section>
       </main>
+      <PageChatWidget
+        pageTitle="Recyclopedia Index"
+        pageContext={pageContext}
+      />
     </div>
   );
 }

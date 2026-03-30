@@ -1,6 +1,8 @@
 import "server-only";
 
+import fs from "fs/promises";
 import { MDXComponents } from "mdx/types";
+import path from "path";
 import { z } from "zod";
 
 import {
@@ -81,4 +83,11 @@ export async function getNote(slug: string): Promise<Note> {
     slug,
     components: noteMdxComponents,
   });
+}
+
+export async function getNoteSource(slug: string): Promise<string> {
+  return await fs.readFile(
+    path.join("src/app/(main)/recyclopedia/notes", `${slug}.mdx`),
+    "utf-8",
+  );
 }

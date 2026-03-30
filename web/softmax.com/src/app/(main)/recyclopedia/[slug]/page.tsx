@@ -1,8 +1,9 @@
 import { Metadata } from "next";
 
+import { PageChatWidget } from "../PageChatWidget";
 import { RecyclopediaHeader } from "../RecyclopediaHeader";
 import styles from "../recyclopedia.module.css";
-import { getNote, getSortedNotes } from "../utils";
+import { getNote, getNoteSource, getSortedNotes } from "../utils";
 
 export const dynamicParams = false;
 
@@ -19,13 +20,16 @@ export default async function RecyclopediaNotePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const note = await getNote(slug);
+  const [note, noteSource] = await Promise.all([
+    getNote(slug),
+    getNoteSource(slug),
+  ]);
   const period = note.frontmatter.period ?? formatPeriod(note.frontmatter.date);
   const related = note.frontmatter.related ?? [];
 
   return (
     <div className={styles.page}>
-      <main className={styles.main}>
+      <main id="recyclopedia-page-content" className={styles.main}>
         <RecyclopediaHeader />
 
         <dl className={styles.macrodata}>
@@ -68,6 +72,10 @@ export default async function RecyclopediaNotePage({
 
         <article className={styles.noteBody}>{note.content}</article>
       </main>
+      <PageChatWidget
+        pageTitle={note.frontmatter.title}
+        pageContext={noteSource}
+      />
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import "server-only";
 
+import fs from "fs/promises";
 import { MDXComponents } from "mdx/types";
+import path from "path";
 import { z } from "zod";
 
 import {
@@ -128,4 +130,11 @@ export async function getPost(slug: string): Promise<Post> {
     slug,
     components: blogMdxComponents,
   });
+}
+
+export async function getPostSource(slug: string): Promise<string> {
+  return await fs.readFile(
+    path.join("src/app/(main)/blog/posts", `${slug}.mdx`),
+    "utf-8",
+  );
 }
