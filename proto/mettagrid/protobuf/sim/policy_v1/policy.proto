@@ -70,6 +70,7 @@ message AgentActions {
 
     // action_id indexes into GameRules.Action
     repeated int32 action_id = 2 [json_name="action_id"];
+
 }
 
 message BatchStepResponse {
@@ -113,6 +114,13 @@ message GameRules {
 // PolicyEnvInterface describes the environment interface for policy
 // initialization. This provides all the information a policy needs to
 // understand the observation and action spaces.
+// Optional talk-mode config for policy initialization.
+// Presence means talk is enabled for the environment.
+message TalkConfig {
+    int32 max_length = 1 [json_name="max_length"];
+    int32 cooldown_steps = 2 [json_name="cooldown_steps"];
+}
+
 message PolicyEnvInterface {
     // Feature specifications for parsing token-based observations.
     // Each token has a feature ID that maps to a spec.
@@ -140,6 +148,9 @@ message PolicyEnvInterface {
 
     // Width of the egocentric observation window in grid cells.
     int32 obs_width = 8 [json_name="obs_width"];
+
+    // Talk sidecar capabilities for this environment.
+    TalkConfig talk = 9 [json_name="talk"];
 }
 
 // PreparePolicyRequest informs the policy of the upcoming game's
