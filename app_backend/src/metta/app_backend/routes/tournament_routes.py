@@ -130,6 +130,7 @@ class FreeplayDetails(BaseModel):
     user_id: str
     matches_remaining: int
     last_match_at: datetime | None
+    entered_at: datetime | None
     pool: str
 
 
@@ -968,6 +969,7 @@ def create_tournament_router() -> APIRouter:
                         user_id=policy.user_id,
                         matches_remaining=max(0, budget - match_count - in_prog),
                         last_match_at=last_match_at.get(pp.id),
+                        entered_at=pp.created_at,
                         pool=pool_name,
                     ),
                 )

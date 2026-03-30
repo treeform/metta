@@ -1524,6 +1524,8 @@ export interface components {
       matches_remaining: number;
       /** Last Match At */
       last_match_at: string | null;
+      /** Entered At */
+      entered_at: string | null;
       /** Pool */
       pool: string;
     };

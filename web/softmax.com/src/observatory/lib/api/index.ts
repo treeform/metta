@@ -130,6 +130,7 @@ export type FreeplayDetails = {
   user_id: string;
   matches_remaining: number;
   last_match_at: string | null;
+  entered_at: string | null;
   pool: string;
 };
 export type FreeplayResultEntry = {

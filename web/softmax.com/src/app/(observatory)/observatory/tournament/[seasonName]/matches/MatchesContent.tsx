@@ -1,7 +1,7 @@
 import { PaginatedControls } from "@observatory/components/PaginatedControls";
 import { StyledLink } from "@observatory/components/StyledLink";
 import type { PolicySummary, SeasonMatchSummary } from "@observatory/lib/api";
-import { matchesRoute } from "@observatory/lib/routes";
+import { matchesRoute, policyVersionRoute } from "@observatory/lib/routes";
 import type { SeasonTabMode } from "@observatory/lib/tournament/tabMode";
 
 import { MatchesTable } from "../MatchesTable";
@@ -61,13 +61,7 @@ export function MatchesContent({
           renderPlayerLink={(p, i) => (
             <StyledLink
               key={i}
-              href={matchesRoute(seasonName, {
-                stage: stage || undefined,
-                pool_names: poolNames,
-                policy_version_ids: [p.policy.id],
-                match_page: 0,
-                mode,
-              })}
+              href={policyVersionRoute(p.policy.id)}
               theme="muted"
               className="font-mono text-xs"
             >

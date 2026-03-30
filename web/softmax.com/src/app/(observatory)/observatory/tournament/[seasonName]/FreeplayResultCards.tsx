@@ -1,10 +1,12 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { PercentileSparkChart } from "@observatory/components/PercentileSparkChart";
 import type { FreeplayResultEntry } from "@observatory/lib/api";
+
+const POLICIES_PAGE_SIZE = 12;
 
 function FreeplayResultCard({
   entry,
@@ -29,55 +31,61 @@ function FreeplayResultCard({
     <button
       type="button"
       onClick={onClick}
-      className={`border-border bg-surface flex w-full cursor-pointer flex-col gap-3 rounded-lg border p-4 text-left shadow-sm transition-all ${selected ? "ring-2 ring-blue-500" : "hover:border-blue-400/50"}`}
+      className={`border-border bg-surface flex w-full cursor-pointer flex-col gap-1.5 rounded-md border px-3 py-2 text-left transition-all ${selected ? "ring-2 ring-blue-500" : "hover:border-blue-400/50"}`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate font-medium text-blue-500">
+        <span className="truncate text-sm font-medium text-blue-500">
           {lb.policy.name}:v{lb.policy.version}
         </span>
+        {fp.entered_at && (
+          <span className="shrink-0 text-[10px] text-white/30">
+            {new Date(fp.entered_at).toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+            })}
+            ,{" "}
+            {new Date(fp.entered_at)
+              .toLocaleTimeString("en-US", {
+                hour: "numeric",
+                minute: "2-digit",
+                hour12: true,
+              })
+              .toLowerCase()}
+          </span>
+        )}
         {isInEntryPool ? (
           <span className="shrink-0 rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-medium text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400">
-            Qualifying ({lb.matches}/{totalBudget})
+            Qualifying
           </span>
         ) : fp.matches_remaining > 0 ? (
           <span className="shrink-0 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900/30 dark:text-blue-400">
-            Competing ({lb.matches}/{totalBudget})
+            Playing
           </span>
-        ) : (
-          <span className="shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900/30 dark:text-green-400">
-            Qualified
-          </span>
-        )}
+        ) : null}
       </div>
-
-      <div className="flex items-baseline gap-2">
+      <div className="flex items-center gap-2">
         {lb.matches > 0 ? (
-          <>
-            <span className="font-mono text-lg">{lb.score.toPrecision(4)}</span>
+          <span className="font-mono text-xs">
+            {lb.score.toPrecision(4)}
             {lb.score_stddev != null && (
-              <span className="text-foreground-muted font-mono text-xs">
+              <span className="text-foreground-muted">
+                {" "}
                 +/- {lb.score_stddev.toPrecision(3)}
               </span>
             )}
-          </>
-        ) : (
-          <span className="text-foreground-muted text-sm">
-            Waiting for matches...
           </span>
+        ) : (
+          <span className="text-foreground-muted text-xs">pending</span>
         )}
-      </div>
-
-      {percentileValues.length > 0 && (
-        <PercentileSparkChart
-          percentiles={percentiles}
-          poolMin={poolMin}
-          poolMax={poolMax}
-        />
-      )}
-
-      <div className="text-foreground-muted text-xs">
-        <span>
-          {lb.matches} / {totalBudget} matches
+        {percentileValues.length > 0 && (
+          <PercentileSparkChart
+            percentiles={percentiles}
+            poolMin={poolMin}
+            poolMax={poolMax}
+          />
+        )}
+        <span className="text-foreground-muted ml-auto text-xs">
+          {lb.matches}/{totalBudget}
         </span>
       </div>
     </button>
@@ -95,7 +103,7 @@ function CardGrid({
 }) {
   if (entries.length === 0) return null;
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
       {entries.map((entry) => (
         <FreeplayResultCard
           key={entry.leaderboard.policy.id}
@@ -161,20 +169,51 @@ export function FreeplayResultCards({
     });
   };
 
-  const allEntries = [...myPolicies, ...otherPolicies];
-  const isEmpty = allEntries.length === 0;
+  const [filter, setFilter] = useState<"yours" | "all">(
+    myPolicies.length > 0 ? "yours" : "all",
+  );
+  const [visibleCount, setVisibleCount] = useState(POLICIES_PAGE_SIZE);
+
+  const filtered =
+    filter === "yours" ? myPolicies : [...myPolicies, ...otherPolicies];
+  const visible = useMemo(
+    () => filtered.slice(0, visibleCount),
+    [filtered, visibleCount],
+  );
+  const hasMore = visible.length < filtered.length;
 
   return (
-    <div className="space-y-6">
-      <input
-        type="text"
-        value={searchValue}
-        onChange={(e) => handleSearchChange(e.target.value)}
-        placeholder="Search policies..."
-        className="border-border bg-surface text-foreground placeholder:text-foreground-muted w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
-      />
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <input
+          type="text"
+          value={searchValue}
+          onChange={(e) => handleSearchChange(e.target.value)}
+          placeholder="Search policies..."
+          className="border-border bg-surface text-foreground placeholder:text-foreground-muted flex-1 rounded-lg border px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+        />
+        <div className="flex shrink-0 gap-2">
+          {(["yours", "all"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => {
+                setFilter(value);
+                setVisibleCount(POLICIES_PAGE_SIZE);
+              }}
+              className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
+                filter === value
+                  ? "border-blue-400 bg-blue-200 text-blue-800 dark:border-blue-700 dark:bg-blue-900 dark:text-blue-200"
+                  : "border-border-strong text-foreground-subtle hover:bg-surface-alt hover:text-foreground"
+              }`}
+            >
+              {value === "yours" ? "Yours" : "All"}
+            </button>
+          ))}
+        </div>
+      </div>
 
-      {isEmpty && (
+      {visible.length === 0 && (
         <div className="text-foreground-muted py-8 text-center text-sm">
           {searchValue
             ? "No policies match your search."
@@ -182,32 +221,22 @@ export function FreeplayResultCards({
         </div>
       )}
 
-      {myPolicies.length > 0 && (
-        <section>
-          <h3 className="text-foreground mb-3 text-sm font-medium">
-            Your Policies
-          </h3>
-          <CardGrid
-            entries={myPolicies}
-            selectedId={selectedId}
-            onSelect={handleSelect}
-          />
-        </section>
-      )}
+      <CardGrid
+        entries={visible}
+        selectedId={selectedId}
+        onSelect={handleSelect}
+      />
 
-      {otherPolicies.length > 0 && (
-        <section>
-          {myPolicies.length > 0 && (
-            <h3 className="text-foreground mb-3 text-sm font-medium">
-              All Policies
-            </h3>
-          )}
-          <CardGrid
-            entries={otherPolicies}
-            selectedId={selectedId}
-            onSelect={handleSelect}
-          />
-        </section>
+      {hasMore && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() => setVisibleCount((c) => c + POLICIES_PAGE_SIZE)}
+            className="text-foreground-muted hover:text-foreground rounded-lg px-4 py-2 text-sm transition-colors hover:bg-blue-500/10"
+          >
+            Show more ({filtered.length - visible.length} remaining)
+          </button>
+        </div>
       )}
     </div>
   );
