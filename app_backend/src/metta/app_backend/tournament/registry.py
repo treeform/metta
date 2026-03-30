@@ -26,8 +26,10 @@ _ENABLED_SEASON_COMMISSIONERS: list[type[CommissionerBase]] = [
 
 
 if settings.ENABLE_MOCK_TOURNAMENTS:
+    from metta.app_backend.tournament.commissioners.mock_freeplay import MockFreeplayCommissioner
     from metta.app_backend.tournament.commissioners.teams.mock import MockTeamsCommissioner
 
+    _ENABLED_SEASON_COMMISSIONERS.append(MockFreeplayCommissioner)
     _ENABLED_SEASON_COMMISSIONERS.append(MockTeamsCommissioner)
 
 
