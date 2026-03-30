@@ -22,7 +22,7 @@ Every teacher self-registers via `@register_cuda_teacher("name")` on its policy 
 short name from the URI (`metta://policy/cinky` → `"cinky"`).
 
 URI query params are parsed by the policy's `__init__` and can override defaults:
-`metta://policy/cinky?map_w=88&map_h=88`
+`metta://policy/cinky?map_w=98&map_h=98`
 
 ### Compilation
 
@@ -86,7 +86,7 @@ in the `init_states` kernel. This avoids recompilation when map size changes.
 |---------|-----|-----|-------|
 | **thinky** | `metta://policy/thinky` | 128×128 compile-time | Largest, A* pathfinding, exploration |
 | **planky** | `metta://policy/planky` | runtime (default 128) | Medium, full planky logic, flat SPS across map sizes |
-| **cinky** | `metta://policy/cinky?map_w=88&map_h=88` | runtime (default 64, recommend 88) | Smallest/fastest, O(map area) sweeps |
+| **cinky** | `metta://policy/cinky?map_w=98&map_h=98` | runtime (defaults to machina_1 playable size, currently 98) | Smallest/fastest, O(map area) sweeps |
 
 ## Adding a New Teacher
 

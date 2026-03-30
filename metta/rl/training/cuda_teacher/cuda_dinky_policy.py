@@ -10,12 +10,25 @@ import numpy as np
 import torch
 from torch.utils.cpp_extension import load
 
+from cogames.games.cogs_vs_clips.missions.machina_1 import MACHINA_1_MAP_BUILDER
 from metta.rl.training.cuda_teacher import register_cuda_teacher
 from mettagrid.policy.policy import AgentPolicy, MultiAgentPolicy
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.simulator import Action, AgentObservation
 
 CUDA_DIR = Path(__file__).parent
+
+
+def _machina1_playable_map_size() -> tuple[int, int]:
+    map_w = MACHINA_1_MAP_BUILDER.width
+    map_h = MACHINA_1_MAP_BUILDER.height
+    assert map_w is not None
+    assert map_h is not None
+    border_width = MACHINA_1_MAP_BUILDER.border_width
+    return map_w + 2 * border_width, map_h + 2 * border_width
+
+
+DEFAULT_CINKY_MAP_W, DEFAULT_CINKY_MAP_H = _machina1_playable_map_size()
 
 
 def _sources_hash() -> str:
@@ -42,6 +55,22 @@ def _get_act(act: dict, key: str, default: int = 0) -> int:
     return act.get(key, default)
 
 
+def _resolve_cinky_map_size(
+    policy_uri: str,
+    *,
+    map_w: int = DEFAULT_CINKY_MAP_W,
+    map_h: int = DEFAULT_CINKY_MAP_H,
+) -> tuple[int, int]:
+    if not policy_uri:
+        return map_w, map_h
+    qs = parse_qs(urlparse(policy_uri).query)
+    if "map_w" in qs:
+        map_w = int(qs["map_w"][0])
+    if "map_h" in qs:
+        map_h = int(qs["map_h"][0])
+    return map_w, map_h
+
+
 @register_cuda_teacher("cinky")
 class CudaDinkyPolicy(MultiAgentPolicy):
     short_names = ["cinky"]
@@ -50,19 +79,12 @@ class CudaDinkyPolicy(MultiAgentPolicy):
         self,
         policy_env_info: PolicyEnvInterface,
         device: str = "cuda",
-        map_w: int = 64,
-        map_h: int = 64,
+        map_w: int = DEFAULT_CINKY_MAP_W,
+        map_h: int = DEFAULT_CINKY_MAP_H,
         policy_uri: str = "",
         **kwargs,
     ):
-        # Allow map_w/map_h to be overridden via URI query params, e.g.
-        # metta://policy/cinky?map_w=88&map_h=88
-        if policy_uri:
-            qs = parse_qs(urlparse(policy_uri).query)
-            if "map_w" in qs:
-                map_w = int(qs["map_w"][0])
-            if "map_h" in qs:
-                map_h = int(qs["map_h"][0])
+        map_w, map_h = _resolve_cinky_map_size(policy_uri, map_w=map_w, map_h=map_h)
         super().__init__(policy_env_info, device=device)
         self.device = torch.device(device if torch.cuda.is_available() else "cpu")
         self._map_w = map_w
