@@ -197,9 +197,10 @@ def install_system_packages(run_command=None, non_interactive: bool = False) -> 
                 packages.append("libopenal-dev")
             if packages:
                 info(f"Installing {', '.join(packages)} via apt...")
-                run_command(["sudo", "apt-get", "update"], non_interactive=non_interactive, capture_output=False)
+                # -E preserves env vars (HTTP_PROXY, etc.) so apt works behind proxies.
+                run_command(["sudo", "-E", "apt-get", "update"], non_interactive=non_interactive, capture_output=False)
                 run_command(
-                    ["sudo", "apt-get", "install", "-y"] + packages,
+                    ["sudo", "-E", "apt-get", "install", "-y"] + packages,
                     non_interactive=non_interactive,
                     capture_output=False,
                 )
