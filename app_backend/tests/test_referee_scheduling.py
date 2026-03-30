@@ -1,17 +1,32 @@
-from uuid import uuid4
+from __future__ import annotations
+
+from uuid import UUID, uuid4
 
 import pytest
 
+from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.models.tournament import PoolPlayer
 from metta.app_backend.tournament.commissioners.beta_cvc import BetaCvcCommissioner
 from metta.app_backend.tournament.referees.base import MatchCountEntry, MatchRequest
 from metta.app_backend.tournament.referees.cogsguard import CogsguardPairingReferee, CogsguardSelfPlayReferee
+from metta.app_backend.tournament.referees.cvc import CvcFreeplayReferee
+from metta.app_backend.tournament.referees.freeplay import (
+    _latest_version_player_ids,
+    _per_player_counts,
+)
 from metta.app_backend.tournament.referees.pairing import PairingReferee
 from metta.app_backend.tournament.referees.selfplay import SelfPlayReferee
 
 
 def _make_player(pool_id=None) -> PoolPlayer:
     return PoolPlayer(id=uuid4(), pool_id=pool_id or uuid4(), policy_version_id=uuid4())
+
+
+def _make_freeplay_player(policy_id: UUID | None = None, version: int = 1, pool_id: UUID | None = None) -> PoolPlayer:
+    policy_id = policy_id or uuid4()
+    pv = PolicyVersion(id=uuid4(), policy_id=policy_id, version=version)
+    pp = PoolPlayer(id=uuid4(), pool_id=pool_id or uuid4(), policy_version_id=pv.id, policy_version=pv)
+    return pp
 
 
 def _assert_match_requests_serializable(requests: list[MatchRequest]) -> None:
@@ -182,3 +197,127 @@ def test_cogsguard_referees_default_to_8_agents():
         [0, 0, 0, 0, 0, 0, 1, 1],
         [0, 0, 0, 0, 1, 1, 1, 1],
     ]
+
+
+# -- freeplay correctness --
+
+FREEPLAY_REFEREES = [CvcFreeplayReferee()]
+
+
+@pytest.mark.parametrize("referee", FREEPLAY_REFEREES, ids=lambda r: type(r).__name__)
+def test_freeplay_needs_two_players(referee):
+    p = _make_freeplay_player()
+    assert referee.get_matches_to_schedule([p], {}) == []
+
+
+@pytest.mark.parametrize("referee", FREEPLAY_REFEREES, ids=lambda r: type(r).__name__)
+def test_freeplay_schedules_within_budget(referee):
+    p1 = _make_freeplay_player()
+    p2 = _make_freeplay_player()
+    requests = referee.get_matches_to_schedule([p1, p2], {})
+    assert len(requests) == 2
+    for req in requests:
+        assert len(req.pool_player_ids) == 2
+
+
+@pytest.mark.parametrize("referee", FREEPLAY_REFEREES, ids=lambda r: type(r).__name__)
+def test_freeplay_respects_budget(referee):
+    p1 = _make_freeplay_player()
+    p2 = _make_freeplay_player()
+    combo = tuple(sorted([p1.id, p2.id]))
+    config = tuple(referee.match_configurations[0])
+    counts = {(combo, config): MatchCountEntry(referee.matches_per_player, 0, 0)}
+    requests = referee.get_matches_to_schedule([p1, p2], counts)
+    all_scheduled_ids = {pid for req in requests for pid in req.pool_player_ids}
+    assert p1.id not in all_scheduled_ids and p2.id not in all_scheduled_ids
+
+
+@pytest.mark.parametrize("referee", FREEPLAY_REFEREES, ids=lambda r: type(r).__name__)
+def test_freeplay_stops_at_budget(referee):
+    p1 = _make_freeplay_player()
+    p2 = _make_freeplay_player()
+    counts = {}
+    for i in range(referee.matches_per_player):
+        combo = tuple(sorted([p1.id, p2.id]))
+        config = tuple(referee.match_configurations[i % len(referee.match_configurations)])
+        key = (combo, config)
+        prev = counts.get(key, MatchCountEntry.zero())
+        counts[key] = MatchCountEntry(prev.completed + 1, 0, 0)
+    requests = referee.get_matches_to_schedule([p1, p2], counts)
+    p1_requests = [r for r in requests if r.pool_player_ids[0] == p1.id]
+    assert len(p1_requests) == 0
+
+
+@pytest.mark.parametrize("referee", FREEPLAY_REFEREES, ids=lambda r: type(r).__name__)
+def test_freeplay_tags(referee):
+    p1 = _make_freeplay_player()
+    p2 = _make_freeplay_player()
+    requests = referee.get_matches_to_schedule([p1, p2], {})
+    for req in requests:
+        assert req.episode_tags.match_type == "freeplay"
+
+
+@pytest.mark.parametrize("referee", FREEPLAY_REFEREES, ids=lambda r: type(r).__name__)
+def test_freeplay_rotates_configs(referee):
+    p1 = _make_freeplay_player()
+    p2 = _make_freeplay_player()
+    configs_seen: set[tuple[int, ...]] = set()
+    counts: dict = {}
+    for _i in range(len(referee.match_configurations)):
+        requests = referee.get_matches_to_schedule([p1, p2], counts)
+        for req in requests:
+            configs_seen.add(tuple(req.assignments))
+            combo = tuple(sorted(req.pool_player_ids))
+            key = (combo, tuple(req.assignments))
+            prev = counts.get(key, MatchCountEntry.zero())
+            counts[key] = MatchCountEntry(prev.completed + 1, 0, 0)
+    assert len(configs_seen) > 1
+
+
+@pytest.mark.parametrize("referee", FREEPLAY_REFEREES, ids=lambda r: type(r).__name__)
+def test_freeplay_serializable(referee):
+    p1 = _make_freeplay_player()
+    p2 = _make_freeplay_player()
+    requests = referee.get_matches_to_schedule([p1, p2], {})
+    _assert_match_requests_serializable(requests)
+
+
+@pytest.mark.parametrize("referee", FREEPLAY_REFEREES, ids=lambda r: type(r).__name__)
+def test_freeplay_env_config(referee):
+    env = referee.make_env(seed=42)
+    assert env.game.num_agents == referee.num_agents
+
+
+def test_latest_version_filtering():
+    policy_a = uuid4()
+    p1 = _make_freeplay_player(policy_id=policy_a, version=1)
+    p2 = _make_freeplay_player(policy_id=policy_a, version=2)
+    p3 = _make_freeplay_player()
+    latest = _latest_version_player_ids([p1, p2, p3])
+    assert p2.id in latest
+    assert p1.id not in latest
+    assert p3.id in latest
+
+
+def test_per_player_counts():
+    p1_id, p2_id = uuid4(), uuid4()
+    counts = {
+        ((p1_id, p2_id), (0, 0, 1, 1, 1)): MatchCountEntry(3, 0, 0),
+        ((p1_id,), (0, 0, 0, 0, 0)): MatchCountEntry(1, 0, 0),
+    }
+    result = _per_player_counts(counts, {p1_id, p2_id})
+    assert result[p1_id].completed == 4
+    assert result[p2_id].completed == 3
+
+
+def test_freeplay_prefers_latest_version_partners():
+    policy_a = uuid4()
+    old = _make_freeplay_player(policy_id=policy_a, version=1)
+    new = _make_freeplay_player(policy_id=policy_a, version=2)
+    other = _make_freeplay_player()
+
+    referee = CvcFreeplayReferee()
+    requests = referee.get_matches_to_schedule([old, new, other], {})
+    for req in requests:
+        if req.pool_player_ids[0] == other.id:
+            assert req.pool_player_ids[1] == new.id

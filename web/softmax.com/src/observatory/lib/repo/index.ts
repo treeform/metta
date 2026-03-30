@@ -9,6 +9,7 @@ import type {
   EpisodeQueryRequest,
   EpisodeQueryResponse,
   EpisodeStatsResponse,
+  FreeplayResultEntry,
   JobRequest,
   JobStatus,
   LeaderboardEntry,
@@ -57,6 +58,7 @@ export type {
   EpisodeQueryResponse,
   EpisodeStatsResponse,
   EpisodeWithTags,
+  FreeplayResultEntry,
   JobEpisodeInfo,
   JobMatchInfo,
   JobPolicyVersionSummary,
@@ -672,6 +674,18 @@ export class Repo {
     const query = searchParams.toString();
     return this.apiCall<LeaderboardEntry[]>(
       `/tournament/seasons/${encodePathSegment(seasonName)}/leaderboard${query ? `?${query}` : ""}`,
+    );
+  }
+
+  async getFreeplayResults(
+    seasonName: string,
+    params?: { search?: string },
+  ): Promise<FreeplayResultEntry[]> {
+    const searchParams = new URLSearchParams();
+    if (params?.search) searchParams.append("search", params.search);
+    const query = searchParams.toString();
+    return this.apiCall<FreeplayResultEntry[]>(
+      `/tournament/seasons/${encodePathSegment(seasonName)}/freeplay-results${query ? `?${query}` : ""}`,
     );
   }
 

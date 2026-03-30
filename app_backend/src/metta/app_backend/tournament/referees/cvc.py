@@ -1,4 +1,5 @@
 from metta.app_backend.tournament.referees.envs import get_game
+from metta.app_backend.tournament.referees.freeplay import FreeplayRefereeBase
 from metta.app_backend.tournament.referees.pairing import PairingRefereeBase
 from metta.app_backend.tournament.referees.selfplay import SelfPlayRefereeBase
 
@@ -25,3 +26,15 @@ class CvcPairingReferee(PairingRefereeBase):
     game = CVC_GAME
     match_configurations = [list(config) for config in CVC_PAIRING_CONFIGURATIONS]
     description = DEFAULT_CVC_PAIRING_DESCRIPTION
+
+
+DEFAULT_CVC_FREEPLAY_DESCRIPTION = (
+    "Freeplay matchups on CogsGuard Machina1 with varied agent splits (1+4, 4+1, 2+3, 3+2); "
+    "20 matches per policy against random latest-version partners"
+)
+
+
+class CvcFreeplayReferee(FreeplayRefereeBase):
+    game = CVC_GAME
+    match_configurations = [list(config) for config in CVC_PAIRING_CONFIGURATIONS]
+    description = DEFAULT_CVC_FREEPLAY_DESCRIPTION

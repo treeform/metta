@@ -47,17 +47,24 @@ export function getBaseStyles<O, M extends boolean, G extends GroupBase<O>>(
     option: (base) => ({ ...base, fontSize: s.fontSize, padding: s.padding }),
     placeholder: (base) => ({ ...base, fontSize: s.fontSize }),
     menu: (base) => ({ ...base, zIndex: 50 }),
-    multiValue: (base) => ({ ...base, backgroundColor: "#dbeafe" }),
+    multiValue: (base) => ({
+      ...base,
+      backgroundColor: "var(--color-surface-alt, #dbeafe)",
+      border: "1px solid var(--color-border-subtle, #bfdbfe)",
+    }),
     multiValueLabel: (base) => ({
       ...base,
-      color: "#1e40af",
+      color: "var(--color-foreground, #1e40af)",
       fontSize: s.fontSize,
       padding: "1px 4px",
     }),
     multiValueRemove: (base) => ({
       ...base,
-      color: "#1e40af",
-      ":hover": { backgroundColor: "#bfdbfe", color: "#1e3a8a" },
+      color: "var(--color-foreground-muted, #1e40af)",
+      ":hover": {
+        backgroundColor: "var(--color-border-subtle, #bfdbfe)",
+        color: "var(--color-foreground, #1e3a8a)",
+      },
     }),
   };
 }

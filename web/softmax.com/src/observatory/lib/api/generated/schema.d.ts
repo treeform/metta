@@ -618,6 +618,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/tournament/seasons/{season_name}/freeplay-results": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Freeplay Results */
+    get: operations["get_freeplay_results_tournament_seasons__season_name__freeplay_results_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/tournament/seasons/{season_name}/score-policies-leaderboard": {
     parameters: {
       query?: never;
@@ -646,6 +663,23 @@ export interface paths {
     get: operations["get_policies_tournament_seasons__season_name__policies_get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/tournament/seasons/{season_name}/policies/{policy_version_id}/retire": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Retire Policy From Season */
+    post: operations["retire_policy_from_season_tournament_seasons__season_name__policies__policy_version_id__retire_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -991,6 +1025,65 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/assay/runs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Assay Runs */
+    get: operations["list_assay_runs_assay_runs_get"];
+    put?: never;
+    /** Create Assay Run */
+    post: operations["create_assay_run_assay_runs_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/assay/runs/{run_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Assay Run */
+    get: operations["get_assay_run_assay_runs__run_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/assay/runs/{run_id}/finalize": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Finalize Assay Run
+     * @description Materialize terminal status for a run whose jobs have all finished.
+     *
+     *     Callers (CLI --watch, CI) should POST here after polling shows all jobs done.
+     *     This writes back the derived completed/failed status so the dedup index
+     *     correctly releases the run name for reuse.
+     */
+    post: operations["finalize_assay_run_assay_runs__run_id__finalize_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/whoami": {
     parameters: {
       query?: never;
@@ -1187,6 +1280,48 @@ export interface components {
         [key: string]: number;
       };
     };
+    /** AssayRunResponse */
+    AssayRunResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /** User Id */
+      user_id: string;
+      /** Name */
+      name: string | null;
+      /** Compat Version */
+      compat_version: string | null;
+      status: components["schemas"]["AssayStatus"];
+      /** Total Jobs */
+      total_jobs: number;
+      /** Completed Jobs */
+      completed_jobs: number;
+      /** Failed Jobs */
+      failed_jobs: number;
+      /** Error */
+      error: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Started At */
+      started_at: string | null;
+      /** Completed At */
+      completed_at: string | null;
+    };
+    /**
+     * AssayStatus
+     * @enum {string}
+     */
+    AssayStatus: "pending" | "completed" | "failed";
     /**
      * BulkEpisodeUploadResponse
      * @description Response for bulk episode upload.
@@ -1226,6 +1361,20 @@ export interface components {
       policy_secret_env?: {
         [key: string]: string;
       };
+    };
+    /** CreateAssayRunRequest */
+    CreateAssayRunRequest: {
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /** Name */
+      name?: string | null;
+      /** Compat Version */
+      compat_version?: string | null;
+      /** Missions */
+      missions: components["schemas"]["MissionSpec"][];
     };
     /** EpisodePolicyStat */
     EpisodePolicyStat: {
@@ -1366,6 +1515,22 @@ export interface components {
       };
       /** Job Id */
       job_id?: string | null;
+    };
+    /** FreeplayDetails */
+    FreeplayDetails: {
+      /** User Id */
+      user_id: string;
+      /** Matches Remaining */
+      matches_remaining: number;
+      /** Last Match At */
+      last_match_at: string | null;
+      /** Pool */
+      pool: string;
+    };
+    /** FreeplayResultEntry */
+    FreeplayResultEntry: {
+      leaderboard: components["schemas"]["LeaderboardEntry"];
+      freeplay: components["schemas"]["FreeplayDetails"];
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -1679,6 +1844,25 @@ export interface components {
        * @description ISO 8601 timestamp of the membership change
        */
       created_at: string;
+    };
+    /** MissionSpec */
+    MissionSpec: {
+      /** Mission Name */
+      mission_name: string;
+      /** Env Config */
+      env_config: {
+        [key: string]: unknown;
+      };
+      /**
+       * Num Episodes
+       * @default 3
+       */
+      num_episodes: number;
+      /**
+       * Max Steps
+       * @default 10000
+       */
+      max_steps: number;
     };
     /** PoliciesResponse */
     PoliciesResponse: {
@@ -1997,6 +2181,28 @@ export interface components {
        * @enum {string}
        */
       status: "complete" | "active" | "pending";
+    };
+    /** RetirePolicyRequest */
+    RetirePolicyRequest: {
+      /**
+       * Notes
+       * @description Optional notes explaining why the policy is being retired
+       */
+      notes?: string | null;
+    };
+    /** RetirePolicyResponse */
+    RetirePolicyResponse: {
+      /**
+       * Policy Version Id
+       * Format: uuid
+       * @description ID of the retired policy version
+       */
+      policy_version_id: string;
+      /**
+       * Pools Retired
+       * @description Names of pools the policy was retired from
+       */
+      pools_retired: string[];
     };
     /** RollSeasonRequest */
     RollSeasonRequest: {
@@ -3784,6 +3990,40 @@ export interface operations {
       };
     };
   };
+  get_freeplay_results_tournament_seasons__season_name__freeplay_results_get: {
+    parameters: {
+      query?: {
+        /** @description Filter policies by name (case-insensitive substring) */
+        search?: string | null;
+      };
+      header?: never;
+      path: {
+        season_name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FreeplayResultEntry"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   get_score_policies_leaderboard_tournament_seasons__season_name__score_policies_leaderboard_get: {
     parameters: {
       query?: never;
@@ -3836,6 +4076,42 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PolicySummary"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  retire_policy_from_season_tournament_seasons__season_name__policies__policy_version_id__retire_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        season_name: string;
+        policy_version_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RetirePolicyRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RetirePolicyResponse"];
         };
       };
       /** @description Validation Error */
@@ -4443,6 +4719,132 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ServiceAccountDeleteResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_assay_runs_assay_runs_get: {
+    parameters: {
+      query?: {
+        policy_version_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssayRunResponse"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_assay_run_assay_runs_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateAssayRunRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssayRunResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_assay_run_assay_runs__run_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssayRunResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  finalize_assay_run_assay_runs__run_id__finalize_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssayRunResponse"];
         };
       };
       /** @description Validation Error */

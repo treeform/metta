@@ -317,6 +317,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/tournament/seasons/{season_name}/freeplay-results": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Freeplay Results */
+    get: operations["get_freeplay_results_tournament_seasons__season_name__freeplay_results_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/tournament/seasons/{season_name}/score-policies-leaderboard": {
     parameters: {
       query?: never;
@@ -895,6 +912,22 @@ export interface components {
       };
       /** Job Id */
       job_id?: string | null;
+    };
+    /** FreeplayDetails */
+    FreeplayDetails: {
+      /** User Id */
+      user_id: string;
+      /** Matches Remaining */
+      matches_remaining: number;
+      /** Last Match At */
+      last_match_at: string | null;
+      /** Pool */
+      pool: string;
+    };
+    /** FreeplayResultEntry */
+    FreeplayResultEntry: {
+      leaderboard: components["schemas"]["LeaderboardEntry"];
+      freeplay: components["schemas"]["FreeplayDetails"];
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -2349,6 +2382,40 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["LeaderboardEntry"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_freeplay_results_tournament_seasons__season_name__freeplay_results_get: {
+    parameters: {
+      query?: {
+        /** @description Filter policies by name (case-insensitive substring) */
+        search?: string | null;
+      };
+      header?: never;
+      path: {
+        season_name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FreeplayResultEntry"][];
         };
       };
       /** @description Validation Error */

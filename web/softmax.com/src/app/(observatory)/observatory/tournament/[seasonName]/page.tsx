@@ -1,82 +1,30 @@
 import { redirect } from "next/navigation";
-import { createLoader, parseAsString } from "nuqs/server";
-import { FC, Suspense } from "react";
+import {
+  createLoader,
+  parseAsArrayOf,
+  parseAsInteger,
+  parseAsString,
+} from "nuqs/server";
 
 import { Card } from "@observatory/components/Card";
-import { Spinner } from "@observatory/components/Spinner";
-import { StyledLink } from "@observatory/components/StyledLink";
-import {
-  Table,
-  TableBody,
-  TableHeader,
-  TD,
-  TH,
-  TR,
-} from "@observatory/components/Table";
 import { getRepo } from "@observatory/lib/repo/server";
-import {
-  matchesRoute,
-  policyVersionRoute,
-  seasonPlayersRoute,
-} from "@observatory/lib/routes";
+import { seasonPlayersRoute } from "@observatory/lib/routes";
 import { getSeasonStageContext } from "@observatory/lib/tournament/api";
 import type { SeasonTabMode } from "@observatory/lib/tournament/tabMode";
 
+import { FreeplayResults } from "./FreeplayResults";
 import { StageLeaderboard } from "./StageLeaderboard";
 import { StartTournamentButton } from "./StartTournamentButton";
-import { formatPolicyDisplay } from "./utils";
 
-const nuqsParams = { stage: parseAsString, view: parseAsString };
-const parseSearchParams = createLoader(nuqsParams);
-
-const FlatLeaderboard: FC<{
-  seasonName: string;
-  mode: SeasonTabMode;
-}> = async ({ seasonName, mode }) => {
-  const repo = await getRepo();
-  const leaderboard = await repo.getSeasonLeaderboard(seasonName);
-  if (leaderboard.length === 0) {
-    return (
-      <TR>
-        <TD colSpan={3} className="text-foreground-muted py-4 text-center">
-          No entries yet
-        </TD>
-      </TR>
-    );
-  }
-
-  return (
-    <>
-      {leaderboard.map((entry) => (
-        <TR key={entry.policy.id}>
-          <TD>{entry.rank}</TD>
-          <TD>
-            <StyledLink
-              href={policyVersionRoute(entry.policy.id)}
-              className="font-medium"
-            >
-              {formatPolicyDisplay(entry)}
-            </StyledLink>
-          </TD>
-          <TD>
-            {entry.score.toPrecision(4)}{" "}
-            <StyledLink
-              href={matchesRoute(seasonName, {
-                pool_names: ["competition"],
-                policy_version_ids: [entry.policy.id],
-                mode,
-              })}
-              theme="muted"
-              className="text-foreground-muted"
-            >
-              ({entry.matches} matches)
-            </StyledLink>
-          </TD>
-        </TR>
-      ))}
-    </>
-  );
+const nuqsParams = {
+  stage: parseAsString,
+  view: parseAsString,
+  search: parseAsString,
+  pool_names: parseAsArrayOf(parseAsString).withDefault([]),
+  policy_version_ids: parseAsArrayOf(parseAsString).withDefault([]),
+  match_page: parseAsInteger.withDefault(0),
 };
+const parseSearchParams = createLoader(nuqsParams);
 
 export default async function SeasonPage({
   params,
@@ -159,29 +107,12 @@ export default async function SeasonPage({
   }
 
   return (
-    <Card>
-      <Table>
-        <TableHeader>
-          <TH>Rank</TH>
-          <TH>Policy</TH>
-          <TH>Score</TH>
-        </TableHeader>
-        <TableBody>
-          <Suspense
-            fallback={
-              <TR>
-                <TD colSpan={3} className="text-center">
-                  <div className="grid min-h-80 place-items-center">
-                    <Spinner size="lg" />
-                  </div>
-                </TD>
-              </TR>
-            }
-          >
-            <FlatLeaderboard seasonName={seasonName} mode={mode} />
-          </Suspense>
-        </TableBody>
-      </Table>
-    </Card>
+    <FreeplayResults
+      seasonName={seasonName}
+      search={parsed.search ?? undefined}
+      poolNames={parsed.pool_names}
+      policyVersionIds={parsed.policy_version_ids}
+      matchPage={parsed.match_page}
+    />
   );
 }

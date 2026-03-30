@@ -273,26 +273,6 @@ class CommissionerBase(ABC):
         )
         return {p.name: p for p in pools if p.name}
 
-    async def _get_season_matches(self) -> list[Match]:
-        season = await self._resolve_target_season()
-        if not season:
-            raise ValueError(f"Bound season '{self.season_id}' not found")
-        session = get_db()
-        matches = (
-            (
-                await session.execute(
-                    select(Match)
-                    .join(Match.pool)
-                    .where(Pool.season_id == season.id)
-                    .options(selectinload(Match.players))
-                    .order_by(col(Match.created_at).desc())
-                )
-            )
-            .scalars()
-            .all()
-        )
-        return list(matches)
-
     async def _ensure_pools_exist(self, season: Season, referees: dict[str, RefereeBase]) -> dict[str, Pool]:
         session = get_db()
         logger.info(f"[{self.season_name}] _ensure_pools_exist: loading pools (rss={_rss_mb()})")
@@ -588,7 +568,15 @@ class CommissionerBase(ABC):
     async def _get_pool_players(self, pool_id: UUID) -> list[PoolPlayer]:
         session = get_db()
         return list(
-            (await session.execute(select(PoolPlayer).filter_by(pool_id=pool_id, retired=False))).scalars().all()
+            (
+                await session.execute(
+                    select(PoolPlayer)
+                    .filter_by(pool_id=pool_id, retired=False)
+                    .options(selectinload(PoolPlayer.policy_version))
+                )
+            )
+            .scalars()
+            .all()
         )
 
     async def _count_outstanding_matches(self) -> int:
@@ -693,13 +681,6 @@ class CommissionerBase(ABC):
         return pool, referee
 
     @with_db
-    async def get_leaderboard(self, pool_name: str | None = None) -> list[tuple[UUID, float, int]]:
-        return [
-            (row.policy_version_id, row.score, row.match_count)
-            for row in await self.get_leaderboard_with_stats(pool_name=pool_name)
-        ]
-
-    @with_db
     async def get_leaderboard_with_stats(self, pool_name: str | None = None) -> list[LeaderboardStatsRow]:
         target_pool = pool_name or self.leaderboard_pool
         pool_and_referee = await self._resolve_leaderboard_pool_and_referee(target_pool)
@@ -707,33 +688,6 @@ class CommissionerBase(ABC):
             return []
         pool, referee = pool_and_referee
         return await referee.get_leaderboard_with_stats(pool.id)
-
-    @with_db
-    async def get_matches(self, pool_name: str, limit: int = 50, offset: int = 0) -> list[Match]:
-        session = get_db()
-        pool = (
-            await session.execute(
-                select(Pool).join(Pool.season).where(Season.id == self.season_id).where(Pool.name == pool_name)
-            )
-        ).scalar_one_or_none()
-        if not pool:
-            raise ValueError(f"Pool '{pool_name}' not found")
-
-        matches = (
-            (
-                await session.execute(
-                    select(Match)
-                    .filter_by(pool_id=pool.id)
-                    .options(selectinload(Match.players))
-                    .order_by(col(Match.created_at).desc())
-                    .offset(offset)
-                    .limit(limit)
-                )
-            )
-            .scalars()
-            .all()
-        )
-        return list(matches)
 
     async def _apply_membership_changes(self, changes: list[MembershipChangeRequest]) -> None:
         if not changes:

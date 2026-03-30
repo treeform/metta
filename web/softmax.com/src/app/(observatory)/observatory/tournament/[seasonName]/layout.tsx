@@ -133,19 +133,27 @@ export default async function SeasonPage({
     (stage) => stage.kind === "score_policies",
   );
   const tabs: LinkTab[] = [
-    {
-      id: "players",
-      label: "Players",
-      href: seasonPlayersRoute(seasonName, { mode }),
-    },
-    {
-      id: "matches",
-      label: "Matches",
-      href: matchesRoute(seasonName, { mode }),
-      ...(stageContext.progress
-        ? { allowedStageKinds: ["team_eval", "policy_eval"] }
-        : {}),
-    },
+    ...(mode !== "freeplay"
+      ? [
+          {
+            id: "players",
+            label: "Players",
+            href: seasonPlayersRoute(seasonName, { mode }),
+          },
+        ]
+      : []),
+    ...(mode !== "freeplay"
+      ? [
+          {
+            id: "matches",
+            label: "Matches",
+            href: matchesRoute(seasonName, { mode }),
+            ...(stageContext.progress
+              ? { allowedStageKinds: ["team_eval", "policy_eval"] }
+              : {}),
+          },
+        ]
+      : []),
     ...(stageContext.hasTeams
       ? [
           {

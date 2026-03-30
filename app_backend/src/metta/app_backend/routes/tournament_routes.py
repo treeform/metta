@@ -126,6 +126,18 @@ class ScorePoliciesLeaderboardEntry(BaseModel):
     )
 
 
+class FreeplayDetails(BaseModel):
+    user_id: str
+    matches_remaining: int
+    last_match_at: datetime | None
+    pool: str
+
+
+class FreeplayResultEntry(BaseModel):
+    leaderboard: LeaderboardEntry
+    freeplay: FreeplayDetails
+
+
 class PoolMembership(BaseModel):
     pool_name: str = Field(description="Name of the pool")
     active: bool = Field(description="Whether the policy is currently active in this pool")
@@ -788,6 +800,181 @@ def create_tournament_router() -> APIRouter:
             user=user,
         )
         return await _build_policy_leaderboard(session, commissioner, pool_name=pool)
+
+    @router.get("/seasons/{season_name}/freeplay-results")
+    @timed_http_handler
+    async def get_freeplay_results(
+        season_name: str,
+        user: MaybeAuthenticatedUser,
+        session: AsyncSession = Depends(get_session),
+        search: str | None = Query(default=None, description="Filter policies by name (case-insensitive substring)"),
+    ) -> list[FreeplayResultEntry]:
+        name, season, commissioner = await _resolve_season_and_commissioner_or_404(
+            session,
+            season_name,
+            user=user,
+        )
+
+        referees = commissioner.get_referees(season.version)
+        pool_names_to_query = [commissioner.leaderboard_pool]
+        if commissioner.entry_pool != commissioner.leaderboard_pool:
+            pool_names_to_query.append(commissioner.entry_pool)
+
+        pools = (
+            (
+                await session.execute(
+                    select(Pool).where(Pool.season_id == season.id, col(Pool.name).in_(pool_names_to_query))
+                )
+            )
+            .scalars()
+            .all()
+        )
+        pools_by_name: dict[str, Pool] = {p.name: p for p in pools if p.name}
+        if not pools_by_name:
+            return []
+
+        pool_ids = [p.id for p in pools]
+        all_pool_players = (
+            (
+                await session.execute(
+                    select(PoolPlayer)
+                    .where(col(PoolPlayer.pool_id).in_(pool_ids), col(PoolPlayer.retired).is_(False))
+                    .options(selectinload(PoolPlayer.policy_version).selectinload(PolicyVersion.policy))
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        leaderboard_pool = pools_by_name.get(commissioner.leaderboard_pool)
+        pool_id_to_name: dict[UUID, str] = {p.id: p.name for p in pools if p.name}
+        leaderboard_policy_ids: set[UUID] = set()
+        # pp_id -> (pool_name, match_budget)
+        pp_pool_info: dict[UUID, tuple[str, int]] = {}
+        best_by_policy: dict[UUID, PoolPlayer] = {}
+
+        for pp in all_pool_players:
+            pv = pp.policy_version
+            pool_name = pool_id_to_name[pp.pool_id]
+            referee = referees.get(pool_name)
+            budget = getattr(referee, "matches_per_player", 20)
+            pp_pool_info[pp.id] = (pool_name, budget)
+
+            if leaderboard_pool and pp.pool_id == leaderboard_pool.id:
+                leaderboard_policy_ids.add(pv.policy_id)
+
+            # For leaderboard pool: keep best version per policy
+            # For entry pool: only keep if policy is NOT already in leaderboard pool
+            prev = best_by_policy.get(pv.policy_id)
+            if prev is None:
+                best_by_policy[pv.policy_id] = pp
+            else:
+                prev_pool = pp_pool_info[prev.id][0]
+                # Prefer leaderboard pool over entry pool
+                if pool_name == commissioner.leaderboard_pool and prev_pool != commissioner.leaderboard_pool:
+                    best_by_policy[pv.policy_id] = pp
+                elif pool_name == prev_pool and pv.version > prev.policy_version.version:
+                    best_by_policy[pv.policy_id] = pp
+
+        if search:
+            needle = search.lower()
+            best_by_policy = {
+                pid: pp for pid, pp in best_by_policy.items() if needle in pp.policy_version.policy.name.lower()
+            }
+
+        latest_pp_ids = [pp.id for pp in best_by_policy.values()]
+        if not latest_pp_ids:
+            return []
+
+        # Single query for all completed match data (scores + timestamps)
+        completed_rows = (
+            await session.execute(
+                select(
+                    col(MatchPlayer.pool_player_id).label("pp_id"),
+                    col(MatchPlayer.score).label("score"),
+                    col(Match.completed_at).label("completed_at"),
+                )
+                .join(Match, Match.id == MatchPlayer.match_id)
+                .where(col(MatchPlayer.pool_player_id).in_(latest_pp_ids))
+                .where(Match.status == MatchStatus.completed)
+                .where(col(MatchPlayer.score).is_not(None))
+            )
+        ).all()
+
+        scores_by_pp: dict[UUID, list[float]] = {}
+        last_match_at: dict[UUID, datetime] = {}
+        for row in completed_rows:
+            scores_by_pp.setdefault(row.pp_id, []).append(float(row.score))
+            if row.completed_at:
+                prev = last_match_at.get(row.pp_id)
+                if prev is None or row.completed_at > prev:
+                    last_match_at[row.pp_id] = row.completed_at
+
+        in_progress_rows = (
+            await session.execute(
+                select(
+                    col(MatchPlayer.pool_player_id).label("pp_id"),
+                    func.count().label("cnt"),
+                )
+                .join(Match, Match.id == MatchPlayer.match_id)
+                .where(col(MatchPlayer.pool_player_id).in_(latest_pp_ids))
+                .where(col(Match.status).in_([MatchStatus.pending, MatchStatus.scheduled, MatchStatus.running]))
+                .group_by(col(MatchPlayer.pool_player_id))
+            )
+        ).all()
+        in_progress_counts: dict[UUID, int] = {row.pp_id: row.cnt for row in in_progress_rows}
+
+        def _percentiles(scores: list[float]) -> dict[int, float]:
+            if not scores:
+                return {}
+            s = sorted(scores)
+            n = len(s)
+            result: dict[int, float] = {}
+            for p in range(5, 100, 5):
+                idx = (p / 100) * (n - 1)
+                lo, hi = int(idx), min(int(idx) + 1, n - 1)
+                frac = idx - lo
+                result[p] = s[lo] + frac * (s[hi] - s[lo])
+            return result
+
+        def _stats(scores: list[float]) -> tuple[float, float | None, int]:
+            if not scores:
+                return 0.0, None, 0
+            n = len(scores)
+            avg = sum(scores) / n
+            stddev = (sum((s - avg) ** 2 for s in scores) / n) ** 0.5 if n > 1 else None
+            return avg, stddev, n
+
+        results: list[FreeplayResultEntry] = []
+        for rank_idx, pp in enumerate(best_by_policy.values()):
+            pv = pp.policy_version
+            policy = pv.policy
+            pool_name, budget = pp_pool_info[pp.id]
+            scores = scores_by_pp.get(pp.id, [])
+            avg_score, stddev, match_count = _stats(scores)
+            in_prog = in_progress_counts.get(pp.id, 0)
+
+            results.append(
+                FreeplayResultEntry(
+                    leaderboard=LeaderboardEntry(
+                        rank=rank_idx + 1,
+                        policy=PolicyVersionSummary(id=pv.id, name=policy.name, version=pv.version),
+                        score=avg_score,
+                        score_stddev=stddev,
+                        score_percentiles=_percentiles(scores_by_pp.get(pp.id, [])),
+                        matches=match_count,
+                    ),
+                    freeplay=FreeplayDetails(
+                        user_id=policy.user_id,
+                        matches_remaining=max(0, budget - match_count - in_prog),
+                        last_match_at=last_match_at.get(pp.id),
+                        pool=pool_name,
+                    ),
+                )
+            )
+
+        results.sort(key=lambda r: (r.freeplay.last_match_at is None, r.freeplay.last_match_at), reverse=True)
+        return results
 
     @router.get("/seasons/{season_name}/score-policies-leaderboard")
     @timed_http_handler

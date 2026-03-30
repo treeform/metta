@@ -5,5 +5,7 @@ from metta.app_backend.tournament.commissioners.mock import MockMatchExecutionMi
 class MockFreeplayCommissioner(MockMatchExecutionMixin, BetaCvcCommissioner):
     season_name = "freeplay-mock"
     display_name = "Freeplay Mock"
-    summary = "Fast local-only mock freeplay with deterministic scores, no jobs"
+    summary = (
+        "CvC freeplay: policies qualify via self-play, then play 20 matches against random partners (mock, no jobs)"
+    )
     promotion_min_score = 0.0

@@ -126,6 +126,16 @@ export type PolicyVersionSummary = Schemas["PolicyVersionSummary"];
 export type LeaderboardEntry = Schemas["LeaderboardEntry"];
 export type ScorePoliciesLeaderboardEntry =
   Schemas["ScorePoliciesLeaderboardEntry"];
+export type FreeplayDetails = {
+  user_id: string;
+  matches_remaining: number;
+  last_match_at: string | null;
+  pool: string;
+};
+export type FreeplayResultEntry = {
+  leaderboard: LeaderboardEntry;
+  freeplay: FreeplayDetails;
+};
 export type StageLeaderboardType =
   operations["get_stage_leaderboard_by_type_tournament_seasons__season_name__leaderboard__leaderboard_type___pool_name__get"]["parameters"]["path"]["leaderboard_type"];
 export type StageLeaderboardQuery = NonNullable<
