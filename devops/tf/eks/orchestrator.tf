@@ -13,8 +13,7 @@ module "orchestrator_irsa" {
   }
 
   role_policy_arns = {
-    policy  = aws_iam_policy.orchestrator_s3.arn
-    bedrock = aws_iam_policy.episode_runner_bedrock.arn
+    policy = aws_iam_policy.orchestrator_s3.arn
   }
 }
 
@@ -60,28 +59,6 @@ resource "aws_iam_policy" "orchestrator_s3" {
         Action = [
           "pricing:GetProducts",
           "ec2:DescribeSpotPriceHistory",
-        ]
-        Resource = ["*"]
-      }
-    ]
-  })
-}
-
-# Bedrock model invocation for episode-runner policy execution.
-# Attached to the shared IRSA role. Orchestrator pods also inherit this
-# permission but do not invoke Bedrock — the grant is harmless there since
-# both service accounts share a single IRSA role and K8s service accounts
-# cannot have multiple role annotations.
-resource "aws_iam_policy" "episode_runner_bedrock" {
-  name = "episode-runner-bedrock-access"
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect = "Allow"
-        Action = [
-          "bedrock:InvokeModel",
-          "bedrock:InvokeModelWithResponseStream",
         ]
         Resource = ["*"]
       }
