@@ -17,7 +17,7 @@ from vibeservatory.backend.dashboard_backend.policy_dashboard.router import (
     _cached_default_winner_policy_version_id,
     _clear_default_winner_policy_version_cache,
     _default_winner_policy_version_id,
-    create_profile_router,
+    profile_router,
 )
 
 
@@ -93,7 +93,7 @@ def test_default_profile_data_returns_404_when_default_policy_missing(monkeypatc
         fake_db_session,
     )
 
-    client = create_test_client(create_profile_router())
+    client = create_test_client(profile_router)
 
     response = client.get("/profile/v1/policies/versions/default/data")
 
@@ -121,7 +121,7 @@ def test_default_profile_policy_version_returns_policy_version_id(monkeypatch: A
         fake_db_session,
     )
 
-    client = create_test_client(create_profile_router())
+    client = create_test_client(profile_router)
 
     response = client.get("/profile/v1/policies/versions/default")
 
@@ -325,7 +325,7 @@ def test_profile_data_builds_commissioner_with_season_id(
         fake_db_session,
     )
 
-    client = create_test_client(create_profile_router())
+    client = create_test_client(profile_router)
 
     response = client.get(f"/profile/v1/policies/versions/{policy_version_id}/data")
     default_response = client.get("/profile/v1/policies/versions/default/data")
@@ -422,7 +422,7 @@ def test_profile_data_embeds_role_percentiles_when_requested(monkeypatch: Any) -
         fake_db_session,
     )
 
-    client = create_test_client(create_profile_router())
+    client = create_test_client(profile_router)
 
     response = client.get(
         f"/profile/v1/policies/versions/{policy_version_id}/data?include=role_percentiles,diagnose_runs"
@@ -507,7 +507,7 @@ def test_role_percentiles_uses_first_pool_with_data(monkeypatch: Any) -> None:
         fake_compute_policy_role_percentiles,
     )
 
-    client = create_test_client(create_profile_router())
+    client = create_test_client(profile_router)
 
     response = client.get(f"/profile/v1/policies/versions/{policy_version_id}/role-percentiles")
     assert response.status_code == 200
@@ -529,7 +529,7 @@ def test_profile_analysis_uses_bedrock_without_request_key(monkeypatch: Any) -> 
         fake_require_policy_version,
     )
 
-    client = create_test_client(create_profile_router())
+    client = create_test_client(profile_router)
 
     response = client.post(f"/profile/v1/policies/versions/{uuid4()}/analysis")
     assert response.status_code == 418
@@ -545,7 +545,7 @@ def test_profile_analysis_accepts_request_scoped_api_key(monkeypatch: Any) -> No
         fake_require_policy_version,
     )
 
-    client = create_test_client(create_profile_router())
+    client = create_test_client(profile_router)
 
     response = client.post(
         f"/profile/v1/policies/versions/{uuid4()}/analysis",
@@ -567,7 +567,7 @@ def test_replay_chat_requires_auth(monkeypatch: Any) -> None:
         fake_request_bedrock_message,
     )
 
-    client = create_test_client(create_profile_router(), base_url="http://profile.softmax-research.net")
+    client = create_test_client(profile_router, base_url="http://profile.softmax-research.net")
 
     response = client.post(
         "/profile/v1/policies/versions/chat",

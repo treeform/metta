@@ -919,5 +919,4 @@ def _create_policy_surface_router(*, prefix: str, tags: list[str]) -> APIRouter:
     return router
 
 
-def create_profile_router() -> APIRouter:
-    return _create_policy_surface_router(prefix="/profile/v1/policies/versions", tags=["profile"])
+profile_router = _create_policy_surface_router(prefix="/profile/v1/policies/versions", tags=["profile"])
