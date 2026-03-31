@@ -13,40 +13,23 @@ from setuptools.build_meta import (
     build_wheel as _build_wheel,
 )
 from setuptools.build_meta import (
-    get_requires_for_build_editable as _get_requires_for_build_editable,
-)
-from setuptools.build_meta import (
-    get_requires_for_build_sdist as _get_requires_for_build_sdist,
-)
-from setuptools.build_meta import (
-    get_requires_for_build_wheel as _get_requires_for_build_wheel,
-)
-from setuptools.build_meta import (
-    prepare_metadata_for_build_editable as _prepare_metadata_for_build_editable,
-)
-from setuptools.build_meta import (
-    prepare_metadata_for_build_wheel as _prepare_metadata_for_build_wheel,
+    get_requires_for_build_editable,
+    get_requires_for_build_sdist,
+    get_requires_for_build_wheel,
+    prepare_metadata_for_build_editable,
+    prepare_metadata_for_build_wheel,
 )
 
-
-def get_requires_for_build_wheel(config_settings=None):
-    return _get_requires_for_build_wheel(config_settings)
-
-
-def get_requires_for_build_editable(config_settings=None):
-    return _get_requires_for_build_editable(config_settings)
-
-
-def get_requires_for_build_sdist(config_settings=None):
-    return _get_requires_for_build_sdist(config_settings)
-
-
-def prepare_metadata_for_build_wheel(metadata_directory: str, config_settings=None) -> str:
-    return _prepare_metadata_for_build_wheel(metadata_directory, config_settings=config_settings)
-
-
-def prepare_metadata_for_build_editable(metadata_directory: str, config_settings=None) -> str:
-    return _prepare_metadata_for_build_editable(metadata_directory, config_settings=config_settings)
+__all__ = [
+    "build_editable",
+    "build_sdist",
+    "build_wheel",
+    "get_requires_for_build_editable",
+    "get_requires_for_build_sdist",
+    "get_requires_for_build_wheel",
+    "prepare_metadata_for_build_editable",
+    "prepare_metadata_for_build_wheel",
+]
 
 
 def build_wheel(wheel_directory: str, config_settings=None, metadata_directory: str | None = None) -> str:
