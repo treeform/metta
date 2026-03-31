@@ -39,6 +39,6 @@ class GenesVariant(CoGameMissionVariant):
             genes = [random.randint(0, N_ALLELES - 1) for _ in range(N_GENES)]
             for g, allele in enumerate(genes):
                 name = f"gene_{g}"
-                agent.inventory.limits[name] = ResourceLimitsConfig(min=1, max=1, resources=[name])
+                agent.inventory.limits[name] = ResourceLimitsConfig(base=1, max=1, resources=[name])
                 agent.inventory.initial[name] = allele
                 agent.tags.append(f"gene_{g}:{allele}")

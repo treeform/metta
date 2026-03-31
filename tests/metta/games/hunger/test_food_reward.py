@@ -31,7 +31,7 @@ def _make_food_sim(max_steps: int = 100, initial_food: int = 20) -> Simulation:
             agents=[
                 AgentConfig(
                     inventory=InventoryConfig(
-                        limits={"gear": ResourceLimitsConfig(min=1, max=1, resources=[])},
+                        limits={"gear": ResourceLimitsConfig(base=1, max=1, resources=[])},
                     ),
                     rewards={},
                 ),

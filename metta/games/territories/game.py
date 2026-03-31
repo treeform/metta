@@ -64,7 +64,7 @@ class TerritoriesGame(CoGameMission):
                 AgentConfig(
                     inventory=InventoryConfig(
                         limits={
-                            "gear": ResourceLimitsConfig(min=1, max=1, resources=[]),
+                            "gear": ResourceLimitsConfig(base=1, max=1, resources=[]),
                         },
                     ),
                     rewards={},

@@ -85,9 +85,9 @@ def _game_cfg(
                 AgentConfig(
                     inventory=InventoryConfig(
                         limits={
-                            "carry": ResourceLimitsConfig(min=1, max=1, resources=list(CARRY_RESOURCES)),
-                            "gear": ResourceLimitsConfig(min=1, max=1, resources=list(GEAR_RESOURCES)),
-                            "item_count": ResourceLimitsConfig(min=1, max=1, resources=["num_items"]),
+                            "carry": ResourceLimitsConfig(base=1, max=1, resources=list(CARRY_RESOURCES)),
+                            "gear": ResourceLimitsConfig(base=1, max=1, resources=list(GEAR_RESOURCES)),
+                            "item_count": ResourceLimitsConfig(base=1, max=1, resources=["num_items"]),
                         },
                         initial={"miner": 1},
                     ),

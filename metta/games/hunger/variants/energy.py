@@ -20,7 +20,7 @@ class EnergyVariant(CoGameMissionVariant):
 
         for agent in env.game.agents:
             inv = agent.inventory
-            inv.limits["energy"] = ResourceLimitsConfig(min=100, resources=["energy"])
+            inv.limits["energy"] = ResourceLimitsConfig(base=100, resources=["energy"])
             inv.initial["energy"] = 100
 
         env.game.render.agent_huds["energy"] = RenderHudConfig(resource="energy", max=100, rank=1)

@@ -692,20 +692,20 @@ def order_board_config(
 
     limits: dict[str, ResourceLimitsConfig] = {
         "queue_counts": ResourceLimitsConfig(
-            min=order_queue_max,
+            base=order_queue_max,
             max=order_queue_max,
             resources=QUEUE_COUNTER_RESOURCES,
         ),
     }
     if ticket_specs:
         limits["active_tickets"] = ResourceLimitsConfig(
-            min=order_queue_max,
+            base=order_queue_max,
             max=order_queue_max,
             resources=[ticket.resource for ticket in ticket_specs],
         )
         limits.update(
             {
-                f"ticket_{ticket.index:03d}": ResourceLimitsConfig(min=1, max=1, resources=[ticket.resource])
+                f"ticket_{ticket.index:03d}": ResourceLimitsConfig(base=1, max=1, resources=[ticket.resource])
                 for ticket in ticket_specs
             }
         )
@@ -906,7 +906,7 @@ def _agent_config() -> AgentConfig:
         inventory=InventoryConfig(
             initial={},
             limits={
-                "carry": ResourceLimitsConfig(min=1, max=1, resources=BASE_AGENT_RESOURCES),
+                "carry": ResourceLimitsConfig(base=1, max=1, resources=BASE_AGENT_RESOURCES),
             },
         ),
         rewards=rewards,
@@ -930,7 +930,7 @@ def counter_config() -> WallConfig:
         name="wall",
         inventory=InventoryConfig(
             limits={
-                "carry": ResourceLimitsConfig(min=1, max=1, resources=BASE_AGENT_RESOURCES),
+                "carry": ResourceLimitsConfig(base=1, max=1, resources=BASE_AGENT_RESOURCES),
             }
         ),
         on_use_handlers=handlers,

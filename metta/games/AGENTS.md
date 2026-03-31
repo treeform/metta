@@ -191,7 +191,7 @@ EventConfig(
 
 ```python
 ResourceLimitsConfig(
-    min=100,                          # Base capacity
+    base=100,                          # Base capacity
     max=65535,                        # Hard cap
     resources=["energy"],             # Which resources this limit covers
     modifiers={"scrambler": 400, "scout": 100},  # Per-item bonus
@@ -204,9 +204,9 @@ Group resources into limit categories:
 
 ```python
 limits={
-    "gear": ResourceLimitsConfig(min=1, max=1, resources=["scrambler", "scout"]),
-    "hp": ResourceLimitsConfig(min=100, resources=["hp"]),
-    "energy": ResourceLimitsConfig(min=100, resources=["energy"], modifiers={...}),
+    "gear": ResourceLimitsConfig(base=1, max=1, resources=["scrambler", "scout"]),
+    "hp": ResourceLimitsConfig(base=100, resources=["hp"]),
+    "energy": ResourceLimitsConfig(base=100, resources=["energy"], modifiers={...}),
 }
 ```
 
@@ -283,7 +283,7 @@ def make_test_env(agent_initial, objects, events=None):
             actions=ActionsConfig(noop=NoopActionConfig(), move=MoveActionConfig()),
             agent=AgentConfig(inventory=InventoryConfig(
                 initial={},
-                limits={"all": ResourceLimitsConfig(min=10000, max=10000, resources=MyConfig.RESOURCES)},
+                limits={"all": ResourceLimitsConfig(base=10000, max=10000, resources=MyConfig.RESOURCES)},
             )),
             objects={"wall": WallConfig(name="wall"), **objects},
             events=events or {},

@@ -44,11 +44,11 @@ class AutoEatVariant(CoGameMissionVariant):
 
         for agent in env.game.agents:
             # Satiation: what metabolism drains, what keeps you alive.
-            agent.inventory.limits["satiation"] = ResourceLimitsConfig(min=MAX_SATIATION, resources=["satiation"])
+            agent.inventory.limits["satiation"] = ResourceLimitsConfig(base=MAX_SATIATION, resources=["satiation"])
             agent.inventory.initial["satiation"] = INITIAL_SATIATION
 
             # Increase food carrying capacity (separate from satiation).
-            agent.inventory.limits["food"] = ResourceLimitsConfig(min=MAX_FOOD_CARRIED, resources=["food"])
+            agent.inventory.limits["food"] = ResourceLimitsConfig(base=MAX_FOOD_CARRIED, resources=["food"])
 
             # Auto-eat: each tick, if satiation < max and food >= 1, eat.
             agent.on_tick["auto_eat"] = Handler(

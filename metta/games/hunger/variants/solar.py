@@ -30,7 +30,7 @@ class SolarVariant(CoGameMissionVariant):
         env.game.resource_names.append("solar")
 
         for agent in env.game.agents:
-            agent.inventory.limits["solar"] = ResourceLimitsConfig(min=1, resources=["solar"])
+            agent.inventory.limits["solar"] = ResourceLimitsConfig(base=1, resources=["solar"])
             agent.inventory.initial["solar"] = 1
             agent.on_tick["solar_to_energy"] = Handler(
                 mutations=[

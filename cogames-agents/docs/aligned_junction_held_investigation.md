@@ -74,7 +74,7 @@ The game design creates a catch-22:
 ### Agent Energy Config
 
 ```python
-inventory.limits = {'energy': ResourceLimitsConfig(min=10, max=65535, ...)}
+inventory.limits = {'energy': ResourceLimitsConfig(base=10, max=65535, ...)}
 inventory.initial = {'energy': 100}
 inventory.regen_amounts = {'default': {'energy': 1, 'hp': -1, 'influence': -1}}
 ```

@@ -96,16 +96,16 @@ def _hub() -> GridObjectConfig:
         inventory=InventoryConfig(
             limits={
                 "ingredients": ResourceLimitsConfig(
-                    min=INGREDIENTS_NEEDED,
+                    base=INGREDIENTS_NEEDED,
                     max=INGREDIENTS_NEEDED,
                     resources=["carbon"],
                 ),
                 "progress": ResourceLimitsConfig(
-                    min=65535,
+                    base=65535,
                     max=65535,
                     resources=["energy", "missing"],
                 ),
-                "output": ResourceLimitsConfig(min=1, max=1, resources=["heart"]),
+                "output": ResourceLimitsConfig(base=1, max=1, resources=["heart"]),
             },
             initial={
                 "carbon": INGREDIENTS_NEEDED,
@@ -198,7 +198,7 @@ def _chest() -> GridObjectConfig:
         name="chest",
         inventory=InventoryConfig(
             limits={
-                "items": ResourceLimitsConfig(min=1, max=1, resources=element_resources),
+                "items": ResourceLimitsConfig(base=1, max=1, resources=element_resources),
             },
         ),
         on_use_handlers=handlers,
@@ -211,7 +211,7 @@ def _junction() -> GridObjectConfig:
         name="junction",
         inventory=InventoryConfig(
             limits={
-                "served": ResourceLimitsConfig(min=1, max=1, resources=["heart"]),
+                "served": ResourceLimitsConfig(base=1, max=1, resources=["heart"]),
             },
         ),
         on_use_handlers={
@@ -358,17 +358,17 @@ class OvercoggedGame(CoGameMission):
                     inventory=InventoryConfig(
                         limits={
                             "carry": ResourceLimitsConfig(
-                                min=1,
+                                base=1,
                                 max=1,
                                 resources=CARRY_RESOURCES,
                             ),
                             "gear": ResourceLimitsConfig(
-                                min=1,
+                                base=1,
                                 max=1,
                                 resources=GEAR_RESOURCES,
                             ),
                             "item_count": ResourceLimitsConfig(
-                                min=1,
+                                base=1,
                                 max=1,
                                 resources=["num_items"],
                             ),

@@ -33,7 +33,7 @@ class StoneVariant(CoGameMissionVariant):
         env.game.resource_names = list(env.game.resource_names) + ["stone"]
 
         for agent in env.game.agents:
-            agent.inventory.limits["stone"] = ResourceLimitsConfig(min=STONE_CARRY_LIMIT, resources=["stone"])
+            agent.inventory.limits["stone"] = ResourceLimitsConfig(base=STONE_CARRY_LIMIT, resources=["stone"])
 
         env.game.objects["stone_deposit"] = GridObjectConfig(
             name="stone_deposit",

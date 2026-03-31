@@ -51,8 +51,8 @@ def _hunger_limits(resources: list[str] | None = None) -> dict[str, ResourceLimi
     res = resources or BASE_RESOURCES
     gear_res = [r for r in res if r in ("herbivore", "carnivore")]
     return {
-        "all": ResourceLimitsConfig(min=10000, max=10000, resources=res),
-        "gear": ResourceLimitsConfig(min=1, max=1, resources=gear_res),
+        "all": ResourceLimitsConfig(base=10000, max=10000, resources=res),
+        "gear": ResourceLimitsConfig(base=1, max=1, resources=gear_res),
     }
 
 
@@ -72,9 +72,9 @@ def _test_agent(
 def _agent_with_carnivores(max_steps: int = 100) -> AgentConfig:
     """Agent config with carnivore handlers for carnivore-herbivore tests."""
     limits = _hunger_limits(BASE_RESOURCES + ["carnivore"])
-    limits["gear"] = ResourceLimitsConfig(min=1, max=1, resources=["carnivore", "herbivore"])
+    limits["gear"] = ResourceLimitsConfig(base=1, max=1, resources=["carnivore", "herbivore"])
     limits["energy"] = ResourceLimitsConfig(
-        min=100,
+        base=100,
         resources=["energy"],
         modifiers={"carnivore": 400, "herbivore": 100},
     )

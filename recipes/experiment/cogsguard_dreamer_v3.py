@@ -46,13 +46,13 @@ def _normalize_subho_v5_env(env, *, variants: str | Sequence[str] | None) -> Non
             agent.on_tick["regen"] = agent.on_tick.pop("hp_regen")
         agent.on_tick.pop("hp_death", None)
         agent.inventory.limits["gear"] = ResourceLimitsConfig(
-            min=0,
+            base=0,
             max=1,
             resources=list(_SUBHO_V5_GEAR_RESOURCES),
             modifiers={"hp": 100},
         )
         agent.inventory.limits["heart"] = ResourceLimitsConfig(
-            min=0,
+            base=0,
             max=10,
             resources=["heart"],
             modifiers={"hp": 100},

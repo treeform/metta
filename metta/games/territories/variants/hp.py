@@ -32,7 +32,7 @@ class HpVariant(CoGameMissionVariant):
         env.game.resource_names = list(env.game.resource_names) + ["hp"]
 
         for agent in env.game.agents:
-            agent.inventory.limits["hp"] = ResourceLimitsConfig(min=MAX_HP, resources=["hp"])
+            agent.inventory.limits["hp"] = ResourceLimitsConfig(base=MAX_HP, resources=["hp"])
             agent.inventory.initial["hp"] = MAX_HP
 
         # Override attack config: HP is the defense resource instead of food.

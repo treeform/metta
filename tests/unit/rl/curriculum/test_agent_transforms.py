@@ -129,7 +129,7 @@ class TestAgentResourceLimitsTransform:
         cfg = _make_8_agent_config()
         # Ensure agents have the "heart" resource limit
         for agent in cfg.game.agents:
-            agent.inventory.limits["heart"] = ResourceLimitsConfig(resources=["heart"], min=0, max=100)
+            agent.inventory.limits["heart"] = ResourceLimitsConfig(resources=["heart"], base=0, max=100)
 
         transform = AgentResourceLimitsTransform(AgentResourceLimitsTransform.Config(resource_limits={"heart": 3}))
         rng = random.Random(42)

@@ -25,7 +25,7 @@ class FoodVariant(CoGameMissionVariant):
         env.game.resource_names = list(env.game.resource_names) + ["food"]
 
         for agent in env.game.agents:
-            agent.inventory.limits["food"] = ResourceLimitsConfig(min=100, resources=["food"])
+            agent.inventory.limits["food"] = ResourceLimitsConfig(base=100, resources=["food"])
             agent.inventory.initial["food"] = 20
             agent.on_tick["track_food"] = Handler(
                 filters=[actorHas({"food": 1})],

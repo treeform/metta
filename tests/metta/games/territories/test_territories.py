@@ -83,7 +83,7 @@ def _base_cfg(
         agents = [
             AgentConfig(
                 inventory=InventoryConfig(
-                    limits={"gear": ResourceLimitsConfig(min=1, max=1, resources=[])},
+                    limits={"gear": ResourceLimitsConfig(base=1, max=1, resources=[])},
                 ),
                 rewards={},
             )
@@ -225,7 +225,7 @@ class TestAutoEatVariant:
     def test_food_limit_increased(self):
         cfg = _base_cfg()
         _apply_variants(cfg, FoodVariant, MetabolismVariant, AutoEatVariant)
-        limit = cfg.game.agents[0].inventory.limits["food"].min
+        limit = cfg.game.agents[0].inventory.limits["food"].base
         assert limit == MAX_FOOD_CARRIED
 
     def test_satiation_drains_not_food(self):

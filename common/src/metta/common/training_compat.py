@@ -109,6 +109,32 @@ TRAINING_COMPAT_REGISTRY: dict[str, TrainingCompatRecord] = {
             ),
         },
     ),
+    "1.3": TrainingCompatRecord(
+        version="1.3",
+        git_commit="36aec5028e18d65350464190d5d2561d56459fa8",
+        env_compat_version="0.22",
+        notes=(
+            "Bump env compat for ResourceLimitsConfig.min→base field rename. "
+            "Serialized configs now use 'base' instead of 'min'. No game semantics changed. "
+            "SPS floors inherited from 1.2."
+        ),
+        targets={
+            "arena_basic_easy_shaped.train_100m": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_100m",
+                metric="overview/sps",
+                expected_min=15_000,
+                topology="1xGPU",
+                notes="Inherited single-GPU stable SPS floor.",
+            ),
+            "arena_basic_easy_shaped.train_2b": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_2b",
+                metric="overview/sps",
+                expected_min=52_000,
+                topology="4xGPU",
+                notes="Inherited multi-GPU stable SPS floor.",
+            ),
+        },
+    ),
 }
 
 

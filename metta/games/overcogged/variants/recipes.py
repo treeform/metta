@@ -165,7 +165,7 @@ class RecipesVariant(CoGameMissionVariant):
             # Remove per-ingredient limits; hub tracks missing + per-element recipe counts.
             hub_i.inventory.limits.pop("ingredients", None)
             hub_i.inventory.limits["recipes"] = ResourceLimitsConfig(
-                min=INGREDIENTS_NEEDED * len(RECIPE_RESOURCES),
+                base=INGREDIENTS_NEEDED * len(RECIPE_RESOURCES),
                 max=INGREDIENTS_NEEDED * len(RECIPE_RESOURCES),
                 resources=RECIPE_RESOURCES,
             )

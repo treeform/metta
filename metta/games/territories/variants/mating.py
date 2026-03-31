@@ -40,7 +40,7 @@ class MatingVariant(CoGameMissionVariant):
 
         for agent in env.game.agents:
             inv = agent.inventory
-            inv.limits["kid"] = ResourceLimitsConfig(min=100, resources=["kid"])
+            inv.limits["kid"] = ResourceLimitsConfig(base=100, resources=["kid"])
 
             # Mating handler: both agents must have satiation > 50, costs 50 satiation each.
             agent.on_use_handlers["mate"] = Handler(

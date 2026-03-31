@@ -38,12 +38,12 @@ class BurnVariant(CoGameMissionVariant):
 
             # Add burn resources to hub inventory.
             hub.inventory.limits["burn"] = ResourceLimitsConfig(
-                min=65535,
+                base=65535,
                 max=65535,
                 resources=["laser"],
             )
             hub.inventory.limits["burned"] = ResourceLimitsConfig(
-                min=1,
+                base=1,
                 max=1,
                 resources=["decoder"],
             )

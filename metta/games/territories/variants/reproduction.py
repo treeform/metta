@@ -45,8 +45,8 @@ class ReproductionVariant(CoGameMissionVariant):
 
         for agent in env.game.agents:
             inv = agent.inventory
-            inv.limits["egg"] = ResourceLimitsConfig(min=1, resources=["egg"])
-            inv.limits["kid"] = ResourceLimitsConfig(min=100, resources=["kid"])
+            inv.limits["egg"] = ResourceLimitsConfig(base=1, resources=["egg"])
+            inv.limits["kid"] = ResourceLimitsConfig(base=100, resources=["kid"])
             agent.rewards["kids"] = reward(InventoryValue(item="kid"), weight=kid_weight)
 
         agent_query = query(typeTag("agent"))

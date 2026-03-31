@@ -64,7 +64,7 @@ def _test_agent(resources: list[str]) -> AgentConfig:
     return AgentConfig(
         inventory=InventoryConfig(
             limits={
-                "all": ResourceLimitsConfig(min=4, max=4, resources=resources),
+                "all": ResourceLimitsConfig(base=4, max=4, resources=resources),
             },
         ),
     )
@@ -74,7 +74,7 @@ def _single_item_agent() -> AgentConfig:
     return AgentConfig(
         inventory=InventoryConfig(
             limits={
-                "carry": ResourceLimitsConfig(min=1, max=1, resources=BASE_AGENT_RESOURCES),
+                "carry": ResourceLimitsConfig(base=1, max=1, resources=BASE_AGENT_RESOURCES),
             },
         ),
     )
