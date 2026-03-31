@@ -2,6 +2,12 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ .Release.Name }}-frontend
+  {{- if .Values.otel.enabled }}
+  labels:
+    tags.datadoghq.com/env: {{ required "otel.env is required" .Values.otel.env | quote }}
+    tags.datadoghq.com/service: "softmax-com"
+    tags.datadoghq.com/version: {{ .Values.image.tag | quote }}
+  {{- end }}
 spec:
   {{- if not .Values.frontend.autoscaling.enabled }}
   replicas: {{ .Values.frontend.replicas }}
@@ -13,6 +19,11 @@ spec:
     metadata:
       labels:
         app: {{ .Release.Name }}-frontend
+        {{- if .Values.otel.enabled }}
+        tags.datadoghq.com/env: {{ required "otel.env is required" .Values.otel.env | quote }}
+        tags.datadoghq.com/service: "softmax-com"
+        tags.datadoghq.com/version: {{ .Values.image.tag | quote }}
+        {{- end }}
     spec:
       nodeSelector:
         workload-type: prod-apps

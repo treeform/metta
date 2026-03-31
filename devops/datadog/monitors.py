@@ -57,8 +57,6 @@ def k8s_deployment_replicas_monitor() -> dict:
             "env:production",
             "!env:preview",
             "kube_cluster_name:main",
-            "!kube_deployment:observatory-pr-*",
-            "!kube_deployment:softmax-com-pr-*",
         ]
     )
     group_by = ", ".join(

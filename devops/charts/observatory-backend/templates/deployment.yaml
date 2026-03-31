@@ -2,6 +2,12 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ .Release.Name }}
+  {{- if .Values.otel.enabled }}
+  labels:
+    tags.datadoghq.com/env: {{ required "otel.env is required" .Values.otel.env | quote }}
+    tags.datadoghq.com/service: "observatory-backend"
+    tags.datadoghq.com/version: {{ .Values.image.tag | quote }}
+  {{- end }}
 spec:
   replicas: {{ .Values.replicaCount }}
   minReadySeconds: 10
@@ -17,6 +23,11 @@ spec:
     metadata:
       labels:
         app: {{ .Release.Name }}
+        {{- if .Values.otel.enabled }}
+        tags.datadoghq.com/env: {{ required "otel.env is required" .Values.otel.env | quote }}
+        tags.datadoghq.com/service: "observatory-backend"
+        tags.datadoghq.com/version: {{ .Values.image.tag | quote }}
+        {{- end }}
     spec:
       serviceAccountName: {{ .Release.Name }}
       nodeSelector:
