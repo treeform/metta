@@ -103,6 +103,23 @@ def _prewarm_cuda_extensions(
     distributed_helper.synchronize()
 
 
+def _ensure_safe_env_worker_start_method(*, system_device: str, vectorization: str) -> str:
+    start_method = multiprocessing.get_start_method(allow_none=True)
+    if (
+        platform.system() != "Darwin"
+        and vectorization == "multiprocessing"
+        and torch.device(system_device).type == "cuda"
+        and start_method in (None, "fork")
+    ):
+        logger.warning(
+            "Switching multiprocessing start method from %s to spawn for CUDA env workers to avoid fork hangs.",
+            start_method or "default",
+        )
+        multiprocessing.set_start_method("spawn", force=True)
+        return "spawn"
+    return start_method or multiprocessing.get_start_method()
+
+
 def _validate_kickstarter_teacher_assets(
     *,
     distributed_helper: DistributedHelper,
@@ -294,6 +311,10 @@ class TrainTool(Tool):
 
     def invoke(self, args: dict[str, str]) -> int | None:
         distributed_helper = DistributedHelper(self.system)
+        start_method = _ensure_safe_env_worker_start_method(
+            system_device=str(self.system.device),
+            vectorization=self.training_env.vectorization,
+        )
         _prewarm_cuda_extensions(
             distributed_helper=distributed_helper,
             system_device=str(self.system.device),
@@ -334,7 +355,6 @@ class TrainTool(Tool):
         storage_decision: PolicyStorageDecision | None = None
         stats_client: Optional[StatsClient] = None
         needs_preflight = not self.system.local_only or (distributed_helper.is_master() and self.stats_server_uri)
-        start_method = multiprocessing.get_start_method()
         can_thread_preflight = needs_preflight and (
             self.training_env.vectorization == "serial" or start_method != "fork"
         )
