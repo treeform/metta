@@ -1,14 +1,11 @@
 from abc import ABC, abstractmethod
-from typing import Generic, TypeVar
+from typing import ClassVar, Generic, TypeVar
 
 T = TypeVar("T")
 
 
 class PackageInstaller(ABC, Generic[T]):
-    @property
-    @abstractmethod
-    def name(self) -> str:
-        pass
+    name: ClassVar[str]
 
     @abstractmethod
     def is_available(self) -> bool:

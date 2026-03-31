@@ -14,17 +14,11 @@ class DockerComposeSetup(SetupModule):
     """Configure Docker CLI to find docker-compose plugin installed via Homebrew."""
 
     install_once = True
+    name = "docker-compose"
+    description = "Docker Compose CLI plugin configuration"
 
     DOCKER_CONFIG_PATH = Path.home() / ".docker" / "config.json"
     PLUGINS_DIR = "/opt/homebrew/lib/docker/cli-plugins"
-
-    @property
-    def name(self) -> str:
-        return "docker-compose"
-
-    @property
-    def description(self) -> str:
-        return "Docker Compose CLI plugin configuration"
 
     def dependencies(self) -> list[str]:
         return ["system"]

@@ -29,9 +29,7 @@ def get_system_apps_config() -> SystemAppsConfig:
 
 @register_module
 class AppsSetup(SetupModule):
-    @property
-    def description(self) -> str:
-        return "Applications"
+    description = "Applications"
 
     def dependencies(self) -> list[str]:
         return ["system"]

@@ -16,10 +16,7 @@ class AwsConfigSettings(TypedDict):
 @register_module
 class AWSSetup(SetupModule):
     install_once = True
-
-    @property
-    def description(self) -> str:
-        return "AWS configuration and credentials"
+    description = "AWS configuration and credentials"
 
     def check_installed(self) -> bool:
         try:

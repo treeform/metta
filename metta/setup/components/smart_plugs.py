@@ -14,14 +14,8 @@ DEFAULT_SECRET_NAME = "smart-plugs/founders-wing"
 @register_module
 class SmartPlugsSetup(SetupModule):
     install_once = True
-
-    @property
-    def name(self) -> str:  # type: ignore[override]
-        return "smart-plugs"
-
-    @property
-    def description(self) -> str:
-        return "Fetch smart plug configuration from Secrets Manager"
+    name = "smart-plugs"
+    description = "Fetch smart plug configuration from Secrets Manager"
 
     def dependencies(self) -> list[str]:
         return ["aws"]

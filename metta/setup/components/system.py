@@ -35,19 +35,10 @@ def get_system_deps_config() -> SystemDepsConfig:
 class SystemSetup(SetupModule):
     install_once = True
     always_required = True
+    description = "System dependencies"
 
     def dependencies(self) -> list[str]:
         return ["bootstrap"]
-
-    @property
-    @override
-    def name(self) -> str:
-        return "system"
-
-    @property
-    @override
-    def description(self) -> str:
-        return "System dependencies"
 
     @property
     def _installer(self) -> PackageInstaller | None:

@@ -36,13 +36,10 @@ def _has_active_export(content: str, var_name: str) -> bool:
 @register_module
 class BedrockSetup(SetupModule):
     install_once = True
+    description = "AWS Bedrock LLM access"
 
     def dependencies(self) -> list[str]:
         return ["aws"]
-
-    @property
-    def description(self) -> str:
-        return "AWS Bedrock LLM access"
 
     def check_installed(self) -> bool:
         rc_file = _find_shell_rc()

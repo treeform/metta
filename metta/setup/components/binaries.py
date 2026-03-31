@@ -14,14 +14,8 @@ local_bin = Path.home() / ".local" / "bin"
 @register_module
 class BinarySymlinksSetup(SetupModule):
     always_required = True
-
-    @property
-    def name(self) -> str:
-        return "binary-symlinks"
-
-    @property
-    def description(self) -> str:
-        return "Binaries for metta and cogames CLIs"
+    name = "binary-symlinks"
+    description = "Binaries for metta and cogames CLIs"
 
     def check_installed(self) -> bool:
         needs_install = False

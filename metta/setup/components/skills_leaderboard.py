@@ -13,14 +13,8 @@ CACHE_FILE = CACHE_DIR / "dd_api_key"
 @register_module
 class SkillsLeaderboardSetup(SetupModule):
     install_once = True
-
-    @property
-    def name(self) -> str:
-        return "skills-leaderboard"
-
-    @property
-    def description(self) -> str:
-        return "Datadog API key for skills usage tracking"
+    name = "skills-leaderboard"
+    description = "Datadog API key for skills usage tracking"
 
     def dependencies(self) -> list[str]:
         return ["aws"]

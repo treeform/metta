@@ -26,14 +26,8 @@ class ObservatoryKeySetup(SetupModule):
     install_once = True
     auth_server_url: str = OBSERVATORY_AUTH_SERVER_URL
     api_server_url: str = PROD_STATS_SERVER_URI
-
-    @property
-    def name(self) -> str:
-        return "observatory-key"
-
-    @property
-    def description(self) -> str:
-        return "Observatory auth key"
+    name = "observatory-key"
+    description = "Observatory auth key"
 
     def check_installed(self) -> bool:
         return load_token(token_kind=TokenKind.OBSERVATORY, server=self.api_server_url) is not None
@@ -83,14 +77,8 @@ class ObservatoryKeySetup(SetupModule):
 class ObservatoryKeyLocalSetup(SetupModule):
     install_once = True
     api_server_url: str = DEV_STATS_SERVER_URI
-
-    @property
-    def name(self) -> str:
-        return "observatory-key-local"
-
-    @property
-    def description(self) -> str:
-        return "Observatory local debug token"
+    name = "observatory-key-local"
+    description = "Observatory local debug token"
 
     def check_installed(self) -> bool:
         return load_token(token_kind=TokenKind.OBSERVATORY, server=self.api_server_url) == LOCAL_MACHINE_TOKEN

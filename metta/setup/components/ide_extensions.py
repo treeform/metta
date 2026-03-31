@@ -11,17 +11,11 @@ class IdeExtensions(SetupModule):
     """Ensure required VS Code / Cursor extensions are installed."""
 
     install_once = True
+    name = "ide-extensions"
+    description = "VS Code extensions required for developer ergonomics"
     _required_extensions: dict[str, str] = {
         "emeraldwalk.runonsave": "./metta/setup/components/extensions/RunOnSave-0.2.7.vsix"
     }
-
-    @property
-    def name(self) -> str:
-        return "ide-extensions"
-
-    @property
-    def description(self) -> str:
-        return "VS Code extensions required for developer ergonomics"
 
     def _find_code_command(self) -> str | None:
         term_program_to_command = {

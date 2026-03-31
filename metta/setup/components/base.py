@@ -2,7 +2,7 @@ import os
 import subprocess
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, ClassVar, TypeVar
 
 from pydantic import BaseModel
 
@@ -23,18 +23,16 @@ class SetupModule(ABC):
     install_once: bool = False
     repo_root: Path = get_repo_root()
     always_required: bool = False
+    name: ClassVar[str] = ""
+    description: ClassVar[str]
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if not cls.name:
+            cls.name = cls.__name__.replace("Setup", "").lower()
 
     def __init__(self):
         self._non_interactive = False
-
-    @property
-    def name(self) -> str:
-        return self.__class__.__name__.replace("Setup", "").lower()
-
-    @property
-    @abstractmethod
-    def description(self) -> str:
-        pass
 
     @property
     def setup_script_location(self) -> str | None:

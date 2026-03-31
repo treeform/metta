@@ -14,14 +14,8 @@ CLI_PACKAGES = ["@anthropic-ai/claude-code@latest", "@openai/codex@latest"]
 @register_module
 class AgentClisSetup(SetupModule):
     install_once = True
-
-    @property
-    def name(self) -> str:
-        return "agent-clis"
-
-    @property
-    def description(self) -> str:
-        return "Agent CLIs (Codex and Claude Code)"
+    name = "agent-clis"
+    description = "Agent CLIs (Codex and Claude Code)"
 
     def dependencies(self) -> list[str]:
         return ["system"]

@@ -12,10 +12,7 @@ from metta.setup.utils import info, success, warning
 @register_module
 class TailscaleSetup(SetupModule):
     install_once = True
-
-    @property
-    def description(self) -> str:
-        return "Tailscale VPN for internal network access"
+    description = "Tailscale VPN for internal network access"
 
     def _is_applicable(self) -> bool:
         saved_settings = get_saved_settings()

@@ -56,7 +56,7 @@ Key principles:
 
 - All settings must have defaults defined in `get_configuration_options()`
 - Only non-default values are written to disk
-- Settings are automatically namespaced under `module_settings.<component_name>`
+- Settings are automatically namespaced under `module_settings.<component>`
 - Installation (`metta install`) should never prompt for configuration
 - Components can depend on other components being installed first. This should be specified in the `dependencies` class
   var

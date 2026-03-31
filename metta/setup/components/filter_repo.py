@@ -10,14 +10,8 @@ from metta.setup.utils import error, info, success
 @register_module
 class FilterRepoSetup(SetupModule):
     install_once = True
-
-    @property
-    def name(self) -> str:
-        return "filter-repo"
-
-    @property
-    def description(self) -> str:
-        return "git-filter-repo tool for extracting repository subsets"
+    name = "filter-repo"
+    description = "git-filter-repo tool for extracting repository subsets"
 
     def check_installed(self) -> bool:
         """Check if git-filter-repo is installed."""

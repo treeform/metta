@@ -6,9 +6,7 @@ from metta.setup.utils import info
 
 
 class BrewInstaller(PackageInstaller[BrewPackageConfig]):
-    @property
-    def name(self) -> str:
-        return "brew"
+    name = "brew"
 
     def is_available(self) -> bool:
         return subprocess.run(["which", "brew"], check=False, capture_output=True).returncode == 0

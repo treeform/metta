@@ -17,17 +17,11 @@ AGENT_BINARY = "/opt/datadog-agent/bin/agent/agent"
 @register_module
 class DatadogAgentSetup(SetupModule):
     install_once = True
-
-    @property
-    def name(self) -> str:
-        return "datadog-agent"
+    name = "datadog-agent"
+    description = "Datadog agent for system monitoring and log aggregation"
 
     def dependencies(self) -> list[str]:
         return ["aws"]
-
-    @property
-    def description(self) -> str:
-        return "Datadog agent for system monitoring and log aggregation"
 
     def _is_applicable(self) -> bool:
         return platform.system() == "Linux"

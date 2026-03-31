@@ -14,13 +14,10 @@ class SkypilotSetup(SetupModule):
     install_once = True
 
     softmax_url = METTA_SKYPILOT_URL
+    description = "SkyPilot cloud compute orchestration"
 
     def dependencies(self) -> list[str]:
         return ["aws"]
-
-    @property
-    def description(self) -> str:
-        return "SkyPilot cloud compute orchestration"
 
     def check_installed(self) -> bool:
         try:

@@ -23,13 +23,8 @@ def _resolve_cache_paths(repo_root: Path) -> tuple[Path, Path]:
 
 @register_module
 class PrSimilaritySetup(SetupModule):
-    @property
-    def name(self) -> str:  # type: ignore[override]
-        return "pr-similarity"
-
-    @property
-    def description(self) -> str:
-        return "Configure PR similarity MCP server (Codex & Claude)"
+    name = "pr-similarity"
+    description = "Configure PR similarity MCP server (Codex & Claude)"
 
     def dependencies(self) -> list[str]:
         return ["uv", "aws"]

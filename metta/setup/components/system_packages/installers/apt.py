@@ -7,12 +7,10 @@ from metta.setup.utils import info, warning
 
 
 class AptInstaller(PackageInstaller[AptPackageConfig]):
+    name = "apt"
+
     def __init__(self):
         self._apt_updated = False
-
-    @property
-    def name(self) -> str:
-        return "apt"
 
     def is_available(self) -> bool:
         return shutil.which("apt-get") is not None

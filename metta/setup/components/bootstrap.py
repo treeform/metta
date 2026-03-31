@@ -17,16 +17,7 @@ from metta.setup.utils import success
 @register_module
 class BootstrapSetup(SetupModule):
     always_required = True
-
-    @property
-    @override
-    def name(self) -> str:
-        return "bootstrap"
-
-    @property
-    @override
-    def description(self) -> str:
-        return "Bootstrap dependencies (bazel, nimby, nim, git, g++, OpenAL headers)"
+    description = "Bootstrap dependencies (bazel, nimby, nim, git, g++, OpenAL headers)"
 
     @override
     def dependencies(self) -> list[str]:

@@ -32,14 +32,7 @@ COGENTS_SYMLINKS: dict[str, str] = {
 class CogentsSetup(SetupModule):
     always_required = True
     install_once = True
-
-    @property
-    def name(self) -> str:
-        return "cogents"
-
-    @property
-    def description(self) -> str:
-        return "Agent definitions repo (skills, subagents, prompts)"
+    description = "Agent definitions repo (skills, subagents, prompts)"
 
     def _cogents_dir(self) -> Path:
         env = os.environ.get("COGENTS_PATH")

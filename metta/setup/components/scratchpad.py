@@ -9,10 +9,7 @@ from metta.setup.utils import info, success
 @register_module
 class ScratchpadSetup(SetupModule):
     install_once = True
-
-    @property
-    def description(self) -> str:
-        return "Scratchpad for experiments"
+    description = "Scratchpad for experiments"
 
     @property
     def user_experiments_dir(self) -> Path:

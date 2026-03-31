@@ -10,13 +10,10 @@ from metta.setup.utils import error, success
 @register_module
 class UvSetup(SetupModule):
     always_required = True
+    description = "Python dependencies via uv sync"
 
     def dependencies(self) -> list[str]:
         return ["system"]
-
-    @property
-    def description(self) -> str:
-        return "Python dependencies via uv sync"
 
     def check_installed(self) -> bool:
         try:

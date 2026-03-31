@@ -13,14 +13,8 @@ NVM_INSTALL_URL = f"https://raw.githubusercontent.com/nvm-sh/nvm/{NVM_VERSION}/i
 @register_module
 class JsToolchainSetup(SetupModule):
     install_once = True
-
-    @property
-    def name(self) -> str:
-        return "js-toolchain"
-
-    @property
-    def description(self) -> str:
-        return "JavaScript toolchain (nvm, node, pnpm, turborepo, prettier)"
+    name = "js-toolchain"
+    description = "JavaScript toolchain (nvm, node, pnpm, turborepo, prettier)"
 
     def dependencies(self) -> list[str]:
         return ["system"]

@@ -86,10 +86,7 @@ class GitLeaksMode(Enum):
 @register_module
 class GitHooksSetup(SetupModule):
     install_once = True
-
-    @property
-    def description(self) -> str:
-        return "Git hooks"
+    description = "Git hooks"
 
     def _is_applicable(self) -> bool:
         return not self._is_in_worktree()

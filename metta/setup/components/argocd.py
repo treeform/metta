@@ -11,10 +11,7 @@ from metta.setup.utils import info, success
 @register_module
 class ArgocdSetup(SetupModule):
     install_once = True
-
-    @property
-    def description(self) -> str:
-        return "ArgoCD GitOps deployment"
+    description = "ArgoCD GitOps deployment"
 
     def dependencies(self) -> list[str]:
         return ["system"]
