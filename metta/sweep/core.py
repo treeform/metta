@@ -9,7 +9,7 @@ Note: This module is set up only for runs with a single slice and single trainab
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional, TypeVar, Union
 
 from metta.sweep.parameter_config import CategoricalParameterConfig, Distribution, ParameterConfig, ParameterSpec
 from metta.sweep.protein_config import ProteinSettings
@@ -18,13 +18,16 @@ if TYPE_CHECKING:
     from metta.tools.sweep import SweepTool
 
 
+SearchSpaceValue = TypeVar("SearchSpaceValue")
+
+
 def _normalize_search_space(
-    search_space: Union[Dict[str, ParameterSpec], List[Dict[str, ParameterSpec]]],
-) -> Dict[str, ParameterSpec]:
+    search_space: Union[Dict[str, SearchSpaceValue], List[Dict[str, SearchSpaceValue]]],
+) -> Dict[str, SearchSpaceValue]:
     if isinstance(search_space, dict):
         return search_space
 
-    flat_params: dict[str, ParameterSpec] = {}
+    flat_params: dict[str, SearchSpaceValue] = {}
     for item in search_space:
         if not isinstance(item, dict):
             raise ValueError(f"List items must be dicts, got {type(item)}")
@@ -32,10 +35,6 @@ def _normalize_search_space(
             raise ValueError(f"Each dict in list must have exactly one key-value pair, got {len(item)} keys")
         flat_params.update(item)
     return flat_params
-
-
-def _resolve_max_concurrent_evals(max_concurrent_evals: Optional[int], num_parallel_trials: int) -> int:
-    return max_concurrent_evals if max_concurrent_evals is not None else min(2, num_parallel_trials)
 
 
 class SweepParameters:
@@ -193,6 +192,10 @@ def make_sweep(
     # Keep local imports: SweepSchedulerType, SweepTool are slow loading
     from metta.tools.sweep import SweepSchedulerType, SweepTool  # noqa: PLC0415
 
+    resolved_max_concurrent_evals = (
+        max_concurrent_evals if max_concurrent_evals is not None else min(2, num_parallel_trials)
+    )
+
     return SweepTool(
         sweep_name=name,
         protein_metric=metric_key,
@@ -207,7 +210,7 @@ def make_sweep(
         scheduler_type=SweepSchedulerType.ASYNC_CAPPED,
         eval_overrides=eval_overrides or {},
         cost_key=cost_key,
-        max_concurrent_evals=_resolve_max_concurrent_evals(max_concurrent_evals, num_parallel_trials),
+        max_concurrent_evals=resolved_max_concurrent_evals,
         liar_strategy=liar_strategy,
     )
 
@@ -235,6 +238,10 @@ def make_hyperband_sweep(
 
     from metta.tools.sweep import SweepSchedulerType, SweepTool  # noqa: PLC0415
 
+    resolved_max_concurrent_evals = (
+        max_concurrent_evals if max_concurrent_evals is not None else min(2, num_parallel_trials)
+    )
+
     return SweepTool(
         sweep_name=name,
         protein_metric=metric_key,
@@ -249,7 +256,7 @@ def make_hyperband_sweep(
         scheduler_type=SweepSchedulerType.HYPERBAND,
         eval_overrides=eval_overrides or {},
         cost_key=cost_key,
-        max_concurrent_evals=_resolve_max_concurrent_evals(max_concurrent_evals, num_parallel_trials),
+        max_concurrent_evals=resolved_max_concurrent_evals,
         min_resource=min_resource,
         max_resource=max_resource,
         reduction_factor=reduction_factor,
@@ -294,24 +301,10 @@ def grid_search(
     Returns:
         Configured SweepTool
     """
-    # Convert list of single-item dicts to flat dict
-    if isinstance(search_space, list):
-        flat_params: Dict[str, Any] = {}
-        for item in search_space:
-            if not isinstance(item, dict):
-                raise ValueError(f"List items must be dicts, got {type(item)}")
-            if len(item) != 1:
-                raise ValueError(f"Each dict in list must have exactly one key-value pair, got {len(item)} keys")
-            flat_params.update(item)
-        search_space = flat_params
+    search_space = _normalize_search_space(search_space)
 
     # Keep local imports: SweepSchedulerType, SweepTool are slow loading
     from metta.tools.sweep import SweepSchedulerType, SweepTool  # noqa: PLC0415
-
-    scheduler_type = SweepSchedulerType.GRID_SEARCH
-
-    # No additional scheduler-config knobs for grid search beyond tool kwargs
-    scheduler_config: Dict[str, Any] = {}
 
     return SweepTool(
         sweep_name=name,
@@ -321,10 +314,9 @@ def grid_search(
         eval_entrypoint=eval_entrypoint,
         max_trials=max_trials,
         max_parallel_jobs=num_parallel_trials,
-        scheduler_type=scheduler_type,
+        scheduler_type=SweepSchedulerType.GRID_SEARCH,
         eval_overrides=eval_overrides or {},
         grid_parameters=search_space,  # categorical choices
         grid_metric=metric_key,
-        **scheduler_config,
         **advanced,
     )
