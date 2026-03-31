@@ -1,12 +1,33 @@
 from __future__ import annotations
 
+import os
 from typing import Optional
 
 import torch
+from cortex.kernels.cuda.extension_loader import safe_load_extension
 from cortex.utils import autograd_function_vmap_passthrough
 from torch.autograd import Function
 
-from .rtu_seq_full import backward_full, forward_full
+_mod_path = os.path.dirname(__file__)
+_ext: Optional[object] = None
+
+
+def _load_ext() -> object:
+    global _ext
+    if _ext is not None:
+        return _ext
+
+    _ext = safe_load_extension(
+        name="rtu_seq_full",
+        sources=[
+            os.path.join(_mod_path, "rtu_seq_full_binding.cpp"),
+            os.path.join(_mod_path, "rtu_seq_full_kernels.cu"),
+        ],
+        extra_cflags=["-O3"],
+        extra_cuda_cflags=["-O3", "-Xptxas", "-O3"],
+        verbose=False,
+    )
+    return _ext
 
 
 def _act_to_id(name: str) -> int:
@@ -79,7 +100,7 @@ class _RTUStreamFullCUDASeq(Function):
             E_W1_c2_out,
             E_W2_c1_out,
             E_W2_c2_out,
-        ) = forward_full(
+        ) = _load_ext().forward_full(
             x_btd.contiguous(),
             nu_log.contiguous(),
             theta_log.contiguous(),
@@ -193,7 +214,7 @@ class _RTUStreamFullCUDASeq(Function):
             grad_Wc2,
             grad_hc1_init,
             grad_hc2_init,
-        ) = backward_full(
+        ) = _load_ext().backward_full(
             grad_y_btd_2h.contiguous(),
             x_btd.contiguous(),
             nu_log.contiguous(),

@@ -32,7 +32,7 @@ def prewarm_rtu_seq_allin() -> None:
 
 
 @custom_op("cortex::rtu_seq_allin_forward", mutates_args=())
-def _rtu_seq_allin_forward(
+def forward_allin(
     x: Tensor,
     nu_log: Tensor,
     theta_log: Tensor,
@@ -73,7 +73,7 @@ def _rtu_seq_allin_forward(
     )
 
 
-@_rtu_seq_allin_forward.register_fake
+@forward_allin.register_fake
 def _(
     x: Tensor,
     nu_log: Tensor,
@@ -125,7 +125,7 @@ def _(
 
 
 @custom_op("cortex::rtu_seq_allin_backward", mutates_args=())
-def _rtu_seq_allin_backward(
+def backward_allin(
     grad_y: Tensor,
     x: Tensor,
     nu_log: Tensor,
@@ -172,7 +172,7 @@ def _rtu_seq_allin_backward(
     )
 
 
-@_rtu_seq_allin_backward.register_fake
+@backward_allin.register_fake
 def _(
     grad_y: Tensor,
     x: Tensor,
@@ -211,90 +211,4 @@ def _(
         grad_w2_h,
         grad_hc1_init_bh,
         grad_hc2_init_bh,
-    )
-
-
-def forward_allin(
-    x: Tensor,
-    nu_log: Tensor,
-    theta_log: Tensor,
-    w1: Tensor,
-    w2: Tensor,
-    hc1_init: Tensor,
-    hc2_init: Tensor,
-    E_nu_c1_in: Tensor,
-    E_nu_c2_in: Tensor,
-    E_th_c1_in: Tensor,
-    E_th_c2_in: Tensor,
-    E_w1_c1_in: Tensor,
-    E_w1_c2_in: Tensor,
-    E_w2_c1_in: Tensor,
-    E_w2_c2_in: Tensor,
-    resets_u8: Tensor,
-    act_id: int,
-) -> tuple[Tensor, Tensor, Tensor, Tensor, Tensor, Tensor, Tensor, Tensor, Tensor, Tensor, Tensor, Tensor, Tensor]:
-    return _rtu_seq_allin_forward(
-        x,
-        nu_log,
-        theta_log,
-        w1,
-        w2,
-        hc1_init,
-        hc2_init,
-        E_nu_c1_in,
-        E_nu_c2_in,
-        E_th_c1_in,
-        E_th_c2_in,
-        E_w1_c1_in,
-        E_w1_c2_in,
-        E_w2_c1_in,
-        E_w2_c2_in,
-        resets_u8,
-        act_id,
-    )
-
-
-def backward_allin(
-    grad_y: Tensor,
-    x: Tensor,
-    nu_log: Tensor,
-    theta_log: Tensor,
-    w1: Tensor,
-    w2: Tensor,
-    pre1: Tensor,
-    pre2: Tensor,
-    hc1_init: Tensor,
-    hc2_init: Tensor,
-    resets_u8: Tensor,
-    E_nu_c1_in: Tensor,
-    E_nu_c2_in: Tensor,
-    E_th_c1_in: Tensor,
-    E_th_c2_in: Tensor,
-    E_w1_c1_in: Tensor,
-    E_w1_c2_in: Tensor,
-    E_w2_c1_in: Tensor,
-    E_w2_c2_in: Tensor,
-    act_id: int,
-) -> tuple[Tensor, Tensor, Tensor, Tensor, Tensor, Tensor, Tensor]:
-    return _rtu_seq_allin_backward(
-        grad_y,
-        x,
-        nu_log,
-        theta_log,
-        w1,
-        w2,
-        pre1,
-        pre2,
-        hc1_init,
-        hc2_init,
-        resets_u8,
-        E_nu_c1_in,
-        E_nu_c2_in,
-        E_th_c1_in,
-        E_th_c2_in,
-        E_w1_c1_in,
-        E_w1_c2_in,
-        E_w2_c1_in,
-        E_w2_c2_in,
-        act_id,
     )
