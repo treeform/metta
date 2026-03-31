@@ -3,16 +3,14 @@ import { Metadata } from "next";
 import { PageChatWidget } from "../PageChatWidget";
 import { RecyclopediaHeader } from "../RecyclopediaHeader";
 import styles from "../recyclopedia.module.css";
-import { getNote, getNoteSource, getSortedNotes } from "../utils";
+import {
+  formatDisplayDate,
+  getNote,
+  getNoteSource,
+  getSortedNotes,
+} from "../utils";
 
 export const dynamicParams = false;
-
-function formatPeriod(date: string): string {
-  return new Date(`${date}T00:00:00`).toLocaleDateString("en-US", {
-    month: "short",
-    year: "numeric",
-  });
-}
 
 export default async function RecyclopediaNotePage({
   params,
@@ -24,7 +22,7 @@ export default async function RecyclopediaNotePage({
     getNote(slug),
     getNoteSource(slug),
   ]);
-  const period = note.frontmatter.period ?? formatPeriod(note.frontmatter.date);
+  const date = formatDisplayDate(note);
   const related = note.frontmatter.related ?? [];
 
   return (
@@ -39,7 +37,7 @@ export default async function RecyclopediaNotePage({
           </div>
           <div className={styles.macroRow}>
             <dt>dated</dt>
-            <dd>{period}</dd>
+            <dd>{date}</dd>
           </div>
           <div className={styles.macroRow}>
             <dt>author</dt>

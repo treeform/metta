@@ -4,7 +4,7 @@ import Link from "next/link";
 import { PageChatWidget } from "./PageChatWidget";
 import { RecyclopediaHeader } from "./RecyclopediaHeader";
 import styles from "./recyclopedia.module.css";
-import { formatListDate, getSortedNotes } from "./utils";
+import { formatDisplayDate, getSortedNotes } from "./utils";
 
 export const metadata: Metadata = {
   title: "Softmax — Recyclopedia",
@@ -15,12 +15,13 @@ export const metadata: Metadata = {
 export default async function RecyclopediaPage() {
   const notes = await getSortedNotes();
   const featuredNotes = notes.filter((note) => note.frontmatter.featured);
+  const otherNotes = notes.filter((note) => !note.frontmatter.featured);
   const notesToShow =
     featuredNotes.length > 0 ? featuredNotes : notes.slice(0, 8);
   const pageContext = [
     "You are looking at the Recyclopedia index page.",
     "Available notes on this page:",
-    ...notesToShow.map(
+    ...notes.map(
       (note) =>
         `- ${note.frontmatter.title}: ${note.frontmatter.snippet ?? note.frontmatter.excerpt ?? "No summary available."}`,
     ),
@@ -66,7 +67,28 @@ export default async function RecyclopediaPage() {
                 >
                   <strong>{note.frontmatter.title}</strong>
                 </Link>{" "}
-                <i className={styles.noteDate}>{formatListDate(note)}</i>
+                <i className={styles.noteDate}>{formatDisplayDate(note)}</i>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className={styles.section}>
+          <h2 id="other-notes" className={styles.sectionTitle}>
+            <a href="#other-notes" className={styles.plainLink}>
+              Other Notes
+            </a>
+          </h2>
+          <ul className={styles.featuredList}>
+            {otherNotes.map((note) => (
+              <li key={note.slug}>
+                <Link
+                  href={`/recyclopedia/${note.slug}`}
+                  className={styles.noteLink}
+                >
+                  <strong>{note.frontmatter.title}</strong>
+                </Link>{" "}
+                <i className={styles.noteDate}>{formatDisplayDate(note)}</i>
               </li>
             ))}
           </ul>

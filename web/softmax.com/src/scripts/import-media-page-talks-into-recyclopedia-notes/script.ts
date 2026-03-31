@@ -105,21 +105,6 @@ function formatIsoDate(value: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-function formatPeriod(value: string): string {
-  const date = new Date(value);
-  const month = date.toLocaleDateString("en-US", { month: "short" });
-  const year = date.toLocaleDateString("en-US", { year: "2-digit" });
-  return `${month} '${year}`;
-}
-
-function formatListDate(value: string): string {
-  const date = new Date(value);
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    year: "numeric",
-  });
-}
-
 function escapeYaml(value: string): string {
   return JSON.stringify(value);
 }
@@ -520,8 +505,6 @@ function buildNoteContent(
   const paragraphs = buildTimestampedParagraphs(transcript);
   const youtubeUrl = getYoutubeUrl(video);
   const isoDate = formatIsoDate(video.date);
-  const period = formatPeriod(video.date);
-  const listDate = formatListDate(video.date);
   const speakerLabelMap = new Map<string, string>();
 
   const body = [
@@ -529,9 +512,7 @@ function buildNoteContent(
     `title: ${escapeYaml(getTalkTitle(video))}`,
     `snippet: ${escapeYaml(`${video.source} talk transcript imported from the Softmax media archive.`)}`,
     `date: ${isoDate}`,
-    `period: ${escapeYaml(period)}`,
     'author: "Softmax"',
-    `listDate: ${escapeYaml(listDate)}`,
     "related:",
     `  - label: ${escapeYaml(getTalksIndexTitle())}`,
     `    href: ${escapeYaml(`/recyclopedia/${getTalksIndexSlug()}`)}`,
@@ -574,9 +555,7 @@ function buildTalksIndexContent(selectedVideos: MediaVideo[]): string {
     'snippet: "Index of imported Softmax media talks and transcripts."',
     'excerpt: "A running index of talk transcripts imported from the Softmax media page."',
     "date: 2026-03-17",
-    `period: ${escapeYaml("Mar '26")}`,
     'author: "Softmax"',
-    `listDate: ${escapeYaml("Mar 2026")}`,
     "---",
     "",
     "Imported from the Softmax [media page](/media).",

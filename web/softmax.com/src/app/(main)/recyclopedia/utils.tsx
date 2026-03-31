@@ -22,8 +22,6 @@ const noteSchema = z.object({
   excerpt: z.string().optional(),
   author: z.string(),
   date: z.iso.date(),
-  period: z.string().optional(),
-  listDate: z.string().optional(),
   related: z.array(relatedLinkSchema).optional(),
   featured: z.boolean().optional(),
   isDraft: z.boolean().optional(),
@@ -44,15 +42,12 @@ const noteMdxComponents: MDXComponents = {
   aside: ({ children }) => <aside>{children}</aside>,
 };
 
-export function formatListDate(note: Note): string {
-  if (note.frontmatter.listDate) {
-    return note.frontmatter.listDate;
-  }
-
+export function formatDisplayDate(note: Note): string {
   return new Date(`${note.frontmatter.date}T00:00:00`).toLocaleDateString(
     "en-US",
     {
       month: "short",
+      day: "numeric",
       year: "numeric",
     },
   );
