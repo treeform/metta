@@ -165,9 +165,9 @@ def test_unsupported_reason_marks_continuous_popgym_envs() -> None:
 def test_load_recipe_module_supports_cognitive_substrate() -> None:
     module = _load_popgym_sweep_module()
 
-    recipe_module = module._load_recipe_module("recipes.experiment.cognitive_substrate")
+    recipe_module = module._load_recipe_module("recipes.experiment.cognitive_substrate_popgym")
 
-    assert recipe_module.__name__ == "recipes.experiment.cognitive_substrate"
+    assert recipe_module.__name__ == "recipes.experiment.cognitive_substrate_popgym"
     assert callable(recipe_module.train)
 
 
@@ -184,11 +184,11 @@ def test_run_sh_training_command_uses_selected_recipe_module() -> None:
         train_wandb=False,
         master_port=12600,
         num_gpus=8,
-        recipe_module="recipes.experiment.cognitive_substrate",
+        recipe_module="recipes.experiment.cognitive_substrate_popgym",
     )
 
     assert command[0] == "./devops/run.sh"
-    assert command[1] == "recipes.experiment.cognitive_substrate.train"
+    assert command[1] == "recipes.experiment.cognitive_substrate_popgym.train"
 
 
 def test_run_sh_training_command_forwards_policy_architecture_when_supported() -> None:

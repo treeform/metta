@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import List, Optional
 
 import torch
@@ -8,6 +9,8 @@ from cortex.cognitive_substrate import (
     DefaultDecisionBox,
     DefaultPredictiveBox,
     DefaultSuccessorBox,
+    PredictiveRolloutOutputs,
+    SuccessorOutputs,
 )
 from cortex.config import MultiScaleStackConfig
 from cortex.rl.feature_extractors import (
@@ -21,15 +24,62 @@ from cortex.rl.feature_extractors import (
 from cortex.stacks import build_multiscale_stack_config
 from pydantic import ConfigDict, Field, model_validator
 from tensordict import TensorDict
+from torch import Tensor
 
 from metta.agent.components.actor import ActionProbsConfig
-from metta.agent.components.cognitive_substrate import CognitiveSubstrateTDConfig
+from metta.agent.components.cognitive_substrate import (
+    PRED_STATE_KEY,
+    RL_STATE_KEY,
+    SF_STATE_KEY,
+    CognitiveSubstrateTDConfig,
+)
 from metta.agent.components.component_config import ComponentConfig
 from metta.agent.components.feature_extractor import FeatureExtractorComponentConfig
 from metta.agent.components.obs_shim import ObsShimBoxConfig, ObsShimTokensConfig
 from metta.agent.policy import Policy, PolicyArchitecture
 from metta.agent.policy_auto_builder import PolicyAutoBuilder
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
+
+LATENT_KEY = "cognitive_substrate_z"
+PREDICTIVE_LATENTS_KEY = "cognitive_substrate_pred_latents"
+PREDICTIVE_REWARDS_KEY = "cognitive_substrate_pred_rewards"
+PREDICTIVE_VALUES_KEY = "cognitive_substrate_pred_values"
+
+SUCCESSOR_PHI_KEY = "cognitive_substrate_phi"
+SUCCESSOR_PSI_KEY = "cognitive_substrate_psi"
+SUCCESSOR_H_KEY = "cognitive_substrate_h"
+SUCCESSOR_REWARD_PRED_KEY = "cognitive_substrate_sf_reward_pred"
+
+PREDICTIVE_OUTPUT_KEYS = {
+    LATENT_KEY,
+    PREDICTIVE_LATENTS_KEY,
+    PREDICTIVE_REWARDS_KEY,
+    PREDICTIVE_VALUES_KEY,
+}
+
+
+def predictive_action_head_logits_key(index: int) -> str:
+    return f"cognitive_substrate_pred_action_head_logits_{index}"
+
+
+def set_successor_policy_outputs(td: TensorDict, outputs: SuccessorOutputs) -> None:
+    td.set(SUCCESSOR_PHI_KEY, outputs.phi)
+    td.set(SUCCESSOR_PSI_KEY, outputs.psi)
+    td.set(SUCCESSOR_H_KEY, outputs.h)
+    td.set(SUCCESSOR_REWARD_PRED_KEY, outputs.reward_pred)
+
+
+def set_predictive_rollout_policy_outputs(
+    td: TensorDict,
+    outputs: PredictiveRolloutOutputs,
+    *,
+    flatten_bt: Callable[[Tensor], Tensor],
+) -> None:
+    td.set(PREDICTIVE_LATENTS_KEY, flatten_bt(outputs.latents_btHF))
+    td.set(PREDICTIVE_REWARDS_KEY, flatten_bt(outputs.rewards_btH))
+    td.set(PREDICTIVE_VALUES_KEY, flatten_bt(outputs.values_btH))
+    for index, head_logits in enumerate(outputs.action_head_logits_btHA):
+        td.set(predictive_action_head_logits_key(index), flatten_bt(head_logits))
 
 
 class CognitiveSubstratePolicyConfig(PolicyArchitecture):
@@ -230,9 +280,9 @@ class CognitiveSubstratePolicy(PolicyAutoBuilder):
     def forward(self, td: TensorDict, action: Optional[torch.Tensor] = None) -> TensorDict:
         td = self._sequential_network(td)
 
-        rl_state = td["cognitive_substrate_rl_state"]
-        pred_state = td["cognitive_substrate_pred_state"]
-        sf_state = td["cognitive_substrate_sf_state"]
+        rl_state = td[RL_STATE_KEY]
+        pred_state = td[PRED_STATE_KEY]
+        sf_state = td[SF_STATE_KEY]
 
         decision_outputs = self.decision_box(rl_state)
         td.set("logits", decision_outputs.action_head_logits[0])
@@ -245,17 +295,17 @@ class CognitiveSubstratePolicy(PolicyAutoBuilder):
         if self.config.enable_predictive:
             assert self.predictive_box is not None, "predictive box must be initialized when predictive is enabled"
             z = self.predictive_box.project_latent(pred_state)
-            td.set("cognitive_substrate_z", z)
+            td.set(LATENT_KEY, z)
 
         if self.config.enable_successor:
             assert z is not None, "successor box requires predictive latent"
             assert self.successor_box is not None, "successor box must be initialized when successor is enabled"
-            for key, value in self.successor_box(
+            successor_outputs = self.successor_box(
                 z,
                 sf_state,
                 couple_into_pred=bool(self.config.enable_sf_coupling),
-            ).items():
-                td.set(key, value)
+            )
+            set_successor_policy_outputs(td, successor_outputs)
 
         self.action_probs(td, action)
 
@@ -270,19 +320,30 @@ class CognitiveSubstratePolicy(PolicyAutoBuilder):
             if secondary_actions is not None:
                 action_head_actions_bt.append(secondary_actions.view(batch_size, time_steps))
             pred_outputs = self.predictive_box.rollout(z_btF, action_head_actions_bt)
-            for key, value in pred_outputs.to_policy_outputs().items():
-                td.set(key, self._flatten_bt(value))
+            set_predictive_rollout_policy_outputs(td, pred_outputs, flatten_bt=self._flatten_bt)
 
         if "values" in td:
             td["values"] = td["values"].flatten()
         if "h_values" in td:
             td["h_values"] = td["h_values"].flatten()
-        if "cognitive_substrate_sf_reward_pred" in td:
-            td["cognitive_substrate_sf_reward_pred"] = td["cognitive_substrate_sf_reward_pred"].flatten()
+        if SUCCESSOR_REWARD_PRED_KEY in td:
+            td[SUCCESSOR_REWARD_PRED_KEY] = td[SUCCESSOR_REWARD_PRED_KEY].flatten()
         return td
 
 
 __all__ = [
+    "LATENT_KEY",
+    "PREDICTIVE_LATENTS_KEY",
+    "PREDICTIVE_REWARDS_KEY",
+    "PREDICTIVE_VALUES_KEY",
+    "SUCCESSOR_PHI_KEY",
+    "SUCCESSOR_PSI_KEY",
+    "SUCCESSOR_H_KEY",
+    "SUCCESSOR_REWARD_PRED_KEY",
+    "PREDICTIVE_OUTPUT_KEYS",
+    "predictive_action_head_logits_key",
+    "set_successor_policy_outputs",
+    "set_predictive_rollout_policy_outputs",
     "CognitiveSubstratePolicy",
     "CognitiveSubstratePolicyConfig",
 ]

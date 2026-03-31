@@ -14,6 +14,10 @@ from metta.agent.components.component_config import ComponentConfig
 from metta.agent.components.cortex import CortexTD, _as_boundary_mask, _as_recurrent_reset_mask
 from metta.agent.utils import resolve_torch_dtype
 
+RL_STATE_KEY = "cognitive_substrate_rl_state"
+PRED_STATE_KEY = "cognitive_substrate_pred_state"
+SF_STATE_KEY = "cognitive_substrate_sf_state"
+
 
 class CognitiveSubstrateTDConfig(ComponentConfig):
     """Configuration for the stateful multiscale cognitive substrate component."""
@@ -23,9 +27,9 @@ class CognitiveSubstrateTDConfig(ComponentConfig):
     in_key: str
     name: str = "cognitive_substrate"
 
-    rl_out_key: str = "cognitive_substrate_rl_state"
-    pred_out_key: str = "cognitive_substrate_pred_state"
-    sf_out_key: str = "cognitive_substrate_sf_state"
+    rl_out_key: str = RL_STATE_KEY
+    pred_out_key: str = PRED_STATE_KEY
+    sf_out_key: str = SF_STATE_KEY
 
     d_hidden: int = 128
     stack_cfg: MultiScaleStackConfig
@@ -224,4 +228,10 @@ class CognitiveSubstrateTD(CortexTD):
         td.set(self.sf_out_key, rearrange(outputs["multiscale_split_sf_out"], "b t h -> (b t) h"))
 
 
-__all__ = ["CognitiveSubstrateTD", "CognitiveSubstrateTDConfig"]
+__all__ = [
+    "RL_STATE_KEY",
+    "PRED_STATE_KEY",
+    "SF_STATE_KEY",
+    "CognitiveSubstrateTD",
+    "CognitiveSubstrateTDConfig",
+]

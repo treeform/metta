@@ -12,12 +12,12 @@ from cogames.games.cogs_vs_clips.evals.cognitive_substrate import CATEGORY_MISSI
 from metta.agent.policies.cognitive_substrate import CognitiveSubstratePolicyConfig
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
+from metta.rl.loss.cognitive_substrate import build_cognitive_substrate_losses
 from metta.rl.policy_assets import PolicyAssetConfig
 from metta.rl.trainer_config import TrainerConfig
 from metta.rl.training import EvaluatorConfig, TrainingEnvironmentConfig
 from metta.rl.training.trajectory_isolation import TrajectoryIsolationConfig, TrajectoryIsolationSliceConfig
 from metta.sim.simulation_config import SimulationConfig
-from recipes.experiment._cognitive_substrate_recipe_utils import build_cognitive_substrate_losses
 from recipes.experiment.architectures import get_architecture
 
 CategoryName = Literal["memory", "exploration", "planning"]
@@ -216,17 +216,7 @@ def train(
     )
     trainer.advantage.gamma = 0.99
     if isinstance(architecture, CognitiveSubstratePolicyConfig):
-        trainer.losses = build_cognitive_substrate_losses(
-            policy_architecture=architecture,
-            predictive_loss_coef=1.0,
-            successor_loss_coef=1.0,
-            successor_td_coef=1.0,
-            successor_reward_coef=1.0,
-            intrinsic_beta_count=0.01,
-            intrinsic_beta_delta=0.001,
-            intrinsic_delta_clip=1.0,
-            gamma=0.99,
-        )
+        trainer.losses = build_cognitive_substrate_losses(policy_architecture=architecture)
 
     return tools.TrainTool(
         trainer=trainer,

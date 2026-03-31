@@ -12,18 +12,6 @@ from torch import Tensor
 from cortex.cognitive_substrate._shared import make_mlp
 
 
-def predictive_action_head_logits_key(index: int) -> str:
-    return f"cognitive_substrate_pred_action_head_logits_{index}"
-
-
-COGNITIVE_SUBSTRATE_PREDICTIVE_OUTPUT_KEYS = {
-    "cognitive_substrate_z",
-    "cognitive_substrate_pred_latents",
-    "cognitive_substrate_pred_rewards",
-    "cognitive_substrate_pred_values",
-}
-
-
 class PredictiveBox(nn.Module, ABC):
     """Abstract predictive/world-model box."""
 
@@ -46,16 +34,6 @@ class PredictiveRolloutOutputs:
     rewards_btH: Tensor
     values_btH: Tensor
     action_head_logits_btHA: tuple[Tensor, ...]
-
-    def to_policy_outputs(self) -> dict[str, Tensor]:
-        outputs = {
-            "cognitive_substrate_pred_latents": self.latents_btHF,
-            "cognitive_substrate_pred_rewards": self.rewards_btH,
-            "cognitive_substrate_pred_values": self.values_btH,
-        }
-        for index, head_logits in enumerate(self.action_head_logits_btHA):
-            outputs[predictive_action_head_logits_key(index)] = head_logits
-        return outputs
 
 
 class DefaultPredictiveBox(PredictiveBox):
@@ -276,12 +254,10 @@ def compute_predictive_objective(
 
 
 __all__ = [
-    "COGNITIVE_SUBSTRATE_PREDICTIVE_OUTPUT_KEYS",
     "PredictiveBox",
     "PredictiveRolloutOutputs",
     "DefaultPredictiveBox",
     "PredictiveObjectiveResult",
-    "predictive_action_head_logits_key",
     "shift_actions",
     "future_valid_mask",
     "masked_mean",

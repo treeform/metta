@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from metta.agent.policies.cognitive_substrate import CognitiveSubstratePolicyConfig
-from recipes.experiment import cognitive_substrate
+from recipes.experiment import cognitive_substrate_popgym as recipe
 from recipes.external import popgym as external_popgym
 
 
 def test_cognitive_substrate_recipe_supports_cartpole_defaults() -> None:
-    tool = cognitive_substrate.train(env_id="CartPole-v1")
+    tool = recipe.train(env_id="CartPole-v1")
 
     assert tool.training_env.external is not None
     assert tool.training_env.external.env_id == "CartPole-v1"
@@ -21,7 +21,7 @@ def test_cognitive_substrate_recipe_supports_cartpole_defaults() -> None:
 
 
 def test_cognitive_substrate_recipe_supports_popgym_defaults() -> None:
-    tool = cognitive_substrate.train()
+    tool = recipe.train()
 
     assert tool.training_env.external is not None
     assert tool.training_env.external.api == "native_puffer"
@@ -47,7 +47,7 @@ def test_cognitive_substrate_recipe_supports_popgym_defaults() -> None:
 
 
 def test_cognitive_substrate_recipe_infers_battleship_wrappers() -> None:
-    tool = cognitive_substrate.train(env_id="popgym-BattleshipEasy-v0")
+    tool = recipe.train(env_id="popgym-BattleshipEasy-v0")
 
     assert tool.training_env.external is not None
     assert tool.training_env.external.kwargs["env_id"] == "popgym-BattleshipEasy-v0"
@@ -56,7 +56,7 @@ def test_cognitive_substrate_recipe_infers_battleship_wrappers() -> None:
 
 
 def test_cognitive_substrate_recipe_infers_count_recall_wrappers() -> None:
-    tool = cognitive_substrate.train(env_id="popgym-CountRecallEasy-v0")
+    tool = recipe.train(env_id="popgym-CountRecallEasy-v0")
 
     assert tool.training_env.external is not None
     assert tool.training_env.external.api == "native_puffer"
@@ -79,12 +79,9 @@ def test_cognitive_substrate_recipe_high_level_toggles_drive_loss_registration()
         enable_intrinsic_reward=False,
     )
 
-    tool = cognitive_substrate.train(policy_architecture=architecture)
+    tool = recipe.train(policy_architecture=architecture)
 
-    assert list(tool.trainer.losses.loss_configs) == [
-        "ppo_critic",
-        "ppo_actor",
-    ]
+    assert list(tool.trainer.losses.loss_configs) == ["ppo_critic", "ppo_actor"]
 
 
 def test_cognitive_substrate_recipe_predictive_only_toggle_keeps_predictive_loss_only() -> None:
@@ -94,7 +91,7 @@ def test_cognitive_substrate_recipe_predictive_only_toggle_keeps_predictive_loss
         enable_intrinsic_reward=False,
     )
 
-    tool = cognitive_substrate.train(env_id="CartPole-v1", policy_architecture=architecture)
+    tool = recipe.train(env_id="CartPole-v1", policy_architecture=architecture)
 
     assert list(tool.trainer.losses.loss_configs) == [
         "ppo_critic",
@@ -104,7 +101,7 @@ def test_cognitive_substrate_recipe_predictive_only_toggle_keeps_predictive_loss
 
 
 def test_cognitive_substrate_recipe_tiny_preset_uses_smaller_popgym_substrate() -> None:
-    tool = cognitive_substrate.train(env_id="popgym-CountRecallEasy-v0", policy_preset="tiny")
+    tool = recipe.train(env_id="popgym-CountRecallEasy-v0", policy_preset="tiny")
 
     architecture = tool.policy_assets["learner0"].architecture
     assert isinstance(architecture, CognitiveSubstratePolicyConfig)
@@ -116,7 +113,7 @@ def test_cognitive_substrate_recipe_tiny_preset_uses_smaller_popgym_substrate() 
 
 
 def test_cognitive_substrate_recipe_toggle_and_coef_surface_weakens_sf_only() -> None:
-    tool = cognitive_substrate.train(
+    tool = recipe.train(
         env_id="popgym-CountRecallEasy-v0",
         enable_intrinsic_reward=False,
         successor_loss_coef=0.25,
@@ -125,13 +122,15 @@ def test_cognitive_substrate_recipe_toggle_and_coef_surface_weakens_sf_only() ->
     sf_cfg = tool.trainer.losses.loss_configs["cognitive_substrate_successor_features"]
     predictive_cfg = tool.trainer.losses.loss_configs["cognitive_substrate_predictive"]
 
+    assert sf_cfg is not None
+    assert predictive_cfg is not None
     assert sf_cfg.loss_coef == 0.25
     assert sf_cfg.intrinsic_enabled is False
     assert predictive_cfg.loss_coef == 1.0
 
 
 def test_cognitive_substrate_recipe_toggle_and_coef_surface_weakens_predictive_only() -> None:
-    tool = cognitive_substrate.train(
+    tool = recipe.train(
         env_id="popgym-CountRecallEasy-v0",
         enable_intrinsic_reward=False,
         predictive_loss_coef=0.25,
@@ -140,13 +139,15 @@ def test_cognitive_substrate_recipe_toggle_and_coef_surface_weakens_predictive_o
     sf_cfg = tool.trainer.losses.loss_configs["cognitive_substrate_successor_features"]
     predictive_cfg = tool.trainer.losses.loss_configs["cognitive_substrate_predictive"]
 
+    assert sf_cfg is not None
+    assert predictive_cfg is not None
     assert sf_cfg.loss_coef == 1.0
     assert sf_cfg.intrinsic_enabled is False
     assert predictive_cfg.loss_coef == 0.25
 
 
 def test_cognitive_substrate_recipe_no_intrinsic_uses_high_level_toggle() -> None:
-    tool = cognitive_substrate.train(enable_intrinsic_reward=False)
+    tool = recipe.train(enable_intrinsic_reward=False)
 
     architecture = tool.policy_assets["learner0"].architecture
     assert isinstance(architecture, CognitiveSubstratePolicyConfig)
@@ -154,13 +155,10 @@ def test_cognitive_substrate_recipe_no_intrinsic_uses_high_level_toggle() -> Non
 
 
 def test_cognitive_substrate_recipe_rl_only_toggle_removes_box_losses() -> None:
-    tool = cognitive_substrate.train(
+    tool = recipe.train(
         enable_predictive=False,
         enable_successor=False,
         enable_intrinsic_reward=False,
     )
 
-    assert list(tool.trainer.losses.loss_configs) == [
-        "ppo_critic",
-        "ppo_actor",
-    ]
+    assert list(tool.trainer.losses.loss_configs) == ["ppo_critic", "ppo_actor"]

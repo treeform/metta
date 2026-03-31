@@ -1,17 +1,9 @@
 """Cognitive substrate boxes and box-aligned objective helpers."""
 
 from cortex.cognitive_substrate.decision import (
-    ClippedValueObjectiveResult,
     DecisionBox,
     DecisionOutputs,
     DefaultDecisionBox,
-    GTDCriticObjectiveResult,
-    PPOActorObjectiveResult,
-    compute_clipped_value_objective,
-    compute_gtd_critic_objective,
-    compute_ppo_actor_objective,
-    resolve_reward_baseline,
-    update_reward_baseline_state_,
 )
 from cortex.cognitive_substrate.exploration import (
     IntrinsicRewardResult,
@@ -20,7 +12,6 @@ from cortex.cognitive_substrate.exploration import (
     update_prev_successor_state_,
 )
 from cortex.cognitive_substrate.predictive import (
-    COGNITIVE_SUBSTRATE_PREDICTIVE_OUTPUT_KEYS,
     DefaultPredictiveBox,
     PredictiveBox,
     PredictiveObjectiveResult,
@@ -30,13 +21,12 @@ from cortex.cognitive_substrate.predictive import (
     masked_kl_from_target_log_probs,
     masked_mean,
     masked_mse,
-    predictive_action_head_logits_key,
     shift_actions,
 )
 from cortex.cognitive_substrate.successor import (
-    COGNITIVE_SUBSTRATE_SUCCESSOR_OUTPUT_KEYS,
     DefaultSuccessorBox,
     SuccessorBox,
+    SuccessorOutputs,
     SuccessorRewardPredictionResult,
     compute_successor_reward_reconstruction_loss,
 )
@@ -47,29 +37,19 @@ __all__ = [
     "PredictiveBox",
     "PredictiveRolloutOutputs",
     "SuccessorBox",
+    "SuccessorOutputs",
     "DefaultDecisionBox",
     "DefaultPredictiveBox",
     "DefaultSuccessorBox",
-    "PPOActorObjectiveResult",
-    "ClippedValueObjectiveResult",
-    "GTDCriticObjectiveResult",
     "PredictiveObjectiveResult",
     "SuccessorRewardPredictionResult",
     "IntrinsicRewardResult",
-    "COGNITIVE_SUBSTRATE_PREDICTIVE_OUTPUT_KEYS",
-    "COGNITIVE_SUBSTRATE_SUCCESSOR_OUTPUT_KEYS",
-    "compute_ppo_actor_objective",
-    "compute_clipped_value_objective",
-    "resolve_reward_baseline",
-    "update_reward_baseline_state_",
-    "compute_gtd_critic_objective",
     "compute_predictive_objective",
     "shift_actions",
     "future_valid_mask",
     "masked_mean",
     "masked_mse",
     "masked_kl_from_target_log_probs",
-    "predictive_action_head_logits_key",
     "compute_successor_reward_reconstruction_loss",
     "successor_intrinsic_reward",
     "compute_successor_intrinsic_bonus",

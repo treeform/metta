@@ -11,7 +11,7 @@ from pathlib import Path
 import torch
 
 from metta.common.wandb.context import WandbConfig
-from recipes.experiment import cognitive_substrate
+from recipes.experiment import cognitive_substrate_popgym
 
 
 def parse_args() -> argparse.Namespace:
@@ -46,10 +46,10 @@ def parse_args() -> argparse.Namespace:
 
 def build_tool(args: argparse.Namespace):
     if args.kind == "cartpole":
-        tool = cognitive_substrate.train(env_id="CartPole-v1")
+        tool = cognitive_substrate_popgym.train(env_id="CartPole-v1")
     else:
         env_id = args.env_id or "popgym-HigherLowerEasy-v0"
-        tool = cognitive_substrate.train(env_id=env_id)
+        tool = cognitive_substrate_popgym.train(env_id=env_id)
 
     tool.run = args.run_name
     tool.system = tool.system.model_copy(

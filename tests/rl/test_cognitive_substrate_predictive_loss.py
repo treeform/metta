@@ -3,9 +3,9 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import torch
-from cortex.cognitive_substrate import predictive_action_head_logits_key
 from tensordict import TensorDict
 
+from metta.agent.policies.cognitive_substrate import predictive_action_head_logits_key
 from metta.rl.loss.cognitive_substrate import CognitiveSubstratePredictiveLossConfig
 
 

@@ -9,13 +9,6 @@ from torch import Tensor
 
 from cortex.cognitive_substrate._shared import make_mlp
 
-COGNITIVE_SUBSTRATE_SUCCESSOR_OUTPUT_KEYS = {
-    "cognitive_substrate_phi",
-    "cognitive_substrate_psi",
-    "cognitive_substrate_h",
-    "cognitive_substrate_sf_reward_pred",
-}
-
 
 class SuccessorBox(nn.Module, ABC):
     """Abstract successor-feature box."""
@@ -27,8 +20,16 @@ class SuccessorBox(nn.Module, ABC):
         sf_state: Tensor,
         *,
         couple_into_pred: bool,
-    ) -> dict[str, Tensor]:
+    ) -> "SuccessorOutputs":
         """Return phi/psi/h outputs for the successor objective."""
+
+
+@dataclass(frozen=True)
+class SuccessorOutputs:
+    phi: Tensor
+    psi: Tensor
+    h: Tensor
+    reward_pred: Tensor
 
 
 class DefaultSuccessorBox(SuccessorBox):
@@ -55,16 +56,16 @@ class DefaultSuccessorBox(SuccessorBox):
         sf_state: Tensor,
         *,
         couple_into_pred: bool,
-    ) -> dict[str, Tensor]:
+    ) -> SuccessorOutputs:
         phi_input = z if couple_into_pred else z.detach()
         phi = self.phi_head(phi_input)
         psi = self.psi_head(sf_state)
-        return {
-            "cognitive_substrate_phi": phi,
-            "cognitive_substrate_psi": psi,
-            "cognitive_substrate_h": self.h_head(sf_state),
-            "cognitive_substrate_sf_reward_pred": self.reward_head(phi).squeeze(-1),
-        }
+        return SuccessorOutputs(
+            phi=phi,
+            psi=psi,
+            h=self.h_head(sf_state),
+            reward_pred=self.reward_head(phi).squeeze(-1),
+        )
 
 
 @dataclass(frozen=True)
@@ -81,8 +82,8 @@ def compute_successor_reward_reconstruction_loss(
 
 
 __all__ = [
-    "COGNITIVE_SUBSTRATE_SUCCESSOR_OUTPUT_KEYS",
     "SuccessorBox",
+    "SuccessorOutputs",
     "DefaultSuccessorBox",
     "SuccessorRewardPredictionResult",
     "compute_successor_reward_reconstruction_loss",

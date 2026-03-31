@@ -8,12 +8,9 @@ from cortex.rl.feature_extractors import BoxMLPFeatureExtractorConfig
 from metta.agent.policies.cognitive_substrate import CognitiveSubstratePolicyConfig
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.external import ExternalEnvironmentConfig
+from metta.rl.loss.cognitive_substrate import build_cognitive_substrate_losses
 from metta.rl.trainer_config import TrainerConfig
 from metta.rl.training.teacher import TeacherConfig
-from recipes.experiment._cognitive_substrate_recipe_utils import (
-    build_cognitive_substrate_losses,
-    resolve_cognitive_substrate_architecture,
-)
 from recipes.experiment._external_recipe_utils import build_external_train_tool
 from recipes.external import popgym as external_popgym
 
@@ -233,11 +230,13 @@ def train(
     if enable_sf_coupling is not None:
         architecture_updates["enable_sf_coupling"] = enable_sf_coupling
 
-    architecture = resolve_cognitive_substrate_architecture(
-        policy_architecture,
-        default_factory=lambda: _default_policy_config(env_id, policy_preset),
-        **architecture_updates,
-    )
+    architecture = policy_architecture or _default_policy_config(env_id, policy_preset)
+    if not isinstance(architecture, CognitiveSubstratePolicyConfig):
+        raise TypeError(
+            f"CognitiveSubstrate recipes expect a CognitiveSubstratePolicyConfig, got {type(architecture).__name__}"
+        )
+    if architecture_updates:
+        architecture = architecture.model_copy(update=architecture_updates)
     trainer_cfg = _trainer_config(
         env_id=env_id,
         policy_architecture=architecture,
