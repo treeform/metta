@@ -1,6 +1,8 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import posthog from "posthog-js";
+import { useThumbSurvey } from "posthog-js/react/surveys";
 
 import styles from "./recyclopedia.module.css";
 
@@ -22,7 +24,7 @@ type ChatWidgetConfig = {
 
 const CHAT_WIDGET_CONFIG: Record<ChatVariant, ChatWidgetConfig> = {
   general: {
-    endpoint: "/api/recyclopedia/chat",
+    endpoint: "/api/recyclopedia/explainer",
     buttonImageSrc: "/cogames/roles/cog.png",
     panelClassName: styles.chatPanelPrimary,
     title: "Explainer",
@@ -35,7 +37,7 @@ const CHAT_WIDGET_CONFIG: Record<ChatVariant, ChatWidgetConfig> = {
     loadingLabel: "thinking...",
   },
   rheomode: {
-    endpoint: "/api/rheomode/chat",
+    endpoint: "/api/recyclopedia/rheomoder",
     buttonImageSrc: "/cogames/roles/aligner.png",
     buttonClassName: styles.chatCogButtonSecondary,
     panelClassName: styles.chatPanelSecondary,
@@ -53,6 +55,7 @@ const CHAT_WIDGET_CONFIG: Record<ChatVariant, ChatWidgetConfig> = {
 type ChatMessage = {
   role: "user" | "assistant";
   content: string;
+  traceId?: string;
 };
 
 type HighlightRect = {
@@ -68,6 +71,35 @@ type ChatState = {
   error: string | null;
   isLoading: boolean;
 };
+
+const AI_SESSION_STORAGE_KEY_PREFIX = "softmax.llm.aiSessionId";
+const RECYCLOPEDIA_LLM_FEEDBACK_SURVEY_ID =
+  "019d4139-0bb1-0000-be4b-b76a6b8b0c8a";
+
+function createId() {
+  return crypto.randomUUID();
+}
+
+function readAnalyticsDistinctId() {
+  return posthog.get_distinct_id() || null;
+}
+
+function getAiSessionStorageKey(variant: ChatVariant) {
+  return `${AI_SESSION_STORAGE_KEY_PREFIX}.${variant}`;
+}
+
+function readAiSessionId(variant: ChatVariant) {
+  const existingSessionId = window.sessionStorage.getItem(
+    getAiSessionStorageKey(variant),
+  );
+  if (existingSessionId) {
+    return existingSessionId;
+  }
+
+  const sessionId = createId();
+  window.sessionStorage.setItem(getAiSessionStorageKey(variant), sessionId);
+  return sessionId;
+}
 
 function readSelectionText(): string | null {
   if (typeof window === "undefined") {
@@ -176,6 +208,53 @@ function buildInitialChatStates(): Record<ChatVariant, ChatState> {
   };
 }
 
+function LlmTurnFeedback({
+  traceId,
+  chatbotName,
+}: {
+  traceId: string;
+  chatbotName: "explainer" | "rheomoder";
+}) {
+  const { respond, response, triggerRef } = useThumbSurvey({
+    surveyId: RECYCLOPEDIA_LLM_FEEDBACK_SURVEY_ID,
+    properties: {
+      $ai_trace_id: traceId,
+      feature: "recyclopedia",
+      chatbot_name: chatbotName,
+    },
+  });
+
+  return (
+    <div ref={triggerRef} className={styles.chatFeedback}>
+      <span className={styles.chatFeedbackLabel}>helpful?</span>
+      <button
+        type="button"
+        className={
+          response === "up"
+            ? `${styles.chatFeedbackButton} ${styles.chatFeedbackButtonActive}`
+            : styles.chatFeedbackButton
+        }
+        onClick={() => respond("up")}
+        aria-label="Mark response helpful"
+      >
+        👍
+      </button>
+      <button
+        type="button"
+        className={
+          response === "down"
+            ? `${styles.chatFeedbackButton} ${styles.chatFeedbackButtonActive}`
+            : styles.chatFeedbackButton
+        }
+        onClick={() => respond("down")}
+        aria-label="Mark response unhelpful"
+      >
+        👎
+      </button>
+    </div>
+  );
+}
+
 export function PageChatWidget({
   pageTitle,
   pageContext,
@@ -189,11 +268,23 @@ export function PageChatWidget({
   const [chatStates, setChatStates] = useState<Record<ChatVariant, ChatState>>(
     buildInitialChatStates,
   );
+  const [analyticsDistinctId, setAnalyticsDistinctId] = useState<string | null>(
+    null,
+  );
+  const [aiSessionIds, setAiSessionIds] = useState<
+    Partial<Record<ChatVariant, string>>
+  >({});
   const widgetRootRef = useRef<HTMLDivElement>(null);
   const messageListRef = useRef<HTMLDivElement>(null);
   const storedRangeRef = useRef<Range | null>(null);
 
   const activeConfig = activeVariant ? CHAT_WIDGET_CONFIG[activeVariant] : null;
+  const activeChatbotName =
+    activeVariant === "general"
+      ? "explainer"
+      : activeVariant === "rheomode"
+        ? "rheomoder"
+        : null;
   const activeState = activeVariant ? chatStates[activeVariant] : null;
   const activeQuestion = activeState?.question ?? "";
 
@@ -225,6 +316,14 @@ export function PageChatWidget({
       [variant]: updater(current[variant]),
     }));
   }
+
+  useEffect(() => {
+    setAnalyticsDistinctId(readAnalyticsDistinctId());
+    setAiSessionIds({
+      general: readAiSessionId("general"),
+      rheomode: readAiSessionId("rheomode"),
+    });
+  }, []);
 
   useEffect(() => {
     function refreshStoredHighlight() {
@@ -310,6 +409,22 @@ export function PageChatWidget({
 
     const currentVariant = activeVariant;
     const currentConfig = CHAT_WIDGET_CONFIG[currentVariant];
+    const messageHistory = activeState.messages.slice(1);
+    const distinctId = analyticsDistinctId ?? readAnalyticsDistinctId();
+    const sessionId =
+      aiSessionIds[currentVariant] ?? readAiSessionId(currentVariant);
+    const traceId = createId();
+
+    if (!analyticsDistinctId) {
+      setAnalyticsDistinctId(distinctId);
+    }
+    if (!aiSessionIds[currentVariant]) {
+      setAiSessionIds((current) => ({
+        ...current,
+        [currentVariant]: sessionId,
+      }));
+    }
+
     updateChatState(currentVariant, (current) => ({
       ...current,
       messages: [
@@ -328,10 +443,17 @@ export function PageChatWidget({
           "content-type": "application/json",
         },
         body: JSON.stringify({
+          messages: messageHistory,
           pageTitle,
           pageContext,
           selectionText: selectionText ?? undefined,
           question: trimmedQuestion,
+          analytics: {
+            distinctId,
+            sessionId,
+            traceId,
+            pagePath: window.location.pathname,
+          },
         }),
       });
 
@@ -347,7 +469,7 @@ export function PageChatWidget({
         ...current,
         messages: [
           ...current.messages,
-          { role: "assistant", content: data.answer! },
+          { role: "assistant", content: data.answer!, traceId },
         ],
         isLoading: false,
       }));
@@ -455,15 +577,22 @@ export function PageChatWidget({
 
           <div className={styles.chatMessages} ref={messageListRef}>
             {activeState.messages.map((message, index) => (
-              <div
-                key={`${message.role}-${index}`}
-                className={
-                  message.role === "assistant"
-                    ? styles.chatBubbleAssistant
-                    : styles.chatBubbleUser
-                }
-              >
-                {message.content}
+              <div key={message.traceId ?? `${message.role}-${index}`}>
+                <div
+                  className={
+                    message.role === "assistant"
+                      ? styles.chatBubbleAssistant
+                      : styles.chatBubbleUser
+                  }
+                >
+                  {message.content}
+                </div>
+                {message.role === "assistant" && message.traceId ? (
+                  <LlmTurnFeedback
+                    traceId={message.traceId}
+                    chatbotName={activeChatbotName!}
+                  />
+                ) : null}
               </div>
             ))}
             {activeState.isLoading && (

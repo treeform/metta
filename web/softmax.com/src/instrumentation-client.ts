@@ -15,6 +15,7 @@ posthog.init(posthogKey, {
   capture_pageview: "history_change",
   capture_pageleave: true,
   defaults: "2026-01-30",
+  opt_in_site_apps: true,
   person_profiles: "identified_only",
   loaded(client) {
     if (process.env.NODE_ENV === "development") {

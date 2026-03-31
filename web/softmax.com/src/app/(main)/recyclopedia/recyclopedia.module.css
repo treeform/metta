@@ -590,6 +590,38 @@
   border: 1px solid rgba(133, 159, 190, 0.3);
 }
 
+.chatFeedback {
+  align-items: center;
+  color: #7d6840;
+  display: inline-flex;
+  gap: 0.35rem;
+  margin: 0.35rem 0 0 0.35rem;
+}
+
+.chatFeedbackLabel {
+  font:
+    400 0.68rem/1 "Courier New",
+    courier,
+    monospace;
+  text-transform: lowercase;
+}
+
+.chatFeedbackButton {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(125, 104, 64, 0.25);
+  border-radius: 999px;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+  padding: 0.3rem 0.45rem;
+}
+
+.chatFeedbackButtonActive {
+  background: rgba(216, 190, 128, 0.32);
+  border-color: rgba(140, 111, 52, 0.55);
+}
+
 .chatError {
   color: #a1412b;
   margin: 0;

@@ -42,7 +42,7 @@ For local development:
 You can exercise the local route with:
 
 ```bash
-curl -X POST http://localhost:3002/api/recyclopedia/chat \
+curl -X POST http://localhost:3002/api/recyclopedia/explainer \
   -H 'content-type: application/json' \
   -d '{"slug":"recyclopedia","question":"Summarize this note."}'
 ```
