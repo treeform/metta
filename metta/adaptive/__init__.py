@@ -1,7 +1,5 @@
 """Simplified adaptive experiment orchestration for Metta."""
 
-from typing import TYPE_CHECKING
-
 # Core components
 from .adaptive_config import AdaptiveConfig
 from .adaptive_controller import AdaptiveController
@@ -14,9 +12,6 @@ from .models import JobDefinition, JobStatus, RunInfo
 
 # Protocols
 from .protocols import Dispatcher, ExperimentScheduler, Store
-
-if TYPE_CHECKING:
-    from metta.adaptive.stores.wandb import WandbStore
 
 __all__ = [
     # Core
@@ -33,14 +28,4 @@ __all__ = [
     # Implementations
     "LocalDispatcher",
     "SkypilotDispatcher",
-    "WandbStore",
 ]
-
-
-def __getattr__(name: str):
-    """Dynamically import heavy submodules only when needed."""
-    if name == "WandbStore":
-        from metta.adaptive.stores.wandb import WandbStore  # noqa: PLC0415
-
-        return WandbStore
-    raise AttributeError(name)

@@ -34,10 +34,6 @@ class TestClientAdapter:
     def with_user(cls, test_client: TestClient, user: User) -> httpx.Client:
         return cast(httpx.Client, TestClientAdapter(test_client, user=user))
 
-    @classmethod
-    def with_softmax_user(cls, test_client: TestClient) -> httpx.Client:
-        return cls.with_user(test_client, get_fake_softmax_user())
-
     def request(self, method: str, url: str, **kwargs) -> httpx.Response:
         """Make a request using the TestClient synchronously."""
         # Remove headers we'll handle separately
