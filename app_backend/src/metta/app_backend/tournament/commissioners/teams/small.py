@@ -51,6 +51,7 @@ class BetaTeamsTinyFixedCommissioner(BetaTeamsCommissioner):
     season_name = "beta-teams-tiny-fixed"
     display_name = "Cogs vs Clips Tournament"
     initial_config = TeamTournamentConfig(
+        auto_roll_hour_utc=0,
         game=GameEnvGenerator(num_agents=8),
         fixed_map_seed=42,
         stages=[

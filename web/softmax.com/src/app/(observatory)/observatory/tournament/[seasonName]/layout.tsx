@@ -45,6 +45,15 @@ const formatTimestamp = (iso: string) => {
   });
 };
 
+const formatAutoRollHour = (hourUtc: number) => {
+  const d = new Date();
+  d.setUTCHours(hourUtc, 0, 0, 0);
+  return d.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+};
+
 const SeasonDetails: FC<{ seasonName: string }> = async ({ seasonName }) => {
   const repo = await getRepo();
   const season = await repo.getSeason(seasonName);
@@ -71,9 +80,17 @@ const SeasonDetails: FC<{ seasonName: string }> = async ({ seasonName }) => {
             </span>
           )}
         </div>
-        {season.summary && (
+        {(season.summary || season.auto_roll_hour_utc != null) && (
           <div className="text-foreground-muted mt-0.5 text-sm">
             {season.summary}
+            {season.auto_roll_hour_utc != null && (
+              <span>
+                {season.summary ? " " : ""}
+                Auto-rolls daily at{" "}
+                {formatAutoRollHour(season.auto_roll_hour_utc)} after
+                completion. Submitted policies carry forward automatically.
+              </span>
+            )}
           </div>
         )}
       </div>

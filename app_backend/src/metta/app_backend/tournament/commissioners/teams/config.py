@@ -166,6 +166,12 @@ class TeamTournamentConfig(BaseModel):
             "Maximum failed attempts per combo/team before scheduling is stopped and entries are treated as exhausted"
         ),
     )
+    auto_roll_hour_utc: int | None = Field(
+        default=None,
+        ge=0,
+        le=23,
+        description="UTC hour (0-23) to auto-roll the season, or None to disable auto-rolling",
+    )
 
     @model_validator(mode="after")
     def _validate_stage_compatibility(self) -> TeamTournamentConfig:

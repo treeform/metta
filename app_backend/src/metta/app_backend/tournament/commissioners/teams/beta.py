@@ -22,10 +22,10 @@ class BetaTeamsCommissioner(TeamCommissionerBase):
         "eliminating low scorers. The remaining policies are seeded into teams, sampled based on earlier performance. "
         "Those teams run for three stages with progressive culling. Policies are scored based on their teams' ranks."
     )
-    entry_pool = _policy_pool(1)
+    entry_pool = "entry"
     leaderboard_pool = _score_pool()
     referees = {
-        entry_pool: PolicyStageReferee(
+        _policy_pool(1): PolicyStageReferee(
             stage=PolicyEvalStage(policies_per_team=1, matches_per_combo=10),
             game=GameEnvGenerator(num_agents=8),
         ),

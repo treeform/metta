@@ -20,6 +20,8 @@ from metta.app_backend.tournament.commissioners.teams.sampling import sample_tea
 from metta.app_backend.tournament.commissioners.teams.stage_planning import StageBinding
 from metta.app_backend.tournament.referees.base import MatchCountEntry, RefereeBase
 from metta.app_backend.tournament.referees.teams.team_stage import TeamStageReferee
+from metta.app_backend.tournament.scheduling import run_at_time
+from metta.app_backend.tournament.scripts.roll_season import roll_season_version
 from metta.app_backend.tournament.settings import MAX_OUTSTANDING_MATCHES_PER_SEASON
 from metta.app_backend.tournament.teams.scoring import compute_policy_placement_scores, rank_teams_by_score
 
@@ -221,6 +223,22 @@ class TeamStageExecutionMixin:
             failed_out_policy_ids=failed_out_policy_ids,
             demoted_ids=demoted_ids,
         )
+
+        first_stage_input = self._stage_bindings()[0].input_pool
+        if input_pool.name == first_stage_input:
+            eliminated_ids = {
+                pp.policy_version_id for pp in current_players if pp.policy_version_id not in survivors
+            } | failed_out_policy_ids
+            for pv_id in sorted(eliminated_ids):
+                changes.append(
+                    MembershipChangeRequest(
+                        pool_name=self.entry_pool,
+                        policy_version_id=pv_id,
+                        action=MembershipAction.remove,
+                        notes=f"Retired from entry pool: eliminated in {input_pool_name}",
+                    )
+                )
+
         await self._apply_membership_changes(changes)
 
         changed = created_output_pool or bool(new_survivor_ids) or bool(failed_out_policy_ids) or bool(demoted_ids)
@@ -336,15 +354,6 @@ class TeamStageExecutionMixin:
         await self._ensure_pools_exist(season, {binding.input_pool: referee})
 
         players = await self._get_pool_players(input_pool.id)
-
-        if binding.input_pool == self.entry_pool and season.started_at is None:
-            logger.info(
-                "[%s] %s waiting for manual start (%s policies)",
-                self.season_name,
-                binding.input_pool,
-                len(players),
-            )
-            return False, False
 
         if stage.min_policies is not None and len(players) < stage.min_policies:
             logger.info(
@@ -551,17 +560,105 @@ class TeamStageExecutionMixin:
             case ScoreStage() as stage:
                 return await self._run_score_stage(season, pools, binding, stage)
 
+    async def _season_complete(self, season: Season) -> bool:
+        pools = await self._get_pools(season.id)
+        for binding in self._stage_bindings():
+            if binding.output_pool not in pools:
+                return False
+        return True
+
+    async def _migrate_entry_to_stage1(self, season: Season, pools: dict[str, Pool]) -> bool:
+        entry = pools.get(self.entry_pool)
+        stage1_name = self._stage_bindings()[0].input_pool
+        stage1 = pools.get(stage1_name)
+
+        if entry is None:
+            return False
+
+        entry_players = await self._get_pool_players(entry.id)
+        if not entry_players:
+            return False
+
+        existing_in_stage1: set[UUID] = set()
+        if stage1 is not None:
+            stage1_players = await self._get_pool_players(stage1.id)
+            existing_in_stage1 = {p.policy_version_id for p in stage1_players}
+
+        new_entries = [p for p in entry_players if p.policy_version_id not in existing_in_stage1]
+        if not new_entries:
+            return False
+
+        changes = [
+            MembershipChangeRequest(
+                pool_name=stage1_name,
+                policy_version_id=p.policy_version_id,
+                action=MembershipAction.add,
+                notes="Migrated from entry pool at season start",
+            )
+            for p in new_entries
+        ]
+        await self._apply_membership_changes(changes)
+        logger.info(
+            "[%s] migrated %s policies from entry pool to %s",
+            self.season_name,
+            len(new_entries),
+            stage1_name,
+        )
+        return True
+
+    async def _maybe_auto_roll(self, season: Season) -> bool:
+        if not await self._season_complete(season):
+            return False
+
+        auto_roll_hour = self.config.auto_roll_hour_utc
+        if auto_roll_hour is None:
+            return False
+
+        async def _do_roll() -> None:
+            session = get_db()
+            initial_fields = self.get_initial_season_fields()
+            await roll_season_version(
+                session,
+                season.name,
+                team_tournament_config=initial_fields.get("team_tournament_config"),
+            )
+
+        return await run_at_time(auto_roll_hour, season.started_at, _do_roll)
+
     @with_db
     async def _run_cycle(self) -> bool:
         season = await self._resolve_target_season()
         if season is None:
             raise ValueError(f"Season '{self.season_name}' not found")
+
         await self._load_config()
         status_changed = await self._sync_match_statuses()
         had_activity = status_changed
 
         first_policy_stage = self.config.policy_eval_stages[0]
-        await self._ensure_pools_exist(season, {self.entry_pool: self._policy_referee(first_policy_stage)})
+        stage1_name = self._stage_bindings()[0].input_pool
+        await self._ensure_pools_exist(season, {stage1_name: self._policy_referee(first_policy_stage)})
+
+        session = get_db()
+        pools = await self._get_pools(season.id)
+        if self.entry_pool not in pools:
+            session.add(Pool(season_id=season.id, name=self.entry_pool))
+            await session.commit()
+
+        if season.started_at is None:
+            pools = await self._get_pools(season.id)
+            entry = pools.get(self.entry_pool)
+            entry_count = len(await self._get_pool_players(entry.id)) if entry else 0
+            logger.info(
+                "[%s] waiting for manual start (%s policies in entry pool)",
+                self.season_name,
+                entry_count,
+            )
+            return False
+
+        pools = await self._get_pools(season.id)
+        migrated = await self._migrate_entry_to_stage1(season, pools)
+        had_activity = had_activity or migrated
 
         for binding in self._stage_bindings():
             pools = await self._get_pools(season.id)
@@ -569,5 +666,9 @@ class TeamStageExecutionMixin:
             had_activity = had_activity or changed
             if not complete:
                 return had_activity
+
+        if await self._maybe_auto_roll(season):
+            logger.info("[%s] auto-rolled to new season", self.season_name)
+            return True
 
         return had_activity

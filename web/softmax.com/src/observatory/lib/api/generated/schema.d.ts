@@ -2295,12 +2295,6 @@ export interface components {
        * @description Compatibility version for the rolled season
        */
       compat_version: string;
-      /**
-       * Migrate Active Players
-       * @description Migrate active players from the canonical season into the new season's entry pool
-       * @default false
-       */
-      migrate_active_players: boolean;
     };
     /** RunIdResponse */
     RunIdResponse: {
@@ -2428,6 +2422,11 @@ export interface components {
        */
       tournament_type: "freeplay" | "team";
       /**
+       * Auto Roll Hour Utc
+       * @description UTC hour (0-23) when completed seasons auto-roll
+       */
+      auto_roll_hour_utc?: number | null;
+      /**
        * Pools
        * @description Pools in this season
        */
@@ -2539,6 +2538,11 @@ export interface components {
        * @enum {string}
        */
       tournament_type: "freeplay" | "team";
+      /**
+       * Auto Roll Hour Utc
+       * @description UTC hour (0-23) when completed seasons auto-roll
+       */
+      auto_roll_hour_utc?: number | null;
       /**
        * Pools
        * @description Pools in this season

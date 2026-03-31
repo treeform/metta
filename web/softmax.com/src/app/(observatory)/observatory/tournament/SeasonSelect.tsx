@@ -97,14 +97,6 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
     CompatVersionOption[]
   >([]);
   const [isLoadingCompatVersions, setIsLoadingCompatVersions] = useState(false);
-  const [rollMigrateActivePlayers, setRollMigrateActivePlayers] =
-    useState(false);
-  const [activePlayersToMigrateCount, setActivePlayersToMigrateCount] =
-    useState<number | null>(null);
-  const [
-    isLoadingActivePlayersToMigrateCount,
-    setIsLoadingActivePlayersToMigrateCount,
-  ] = useState(false);
   const [isRollDialogOpen, setIsRollDialogOpen] = useState(false);
   const [isUpdateCompatDialogOpen, setIsUpdateCompatDialogOpen] =
     useState(false);
@@ -288,36 +280,6 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
     setIsUpdateCompatDialogOpen(false);
   }, [isSoftmaxTeamMember]);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (selectedMode !== "freeplay" || !selectedSeasonName) {
-      setActivePlayersToMigrateCount(null);
-      setIsLoadingActivePlayersToMigrateCount(false);
-      return;
-    }
-    setIsLoadingActivePlayersToMigrateCount(true);
-    repo
-      .getSeason(selectedSeasonName)
-      .then((seasonDetail) => {
-        if (!cancelled) {
-          setActivePlayersToMigrateCount(seasonDetail.active_entrant_count);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setActivePlayersToMigrateCount(null);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsLoadingActivePlayersToMigrateCount(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [repo, selectedMode, selectedSeasonName, versionsRefreshNonce]);
-
   const versionOptions: VersionOption[] = useMemo(
     () =>
       versions
@@ -398,19 +360,15 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
     isUpdatingCurrentCompat || isLoadingCompatVersions;
   const currentCompatVersionLabel = selectedSeason?.compat_version ?? "none";
 
-  const migratePlayersLabel = useMemo(() => {
-    if (isLoadingActivePlayersToMigrateCount) {
-      return "Migrate active players (loading count...)";
+  const rollDescription = useMemo(() => {
+    if (selectedMode === "freeplay") {
+      return "Creates a fresh season with empty pools. No players are migrated.";
     }
-    if (activePlayersToMigrateCount === null) {
-      return "Migrate active players";
-    }
-    return `Migrate active players (${activePlayersToMigrateCount})`;
-  }, [activePlayersToMigrateCount, isLoadingActivePlayersToMigrateCount]);
+    return "Creates a new season and migrates all active entry pool submissions forward.";
+  }, [selectedMode]);
 
   const openRollDialog = () => {
     setRollError(null);
-    setRollMigrateActivePlayers(false);
     setIsRollDialogOpen(true);
   };
 
@@ -450,13 +408,8 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
     setIsRolling(true);
     setRollError(null);
     try {
-      const newSeason = await repo.rollSeason(
-        selectedSeason.id,
-        compatVersion,
-        rollMigrateActivePlayers,
-      );
+      const newSeason = await repo.rollSeason(selectedSeason.id, compatVersion);
       setRollCompatVersion(compatVersion);
-      setRollMigrateActivePlayers(false);
       setIsRollDialogOpen(false);
       setVersionsRefreshNonce((current) => current + 1);
       router.push(
@@ -590,18 +543,7 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
                 isDisabled={isRollingBusy || compatVersionOptions.length === 0}
               />
             </div>
-            <label className="text-foreground-muted inline-flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={rollMigrateActivePlayers}
-                onChange={(event) =>
-                  setRollMigrateActivePlayers(event.target.checked)
-                }
-                className="h-3.5 w-3.5"
-                disabled={isRolling}
-              />
-              {migratePlayersLabel}
-            </label>
+            <p className="text-foreground-muted text-xs">{rollDescription}</p>
             {rollError && <p className="text-xs text-red-600">{rollError}</p>}
             <div className="flex justify-end gap-2">
               <Button

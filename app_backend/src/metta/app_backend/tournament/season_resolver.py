@@ -46,6 +46,7 @@ async def get_or_create_season(
     if existing:
         return existing
     initial_fields: dict[str, Any] = commissioner_cls.get_initial_season_fields()
+
     season = Season(
         name=commissioner_cls.season_name,
         canonical=True,

@@ -79,10 +79,10 @@ class DryRunTeamCommissioner(TeamCommissionerBase):
     season_name = "teams"
     display_name = "Teams"
     summary = "Test team tournament"
-    entry_pool = _policy_pool(1)
+    entry_pool = "entry"
     leaderboard_pool = _score_pool()
     referees = {
-        entry_pool: _make_policy_referee(policies_per_team=1),
+        _policy_pool(1): _make_policy_referee(policies_per_team=1),
         leaderboard_pool: ScoreStageReferee(source_team_pool_name=_team_pool(1), top_k=1),
     }
     initial_config = TeamTournamentConfig(
@@ -1298,9 +1298,9 @@ async def test_run_cycle_uses_season_config_snapshot(stats_repo: str) -> None:  
     captured: dict[str, int] = {}
 
     async def fake_ensure_pools_exist(season: Season, referees: dict[str, RefereeBase]) -> dict[str, Pool]:  # type: ignore[unused-arg]
-        entry_referee = referees[commissioner.entry_pool]
-        assert isinstance(entry_referee, PolicyStageReferee)
-        captured["policies_per_team"] = entry_referee.policies_per_team
+        stage1_referee = referees[_policy_pool(1)]
+        assert isinstance(stage1_referee, PolicyStageReferee)
+        captured["policies_per_team"] = stage1_referee.policies_per_team
         return {}
 
     commissioner._sync_match_statuses = AsyncMock(return_value=False)

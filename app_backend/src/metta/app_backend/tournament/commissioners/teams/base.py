@@ -40,7 +40,6 @@ class TeamCommissionerBase(
 ):
     leaderboard_pool: str
     entry_pool: str
-    roll_copy_existing_pools = False
     referees: dict[str, RefereeBase]
     initial_config: TeamTournamentConfig
     _config: TeamTournamentConfig | None

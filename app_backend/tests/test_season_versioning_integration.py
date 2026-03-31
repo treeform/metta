@@ -49,9 +49,9 @@ async def test_season_compat_version_null_default(stats_repo: str) -> None:  # n
 
 
 @pytest.mark.asyncio
-async def test_season_version_flow(stats_repo: str) -> None:  # noqa: ARG001
+async def test_freeplay_roll_copies_pools_no_migration(stats_repo: str) -> None:  # noqa: ARG001
     async with db_session() as session:
-        season_v1 = Season(name="integration-test", version=1, canonical=True)
+        season_v1 = Season(name="freeplay-roll-test", version=1, canonical=True)
         session.add(season_v1)
         await session.flush()
 
@@ -61,28 +61,18 @@ async def test_season_version_flow(stats_repo: str) -> None:  # noqa: ARG001
         session.add(competition)
         await session.flush()
 
-        policy_a = Policy(name="policy-a", user_id="test-user")
-        policy_b = Policy(name="policy-b", user_id="test-user")
-        retired_policy = Policy(name="retired-policy", user_id="test-user")
-        session.add_all([policy_a, policy_b, retired_policy])
+        policy_a = Policy(name="policy-a-freeplay", user_id="test-user")
+        session.add(policy_a)
         await session.flush()
         pv_a = PolicyVersion(policy_id=policy_a.id, version=1)
-        pv_b = PolicyVersion(policy_id=policy_b.id, version=1)
-        retired_pv = PolicyVersion(policy_id=retired_policy.id, version=1)
-        session.add_all([pv_a, pv_b, retired_pv])
+        session.add(pv_a)
         await session.flush()
-
         session.add(PoolPlayer(pool_id=qualifying.id, policy_version_id=pv_a.id, retired=False))
-        session.add(PoolPlayer(pool_id=competition.id, policy_version_id=pv_b.id, retired=False))
-        session.add(PoolPlayer(pool_id=competition.id, policy_version_id=retired_pv.id, retired=True))
 
         season_v1_id = season_v1.id
-        active_pv_ids = {pv_a.id, pv_b.id}
 
     async with db_session() as session:
-        season_v2 = await roll_season_version(
-            session, "integration-test", entry_pool="qualifying", migrate_members=True
-        )
+        season_v2 = await roll_season_version(session, "freeplay-roll-test")
         assert season_v2.version == 2
         assert season_v2.canonical is True
         season_v2_id = season_v2.id
@@ -93,79 +83,70 @@ async def test_season_version_flow(stats_repo: str) -> None:  # noqa: ARG001
         assert old.canonical is False
 
     async with db_session() as session:
-        assert (await resolve_season(session, "integration-test")).id == season_v2_id  # type: ignore[union-attr]
-        assert (await resolve_season(session, "integration-test", version=1)).id == season_v1_id  # type: ignore[union-attr]
+        assert (await resolve_season(session, "freeplay-roll-test")).id == season_v2_id  # type: ignore[union-attr]
+        assert (await resolve_season(session, "freeplay-roll-test", version=1)).id == season_v1_id  # type: ignore[union-attr]
 
     async with db_session() as session:
         new_pools = (await session.execute(select(Pool).where(Pool.season_id == season_v2_id))).scalars().all()
-        assert len(new_pools) == 2
+        pool_names = {p.name for p in new_pools}
+        assert pool_names == {"qualifying", "competition"}
 
-        entry = next(p for p in new_pools if p.name == "qualifying")
-        comp = next(p for p in new_pools if p.name == "competition")
-
-        entry_players = (
-            (await session.execute(select(PoolPlayer).where(PoolPlayer.pool_id == entry.id))).scalars().all()
-        )
-        assert {p.policy_version_id for p in entry_players} == active_pv_ids
-
-        comp_players = (await session.execute(select(PoolPlayer).where(PoolPlayer.pool_id == comp.id))).scalars().all()
-        assert len(comp_players) == 0
+        for pool in new_pools:
+            players = (await session.execute(select(PoolPlayer).where(PoolPlayer.pool_id == pool.id))).scalars().all()
+            assert len(players) == 0
 
     async with db_session() as session:
         with pytest.raises(ValueError, match="No canonical season found"):
-            await roll_season_version(session, "nonexistent-season", entry_pool="qualifying")
+            await roll_season_version(session, "nonexistent-season")
 
 
 @pytest.mark.asyncio
-async def test_season_version_roll_without_pool_copy(stats_repo: str) -> None:  # noqa: ARG001
+async def test_team_roll_migrates_entry_pool_only(stats_repo: str) -> None:  # noqa: ARG001
     async with db_session() as session:
-        season_v1 = Season(name="integration-test-no-copy", version=1, canonical=True)
+        season_v1 = Season(
+            name="team-roll-test",
+            version=1,
+            canonical=True,
+            team_tournament_config=_test_team_config(top_k=1),
+        )
         session.add(season_v1)
         await session.flush()
 
+        entry = Pool(season_id=season_v1.id, name="entry")
         stage_1 = Pool(season_id=season_v1.id, name="stage-1")
-        stage_2 = Pool(season_id=season_v1.id, name="stage-2")
-        team_round_1 = Pool(season_id=season_v1.id, name="team-round-1")
-        session.add_all([stage_1, stage_2, team_round_1])
+        session.add_all([entry, stage_1])
         await session.flush()
 
-        policy_a = Policy(name="policy-a-no-copy", user_id="test-user")
-        policy_b = Policy(name="policy-b-no-copy", user_id="test-user")
-        retired_policy = Policy(name="retired-policy-no-copy", user_id="test-user")
-        session.add_all([policy_a, policy_b, retired_policy])
+        policy_a = Policy(name="policy-a-team-roll", user_id="test-user")
+        policy_b = Policy(name="policy-b-team-roll", user_id="test-user")
+        policy_c = Policy(name="policy-c-team-roll", user_id="test-user")
+        session.add_all([policy_a, policy_b, policy_c])
         await session.flush()
-
         pv_a = PolicyVersion(policy_id=policy_a.id, version=1)
         pv_b = PolicyVersion(policy_id=policy_b.id, version=1)
-        retired_pv = PolicyVersion(policy_id=retired_policy.id, version=1)
-        session.add_all([pv_a, pv_b, retired_pv])
+        pv_c = PolicyVersion(policy_id=policy_c.id, version=1)
+        session.add_all([pv_a, pv_b, pv_c])
         await session.flush()
 
-        session.add(PoolPlayer(pool_id=stage_1.id, policy_version_id=pv_a.id, retired=False))
-        session.add(PoolPlayer(pool_id=stage_2.id, policy_version_id=pv_b.id, retired=False))
-        session.add(PoolPlayer(pool_id=team_round_1.id, policy_version_id=retired_pv.id, retired=True))
+        session.add(PoolPlayer(pool_id=entry.id, policy_version_id=pv_a.id, retired=False))
+        session.add(PoolPlayer(pool_id=entry.id, policy_version_id=pv_b.id, retired=True))
+        session.add(PoolPlayer(pool_id=stage_1.id, policy_version_id=pv_c.id, retired=False))
 
-        active_pv_ids = {pv_a.id, pv_b.id}
+        active_entry_ids = {pv_a.id}
 
     async with db_session() as session:
-        season_v2 = await roll_season_version(
-            session,
-            "integration-test-no-copy",
-            entry_pool="stage-1",
-            migrate_members=True,
-            copy_existing_pools=False,
-        )
+        season_v2 = await roll_season_version(session, "team-roll-test")
         season_v2_id = season_v2.id
 
     async with db_session() as session:
         pools = (await session.execute(select(Pool).where(Pool.season_id == season_v2_id))).scalars().all()
         assert len(pools) == 1
-        assert pools[0].name == "stage-1"
+        assert pools[0].name == "entry"
 
         entry_players = (
             (await session.execute(select(PoolPlayer).where(PoolPlayer.pool_id == pools[0].id))).scalars().all()
         )
-        assert {p.policy_version_id for p in entry_players} == active_pv_ids
+        assert {p.policy_version_id for p in entry_players} == active_entry_ids
 
 
 @pytest.mark.asyncio
@@ -182,15 +163,10 @@ async def test_roll_season_copies_team_tournament_config_by_default(stats_repo: 
         )
         session.add(season_v1)
         await session.flush()
-        session.add(Pool(season_id=season_v1.id, name="stage-1"))
+        session.add(Pool(season_id=season_v1.id, name="entry"))
 
     async with db_session() as session:
-        season_v2 = await roll_season_version(
-            session,
-            season_name,
-            entry_pool="stage-1",
-            copy_existing_pools=False,
-        )
+        season_v2 = await roll_season_version(session, season_name)
         assert season_v2.team_tournament_config == source_config
 
 
@@ -209,14 +185,12 @@ async def test_roll_season_allows_team_tournament_config_override(stats_repo: st
         )
         session.add(season_v1)
         await session.flush()
-        session.add(Pool(season_id=season_v1.id, name="stage-1"))
+        session.add(Pool(season_id=season_v1.id, name="entry"))
 
     async with db_session() as session:
         season_v2 = await roll_season_version(
             session,
             season_name,
-            entry_pool="stage-1",
-            copy_existing_pools=False,
             team_tournament_config=override_config,
         )
         assert season_v2.team_tournament_config == override_config

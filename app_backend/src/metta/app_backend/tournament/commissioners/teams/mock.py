@@ -19,10 +19,10 @@ class MockTeamsCommissioner(MockMatchExecutionMixin, TeamCommissionerBase):
     season_name = "teams-mock"
     display_name = "Teams Mock"
     summary = "Fast local-only mock team tournament with mock scores and visible stage progress"
-    entry_pool = _policy_pool(1)
+    entry_pool = "entry"
     leaderboard_pool = _score_pool()
     referees = {
-        entry_pool: PolicyStageReferee(
+        _policy_pool(1): PolicyStageReferee(
             stage=PolicyEvalStage(policies_per_team=1, matches_per_combo=10),
             game=GameEnvGenerator(num_agents=8),
         ),

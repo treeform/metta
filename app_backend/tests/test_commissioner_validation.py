@@ -40,13 +40,13 @@ def test_valid_subclass():
     assert cls.leaderboard_pool == "ranked"
 
 
-def test_invalid_entry_pool_raises():
-    with pytest.raises(ValueError, match="entry_pool.*not in referees"):
-        _make_concrete_commissioner(
-            referees={"ranked": object()},
-            entry_pool="nonexistent",
-            leaderboard_pool="ranked",
-        )
+def test_entry_pool_not_in_referees_is_valid():
+    cls = _make_concrete_commissioner(
+        referees={"ranked": object()},
+        entry_pool="entry",
+        leaderboard_pool="ranked",
+    )
+    assert cls.entry_pool == "entry"
 
 
 def test_invalid_leaderboard_pool_raises():

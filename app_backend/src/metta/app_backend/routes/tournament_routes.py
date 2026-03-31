@@ -64,6 +64,7 @@ from metta.app_backend.tournament.scripts.roll_season import roll_season_version
 from metta.app_backend.tournament.season_resolver import get_season_versions, parse_season_ref, resolve_season
 from metta.app_backend.tournament.settings import DEFAULT_FREEPLAY_SEASON
 from metta.app_backend.tournament.stage_stats import build_stage_stats_row, load_stage_stats_counts
+from metta.app_backend.tournament.tournament_ops import apply_membership_changes, replace_in_entry_pool
 
 logger = logging.getLogger(__name__)
 
@@ -228,10 +229,6 @@ class SeasonVersionInfo(BaseModel):
 
 class RollSeasonRequest(BaseModel):
     compat_version: str = Field(min_length=1, description="Compatibility version for the rolled season")
-    migrate_active_players: bool = Field(
-        default=False,
-        description="Migrate active players from the canonical season into the new season's entry pool",
-    )
 
 
 class UpdateCurrentSeasonCompatVersionRequest(BaseModel):
@@ -270,6 +267,7 @@ class SeasonSummary(BaseModel):
     created_at: str = Field(description="ISO 8601 timestamp when this season version was created")
     public: bool = Field(description="Whether this season is visible to non-Softmax users")
     tournament_type: Literal["freeplay", "team"] = Field(description="Tournament format")
+    auto_roll_hour_utc: int | None = Field(default=None, description="UTC hour (0-23) when completed seasons auto-roll")
     pools: list[PoolInfo] = Field(description="Pools in this season")
 
     @classmethod
@@ -301,6 +299,13 @@ class SeasonSummary(BaseModel):
         commissioner = await build_commissioner(season_name, season_id=season.id)
         desc = commissioner.description_for_version(season.version)
         db_pools = pools_by_name or {}
+
+        auto_roll_hour_utc = None
+        if season.team_tournament_config is not None:
+            from metta.app_backend.tournament.commissioners.teams.config import TeamTournamentConfig  # noqa: PLC0415
+
+            auto_roll_hour_utc = TeamTournamentConfig.model_validate(season.team_tournament_config).auto_roll_hour_utc
+
         return cls(
             id=season.id,
             name=season_name,
@@ -317,6 +322,7 @@ class SeasonSummary(BaseModel):
             created_at=season.created_at.isoformat(),
             public=season.public,
             tournament_type=season.tournament_type,
+            auto_roll_hour_utc=auto_roll_hour_utc,
             pools=[
                 PoolInfo(
                     id=db_pools[p.name].id if p.name in db_pools else None,
@@ -761,9 +767,6 @@ def create_tournament_router() -> APIRouter:
         new_season = await roll_season_version(
             session,
             name,
-            commissioner_cls.entry_pool,
-            migrate_members=request.migrate_active_players,
-            copy_existing_pools=commissioner_cls.roll_copy_existing_pools,
             overrides={"compat_version": compat_version},
             team_tournament_config=initial_season_fields.get("team_tournament_config"),
         )
@@ -1391,18 +1394,29 @@ def create_tournament_router() -> APIRouter:
         if version is not None:
             raise HTTPException(status_code=400, detail="Submitting to a season version is not supported")
         _, season, commissioner = await _resolve_season_and_commissioner_or_404(session, season_name, user=user)
-        existing = (
-            await session.execute(
-                select(PoolPlayer)
-                .join(PoolPlayer.pool)
-                .where(Pool.season_id == season.id)
-                .where(PoolPlayer.policy_version_id == request.policy_version_id)
-                .limit(1)
-            )
-        ).scalar_one_or_none()
 
-        if existing:
-            raise HTTPException(status_code=409, detail="Policy already submitted to this season")
+        if season.tournament_type == "team":
+            entry_pool_row = (
+                await session.execute(
+                    select(Pool).where(Pool.season_id == season.id, Pool.name == commissioner.entry_pool)
+                )
+            ).scalar_one_or_none()
+            if entry_pool_row is not None:
+                removal = await replace_in_entry_pool(session, entry_pool_row, request.policy_version_id)
+                if removal is not None:
+                    await apply_membership_changes(session, {entry_pool_row.name or "": entry_pool_row}, [removal])
+        else:
+            existing = (
+                await session.execute(
+                    select(PoolPlayer)
+                    .join(PoolPlayer.pool)
+                    .where(Pool.season_id == season.id)
+                    .where(PoolPlayer.policy_version_id == request.policy_version_id)
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if existing:
+                raise HTTPException(status_code=409, detail="Policy already submitted to this season")
 
         is_first_submission = await policy_queries.count_policy_submissions_for_user(user.id) == 0
         pool_names = await commissioner.submit(request.policy_version_id)

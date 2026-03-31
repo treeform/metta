@@ -470,25 +470,6 @@ class TestTournamentRouteSmoke:
         assert payload["version"] == 2
 
     @pytest.mark.asyncio
-    async def test_roll_freeplay_with_migrate_active_players(
-        self, test_client: TestClient, softmax_headers: dict, seed_rollable_freeplay_season: dict
-    ):
-        with _patch_compat_versions("0.6"):
-            response = test_client.post(
-                f"/tournament/seasons/{seed_rollable_freeplay_season['season_id']}/roll",
-                json={"compat_version": "0.6", "migrate_active_players": True},
-                headers=softmax_headers,
-            )
-        assert response.status_code == 200
-        season_name = seed_rollable_freeplay_season["season_name"]
-        detail = test_client.get(f"/tournament/seasons/{season_name}", headers=softmax_headers)
-        assert detail.status_code == 200
-        payload = detail.json()
-        assert payload["version"] == 2
-        assert payload["entrant_count"] == 1
-        assert payload["active_entrant_count"] == 1
-
-    @pytest.mark.asyncio
     async def test_roll_freeplay_rejects_unavailable_compat_version(
         self, test_client: TestClient, softmax_headers: dict, seed_rollable_freeplay_season: dict
     ):

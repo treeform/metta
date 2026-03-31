@@ -33,7 +33,6 @@ from metta.app_backend.models.tournament import (
     MatchPlayer,
     MatchStatus,
     MembershipAction,
-    MembershipChange,
     MettagridEnvConfig,
     Pool,
     PoolPlayer,
@@ -52,6 +51,12 @@ from metta.app_backend.tournament.settings import (
     POLL_INTERVAL_SECONDS,
     SCORING_GRACE_PERIOD_SECONDS,
     settings,
+)
+from metta.app_backend.tournament.tournament_ops import (
+    MembershipChangeRequest as MembershipChangeRequest,
+)
+from metta.app_backend.tournament.tournament_ops import (
+    apply_membership_changes as _apply_membership_changes_impl,
 )
 from metta.common.compat_version import get_compat_version
 from metta.common.otel.tracing import trace
@@ -82,13 +87,6 @@ def _rss_mb() -> str:
     return "?"
 
 
-class MembershipChangeRequest(BaseModel):
-    pool_name: str
-    policy_version_id: UUID
-    action: MembershipAction
-    notes: str | None = None
-
-
 class PoolDescription(BaseModel):
     name: str
     description: str
@@ -105,8 +103,6 @@ class CommissionerBase(ABC):
     referees: dict[str, RefereeBase]
     leaderboard_pool: str
     entry_pool: str
-    # If False, season roll creates only the entry pool in the new version.
-    roll_copy_existing_pools: bool = True
     summary: str = ""
     # Used only when creating the season. After creation, the DB value is
     # authoritative and must be bumped manually (e.g. via admin API or SQL).
@@ -131,10 +127,9 @@ class CommissionerBase(ABC):
         if referees is None:
             return
         pool_names = set(referees)
-        for attr in ("leaderboard_pool", "entry_pool"):
-            value = getattr(cls, attr, None)
-            if value is not None and value not in pool_names:
-                raise ValueError(f"{cls.__name__}.{attr}={value!r} is not in referees {pool_names}")
+        leaderboard_pool = getattr(cls, "leaderboard_pool", None)
+        if leaderboard_pool is not None and leaderboard_pool not in pool_names:
+            raise ValueError(f"{cls.__name__}.leaderboard_pool={leaderboard_pool!r} is not in referees {pool_names}")
 
     def description_for_version(self, season_version: int = 1) -> SeasonDescription:
         referees = self.get_referees(season_version)
@@ -693,66 +688,12 @@ class CommissionerBase(ABC):
         if not changes:
             return
         session = get_db()
-
         pool_names = {c.pool_name for c in changes}
         pools_result = await session.execute(
             select(Pool).join(Pool.season).where(Season.id == self.season_id).where(col(Pool.name).in_(pool_names))
         )
         pools = {p.name: p for p in pools_result.scalars().all() if p.name}
-
-        all_pool_ids = {p.id for p in pools.values()}
-        all_pv_ids = {c.policy_version_id for c in changes}
-
-        existing_players: dict[tuple[UUID, UUID], PoolPlayer] = {}
-        if all_pool_ids and all_pv_ids:
-            result = await session.execute(
-                select(PoolPlayer)
-                .where(col(PoolPlayer.pool_id).in_(all_pool_ids))
-                .where(col(PoolPlayer.policy_version_id).in_(all_pv_ids))
-            )
-            for player in result.scalars().all():
-                existing_players[(player.pool_id, player.policy_version_id)] = player
-
-        sorted_changes = sorted(changes, key=lambda c: (c.policy_version_id, c.action))
-        ts = datetime.now(UTC)
-
-        for change in sorted_changes:
-            pool = pools.get(change.pool_name)
-            if not pool:
-                continue
-            key = (pool.id, change.policy_version_id)
-
-            if change.action == MembershipAction.add:
-                if key in existing_players:
-                    continue
-                player = PoolPlayer(pool_id=pool.id, policy_version_id=change.policy_version_id)
-                session.add(player)
-                session.add(
-                    MembershipChange(
-                        pool_player=player,
-                        action=MembershipAction.add,
-                        notes=change.notes,
-                        created_at=ts,
-                    )
-                )
-                existing_players[key] = player
-                logger.info(f"Added {change.policy_version_id} to pool '{change.pool_name}'")
-
-            elif change.action == MembershipAction.remove:
-                player = existing_players.get(key)
-                if player and not player.retired:
-                    player.retired = True
-                    session.add(
-                        MembershipChange(
-                            pool_player_id=player.id,
-                            action=MembershipAction.remove,
-                            notes=change.notes,
-                            created_at=ts,
-                        )
-                    )
-                    logger.info(f"Retired {change.policy_version_id} from pool '{change.pool_name}'")
-
-        await session.commit()
+        await _apply_membership_changes_impl(session, pools, changes)
 
     async def _create_and_dispatch_match(self, pool: Pool, request: MatchRequest) -> bool:
         with tracer.start_as_current_span("tournament.job.enqueue", kind=SpanKind.PRODUCER) as span:

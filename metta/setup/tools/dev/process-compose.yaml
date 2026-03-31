@@ -138,6 +138,7 @@ processes:
     command: metta dev server
     environment:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+      - ENABLE_MOCK_TOURNAMENTS=true
     depends_on:
       postgres:
         condition: process_healthy
@@ -186,6 +187,8 @@ processes:
   # Runs tournament commissioners (one per season) that create matches and update scores.
   tournament:
     command: metta dev tournament run
+    environment:
+      - ENABLE_MOCK_TOURNAMENTS=true
     depends_on:
       server:
         condition: process_healthy

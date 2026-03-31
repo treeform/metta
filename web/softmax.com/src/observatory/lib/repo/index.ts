@@ -812,13 +812,11 @@ export class Repo {
   async rollSeason(
     seasonId: string,
     compatVersion: string,
-    migrateActivePlayers = false,
   ): Promise<SeasonSummary> {
     return this.apiCallWithBody<SeasonSummary>(
       `/tournament/seasons/${encodePathSegment(seasonId)}/roll`,
       {
         compat_version: compatVersion,
-        migrate_active_players: migrateActivePlayers,
       },
     );
   }
