@@ -21,7 +21,6 @@ function normalizeRecyclopediaPagePath(pagePath: string | null | undefined) {
 }
 
 function buildRecyclopediaLlmAnalytics({
-  requestHeaders,
   distinctId,
   sessionId,
   traceId,
@@ -29,7 +28,6 @@ function buildRecyclopediaLlmAnalytics({
   hasSelection,
   chatbotName,
 }: {
-  requestHeaders: LlmAnalyticsContext["requestHeaders"];
   distinctId?: string | null;
   sessionId?: string | null;
   traceId?: string | null;
@@ -41,7 +39,6 @@ function buildRecyclopediaLlmAnalytics({
 
   return {
     context: {
-      requestHeaders,
       distinctId: distinctId ?? null,
       sessionId: sessionId ?? crypto.randomUUID(),
       traceId: traceId ?? crypto.randomUUID(),

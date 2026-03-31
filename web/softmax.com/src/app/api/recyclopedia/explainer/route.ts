@@ -80,7 +80,6 @@ export async function POST(request: Request) {
       question: parsed.data.question,
       history: parsed.data.messages,
       analytics: buildRecyclopediaLlmAnalytics({
-        requestHeaders: request.headers,
         distinctId: parsed.data.analytics?.distinctId,
         sessionId: parsed.data.analytics?.sessionId,
         traceId: parsed.data.analytics?.traceId,

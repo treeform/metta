@@ -211,7 +211,6 @@ export async function POST(request: Request) {
     });
 
     await captureServerAnalyticsEvent({
-      requestHeaders: request.headers,
       distinctId: userId,
       event: ANALYTICS_EVENTS.apiAccountProfileUpdated,
       properties: {

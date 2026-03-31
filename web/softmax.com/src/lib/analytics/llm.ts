@@ -2,15 +2,13 @@ import "server-only";
 
 import { PostHog } from "posthog-node";
 
-import { POSTHOG_HOST } from "@/lib/analytics/posthog-config";
-import { ANALYTICS_SURFACES } from "@/lib/analytics/surfaces";
 import {
-  getRequestPosthogProjectKey,
-  type AnalyticsRequestHeaders,
-} from "@/lib/analytics/posthog-server";
+  POSTHOG_HOST,
+  POSTHOG_PROJECT_KEY,
+} from "@/lib/analytics/posthog-config";
+import { ANALYTICS_SURFACES } from "@/lib/analytics/surfaces";
 
 type LlmAnalyticsContext = {
-  requestHeaders?: AnalyticsRequestHeaders | null;
   distinctId?: string | null;
   sessionId: string;
   traceId: string;
@@ -77,12 +75,7 @@ async function captureLlmGeneration({
   latencySeconds: number;
   error?: unknown;
 }) {
-  const posthog = new PostHog(
-    getRequestPosthogProjectKey(context.requestHeaders),
-    {
-      host: POSTHOG_HOST,
-    },
-  );
+  const posthog = new PostHog(POSTHOG_PROJECT_KEY, { host: POSTHOG_HOST });
 
   try {
     posthog.capture({

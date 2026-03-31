@@ -111,7 +111,6 @@ export default async function CliLoginPage({
     });
 
     await captureServerAnalyticsEvent({
-      requestHeaders: headerStore,
       distinctId: session.user.id,
       event: ANALYTICS_EVENTS.apiCliLoginTokenIssued,
       properties: {

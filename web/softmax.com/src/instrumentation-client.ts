@@ -1,16 +1,11 @@
 import posthog from "posthog-js";
 
 import {
-  getPosthogProjectKey,
   POSTHOG_HOST,
+  POSTHOG_PROJECT_KEY,
 } from "@/lib/analytics/posthog-config";
 
-const posthogKey =
-  typeof window === "undefined"
-    ? getPosthogProjectKey(null)
-    : getPosthogProjectKey(window.location.hostname);
-
-posthog.init(posthogKey, {
+posthog.init(POSTHOG_PROJECT_KEY, {
   api_host: POSTHOG_HOST,
   capture_pageview: "history_change",
   capture_pageleave: true,
