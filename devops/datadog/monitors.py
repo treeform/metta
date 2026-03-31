@@ -181,7 +181,7 @@ def job_queue_buildup_monitor() -> dict:
     return {
         "name": "[Tournament] Job Queue Buildup",
         "type": "query alert",
-        "query": "avg(last_5m):sum:job.outstanding_count{service:observatory-backend} > 280",
+        "query": f"avg(last_5m):sum:job.outstanding_count{{{TOURNAMENT_EPISODE_METRIC_FILTER}}} > 280",
         "message": (
             "{{value}} outstanding jobs (limit: 300). Jobs may be processing slowly or failing.\n\n"
             "Check: https://observatory.softmax-research.net/episode-jobs\n\n"
@@ -214,9 +214,9 @@ def job_failure_rate_monitor() -> dict:
         "name": "[Tournament] High Job Failure Rate (Infrastructure)",
         "type": "query alert",
         "query": (
-            "sum(last_15m):sum:job.state_transition{"
-            "to_status:failed,!error_type:policy_error,!error_type:config_error,service:observatory-backend"
-            "}.as_count() > 20"
+            f"sum(last_15m):sum:job.state_transition{{"
+            f"to_status:failed,!error_type:policy_error,!error_type:config_error,{TOURNAMENT_EPISODE_METRIC_FILTER}"
+            f"}}.as_count() > 20"
         ),
         "message": (
             "{{value}} infrastructure job failures in the last 15 minutes (excludes policy and config errors).\n\n"
@@ -248,7 +248,7 @@ def job_stuck_pending_monitor() -> dict:
     return {
         "name": "[Tournament] Low Running Jobs",
         "type": "query alert",
-        "query": "avg(last_10m):avg:job.outstanding_count{status:running,service:observatory-backend} < 5",
+        "query": f"avg(last_10m):avg:job.outstanding_count{{status:running,{TOURNAMENT_EPISODE_METRIC_FILTER}}} < 5",
         "message": (
             "Only {{value}} jobs running (avg over 10min). Check if jobs are stuck:\n\n"
             "Possible issues:\n"
@@ -368,7 +368,7 @@ def job_high_pending_queue_monitor() -> dict:
     return {
         "name": "[Tournament] High Pending Queue",
         "type": "query alert",
-        "query": "avg(last_10m):avg:job.outstanding_count{status:pending,service:observatory-backend} > 100",
+        "query": f"avg(last_10m):avg:job.outstanding_count{{status:pending,{TOURNAMENT_EPISODE_METRIC_FILTER}}} > 100",
         "message": (
             "{{value}} jobs pending (sustained >10min). Dispatch may be slower than submission rate.\n\n"
             "Check:\n"
@@ -506,7 +506,7 @@ def job_daily_cost_monitor() -> dict:
     return {
         "name": "[Tournament] Daily Job Cost",
         "type": "query alert",
-        "query": "sum(last_1d):sum:job.cost{service:observatory-backend}.as_count() > 10000",
+        "query": f"sum(last_1d):sum:job.cost{{{TOURNAMENT_EPISODE_METRIC_FILTER}}}.as_count() > 10000",
         "message": (
             "${{value}} spent on job compute in the last 24 hours (limit: $10,000).\n\n"
             "Check:\n"
