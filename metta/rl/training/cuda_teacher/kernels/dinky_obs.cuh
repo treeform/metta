@@ -216,14 +216,20 @@ __device__ void dinky_parse_observations(
 
         DinkyCellCompact* cell = &state->map[my * state->map_w + mx];
 
-        if (feat_id == d_dinky_cfg.feat_tag) {
-            // Check previous junction team before overwriting
-            bool was_junction = (cell->tag == d_dinky_cfg.tag_junction);
-            bool was_clips = (cell->jflags & 2) != 0;
+        bool first_cell_token_this_step = (cell->flags & 16) == 0;
+        bool was_junction = false;
+        bool was_clips = false;
+        if (first_cell_token_this_step) {
+            was_junction = (cell->tag == d_dinky_cfg.tag_junction);
+            was_clips = (cell->jflags & 2) != 0;
+            cell->tag = -1;
+            cell->flags = 1 | 16;  // has_data + written
+            cell->aoe_mask = -1;
+            cell->jflags = 0;
+        }
 
+        if (feat_id == d_dinky_cfg.feat_tag) {
             cell->tag = (int8_t)value;
-            cell->flags = (cell->flags & ~2) | (1 | 16);  // has_data + written, clear group
-            cell->jflags = 0;  // Reset junction flags for fresh data
 
             if (dinky_is_special_tag((int8_t)value)) {
                 dinky_upsert_special(state, mx, my);
