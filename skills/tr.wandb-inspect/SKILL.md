@@ -99,6 +99,54 @@ PY
 - Call out missing metrics or obvious config gaps.
 - If asked, suggest a short list of 3–5 runs to emulate and why.
 
+## Step 5: Choose follow-up training jobs for idle sandboxes
+
+Use this when the user wants you to look at the train board, recent recipes, and the live leaderboard, then relaunch
+the most sensible next experiments.
+
+1. Check train board data first if it is fresh enough to trust.
+2. If train board data is stale or incomplete, fall back to W&B coverage by recipe family and recent run names.
+3. Look at recent recipe additions from the requested owner under `recipes/experiment/` and identify families with
+   little or no recent coverage.
+4. Favor underexplored families over recipes that already completed the requested budget recently.
+5. If the user wants a teacher from the live leaderboard:
+   - query the live leaderboard
+   - filter to the candidate names the user mentioned
+   - pick the best-ranked currently live option
+   - pin it as `metta://policy/<policy_id>`
+   - resolve the URI before launch so you know it points at a real artifact
+6. When the teacher is an uploaded policy URI rather than a registered built-in CUDA teacher, recommend
+   `teacher.execution=env_side`.
+7. Report both the experimental rationale and the operational launch shape.
+
+Helpful checks:
+
+```bash
+git log --author='<author>' --since='30 days ago' --name-only -- recipes/experiment
+```
+
+```bash
+python - <<'PY'
+from cogames.cli.client import TournamentServerClient
+from metta.tools.utils.auto_config import auto_stats_server_uri
+
+server = auto_stats_server_uri() or "https://api.observatory.softmax-research.net"
+with TournamentServerClient(server_url=server) as client:
+    lb = client.get_leaderboard("beta-cvc")
+for row in lb:
+    if row.policy.name in {"alpha", "beta", "slanky", "dinky", "pazbot"}:
+        print(row.rank, row.policy.name, row.policy.id)
+PY
+```
+
+```bash
+python - <<'PY'
+from mettagrid.util.uri_resolvers.schemes import resolve_uri
+
+print(resolve_uri("metta://policy/<policy_id>"))
+PY
+```
+
 ## Quick Reference
 
 | Task              | Command                                         |

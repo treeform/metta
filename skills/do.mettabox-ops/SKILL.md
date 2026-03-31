@@ -104,6 +104,36 @@ ssh metta@metta1 docker start metta
 ./devops/mettabox/cli.py sky-status
 ```
 
+### Audit finished vs failed SkyPilot runs and relaunch sensible follow-ups
+
+Use this when a numbered SkyPilot sandbox fleet should each be running training, but some are idle and you need to
+determine whether they crashed, finished cleanly, or never launched correctly.
+
+1. Check each box for:
+   - live `tools/run.py` processes
+   - recent `train_dir/<run>/logs/script.log`
+   - GPU utilization via `nvidia-smi`
+   - tmux launcher sessions
+2. Classify the box before touching it:
+   - `running`: keep it alone
+   - `finished cleanly`: logs show final progress, checkpoint upload, and clean teardown
+   - `failed`: logs end in traceback or setup abort
+3. When a box is idle, pair with `tr.wandb-inspect` to choose the next recipe instead of re-running the same thing by
+   reflex.
+4. Prefer recent underexplored `recipes/experiment/` additions from the target author when the user asks for sensible
+   subsequent experiments.
+5. Relaunch in tmux with an explicit run name, `trainer.total_timesteps`, and any required teacher overrides.
+6. If evaluator startup fails only because the remote checkout is dirty, prefer `evaluator.skip_git_check=true` over
+   mutating the remote worktree unless the user explicitly asked for a reset.
+7. Verify the relaunch passed the previous failure point by checking the new `script.log` or tmux pane, not just tmux
+   existence.
+
+Example relaunch shape:
+
+```bash
+ssh sandbox-2 "cd /workspace/metta && tmux new-session -d -s memoroid_launch './devops/run.sh recipes.experiment.cogsguard_memoroid.train run=team.memoroid.teacher.5b.20260331 trainer.total_timesteps=5000000000 teacher.policy_uri=metta://policy/<uuid> teacher.execution=env_side teacher.mode=scripted.supervisor.mixed teacher.steps=5000000000 evaluator.skip_git_check=true'"
+```
+
 ## Guardrails
 
 - Prefer the CLI over ad-hoc `ssh` + `docker exec` unless the CLI is blocked.
@@ -112,6 +142,8 @@ ssh metta@metta1 docker start metta
 - `instrument` and `progress` auto-detect logs in `train_dir/<run_id>.log` or `train_dir/<run_id>/logs/script.log`.
 - If tmux shows `cannot initialize NVML`, restart the container on the host (`docker kill metta` + `docker start metta`)
   and retry the run.
+- Uploaded leaderboard teachers should usually run with `teacher.execution=env_side`; trainer-side CUDA teachers only
+  work for registered built-ins.
 
 ## Reference
 
