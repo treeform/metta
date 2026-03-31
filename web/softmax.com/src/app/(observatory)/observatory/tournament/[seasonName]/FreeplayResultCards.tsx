@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { PercentileSparkChart } from "@observatory/components/PercentileSparkChart";
 import type { FreeplayResultEntry } from "@observatory/lib/api";
@@ -18,7 +18,6 @@ function FreeplayResultCard({
   onClick: () => void;
 }) {
   const { leaderboard: lb, freeplay: fp } = entry;
-  const totalBudget = lb.matches + fp.matches_remaining;
   const isInEntryPool = fp.pool !== "competition";
   const percentiles = lb.score_percentiles ?? {};
   const percentileValues = Object.values(percentiles);
@@ -37,31 +36,29 @@ function FreeplayResultCard({
         <span className="truncate text-sm font-medium text-blue-500">
           {lb.policy.name}:v{lb.policy.version}
         </span>
-        {fp.entered_at && (
-          <span className="shrink-0 text-[10px] text-white/30">
-            {new Date(fp.entered_at).toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-            })}
-            ,{" "}
-            {new Date(fp.entered_at)
-              .toLocaleTimeString("en-US", {
-                hour: "numeric",
-                minute: "2-digit",
-                hour12: true,
-              })
-              .toLowerCase()}
-          </span>
-        )}
-        {isInEntryPool ? (
-          <span className="shrink-0 rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-medium text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400">
-            Qualifying
-          </span>
-        ) : fp.matches_remaining > 0 ? (
-          <span className="shrink-0 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900/30 dark:text-blue-400">
-            Playing
-          </span>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {fp.entered_at && (
+            <span className="text-[10px] text-white/30">
+              {new Date(fp.entered_at).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+              })}
+            </span>
+          )}
+          {fp.retired ? (
+            <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800 dark:bg-red-900/30 dark:text-red-400">
+              Retired
+            </span>
+          ) : isInEntryPool ? (
+            <span className="rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-medium text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400">
+              Qualifying
+            </span>
+          ) : fp.matches_remaining > 0 ? (
+            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900/30 dark:text-blue-400">
+              Playing
+            </span>
+          ) : null}
+        </div>
       </div>
       <div className="flex items-center gap-2">
         {lb.matches > 0 ? (
@@ -75,7 +72,9 @@ function FreeplayResultCard({
             )}
           </span>
         ) : (
-          <span className="text-foreground-muted text-xs">pending</span>
+          <span className="text-foreground-muted text-xs">
+            {fp.failed > 0 ? `${fp.failed} failed` : "pending"}
+          </span>
         )}
         {percentileValues.length > 0 && (
           <PercentileSparkChart
@@ -84,8 +83,12 @@ function FreeplayResultCard({
             poolMax={poolMax}
           />
         )}
-        <span className="text-foreground-muted ml-auto text-xs">
-          {lb.matches}/{totalBudget}
+        <span className="text-foreground-muted ml-auto flex gap-1.5 text-xs">
+          {lb.matches > 0 && <span>{lb.matches} done</span>}
+          {fp.matches_remaining > 0 && <span>{fp.matches_remaining} left</span>}
+          {fp.failed > 0 && (
+            <span className="text-red-400">{fp.failed} fail</span>
+          )}
         </span>
       </div>
     </button>
@@ -116,22 +119,50 @@ function CardGrid({
   );
 }
 
+function SegmentedControl({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="border-border flex shrink-0 rounded-lg border p-0.5 text-xs">
+      {options.map((opt) => (
+        <button
+          key={opt.value}
+          type="button"
+          onClick={() => onChange(opt.value)}
+          className={`rounded-md px-3 py-1 font-medium transition-colors ${
+            value === opt.value
+              ? "bg-blue-500 text-white"
+              : "text-white/50 hover:text-white/70"
+          }`}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function FreeplayResultCards({
   seasonName,
   myPolicies,
   otherPolicies,
-  initialSearch,
+  allVersions,
 }: {
   seasonName: string;
   myPolicies: FreeplayResultEntry[];
   otherPolicies: FreeplayResultEntry[];
-  initialSearch: string;
+  allVersions: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [searchValue, setSearchValue] = useState(initialSearch);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [searchValue, setSearchValue] = useState("");
 
   const selectedId = searchParams.get("policy_version_ids") ?? null;
 
@@ -154,28 +185,27 @@ export function FreeplayResultCards({
     [router, pathname, searchParams],
   );
 
-  const handleSearchChange = (value: string) => {
-    setSearchValue(value);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(
-      () => updateParams({ search: value || null }),
-      300,
-    );
-  };
-
   const handleSelect = (id: string) => {
     updateParams({
       policy_version_ids: selectedId === id ? null : id,
     });
   };
 
-  const [filter, setFilter] = useState<"yours" | "all">(
+  const [ownerFilter, setOwnerFilter] = useState<"yours" | "all">(
     myPolicies.length > 0 ? "yours" : "all",
   );
   const [visibleCount, setVisibleCount] = useState(POLICIES_PAGE_SIZE);
 
-  const filtered =
-    filter === "yours" ? myPolicies : [...myPolicies, ...otherPolicies];
+  const filtered = useMemo(() => {
+    const base =
+      ownerFilter === "yours" ? myPolicies : [...myPolicies, ...otherPolicies];
+    if (!searchValue) return base;
+    const needle = searchValue.toLowerCase();
+    return base.filter((r) =>
+      (r.leaderboard.policy.name ?? "").toLowerCase().includes(needle),
+    );
+  }, [ownerFilter, myPolicies, otherPolicies, searchValue]);
+
   const visible = useMemo(
     () => filtered.slice(0, visibleCount),
     [filtered, visibleCount],
@@ -188,36 +218,41 @@ export function FreeplayResultCards({
         <input
           type="text"
           value={searchValue}
-          onChange={(e) => handleSearchChange(e.target.value)}
+          onChange={(e) => {
+            setSearchValue(e.target.value);
+            setVisibleCount(POLICIES_PAGE_SIZE);
+          }}
           placeholder="Search policies..."
           className="border-border bg-surface text-foreground placeholder:text-foreground-muted flex-1 rounded-lg border px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500"
         />
-        <div className="flex shrink-0 gap-2">
-          {(["yours", "all"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => {
-                setFilter(value);
-                setVisibleCount(POLICIES_PAGE_SIZE);
-              }}
-              className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
-                filter === value
-                  ? "border-blue-400 bg-blue-200 text-blue-800 dark:border-blue-700 dark:bg-blue-900 dark:text-blue-200"
-                  : "border-border-strong text-foreground-subtle hover:bg-surface-alt hover:text-foreground"
-              }`}
-            >
-              {value === "yours" ? "Yours" : "All"}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          options={[
+            { value: "all", label: "All" },
+            { value: "yours", label: "Yours" },
+          ]}
+          value={ownerFilter}
+          onChange={(v) => {
+            setOwnerFilter(v as "yours" | "all");
+            setVisibleCount(POLICIES_PAGE_SIZE);
+          }}
+        />
+        <SegmentedControl
+          options={[
+            { value: "latest", label: "Latest" },
+            { value: "all_versions", label: "All versions" },
+          ]}
+          value={allVersions ? "all_versions" : "latest"}
+          onChange={(v) =>
+            updateParams({ all_versions: v === "all_versions" ? "true" : null })
+          }
+        />
       </div>
 
       {visible.length === 0 && (
         <div className="text-foreground-muted py-8 text-center text-sm">
           {searchValue
             ? "No policies match your search."
-            : "No policies have completed matches yet."}
+            : "No policies found."}
         </div>
       )}
 

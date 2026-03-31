@@ -679,10 +679,11 @@ export class Repo {
 
   async getFreeplayResults(
     seasonName: string,
-    params?: { search?: string },
+    params?: { search?: string; all_versions?: boolean },
   ): Promise<FreeplayResultEntry[]> {
     const searchParams = new URLSearchParams();
     if (params?.search) searchParams.append("search", params.search);
+    if (params?.all_versions) searchParams.append("all_versions", "true");
     const query = searchParams.toString();
     return this.apiCall<FreeplayResultEntry[]>(
       `/tournament/seasons/${encodePathSegment(seasonName)}/freeplay-results${query ? `?${query}` : ""}`,

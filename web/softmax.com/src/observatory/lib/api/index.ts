@@ -132,6 +132,8 @@ export type FreeplayDetails = {
   last_match_at: string | null;
   entered_at: string | null;
   pool: string;
+  failed: number;
+  retired: boolean;
 };
 export type FreeplayResultEntry = {
   leaderboard: LeaderboardEntry;

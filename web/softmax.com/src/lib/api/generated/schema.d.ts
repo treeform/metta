@@ -964,6 +964,16 @@ export interface components {
       entered_at: string | null;
       /** Pool */
       pool: string;
+      /**
+       * Failed
+       * @default 0
+       */
+      failed: number;
+      /**
+       * Retired
+       * @default false
+       */
+      retired: boolean;
     };
     /** FreeplayResultEntry */
     FreeplayResultEntry: {
@@ -2474,6 +2484,8 @@ export interface operations {
       query?: {
         /** @description Filter policies by name (case-insensitive substring) */
         search?: string | null;
+        /** @description Show all versions instead of only the latest per policy */
+        all_versions?: boolean;
       };
       header?: never;
       path: {

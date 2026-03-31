@@ -13,20 +13,22 @@ const MATCHES_PAGE_SIZE = 50;
 
 async function FreeplayResultsInner({
   seasonName,
-  search,
+  allVersions,
   poolNames,
   policyVersionIds,
   matchPage,
 }: {
   seasonName: string;
-  search?: string;
+  allVersions: boolean;
   poolNames: string[];
   policyVersionIds: string[];
   matchPage: number;
 }) {
   const [repo, session] = await Promise.all([getRepo(), auth()]);
   const [results, policies, matches, season] = await Promise.all([
-    repo.getFreeplayResults(seasonName, search ? { search } : undefined),
+    repo.getFreeplayResults(seasonName, {
+      ...(allVersions ? { all_versions: true } : {}),
+    }),
     repo.getSeasonPolicies(seasonName),
     repo.getSeasonMatches(seasonName, {
       limit: MATCHES_PAGE_SIZE,
@@ -59,7 +61,7 @@ async function FreeplayResultsInner({
           seasonName={seasonName}
           myPolicies={myPolicies}
           otherPolicies={otherPolicies}
-          initialSearch={search ?? ""}
+          allVersions={allVersions}
         />
       </Card>
       <Card>
@@ -85,13 +87,13 @@ async function FreeplayResultsInner({
 
 export function FreeplayResults({
   seasonName,
-  search,
+  allVersions,
   poolNames,
   policyVersionIds,
   matchPage,
 }: {
   seasonName: string;
-  search?: string;
+  allVersions: boolean;
   poolNames: string[];
   policyVersionIds: string[];
   matchPage: number;
@@ -108,7 +110,7 @@ export function FreeplayResults({
     >
       <FreeplayResultsInner
         seasonName={seasonName}
-        search={search}
+        allVersions={allVersions}
         poolNames={poolNames}
         policyVersionIds={policyVersionIds}
         matchPage={matchPage}

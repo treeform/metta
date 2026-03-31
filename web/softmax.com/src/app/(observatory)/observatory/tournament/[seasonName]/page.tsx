@@ -20,6 +20,7 @@ const nuqsParams = {
   stage: parseAsString,
   view: parseAsString,
   search: parseAsString,
+  all_versions: parseAsString,
   pool_names: parseAsArrayOf(parseAsString).withDefault([]),
   policy_version_ids: parseAsArrayOf(parseAsString).withDefault([]),
   match_page: parseAsInteger.withDefault(0),
@@ -109,7 +110,7 @@ export default async function SeasonPage({
   return (
     <FreeplayResults
       seasonName={seasonName}
-      search={parsed.search ?? undefined}
+      allVersions={parsed.all_versions === "true"}
       poolNames={parsed.pool_names}
       policyVersionIds={parsed.policy_version_ids}
       matchPage={parsed.match_page}
