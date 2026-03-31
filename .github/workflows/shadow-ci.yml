@@ -1,0 +1,101 @@
+name: "Shadow CI (Everett)"
+
+# Shadow CI runs optimized CI on a dedicated Everett instance in parallel
+# with Blacksmith CI. It is non-blocking — it never gates merging.
+# Results appear as a commit status for timing comparison.
+#
+# KILL SWITCH: To disable shadow CI without a code change, go to:
+#   https://github.com/Metta-AI/metta/actions/workflows/shadow-ci.yml
+#   → "..." menu → "Disable workflow"
+# This instantly stops all future runs. Re-enable the same way.
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+
+# Single global queue — one shadow run at a time.
+# The instance has one set of host caches; concurrent runs would conflict.
+# PRs queue and run sequentially (~80s each). This is non-blocking
+# comparison data, so queueing delay is acceptable.
+concurrency:
+  group: shadow-ci
+  cancel-in-progress: false
+
+permissions:
+  statuses: write
+
+jobs:
+  shadow:
+    name: "Shadow CI"
+    runs-on: ubuntu-latest
+    # Never block the PR on shadow failure
+    continue-on-error: true
+    timeout-minutes: 10
+    steps:
+      - name: Run shadow CI on Everett instance
+        id: shadow
+        env:
+          SSH_KEY: ${{ secrets.EVERETT_SSH_KEY }}
+        run: |
+          # Set up SSH
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H 100.55.237.27 >> ~/.ssh/known_hosts 2>/dev/null
+
+          # Determine SHA and PR number
+          SHA="${{ github.event.pull_request.head.sha || github.sha }}"
+          PR="${{ github.event.pull_request.number || 0 }}"
+          REF="refs/pull/${PR}/head"
+
+          echo "Running shadow CI for PR #${PR}, SHA ${SHA}"
+
+          # Run shadow CI, capture result JSON from stdout
+          # stderr has logs, stdout has clean JSON
+          RESULT=$(ssh -o ConnectTimeout=10 -o ServerAliveInterval=15 \
+            root@100.55.237.27 \
+            "cd /opt/shadow/code && python3 -m shadow --sha ${SHA} --pr ${PR} --ref ${REF}" \
+            2>/dev/null) || true
+
+          echo "result<<RESULT_EOF" >> "$GITHUB_OUTPUT"
+          echo "$RESULT" >> "$GITHUB_OUTPUT"
+          echo "RESULT_EOF" >> "$GITHUB_OUTPUT"
+
+          if [ -z "$RESULT" ]; then
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+            echo "desc=shadow CI did not return results" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Parse pass/fail and timing
+          PASSED=$(echo "$RESULT" | jq -r '.passed // false')
+          TOTAL_S=$(echo "$RESULT" | jq -r '(.total_ci_ms // 0) / 1000 | floor')
+
+          # Build stage summary for description
+          DESC=$(echo "$RESULT" | jq -r '
+            [.stages | to_entries[] |
+              "\(.key):\(.value.duration_s)s\(if .value.exit_code != 0 then "✗" else "" end)"]
+            | join(" ") // "no stage data"')
+
+          echo "passed=$PASSED" >> "$GITHUB_OUTPUT"
+          echo "desc=${TOTAL_S}s wall | ${DESC}" >> "$GITHUB_OUTPUT"
+
+      - name: Post commit status
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const passed = '${{ steps.shadow.outputs.passed }}' === 'true';
+            const hasResult = '${{ steps.shadow.outputs.passed }}' !== '';
+            const desc = '${{ steps.shadow.outputs.desc }}' || 'shadow CI did not complete';
+            // passed=true → success, passed=false (got result) → failure, no result → error
+            const state = passed ? 'success' : hasResult ? 'failure' : 'error';
+
+            await github.rest.repos.createCommitStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              sha: context.payload.pull_request?.head?.sha || context.sha,
+              state: state,
+              context: 'shadow-ci/everett',
+              description: desc.substring(0, 140),
+            });
