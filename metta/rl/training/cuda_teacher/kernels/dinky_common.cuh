@@ -8,9 +8,9 @@
 // ---------------------------------------------------------------------------
 #define DINKY_MAX_SPECIAL 32
 #define DINKY_MAX_TROUBLED 16
-#define DINKY_HEAP_MAX 256
-#define DINKY_ASTAR_MAX_EXPAND 2000
-#define DINKY_BFS_MAX 512
+#define DINKY_HEAP_MAX 1024
+#define DINKY_ASTAR_MAX_EXPAND 3584
+#define DINKY_BFS_MAX 1536
 
 // ---------------------------------------------------------------------------
 // Constants from dinky_agents.nim
@@ -433,4 +433,3 @@ __device__ int16_t dinky_station_tag_for_rig(int rig) {
         default: return -1;
     }
 }
-

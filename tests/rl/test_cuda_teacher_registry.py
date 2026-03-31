@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import pytest
+
 from cogames.games.cogs_vs_clips.missions.machina_1 import MACHINA_1_MAP_BUILDER
 from metta.rl.training.cuda_teacher import _CUDA_TEACHER_REGISTRY, _discover_cuda_teachers
 from metta.rl.training.cuda_teacher.cuda_dinky_policy import (
     DEFAULT_CINKY_MAP_H,
     DEFAULT_CINKY_MAP_W,
     _resolve_cinky_map_size,
+    _validate_cinky_map_size,
 )
 from mettagrid.policy.loader import resolve_policy_class_path
 
@@ -35,3 +38,12 @@ def test_cinky_defaults_to_machina1_playable_map_size() -> None:
 
 def test_cinky_allows_map_size_override_via_uri() -> None:
     assert _resolve_cinky_map_size("metta://policy/cinky?map_w=96&map_h=72") == (96, 72)
+
+
+def test_cinky_allows_map_size_at_uint8_coord_limit() -> None:
+    assert _validate_cinky_map_size(256, 98) == (256, 98)
+
+
+def test_cinky_rejects_map_size_over_uint8_coord_range() -> None:
+    with pytest.raises(ValueError, match="256"):
+        _validate_cinky_map_size(257, 98)

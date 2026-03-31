@@ -29,6 +29,7 @@ def _machina1_playable_map_size() -> tuple[int, int]:
 
 
 DEFAULT_CINKY_MAP_W, DEFAULT_CINKY_MAP_H = _machina1_playable_map_size()
+_MAX_CINKY_SCRATCH_DIM = 256
 
 
 def _sources_hash() -> str:
@@ -71,6 +72,14 @@ def _resolve_cinky_map_size(
     return map_w, map_h
 
 
+def _validate_cinky_map_size(map_w: int, map_h: int) -> tuple[int, int]:
+    if map_w > _MAX_CINKY_SCRATCH_DIM or map_h > _MAX_CINKY_SCRATCH_DIM:
+        raise ValueError(
+            f"cinky scratch buffers support map dimensions up to {_MAX_CINKY_SCRATCH_DIM}, got {map_w}x{map_h}"
+        )
+    return map_w, map_h
+
+
 @register_cuda_teacher("cinky")
 class CudaDinkyPolicy(MultiAgentPolicy):
     short_names = ["cinky"]
@@ -85,6 +94,7 @@ class CudaDinkyPolicy(MultiAgentPolicy):
         **kwargs,
     ):
         map_w, map_h = _resolve_cinky_map_size(policy_uri, map_w=map_w, map_h=map_h)
+        map_w, map_h = _validate_cinky_map_size(map_w, map_h)
         super().__init__(policy_env_info, device=device)
         self.device = torch.device(device if torch.cuda.is_available() else "cpu")
         self._map_w = map_w

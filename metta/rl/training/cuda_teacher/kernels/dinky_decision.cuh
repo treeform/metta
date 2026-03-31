@@ -8,12 +8,12 @@
 // ---------------------------------------------------------------------------
 
 struct DinkyHeapEntry {
-    int16_t mx, my;
+    uint8_t mx, my;
     int16_t f;
 };
 
 __device__ void dinky_heap_push(DinkyHeapEntry* heap, int* size,
-                                int16_t mx, int16_t my, int16_t f) {
+                                uint8_t mx, uint8_t my, int16_t f) {
     if (*size >= DINKY_HEAP_MAX) return;
     int i = (*size)++;
     heap[i].mx = mx; heap[i].my = my; heap[i].f = f;
@@ -67,9 +67,9 @@ __device__ __forceinline__ int dinky_astar_from_dir(const DinkyCellCompact* cell
 
 // Clear A* marks from touched cells
 __device__ void dinky_astar_clear(DinkyAgentState* s,
-                                  int16_t (*touched)[2], int num) {
+                                  uint8_t (*touched)[2], int num) {
     for (int i = 0; i < num; i++) {
-        s->map[touched[i][1] * s->map_w + touched[i][0]].flags &= ~(4 | 0x60);
+        s->map[int(touched[i][1]) * s->map_w + int(touched[i][0])].flags &= ~(4 | 0x60);
     }
 }
 
@@ -95,14 +95,14 @@ __device__ int dinky_astar(
     int heap_size = 0;
 
     // Track touched cells for cleanup
-    int16_t touched[DINKY_ASTAR_MAX_EXPAND][2];
+    uint8_t touched[DINKY_ASTAR_MAX_EXPAND][2];
     int num_touched = 0;
 
     int16_t h0 = (int16_t)dinky_manhattan(start_mx, start_my, target_mx, target_my);
-    dinky_heap_push(heap, &heap_size, start_mx, start_my, h0);
+    dinky_heap_push(heap, &heap_size, (uint8_t)start_mx, (uint8_t)start_my, h0);
     dinky_astar_mark(&state->map[start_my * state->map_w + start_mx], 0);
-    touched[num_touched][0] = start_mx;
-    touched[num_touched][1] = start_my;
+    touched[num_touched][0] = (uint8_t)start_mx;
+    touched[num_touched][1] = (uint8_t)start_my;
     num_touched++;
 
     int result = -1;
@@ -161,7 +161,7 @@ __device__ int dinky_astar(
 
             int16_t tent_g = cur_g + 1;
             int16_t f = tent_g + (int16_t)dinky_manhattan(nx, ny, target_mx, target_my);
-            dinky_heap_push(heap, &heap_size, (int16_t)nx, (int16_t)ny, f);
+            dinky_heap_push(heap, &heap_size, (uint8_t)nx, (uint8_t)ny, f);
         }
     }
 
@@ -183,32 +183,24 @@ __device__ int dinky_path_to(DinkyAgentState* s, int16_t tx, int16_t ty,
 // ---------------------------------------------------------------------------
 
 __device__ int dinky_explore(DinkyAgentState* s, bool danger) {
-    int16_t stack[DINKY_BFS_MAX][2];
-    int stack_size = 0;
-    int16_t bfs_touched[DINKY_BFS_MAX][2];
-    int num_bfs_touched = 0;
+    uint8_t queue[DINKY_BFS_MAX][2];
+    int queue_head = 0;
+    int queue_tail = 0;
 
     int16_t seed_mx = dinky_to_mx(s->pos_x, s->map_w);
     int16_t seed_my = dinky_to_my(s->pos_y, s->map_h);
     if (!dinky_in_map(seed_mx, seed_my, s->map_w, s->map_h)) return -1;
 
-    stack[0][0] = seed_mx; stack[0][1] = seed_my;
-    stack_size = 1;
+    queue[queue_tail][0] = (uint8_t)seed_mx;
+    queue[queue_tail][1] = (uint8_t)seed_my;
+    queue_tail++;
     s->map[seed_my * s->map_w + seed_mx].flags |= 8;  // BFS mark
-    bfs_touched[0][0] = seed_mx; bfs_touched[0][1] = seed_my;
-    num_bfs_touched = 1;
 
     int16_t found_mx = -1, found_my = -1;
 
-    while (stack_size > 0 && num_bfs_touched < DINKY_BFS_MAX) {
-        // BFS: pop from front
-        stack_size--;
-        int16_t cx = stack[0][0], cy = stack[0][1];
-        // Shift stack (BFS queue)
-        for (int i = 0; i < stack_size; i++) {
-            stack[i][0] = stack[i + 1][0];
-            stack[i][1] = stack[i + 1][1];
-        }
+    while (queue_head < queue_tail) {
+        int16_t cx = queue[queue_head][0], cy = queue[queue_head][1];
+        queue_head++;
 
         if (!dinky_is_seen(s, cx, cy)) {
             found_mx = cx; found_my = cy;
@@ -221,21 +213,18 @@ __device__ int dinky_explore(DinkyAgentState* s, bool danger) {
             if (s->map[ny * s->map_w + nx].flags & 8) continue;  // already BFS visited
             if (!dinky_is_walkable(s, nx, ny)) continue;
             if (!danger && dinky_danger(s, nx, ny) == 2) continue;
-            if (stack_size >= DINKY_BFS_MAX || num_bfs_touched >= DINKY_BFS_MAX) continue;
+            if (queue_tail >= DINKY_BFS_MAX) continue;
 
             s->map[ny * s->map_w + nx].flags |= 8;
-            bfs_touched[num_bfs_touched][0] = (int16_t)nx;
-            bfs_touched[num_bfs_touched][1] = (int16_t)ny;
-            num_bfs_touched++;
-            stack[stack_size][0] = (int16_t)nx;
-            stack[stack_size][1] = (int16_t)ny;
-            stack_size++;
+            queue[queue_tail][0] = (uint8_t)nx;
+            queue[queue_tail][1] = (uint8_t)ny;
+            queue_tail++;
         }
     }
 
     // Clean up BFS marks
-    for (int i = 0; i < num_bfs_touched; i++)
-        s->map[bfs_touched[i][1] * s->map_w + bfs_touched[i][0]].flags &= ~8;
+    for (int i = 0; i < queue_tail; i++)
+        s->map[int(queue[i][1]) * s->map_w + int(queue[i][0])].flags &= ~8;
 
     if (found_mx < 0) return -1;
 
