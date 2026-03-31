@@ -17,10 +17,13 @@ if ! command -v aws &> /dev/null; then
   rm -rf /tmp/aws /tmp/awscliv2.zip
 fi
 
-# Node.js 22 + Claude Code + Codex CLI
+# Node.js 22 + agent CLIs
 curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 apt-get install -y -qq nodejs
-npm install -g @anthropic-ai/claude-code @openai/codex
+mkdir -p /home/ubuntu/.local/bin
+chown -R ubuntu:ubuntu /home/ubuntu/.local
+su - ubuntu -c "npm config set prefix /home/ubuntu/.local && \
+  npm install -g @anthropic-ai/claude-code @openai/codex"
 
 # GitHub CLI
 if ! command -v gh &> /dev/null; then
@@ -143,6 +146,7 @@ BEDROCK
 su - ubuntu -c 'crontab -' << 'CRON'
 CLAUDE_CODE_USE_BEDROCK=1
 AWS_REGION=us-east-1
+PATH=/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin
 * * * * * /usr/bin/python3 /home/ubuntu/cron_poller.py >> /home/ubuntu/.agent/logs/poller.log 2>&1
 CRON
 

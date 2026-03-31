@@ -93,6 +93,9 @@ def test_build_user_data_installs_coding_tools():
     assert "@anthropic-ai/claude-code" in script
     assert "@openai/codex" in script
     assert "@google/gemini-cli" in script
+    assert "npm config set prefix /home/ubuntu/.local" in script
+    assert "use_legacy_landlock" not in script
+    assert ".codex/config.toml" not in script
     assert "gastown" in script
     assert "beads" in script
     assert "setup_22.x" in script
@@ -115,6 +118,9 @@ def test_build_bake_user_data_installs_tools_and_metta():
     assert "@anthropic-ai/claude-code" in script
     assert "@openai/codex" in script
     assert "@google/gemini-cli" in script
+    assert "npm config set prefix /home/ubuntu/.local" in script
+    assert "use_legacy_landlock" not in script
+    assert ".codex/config.toml" not in script
     assert "gastown" in script
     assert "beads" in script
     assert "setup_22.x" in script

@@ -66,8 +66,10 @@ def test_install_skips_in_test_env(monkeypatch):
     agent_clis_mod.AgentClisSetup().install(non_interactive=True)
 
 
-def test_install_bootstraps_node_before_installing_clis(monkeypatch):
+def test_install_bootstraps_node_before_installing_clis(monkeypatch, tmp_path):
     _set_linux_install_env(monkeypatch)
+    home = tmp_path / "tester"
+    monkeypatch.setattr(agent_clis_mod.Path, "home", classmethod(lambda cls: home))
 
     which_map = {
         "sudo": "/usr/bin/sudo",
@@ -86,7 +88,8 @@ def test_install_bootstraps_node_before_installing_clis(monkeypatch):
         ["sudo", "-E", "apt-get", "install", "-y", "ca-certificates", "curl", "gnupg"],
         ["bash", "-lc", f"curl -fsSL {agent_clis_mod.NODE_SETUP_URL} | sudo -E bash -"],
         ["sudo", "-E", "apt-get", "install", "-y", "nodejs"],
-        ["sudo", "npm", "install", "-g", *agent_clis_mod.CLI_PACKAGES],
+        ["npm", "config", "set", "prefix", str(home / ".local")],
+        ["npm", "install", "-g", *agent_clis_mod.CLI_PACKAGES],
     ]
 
 
@@ -107,8 +110,10 @@ def test_install_requires_apt_get_for_node_bootstrap(monkeypatch):
         agent_clis_mod.AgentClisSetup().install(non_interactive=True)
 
 
-def test_install_uses_existing_node_toolchain_when_present(monkeypatch):
+def test_install_uses_existing_node_toolchain_when_present(monkeypatch, tmp_path):
     _set_linux_install_env(monkeypatch, euid=0)
+    home = tmp_path / "root"
+    monkeypatch.setattr(agent_clis_mod.Path, "home", classmethod(lambda cls: home))
 
     monkeypatch.setattr(
         agent_clis_mod.shutil,
@@ -125,29 +130,59 @@ def test_install_uses_existing_node_toolchain_when_present(monkeypatch):
 
     agent_clis_mod.AgentClisSetup().install(non_interactive=True)
 
-    assert commands == [["/usr/bin/npm", "install", "-g", *agent_clis_mod.CLI_PACKAGES]]
+    assert commands == [
+        ["/usr/bin/npm", "config", "set", "prefix", str(home / ".local")],
+        ["/usr/bin/npm", "install", "-g", *agent_clis_mod.CLI_PACKAGES],
+    ]
 
 
-def test_install_uses_user_managed_npm_without_requiring_sudo(monkeypatch):
+def test_install_uses_user_managed_npm_without_requiring_sudo(monkeypatch, tmp_path):
     _set_linux_install_env(monkeypatch)
+    home = tmp_path / "tester"
+    npm_path = home / ".nvm/versions/node/v22.0.0/bin/npm"
+    node_path = home / ".nvm/versions/node/v22.0.0/bin/node"
 
     monkeypatch.setattr(
         agent_clis_mod.shutil,
         "which",
         lambda cmd: {
             "sudo": None,
-            "node": "/home/tester/.nvm/versions/node/v22.0.0/bin/node",
-            "npm": "/home/tester/.nvm/versions/node/v22.0.0/bin/npm",
+            "node": str(node_path),
+            "npm": str(npm_path),
             "codex": None,
             "claude": None,
         }.get(cmd),
     )
-    monkeypatch.setattr(agent_clis_mod.Path, "home", classmethod(lambda cls: agent_clis_mod.Path("/home/tester")))
+    monkeypatch.setattr(agent_clis_mod.Path, "home", classmethod(lambda cls: home))
 
     commands = _record_commands(monkeypatch)
 
     agent_clis_mod.AgentClisSetup().install(non_interactive=True)
 
-    assert commands == [
-        ["/home/tester/.nvm/versions/node/v22.0.0/bin/npm", "install", "-g", *agent_clis_mod.CLI_PACKAGES]
-    ]
+    assert commands == [[str(npm_path), "install", "-g", *agent_clis_mod.CLI_PACKAGES]]
+
+
+def test_install_does_not_write_codex_config(monkeypatch, tmp_path):
+    _set_linux_install_env(monkeypatch)
+    home = tmp_path / "tester"
+    npm_path = home / ".nvm/versions/node/v22.0.0/bin/npm"
+    node_path = home / ".nvm/versions/node/v22.0.0/bin/node"
+    monkeypatch.setattr(agent_clis_mod.Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setattr(
+        agent_clis_mod.shutil,
+        "which",
+        lambda cmd: {
+            "sudo": None,
+            "node": str(node_path),
+            "npm": str(npm_path),
+            "codex": None,
+            "claude": None,
+        }.get(cmd),
+    )
+
+    commands = _record_commands(monkeypatch)
+
+    agent_clis_mod.AgentClisSetup().install(non_interactive=True)
+
+    assert commands == [[str(npm_path), "install", "-g", *agent_clis_mod.CLI_PACKAGES]]
+    assert not (home / ".codex" / "config.toml").exists()

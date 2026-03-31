@@ -39,8 +39,11 @@ _BASH_INSTALL_DEV_TOOLS = """\
 curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 apt-get install -y nodejs
 
-# Install coding tools
-npm install -g @anthropic-ai/claude-code @openai/codex @google/gemini-cli
+# Install coding tools into ubuntu's user-owned npm prefix
+mkdir -p /home/ubuntu/.local/bin
+chown -R ubuntu:ubuntu /home/ubuntu/.local
+su - ubuntu -c "npm config set prefix /home/ubuntu/.local && \
+  npm install -g @anthropic-ai/claude-code @openai/codex @google/gemini-cli"
 
 # Install Go, Gas Town, and Beads
 apt-get install -y libicu-dev

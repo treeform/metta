@@ -40,10 +40,9 @@ class AgentClisSetup(SetupModule):
             info("Skipping agent CLI installation in test/CI environment.")
             return
 
-        node_path = shutil.which("node")
         npm_path = shutil.which("npm")
 
-        if not node_path or not npm_path:
+        if not shutil.which("node") or not npm_path:
             if not shutil.which("apt-get"):
                 raise RuntimeError("Bootstrapping agent CLIs requires apt-get on Debian/Ubuntu-style Linux hosts.")
             sudo_prefix = self._get_sudo_prefix()
@@ -66,13 +65,12 @@ class AgentClisSetup(SetupModule):
                 [*apt_sudo_prefix, "apt-get", "install", "-y", "nodejs"],
                 capture_output=False,
             )
-            npm_install_cmd = [*sudo_prefix, "npm", "install", "-g", *CLI_PACKAGES]
-        else:
-            if self._is_user_managed_executable(npm_path):
-                npm_install_cmd = [npm_path, "install", "-g", *CLI_PACKAGES]
-            else:
-                sudo_prefix = self._get_sudo_prefix()
-                npm_install_cmd = [*sudo_prefix, npm_path, "install", "-g", *CLI_PACKAGES]
+            npm_path = shutil.which("npm") or "npm"
+
+        if not self._is_user_managed_executable(npm_path):
+            self._configure_user_npm_prefix(npm_path)
+
+        npm_install_cmd = [npm_path, "install", "-g", *CLI_PACKAGES]
 
         info("Installing Codex and Claude Code CLIs...")
         self.run_command(
@@ -100,3 +98,11 @@ class AgentClisSetup(SetupModule):
         except OSError:
             pass
         return executable_path == home or home in executable_path.parents
+
+    def _configure_user_npm_prefix(self, npm_path: str) -> None:
+        user_prefix = Path.home() / ".local"
+        user_prefix.mkdir(parents=True, exist_ok=True)
+        self.run_command(
+            [npm_path, "config", "set", "prefix", str(user_prefix)],
+            capture_output=False,
+        )
