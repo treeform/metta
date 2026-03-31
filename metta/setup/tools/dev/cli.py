@@ -69,6 +69,7 @@ repo_root = get_repo_root()
 
 LOCALHOST = "127.0.0.1"
 SERVER_PORT = 8000
+SOFTMAX_COM_PORT = 3002
 PROCESS_COMPOSE_PORT = 8090
 LOCALSTACK_PORT = 4566
 LOCALSTACK_ENDPOINT_HOST = f"http://{LOCALHOST}:{LOCALSTACK_PORT}"
@@ -78,7 +79,7 @@ LOCAL_EVAL_BUCKET = "eval-bucket"
 LOCAL_BACKEND_URL = f"http://{LOCALHOST}:{SERVER_PORT}"
 LOCAL_AWS_PROFILE = "softmax"
 LOCAL_OBSERVATORY_AUTH_SECRET = "local-observatory-auth-secret"
-LOCAL_LOGIN_SERVICE_URL = "http://localhost:3002"  # Local softmax.com frontend
+LOCAL_LOGIN_SERVICE_URL = f"http://localhost:{SOFTMAX_COM_PORT}"  # Local softmax.com frontend
 PROD_LOGIN_SERVICE_URL = "https://softmax.com"
 
 
@@ -388,15 +389,16 @@ def server(
 
 @app.command(
     name="softmax-com",
-    help="Start the Softmax.com frontend. Usage: metta dev softmax-com [--backend local|prod]",
+    help="Start the Softmax.com frontend. Usage: metta dev softmax-com [--backend local|prod] [--port 3003]",
 )
 @handle_errors
 def softmax_com(
     backend: Annotated[str, typer.Option("--backend", "-b", help="Select backend: local or prod")] = "local",
+    port: Annotated[int, typer.Option("--port", "-p", help="Frontend port")] = SOFTMAX_COM_PORT,
 ):
     env = base_env()
-    env.setdefault("NEXTAUTH_URL", f"http://{LOCALHOST}:3002")  # must match the port from web/softmax.com/package.json
-    env["SITE_URL"] = f"http://{LOCALHOST}:3002"
+    env.setdefault("NEXTAUTH_URL", f"http://{LOCALHOST}:{port}")
+    env["SITE_URL"] = f"http://{LOCALHOST}:{port}"
     env.setdefault("NEXTAUTH_SECRET", "dev-nextauth-secret")
     env["DATABASE_URL"] = get_db_uri("softmax-com")
 
@@ -429,9 +431,14 @@ def softmax_com(
     info("Generating Prisma client")
     subprocess.run(["pnpm", "db:generate"], env=env, check=True, cwd=repo_root / "web/softmax.com")
 
-    info("Starting Softmax.com frontend")
+    info(f"Starting Softmax.com frontend on http://{LOCALHOST}:{port}")
 
-    subprocess.run(["pnpm", "run", "dev"], env=env, check=True, cwd=repo_root / "web/softmax.com")
+    subprocess.run(
+        ["pnpm", "exec", "next", "dev", "--port", str(port)],
+        env=env,
+        check=True,
+        cwd=repo_root / "web/softmax.com",
+    )
 
 
 @app.command(name="softmax-com-db-migrate", help="Apply Prisma migrations to the local softmax_com database")
