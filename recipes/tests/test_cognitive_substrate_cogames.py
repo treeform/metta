@@ -3,6 +3,7 @@ from __future__ import annotations
 import metta.rl.curriculum as cc
 from metta.agent.policies.cognitive_substrate import CognitiveSubstratePolicyConfig
 from metta.agent.policies.default import DefaultPolicyConfig
+from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from recipes.experiment import cognitive_substrate_cogames as recipe
 
 
@@ -43,6 +44,37 @@ def test_train_accepts_cognitive_substrate_short_name_and_adds_losses() -> None:
     assert "ppo_critic" in loss_names
     assert "cognitive_substrate_predictive" in loss_names
     assert "cognitive_substrate_successor_features" in loss_names
+    assert tool.trajectory_isolation.slices[0].losses == list(tool.trainer.losses.losses)
+
+
+def test_train_accepts_benchmark_variant_and_builds_matching_losses() -> None:
+    no_successor = recipe.train(category="memory", benchmark_variant="no_successor", total_timesteps=1111)
+    inner_steps = recipe.train(category="memory", benchmark_variant="inner_steps_1", total_timesteps=1111)
+
+    no_successor_arch = no_successor.policy_assets["learner0"].architecture
+    inner_steps_arch = inner_steps.policy_assets["learner0"].architecture
+
+    assert isinstance(no_successor_arch, CognitiveSubstratePolicyConfig)
+    assert isinstance(inner_steps_arch, CognitiveSubstratePolicyConfig)
+    assert "cognitive_substrate_successor_features" not in no_successor.trainer.losses.losses
+    assert no_successor.trajectory_isolation.slices[0].losses == list(no_successor.trainer.losses.losses)
+    assert inner_steps_arch.substrate_num_inner_steps == 1
+    assert inner_steps_arch.substrate_periods == [1, 1]
+
+
+def test_benchmark_architectures_stay_near_200k_params() -> None:
+    default_tool = recipe.train(category="memory", benchmark_variant="default_policy", total_timesteps=1111)
+    substrate_tool = recipe.train(category="memory", benchmark_variant="cognitive_substrate", total_timesteps=1111)
+    policy_env_info = PolicyEnvInterface.from_mg_cfg(default_tool.evaluator.simulations[0].env)
+
+    default_policy = default_tool.policy_assets["learner0"].architecture.make_policy(policy_env_info)
+    substrate_policy = substrate_tool.policy_assets["learner0"].architecture.make_policy(policy_env_info)
+
+    default_params = sum(param.numel() for param in default_policy.parameters())
+    substrate_params = sum(param.numel() for param in substrate_policy.parameters())
+
+    assert 150_000 <= default_params <= 220_000
+    assert 150_000 <= substrate_params <= 220_000
 
 
 def test_benchmark_train_tools_expose_required_ablation_arms() -> None:
@@ -72,4 +104,9 @@ def test_benchmark_train_tools_expose_required_ablation_arms() -> None:
     assert no_successor_arch.enable_successor is False
     assert no_successor_arch.enable_intrinsic_reward is False
     assert no_successor_arch.enable_sf_coupling is False
+    assert "cognitive_substrate_successor_features" not in tools_by_name["no_successor"].trainer.losses.losses
     assert inner_steps_arch.substrate_num_inner_steps == 1
+    assert inner_steps_arch.substrate_periods == [1, 1]
+
+    policy_env_info = PolicyEnvInterface.from_mg_cfg(tools_by_name["inner_steps_1"].evaluator.simulations[0].env)
+    assert inner_steps_arch.make_policy(policy_env_info) is not None

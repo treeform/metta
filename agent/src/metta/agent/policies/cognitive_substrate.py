@@ -180,20 +180,24 @@ class CognitiveSubstratePolicy(PolicyAutoBuilder):
             critic_hidden=int(config.critic_hidden),
             action_head_dims=action_head_dims,
         )
-        self.predictive_box = DefaultPredictiveBox(
-            state_dim=state_dim,
-            latent_dim=int(config.latent_dim),
-            hidden_dim=int(config.predictive_hidden),
-            horizon=int(config.predictive_horizon),
-            action_head_dims=action_head_dims,
-            action_embed_dim=int(config.action_embed_dim),
-        )
-        self.successor_box = DefaultSuccessorBox(
-            latent_dim=int(config.latent_dim),
-            sf_state_dim=state_dim,
-            phi_dim=int(config.phi_dim),
-            hidden_dim=int(config.sf_hidden),
-        )
+        self.predictive_box: DefaultPredictiveBox | None = None
+        if config.enable_predictive:
+            self.predictive_box = DefaultPredictiveBox(
+                state_dim=state_dim,
+                latent_dim=int(config.latent_dim),
+                hidden_dim=int(config.predictive_hidden),
+                horizon=int(config.predictive_horizon),
+                action_head_dims=action_head_dims,
+                action_embed_dim=int(config.action_embed_dim),
+            )
+        self.successor_box: DefaultSuccessorBox | None = None
+        if config.enable_successor:
+            self.successor_box = DefaultSuccessorBox(
+                latent_dim=int(config.latent_dim),
+                sf_state_dim=state_dim,
+                phi_dim=int(config.phi_dim),
+                hidden_dim=int(config.sf_hidden),
+            )
         self._num_secondary_actions = int(num_secondary_actions)
         self._recompute_total_params()
 
@@ -239,11 +243,13 @@ class CognitiveSubstratePolicy(PolicyAutoBuilder):
 
         z: torch.Tensor | None = None
         if self.config.enable_predictive:
+            assert self.predictive_box is not None, "predictive box must be initialized when predictive is enabled"
             z = self.predictive_box.project_latent(pred_state)
             td.set("cognitive_substrate_z", z)
 
         if self.config.enable_successor:
             assert z is not None, "successor box requires predictive latent"
+            assert self.successor_box is not None, "successor box must be initialized when successor is enabled"
             for key, value in self.successor_box(
                 z,
                 sf_state,
@@ -255,6 +261,7 @@ class CognitiveSubstratePolicy(PolicyAutoBuilder):
 
         if action is not None and self.config.enable_predictive:
             assert z is not None, "predictive rollout requires predictive latent"
+            assert self.predictive_box is not None, "predictive box must be initialized when predictive is enabled"
             batch_size = int(td["batch"][0].item())
             time_steps = int(td["bptt"][0].item())
             primary_actions, secondary_actions = self._split_action_heads(action)

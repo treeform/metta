@@ -15,11 +15,19 @@ from metta.agent.policy import PolicyArchitecture
 from metta.rl.policy_assets import PolicyAssetConfig
 from metta.rl.trainer_config import TrainerConfig
 from metta.rl.training import EvaluatorConfig, TrainingEnvironmentConfig
+from metta.rl.training.trajectory_isolation import TrajectoryIsolationConfig, TrajectoryIsolationSliceConfig
 from metta.sim.simulation_config import SimulationConfig
 from recipes.experiment._cognitive_substrate_recipe_utils import build_cognitive_substrate_losses
 from recipes.experiment.architectures import get_architecture
 
 CategoryName = Literal["memory", "exploration", "planning"]
+BenchmarkVariantName = Literal[
+    "default_policy",
+    "cognitive_substrate",
+    "no_intrinsic",
+    "no_successor",
+    "inner_steps_1",
+]
 
 DEFAULT_MISSION_NAME = "exploration_sparse_search_easy"
 DEFAULT_TOTAL_TIMESTEPS = 50_000_000
@@ -27,8 +35,8 @@ DEFAULT_TOTAL_TIMESTEPS = 50_000_000
 
 def _shared_feature_extractor() -> TokenMLPFeatureExtractorConfig:
     return TokenMLPFeatureExtractorConfig(
-        hidden_features=[128],
-        output_dim=64,
+        hidden_features=[96],
+        output_dim=48,
         max_tokens=64,
     )
 
@@ -36,23 +44,27 @@ def _shared_feature_extractor() -> TokenMLPFeatureExtractorConfig:
 def _default_policy_architecture() -> DefaultPolicyConfig:
     return DefaultPolicyConfig(
         feature_extractor=_shared_feature_extractor(),
-        actor_hidden=128,
-        critic_hidden=128,
-        cortex_num_layers=2,
+        actor_hidden=64,
+        critic_hidden=64,
+        cortex_num_layers=1,
     )
 
 
 def _cognitive_substrate_architecture() -> CognitiveSubstratePolicyConfig:
     return CognitiveSubstratePolicyConfig(
-        feature_extractor=_shared_feature_extractor(),
-        actor_hidden=128,
-        critic_hidden=128,
-        latent_dim=64,
-        predictive_hidden=128,
+        feature_extractor=TokenMLPFeatureExtractorConfig(
+            hidden_features=[96],
+            output_dim=24,
+            max_tokens=64,
+        ),
+        actor_hidden=64,
+        critic_hidden=64,
+        latent_dim=40,
+        predictive_hidden=96,
         predictive_horizon=3,
-        action_embed_dim=32,
-        phi_dim=64,
-        sf_hidden=128,
+        action_embed_dim=8,
+        phi_dim=40,
+        sf_hidden=96,
         substrate_num_layers=2,
         substrate_num_inner_steps=2,
         substrate_periods=[1, 2],
@@ -72,6 +84,29 @@ def _resolve_architecture(policy_architecture: PolicyArchitecture | str | None) 
             return _cognitive_substrate_architecture()
         return get_architecture(policy_architecture)
     return policy_architecture
+
+
+def _benchmark_architecture(benchmark_variant: BenchmarkVariantName) -> PolicyArchitecture:
+    if benchmark_variant == "default_policy":
+        return _default_policy_architecture()
+    if benchmark_variant == "cognitive_substrate":
+        return _cognitive_substrate_architecture()
+    if benchmark_variant == "no_intrinsic":
+        return _cognitive_substrate_architecture().model_copy(update={"enable_intrinsic_reward": False})
+    if benchmark_variant == "no_successor":
+        return _cognitive_substrate_architecture().model_copy(
+            update={
+                "enable_successor": False,
+                "enable_intrinsic_reward": False,
+                "enable_sf_coupling": False,
+            }
+        )
+    return _cognitive_substrate_architecture().model_copy(
+        update={
+            "substrate_num_inner_steps": 1,
+            "substrate_periods": [1, 1],
+        }
+    )
 
 
 def _resolved_missions(
@@ -105,6 +140,20 @@ def _simulation_suite_name(category: CategoryName | None) -> str:
     if category is None:
         return "cognitive_substrate"
     return f"cognitive_substrate_{category}"
+
+
+def _single_policy_trajectory_isolation(*, loss_names: Sequence[str]) -> TrajectoryIsolationConfig:
+    return TrajectoryIsolationConfig(
+        slices=[
+            TrajectoryIsolationSliceConfig(
+                name="default",
+                env_ratio=1.0,
+                policies=["learner0"],
+                primary_policy="learner0",
+                losses=list(loss_names),
+            )
+        ]
+    )
 
 
 def simulations(
@@ -144,13 +193,20 @@ def train(
     *,
     mission_name: str | None = None,
     category: CategoryName | None = None,
+    benchmark_variant: BenchmarkVariantName | None = None,
     policy_architecture: PolicyArchitecture | str | None = None,
     total_timesteps: int = DEFAULT_TOTAL_TIMESTEPS,
 ) -> tools.TrainTool:
     if mission_name is None and category is None:
         mission_name = DEFAULT_MISSION_NAME
+    if benchmark_variant is not None and policy_architecture is not None:
+        raise ValueError("Provide either benchmark_variant or policy_architecture, not both")
     missions = _resolved_missions(mission_name=mission_name, category=category)
-    architecture = _resolve_architecture(policy_architecture)
+    architecture = (
+        _benchmark_architecture(benchmark_variant)
+        if benchmark_variant is not None
+        else _resolve_architecture(policy_architecture)
+    )
     trainer = TrainerConfig(
         total_timesteps=total_timesteps,
         batch_size=262_144,
@@ -177,6 +233,7 @@ def train(
         training_env=TrainingEnvironmentConfig(curriculum=_curriculum_for_missions(missions)),
         evaluator=EvaluatorConfig(simulations=simulations(mission_name=mission_name, category=category)),
         policy_assets={"learner0": PolicyAssetConfig(architecture=architecture)},
+        trajectory_isolation=_single_policy_trajectory_isolation(loss_names=trainer.losses.losses),
     )
 
 
@@ -190,39 +247,31 @@ def benchmark_train_tools(
         "default_policy": train(
             mission_name=mission_name,
             category=category,
-            policy_architecture=_default_policy_architecture(),
+            benchmark_variant="default_policy",
             total_timesteps=total_timesteps,
         ),
         "cognitive_substrate": train(
             mission_name=mission_name,
             category=category,
-            policy_architecture=_cognitive_substrate_architecture(),
+            benchmark_variant="cognitive_substrate",
             total_timesteps=total_timesteps,
         ),
         "no_intrinsic": train(
             mission_name=mission_name,
             category=category,
-            policy_architecture=_cognitive_substrate_architecture().model_copy(
-                update={"enable_intrinsic_reward": False}
-            ),
+            benchmark_variant="no_intrinsic",
             total_timesteps=total_timesteps,
         ),
         "no_successor": train(
             mission_name=mission_name,
             category=category,
-            policy_architecture=_cognitive_substrate_architecture().model_copy(
-                update={
-                    "enable_successor": False,
-                    "enable_intrinsic_reward": False,
-                    "enable_sf_coupling": False,
-                }
-            ),
+            benchmark_variant="no_successor",
             total_timesteps=total_timesteps,
         ),
         "inner_steps_1": train(
             mission_name=mission_name,
             category=category,
-            policy_architecture=_cognitive_substrate_architecture().model_copy(update={"substrate_num_inner_steps": 1}),
+            benchmark_variant="inner_steps_1",
             total_timesteps=total_timesteps,
         ),
     }

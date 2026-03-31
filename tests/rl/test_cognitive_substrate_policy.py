@@ -166,6 +166,8 @@ def test_cognitive_substrate_policy_rl_only_toggle_skips_predictive_and_successo
         substrate_compile=False,
     )
     policy, env_info = _make_policy_from_config(cfg)
+    assert policy.predictive_box is None
+    assert policy.successor_box is None
 
     device = torch.device("cpu")
     batch_size = 3
@@ -207,6 +209,8 @@ def test_cognitive_substrate_policy_predictive_only_toggle_skips_successor_outpu
         substrate_compile=False,
     )
     policy, env_info = _make_policy_from_config(cfg)
+    assert policy.predictive_box is not None
+    assert policy.successor_box is None
 
     device = torch.device("cpu")
     batch_size = 2
