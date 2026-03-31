@@ -29,6 +29,7 @@ def make_env_func(
     step_info_keys: Optional[Sequence[str]] = None,
     buf: Optional[Any] = None,
     maps_cache_size: Optional[int] = None,
+    seed: int = 0,
     **kwargs,
 ):
     if run_dir is not None:
@@ -40,14 +41,17 @@ def make_env_func(
         sim.add_event_handler(replay_writer)
     stats_writer = stats_writer or NoopStatsWriter()
     sim.add_event_handler(StatsTracker(stats_writer))
-    sim.add_event_handler(EarlyResetHandler())
+    env_config = curriculum.get_task().config
+    if env_config.desync_episodes:
+        sim.add_event_handler(EarlyResetHandler())
 
     env = MettaGridPufferEnv(
         sim,
-        curriculum.get_task().config,
+        env_config,
         supervisor_policy_spec=supervisor_policy_spec,
         step_info_keys=step_info_keys,
         buf=buf,
+        seed=seed,
     )
     return CurriculumEnv(env, curriculum)
 

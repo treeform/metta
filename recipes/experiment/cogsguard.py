@@ -804,7 +804,7 @@ def miner(
     num_agents: int = 4,
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
     max_steps: int = 1000,
-    variants: str | Sequence[str] | None = ("no_objective", "miner"),
+    variants: str | Sequence[str] | None = ("no_objective", "miner", "no_clips"),
     teacher: Optional[TeacherConfig] = None,
     policy_architecture: PolicyArchitecture | str | None = None,
 ) -> tools.TrainTool:
@@ -819,7 +819,6 @@ def miner(
         num_agents=num_agents,
         max_steps=max_steps,
         variants=resolved_variants,
-        clips_overrides={"disabled": True},
     )
     env = mission.make_env()
     env.game.actions.change_vibe.enabled = False
@@ -843,7 +842,7 @@ def aligner(
     num_agents: int = 4,
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
     max_steps: int = 1000,
-    variants: str | Sequence[str] | None = ("no_objective", "aligner"),
+    variants: str | Sequence[str] | None = ("no_objective", "aligner", "no_clips"),
     teacher: Optional[TeacherConfig] = None,
     policy_architecture: Optional[PolicyArchitecture] = None,
 ) -> tools.TrainTool:
@@ -856,7 +855,6 @@ def aligner(
         num_agents=num_agents,
         max_steps=max_steps,
         variants=resolved_variants,
-        clips_overrides={"disabled": True},
     )
     mission.cog.heart_limit = 3
     for team in mission.teams.values():
@@ -883,7 +881,7 @@ def scout(
     num_agents: int = 4,
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
     max_steps: int = 1000,
-    variants: str | Sequence[str] | None = ("no_objective", "scout"),
+    variants: str | Sequence[str] | None = ("no_objective", "scout", "no_clips"),
     teacher: Optional[TeacherConfig] = None,
     policy_architecture: Optional[PolicyArchitecture] = None,
 ) -> tools.TrainTool:
@@ -896,7 +894,6 @@ def scout(
         num_agents=num_agents,
         max_steps=max_steps,
         variants=resolved_variants,
-        clips_overrides={"disabled": True},
     )
     env = mission.make_env()
     env.game.actions.change_vibe.enabled = False
