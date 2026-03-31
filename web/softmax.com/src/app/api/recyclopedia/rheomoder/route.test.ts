@@ -2,43 +2,52 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const answerRheomodeQuestionMock = vi.fn();
-const getPostSourceMock = vi.fn();
+const answerRheomoderQuestionMock = vi.fn();
+const getNoteMock = vi.fn();
+const getNoteSourceMock = vi.fn();
 
-vi.mock("@/lib/recyclopedia/chat", () => ({
-  answerRheomodeQuestion: answerRheomodeQuestionMock,
+vi.mock("@/lib/recyclopedia/rheomoder", () => ({
+  answerRheomoderQuestion: answerRheomoderQuestionMock,
 }));
 
-vi.mock("@/lib/recyclopedia/analytics", () => ({
-  buildRecyclopediaLlmAnalytics: vi.fn((args) => ({
-    context: {
-      requestHeaders: args.requestHeaders,
-      distinctId: args.distinctId ?? null,
-      sessionId: args.sessionId ?? "generated-session",
-      traceId: args.traceId ?? "generated-trace",
-    },
-    properties: {
-      feature: "recyclopedia",
-      chatbot_name: args.chatbotName,
-      page_path: args.pagePath ?? null,
-      has_selection: args.hasSelection,
-    },
-  })),
+vi.mock("@/lib/recyclopedia/buildAnalytics", () => ({
+  buildAnalyticsIfComplete: vi.fn((args) =>
+    args.distinctId && args.sessionId && args.traceId
+      ? {
+          distinctId: args.distinctId,
+          sessionId: args.sessionId,
+          traceId: args.traceId,
+          properties: {
+            feature: "recyclopedia",
+            chatbot_name: args.chatbotName,
+            page_path: args.pagePath ?? null,
+            has_selection: args.hasSelection,
+          },
+        }
+      : null,
+  ),
 }));
 
-vi.mock("@/app/(main)/blog/utils", () => ({
-  getPostSource: getPostSourceMock,
+vi.mock("@/app/(main)/recyclopedia/utils", () => ({
+  getNote: getNoteMock,
+  getNoteSource: getNoteSourceMock,
 }));
 
 describe("/api/recyclopedia/rheomoder", () => {
   beforeEach(() => {
-    answerRheomodeQuestionMock.mockReset();
-    getPostSourceMock.mockReset();
-    getPostSourceMock.mockResolvedValue("Rheomode reference article.");
+    answerRheomoderQuestionMock.mockReset();
+    getNoteMock.mockReset();
+    getNoteSourceMock.mockReset();
+    getNoteMock.mockResolvedValue({
+      frontmatter: { title: "Recyclopedia" },
+    });
+    getNoteSourceMock.mockResolvedValue(
+      "---\ntitle: Recyclopedia\n---\n\nThis note is about recyclable interfaces.",
+    );
   });
 
   it("uses page context and selection text", async () => {
-    answerRheomodeQuestionMock.mockResolvedValue(
+    answerRheomoderQuestionMock.mockResolvedValue(
       "Mistaking happens through model flowing.",
     );
 
@@ -67,18 +76,14 @@ describe("/api/recyclopedia/rheomoder", () => {
       answer: "Mistaking happens through model flowing.",
       hasSelection: true,
     });
-    expect(getPostSourceMock).toHaveBeenCalledWith("rheomode");
-    expect(answerRheomodeQuestionMock).toHaveBeenCalledWith(
+    expect(answerRheomoderQuestionMock).toHaveBeenCalledWith(
       expect.objectContaining({
         pageTitle: "Recyclopedia",
         selectionText: "The model makes mistakes.",
         analytics: {
-          context: {
-            requestHeaders: expect.any(Headers),
-            distinctId: "anon-123",
-            sessionId: "session-123",
-            traceId: "trace-123",
-          },
+          distinctId: "anon-123",
+          sessionId: "session-123",
+          traceId: "trace-123",
           properties: {
             feature: "recyclopedia",
             chatbot_name: "rheomoder",
@@ -86,6 +91,37 @@ describe("/api/recyclopedia/rheomoder", () => {
             has_selection: true,
           },
         },
+      }),
+    );
+  });
+
+  it("accepts slug-based note context too", async () => {
+    answerRheomoderQuestionMock.mockResolvedValue("Flowing note rewrite.");
+
+    const { POST } = await import("./route");
+    const response = await POST(
+      new Request("http://localhost:3004/api/recyclopedia/rheomoder", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          slug: "recyclopedia",
+          question: "Rheomode this note.",
+          analytics: {
+            distinctId: "anon-123",
+            sessionId: "session-123",
+            traceId: "trace-123",
+            pagePath: "/recyclopedia",
+          },
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(answerRheomoderQuestionMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pageTitle: "Recyclopedia",
+        pageContext:
+          "---\ntitle: Recyclopedia\n---\n\nThis note is about recyclable interfaces.",
       }),
     );
   });
@@ -113,8 +149,8 @@ describe("/api/recyclopedia/rheomoder", () => {
     expect(response.status).toBe(400);
   });
 
-  it("accepts missing analytics ids", async () => {
-    answerRheomodeQuestionMock.mockResolvedValue("Flowing happens.");
+  it("skips llm analytics when any analytics id is missing", async () => {
+    answerRheomoderQuestionMock.mockResolvedValue("Flowing happens.");
 
     const { POST } = await import("./route");
     const response = await POST(
@@ -126,9 +162,9 @@ describe("/api/recyclopedia/rheomoder", () => {
           pageContext: "This page explains recyclable interfaces.",
           question: "Convert this page to rheomode.",
           analytics: {
-            distinctId: null,
+            distinctId: "anon-123",
             sessionId: null,
-            traceId: null,
+            traceId: "trace-123",
             pagePath: "/recyclopedia?mode=test",
           },
         }),
@@ -136,21 +172,9 @@ describe("/api/recyclopedia/rheomoder", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(answerRheomodeQuestionMock).toHaveBeenCalledWith(
+    expect(answerRheomoderQuestionMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        analytics: expect.objectContaining({
-          context: expect.objectContaining({
-            distinctId: null,
-            sessionId: "generated-session",
-            traceId: "generated-trace",
-          }),
-          properties: {
-            feature: "recyclopedia",
-            chatbot_name: "rheomoder",
-            page_path: "/recyclopedia?mode=test",
-            has_selection: false,
-          },
-        }),
+        analytics: null,
       }),
     );
   });

@@ -6,7 +6,7 @@ import { useThumbSurvey } from "posthog-js/react/surveys";
 
 import styles from "./recyclopedia.module.css";
 
-type ChatVariant = "general" | "rheomode";
+type ChatVariant = "explainer" | "rheomoder";
 
 type ChatWidgetConfig = {
   endpoint: string;
@@ -23,7 +23,7 @@ type ChatWidgetConfig = {
 };
 
 const CHAT_WIDGET_CONFIG: Record<ChatVariant, ChatWidgetConfig> = {
-  general: {
+  explainer: {
     endpoint: "/api/recyclopedia/explainer",
     buttonImageSrc: "/cogames/roles/cog.png",
     panelClassName: styles.chatPanelPrimary,
@@ -36,7 +36,7 @@ const CHAT_WIDGET_CONFIG: Record<ChatVariant, ChatWidgetConfig> = {
     submitLabel: "Ask",
     loadingLabel: "thinking...",
   },
-  rheomode: {
+  rheomoder: {
     endpoint: "/api/recyclopedia/rheomoder",
     buttonImageSrc: "/cogames/roles/aligner.png",
     buttonClassName: styles.chatCogButtonSecondary,
@@ -72,33 +72,11 @@ type ChatState = {
   isLoading: boolean;
 };
 
-const AI_SESSION_STORAGE_KEY_PREFIX = "softmax.llm.aiSessionId";
 const RECYCLOPEDIA_LLM_FEEDBACK_SURVEY_ID =
   "019d4139-0bb1-0000-be4b-b76a6b8b0c8a";
 
 function createId() {
   return crypto.randomUUID();
-}
-
-function readAnalyticsDistinctId() {
-  return posthog.get_distinct_id() || null;
-}
-
-function getAiSessionStorageKey(variant: ChatVariant) {
-  return `${AI_SESSION_STORAGE_KEY_PREFIX}.${variant}`;
-}
-
-function readAiSessionId(variant: ChatVariant) {
-  const existingSessionId = window.sessionStorage.getItem(
-    getAiSessionStorageKey(variant),
-  );
-  if (existingSessionId) {
-    return existingSessionId;
-  }
-
-  const sessionId = createId();
-  window.sessionStorage.setItem(getAiSessionStorageKey(variant), sessionId);
-  return sessionId;
 }
 
 function readSelectionText(): string | null {
@@ -183,22 +161,22 @@ function activeElementIsInsideWidget(widgetRoot: HTMLElement | null): boolean {
 
 function buildInitialChatStates(): Record<ChatVariant, ChatState> {
   return {
-    general: {
+    explainer: {
       messages: [
         {
           role: "assistant",
-          content: CHAT_WIDGET_CONFIG.general.initialMessage,
+          content: CHAT_WIDGET_CONFIG.explainer.initialMessage,
         },
       ],
       question: "",
       error: null,
       isLoading: false,
     },
-    rheomode: {
+    rheomoder: {
       messages: [
         {
           role: "assistant",
-          content: CHAT_WIDGET_CONFIG.rheomode.initialMessage,
+          content: CHAT_WIDGET_CONFIG.rheomoder.initialMessage,
         },
       ],
       question: "",
@@ -268,23 +246,11 @@ export function PageChatWidget({
   const [chatStates, setChatStates] = useState<Record<ChatVariant, ChatState>>(
     buildInitialChatStates,
   );
-  const [analyticsDistinctId, setAnalyticsDistinctId] = useState<string | null>(
-    null,
-  );
-  const [aiSessionIds, setAiSessionIds] = useState<
-    Partial<Record<ChatVariant, string>>
-  >({});
   const widgetRootRef = useRef<HTMLDivElement>(null);
   const messageListRef = useRef<HTMLDivElement>(null);
   const storedRangeRef = useRef<Range | null>(null);
 
   const activeConfig = activeVariant ? CHAT_WIDGET_CONFIG[activeVariant] : null;
-  const activeChatbotName =
-    activeVariant === "general"
-      ? "explainer"
-      : activeVariant === "rheomode"
-        ? "rheomoder"
-        : null;
   const activeState = activeVariant ? chatStates[activeVariant] : null;
   const activeQuestion = activeState?.question ?? "";
 
@@ -316,14 +282,6 @@ export function PageChatWidget({
       [variant]: updater(current[variant]),
     }));
   }
-
-  useEffect(() => {
-    setAnalyticsDistinctId(readAnalyticsDistinctId());
-    setAiSessionIds({
-      general: readAiSessionId("general"),
-      rheomode: readAiSessionId("rheomode"),
-    });
-  }, []);
 
   useEffect(() => {
     function refreshStoredHighlight() {
@@ -410,20 +368,9 @@ export function PageChatWidget({
     const currentVariant = activeVariant;
     const currentConfig = CHAT_WIDGET_CONFIG[currentVariant];
     const messageHistory = activeState.messages.slice(1);
-    const distinctId = analyticsDistinctId ?? readAnalyticsDistinctId();
-    const sessionId =
-      aiSessionIds[currentVariant] ?? readAiSessionId(currentVariant);
+    const distinctId = posthog.get_distinct_id() || null;
+    const sessionId = posthog.get_session_id() || null;
     const traceId = createId();
-
-    if (!analyticsDistinctId) {
-      setAnalyticsDistinctId(distinctId);
-    }
-    if (!aiSessionIds[currentVariant]) {
-      setAiSessionIds((current) => ({
-        ...current,
-        [currentVariant]: sessionId,
-      }));
-    }
 
     updateChatState(currentVariant, (current) => ({
       ...current,
@@ -446,7 +393,7 @@ export function PageChatWidget({
           messages: messageHistory,
           pageTitle,
           pageContext,
-          selectionText: selectionText ?? undefined,
+          selectionText,
           question: trimmedQuestion,
           analytics: {
             distinctId,
@@ -590,7 +537,7 @@ export function PageChatWidget({
                 {message.role === "assistant" && message.traceId ? (
                   <LlmTurnFeedback
                     traceId={message.traceId}
-                    chatbotName={activeChatbotName!}
+                    chatbotName={activeVariant!}
                   />
                 ) : null}
               </div>

@@ -8,39 +8,17 @@ import {
 } from "@/lib/analytics/posthog-config";
 import { ANALYTICS_SURFACES } from "@/lib/analytics/surfaces";
 
-type LlmAnalyticsContext = {
-  distinctId?: string | null;
+export type LlmAnalyticsContext = {
+  distinctId: string;
   sessionId: string;
   traceId: string;
+  properties: Record<string, string | number | boolean | null | undefined>;
 };
 
-type LlmAnalyticsProperties = Record<
-  string,
-  string | number | boolean | null | undefined
->;
-
-type LlmConversationMessage = {
+export type LlmConversationMessage = {
   role: "user" | "assistant";
   content: string;
 };
-
-function inferProviderFromModelId(modelId: string) {
-  const normalizedModelId = modelId.toLowerCase();
-
-  if (
-    normalizedModelId.includes("anthropic") ||
-    normalizedModelId.includes("claude")
-  ) {
-    return "anthropic";
-  }
-  if (
-    normalizedModelId.includes("nova") ||
-    normalizedModelId.includes("titan")
-  ) {
-    return "amazon";
-  }
-  return "bedrock";
-}
 
 function createTextMessage(
   role: "system" | "user" | "assistant",
@@ -52,9 +30,8 @@ function createTextMessage(
   };
 }
 
-async function captureLlmGeneration({
-  context,
-  properties,
+export async function captureLlmGeneration({
+  analytics,
   modelId,
   systemPrompt,
   messages,
@@ -64,8 +41,7 @@ async function captureLlmGeneration({
   latencySeconds,
   error,
 }: {
-  context: LlmAnalyticsContext;
-  properties?: LlmAnalyticsProperties;
+  analytics: LlmAnalyticsContext;
   modelId: string;
   systemPrompt: string;
   messages: LlmConversationMessage[];
@@ -79,13 +55,13 @@ async function captureLlmGeneration({
 
   try {
     posthog.capture({
-      distinctId: context.distinctId ?? context.traceId,
+      distinctId: analytics.distinctId,
       event: "$ai_generation",
       properties: {
-        $ai_trace_id: context.traceId,
-        $ai_session_id: context.sessionId,
+        $ai_trace_id: analytics.traceId,
+        $ai_session_id: analytics.sessionId,
         $ai_model: modelId,
-        $ai_provider: inferProviderFromModelId(modelId),
+        $ai_provider: "anthropic",
         $ai_input: [
           createTextMessage("system", systemPrompt),
           ...messages.map((message) =>
@@ -112,23 +88,24 @@ async function captureLlmGeneration({
             }
           : {}),
         surface: ANALYTICS_SURFACES.mainSite,
-        ...properties,
+        ...analytics.properties,
       },
     });
-
-    await posthog.shutdown();
   } catch (captureError) {
     console.error("Failed to capture Bedrock LLM analytics event", {
-      traceId: context.traceId,
-      distinctId: context.distinctId,
+      traceId: analytics.traceId,
+      distinctId: analytics.distinctId,
       captureError,
     });
+  } finally {
+    try {
+      await posthog.shutdown();
+    } catch (shutdownError) {
+      console.error("Failed to shut down PostHog after LLM analytics capture", {
+        traceId: analytics.traceId,
+        distinctId: analytics.distinctId,
+        shutdownError,
+      });
+    }
   }
 }
-
-export { captureLlmGeneration };
-export type {
-  LlmAnalyticsContext,
-  LlmAnalyticsProperties,
-  LlmConversationMessage,
-};

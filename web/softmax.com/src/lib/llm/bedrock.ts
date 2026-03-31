@@ -11,7 +11,6 @@ import {
   captureLlmGeneration,
   type LlmConversationMessage,
   type LlmAnalyticsContext,
-  type LlmAnalyticsProperties,
 } from "@/lib/analytics/llm";
 
 const DEFAULT_BEDROCK_REGION =
@@ -32,11 +31,6 @@ export const BEDROCK_MODEL_IDS = {
 export type BedrockModelId =
   (typeof BEDROCK_MODEL_IDS)[keyof typeof BEDROCK_MODEL_IDS];
 
-export type BedrockAnalytics = {
-  context: LlmAnalyticsContext;
-  properties?: LlmAnalyticsProperties;
-};
-
 export async function askBedrock({
   systemPrompt,
   messages,
@@ -52,7 +46,7 @@ export async function askBedrock({
   temperature?: number;
   modelId: BedrockModelId;
   additionalModelRequestFields?: ConverseCommandInput["additionalModelRequestFields"];
-  analytics?: BedrockAnalytics;
+  analytics: LlmAnalyticsContext | null;
 }): Promise<string> {
   const commandInput: ConverseCommandInput = {
     modelId,
@@ -86,8 +80,7 @@ export async function askBedrock({
 
     if (analytics) {
       await captureLlmGeneration({
-        context: analytics.context,
-        properties: analytics.properties,
+        analytics,
         modelId,
         systemPrompt,
         messages,
@@ -102,8 +95,7 @@ export async function askBedrock({
   } catch (error) {
     if (analytics) {
       await captureLlmGeneration({
-        context: analytics.context,
-        properties: analytics.properties,
+        analytics,
         modelId,
         systemPrompt,
         messages,

@@ -8,22 +8,15 @@ import {
   POSTHOG_PROJECT_KEY,
 } from "@/lib/analytics/posthog-config";
 
-type ServerAnalyticsProperties = Record<
-  string,
-  string | number | boolean | null | undefined
->;
-
-type CaptureServerAnalyticsEventArgs = {
-  distinctId: string;
-  event: AnalyticsEventName;
-  properties?: ServerAnalyticsProperties;
-};
-
 export async function captureServerAnalyticsEvent({
   distinctId,
   event,
   properties,
-}: CaptureServerAnalyticsEventArgs) {
+}: {
+  distinctId: string;
+  event: AnalyticsEventName;
+  properties?: Record<string, string | number | boolean | null | undefined>;
+}) {
   const posthog = new PostHog(POSTHOG_PROJECT_KEY, { host: POSTHOG_HOST });
 
   try {
@@ -32,13 +25,24 @@ export async function captureServerAnalyticsEvent({
       event,
       properties,
     });
-
-    await posthog.shutdown();
   } catch (error) {
     console.error("Failed to capture server analytics event", {
       event,
       distinctId,
       error,
     });
+  } finally {
+    try {
+      await posthog.shutdown();
+    } catch (shutdownError) {
+      console.error(
+        "Failed to shut down PostHog after server analytics capture",
+        {
+          event,
+          distinctId,
+          shutdownError,
+        },
+      );
+    }
   }
 }
