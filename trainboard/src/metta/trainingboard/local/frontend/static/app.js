@@ -321,16 +321,12 @@ function formatDateOnly(value) {
 }
 
 const KIND_STYLES = {
-  analysis: { badge: 'analysis', label: 'Analysis' },
-  experiment: { badge: 'experiment', label: 'Experiment' },
+  note: { badge: 'note', label: 'Note' },
   training_run: { badge: 'training-run', label: 'Training Run' },
 }
 
 function kindStyle(kind) {
-  const key = String(kind || '')
-    .split('_')[0]
-    .toLowerCase()
-  return KIND_STYLES[key] || { badge: 'default', label: kind || 'Update' }
+  return String(kind || '').trim().toLowerCase() === 'training_run' ? KIND_STYLES.training_run : KIND_STYLES.note
 }
 
 function expandToggleHtml(label = 'Expand', collapseLabel = 'Collapse') {
@@ -1133,37 +1129,6 @@ function focusExperimentCardHtml(experiment) {
   `
 }
 
-function focusGoalCopy(group) {
-  const experiments = group?.experiments || []
-  for (const experiment of experiments) {
-    const summary = focusMeaningfulText(experiment?.executive_summary)
-    if (summary && !focusTextsMatch(summary, experiment?.plain_english_result)) {
-      return summary
-    }
-  }
-  return ''
-}
-
-function focusGoalGroupHtml(group) {
-  const experiments = group?.experiments || []
-  const goalLabel = group?.goal_label || 'Training systems'
-  const experimentCount = Number(group?.experiment_count || experiments.length)
-  const goalCopy = focusGoalCopy(group)
-  return `
-    <article class="focus-goal-card">
-      <div class="focus-goal-head">
-        <div>
-          <p class="section-kicker">Research Goal</p>
-          <h3>${escapeHtml(goalLabel)}</h3>
-        </div>
-        <span class="pill">${experimentCount} experiment${experimentCount === 1 ? '' : 's'}</span>
-      </div>
-      ${goalCopy ? `<p class="focus-goal-copy">${escapeHtml(goalCopy)}</p>` : ''}
-      <div class="focus-experiment-grid">${experiments.map(focusExperimentCardHtml).join('')}</div>
-    </article>
-  `
-}
-
 function renderTrainingFocusDashboard(data) {
   const groupsRoot = document.getElementById('trainingFocusGoals')
   const metaRoot = document.getElementById('trainingFocusMeta')
@@ -1172,16 +1137,17 @@ function renderTrainingFocusDashboard(data) {
   }
 
   const goalGroups = data?.goal_groups || []
-  const experimentCount = goalGroups.reduce((total, group) => total + Number(group?.experiment_count || 0), 0)
+  const experiments = goalGroups.flatMap((group) => group?.experiments || [])
+  const experimentCount = experiments.length
   const rangeLabel = String(data?.range_label || '').trim() || 'Range unavailable'
   metaRoot.textContent = `${goalGroups.length} goals | ${experimentCount} experiments | covers ${rangeLabel}`
 
-  if (!data?.available || goalGroups.length === 0) {
+  if (!data?.available || experiments.length === 0) {
     groupsRoot.innerHTML = '<div class="feed-empty">No grouped experiment briefs yet.</div>'
     return
   }
 
-  groupsRoot.innerHTML = goalGroups.map(focusGoalGroupHtml).join('')
+  groupsRoot.innerHTML = experiments.map(focusExperimentCardHtml).join('')
 }
 
 function renderTrainingControls(data) {

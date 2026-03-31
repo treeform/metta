@@ -398,12 +398,7 @@
         letter-spacing: 0.08em;
         white-space: nowrap;
       }
-      .feed-kind-badge.analysis {
-        border: 1px solid var(--bet-now-border);
-        color: var(--focus);
-        background: var(--bg-soft);
-      }
-      .feed-kind-badge.experiment {
+      .feed-kind-badge.note {
         border: 1px solid var(--bet-next-border);
         color: var(--focus-2);
         background: var(--bg-soft);
@@ -674,36 +669,6 @@
         color: var(--muted);
         font-size: 0.92rem;
         line-height: 1.5;
-      }
-      .focus-goal-grid {
-        display: grid;
-        gap: 12px;
-      }
-      .focus-goal-card {
-        border-radius: 20px;
-        border: 1px solid var(--line);
-        background: linear-gradient(180deg, var(--list-bg), var(--legend-bg));
-        padding: 14px;
-        display: grid;
-        gap: 12px;
-      }
-      .focus-goal-head {
-        display: flex;
-        justify-content: space-between;
-        align-items: start;
-        gap: 12px;
-        flex-wrap: wrap;
-      }
-      .focus-goal-head h3 {
-        margin: 4px 0 0;
-        font-size: clamp(1.08rem, 1.3vw, 1.42rem);
-      }
-      .focus-goal-copy {
-        margin: 0;
-        color: var(--detail);
-        font-size: 0.93rem;
-        line-height: 1.55;
-        max-width: 72ch;
       }
       .focus-experiment-grid {
         display: grid;
@@ -1512,14 +1477,13 @@
             <p class="section-kicker">Research Goals</p>
             <h2>Training Focus Dashboard</h2>
             <p class="section-copy">
-              Group experiments by goal, start each card with a stats block and executive summary, then show why the
-              work ran, what changed, what it involved, the findings, the plain-English result, timing, confounds, and
-              next steps.
+              One grouped experiment per card. The goal stays in the subtitle so the decision surface is flatter, with
+              the result, status, timing, confounds, and next step all in one place.
             </p>
           </div>
           <div class="focus-meta" id="trainingFocusMeta">No grouped experiment briefs yet.</div>
         </div>
-        <div class="focus-goal-grid" id="trainingFocusGoals">
+        <div class="focus-experiment-grid" id="trainingFocusGoals">
           <div class="feed-empty">No grouped experiment briefs yet.</div>
         </div>
       </section>

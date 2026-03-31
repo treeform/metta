@@ -748,7 +748,7 @@ def test_build_training_focus_dashboard_groups_experiments_by_goal_and_parses_re
     assert experiment["latest_step_label"] == "700.0M"
 
 
-def test_build_training_focus_dashboard_falls_back_to_run_metadata_for_training_only_groups() -> None:
+def test_build_training_focus_dashboard_falls_back_to_run_metadata_for_multi_run_training_only_groups() -> None:
     summary_feed = {
         "generated_at": "2026-03-26T00:00:00Z",
         "posts": [
@@ -767,7 +767,23 @@ def test_build_training_focus_dashboard_falls_back_to_run_metadata_for_training_
                     "This cogsguard training run targets Clips objective mine without teacher guidance without routed "
                     "actions. It was started by subho@softmax.com on March 25."
                 ),
-            }
+            },
+            {
+                "post_id": "training-run-2",
+                "kind": "training_run",
+                "timestamp": "2026-03-25T02:00:00Z",
+                "header": "subho.cogsguard.no_teacher.no_routed.clips.objective_mine.march25-retry",
+                "thread_id": (
+                    "training-group:subho-softmax-com:subho.cogsguard.no_teacher.no_routed.clips.objective_mine"
+                ),
+                "actor": "subho@softmax.com",
+                "status": "SUCCEEDED",
+                "summary_header": "Cogsguard: Clips objective mine without teacher guidance without routed actions",
+                "summary_body": (
+                    "This cogsguard training run targets Clips objective mine without teacher guidance without routed "
+                    "actions. It was started by subho@softmax.com on March 25."
+                ),
+            },
         ],
     }
     training_dashboard = {
@@ -788,7 +804,22 @@ def test_build_training_focus_dashboard_falls_back_to_run_metadata_for_training_
                     "run=subho.cogsguard.no_teacher.no_routed.clips.objective_mine.march25"
                 ),
                 "latest_step": 12_000_000,
-            }
+            },
+            {
+                "job_id": "run-2",
+                "job_name": "subho.cogsguard.no_teacher.no_routed.clips.objective_mine.march25-retry",
+                "status": "SUCCEEDED",
+                "submitted_at": 1742868000,
+                "end_at": 1742871600,
+                "duration_seconds": 3600,
+                "user": "subho@softmax.com",
+                "resources": "1x[L4:4]",
+                "run_command": (
+                    "./tools/run.py recipes.experiment.cogsguard.train "
+                    "run=subho.cogsguard.no_teacher.no_routed.clips.objective_mine.march25-retry"
+                ),
+                "latest_step": 24_000_000,
+            },
         ],
     }
 
@@ -801,17 +832,19 @@ def test_build_training_focus_dashboard_falls_back_to_run_metadata_for_training_
     assert experiment["executive_summary"] == ""
     assert experiment["why_it_ran"] == ""
     assert experiment["what_changed"] == ""
-    assert experiment["what_it_involved"] == "1 run over March 25."
+    assert experiment["what_it_involved"] == "2 runs over March 25."
     assert (
         experiment["plain_english_result"]
         == "This cogsguard training run targets Clips objective mine without teacher guidance without routed actions."
     )
     assert experiment["findings"] == ""
-    assert experiment["timing"]["wall_clock_label"] == "1h"
-    assert experiment["latest_step_label"] == "12.0M"
+    assert experiment["timing"]["wall_clock_label"] == "2h"
+    assert experiment["status_summary"] == "1 failed setup, 1 succeeded"
+    assert experiment["run_count"] == 2
+    assert experiment["latest_step_label"] == "24.0M"
 
 
-def test_build_training_focus_dashboard_ignores_operational_updates() -> None:
+def test_build_training_focus_dashboard_suppresses_training_system_fallback_cards() -> None:
     summary_feed = {
         "generated_at": "2026-03-26T00:00:00Z",
         "posts": [
@@ -866,13 +899,138 @@ def test_build_training_focus_dashboard_ignores_operational_updates() -> None:
 
     payload = build_training_focus_dashboard(summary_feed, training_dashboard)
 
-    assert sum(group["experiment_count"] for group in payload["goal_groups"]) == 1
+    assert payload["available"] is False
+    assert payload["goal_groups"] == []
+
+
+def test_build_training_focus_dashboard_groups_repeated_note_updates_by_run_family() -> None:
+    summary_feed = {
+        "generated_at": "2026-03-26T00:00:00Z",
+        "posts": [
+            {
+                "post_id": "baseline-parity-2",
+                "kind": "experiment",
+                "timestamp": "2026-03-21T20:16:55Z",
+                "header": "PR9853 baseline-parity 50B run live",
+                "body": (
+                    "PR9853 relh/cogsguard-resplit-06-baseline-parity is now running as "
+                    "baselineparity.objectivemine.relh.pr9853.50b.20260321a with nlanky teacher guidance."
+                ),
+                "link_url": "https://wandb.ai/metta-research/metta/runs/baselineparity.objectivemine.relh.pr9853.50b.20260321a",
+            },
+            {
+                "post_id": "baseline-parity-1",
+                "kind": "experiment",
+                "timestamp": "2026-03-20T04:29:54Z",
+                "header": "PR9637 baseline-parity 50B run live",
+                "body": (
+                    "PR9637 relh/cogsguard-resplit-06-baseline-parity is now running as "
+                    "pr9637.baselineparity.objectivemine.relh.50b.20260319b with nlanky teacher guidance."
+                ),
+                "link_url": "https://wandb.ai/metta-research/metta/runs/pr9637.baselineparity.objectivemine.relh.50b.20260319b",
+            },
+        ],
+    }
+    training_dashboard = {
+        "available": True,
+        "generated_at": "2026-03-26T00:00:00Z",
+        "jobs": [
+            {
+                "job_id": "baseline-1",
+                "job_name": "pr9637.baselineparity.objectivemine.relh.50b.20260319b",
+                "status": "SUCCEEDED",
+                "submitted_at": 1742444994,
+                "end_at": 1742448594,
+                "duration_seconds": 3600,
+                "user": "relh@softmax.com",
+                "resources": "1x[L4:4]",
+            },
+            {
+                "job_id": "baseline-2",
+                "job_name": "baselineparity.objectivemine.relh.pr9853.50b.20260321a",
+                "status": "SUCCEEDED",
+                "submitted_at": 1742588215,
+                "end_at": 1742591815,
+                "duration_seconds": 3600,
+                "user": "relh@softmax.com",
+                "resources": "1x[L4:4]",
+            },
+        ],
+    }
+
+    payload = build_training_focus_dashboard(summary_feed, training_dashboard)
+
+    assert payload["available"] is True
+    assert payload["goal_groups"][0]["goal_label"] == "Teacher / distillation"
+    assert payload["goal_groups"][0]["experiment_count"] == 1
     experiment = payload["goal_groups"][0]["experiments"][0]
-    assert experiment["title"] == "Fabric runtime tuning"
-    assert experiment["why_it_ran"] == ""
-    assert experiment["what_changed"] == ""
-    assert experiment["plain_english_result"] == "This cogsguard training run targets Fabric runtime tuning."
-    assert experiment["latest_step_label"] == "42.0M"
+    assert experiment["title"] == "PR9853 baseline-parity 50B run live"
+    assert experiment["date_range_label"] == "March 20 to March 21"
+    assert experiment["run_count"] == 2
+    assert experiment["status_summary"] == "2 succeeded"
+    assert experiment["timing"]["wall_clock_label"] == "2h"
+
+
+def test_build_training_focus_dashboard_matches_note_run_ranges_to_jobs() -> None:
+    summary_feed = {
+        "generated_at": "2026-03-26T00:00:00Z",
+        "posts": [
+            {
+                "post_id": "vic-rec-note",
+                "kind": "experiment_triggered",
+                "timestamp": "2026-03-20T05:57:32Z",
+                "header": "av.vic_rec_core: VICReg core-predictive contrastive loss launched (3 runs)",
+                "body": ("Launched 3 runs (av.vic_rec_core.03.19.01-03) using the new vic_rec_core auxiliary loss."),
+                "link_url": "https://wandb.ai/metta-research/metta/runs/av.vic_rec_core.03.19.01",
+            }
+        ],
+    }
+    training_dashboard = {
+        "available": True,
+        "generated_at": "2026-03-26T00:00:00Z",
+        "jobs": [
+            {
+                "job_id": "vic-1",
+                "job_name": "av.vic_rec_core.03.19.01",
+                "status": "SUCCEEDED",
+                "submitted_at": 1742440000,
+                "end_at": 1742443600,
+                "duration_seconds": 3600,
+                "user": "alex@softmax.com",
+                "resources": "8x[A10G]",
+            },
+            {
+                "job_id": "vic-2",
+                "job_name": "av.vic_rec_core.03.19.02",
+                "status": "SUCCEEDED",
+                "submitted_at": 1742440100,
+                "end_at": 1742443700,
+                "duration_seconds": 3600,
+                "user": "alex@softmax.com",
+                "resources": "8x[A10G]",
+            },
+            {
+                "job_id": "vic-3",
+                "job_name": "av.vic_rec_core.03.19.03",
+                "status": "FAILED_SETUP",
+                "submitted_at": 1742440200,
+                "end_at": 1742442000,
+                "duration_seconds": 1800,
+                "user": "alex@softmax.com",
+                "resources": "8x[A10G]",
+            },
+        ],
+    }
+
+    payload = build_training_focus_dashboard(summary_feed, training_dashboard)
+
+    assert payload["available"] is True
+    assert payload["goal_groups"][0]["goal_label"] == "Dense losses"
+    experiment = payload["goal_groups"][0]["experiments"][0]
+    assert experiment["run_count"] == 3
+    assert experiment["status_summary"] == "1 failed setup, 2 succeeded"
+    assert experiment["what_it_involved"] == "3 runs over March 20."
+    assert experiment["timing"]["wall_clock_label"] == "2h"
 
 
 def test_build_training_focus_dashboard_strips_markdown_from_note_fields() -> None:

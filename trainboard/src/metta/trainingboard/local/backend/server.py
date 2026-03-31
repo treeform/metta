@@ -92,6 +92,10 @@ _ANALYSIS_METRIC_LINE_PATTERN = re.compile(
     r",\s*Δ\s*=\s*(?P<delta>[-+]?\d+(?:\.\d+)?)"
     r".*?—\s*(?:\*\*)?(?P<significance>significant|not significant)(?:\*\*)?\s*$"
 )
+_RUN_NAME_RANGE_PATTERN = re.compile(
+    r"\b(?P<prefix>[A-Za-z0-9_.-]*[A-Za-z_][A-Za-z0-9_.-]*\.)(?P<start>\d{2})(?:-|–)(?P<end>\d{2})(?!\d)\b"
+)
+_RUN_NAME_TOKEN_PATTERN = re.compile(r"\b[A-Za-z0-9_]+(?:[.-][A-Za-z0-9_]+){2,}\b")
 _RUN_TOKEN_LABELS = {
     "cogsguard": ("Cogsguard", True),
     "clips": ("Clips", True),
@@ -1122,14 +1126,94 @@ def _is_training_focus_note_kind(kind: Any) -> bool:
     return normalized == "analysis_report" or normalized.startswith("experiment")
 
 
+def _wandb_run_name_from_url(url: str) -> str:
+    value = str(url or "").strip()
+    if not value:
+        return ""
+    parsed = urllib.parse.urlparse(value)
+    path_parts = [part for part in parsed.path.split("/") if part]
+    if len(path_parts) >= 2 and path_parts[-2] == "runs":
+        return path_parts[-1]
+    return ""
+
+
+def _normalize_focus_title_key(title: str) -> str:
+    normalized = _strip_analysis_report_prefix(title)
+    normalized = re.sub(r"\bpr\s*#?\s*\d+\b", "", normalized, flags=re.IGNORECASE)
+    normalized = re.sub(r"[^a-z0-9]+", " ", normalized.lower())
+    return normalized.strip()
+
+
+def _expand_run_name_ranges(text: str) -> set[str]:
+    matches: set[str] = set()
+    for match in _RUN_NAME_RANGE_PATTERN.finditer(text):
+        prefix = match.group("prefix")
+        start = int(match.group("start"))
+        end = int(match.group("end"))
+        width = len(match.group("start"))
+        if end < start or end - start > 20:
+            continue
+        for value in range(start, end + 1):
+            matches.add(f"{prefix}{value:0{width}d}")
+    return matches
+
+
+def _extract_run_name_candidates_from_text(text: str) -> set[str]:
+    if not text.strip():
+        return set()
+    candidates = _expand_run_name_ranges(text)
+    wandb_run_name = _wandb_run_name_from_url(text)
+    if wandb_run_name:
+        candidates.add(wandb_run_name)
+    for token in _RUN_NAME_TOKEN_PATTERN.findall(text):
+        if "/" in token or "://" in token:
+            continue
+        if token.count(".") < 2:
+            continue
+        if not any(character.isdigit() for character in token):
+            continue
+        candidates.add(token.strip("()[]{}.,;:"))
+    return {candidate for candidate in candidates if candidate}
+
+
+def _run_family_key(run_name: str) -> str:
+    tokens = [token.strip() for token in run_name.split(".") if token.strip()]
+    while len(tokens) > 2 and _looks_like_training_group_suffix(tokens[-1]):
+        tokens.pop()
+    tokens = [token for token in tokens if not _RUN_PR_PATTERN.match(token.lower())]
+    return ".".join(tokens).lower()
+
+
+def _training_focus_post_run_names(post: dict[str, Any]) -> set[str]:
+    candidates: set[str] = set()
+    for key in ("header", "body", "link_url"):
+        candidates.update(_extract_run_name_candidates_from_text(str(post.get(key) or "")))
+    return candidates
+
+
+def _training_focus_group_key(post: dict[str, Any]) -> str:
+    thread_id = str(post.get("thread_id") or "").strip()
+    if thread_id:
+        return thread_id
+    if _is_training_focus_note_kind(post.get("kind")):
+        run_families = {family for name in _training_focus_post_run_names(post) if (family := _run_family_key(name))}
+        if len(run_families) == 1:
+            return f"training-focus-family:{next(iter(run_families))}"
+        normalized_title = _normalize_focus_title_key(str(post.get("header") or ""))
+        if normalized_title:
+            return f"training-focus-note:{normalized_title}"
+    post_id = str(post.get("post_id") or "").strip()
+    if post_id:
+        return post_id
+    return f"standalone:{post.get('header', '')}:{post.get('timestamp', '')}"
+
+
 def _group_training_focus_posts(posts: list[dict[str, Any]]) -> list[dict[str, Any]]:
     grouped: dict[str, dict[str, Any]] = {}
     ordered_groups: list[dict[str, Any]] = []
     ordered_posts = sorted(posts, key=lambda post: str(post.get("timestamp") or ""), reverse=True)
     for post in ordered_posts:
-        thread_id = str(post.get("thread_id") or "").strip() or str(post.get("post_id") or "").strip()
-        if not thread_id:
-            thread_id = f"standalone:{post.get('header', '')}:{post.get('timestamp', '')}"
+        thread_id = _training_focus_group_key(post)
         group = grouped.get(thread_id)
         if group is None:
             group = {"thread_id": thread_id, "posts": []}
@@ -1143,6 +1227,11 @@ def _matching_training_jobs(group: dict[str, Any], training_dashboard: dict) -> 
     posts = list(group.get("posts") or [])
     thread_id = str(group.get("thread_id") or "").strip()
     run_names = {str(post.get("header") or "").strip() for post in posts if post.get("kind") == "training_run"}
+    note_posts = [post for post in posts if _is_training_focus_note_kind(post.get("kind"))]
+    for post in note_posts:
+        run_names.update(_training_focus_post_run_names(post))
+    run_families = {family for name in run_names if (family := _run_family_key(name))}
+    note_text = " ".join(str(post.get(key) or "") for post in note_posts for key in ("header", "body", "link_url"))
     matching: list[dict[str, Any]] = []
     for job in list(training_dashboard.get("jobs") or []):
         job_thread_id = str(job.get("feed_thread_id") or job.get("thread_id") or "").strip()
@@ -1151,6 +1240,12 @@ def _matching_training_jobs(group: dict[str, Any], training_dashboard: dict) -> 
             matching.append(job)
             continue
         if job_name and job_name in run_names:
+            matching.append(job)
+            continue
+        if run_families and job_name and _run_family_key(job_name) in run_families:
+            matching.append(job)
+            continue
+        if job_name and note_text and job_name in note_text:
             matching.append(job)
     return matching
 
@@ -1182,6 +1277,7 @@ def _training_focus_experiment(group: dict[str, Any], training_dashboard: dict) 
     wall_clock_seconds = sum(
         int(job.get("duration_seconds") or 0) for job in matching_jobs if job.get("duration_seconds")
     )
+    run_count = len(matching_jobs) if matching_jobs else len(training_posts)
     latest_step = max(
         (int(job.get("latest_step") or 0) for job in matching_jobs if job.get("latest_step") is not None), default=0
     )
@@ -1213,18 +1309,14 @@ def _training_focus_experiment(group: dict[str, Any], training_dashboard: dict) 
             "why_it_ran": why_it_ran,
             "what_changed": _extract_named_field(body, "Approach"),
             "what_it_involved": _extract_named_field(body, "Evaluation")
-            or (
-                f"{len(training_posts)} run{'s' if len(training_posts) != 1 else ''} over {range_label}."
-                if training_posts
-                else ""
-            ),
+            or (f"{run_count} run{'s' if run_count != 1 else ''} over {range_label}." if run_count > 0 else ""),
             "findings": findings,
             "plain_english_result": plain_english_result or findings or (_split_sentences(body) or [""])[0],
             "verdict": verdict,
             "next_step": _extract_named_field(body, "Recommended next step"),
             "biggest_confound": _extract_named_field(body, "Critical caveat"),
             "status_summary": status_summary,
-            "run_count": len(training_posts),
+            "run_count": run_count,
             "latest_step": latest_step or None,
             "latest_step_label": _format_large_count(latest_step) if latest_step else "Untracked",
             "timing": _training_focus_timing(wall_clock_seconds),
@@ -1236,6 +1328,8 @@ def _training_focus_experiment(group: dict[str, Any], training_dashboard: dict) 
 
     fallback_summary = str(primary_run.get("summary_body") or "") if primary_run else ""
     fallback_findings = _split_sentences(fallback_summary)[0] if fallback_summary else ""
+    if goal_label == "Training systems" or run_count <= 1:
+        return None
     return {
         "thread_id": str(group.get("thread_id") or ""),
         "title": title,
@@ -1244,14 +1338,14 @@ def _training_focus_experiment(group: dict[str, Any], training_dashboard: dict) 
         "executive_summary": "",
         "why_it_ran": "",
         "what_changed": "",
-        "what_it_involved": f"{len(training_posts)} run{'s' if len(training_posts) != 1 else ''} over {range_label}.",
+        "what_it_involved": f"{run_count} run{'s' if run_count != 1 else ''} over {range_label}.",
         "findings": "",
         "plain_english_result": fallback_findings,
         "verdict": "",
         "next_step": "",
         "biggest_confound": "",
         "status_summary": status_summary,
-        "run_count": len(training_posts),
+        "run_count": run_count,
         "latest_step": latest_step or None,
         "latest_step_label": _format_large_count(latest_step) if latest_step else "Untracked",
         "timing": _training_focus_timing(wall_clock_seconds),

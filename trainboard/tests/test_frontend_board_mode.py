@@ -10,7 +10,7 @@ def _read(path: Path) -> str:
 def test_template_defaults_to_board_mode_ui() -> None:
     template = _read(FRONTEND_ROOT / "templates" / "index.html")
 
-    assert "Summary Feed" in template
+    assert "Operator Notes &amp; Run Links" in template
     assert 'id="analysisFeedList"' in template
     assert "Top Bets: Now / Next / Later" in template
     assert 'class="hero-top-grid"' in template
@@ -39,8 +39,8 @@ def test_template_defaults_to_board_mode_ui() -> None:
     assert 'class="hero-status-grid"' in template
     assert "https://cdn.jsdelivr.net/npm/chart.js" in template
     assert "Weights &amp; Biases training runs by day." in template
-    assert "summary feed pulls the newest run" in template
-    assert "snapshots alongside operator updates." in template
+    assert "writeups into decision-ready experiment cards." in template
+    assert "Raw note threads and attached runs stay here in timeline order." in template
 
 
 def test_app_enables_auto_refresh_and_buckets() -> None:
@@ -145,3 +145,16 @@ def test_feed_links_only_allow_http_schemes() -> None:
     assert "if (!/^https?:\\/\\//i.test(raw)) {" in app_js
     assert "function feedLinkHtml(post, fallbackLabel = 'View details')" in app_js
     assert "const linkUrl = safeHttpUrl(post?.link_url)" in app_js
+
+
+def test_training_focus_dashboard_uses_single_experiment_card_surface() -> None:
+    app_js = _read(FRONTEND_ROOT / "static" / "app.js")
+    template = _read(FRONTEND_ROOT / "templates" / "index.html")
+
+    assert "function focusExperimentCardHtml(experiment)" in app_js
+    assert "function focusGoalGroupHtml(group)" not in app_js
+    assert "const experiments = goalGroups.flatMap((group) => group?.experiments || [])" in app_js
+    assert "groupsRoot.innerHTML = experiments.map(focusExperimentCardHtml).join('')" in app_js
+    assert "badge: 'note', label: 'Note'" in app_js
+    assert 'class="focus-experiment-grid" id="trainingFocusGoals"' in template
+    assert ".feed-kind-badge.note" in template
