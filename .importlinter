@@ -22,9 +22,12 @@ root_packages =
     metta.common
     metta.app_backend
     cogames
+    packages.cogames.tests
     cogames_agents
     mettagrid
+    packages.mettagrid.tests
     cortex
+    packages.cortex.tests
 include_external_packages = True
 
 # Layers contract: modules higher can import from lower, NOT vice versa.
@@ -64,10 +67,11 @@ ignore_imports =
     metta.replay_analysis.** -> metta.replay_analysis.**
 
 [importlinter:contract:cogames-independence]
-name = cogames cannot import from metta
+name = cogames and package-local tests cannot import from metta
 type = forbidden
 source_modules =
     cogames
+    packages.cogames.tests
 forbidden_modules =
     metta
     metta.common
@@ -85,10 +89,11 @@ forbidden_modules =
     tribal_village
 
 [importlinter:contract:cogames-no-cogames-agents]
-name = cogames cannot import from cogames_agents
+name = cogames and package-local tests cannot import from cogames_agents
 type = forbidden
 source_modules =
     cogames
+    packages.cogames.tests
 forbidden_modules =
     cogames_agents
 
@@ -120,10 +125,11 @@ forbidden_modules =
 
 
 [importlinter:contract:mettagrid-independence]
-name = mettagrid cannot import from metta or cogames
+name = mettagrid and package-local tests cannot import from metta or cogames
 type = forbidden
 source_modules =
     mettagrid
+    packages.mettagrid.tests
 forbidden_modules =
     metta
     cogames
@@ -159,10 +165,11 @@ ignore_imports =
 
 
 [importlinter:contract:cortex-independence]
-name = cortex cannot import from metta
+name = cortex and package-local tests cannot import from metta
 type = forbidden
 source_modules =
     cortex
+    packages.cortex.tests
 forbidden_modules =
     metta
     cogames
