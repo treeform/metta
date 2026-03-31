@@ -54,8 +54,8 @@ def k8s_deployment_replicas_monitor() -> dict:
 
     tags = ", ".join(
         [
-            "env:production",
             "!env:preview",
+            "!env:experimental",
             "kube_cluster_name:main",
         ]
     )
