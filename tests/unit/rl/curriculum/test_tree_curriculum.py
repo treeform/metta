@@ -1,10 +1,9 @@
 from metta.games.games import make_game
-from metta.games.hunger.tree_curriculum import hunger_mechanics
+from metta.games.hunger.tree_curriculum import HUNGER_MECHANICS
 from metta.rl.curriculum.tree_curriculum import (
-    MechanicsTreeDefinition,
     TreeTaskGenerator,
     build_tree_nodes,
-    make_tree_curriculum_from_definition,
+    make_tree_curriculum,
 )
 
 
@@ -18,7 +17,7 @@ def test_build_tree_nodes_resolves_variant_dependencies() -> None:
 
 
 def test_tree_task_generator_scopes_tasks_to_interface_variants() -> None:
-    full_variants = hunger_mechanics()
+    full_variants = HUNGER_MECHANICS
     generator = TreeTaskGenerator.Config(
         game="hunger",
         num_agents=8,
@@ -41,7 +40,7 @@ def test_tree_task_generator_emits_bucket_values_in_generated_task() -> None:
         num_agents=8,
         max_steps=250,
         mechanics=["digest"],
-        interface_variants=hunger_mechanics(),
+        interface_variants=HUNGER_MECHANICS,
     ).create()
 
     generated = generator.get_task(0)
@@ -50,14 +49,14 @@ def test_tree_task_generator_emits_bucket_values_in_generated_task() -> None:
     assert generated.bucket_values["num_mechanics"] == 1.0
 
 
-def test_make_tree_curriculum_from_definition_uses_definition_defaults() -> None:
-    definition = MechanicsTreeDefinition(
+def test_make_tree_curriculum_uses_supplied_defaults() -> None:
+    curriculum = make_tree_curriculum(
         game="hunger",
         mechanics=("digest",),
-        interface_variants=tuple(hunger_mechanics()),
+        interface_variants=HUNGER_MECHANICS,
+        num_agents=8,
         max_steps=123,
     )
-    curriculum = make_tree_curriculum_from_definition(definition, num_agents=8)
 
     generator = curriculum.task_generator.create()
     task_env = generator.get_task(0).config

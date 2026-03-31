@@ -6,7 +6,8 @@ from collections.abc import Sequence
 
 import metta.tools as tools
 from metta.games.games import GAMES, make_game
-from metta.games.hunger.tree_curriculum import hunger_mechanics, make_hunger_tree_curriculum
+from metta.games.hunger.tree_curriculum import HUNGER_MECHANICS, HungerTreeTaskGenerator
+from metta.rl.curriculum.tree_curriculum import make_tree_curriculum
 from metta.rl.training import EvaluatorConfig, TrainingEnvironmentConfig
 from metta.sim.simulation_config import SimulationConfig
 from mettagrid.policy.loader import discover_and_register_policies
@@ -65,17 +66,20 @@ def train(
     variant_list = _parse_variants(variants)
     steps = max_steps if max_steps is not None else DEFAULT_MAX_TRAIN_STEPS
 
-    mechanics = variant_list if variant_list else hunger_mechanics()
-    curriculum = make_hunger_tree_curriculum(
+    mechanics = variant_list if variant_list else HUNGER_MECHANICS
+    curriculum = make_tree_curriculum(
+        game="hunger",
+        mechanics=mechanics,
         num_agents=effective_num_agents,
         max_steps=steps,
-        mechanics=mechanics,
+        interface_variants=HUNGER_MECHANICS,
+        task_generator_config_cls=HungerTreeTaskGenerator.Config,
     )
     eval_env = make_game(
         "hunger",
         num_agents=effective_num_agents,
         max_steps=steps,
-        variants=hunger_mechanics(),
+        variants=HUNGER_MECHANICS,
     )
     eval_sims = [SimulationConfig(suite="hunger", name="full_mechanics", env=eval_env)]
 

@@ -1,18 +1,17 @@
 from cogames.variants import VariantRegistry
 from metta.games.games import make_game
 from metta.games.hunger.tree_curriculum import (
+    HUNGER_MECHANICS,
     HungerTreeTaskGenerator,
-    build_hunger_tree_nodes,
-    hunger_mechanics,
-    make_hunger_tree_curriculum,
 )
 from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
+from metta.rl.curriculum.tree_curriculum import build_tree_nodes, make_tree_curriculum
 
 _HUNGER_PREFIXES = ("metta.games.hunger.",)
 
 
 def test_hunger_tree_nodes_are_dependency_closed_and_multi_depth() -> None:
-    nodes = build_hunger_tree_nodes()
+    nodes = build_tree_nodes(game="hunger", mechanics=HUNGER_MECHANICS)
     assert nodes
 
     depths = {node.depth for node in nodes}
@@ -42,7 +41,7 @@ def test_hunger_tree_task_generator_scopes_env_to_full_hunger_interface() -> Non
         "hunger",
         num_agents=8,
         max_steps=250,
-        variants=hunger_mechanics(),
+        variants=HUNGER_MECHANICS,
     )
 
     assert task_env.game.resource_names == full_env.game.resource_names
@@ -56,18 +55,28 @@ def test_hunger_tree_task_generator_scopes_env_to_full_hunger_interface() -> Non
         assert next_env.game.id_map().tag_names() == full_env.game.id_map().tag_names()
 
 
-def test_make_hunger_tree_curriculum_defaults_to_learning_progress() -> None:
-    curriculum = make_hunger_tree_curriculum(num_agents=8, max_steps=250)
+def test_hunger_tree_curriculum_defaults_to_learning_progress() -> None:
+    curriculum = make_tree_curriculum(
+        game="hunger",
+        mechanics=HUNGER_MECHANICS,
+        num_agents=8,
+        max_steps=250,
+        interface_variants=HUNGER_MECHANICS,
+        task_generator_config_cls=HungerTreeTaskGenerator.Config,
+    )
     assert isinstance(curriculum.algorithm_config, LearningProgressConfig)
     assert curriculum.task_generator.generator_cls() is HungerTreeTaskGenerator
 
 
 def test_hunger_tree_curriculum_keeps_full_interface_with_subset_mechanics() -> None:
-    curriculum = make_hunger_tree_curriculum(
+    curriculum = make_tree_curriculum(
+        game="hunger",
+        mechanics=["digest"],
         num_agents=8,
         max_steps=250,
-        mechanics=["digest"],
         max_combination_size=1,
+        interface_variants=HUNGER_MECHANICS,
+        task_generator_config_cls=HungerTreeTaskGenerator.Config,
     )
     generator = curriculum.task_generator.create()
 
@@ -76,7 +85,7 @@ def test_hunger_tree_curriculum_keeps_full_interface_with_subset_mechanics() -> 
         "hunger",
         num_agents=8,
         max_steps=250,
-        variants=hunger_mechanics(),
+        variants=HUNGER_MECHANICS,
     )
 
     assert task_env.game.resource_names == full_env.game.resource_names

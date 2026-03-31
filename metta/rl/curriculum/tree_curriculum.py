@@ -23,14 +23,6 @@ class TreeNode:
     depth: int
 
 
-@dataclass(frozen=True, slots=True)
-class MechanicsTreeDefinition:
-    game: str
-    mechanics: tuple[str, ...]
-    interface_variants: tuple[str, ...]
-    max_steps: int = 250
-
-
 def _variant_closure(*, game: str, variant_names: Sequence[str]) -> tuple[str, ...]:
     """Compute the transitive closure of variant names including all dependencies."""
     game_info = GAMES.get(game)
@@ -160,31 +152,4 @@ def make_tree_curriculum(
         max_task_id=max_task_id,
         num_active_tasks=num_active_tasks,
         algorithm_config=algorithm,
-    )
-
-
-def make_tree_curriculum_from_definition(
-    definition: MechanicsTreeDefinition,
-    *,
-    num_agents: int = 40,
-    max_steps: int | None = None,
-    mechanics: Sequence[str] | None = None,
-    interface_variants: Sequence[str] | None = None,
-    max_combination_size: int | None = None,
-    max_task_id: int = 1_000_000,
-    num_active_tasks: int = 64,
-    algorithm_config: CurriculumAlgorithmConfig | None = None,
-    task_generator_config_cls: type[TreeTaskGenerator.Config] = TreeTaskGenerator.Config,
-) -> CurriculumEnvConfig:
-    return make_tree_curriculum(
-        game=definition.game,
-        mechanics=mechanics if mechanics is not None else definition.mechanics,
-        interface_variants=interface_variants if interface_variants is not None else definition.interface_variants,
-        num_agents=num_agents,
-        max_steps=definition.max_steps if max_steps is None else max_steps,
-        max_combination_size=max_combination_size,
-        max_task_id=max_task_id,
-        num_active_tasks=num_active_tasks,
-        algorithm_config=algorithm_config,
-        task_generator_config_cls=task_generator_config_cls,
     )

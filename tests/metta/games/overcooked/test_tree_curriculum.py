@@ -1,15 +1,14 @@
 from metta.games.games import make_game
 from metta.games.overcooked.tree_curriculum import (
     OvercookedTreeTaskGenerator,
-    build_overcooked_tree_nodes,
-    make_overcooked_tree_curriculum,
 )
-from metta.games.overcooked.variants import OVERCOOKED_MECHANICS, parse_variants
+from metta.games.overcooked.variants import OVERCOOKED_INTERFACE_VARIANTS, OVERCOOKED_MECHANICS, parse_variants
 from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
+from metta.rl.curriculum.tree_curriculum import build_tree_nodes, make_tree_curriculum
 
 
 def test_overcooked_tree_nodes_are_dependency_closed_and_multi_depth() -> None:
-    nodes = build_overcooked_tree_nodes()
+    nodes = build_tree_nodes(game="overcooked", mechanics=OVERCOOKED_MECHANICS)
     assert nodes
 
     depths = {node.depth for node in nodes}
@@ -49,18 +48,28 @@ def test_overcooked_tree_task_generator_scopes_env_to_full_interface() -> None:
         assert next_env.game.id_map().tag_names() == full_env.game.id_map().tag_names()
 
 
-def test_make_overcooked_tree_curriculum_defaults_to_learning_progress() -> None:
-    curriculum = make_overcooked_tree_curriculum(num_agents=8, max_steps=180)
+def test_overcooked_tree_curriculum_defaults_to_learning_progress() -> None:
+    curriculum = make_tree_curriculum(
+        game="overcooked",
+        mechanics=OVERCOOKED_MECHANICS,
+        num_agents=8,
+        max_steps=180,
+        interface_variants=OVERCOOKED_INTERFACE_VARIANTS,
+        task_generator_config_cls=OvercookedTreeTaskGenerator.Config,
+    )
     assert isinstance(curriculum.algorithm_config, LearningProgressConfig)
     assert curriculum.task_generator.generator_cls() is OvercookedTreeTaskGenerator
 
 
 def test_overcooked_tree_curriculum_keeps_full_interface_with_subset_mechanics() -> None:
-    curriculum = make_overcooked_tree_curriculum(
+    curriculum = make_tree_curriculum(
+        game="overcooked",
+        mechanics=["salad_recipe"],
         num_agents=8,
         max_steps=180,
-        mechanics=["salad_recipe"],
         max_combination_size=1,
+        interface_variants=OVERCOOKED_INTERFACE_VARIANTS,
+        task_generator_config_cls=OvercookedTreeTaskGenerator.Config,
     )
     generator = curriculum.task_generator.create()
 

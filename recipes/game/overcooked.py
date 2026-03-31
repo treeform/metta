@@ -8,9 +8,10 @@ import metta.games.overcooked.audit as overcooked_audit
 import metta.tools as tools
 from metta.common.tool import Tool
 from metta.games.games import GAMES, make_game
-from metta.games.overcooked.tree_curriculum import make_overcooked_tree_curriculum
-from metta.games.overcooked.variants import OVERCOOKED_MECHANICS
+from metta.games.overcooked.tree_curriculum import OvercookedTreeTaskGenerator
+from metta.games.overcooked.variants import OVERCOOKED_INTERFACE_VARIANTS, OVERCOOKED_MECHANICS
 from metta.rl.curriculum import env_curriculum
+from metta.rl.curriculum.tree_curriculum import make_tree_curriculum
 from metta.rl.training import EvaluatorConfig, TrainingEnvironmentConfig
 from metta.sim.simulation_config import SimulationConfig
 from metta.tools.overcooked_audit import OvercookedAuditTool, OvercookedBalanceSweepTool
@@ -160,10 +161,13 @@ def train(
         env = _make_env(num_agents=effective_num_agents, max_steps=steps, variants=variant_list)
         curriculum = env_curriculum(env.model_copy(deep=True))
     else:
-        curriculum = make_overcooked_tree_curriculum(
+        curriculum = make_tree_curriculum(
+            game="overcooked",
+            mechanics=OVERCOOKED_MECHANICS,
             num_agents=effective_num_agents,
             max_steps=steps,
-            mechanics=list(OVERCOOKED_MECHANICS),
+            interface_variants=OVERCOOKED_INTERFACE_VARIANTS,
+            task_generator_config_cls=OvercookedTreeTaskGenerator.Config,
         )
 
     variant_sets = (tuple(variant_list),) if variant_list else DEFAULT_EVAL_VARIANT_SETS
