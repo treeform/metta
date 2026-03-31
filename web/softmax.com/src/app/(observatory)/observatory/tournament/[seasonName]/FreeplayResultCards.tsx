@@ -191,9 +191,7 @@ export function FreeplayResultCards({
     });
   };
 
-  const [ownerFilter, setOwnerFilter] = useState<"yours" | "all">(
-    myPolicies.length > 0 ? "yours" : "all",
-  );
+  const [ownerFilter, setOwnerFilter] = useState<"yours" | "all">("all");
   const [visibleCount, setVisibleCount] = useState(POLICIES_PAGE_SIZE);
 
   const filtered = useMemo(() => {
