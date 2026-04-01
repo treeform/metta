@@ -71,7 +71,7 @@ DEFAULT_NUM_AGENTS = 8
 DEFAULT_MAX_STEPS = 10000
 DEFAULT_INCLUDE_EVAL_MISSIONS = False
 DEFAULT_INCLUDE_FIXED_MAPS = False
-LIVE_CVC_AGENT_STEP_INFO_KEYS: tuple[str, ...] = (
+LIVE_CVC_STEP_INFO_KEYS: tuple[str, ...] = (
     "agent/action.move.success",
     "agent/action.move.failed",
     "agent/action.noop.success",
@@ -84,6 +84,8 @@ LIVE_CVC_AGENT_STEP_INFO_KEYS: tuple[str, ...] = (
     "agent/aligner.amount",
     "agent/scout.amount",
     "agent/scrambler.amount",
+    "env_game/cogs/aligned.junction.held",
+    "env_game/clips/aligned.junction.held",
 )
 
 
@@ -585,7 +587,7 @@ def train(
     trainer_cfg = TrainerConfig()
     _apply_tuned_params(trainer_cfg, "trainer")
     training_env_cfg = TrainingEnvironmentConfig(curriculum=curriculum)
-    training_env_cfg.step_info_keys = LIVE_CVC_AGENT_STEP_INFO_KEYS
+    training_env_cfg.step_info_keys = LIVE_CVC_STEP_INFO_KEYS
     _apply_tuned_params(training_env_cfg, "training_env")
     evaluator_cfg = EvaluatorConfig(simulations=simulations(variants=variants, layout=layout))
     _apply_tuned_params(evaluator_cfg, "evaluator")
