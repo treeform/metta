@@ -8,6 +8,7 @@ from metta.agent.policies.cnn_shared_critic import CnnSharedCriticConfig
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.rl.training.teacher import TeacherConfig
 from mettagrid.config.game_value import inv
+from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from recipes.experiment import cogsguard_marlbro as marlbro
 
 
@@ -114,7 +115,7 @@ def test_marlbro_applies_role_settings_to_curriculum_leaf_envs() -> None:
     assert envs
     for env in envs:
         assert "role_id" in env.game.resource_names
-        assert inv("agent.role_id") in env.game.obs.global_obs.obs
+        assert env.game.obs.global_obs.obs["inv:own:role_id"] == inv("agent.role_id")
         assert [agent.inventory.initial["role_id"] for agent in env.game.agents] == [0, 0, 0, 0, 1, 1, 1, 1]
         assert env.game.actions.change_vibe.enabled is False
         assert all(agent.inventory.limits["heart"].max == 3 for agent in env.game.agents)
@@ -123,6 +124,8 @@ def test_marlbro_applies_role_settings_to_curriculum_leaf_envs() -> None:
             for object_name, object_cfg in env.game.objects.items()
             if object_name.endswith(":hub")
         )
+        pei = PolicyEnvInterface.from_mg_cfg(env)
+        assert any(feature.name == "inv:own:role_id" for feature in pei.obs_features)
 
 
 def test_marlbro_route_slot_ids_require_routed_adapter() -> None:

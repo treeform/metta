@@ -14,6 +14,7 @@ from metta.rl.curriculum.config_transform import (
 from mettagrid.builder.envs import make_arena
 from mettagrid.config.game_value import inv
 from mettagrid.config.mettagrid_config import GridObjectConfig, MettaGridConfig, ResourceLimitsConfig
+from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 
 
 def _make_8_agent_config() -> MettaGridConfig:
@@ -63,8 +64,18 @@ class TestRoleAssignmentTransform:
 
         result = transform.apply(cfg, rng, agent_range=range(0, 2))
 
-        role_obs_token = inv("agent.role_id")
-        assert role_obs_token in result.game.obs.global_obs.obs
+        assert result.game.obs.global_obs.obs["inv:own:role_id"] == inv("agent.role_id")
+
+    def test_role_id_observation_remains_compatible_with_policy_env_interface(self):
+        cfg = _make_8_agent_config()
+        transform = RoleAssignmentTransform(RoleAssignmentTransform.Config(role_ids=[0, 0]))
+        rng = random.Random(42)
+
+        result = transform.apply(cfg, rng, agent_range=range(0, 2))
+        pei = PolicyEnvInterface.from_mg_cfg(result)
+
+        assert "inv:own:role_id" in result.game.obs.global_obs.obs
+        assert any(feature.name == "inv:own:role_id" for feature in pei.obs_features)
 
     def test_disables_change_vibe(self):
         cfg = _make_8_agent_config()

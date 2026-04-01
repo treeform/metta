@@ -133,10 +133,11 @@ class RoleAssignmentTransform:
         if role_id_item not in config.game.resource_names:
             config.game.resource_names = [*config.game.resource_names, role_id_item]
 
-        global_obs = list(config.game.obs.global_obs.obs)
-        role_obs_token = inv(f"agent.{role_id_item}")
-        if role_obs_token not in global_obs:
-            global_obs.append(role_obs_token)
+        global_obs = dict(config.game.obs.global_obs.obs)
+        role_obs_key = f"inv:own:{role_id_item}"
+        role_obs_value = inv(f"agent.{role_id_item}")
+        if role_obs_key not in global_obs:
+            global_obs[role_obs_key] = role_obs_value
             config.game.obs.global_obs.obs = global_obs
 
         config.game.actions.change_vibe.enabled = False
