@@ -22,9 +22,11 @@ export const CreateServiceAccountModal: FC = () => {
   const router = useRouter();
   const [modal, setModal] = useState<ModalState>({ type: "closed" });
   const [name, setName] = useState("");
+  const [isExternal, setIsExternal] = useState(false);
 
   const open = () => {
     setName("");
+    setIsExternal(false);
     setModal({ type: "form" });
   };
 
@@ -37,7 +39,7 @@ export const CreateServiceAccountModal: FC = () => {
     if (!name.trim()) return;
     setModal({ type: "submitting" });
     try {
-      const result = await repo.createServiceAccount(name.trim());
+      const result = await repo.createServiceAccount(name.trim(), isExternal);
       setModal({ type: "success", result });
     } catch (err: unknown) {
       setModal({
@@ -99,6 +101,15 @@ export const CreateServiceAccountModal: FC = () => {
                     placeholder="my-service-account"
                   />
                 </div>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={isExternal}
+                    onChange={(e) => setIsExternal(e.target.checked)}
+                    disabled={modal.type === "submitting"}
+                  />
+                  External (non-Softmax) service account
+                </label>
                 {modal.type === "error" && (
                   <p className="text-xs text-red-600">{modal.error}</p>
                 )}

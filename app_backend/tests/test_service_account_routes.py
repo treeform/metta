@@ -110,6 +110,44 @@ class TestServiceAccountRoutes:
         response = test_client.post("/service-accounts", json={"name": "nested-bot"}, headers=token_headers)
         assert response.status_code == 401
 
+    def test_create_external_service_account(self, test_client: TestClient, softmax_headers: dict[str, str]):
+        response = test_client.post(
+            "/service-accounts", json={"name": "ext-account", "is_external": True}, headers=softmax_headers
+        )
+        assert response.status_code == 200
+        sa = response.json()
+        assert sa["token"].startswith("ext_")
+
+    def test_external_service_account_not_softmax_team_member(
+        self, test_client: TestClient, softmax_headers: dict[str, str]
+    ):
+        response = test_client.post(
+            "/service-accounts", json={"name": "ext-auth", "is_external": True}, headers=softmax_headers
+        )
+        assert response.status_code == 200
+        token = response.json()["token"]
+
+        token_headers = {"Authorization": f"Bearer {token}"}
+        response = test_client.get("/whoami", headers=token_headers)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["is_softmax_team_member"] is False
+        assert data["user_email"] == "external+debug_user_id@serviceaccounts.softmax.com"
+
+    def test_external_service_account_denied_softmax_routes(
+        self, test_client: TestClient, softmax_headers: dict[str, str]
+    ):
+        response = test_client.post(
+            "/service-accounts", json={"name": "ext-denied", "is_external": True}, headers=softmax_headers
+        )
+        assert response.status_code == 200
+        token = response.json()["token"]
+
+        # External service accounts should be denied on softmax-only routes
+        token_headers = {"Authorization": f"Bearer {token}"}
+        response = test_client.get("/service-accounts", headers=token_headers)
+        assert response.status_code == 403
+
     def test_service_accounts_are_user_scoped(self, test_client: TestClient, softmax_headers: dict[str, str]):
         from metta.app_backend.auth import User  # noqa: PLC0415
         from metta.app_backend.test_support.client_adapter import get_user_headers  # noqa: PLC0415

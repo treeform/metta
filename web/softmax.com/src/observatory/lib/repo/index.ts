@@ -392,10 +392,11 @@ export class Repo {
 
   async createServiceAccount(
     name: string,
+    isExternal: boolean = false,
   ): Promise<ServiceAccountCreateResponse> {
     return this.apiCallWithBody<ServiceAccountCreateResponse>(
       "/service-accounts",
-      { name },
+      { name, is_external: isExternal },
     );
   }
 

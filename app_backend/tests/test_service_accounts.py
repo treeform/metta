@@ -1,5 +1,6 @@
 import pytest
 
+from metta.app_backend.models.service_accounts import TokenPrefixType
 from metta.app_backend.service_accounts import (
     compare_tokens,
     generate_token_pair,
@@ -11,6 +12,12 @@ def test_generate_token_pair_default_prefix():
     token, hashed = generate_token_pair()
     assert token != hashed
     assert token.startswith("ssa_")
+
+
+def test_generate_token_pair_external_prefix():
+    token, hashed = generate_token_pair(prefix=TokenPrefixType.EXTERNAL)
+    assert token != hashed
+    assert token.startswith("ext_")
 
 
 def test_generate_token_pair_failure():

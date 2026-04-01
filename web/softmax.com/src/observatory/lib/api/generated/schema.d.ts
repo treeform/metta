@@ -2581,6 +2581,11 @@ export interface components {
     ServiceAccountCreate: {
       /** Name */
       name: string;
+      /**
+       * Is External
+       * @default false
+       */
+      is_external: boolean;
     };
     /** ServiceAccountCreateResponse */
     ServiceAccountCreateResponse: {

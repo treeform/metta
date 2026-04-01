@@ -16,6 +16,7 @@ class TokenPrefixType(StrEnum):
     """
 
     SOFTMAX = "ssa_"
+    EXTERNAL = "ext_"
 
 
 class ServiceAccount(SQLModel, table=True):

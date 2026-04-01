@@ -8,9 +8,9 @@ from sqlmodel import select
 
 from metta.app_backend.auth import SoftmaxUser
 from metta.app_backend.database import db_session
-from metta.app_backend.models.service_accounts import ServiceAccount
+from metta.app_backend.models.service_accounts import ServiceAccount, TokenPrefixType
 from metta.app_backend.route_logger import timed_http_handler
-from metta.app_backend.service_accounts import generate_token_pair, generate_token_preview, parse_token_prefix
+from metta.app_backend.service_accounts import generate_token_pair, generate_token_preview
 from metta.app_backend.user_data import Ownable
 
 
@@ -30,6 +30,7 @@ class ServiceAccountResponseBase(Ownable):
 
 class ServiceAccountCreate(BaseModel):
     name: str
+    is_external: bool = False
 
 
 class ServiceAccountCreateResponse(ServiceAccountResponseBase):
@@ -52,13 +53,13 @@ def create_service_accounts_router() -> APIRouter:
                 status_code=401, detail="Service accounts are not authorized to create other service accounts"
             )
 
-        (token, hashed_token) = generate_token_pair()
+        prefix = TokenPrefixType.EXTERNAL if service_account.is_external else TokenPrefixType.SOFTMAX
+        (token, hashed_token) = generate_token_pair(prefix=prefix)
         preview = generate_token_preview(token)
-        (prefix, _) = parse_token_prefix(token)
 
         async with db_session() as session:
             db_service_account = ServiceAccount(
-                **service_account.model_dump(),
+                **service_account.model_dump(exclude={"is_external"}),
                 user_id=user.id,
                 token_hash=hashed_token,
                 token_prefix=prefix,
