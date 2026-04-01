@@ -238,7 +238,7 @@ cogsguard/
 ├── aligner.py       # Aligner role implementation
 ├── scrambler.py     # Scrambler role implementation
 ├── README.md        # This file
-└── CLAUDE.md        # AI debugging guide
+└── AGENTS.md        # AI debugging guide
 ```
 
 ## Debug Mode

@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Metta AI
 
-See CLAUDE.md for setup, commands, and repo structure.
+See AGENTS.md for setup, commands, and repo structure.
 See STYLE_GUIDE.md for coding standards.
 
 ## AI behavior

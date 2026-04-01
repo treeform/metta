@@ -8,7 +8,7 @@
 
 Chatprop is one framework under `metta.chatprop` with two integrated tracks:
 
-1. **Branch analysis/proposal** (`find/analyze/propose`) for CLAUDE.md and skill updates.
+1. **Branch analysis/proposal** (`find/analyze/propose`) for AGENTS.md and skill updates.
 2. **Local collection + GUI wrapper** (`daemon/upload/status/serve`) for transcript archive, index, and exploration.
 
 This keeps Nishad's existing command model as the primary surface and adds local backend/frontend capabilities as an
@@ -20,19 +20,19 @@ Coding-agent sessions contain repeated decision patterns, but teams lack a tight
 
 1. captures local transcript evidence,
 2. structures that evidence into workflow/skill paths, and
-3. feeds lessons back into CLAUDE.md and skill docs.
+3. feeds lessons back into AGENTS.md and skill docs.
 
 ## Skill Ontology and Placement Policy
 
 Chatprop treats prompts and skills with one model:
 
 1. Every prompt is a manually instantiated skill (explicit or implicit).
-2. `CLAUDE.md` and `AGENTS.md` are ALWAYS-true facets of skill behavior.
+2. `AGENTS.md` files are ALWAYS-true facets of skill behavior.
 3. Skill files encode scoped variants, not universal policy.
 
 Placement rules for proposed updates:
 
-- If guidance should apply to all prompts/skills, write it to both `CLAUDE.md` and `AGENTS.md`.
+- If guidance should apply to all prompts/skills, write it to `AGENTS.md`.
 - If guidance is specific to one skill, write it to that skill's `SKILL.md`.
 - If many prompts are semantically the same request, refactor them into one reusable skill on topic `X`.
 - If prompts consistently compose two specific topics, refactor into a combined skill on topics `X` and `Y`.
@@ -46,7 +46,7 @@ Chatprop analysis/proposal should classify each recommendation into one of these
 - [ ] Add local archive/index backend and GUI wrapper inside the same framework
 - [ ] Keep v1 local-first with no mandatory cloud dependencies
 - [ ] Make branch analysis and local archive/index operate on a shared config model
-- [ ] Route recommendations to `CLAUDE.md`, `AGENTS.md`, or `SKILL.md` by policy scope
+- [ ] Route recommendations to `AGENTS.md` or `SKILL.md` by policy scope
 - [ ] Convert repeated semantic prompt patterns into named reusable skills
 
 ## Non-Goals
@@ -65,7 +65,7 @@ metta.chatprop (single framework)
       - locate branch transcripts
       - compare against final PR diff
       - classify scope (global vs skill-specific)
-      - propose updates to CLAUDE.md + AGENTS.md (global) or SKILL.md (scoped)
+      - propose updates to AGENTS.md (global) or SKILL.md (scoped)
 
   Local data + UX track
     daemon/upload/status

@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Development
 
-See CLAUDE.md for commands.
+See AGENTS.md for commands.
 
 ## Frontend
 - mettascope/observatory/gridworks - use `pnpm run dev`

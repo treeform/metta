@@ -108,7 +108,7 @@ Run `uv run chatprop --help` for full command docs.
 - `find BRANCH...`: list transcripts matching branch/PR strings
 - `upload SESSION_ID`: force-archive a single session by id
 - `analyze BRANCH...`: build branch context and run `claude --print` analysis (`--dry-run` prints prompt context only)
-- `propose BRANCH...`: run analysis, apply suggested `CLAUDE.md` changes, and open PR automation
+- `propose BRANCH...`: run analysis, apply suggested `AGENTS.md` changes, and open PR automation
 
 ```bash
 uv run chatprop find relh/my-branch another-branch

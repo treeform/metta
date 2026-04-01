@@ -10,7 +10,7 @@ authoritative reference for tooling, CI validation, and automated refactoring.
 **Target Audience:** CI systems, linters, automated refactoring tools, and developers needing detailed technical
 guidance.
 
-**Companion Document:** `CLAUDE.md` provides practical, user-facing guidance on these rules.
+**Companion Document:** `AGENTS.md` provides practical, user-facing guidance on these rules.
 
 ---
 
@@ -136,7 +136,7 @@ def create_simulation():
 
 **Rule:** Use `Optional[type]` syntax for optional parameters, not `type | None`.
 
-**Rationale:** Consistent with codebase standard per `CLAUDE.md`.
+**Rationale:** Consistent with codebase standard per `AGENTS.md`.
 
 ```python
 # CORRECT
@@ -547,4 +547,4 @@ python tools/dev/python_imports/analyze_architecture.py --path . --output archit
 - **PEP 484:** Type Hints
 - **PEP 563:** Postponed Evaluation of Annotations (`from __future__ import annotations`)
 - **PEP 749:** Lazy Evaluation of Annotations (Python 3.14+, deprecates PEP 563)
-- **CLAUDE.md:** Practical import guidance (lines 558-630)
+- **AGENTS.md:** Practical import guidance (lines 558-630)

@@ -14,7 +14,7 @@ MAX_TRANSCRIPT_CHARS = 20000
 MAX_TRANSCRIPTS_PER_BRANCH = 5
 
 ANALYSIS_PROMPT = """You are analyzing coding agent transcripts to find generalizable lessons that should be \
-codified in CLAUDE.md or similar project guidance files.
+codified in AGENTS.md or similar project guidance files.
 
 For each branch, you have:
 1. The full transcript of the human-agent conversation that produced the work
@@ -25,7 +25,7 @@ Your job:
 would have led to a better outcome faster
 - Focus on PATTERNS, not one-off issues. A lesson is worth codifying only if it would prevent a \
 class of mistakes, not just one specific mistake
-- Propose specific, minimal updates to CLAUDE.md (or other guidance files in the repo)
+- Propose specific, minimal updates to AGENTS.md (or other guidance files in the repo)
 - Each proposed update should be a concrete addition or modification, not a vague suggestion
 
 Be ruthless about filtering: most transcripts won't have actionable lessons. That's fine. \
@@ -33,7 +33,7 @@ Only propose changes you're confident would help.
 
 Output format:
 1. For each branch, briefly summarize what happened and what the key correction points were
-2. Then list proposed CLAUDE.md changes as diffs (additions/modifications to specific sections)
+2. Then list proposed AGENTS.md changes as diffs (additions/modifications to specific sections)
 3. If no actionable lessons were found, say so
 
 """
@@ -53,10 +53,10 @@ def get_full_pr_diff(branch: str) -> str:
     return ""
 
 
-def get_claude_md() -> str:
-    claude_md = Path("CLAUDE.md")
-    if claude_md.exists():
-        return claude_md.read_text()
+def get_agents_md() -> str:
+    agents_md = Path("AGENTS.md")
+    if agents_md.exists():
+        return agents_md.read_text()
     return ""
 
 
@@ -68,7 +68,7 @@ def build_analysis_context(
     matches = find_transcripts_for_branches(config, branches)
 
     sections = [ANALYSIS_PROMPT]
-    sections.append(f"## Current CLAUDE.md\n\n```\n{get_claude_md()}\n```\n")
+    sections.append(f"## Current AGENTS.md\n\n```\n{get_agents_md()}\n```\n")
 
     for branch in branches:
         sections.append(f"## Branch: {branch}\n")

@@ -89,7 +89,7 @@ At the end of the sprint, hold a retrospective to consolidate learnings.
 ### Outputs
 
 - Updated best practices documentation
-- Standardized tool configurations (e.g., CLAUDE.md, .cursorrules)
+- Standardized tool configurations (e.g., AGENTS.md, .cursorrules)
 - Training materials for new team members
 - Plan for ongoing learning and tool evaluation
 

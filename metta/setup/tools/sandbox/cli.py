@@ -18,7 +18,7 @@ from metta.setup.utils import error, info, prompt_choice
 
 SCP_TARGETS = [
     ("~/.claude/settings.json", True, "Claude settings"),
-    ("~/.claude/CLAUDE.md", True, "Claude global instructions"),
+    ("~/.claude/AGENTS.md", True, "Claude global instructions"),
     ("~/.claude/skills", False, "Claude skills"),
     ("~/.claude/plugins", False, "Claude plugins"),
     ("~/.codex/instructions.md", False, "Codex instructions"),
