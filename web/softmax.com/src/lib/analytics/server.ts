@@ -1,12 +1,7 @@
 import "server-only";
 
-import { PostHog } from "posthog-node";
-
 import { AnalyticsEventName } from "@/lib/analytics/events";
-import {
-  POSTHOG_HOST,
-  POSTHOG_PROJECT_KEY,
-} from "@/lib/analytics/posthog-config";
+import { createServerPostHogClient } from "@/lib/analytics/node-client";
 
 export async function captureServerAnalyticsEvent({
   distinctId,
@@ -17,7 +12,7 @@ export async function captureServerAnalyticsEvent({
   event: AnalyticsEventName;
   properties?: Record<string, string | number | boolean | null | undefined>;
 }) {
-  const posthog = new PostHog(POSTHOG_PROJECT_KEY, { host: POSTHOG_HOST });
+  const posthog = createServerPostHogClient();
 
   try {
     posthog.capture({

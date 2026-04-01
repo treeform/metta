@@ -1,11 +1,6 @@
 import "server-only";
 
-import { PostHog } from "posthog-node";
-
-import {
-  POSTHOG_HOST,
-  POSTHOG_PROJECT_KEY,
-} from "@/lib/analytics/posthog-config";
+import { createServerPostHogClient } from "@/lib/analytics/node-client";
 import { ANALYTICS_SURFACES } from "@/lib/analytics/surfaces";
 
 export type LlmAnalyticsContext = {
@@ -51,7 +46,7 @@ export async function captureLlmGeneration({
   latencySeconds: number;
   error?: unknown;
 }) {
-  const posthog = new PostHog(POSTHOG_PROJECT_KEY, { host: POSTHOG_HOST });
+  const posthog = createServerPostHogClient();
 
   try {
     posthog.capture({
