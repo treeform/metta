@@ -12,7 +12,8 @@ serviceAccount:
     eks.amazonaws.com/role-arn: arn:aws:iam::751442549699:role/orchestrator-eval-worker
 
 env:
-  BACKEND_URL: "https://api.observatory.softmax-research.net"
+  # Use the in-cluster backend for large job payloads; the public ingress enforces a smaller body limit.
+  BACKEND_URL: "http://observatory-backend.observatory.svc.cluster.local:8000"
 
 secrets:
   wandb: "wandb-api-secret"
