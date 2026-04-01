@@ -135,6 +135,32 @@ TRAINING_COMPAT_REGISTRY: dict[str, TrainingCompatRecord] = {
             ),
         },
     ),
+    "1.4": TrainingCompatRecord(
+        version="1.4",
+        git_commit="f444610d85bf70b64d2939261fbb867fbfa8826a",
+        env_compat_version="0.23",
+        notes=(
+            "Bump env compat for MachinaArenaConfig.compounds field addition. "
+            "Serialized arena configs now include a 'compounds' field for multi-compound layouts. "
+            "SPS floors inherited from 1.3."
+        ),
+        targets={
+            "arena_basic_easy_shaped.train_100m": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_100m",
+                metric="overview/sps",
+                expected_min=15_000,
+                topology="1xGPU",
+                notes="Inherited single-GPU stable SPS floor.",
+            ),
+            "arena_basic_easy_shaped.train_2b": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_2b",
+                metric="overview/sps",
+                expected_min=52_000,
+                topology="4xGPU",
+                notes="Inherited multi-GPU stable SPS floor.",
+            ),
+        },
+    ),
 }
 
 
