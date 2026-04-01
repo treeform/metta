@@ -37,6 +37,19 @@ def _largest_divisor_at_most(target: int, limit: int) -> int:
     return 1
 
 
+def _auto_num_workers(
+    *,
+    cpu_count: int,
+    num_gpus: int,
+    forward_pass_minibatch_target_size: int,
+    num_agents: int,
+) -> int:
+    base_target_batch_size = max(2, forward_pass_minibatch_target_size // num_agents)
+    ideal_workers = cpu_count // max(num_gpus, 1)
+    max_workers = max(1, min(base_target_batch_size, ideal_workers))
+    return _largest_divisor_at_most(base_target_batch_size, max_workers)
+
+
 def guess_vectorization() -> Literal["serial", "multiprocessing"]:
     if platform.system() == "Darwin":
         return "serial"
@@ -231,12 +244,12 @@ class VectorizedTrainingEnvironment(TrainingEnvironment):
             async_factor = 1
         else:
             if cfg.auto_workers:
-                num_gpus = torch.cuda.device_count() or 1
-                cpu_count = os.cpu_count() or 1
-                ideal_workers = (cpu_count // 2) // max(num_gpus, 1)
-                base_target_batch_size = max(2, cfg.forward_pass_minibatch_target_size // self._num_agents)
-                max_workers = max(1, min(base_target_batch_size, ideal_workers))
-                num_workers = _largest_divisor_at_most(base_target_batch_size, max_workers)
+                num_workers = _auto_num_workers(
+                    cpu_count=os.cpu_count() or 1,
+                    num_gpus=torch.cuda.device_count() or 1,
+                    forward_pass_minibatch_target_size=cfg.forward_pass_minibatch_target_size,
+                    num_agents=self._num_agents,
+                )
 
         # Calculate batch sizes
         self._target_batch_size, self._batch_size, self._num_envs = calculate_batch_sizes(
