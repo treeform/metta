@@ -14,6 +14,7 @@ import pytest
 from rich.console import Console
 
 from cogames.cli.mission import get_mission
+from cogames.cli.policy import PolicySpecWithProportion
 from cogames.play import play as play_episode
 from mettagrid.envs.mettagrid_puffer_env import MettaGridPufferEnv
 from mettagrid.policy.loader import discover_and_register_policies
@@ -176,12 +177,12 @@ def test_scripted_policies_can_play_short_episode(policy: PolicyUnderTest, env_c
     """Policies should run through a short cogames.play session."""
 
     console = Console(file=io.StringIO(), force_terminal=False, soft_wrap=True, width=80)
-    policy_spec = PolicySpec(class_path=policy.reference, data_path=None)
+    policy_spec = PolicySpecWithProportion(class_path=policy.reference, data_path=None)
 
     play_episode(
         console=console,
         env_cfg=env_config,
-        policy_spec=policy_spec,
+        policy_specs=[policy_spec],
         game_name="diagnostic_chest_navigation1",
         seed=42,
         render_mode="none",
