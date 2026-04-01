@@ -4,6 +4,7 @@ from metta.app_backend.tournament.commissioners.beta_cogsguard import BetaCogsgu
 from metta.app_backend.tournament.commissioners.beta_cvc import BetaCvcCommissioner
 from metta.app_backend.tournament.commissioners.beta_cvc_no_clips import BetaCvcNoClipsCommissioner
 from metta.app_backend.tournament.commissioners.beta_cvc_no_clips_no_vibes import BetaCvcNoClipsNoVibesCommissioner
+from metta.app_backend.tournament.commissioners.beta_four_score import BetaFourScoreCommissioner
 from metta.app_backend.tournament.commissioners.beta_test import BetaTestCommissioner
 from metta.app_backend.tournament.commissioners.teams.beta import BetaTeamsCommissioner
 from metta.app_backend.tournament.commissioners.teams.small import (
@@ -22,15 +23,18 @@ _ENABLED_SEASON_COMMISSIONERS: list[type[CommissionerBase]] = [
     BetaTeamsCommissioner,
     BetaTeamsSmallCommissioner,
     BetaTeamsTinyFixedCommissioner,
+    BetaFourScoreCommissioner,
 ]
 
 
 if settings.ENABLE_MOCK_TOURNAMENTS:
+    from metta.app_backend.tournament.commissioners.mock_four_score import MockFourScoreCommissioner
     from metta.app_backend.tournament.commissioners.mock_freeplay import MockFreeplayCommissioner
     from metta.app_backend.tournament.commissioners.teams.mock import MockTeamsCommissioner
 
     _ENABLED_SEASON_COMMISSIONERS.append(MockFreeplayCommissioner)
     _ENABLED_SEASON_COMMISSIONERS.append(MockTeamsCommissioner)
+    _ENABLED_SEASON_COMMISSIONERS.append(MockFourScoreCommissioner)
 
 
 SEASONS: dict[str, type[CommissionerBase]] = {c.season_name: c for c in _ENABLED_SEASON_COMMISSIONERS}

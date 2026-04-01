@@ -10,6 +10,7 @@ from metta.app_backend.tournament.commissioners.beta_cvc import BetaCvcCommissio
 from metta.app_backend.tournament.referees.base import MatchCountEntry, MatchRequest
 from metta.app_backend.tournament.referees.cogsguard import CogsguardPairingReferee, CogsguardSelfPlayReferee
 from metta.app_backend.tournament.referees.cvc import CvcFreeplayReferee
+from metta.app_backend.tournament.referees.four_score import FourScoreFreeplayReferee, FourScoreSelfPlayReferee
 from metta.app_backend.tournament.referees.freeplay import (
     _latest_version_player_ids,
     _per_player_counts,
@@ -34,7 +35,7 @@ def _assert_match_requests_serializable(requests: list[MatchRequest]) -> None:
         req.model_dump()
 
 
-SELF_PLAY_REFEREES = [SelfPlayReferee(), CogsguardSelfPlayReferee()]
+SELF_PLAY_REFEREES = [SelfPlayReferee(), CogsguardSelfPlayReferee(), FourScoreSelfPlayReferee()]
 PAIRING_REFEREES = [PairingReferee(), CogsguardPairingReferee()]
 ALL_REFEREES = SELF_PLAY_REFEREES + PAIRING_REFEREES
 
@@ -321,3 +322,81 @@ def test_freeplay_prefers_latest_version_partners():
     for req in requests:
         if req.pool_player_ids[0] == other.id:
             assert req.pool_player_ids[1] == new.id
+
+
+# -- four score freeplay correctness --
+
+
+def test_four_score_needs_four_players():
+    referee = FourScoreFreeplayReferee()
+    players = [_make_freeplay_player() for _ in range(3)]
+    assert referee.get_matches_to_schedule(players, {}) == []
+
+
+def test_four_score_schedules_with_four_players():
+    referee = FourScoreFreeplayReferee()
+    players = [_make_freeplay_player() for _ in range(4)]
+    requests = referee.get_matches_to_schedule(players, {})
+    assert len(requests) == 4
+    for req in requests:
+        assert len(req.pool_player_ids) == 4
+        assert len(req.assignments) == 32
+
+
+def test_four_score_respects_budget():
+    referee = FourScoreFreeplayReferee()
+    players = [_make_freeplay_player() for _ in range(4)]
+    full_counts = {}
+    for _ in players:
+        for i in range(referee.matches_per_player):
+            combo = tuple(sorted([pp.id for pp in players]))
+            config = tuple(referee.match_configurations[i % len(referee.match_configurations)])
+            key = (combo, config)
+            prev = full_counts.get(key, MatchCountEntry.zero())
+            full_counts[key] = MatchCountEntry(prev.completed + 1, 0, 0)
+    requests = referee.get_matches_to_schedule(players, full_counts)
+    assert len(requests) == 0
+
+
+def test_four_score_tags():
+    referee = FourScoreFreeplayReferee()
+    players = [_make_freeplay_player() for _ in range(4)]
+    requests = referee.get_matches_to_schedule(players, {})
+    for req in requests:
+        assert req.episode_tags.match_type == "four_score_freeplay"
+
+
+def test_four_score_rotates_configs():
+    referee = FourScoreFreeplayReferee()
+    players = [_make_freeplay_player() for _ in range(5)]
+    configs_seen: set[tuple[int, ...]] = set()
+    counts: dict = {}
+    for _ in range(len(referee.match_configurations)):
+        requests = referee.get_matches_to_schedule(players, counts)
+        for req in requests:
+            configs_seen.add(tuple(req.assignments))
+            combo = tuple(sorted(req.pool_player_ids))
+            key = (combo, tuple(req.assignments))
+            prev = counts.get(key, MatchCountEntry.zero())
+            counts[key] = MatchCountEntry(prev.completed + 1, 0, 0)
+    assert len(configs_seen) > 1
+
+
+def test_four_score_serializable():
+    referee = FourScoreFreeplayReferee()
+    players = [_make_freeplay_player() for _ in range(4)]
+    requests = referee.get_matches_to_schedule(players, {})
+    _assert_match_requests_serializable(requests)
+
+
+def test_four_score_env_config():
+    referee = FourScoreFreeplayReferee()
+    env = referee.make_env(seed=42)
+    assert env.game.num_agents == 32
+
+
+def test_four_score_self_play_env():
+    referee = FourScoreSelfPlayReferee()
+    assert referee.num_agents == 32
+    env = referee.make_env(seed=42)
+    assert env.game.num_agents == 32

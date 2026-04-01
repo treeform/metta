@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from cogames.games.cogs_vs_clips.game import NoClipsVariant
+from cogames.games.cogs_vs_clips.missions.four_score import FourScoreMission
 from cogames.games.cogs_vs_clips.missions.machina_1 import (
     make_cogsguard_mission,
     make_machina1_mission,
@@ -49,6 +50,13 @@ def make_no_clips_env(seed: int, num_agents: int) -> MettaGridConfig:
     return env
 
 
+def make_four_score_env(seed: int, num_agents: int) -> MettaGridConfig:
+    mission = FourScoreMission(num_agents=num_agents, num_cogs=num_agents, min_cogs=num_agents, max_cogs=num_agents)
+    env = mission.make_env()
+    env.game.map_builder.seed = seed  # type: ignore
+    return env
+
+
 def make_no_clips_no_vibes_env(seed: int, num_agents: int) -> MettaGridConfig:
     env = make_no_clips_env(seed=seed, num_agents=num_agents)
     env.game.actions.change_vibe.enabled = False
@@ -85,6 +93,12 @@ _GAME_SPECS: dict[str, _GameSpec] = {
         make_no_clips_no_vibes_env,
         COGSGUARD_GAME_DESCRIPTION,
         "Clips are disabled and agents cannot change vibes.",
+    ),
+    "four_score_32agents": _GameSpec(
+        32,
+        make_four_score_env,
+        COGSGUARD_GAME_DESCRIPTION,
+        "4-team corner bases (8 agents per team) competing for junction control.",
     ),
 }
 

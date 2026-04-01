@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
+from typing import Any
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
-from sqlmodel import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col, select
 
 from metta.app_backend.database import db_session
 from metta.app_backend.models.tournament import MettagridEnvConfig, Pool, PoolPlayer, Season
@@ -118,6 +121,48 @@ async def test_get_or_create_env_config_allows_same_hash_across_env_names(stats_
         assert first.config_hash == second.config_hash
         assert first.name == referee_a.env_name
         assert second.name == referee_b.env_name
+
+
+@pytest.mark.asyncio
+async def test_get_or_create_env_config_is_atomic_for_duplicate_name(
+    stats_repo: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _ = stats_repo
+    original_execute = AsyncSession.execute
+
+    async def delayed_execute(self: AsyncSession, statement: Any, *args: Any, **kwargs: Any):
+        result = await original_execute(self, statement, *args, **kwargs)
+        if getattr(statement, "is_select", False) and "mettagrid_env_configs" in str(statement):
+            await asyncio.sleep(0.05)
+        return result
+
+    monkeypatch.setattr(AsyncSession, "execute", delayed_execute)
+
+    async def _create() -> UUID:
+        async with db_session():
+            commissioner = StubCommissioner(season_id=uuid4())
+            created = await commissioner._get_or_create_env_config(_StubReferee(), compat_version=None)
+            return created.id
+
+    first_id, second_id = await asyncio.gather(_create(), _create())
+
+    assert first_id == second_id
+
+    async with db_session() as session:
+        rows = (
+            (
+                await session.execute(
+                    select(MettagridEnvConfig).where(
+                        MettagridEnvConfig.name == _StubReferee.env_name,
+                        col(MettagridEnvConfig.compat_version).is_(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(rows) == 1
 
 
 @pytest.mark.asyncio

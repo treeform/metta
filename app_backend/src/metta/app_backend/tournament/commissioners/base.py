@@ -17,6 +17,7 @@ from opentelemetry.trace import SpanKind
 from opentelemetry.trace.status import Status, StatusCode
 from pydantic import BaseModel
 from sqlalchemy import func
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
@@ -333,18 +334,15 @@ class CommissionerBase(ABC):
                 f"and server is on {server_compat} — cannot generate. "
                 f"Deploy a server matching compat {compat_version} to register the config."
             )
-        resolved_env_config = (
-            await session.execute(
-                select(MettagridEnvConfig).where(
-                    MettagridEnvConfig.name == referee.env_name,
-                    (
-                        col(MettagridEnvConfig.compat_version).is_(None)
-                        if compat_version is None
-                        else MettagridEnvConfig.compat_version == compat_version
-                    ),
-                )
-            )
-        ).scalar_one_or_none()
+        lookup_stmt = select(MettagridEnvConfig).where(
+            MettagridEnvConfig.name == referee.env_name,
+            (
+                col(MettagridEnvConfig.compat_version).is_(None)
+                if compat_version is None
+                else MettagridEnvConfig.compat_version == compat_version
+            ),
+        )
+        resolved_env_config = (await session.execute(lookup_stmt)).scalar_one_or_none()
         if resolved_env_config:
             return resolved_env_config
 
@@ -363,9 +361,33 @@ class CommissionerBase(ABC):
             git_commit=settings.GIT_COMMIT,
             num_agents=referee.num_agents,
         )
-        session.add(env_config)
-        await session.flush()
-        return env_config
+        conflict_target = (
+            {
+                "index_elements": [MettagridEnvConfig.name],
+                "index_where": col(MettagridEnvConfig.name).is_not(None)
+                & col(MettagridEnvConfig.compat_version).is_(None),
+            }
+            if compat_version is None
+            else {
+                "index_elements": [MettagridEnvConfig.name, MettagridEnvConfig.compat_version],
+                "index_where": col(MettagridEnvConfig.name).is_not(None)
+                & col(MettagridEnvConfig.compat_version).is_not(None),
+            }
+        )
+        created_id = (
+            await session.execute(
+                insert(MettagridEnvConfig)
+                .values(**env_config.model_dump())
+                .on_conflict_do_nothing(**conflict_target)
+                .returning(MettagridEnvConfig.id)
+            )
+        ).scalar_one_or_none()
+        if created_id is not None:
+            created_env_config = await session.get(MettagridEnvConfig, created_id)
+            if created_env_config is None:
+                raise RuntimeError(f"Created env config '{referee.env_name}' could not be reloaded")
+            return created_env_config
+        return (await session.execute(lookup_stmt)).scalar_one()
 
     @staticmethod
     def _require_pool_env_config(pool: Pool) -> MettagridEnvConfig:
