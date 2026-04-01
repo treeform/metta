@@ -46,11 +46,17 @@ and role-heavy patterns, and `cogs_vs_clips` for larger multi-system composition
 to understand:
 
 - **Actions:** move (with handler chain), noop, change_vibe, attack. Custom actions require C++ work.
-- **Object lifecycle:** GridObjects are created via map placement or SpawnObjectMutation. Removed via
-  `remove_when_empty` on ResourceDeltaMutation. `on_tick` is agent-only; use EventConfig for GridObject state changes.
-- **AOE system:** Circle (Euclidean radius, pre-computed) or Cross (cardinal rays, dynamic, with blocking_filters and
-  cell_object_type for spawning markers). Cross AOEs support `remove_source_after_fire` for one-shot effects.
+- **Object lifecycle:** GridObjects are created via map placement or SpawnObjectMutation. There is no standalone "remove
+  object" mutation. Removal requires `ResourceTransferMutation` with `remove_source_when_empty=True`. In event context
+  where actor=target (the object being removed), a self-transfer of 0 still triggers the `is_empty()` check. `on_tick`
+  is agent-only; use EventConfig for GridObject state changes.
+- **AOE system:** Static AOEs (`is_static=True`, default) are pre-computed at registration for efficient per-tile
+  lookup. Mobile AOEs (`is_static=False`) re-evaluate each tick for moving sources like agent auras. Both use
+  Euclidean radius. `apply_fixed` only evaluates agents — GridObjects (crates, walls) are never hit by AOE. Do not
+  use AOE for one-shot effects like explosions; it is designed for persistent aura-like effects.
 - **Events:** Periodic timestep-based effects targeting objects by tag query. Fire BEFORE actions and AOE each tick.
+  EventScheduler uses `std::map` (alphabetical key order), not Python dict insertion order. Name events with numeric
+  prefixes to control same-timestep ordering (e.g., `bomb_1_fuse`, `bomb_2_explode`, `bomb_3_cleanup`).
 - **Movement handlers:** First-match chain. Can gate on vibe, resources, target cell state. Can spawn objects
   (SpawnObjectMutation), relocate, transfer resources, attack.
 - **Vibes:** Agent identity/personality. Used to gate move handler behavior (e.g., different vibe = different action on
@@ -67,7 +73,9 @@ extensions over one-off bespoke systems.
 Lock down a few implementation-sensitive decisions before handing off:
 
 - Interaction model: agents usually act by moving into objects and firing handlers rather than sharing cells with them.
-- Inventory model: gear and carry slots should be explicit; `ResourceLimitsConfig.min/max` encode capacity.
+- Inventory model: gear and carry slots should be explicit; `ResourceLimitsConfig.base/max` encode the dynamic capacity
+  range. `base` is the capacity with no modifiers (not a floor on the resource value). `max` is the ceiling even with
+  modifiers.
 - Handler order: first match wins, so object interactions must be ordered intentionally.
 - Agent identity: distinguish agents with `team_id` and tags, not by changing `name`.
 
@@ -110,9 +118,15 @@ These are things that consistently caused issues during game development:
 
 ### Tick Ordering
 
-Events fire BEFORE actions and AOE. If an event removes an object, the AOE won't see it that tick. If you need an effect
-to fire and then the source to be removed, use `remove_source_after_fire` on cross AOEs or schedule removal for the next
-tick.
+Events fire BEFORE actions and AOE each tick. If an event modifies a resource that an AOE filter checks, the AOE sees
+the post-event value. Schedule multi-step lifecycles across events carefully: e.g., an event that sets hp=0 will cause
+an AOE filter checking hp>=1 to fail on the same tick. Use separate events with ordered names to stagger effects.
+
+### Event Execution Order
+
+EventScheduler uses `std::map` (alphabetical by event name) with `std::stable_sort` by timestep. Events at the same
+timestep fire in alphabetical name order — not Python dict insertion order. Name events with numeric prefixes to enforce
+the correct order (e.g., `bomb_1_fuse_tick`, `bomb_2_explode`, `bomb_3_cleanup`).
 
 ### Mettascope Sprites
 
@@ -131,23 +145,41 @@ tick.
 ### GridObject Lifecycle
 
 - `on_tick` is agent-only. Use EventConfig for GridObject state machines (countdowns, cleanup).
-- `remove_when_empty` on ResourceDeltaMutation removes objects when all inventory resources are 0.
+- `remove_source_when_empty` on `ResourceTransferMutation` removes objects when their inventory is fully depleted.
+  `ResourceDeltaMutation` does NOT support removal. In event context (actor=target), use a self-transfer with
+  `remove_source_when_empty=True` to trigger removal after zeroing resources.
 - SpawnObjectMutation spawns at target_location (not actor location). The agent stays in place.
+
+### Variant Registration
+
+- `game.py` must import the variants module (e.g., `from .variants import VARIANTS as _VARIANTS`) or variant classes
+  won't be registered in `CoGameMissionVariant._type_registry`. Without this import, `make_env()` silently falls back
+  to a different game's variant with the same name.
+
+### Testing
+
+- Use `make_game()` for integration tests, not minimal hand-built configs. Minimal configs miss tag registration,
+  event context wiring, and variant module loading.
+- Use `sim.grid_objects()` to verify object counts and state directly — don't use indirect proxies like
+  agent-walking-through-cell.
+- Use `MapBuffer.render_full_map(sim.grid_objects())` for headless visual debugging of game state.
+- Write a failing test that reproduces a bug before fixing it. Verify it fails for the right reason.
 
 ### Common Mechanic Patterns
 
 Study existing games for reusable patterns before inventing new ones:
 
 - **Vibe-gated placement:** Agent switches vibe, then move spawns an object instead of walking. See
-  `territories/variants/building.py` (wall building) and `bomberman/game.py` (bomb placement).
+  `territories/variants/building.py` (wall building).
 - **Timed object lifecycle:** Object has a countdown resource. EventConfig decrements each tick. When it reaches 0, a
-  filter triggers an effect (AOE, removal, state change). See overcogged hub cooking and bomberman fuse countdown.
+  filter triggers an effect (removal, state change). See overcogged hub cooking.
 - **Cooldown-based replenishment:** Agent resource depleted on action, replenished by event after a countdown resource
   ticks down to 0. Two events: one decrements cooldown, one replenishes when cooldown is empty.
 - **Contact interaction:** Move handler with team/tag filters applies mutations when agents collide. Use
   `sharedTagPrefix("team")` to distinguish friend from foe.
-- **Short-lived visual markers:** Spawn GridObjects with `life=1` resource and a cleanup event that removes them after
-  one tick via `remove_when_empty`. Useful for transient visual effects.
+- **Short-lived visual markers:** Spawn GridObjects with `life=1` resource and a cleanup event that removes them
+  after one tick. Use `ResourceTransferMutation` with `remove_source_when_empty=True` for the removal (not
+  `ResourceDeltaMutation`, which does not support object removal).
 
 ## Stop Conditions
 
@@ -155,8 +187,10 @@ Study existing games for reusable patterns before inventing new ones:
 - Do not implement variants before the base game runs headless without errors.
 - Do not generate art before mechanics are testable.
 - Do not hand off to the user without running headless yourself first.
-- Do not assume engine capabilities — read existing game configs to verify what's possible.
+- Do not assume engine capabilities — read existing game configs and the C++ implementation to verify what's possible.
 - Do not use agent `name` for differentiation — use tags and team_id.
+- Do not claim engine features work without reading the C++ implementation — the Python config layer may reference
+  fields or behaviors that don't exist in the engine.
 
 ## Exit Criteria
 
