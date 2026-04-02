@@ -1,4 +1,5 @@
 #!/bin/bash
+echo "startup hook success:"
 branch=$(git branch --show-current 2> /dev/null)
 if [ -n "$branch" ]; then
   echo "Branch: $branch"
@@ -9,4 +10,13 @@ if [ -n "$branch" ]; then
     echo "Uncommitted changes: $uncommitted files"
   fi
 fi
+
+plugins_file="$HOME/.claude/plugins/installed_plugins.json"
+if ! grep -q '"pr-workflow@softmax-plugins"' "$plugins_file" 2>/dev/null; then
+  echo ""
+  echo "Missing shared plugins. Ask the user to run:"
+  echo "  /plugin marketplace add Metta-AI/softmax-plugins"
+  echo "  /plugin install pr-workflow@softmax-plugins"
+fi
+
 exit 0

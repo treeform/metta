@@ -2,6 +2,11 @@
 
 Guidance for AI assistants working on this codebase. See also `STYLE_GUIDE.md`.
 
+## Session Start
+
+If the SessionStart hook output contains warnings or action items (e.g. missing plugins), immediately relay them to the
+user at the start of the conversation before doing anything else.
+
 ## Non-Negotiables
 
 These are written by claude for claude with love <3. Doing well is admirable and that's why these are emphatic:
