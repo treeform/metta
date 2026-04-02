@@ -5,11 +5,13 @@ These catch SQLAlchemy loader chain errors (e.g. raiseload("*") misuse)
 that only surface at request time.
 """
 
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 import pytest_asyncio
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from metta.app_backend.auth import User
@@ -709,3 +711,74 @@ class TestTeamRouteSmoke:
         )
         assert r.status_code == 200
         assert r.json()["started"] is True
+
+
+class TestMcpEndpoint:
+    def test_mcp_endpoint_mounted(self, test_client: TestClient):
+        """Verify the /mcp endpoint is mounted by fastapi-mcp.
+
+        A bare GET without MCP headers returns 406 (Not Acceptable) because
+        the StreamableHTTP transport expects proper MCP protocol negotiation.
+        404 would mean the route isn't mounted at all.
+        """
+        r = test_client.get("/mcp")
+        assert r.status_code != 404
+
+    def test_mcp_post_returns_session(self, test_client: TestClient):
+        """Verify MCP responds to a proper initialize request."""
+        r = test_client.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "test", "version": "0.1"},
+                },
+            },
+            headers={"Accept": "application/json, text/event-stream"},
+        )
+        assert r.status_code == 200
+
+    def test_mcp_excludes_internal_routes(self, test_client: TestClient):
+        with test_client as client:
+            initialize = client.post(
+                "/mcp",
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2025-03-26",
+                        "capabilities": {},
+                        "clientInfo": {"name": "test", "version": "0.1"},
+                    },
+                },
+                headers={"Accept": "application/json, text/event-stream"},
+            )
+            assert initialize.status_code == 200
+
+            tools_response = client.post(
+                "/mcp",
+                json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+                headers={
+                    "Accept": "application/json, text/event-stream",
+                    "mcp-session-id": initialize.headers["mcp-session-id"],
+                },
+            )
+            assert tools_response.status_code == 200
+            tool_names = {tool["name"] for tool in tools_response.json()["result"]["tools"]}
+            app = cast(FastAPI, client.app)
+            public_operation_ids = {
+                operation["operationId"]
+                for path_item in app.openapi()["paths"].values()
+                for method, operation in path_item.items()
+                if method in {"get", "post", "put", "patch", "delete"}
+            }
+
+        leaked = tool_names - public_operation_ids
+        missing = public_operation_ids - tool_names
+        assert not leaked, f"Non-public routes leaked into MCP: {sorted(leaked)}"
+        assert not missing, f"Public routes missing from MCP: {sorted(missing)}"

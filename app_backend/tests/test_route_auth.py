@@ -14,7 +14,7 @@ from metta.app_backend.auth import (
 
 AUTH_DEPENDENCIES = {get_user, get_user_or_raise, get_softmax_user_or_raise, get_softmax_admin_or_raise, _no_auth}
 
-FRAMEWORK_PATHS = {"/openapi.json"}
+FRAMEWORK_PATHS = {"/openapi.json", "/mcp"}
 
 
 def _has_auth_param(endpoint: object) -> bool:

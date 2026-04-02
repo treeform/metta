@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 import fastapi
 import uvicorn
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi_mcp import FastApiMCP
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 from pydantic.main import BaseModel
@@ -242,8 +243,34 @@ def create_app() -> fastapi.FastAPI:
 
     public_tags = collect_public_tags(routers)
     app.include_router(create_docs_router(app, public_tags, internal_description=_INTERNAL_API_DESCRIPTION))
+    public_operation_ids = sorted(
+        operation["operationId"]
+        for path_item in app.openapi()["paths"].values()
+        for method, operation in path_item.items()
+        if method in {"get", "post", "put", "patch", "delete"}
+    )
+    public_operation_id_set = set(public_operation_ids)
 
     FastAPIInstrumentor.instrument_app(app)
+
+    # Match the docs' public visibility contract for MCP: public router tags plus
+    # endpoint-level exclusions already removed from the public OpenAPI schema.
+    mcp = FastApiMCP(
+        app,
+        name="Observatory MCP",
+        description="Softmax Observatory API — tournaments, policies, matches, episodes.",
+        include_tags=sorted(public_tags),
+        include_operations=public_operation_ids,
+    )
+    # fastapi-mcp unions tag and operation filters, so reapply the public operation
+    # allowlist to keep @exclude_from_public_docs endpoints out of MCP.
+    mcp.tools = [tool for tool in mcp.tools if tool.name in public_operation_id_set]
+    mcp.operation_map = {
+        operation_id: details
+        for operation_id, details in mcp.operation_map.items()
+        if operation_id in public_operation_id_set
+    }
+    mcp.mount_http()
 
     return app
 
