@@ -17,18 +17,18 @@ def test_auto_num_workers_uses_full_per_gpu_cpu_budget() -> None:
         num_agents=32,
     )
 
-    assert workers == 16
+    assert workers == 24
 
 
-def test_auto_num_workers_chooses_largest_divisor_under_budget() -> None:
+def test_auto_num_workers_no_longer_requires_target_batch_divisibility() -> None:
     workers = _auto_num_workers(
-        cpu_count=192,
+        cpu_count=96,
         num_gpus=8,
-        forward_pass_minibatch_target_size=1024,
-        num_agents=32,
+        forward_pass_minibatch_target_size=16384,
+        num_agents=8,
     )
 
-    assert workers == 16
+    assert workers == 12
 
 
 def test_auto_num_workers_h100_physical_core_budget_matches_runpod_expectation() -> None:
@@ -39,7 +39,18 @@ def test_auto_num_workers_h100_physical_core_budget_matches_runpod_expectation()
         num_agents=32,
     )
 
-    assert workers == 64
+    assert workers == 104
+
+
+def test_auto_num_workers_still_caps_at_effective_target_batch_size() -> None:
+    workers = _auto_num_workers(
+        cpu_count=832,
+        num_gpus=8,
+        forward_pass_minibatch_target_size=1024,
+        num_agents=32,
+    )
+
+    assert workers == 32
 
 
 def test_vectorized_training_environment_rejects_manual_worker_oversubscription(

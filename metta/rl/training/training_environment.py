@@ -30,14 +30,6 @@ logger = logging.getLogger(__name__)
 ObservationInfo = dict[str, Any] | list[dict[str, Any]] | None
 
 
-def _largest_divisor_at_most(target: int, limit: int) -> int:
-    limit = min(target, limit)
-    for divisor in range(limit, 0, -1):
-        if target % divisor == 0:
-            return divisor
-    return 1
-
-
 def _auto_num_workers(
     *,
     cpu_count: int,
@@ -47,8 +39,10 @@ def _auto_num_workers(
 ) -> int:
     base_target_batch_size = max(2, forward_pass_minibatch_target_size // num_agents)
     ideal_workers = cpu_count // max(num_gpus, 1)
-    max_workers = max(1, min(base_target_batch_size, ideal_workers))
-    return _largest_divisor_at_most(base_target_batch_size, max_workers)
+    # Worker count no longer needs to exactly divide the per-rank target batch size,
+    # but it still cannot exceed that target or batch sizing would raise the effective
+    # target batch above the configured forward-pass budget.
+    return max(1, min(base_target_batch_size, ideal_workers))
 
 
 def guess_vectorization() -> Literal["serial", "multiprocessing"]:
