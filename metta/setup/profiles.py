@@ -128,7 +128,7 @@ PROFILE_DEFINITIONS: dict[UserType, ProfileConfig] = {
             "bootstrap": {"enabled": True},
             "system": {"enabled": True},
             "uv": {"enabled": True},
-            "cogents": {"enabled": True},
+            "cogents": {"enabled": False},
             "codeclip": {"enabled": True},
             "apps": {"enabled": True},
             "js-toolchain": {"enabled": True},
