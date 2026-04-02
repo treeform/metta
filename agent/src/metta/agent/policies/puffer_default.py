@@ -67,7 +67,7 @@ class PufferDefaultPolicy(Policy):
             raise ValueError("feature_extractor must be configured")
 
         extractor_input_kind = feature_extractor_input_kind(feature_extractor_cfg)
-        if extractor_input_kind == "tokens":
+        if extractor_input_kind == "token":
             self.obs_shim: ObsShimTokens | ObsShimBox | ObsShimRawBox = ObsShimTokens(
                 policy_env_info,
                 config=ObsShimTokensConfig(

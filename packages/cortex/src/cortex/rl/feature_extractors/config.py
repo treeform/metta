@@ -83,10 +83,10 @@ def feature_extractor_output_dim(config: FeatureExtractorConfig) -> int:
     return int(config.output_dim)
 
 
-def feature_extractor_input_kind(config: FeatureExtractorConfig) -> Literal["tokens", "box"]:
+def feature_extractor_input_kind(config: FeatureExtractorConfig) -> Literal["token", "box"]:
     if isinstance(config, (BoxCNNFeatureExtractorConfig, BoxMLPFeatureExtractorConfig)):
         return "box"
-    return "tokens"
+    return "token"
 
 
 def token_feature_extractor_max_tokens(config: FeatureExtractorConfig) -> int | None:

@@ -45,7 +45,7 @@ def _token_env_info(*, vibe_action_names: list[str] | None = None) -> PolicyEnvI
         num_agents=2,
         observation_shape=(4, 3),
         egocentric_shape=(3, 3),
-        observation_kind="tokens",
+        observation_kind="token",
     )
 
 

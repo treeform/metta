@@ -30,7 +30,7 @@ class FeatureExtractorComponent(nn.Module):
         self.config = config
 
         input_kind = feature_extractor_input_kind(self.config.feature_extractor)
-        self._expects_tokens = input_kind == "tokens"
+        self._expects_tokens = input_kind == "token"
 
         if self._expects_tokens:
             self.extractor = build_feature_extractor(self.config.feature_extractor)

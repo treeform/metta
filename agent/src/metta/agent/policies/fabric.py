@@ -79,7 +79,7 @@ class FabricPolicyConfig(PolicyArchitecture):
         port_dim = int(spec.config.hidden_size)
 
         components: list[ComponentConfig] = []
-        if policy_env_info.observation_kind == "tokens":
+        if policy_env_info.observation_kind == "token":
             token_feat_dim = self.token_attr_embed_dim + (4 * self.token_num_freqs) + 1
             components.extend(
                 [

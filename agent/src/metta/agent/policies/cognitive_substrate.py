@@ -143,7 +143,7 @@ class CognitiveSubstratePolicyConfig(PolicyArchitecture):
 
         components: list[ComponentConfig] = []
         feature_input_key = "obs_features_input"
-        if extractor_input_kind == "tokens":
+        if extractor_input_kind == "token":
             components.append(
                 ObsShimTokensConfig(
                     in_key="env_obs",

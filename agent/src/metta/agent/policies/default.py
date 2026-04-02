@@ -62,7 +62,7 @@ class DefaultPolicyConfig(PolicyArchitecture):
         extractor_out_dim = feature_extractor_output_dim(extractor_cfg)
 
         components: list[ComponentConfig] = []
-        if extractor_input_kind == "tokens":
+        if extractor_input_kind == "token":
             components.append(
                 ObsShimTokensConfig(
                     in_key="env_obs",
