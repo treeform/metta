@@ -9,6 +9,7 @@ from sqlmodel import Field, Relationship, SQLModel
 
 class Episode(SQLModel, table=True):
     __tablename__ = "episodes"  # type: ignore[assignment]
+    __table_args__ = (Index("idx_episodes_created_at", text("created_at DESC")),)
 
     id: UUID = Field(
         default_factory=uuid4, primary_key=True, sa_column_kwargs={"server_default": text("uuid_generate_v4()")}

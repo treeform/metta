@@ -227,6 +227,7 @@ class Match(SQLModel, table=True):
         Index("idx_matches_status", "status"),
         Index("idx_matches_pool_status", "pool_id", "status"),
         Index("idx_matches_pool_created", "pool_id", text("created_at DESC")),
+        Index("idx_matches_completed_at", "completed_at", postgresql_where=text("completed_at IS NOT NULL")),
     )
 
     id: UUID = Field(

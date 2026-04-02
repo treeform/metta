@@ -65,6 +65,11 @@ class JobRequest(_JobRequestBase, JobRequestUpdate, table=True):
         Index("idx_job_requests_type_status_created", "job_type", "status", text("created_at DESC")),
         Index("idx_job_requests_type_created", "job_type", text("created_at DESC")),
         Index("idx_job_requests_created", text("created_at DESC")),
+        Index(
+            "idx_job_requests_episode_id",
+            text("(result->>'episode_id')"),
+            postgresql_where=text("result->>'episode_id' IS NOT NULL"),
+        ),
     )
     model_config = {"ignored_types": (hybrid_property,)}  # type: ignore[misc]
 
