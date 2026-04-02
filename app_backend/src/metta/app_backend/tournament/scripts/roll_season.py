@@ -17,6 +17,7 @@ from metta.app_backend.models.tournament import (
     PoolPlayer,
     Season,
 )
+from metta.app_backend.tournament.season_resolver import get_auto_started_at
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,7 @@ async def roll_season_version(
         disabled_at=None,
         public=old_season.public,
         compat_version=compat_version,
+        started_at=get_auto_started_at(effective_team_config),
         team_tournament_config=effective_team_config,
     )
     session.add(new_season)

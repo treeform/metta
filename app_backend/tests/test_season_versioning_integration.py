@@ -4,6 +4,7 @@ from sqlmodel import select
 from metta.app_backend.database import db_session
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import Pool, PoolPlayer, Season
+from metta.app_backend.tournament.commissioners.base import CommissionerBase
 from metta.app_backend.tournament.commissioners.teams.config import (
     PolicyEvalStage,
     SampleStage,
@@ -12,7 +13,7 @@ from metta.app_backend.tournament.commissioners.teams.config import (
     TeamTournamentConfig,
 )
 from metta.app_backend.tournament.scripts.roll_season import roll_season_version
-from metta.app_backend.tournament.season_resolver import resolve_season
+from metta.app_backend.tournament.season_resolver import get_or_create_season, resolve_season
 
 
 def _test_team_config(top_k: int) -> dict[str, object]:
@@ -24,6 +25,34 @@ def _test_team_config(top_k: int) -> dict[str, object]:
             ScoreStage(top_k=top_k),
         ]
     ).model_dump(mode="json")
+
+
+class AutoRollingSeedCommissioner(CommissionerBase):
+    season_name = "auto-rolling-seed-test"
+    display_name = "Auto Rolling Seed Test"
+    entry_pool = "entry"
+    leaderboard_pool = "score"
+    summary = ""
+
+    @classmethod
+    def get_initial_season_fields(cls) -> dict[str, object]:
+        return {
+            "team_tournament_config": TeamTournamentConfig(
+                auto_roll_hour_utc=0,
+                stages=[
+                    PolicyEvalStage(policies_per_team=1),
+                    SampleStage(team_size=8, num_teams=32),
+                    TeamEvalStage(matches_per_team=1, cull_fraction=0.0),
+                    ScoreStage(top_k=1),
+                ],
+            ).model_dump(mode="json")
+        }
+
+    def get_new_submission_membership_changes(self, policy_version_id):  # type: ignore[override]
+        return []
+
+    async def get_membership_changes(self, pools):  # type: ignore[override]
+        return []
 
 
 @pytest.mark.asyncio
@@ -147,6 +176,36 @@ async def test_team_roll_migrates_entry_pool_only(stats_repo: str) -> None:  # n
             (await session.execute(select(PoolPlayer).where(PoolPlayer.pool_id == pools[0].id))).scalars().all()
         )
         assert {p.policy_version_id for p in entry_players} == active_entry_ids
+
+
+@pytest.mark.asyncio
+async def test_roll_season_autostarts_auto_rolling_team_season(stats_repo: str) -> None:  # noqa: ARG001
+    season_name = "team-roll-autostart-test"
+    source_config = TeamTournamentConfig.model_validate(_test_team_config(top_k=1)).model_copy(
+        update={"auto_roll_hour_utc": 0}
+    )
+
+    async with db_session() as session:
+        season_v1 = Season(
+            name=season_name,
+            version=1,
+            canonical=True,
+            team_tournament_config=source_config.model_dump(mode="json"),
+        )
+        session.add(season_v1)
+        await session.flush()
+        session.add(Pool(season_id=season_v1.id, name="entry"))
+
+    async with db_session() as session:
+        season_v2 = await roll_season_version(session, season_name)
+        assert season_v2.started_at is not None
+
+
+@pytest.mark.asyncio
+async def test_get_or_create_season_autostarts_auto_rolling_team_season(stats_repo: str) -> None:  # noqa: ARG001
+    async with db_session() as session:
+        season = await get_or_create_season(session, AutoRollingSeedCommissioner)
+        assert season.started_at is not None
 
 
 @pytest.mark.asyncio

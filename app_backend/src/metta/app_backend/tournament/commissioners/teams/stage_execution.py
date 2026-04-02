@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlmodel import select
@@ -644,6 +645,17 @@ class TeamStageExecutionMixin:
         if self.entry_pool not in pools:
             session.add(Pool(season_id=season.id, name=self.entry_pool))
             await session.commit()
+
+        if season.started_at is None:
+            if self.config.auto_roll_hour_utc is not None:
+                season.started_at = datetime.now(UTC)
+                session.add(season)
+                await session.commit()
+                logger.info("[%s] auto-started season", self.season_name)
+                had_activity = True
+                season = await self._resolve_target_season()
+                if season is None:
+                    raise ValueError(f"Season '{self.season_name}' not found")
 
         if season.started_at is None:
             pools = await self._get_pools(season.id)

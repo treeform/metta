@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from metta.app_backend.models.tournament import Season
+from metta.app_backend.tournament.commissioners.teams.config import TeamTournamentConfig
 
 if TYPE_CHECKING:
     from metta.app_backend.tournament.commissioners.base import CommissionerBase
@@ -38,6 +40,14 @@ async def resolve_season(
     return result.scalar_one_or_none()
 
 
+def get_auto_started_at(team_tournament_config: dict[str, Any] | None) -> datetime | None:
+    if team_tournament_config is None:
+        return None
+    if TeamTournamentConfig.model_validate(team_tournament_config).auto_roll_hour_utc is None:
+        return None
+    return datetime.now(UTC)
+
+
 async def get_or_create_season(
     session: AsyncSession,
     commissioner_cls: type[CommissionerBase],
@@ -46,11 +56,13 @@ async def get_or_create_season(
     if existing:
         return existing
     initial_fields: dict[str, Any] = commissioner_cls.get_initial_season_fields()
+    team_tournament_config = initial_fields.get("team_tournament_config")
 
     season = Season(
         name=commissioner_cls.season_name,
         canonical=True,
         compat_version=commissioner_cls.initial_compat_version,
+        started_at=get_auto_started_at(team_tournament_config),
         **initial_fields,
     )
     session.add(season)

@@ -1313,6 +1313,34 @@ async def test_run_cycle_uses_season_config_snapshot(stats_repo: str) -> None:  
 
 
 @pytest.mark.asyncio
+async def test_auto_rolling_season_autostarts_on_cycle(stats_repo: str) -> None:  # noqa: ARG001
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-auto-start",
+        config=TeamTournamentConfig(
+            auto_roll_hour_utc=0,
+            game=GameEnvGenerator(num_agents=8),
+            stages=[
+                PolicyEvalStage(policies_per_team=1),
+                SampleStage(team_size=8, num_teams=16),
+                TeamEvalStage(matches_per_team=1, cull_fraction=0.0),
+                ScoreStage(top_k=1),
+            ],
+        ),
+    )
+
+    async with db_session() as session:
+        season = await _create_season(session, commissioner, started_at=None)
+        season_id = season.id
+
+    changed = await commissioner._run_cycle()
+    assert changed is True
+
+    async with db_session() as session:
+        season = (await session.execute(select(Season).where(Season.id == season_id))).scalar_one()
+        assert season.started_at is not None
+
+
+@pytest.mark.asyncio
 async def test_get_progress_errors_when_season_team_config_missing(stats_repo: str) -> None:  # noqa: ARG001
     commissioner = _make_dry_run_commissioner(
         season_name_prefix="teams-progress-backfill",
