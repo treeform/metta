@@ -43,10 +43,17 @@ export async function getSeasonStageContext(
 ): Promise<SeasonStageContext> {
   const stagesPromise = repo.getSeasonStages(seasonName);
   const progressPromise = repo.getSeasonProgress(seasonName);
-  progressPromise.catch(() => {});
-  const stages = await stagesPromise;
-  const teamSeason = isTeamSeason(stages);
-  const progress = teamSeason ? await progressPromise : null;
+  const fallbackProgressPromise = progressPromise.catch(() => null);
+  const fetchedStages = await stagesPromise;
+  const fallbackProgress = await fallbackProgressPromise;
+  const teamSeason = isTeamSeason(
+    fetchedStages,
+    fallbackProgress?.stage_flow ?? null,
+  );
+  const progress = teamSeason
+    ? (fallbackProgress ?? (await progressPromise))
+    : null;
+  const stages = progress?.stages ?? fetchedStages;
   const selectedStage = progress
     ? resolveSelectedStage(
         stages,

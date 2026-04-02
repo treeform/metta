@@ -14,6 +14,7 @@ import type {
   ScorePoliciesLeaderboardEntry,
   SeasonDetail,
 } from "@observatory/lib/api";
+import { ApiError } from "@observatory/lib/repo";
 import { getRepo } from "@observatory/lib/repo/server";
 import {
   policyVersionRoute,
@@ -292,7 +293,12 @@ export default async function UniversePage() {
       seasons.map((season) => repo.getSeason(season.name)),
     ) as Promise<SeasonDetail[]>,
     repo.getSeasonPolicies(teamSeasonSummary.name),
-    getSeasonStageContext(repo, teamSeasonSummary.name),
+    getSeasonStageContext(repo, teamSeasonSummary.name).catch((error) => {
+      if (error instanceof ApiError && error.transient) {
+        return null;
+      }
+      throw error;
+    }),
   ]);
   const teamSeason = seasonDetails.find(
     (season) => season.name === teamSeasonSummary.name,
@@ -302,9 +308,16 @@ export default async function UniversePage() {
     throw new Error(`Missing season detail for ${teamSeasonSummary.name}`);
   }
 
-  if (!stageContext.progress) {
-    throw new Error(
-      `Universe requires tournament progress for ${teamSeasonSummary.name}`,
+  if (!stageContext?.progress) {
+    return (
+      <SoftmaxGuard>
+        <UniverseCard title="Universe">
+          <div className="text-foreground-muted text-sm">
+            Tournament progress is temporarily unavailable while Observatory
+            catches up. Try again in a moment.
+          </div>
+        </UniverseCard>
+      </SoftmaxGuard>
     );
   }
 

@@ -38,14 +38,36 @@ export function stageFlowLabel(
   return `${stage.index}. ${stage.name || stageKindLabel(stage.kind)}`;
 }
 
-export function isTeamSeason(stages: StageStats[]): boolean {
-  return stages.some(
+function isTeamSeasonPoolName(name: string): boolean {
+  return (
+    name === "policy-scores" ||
+    name.startsWith("policy-scores-") ||
+    name.startsWith("stage-") ||
+    name.startsWith("sample-") ||
+    name.startsWith("team-round-")
+  );
+}
+
+function isTeamSeasonStageFlow(
+  stageFlow: readonly TournamentStageFlowEntry[],
+): boolean {
+  return stageFlow.some(
     (stage) =>
-      stage.name === "policy-scores" ||
-      stage.name.startsWith("policy-scores-") ||
-      stage.name.startsWith("stage-") ||
-      stage.name.startsWith("sample-") ||
-      stage.name.startsWith("team-round-"),
+      stage.kind === "sample_teams" ||
+      stage.kind === "team_eval" ||
+      stage.kind === "score_policies" ||
+      isTeamSeasonPoolName(stage.input_pool) ||
+      isTeamSeasonPoolName(stage.output_pool),
+  );
+}
+
+export function isTeamSeason(
+  stages: StageStats[],
+  stageFlow: readonly TournamentStageFlowEntry[] | null = null,
+): boolean {
+  return (
+    stages.some((stage) => isTeamSeasonPoolName(stage.name)) ||
+    (stageFlow !== null && isTeamSeasonStageFlow(stageFlow))
   );
 }
 
