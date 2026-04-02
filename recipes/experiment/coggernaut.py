@@ -86,15 +86,15 @@ def _apply_role_ids(env: MettaGridConfig, role_ids: Sequence[int]) -> None:
             agent_cfg.vibe = role_vibe
 
 
-def _set_role_id_assignment(curriculum: CurriculumConfig, role_ids: Sequence[int]) -> None:
-    cc.visit_task_generator_mg_configs(curriculum.task_generator, lambda env: _apply_role_ids(env, role_ids))
-
-
-def _apply_role_conditional_rewards(curriculum: CurriculumConfig) -> None:
-    cc.visit_task_generator_mg_configs(
-        curriculum.task_generator,
-        lambda env: apply_reward_variants(env, variants=["role_conditional"]),
-    )
+def _configure_role_conditioned_env(
+    env: MettaGridConfig,
+    role_ids: Sequence[int],
+    *,
+    enable_change_vibe: bool = True,
+) -> None:
+    _apply_role_ids(env, role_ids)
+    env.game.actions.change_vibe.enabled = enable_change_vibe
+    apply_reward_variants(env, variants=["role_conditional"])
 
 
 def build_two_policy_role_train_tool(
@@ -113,6 +113,7 @@ def build_two_policy_role_train_tool(
     event_profiles: Sequence[EventProfile] | None = None,
     run_name_prefix: str = "coggernaut_three_roles",
     role_ids: Sequence[int] = (0, 0, 0, 0, 1, 1, 2, 2),
+    enable_change_vibe: bool = True,
     slice_configs: Sequence[tuple[str, tuple[int, int], str, str]] = (
         ("miner_slice", (0, 4), "miner_policy", "miner"),
         ("aligner_slice", (4, 6), "aligner_policy", "aligner"),
@@ -161,8 +162,14 @@ def build_two_policy_role_train_tool(
         for policy_name in policy_names
     }
 
-    _set_role_id_assignment(tt.training_env.curriculum, role_ids)
-    _apply_role_conditional_rewards(tt.training_env.curriculum)
+    cc.visit_task_generator_mg_configs(
+        tt.training_env.curriculum.task_generator,
+        lambda env: _configure_role_conditioned_env(
+            env,
+            role_ids=role_ids,
+            enable_change_vibe=enable_change_vibe,
+        ),
+    )
 
     tt.trainer.losses.losses.pop("ppo_actor", None)
     tt.trainer.losses.losses.pop("ppo_critic", None)
@@ -189,6 +196,52 @@ def build_two_policy_role_train_tool(
     return tt
 
 
+def train_two_policy_miner_aligner(
+    run: str | None = None,
+    curriculum: Optional[CurriculumConfig] = None,
+    policy_architecture: Optional[PolicyArchitecture] = None,
+    layout: _CogsGuardLayout = DEFAULT_LAYOUT,
+    num_agents: int = DEFAULT_NUM_AGENTS,
+    max_steps: int = 1000,
+    include_eval_missions: bool = DEFAULT_INCLUDE_EVAL_MISSIONS,
+    include_fixed_maps: bool = DEFAULT_INCLUDE_FIXED_MAPS,
+    max_steps_buckets: Sequence[int] | None = None,
+    seed_span: cc.Span | None = None,
+    event_profiles: Sequence[EventProfile] | None = None,
+) -> tools.TrainTool:
+    """Two-policy 4-miner/4-aligner Coggernaut shape with the reference optimizer block."""
+
+    role_ids = (0, 0, 0, 0, 1, 1, 1, 1)
+    slice_configs = (
+        ("miner_slice", (0, 4), "miner_policy", "miner"),
+        ("aligner_slice", (4, 8), "aligner_policy", "aligner"),
+    )
+
+    tt = build_two_policy_role_train_tool(
+        run=run,
+        curriculum=curriculum,
+        policy_architecture=policy_architecture,
+        variants=("no_objective", "no_clips"),
+        layout=layout,
+        num_agents=num_agents,
+        max_steps=max_steps,
+        include_eval_missions=include_eval_missions,
+        include_fixed_maps=include_fixed_maps,
+        max_steps_buckets=max_steps_buckets,
+        seed_span=seed_span,
+        event_profiles=event_profiles,
+        role_ids=role_ids,
+        enable_change_vibe=False,
+        slice_configs=slice_configs,
+    )
+    tt.trainer.optimizer.learning_rate = 0.00737503357231617
+    tt.trainer.optimizer.momentum = 0.9
+    tt.trainer.optimizer.weight_decay = 0.01
+    tt.trainer.optimizer.eps = 5.0833278919526e-07
+    tt.trainer.optimizer.warmup_steps = 1000
+    return tt
+
+
 def play(
     policy_uris: list[str] | None = None,
     variants: str | Sequence[str] | None = ("no_objective", "randomize_spawns", "tin_man"),
@@ -199,8 +252,7 @@ def play(
 ) -> tools.PlayTool:
     """Interactive play with coggernaut three-role policies."""
     env = _cg_make_env(variants=variants, layout=layout, num_agents=num_agents, max_steps=max_steps)
-    _apply_role_ids(env, role_ids)
-    apply_reward_variants(env, variants=["role_conditional"])
+    _configure_role_conditioned_env(env, role_ids)
     sim = SimulationConfig(suite="cogsguard", name=f"coggernaut_{layout}", env=env)
     return tools.PlayTool(
         sim=sim,
