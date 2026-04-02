@@ -22,6 +22,7 @@ DEFAULT_OBS_NUM_TOKENS = 400
 DEFAULT_FORWARD_PASS_MINIBATCH_TARGET_SIZE = 32768
 DEFAULT_MINIBATCH_SIZE = 131072
 TEAM_NAMES = ("cogs_red", "cogs_blue", "cogs_green", "cogs_yellow")
+FOUR_SCORE_HELD_AVG_METRIC = "env_game/four_score/aligned.junction.held.avg"
 
 
 def make_env(
@@ -125,11 +126,14 @@ def train(
     )
     tool.training_env.forward_pass_minibatch_target_size = int(forward_pass_minibatch_target_size)
     tool.trainer.minibatch_size = int(minibatch_size)
-    # Four-score has no single "cogs" team, so the base Cogsguard progress metric
-    # env_game/cogs/aligned.junction.held stays pinned at zero even when teams are scoring.
-    # Use the per-label reward, which already aggregates the active four-score objective
-    # and stays at a readable scale in console output.
-    tool.stats_reporter.progress_metric = "env_per_label_rewards/four_score"
-    tool.stats_reporter.progress_metric_label = "four_score_reward"
+    # Four-score splits held-junction stats across four teams, so expose a
+    # dedicated aggregate for CLI progress output that is directly comparable
+    # to the single-team Cogsguard held metric.
+    tool.training_env.step_info_keys = tuple(
+        sorted(set(tool.training_env.step_info_keys + (FOUR_SCORE_HELD_AVG_METRIC,)))
+    )
+    tool.stats_reporter.default_zero_metrics = tool.stats_reporter.default_zero_metrics + (FOUR_SCORE_HELD_AVG_METRIC,)
+    tool.stats_reporter.progress_metric = FOUR_SCORE_HELD_AVG_METRIC
+    tool.stats_reporter.progress_metric_label = "held_avg"
     tool.evaluator.simulations = simulations(env=env, cogs_per_team=cogs_per_team, num_teams=num_teams)
     return tool
