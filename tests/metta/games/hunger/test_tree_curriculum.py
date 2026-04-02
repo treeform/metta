@@ -4,7 +4,7 @@ from metta.games.hunger.tree_curriculum import (
     HUNGER_MECHANICS,
     HungerTreeTaskGenerator,
 )
-from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
+from metta.rl.curriculum.curriculum import DiscreteRandomConfig
 from metta.rl.curriculum.tree_curriculum import build_tree_nodes, make_tree_curriculum
 
 _HUNGER_PREFIXES = ("metta.games.hunger.",)
@@ -55,7 +55,7 @@ def test_hunger_tree_task_generator_scopes_env_to_full_hunger_interface() -> Non
         assert next_env.game.id_map().tag_names() == full_env.game.id_map().tag_names()
 
 
-def test_hunger_tree_curriculum_defaults_to_learning_progress() -> None:
+def test_hunger_tree_curriculum_defaults_to_discrete_random() -> None:
     curriculum = make_tree_curriculum(
         game="hunger",
         mechanics=HUNGER_MECHANICS,
@@ -64,7 +64,7 @@ def test_hunger_tree_curriculum_defaults_to_learning_progress() -> None:
         interface_variants=HUNGER_MECHANICS,
         task_generator_config_cls=HungerTreeTaskGenerator.Config,
     )
-    assert isinstance(curriculum.algorithm_config, LearningProgressConfig)
+    assert isinstance(curriculum.algorithm_config, DiscreteRandomConfig)
     assert curriculum.task_generator.generator_cls() is HungerTreeTaskGenerator
 
 

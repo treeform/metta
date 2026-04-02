@@ -1,5 +1,6 @@
 from metta.games.games import make_game
 from metta.games.hunger.tree_curriculum import HUNGER_MECHANICS
+from metta.rl.curriculum.curriculum import DiscreteRandomConfig
 from metta.rl.curriculum.tree_curriculum import (
     TreeTaskGenerator,
     build_tree_nodes,
@@ -61,3 +62,13 @@ def test_make_tree_curriculum_uses_supplied_defaults() -> None:
     generator = curriculum.task_generator.create()
     task_env = generator.get_task(0).config
     assert task_env.game.max_steps == 123
+
+
+def test_make_tree_curriculum_defaults_to_discrete_random() -> None:
+    curriculum = make_tree_curriculum(
+        game="hunger",
+        mechanics=("digest",),
+        interface_variants=HUNGER_MECHANICS,
+    )
+
+    assert isinstance(curriculum.algorithm_config, DiscreteRandomConfig)

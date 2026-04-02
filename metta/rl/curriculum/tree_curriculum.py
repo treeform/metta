@@ -9,8 +9,7 @@ from pydantic import Field
 
 from cogames.variants import VariantRegistry
 from metta.games.games import GAMES, make_game
-from metta.rl.curriculum.curriculum import CurriculumAlgorithmConfig, CurriculumEnvConfig
-from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
+from metta.rl.curriculum.curriculum import CurriculumAlgorithmConfig, CurriculumEnvConfig, DiscreteRandomConfig
 from metta.rl.curriculum.task_generator import TaskGeneratorBase, TaskGeneratorConfig, _auto_bind_config
 from metta.rl.curriculum.types import GeneratedTask
 from mettagrid.config.mettagrid_config import MettaGridConfig
@@ -146,7 +145,7 @@ def make_tree_curriculum(
         interface_variants=list(interface_variants) if interface_variants is not None else None,
         max_combination_size=max_combination_size,
     )
-    algorithm = algorithm_config or LearningProgressConfig.default()
+    algorithm = algorithm_config or DiscreteRandomConfig()
     return CurriculumEnvConfig(
         task_generator=config,
         max_task_id=max_task_id,

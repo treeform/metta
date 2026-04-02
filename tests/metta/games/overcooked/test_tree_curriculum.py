@@ -3,7 +3,7 @@ from metta.games.overcooked.tree_curriculum import (
     OvercookedTreeTaskGenerator,
 )
 from metta.games.overcooked.variants import OVERCOOKED_INTERFACE_VARIANTS, OVERCOOKED_MECHANICS, parse_variants
-from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
+from metta.rl.curriculum.curriculum import DiscreteRandomConfig
 from metta.rl.curriculum.tree_curriculum import build_tree_nodes, make_tree_curriculum
 
 
@@ -48,7 +48,7 @@ def test_overcooked_tree_task_generator_scopes_env_to_full_interface() -> None:
         assert next_env.game.id_map().tag_names() == full_env.game.id_map().tag_names()
 
 
-def test_overcooked_tree_curriculum_defaults_to_learning_progress() -> None:
+def test_overcooked_tree_curriculum_defaults_to_discrete_random() -> None:
     curriculum = make_tree_curriculum(
         game="overcooked",
         mechanics=OVERCOOKED_MECHANICS,
@@ -57,7 +57,7 @@ def test_overcooked_tree_curriculum_defaults_to_learning_progress() -> None:
         interface_variants=OVERCOOKED_INTERFACE_VARIANTS,
         task_generator_config_cls=OvercookedTreeTaskGenerator.Config,
     )
-    assert isinstance(curriculum.algorithm_config, LearningProgressConfig)
+    assert isinstance(curriculum.algorithm_config, DiscreteRandomConfig)
     assert curriculum.task_generator.generator_cls() is OvercookedTreeTaskGenerator
 
 
