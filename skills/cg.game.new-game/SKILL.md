@@ -45,6 +45,12 @@ Read a few nearby examples first: `overcogged` for fixed-map cooperative flows, 
 and role-heavy patterns, and `cogs_vs_clips` for larger multi-system composition. Then read the mettagrid config layer
 to understand:
 
+- **Spatial queries:** `isNear` uses Euclidean distance (dr²+dc²). It cannot distinguish cardinal from diagonal at
+  distance > 1, and has no line-of-sight or occlusion. For mechanics requiring directional propagation (blast arms,
+  projectiles, laser beams) or obstacle blocking (walls stop explosions), use `RaycastQuery` — it walks rays in
+  specified directions, stopping at objects that match blocker filters. For spawning visual markers along ray paths
+  (explosion effects, beam segments), use `RaycastSpawnMutation`. Map directional/line-of-sight mechanics to these
+  primitives during design — do not attempt to approximate them with `isNear`.
 - **Actions:** move (with handler chain), noop, change_vibe, attack. Custom actions require C++ work.
 - **Object lifecycle:** GridObjects are created via map placement or SpawnObjectMutation. There is no standalone "remove
   object" mutation. Removal requires `ResourceTransferMutation` with `remove_source_when_empty=True`. In event context
@@ -69,6 +75,13 @@ to understand:
 Flag engine gaps early. If a mechanic requires C++ changes, scope them as isolated extensions to existing systems (new
 enum values, new config fields, new mutation types) rather than architectural changes. Prefer additive, test-covered
 extensions over one-off bespoke systems.
+
+Plan these deliverables during design, not as an afterthought:
+
+- **Recipe entrypoint:** `recipes/game/<name>.py` with at least a `play()` function. Without this, the game can't be
+  run via `./tools/run.py <game>.play`. Plan it alongside the game, not after.
+- **Vibe restriction:** Define a minimal vibe list with only game-relevant vibes (e.g., `[Vibe("😐", "default"),
+  Vibe("💣", "fire")]`). The default list has 150+ vibes, making the UI unusable.
 
 Lock down a few implementation-sensitive decisions before handing off:
 
@@ -158,11 +171,19 @@ the correct order (e.g., `bomb_1_fuse_tick`, `bomb_2_explode`, `bomb_3_cleanup`)
 
 ### Testing
 
+- **TDD for every new mechanic**, not just bug fixes. Before implementing a mechanic (blast radius, object removal,
+  visual markers), write a test that exercises it and confirm it fails. Then implement and confirm it passes. This
+  catches lifecycle issues (markers created and immediately destroyed), spatial bugs (diagonals hit when they shouldn't
+  be), and timing issues (events firing in unexpected order).
+- **Test what the player sees**, not just what the simulation computes. If explosions should be visible, assert that
+  explosion objects exist in `sim.grid_objects()`. If destroyed crates should be walkable, test that movement succeeds.
+  Headless smoke tests that only check "no crash" miss most gameplay bugs.
+- **Run the game interactively** (`./tools/run.py <game>.play`) and verify mechanics yourself before claiming they work.
+  Headless tests missed explosion markers being created and immediately destroyed (0 visible ticks) in the Bomber game.
 - Use `make_game()` for integration tests, not minimal hand-built configs. Minimal configs miss tag registration,
   event context wiring, and variant module loading.
 - Use `sim.grid_objects()` to verify object counts and state directly — don't use indirect proxies like
   agent-walking-through-cell.
-- Use `MapBuffer.render_full_map(sim.grid_objects())` for headless visual debugging of game state.
 - Write a failing test that reproduces a bug before fixing it. Verify it fails for the right reason.
 
 ### Common Mechanic Patterns
@@ -177,16 +198,25 @@ Study existing games for reusable patterns before inventing new ones:
   ticks down to 0. Two events: one decrements cooldown, one replenishes when cooldown is empty.
 - **Contact interaction:** Move handler with team/tag filters applies mutations when agents collide. Use
   `sharedTagPrefix("team")` to distinguish friend from foe.
-- **Short-lived visual markers:** Spawn GridObjects with `life=1` resource and a cleanup event that removes them
-  after one tick. Use `ResourceTransferMutation` with `remove_source_when_empty=True` for the removal (not
-  `ResourceDeltaMutation`, which does not support object removal).
+- **Short-lived visual markers:** Spawn GridObjects with a `life` resource and a cleanup event that decrements and
+  removes when empty. **Timing matters:** if the spawn event and cleanup event fire on the same tick (common when both
+  are periodic), start with `life=2` so the cleanup decrements to 1 on the spawn tick, then to 0 next tick (1 visible
+  tick). `life=1` results in 0 visible ticks. This depends on event naming — the spawn event must sort alphabetically
+  before the cleanup event. Document this ordering dependency in the code. Use `ResourceTransferMutation` with
+  `remove_source_when_empty=True` for the removal (not `ResourceDeltaMutation`, which does not support object removal).
+- **Directional blast / ray-based effects:** Use `RaycastQuery` as `target_query` for damage events and
+  `RaycastSpawnMutation` to spawn visual markers along the ray path. Both take `directions` (default: 4 cardinal),
+  `max_range`, and `blocker` filters (OR semantics — any match stops the ray). See bomber game for a complete example.
 
 ## Stop Conditions
 
 - Do not start `cg.game.build-game` until the design contract and variant table are written down.
 - Do not implement variants before the base game runs headless without errors.
 - Do not generate art before mechanics are testable.
-- Do not hand off to the user without running headless yourself first.
+- Do not hand off to the user without running the game yourself first — both headless tests and interactive play.
+- Do not silently downgrade mechanics when you hit an engine limitation. If the design calls for range-2 cross-shaped
+  blast and the engine can only do range-1, tell the user: "This requires a C++ extension (e.g., RaycastQuery). Want
+  me to implement it?" Don't quietly reduce the blast radius and move on.
 - Do not assume engine capabilities — read existing game configs and the C++ implementation to verify what's possible.
 - Do not use agent `name` for differentiation — use tags and team_id.
 - Do not claim engine features work without reading the C++ implementation — the Python config layer may reference
