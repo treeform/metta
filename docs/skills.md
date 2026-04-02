@@ -42,12 +42,23 @@ Top-level `cg.game.` entrypoints:
 
 ## Catalog discovery
 
-Do not duplicate the live skill inventory in this file. The canonical catalog is the merged local view exposed in this
-repo at `.claude/skills/`, `.codex/skills/`, and `.cursor/skills/`, built from repo-local `skills/` plus sibling
-`../cogents/skills`.
+Do not duplicate the live skill inventory in this file.
 
-To inspect the current catalog:
+Repo-local metta skills live in `skills/` and are exposed through `.claude/skills/` and `.codex/skills/`.
+Shared plugin-provided skill bundles for Codex are installed globally through the `codex-plugins` setup component and
+exposed under `~/plugins/*/skills/`.
+
+The `pr.` and `st.` Graphite workflows are sourced from the home-local `softmax-plugins` checkout managed by
+`metta install codex-plugins`; they are not repo-local markdown copies under `skills/`.
+
+To inspect repo-local skills:
 
 ```bash
-find -L .cursor/skills -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort
+find -L .codex/skills -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort
+```
+
+To inspect the installed Graphite workflow plugin skills:
+
+```bash
+find -L ~/plugins/pr-workflow/skills -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort
 ```

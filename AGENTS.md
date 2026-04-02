@@ -43,33 +43,27 @@ These are written by claude for claude with love <3. Doing well is admirable and
    we do not fucking want. If you're reaching for `dict.get`, you're either hiding a failure or propping up a dead code
    path. Stop. Make a model. Type it. Validate it. Raw dicts are where bugs go to hide.
 
-## Cogents (Agent Definitions)
+## Skills And Plugins
 
-Shared skills, subagents, and prompts live in the separate [`Metta-AI/cogents`](https://github.com/Metta-AI/cogents)
-repo, cloned as a sibling directory. Repo-local metta skills live in `skills/`. The local tool-facing skill catalog is a
-generated merge of `skills/`, `../cogents/skills`, and `../cogents/src/mind/skills`. Earlier roots shadow later ones,
-so repo-local metta skills stay canonical when names drift. The catalog is exposed through symlinks in this repo:
+Repo-local metta skills live in `skills/`, and `.claude/skills` plus `.codex/skills` point directly at that folder.
 
-- `.claude/skills` → `../.local/skills-catalog`
-- `.claude/agents` → `../../cogents/subagents`
-- `.codex/skills` → `../.local/skills-catalog`
-- `.codex/agents` → `../../cogents/subagents`
-- `.codex/resources` → `../../cogents/prompts`
-- `.cursor/skills` → `../.local/skills-catalog`
-- `.cursor/agents` → `../../cogents/subagents`
-- `.agent/prompts` → `../../cogents/prompts`
-- `.agent/subagents` → `../../cogents/subagents`
+Shared Graphite workflow skills live in `Metta-AI/softmax-plugins`.
 
-To set up cogents (clone/update + merged skill catalog + symlinks + checkout verification):
+- Claude loads them through the GitHub marketplace declared in `.claude/settings.json`.
+- Codex loads them globally from the home-local checkout managed by `metta install codex-plugins`, which repairs
+  `~/.agents/plugins/marketplace.json` and `~/plugins/<name>` symlinks.
+
+Fresh checkouts should use the standard repo bootstrap:
 
 ```bash
-./scripts/setup-cogents.sh
+./install.sh
 ```
 
-To sync the merged local catalog to your global `~/.claude/skills` and `~/.codex/skills`:
+That sets up the global Codex marketplace checkout at `~/repos/softmax-plugins` when the `codex-plugins` component is
+enabled for your profile. To inspect whether the checkout is missing or stale:
 
 ```bash
-./scripts/skills-sync.sh
+metta status --components codex-plugins
 ```
 
 ## Setup

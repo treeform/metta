@@ -161,6 +161,33 @@ app = typer.Typer(
 )
 
 
+def _default_status_label(module: "SetupModule", status_data: SetupModuleStatus) -> str:
+    connected_as = status_data.connected_as
+    expected = status_data.expected
+
+    if not status_data.installed:
+        return "NOT INSTALLED"
+    if connected_as is None:
+        if expected is None:
+            return "OK"
+        return "NOT CONNECTED"
+    if expected is None:
+        return "OK"
+    if module.status_matches_expected(status_data):
+        return "OK"
+    return "WRONG ACCOUNT"
+
+
+def _colorize_status(status: str) -> str:
+    if status == "OK":
+        color = "green"
+    elif status in {"NOT INSTALLED", "NOT CONNECTED", "BROKEN"}:
+        color = "red"
+    else:
+        color = "yellow"
+    return f"[{color}]{status}[/{color}]"
+
+
 def _ensure_components_initialized() -> None:
     """Load setup components on demand for commands that need them."""
     cli._init_all()
@@ -269,7 +296,7 @@ def cmd_install(
     info(f"\nInstalling {len(modules)} components...\n")
 
     for module in modules:
-        force_install = force and (components is None) or (components is not None and module.name in components)
+        force_install = force and (components is None or module.name in components)
         info(f"[{module.name}] {module.description}" + (" (force install)" if force_install else ""))
 
         if module.install_once and module.check_installed() and not force_install:
@@ -321,9 +348,10 @@ def cmd_status(
     table = Table(title="Component Status", show_header=True, header_style="bold magenta")
     table.add_column("Component", style="cyan", no_wrap=True)
     table.add_column("Installed", justify="center")
-    table.add_column("Connected As")
+    table.add_column("Current")
     table.add_column("Expected")
     table.add_column("Status", justify="center")
+    table.add_column("Detail")
 
     for module in modules:
         if module.name not in module_status:
@@ -337,22 +365,17 @@ def cmd_status(
         installed_str = "Yes" if installed else "No"
         connected_str = cli._truncate(connected_as or "-", 25)
         expected_str = cli._truncate(expected or "-", 20)
+        status_label = status_data.state or _default_status_label(module, status_data)
+        detail_str = cli._truncate(status_data.detail or "-", 48)
 
-        if not installed:
-            status = "[red]NOT INSTALLED[/red]"
-        elif connected_as is None:
-            if expected is None:
-                status = "[green]OK[/green]"
-            else:
-                status = "[red]NOT CONNECTED[/red]"
-        elif expected is None:
-            status = "[green]OK[/green]"
-        elif expected in connected_as:
-            status = "[green]OK[/green]"
-        else:
-            status = "[yellow]WRONG ACCOUNT[/yellow]"
-
-        table.add_row(module.name, installed_str, connected_str, expected_str, status)
+        table.add_row(
+            module.name,
+            installed_str,
+            connected_str,
+            expected_str,
+            _colorize_status(status_label),
+            detail_str,
+        )
 
     console = Console()
     console.print(table)
@@ -378,16 +401,7 @@ def cmd_status(
             "Set POLICY_REMOTE_PREFIX or rerun 'metta configure aws'."
         )
     could_force_install = [
-        name
-        for name, data in module_status.items()
-        if (
-            not data.installed  # Not installed
-            or (  # Expected to be connected as a specific account, but is not, and can remediate through force install
-                data.expected is not None
-                and data.connected_as != data.expected
-                and modules_by_name[name].can_remediate_connected_status_with_install
-            )
-        )
+        name for name, data in module_status.items() if modules_by_name[name].can_remediate_status_with_install(data)
     ]
     if could_force_install and not non_interactive and sys.stdin.isatty():
         if typer.confirm(f"\nForce install {', '.join(could_force_install)} to attempt to resolve issues?"):

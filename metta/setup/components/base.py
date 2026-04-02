@@ -17,6 +17,8 @@ class SetupModuleStatus(BaseModel):
     installed: bool
     connected_as: str | None
     expected: str | None
+    state: str | None = None
+    detail: str | None = None
 
 
 class SetupModule(ABC):
@@ -177,6 +179,18 @@ class SetupModule(ABC):
         - check_connected_as does not match the expected value
         """
         return False
+
+    def status_matches_expected(self, status: SetupModuleStatus) -> bool:
+        return (
+            status.expected is not None and status.connected_as is not None and status.expected in status.connected_as
+        )
+
+    def can_remediate_status_with_install(self, status: SetupModuleStatus) -> bool:
+        return not status.installed or (
+            status.expected is not None
+            and not self.status_matches_expected(status)
+            and self.can_remediate_connected_status_with_install
+        )
 
     def get_configuration_options(self) -> dict[str, tuple[Any, str]]:
         """

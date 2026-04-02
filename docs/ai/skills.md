@@ -8,22 +8,30 @@ Prefix conventions and namespaces live in `docs/skills.md`.
 
 ### For Claude Code + Codex
 
-In this repo, `.claude/skills` and `.codex/skills` symlink to a generated merged catalog at `.local/skills-catalog`.
-`./scripts/setup-cogents.sh` clones or fast-forwards the sibling `../cogents` checkout, verifies the shared checkout
-layout, and rebuilds the merged catalog with precedence:
+In this repo, `.claude/skills` and `.codex/skills` both point directly at repo-local `skills/`.
 
-- `metta/skills`
-- `../cogents/skills`
-- `../cogents/src/mind/skills`
+Graphite workflow skills that moved out of `metta` live in `Metta-AI/softmax-plugins`.
 
-If the same skill name exists in multiple roots, the earlier root shadows the later one in the generated catalog.
-The setup flow also warns when same-named skills differ across roots so drift is visible without breaking the local
-catalog.
-If you want to install that merged catalog outside the repo, run:
+- Claude resolves them through the GitHub marketplace declared in `.claude/settings.json`.
+- Codex resolves them globally from the home-local checkout managed by `metta install codex-plugins`.
+
+Fresh checkouts should run:
 
 ```bash
-./scripts/skills-sync.sh
+./install.sh
 ```
+
+That ensures the shared Codex marketplace checkout exists at `~/repos/softmax-plugins`, repairs
+`~/.agents/plugins/marketplace.json`, and creates stable `~/plugins/<name>` symlinks for the shared Codex plugins.
+
+To inspect whether the shared checkout is missing, stale, or off-branch:
+
+```bash
+metta status --components codex-plugins
+```
+
+If you previously used the old global sync path for `pr.*` or `st.*`, remove those stale `~/.codex/skills/*` symlinks.
+The home-local Codex marketplace wiring is now the intended source for the migrated Graphite workflows.
 
 ### For Cursor
 
@@ -32,15 +40,19 @@ depending on a duplicate list in this repo.
 
 ## Discovering Skills
 
-Do not maintain a second copy of the live skill inventory in `metta`. The live catalog is the merged local view exposed
-through `.claude/skills`, `.codex/skills`, and `.cursor/skills`, built from `metta/skills`, sibling
-`../cogents/skills`, and the legacy/runtime fallback tree at `../cogents/src/mind/skills`.
+Do not maintain a second copy of the live skill inventory in `metta`.
 
-To inspect the current shared skills:
+To inspect repo-local skills:
 
 ```bash
-find -L .cursor/skills -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort
+find -L .codex/skills -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort
+```
+
+To inspect the installed shared Graphite workflow plugin skills:
+
+```bash
+find -L ~/plugins/pr-workflow/skills -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort
 ```
 
 Use `docs/skills.md` for namespace conventions and the live definitions under `.claude/skills/<skill-name>/SKILL.md`,
-`.codex/skills/<skill-name>/SKILL.md`, or `.cursor/skills/<skill-name>/SKILL.md`.
+`.codex/skills/<skill-name>/SKILL.md`, or `~/plugins/pr-workflow/skills/<skill-name>/SKILL.md`.

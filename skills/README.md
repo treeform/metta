@@ -1,29 +1,34 @@
 # Skills
 
-This folder keeps repo-local metta skill definitions. Shared and runtime-fallback skills live in the sibling `cogents`
-checkout.
+This folder keeps repo-local metta skill definitions.
 
 Layout
 
 - Each skill lives at `skills/<name>/SKILL.md`.
 - The `SKILL.md` file keeps the same YAML front matter format used by Codex.
 
-Installing skills locally
+Codex wiring
 
-- Run `./scripts/setup-cogents.sh` to clone or fast-forward `../cogents`, verify the shared checkout layout, and rebuild
-  the merged local skill catalog at `.local/skills-catalog`.
-- To install skills outside the repo, run `./scripts/skills-sync.sh`.
+- `.claude/skills` and `.codex/skills` both point directly at this folder.
+- Graphite workflow skills are not copied into this repo-local catalog anymore. The migrated `pr.*` and `st.*` skills
+  come from the global `softmax-plugins` checkout managed by `metta install codex-plugins` and are exposed through the
+  home-local Codex marketplace under `~/plugins/`.
+
+Update flow
+
+- Fresh checkouts should run `./install.sh`, which installs the `codex-plugins` setup component for Softmax profiles.
+- To inspect whether the global checkout is missing or stale, run `metta status --components codex-plugins`.
+- If you previously synced `pr.*` or `st.*` into `~/.codex/skills`, remove those old global symlinks so the repo-local
+  marketplace wiring is the only source for the migrated Graphite workflows.
+- To inspect the plugin-provided Graphite skills, run:
+
+```bash
+find -L ~/plugins/pr-workflow/skills -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort
+```
 
 Notes
 
-- This repo does not assume a fixed Claude Code skills directory. Set `CLAUDE_SKILLS_DIR` explicitly.
-- The live catalog is built with precedence:
-  `metta/skills` -> `../cogents/skills` -> `../cogents/src/mind/skills`.
-- Skills should live in the repo where they are actually used. Keep metta-specific operator skills here, shared markdown
-  skills in `../cogents/skills`, and legacy/runtime fallback markdown skills in `../cogents/src/mind/skills` until
-  they are migrated.
-- If the same skill name exists in multiple roots, the earlier root shadows the later one.
-- `./scripts/setup-cogents.sh` warns when same-named skills drift across roots so cleanup candidates stay visible.
+- Keep metta-specific skills in `skills/`.
+- Keep shared Graphite workflow skills in `Metta-AI/softmax-plugins`.
 - Use a `.private` file in a skill directory to exclude it from bulk sync if needed.
-- Discover the live merged catalog from `.claude/skills`, `.codex/skills`, or `.cursor/skills`.
 - `docs/ai/skills.md` explains setup and discovery instead of duplicating the inventory.
