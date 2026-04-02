@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Literal, Optional, Tuple
 
 import numpy as np
+import psutil
 import torch
 from pydantic import Field, model_validator
 from torch import Tensor
@@ -243,12 +244,45 @@ class VectorizedTrainingEnvironment(TrainingEnvironment):
             num_workers = 1
             async_factor = 1
         else:
+            logical_cpu_count = os.cpu_count() or 1
+            physical_cpu_count = psutil.cpu_count(logical=False)
+            worker_cpu_budget = physical_cpu_count or logical_cpu_count
+            if physical_cpu_count is None:
+                logger.warning(
+                    "Could not determine physical CPU count; using logical CPU count as the multiprocessing "
+                    "worker budget: %d",
+                    logical_cpu_count,
+                )
             if cfg.auto_workers:
+                num_gpus = torch.cuda.device_count() or 1
                 num_workers = _auto_num_workers(
-                    cpu_count=os.cpu_count() or 1,
-                    num_gpus=torch.cuda.device_count() or 1,
+                    cpu_count=worker_cpu_budget,
+                    num_gpus=num_gpus,
                     forward_pass_minibatch_target_size=cfg.forward_pass_minibatch_target_size,
                     num_agents=self._num_agents,
+                )
+                if physical_cpu_count is not None and physical_cpu_count != logical_cpu_count:
+                    logical_workers = _auto_num_workers(
+                        cpu_count=logical_cpu_count,
+                        num_gpus=num_gpus,
+                        forward_pass_minibatch_target_size=cfg.forward_pass_minibatch_target_size,
+                        num_agents=self._num_agents,
+                    )
+                    if logical_workers != num_workers:
+                        logger.warning(
+                            "Auto worker sizing capped multiprocessing workers to the physical CPU budget: "
+                            "logical_cores=%d physical_cores=%d auto_workers=%d -> %d",
+                            logical_cpu_count,
+                            physical_cpu_count,
+                            logical_workers,
+                            num_workers,
+                        )
+            if num_workers > worker_cpu_budget:
+                budget_name = "physical_cpu_cores" if physical_cpu_count is not None else "logical_cpu_cores"
+                raise ValueError(
+                    "training_env.num_workers exceeds the multiprocessing worker budget: "
+                    f"num_workers={num_workers}, {budget_name}={worker_cpu_budget}. "
+                    "Lower num_workers or enable auto_workers."
                 )
 
         # Calculate batch sizes
@@ -260,6 +294,20 @@ class VectorizedTrainingEnvironment(TrainingEnvironment):
         )
 
         self._num_workers = num_workers
+
+        logger.info(
+            "Creating vectorized training environment: source=%s vectorization=%s auto_workers=%s "
+            "num_agents=%d num_workers=%d async_factor=%d target_batch_size=%d batch_size=%d num_envs=%d",
+            cfg.source,
+            cfg.vectorization,
+            cfg.auto_workers,
+            self._num_agents,
+            num_workers,
+            async_factor,
+            self._target_batch_size,
+            self._batch_size,
+            self._num_envs,
+        )
 
         # Create replay writer if replay writing is enabled
         replay_writer = None
@@ -300,6 +348,7 @@ class VectorizedTrainingEnvironment(TrainingEnvironment):
 
         # Initialize environment with seed
         self._vecenv.async_reset(cfg.seed)
+        logger.info("Issued initial async reset for vectorized training environment with seed=%d", cfg.seed)
 
     def __repr__(self) -> str:
         return (

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import torch
+
 import metta.tools.train as train_mod
 
 
@@ -7,7 +9,7 @@ def _run_start_method(
     monkeypatch,
     *,
     current_start_method: str,
-    system_device: str = "cuda:0",
+    device: str = "cuda:0",
     vectorization: str = "multiprocessing",
 ) -> tuple[str, list[tuple[str, bool]]]:
     set_calls: list[tuple[str, bool]] = []
@@ -25,7 +27,7 @@ def _run_start_method(
     )
 
     start_method = train_mod._ensure_safe_env_worker_start_method(
-        system_device=system_device,
+        device=torch.device(device),
         vectorization=vectorization,
     )
     return start_method, set_calls

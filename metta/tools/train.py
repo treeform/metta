@@ -88,12 +88,13 @@ def _default_policy_architecture() -> PolicyArchitecture:
 def _prewarm_cuda_extensions(
     *,
     distributed_helper: DistributedHelper,
-    system_device: str,
+    device: torch.device,
     policy_assets: dict[str, PolicyAssetConfig],
 ) -> None:
-    if torch.device(system_device).type != "cuda":
+    if device.type != "cuda":
         return
 
+    logger.info("Prewarming CUDA policy kernels")
     if distributed_helper.is_master():
         from cortex import prewarm_policy_kernels  # noqa: PLC0415
 
@@ -101,14 +102,15 @@ def _prewarm_cuda_extensions(
             prewarm_policy_kernels(asset.architecture)
 
     distributed_helper.synchronize()
+    logger.info("Finished prewarming CUDA policy kernels")
 
 
-def _ensure_safe_env_worker_start_method(*, system_device: str, vectorization: str) -> str:
+def _ensure_safe_env_worker_start_method(*, device: torch.device, vectorization: str) -> str:
     start_method = multiprocessing.get_start_method(allow_none=True)
     if (
         platform.system() != "Darwin"
         and vectorization == "multiprocessing"
-        and torch.device(system_device).type == "cuda"
+        and device.type == "cuda"
         and start_method in (None, "fork")
     ):
         logger.warning(
@@ -311,13 +313,14 @@ class TrainTool(Tool):
 
     def invoke(self, args: dict[str, str]) -> int | None:
         distributed_helper = DistributedHelper(self.system)
+        device = torch.device(distributed_helper.config.device)
         start_method = _ensure_safe_env_worker_start_method(
-            system_device=str(self.system.device),
+            device=device,
             vectorization=self.training_env.vectorization,
         )
         _prewarm_cuda_extensions(
             distributed_helper=distributed_helper,
-            system_device=str(self.system.device),
+            device=device,
             policy_assets=self.policy_assets,
         )
 
@@ -365,7 +368,9 @@ class TrainTool(Tool):
             if distributed_helper.is_master() and self.stats_server_uri:
                 stats_future = preflight_executor.submit(self._maybe_create_stats_client, distributed_helper)
 
+        logger.info("Initializing vectorized training environment")
         env = VectorizedTrainingEnvironment(self.training_env, supervisor_policy_spec=supervisor_policy_spec)
+        logger.info("Vectorized training environment ready")
 
         cuda_teacher = None
         if self.training_env.cuda_teacher_policy_uri:
@@ -373,7 +378,7 @@ class TrainTool(Tool):
 
             cuda_teacher = CudaTeacherRunner(
                 policy_uri=self.training_env.cuda_teacher_policy_uri,
-                device=torch.device(self.system.device),
+                device=device,
                 policy_env_info=env.policy_env_info,
             )
 
@@ -383,7 +388,7 @@ class TrainTool(Tool):
             if distributed_helper.is_master() and self.stats_server_uri:
                 stats_client = self._maybe_create_stats_client(distributed_helper)
 
-        self._configure_torch_backends()
+        self._configure_torch_backends(device=device)
 
         if storage_future:
             storage_decision = storage_future.result()
@@ -446,7 +451,13 @@ class TrainTool(Tool):
         if self.losses is not None:
             self.trainer.losses = self.losses
 
-        trainer = self._initialize_trainer(env, policy_assets, distributed_helper, cuda_teacher=cuda_teacher)
+        trainer = self._initialize_trainer(
+            env,
+            policy_assets,
+            distributed_helper,
+            device=device,
+            cuda_teacher=cuda_teacher,
+        )
 
         self._log_run_configuration(distributed_helper, checkpoint_manager, env)
 
@@ -464,6 +475,7 @@ class TrainTool(Tool):
                 self._register_components(
                     trainer=trainer,
                     env=env,
+                    device=device,
                     distributed_helper=distributed_helper,
                     checkpoint_manager=checkpoint_manager,
                     stats_client=stats_client,
@@ -502,6 +514,7 @@ class TrainTool(Tool):
         policy_assets: PolicyAssetRegistry,
         distributed_helper: DistributedHelper,
         *,
+        device: torch.device,
         cuda_teacher=None,
     ) -> Trainer:
         expected_batch_size = env.total_parallel_agents * self.trainer.bptt_horizon
@@ -531,7 +544,7 @@ class TrainTool(Tool):
             policy_assets=policy_assets,
             losses_cfg=self.trainer.losses,
             trajectory_isolation=self.trajectory_isolation,
-            device=torch.device(self.system.device),
+            device=device,
             distributed_helper=distributed_helper,
             run_name=self.run,
             cuda_teacher=cuda_teacher,
@@ -634,6 +647,7 @@ class TrainTool(Tool):
         *,
         trainer: Trainer,
         env: VectorizedTrainingEnvironment,
+        device: torch.device,
         distributed_helper: DistributedHelper,
         checkpoint_manager: CheckpointManager,
         stats_client: Optional[StatsClient],
@@ -684,6 +698,7 @@ class TrainTool(Tool):
             components.append(
                 self._build_evaluator_component(
                     env=env,
+                    device=device,
                     run_name=run_name,
                     stats_client=stats_client,
                     wandb_run=wandb_run,
@@ -735,6 +750,7 @@ class TrainTool(Tool):
         self,
         *,
         env: VectorizedTrainingEnvironment,
+        device: torch.device,
         run_name: str,
         stats_client: Optional[StatsClient],
         wandb_run: WandbRun | None,
@@ -742,7 +758,6 @@ class TrainTool(Tool):
         if self.evaluator.epoch_interval <= 0:
             return NoOpEvaluator()
 
-        device = torch.device(self.system.device)
         if self.training_env.source == "external":
             if self.training_env.external is None:
                 raise ValueError("External evaluator requires training_env.external")
@@ -764,8 +779,8 @@ class TrainTool(Tool):
             wandb_run=wandb_run,
         )
 
-    def _configure_torch_backends(self) -> None:
-        if not torch.cuda.is_available():
+    def _configure_torch_backends(self, *, device: torch.device) -> None:
+        if device.type != "cuda":
             return
 
         # Opportunistically enable flash attention when available
