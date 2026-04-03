@@ -4,6 +4,7 @@ import metta.rl.curriculum as cc
 from metta.app_backend.tournament.referees.envs import get_game
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from recipes.experiment import coggernaut
+from recipes.experiment import cogsguard_coggerbro as coggerbro
 
 
 def test_coggernaut_applies_role_vibes_to_curriculum_leaf_envs() -> None:
@@ -36,6 +37,69 @@ def test_coggernaut_applies_role_vibes_to_curriculum_leaf_envs() -> None:
         assert [feature.name for feature in pei.obs_features] == season_feature_names
 
 
+def test_coggernaut_slice_configs_define_role_assignment() -> None:
+    tool = coggernaut.build_role_train_tool(
+        slice_configs=(
+            ("aligner_slice", (0, 3, 6), "aligner_policy", "aligner"),
+            ("miner_slice", (1, 4, 7), "miner_policy", "miner"),
+            ("scrambler_slice", (2, 5), "scrambler_policy", "scrambler"),
+        )
+    )
+    envs = []
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+
+    assert envs
+    vibe_names = envs[0].game.vibe_names
+    expected_vibes = [
+        vibe_names.index("aligner"),
+        vibe_names.index("miner"),
+        vibe_names.index("scrambler"),
+        vibe_names.index("aligner"),
+        vibe_names.index("miner"),
+        vibe_names.index("scrambler"),
+        vibe_names.index("aligner"),
+        vibe_names.index("miner"),
+    ]
+    assert envs[0].game.actions.change_vibe.vibes == []
+    assert [agent.vibe for agent in envs[0].game.agents] == expected_vibes
+
+
+def test_coggernaut_train_evaluator_matches_fixed_role_surface() -> None:
+    tool = coggernaut.train()
+    eval_env = tool.evaluator.simulations[0].env
+
+    vibe_names = eval_env.game.vibe_names
+    expected_vibes = [
+        vibe_names.index("miner"),
+        vibe_names.index("aligner"),
+        vibe_names.index("scrambler"),
+        vibe_names.index("miner"),
+        vibe_names.index("aligner"),
+        vibe_names.index("scrambler"),
+        vibe_names.index("miner"),
+        vibe_names.index("aligner"),
+    ]
+    assert eval_env.game.actions.change_vibe.enabled is False
+    assert eval_env.game.actions.change_vibe.vibes == []
+    assert [agent.vibe for agent in eval_env.game.agents] == expected_vibes
+    assert "miner_gained" in eval_env.game.agents[0].rewards
+    assert "aligner_gained" in eval_env.game.agents[1].rewards
+    assert "scrambler_gained" in eval_env.game.agents[2].rewards
+
+
+def test_coggerbro_train_evaluator_matches_fixed_role_surface() -> None:
+    tool = coggerbro.train()
+    eval_env = tool.evaluator.simulations[0].env
+
+    vibe_names = eval_env.game.vibe_names
+    expected_vibes = [vibe_names.index("miner"), vibe_names.index("aligner")] * 4
+    assert eval_env.game.actions.change_vibe.enabled is False
+    assert eval_env.game.actions.change_vibe.vibes == []
+    assert [agent.vibe for agent in eval_env.game.agents] == expected_vibes
+    assert "miner_gained" in eval_env.game.agents[0].rewards
+    assert "aligner_gained" in eval_env.game.agents[1].rewards
+
+
 def test_train_two_policy_miner_aligner_matches_two_role_shape() -> None:
     tool = coggernaut.train_two_policy_miner_aligner()
 
@@ -58,6 +122,7 @@ def test_train_two_policy_miner_aligner_matches_two_role_shape() -> None:
     for env in envs:
         assert all("role_id" not in agent.inventory.initial for agent in env.game.agents)
         assert env.game.actions.change_vibe.enabled is False
+        assert env.game.actions.change_vibe.vibes == []
         vibe_names = env.game.vibe_names
         expected_vibes = [vibe_names.index("miner"), vibe_names.index("aligner")] * 4
         assert [agent.vibe for agent in env.game.agents] == expected_vibes

@@ -20,6 +20,7 @@ from cortex.rl.feature_extractors import BoxCNNFeatureExtractorConfig
 import metta.rl.curriculum as cc
 import metta.tools as tools
 from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile
+from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.curriculum.curriculum import CurriculumConfig
@@ -49,7 +50,11 @@ from recipes.experiment.cogsguard import (
 from recipes.experiment.cogsguard import (
     train as _cg_train,
 )
-from recipes.experiment.cogsguard_roles import apply_fixed_role_vibes_to_curriculum
+from recipes.experiment.cogsguard_roles import (
+    apply_fixed_role_vibes,
+    apply_fixed_role_vibes_to_curriculum,
+    modulo_role_assignments,
+)
 
 _HOLD_STEPS = 2_500_000_000
 _ANNEAL_STEPS = 3_000_000_000
@@ -131,8 +136,12 @@ def train(
         ),
     }
 
-    apply_fixed_role_vibes_to_curriculum(tt.training_env.curriculum, ("miner", "aligner"))
+    role_names_by_agent = modulo_role_assignments(num_agents=num_agents, role_names=("miner", "aligner"))
+    apply_fixed_role_vibes_to_curriculum(tt.training_env.curriculum, role_names_by_agent)
     _apply_role_conditional_rewards(tt.training_env.curriculum)
+    for simulation in tt.evaluator.simulations:
+        apply_fixed_role_vibes(simulation.env, role_names_by_agent)
+        apply_reward_variants(simulation.env, variants=["role_conditional"])
 
     # -- Losses: per-side actor/critic + shared action_supervised per side --
     tt.trainer.losses.losses.pop("ppo_actor", None)

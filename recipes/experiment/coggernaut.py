@@ -45,9 +45,11 @@ from recipes.experiment.cogsguard import (
     train as _cg_train,
 )
 from recipes.experiment.cogsguard_roles import (
+    ROLE_CONDITIONAL_ROLE_NAMES,
     apply_fixed_role_vibes,
     apply_fixed_role_vibes_to_curriculum,
-    validate_role_agent_groups,
+    modulo_role_assignments,
+    role_assignments_from_slices,
 )
 
 _DEFAULT_EVENT_PROFILES: list[EventProfile] = [DEFAULT_EVENT_PROFILE]
@@ -82,7 +84,6 @@ def build_role_train_tool(
     seed_span: cc.Span | None = None,
     event_profiles: Sequence[EventProfile] | None = None,
     run_name_prefix: str = "coggernaut_three_roles",
-    role_names: Sequence[str] = ("miner", "aligner", "scrambler"),
     slice_configs: Sequence[tuple[str, tuple[int, ...], str, str]] = (
         ("miner_slice", (0, 3, 6), "miner_policy", "miner"),
         ("aligner_slice", (1, 4, 7), "aligner_policy", "aligner"),
@@ -91,10 +92,17 @@ def build_role_train_tool(
 ) -> tools.TrainTool:
     if event_profiles is None:
         event_profiles = _DEFAULT_EVENT_PROFILES
-    validate_role_agent_groups(
+    loss_suffixes = [loss_suffix for _, _, _, loss_suffix in slice_configs]
+    unsupported_role_names = sorted(set(loss_suffixes) - ROLE_CONDITIONAL_ROLE_NAMES)
+    if unsupported_role_names:
+        supported_role_names = ", ".join(sorted(ROLE_CONDITIONAL_ROLE_NAMES))
+        raise ValueError(
+            f"Coggernaut slice loss_suffix values must be supported role names, got {unsupported_role_names}. "
+            f"Supported role names: {supported_role_names}"
+        )
+    role_names_by_agent = role_assignments_from_slices(
         num_agents=num_agents,
-        role_names=role_names,
-        agent_groups=(agent_indices for _, agent_indices, _, _ in slice_configs),
+        slice_roles=((agent_indices, loss_suffix) for _, agent_indices, _, loss_suffix in slice_configs),
     )
 
     variants_with_role_conditional = _with_role_conditional(variants)
@@ -130,12 +138,15 @@ def build_role_train_tool(
         for policy_name in policy_names
     }
 
-    apply_fixed_role_vibes_to_curriculum(tt.training_env.curriculum, role_names)
+    apply_fixed_role_vibes_to_curriculum(tt.training_env.curriculum, role_names_by_agent)
     _apply_role_conditional_rewards(tt.training_env.curriculum)
+    for simulation in tt.evaluator.simulations:
+        apply_fixed_role_vibes(simulation.env, role_names_by_agent)
+        apply_reward_variants(simulation.env, variants=["role_conditional"])
 
     tt.trainer.losses.losses.pop("ppo_actor", None)
     tt.trainer.losses.losses.pop("ppo_critic", None)
-    for _, _, _, loss_suffix in slice_configs:
+    for loss_suffix in loss_suffixes:
         tt.trainer.losses.add_loss(f"ppo_actor_{loss_suffix}", PPOActorConfig())
         tt.trainer.losses.add_loss(f"ppo_critic_{loss_suffix}", PPOCriticConfig())
 
@@ -173,7 +184,6 @@ def build_two_policy_role_train_tool(
     seed_span: cc.Span | None = None,
     event_profiles: Sequence[EventProfile] | None = None,
     run_name_prefix: str = "coggernaut_two_roles",
-    role_names: Sequence[str] = ("miner", "aligner"),
     slice_configs: Sequence[tuple[str, tuple[int, ...], str, str]] = (
         ("miner_slice", (0, 2, 4, 6), "miner_policy", "miner"),
         ("aligner_slice", (1, 3, 5, 7), "aligner_policy", "aligner"),
@@ -193,7 +203,6 @@ def build_two_policy_role_train_tool(
         seed_span=seed_span,
         event_profiles=event_profiles,
         run_name_prefix=run_name_prefix,
-        role_names=role_names,
         slice_configs=slice_configs,
     )
 
@@ -227,7 +236,6 @@ def train_two_policy_miner_aligner(
         seed_span=seed_span,
         event_profiles=event_profiles,
         run_name_prefix="coggernaut_two_policy_miner_aligner",
-        role_names=("miner", "aligner"),
         slice_configs=(
             ("miner_slice", (0, 2, 4, 6), "miner_policy", "miner"),
             ("aligner_slice", (1, 3, 5, 7), "aligner_policy", "aligner"),
@@ -251,7 +259,8 @@ def play(
 ) -> tools.PlayTool:
     """Interactive play with coggernaut policies."""
     env = _cg_make_env(variants=variants, layout=layout, num_agents=num_agents, max_steps=max_steps)
-    apply_fixed_role_vibes(env, role_names)
+    role_names_by_agent = modulo_role_assignments(num_agents=num_agents, role_names=role_names)
+    apply_fixed_role_vibes(env, role_names_by_agent)
     apply_reward_variants(env, variants=["role_conditional"])
     sim = SimulationConfig(suite="cogsguard", name=f"coggernaut_{layout}", env=env)
     return tools.PlayTool(
