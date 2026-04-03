@@ -78,6 +78,18 @@ class TestCogsguardEnvironment:
 
         assert env_feature_names == season_feature_names
 
+    def test_make_env_no_vibes_variant_disables_change_vibe(self) -> None:
+        env_config = cogsguard.make_env(
+            num_agents=8,
+            max_steps=100,
+            variants=("no_clips", "no_vibes"),
+        )
+
+        pei = PolicyEnvInterface.from_mg_cfg(env_config)
+
+        assert env_config.game.actions.change_vibe.enabled is False
+        assert pei.vibe_action_names == []
+
     def test_make_cogsguard_mission_can_configure_clips_before_make_env(self) -> None:
         mission = cogsguard._make_cogsguard_mission(
             num_agents=8,
@@ -339,6 +351,40 @@ def test_train_does_not_enable_teacher_by_default() -> None:
     assert tool.training_env.step_info_keys == cogsguard.LIVE_CVC_STEP_INFO_KEYS
     assert "env_game/cogs/aligned.junction.held" in tool.training_env.step_info_keys
     assert "env_game/clips/aligned.junction.held" in tool.training_env.step_info_keys
+
+
+def test_train_no_vibes_variant_disables_change_vibe_for_training_and_eval_envs() -> None:
+    teacher_uri = "metta://policy/67e1606e-ded2-4273-9deb-ed6812d65fbb"
+    tool = cogsguard.train(
+        variants=("no_clips", "no_vibes"),
+        teacher=TeacherConfig(policy_uri=teacher_uri, mode="scripted.eer_cloner.mixed"),
+    )
+
+    envs: list = []
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+
+    assert envs
+    assert all(env.game.actions.change_vibe.enabled is False for env in envs)
+    assert tool.training_env.supervisor_policy_uri == teacher_uri
+    assert tool.trainer.losses.has_loss("eer_cloner")
+    assert not tool.trainer.losses.has_loss("ppo_vibe_actor")
+
+    eval_env = tool.evaluator.simulations[0].env
+    assert eval_env is not None
+    assert eval_env.game.actions.change_vibe.enabled is False
+    assert PolicyEnvInterface.from_mg_cfg(eval_env).vibe_action_names == []
+
+
+@pytest.mark.parametrize("factory_name", ["miner", "scout"])
+def test_role_train_defaults_use_no_vibes_variant(factory_name: str) -> None:
+    tool = getattr(cogsguard, factory_name)()
+
+    envs: list = []
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+
+    assert envs
+    assert all(env.game.actions.change_vibe.enabled is False for env in envs)
+    assert not tool.trainer.losses.has_loss("ppo_vibe_actor")
 
 
 def test_train_uses_tuned_defaults_as_single_source_of_truth() -> None:

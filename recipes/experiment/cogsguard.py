@@ -136,20 +136,28 @@ def _apply_tuned_params(target: object, prefix: str) -> None:
             _setattr_path(target, key.removeprefix(prefix_with_dot), value)
 
 
-def _overrides_disable_change_vibe(overrides: object) -> bool:
-    if not isinstance(overrides, dict):
-        return False
-    if "game.actions.change_vibe.enabled" not in overrides:
-        return False
-    return overrides["game.actions.change_vibe.enabled"] is False
-
-
 def _vibe_actions_enabled(*, training_env_cfg: TrainingEnvironmentConfig) -> bool:
     task_gen = training_env_cfg.curriculum.task_generator
-    if _overrides_disable_change_vibe(getattr(task_gen, "overrides", None)):
-        return False
-    child_gen = getattr(task_gen, "child_generator_config", None)
-    return not _overrides_disable_change_vibe(getattr(child_gen, "overrides", None))
+    for overrides in (
+        getattr(task_gen, "overrides", None),
+        getattr(getattr(task_gen, "child_generator_config", None), "overrides", None),
+    ):
+        if (
+            isinstance(overrides, dict)
+            and "game.actions.change_vibe.enabled" in overrides
+            and overrides["game.actions.change_vibe.enabled"] is False
+        ):
+            return False
+
+    envs: list[MettaGridConfig] = []
+    cc.visit_task_generator_mg_configs(task_gen, envs.append)
+    if not envs:
+        return True
+
+    enabled_values = {env.game.actions.change_vibe.enabled for env in envs}
+    if len(enabled_values) != 1:
+        raise ValueError("Mixed change_vibe.enabled settings across the CogsGuard curriculum are not supported")
+    return enabled_values.pop()
 
 
 def _wire_vibe_actor_loss(*, trainer_cfg: TrainerConfig, slice_configs: Sequence[object]) -> None:
@@ -763,7 +771,7 @@ def miner(
     num_agents: int = 4,
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
     max_steps: int = 1000,
-    variants: str | Sequence[str] | None = ("no_objective", "miner", "no_clips"),
+    variants: str | Sequence[str] | None = ("no_objective", "miner", "no_clips", "no_vibes"),
     teacher: Optional[TeacherConfig] = None,
     policy_architecture: PolicyArchitecture | str | None = None,
 ) -> tools.TrainTool:
@@ -780,7 +788,6 @@ def miner(
         variants=resolved_variants,
     )
     env = mission.make_env()
-    env.game.actions.change_vibe.enabled = False
     if resolved_rewards:
         apply_reward_variants(env, variants=list(resolved_rewards))
 
@@ -801,7 +808,7 @@ def aligner(
     num_agents: int = 4,
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
     max_steps: int = 1000,
-    variants: str | Sequence[str] | None = ("no_objective", "aligner", "no_clips"),
+    variants: str | Sequence[str] | None = ("no_objective", "aligner", "no_clips", "no_vibes"),
     teacher: Optional[TeacherConfig] = None,
     policy_architecture: Optional[PolicyArchitecture] = None,
 ) -> tools.TrainTool:
@@ -819,7 +826,6 @@ def aligner(
     for team in mission.teams.values():
         team.initial_hearts = 120
     env = mission.make_env()
-    env.game.actions.change_vibe.enabled = False
     if resolved_rewards:
         apply_reward_variants(env, variants=list(resolved_rewards))
 
@@ -840,7 +846,7 @@ def scout(
     num_agents: int = 4,
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
     max_steps: int = 1000,
-    variants: str | Sequence[str] | None = ("no_objective", "scout", "no_clips"),
+    variants: str | Sequence[str] | None = ("no_objective", "scout", "no_clips", "no_vibes"),
     teacher: Optional[TeacherConfig] = None,
     policy_architecture: Optional[PolicyArchitecture] = None,
 ) -> tools.TrainTool:
@@ -855,7 +861,6 @@ def scout(
         variants=resolved_variants,
     )
     env = mission.make_env()
-    env.game.actions.change_vibe.enabled = False
     if resolved_rewards:
         apply_reward_variants(env, variants=list(resolved_rewards))
 
