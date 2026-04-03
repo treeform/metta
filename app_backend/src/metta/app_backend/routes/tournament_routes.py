@@ -279,6 +279,9 @@ class HomeRecentSeasonEntrySummary(BaseModel):
 
 class MyHomeSummary(BaseModel):
     owned_policy_count: int = Field(description="Number of distinct policies owned by the authenticated user")
+    has_submission: bool = Field(
+        description="Whether the authenticated user has submitted a policy to any visible season"
+    )
     best_policy: HomeRankedPolicySummary | None = Field(description="Best ranked policy across selected seasons")
     latest_uploaded_policy: LatestUploadedPolicySummary | None = Field(
         description="Most recently uploaded policy version owned by the authenticated user"
@@ -1915,6 +1918,7 @@ def create_tournament_router() -> APIRouter:
         if not membership_rows:
             return MyHomeSummary(
                 owned_policy_count=owned_policy_count,
+                has_submission=False,
                 best_policy=None,
                 latest_uploaded_policy=(
                     LatestUploadedPolicySummary(
@@ -2070,6 +2074,7 @@ def create_tournament_router() -> APIRouter:
         ranked_policies = sorted(best_by_policy_id.values(), key=lambda row: (row.rank, -row.score))
         return MyHomeSummary(
             owned_policy_count=owned_policy_count,
+            has_submission=True,
             best_policy=ranked_policies[0] if ranked_policies else None,
             latest_uploaded_policy=(
                 LatestUploadedPolicySummary(

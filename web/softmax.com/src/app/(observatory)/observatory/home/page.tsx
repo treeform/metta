@@ -219,6 +219,7 @@ export default async function HomePage() {
   ]);
   const homeSummary: MyHomeSummary = await repo.getMyHomeSummary();
   const firstName = getFirstName(currentUser?.name ?? session.user?.name);
+  const hasSubmission = homeSummary.has_submission;
   const ownedPolicyCount = homeSummary.owned_policy_count;
   const bestPolicy = homeSummary.best_policy;
   const latestUploadedPolicy = homeSummary.latest_uploaded_policy;
@@ -437,7 +438,12 @@ export default async function HomePage() {
           </h1>
           <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_20rem] md:items-start xl:grid-cols-[minmax(0,1fr)_24rem]">
             <div className="space-y-6">
-              <InkSection numeral="I." title="Get Started" id="get-started">
+              <InkSection
+                numeral="I."
+                title="Get Started"
+                id="get-started"
+                defaultOpen={!hasSubmission}
+              >
                 <section className="p-0">
                   <div className="space-y-3">
                     <GetStartedCard

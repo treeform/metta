@@ -161,7 +161,9 @@ export type SeasonMatchPlayerSummary = Schemas["MatchPlayerInfo"];
 export type SubmissionResponse = Schemas["SubmitResponse"];
 export type MembershipHistoryEntry = Schemas["MembershipHistoryEntry"];
 export type HomeRankedPolicySummary = Schemas["HomeRankedPolicySummary"];
-export type MyHomeSummary = Schemas["MyHomeSummary"];
+export type MyHomeSummary = Omit<Schemas["MyHomeSummary"], "has_submission"> & {
+  has_submission: boolean;
+};
 export type TopPerformingSeasonPolicyRow = {
   policy_id: string;
   policy_version_id: string;

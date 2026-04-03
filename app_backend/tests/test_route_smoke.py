@@ -679,6 +679,7 @@ class TestTournamentRouteSmoke:
         assert response.status_code == 200
         payload = response.json()
         assert payload["owned_policy_count"] == 3
+        assert payload["has_submission"] is True
         assert payload["best_policy"] == {
             "policy_id": payload["best_policy"]["policy_id"],
             "policy_version_id": seed_home_summary_data["alpha_new_version_id"],
@@ -877,6 +878,7 @@ class TestTournamentRouteSmoke:
 
         assert response.status_code == 200
         assert response.json()["best_policy"]["season_name"] == "beta"
+        assert response.json()["has_submission"] is True
 
     @pytest.mark.asyncio
     async def test_get_matches_policy_version_ids_uses_or_logic(

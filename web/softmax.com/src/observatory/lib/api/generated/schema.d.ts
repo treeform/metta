@@ -2109,6 +2109,11 @@ export interface components {
        * @description Number of distinct policies owned by the authenticated user
        */
       owned_policy_count: number;
+      /**
+       * Has Submission
+       * @description Whether the authenticated user has submitted a policy to any visible season
+       */
+      has_submission: boolean;
       /** @description Best ranked policy across selected seasons */
       best_policy: components["schemas"]["HomeRankedPolicySummary"] | null;
       /** @description Most recently uploaded policy version owned by the authenticated user */
