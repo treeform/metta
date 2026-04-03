@@ -1,25 +1,31 @@
-"""CogsGuard with role-conditioned, two-policy trajectory isolation.
+"""CogsGuard with interleaved role-specialist trajectory isolation.
 
-This recipe demonstrates two learnable policies trained in parallel via
-agent-range trajectory isolation:
-- agents 0-3 -> miner policy slice
-- agents 4-7 -> aligner policy slice
+This recipe defaults to the standard 8-cog Machina interleaving, equivalent to:
+- ``agent_id % 3 == 0`` -> miner policy slice
+- ``agent_id % 3 == 1`` -> aligner policy slice
+- ``agent_id % 3 == 2`` -> scrambler policy slice
 
-Reward routing is role-conditioned using ``role_conditional`` and explicit
-per-agent ``inventory.initial.role_id`` assignment.
+When callers override ``slice_configs``, those resolved ``agent_indices`` and
+the per-slice role encoded by ``loss_suffix`` define both trajectory isolation
+and reward shaping.
 """
 
 from __future__ import annotations
 
-from typing import Optional, Sequence
+from typing import Callable, Optional, Sequence
 
 from cortex.config import RoutedAdapterConfig
 from pydantic import Field, model_validator
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile
-from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
+from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile, split_variants
+from cogames.games.cogs_vs_clips.train.reward_variants import (
+    _apply_aligner,
+    _apply_miner,
+    _apply_scout,
+    _apply_scrambler,
+)
 from metta.agent.policies.cnn_shared_critic import CnnSharedCriticConfig
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.curriculum.curriculum import CurriculumConfig
@@ -29,12 +35,12 @@ from metta.rl.policy_assets import PolicyAssetConfig
 from metta.rl.training.scheduler import LossRunGate, SchedulerConfig, ScheduleRule
 from metta.rl.training.teacher import TeacherConfig, apply_teacher_phase
 from metta.rl.training.trajectory_isolation import (
+    AdvantageConfig,
     TrajectoryIsolationConfig,
     TrajectoryIsolationSliceConfig,
 )
 from metta.tools.utils.auto_config import auto_run_name
 from mettagrid.base_config import Config
-from mettagrid.config.game_value import inv
 from mettagrid.config.mettagrid_config import MettaGridConfig
 from recipes.experiment.cogsguard import (
     DEFAULT_INCLUDE_EVAL_MISSIONS,
@@ -54,15 +60,16 @@ from recipes.experiment.cogsguard import (
     train as _cg_train,
 )
 
-_ROLE_ORDER: tuple[str, ...] = ("miner", "aligner", "scrambler", "scout")
-
 
 class MarlbroSliceConfig(Config):
     name: str = Field(min_length=1)
-    agent_range: tuple[int, int]
+    agent_indices: tuple[int, ...]
     policy_name: str = Field(min_length=1)
     loss_suffix: str = Field(min_length=1)
     route_slot_ids: tuple[int, ...] | None = None
+    advantage: AdvantageConfig = Field(default_factory=AdvantageConfig)
+    actor_loss: PPOActorConfig = Field(default_factory=PPOActorConfig)
+    critic_loss: PPOCriticConfig = Field(default_factory=PPOCriticConfig)
     teacher: TeacherConfig | None = None
 
     @model_validator(mode="after")
@@ -70,23 +77,42 @@ class MarlbroSliceConfig(Config):
         TrajectoryIsolationSliceConfig(
             name=self.name,
             env_ratio=1.0,
-            agent_range=self.agent_range,
+            agent_indices=self.agent_indices,
             policies=[self.policy_name],
             losses=[self.loss_suffix],
             route_slot_ids=self.route_slot_ids,
+            advantage=self.advantage,
         )
         return self
 
 
 DEFAULT_MARLBRO_SLICE_CONFIGS: tuple[MarlbroSliceConfig, ...] = (
-    MarlbroSliceConfig(name="miner_slice", agent_range=(0, 4), policy_name="miner_policy", loss_suffix="miner"),
+    MarlbroSliceConfig(
+        name="miner_slice",
+        agent_indices=(0, 3, 6),
+        policy_name="miner_policy",
+        loss_suffix="miner",
+    ),
     MarlbroSliceConfig(
         name="aligner_slice",
-        agent_range=(4, 8),
+        agent_indices=(1, 4, 7),
         policy_name="aligner_policy",
         loss_suffix="aligner",
     ),
+    MarlbroSliceConfig(
+        name="scrambler_slice",
+        agent_indices=(2, 5),
+        policy_name="scrambler_policy",
+        loss_suffix="scrambler",
+    ),
 )
+
+_MARLBRO_REWARD_APPLIERS = {
+    "miner": _apply_miner,
+    "aligner": _apply_aligner,
+    "scrambler": _apply_scrambler,
+    "scout": _apply_scout,
+}
 
 
 def _shared_policy_default_slice_configs() -> tuple[MarlbroSliceConfig, ...]:
@@ -95,10 +121,34 @@ def _shared_policy_default_slice_configs() -> tuple[MarlbroSliceConfig, ...]:
         cfg.model_copy(
             update={
                 "policy_name": shared_policy_name,
-                "route_slot_ids": tuple(range(cfg.agent_range[0], cfg.agent_range[1])),
+                "route_slot_ids": cfg.agent_indices,
             }
         )
         for cfg in DEFAULT_MARLBRO_SLICE_CONFIGS
+    )
+
+
+def _merge_default_slice_config(
+    default_cfg: MarlbroSliceConfig,
+    override: MarlbroSliceConfig | dict[str, object] | None,
+) -> MarlbroSliceConfig:
+    if override is None:
+        return default_cfg
+    if isinstance(override, MarlbroSliceConfig):
+        return override
+    return MarlbroSliceConfig.model_validate({**default_cfg.model_dump(), **override})
+
+
+def _resolve_named_train_slice_configs(
+    *,
+    miner_slice: MarlbroSliceConfig | dict[str, object] | None,
+    aligner_slice: MarlbroSliceConfig | dict[str, object] | None,
+    scrambler_slice: MarlbroSliceConfig | dict[str, object] | None,
+) -> tuple[MarlbroSliceConfig, ...]:
+    return (
+        _merge_default_slice_config(DEFAULT_MARLBRO_SLICE_CONFIGS[0], miner_slice),
+        _merge_default_slice_config(DEFAULT_MARLBRO_SLICE_CONFIGS[1], aligner_slice),
+        _merge_default_slice_config(DEFAULT_MARLBRO_SLICE_CONFIGS[2], scrambler_slice),
     )
 
 
@@ -109,6 +159,10 @@ def resolve_marlbro_slice_configs(
         slice_cfg if isinstance(slice_cfg, MarlbroSliceConfig) else MarlbroSliceConfig.model_validate(slice_cfg)
         for slice_cfg in slice_configs
     )
+
+
+def _slice_widths_match(slice_configs: Sequence[MarlbroSliceConfig]) -> bool:
+    return len({len(slice_cfg.agent_indices) for slice_cfg in slice_configs}) == 1
 
 
 def _resolve_routed_adapter(
@@ -161,55 +215,56 @@ def _routed_adapter_num_slots(policy_architecture: PolicyArchitecture) -> int | 
     return int(routed_adapter.num_slots)
 
 
-def _with_role_conditional(variants: str | Sequence[str] | None) -> tuple[str, ...]:
-    """Return the full variant list (for reward routing) and a filtered list for _cg_train.
-
-    ``forced_role_vibes`` is excluded because ``_apply_role_ids`` handles role/vibe
-    assignment directly — ``forced_role_vibes`` would overwrite the explicit role_ids
-    with a cycling (0,1,2,3,…) pattern, breaking the slice-aligned assignment.
-    ``role_conditional`` is excluded because ``_apply_role_conditional_rewards`` applies
-    it after ``_apply_role_ids``.
-    """
-    variant_names = [variants] if isinstance(variants, str) else list(variants or [])
-    if "role_conditional" not in variant_names:
-        variant_names.append("role_conditional")
-    return tuple(variant_names)
+def _marlbro_reward_applier(slice_cfg: MarlbroSliceConfig) -> Callable[[dict[str, object]], None]:
+    reward_applier = _MARLBRO_REWARD_APPLIERS.get(slice_cfg.loss_suffix)
+    if reward_applier is None:
+        supported = ", ".join(sorted(_MARLBRO_REWARD_APPLIERS))
+        raise ValueError(
+            f"Slice '{slice_cfg.name}' loss_suffix '{slice_cfg.loss_suffix}' cannot drive marlbro reward routing. "
+            f"Supported reward roles: {supported}"
+        )
+    return reward_applier
 
 
-def _apply_role_ids(env: MettaGridConfig, role_ids: Sequence[int]) -> None:
-    """Assign explicit role_ids and vibes to agents, and set up role_id observation.
-
-    This replaces ``forced_role_vibes`` for the marlbro recipe so that role
-    assignment is slice-aligned (e.g. 0,0,0,0,1,1,1,1) rather than cycling.
-    """
+def _apply_marlbro_agent_rewards(
+    env: MettaGridConfig,
+    *,
+    slice_configs: Sequence[MarlbroSliceConfig],
+) -> None:
     if not env.game.agents:
-        raise ValueError("role_conditional requires env.game.agents (per-agent configs)")
-    if len(env.game.agents) != len(role_ids):
-        raise ValueError(f"Expected {len(role_ids)} agents for role assignment, got {len(env.game.agents)}")
-
-    # Add role_id as a resource and global observation (mirrors forced_role_vibes setup).
-    role_id_item = "role_id"
-    if role_id_item not in env.game.resource_names:
-        env.game.resource_names = [*env.game.resource_names, role_id_item]
-    global_obs = dict(env.game.obs.global_obs.obs)
-    role_obs_key = f"inv:own:{role_id_item}"
-    role_obs_value = inv(f"agent.{role_id_item}")
-    if role_obs_key not in global_obs:
-        global_obs[role_obs_key] = role_obs_value
-        env.game.obs.global_obs.obs = global_obs
-    env.game.actions.change_vibe.enabled = False
-
-    vibe_id_by_name = {name: idx for idx, name in enumerate(env.game.vibe_names)}
-    for agent_cfg, role_id in zip(env.game.agents, role_ids, strict=False):
-        role_name = _ROLE_ORDER[int(role_id) % len(_ROLE_ORDER)]
-        role_vibe = vibe_id_by_name.get(role_name)
-        agent_cfg.inventory.initial = {**agent_cfg.inventory.initial, role_id_item: role_id}
-        if role_vibe is not None:
-            agent_cfg.vibe = role_vibe
+        raise ValueError("marlbro reward routing requires env.game.agents (per-agent configs)")
+    for slice_cfg in slice_configs:
+        reward_applier = _marlbro_reward_applier(slice_cfg)
+        for agent_idx in slice_cfg.agent_indices:
+            if agent_idx >= len(env.game.agents):
+                raise ValueError(
+                    f"Slice '{slice_cfg.name}' agent index {agent_idx} is out of range "
+                    f"for {len(env.game.agents)} configured agents"
+                )
+            agent_cfg = env.game.agents[agent_idx]
+            rewards = dict(agent_cfg.rewards)
+            reward_applier(rewards)
+            agent_cfg.rewards = rewards
 
 
-def _set_role_id_assignment(curriculum: CurriculumConfig, role_ids: Sequence[int]) -> None:
-    cc.visit_task_generator_mg_configs(curriculum.task_generator, lambda env: _apply_role_ids(env, role_ids))
+def _apply_marlbro_agent_rewards_to_curriculum(
+    curriculum: CurriculumConfig,
+    *,
+    slice_configs: Sequence[MarlbroSliceConfig],
+) -> None:
+    cc.visit_task_generator_mg_configs(
+        curriculum.task_generator,
+        lambda env: _apply_marlbro_agent_rewards(env, slice_configs=slice_configs),
+    )
+
+
+def _variants_without_role_conditional(
+    variants: str | Sequence[str] | None,
+) -> list[str] | None:
+    mission_variants, reward_variants = split_variants(variants)
+    filtered_reward_variants = [variant for variant in reward_variants if variant != "role_conditional"]
+    resolved_variants = [variant.name for variant in mission_variants] + filtered_reward_variants
+    return resolved_variants or None
 
 
 def build_two_policy_role_train_tool(
@@ -228,32 +283,39 @@ def build_two_policy_role_train_tool(
     seed_span: cc.Span | None = None,
     event_profiles: Sequence[EventProfile] | None = None,
     routed_adapter: RoutedAdapterConfig | dict[str, object] | None = None,
-    run_name_prefix: str = "marlbro_two_roles",
-    role_ids: Sequence[int] = (0, 0, 0, 0, 1, 1, 1, 1),
+    run_name_prefix: str = "marlbro_interleaved_roles",
     slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] = DEFAULT_MARLBRO_SLICE_CONFIGS,
 ) -> tools.TrainTool:
-    """Build a two-policy role-conditioned training tool.
+    """Build an interleaved role-specialist training tool.
 
-    ``slice_configs`` controls per-slice policy assignment, route slots, and optional teacher config.
+    By default, ``slice_configs`` implement the modulo-style interleaving above.
+    If callers override them, the resolved ``agent_indices`` and per-slice role
+    encoded by ``loss_suffix`` become the single source of truth for both slice
+    membership and reward routing.
     """
     if isinstance(teacher, dict):
         teacher = TeacherConfig.model_validate(teacher)
 
     resolved_routed_adapter = _resolve_routed_adapter(routed_adapter, num_agents=num_agents)
     effective_slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] = slice_configs
-    if resolved_routed_adapter is not None and slice_configs is DEFAULT_MARLBRO_SLICE_CONFIGS:
-        effective_slice_configs = _shared_policy_default_slice_configs()
     resolved_slice_configs = resolve_marlbro_slice_configs(effective_slice_configs)
+    if (
+        resolved_routed_adapter is not None
+        and slice_configs is DEFAULT_MARLBRO_SLICE_CONFIGS
+        and _slice_widths_match(resolved_slice_configs)
+    ):
+        resolved_slice_configs = _shared_policy_default_slice_configs()
     resolved_policy_architecture = _resolve_base_architecture(
         policy_architecture=policy_architecture,
         routed_adapter=resolved_routed_adapter,
     )
 
-    if num_agents != len(role_ids):
-        raise ValueError(f"Expected num_agents={len(role_ids)} for this role split, got {num_agents}")
-    total_agent_range = sum(cfg.agent_range[1] - cfg.agent_range[0] for cfg in resolved_slice_configs)
-    if total_agent_range != num_agents:
-        raise ValueError("Slice agent_ranges must cover all agents")
+    covered_agent_indices = sorted(agent_index for cfg in resolved_slice_configs for agent_index in cfg.agent_indices)
+    if covered_agent_indices != list(range(num_agents)):
+        raise ValueError(
+            "Slice agent_indices must cover all agents exactly, "
+            f"got {covered_agent_indices} for num_agents={num_agents}"
+        )
     slice_names = [cfg.name for cfg in resolved_slice_configs]
     if len(set(slice_names)) != len(slice_names):
         raise ValueError(f"Slice names must be unique, got {slice_names}")
@@ -280,16 +342,11 @@ def build_two_policy_role_train_tool(
     if teacher is not None and teacher.enabled and teacher.mode.endswith(".sliced"):
         raise ValueError(f"Top-level teacher mode '{teacher.mode}' is unsupported for marlbro; use mixed mode")
 
-    variants_with_role_conditional = _with_role_conditional(variants)
-    variants_without_role_conditional = tuple(
-        variant for variant in variants_with_role_conditional if variant != "role_conditional"
-    )
-
     tt = _cg_train(
         curriculum=curriculum,
         policy_architecture=resolved_policy_architecture,
         teacher=None,
-        variants=variants_without_role_conditional,
+        variants=_variants_without_role_conditional(variants),
         layout=layout,
         num_agents=num_agents,
         max_steps=max_steps,
@@ -305,8 +362,7 @@ def build_two_policy_role_train_tool(
 
     policy_slice_agents: dict[str, int] = {}
     for cfg in resolved_slice_configs:
-        lo, hi = cfg.agent_range
-        slice_agent_count = hi - lo
+        slice_agent_count = len(cfg.agent_indices)
         if cfg.policy_name in policy_slice_agents and policy_slice_agents[cfg.policy_name] != slice_agent_count:
             raise ValueError(
                 f"Policy '{cfg.policy_name}' is used by slices with inconsistent widths "
@@ -339,27 +395,29 @@ def build_two_policy_role_train_tool(
                 f"Slice '{cfg.name}' route_slot_ids {invalid_slots} are out of range for num_slots={num_slots}"
             )
 
-    _set_role_id_assignment(tt.training_env.curriculum, role_ids)
-    _apply_aligner_training_settings(tt.training_env.curriculum)
-    _apply_role_conditional_rewards(tt.training_env.curriculum)
+    _apply_marlbro_agent_rewards_to_curriculum(
+        tt.training_env.curriculum,
+        slice_configs=resolved_slice_configs,
+    )
 
     tt.trainer.losses.losses.pop("ppo_actor", None)
     tt.trainer.losses.losses.pop("ppo_critic", None)
     for cfg in resolved_slice_configs:
         loss_suffix = cfg.loss_suffix
-        tt.trainer.losses.add_loss(f"ppo_actor_{loss_suffix}", PPOActorConfig())
-        tt.trainer.losses.add_loss(f"ppo_critic_{loss_suffix}", PPOCriticConfig())
+        tt.trainer.losses.add_loss(f"ppo_actor_{loss_suffix}", cfg.actor_loss)
+        tt.trainer.losses.add_loss(f"ppo_critic_{loss_suffix}", cfg.critic_loss)
 
     tt.trajectory_isolation = TrajectoryIsolationConfig(
         num_agents_per_env=num_agents,
         slices=[
             TrajectoryIsolationSliceConfig(
                 name=cfg.name,
-                agent_range=cfg.agent_range,
+                agent_indices=cfg.agent_indices,
                 env_ratio=1.0,
                 policies=[cfg.policy_name],
                 losses=[f"ppo_critic_{cfg.loss_suffix}", f"ppo_actor_{cfg.loss_suffix}"],
                 route_slot_ids=cfg.route_slot_ids,
+                advantage=cfg.advantage,
             )
             for cfg in resolved_slice_configs
         ],
@@ -414,24 +472,6 @@ def build_two_policy_role_train_tool(
     return tt
 
 
-def _apply_role_conditional_rewards(curriculum: CurriculumConfig) -> None:
-    cc.visit_task_generator_mg_configs(
-        curriculum.task_generator,
-        lambda env: apply_reward_variants(env, variants=["role_conditional"]),
-    )
-
-
-def _apply_aligner_training_settings(curriculum: CurriculumConfig) -> None:
-    def _apply(env: MettaGridConfig) -> None:
-        for agent_cfg in env.game.agents:
-            agent_cfg.inventory.limits["heart"].max = 3
-        for object_name, object_cfg in env.game.objects.items():
-            if object_name.endswith(":hub"):
-                object_cfg.inventory.initial["heart"] = 120
-
-    cc.visit_task_generator_mg_configs(curriculum.task_generator, _apply)
-
-
 def train(
     run: str | None = None,
     curriculum: Optional[CurriculumConfig] = None,
@@ -449,10 +489,21 @@ def train(
     max_steps_buckets: Sequence[int] | None = None,
     seed_span: cc.Span | None = None,
     event_profiles: Sequence[EventProfile] | None = None,
+    miner_slice: MarlbroSliceConfig | dict[str, object] | None = None,
+    aligner_slice: MarlbroSliceConfig | dict[str, object] | None = None,
+    scrambler_slice: MarlbroSliceConfig | dict[str, object] | None = None,
 ) -> tools.TrainTool:
-    """CogsGuard with two learnable slices (miner/aligner, 4+4)."""
+    """CogsGuard with interleaved miner/aligner/scrambler slices."""
 
     _ = supervisor_policy_uri, teacher_led_proportion
+    if miner_slice is None and aligner_slice is None and scrambler_slice is None:
+        slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] = DEFAULT_MARLBRO_SLICE_CONFIGS
+    else:
+        slice_configs = _resolve_named_train_slice_configs(
+            miner_slice=miner_slice,
+            aligner_slice=aligner_slice,
+            scrambler_slice=scrambler_slice,
+        )
     return build_two_policy_role_train_tool(
         run=run,
         curriculum=curriculum,
@@ -468,8 +519,8 @@ def train(
         max_steps_buckets=max_steps_buckets,
         seed_span=seed_span,
         event_profiles=event_profiles,
-        run_name_prefix="marlbro_two_roles",
-        role_ids=(0, 0, 0, 0, 1, 1, 1, 1),
+        run_name_prefix="marlbro_interleaved_roles",
+        slice_configs=slice_configs,
     )
 
 

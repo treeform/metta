@@ -7,104 +7,201 @@ import metta.rl.curriculum as cc
 from cogames.games.cogs_vs_clips.game.clips import count_clips_ships_in_map_config
 from metta.agent.policies.cnn_shared_critic import CnnSharedCriticConfig
 from metta.agent.policies.default import DefaultPolicyConfig
+from metta.app_backend.tournament.referees.envs import get_game
 from metta.rl.training.teacher import TeacherConfig
-from mettagrid.config.game_value import inv
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from recipes.experiment import cogsguard_marlbro as marlbro
 
 
-def test_marlbro_route_slot_ids_support_shared_policy() -> None:
-    shared_architecture = DefaultPolicyConfig(cortex_routed_adapter=RoutedAdapterConfig(num_slots=8, rank=2))
-    tool = marlbro.build_two_policy_role_train_tool(
-        policy_architecture=shared_architecture,
-        slice_configs=(
-            marlbro.MarlbroSliceConfig(
-                name="miner_slice",
-                agent_range=(0, 4),
-                policy_name="shared_policy",
-                loss_suffix="miner",
-                route_slot_ids=(0, 1, 2, 3),
-            ),
-            marlbro.MarlbroSliceConfig(
-                name="aligner_slice",
-                agent_range=(4, 8),
-                policy_name="shared_policy",
-                loss_suffix="aligner",
-                route_slot_ids=(4, 5, 6, 7),
-            ),
+def _default_interleaved_routed_slice_configs() -> tuple[marlbro.MarlbroSliceConfig, ...]:
+    return (
+        marlbro.MarlbroSliceConfig(
+            name="miner_slice",
+            agent_indices=(0, 3, 6),
+            policy_name="miner_policy",
+            loss_suffix="miner",
+            route_slot_ids=(0, 3, 6),
         ),
+        marlbro.MarlbroSliceConfig(
+            name="aligner_slice",
+            agent_indices=(1, 4, 7),
+            policy_name="aligner_policy",
+            loss_suffix="aligner",
+            route_slot_ids=(1, 4, 7),
+        ),
+        marlbro.MarlbroSliceConfig(
+            name="scrambler_slice",
+            agent_indices=(2, 5),
+            policy_name="scrambler_policy",
+            loss_suffix="scrambler",
+            route_slot_ids=(2, 5),
+        ),
+    )
+
+
+def _default_interleaved_slice_configs() -> tuple[marlbro.MarlbroSliceConfig, ...]:
+    return (
+        marlbro.MarlbroSliceConfig(
+            name="miner_slice",
+            agent_indices=(0, 3, 6),
+            policy_name="miner_policy",
+            loss_suffix="miner",
+        ),
+        marlbro.MarlbroSliceConfig(
+            name="aligner_slice",
+            agent_indices=(1, 4, 7),
+            policy_name="aligner_policy",
+            loss_suffix="aligner",
+        ),
+        marlbro.MarlbroSliceConfig(
+            name="scrambler_slice",
+            agent_indices=(2, 5),
+            policy_name="scrambler_policy",
+            loss_suffix="scrambler",
+        ),
+    )
+
+
+def _equal_width_shared_policy_slice_configs() -> tuple[marlbro.MarlbroSliceConfig, ...]:
+    return (
+        marlbro.MarlbroSliceConfig(
+            name="miner_slice",
+            agent_indices=(0, 4),
+            policy_name="shared_policy",
+            loss_suffix="miner",
+            route_slot_ids=(0, 4),
+        ),
+        marlbro.MarlbroSliceConfig(
+            name="aligner_slice",
+            agent_indices=(1, 5),
+            policy_name="shared_policy",
+            loss_suffix="aligner",
+            route_slot_ids=(1, 5),
+        ),
+        marlbro.MarlbroSliceConfig(
+            name="scrambler_slice",
+            agent_indices=(2, 6),
+            policy_name="shared_policy",
+            loss_suffix="scrambler",
+            route_slot_ids=(2, 6),
+        ),
+        marlbro.MarlbroSliceConfig(
+            name="scout_slice",
+            agent_indices=(3, 7),
+            policy_name="shared_policy",
+            loss_suffix="scout",
+            route_slot_ids=(3, 7),
+        ),
+    )
+
+
+def test_marlbro_route_slot_ids_support_shared_policy_for_equal_width_custom_slices() -> None:
+    architecture = DefaultPolicyConfig(cortex_routed_adapter=RoutedAdapterConfig(num_slots=8, rank=2))
+    tool = marlbro.build_two_policy_role_train_tool(
+        policy_architecture=architecture,
+        slice_configs=_equal_width_shared_policy_slice_configs(),
     )
 
     assert set(tool.policy_assets) == {"shared_policy"}
     slices = {slice_cfg.name: slice_cfg for slice_cfg in tool.trajectory_isolation.slices}
-    assert slices["miner_slice"].route_slot_ids == (0, 1, 2, 3)
-    assert slices["aligner_slice"].route_slot_ids == (4, 5, 6, 7)
+    assert slices["miner_slice"].route_slot_ids == (0, 4)
+    assert slices["aligner_slice"].route_slot_ids == (1, 5)
+    assert slices["scrambler_slice"].route_slot_ids == (2, 6)
+    assert slices["scout_slice"].route_slot_ids == (3, 7)
 
 
 def test_marlbro_routed_adapter_param_enables_default_architecture() -> None:
     tool = marlbro.build_two_policy_role_train_tool(
         routed_adapter={"enabled": True},
-        slice_configs=(
-            marlbro.MarlbroSliceConfig(
-                name="miner_slice",
-                agent_range=(0, 4),
-                policy_name="miner_policy",
-                loss_suffix="miner",
-                route_slot_ids=(0, 1, 2, 3),
-            ),
-            marlbro.MarlbroSliceConfig(
-                name="aligner_slice",
-                agent_range=(4, 8),
-                policy_name="aligner_policy",
-                loss_suffix="aligner",
-                route_slot_ids=(4, 5, 6, 7),
-            ),
-        ),
+        slice_configs=_default_interleaved_routed_slice_configs(),
     )
 
-    miner_architecture = tool.policy_assets["miner_policy"].architecture
-    aligner_architecture = tool.policy_assets["aligner_policy"].architecture
-    assert isinstance(miner_architecture, CnnSharedCriticConfig)
-    assert isinstance(aligner_architecture, CnnSharedCriticConfig)
-    assert miner_architecture.cortex_routed_adapter is not None
-    assert aligner_architecture.cortex_routed_adapter is not None
-    assert miner_architecture.cortex_routed_adapter.enabled
-    assert aligner_architecture.cortex_routed_adapter.enabled
-    assert miner_architecture.cortex_routed_adapter.num_slots == 8
-    assert aligner_architecture.cortex_routed_adapter.num_slots == 8
+    for policy_name in ("miner_policy", "aligner_policy", "scrambler_policy"):
+        architecture = tool.policy_assets[policy_name].architecture
+        assert isinstance(architecture, CnnSharedCriticConfig)
+        assert architecture.cortex_routed_adapter is not None
+        assert architecture.cortex_routed_adapter.enabled
+        assert architecture.cortex_routed_adapter.num_slots == 8
 
 
-def test_marlbro_train_uses_shared_policy_with_routed_adapter() -> None:
+def test_marlbro_train_keeps_separate_policies_with_routed_adapter_when_widths_differ() -> None:
     tool = marlbro.train(routed_adapter={"enabled": True})
-    assert set(tool.policy_assets) == {"shared_policy"}
-    shared_architecture = tool.policy_assets["shared_policy"].architecture
-    assert isinstance(shared_architecture, CnnSharedCriticConfig)
-    assert shared_architecture.cortex_routed_adapter is not None
-    assert shared_architecture.cortex_routed_adapter.enabled
-    assert shared_architecture.cortex_routed_adapter.num_slots == 8
-    slices = {slice_cfg.name: slice_cfg for slice_cfg in tool.trajectory_isolation.slices}
-    assert slices["miner_slice"].policies == ["shared_policy"]
-    assert slices["aligner_slice"].policies == ["shared_policy"]
-    assert slices["miner_slice"].route_slot_ids == (0, 1, 2, 3)
-    assert slices["aligner_slice"].route_slot_ids == (4, 5, 6, 7)
 
-
-def test_marlbro_train_keeps_separate_policies_without_routed_adapter() -> None:
-    tool = marlbro.train()
-    assert set(tool.policy_assets) == {"miner_policy", "aligner_policy"}
-    assert tool.scheduler is None
-    assert tool.training_env.supervisor_policy_uri is None
+    assert set(tool.policy_assets) == {"miner_policy", "aligner_policy", "scrambler_policy"}
     slices = {slice_cfg.name: slice_cfg for slice_cfg in tool.trajectory_isolation.slices}
     assert slices["miner_slice"].policies == ["miner_policy"]
     assert slices["aligner_slice"].policies == ["aligner_policy"]
+    assert slices["scrambler_slice"].policies == ["scrambler_policy"]
     assert slices["miner_slice"].route_slot_ids is None
     assert slices["aligner_slice"].route_slot_ids is None
-    assert slices["miner_slice"].losses == ["ppo_critic_miner", "ppo_actor_miner"]
-    assert slices["aligner_slice"].losses == ["ppo_critic_aligner", "ppo_actor_aligner"]
-    assert isinstance(tool.policy_assets["miner_policy"].architecture, CnnSharedCriticConfig)
-    assert isinstance(tool.policy_assets["aligner_policy"].architecture, CnnSharedCriticConfig)
-    assert tool.policy_assets["miner_policy"].architecture.cortex_routed_adapter is None
-    assert tool.policy_assets["aligner_policy"].architecture.cortex_routed_adapter is None
+    assert slices["scrambler_slice"].route_slot_ids is None
+    for policy_name in ("miner_policy", "aligner_policy", "scrambler_policy"):
+        architecture = tool.policy_assets[policy_name].architecture
+        assert isinstance(architecture, CnnSharedCriticConfig)
+        assert architecture.cortex_routed_adapter is not None
+        assert architecture.cortex_routed_adapter.enabled
+        assert architecture.cortex_routed_adapter.num_slots == 8
+
+
+def test_marlbro_slice_configs_apply_custom_loss_and_advantage_settings() -> None:
+    tool = marlbro.build_two_policy_role_train_tool(
+        slice_configs=(
+            marlbro.MarlbroSliceConfig(
+                name="miner_slice",
+                agent_indices=(0, 3, 6),
+                policy_name="miner_policy",
+                loss_suffix="miner",
+                advantage={"gae_lambda": 0.91},
+                actor_loss={"clip_coef": 0.24, "ent_coef": 0.015},
+                critic_loss={"vf_coef": 0.43},
+            ),
+            marlbro.MarlbroSliceConfig(
+                name="aligner_slice",
+                agent_indices=(1, 4, 7),
+                policy_name="aligner_policy",
+                loss_suffix="aligner",
+                advantage={"gae_lambda": 0.94},
+                actor_loss={"clip_coef": 0.18, "ent_coef": 0.003},
+                critic_loss={"vf_coef": 0.7},
+            ),
+            marlbro.MarlbroSliceConfig(
+                name="scrambler_slice",
+                agent_indices=(2, 5),
+                policy_name="scrambler_policy",
+                loss_suffix="scrambler",
+                advantage={"gae_lambda": 0.89},
+                actor_loss={"clip_coef": 0.11, "ent_coef": 0.009},
+                critic_loss={"vf_coef": 0.61},
+            ),
+        )
+    )
+
+    slices = {slice_cfg.name: slice_cfg for slice_cfg in tool.trajectory_isolation.slices}
+    assert slices["miner_slice"].advantage.gae_lambda == pytest.approx(0.91)
+    assert slices["aligner_slice"].advantage.gae_lambda == pytest.approx(0.94)
+    assert slices["scrambler_slice"].advantage.gae_lambda == pytest.approx(0.89)
+    assert tool.trainer.losses.losses["ppo_actor_miner"].clip_coef == pytest.approx(0.24)
+    assert tool.trainer.losses.losses["ppo_actor_miner"].ent_coef == pytest.approx(0.015)
+    assert tool.trainer.losses.losses["ppo_critic_miner"].vf_coef == pytest.approx(0.43)
+    assert tool.trainer.losses.losses["ppo_actor_aligner"].clip_coef == pytest.approx(0.18)
+    assert tool.trainer.losses.losses["ppo_actor_aligner"].ent_coef == pytest.approx(0.003)
+    assert tool.trainer.losses.losses["ppo_critic_aligner"].vf_coef == pytest.approx(0.7)
+    assert tool.trainer.losses.losses["ppo_actor_scrambler"].clip_coef == pytest.approx(0.11)
+    assert tool.trainer.losses.losses["ppo_actor_scrambler"].ent_coef == pytest.approx(0.009)
+    assert tool.trainer.losses.losses["ppo_critic_scrambler"].vf_coef == pytest.approx(0.61)
+
+
+def test_marlbro_train_accepts_named_slice_overrides() -> None:
+    tool = marlbro.train(
+        scrambler_slice={
+            "advantage": {"gae_lambda": 0.87},
+            "actor_loss": {"clip_coef": 0.2},
+        }
+    )
+
+    slices = {slice_cfg.name: slice_cfg for slice_cfg in tool.trajectory_isolation.slices}
+    assert slices["scrambler_slice"].advantage.gae_lambda == pytest.approx(0.87)
+    assert tool.trainer.losses.losses["ppo_actor_scrambler"].clip_coef == pytest.approx(0.2)
 
 
 def test_marlbro_defaults_match_live_machina_surface() -> None:
@@ -123,48 +220,115 @@ def test_marlbro_defaults_match_live_machina_surface() -> None:
     assert "no_weather" not in (eval_env.label or "")
 
 
-def test_marlbro_applies_role_settings_to_curriculum_leaf_envs() -> None:
+def test_marlbro_keeps_tournament_observation_surface() -> None:
     tool = marlbro.train()
     envs = []
+    season_pei = PolicyEnvInterface.from_mg_cfg(get_game("cogsguard_machina_1_8agents").generate(seed=0))
+    season_feature_names = [feature.name for feature in season_pei.obs_features]
 
     cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
 
     assert envs
     for env in envs:
-        assert "role_id" in env.game.resource_names
-        assert env.game.obs.global_obs.obs["inv:own:role_id"] == inv("agent.role_id")
-        assert [agent.inventory.initial["role_id"] for agent in env.game.agents] == [0, 0, 0, 0, 1, 1, 1, 1]
-        assert env.game.actions.change_vibe.enabled is False
-        assert all(agent.inventory.limits["heart"].max == 3 for agent in env.game.agents)
-        assert all(
-            object_cfg.inventory.initial["heart"] == 120
-            for object_name, object_cfg in env.game.objects.items()
-            if object_name.endswith(":hub")
-        )
+        assert "role_id" not in env.game.resource_names
+        assert "inv:own:role_id" not in env.game.obs.global_obs.obs
+        assert env.game.actions.change_vibe.enabled is True
         pei = PolicyEnvInterface.from_mg_cfg(env)
-        assert any(feature.name == "inv:own:role_id" for feature in pei.obs_features)
+        assert any(feature.name == "agent_id" for feature in pei.obs_features)
+        assert [feature.name for feature in pei.obs_features] == season_feature_names
+
+
+def test_marlbro_train_applies_interleaved_role_rewards_by_agent_index() -> None:
+    tool = marlbro.build_two_policy_role_train_tool(
+        slice_configs=(
+            marlbro.MarlbroSliceConfig(
+                name="aligner_slice",
+                agent_indices=(0, 3, 6),
+                policy_name="aligner_policy",
+                loss_suffix="aligner",
+            ),
+            marlbro.MarlbroSliceConfig(
+                name="miner_slice",
+                agent_indices=(1, 4, 7),
+                policy_name="miner_policy",
+                loss_suffix="miner",
+            ),
+            marlbro.MarlbroSliceConfig(
+                name="scrambler_slice",
+                agent_indices=(2, 5),
+                policy_name="scrambler_policy",
+                loss_suffix="scrambler",
+            ),
+        )
+    )
+    envs = []
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+    train_env = envs[0]
+
+    aligner_rewards = train_env.game.agents[0].rewards
+    miner_rewards = train_env.game.agents[1].rewards
+    scrambler_rewards = train_env.game.agents[2].rewards
+    repeated_aligner_rewards = train_env.game.agents[3].rewards
+
+    assert "aligner_gained" in aligner_rewards
+    assert "miner_gained" in miner_rewards
+    assert "scrambler_gained" in scrambler_rewards
+    assert "junction_scrambled_by_agent" in scrambler_rewards
+    assert "aligner_gained" in repeated_aligner_rewards
+
+
+def test_marlbro_train_applies_rewards_from_slice_config_agent_indices() -> None:
+    tool = marlbro.build_two_policy_role_train_tool(
+        slice_configs=(
+            marlbro.MarlbroSliceConfig(
+                name="scrambler_slice",
+                agent_indices=(0, 3, 6),
+                policy_name="scrambler_policy",
+                loss_suffix="scrambler",
+            ),
+            marlbro.MarlbroSliceConfig(
+                name="aligner_slice",
+                agent_indices=(1, 4, 7),
+                policy_name="aligner_policy",
+                loss_suffix="aligner",
+            ),
+            marlbro.MarlbroSliceConfig(
+                name="miner_slice",
+                agent_indices=(2, 5),
+                policy_name="miner_policy",
+                loss_suffix="miner",
+            ),
+        )
+    )
+    envs = []
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+    train_env = envs[0]
+
+    assert "scrambler_gained" in train_env.game.agents[0].rewards
+    assert "aligner_gained" in train_env.game.agents[1].rewards
+    assert "miner_gained" in train_env.game.agents[2].rewards
+
+
+def test_marlbro_strips_role_conditional_before_delegating_to_cogsguard_train(monkeypatch: pytest.MonkeyPatch) -> None:
+    original_cg_train = marlbro._cg_train
+    captured_variants: list[str] | None = None
+
+    def wrapped_cg_train(*args: object, **kwargs: object):
+        nonlocal captured_variants
+        variants = kwargs.get("variants")
+        captured_variants = list(variants) if isinstance(variants, list) else None
+        return original_cg_train(*args, **kwargs)
+
+    monkeypatch.setattr(marlbro, "_cg_train", wrapped_cg_train)
+
+    marlbro.build_two_policy_role_train_tool(variants=("milestones", "role_conditional"))
+
+    assert captured_variants == ["milestones"]
 
 
 def test_marlbro_route_slot_ids_require_routed_adapter() -> None:
     with pytest.raises(ValueError, match="cortex_routed_adapter"):
-        marlbro.build_two_policy_role_train_tool(
-            slice_configs=(
-                marlbro.MarlbroSliceConfig(
-                    name="miner_slice",
-                    agent_range=(0, 4),
-                    policy_name="miner_policy",
-                    loss_suffix="miner",
-                    route_slot_ids=(0, 1, 2, 3),
-                ),
-                marlbro.MarlbroSliceConfig(
-                    name="aligner_slice",
-                    agent_range=(4, 8),
-                    policy_name="aligner_policy",
-                    loss_suffix="aligner",
-                    route_slot_ids=(4, 5, 6, 7),
-                ),
-            )
-        )
+        marlbro.build_two_policy_role_train_tool(slice_configs=_default_interleaved_routed_slice_configs())
 
 
 def test_marlbro_supports_teacher_per_slice() -> None:
@@ -172,17 +336,27 @@ def test_marlbro_supports_teacher_per_slice() -> None:
         slice_configs=(
             marlbro.MarlbroSliceConfig(
                 name="miner_slice",
-                agent_range=(0, 4),
+                agent_indices=(0, 3, 6),
                 policy_name="miner_policy",
                 loss_suffix="miner",
                 teacher=TeacherConfig(policy_uri="metta://policy/miner_teacher", mode="learned.kickstarter.mixed"),
             ),
             marlbro.MarlbroSliceConfig(
                 name="aligner_slice",
-                agent_range=(4, 8),
+                agent_indices=(1, 4, 7),
                 policy_name="aligner_policy",
                 loss_suffix="aligner",
                 teacher=TeacherConfig(policy_uri="metta://policy/aligner_teacher", mode="learned.kickstarter.mixed"),
+            ),
+            marlbro.MarlbroSliceConfig(
+                name="scrambler_slice",
+                agent_indices=(2, 5),
+                policy_name="scrambler_policy",
+                loss_suffix="scrambler",
+                teacher=TeacherConfig(
+                    policy_uri="metta://policy/scrambler_teacher",
+                    mode="learned.kickstarter.mixed",
+                ),
             ),
         )
     )
@@ -190,14 +364,18 @@ def test_marlbro_supports_teacher_per_slice() -> None:
     assert tool.scheduler is not None
     assert tool.trainer.losses.has_loss("miner_slice_kickstarter")
     assert tool.trainer.losses.has_loss("aligner_slice_kickstarter")
+    assert tool.trainer.losses.has_loss("scrambler_slice_kickstarter")
     assert "miner_slice_teacher" in tool.policy_assets
     assert "aligner_slice_teacher" in tool.policy_assets
+    assert "scrambler_slice_teacher" in tool.policy_assets
 
     slices = {slice_cfg.name: slice_cfg for slice_cfg in tool.trajectory_isolation.slices}
     assert "miner_slice_kickstarter" in slices["miner_slice"].losses
     assert "aligner_slice_kickstarter" in slices["aligner_slice"].losses
+    assert "scrambler_slice_kickstarter" in slices["scrambler_slice"].losses
     assert "miner_slice_teacher" in slices["miner_slice"].policies
     assert "aligner_slice_teacher" in slices["aligner_slice"].policies
+    assert "scrambler_slice_teacher" in slices["scrambler_slice"].policies
 
 
 def test_marlbro_supports_top_level_scripted_teacher() -> None:
@@ -212,12 +390,14 @@ def test_marlbro_supports_top_level_scripted_teacher() -> None:
     assert tool.scheduler is not None
     assert tool.trainer.losses.has_loss("miner_slice_supervisor")
     assert tool.trainer.losses.has_loss("aligner_slice_supervisor")
+    assert tool.trainer.losses.has_loss("scrambler_slice_supervisor")
     slices = {slice_cfg.name: slice_cfg for slice_cfg in tool.trajectory_isolation.slices}
     assert "miner_slice_supervisor" in slices["miner_slice"].losses
     assert "aligner_slice_supervisor" in slices["aligner_slice"].losses
+    assert "scrambler_slice_supervisor" in slices["scrambler_slice"].losses
 
 
-def test_marlbro_routed_adapter_with_scripted_teacher_wires_both_slices() -> None:
+def test_marlbro_routed_adapter_with_scripted_teacher_keeps_three_policies() -> None:
     tool = marlbro.train(
         routed_adapter={"enabled": True},
         teacher={
@@ -225,18 +405,20 @@ def test_marlbro_routed_adapter_with_scripted_teacher_wires_both_slices() -> Non
             "mode": "scripted.supervisor.mixed",
         },
     )
-    assert set(tool.policy_assets) == {"shared_policy"}
+
+    assert set(tool.policy_assets) == {"miner_policy", "aligner_policy", "scrambler_policy"}
     assert tool.training_env.supervisor_policy_uri == "metta://policy/nlanky"
     assert tool.scheduler is not None
     assert tool.trainer.losses.has_loss("miner_slice_supervisor")
     assert tool.trainer.losses.has_loss("aligner_slice_supervisor")
+    assert tool.trainer.losses.has_loss("scrambler_slice_supervisor")
     slices = {slice_cfg.name: slice_cfg for slice_cfg in tool.trajectory_isolation.slices}
-    assert slices["miner_slice"].policies == ["shared_policy"]
-    assert slices["aligner_slice"].policies == ["shared_policy"]
-    assert slices["miner_slice"].route_slot_ids == (0, 1, 2, 3)
-    assert slices["aligner_slice"].route_slot_ids == (4, 5, 6, 7)
+    assert slices["miner_slice"].policies == ["miner_policy"]
+    assert slices["aligner_slice"].policies == ["aligner_policy"]
+    assert slices["scrambler_slice"].policies == ["scrambler_policy"]
     assert "miner_slice_supervisor" in slices["miner_slice"].losses
     assert "aligner_slice_supervisor" in slices["aligner_slice"].losses
+    assert "scrambler_slice_supervisor" in slices["scrambler_slice"].losses
 
 
 def test_marlbro_rejects_combined_top_level_and_slice_teachers() -> None:
@@ -246,16 +428,22 @@ def test_marlbro_rejects_combined_top_level_and_slice_teachers() -> None:
             slice_configs=(
                 marlbro.MarlbroSliceConfig(
                     name="miner_slice",
-                    agent_range=(0, 4),
+                    agent_indices=(0, 3, 6),
                     policy_name="miner_policy",
                     loss_suffix="miner",
                     teacher=TeacherConfig(policy_uri="metta://policy/miner_teacher", mode="learned.kickstarter.mixed"),
                 ),
                 marlbro.MarlbroSliceConfig(
                     name="aligner_slice",
-                    agent_range=(4, 8),
+                    agent_indices=(1, 4, 7),
                     policy_name="aligner_policy",
                     loss_suffix="aligner",
+                ),
+                marlbro.MarlbroSliceConfig(
+                    name="scrambler_slice",
+                    agent_indices=(2, 5),
+                    policy_name="scrambler_policy",
+                    loss_suffix="scrambler",
                 ),
             ),
         )
@@ -276,7 +464,14 @@ def test_marlbro_teacher_ppo_begin_step_gates_slice_critic_losses() -> None:
         gate for gate in tool.scheduler.run_gates if gate.phase == "train" and gate.begin_at_step == ppo_begin_step
     ]
     gate_loss_names = {gate.loss_instance_name for gate in ppo_begin_train_gates}
-    assert {"ppo_actor_miner", "ppo_actor_aligner", "ppo_critic_miner", "ppo_critic_aligner"} <= gate_loss_names
+    assert {
+        "ppo_actor_miner",
+        "ppo_actor_aligner",
+        "ppo_actor_scrambler",
+        "ppo_critic_miner",
+        "ppo_critic_aligner",
+        "ppo_critic_scrambler",
+    } <= gate_loss_names
 
 
 def test_marlbro_rejects_top_level_sliced_teacher_mode() -> None:
