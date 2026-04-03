@@ -36,9 +36,14 @@ def monitor_key_tag_for_name(monitor_name: str) -> str:
     return f"monitor_key:{normalized_name}"
 
 
-def _add_monitor_key_tag(config: dict) -> dict:
+def _finalize_tags(config: dict, env: str) -> dict:
+    """Add standard tags (env, managed-by, team) and monitor_key to a monitor config."""
     monitor_key_tag = monitor_key_tag_for_name(config["name"])
-    config["tags"] = [*config["tags"], monitor_key_tag] if monitor_key_tag not in config["tags"] else config["tags"]
+    if monitor_key_tag not in config["tags"]:
+        config["tags"] = [*config["tags"], monitor_key_tag]
+    for tag in ["managed-by:code", "team:infra", f"env:{env}"]:
+        if tag not in config["tags"]:
+            config["tags"] = [tag, *config["tags"]]
     return config
 
 
@@ -80,7 +85,7 @@ def k8s_deployment_replicas_monitor() -> dict:
             "unavailable replicas for 10+ minutes.\n\n"
             f"{WEBHOOK_DISCORD}"
         ),
-        "tags": ["env:production", "team:infra", "managed-by:code"],
+        "tags": [],
         "priority": 3,
         "thresholds": {"critical": 1},
         "options": {
@@ -133,7 +138,7 @@ def k8s_crashloopbackoff_monitor() -> dict:
             "{{/is_recovery}}\n\n"
             f"{WEBHOOK_INFRA_ALERTS}"
         ),
-        "tags": ["env:production", "team:infra", "managed-by:code"],
+        "tags": [],
         "priority": 2,
         "thresholds": {"critical": 1},
         "options": {
@@ -161,7 +166,7 @@ def k8s_node_count_monitor() -> dict:
             "Hint: likely caused by orchestrator; check running evals in observatory.\n\n"
             f"{WEBHOOK_DISCORD}"
         ),
-        "tags": ["env:production", "team:infra", "managed-by:code"],
+        "tags": [],
         "priority": 2,
         "thresholds": {"critical": 200},
         "options": {
@@ -187,12 +192,7 @@ def job_queue_buildup_monitor() -> dict:
             "Check: https://observatory.softmax-research.net/episode-jobs\n\n"
             f"{WEBHOOK_DISCORD}"
         ),
-        "tags": [
-            "env:production",
-            "team:infra",
-            "managed-by:code",
-            "service:tournament",
-        ],
+        "tags": ["service:tournament"],
         "priority": 3,
         "thresholds": {"critical": 280},
         "options": {
@@ -223,12 +223,7 @@ def job_failure_rate_monitor() -> dict:
             "Check error types in Datadog or: https://observatory.softmax-research.net/episode-jobs?status=failed\n\n"
             f"{WEBHOOK_TOURNAMENT_ALERTS}"
         ),
-        "tags": [
-            "env:production",
-            "team:infra",
-            "managed-by:code",
-            "service:tournament",
-        ],
+        "tags": ["service:tournament"],
         "priority": 2,
         "thresholds": {"critical": 20},
         "options": {
@@ -259,12 +254,7 @@ def job_stuck_pending_monitor() -> dict:
             "Check pending queue: https://observatory.softmax-research.net/episode-jobs?status=pending\n\n"
             f"{WEBHOOK_DISCORD}"
         ),
-        "tags": [
-            "env:production",
-            "team:infra",
-            "managed-by:code",
-            "service:tournament",
-        ],
+        "tags": ["service:tournament"],
         "priority": 3,
         "thresholds": {"critical": 5, "warning": 10},
         "options": {
@@ -302,12 +292,7 @@ def job_lifecycle_failure_rate_monitor() -> dict:
             "Pod health: `kubectl get pods -n metta`\n\n"
             f"{WEBHOOK_DISCORD}"
         ),
-        "tags": [
-            "env:production",
-            "team:infra",
-            "managed-by:code",
-            "service:tournament",
-        ],
+        "tags": ["service:tournament"],
         "priority": 2,
         "thresholds": {"critical": 15, "warning": 10},
         "options": {
@@ -342,12 +327,7 @@ def job_high_oom_rate_monitor() -> dict:
             "Check: https://observatory.softmax-research.net/episode-jobs?status=failed&error_type=oom\n\n"
             f"{WEBHOOK_DISCORD}"
         ),
-        "tags": [
-            "env:production",
-            "team:infra",
-            "managed-by:code",
-            "service:tournament",
-        ],
+        "tags": ["service:tournament"],
         "priority": 2,
         "thresholds": {"critical": 10, "warning": 5},
         "options": {
@@ -377,12 +357,7 @@ def job_high_pending_queue_monitor() -> dict:
             "- https://observatory.softmax-research.net/episode-jobs?status=pending\n\n"
             f"{WEBHOOK_DISCORD}"
         ),
-        "tags": [
-            "env:production",
-            "team:infra",
-            "managed-by:code",
-            "service:tournament",
-        ],
+        "tags": ["service:tournament"],
         "priority": 3,
         "thresholds": {"critical": 100},
         "options": {
@@ -410,7 +385,7 @@ def job_dispatched_queue_stuck_monitor() -> dict:
             "- https://observatory.softmax-research.net/episode-jobs?status=dispatched\n\n"
             f"{WEBHOOK_TOURNAMENT_ALERTS}"
         ),
-        "tags": ["env:production", "team:infra", "managed-by:code", "service:tournament"],
+        "tags": ["service:tournament"],
         "priority": 2,
         "thresholds": {"critical": 100, "warning": 50},
         "options": {
@@ -441,12 +416,7 @@ def job_slow_dispatch_monitor() -> dict:
             "Check: `kubectl get nodes` and `kubectl describe nodes`\n\n"
             f"{WEBHOOK_DISCORD}"
         ),
-        "tags": [
-            "env:production",
-            "team:infra",
-            "managed-by:code",
-            "service:tournament",
-        ],
+        "tags": ["service:tournament"],
         "priority": 3,
         "thresholds": {"critical": 180, "warning": 120},
         "options": {
@@ -480,12 +450,7 @@ def job_no_activity_monitor() -> dict:
             "- DB connectivity\n\n"
             f"{WEBHOOK_DISCORD}"
         ),
-        "tags": [
-            "env:production",
-            "team:infra",
-            "managed-by:code",
-            "service:tournament",
-        ],
+        "tags": ["service:tournament"],
         "priority": 3,
         "thresholds": {"critical": 1},
         "options": {
@@ -515,12 +480,7 @@ def job_daily_cost_monitor() -> dict:
             "- Consider pausing tournaments if spend is unexpected\n\n"
             f"{WEBHOOK_DISCORD}"
         ),
-        "tags": [
-            "env:production",
-            "team:infra",
-            "managed-by:code",
-            "service:tournament",
-        ],
+        "tags": ["service:tournament"],
         "priority": 2,
         "thresholds": {"critical": 10000, "warning": 8000},
         "options": {
@@ -549,7 +509,7 @@ def tournament_dispatch_activity_drop_monitor() -> dict:
             "- https://observatory.softmax-research.net/tournaments\n\n"
             f"{WEBHOOK_TOURNAMENT_ALERTS}"
         ),
-        "tags": ["env:production", "team:infra", "managed-by:code", "service:tournament"],
+        "tags": ["service:tournament"],
         "priority": 2,
         "thresholds": {"critical": 1},
         "options": {
@@ -578,7 +538,7 @@ def tournament_unscored_completed_matches_monitor() -> dict:
             "- observatory DB lag\n\n"
             f"{WEBHOOK_TOURNAMENT_ALERTS}"
         ),
-        "tags": ["env:production", "team:infra", "managed-by:code", "service:tournament"],
+        "tags": ["service:tournament"],
         "priority": 2,
         "thresholds": {"critical": 80, "warning": 50},
         "options": {
@@ -610,7 +570,7 @@ def latest_compat_runner_stale_monitor() -> dict:
             "- config validation failures in episode jobs\n\n"
             f"{WEBHOOK_TOURNAMENT_ALERTS}"
         ),
-        "tags": ["env:production", "team:infra", "managed-by:code", "service:tournament"],
+        "tags": ["service:tournament"],
         "priority": 2,
         "thresholds": {"critical": 1},
         "options": {
@@ -641,7 +601,7 @@ def observatory_api_5xx_density_monitor() -> dict:
             "- observatory-backend logs for 5xx spikes\n\n"
             f"{WEBHOOK_TOURNAMENT_ALERTS}"
         ),
-        "tags": ["env:production", "team:infra", "managed-by:code", "service:observatory-backend"],
+        "tags": ["service:observatory-backend"],
         "priority": 2,
         "thresholds": {"critical": 5},
         "options": {
@@ -669,7 +629,7 @@ def observatory_api_reachability_drop_monitor() -> dict:
             "- Recent deploys or network changes\n\n"
             f"{WEBHOOK_TOURNAMENT_ALERTS}"
         ),
-        "tags": ["env:production", "team:infra", "managed-by:code", "service:observatory-backend"],
+        "tags": ["service:observatory-backend"],
         "priority": 2,
         "thresholds": {"critical": 5},
         "options": {
@@ -695,7 +655,7 @@ def episode_length_spike_monitor() -> dict:
             "Check: https://observatory.softmax-research.net/episode-jobs\n\n"
             f"{WEBHOOK_TOURNAMENT_ALERTS}"
         ),
-        "tags": ["env:production", "team:infra", "managed-by:code", "service:tournament"],
+        "tags": ["service:tournament"],
         "priority": 3,
         "thresholds": {"critical": 11000},
         "options": {
@@ -721,7 +681,7 @@ def episode_recording_failures_monitor() -> dict:
             'Check logs: service:k8s-event-processor "Failed to record episode for job"\n\n'
             f"{WEBHOOK_TOURNAMENT_ALERTS}"
         ),
-        "tags": ["env:production", "team:infra", "managed-by:code", "service:tournament"],
+        "tags": ["service:tournament"],
         "priority": 2,
         "thresholds": {"critical": 3},
         "options": {
@@ -749,12 +709,7 @@ def job_config_error_monitor() -> dict:
             "Check: https://observatory.softmax-research.net/episode-jobs?status=failed\n\n"
             f"{WEBHOOK_DISCORD}"
         ),
-        "tags": [
-            "env:production",
-            "team:infra",
-            "managed-by:code",
-            "service:tournament",
-        ],
+        "tags": ["service:tournament"],
         "priority": 3,
         "thresholds": {"critical": 10},
         "options": {
@@ -779,12 +734,7 @@ def job_total_failure_rate_monitor() -> dict:
             "Check: https://observatory.softmax-research.net/episode-jobs?status=failed\n\n"
             f"{WEBHOOK_TOURNAMENT_ALERTS}"
         ),
-        "tags": [
-            "env:production",
-            "team:infra",
-            "managed-by:code",
-            "service:tournament",
-        ],
+        "tags": ["service:tournament"],
         "priority": 3,
         "thresholds": {"critical": 50},
         "options": {
@@ -854,8 +804,6 @@ def stable_runner_stale_grouped_monitor() -> dict:
             f"{WEBHOOK_STABLE_ALERTS}"
         ),
         "tags": [
-            "team:infra",
-            "managed-by:code",
             "service:stable-runner",
             "scope:testing",
         ],
@@ -889,8 +837,6 @@ def stable_runner_failed_grouped_monitor() -> dict:
         # {{{{job.name}}}} → Datadog template variable {{job.name}} after f-string escaping
         "message": (f"Latest stable run for `{{{{job.name}}}}` is failed.\n\n{WEBHOOK_STABLE_ALERTS}"),
         "tags": [
-            "team:infra",
-            "managed-by:code",
             "service:stable-runner",
             "scope:testing",
         ],
@@ -904,8 +850,8 @@ def stable_runner_failed_grouped_monitor() -> dict:
     }
 
 
-def get_all_monitor_configs() -> list[dict]:
-    configs = [_add_monitor_key_tag(m()) for m in ALL_MONITORS]
-    configs.append(_add_monitor_key_tag(stable_runner_stale_grouped_monitor()))
-    configs.append(_add_monitor_key_tag(stable_runner_failed_grouped_monitor()))
+def get_all_monitor_configs(env: str = "production") -> list[dict]:
+    configs = [_finalize_tags(m(), env) for m in ALL_MONITORS]
+    configs.append(_finalize_tags(stable_runner_stale_grouped_monitor(), env))
+    configs.append(_finalize_tags(stable_runner_failed_grouped_monitor(), env))
     return configs

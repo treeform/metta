@@ -86,12 +86,28 @@ def test_monitor_names_are_unique() -> None:
     assert not duplicates, f"Duplicate monitor names found: {duplicates}"
 
 
+def test_standard_tags_injected() -> None:
+    configs = monitors.get_all_monitor_configs()
+    for config in configs:
+        assert "env:production" in config["tags"], f"{config['name']} missing env:production"
+        assert "managed-by:code" in config["tags"], f"{config['name']} missing managed-by:code"
+        assert "team:infra" in config["tags"], f"{config['name']} missing team:infra"
+
+
+def test_env_tag_parameterized() -> None:
+    configs = monitors.get_all_monitor_configs(env="preview")
+    for config in configs:
+        assert "env:preview" in config["tags"], f"{config['name']} missing env:preview"
+        assert "env:production" not in config["tags"], f"{config['name']} still has env:production"
+
+
 def test_stable_grouped_monitors() -> None:
     configs = monitors.get_all_monitor_configs()
     stable_configs = [config for config in configs if config["name"].startswith("[Stable] ")]
     assert len(stable_configs) == 2
 
     for config in stable_configs:
+        assert "env:production" in config["tags"]
         assert "scope:testing" in config["tags"]
         assert "managed-by:code" in config["tags"]
         assert monitors.WEBHOOK_STABLE_ALERTS in config["message"]
