@@ -4,7 +4,7 @@ Based on Coggernaut, but splits each policy's trajectories into two sub-slices:
 - A1/B1: ppo_actor + ppo_critic + action_supervised (anneals from 95% -> 0%)
 - A2/B2: ppo_actor + ppo_critic only              (anneals from  5% -> 100%)
 
-Agent positions 0-3 belong to policy A, positions 4-7 to policy B.
+Even agent ids belong to the miner policy; odd agent ids belong to the aligner policy.
 
 Schedule:
 - Steps 0 to 2.5B:   Hold at 95/5 split (action_supervised dominates).
@@ -37,7 +37,6 @@ from metta.tools.utils.auto_config import auto_run_name
 from recipes.experiment.coggernaut import (
     _DEFAULT_EVENT_PROFILES,
     _apply_role_conditional_rewards,
-    _set_role_id_assignment,
     _with_role_conditional,
 )
 from recipes.experiment.cogsguard import (
@@ -50,6 +49,7 @@ from recipes.experiment.cogsguard import (
 from recipes.experiment.cogsguard import (
     train as _cg_train,
 )
+from recipes.experiment.cogsguard_roles import apply_fixed_role_vibes_to_curriculum
 
 _HOLD_STEPS = 2_500_000_000
 _ANNEAL_STEPS = 3_000_000_000
@@ -120,8 +120,6 @@ def train(
     policy_run_namespace = run or auto_run_name(prefix="coggerbro")
     tt.run = policy_run_namespace
 
-    role_ids = (0, 0, 0, 0, 1, 1, 1, 1)
-
     tt.policy_assets = {
         "miner_policy": PolicyAssetConfig(
             run=f"{policy_run_namespace}.miner_policy",
@@ -133,7 +131,7 @@ def train(
         ),
     }
 
-    _set_role_id_assignment(tt.training_env.curriculum, role_ids)
+    apply_fixed_role_vibes_to_curriculum(tt.training_env.curriculum, ("miner", "aligner"))
     _apply_role_conditional_rewards(tt.training_env.curriculum)
 
     # -- Losses: per-side actor/critic + shared action_supervised per side --
@@ -188,32 +186,32 @@ def train(
     tt.trajectory_isolation = TrajectoryIsolationConfig(
         num_agents_per_env=num_agents,
         slices=[
-            # --- Policy A (agents 0-3) ---
+            # --- Miner policy (even agent ids) ---
             TrajectoryIsolationSliceConfig(
                 name="miner_supervised",
-                agent_range=(0, 4),
+                agent_indices=(0, 2, 4, 6),
                 env_ratio=_INITIAL_SUPERVISED_RATIO,
                 policies=["miner_policy"],
                 losses=["ppo_critic_miner", "ppo_actor_miner", "action_supervised_miner"],
             ),
             TrajectoryIsolationSliceConfig(
                 name="miner_pure",
-                agent_range=(0, 4),
+                agent_indices=(0, 2, 4, 6),
                 env_ratio=_INITIAL_PURE_RATIO,
                 policies=["miner_policy"],
                 losses=["ppo_critic_miner", "ppo_actor_miner"],
             ),
-            # --- Policy B (agents 4-7) ---
+            # --- Aligner policy (odd agent ids) ---
             TrajectoryIsolationSliceConfig(
                 name="aligner_supervised",
-                agent_range=(4, 8),
+                agent_indices=(1, 3, 5, 7),
                 env_ratio=_INITIAL_SUPERVISED_RATIO,
                 policies=["aligner_policy"],
                 losses=["ppo_critic_aligner", "ppo_actor_aligner", "action_supervised_aligner"],
             ),
             TrajectoryIsolationSliceConfig(
                 name="aligner_pure",
-                agent_range=(4, 8),
+                agent_indices=(1, 3, 5, 7),
                 env_ratio=_INITIAL_PURE_RATIO,
                 policies=["aligner_policy"],
                 losses=["ppo_critic_aligner", "ppo_actor_aligner"],
