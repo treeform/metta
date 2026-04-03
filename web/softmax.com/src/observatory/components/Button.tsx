@@ -14,12 +14,13 @@ export function getButtonClassName(
     size === "md" && "px-4 py-1 text-sm border-2",
     size === "lg" && "px-6 py-2 text-base border-2",
     theme === "primary" && [
-      "border-blue-500 bg-blue-500 text-white",
-      !disabled && "hover:bg-blue-600",
+      "border-[var(--accent)] bg-[var(--accent)] text-white",
+      !disabled &&
+        "hover:border-[var(--accent-strong)] hover:bg-[var(--accent-strong)]",
     ],
     theme === "secondary" && [
-      "border-blue-400 text-blue-500 bg-surface",
-      !disabled && "hover:bg-blue-100 dark:hover:bg-blue-900/30",
+      "border-[var(--accent)] text-[var(--accent-strong)] bg-surface",
+      !disabled && "hover:bg-[var(--accent-soft)]",
     ],
     theme === "tertiary" && [
       "border-border-strong text-foreground-muted bg-transparent",

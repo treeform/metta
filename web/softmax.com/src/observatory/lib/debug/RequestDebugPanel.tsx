@@ -62,7 +62,7 @@ const StatusBadge: FC<{ status: number }> = ({ status }) => {
 const SourceBadge: FC<{ source: "server" | "client" }> = ({ source }) => {
   const color =
     source === "server"
-      ? "bg-blue-200 text-blue-800 dark:bg-blue-900 dark:text-blue-200"
+      ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
       : "bg-purple-200 text-purple-800 dark:bg-purple-900 dark:text-purple-200";
   return (
     <span className={clsx("rounded px-1.5 py-0.5 text-xs", color)}>
@@ -100,7 +100,7 @@ const EndpointCell: FC<{ entry: RequestLogEntry }> = ({ entry }) => {
         </DropdownMenu>
       )}
     >
-      <span className="text-foreground max-w-md cursor-pointer truncate font-mono hover:text-blue-600">
+      <span className="text-foreground max-w-md cursor-pointer truncate font-mono hover:text-[var(--accent)]">
         {entry.endpoint}
       </span>
     </Dropdown>

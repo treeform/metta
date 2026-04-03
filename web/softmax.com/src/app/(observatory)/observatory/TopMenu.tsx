@@ -962,8 +962,7 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
   const sections = useMemo(() => {
     const isPolicyFlowActive =
       pathname.startsWith("/observatory/my-policies") ||
-      pathname.startsWith("/observatory/policies/") ||
-      pathname.startsWith("/observatory/policies-experimental/");
+      pathname.startsWith("/observatory/policies/");
     const isUniverseActive = pathname.startsWith("/observatory/universe");
     const isHomeActive = pathname.startsWith("/observatory/home");
     const isLeaderboardActive = pathname.startsWith("/observatory/leaderboard");

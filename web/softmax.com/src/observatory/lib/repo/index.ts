@@ -14,7 +14,7 @@ import type {
   JobStatus,
   LeaderboardEntry,
   MembershipHistoryEntry,
-  MyMembershipDetail,
+  MyHomeSummary,
   PoliciesResponse,
   PolicySummary,
   PolicyVersionRow,
@@ -39,6 +39,7 @@ import type {
   TableInfo,
   TableSchema,
   TeamSummary,
+  TopPerformingPoliciesBySeasonEntry,
 } from "@observatory/lib/api";
 import { isOutageSimulated } from "@observatory/lib/debug/simulate-outage";
 import { policiesRoute } from "@observatory/lib/routes";
@@ -67,7 +68,7 @@ export type {
   JobStatus,
   LeaderboardEntry,
   MembershipHistoryEntry,
-  MyMembershipDetail,
+  MyHomeSummary,
   PoliciesResponse,
   PolicyRow,
   PolicyStatsDetail,
@@ -99,6 +100,7 @@ export type {
   TableSchema,
   TeamCogSummary,
   TeamSummary,
+  TopPerformingPoliciesBySeasonEntry,
   UserRow,
 } from "@observatory/lib/api";
 
@@ -797,10 +799,21 @@ export class Repo {
     return this.apiCall<Record<string, string[]>>("/tournament/my-memberships");
   }
 
-  async getMyMembershipsDetailed(): Promise<MyMembershipDetail[]> {
-    return this.apiCall<MyMembershipDetail[]>(
-      "/tournament/my-memberships-detailed",
+  async getTopPerformingPoliciesBySeason(params?: {
+    policy_limit?: number;
+  }): Promise<TopPerformingPoliciesBySeasonEntry[]> {
+    const searchParams = new URLSearchParams();
+    if (params?.policy_limit !== undefined) {
+      searchParams.append("policy_limit", params.policy_limit.toString());
+    }
+    const query = searchParams.toString();
+    return this.apiCall<TopPerformingPoliciesBySeasonEntry[]>(
+      `/tournament/top-performing-policies-by-season${query ? `?${query}` : ""}`,
     );
+  }
+
+  async getMyHomeSummary(): Promise<MyHomeSummary> {
+    return this.apiCall<MyHomeSummary>("/tournament/my-home-summary");
   }
 
   async getSeasonProgress(seasonName: string): Promise<ProgressResponse> {

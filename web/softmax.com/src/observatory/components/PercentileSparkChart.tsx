@@ -37,7 +37,7 @@ export function PercentileSparkChart({
           >
             <div
               className={clsx(
-                "rounded-sm bg-blue-400 transition-opacity",
+                "rounded-sm bg-[var(--accent)] transition-opacity",
                 hoveredKey === null
                   ? "opacity-60"
                   : hoveredKey === k

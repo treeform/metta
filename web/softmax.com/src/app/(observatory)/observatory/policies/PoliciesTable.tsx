@@ -45,7 +45,7 @@ export const PoliciesTable: FC<{
             <TR key={policy.id}>
               <TD>
                 <StyledLink
-                  href={policyRoute(policy.id)}
+                  href={policyRoute({ policyName: policy.name })}
                   className="font-medium"
                 >
                   {policy.name}

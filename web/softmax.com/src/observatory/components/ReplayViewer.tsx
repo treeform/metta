@@ -68,7 +68,7 @@ export const ReplayViewer: FC<ReplayViewerProps> = ({
           </A>
           <button
             onClick={handleCopyUrl}
-            className="cursor-pointer text-blue-600 hover:text-blue-800 hover:underline"
+            className="cursor-pointer text-[var(--accent-strong)] hover:text-[var(--accent)] hover:underline"
           >
             {copied ? "Copied!" : "Copy Url"}
           </button>

@@ -837,18 +837,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/tournament/my-memberships-detailed": {
+  "/tournament/top-performing-policies-by-season": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /**
-     * Get My Memberships Detailed
-     * @description Get season memberships for the authenticated user's policy versions, preserving season version.
-     */
-    get: operations["get_my_memberships_detailed_tournament_my_memberships_detailed_get"];
+    /** Get Top Performing Policies By Season */
+    get: operations["get_top_performing_policies_by_season_tournament_top_performing_policies_by_season_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/tournament/my-home-summary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get My Home Summary */
+    get: operations["get_my_home_summary_tournament_my_home_summary_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1608,6 +1622,66 @@ export interface components {
       /** Detail */
       detail?: components["schemas"]["ValidationError"][];
     };
+    /** HomeRankedPolicySummary */
+    HomeRankedPolicySummary: {
+      /**
+       * Policy Id
+       * Format: uuid
+       * @description Policy identifier
+       */
+      policy_id: string;
+      /**
+       * Policy Version Id
+       * Format: uuid
+       * @description Policy version identifier
+       */
+      policy_version_id: string;
+      /**
+       * Policy Name
+       * @description Policy display name
+       */
+      policy_name: string | null;
+      /**
+       * Policy Version
+       * @description Policy version number
+       */
+      policy_version: number | null;
+      /**
+       * Rank
+       * @description 1-indexed leaderboard rank
+       */
+      rank: number;
+      /**
+       * Score
+       * @description Leaderboard score
+       */
+      score: number;
+      /**
+       * Season Name
+       * @description Season name
+       */
+      season_name: string;
+      /**
+       * Season Ref
+       * @description Exact season reference including version, e.g. 'beta:v3'
+       */
+      season_ref: string;
+      /**
+       * Season Version
+       * @description Selected season version
+       */
+      season_version: number;
+      /**
+       * Season Display Name
+       * @description Human-readable season display name
+       */
+      season_display_name: string;
+      /**
+       * Canonical
+       * @description Whether the selected season version is canonical
+       */
+      canonical: boolean;
+    };
     /** JobEpisodeInfo */
     JobEpisodeInfo: {
       /** Replay Url */
@@ -1779,6 +1853,36 @@ export interface components {
      * @enum {string}
      */
     JobType: "episode";
+    /** LatestUploadedPolicySummary */
+    LatestUploadedPolicySummary: {
+      /**
+       * Policy Id
+       * Format: uuid
+       * @description Policy identifier
+       */
+      policy_id: string;
+      /**
+       * Policy Version Id
+       * Format: uuid
+       * @description Most recently uploaded policy version identifier
+       */
+      policy_version_id: string;
+      /**
+       * Policy Name
+       * @description Policy display name
+       */
+      policy_name: string | null;
+      /**
+       * Policy Version
+       * @description Policy version number
+       */
+      policy_version: number | null;
+      /**
+       * Created At
+       * @description Upload timestamp for the latest policy version
+       */
+      created_at: string;
+    };
     /** LeaderboardEntry */
     LeaderboardEntry: {
       /**
@@ -1968,24 +2072,23 @@ export interface components {
        */
       max_steps: number;
     };
-    /** MyMembershipDetail */
-    MyMembershipDetail: {
+    /** MyHomeSummary */
+    MyHomeSummary: {
       /**
-       * Policy Version Id
-       * Format: uuid
-       * @description Policy version belonging to the authenticated user
+       * Owned Policy Count
+       * @description Number of distinct policies owned by the authenticated user
        */
-      policy_version_id: string;
-      /**
-       * Season Name
-       * @description Name of the season
-       */
-      season_name: string;
-      /**
-       * Season Version
-       * @description Version of the season
-       */
-      season_version: number;
+      owned_policy_count: number;
+      /** @description Best ranked policy across selected seasons */
+      best_policy: components["schemas"]["HomeRankedPolicySummary"] | null;
+      /** @description Second-best ranked policy across selected seasons */
+      second_best_policy:
+        | components["schemas"]["HomeRankedPolicySummary"]
+        | null;
+      /** @description Most recently uploaded policy version owned by the authenticated user */
+      latest_uploaded_policy:
+        | components["schemas"]["LatestUploadedPolicySummary"]
+        | null;
     };
     /** PoliciesResponse */
     PoliciesResponse: {
@@ -2900,6 +3003,94 @@ export interface components {
        * @default false
        */
       started: boolean;
+    };
+    /** TopPerformingPoliciesBySeasonEntry */
+    TopPerformingPoliciesBySeasonEntry: {
+      /**
+       * Season Name
+       * @description Season name
+       */
+      season_name: string;
+      /**
+       * Season Ref
+       * @description Exact season reference including version, e.g. 'beta:v3'
+       */
+      season_ref: string;
+      /**
+       * Season Display Name
+       * @description Human-readable season display name
+       */
+      season_display_name: string;
+      /**
+       * Season Version
+       * @description Selected season version
+       */
+      season_version: number;
+      /**
+       * Canonical
+       * @description Whether the selected season version is canonical
+       */
+      canonical: boolean;
+      /**
+       * Best Rank
+       * @description Best current leaderboard rank among the user's policies in this season
+       */
+      best_rank: number | null;
+      /**
+       * Latest Submission
+       * @description ISO 8601 timestamp of the latest submitted policy in this season
+       */
+      latest_submission: string | null;
+      /**
+       * Total Policy Count
+       * @description Total number of the user's submitted policy versions in this season
+       */
+      total_policy_count: number;
+      /**
+       * Policies
+       * @description Top submitted policies for this season, sorted by rank first and latest submission second
+       */
+      policies: components["schemas"]["TopPerformingSeasonPolicyRow"][];
+    };
+    /** TopPerformingSeasonPolicyRow */
+    TopPerformingSeasonPolicyRow: {
+      /**
+       * Policy Id
+       * Format: uuid
+       * @description Policy identifier
+       */
+      policy_id: string;
+      /**
+       * Policy Version Id
+       * Format: uuid
+       * @description Policy version identifier
+       */
+      policy_version_id: string;
+      /**
+       * Policy Name
+       * @description Policy display name
+       */
+      policy_name: string | null;
+      /**
+       * Policy Version
+       * @description Policy version number
+       */
+      policy_version: number | null;
+      /**
+       * Entered At
+       * @description ISO 8601 timestamp when the policy entered the selected season version
+       */
+      entered_at: string;
+      /**
+       * Rank
+       * @description 1-indexed leaderboard rank, if the policy is currently ranked
+       */
+      rank: number | null;
+      /**
+       * Score
+       * @description Leaderboard score, if the policy is currently ranked
+       */
+      score: number | null;
     };
     /** UUIDResponse */
     UUIDResponse: {
@@ -4520,7 +4711,39 @@ export interface operations {
       };
     };
   };
-  get_my_memberships_detailed_tournament_my_memberships_detailed_get: {
+  get_top_performing_policies_by_season_tournament_top_performing_policies_by_season_get: {
+    parameters: {
+      query?: {
+        /** @description Maximum number of policies to include per season */
+        policy_limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TopPerformingPoliciesBySeasonEntry"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_my_home_summary_tournament_my_home_summary_get: {
     parameters: {
       query?: never;
       header?: never;
@@ -4535,7 +4758,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["MyMembershipDetail"][];
+          "application/json": components["schemas"]["MyHomeSummary"];
         };
       };
     };

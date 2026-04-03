@@ -5,30 +5,23 @@ import { StandardPageLayout } from "@observatory/components/layouts/StandardPage
 import { StyledLink } from "@observatory/components/StyledLink";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
 import { getRepo } from "@observatory/lib/repo/server";
-import {
-  myPoliciesRoute,
-  policyExperimentalRoute,
-} from "@observatory/lib/routes";
+import { myPoliciesRoute, policyRoute } from "@observatory/lib/routes";
 import { formatDate, formatRelativeTime } from "@observatory/utils/datetime";
 import { formatPolicyVersion } from "@observatory/utils/format";
 
 import { RecentPoliciesTable } from "./RecentPoliciesTable";
 import { loadLatestPoliciesPage } from "./recentPolicies";
-import {
-  selectLatestSubmittedSeasonVersions,
-  shouldShowSeasonVersionTag,
-} from "./seasonSelection";
 
 function buildPolicyDetailHref(
-  policyId: string | null | undefined,
-  params: { versionId?: string | null; season?: string | null },
+  policyName: string | null | undefined,
+  params: { version?: number | null },
 ) {
-  const searchParams = new URLSearchParams();
-  if (params.versionId) searchParams.set("versionId", params.versionId);
-  if (params.season) searchParams.set("season", params.season);
-  const query = searchParams.toString();
-  const base = policyId ? policyExperimentalRoute(policyId) : myPoliciesRoute();
-  return query ? `${base}?${query}` : base;
+  return policyName
+    ? policyRoute({
+        policyName,
+        version: params.version,
+      })
+    : myPoliciesRoute();
 }
 
 function formatMaybePolicyVersion(policy: {
@@ -50,74 +43,16 @@ function seasonSectionId(seasonName: string) {
 
 export default async function MyPoliciesPage() {
   const repo = await getRepo();
-  const [recentPoliciesPage, seasons, myMemberships, myMembershipsDetailed] =
+  const TOP_POLICIES_PER_SEASON = 10;
+  const [recentPoliciesPage, seasons, myMemberships, seasonData] =
     await Promise.all([
       loadLatestPoliciesPage(repo),
       repo.getSeasons(),
       repo.getMyMemberships(),
-      repo.getMyMembershipsDetailed(),
+      repo.getTopPerformingPoliciesBySeason({
+        policy_limit: TOP_POLICIES_PER_SEASON,
+      }),
     ]);
-  const selectedSeasons = selectLatestSubmittedSeasonVersions(
-    myMembershipsDetailed,
-    seasons,
-  );
-
-  const seasonData = await Promise.all(
-    selectedSeasons.map(async (season) => {
-      const [policies, leaderboard] = await Promise.all([
-        repo.getSeasonPolicies(season.seasonRef, { mine: true }),
-        repo.getSeasonLeaderboard(season.seasonRef),
-      ]);
-      const leaderboardByPolicyVersionId = new Map(
-        leaderboard.map((entry) => [entry.policy.id, entry]),
-      );
-      const rows = [...policies].sort((left, right) => {
-        const leftRank = leaderboardByPolicyVersionId.get(left.policy.id)?.rank;
-        const rightRank = leaderboardByPolicyVersionId.get(
-          right.policy.id,
-        )?.rank;
-        if (
-          leftRank !== undefined &&
-          rightRank !== undefined &&
-          leftRank !== rightRank
-        ) {
-          return leftRank - rightRank;
-        }
-        if (leftRank !== undefined) return -1;
-        if (rightRank !== undefined) return 1;
-        return right.entered_at.localeCompare(left.entered_at);
-      });
-
-      return {
-        season,
-        rows,
-        leaderboardByPolicyVersionId,
-        bestRank: rows
-          .map((row) => leaderboardByPolicyVersionId.get(row.policy.id)?.rank)
-          .find((rank) => rank !== undefined),
-        latestSubmission:
-          rows.length > 0
-            ? rows.reduce(
-                (latest, row) =>
-                  row.entered_at > latest ? row.entered_at : latest,
-                rows[0].entered_at,
-              )
-            : null,
-      };
-    }),
-  );
-  const seasonPolicyVersionIds = [
-    ...new Set(
-      seasonData.flatMap(({ rows }) => rows.map((row) => row.policy.id)),
-    ),
-  ];
-  const seasonPolicyVersions =
-    seasonPolicyVersionIds.length > 0
-      ? await repo.getPolicyVersionsBatch(seasonPolicyVersionIds)
-      : [];
-  const seasonPolicyByVersionId = new Map(
-    seasonPolicyVersions.map((version) => [version.id, version]),
-  );
 
   return (
     <StandardPageLayout>
@@ -129,164 +64,145 @@ export default async function MyPoliciesPage() {
           </div>
         ) : (
           <div className="space-y-5">
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-sm">
-                <thead>
-                  <tr className="border-border border-b text-left">
-                    <th className="text-foreground-muted px-0 py-2 font-medium">
-                      Season
-                    </th>
-                    <th className="text-foreground-muted px-0 py-2 font-medium">
-                      Best rank
-                    </th>
-                    <th className="text-foreground-muted px-0 py-2 font-medium">
-                      Policies
-                    </th>
-                    <th className="text-foreground-muted px-0 py-2 font-medium">
-                      Latest submission
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {seasonData.map(
-                    ({
-                      season,
-                      rows,
-                      leaderboardByPolicyVersionId,
-                      bestRank,
-                      latestSubmission,
-                    }) => {
-                      return (
-                        <tr
-                          key={season.seasonRef}
-                          className="border-border border-b last:border-b-0"
-                        >
-                          <td colSpan={4} className="px-0 py-0">
-                            <details
-                              id={seasonSectionId(season.seasonRef)}
-                              className="group"
-                            >
-                              <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,2fr)_120px_120px_160px] items-center gap-4 px-0 py-3">
-                                <div className="flex items-center gap-3">
-                                  <span className="text-foreground-muted text-xs transition-transform group-open:rotate-90">
-                                    ▶
-                                  </span>
-                                  <span className="text-foreground font-medium">
-                                    {season.displayName}
-                                  </span>
-                                  {shouldShowSeasonVersionTag(season) ? (
-                                    <span className="text-foreground-muted text-xs">
-                                      v{season.selectedVersion}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <span className="text-foreground-muted">
-                                  {bestRank ?? "—"}
-                                </span>
-                                <span className="text-foreground-muted">
-                                  {rows.length}
-                                </span>
-                                <span
-                                  className="text-foreground-muted"
-                                  title={
-                                    latestSubmission
-                                      ? formatDate(latestSubmission)
-                                      : undefined
-                                  }
-                                >
-                                  {latestSubmission
-                                    ? formatRelativeTime(latestSubmission)
-                                    : "—"}
-                                </span>
-                              </summary>
+            <div className="space-y-0.5 text-sm">
+              <div className="text-foreground-muted grid grid-cols-[minmax(0,2fr)_120px_120px_160px] gap-4 border-b py-2 text-left font-medium">
+                <div>Season</div>
+                <div>Best rank</div>
+                <div>Policies</div>
+                <div>Latest submission</div>
+              </div>
+              <div className="space-y-0">
+                {seasonData.map(
+                  ({
+                    season_ref,
+                    season_display_name,
+                    season_version,
+                    canonical,
+                    policies,
+                    best_rank,
+                    latest_submission,
+                    total_policy_count,
+                  }) => {
+                    return (
+                      <details
+                        key={season_ref}
+                        id={seasonSectionId(season_ref)}
+                        className="group border-border border-b last:border-b-0"
+                      >
+                        <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,2fr)_120px_120px_160px] items-center gap-4 py-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span className="text-foreground-muted text-xs transition-transform group-open:rotate-90">
+                              ▶
+                            </span>
+                            <span className="text-foreground truncate font-medium">
+                              {season_display_name}
+                            </span>
+                            {!canonical ? (
+                              <span className="text-foreground-muted shrink-0 text-xs">
+                                v{season_version}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="text-foreground-muted">
+                            {best_rank ?? "—"}
+                          </span>
+                          <span className="text-foreground-muted">
+                            {total_policy_count}
+                          </span>
+                          <span
+                            className="text-foreground-muted"
+                            title={
+                              latest_submission
+                                ? formatDate(latest_submission)
+                                : undefined
+                            }
+                          >
+                            {latest_submission
+                              ? formatRelativeTime(latest_submission)
+                              : "—"}
+                          </span>
+                        </summary>
 
-                              <div className="bg-surface-alt border-border mb-3 rounded-lg border p-4">
-                                {rows.length === 0 ? (
-                                  <div className="text-foreground-muted text-sm">
-                                    No submitted policies found for this season.
-                                  </div>
-                                ) : (
-                                  <table className="w-full border-collapse text-sm">
-                                    <thead>
-                                      <tr className="border-border border-b text-left">
-                                        <th className="text-foreground-muted px-0 py-2 font-medium">
-                                          Policy
-                                        </th>
-                                        <th className="text-foreground-muted px-0 py-2 font-medium">
-                                          Rank
-                                        </th>
-                                        <th className="text-foreground-muted px-0 py-2 font-medium">
-                                          Score
-                                        </th>
-                                        <th className="text-foreground-muted px-0 py-2 font-medium">
-                                          Submitted
-                                        </th>
-                                      </tr>
-                                    </thead>
-                                    <tbody>
-                                      {rows.map((row) => {
-                                        const leaderboardEntry =
-                                          leaderboardByPolicyVersionId.get(
-                                            row.policy.id,
-                                          );
-                                        const policyVersion =
-                                          seasonPolicyByVersionId.get(
-                                            row.policy.id,
-                                          );
-                                        return (
-                                          <tr
-                                            key={`${season.seasonRef}-${row.policy.id}`}
-                                            className="border-border border-b last:border-b-0"
-                                          >
-                                            <td className="py-3 pr-4">
-                                              <StyledLink
-                                                href={buildPolicyDetailHref(
-                                                  policyVersion?.policy_id,
-                                                  {
-                                                    versionId: row.policy.id,
-                                                    season: season.seasonRef,
-                                                  },
-                                                )}
-                                                className="font-medium"
-                                              >
-                                                {formatMaybePolicyVersion(
-                                                  row.policy,
-                                                )}
-                                              </StyledLink>
-                                            </td>
-                                            <td className="text-foreground-muted py-3 pr-4">
-                                              {leaderboardEntry?.rank ?? "—"}
-                                            </td>
-                                            <td className="text-foreground-muted py-3 pr-4">
-                                              {leaderboardEntry
-                                                ? leaderboardEntry.score.toFixed(
-                                                    1,
-                                                  )
-                                                : "—"}
-                                            </td>
-                                            <td
-                                              className="text-foreground-muted py-3"
-                                              title={formatDate(row.entered_at)}
-                                            >
-                                              {formatRelativeTime(
-                                                row.entered_at,
-                                              )}
-                                            </td>
-                                          </tr>
-                                        );
-                                      })}
-                                    </tbody>
-                                  </table>
-                                )}
-                              </div>
-                            </details>
-                          </td>
-                        </tr>
-                      );
-                    },
-                  )}
-                </tbody>
-              </table>
+                        <div className="bg-surface-alt border-border mb-3 rounded-lg border p-4">
+                          {policies.length === 0 ? (
+                            <div className="text-foreground-muted text-sm">
+                              No ranked or submitted policies found for this
+                              season.
+                            </div>
+                          ) : (
+                            <div className="space-y-3">
+                              {total_policy_count > policies.length ? (
+                                <div className="text-foreground-muted text-sm">
+                                  Showing {policies.length} of{" "}
+                                  {total_policy_count} submitted policies.
+                                </div>
+                              ) : null}
+                              <table className="w-full border-collapse text-sm">
+                                <thead>
+                                  <tr className="border-border border-b text-left">
+                                    <th className="text-foreground-muted px-0 py-2 font-medium">
+                                      Policy
+                                    </th>
+                                    <th className="text-foreground-muted px-0 py-2 font-medium">
+                                      Rank
+                                    </th>
+                                    <th className="text-foreground-muted px-0 py-2 font-medium">
+                                      Score
+                                    </th>
+                                    <th className="text-foreground-muted px-0 py-2 font-medium">
+                                      Submitted
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {policies.map((policy) => (
+                                    <tr
+                                      key={`${season_ref}-${policy.policy_version_id}`}
+                                      className="border-border border-b last:border-b-0"
+                                    >
+                                      <td className="py-3 pr-4">
+                                        <StyledLink
+                                          href={buildPolicyDetailHref(
+                                            policy.policy_name,
+                                            {
+                                              version: policy.policy_version,
+                                            },
+                                          )}
+                                          className="font-medium"
+                                        >
+                                          {formatMaybePolicyVersion({
+                                            id: policy.policy_version_id,
+                                            name: policy.policy_name,
+                                            version: policy.policy_version,
+                                          })}
+                                        </StyledLink>
+                                      </td>
+                                      <td className="text-foreground-muted py-3 pr-4">
+                                        {policy.rank ?? "—"}
+                                      </td>
+                                      <td className="text-foreground-muted py-3 pr-4">
+                                        {policy.score !== null
+                                          ? policy.score.toFixed(1)
+                                          : "—"}
+                                      </td>
+                                      <td
+                                        className="text-foreground-muted py-3"
+                                        title={formatDate(policy.entered_at)}
+                                      >
+                                        {formatRelativeTime(policy.entered_at)}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      </details>
+                    );
+                  },
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -303,6 +219,7 @@ export default async function MyPoliciesPage() {
             initialOffset={recentPoliciesPage.nextOffset}
             initialHasMoreRemote={recentPoliciesPage.hasMoreRemote}
             memberships={myMemberships}
+            seasons={seasons}
           />
         )}
       </Card>

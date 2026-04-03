@@ -34,12 +34,19 @@ export function policiesRoute() {
   return "/observatory/all-policies";
 }
 
-export function policyRoute(policyId: string) {
-  return `/observatory/policies/${policyId}`;
-}
-
-export function policyExperimentalRoute(policyId: string) {
-  return `/observatory/policies-experimental/${policyId}`;
+export function policyRoute(params: {
+  policyName: string;
+  version?: number | null;
+}): string;
+export function policyRoute(policyOrParams: {
+  policyName: string;
+  version?: number | null;
+}) {
+  const encodedName = encodeURIComponent(policyOrParams.policyName);
+  const identifier = policyOrParams.version
+    ? `${encodedName}:v${policyOrParams.version}`
+    : encodedName;
+  return `/observatory/policies/${identifier}`;
 }
 
 export function policyVersionRoute(policyVersionId: string) {

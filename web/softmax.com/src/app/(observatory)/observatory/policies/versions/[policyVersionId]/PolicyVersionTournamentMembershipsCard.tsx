@@ -13,11 +13,11 @@ export const PolicyVersionTournamentMembershipsCard: FC<{
   const memberships = await repo.getPolicyMemberships(policyVersionId);
 
   return (
-    <Card title="Tournament Memberships">
+    <Card title="Season Pool History">
       <ServerDebugDrain />
       {memberships.length === 0 ? (
         <div className="text-foreground-muted text-sm">
-          No tournament memberships found for this policy version.
+          No season pool history found for this policy version.
         </div>
       ) : (
         <MembershipHistoryTable memberships={memberships} />

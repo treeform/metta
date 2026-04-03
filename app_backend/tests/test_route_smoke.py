@@ -6,17 +6,18 @@ that only surface at request time.
 """
 
 from typing import cast
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlmodel import select
 
 from metta.app_backend.auth import User
 from metta.app_backend.database import db_session
-from metta.app_backend.models.episodes import Episode, EpisodeJob, EpisodeTag
+from metta.app_backend.models.episodes import Episode, EpisodeJob, EpisodePolicy, EpisodeTag
 from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest, JobStatus, JobType
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import (
@@ -354,6 +355,107 @@ async def seed_versioned_season_memberships(stats_repo: str) -> dict:  # type: i
         }
 
 
+@pytest_asyncio.fixture
+async def seed_home_summary_data(stats_repo: str) -> dict:  # type: ignore[unused-arg]
+    async with db_session() as session:
+        season_beta_v1 = Season(name="beta", version=1, canonical=False, public=True)
+        season_beta_v3 = Season(name="beta", version=3, canonical=True, public=True)
+        season_test_v1 = Season(name="test-season", version=1, canonical=True, public=False)
+        session.add(season_beta_v1)
+        session.add(season_beta_v3)
+        session.add(season_test_v1)
+        await session.flush()
+
+        for season in (season_beta_v1, season_beta_v3, season_test_v1):
+            session.add(Pool(season_id=season.id, name="qualifying"))
+            session.add(Pool(season_id=season.id, name="competition"))
+        await session.flush()
+
+        beta_v1_competition = (
+            await session.execute(select(Pool).where(Pool.season_id == season_beta_v1.id, Pool.name == "competition"))
+        ).scalar_one()
+        beta_v3_competition = (
+            await session.execute(select(Pool).where(Pool.season_id == season_beta_v3.id, Pool.name == "competition"))
+        ).scalar_one()
+        test_v1_competition = (
+            await session.execute(select(Pool).where(Pool.season_id == season_test_v1.id, Pool.name == "competition"))
+        ).scalar_one()
+
+        policy_alpha = Policy(name="alpha", user_id="test-user")
+        policy_beta = Policy(name="beta", user_id="test-user")
+        policy_gamma = Policy(name="gamma", user_id="test-user")
+        session.add(policy_alpha)
+        session.add(policy_beta)
+        session.add(policy_gamma)
+        await session.flush()
+
+        pv_alpha_old = PolicyVersion(policy_id=policy_alpha.id, version=1)
+        pv_alpha_new = PolicyVersion(policy_id=policy_alpha.id, version=2)
+        pv_beta = PolicyVersion(policy_id=policy_beta.id, version=1)
+        pv_gamma = PolicyVersion(policy_id=policy_gamma.id, version=1)
+        session.add(pv_alpha_old)
+        session.add(pv_alpha_new)
+        session.add(pv_beta)
+        session.add(pv_gamma)
+        await session.flush()
+
+        pp_alpha_old = PoolPlayer(pool_id=beta_v1_competition.id, policy_version_id=pv_alpha_old.id)
+        pp_alpha_new = PoolPlayer(pool_id=beta_v3_competition.id, policy_version_id=pv_alpha_new.id)
+        pp_beta = PoolPlayer(pool_id=beta_v3_competition.id, policy_version_id=pv_beta.id)
+        pp_gamma = PoolPlayer(pool_id=test_v1_competition.id, policy_version_id=pv_gamma.id)
+        session.add(pp_alpha_old)
+        session.add(pp_alpha_new)
+        session.add(pp_beta)
+        session.add(pp_gamma)
+        await session.flush()
+
+        for pool_id, pool_player, score in (
+            (beta_v1_competition.id, pp_alpha_old, 10.0),
+            (beta_v3_competition.id, pp_alpha_new, 20.0),
+            (beta_v3_competition.id, pp_beta, 5.0),
+            (test_v1_competition.id, pp_gamma, 30.0),
+        ):
+            episode = Episode(data_uri=f"s3://test/{uuid4()}.json")
+            session.add(episode)
+            await session.flush()
+            job = JobRequest(
+                job_type=JobType.episode,
+                job={"assignments": [0]},
+                user_id="test-user",
+                status=JobStatus.completed,
+                result={"episode_id": str(episode.id)},
+            )
+            session.add(job)
+            await session.flush()
+            session.add(JobPolicyVersion(job_id=job.id, position=0, policy_version_id=pool_player.policy_version_id))
+            session.add(
+                EpisodePolicy(
+                    episode_id=episode.id,
+                    policy_version_id=pool_player.policy_version_id,
+                    num_agents=1,
+                )
+            )
+            await session.flush()
+            match = Match(pool_id=pool_id, job_id=job.id, assignments=[0], status=MatchStatus.completed)
+            session.add(match)
+            await session.flush()
+            session.add(
+                MatchPlayer(
+                    match_id=match.id,
+                    pool_player_id=pool_player.id,
+                    policy_index=0,
+                    score=score,
+                )
+            )
+            await session.flush()
+
+        return {
+            "alpha_new_version_id": str(pv_alpha_new.id),
+            "beta_version_id": str(pv_beta.id),
+            "gamma_version_id": str(pv_gamma.id),
+        }
+
+
 class TestTournamentRouteSmoke:
     def test_list_seasons(self, test_client: TestClient, softmax_headers: dict):
         r = test_client.get("/tournament/seasons", headers=softmax_headers)
@@ -420,23 +522,34 @@ class TestTournamentRouteSmoke:
             assert "score_stddev" in data[0]
 
     @pytest.mark.asyncio
-    async def test_get_my_memberships_detailed_preserves_season_version(
+    async def test_top_performing_policies_by_season_uses_latest_submitted_season_version(
         self, test_client: TestClient, seed_versioned_season_memberships: dict
     ):
         owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
-        response = test_client.get("/tournament/my-memberships-detailed", headers=owner_headers)
+        response = test_client.get("/tournament/top-performing-policies-by-season", headers=owner_headers)
 
         assert response.status_code == 200
         assert response.json() == [
             {
-                "policy_version_id": seed_versioned_season_memberships["v2_policy_version_id"],
+                "best_rank": None,
+                "canonical": True,
+                "latest_submission": ANY,
+                "policies": [
+                    {
+                        "entered_at": ANY,
+                        "policy_id": ANY,
+                        "policy_name": ANY,
+                        "policy_version": 1,
+                        "policy_version_id": seed_versioned_season_memberships["v2_policy_version_id"],
+                        "rank": None,
+                        "score": None,
+                    }
+                ],
+                "season_display_name": "Test Season",
                 "season_name": "test-season",
+                "season_ref": "test-season:v2",
                 "season_version": 2,
-            },
-            {
-                "policy_version_id": seed_versioned_season_memberships["v1_policy_version_id"],
-                "season_name": "test-season",
-                "season_version": 1,
+                "total_policy_count": 1,
             },
         ]
 
@@ -477,6 +590,48 @@ class TestTournamentRouteSmoke:
         )
         assert historical_leaderboard.status_code == 200
         assert isinstance(historical_leaderboard.json(), list)
+
+    @pytest.mark.asyncio
+    async def test_get_my_home_summary(self, test_client: TestClient, seed_home_summary_data: dict):
+        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+        response = test_client.get("/tournament/my-home-summary", headers=owner_headers)
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["owned_policy_count"] == 3
+        assert payload["best_policy"] == {
+            "policy_id": payload["best_policy"]["policy_id"],
+            "policy_version_id": seed_home_summary_data["alpha_new_version_id"],
+            "policy_name": "alpha",
+            "policy_version": 2,
+            "rank": 1,
+            "score": 20.0,
+            "season_name": "beta",
+            "season_ref": "beta:v3",
+            "season_version": 3,
+            "season_display_name": "Beta",
+            "canonical": True,
+        }
+        assert payload["second_best_policy"] == {
+            "policy_id": payload["second_best_policy"]["policy_id"],
+            "policy_version_id": seed_home_summary_data["beta_version_id"],
+            "policy_name": "beta",
+            "policy_version": 1,
+            "rank": 2,
+            "score": 5.0,
+            "season_name": "beta",
+            "season_ref": "beta:v3",
+            "season_version": 3,
+            "season_display_name": "Beta",
+            "canonical": True,
+        }
+        assert payload["latest_uploaded_policy"] == {
+            "policy_id": payload["latest_uploaded_policy"]["policy_id"],
+            "policy_version_id": seed_home_summary_data["gamma_version_id"],
+            "policy_name": "gamma",
+            "policy_version": 1,
+            "created_at": payload["latest_uploaded_policy"]["created_at"],
+        }
 
     @pytest.mark.asyncio
     async def test_get_matches_policy_version_ids_uses_or_logic(

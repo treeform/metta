@@ -160,7 +160,28 @@ export type SeasonMatchSummary = Schemas["MatchResponse"];
 export type SeasonMatchPlayerSummary = Schemas["MatchPlayerInfo"];
 export type SubmissionResponse = Schemas["SubmitResponse"];
 export type MembershipHistoryEntry = Schemas["MembershipHistoryEntry"];
-export type MyMembershipDetail = Schemas["MyMembershipDetail"];
+export type HomeRankedPolicySummary = Schemas["HomeRankedPolicySummary"];
+export type MyHomeSummary = Schemas["MyHomeSummary"];
+export type TopPerformingSeasonPolicyRow = {
+  policy_id: string;
+  policy_version_id: string;
+  policy_name: string | null;
+  policy_version: number | null;
+  entered_at: string;
+  rank: number | null;
+  score: number | null;
+};
+export type TopPerformingPoliciesBySeasonEntry = {
+  season_name: string;
+  season_ref: string;
+  season_display_name: string;
+  season_version: number;
+  canonical: boolean;
+  best_rank: number | null;
+  latest_submission: string | null;
+  total_policy_count: number;
+  policies: TopPerformingSeasonPolicyRow[];
+};
 export type ProgressResponse = Omit<
   Schemas["TeamTournamentProgress"],
   "stage_flow"

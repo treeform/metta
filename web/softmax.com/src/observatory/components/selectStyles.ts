@@ -32,38 +32,86 @@ export function getBaseStyles<O, M extends boolean, G extends GroupBase<O>>(
   const s = sizeMap[size];
   const bold = size === "lg";
   return {
-    control: (base) => ({
+    control: (base, state) => ({
       ...base,
       minHeight: s.minHeight,
       fontSize: s.fontSize,
+      backgroundColor: "var(--color-surface, #ffffff)",
+      borderColor: state.isFocused
+        ? "var(--color-accent, #859ebe)"
+        : "var(--color-border-strong, #d1d5db)",
+      boxShadow: state.isFocused
+        ? "0 0 0 2px var(--color-accent-soft, #eef2f7)"
+        : "none",
+      ":hover": {
+        borderColor: state.isFocused
+          ? "var(--color-accent, #859ebe)"
+          : "var(--color-border-strong, #d1d5db)",
+      },
       ...(bold && { fontWeight: 600, minWidth: "200px" }),
     }),
     valueContainer: (base) => ({ ...base, padding: s.valuePadding }),
     singleValue: (base) => ({
       ...base,
+      color: "var(--color-foreground, #111827)",
       fontSize: s.fontSize,
       ...(bold && { fontWeight: 600 }),
     }),
-    option: (base) => ({ ...base, fontSize: s.fontSize, padding: s.padding }),
-    placeholder: (base) => ({ ...base, fontSize: s.fontSize }),
-    menu: (base) => ({ ...base, zIndex: 50 }),
+    option: (base, state) => ({
+      ...base,
+      fontSize: s.fontSize,
+      padding: s.padding,
+      backgroundColor: state.isSelected
+        ? "var(--color-accent-soft, #eef2f7)"
+        : state.isFocused
+          ? "var(--color-surface-alt, #f3f4f6)"
+          : "var(--color-surface, #ffffff)",
+      color: state.isSelected
+        ? "var(--color-accent-strong, #6f86a3)"
+        : "var(--color-foreground, #111827)",
+      ":active": {
+        backgroundColor: "var(--color-accent-soft, #eef2f7)",
+      },
+    }),
+    placeholder: (base) => ({
+      ...base,
+      color: "var(--color-foreground-muted, #6b7280)",
+      fontSize: s.fontSize,
+    }),
+    menu: (base) => ({
+      ...base,
+      backgroundColor: "var(--color-surface, #ffffff)",
+      border: "1px solid var(--color-border-strong, #d1d5db)",
+      zIndex: 50,
+    }),
+    indicatorSeparator: (base) => ({
+      ...base,
+      backgroundColor: "var(--color-border-strong, #d1d5db)",
+    }),
+    dropdownIndicator: (base) => ({
+      ...base,
+      color: "var(--color-foreground-muted, #6b7280)",
+      ":hover": {
+        color: "var(--color-accent-strong, #6f86a3)",
+      },
+    }),
     multiValue: (base) => ({
       ...base,
-      backgroundColor: "var(--color-surface-alt, #dbeafe)",
-      border: "1px solid var(--color-border-subtle, #bfdbfe)",
+      backgroundColor: "var(--color-accent-soft, #eef2f7)",
+      border: "1px solid var(--color-accent, #859ebe)",
     }),
     multiValueLabel: (base) => ({
       ...base,
-      color: "var(--color-foreground, #1e40af)",
+      color: "var(--color-accent-strong, #6f86a3)",
       fontSize: s.fontSize,
       padding: "1px 4px",
     }),
     multiValueRemove: (base) => ({
       ...base,
-      color: "var(--color-foreground-muted, #1e40af)",
+      color: "var(--color-accent-strong, #6f86a3)",
       ":hover": {
-        backgroundColor: "var(--color-border-subtle, #bfdbfe)",
-        color: "var(--color-foreground, #1e3a8a)",
+        backgroundColor: "var(--color-accent, #859ebe)",
+        color: "#fff",
       },
     }),
   };

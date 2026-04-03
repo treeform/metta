@@ -6,7 +6,7 @@ import type { SeasonDetail } from "@/lib/api";
 const EPISODE_RUNNER_GHCR_URL =
   "https://github.com/orgs/Metta-AI/packages/container/package/episode-runner";
 const EXTERNAL_LINK_CLASS =
-  "text-blue-600 dark:text-blue-400 no-underline hover:underline";
+  "text-[var(--accent-strong)] no-underline hover:text-[var(--accent)] hover:underline";
 const COPYABLE_COMMAND_CLASS =
   "inline-flex items-center rounded border border-border px-1.5 py-0.5 text-[11px] font-semibold text-foreground-muted hover:border-border-strong hover:text-foreground transition-colors";
 

@@ -98,8 +98,8 @@ body {
   background-color: var(--surface-alt) !important;
 }
 .dark [class*="-option"][aria-selected="true"] {
-  background-color: #2563eb !important;
-  color: #fff !important;
+  background-color: var(--accent-soft) !important;
+  color: var(--accent-strong) !important;
 }
 .dark [class*="-singleValue"],
 .dark [class*="-input"] {
@@ -116,16 +116,16 @@ body {
   color: var(--fg-muted) !important;
 }
 .dark [class*="-multiValue"] {
-  background-color: #1e3a5f !important;
+  background-color: var(--accent-soft) !important;
 }
 .dark [class*="-multiValueLabel"] {
-  color: #93c5fd !important;
+  color: var(--accent-strong) !important;
 }
 .dark [class*="-multiValueRemove"] {
-  color: #93c5fd !important;
+  color: var(--accent-strong) !important;
 }
 .dark [class*="-multiValueRemove"]:hover {
-  background-color: #1e40af !important;
+  background-color: var(--accent) !important;
   color: #fff !important;
 }
 .dark [class*="-noOptionsMessage"] {

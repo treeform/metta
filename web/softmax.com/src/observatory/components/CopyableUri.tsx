@@ -5,9 +5,16 @@ import { FC, useState } from "react";
 type CopyableUriProps = {
   uri: string;
   label?: string;
+  className?: string;
+  width?: "inline" | "full";
 };
 
-export const CopyableUri: FC<CopyableUriProps> = ({ uri, label = "Copy" }) => {
+export const CopyableUri: FC<CopyableUriProps> = ({
+  uri,
+  label = "Copy",
+  className,
+  width = "inline",
+}) => {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -30,9 +37,11 @@ export const CopyableUri: FC<CopyableUriProps> = ({ uri, label = "Copy" }) => {
     <div
       className={clsx(
         "bg-surface flex min-w-0 items-center gap-2 rounded border px-3 py-2 font-mono text-sm",
-        "w-full max-w-xl transition-colors",
+        width === "full" ? "w-full max-w-xl" : "inline-flex max-w-full",
+        "transition-colors",
+        className,
         copied
-          ? "border-blue-500 bg-blue-50 dark:bg-blue-950"
+          ? "border-[var(--accent)] bg-[var(--accent-soft)]"
           : "border-border-strong bg-surface-alt hover:border-foreground-muted",
       )}
     >
@@ -45,7 +54,7 @@ export const CopyableUri: FC<CopyableUriProps> = ({ uri, label = "Copy" }) => {
         className={clsx(
           "shrink-0 rounded border px-2 py-1 text-xs font-semibold whitespace-nowrap transition-colors",
           copied
-            ? "border-blue-500 text-blue-600 dark:text-blue-400"
+            ? "border-[var(--accent)] text-[var(--accent-strong)]"
             : "border-border-strong text-foreground-muted hover:border-foreground-muted hover:text-foreground",
         )}
       >

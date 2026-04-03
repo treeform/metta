@@ -14,11 +14,8 @@ import { Button } from "@observatory/components/Button";
 import { Input } from "@observatory/components/Input";
 import { StyledLink } from "@observatory/components/StyledLink";
 import { useClientMounted } from "@observatory/components/useClientMounted";
-import type { PolicyRow } from "@observatory/lib/api";
-import {
-  myPoliciesRoute,
-  policyExperimentalRoute,
-} from "@observatory/lib/routes";
+import type { PolicyRow, SeasonSummary } from "@observatory/lib/api";
+import { myPoliciesRoute, policyRoute } from "@observatory/lib/routes";
 import {
   formatDate,
   formatRelativeTime,
@@ -32,15 +29,15 @@ import {
 } from "./recentPolicies";
 
 function buildPolicyDetailHref(
-  policyId: string | null | undefined,
-  params: { versionId?: string | null; season?: string | null },
+  policyName: string | null | undefined,
+  params: { version?: number | null },
 ) {
-  const searchParams = new URLSearchParams();
-  if (params.versionId) searchParams.set("versionId", params.versionId);
-  if (params.season) searchParams.set("season", params.season);
-  const query = searchParams.toString();
-  const base = policyId ? policyExperimentalRoute(policyId) : myPoliciesRoute();
-  return query ? `${base}?${query}` : base;
+  return policyName
+    ? policyRoute({
+        policyName,
+        version: params.version,
+      })
+    : myPoliciesRoute();
 }
 
 function getLatestPolicyVersionInfo(policy: PolicyRow) {
@@ -99,11 +96,13 @@ export function RecentPoliciesTable({
   initialOffset,
   initialHasMoreRemote,
   memberships,
+  seasons,
 }: {
   initialPolicies: PolicyRow[];
   initialOffset: number;
   initialHasMoreRemote: boolean;
   memberships: Record<string, string[]>;
+  seasons: SeasonSummary[];
 }) {
   const { repo } = useContext(AppContext);
   const [loadedPolicies, setLoadedPolicies] = useState(initialPolicies);
@@ -114,6 +113,10 @@ export function RecentPoliciesTable({
   const deferredQuery = useDeferredValue(query.trim().toLowerCase());
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const seasonDisplayNameByName = useMemo(
+    () => new Map(seasons.map((season) => [season.name, season.display_name])),
+    [seasons],
+  );
 
   useEffect(() => {
     setVisibleCount(RECENT_POLICIES_PAGE_SIZE);
@@ -124,11 +127,14 @@ export function RecentPoliciesTable({
       loadedPolicies.filter((policy) =>
         matchesQuery(
           policy,
-          memberships[policy.latest_version_id ?? ""] ?? [],
+          (memberships[policy.latest_version_id ?? ""] ?? []).map(
+            (seasonName) =>
+              seasonDisplayNameByName.get(seasonName) ?? seasonName,
+          ),
           deferredQuery,
         ),
       ),
-    [deferredQuery, loadedPolicies, memberships],
+    [deferredQuery, loadedPolicies, memberships, seasonDisplayNameByName],
   );
   const visiblePolicies = filteredPolicies.slice(0, visibleCount);
   const hasMoreLoadedMatches = visibleCount < filteredPolicies.length;
@@ -198,8 +204,14 @@ export function RecentPoliciesTable({
           <tbody>
             {visiblePolicies.map((policy) => {
               const latestVersionId = policy.latest_version_id;
-              const seasonsForVersion =
-                memberships[latestVersionId ?? ""] ?? [];
+              const seasonsForVersion = (
+                memberships[latestVersionId ?? ""] ?? []
+              )
+                .map(
+                  (seasonName) =>
+                    seasonDisplayNameByName.get(seasonName) ?? seasonName,
+                )
+                .sort((left, right) => left.localeCompare(right));
               return (
                 <tr
                   key={policy.id}
@@ -207,9 +219,8 @@ export function RecentPoliciesTable({
                 >
                   <td className="py-3 pr-4">
                     <StyledLink
-                      href={buildPolicyDetailHref(policy.id, {
-                        versionId: latestVersionId,
-                        season: seasonsForVersion[0] ?? null,
+                      href={buildPolicyDetailHref(policy.name, {
+                        version: policy.latest_version,
                       })}
                       className="font-medium"
                     >
@@ -234,9 +245,8 @@ export function RecentPoliciesTable({
                         {seasonsForVersion.map((seasonName) => (
                           <Link
                             key={`${policy.id}-${seasonName}`}
-                            href={buildPolicyDetailHref(policy.id, {
-                              versionId: latestVersionId,
-                              season: seasonName,
+                            href={buildPolicyDetailHref(policy.name, {
+                              version: policy.latest_version,
                             })}
                             className="bg-surface-alt text-foreground-muted hover:text-foreground rounded-full px-2.5 py-1 text-xs no-underline"
                           >

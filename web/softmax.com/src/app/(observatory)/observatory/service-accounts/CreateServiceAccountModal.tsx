@@ -81,7 +81,11 @@ export const CreateServiceAccountModal: FC = () => {
                   <p className="text-foreground-muted text-xs font-bold tracking-[0.04em] uppercase">
                     Token
                   </p>
-                  <CopyableUri uri={modal.result.token} label="Copy token" />
+                  <CopyableUri
+                    uri={modal.result.token}
+                    label="Copy token"
+                    width="full"
+                  />
                 </div>
                 <div className="flex justify-end">
                   <Button onClick={close} theme="primary">

@@ -1,13 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { FC, use, useMemo, useState } from "react";
 
 import { AppContext } from "@observatory-app/AppContext";
 import { Button } from "@observatory/components/Button";
 import { Select } from "@observatory/components/Select";
 import { getDisplayMessage } from "@observatory/lib/error-classification";
-import { policyExperimentalRoute } from "@observatory/lib/routes";
 
 type SeasonOption = {
   value: string;
@@ -15,21 +13,18 @@ type SeasonOption = {
 };
 
 export const SubmitPolicyToSeasonForm: FC<{
-  policyId: string;
   policyVersionId: string;
   seasons: SeasonOption[];
   excludedSeasonNames?: string[];
   buttonLabel?: string;
-  redirectHref?: string;
+  onSubmitted?: (seasonName: string) => void;
 }> = ({
-  policyId,
   policyVersionId,
   seasons,
   excludedSeasonNames = [],
   buttonLabel = "Submit to a Different Season",
-  redirectHref,
+  onSubmitted,
 }) => {
-  const router = useRouter();
   const { repo } = use(AppContext);
   const availableSeasons = useMemo(
     () =>
@@ -112,11 +107,7 @@ export const SubmitPolicyToSeasonForm: FC<{
                       selectedSeason.value,
                       policyVersionId,
                     );
-                    const href =
-                      redirectHref ??
-                      `${policyExperimentalRoute(policyId)}?versionId=${encodeURIComponent(policyVersionId)}&season=${encodeURIComponent(selectedSeason.value)}`;
-                    router.push(href);
-                    router.refresh();
+                    onSubmitted?.(selectedSeason.value);
                     setIsOpen(false);
                   } catch (error) {
                     setErrorMessage(

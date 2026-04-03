@@ -212,10 +212,63 @@ class MembershipHistoryEntry(BaseModel):
     created_at: str = Field(description="ISO 8601 timestamp of the membership change")
 
 
-class MyMembershipDetail(BaseModel):
-    policy_version_id: UUID = Field(description="Policy version belonging to the authenticated user")
-    season_name: str = Field(description="Name of the season")
-    season_version: int = Field(description="Version of the season")
+class TopPerformingSeasonPolicyRow(BaseModel):
+    policy_id: UUID = Field(description="Policy identifier")
+    policy_version_id: UUID = Field(description="Policy version identifier")
+    policy_name: str | None = Field(description="Policy display name")
+    policy_version: int | None = Field(description="Policy version number")
+    entered_at: str = Field(description="ISO 8601 timestamp when the policy entered the selected season version")
+    rank: int | None = Field(description="1-indexed leaderboard rank, if the policy is currently ranked")
+    score: float | None = Field(description="Leaderboard score, if the policy is currently ranked")
+
+
+class TopPerformingPoliciesBySeasonEntry(BaseModel):
+    season_name: str = Field(description="Season name")
+    season_ref: str = Field(description="Exact season reference including version, e.g. 'beta:v3'")
+    season_display_name: str = Field(description="Human-readable season display name")
+    season_version: int = Field(description="Selected season version")
+    canonical: bool = Field(description="Whether the selected season version is canonical")
+    best_rank: int | None = Field(description="Best current leaderboard rank among the user's policies in this season")
+    latest_submission: str | None = Field(
+        description="ISO 8601 timestamp of the latest submitted policy in this season"
+    )
+    total_policy_count: int = Field(description="Total number of the user's submitted policy versions in this season")
+    policies: list[TopPerformingSeasonPolicyRow] = Field(
+        description="Top submitted policies for this season, sorted by rank first and latest submission second"
+    )
+
+
+class HomeRankedPolicySummary(BaseModel):
+    policy_id: UUID = Field(description="Policy identifier")
+    policy_version_id: UUID = Field(description="Policy version identifier")
+    policy_name: str | None = Field(description="Policy display name")
+    policy_version: int | None = Field(description="Policy version number")
+    rank: int = Field(description="1-indexed leaderboard rank")
+    score: float = Field(description="Leaderboard score")
+    season_name: str = Field(description="Season name")
+    season_ref: str = Field(description="Exact season reference including version, e.g. 'beta:v3'")
+    season_version: int = Field(description="Selected season version")
+    season_display_name: str = Field(description="Human-readable season display name")
+    canonical: bool = Field(description="Whether the selected season version is canonical")
+
+
+class LatestUploadedPolicySummary(BaseModel):
+    policy_id: UUID = Field(description="Policy identifier")
+    policy_version_id: UUID = Field(description="Most recently uploaded policy version identifier")
+    policy_name: str | None = Field(description="Policy display name")
+    policy_version: int | None = Field(description="Policy version number")
+    created_at: str = Field(description="Upload timestamp for the latest policy version")
+
+
+class MyHomeSummary(BaseModel):
+    owned_policy_count: int = Field(description="Number of distinct policies owned by the authenticated user")
+    best_policy: HomeRankedPolicySummary | None = Field(description="Best ranked policy across selected seasons")
+    second_best_policy: HomeRankedPolicySummary | None = Field(
+        description="Second-best ranked policy across selected seasons"
+    )
+    latest_uploaded_policy: LatestUploadedPolicySummary | None = Field(
+        description="Most recently uploaded policy version owned by the authenticated user"
+    )
 
 
 class PoolInfo(BaseModel):
@@ -567,6 +620,14 @@ async def _build_score_policies_leaderboard(
         )
         for i, (pv_id, score, team_ranks) in enumerate(leaderboard)
     ]
+
+
+def _compare_home_ranked_policies(left: HomeRankedPolicySummary, right: HomeRankedPolicySummary) -> int:
+    if left.rank != right.rank:
+        return left.rank - right.rank
+    if left.score != right.score:
+        return -1 if left.score > right.score else 1
+    return 0
 
 
 async def _build_team_summaries(
@@ -1396,6 +1457,18 @@ def create_tournament_router() -> APIRouter:
     async def submit_policy(
         season_name: str, request: SubmitRequest, user: ExternalUser, session: AsyncSession = Depends(get_session)
     ) -> SubmitResponse:
+        policy_version = (
+            await session.execute(
+                select(PolicyVersion)
+                .where(PolicyVersion.id == request.policy_version_id)
+                .options(selectinload(PolicyVersion.policy))
+            )
+        ).scalar_one_or_none()
+        if not policy_version:
+            raise HTTPException(status_code=404, detail="Policy version not found")
+        if not user.is_softmax_team_member and policy_version.policy.user_id != user.id:
+            raise HTTPException(status_code=403, detail="You do not own this policy")
+
         _, version = parse_season_ref(season_name)
         if version is not None:
             raise HTTPException(status_code=400, detail="Submitting to a season version is not supported")
@@ -1427,8 +1500,7 @@ def create_tournament_router() -> APIRouter:
         is_first_submission = await policy_queries.count_policy_submissions_for_user(user.id) == 0
         pool_names = await commissioner.submit(request.policy_version_id)
         if is_first_submission:
-            policy_version = await policy_queries.get_policy_version_with_name(request.policy_version_id)
-            if policy_version is not None and policy_version.policy.user_id == user.id:
+            if policy_version.policy.user_id == user.id:
                 await announce_first_policy_submission(
                     user_id=user.id,
                     fallback_email=user.email,
@@ -1505,34 +1577,285 @@ def create_tournament_router() -> APIRouter:
 
         return result
 
-    @router.get("/my-memberships-detailed")
+    @router.get("/top-performing-policies-by-season")
     @timed_http_handler
-    async def get_my_memberships_detailed(
-        user: ExternalUser, session: AsyncSession = Depends(get_session)
-    ) -> list[MyMembershipDetail]:
-        """Get season memberships for the authenticated user's policy versions, preserving season version."""
-        query = (
-            select(PoolPlayer.policy_version_id, Season.name, Season.version)
+    async def get_top_performing_policies_by_season(
+        user: ExternalUser,
+        session: AsyncSession = Depends(get_session),
+        policy_limit: int = Query(
+            default=10,
+            ge=1,
+            le=100,
+            description="Maximum number of policies to include per season",
+        ),
+    ) -> list[TopPerformingPoliciesBySeasonEntry]:
+        membership_query = (
+            select(  # pyright: ignore[reportCallIssue]
+                col(PoolPlayer.policy_version_id),
+                col(Season.name),
+                col(Season.version),
+                col(Season.id),
+                col(Season.canonical),
+            )
             .join(PoolPlayer.pool)
             .join(Pool.season)
             .join(PoolPlayer.policy_version)
             .join(PolicyVersion.policy)
             .where(Policy.user_id == user.id)
             .distinct()
-            .order_by(col(Season.name).asc(), col(Season.version).desc(), col(PoolPlayer.policy_version_id).asc())
         )
         if not user.is_softmax_team_member:
-            query = query.where(col(Season.public).is_(True))
-        rows = (await session.execute(query)).all()
+            membership_query = membership_query.where(col(Season.public).is_(True))
+        membership_rows = (await session.execute(membership_query)).all()
 
-        return [
-            MyMembershipDetail(
-                policy_version_id=policy_version_id,
-                season_name=season_name,
-                season_version=season_version,
+        if not membership_rows:
+            return []
+
+        selected_seasons: dict[str, tuple[int, UUID, bool]] = {}
+        selected_policy_version_ids_by_season: dict[str, set[UUID]] = {}
+        for policy_version_id, season_name, season_version, season_id, canonical in membership_rows:
+            current = selected_seasons.get(season_name)
+            if current is None or season_version > current[0]:
+                selected_seasons[season_name] = (season_version, season_id, canonical)
+                selected_policy_version_ids_by_season[season_name] = {policy_version_id}
+            elif season_version == current[0]:
+                selected_policy_version_ids_by_season.setdefault(season_name, set()).add(policy_version_id)
+
+        selected_policy_version_ids = sorted(
+            {pv_id for version_ids in selected_policy_version_ids_by_season.values() for pv_id in version_ids}
+        )
+        version_rows = (
+            (
+                await session.execute(
+                    select(PolicyVersion)
+                    .join(PolicyVersion.policy)
+                    .where(col(PolicyVersion.id).in_(selected_policy_version_ids))
+                    .options(selectinload(PolicyVersion.policy))
+                )
             )
-            for policy_version_id, season_name, season_version in rows
-        ]
+            .scalars()
+            .all()
+        )
+        versions_by_id = {pv.id: pv for pv in version_rows}
+
+        results: list[TopPerformingPoliciesBySeasonEntry] = []
+        for season_name, (season_version, season_id, canonical) in selected_seasons.items():
+            season_ref = f"{season_name}:v{season_version}"
+            season = await resolve_season(session, season_name, season_version)
+            if season is None:
+                continue
+
+            allowed_policy_version_ids = selected_policy_version_ids_by_season.get(season_name, set())
+            if not allowed_policy_version_ids:
+                continue
+
+            pools_by_name = await _get_pools_by_name(session, season.id)
+            season_summary = await SeasonSummary.from_commissioner(season, season_name, pools_by_name)
+            commissioner = await build_commissioner(season_name, season_id=season_id)
+            leaderboard = await _build_policy_leaderboard(session, commissioner)
+            leaderboard_by_policy_version_id = {
+                entry.policy.id: entry for entry in leaderboard if entry.policy.id in allowed_policy_version_ids
+            }
+            entered_rows = (
+                await session.execute(
+                    select(col(PoolPlayer.policy_version_id), func.min(col(PoolPlayer.created_at)).label("entered_at"))
+                    .join(PoolPlayer.pool)
+                    .where(Pool.season_id == season.id)
+                    .where(col(PoolPlayer.policy_version_id).in_(allowed_policy_version_ids))
+                    .group_by(col(PoolPlayer.policy_version_id))
+                )
+            ).all()
+
+            policy_rows: list[tuple[TopPerformingSeasonPolicyRow, datetime]] = []
+            for policy_version_id, entered_at in entered_rows:
+                policy_version = versions_by_id.get(policy_version_id)
+                if policy_version is None or entered_at is None:
+                    continue
+                leaderboard_entry = leaderboard_by_policy_version_id.get(policy_version_id)
+                policy_rows.append(
+                    (
+                        TopPerformingSeasonPolicyRow(
+                            policy_id=policy_version.policy_id,
+                            policy_version_id=policy_version.id,
+                            policy_name=policy_version.policy.name,
+                            policy_version=policy_version.version,
+                            entered_at=entered_at.isoformat(),
+                            rank=leaderboard_entry.rank if leaderboard_entry is not None else None,
+                            score=leaderboard_entry.score if leaderboard_entry is not None else None,
+                        ),
+                        entered_at,
+                    )
+                )
+
+            policy_rows.sort(
+                key=lambda item: (
+                    item[0].rank is None,
+                    item[0].rank if item[0].rank is not None else 0,
+                    -item[1].timestamp(),
+                )
+            )
+            best_rank = next((row.rank for row, _ in policy_rows if row.rank is not None), None)
+            latest_submission = max((entered_at for _, entered_at in policy_rows), default=None)
+            results.append(
+                TopPerformingPoliciesBySeasonEntry(
+                    season_name=season_name,
+                    season_ref=season_ref,
+                    season_display_name=season_summary.display_name,
+                    season_version=season_version,
+                    canonical=canonical,
+                    best_rank=best_rank,
+                    latest_submission=latest_submission.isoformat() if latest_submission is not None else None,
+                    total_policy_count=len(policy_rows),
+                    policies=[row for row, _ in policy_rows[:policy_limit]],
+                )
+            )
+
+        results.sort(
+            key=lambda season: (
+                season.best_rank is None,
+                season.best_rank if season.best_rank is not None else 0,
+                -(datetime.fromisoformat(season.latest_submission).timestamp()) if season.latest_submission else 0,
+                season.season_display_name.lower(),
+            )
+        )
+        return results
+
+    @router.get("/my-home-summary")
+    @timed_http_handler
+    async def get_my_home_summary(user: ExternalUser, session: AsyncSession = Depends(get_session)) -> MyHomeSummary:
+        latest_uploaded_policy_row = (
+            await session.execute(
+                select(PolicyVersion)
+                .join(PolicyVersion.policy)
+                .where(Policy.user_id == user.id)
+                .options(selectinload(PolicyVersion.policy))
+                .order_by(col(PolicyVersion.created_at).desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        owned_policy_count = int(
+            (
+                await session.execute(select(func.count(func.distinct(Policy.id))).where(Policy.user_id == user.id))
+            ).scalar_one()
+            or 0
+        )
+
+        membership_query = (
+            select(  # pyright: ignore[reportCallIssue]
+                col(PoolPlayer.policy_version_id),
+                col(Season.name),
+                col(Season.version),
+                col(Season.id),
+                col(Season.canonical),
+            )
+            .join(PoolPlayer.pool)
+            .join(Pool.season)
+            .join(PoolPlayer.policy_version)
+            .join(PolicyVersion.policy)
+            .where(Policy.user_id == user.id)
+            .distinct()
+        )
+        if not user.is_softmax_team_member:
+            membership_query = membership_query.where(col(Season.public).is_(True))
+        membership_rows = (await session.execute(membership_query)).all()
+
+        if not membership_rows:
+            return MyHomeSummary(
+                owned_policy_count=owned_policy_count,
+                best_policy=None,
+                second_best_policy=None,
+                latest_uploaded_policy=(
+                    LatestUploadedPolicySummary(
+                        policy_id=latest_uploaded_policy_row.policy_id,
+                        policy_version_id=latest_uploaded_policy_row.id,
+                        policy_name=latest_uploaded_policy_row.policy.name,
+                        policy_version=latest_uploaded_policy_row.version,
+                        created_at=latest_uploaded_policy_row.created_at.isoformat(),
+                    )
+                    if latest_uploaded_policy_row is not None
+                    else None
+                ),
+            )
+
+        selected_seasons: dict[str, tuple[int, UUID, bool]] = {}
+        selected_policy_version_ids_by_season: dict[str, set[UUID]] = {}
+        for policy_version_id, season_name, season_version, season_id, canonical in membership_rows:
+            current = selected_seasons.get(season_name)
+            if current is None or season_version > current[0]:
+                selected_seasons[season_name] = (season_version, season_id, canonical)
+                selected_policy_version_ids_by_season[season_name] = {policy_version_id}
+            elif season_version == current[0]:
+                selected_policy_version_ids_by_season.setdefault(season_name, set()).add(policy_version_id)
+
+        selected_policy_version_ids = sorted(
+            {pv_id for version_ids in selected_policy_version_ids_by_season.values() for pv_id in version_ids}
+        )
+        version_rows = (
+            (
+                await session.execute(
+                    select(PolicyVersion)
+                    .join(PolicyVersion.policy)
+                    .where(col(PolicyVersion.id).in_(selected_policy_version_ids))
+                    .options(selectinload(PolicyVersion.policy))
+                )
+            )
+            .scalars()
+            .all()
+        )
+        versions_by_id = {pv.id: pv for pv in version_rows}
+
+        best_by_policy_id: dict[UUID, HomeRankedPolicySummary] = {}
+        for season_name, (season_version, season_id, canonical) in selected_seasons.items():
+            season_ref = f"{season_name}:v{season_version}"
+            season = await resolve_season(session, season_name, season_version)
+            if season is None:
+                continue
+            pools_by_name = await _get_pools_by_name(session, season.id)
+            season_summary = await SeasonSummary.from_commissioner(season, season_name, pools_by_name)
+            commissioner = await build_commissioner(season_name, season_id=season_id)
+            leaderboard = await _build_policy_leaderboard(session, commissioner)
+            allowed_policy_version_ids = selected_policy_version_ids_by_season.get(season_name, set())
+
+            for entry in leaderboard:
+                if entry.policy.id not in allowed_policy_version_ids:
+                    continue
+                policy_version = versions_by_id.get(entry.policy.id)
+                if policy_version is None:
+                    continue
+                candidate = HomeRankedPolicySummary(
+                    policy_id=policy_version.policy_id,
+                    policy_version_id=policy_version.id,
+                    policy_name=policy_version.policy.name,
+                    policy_version=policy_version.version,
+                    rank=entry.rank,
+                    score=entry.score,
+                    season_name=season_name,
+                    season_ref=season_ref,
+                    season_version=season_version,
+                    season_display_name=season_summary.display_name,
+                    canonical=canonical,
+                )
+                existing = best_by_policy_id.get(policy_version.policy_id)
+                if existing is None or _compare_home_ranked_policies(candidate, existing) < 0:
+                    best_by_policy_id[policy_version.policy_id] = candidate
+
+        ranked_policies = sorted(best_by_policy_id.values(), key=lambda row: (row.rank, -row.score))
+        return MyHomeSummary(
+            owned_policy_count=owned_policy_count,
+            best_policy=ranked_policies[0] if ranked_policies else None,
+            second_best_policy=ranked_policies[1] if len(ranked_policies) > 1 else None,
+            latest_uploaded_policy=(
+                LatestUploadedPolicySummary(
+                    policy_id=latest_uploaded_policy_row.policy_id,
+                    policy_version_id=latest_uploaded_policy_row.id,
+                    policy_name=latest_uploaded_policy_row.policy.name,
+                    policy_version=latest_uploaded_policy_row.version,
+                    created_at=latest_uploaded_policy_row.created_at.isoformat(),
+                )
+                if latest_uploaded_policy_row is not None
+                else None
+            ),
+        )
 
     @router.get("/seasons/{season_name}/progress")
     @timed_http_handler

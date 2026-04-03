@@ -7,18 +7,13 @@ import { auth } from "@/lib/auth";
 import { loadUserById } from "@/lib/user";
 import { InkSection } from "@observatory/components/InkSection";
 import { StandardPageLayout } from "@observatory/components/layouts/StandardPageLayout";
-import type {
-  LeaderboardEntry,
-  PolicyVersionRow,
-  Repo,
-  SeasonSummary,
-} from "@observatory/lib/repo";
+import type { MyHomeSummary, SeasonSummary } from "@observatory/lib/repo";
 import { getRepo } from "@observatory/lib/repo/server";
 import {
-  leaderboardRoute,
   myPoliciesRoute,
   policyRoute,
-  seasonLeaderboardLandingRoute,
+  seasonLeaderboardRoute,
+  tournamentRoute,
 } from "@observatory/lib/routes";
 import { formatRelativeTime } from "@observatory/utils/datetime";
 
@@ -26,7 +21,6 @@ import { ScrollAnchorLink } from "./ScrollAnchorLink";
 
 const README_URL = "https://github.com/Metta-AI/cogames/blob/main/README.md";
 const INSTALL_COMMAND = "pip install cogames";
-const POLICY_PAGE_SIZE = 200;
 const FONT_URL =
   "https://fonts.googleapis.com/css2?family=Merriweather:ital,opsz,wght@0,18..144,300..900;1,18..144,300..900&family=Merriweather+Sans:ital,wght@0,300..800;1,300..800&display=swap";
 
@@ -41,32 +35,22 @@ function getFirstName(name: string | null | undefined) {
   return trimmed.split(/\s+/)[0] || "there";
 }
 
-function buildPolicyDetailHref(
-  policyId: string,
-  params: { versionId?: string | null; season?: string | null },
-) {
-  const searchParams = new URLSearchParams();
-  if (params.versionId) searchParams.set("versionId", params.versionId);
-  if (params.season) searchParams.set("season", params.season);
-  const query = searchParams.toString();
-  return query ? `${policyRoute(policyId)}?${query}` : policyRoute(policyId);
+function seasonMode(
+  tournamentType: SeasonSummary["tournament_type"],
+): "freeplay" | "tournament" {
+  return tournamentType === "freeplay" ? "freeplay" : "tournament";
 }
 
-type RankedPolicy = {
-  policyId: string;
-  versionId: string;
-  label: string;
-  rank: number;
-  score: number;
-  seasonName: string;
-  seasonDisplayName: string;
-  createdAt: string;
-};
-
-function compareRankedPolicies(left: RankedPolicy, right: RankedPolicy) {
-  if (left.rank !== right.rank) return left.rank - right.rank;
-  if (left.score !== right.score) return right.score - left.score;
-  return right.createdAt.localeCompare(left.createdAt);
+function buildPolicyDetailHref(
+  policyName: string | null | undefined,
+  params: { version?: number | null },
+) {
+  return policyName
+    ? policyRoute({
+        policyName,
+        version: params.version,
+      })
+    : myPoliciesRoute();
 }
 
 const homeCardClassName = "bg-surface rounded-xl";
@@ -217,88 +201,6 @@ function HumanSquiggleIcon() {
   );
 }
 
-async function getAllOwnedPolicyVersions(
-  repo: Repo,
-): Promise<PolicyVersionRow[]> {
-  const versions: PolicyVersionRow[] = [];
-  for (let offset = 0; ; offset += POLICY_PAGE_SIZE) {
-    const response = await repo.getPolicyVersions({
-      mine: true,
-      limit: POLICY_PAGE_SIZE,
-      offset,
-    });
-    versions.push(...response.entries);
-    if (offset + response.entries.length >= response.total_count) {
-      return versions;
-    }
-    if (response.entries.length === 0) {
-      return versions;
-    }
-  }
-}
-
-async function getRankedPolicies(
-  repo: Repo,
-  ownedVersions: PolicyVersionRow[],
-  membershipsByVersion: Record<string, string[]>,
-  seasons: SeasonSummary[],
-): Promise<RankedPolicy[]> {
-  const versionById = new Map(
-    ownedVersions.map((version) => [version.id, version]),
-  );
-  const missingVersionIds = Object.keys(membershipsByVersion).filter(
-    (versionId) => !versionById.has(versionId),
-  );
-
-  if (missingVersionIds.length > 0) {
-    const missingVersions =
-      await repo.getPolicyVersionsBatch(missingVersionIds);
-    for (const version of missingVersions) {
-      versionById.set(version.id, version);
-    }
-  }
-
-  const seasonDisplayNameByName = new Map(
-    seasons.map((season) => [season.name, season.display_name]),
-  );
-  const seasonNames = Array.from(
-    new Set(Object.values(membershipsByVersion).flat()),
-  );
-  const leaderboards = await Promise.all(
-    seasonNames.map(async (seasonName) => {
-      const leaderboard = await repo
-        .getSeasonLeaderboard(seasonName)
-        .catch(() => [] as LeaderboardEntry[]);
-      return [seasonName, leaderboard] as const;
-    }),
-  );
-
-  const bestByPolicyId = new Map<string, RankedPolicy>();
-  for (const [seasonName, leaderboard] of leaderboards) {
-    for (const entry of leaderboard) {
-      const version = versionById.get(entry.policy.id);
-      if (!version) continue;
-      const candidate: RankedPolicy = {
-        policyId: version.policy_id,
-        versionId: version.id,
-        label: formatPolicyName(version.name, version.version),
-        rank: entry.rank,
-        score: entry.score,
-        seasonName,
-        seasonDisplayName:
-          seasonDisplayNameByName.get(seasonName) ?? seasonName,
-        createdAt: version.created_at,
-      };
-      const existing = bestByPolicyId.get(candidate.policyId);
-      if (!existing || compareRankedPolicies(candidate, existing) < 0) {
-        bestByPolicyId.set(candidate.policyId, candidate);
-      }
-    }
-  }
-
-  return [...bestByPolicyId.values()].sort(compareRankedPolicies);
-}
-
 export default async function HomePage() {
   const session = await auth();
   const userId = session?.user?.id;
@@ -307,28 +209,24 @@ export default async function HomePage() {
   }
 
   const repo = await getRepo();
-  const [currentUser, ownedVersions, membershipsByVersion, seasons] =
-    await Promise.all([
-      loadUserById(userId),
-      getAllOwnedPolicyVersions(repo),
-      repo.getMyMemberships(),
-      repo.getSeasons(),
-    ]);
+  const [currentUser, seasons] = await Promise.all([
+    loadUserById(userId),
+    repo.getSeasons(),
+  ]);
+  const homeSummary: MyHomeSummary = await repo.getMyHomeSummary();
   const firstName = getFirstName(currentUser?.name ?? session.user?.name);
-  const ownedPolicyCount = new Set(
-    ownedVersions.map((version) => version.policy_id),
-  ).size;
-  const rankedPolicies = await getRankedPolicies(
-    repo,
-    ownedVersions,
-    membershipsByVersion,
-    seasons,
+  const ownedPolicyCount = homeSummary.owned_policy_count;
+  const bestPolicy = homeSummary.best_policy;
+  const secondBestPolicy = homeSummary.second_best_policy;
+  const latestUploadedPolicy = homeSummary.latest_uploaded_policy;
+  const visibleSeasons = seasons.filter(
+    (season: SeasonSummary) => season.public,
   );
-  const bestPolicy = rankedPolicies[0] ?? null;
-  const secondBestPolicy = rankedPolicies[1] ?? null;
-  const visibleSeasons = seasons.filter((season) => season.public);
+  const seasonByName = new Map(
+    seasons.map((season: SeasonSummary) => [season.name, season]),
+  );
   const currentSeason =
-    visibleSeasons.find((season) => season.is_default) ??
+    visibleSeasons.find((season: SeasonSummary) => season.is_default) ??
     visibleSeasons[0] ??
     null;
   const starterUploadCommand =
@@ -365,9 +263,8 @@ export default async function HomePage() {
         id: `entry-${entry.policy.id}`,
         type: "entry" as const,
         timestamp: entry.entered_at,
-        href: buildPolicyDetailHref(version?.policy_id ?? entry.policy.id, {
-          versionId: entry.policy.id,
-          season: currentSeason?.name,
+        href: buildPolicyDetailHref(version?.name ?? entry.policy.name, {
+          version: version?.version ?? entry.policy.version,
         }),
         content: (
           <>
@@ -386,8 +283,10 @@ export default async function HomePage() {
       type: "match" as const,
       timestamp: match.created_at,
       href: currentSeason
-        ? leaderboardRoute({ season: currentSeason.name })
-        : "/observatory/leaderboard",
+        ? seasonLeaderboardRoute(currentSeason.name, {
+            mode: seasonMode(currentSeason.tournament_type),
+          })
+        : tournamentRoute(),
       content: (
         <>
           <div className="text-foreground text-sm leading-tight font-medium break-words">
@@ -475,50 +374,83 @@ export default async function HomePage() {
                     {ownedPolicyCount === 1 ? "policy" : "policies"}.{" "}
                     {bestPolicy ? (
                       <>
-                        The best one is{" "}
+                        Your best-performing policy is{" "}
                         <Link
-                          href={buildPolicyDetailHref(bestPolicy.policyId, {
-                            versionId: bestPolicy.versionId,
-                            season: bestPolicy.seasonName,
+                          href={buildPolicyDetailHref(bestPolicy.policy_name, {
+                            version: bestPolicy.policy_version,
                           })}
                           className="ias-link"
                         >
-                          {bestPolicy.label}
+                          {formatPolicyName(
+                            bestPolicy.policy_name,
+                            bestPolicy.policy_version,
+                          )}
                         </Link>
                         , which ranks{" "}
                         <Link
-                          href={seasonLeaderboardLandingRoute(
-                            bestPolicy.seasonName,
-                          )}
-                          title={bestPolicy.seasonDisplayName}
+                          href={seasonLeaderboardRoute(bestPolicy.season_ref, {
+                            mode: seasonMode(
+                              seasonByName.get(bestPolicy.season_name)
+                                ?.tournament_type ?? "freeplay",
+                            ),
+                          })}
+                          title={
+                            bestPolicy.canonical
+                              ? bestPolicy.season_display_name
+                              : `${bestPolicy.season_display_name} v${bestPolicy.season_version}`
+                          }
                           className="ias-link"
                         >
-                          #{bestPolicy.rank}
+                          #{bestPolicy.rank} in{" "}
+                          {bestPolicy.canonical
+                            ? bestPolicy.season_display_name
+                            : `${bestPolicy.season_display_name} v${bestPolicy.season_version}`}
                         </Link>
-                        {secondBestPolicy ? (
-                          <>
-                            , and second-best is{" "}
-                            <Link
-                              href={buildPolicyDetailHref(
-                                secondBestPolicy.policyId,
-                                {
-                                  versionId: secondBestPolicy.versionId,
-                                  season: secondBestPolicy.seasonName,
-                                },
-                              )}
-                              className="ias-link"
-                            >
-                              {secondBestPolicy.label}
-                            </Link>
-                            .
-                          </>
-                        ) : (
-                          "."
-                        )}
+                        .
                       </>
-                    ) : (
-                      <>Submit one to a season to start ranking.</>
-                    )}
+                    ) : null}
+                    {secondBestPolicy ? (
+                      <>
+                        {" "}
+                        Your second-best policy is{" "}
+                        <Link
+                          href={buildPolicyDetailHref(
+                            secondBestPolicy.policy_name,
+                            {
+                              version: secondBestPolicy.policy_version,
+                            },
+                          )}
+                          className="ias-link"
+                        >
+                          {formatPolicyName(
+                            secondBestPolicy.policy_name,
+                            secondBestPolicy.policy_version,
+                          )}
+                        </Link>
+                        .
+                      </>
+                    ) : null}
+                    {latestUploadedPolicy ? (
+                      <>
+                        {" "}
+                        Your most recently uploaded policy is{" "}
+                        <Link
+                          href={buildPolicyDetailHref(
+                            latestUploadedPolicy.policy_name,
+                            {
+                              version: latestUploadedPolicy.policy_version,
+                            },
+                          )}
+                          className="ias-link"
+                        >
+                          {formatPolicyName(
+                            latestUploadedPolicy.policy_name,
+                            latestUploadedPolicy.policy_version,
+                          )}
+                        </Link>
+                        .
+                      </>
+                    ) : null}
                   </>
                 )}
               </h1>
@@ -572,7 +504,15 @@ export default async function HomePage() {
                           <p className="text-foreground m-0 text-sm">
                             4. Check the{" "}
                             <Link
-                              href={leaderboardRoute()}
+                              href={
+                                currentSeason
+                                  ? seasonLeaderboardRoute(currentSeason.name, {
+                                      mode: seasonMode(
+                                        currentSeason.tournament_type,
+                                      ),
+                                    })
+                                  : tournamentRoute()
+                              }
                               className="ias-link"
                             >
                               leaderboard

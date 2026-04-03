@@ -41,15 +41,15 @@ export const CommandItem: FC<CommandItemProps> = ({
           "flex items-center gap-3 rounded-md border px-3 py-2 text-left font-mono",
           "cursor-pointer transition-colors",
           copied
-            ? "border-blue-700 bg-indigo-50 dark:bg-indigo-950"
-            : "bg-surface-alt hover:border-border-strong border-blue-200 dark:border-blue-800",
+            ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+            : "bg-surface-alt border-border hover:border-border-strong",
         )}
         onClick={handleCopy}
       >
         <code className="text-foreground flex-1 text-xs wrap-break-word">
           {command}
         </code>
-        <span className="text-xs font-semibold whitespace-nowrap text-blue-700 dark:text-blue-400">
+        <span className="text-xs font-semibold whitespace-nowrap text-[var(--accent-strong)]">
           {copied ? "Copied!" : buttonLabel}
         </span>
       </button>

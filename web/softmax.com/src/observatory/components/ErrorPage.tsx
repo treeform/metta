@@ -86,11 +86,11 @@ export function ErrorPage({
   if (transient) {
     return (
       <div className="flex min-h-96 items-center justify-center p-8">
-        <div className="w-full max-w-md rounded-2xl border border-blue-100 bg-white p-8 shadow-lg dark:border-blue-800 dark:bg-zinc-900">
+        <div className="w-full max-w-md rounded-2xl border border-[var(--accent)]/20 bg-white p-8 shadow-lg dark:border-[var(--accent)]/40 dark:bg-zinc-900">
           <div className="mb-6 flex flex-col items-center text-center">
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/40">
+            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent-soft)]">
               <svg
-                className="h-7 w-7 text-blue-500"
+                className="h-7 w-7 text-[var(--accent-strong)]"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
