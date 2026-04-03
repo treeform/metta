@@ -142,7 +142,7 @@ With `--format json` or `--format yaml`, the output is a serialized Pydantic mod
 {
   "missions": [
     {
-      "mission_name": "arena.battle",
+      "mission_name": "arena",
       "mission_summary": {
         "episodes": 10,
         "policy_summaries": [...],
