@@ -21,10 +21,6 @@ from cogames.games.cogs_vs_clips.evals.cvc_evals import (
     CVC_EVAL_MISSIONS,
 )
 from cogames.games.cogs_vs_clips.evals.diagnostic_evals import MAPS_DIR
-from cogames.games.cogs_vs_clips.game import ClipsVariant
-from cogames.games.cogs_vs_clips.game.clips import ClipsConfig
-from cogames.games.cogs_vs_clips.game.damage import DamageVariant
-from cogames.games.cogs_vs_clips.game.days import DayConfig, DaysVariant
 from cogames.games.cogs_vs_clips.missions.arena import make_arena_map_builder
 from cogames.games.cogs_vs_clips.missions.machina_1 import make_machina1_map_builder
 from cogames.games.cogs_vs_clips.missions.mission import CvCMission
@@ -231,8 +227,6 @@ def _make_cogsguard_mission(
     num_agents: int,
     max_steps: int,
     variants: Sequence[CoGameMissionVariant] | None = None,
-    clips_overrides: dict[str, object] | None = None,
-    weather_overrides: dict[str, object] | None = None,
 ) -> CvCMission:
     if layout == "machina_1":
         map_builder = make_machina1_map_builder(num_agents)
@@ -253,18 +247,10 @@ def _make_cogsguard_mission(
         max_cogs=num_agents,
         max_steps=max_steps,
     )
-    base_variants: list[CoGameMissionVariant] = [
-        DamageVariant(),
-        DaysVariant(days_config=DayConfig(**(weather_overrides or {}))),
-    ]
-    if not (clips_overrides and clips_overrides.get("disabled") is True):
-        base_variants.append(ClipsVariant(clips_config=ClipsConfig(**(clips_overrides or {}))))
-    mission = mission.with_variants(base_variants)
-    if variants:
-        compatible = filter_compatible_variants(mission, variants)
-        if compatible:
-            mission = mission.with_variants(compatible)
-    return mission
+    mission_variants = list(filter_compatible_variants(mission, variants or []))
+    if not mission_variants:
+        return mission
+    return mission.with_variants(mission_variants)
 
 
 def _make_env_from_variants(
@@ -273,9 +259,7 @@ def _make_env_from_variants(
     max_steps: int,
     variants: Sequence[CoGameMissionVariant] | None,
     reward_variants: Sequence[str] | None,
-    event_profile_name: str | None,
-    clips_overrides: dict[str, object] | None,
-    weather_overrides: dict[str, object] | None,
+    label_suffix: str | None,
     layout: _CogsGuardLayout,
 ) -> MettaGridConfig:
     env = _make_cogsguard_mission(
@@ -283,13 +267,11 @@ def _make_env_from_variants(
         num_agents=num_agents,
         max_steps=max_steps,
         variants=variants,
-        clips_overrides=clips_overrides,
-        weather_overrides=weather_overrides,
     ).make_env()
     if reward_variants:
         apply_reward_variants(env, variants=list(reward_variants))
-    if event_profile_name:
-        env.label = f"{env.label}.{event_profile_name}"
+    if label_suffix:
+        env.label = f"{env.label}.{label_suffix}"
     return env
 
 
@@ -299,9 +281,7 @@ def _make_eval_envs(
     max_steps: int,
     variants: Sequence[CoGameMissionVariant],
     reward_variants: Sequence[str] | None,
-    event_profile_name: str | None,
-    clips_overrides: dict[str, object] | None,
-    weather_overrides: dict[str, object] | None,
+    label_suffix: str | None,
 ) -> list[MettaGridConfig]:
     eval_envs: list[MettaGridConfig] = []
     for mission in CVC_EVAL_MISSIONS:
@@ -319,22 +299,14 @@ def _make_eval_envs(
             max_cogs=num_agents,
             max_steps=max_steps,
         )
-        eval_base_variants: list[CoGameMissionVariant] = [
-            DamageVariant(),
-            DaysVariant(days_config=DayConfig(**(weather_overrides or {}))),
-        ]
-        if not (clips_overrides and clips_overrides.get("disabled") is True):
-            eval_base_variants.append(ClipsVariant(clips_config=ClipsConfig(**(clips_overrides or {}))))
-        eval_mission = eval_mission.with_variants(eval_base_variants)
-        if variants:
-            compatible = filter_compatible_variants(eval_mission, variants)
-            if compatible:
-                eval_mission = eval_mission.with_variants(compatible)
+        eval_variants = list(filter_compatible_variants(eval_mission, variants))
+        if eval_variants:
+            eval_mission = eval_mission.with_variants(eval_variants)
         env = eval_mission.make_env()
         if reward_variants:
             apply_reward_variants(env, variants=list(reward_variants))
-        if event_profile_name:
-            env.label = f"{env.label}.{event_profile_name}"
+        if label_suffix:
+            env.label = f"{env.label}.{label_suffix}"
         eval_envs.append(env)
     return eval_envs
 
@@ -368,9 +340,7 @@ def _make_fixed_map_envs(
     max_steps: int,
     variants: Sequence[CoGameMissionVariant],
     reward_variants: Sequence[str] | None,
-    event_profile_name: str | None,
-    clips_overrides: dict[str, object] | None,
-    weather_overrides: dict[str, object] | None,
+    label_suffix: str | None,
 ) -> list[MettaGridConfig]:
     envs: list[MettaGridConfig] = []
     for map_name in CVC_FIXED_MAPS:
@@ -392,22 +362,14 @@ def _make_fixed_map_envs(
             max_cogs=num_agents,
             max_steps=max_steps,
         )
-        fixed_base_variants: list[CoGameMissionVariant] = [
-            DamageVariant(),
-            DaysVariant(days_config=DayConfig(**(weather_overrides or {}))),
-        ]
-        if not (clips_overrides and clips_overrides.get("disabled") is True):
-            fixed_base_variants.append(ClipsVariant(clips_config=ClipsConfig(**(clips_overrides or {}))))
-        mission = mission.with_variants(fixed_base_variants)
-        if variants:
-            compatible = filter_compatible_variants(mission, variants)
-            if compatible:
-                mission = mission.with_variants(compatible)
+        fixed_variants = list(filter_compatible_variants(mission, variants))
+        if fixed_variants:
+            mission = mission.with_variants(fixed_variants)
         env = mission.make_env()
         if reward_variants:
             apply_reward_variants(env, variants=list(reward_variants))
-        if event_profile_name:
-            env.label = f"{env.label}.{event_profile_name}"
+        if label_suffix:
+            env.label = f"{env.label}.{label_suffix}"
         envs.append(env)
     return envs
 
@@ -433,9 +395,7 @@ def make_env(
         max_steps=max_steps,
         variants=resolved_variants,
         reward_variants=resolved_rewards,
-        event_profile_name=None,
-        clips_overrides=None,
-        weather_overrides=None,
+        label_suffix=None,
         layout=layout,
     )
 
@@ -470,16 +430,15 @@ def make_curriculum(
         task_generators = []
         for bucket_steps in resolved_max_steps:
             for event_profile in resolved_event_profiles:
+                event_variants = [*resolved_variants, *event_profile.variants]
                 event_name = event_profile.name if label_event_profiles else None
                 task_generator = cc.bucketed(
                     _make_env_from_variants(
                         num_agents=num_agents,
                         max_steps=bucket_steps,
-                        variants=resolved_variants,
+                        variants=event_variants,
                         reward_variants=resolved_rewards,
-                        event_profile_name=event_name,
-                        clips_overrides=event_profile.clips_overrides,
-                        weather_overrides=event_profile.weather_overrides,
+                        label_suffix=event_name,
                         layout=layout,
                     )
                 )
@@ -487,30 +446,28 @@ def make_curriculum(
                 task_generators.append(task_generator)
             if include_eval_missions:
                 for event_profile in resolved_event_profiles:
+                    event_variants = [*resolved_variants, *event_profile.variants]
                     event_name = event_profile.name if label_event_profiles else None
                     for env_cfg in _make_eval_envs(
                         num_agents=num_agents,
                         max_steps=bucket_steps,
-                        variants=resolved_variants,
+                        variants=event_variants,
                         reward_variants=resolved_rewards,
-                        event_profile_name=event_name,
-                        clips_overrides=event_profile.clips_overrides,
-                        weather_overrides=event_profile.weather_overrides,
+                        label_suffix=event_name,
                     ):
                         task_generator = cc.bucketed(env_cfg)
                         task_generator.add_bucket("game.map_builder.seed", [resolved_seed_span])
                         task_generators.append(task_generator)
             if include_fixed_maps:
                 for event_profile in resolved_event_profiles:
+                    event_variants = [*resolved_variants, *event_profile.variants]
                     event_name = event_profile.name if label_event_profiles else None
                     for env_cfg in _make_fixed_map_envs(
                         num_agents=num_agents,
                         max_steps=bucket_steps,
-                        variants=resolved_variants,
+                        variants=event_variants,
                         reward_variants=resolved_rewards,
-                        event_profile_name=event_name,
-                        clips_overrides=event_profile.clips_overrides,
-                        weather_overrides=event_profile.weather_overrides,
+                        label_suffix=event_name,
                     ):
                         task_generator = cc.bucketed(env_cfg)
                         task_generator.add_bucket("game.map_builder.seed", [resolved_seed_span])

@@ -71,13 +71,12 @@ def _make_subho_v5_env(
     if layout != DEFAULT_LAYOUT:
         raise ValueError(f"subho_v5 baseline only supports layout={DEFAULT_LAYOUT!r}, got {layout!r}")
     mission_variants, reward_variants = split_variants(variants)
+    mission_variants.extend(event_profile.variants)
     mission = _make_cogsguard_mission(
         layout=layout,
         num_agents=num_agents,
         max_steps=max_steps,
         variants=mission_variants,
-        clips_overrides=event_profile.clips_overrides,
-        weather_overrides=event_profile.weather_overrides,
     )
     env = mission.make_env()
     apply_reward_variants(env, variants=reward_variants)

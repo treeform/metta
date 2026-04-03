@@ -16,7 +16,7 @@ from cortex.rl.feature_extractors import BoxCNNFeatureExtractorConfig
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile
+from cogames.games.cogs_vs_clips.train.cvc_curriculum import DEFAULT_EVENT_PROFILE, EventProfile
 from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
@@ -46,13 +46,7 @@ from recipes.experiment.cogsguard import (
     train as _cg_train,
 )
 
-_DEFAULT_EVENT_PROFILES: list[EventProfile] = [
-    EventProfile(
-        name="default",
-        clips_overrides={},
-        weather_overrides={},
-    ),
-]
+_DEFAULT_EVENT_PROFILES: list[EventProfile] = [DEFAULT_EVENT_PROFILE]
 
 _ROLE_ORDER: tuple[str, ...] = ("miner", "aligner", "scrambler", "scout")
 

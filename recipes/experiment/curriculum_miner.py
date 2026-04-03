@@ -11,9 +11,10 @@ from typing import Optional
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.cogs_vs_clips.cogsguard_curriculum import split_variants
-from cogames.cogs_vs_clips.mission import CvCMission
-from cogames.cogs_vs_clips.sites import make_cogsguard_arena_site
+from cogames.games.cogs_vs_clips.missions.arena import make_arena_map_builder
+from cogames.games.cogs_vs_clips.missions.mission import CvCMission
+from cogames.games.cogs_vs_clips.train.cvc_curriculum import split_variants
+from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
 from metta.rl.curriculum.curriculum import CurriculumAlgorithmConfig, CurriculumConfig
 from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
 from metta.rl.training import EvaluatorConfig, TrainingEnvironmentConfig
@@ -25,20 +26,20 @@ def mettagrid(
     num_agents: int = 8,
     max_steps: int = 2000,
 ) -> MettaGridConfig:
-    site = make_cogsguard_arena_site(num_agents)
     mission = CvCMission(
         name="miner_curriculum",
         description="Cogsguard miner for curriculum testing",
-        site=site,
+        map_builder=make_arena_map_builder(num_agents),
+        num_agents=num_agents,
         num_cogs=num_agents,
+        min_cogs=num_agents,
+        max_cogs=num_agents,
         max_steps=max_steps,
     )
     _, reward_variants = split_variants(["no_objective", "miner"])
     env = mission.make_env()
     env.game.actions.change_vibe.enabled = False
     if reward_variants:
-        from cogames.cogs_vs_clips.reward_variants import apply_reward_variants  # noqa: PLC0415
-
         apply_reward_variants(env, variants=list(reward_variants))
     return env
 

@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from cortex.cells import AxonCellConfig, mLSTMCellConfig, sLSTMCellConfig
 
+from cogames.games.cogs_vs_clips.game.clips import ClipsConfig, ClipsVariant
+from cogames.games.cogs_vs_clips.game.days import DayConfig, DaysVariant
+from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policies.memoroid import MemoroidPolicyConfig
 from recipes.experiment import cogsguard_memoroid
@@ -50,11 +53,13 @@ def test_cogsguard_memoroid_train_forwards_teacher_and_variants() -> None:
         },
         variants=["milestones"],
         event_profiles=[
-            {
-                "name": "events_no_clips",
-                "clips_overrides": {"disabled": True},
-                "weather_overrides": {"day_length": 200},
-            }
+            EventProfile(
+                "events_no_clips",
+                variants=(
+                    ClipsVariant(num_ships=0, clips_config=ClipsConfig(disabled=True)),
+                    DaysVariant(days_config=DayConfig(day_length=200)),
+                ),
+            )
         ],
         routed_adapter={"enabled": False},
     )

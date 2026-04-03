@@ -97,10 +97,6 @@ def train(
         )
     if isinstance(teacher, dict):
         teacher = TeacherConfig.model_validate(teacher)
-    if event_profiles is not None:
-        event_profiles = [
-            profile if isinstance(profile, EventProfile) else EventProfile(**profile) for profile in event_profiles
-        ]
     if isinstance(routed_adapter, dict):
         if routed_adapter.get("enabled") is False:
             routed_adapter = None

@@ -10,13 +10,16 @@ import random
 import pytest
 
 import metta.rl.curriculum as cc
-from cogames.games.cogs_vs_clips.game.clips import count_clips_ships_in_map_config
+from cogames.games.cogs_vs_clips.game.clips import ClipsConfig, ClipsVariant, count_clips_ships_in_map_config
+from cogames.games.cogs_vs_clips.game.days import DayConfig, DaysVariant
 from cogames.games.cogs_vs_clips.game.multi_team import GEAR
 from cogames.play import ELEMENTS
 from metta.agent.policies.puffer_default import PufferDefaultConfig
+from metta.app_backend.tournament.referees.envs import get_game
 from metta.rl.curriculum.task_generator import TaskGeneratorSet
 from metta.rl.training.teacher import TeacherConfig
 from metta.sweep.parameter_config import ParameterConfig
+from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 
 # Import after cogsguard to avoid circular import issues
 from mettagrid.simulator import Simulation
@@ -65,6 +68,75 @@ class TestCogsguardEnvironment:
         # Check element resources
         for element in ELEMENTS:
             assert element in env_config.game.resource_names
+
+    def test_no_clips_make_env_matches_tournament_observation_space(self) -> None:
+        env_config = cogsguard.make_env(num_agents=8, max_steps=100, variants="no_clips")
+        season_env = get_game("cogsguard_machina_1_8agents").generate(seed=0)
+
+        env_feature_names = [feature.name for feature in PolicyEnvInterface.from_mg_cfg(env_config).obs_features]
+        season_feature_names = [feature.name for feature in PolicyEnvInterface.from_mg_cfg(season_env).obs_features]
+
+        assert env_feature_names == season_feature_names
+
+    def test_make_cogsguard_mission_can_configure_clips_before_make_env(self) -> None:
+        mission = cogsguard._make_cogsguard_mission(
+            num_agents=8,
+            max_steps=300,
+            variants=(
+                ClipsVariant(
+                    clips_config=ClipsConfig(
+                        align_start=50,
+                        align_interval=50,
+                        scramble_start=25,
+                        scramble_interval=50,
+                    )
+                ),
+            ),
+            layout="machina_1",
+        )
+        env_config = mission.make_env()
+
+        assert env_config.game.events["neutral_to_clips"].timesteps[:5] == [50, 100, 150, 200, 250]
+        assert env_config.game.events["cogs_to_neutral"].timesteps[:5] == [25, 75, 125, 175, 225]
+
+    def test_make_cogsguard_mission_can_configure_days_before_make_env(self) -> None:
+        mission = cogsguard._make_cogsguard_mission(
+            num_agents=8,
+            max_steps=300,
+            variants=(DaysVariant(days_config=DayConfig(day_length=100)),),
+            layout="machina_1",
+        )
+        env_config = mission.make_env()
+
+        assert env_config.game.events["day"].timesteps[:4] == [0, 100, 200, 300]
+        assert env_config.game.events["night"].timesteps[:3] == [50, 150, 250]
+
+    def test_make_cogsguard_mission_can_disable_clips_before_make_env(self) -> None:
+        mission = cogsguard._make_cogsguard_mission(
+            num_agents=8,
+            max_steps=300,
+            variants=(ClipsVariant(num_ships=0, clips_config=ClipsConfig(disabled=True)),),
+            layout="machina_1",
+        )
+        env_config = mission.make_env()
+
+        assert count_clips_ships_in_map_config(env_config.game.map_builder) == 0
+        assert all(
+            not event_name.startswith(("neutral_to_clips", "cogs_to_neutral")) for event_name in env_config.game.events
+        )
+
+    def test_make_cogsguard_mission_copies_configured_variants(self) -> None:
+        shared_variant = ClipsVariant(clips_config=ClipsConfig(align_start=50))
+        mission = cogsguard._make_cogsguard_mission(
+            num_agents=8,
+            max_steps=300,
+            variants=(shared_variant,),
+            layout="machina_1",
+        )
+
+        mission.make_env()
+
+        assert shared_variant.clips is None
 
     def test_environment_simulation_runs(self) -> None:
         """Test that the environment can be simulated for multiple steps."""
