@@ -2,7 +2,7 @@
 
 ConfigTransform is the unified protocol for both env-scoped transforms
 (reward variants) and agent-scoped transforms (role assignment, resource
-limits). Agent-scoped transforms receive an ``agent_range`` from the
+limits). Agent-scoped transforms receive explicit ``agent_indices`` from the
 caller; env-scoped transforms receive ``None``.
 """
 
@@ -17,20 +17,18 @@ from mettagrid.base_config import Config
 from mettagrid.config.mettagrid_config import MettaGridConfig
 from mettagrid.util.module import load_symbol
 
-_ROLE_ORDER: tuple[str, ...] = ("miner", "aligner", "scrambler", "scout")
-
 
 @runtime_checkable
 class ConfigTransform(Protocol):
     """Structural interface for composable config transforms.
 
-    Env-scoped transforms (reward variants) receive ``agent_range=None``.
+    Env-scoped transforms (reward variants) receive ``agent_indices=None``.
     Agent-scoped transforms (role assignment, resource limits) receive a
-    ``range`` from the caller.
+    tuple of agent indices from the caller.
     """
 
     def apply(
-        self, config: MettaGridConfig, rng: random.Random, agent_range: range | None = None
+        self, config: MettaGridConfig, rng: random.Random, agent_indices: tuple[int, ...] | None = None
     ) -> MettaGridConfig: ...
 
 
@@ -92,7 +90,9 @@ class RewardVariantsTransform:
     def __init__(self, config: RewardVariantsTransform.Config):
         self._config = config
 
-    def apply(self, config: MettaGridConfig, rng: random.Random, agent_range: range | None = None) -> MettaGridConfig:
+    def apply(
+        self, config: MettaGridConfig, rng: random.Random, agent_indices: tuple[int, ...] | None = None
+    ) -> MettaGridConfig:
         if self._config.variants:
             from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants  # noqa: PLC0415
 
@@ -109,47 +109,38 @@ _auto_bind_config(RewardVariantsTransform)
 
 
 class RoleAssignmentTransform:
-    """Assign explicit role_ids and vibes to agents in a slice."""
+    """Assign fixed role vibes to explicit agents in a slice."""
 
     class Config(ConfigTransformConfig):
-        role_ids: list[int] = Field(min_length=1)
+        role_names: list[str] = Field(min_length=1)
 
     def __init__(self, config: RoleAssignmentTransform.Config):
         self._config = config
 
-    def apply(self, config: MettaGridConfig, rng: random.Random, agent_range: range | None = None) -> MettaGridConfig:
-        assert agent_range is not None, "RoleAssignmentTransform requires agent_range"
-        from mettagrid.config.game_value import inv  # noqa: PLC0415
+    def apply(
+        self, config: MettaGridConfig, rng: random.Random, agent_indices: tuple[int, ...] | None = None
+    ) -> MettaGridConfig:
+        assert agent_indices is not None, "RoleAssignmentTransform requires agent_indices"
 
         agents = config.game.agents
-        role_ids = self._config.role_ids
-        if len(agent_range) != len(role_ids):
+        role_names = self._config.role_names
+        if len(agent_indices) != len(role_names):
             raise ValueError(
-                f"RoleAssignmentTransform: agent_range has {len(agent_range)} agents "
-                f"but role_ids has {len(role_ids)} entries"
+                f"RoleAssignmentTransform: agent_indices has {len(agent_indices)} agents "
+                f"but role_names has {len(role_names)} entries"
             )
-
-        role_id_item = "role_id"
-        if role_id_item not in config.game.resource_names:
-            config.game.resource_names = [*config.game.resource_names, role_id_item]
-
-        global_obs = dict(config.game.obs.global_obs.obs)
-        role_obs_key = f"inv:own:{role_id_item}"
-        role_obs_value = inv(f"agent.{role_id_item}")
-        if role_obs_key not in global_obs:
-            global_obs[role_obs_key] = role_obs_value
-            config.game.obs.global_obs.obs = global_obs
 
         config.game.actions.change_vibe.enabled = False
 
         vibe_id_by_name = {name: idx for idx, name in enumerate(config.game.vibe_names)}
-        for i, role_id in zip(agent_range, role_ids, strict=True):
-            agent_cfg = agents[i]
-            role_name = _ROLE_ORDER[int(role_id) % len(_ROLE_ORDER)]
-            role_vibe = vibe_id_by_name.get(role_name)
-            agent_cfg.inventory.initial = {**agent_cfg.inventory.initial, role_id_item: role_id}
-            if role_vibe is not None:
-                agent_cfg.vibe = role_vibe
+        missing_vibes = [role_name for role_name in role_names if role_name not in vibe_id_by_name]
+        if missing_vibes:
+            raise ValueError(
+                f"Missing role vibe(s) in config.game.vibe_names: {missing_vibes}. "
+                "Expected role names to be present as vibe names."
+            )
+        for i, role_name in zip(agent_indices, role_names, strict=True):
+            agents[i].vibe = vibe_id_by_name[role_name]
 
         return config
 
@@ -166,8 +157,10 @@ class RoleConditionalRewardTransform:
     def __init__(self, config: RoleConditionalRewardTransform.Config):
         self._config = config
 
-    def apply(self, config: MettaGridConfig, rng: random.Random, agent_range: range | None = None) -> MettaGridConfig:
-        assert agent_range is not None, "RoleConditionalRewardTransform requires agent_range"
+    def apply(
+        self, config: MettaGridConfig, rng: random.Random, agent_indices: tuple[int, ...] | None = None
+    ) -> MettaGridConfig:
+        assert agent_indices is not None, "RoleConditionalRewardTransform requires agent_indices"
         from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants  # noqa: PLC0415
 
         apply_reward_variants(config, variants=["role_conditional"])
@@ -187,11 +180,13 @@ class AgentResourceLimitsTransform:
     def __init__(self, config: AgentResourceLimitsTransform.Config):
         self._config = config
 
-    def apply(self, config: MettaGridConfig, rng: random.Random, agent_range: range | None = None) -> MettaGridConfig:
-        assert agent_range is not None, "AgentResourceLimitsTransform requires agent_range"
+    def apply(
+        self, config: MettaGridConfig, rng: random.Random, agent_indices: tuple[int, ...] | None = None
+    ) -> MettaGridConfig:
+        assert agent_indices is not None, "AgentResourceLimitsTransform requires agent_indices"
         from mettagrid.config.mettagrid_config import ResourceLimitsConfig  # noqa: PLC0415
 
-        for i in agent_range:
+        for i in agent_indices:
             agent_cfg = config.game.agents[i]
             for resource_name, limit_max in self._config.resource_limits.items():
                 if resource_name in agent_cfg.inventory.limits:

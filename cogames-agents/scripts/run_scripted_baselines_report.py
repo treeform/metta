@@ -816,14 +816,20 @@ def _collect_role_conditional_reward_keys() -> dict[str, set[str]]:
         raise ValueError("Expected per-agent configs for role_conditional reward alignment audit")
 
     reward_keys_by_role: dict[str, set[str]] = {}
+    vibe_names = env.game.vibe_names
     for agent in env.game.agents:
-        role_id = int(agent.inventory.initial[forced_roles.role_id_item])
-        if role_id < 0 or role_id >= len(role_order):
-            raise ValueError(f"Unexpected role_id {role_id} in forced role audit")
-        role = role_order[role_id]
+        vibe_id = agent.vibe
+        if vibe_id < 0 or vibe_id >= len(vibe_names):
+            raise ValueError(f"Unexpected vibe_id {vibe_id} in forced role audit")
+        role = vibe_names[vibe_id]
+        if role not in role_order:
+            raise ValueError(f"Unexpected role {role!r} in forced role audit")
         if role not in SHAPED_REWARD_ALIGNMENT_RULES:
             continue
-        reward_keys_by_role[role] = set(agent.rewards)
+        reward_keys = set(agent.rewards)
+        if role in reward_keys_by_role and reward_keys_by_role[role] != reward_keys:
+            raise ValueError(f"Mismatched reward keys for role {role} in forced role audit")
+        reward_keys_by_role[role] = reward_keys
 
     missing_roles = [role for role in SHAPED_REWARD_ALIGNMENT_RULES if role not in reward_keys_by_role]
     if missing_roles:
