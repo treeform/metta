@@ -7,8 +7,8 @@ AUTH_REQUIRED_NAMES = {"debug_submission_error", "debug_submission_performance"}
 ALL_NAMES = READ_ONLY_NAMES | AUTH_REQUIRED_NAMES
 
 
-def test_scenarios_are_defined() -> None:
-    assert len(SCENARIOS) >= len(ALL_NAMES)
+def test_all_scenarios_exist() -> None:
+    assert ALL_NAMES <= set(SCENARIOS.keys())
 
 
 def test_scenario_fields_are_populated() -> None:
@@ -18,10 +18,6 @@ def test_scenario_fields_are_populated() -> None:
         assert scenario.task
         assert scenario.max_agent_turns > 0
         assert scenario.timeout_s > 0
-
-
-def test_all_scenarios_exist() -> None:
-    assert ALL_NAMES <= set(SCENARIOS.keys())
 
 
 def test_read_only_scenarios_dont_require_auth() -> None:

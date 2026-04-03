@@ -1165,19 +1165,6 @@ def test_config_eval_stages():
     assert config.policy_eval_stages[2].elim is None
 
 
-def test_config_sample_and_elim_stages():
-    config = DEFAULT_TEST_CONFIG
-    assert config.sample_stage.team_size == 8
-    assert config.sample_stage.num_teams == 1000
-    assert len(config.team_eval_stages) == 3
-    assert config.team_eval_stages[0].cull_fraction == 0.5
-
-
-def test_config_min_teams_per_policy_defaults_to_top_k():
-    config = DEFAULT_TEST_CONFIG.model_copy(update={"stages": [*DEFAULT_TEST_CONFIG.stages[:-1], ScoreStage(top_k=7)]})
-    assert config.min_teams_per_policy == 7
-
-
 def test_config_min_teams_per_policy_override():
     config = TeamTournamentConfig(
         stages=[

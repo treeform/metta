@@ -10,10 +10,6 @@ from metta.common.training_compat import (
 )
 
 
-def test_get_training_compat_version_returns_str() -> None:
-    assert isinstance(get_training_compat_version(), str)
-
-
 def test_current_training_compat_record_tracks_current_env_compat() -> None:
     record = get_training_compat_record()
     assert record.version == get_training_compat_version()

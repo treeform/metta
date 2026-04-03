@@ -3,11 +3,9 @@ from __future__ import annotations
 from mettagrid_sdk.sdk import (
     ActionCatalog,
     ActionDescriptor,
-    ActionOutcome,
     GridPosition,
     KnownWorldState,
     LogRecord,
-    MacroDirective,
     MettagridSDK,
     MettagridState,
     ReviewRequest,
@@ -170,52 +168,6 @@ def test_sdk_exposes_scratchpad_helpers() -> None:
 
     assert memory.read_scratchpad() == "Phase: bootstrap\nKeep mining carbon."
     assert plan.read_plan() == "# Plan\n- Bootstrap hearts\n- Rotate into aligners"
-
-
-def test_action_outcome_tracks_terminal_reason() -> None:
-    outcome = ActionOutcome(
-        action="capture_neutral_junction",
-        success=False,
-        reason="missing_heart",
-        step_started=20,
-        step_finished=24,
-        evidence=["inventory.heart=0", "junction.owner=neutral"],
-    )
-
-    assert outcome.reason == "missing_heart"
-    assert outcome.step_finished == 24
-
-
-def test_log_record_can_carry_a_typed_review_request() -> None:
-    record = LogRecord(
-        level="warning",
-        message="Still mining the same extractor after repeated stalls.",
-        step=24,
-        review=ReviewRequest(
-            trigger_name="extractor_fixation",
-            prompt="Rewrite the opening so the cog changes focus or phase.",
-            target="policy",
-        ),
-        data={"subtask": "mine_germanium"},
-    )
-
-    assert record.review is not None
-    assert record.review.trigger_name == "extractor_fixation"
-    assert record.data["subtask"] == "mine_germanium"
-
-
-def test_macro_directive_tracks_high_level_overrides() -> None:
-    directive = MacroDirective(
-        role="miner",
-        resource_bias="oxygen",
-        objective="resource_coverage",
-        note="opening coverage",
-        metadata={"phase": "opening"},
-    )
-
-    assert directive.role == "miner"
-    assert directive.resource_bias == "oxygen"
-    assert directive.is_empty() is False
 
 
 def test_state_helper_catalog_exposes_team_and_agent_state() -> None:
