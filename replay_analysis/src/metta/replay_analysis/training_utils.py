@@ -409,7 +409,7 @@ def _create_agent_action_timelines(
             "silicon_extractor": "silicon",
             # Hub crafts hearts
             "hub": "heart",
-            # Gear stations swap roles
+            # Gear stations equip or switch roles
             "c:aligner": "aligner",
             "c:miner": "miner",
             "c:scrambler": "scrambler",

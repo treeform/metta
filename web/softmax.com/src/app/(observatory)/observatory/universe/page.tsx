@@ -428,7 +428,7 @@ export default async function UniversePage() {
     },
   ];
   const heroDescription =
-    "Cogs vs. Clips is a territory-control game: teams gather resources, claim junctions, and score by holding territory over time. Gear stations let policies switch between Miner, Aligner, Scrambler, and Scout; Aligners and Scramblers spend hearts to flip neutral or enemy junctions. The Clips push back automatically, so strong runs come from role coordination rather than any one policy.";
+    "Cogs vs. Clips is a territory-control game: teams gather resources, claim junctions, and score by holding territory over time. Gear stations equip Miner, Aligner, Scrambler, or Scout, replacing the current role when the hub can pay. The hub turns pooled resources into hearts for Aligners and Scramblers to spend. The Clips push back automatically, so strong runs come from role coordination rather than any one policy.";
   const heroMilestones: HeroMilestone[] = [
     latestPlayinsStage?.exitCount === null ||
     latestPlayinsStage?.exitCount === undefined

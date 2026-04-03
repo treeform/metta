@@ -54,13 +54,13 @@ const topCogsguardScreenshots = [
     title: "Gear station",
     imageSrc: "/cogames/cogsguard-screenshots/gear%20miner%20close.png",
     description:
-      "Gear stations let cogs switch between four roles: miner, aligner, scrambler, and scout.",
+      "Gear stations equip miner, aligner, scrambler, or scout, replacing the current role when the hub can pay.",
   },
   {
     title: "Miner role selected",
     imageSrc: "/cogames/cogsguard-screenshots/miner%20closeup%20unselected.png",
     description:
-      "Miners collect resources and craft them into hearts for aligners to spend.",
+      "Miners collect resources and return them to the hub so aligners and scramblers can keep hearts flowing.",
   },
 ];
 

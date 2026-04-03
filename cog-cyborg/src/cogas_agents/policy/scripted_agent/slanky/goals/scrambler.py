@@ -17,7 +17,7 @@ JUNCTION_AOE_RANGE = 10
 
 
 class GetScramblerGearGoal(GetGearGoal):
-    """Get scrambler gear (scrambler, costs G=1 from team assembler)."""
+    """Get scrambler gear (scrambler, costs G=1 from team hub)."""
 
     def __init__(self) -> None:
         super().__init__(

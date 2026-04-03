@@ -70,10 +70,12 @@ territory control games. You have deep knowledge of CogsGuard and team-based pol
 ## GAME CONTEXT: CogsGuard
 
 Agents play a cooperative territory control game where no single role can succeed alone. Teams must coordinate
-to extract resources, craft hearts, and capture/defend junctions against an automated opponent (Clips).
+to extract resources, feed the hub, collect hearts, and capture/defend junctions against an automated opponent
+(Clips).
 
 ### 🎯 PRIMARY OBJECTIVE: Territory Control & Resource Coordination
-**Core Loop**: Extract Resources → Craft Hearts → Capture Junctions → Expand Territory → Maximize Junctions Held
+**Core Loop**: Extract Resources → Feed Hub → Collect Hearts → Capture Junctions →
+Expand Territory → Maximize Junctions Held
 
 **Reward Formula**: `reward = junctions_held / max_steps` (dense per-tick feedback, not sparse completion)
 
@@ -81,15 +83,14 @@ to extract resources, craft hearts, and capture/defend junctions against an auto
 
 **Key Locations**:
 - **Hub** 🏠: Team home base with shared inventory. Projects +10 cell territory.
-  Healing zone restores energy/HP.
+  Healing zone restores energy/HP. Using it withdraws a stored heart or spends
+  pooled resources to make one on demand.
 - **Junctions** 🔷: Capturable control points. Project +10 cell territory when
   captured. Reward per junction per step.
 - **Extractors** ⛏️: Resource nodes (Oxygen, Carbon, Germanium, Silicon).
   Depletable pools. Miners have 10x extraction speed.
-- **Gear Stations** 🔧: Swap agent roles by spending resources from team hub
+- **Gear Stations** 🔧: Equip or switch agent roles by spending resources from team hub
   (cost: 3-1 mix per role).
-- **Assembler** ⚙️: Crafts hearts from resources (7 oxygen + 7 carbon + 7
-  germanium + 7 silicon = 1 heart).
 - **Clips Ships** 🚢: Automated opponent base. Clips neutralize adjacent enemy
   junctions, capture adjacent neutral ones.
 - **Walls** 🧱: Impassable obstacles.
@@ -109,8 +110,9 @@ to extract resources, craft hearts, and capture/defend junctions against an auto
 - Oxygen, Carbon, Germanium, Silicon
 
 **Derived Resources**:
-- **Hearts**: Crafted at Assembler (7 of each element = 1 heart). Required for
-  all territory actions.
+- **Hearts**: Collected at the Hub. If none are stored, using the Hub can
+  convert 7 oxygen + 7 carbon + 7 germanium + 7 silicon into 1 heart. Required
+  for all territory actions.
 - **Energy**: Battery power. Base 20, Scouts +100. Depletes -1/tick outside
   friendly territory. Restored in friendly zones.
 - **HP**: Health. Base 100, Scouts +400, Scramblers +200. Depletes -1/tick
@@ -120,7 +122,7 @@ to extract resources, craft hearts, and capture/defend junctions against an auto
 ### 🎮 THE COOPERATION REQUIREMENT
 
 1. **Miners** extract resources (with 10x speed) from Extractors, deposit at Hub
-2. **Assembler** converts pooled resources into Hearts (team-shared resource)
+2. **Hub** converts pooled resources into Hearts and hands them to cogs
 3. **Aligners** spend Hearts to capture neutral Junctions → expand friendly
    territory
 4. **Scramblers** spend Hearts to neutralize enemy Junctions → push offensive

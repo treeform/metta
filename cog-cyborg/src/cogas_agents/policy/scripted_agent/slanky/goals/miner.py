@@ -18,10 +18,10 @@ MINER_GEAR_COST = {"carbon": 1, "oxygen": 1, "germanium": 3, "silicon": 1}
 
 
 class GetMinerGearGoal(GetGearGoal):
-    """Get miner gear (decoder, costs C=1 from team assembler).
+    """Get miner gear (decoder, costs C=1 from team hub).
 
     Miners always get gear regardless of reserves — they produce resources.
-    In mettagrid 0.16.5, decoder costs just carbon:1 at the assembler.
+    In mettagrid 0.16.5, decoder costs just carbon:1 at the hub.
     """
 
     def __init__(self, max_step: int = 0) -> None:

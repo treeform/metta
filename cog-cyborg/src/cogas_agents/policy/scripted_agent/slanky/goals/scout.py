@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 
 class GetScoutGearGoal(GetGearGoal):
-    """Get scout gear (resonator, costs S=1 from team assembler)."""
+    """Get scout gear (resonator, costs S=1 from team hub)."""
 
     def __init__(self) -> None:
         super().__init__(
