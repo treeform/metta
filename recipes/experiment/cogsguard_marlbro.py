@@ -245,6 +245,8 @@ def _apply_marlbro_agent_rewards(
             rewards = dict(agent_cfg.rewards)
             reward_applier(rewards)
             agent_cfg.rewards = rewards
+    env.game.actions.change_vibe.enabled = False
+    env.game.actions.change_vibe.vibes = []
 
 
 def _apply_marlbro_agent_rewards_to_curriculum(

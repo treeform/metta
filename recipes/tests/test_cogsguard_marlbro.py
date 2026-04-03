@@ -232,7 +232,8 @@ def test_marlbro_keeps_tournament_observation_surface() -> None:
     for env in envs:
         assert "role_id" not in env.game.resource_names
         assert "inv:own:role_id" not in env.game.obs.global_obs.obs
-        assert env.game.actions.change_vibe.enabled is True
+        assert env.game.actions.change_vibe.enabled is False
+        assert env.game.actions.change_vibe.vibes == []
         pei = PolicyEnvInterface.from_mg_cfg(env)
         assert any(feature.name == "agent_id" for feature in pei.obs_features)
         assert [feature.name for feature in pei.obs_features] == season_feature_names
