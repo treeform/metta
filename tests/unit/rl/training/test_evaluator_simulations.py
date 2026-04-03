@@ -1,10 +1,15 @@
+import hashlib
+import uuid
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import torch
 
-from metta.rl.training.evaluator import Evaluator, EvaluatorConfig
+from metta.rl.policy_assets import PolicyAssetConfig, PolicyAssetRegistry
+from metta.rl.training.evaluator import POLICY_NAME_MAX_LENGTH, Evaluator, EvaluatorConfig
 from metta.sim.simulation_config import SimulationConfig
 from mettagrid.config.mettagrid_config import MettaGridConfig
+from mettagrid.policy.policy import PolicySpec
 
 
 class _FakeTask:
@@ -12,8 +17,46 @@ class _FakeTask:
         self.config = env_cfg
 
 
+class _FakeStatsClient:
+    def __init__(self) -> None:
+        self.created_policy_names: list[str] = []
+
+    def create_policy(self, name: str, attributes: dict, is_system_policy: bool):
+        self.created_policy_names.append(name)
+        return SimpleNamespace(id=uuid.uuid4())
+
+    def create_policy_version(self, **_: object):
+        return SimpleNamespace(id=uuid.uuid4())
+
+
 def _make_evaluator(cfg: EvaluatorConfig) -> Evaluator:
     return Evaluator(config=cfg, device=torch.device("cpu"), seed=0, run_name="test", stats_client=None)
+
+
+def _make_policy_assets(**configs: PolicyAssetConfig) -> PolicyAssetRegistry:
+    return PolicyAssetRegistry(configs=configs, policies={name: object() for name in configs})
+
+
+def _created_policy_name(
+    *,
+    run_name: str,
+    policy_name: str,
+    policy_uri: str,
+    **configs: PolicyAssetConfig,
+) -> str:
+    evaluator = _make_evaluator(EvaluatorConfig(epoch_interval=1, evaluate_local=False, skip_git_check=True))
+    evaluator._run_name = run_name
+    evaluator._context = SimpleNamespace(policy_assets=_make_policy_assets(**configs))
+    stats_client = _FakeStatsClient()
+    evaluator._create_policy_version(
+        stats_client=stats_client,
+        policy_name=policy_name,
+        policy_spec=PolicySpec(class_path="dummy.Policy", data_path=None, init_kwargs={}),
+        policy_uri=policy_uri,
+        epoch=100,
+        agent_step=12345,
+    )
+    return stats_client.created_policy_names[0]
 
 
 def test_build_simulations_defaults_to_curriculum_tasks() -> None:
@@ -63,3 +106,53 @@ def test_build_simulations_respects_training_replay_overrides() -> None:
     sim = sims[0]
     assert sim is not custom_sim
     assert sim.model_dump() == custom_sim.model_dump()
+
+
+def test_create_policy_version_uses_run_name_for_single_trainable_policy() -> None:
+    long_run_name = (
+        "relh1.cogsguard.supervisor.nlanky_m4_a2_s2_no_switch.routed_r8.no_clips.aligner_miner_scrambler.t50b.v5"
+    )
+    observatory_name = _created_policy_name(
+        run_name=long_run_name,
+        policy_name="learner0",
+        policy_uri="file:///tmp/checkpoints/learner0:v100.zip",
+        learner0=PolicyAssetConfig(uri="file:///tmp/checkpoints/learner0:v100.zip"),
+    )
+
+    assert observatory_name == "relh1.cogsguard.supervisor.nlanky_m4_a2_s2_no_switch.ro-b500a277"
+    assert len(observatory_name) <= POLICY_NAME_MAX_LENGTH
+
+
+def test_create_policy_version_uses_per_policy_namespace_for_multi_policy_training() -> None:
+    assert (
+        _created_policy_name(
+            run_name="shared.run",
+            policy_name="miner",
+            policy_uri="file:///tmp/checkpoints/run.alpha.miner.policy:v100.zip",
+            miner=PolicyAssetConfig(uri="file:///tmp/checkpoints/run.alpha.miner.policy:v100.zip"),
+            aligner=PolicyAssetConfig(uri="file:///tmp/checkpoints/run.alpha.aligner.policy:v100.zip"),
+        )
+        == "run.alpha.miner.policy"
+    )
+
+
+def test_create_policy_version_disambiguates_normalized_run_names() -> None:
+    colon_name = "foo:bar"
+    assert (
+        _created_policy_name(
+            run_name=colon_name,
+            policy_name="learner0",
+            policy_uri="file:///tmp/checkpoints/learner0:v100.zip",
+            learner0=PolicyAssetConfig(uri="file:///tmp/checkpoints/learner0:v100.zip"),
+        )
+        == f"foo_bar-{hashlib.sha1(colon_name.encode()).hexdigest()[:8]}"
+    )
+    assert (
+        _created_policy_name(
+            run_name="foo_bar",
+            policy_name="learner0",
+            policy_uri="file:///tmp/checkpoints/learner0:v100.zip",
+            learner0=PolicyAssetConfig(uri="file:///tmp/checkpoints/learner0:v100.zip"),
+        )
+        == "foo_bar"
+    )

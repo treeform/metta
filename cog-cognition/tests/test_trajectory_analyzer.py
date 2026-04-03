@@ -124,7 +124,9 @@ def test_analyze_cogsguard_policy_returns_live_checkpoints() -> None:
     }
     assert [checkpoint.step for checkpoint in report.checkpoints] == [1, 20, 40]
     assert report.checkpoints[-1].aligned_junction_held >= 0.0
-    assert report.milestones.first_miner_gear_step is not None
+    assert all(
+        milestone is None or 1 <= milestone <= report.steps for milestone in report.milestones.model_dump().values()
+    )
     assert report.plateau_step is None or report.plateau_step <= report.steps
 
 

@@ -7,6 +7,7 @@ It also supports multiple trainable policies at once, each with its own optimize
 
 from __future__ import annotations
 
+import re
 from typing import Literal, Mapping
 
 from pydantic import Field, model_validator
@@ -14,6 +15,7 @@ from pydantic import Field, model_validator
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import Policy, PolicyArchitecture
 from mettagrid.base_config import Config
+from mettagrid.util.uri_resolvers.schemes import resolve_uri
 
 
 class OptimizerConfig(Config):
@@ -61,6 +63,25 @@ class PolicyAssetConfig(Config):
         return self
 
 
+def _sanitize_policy_asset_namespace(value: str) -> str:
+    sanitized = re.sub(r"[^A-Za-z0-9_.-]+", "_", value).strip("_")
+    return sanitized or "policy"
+
+
+def policy_asset_checkpoint_namespace(asset: PolicyAssetConfig) -> str:
+    if asset.run:
+        return asset.run
+    if asset.uri:
+        try:
+            parsed = resolve_uri(asset.uri)
+        except ValueError:
+            return _sanitize_policy_asset_namespace(asset.uri)
+        if parsed.checkpoint_info:
+            return parsed.checkpoint_info[0]
+        return _sanitize_policy_asset_namespace(parsed.canonical)
+    raise ValueError("Policy asset must define run or uri to determine checkpoint namespace")
+
+
 class PolicyAssetRegistry:
     """Runtime registry of named policy assets."""
 
@@ -90,11 +111,7 @@ class PolicyAssetRegistry:
         for policy_name, cfg in self._configs.items():
             if not cfg.trainable or cfg.optimizer is None:
                 continue
-            namespace = cfg.run or cfg.uri
-            if namespace is None:
-                raise ValueError(
-                    f"Trainable policy asset '{policy_name}' must define a run or uri for checkpoint namespace"
-                )
+            namespace = policy_asset_checkpoint_namespace(cfg)
             if namespace in trainable_namespaces:
                 other = trainable_namespaces[namespace]
                 raise ValueError(

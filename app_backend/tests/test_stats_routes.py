@@ -301,6 +301,18 @@ async def test_upsert_policy_requires_softmax(
     )
     assert response.status_code == 200
 
+    for name, error in (
+        ("bad:name", "must not contain ':'"),
+        ("a" * 65, "must be at most 64 characters"),
+    ):
+        response = test_client.post(
+            "/stats/policies",
+            json={"name": name, "is_system_policy": False},
+            headers=softmax_headers,
+        )
+        assert response.status_code == 422
+        assert error in response.text
+
 
 @pytest.mark.asyncio
 async def test_get_policy_version_detail_internal_fields(

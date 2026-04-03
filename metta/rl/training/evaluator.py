@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import uuid
@@ -21,6 +22,7 @@ from metta.common.util.heartbeat import record_heartbeat
 from metta.common.wandb.context import WandbRun
 from metta.rl.curriculum import Curriculum
 from metta.rl.external import ExternalEnvironmentConfig, make_external_env
+from metta.rl.policy_assets import policy_asset_checkpoint_namespace
 from metta.rl.training import TrainerComponent
 from metta.rl.utils import should_run
 from metta.rl.wandb import POLICY_EVALUATOR_EPOCH_METRIC, POLICY_EVALUATOR_STEP_METRIC
@@ -34,6 +36,7 @@ from mettagrid.policy.policy import PolicySpec
 from mettagrid.util.uri_resolvers.schemes import policy_spec_from_uri, resolve_uri
 
 logger = logging.getLogger(__name__)
+POLICY_NAME_MAX_LENGTH = 64
 
 
 class EvaluatorConfig(Config):
@@ -183,6 +186,7 @@ class Evaluator(TrainerComponent):
         self,
         *,
         stats_client: StatsClient,
+        policy_name: str,
         policy_spec: PolicySpec,
         policy_uri: str,
         epoch: int,
@@ -192,9 +196,22 @@ class Evaluator(TrainerComponent):
 
         # Create policy version
         parsed = resolve_uri(policy_uri)
+        policy_asset = self.context.policy_assets.get_config(policy_name)
+        policy_name_source = policy_asset_checkpoint_namespace(policy_asset)
+        if (
+            policy_asset.run is None
+            and sum(cfg.trainable and cfg.optimizer is not None for cfg in self.context.policy_assets.configs.values())
+            == 1
+        ):
+            policy_name_source = self._run_name
+        observatory_name = policy_name_source.replace(":", "_")
+        if observatory_name != policy_name_source or len(policy_name_source) > POLICY_NAME_MAX_LENGTH:
+            digest = hashlib.sha1(policy_name_source.encode("utf-8")).hexdigest()[:8]
+            prefix_length = max(1, POLICY_NAME_MAX_LENGTH - len(digest) - 1)
+            observatory_name = f"{observatory_name[:prefix_length]}-{digest}"
         policy_version_id = stats_client.create_policy_version(
             policy_id=stats_client.create_policy(
-                name=self._run_name,
+                name=observatory_name,
                 attributes={},
                 is_system_policy=False,
             ).id,
@@ -208,6 +225,7 @@ class Evaluator(TrainerComponent):
 
     def evaluate(
         self,
+        policy_name: str,
         policy_uri: Optional[str],
         curriculum: Any,
         epoch: int,
@@ -226,6 +244,7 @@ class Evaluator(TrainerComponent):
         if self._stats_client:
             policy_version_id = self._create_policy_version(
                 stats_client=self._stats_client,
+                policy_name=policy_name,
                 policy_spec=policy_spec,
                 policy_uri=policy_uri,
                 epoch=epoch,
@@ -314,7 +333,7 @@ class Evaluator(TrainerComponent):
         )
         if resolved is None:
             return
-        _policy_name, policy_uri = resolved
+        policy_name, policy_uri = resolved
 
         curriculum: Curriculum | None = getattr(self.context.env, "_curriculum", None)
         if curriculum is None:
@@ -322,6 +341,7 @@ class Evaluator(TrainerComponent):
             return
 
         self.evaluate(
+            policy_name=policy_name,
             policy_uri=policy_uri,
             curriculum=curriculum,
             epoch=epoch,

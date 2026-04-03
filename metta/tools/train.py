@@ -4,7 +4,6 @@ import math
 import multiprocessing
 import os
 import platform
-import re
 from collections import defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import timedelta
@@ -29,7 +28,12 @@ from metta.rl.loss.eer_kickstarter import EERKickstarterConfig
 from metta.rl.loss.kickstarter import KickstarterConfig
 from metta.rl.loss.logit_kickstarter import LogitKickstarterConfig
 from metta.rl.loss.losses import LossesConfig
-from metta.rl.policy_assets import OptimizerConfig, PolicyAssetConfig, PolicyAssetRegistry
+from metta.rl.policy_assets import (
+    OptimizerConfig,
+    PolicyAssetConfig,
+    PolicyAssetRegistry,
+    policy_asset_checkpoint_namespace,
+)
 from metta.rl.trainer import Trainer
 from metta.rl.trainer_config import TorchProfilerConfig, TrainerConfig
 from metta.rl.training import (
@@ -276,30 +280,13 @@ class TrainTool(Tool):
                 )
             self.training_env.seed += rank
 
-    def _sanitize_checkpoint_namespace(self, value: str) -> str:
-        sanitized = re.sub(r"[^A-Za-z0-9_.-]+", "_", value).strip("_")
-        return sanitized or "policy"
-
-    def _checkpoint_namespace_for_asset(self, asset: PolicyAssetConfig) -> str:
-        if asset.run:
-            return asset.run
-        if asset.uri:
-            try:
-                parsed = resolve_uri(asset.uri)
-            except ValueError:
-                return self._sanitize_checkpoint_namespace(asset.uri)
-            if parsed.checkpoint_info:
-                return parsed.checkpoint_info[0]
-            return self._sanitize_checkpoint_namespace(parsed.canonical)
-        raise ValueError("Policy asset must define run or uri to determine checkpoint namespace")
-
     def _checkpoint_manager_for_asset(
         self,
         base_manager: CheckpointManager,
         asset: PolicyAssetConfig,
     ) -> CheckpointManager:
         try:
-            namespace = self._checkpoint_namespace_for_asset(asset)
+            namespace = policy_asset_checkpoint_namespace(asset)
         except ValueError:
             if not asset.trainable:
                 return base_manager
