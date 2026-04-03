@@ -54,14 +54,6 @@ from recipes.experiment.cogsguard import (
     train as _cg_train,
 )
 
-_DEFAULT_EVENT_PROFILES: list[EventProfile] = [
-    EventProfile(
-        name="no_weather",
-        clips_overrides={},
-        weather_overrides={"day_solar": 0, "night_solar": 0},
-    ),
-]
-
 _ROLE_ORDER: tuple[str, ...] = ("miner", "aligner", "scrambler", "scout")
 
 
@@ -226,7 +218,7 @@ def build_two_policy_role_train_tool(
     curriculum: Optional[CurriculumConfig] = None,
     policy_architecture: Optional[PolicyArchitecture] = None,
     teacher: Optional[TeacherConfig] = None,
-    variants: str | Sequence[str] | None = ("milestones", "no_clips"),
+    variants: str | Sequence[str] | None = ("milestones",),
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
     num_agents: int = DEFAULT_NUM_AGENTS,
     max_steps: int = DEFAULT_MAX_STEPS,
@@ -244,8 +236,6 @@ def build_two_policy_role_train_tool(
 
     ``slice_configs`` controls per-slice policy assignment, route slots, and optional teacher config.
     """
-    if event_profiles is None:
-        event_profiles = _DEFAULT_EVENT_PROFILES
     if isinstance(teacher, dict):
         teacher = TeacherConfig.model_validate(teacher)
 
@@ -450,7 +440,7 @@ def train(
     routed_adapter: RoutedAdapterConfig | dict[str, object] | None = None,
     supervisor_policy_uri: str = "metta://policy/nlanky",
     teacher_led_proportion: float = 0.0,
-    variants: str | Sequence[str] | None = ("milestones", "no_clips"),
+    variants: str | Sequence[str] | None = ("milestones",),
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
     num_agents: int = DEFAULT_NUM_AGENTS,
     max_steps: int = DEFAULT_MAX_STEPS,

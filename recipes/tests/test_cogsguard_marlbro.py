@@ -4,6 +4,7 @@ import pytest
 from cortex.config import RoutedAdapterConfig
 
 import metta.rl.curriculum as cc
+from cogames.games.cogs_vs_clips.game.clips import count_clips_ships_in_map_config
 from metta.agent.policies.cnn_shared_critic import CnnSharedCriticConfig
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.rl.training.teacher import TeacherConfig
@@ -104,6 +105,22 @@ def test_marlbro_train_keeps_separate_policies_without_routed_adapter() -> None:
     assert isinstance(tool.policy_assets["aligner_policy"].architecture, CnnSharedCriticConfig)
     assert tool.policy_assets["miner_policy"].architecture.cortex_routed_adapter is None
     assert tool.policy_assets["aligner_policy"].architecture.cortex_routed_adapter is None
+
+
+def test_marlbro_defaults_match_live_machina_surface() -> None:
+    tool = marlbro.train()
+    envs = []
+
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+
+    assert envs
+    assert all(count_clips_ships_in_map_config(env.game.map_builder) > 0 for env in envs)
+    assert all("no_weather" not in (env.label or "") for env in envs)
+
+    eval_env = tool.evaluator.simulations[0].env
+    assert eval_env is not None
+    assert count_clips_ships_in_map_config(eval_env.game.map_builder) > 0
+    assert "no_weather" not in (eval_env.label or "")
 
 
 def test_marlbro_applies_role_settings_to_curriculum_leaf_envs() -> None:
