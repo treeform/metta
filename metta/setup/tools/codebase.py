@@ -1,11 +1,16 @@
 import configparser
 import re
+import subprocess
+from pathlib import Path
 
 import typer
 
 from metta.common.util.fs import get_repo_root
 
-app = typer.Typer(help="Codebase management tools.")
+app = typer.Typer(
+    help="Codebase management tools.",
+    no_args_is_help=True,
+)
 
 MARKER_START = "<!-- FOLDER_DIAGRAM_START -->"
 MARKER_END = "<!-- FOLDER_DIAGRAM_END -->"
@@ -83,3 +88,69 @@ def generate_folder_diagram(
         typer.echo("Updated README.md with folder diagram")
     else:
         typer.echo("README.md already up to date")
+
+
+def _find_agents_md_files(repo_root: Path) -> list[Path]:
+    """Find all tracked AGENTS.md files via git."""
+    result = subprocess.run(
+        ["git", "ls-files", "AGENTS.md", "**/AGENTS.md"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return [repo_root / line for line in result.stdout.splitlines() if line]
+
+
+@app.command("symlink-claude-md")
+def symlink_claude_md(
+    check: bool = typer.Option(False, "--check", help="Check symlinks exist without creating them"),
+) -> None:
+    """Create CLAUDE.md symlinks pointing to AGENTS.md for each tracked AGENTS.md."""
+    repo_root = get_repo_root()
+    agents_files = _find_agents_md_files(repo_root)
+
+    missing: list[Path] = []
+    broken: list[Path] = []
+    for agents_path in agents_files:
+        claude_path = agents_path.parent / "CLAUDE.md"
+        if claude_path.is_symlink():
+            if claude_path.resolve() == agents_path.resolve():
+                continue
+            # Broken or wrong symlink - remove it so we can recreate
+            claude_path.unlink()
+            missing.append(claude_path.relative_to(repo_root))
+            continue
+        if claude_path.exists():
+            broken.append(claude_path.relative_to(repo_root))
+            continue
+        missing.append(claude_path.relative_to(repo_root))
+
+    if check:
+        if missing:
+            typer.echo("Missing CLAUDE.md symlinks:")
+            for p in missing:
+                typer.echo(f"  {p}")
+        if broken:
+            typer.echo("CLAUDE.md exists but is not a symlink to AGENTS.md:")
+            for p in broken:
+                typer.echo(f"  {p}")
+        if missing or broken:
+            typer.echo("\nRun 'metta codebase symlink-claude-md' to fix.")
+            raise typer.Exit(1)
+        typer.echo("All CLAUDE.md symlinks OK")
+        return
+
+    for p in missing:
+        (repo_root / p).symlink_to("AGENTS.md")
+        typer.echo(f"  {p} -> AGENTS.md")
+
+    if missing:
+        typer.echo(f"Created {len(missing)} symlink(s)")
+    elif not broken:
+        typer.echo("All CLAUDE.md symlinks already in place")
+
+    if broken:
+        for p in broken:
+            typer.echo(f"  skip {p} (non-symlink file exists)")
+        raise typer.Exit(1)

@@ -414,6 +414,11 @@ def get_project_checks() -> list[ProjectCheck]:
             extensions=(".ts", ".tsx"),
             required_binaries=("pnpm",),
         ),
+        ProjectCheck(
+            name="CLAUDE.md Symlinks",
+            check_cmd=("uv", "run", "--no-sync", "metta", "codebase", "symlink-claude-md", "--check"),
+            fix_cmd=("uv", "run", "--no-sync", "metta", "codebase", "symlink-claude-md"),
+        ),
     ]
 
 
