@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from metta.rl.training.progress_logger import ProgressLogger
+from metta.rl.training.progress_logger import ProgressLogger, _default_metric_label
 
 
 class _PayloadSource:
@@ -36,3 +36,11 @@ def test_progress_logger_handles_missing_sources() -> None:
     )
 
     assert progress_logger._latest_metrics() == {}
+
+
+def test_default_metric_label_preserves_env_team_scope() -> None:
+    assert _default_metric_label("env_game/cogs/aligned.junction.held") == "cogs/aligned.junction.held"
+
+
+def test_default_metric_label_keeps_non_env_leaf_name() -> None:
+    assert _default_metric_label("evaluator/external_length_mean") == "external_length_mean"

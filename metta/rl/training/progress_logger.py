@@ -35,6 +35,15 @@ def _format_epoch_time(seconds: float) -> str:
     return " ".join(parts)
 
 
+def _default_metric_label(metric_key: str) -> str:
+    if "/" not in metric_key:
+        return metric_key
+    prefix, remainder = metric_key.split("/", 1)
+    if prefix.startswith("env_"):
+        return remainder
+    return remainder.split("/")[-1]
+
+
 def log_rich_progress(
     epoch: int,
     agent_step: int,
@@ -114,7 +123,7 @@ def log_training_progress(
 
     metric_value = metrics.get(f"{metric_key}.avg", metrics.get(metric_key, 0.0))
     metric_rate = metrics.get(f"{metric_key}.rate")
-    metric_label_rich = metric_label_plain = metric_label or metric_key.split("/")[-1]
+    metric_label_rich = metric_label_plain = metric_label or _default_metric_label(metric_key)
 
     if should_use_rich_console():
         log_rich_progress(
