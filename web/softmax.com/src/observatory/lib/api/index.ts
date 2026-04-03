@@ -4,8 +4,13 @@
  * Usage:
  *   import type { PolicyRow, JobRequest } from '@/lib/api'
  *
- * To regenerate after backend changes:
- *   cd web/softmax.com && pnpm run generate-api-types
+ * To regenerate after backend OpenAPI changes:
+ *   metta dev generate-api-types
+ *
+ * The website-local `pnpm run generate-api-types` command only refreshes the
+ * website TypeScript artifacts. Backend schema changes can also require
+ * regenerating other repo artifacts such as CoGames generated models, so use
+ * the repo-level command above as the canonical path.
  *
  * Some types below apply `Required<>` or override individual fields because
  * the generated OpenAPI spec marks Pydantic defaults as optional, or uses
