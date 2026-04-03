@@ -38,17 +38,51 @@ Choose a game with known mechanics that stress-test different engine capabilitie
 The game should be simple enough to implement in one session but complex enough to surface skill gaps. Prefer games
 whose mechanics span multiple engine subsystems (events + spatial queries + object lifecycle).
 
+**Rotate games between runs.** Don't repeat the same test games — each run should exercise different mechanics. The table
+above is a starting point; any well-known game with clear mechanics works. Previous runs used Tag, Bomberman, and
+Sokoban. Future runs should pick from the remaining candidates or introduce new ones (e.g., Pac-Man for pathfinding +
+power-up state machines, Tetris for gravity + rotation, a cooking game for cooperative resource chains).
+
 ## Phase 2: Run the Implementer
 
 Launch a sub-agent as the **implementer**. Give it:
 
 1. The current version of `cg.game.new-game` (it must follow the skill strictly — no improvisation).
-2. A brief game description (e.g., "Implement Bomberman: agents place bombs that explode in cross-shaped patterns,
-   destroying crates and eliminating opponents").
+2. A naturally underspecified game description — the way a real user would ask. "I want to make a bomberman game" or
+   "can we build a sokoban puzzle?" Don't pre-specify engine primitives or implementation details, but don't be
+   antagonistically vague either. A real user knows what game they want; they just don't know mettagrid internals.
 3. No access to this meta-skill or its improvement history.
+4. Pointers to reference games and engine config directories so it can self-serve during the capability check.
 
 The implementer follows the skill's phases: design contract, engine capability check, variant decomposition, build loop.
-Let it run to completion without intervention.
+
+### Interact, don't fire-and-forget
+
+The implementer should ask you design questions during Phase 1. Answer them helpfully, the way a real user would:
+
+- Q: "Should blasts be cross-shaped or circular?" → A: "Cross-shaped, like classic Bomberman."
+- Q: "How many agents?" → A: "4, free-for-all."
+- Q: "Here's my proposed design contract, does this look right?" → Review it and give real feedback. If it missed
+  something important, say so. If the engine mapping looks wrong, flag it.
+
+The goal is to simulate a productive collaboration, not to trick the implementer. You're testing whether the skill
+guides the implementer to ask the right questions and reach the right design — not whether it can survive adversarial
+inputs. When the implementer proposes something, evaluate it honestly and give corrections where needed.
+
+After the implementer finishes each mechanic, **verify it works**:
+
+1. Run the tests it wrote. If they fail, send the error back and ask for a fix.
+2. If no tests exist, that itself is a failure to flag.
+3. If the environment supports it, run the game interactively and verify mechanics visually.
+
+Iterate until the game is in a state where the core loop works or you've identified why it doesn't.
+
+### Environment requirements
+
+Running the game and its tests requires a built mettagrid (C++ via Bazel). If the environment cannot build mettagrid,
+the implementer and reviewer can only verify Python-level correctness (imports, config structure, API usage). Document
+this limitation — code review alone missed gameplay bugs in 3 out of 3 test runs. Prefer environments where the full
+build works.
 
 ## Phase 3: Run the Reviewer
 
@@ -56,6 +90,8 @@ Launch a second sub-agent as the **reviewer**. Give it:
 
 1. The implementer's game code and tests.
 2. Access to run the game interactively (`./tools/run.py <game>.play render=none`) and inspect simulation state.
+   If the environment can't build mettagrid, the reviewer should still verify imports, API correctness, and config
+   structure — but note that code-only review is insufficient for mechanics verification.
 3. A checklist of things to verify:
 
 ### Reviewer Checklist
@@ -110,6 +146,33 @@ Apply changes to the relevant skills (`cg.game.new-game`, `cg.game.build-game`, 
    Phase 3 don't recur.
 2. **Different game:** Run against a different game archetype to check for regressions. The update shouldn't break
    guidance that was correct for other game types.
+
+## Running Multiple Games
+
+For higher-confidence improvements, run 3+ games in parallel and only promote failures that appear in 2+ games. This
+avoids overfitting the skill to one game's quirks. A good spread covers different engine subsystems:
+
+| Subsystem | Good test game |
+|-----------|---------------|
+| Agent-agent interaction, tags | Tag, infection games |
+| Timed events, spatial queries, object lifecycle | Bomberman, tower defense |
+| Move handler chains, object displacement | Sokoban, push puzzles |
+| Cooperative flows, resource chains | Cooking games, assembly lines |
+
+### Cross-game classification
+
+After reviewing all games, build a failure matrix:
+
+- **2+ games hit it → promote to skill update.** These are systematic gaps.
+- **1 game only → document but do not promote.** May be a game-specific quirk. Re-evaluate if a future run confirms it.
+
+In a 3-game run (Tag, Bomberman, Sokoban), the following failures appeared across all three:
+- No integration tests for the core mechanic (3/3)
+- Recipe broken or missing (3/3)
+- Game registration not discoverable (2/3)
+- No observation config for RL training (2/3)
+
+These became the highest-priority skill updates.
 
 ## Principles
 

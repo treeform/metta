@@ -79,12 +79,26 @@ extensions over one-off bespoke systems.
 Plan these deliverables during design, not as an afterthought:
 
 - **Recipe entrypoint:** `recipes/game/<name>.py` with at least a `play()` function. Without this, the game can't be
-  run via `./tools/run.py <game>.play`. Plan it alongside the game, not after.
+  run via `./tools/run.py <game>.play`. Plan it alongside the game, not after. Follow the pattern in
+  `recipes/game/overcogged.py`: import `make_game` from the game registry, build a `SimulationConfig`, return a
+  `tools.PlayTool`. For cogames-based games, register via `register_game()` in the game module and ensure the module is
+  imported at startup (add to `cogames/__init__.py`). The recipe MUST handle `policy_uri=None` gracefully — new games
+  have no trained policy yet. Either default to `"random"`, skip the policy lookup, or import a scripted policy. A recipe
+  that crashes on `info["policy_uri"]` being `None` is not a working recipe.
 - **Vibe restriction:** Define a minimal vibe list with only game-relevant vibes (e.g., `[Vibe("😐", "default"),
   Vibe("💣", "fire")]`). The default list has 150+ vibes, making the UI unusable.
 
+- **Observation space:** During design, decide which game resources agents need to observe for meaningful RL training.
+  Configure `ObsConfig` with resource channels for game-critical values (e.g., bomb fuse timers, agent hp, puzzle state).
+  The default obs config only provides spatial position and last action — agents cannot see object inventories, tags, or
+  game state without explicit configuration. A game where the agent can't observe the relevant state is untrainable.
+
 Lock down a few implementation-sensitive decisions before handing off:
 
+- Agent count fields: `CoGameMission` uses `num_cogs` (with `min_cogs`/`max_cogs` bounds), while `GameConfig` uses
+  `num_agents`. Your mission's `create(num_agents, max_steps)` classmethod receives the caller's requested count — pass
+  it as `num_cogs` to the mission constructor and then use `self.num_cogs` in `make_base_env()` to set
+  `GameConfig(num_agents=...)`. Do not add a separate `num_agents` field on the mission — it shadows the inherited one.
 - Interaction model: agents usually act by moving into objects and firing handlers rather than sharing cells with them.
 - Inventory model: gear and carry slots should be explicit; `ResourceLimitsConfig.base/max` encode the dynamic capacity
   range. `base` is the capacity with no modifiers (not a floor on the resource value). `max` is the ceiling even with
@@ -107,9 +121,18 @@ The variant table is the contract. Don't start building until it's agreed upon.
 
 Before leaving `cg.game.new-game`, make sure you have:
 
-- A written rules contract with the base loop, objects, rewards, and map shape.
-- A variant table with names, dependencies, and implementation order.
-- The target package surfaces for the build phase: `metta/games/<game>/`, tests, and recipe entrypoint.
+- A written rules contract with the base loop, objects, rewards, and map shape — committed as `rules.md` in the game
+  directory, not just discussed.
+- A variant table with names, dependencies, and implementation order — even if the base game has no variants, document
+  the table with at least the base entry.
+- The target package surfaces for the build phase. Decide which package the game belongs in:
+  - **`packages/cogames/src/cogames/games/<game>/`** for games using the cogames `CoGameMission`/`CoGame` framework
+    (missions, variants, eval missions). Register via `register_game()` in a `game/__init__.py` module AND add an import
+    in `cogames/__init__.py` so the game is discoverable at runtime. Without the init import, `get_game("<name>")`
+    silently fails — the `register_game()` call never executes. This was missed in 2 out of 3 test games.
+  - **`metta/games/<game>/`** for games using the simpler `metta.games.games.register()` pattern. Register in
+    `metta/games/games.py` with a guarded import.
+  - In either case, plan the recipe entrypoint at `recipes/game/<name>.py` and tests alongside the game package.
 
 ## Phase 3: Shared Build Loop
 
@@ -175,6 +198,12 @@ the correct order (e.g., `bomb_1_fuse_tick`, `bomb_2_explode`, `bomb_3_cleanup`)
   visual markers), write a test that exercises it and confirm it fails. Then implement and confirm it passes. This
   catches lifecycle issues (markers created and immediately destroyed), spatial bugs (diagonals hit when they shouldn't
   be), and timing issues (events firing in unexpected order).
+- **Integration tests are mandatory** — config-level tests that validate structure (map dimensions, resource names,
+  object counts) are necessary but not sufficient. Every game must have at least one test that instantiates a `Simulation`
+  from the full game config, steps agents through the core mechanic (tag someone, place a bomb, push a box), and asserts
+  on the resulting grid state via `sim.grid_objects()` and `sim.agent(i).inventory`. Config tests missed broken mechanics
+  in 3 out of 3 test games. If a mechanic cannot be tested because it depends on a C++ extension that cannot be built,
+  mark the test with `@pytest.mark.skipif` and document why — but still write the test.
 - **Test what the player sees**, not just what the simulation computes. If explosions should be visible, assert that
   explosion objects exist in `sim.grid_objects()`. If destroyed crates should be walkable, test that movement succeeds.
   Headless smoke tests that only check "no crash" miss most gameplay bugs.
@@ -196,21 +225,41 @@ Study existing games for reusable patterns before inventing new ones:
   filter triggers an effect (removal, state change). See overcogged hub cooking.
 - **Cooldown-based replenishment:** Agent resource depleted on action, replenished by event after a countdown resource
   ticks down to 0. Two events: one decrements cooldown, one replenishes when cooldown is empty.
-- **Contact interaction:** Move handler with team/tag filters applies mutations when agents collide. Use
-  `sharedTagPrefix("team")` to distinguish friend from foe.
+- **Contact interaction (object):** Move handler with team/tag filters applies mutations when an agent walks onto a
+  GridObject. Use `handlers` on `GridObjectConfig`. Filters gate on actor (the walking agent) and target (the object).
+- **Contact interaction (agent-to-agent):** When agent A moves onto agent B, B's `on_use_handlers` fire via the default
+  move chain's on-use step (actor=A the mover, target=B the occupant). Use `actorHasTag()`/`hasTag()` filters to gate on
+  roles. Mutations can modify both actor and target in the same handler — all filters evaluate before any mutations
+  execute, so tag swaps are safe. Use `sharedTagPrefix("team")` to distinguish friend from foe. This requires the
+  default move chain (no custom `MoveActionConfig.handlers`). See `territories/variants/mating.py` for a working example.
+- **Tag/role transfer on contact:** For mechanics where contact transfers a role (tag, infection, "it" status), use
+  `on_use_handlers` with `actorHasTag("role")` filter and mutations: `removeTag("role", target=EntityTarget.ACTOR)`,
+  `addTag("role", target=EntityTarget.TARGET)`. Both agents must have the handler defined.
 - **Short-lived visual markers:** Spawn GridObjects with a `life` resource and a cleanup event that decrements and
   removes when empty. **Timing matters:** if the spawn event and cleanup event fire on the same tick (common when both
   are periodic), start with `life=2` so the cleanup decrements to 1 on the spawn tick, then to 0 next tick (1 visible
   tick). `life=1` results in 0 visible ticks. This depends on event naming — the spawn event must sort alphabetically
   before the cleanup event. Document this ordering dependency in the code. Use `ResourceTransferMutation` with
   `remove_source_when_empty=True` for the removal (not `ResourceDeltaMutation`, which does not support object removal).
+- **Asymmetric agent initialization:** When agents start with different roles (e.g., one "it" agent and N-1 runners),
+  build separate `AgentConfig` instances with different `tags` lists inside `make_base_env()`:
+  `agents=[AgentConfig(tags=["it"] if i == 0 else [], ...) for i in range(N)]`. All dynamic tags used in
+  `addTag`/`removeTag` mutations must also be declared in `GameConfig.tags` — omitting this causes a `ValueError` at
+  build time. The `GameConfig.agents` list is per-agent, so index 0 can differ from the rest.
+- **Per-tick conditional scoring:** Use `on_tick` handlers on `AgentConfig` with tag filters to award resources
+  conditionally each tick. Example: `on_tick={"runner_score": Handler(filters=[isNot(actorHasTag("it"))],
+  mutations=[updateActor({"survival_score": 1})])}` — only non-"it" agents accumulate score. Pair with
+  `inventoryReward("survival_score", weight=1.0)` for the RL signal.
 - **Directional blast / ray-based effects:** Use `RaycastQuery` as `target_query` for damage events and
   `RaycastSpawnMutation` to spawn visual markers along the ray path. Both take `directions` (default: 4 cardinal),
   `max_range`, and `blocker` filters (OR semantics — any match stops the ray). See bomber game for a complete example.
 
 ## Stop Conditions
 
-- Do not start `cg.game.build-game` until the design contract and variant table are written down.
+- Do not start `cg.game.build-game` until the design contract is committed as `rules.md` in the game directory AND the
+  variant table is written down. "Discussed but not written" does not count — the contract must be a file in the repo.
+- Do not start implementing game mechanics until at least one failing test exists for the first mechanic (TDD). The test
+  file must exist and run (even if it fails) before the mechanic code is written.
 - Do not implement variants before the base game runs headless without errors.
 - Do not generate art before mechanics are testable.
 - Do not hand off to the user without running the game yourself first — both headless tests and interactive play.
@@ -221,6 +270,8 @@ Study existing games for reusable patterns before inventing new ones:
 - Do not use agent `name` for differentiation — use tags and team_id.
 - Do not claim engine features work without reading the C++ implementation — the Python config layer may reference
   fields or behaviors that don't exist in the engine.
+- Do not skip the recipe entrypoint. If the game has no `recipes/game/<name>.py` with a `play()` function, it cannot be
+  run via `./tools/run.py`. Create it alongside the game package, not after.
 
 ## Exit Criteria
 
