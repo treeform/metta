@@ -70,29 +70,28 @@ coverage.
 
 1. Draft a PR title/body from the diff (edit for clarity):
    - `Use Skill tool: skill="pr.summary"`
-2. Commit:
+2. Commit and push:
 
 ```bash
 git status --short
 git diff --stat
 git add -A
 git commit -m "feat: <short description>"
-```
-
-3. Push:
-
-```bash
 git push -u origin HEAD
 ```
 
-4. Create PR (paste the title/body you drafted):
+Default to plain git + GitHub PRs. Only switch to Graphite if the user explicitly asks for Graphite or the task is
+clearly stack-specific; in that case, use the Graphite workflow skills rather than mixing `gt modify` with raw
+`git push`.
+
+3. Create PR (paste the title/body you drafted):
 
 ```bash
 gh pr create --base main --head "$(git branch --show-current)" --title "<TITLE>" --body "<BODY>"
 gh pr view --web
 ```
 
-5. Optional: enable auto-merge (squash) once checks pass:
+4. Optional: enable auto-merge (squash) once checks pass:
 
 ```bash
 gh pr merge --auto --squash
@@ -107,7 +106,7 @@ gh pr merge --auto --squash
 | Do it       | minimal implementation        | n/a                               |
 | Review it   | manual merge-base diff review | `cb.review-main`                  |
 | Lint it     | scope-local lint commands     | `cb.lint-fix`                     |
-| Ship it     | `pr.summary` + `gh pr create` | n/a                               |
+| Ship it     | `pr.summary` + git push + `gh pr create` | n/a                    |
 
 ## Integration
 

@@ -99,8 +99,9 @@ git add -A
 git commit -m "refactor: macro simplify repo without behavior changes" \
   -m "Co-Authored-By: GPT-5 <gpt-5@openai.com>"
 git push -u origin HEAD
-```
-
-```bash
 gh pr create --base main --head "$(git branch --show-current)" --title "<TITLE>" --body "<BODY>"
 ```
+
+Default to plain git + GitHub PRs. Only switch to Graphite if the user explicitly asks for Graphite or the simplify
+work is part of a stack; in that case, use the Graphite workflow skills instead of mixing `gt modify` with raw
+`git push`.

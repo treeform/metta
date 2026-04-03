@@ -10,6 +10,8 @@ Layout
 Codex wiring
 
 - `.claude/skills` and `.codex/skills` both point directly at this folder.
+- Repo-local skills should assume plain git + GitHub PR workflows by default. Only route into Graphite when the user
+  explicitly asks for Graphite or the task is clearly stack-specific.
 - Graphite workflow skills are not copied into this repo-local catalog anymore. The migrated `pr.*` and `st.*` skills
   come from the global `softmax-plugins` checkout managed by `metta install codex-plugins` and are exposed through the
   home-local Codex marketplace under `~/plugins/`.
@@ -29,6 +31,7 @@ find -L ~/plugins/pr-workflow/skills -mindepth 1 -maxdepth 1 -type d -exec basen
 Notes
 
 - Keep metta-specific skills in `skills/`.
+- Keep generic PR-shipping guidance git-first unless the skill is explicitly about Graphite or stacked branches.
 - Keep shared Graphite workflow skills in `Metta-AI/softmax-plugins`.
 - Use a `.private` file in a skill directory to exclude it from bulk sync if needed.
 - `docs/ai/skills.md` explains setup and discovery instead of duplicating the inventory.

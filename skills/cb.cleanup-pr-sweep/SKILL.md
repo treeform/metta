@@ -83,6 +83,10 @@ git push -u origin HEAD
 gh pr create --base main --head "$(git branch --show-current)" --title "<title>" --body "<bullets: what changed, why safe>"
 ```
 
+Default to plain git + GitHub PRs. Only switch to Graphite if the user explicitly asks for Graphite or the cleanup is
+being landed as part of a stack; in that case, use the Graphite workflow skills instead of mixing `gt modify` with raw
+`git push`.
+
 ## Step 4: Report
 
 Return a numbered list of PRs with titles and URLs. Call out any changes that intentionally removed dead backcompat.
