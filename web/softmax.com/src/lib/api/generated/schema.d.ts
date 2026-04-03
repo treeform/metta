@@ -1079,6 +1079,36 @@ export interface components {
        */
       canonical: boolean;
     };
+    /** HomeRecentSeasonEntrySummary */
+    HomeRecentSeasonEntrySummary: {
+      /**
+       * Policy Id
+       * Format: uuid
+       * @description Policy identifier
+       */
+      policy_id: string;
+      /**
+       * Policy Version Id
+       * Format: uuid
+       * @description Policy version identifier
+       */
+      policy_version_id: string;
+      /**
+       * Policy Name
+       * @description Policy display name
+       */
+      policy_name: string | null;
+      /**
+       * Policy Version
+       * @description Policy version number
+       */
+      policy_version: number | null;
+      /**
+       * Entered At
+       * @description ISO 8601 timestamp when the policy entered the current season
+       */
+      entered_at: string;
+    };
     /** LatestUploadedPolicySummary */
     LatestUploadedPolicySummary: {
       /**
@@ -1307,14 +1337,20 @@ export interface components {
       owned_policy_count: number;
       /** @description Best ranked policy across selected seasons */
       best_policy: components["schemas"]["HomeRankedPolicySummary"] | null;
-      /** @description Second-best ranked policy across selected seasons */
-      second_best_policy:
-        | components["schemas"]["HomeRankedPolicySummary"]
-        | null;
       /** @description Most recently uploaded policy version owned by the authenticated user */
       latest_uploaded_policy:
         | components["schemas"]["LatestUploadedPolicySummary"]
         | null;
+      /**
+       * Current Season Name
+       * @description Canonical public season name used for current-season home feed cards
+       */
+      current_season_name?: string | null;
+      /**
+       * Recent Current Season Entries
+       * @description Most recent policy entries in the current season, limited for home-page display
+       */
+      recent_current_season_entries?: components["schemas"]["HomeRecentSeasonEntrySummary"][];
     };
     /** PoliciesResponse */
     PoliciesResponse: {

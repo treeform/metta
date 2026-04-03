@@ -7,7 +7,7 @@ that only surface at request time.
 
 from typing import cast
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
@@ -286,14 +286,14 @@ async def seed_rollable_freeplay_season(stats_repo: str) -> dict:  # type: ignor
 @pytest_asyncio.fixture
 async def seed_versioned_season_memberships(stats_repo: str) -> dict:  # type: ignore[unused-arg]
     async with db_session() as session:
-        season_v1 = Season(name="test-season", version=1, canonical=False, public=True)
-        season_v2 = Season(name="test-season", version=2, canonical=True, public=True)
+        season_v1 = Season(name="beta", version=1, canonical=False, public=True)
+        season_v2 = Season(name="beta", version=2, canonical=True, public=True)
         session.add(season_v1)
         session.add(season_v2)
         await session.flush()
 
-        pool_v1 = Pool(season_id=season_v1.id, name="test-pool")
-        pool_v2 = Pool(season_id=season_v2.id, name="test-pool")
+        pool_v1 = Pool(season_id=season_v1.id, name="competition")
+        pool_v2 = Pool(season_id=season_v2.id, name="competition")
         session.add(pool_v1)
         session.add(pool_v2)
         await session.flush()
@@ -349,7 +349,7 @@ async def seed_versioned_season_memberships(stats_repo: str) -> dict:  # type: i
         await session.flush()
 
         return {
-            "season_name": "test-season",
+            "season_name": "beta",
             "v1_policy_version_id": str(pv_v1.id),
             "v2_policy_version_id": str(pv_v2.id),
         }
@@ -456,6 +456,72 @@ async def seed_home_summary_data(stats_repo: str) -> dict:  # type: ignore[unuse
         }
 
 
+@pytest_asyncio.fixture
+async def seed_partial_freeplay_scores_data(stats_repo: str) -> dict:  # type: ignore[unused-arg]
+    async with db_session() as session:
+        season = Season(name="beta", version=3, canonical=True, public=True)
+        session.add(season)
+        await session.flush()
+
+        competition_pool = Pool(season_id=season.id, name="competition")
+        session.add(competition_pool)
+        await session.flush()
+
+        policy_alpha = Policy(name="alpha", user_id="test-user")
+        policy_beta = Policy(name="beta-rival", user_id="other-user")
+        session.add(policy_alpha)
+        session.add(policy_beta)
+        await session.flush()
+
+        pv_alpha = PolicyVersion(policy_id=policy_alpha.id, version=1)
+        pv_beta = PolicyVersion(policy_id=policy_beta.id, version=1)
+        session.add(pv_alpha)
+        session.add(pv_beta)
+        await session.flush()
+
+        pp_alpha = PoolPlayer(pool_id=competition_pool.id, policy_version_id=pv_alpha.id)
+        pp_beta = PoolPlayer(pool_id=competition_pool.id, policy_version_id=pv_beta.id)
+        session.add(pp_alpha)
+        session.add(pp_beta)
+        await session.flush()
+
+        async def create_match(*, alpha_score: float, beta_score: float | None, episode_suffix: str):
+            episode = Episode(data_uri=f"s3://test/{episode_suffix}.json")
+            session.add(episode)
+            await session.flush()
+
+            job = JobRequest(
+                job_type=JobType.episode,
+                job={"assignments": [0, 1]},
+                user_id="test-user",
+                status=JobStatus.completed,
+                result={"episode_id": str(episode.id)},
+            )
+            session.add(job)
+            await session.flush()
+
+            session.add(JobPolicyVersion(job_id=job.id, position=0, policy_version_id=pv_alpha.id))
+            session.add(JobPolicyVersion(job_id=job.id, position=1, policy_version_id=pv_beta.id))
+            session.add(EpisodePolicy(episode_id=episode.id, policy_version_id=pv_alpha.id, num_agents=1))
+            session.add(EpisodePolicy(episode_id=episode.id, policy_version_id=pv_beta.id, num_agents=1))
+            await session.flush()
+
+            match = Match(pool_id=competition_pool.id, job_id=job.id, assignments=[0, 1], status=MatchStatus.completed)
+            session.add(match)
+            await session.flush()
+
+            session.add(MatchPlayer(match_id=match.id, pool_player_id=pp_alpha.id, policy_index=0, score=alpha_score))
+            session.add(MatchPlayer(match_id=match.id, pool_player_id=pp_beta.id, policy_index=1, score=beta_score))
+            await session.flush()
+
+        await create_match(alpha_score=10.0, beta_score=0.0, episode_suffix="complete")
+        await create_match(alpha_score=100.0, beta_score=None, episode_suffix="partial")
+
+        return {
+            "policy_version_id": str(pv_alpha.id),
+        }
+
+
 class TestTournamentRouteSmoke:
     def test_list_seasons(self, test_client: TestClient, softmax_headers: dict):
         r = test_client.get("/tournament/seasons", headers=softmax_headers)
@@ -545,13 +611,27 @@ class TestTournamentRouteSmoke:
                         "score": None,
                     }
                 ],
-                "season_display_name": "Test Season",
-                "season_name": "test-season",
-                "season_ref": "test-season:v2",
+                "season_display_name": "Beta",
+                "season_name": "beta",
+                "season_ref": "beta:v2",
                 "season_version": 2,
                 "total_policy_count": 1,
             },
         ]
+
+    @pytest.mark.asyncio
+    async def test_top_performing_policies_by_season_does_not_rebuild_full_leaderboards(
+        self, test_client: TestClient, seed_versioned_season_memberships: dict
+    ):
+        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+
+        with patch(
+            "metta.app_backend.routes.tournament_routes._build_policy_leaderboard",
+            side_effect=AssertionError("full leaderboard rebuild should not be used"),
+        ):
+            response = test_client.get("/tournament/top-performing-policies-by-season", headers=owner_headers)
+
+        assert response.status_code == 200
 
     @pytest.mark.asyncio
     async def test_season_ref_routes_target_specific_version(
@@ -612,19 +692,6 @@ class TestTournamentRouteSmoke:
             "season_display_name": "Beta",
             "canonical": True,
         }
-        assert payload["second_best_policy"] == {
-            "policy_id": payload["second_best_policy"]["policy_id"],
-            "policy_version_id": seed_home_summary_data["beta_version_id"],
-            "policy_name": "beta",
-            "policy_version": 1,
-            "rank": 2,
-            "score": 5.0,
-            "season_name": "beta",
-            "season_ref": "beta:v3",
-            "season_version": 3,
-            "season_display_name": "Beta",
-            "canonical": True,
-        }
         assert payload["latest_uploaded_policy"] == {
             "policy_id": payload["latest_uploaded_policy"]["policy_id"],
             "policy_version_id": seed_home_summary_data["gamma_version_id"],
@@ -632,6 +699,184 @@ class TestTournamentRouteSmoke:
             "policy_version": 1,
             "created_at": payload["latest_uploaded_policy"]["created_at"],
         }
+        assert payload["current_season_name"] == "beta"
+        assert payload["recent_current_season_entries"] == [
+            {
+                "policy_id": payload["recent_current_season_entries"][0]["policy_id"],
+                "policy_version_id": seed_home_summary_data["beta_version_id"],
+                "policy_name": "beta",
+                "policy_version": 1,
+                "entered_at": payload["recent_current_season_entries"][0]["entered_at"],
+            },
+            {
+                "policy_id": payload["recent_current_season_entries"][1]["policy_id"],
+                "policy_version_id": seed_home_summary_data["alpha_new_version_id"],
+                "policy_name": "alpha",
+                "policy_version": 2,
+                "entered_at": payload["recent_current_season_entries"][1]["entered_at"],
+            },
+        ]
+
+    @pytest.mark.asyncio
+    async def test_get_my_home_summary_does_not_rebuild_full_leaderboards(
+        self, test_client: TestClient, seed_home_summary_data: dict
+    ):
+        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+
+        with patch(
+            "metta.app_backend.routes.tournament_routes._build_policy_leaderboard",
+            side_effect=AssertionError("full leaderboard rebuild should not be used"),
+        ):
+            response = test_client.get("/tournament/my-home-summary", headers=owner_headers)
+
+        assert response.status_code == 200
+
+    @pytest.mark.asyncio
+    async def test_top_performing_policies_by_season_ignores_partially_scored_matches(
+        self, test_client: TestClient, seed_partial_freeplay_scores_data: dict
+    ):
+        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+
+        response = test_client.get("/tournament/top-performing-policies-by-season", headers=owner_headers)
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload[0]["best_rank"] == 1
+        assert payload[0]["policies"] == [
+            {
+                "entered_at": payload[0]["policies"][0]["entered_at"],
+                "policy_id": payload[0]["policies"][0]["policy_id"],
+                "policy_name": "alpha",
+                "policy_version": 1,
+                "policy_version_id": seed_partial_freeplay_scores_data["policy_version_id"],
+                "rank": 1,
+                "score": 10.0,
+            }
+        ]
+
+    @pytest.mark.asyncio
+    async def test_get_my_home_summary_ignores_partially_scored_matches(
+        self, test_client: TestClient, seed_partial_freeplay_scores_data: dict
+    ):
+        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+
+        response = test_client.get("/tournament/my-home-summary", headers=owner_headers)
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["best_policy"] == {
+            "policy_id": payload["best_policy"]["policy_id"],
+            "policy_version_id": seed_partial_freeplay_scores_data["policy_version_id"],
+            "policy_name": "alpha",
+            "policy_version": 1,
+            "rank": 1,
+            "score": 10.0,
+            "season_name": "beta",
+            "season_ref": "beta:v3",
+            "season_version": 3,
+            "season_display_name": "Beta",
+            "canonical": True,
+        }
+
+    @pytest.mark.asyncio
+    async def test_top_performing_policies_by_season_excludes_test_commissioner(
+        self, test_client: TestClient, seed_versioned_season_memberships: dict
+    ):
+        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=True))
+
+        async with db_session() as session:
+            season = Season(name="test-season", version=1, canonical=True, public=False)
+            session.add(season)
+            await session.flush()
+            pool = Pool(season_id=season.id, name="competition")
+            session.add(pool)
+            await session.flush()
+            policy = Policy(name=f"hidden-test-{uuid4().hex[:8]}", user_id="test-user")
+            session.add(policy)
+            await session.flush()
+            policy_version = PolicyVersion(policy_id=policy.id, version=1)
+            session.add(policy_version)
+            await session.flush()
+            pool_player = PoolPlayer(pool_id=pool.id, policy_version_id=policy_version.id)
+            session.add(pool_player)
+            await session.flush()
+
+        response = test_client.get("/tournament/top-performing-policies-by-season", headers=owner_headers)
+
+        assert response.status_code == 200
+        assert [season["season_name"] for season in response.json()] == ["beta"]
+
+    @pytest.mark.asyncio
+    async def test_get_my_home_summary_excludes_test_commissioner(self, test_client: TestClient):
+        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=True))
+
+        async with db_session() as session:
+            beta_season = Season(name="beta", version=1, canonical=True, public=True)
+            test_season = Season(name="test-season", version=1, canonical=True, public=False)
+            session.add(beta_season)
+            session.add(test_season)
+            await session.flush()
+
+            beta_pool = Pool(season_id=beta_season.id, name="competition")
+            test_pool = Pool(season_id=test_season.id, name="competition")
+            session.add(beta_pool)
+            session.add(test_pool)
+            await session.flush()
+
+            beta_policy = Policy(name=f"beta-home-{uuid4().hex[:8]}", user_id="test-user")
+            test_policy = Policy(name=f"test-home-{uuid4().hex[:8]}", user_id="test-user")
+            session.add(beta_policy)
+            session.add(test_policy)
+            await session.flush()
+
+            beta_version = PolicyVersion(policy_id=beta_policy.id, version=1)
+            test_version = PolicyVersion(policy_id=test_policy.id, version=1)
+            session.add(beta_version)
+            session.add(test_version)
+            await session.flush()
+
+            beta_pool_player = PoolPlayer(pool_id=beta_pool.id, policy_version_id=beta_version.id)
+            test_pool_player = PoolPlayer(pool_id=test_pool.id, policy_version_id=test_version.id)
+            session.add(beta_pool_player)
+            session.add(test_pool_player)
+            await session.flush()
+
+            async def create_scored_match(pool_id: UUID, pool_player_id: UUID, policy_version_id: UUID, score: float):
+                episode = Episode(data_uri=f"s3://test/{uuid4()}.json")
+                session.add(episode)
+                await session.flush()
+                job = JobRequest(
+                    job_type=JobType.episode,
+                    job={"assignments": [0]},
+                    user_id="test-user",
+                    status=JobStatus.completed,
+                    result={"episode_id": str(episode.id)},
+                )
+                session.add(job)
+                await session.flush()
+                session.add(JobPolicyVersion(job_id=job.id, position=0, policy_version_id=policy_version_id))
+                session.add(EpisodePolicy(episode_id=episode.id, policy_version_id=policy_version_id, num_agents=1))
+                await session.flush()
+                match = Match(pool_id=pool_id, job_id=job.id, assignments=[0], status=MatchStatus.completed)
+                session.add(match)
+                await session.flush()
+                session.add(
+                    MatchPlayer(
+                        match_id=match.id,
+                        pool_player_id=pool_player_id,
+                        policy_index=0,
+                        score=score,
+                    )
+                )
+                await session.flush()
+
+            await create_scored_match(beta_pool.id, beta_pool_player.id, beta_version.id, 10.0)
+            await create_scored_match(test_pool.id, test_pool_player.id, test_version.id, 999.0)
+
+        response = test_client.get("/tournament/my-home-summary", headers=owner_headers)
+
+        assert response.status_code == 200
+        assert response.json()["best_policy"]["season_name"] == "beta"
 
     @pytest.mark.asyncio
     async def test_get_matches_policy_version_ids_uses_or_logic(

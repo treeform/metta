@@ -13,9 +13,13 @@ import {
   myPoliciesRoute,
   policyRoute,
   seasonLeaderboardRoute,
+  seasonRoute,
   tournamentRoute,
 } from "@observatory/lib/routes";
-import { formatRelativeTime } from "@observatory/utils/datetime";
+import {
+  formatRelativeTime,
+  formatRelativeTimeLong,
+} from "@observatory/utils/datetime";
 
 import { ScrollAnchorLink } from "./ScrollAnchorLink";
 
@@ -217,7 +221,6 @@ export default async function HomePage() {
   const firstName = getFirstName(currentUser?.name ?? session.user?.name);
   const ownedPolicyCount = homeSummary.owned_policy_count;
   const bestPolicy = homeSummary.best_policy;
-  const secondBestPolicy = homeSummary.second_best_policy;
   const latestUploadedPolicy = homeSummary.latest_uploaded_policy;
   const visibleSeasons = seasons.filter(
     (season: SeasonSummary) => season.public,
@@ -225,51 +228,56 @@ export default async function HomePage() {
   const seasonByName = new Map(
     seasons.map((season: SeasonSummary) => [season.name, season]),
   );
-  const currentSeason =
-    visibleSeasons.find((season: SeasonSummary) => season.is_default) ??
-    visibleSeasons[0] ??
+  const currentSeasonName =
+    homeSummary.current_season_name ??
+    visibleSeasons.find((season: SeasonSummary) => season.is_default)?.name ??
+    visibleSeasons[0]?.name ??
     null;
+  const currentSeason =
+    (currentSeasonName ? seasonByName.get(currentSeasonName) : null) ?? null;
+  const bestPolicyView = bestPolicy
+    ? (() => {
+        const tournamentType =
+          seasonByName.get(bestPolicy.season_name)?.tournament_type ??
+          "freeplay";
+        const mode = seasonMode(tournamentType);
+        const seasonHref = seasonRoute(bestPolicy.season_ref, { mode });
+        return {
+          title: bestPolicy.canonical
+            ? bestPolicy.season_display_name
+            : `${bestPolicy.season_display_name} v${bestPolicy.season_version}`,
+          seasonHref,
+          rankHref:
+            tournamentType === "team"
+              ? seasonLeaderboardRoute(bestPolicy.season_ref, { mode })
+              : seasonHref,
+        };
+      })()
+    : null;
   const starterUploadCommand =
     'cogames upload --policy "class=cogames.policy.starter_agent.StarterPolicy" --name "$USER.my-first-policy"';
 
-  const [currentSeasonDetail, currentSeasonPolicies, currentSeasonMatches] =
-    currentSeason
-      ? await Promise.all([
-          repo.getSeason(currentSeason.name),
-          repo.getSeasonPolicies(currentSeason.name),
-          repo.getSeasonMatches(currentSeason.name, { limit: 24 }),
-        ])
-      : [null, [], []];
+  const currentSeasonMatches = currentSeason
+    ? await repo.getSeasonMatches(currentSeason.name, { limit: 24 })
+    : [];
 
-  const recentEntries = [...currentSeasonPolicies]
-    .sort((left, right) => right.entered_at.localeCompare(left.entered_at))
-    .slice(0, 3);
-  const recentEntryVersionIds = recentEntries.map((entry) => entry.policy.id);
-  const recentEntryVersions =
-    recentEntryVersionIds.length > 0
-      ? await repo.getPolicyVersionsBatch(recentEntryVersionIds)
-      : [];
-  const recentEntryVersionById = new Map(
-    recentEntryVersions.map((version) => [version.id, version]),
-  );
-  const now = Date.now();
+  const recentEntries = homeSummary.recent_current_season_entries ?? [];
   const recentMatches = [...currentSeasonMatches]
     .sort((left, right) => right.created_at.localeCompare(left.created_at))
     .slice(0, 4);
   const recentEvents = [
     ...recentEntries.map((entry) => {
-      const version = recentEntryVersionById.get(entry.policy.id);
       return {
-        id: `entry-${entry.policy.id}`,
+        id: `entry-${entry.policy_version_id}`,
         type: "entry" as const,
         timestamp: entry.entered_at,
-        href: buildPolicyDetailHref(version?.name ?? entry.policy.name, {
-          version: version?.version ?? entry.policy.version,
+        href: buildPolicyDetailHref(entry.policy_name, {
+          version: entry.policy_version,
         }),
         content: (
           <>
             <div className="text-foreground text-sm leading-tight font-medium break-words">
-              {formatPolicyName(entry.policy.name, entry.policy.version)}
+              {formatPolicyName(entry.policy_name, entry.policy_version)}
             </div>
             <div className="text-foreground-muted mt-0.5 text-sm leading-tight">
               entered {currentSeason?.display_name}
@@ -348,112 +356,87 @@ export default async function HomePage() {
         }
       `}</style>
       <div className="bg-background -mx-6 -my-6 px-6 py-6">
-        <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_20rem] md:items-start xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <div className="space-y-6">
-            <div className="space-y-6">
-              <h1 className="text-foreground max-w-4xl text-[1.65rem] leading-[1] font-semibold md:text-[2.1rem]">
-                Hi{" "}
-                <Link href="/account" className="ias-link">
-                  {firstName}
-                </Link>
-                .{" "}
-                {ownedPolicyCount === 0 ? (
+        <div className="space-y-8">
+          <h1 className="text-foreground max-w-6xl text-[1.65rem] leading-[1] font-semibold md:text-[2.1rem]">
+            Hi{" "}
+            <Link href="/account" className="ias-link">
+              {firstName}
+            </Link>
+            .{" "}
+            {ownedPolicyCount === 0 ? (
+              <>
+                You have no policies. Get started using the{" "}
+                <ScrollAnchorLink href="#get-started" className="ias-link">
+                  instructions
+                </ScrollAnchorLink>{" "}
+                below.
+              </>
+            ) : (
+              <>
+                You have{" "}
+                <Link href={myPoliciesRoute()} className="ias-link">
+                  {ownedPolicyCount}
+                </Link>{" "}
+                {ownedPolicyCount === 1 ? "policy" : "policies"}.{" "}
+                {bestPolicy && bestPolicyView ? (
                   <>
-                    You have no policies. Get started using the{" "}
-                    <ScrollAnchorLink href="#get-started" className="ias-link">
-                      instructions
-                    </ScrollAnchorLink>{" "}
-                    below.
-                  </>
-                ) : (
-                  <>
-                    You have{" "}
-                    <Link href={myPoliciesRoute()} className="ias-link">
-                      {ownedPolicyCount}
+                    Your highest-ranked policy is{" "}
+                    <Link
+                      href={buildPolicyDetailHref(bestPolicy.policy_name, {
+                        version: bestPolicy.policy_version,
+                      })}
+                      className="ias-link"
+                    >
+                      {formatPolicyName(
+                        bestPolicy.policy_name,
+                        bestPolicy.policy_version,
+                      )}
+                    </Link>
+                    , which ranks{" "}
+                    <Link
+                      href={bestPolicyView.rankHref}
+                      title={bestPolicyView.title}
+                      className="ias-link"
+                    >
+                      #{bestPolicy.rank}
                     </Link>{" "}
-                    {ownedPolicyCount === 1 ? "policy" : "policies"}.{" "}
-                    {bestPolicy ? (
-                      <>
-                        Your best-performing policy is{" "}
-                        <Link
-                          href={buildPolicyDetailHref(bestPolicy.policy_name, {
-                            version: bestPolicy.policy_version,
-                          })}
-                          className="ias-link"
-                        >
-                          {formatPolicyName(
-                            bestPolicy.policy_name,
-                            bestPolicy.policy_version,
-                          )}
-                        </Link>
-                        , which ranks{" "}
-                        <Link
-                          href={seasonLeaderboardRoute(bestPolicy.season_ref, {
-                            mode: seasonMode(
-                              seasonByName.get(bestPolicy.season_name)
-                                ?.tournament_type ?? "freeplay",
-                            ),
-                          })}
-                          title={
-                            bestPolicy.canonical
-                              ? bestPolicy.season_display_name
-                              : `${bestPolicy.season_display_name} v${bestPolicy.season_version}`
-                          }
-                          className="ias-link"
-                        >
-                          #{bestPolicy.rank} in{" "}
-                          {bestPolicy.canonical
-                            ? bestPolicy.season_display_name
-                            : `${bestPolicy.season_display_name} v${bestPolicy.season_version}`}
-                        </Link>
-                        .
-                      </>
-                    ) : null}
-                    {secondBestPolicy ? (
-                      <>
-                        {" "}
-                        Your second-best policy is{" "}
-                        <Link
-                          href={buildPolicyDetailHref(
-                            secondBestPolicy.policy_name,
-                            {
-                              version: secondBestPolicy.policy_version,
-                            },
-                          )}
-                          className="ias-link"
-                        >
-                          {formatPolicyName(
-                            secondBestPolicy.policy_name,
-                            secondBestPolicy.policy_version,
-                          )}
-                        </Link>
-                        .
-                      </>
-                    ) : null}
-                    {latestUploadedPolicy ? (
-                      <>
-                        {" "}
-                        Your most recently uploaded policy is{" "}
-                        <Link
-                          href={buildPolicyDetailHref(
-                            latestUploadedPolicy.policy_name,
-                            {
-                              version: latestUploadedPolicy.policy_version,
-                            },
-                          )}
-                          className="ias-link"
-                        >
-                          {formatPolicyName(
-                            latestUploadedPolicy.policy_name,
-                            latestUploadedPolicy.policy_version,
-                          )}
-                        </Link>
-                        .
-                      </>
-                    ) : null}
+                    in{" "}
+                    <Link
+                      href={bestPolicyView.seasonHref}
+                      className="ias-link"
+                      title={bestPolicyView.title}
+                    >
+                      {bestPolicyView.title}
+                    </Link>
+                    .
                   </>
-                )}
-              </h1>
+                ) : null}
+                {latestUploadedPolicy ? (
+                  <>
+                    {" "}
+                    You last uploaded{" "}
+                    <Link
+                      href={buildPolicyDetailHref(
+                        latestUploadedPolicy.policy_name,
+                        {
+                          version: latestUploadedPolicy.policy_version,
+                        },
+                      )}
+                      className="ias-link"
+                    >
+                      {formatPolicyName(
+                        latestUploadedPolicy.policy_name,
+                        latestUploadedPolicy.policy_version,
+                      )}
+                    </Link>{" "}
+                    {formatRelativeTimeLong(latestUploadedPolicy.created_at)}.
+                  </>
+                ) : null}
+              </>
+            )}
+          </h1>
+          <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_20rem] md:items-start xl:grid-cols-[minmax(0,1fr)_24rem]">
+            <div className="space-y-6">
               <InkSection numeral="I." title="Get Started" id="get-started">
                 <section className="p-0">
                   <div className="space-y-3">
@@ -540,132 +523,132 @@ export default async function HomePage() {
                   </div>
                 </section>
               </InkSection>
+
+              <InkSection numeral="II." title="How It Works">
+                <section className="p-0">
+                  <div className="mt-0 space-y-1">
+                    <div
+                      className="bg-surface rounded-xl p-4"
+                      style={{ boxShadow: "0 8px 18px rgba(0, 0, 0, 0.06)" }}
+                    >
+                      <div
+                        className="text-foreground"
+                        style={{
+                          font: "700 clamp(1.12rem, 2.2vw, 1.32rem)/1.02 'Merriweather Sans', sans-serif",
+                        }}
+                      >
+                        1. Players submit policies to a season.
+                      </div>
+                      <p className="text-foreground-muted m-0 mt-2 text-sm">
+                        Seasons have multiple stages. Policies that do well
+                        enough in each stage advance to the next one.
+                      </p>
+                    </div>
+
+                    <div className="text-foreground-muted flex items-center justify-center gap-2 py-0 text-sm font-medium">
+                      <span className="h-px flex-1 bg-current/20" />
+                      <span className="text-lg">↓</span>
+                      <span className="h-px flex-1 bg-current/20" />
+                    </div>
+
+                    <div
+                      className="bg-surface rounded-xl p-4"
+                      style={{ boxShadow: "0 8px 18px rgba(0, 0, 0, 0.06)" }}
+                    >
+                      <div
+                        className="text-foreground"
+                        style={{
+                          font: "700 clamp(1.12rem, 2.2vw, 1.32rem)/1.02 'Merriweather Sans', sans-serif",
+                        }}
+                      >
+                        2. Policies play matches with each other.
+                      </div>
+                      <p className="text-foreground-muted m-0 mt-2 text-sm">
+                        Policies are tested with different teammate combinations
+                        and opponents.
+                      </p>
+                    </div>
+
+                    <div className="text-foreground-muted flex items-center justify-center gap-2 py-0 text-sm font-medium">
+                      <span className="h-px flex-1 bg-current/20" />
+                      <span className="text-lg">↓</span>
+                      <span className="h-px flex-1 bg-current/20" />
+                    </div>
+
+                    <div
+                      className="bg-surface rounded-xl p-4"
+                      style={{ boxShadow: "0 8px 18px rgba(0, 0, 0, 0.06)" }}
+                    >
+                      <div
+                        className="text-foreground"
+                        style={{
+                          font: "700 clamp(1.12rem, 2.2vw, 1.32rem)/1.02 'Merriweather Sans', sans-serif",
+                        }}
+                      >
+                        3. Policies are ranked by team performance.
+                      </div>
+                      <p className="text-foreground-muted m-0 mt-2 text-sm">
+                        Policies are ranked by how much they improve their team
+                        performance compared to the average policy (Value over
+                        Replacement).
+                      </p>
+                    </div>
+                  </div>
+                </section>
+              </InkSection>
             </div>
 
-            <InkSection numeral="II." title="How It Works">
-              <section className="p-0">
-                <div className="mt-0 space-y-1">
-                  <div
-                    className="bg-surface rounded-xl p-4"
-                    style={{ boxShadow: "0 8px 18px rgba(0, 0, 0, 0.06)" }}
-                  >
-                    <div
-                      className="text-foreground"
-                      style={{
-                        font: "700 clamp(1.12rem, 2.2vw, 1.32rem)/1.02 'Merriweather Sans', sans-serif",
-                      }}
-                    >
-                      1. Players submit policies to a season.
-                    </div>
-                    <p className="text-foreground-muted m-0 mt-2 text-sm">
-                      Seasons have multiple stages. Policies that do well enough
-                      in each stage advance to the next one.
-                    </p>
-                  </div>
-
-                  <div className="text-foreground-muted flex items-center justify-center gap-2 py-0 text-sm font-medium">
-                    <span className="h-px flex-1 bg-current/20" />
-                    <span className="text-lg">↓</span>
-                    <span className="h-px flex-1 bg-current/20" />
-                  </div>
-
-                  <div
-                    className="bg-surface rounded-xl p-4"
-                    style={{ boxShadow: "0 8px 18px rgba(0, 0, 0, 0.06)" }}
-                  >
-                    <div
-                      className="text-foreground"
-                      style={{
-                        font: "700 clamp(1.12rem, 2.2vw, 1.32rem)/1.02 'Merriweather Sans', sans-serif",
-                      }}
-                    >
-                      2. Policies play matches with each other.
-                    </div>
-                    <p className="text-foreground-muted m-0 mt-2 text-sm">
-                      Policies are tested with different teammate combinations
-                      and opponents.
-                    </p>
-                  </div>
-
-                  <div className="text-foreground-muted flex items-center justify-center gap-2 py-0 text-sm font-medium">
-                    <span className="h-px flex-1 bg-current/20" />
-                    <span className="text-lg">↓</span>
-                    <span className="h-px flex-1 bg-current/20" />
-                  </div>
-
-                  <div
-                    className="bg-surface rounded-xl p-4"
-                    style={{ boxShadow: "0 8px 18px rgba(0, 0, 0, 0.06)" }}
-                  >
-                    <div
-                      className="text-foreground"
-                      style={{
-                        font: "700 clamp(1.12rem, 2.2vw, 1.32rem)/1.02 'Merriweather Sans', sans-serif",
-                      }}
-                    >
-                      3. Policies are ranked by team performance.
-                    </div>
-                    <p className="text-foreground-muted m-0 mt-2 text-sm">
-                      Policies are ranked by how much they improve their team
-                      performance compared to the average policy (Value over
-                      Replacement).
-                    </p>
-                  </div>
-                </div>
-              </section>
-            </InkSection>
-          </div>
-
-          <aside className="md:sticky md:top-5">
-            <InkSection numeral="III." title="Recent Events">
-              {currentSeason && currentSeasonDetail ? (
-                <section className="p-0">
-                  <div className="space-y-3">
-                    {recentEvents.map((event) => (
-                      <Link
-                        key={event.id}
-                        href={event.href}
-                        className={`${homeCardClassName} block px-4 py-2.5 no-underline transition-transform duration-150 hover:-translate-y-px`}
-                        style={homeCardShadowStyle}
-                      >
-                        <div className="flex min-w-0 gap-3">
-                          <div
-                            className={
-                              event.type === "entry"
-                                ? "mt-1 size-2 shrink-0 rounded-full bg-[#CF675A] shadow-[0_1px_4px_rgba(207,103,90,0.35)]"
-                                : "mt-1 size-2 shrink-0 rounded-full bg-[#308E63] shadow-[0_1px_4px_rgba(48,142,99,0.35)]"
-                            }
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="mb-0.5 flex items-baseline justify-between gap-3">
-                              <div className="text-foreground-muted text-[11px] font-medium tracking-[0.12em] uppercase">
-                                {event.type === "entry"
-                                  ? "New Policy"
-                                  : "Recent Match"}
+            <aside className="md:sticky md:top-5">
+              <InkSection numeral="III." title="Recent Events">
+                {currentSeason ? (
+                  <section className="p-0">
+                    <div className="space-y-3">
+                      {recentEvents.map((event) => (
+                        <Link
+                          key={event.id}
+                          href={event.href}
+                          className={`${homeCardClassName} block px-4 py-2.5 no-underline transition-transform duration-150 hover:-translate-y-px`}
+                          style={homeCardShadowStyle}
+                        >
+                          <div className="flex min-w-0 gap-3">
+                            <div
+                              className={
+                                event.type === "entry"
+                                  ? "mt-1 size-2 shrink-0 rounded-full bg-[#CF675A] shadow-[0_1px_4px_rgba(207,103,90,0.35)]"
+                                  : "mt-1 size-2 shrink-0 rounded-full bg-[#308E63] shadow-[0_1px_4px_rgba(48,142,99,0.35)]"
+                              }
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="mb-0.5 flex items-baseline justify-between gap-3">
+                                <div className="text-foreground-muted text-[11px] font-medium tracking-[0.12em] uppercase">
+                                  {event.type === "entry"
+                                    ? "New Policy"
+                                    : "Recent Match"}
+                                </div>
+                                <div className="text-foreground-muted shrink-0 text-[11px] tracking-[0.04em] uppercase">
+                                  {formatRelativeTime(event.timestamp)}
+                                </div>
                               </div>
-                              <div className="text-foreground-muted shrink-0 text-[11px] tracking-[0.04em] uppercase">
-                                {formatRelativeTime(event.timestamp)}
-                              </div>
+                              {event.content}
                             </div>
-                            {event.content}
                           </div>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                </section>
-              ) : (
-                <section
-                  className={`${homeCardClassName} border-border border p-5`}
-                >
-                  <p className="text-foreground-muted text-sm">
-                    Recent season activity will show up here once a public
-                    season is available.
-                  </p>
-                </section>
-              )}
-            </InkSection>
-          </aside>
+                        </Link>
+                      ))}
+                    </div>
+                  </section>
+                ) : (
+                  <section
+                    className={`${homeCardClassName} border-border border p-5`}
+                  >
+                    <p className="text-foreground-muted text-sm">
+                      Recent season activity will show up here once a public
+                      season is available.
+                    </p>
+                  </section>
+                )}
+              </InkSection>
+            </aside>
+          </div>
         </div>
       </div>
     </StandardPageLayout>

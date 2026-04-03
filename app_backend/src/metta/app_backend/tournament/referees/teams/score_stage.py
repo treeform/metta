@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
@@ -9,7 +10,13 @@ from sqlmodel import col, select
 # SQLModel Relationship() type annotations cause false positives on join()/selectinload()
 from metta.app_backend.database import get_db
 from metta.app_backend.models.tournament import Pool, PoolPlayer, Team
-from metta.app_backend.tournament.referees.base import LeaderboardStatsRow, MatchCounts, MatchRequest, RefereeBase
+from metta.app_backend.tournament.referees.base import (
+    LeaderboardStatsRow,
+    MatchCounts,
+    MatchRequest,
+    PolicyRankRow,
+    RefereeBase,
+)
 from metta.app_backend.tournament.teams.scoring import (
     compute_policy_placement_scores,
     compute_team_average_scores,
@@ -38,6 +45,15 @@ class ScoreStageReferee(RefereeBase):
         return []
 
     async def _get_policy_placement_leaderboard(self, pool_id: UUID) -> list[tuple[UUID, float, list[int]]]:
+        """Canonical team score-policies leaderboard semantics.
+
+        If you change the filtering or scoring logic here, you must also update
+        the optimized copy in
+        get_team_policy_placement_leaderboard_for_policy_ids,
+        which is used by:
+        - get_top_performing_policies_by_season
+        - get_my_home_summary
+        """
         session = get_db()
 
         output_pool = (await session.execute(select(Pool).where(Pool.id == pool_id))).scalar_one()
@@ -95,3 +111,76 @@ class ScoreStageReferee(RefereeBase):
 
     async def get_leaderboard_with_team_ranks(self, pool_id: UUID) -> list[tuple[UUID, float, list[int]]]:
         return await self._get_policy_placement_leaderboard(pool_id)
+
+
+async def get_team_policy_placement_leaderboard_for_policy_ids(
+    session: AsyncSession,
+    *,
+    source_pool_id: UUID,
+    output_pool_id: UUID,
+    target_policy_version_ids: set[UUID],
+    top_k: int,
+) -> dict[UUID, PolicyRankRow]:
+    """Optimized variant of ScoreStageReferee._get_policy_placement_leaderboard.
+
+    This is used by user-scoped summary endpoints that need canonical team
+    placement ranks for a small set of policy ids without rebuilding an entire
+    score-policies leaderboard. If ScoreStageReferee._get_policy_placement_leaderboard
+    changes, update this function in lockstep.
+    """
+    if not target_policy_version_ids:
+        return {}
+
+    active_output_policy_ids = sorted(
+        {
+            policy_version_id
+            for (policy_version_id,) in (
+                await session.execute(
+                    select(PoolPlayer.policy_version_id)
+                    .where(PoolPlayer.pool_id == output_pool_id)
+                    .where(col(PoolPlayer.retired).is_(False))
+                )
+            ).all()
+        }
+    )
+    if not active_output_policy_ids:
+        return {}
+
+    teams = list(
+        (
+            await session.execute(
+                select(Team).where(Team.pool_id == source_pool_id).options(selectinload(Team.policy_versions))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not teams:
+        return {}
+
+    team_scores = await compute_team_average_scores(
+        session,
+        pool_id=source_pool_id,
+        team_ids={team.id for team in teams},
+    )
+    ranked_teams = rank_teams_by_score(teams, team_scores)
+    placement_scores = compute_policy_placement_scores(
+        ranked_teams,
+        top_k=top_k,
+        policy_ids=active_output_policy_ids,
+    )
+
+    sorted_rows = sorted(placement_scores.items(), key=lambda item: item[1][0])
+    all_ranks = {
+        policy_version_id: PolicyRankRow(
+            rank=index + 1,
+            score=score,
+            match_count=len(team_ranks),
+        )
+        for index, (policy_version_id, (score, team_ranks)) in enumerate(sorted_rows)
+    }
+    return {
+        policy_version_id: rank_row
+        for policy_version_id, rank_row in all_ranks.items()
+        if policy_version_id in target_policy_version_ids
+    }
