@@ -88,7 +88,7 @@ export default async function AccountPage() {
                 }
                 analyticsProperties={{ source: ANALYTICS_SOURCES.accountPage }}
               >
-                Open Observatory
+                Open Softmax Dashboard
               </LinkButton>
             )}
           </div>

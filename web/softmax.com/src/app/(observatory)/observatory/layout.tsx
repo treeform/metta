@@ -30,7 +30,7 @@ async function getSessionUserId(): Promise<string | null> {
     const session = await auth();
     return session?.user?.id ?? null;
   } catch (error) {
-    console.error("Failed to load Observatory session", error);
+    console.error("Failed to load Softmax Dashboard session", error);
     return null;
   }
 }
@@ -43,9 +43,19 @@ export default async function RootLayout({ children }: PropsWithChildren) {
         <body className={bodyClassName}>
           <ThemeProvider>
             <div className="bg-background mx-auto flex min-h-screen flex-col items-center justify-center">
-              <h1 className="text-foreground mb-0 text-2xl font-semibold">
-                Softmax Observatory
-              </h1>
+              <div className="mb-2 flex items-center gap-3">
+                <img
+                  src="/Assets/Softmax brand mark.svg"
+                  alt=""
+                  aria-hidden="true"
+                  className="h-10 w-auto shrink-0"
+                />
+                <img
+                  src="/Assets/softmax_wordmark.png"
+                  alt="Softmax"
+                  className="h-6 w-auto shrink-0 dark:[filter:brightness(0)_invert(1)]"
+                />
+              </div>
               <div className="max-w-lg p-6">
                 <AccountSignInPrompt />
               </div>
@@ -67,13 +77,23 @@ export default async function RootLayout({ children }: PropsWithChildren) {
         <body className={bodyClassName}>
           <ThemeProvider>
             <div className="bg-background mx-auto flex min-h-screen flex-col items-center justify-center">
-              <h1 className="text-foreground mb-0 text-2xl font-semibold">
-                Softmax Observatory
-              </h1>
+              <div className="mb-2 flex items-center gap-3">
+                <img
+                  src="/Assets/Softmax brand mark.svg"
+                  alt=""
+                  aria-hidden="true"
+                  className="h-10 w-auto shrink-0"
+                />
+                <img
+                  src="/Assets/softmax_wordmark.png"
+                  alt="Softmax"
+                  className="h-6 w-auto shrink-0 dark:[filter:brightness(0)_invert(1)]"
+                />
+              </div>
               <div className="max-w-lg p-6 text-center">
                 <p className="text-foreground-muted mb-4">
                   Please complete your profile and accept the Terms of Service
-                  to access the Observatory.
+                  to access the dashboard.
                 </p>
                 <Link
                   href="/account"
@@ -138,7 +158,7 @@ export default async function RootLayout({ children }: PropsWithChildren) {
 }
 
 export const metadata: Metadata = {
-  title: "Observatory",
+  title: "Softmax Dashboard",
 };
 
 // Opt out of all static rendering

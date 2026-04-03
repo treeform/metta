@@ -41,6 +41,6 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { runId } = await params;
   return {
-    title: `Diagnose ${runId} | Observatory`,
+    title: `Diagnose ${runId} | Softmax Dashboard`,
   };
 }

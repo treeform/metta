@@ -28,6 +28,6 @@ export async function generateMetadata({
 }: LayoutProps<"/observatory/tournament/[seasonName]/players">) {
   const { seasonName } = await params;
   return {
-    title: `Players for Season ${seasonName} | Observatory`,
+    title: `Players for Season ${seasonName} | Softmax Dashboard`,
   };
 }

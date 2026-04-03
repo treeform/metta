@@ -27,7 +27,7 @@ export default async function AdminUsersPage() {
           <h1>Users</h1>
           <p className="text-foreground-muted max-w-4xl text-balance">
             All signed-up users, joined with signup, upload, and tournament
-            submission timestamps from Observatory.
+            submission timestamps from Softmax Dashboard.
           </p>
         </div>
         <Card padding="md">

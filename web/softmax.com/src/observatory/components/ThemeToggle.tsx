@@ -49,7 +49,7 @@ const MonitorIcon: FC = () => (
 const cycle = { system: "dark", dark: "light", light: "system" } as const;
 const icons = { system: MonitorIcon, dark: MoonIcon, light: SunIcon } as const;
 
-export const ThemeToggle: FC = () => {
+export const ThemeToggle: FC<{ className?: string }> = ({ className }) => {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -63,8 +63,9 @@ export const ThemeToggle: FC = () => {
   return (
     <button
       onClick={() => setTheme(cycle[current])}
-      className="text-foreground-muted hover:text-foreground mr-1 flex shrink-0 cursor-pointer items-center border-none bg-transparent p-2 transition-colors"
+      className={`text-foreground-muted hover:text-foreground border-border-strong bg-background inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border p-0 transition-colors ${className ?? ""}`}
       title={`Theme: ${current}`}
+      aria-label={`Theme: ${current}`}
     >
       <Icon />
     </button>

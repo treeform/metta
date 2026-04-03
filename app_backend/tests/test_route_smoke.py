@@ -282,6 +282,78 @@ async def seed_rollable_freeplay_season(stats_repo: str) -> dict:  # type: ignor
         }
 
 
+@pytest_asyncio.fixture
+async def seed_versioned_season_memberships(stats_repo: str) -> dict:  # type: ignore[unused-arg]
+    async with db_session() as session:
+        season_v1 = Season(name="test-season", version=1, canonical=False, public=True)
+        season_v2 = Season(name="test-season", version=2, canonical=True, public=True)
+        session.add(season_v1)
+        session.add(season_v2)
+        await session.flush()
+
+        pool_v1 = Pool(season_id=season_v1.id, name="test-pool")
+        pool_v2 = Pool(season_id=season_v2.id, name="test-pool")
+        session.add(pool_v1)
+        session.add(pool_v2)
+        await session.flush()
+
+        policy_v1 = Policy(name=f"versioned-v1-{uuid4().hex[:8]}", user_id="test-user")
+        policy_v2 = Policy(name=f"versioned-v2-{uuid4().hex[:8]}", user_id="test-user")
+        session.add(policy_v1)
+        session.add(policy_v2)
+        await session.flush()
+
+        pv_v1 = PolicyVersion(policy_id=policy_v1.id, version=1)
+        pv_v2 = PolicyVersion(policy_id=policy_v2.id, version=1)
+        session.add(pv_v1)
+        session.add(pv_v2)
+        await session.flush()
+
+        pp_v1 = PoolPlayer(pool_id=pool_v1.id, policy_version_id=pv_v1.id)
+        pp_v2 = PoolPlayer(pool_id=pool_v2.id, policy_version_id=pv_v2.id)
+        session.add(pp_v1)
+        session.add(pp_v2)
+        await session.flush()
+
+        job_v1 = JobRequest(
+            job_type=JobType.episode,
+            job={"assignments": [0]},
+            user_id="test-user",
+            status=JobStatus.completed,
+            result={"episode_id": str(uuid4())},
+        )
+        job_v2 = JobRequest(
+            job_type=JobType.episode,
+            job={"assignments": [0]},
+            user_id="test-user",
+            status=JobStatus.completed,
+            result={"episode_id": str(uuid4())},
+        )
+        session.add(job_v1)
+        session.add(job_v2)
+        await session.flush()
+
+        session.add(JobPolicyVersion(job_id=job_v1.id, position=0, policy_version_id=pv_v1.id))
+        session.add(JobPolicyVersion(job_id=job_v2.id, position=0, policy_version_id=pv_v2.id))
+        await session.flush()
+
+        match_v1 = Match(pool_id=pool_v1.id, job_id=job_v1.id, assignments=[0], status=MatchStatus.completed)
+        match_v2 = Match(pool_id=pool_v2.id, job_id=job_v2.id, assignments=[0], status=MatchStatus.completed)
+        session.add(match_v1)
+        session.add(match_v2)
+        await session.flush()
+
+        session.add(MatchPlayer(match_id=match_v1.id, pool_player_id=pp_v1.id, policy_index=0, score=1.0))
+        session.add(MatchPlayer(match_id=match_v2.id, pool_player_id=pp_v2.id, policy_index=0, score=2.0))
+        await session.flush()
+
+        return {
+            "season_name": "test-season",
+            "v1_policy_version_id": str(pv_v1.id),
+            "v2_policy_version_id": str(pv_v2.id),
+        }
+
+
 class TestTournamentRouteSmoke:
     def test_list_seasons(self, test_client: TestClient, softmax_headers: dict):
         r = test_client.get("/tournament/seasons", headers=softmax_headers)
@@ -346,6 +418,65 @@ class TestTournamentRouteSmoke:
         assert isinstance(data, list)
         if data:
             assert "score_stddev" in data[0]
+
+    @pytest.mark.asyncio
+    async def test_get_my_memberships_detailed_preserves_season_version(
+        self, test_client: TestClient, seed_versioned_season_memberships: dict
+    ):
+        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+        response = test_client.get("/tournament/my-memberships-detailed", headers=owner_headers)
+
+        assert response.status_code == 200
+        assert response.json() == [
+            {
+                "policy_version_id": seed_versioned_season_memberships["v2_policy_version_id"],
+                "season_name": "test-season",
+                "season_version": 2,
+            },
+            {
+                "policy_version_id": seed_versioned_season_memberships["v1_policy_version_id"],
+                "season_name": "test-season",
+                "season_version": 1,
+            },
+        ]
+
+    @pytest.mark.asyncio
+    async def test_season_ref_routes_target_specific_version(
+        self, test_client: TestClient, seed_versioned_season_memberships: dict
+    ):
+        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+
+        canonical_policies = test_client.get(
+            f"/tournament/seasons/{seed_versioned_season_memberships['season_name']}/policies?mine=true",
+            headers=owner_headers,
+        )
+        assert canonical_policies.status_code == 200
+        assert [row["policy"]["id"] for row in canonical_policies.json()] == [
+            seed_versioned_season_memberships["v2_policy_version_id"]
+        ]
+
+        historical_policies = test_client.get(
+            f"/tournament/seasons/{seed_versioned_season_memberships['season_name']}:v1/policies?mine=true",
+            headers=owner_headers,
+        )
+        assert historical_policies.status_code == 200
+        assert [row["policy"]["id"] for row in historical_policies.json()] == [
+            seed_versioned_season_memberships["v1_policy_version_id"]
+        ]
+
+        canonical_leaderboard = test_client.get(
+            f"/tournament/seasons/{seed_versioned_season_memberships['season_name']}/leaderboard",
+            headers=owner_headers,
+        )
+        assert canonical_leaderboard.status_code == 200
+        assert isinstance(canonical_leaderboard.json(), list)
+
+        historical_leaderboard = test_client.get(
+            f"/tournament/seasons/{seed_versioned_season_memberships['season_name']}:v1/leaderboard",
+            headers=owner_headers,
+        )
+        assert historical_leaderboard.status_code == 200
+        assert isinstance(historical_leaderboard.json(), list)
 
     @pytest.mark.asyncio
     async def test_get_matches_policy_version_ids_uses_or_logic(

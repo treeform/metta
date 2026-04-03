@@ -9,16 +9,18 @@ export const AutoRefreshBadge: FC = () => {
 
   const label = intervalMs !== null ? `${intervalMs / 1000}s` : null;
 
+  if (label === null) {
+    return null;
+  }
+
   return (
     <span
       className={clsx(
         "min-w-10 rounded px-1.5 py-0.5 text-center font-mono text-xs",
-        label !== null
-          ? "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300"
-          : "invisible",
+        "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300",
       )}
     >
-      {label !== null && `↻ ${label}`}
+      {`↻ ${label}`}
     </span>
   );
 };

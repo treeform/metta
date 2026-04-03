@@ -160,6 +160,7 @@ export type SeasonMatchSummary = Schemas["MatchResponse"];
 export type SeasonMatchPlayerSummary = Schemas["MatchPlayerInfo"];
 export type SubmissionResponse = Schemas["SubmitResponse"];
 export type MembershipHistoryEntry = Schemas["MembershipHistoryEntry"];
+export type MyMembershipDetail = Schemas["MyMembershipDetail"];
 export type ProgressResponse = Omit<
   Schemas["TeamTournamentProgress"],
   "stage_flow"

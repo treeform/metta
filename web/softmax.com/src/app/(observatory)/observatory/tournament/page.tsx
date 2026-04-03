@@ -42,5 +42,5 @@ export default async function TournamentPage({
 }
 
 export const metadata: Metadata = {
-  title: "Tournaments | Observatory",
+  title: "Tournaments | Softmax Dashboard",
 };

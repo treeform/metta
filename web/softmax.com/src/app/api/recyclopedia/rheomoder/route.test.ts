@@ -79,7 +79,11 @@ describe("/api/recyclopedia/rheomoder", () => {
     expect(answerRheomoderQuestionMock).toHaveBeenCalledWith(
       expect.objectContaining({
         pageTitle: "Recyclopedia",
+        pageContext: "This page explains recyclable interfaces.",
         selectionText: "The model makes mistakes.",
+        question: "Convert this selection to rheomode.",
+        history: [],
+        rheomodeSource: "Rheomode reference article.",
         analytics: {
           distinctId: "anon-123",
           sessionId: "session-123",

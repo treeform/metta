@@ -2,6 +2,7 @@
 import { parseAsString, useQueryState } from "nuqs";
 import {
   FC,
+  use,
   useCallback,
   useEffect,
   useMemo,
@@ -17,9 +18,12 @@ import {
   ALL_JOB_STATUSES,
   JobStatus,
   PolicyVersionRow,
+  Repo,
   SeasonDetail,
   SeasonSummary,
 } from "@observatory/lib/repo";
+
+import { AppContext } from "../AppContext";
 
 type Option = { value: string; label: string };
 
@@ -28,12 +32,15 @@ function formatPolicyOption(pv: PolicyVersionRow): string {
   return pv.id.slice(0, 8);
 }
 
-async function searchPolicies(query: string): Promise<Option[]> {
-  const params = new URLSearchParams({ limit: "20" });
-  if (query) params.set("name_fuzzy", query);
-  const resp = await fetch(`/api/observatory/stats/policy-versions?${params}`);
-  const entries: PolicyVersionRow[] = await resp.json();
-  return entries.map((pv) => ({ value: pv.id, label: formatPolicyOption(pv) }));
+async function searchPolicies(repo: Repo, query: string): Promise<Option[]> {
+  const response = await repo.getPolicyVersions({
+    limit: 20,
+    ...(query ? { name_fuzzy: query } : {}),
+  });
+  return response.entries.map((pv) => ({
+    value: pv.id,
+    label: formatPolicyOption(pv),
+  }));
 }
 
 const DEBOUNCE_MS = 300;
@@ -41,6 +48,7 @@ const DEBOUNCE_MS = 300;
 const PolicySelect: FC<{ defaultPolicyVersionId?: string }> = ({
   defaultPolicyVersionId,
 }) => {
+  const { repo } = use(AppContext);
   const [isPending, startTransition] = useTransition();
   const [policyVersionId, setPolicyVersionId] = useQueryState(
     "policyVersionId",
@@ -58,7 +66,7 @@ const PolicySelect: FC<{ defaultPolicyVersionId?: string }> = ({
   useEffect(() => {
     if (effectiveId && effectiveId !== lastResolvedId.current) {
       lastResolvedId.current = effectiveId;
-      searchPolicies("").then((options) => {
+      searchPolicies(repo, "").then((options) => {
         const match = options.find((o) => o.value === effectiveId);
         if (match) setSelected(match);
         else
@@ -68,7 +76,7 @@ const PolicySelect: FC<{ defaultPolicyVersionId?: string }> = ({
       lastResolvedId.current = "";
       setSelected(null);
     }
-  }, [effectiveId]);
+  }, [effectiveId, repo]);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -77,10 +85,10 @@ const PolicySelect: FC<{ defaultPolicyVersionId?: string }> = ({
     (inputValue: string, callback: (options: Option[]) => void) => {
       clearTimeout(debounceRef.current);
       debounceRef.current = setTimeout(() => {
-        searchPolicies(inputValue).then(callback);
+        searchPolicies(repo, inputValue).then(callback);
       }, DEBOUNCE_MS);
     },
-    [],
+    [repo],
   );
 
   return (

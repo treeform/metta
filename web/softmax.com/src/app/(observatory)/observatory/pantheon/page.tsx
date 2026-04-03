@@ -23,5 +23,5 @@ export default function PantheonPage() {
 }
 
 export const metadata: Metadata = {
-  title: "Pantheon | Observatory",
+  title: "Pantheon | Softmax Dashboard",
 };

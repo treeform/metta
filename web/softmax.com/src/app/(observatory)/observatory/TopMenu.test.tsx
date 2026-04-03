@@ -1,19 +1,39 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
-import { PropsWithChildren } from "react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import {
+  PropsWithChildren,
+  ReactElement,
+  ReactNode,
+  cloneElement,
+  isValidElement,
+  useState,
+} from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DISCORD_INVITE_URL } from "@/lib/constants";
 import { AppContext } from "./AppContext";
 import { TopMenu } from "./TopMenu";
 
-const { usePathnameMock, pushMock, refreshMock, toggleDebugPanelMock } =
-  vi.hoisted(() => ({
-    usePathnameMock: vi.fn(),
-    pushMock: vi.fn(),
-    refreshMock: vi.fn(),
-    toggleDebugPanelMock: vi.fn(),
-  }));
+const {
+  usePathnameMock,
+  pushMock,
+  refreshMock,
+  toggleDebugPanelMock,
+  openMock,
+} = vi.hoisted(() => ({
+  usePathnameMock: vi.fn(),
+  pushMock: vi.fn(),
+  refreshMock: vi.fn(),
+  toggleDebugPanelMock: vi.fn(),
+  openMock: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({
   usePathname: usePathnameMock,
@@ -39,28 +59,10 @@ vi.mock("next-auth/react", () => ({
   signOut: vi.fn(),
 }));
 
-vi.mock("@observatory/lib/debug/useDebugPanelVisible", () => ({
-  useDebugPanelVisible: () => ({
-    isVisible: false,
-    toggle: toggleDebugPanelMock,
-  }),
-}));
-
-vi.mock("@observatory/components/AutoRefreshBadge", () => ({
-  AutoRefreshBadge: () => <span data-testid="auto-refresh-badge">Auto</span>,
-}));
-
-vi.mock("@observatory/components/ThemeToggle", () => ({
-  ThemeToggle: () => <span data-testid="theme-toggle">Theme</span>,
-}));
-
 vi.mock("@floating-ui/react", () => ({
-  FloatingPortal: ({ children }: PropsWithChildren) => <>{children}</>,
   flip: () => ({}),
   offset: () => ({}),
   safePolygon: () => () => false,
-  useClick: () => ({}),
-  useDismiss: () => ({}),
   useFloating: () => ({
     refs: {
       setReference: () => {},
@@ -76,14 +78,70 @@ vi.mock("@floating-ui/react", () => ({
   }),
 }));
 
+vi.mock("@observatory/lib/debug/useDebugPanelVisible", () => ({
+  useDebugPanelVisible: () => ({
+    isVisible: false,
+    toggle: toggleDebugPanelMock,
+  }),
+}));
+
+vi.mock("@observatory/components/AutoRefreshBadge", () => ({
+  AutoRefreshBadge: () => <span data-testid="auto-refresh-badge">Auto</span>,
+}));
+
+vi.mock("@observatory/components/ThemeToggle", () => ({
+  ThemeToggle: () => <span data-testid="theme-toggle">Theme</span>,
+}));
+
+vi.mock("@observatory/components/Dropdown", () => ({
+  Dropdown: ({
+    children,
+    render,
+  }: PropsWithChildren<{
+    render(options: { close(): void }): ReactNode;
+  }>) => {
+    const [isOpen, setIsOpen] = useState(false);
+    const trigger = isValidElement<{ onClick?: () => void }>(children)
+      ? cloneElement(children as ReactElement<{ onClick?: () => void }>, {
+          onClick: () => {
+            const originalOnClick = children.props.onClick as
+              | (() => void)
+              | undefined;
+            originalOnClick?.();
+            setIsOpen((value) => !value);
+          },
+        })
+      : children;
+
+    return (
+      <div>
+        {trigger}
+        {isOpen ? render({ close: () => setIsOpen(false) }) : null}
+      </div>
+    );
+  },
+  DropdownMenu: ({ children }: PropsWithChildren) => <div>{children}</div>,
+  DropdownMenuItem: ({
+    title,
+    onClick,
+  }: {
+    title: string;
+    onClick: () => void;
+  }) => <button onClick={onClick}>{title}</button>,
+}));
+
 function renderTopMenu({
-  pathname = "/observatory/policies",
+  pathname = "/observatory/all-policies",
   isSoftmaxTeamMember = true,
   isSoftmaxAdmin = true,
+  isActuallySoftmaxTeamMember = isSoftmaxTeamMember,
+  actAsExternal = false,
 }: {
   pathname?: string;
   isSoftmaxTeamMember?: boolean;
   isSoftmaxAdmin?: boolean;
+  isActuallySoftmaxTeamMember?: boolean;
+  actAsExternal?: boolean;
 } = {}) {
   usePathnameMock.mockReturnValue(pathname);
 
@@ -93,10 +151,10 @@ function renderTopMenu({
         repo: {} as never,
         apiBaseUrl: "https://api.example.com",
         isSoftmaxTeamMember,
-        isActuallySoftmaxTeamMember: isSoftmaxTeamMember,
+        isActuallySoftmaxTeamMember,
         isSoftmaxAdmin,
         isActuallySoftmaxAdmin: isSoftmaxAdmin,
-        actAsExternal: false,
+        actAsExternal,
         toggleActAsExternal: vi.fn(),
       }}
     >
@@ -111,56 +169,172 @@ function renderTopMenu({
 describe("TopMenu", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal("open", openMock);
   });
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
-  it("keeps mobile controls separate from a swipeable tab strip", () => {
+  it("splits desktop and mobile navigation into distinct layouts", () => {
     renderTopMenu();
 
     expect(screen.getByTestId("top-menu-shell").className).toContain(
-      "flex-wrap",
+      "border-b",
     );
-    expect(screen.getByTestId("top-menu-shell").className).toContain(
-      "items-start",
-    );
-    expect(screen.getByTestId("top-menu-controls").className).toContain(
-      "flex-wrap",
-    );
-    expect(screen.getByTestId("top-menu-links-scroll").className).toContain(
+    expect(screen.getByTestId("desktop-top-nav").className).toContain("hidden");
+    expect(screen.getByTestId("desktop-nav-links").className).toContain(
       "overflow-x-auto",
     );
-    expect(screen.getByTestId("top-menu-links-scroll").className).toContain(
+    expect(screen.getByTestId("desktop-nav-links").className).toContain(
       "overflow-y-hidden",
     );
-    expect(screen.getByTestId("top-menu-links-scroll").className).toContain(
-      "md:basis-auto",
-    );
-    expect(screen.getByRole("link", { name: "Bardo" }).className).toContain(
+    expect(screen.getByTestId("desktop-top-nav-controls")).toBeTruthy();
+    expect(screen.getByTestId("mobile-top-nav").className).toContain(
       "md:hidden",
     );
+    const wordmarkLinks = screen.getAllByRole("link", { name: "Softmax" });
+    expect(wordmarkLinks).toHaveLength(2);
+    expect(wordmarkLinks[0].getAttribute("href")).toBe("/observatory");
+    expect(wordmarkLinks[1].getAttribute("href")).toBe("/observatory");
     expect(
-      screen.getByTestId("experimental-dropdown-desktop").className,
-    ).toContain("hidden");
-    expect(
-      screen.getByRole("link", { name: "Observatory" }).className,
-    ).toContain("overflow-hidden");
-    expect(screen.getByText("Observatory").className).toContain("truncate");
-    expect(screen.getByTestId("user-dropdown-trigger").className).toContain(
-      "truncate",
-    );
+      screen.getByRole("button", { name: "Open navigation menu" }),
+    ).toBeTruthy();
+    expect(screen.queryByTestId("mobile-nav-overlay")).toBeNull();
   });
 
-  it("does not render team-only navigation for external users", () => {
+  it("does not render team-only navigation sections for external users", () => {
     renderTopMenu({
       isSoftmaxTeamMember: false,
       isSoftmaxAdmin: false,
     });
 
-    expect(screen.queryByRole("link", { name: "Universe" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Bardo" })).toBeNull();
-    expect(screen.queryByTestId("experimental-dropdown-desktop")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open navigation menu" }),
+    );
+
+    expect(screen.queryByText("Admin")).toBeNull();
+    expect(screen.queryByText("Experimental")).toBeNull();
+    expect(screen.queryByText("Universe")).toBeNull();
+    expect(screen.queryByText("Bardo")).toBeNull();
+    expect(screen.queryAllByText("Freeplay").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText("Tournament").length).toBeGreaterThan(0);
+  });
+
+  it("opens a help menu with public docs, private docs for team members, and Discord help", () => {
+    renderTopMenu();
+
+    const helpButton = screen.getByRole("button", { name: "Help" });
+
+    fireEvent.click(helpButton);
+    fireEvent.click(screen.getByText("Public API docs"));
+    expect(openMock).toHaveBeenCalledWith(
+      "https://api.example.com/docs",
+      "_blank",
+    );
+
+    fireEvent.click(helpButton);
+    fireEvent.click(screen.getByText("Private API docs"));
+    expect(openMock).toHaveBeenCalledWith(
+      "/api/observatory/internal/docs",
+      "_blank",
+    );
+
+    fireEvent.click(helpButton);
+    fireEvent.click(screen.getByText("Get help on Discord"));
+    expect(openMock).toHaveBeenCalledWith(DISCORD_INVITE_URL, "_blank");
+  });
+
+  it("hides private docs from external users while keeping public docs and Discord help", () => {
+    renderTopMenu({
+      isSoftmaxTeamMember: false,
+      isSoftmaxAdmin: false,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+
+    expect(screen.getByText("Public API docs")).toBeTruthy();
+    expect(screen.queryByText("Private API docs")).toBeNull();
+    expect(screen.getByText("Get help on Discord")).toBeTruthy();
+  });
+
+  it("uses an account icon trigger and shows the current email in the menu", () => {
+    renderTopMenu();
+
+    expect(screen.getByRole("button", { name: "Account" })).toBeTruthy();
+    expect(
+      screen.queryByText("averylongemailaddress@example.softmax.com"),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+
+    expect(
+      screen.getByText("averylongemailaddress@example.softmax.com"),
+    ).toBeTruthy();
+    expect(screen.queryByText("Acting as: External")).toBeNull();
+  });
+
+  it("shows acting-as state only for internal users impersonating external", () => {
+    renderTopMenu({
+      isSoftmaxTeamMember: false,
+      isSoftmaxAdmin: false,
+      isActuallySoftmaxTeamMember: true,
+      actAsExternal: true,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+
+    expect(screen.getByText("Acting as: External")).toBeTruthy();
+  });
+
+  it("treats policy detail flows as part of my policies", () => {
+    renderTopMenu({
+      pathname: "/observatory/policies/versions/pv_123",
+    });
+
+    expect(
+      screen.getByRole("link", { name: /My Policies/i }).className,
+    ).toContain("text-[var(--accent-strong)]");
+    expect(screen.getByText("Admin").className).not.toContain(
+      "text-[var(--accent-strong)]",
+    );
+  });
+
+  it("opens a fullscreen mobile menu with expandable sections", () => {
+    renderTopMenu();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open navigation menu" }),
+    );
+
+    const overlay = screen.getByTestId("mobile-nav-overlay");
+
+    expect(overlay).toBeTruthy();
+    expect(
+      within(overlay).getByRole("button", { name: "Close navigation menu" }),
+    ).toBeTruthy();
+    expect(within(overlay).getByText("Home")).toBeTruthy();
+    expect(within(overlay).getByText("Freeplay")).toBeTruthy();
+    expect(within(overlay).getByText("Tournament")).toBeTruthy();
+    expect(within(overlay).getByText("SQL Query")).toBeTruthy();
+    expect(within(overlay).getByText("All Policies")).toBeTruthy();
+    expect(within(overlay).getByText("Account")).toBeTruthy();
+
+    fireEvent.click(
+      within(overlay).getByRole("button", { name: "Experimental" }),
+    );
+    expect(within(overlay).getByText("Universe")).toBeTruthy();
+    expect(within(overlay).getByText("Bardo")).toBeTruthy();
+    expect(within(overlay).getByText("Leaderboard")).toBeTruthy();
+
+    fireEvent.click(within(overlay).getByRole("button", { name: /Account/ }));
+    expect(
+      within(overlay).getAllByText("averylongemailaddress@example.softmax.com")
+        .length,
+    ).toBeGreaterThan(0);
+    expect(
+      within(overlay).getByRole("button", { name: "Account Settings" }),
+    ).toBeTruthy();
   });
 });

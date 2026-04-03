@@ -7,20 +7,28 @@ const AGENT_PROMPT_LABEL = "Let's follow softmax.com/play.md";
 const MONO_FONT = "ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace";
 const PROMPT_TILT = "-0.18deg";
 
-export function HomepageAgentPrompt() {
+export function AgentPromptCard() {
+  return <PromptCopyCard text={AGENT_PROMPT} label={AGENT_PROMPT_LABEL} />;
+}
+
+export function PromptCopyCard({
+  text,
+  label = text,
+}: {
+  text: string;
+  label?: string;
+}) {
   const [copied, setCopied] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
 
   const handleCopy = () => {
-    void navigator.clipboard.writeText(AGENT_PROMPT).then(() => {
+    void navigator.clipboard.writeText(text).then(() => {
       setCopied(true);
     });
   };
 
   useEffect(() => {
-    if (!copied) {
-      return;
-    }
+    if (!copied) return;
 
     const timeoutId = window.setTimeout(() => {
       setCopied(false);
@@ -34,6 +42,8 @@ export function HomepageAgentPrompt() {
   return (
     <div
       style={{
+        marginTop: "0.4rem",
+        marginBottom: "0.4rem",
         position: "relative",
         display: "grid",
         gridTemplateColumns: "minmax(0, 1fr) auto",
@@ -117,7 +127,7 @@ export function HomepageAgentPrompt() {
               color: "#f5f7f2",
             }}
           >
-            {AGENT_PROMPT_LABEL}
+            {label}
           </code>
         </div>
         <button

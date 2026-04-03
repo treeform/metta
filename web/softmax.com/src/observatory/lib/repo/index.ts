@@ -14,6 +14,7 @@ import type {
   JobStatus,
   LeaderboardEntry,
   MembershipHistoryEntry,
+  MyMembershipDetail,
   PoliciesResponse,
   PolicySummary,
   PolicyVersionRow,
@@ -66,6 +67,7 @@ export type {
   JobStatus,
   LeaderboardEntry,
   MembershipHistoryEntry,
+  MyMembershipDetail,
   PoliciesResponse,
   PolicyRow,
   PolicyStatsDetail,
@@ -502,18 +504,22 @@ export class Repo {
   async getPolicies(params?: {
     name_exact?: string;
     name_fuzzy?: string;
+    mine?: boolean;
     limit?: number;
     offset?: number;
+    sort?: "created_at" | "latest_version_created_at";
   }): Promise<PoliciesResponse> {
     const searchParams = new URLSearchParams();
     if (params?.name_exact)
       searchParams.append("name_exact", params.name_exact);
     if (params?.name_fuzzy)
       searchParams.append("name_fuzzy", params.name_fuzzy);
+    if (params?.mine) searchParams.append("mine", "true");
     if (params?.limit !== undefined)
       searchParams.append("limit", params.limit.toString());
     if (params?.offset !== undefined)
       searchParams.append("offset", params.offset.toString());
+    if (params?.sort) searchParams.append("sort", params.sort);
     const query = searchParams.toString();
     return this.apiCall<PoliciesResponse>(
       `/stats/policies${query ? `?${query}` : ""}`,
@@ -523,6 +529,7 @@ export class Repo {
   async getPolicyVersions(params?: {
     name_exact?: string;
     name_fuzzy?: string;
+    mine?: boolean;
     limit?: number;
     offset?: number;
   }): Promise<PolicyVersionsResponse> {
@@ -531,6 +538,7 @@ export class Repo {
       searchParams.append("name_exact", params.name_exact);
     if (params?.name_fuzzy)
       searchParams.append("name_fuzzy", params.name_fuzzy);
+    if (params?.mine) searchParams.append("mine", "true");
     if (params?.limit !== undefined)
       searchParams.append("limit", params.limit.toString());
     if (params?.offset !== undefined)
@@ -725,9 +733,15 @@ export class Repo {
     );
   }
 
-  async getSeasonPolicies(seasonName: string): Promise<PolicySummary[]> {
+  async getSeasonPolicies(
+    seasonName: string,
+    params?: { mine?: boolean },
+  ): Promise<PolicySummary[]> {
+    const searchParams = new URLSearchParams();
+    if (params?.mine) searchParams.append("mine", "true");
+    const query = searchParams.toString();
     return this.apiCall<PolicySummary[]>(
-      `/tournament/seasons/${encodePathSegment(seasonName)}/policies`,
+      `/tournament/seasons/${encodePathSegment(seasonName)}/policies${query ? `?${query}` : ""}`,
     );
   }
 
@@ -776,6 +790,16 @@ export class Repo {
   ): Promise<MembershipHistoryEntry[]> {
     return this.apiCall<MembershipHistoryEntry[]>(
       `/tournament/policies/${encodeURIComponent(policyVersionId)}/memberships`,
+    );
+  }
+
+  async getMyMemberships(): Promise<Record<string, string[]>> {
+    return this.apiCall<Record<string, string[]>>("/tournament/my-memberships");
+  }
+
+  async getMyMembershipsDetailed(): Promise<MyMembershipDetail[]> {
+    return this.apiCall<MyMembershipDetail[]>(
+      "/tournament/my-memberships-detailed",
     );
   }
 

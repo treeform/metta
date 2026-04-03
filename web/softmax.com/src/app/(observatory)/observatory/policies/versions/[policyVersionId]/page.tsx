@@ -91,6 +91,6 @@ export async function generateMetadata({
   const pvInfo = await repo.getPolicyVersion(policyVersionId);
   const policyDisplay = formatPolicyVersion(pvInfo, policyVersionId);
   return {
-    title: `${policyDisplay} | Observatory`,
+    title: `${policyDisplay} | Softmax Dashboard`,
   };
 }

@@ -519,6 +519,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/tournament/my-memberships-detailed": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get My Memberships Detailed
+     * @description Get season memberships for the authenticated user's policy versions, preserving season version.
+     */
+    get: operations["get_my_memberships_detailed_tournament_my_memberships_detailed_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/tournament/seasons/{season_name}/progress": {
     parameters: {
       query?: never;
@@ -1174,6 +1194,25 @@ export interface components {
        */
       max_steps: number;
     };
+    /** MyMembershipDetail */
+    MyMembershipDetail: {
+      /**
+       * Policy Version Id
+       * Format: uuid
+       * @description Policy version belonging to the authenticated user
+       */
+      policy_version_id: string;
+      /**
+       * Season Name
+       * @description Name of the season
+       */
+      season_name: string;
+      /**
+       * Season Version
+       * @description Version of the season
+       */
+      season_version: number;
+    };
     /** PoliciesResponse */
     PoliciesResponse: {
       /** Entries */
@@ -1250,6 +1289,12 @@ export interface components {
       };
       /** Version Count */
       version_count: number;
+      /** Latest Version Id */
+      latest_version_id?: string | null;
+      /** Latest Version */
+      latest_version?: number | null;
+      /** Latest Version Created At */
+      latest_version_created_at?: string | null;
     };
     /** PolicySummary */
     PolicySummary: {
@@ -1985,8 +2030,10 @@ export interface operations {
       query?: {
         name_exact?: string | null;
         name_fuzzy?: string | null;
+        mine?: boolean;
         limit?: number;
         offset?: number;
+        sort?: "created_at" | "latest_version_created_at";
       };
       header?: never;
       path?: never;
@@ -2839,6 +2886,26 @@ export interface operations {
           "application/json": {
             [key: string]: string[];
           };
+        };
+      };
+    };
+  };
+  get_my_memberships_detailed_tournament_my_memberships_detailed_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MyMembershipDetail"][];
         };
       };
     };

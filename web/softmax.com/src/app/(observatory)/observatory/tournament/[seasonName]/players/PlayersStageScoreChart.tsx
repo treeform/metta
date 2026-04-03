@@ -29,6 +29,7 @@ export type PolicyStageSeries = {
 };
 
 type PlayersStageScoreChartProps = {
+  initialFocusedPolicyIds?: string[];
   stages: ChartStage[];
   series: PolicyStageSeries[];
   chartHeight?: number;
@@ -64,6 +65,7 @@ const escapeHtml = (value: string): string =>
     .replaceAll('"', "&quot;");
 
 export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
+  initialFocusedPolicyIds = [],
   stages,
   series,
   chartHeight,
@@ -86,6 +88,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
     hasFocusedPolicies,
     toggleFocusedPolicy,
   } = useFocusedPolicies({
+    initialFocusedPolicyIds,
     validPolicyIds: allPolicyIds,
     orderedPolicyIds: allPolicyIds,
   });

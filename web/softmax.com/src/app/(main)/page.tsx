@@ -9,7 +9,7 @@
 
 import { CogsguardScreenshotGallery } from "@/components/CogsguardScreenshotGallery";
 import { HomepageAuthLink } from "@/components/HomepageAuthLink";
-import { HomepageAgentPrompt } from "@/components/HomepageAgentPrompt";
+import { AgentPromptCard } from "@/components/PromptCopyCard";
 import { HomepageHeroVideo } from "@/components/HomepageHeroVideo";
 import { MissionMurmurationBirds } from "@/components/MissionMurmurationBirds";
 import { TrackedLink } from "@/components/analytics/TrackedLink";
@@ -568,7 +568,7 @@ export default function Home() {
                     Tell your agent:
                   </p>
                   <div>
-                    <HomepageAgentPrompt />
+                    <AgentPromptCard />
                   </div>
                 </CogamesOverviewItem>
 

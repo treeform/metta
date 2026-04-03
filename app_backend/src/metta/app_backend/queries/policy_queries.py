@@ -2,7 +2,9 @@
 # SQLModel's Relationship() returns the target type, not SQLAlchemy's InstrumentedAttribute,
 # causing false positives on join() and selectinload() calls.
 
-from typing import Any
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import func, union
@@ -36,6 +38,15 @@ class PolicyNameTakenError(Exception):
         super().__init__(
             f"Policy name '{name}' is already taken by user '{existing_user_id}'. Please choose a different name."
         )
+
+
+@dataclass(frozen=True)
+class PolicyListRow:
+    policy: Policy
+    version_count: int
+    latest_version_id: UUID | None
+    latest_version: int | None
+    latest_version_created_at: datetime | None
 
 
 @with_db
@@ -118,26 +129,72 @@ async def get_policy_version_with_name(
 async def get_policies(
     name_exact: str | None = None,
     name_fuzzy: str | None = None,
+    user_id: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    sort: Literal["created_at", "latest_version_created_at"] = "created_at",
     visible_to_user_id: str | None = None,
     filter_visibility: bool = False,
-) -> tuple[list[tuple[Policy, int]], int]:
+) -> tuple[list[PolicyListRow], int]:
     session = get_db()
+
+    policy_versions = select(
+        col(PolicyVersion.id).label("id"),
+        col(PolicyVersion.policy_id).label("policy_id"),
+        col(PolicyVersion.version).label("version"),
+        col(PolicyVersion.created_at).label("created_at"),
+    )
+
+    if filter_visibility:
+        visible_pv_ids = _visible_pv_ids_subquery(visible_to_user_id)
+        policy_versions = policy_versions.where(col(PolicyVersion.id).in_(visible_pv_ids))
+
+    policy_versions = policy_versions.subquery()
 
     version_counts = (
         select(
-            col(PolicyVersion.policy_id).label("policy_id"),
-            func.count(col(PolicyVersion.id)).label("version_count"),
+            policy_versions.c.policy_id.label("policy_id"),
+            func.count(policy_versions.c.id).label("version_count"),
         )
-        .group_by(col(PolicyVersion.policy_id))
+        .group_by(policy_versions.c.policy_id)
         .subquery()
     )
 
-    query = select(
-        Policy,
-        func.coalesce(version_counts.c.version_count, 0).label("version_count"),
-    ).outerjoin(version_counts, version_counts.c.policy_id == col(Policy.id))
+    latest_versions_ranked = select(  # pyright: ignore[reportCallIssue]
+        policy_versions.c.policy_id.label("policy_id"),
+        policy_versions.c.id.label("latest_version_id"),
+        policy_versions.c.version.label("latest_version"),
+        policy_versions.c.created_at.label("latest_version_created_at"),
+        func.row_number()
+        .over(
+            partition_by=policy_versions.c.policy_id,
+            order_by=(policy_versions.c.created_at.desc(), policy_versions.c.version.desc()),
+        )
+        .label("row_number"),
+    ).subquery()
+
+    latest_versions = (
+        select(
+            latest_versions_ranked.c.policy_id,
+            latest_versions_ranked.c.latest_version_id,
+            latest_versions_ranked.c.latest_version,
+            latest_versions_ranked.c.latest_version_created_at,
+        )
+        .where(latest_versions_ranked.c.row_number == 1)
+        .subquery()
+    )
+
+    query = (
+        select(  # pyright: ignore[reportCallIssue]
+            Policy,
+            func.coalesce(version_counts.c.version_count, 0).label("version_count"),
+            latest_versions.c.latest_version_id,
+            latest_versions.c.latest_version,
+            latest_versions.c.latest_version_created_at,
+        )
+        .outerjoin(version_counts, version_counts.c.policy_id == col(Policy.id))
+        .outerjoin(latest_versions, latest_versions.c.policy_id == col(Policy.id))
+    )
     count_query = select(func.count()).select_from(Policy)
 
     if name_exact:
@@ -148,19 +205,36 @@ async def get_policies(
         query = query.where(col(Policy.name).ilike(f"%{name_fuzzy}%"))
         count_query = count_query.where(col(Policy.name).ilike(f"%{name_fuzzy}%"))
 
-    # Visibility filtering: only show policies that have at least one visible version
-    if filter_visibility:
-        visible_pv_ids = _visible_pv_ids_subquery(visible_to_user_id)
-        has_visible_version = select(PolicyVersion.policy_id).where(col(PolicyVersion.id).in_(visible_pv_ids))
+    if user_id is not None:
+        query = query.where(Policy.user_id == user_id)
+        count_query = count_query.where(Policy.user_id == user_id)
 
-        # policies always have at least one version, so filtering for visible versions is ok
+    if filter_visibility:
+        has_visible_version = select(policy_versions.c.policy_id)
         query = query.where(col(Policy.id).in_(has_visible_version))
         count_query = count_query.where(col(Policy.id).in_(has_visible_version))
 
     total = (await session.execute(count_query)).scalar_one()
 
-    rows = await session.execute(query.order_by(col(Policy.created_at).desc()).limit(limit).offset(offset))
-    policies = [(policy, int(version_count)) for policy, version_count in rows.all()]
+    if sort == "latest_version_created_at":
+        query = query.order_by(
+            latest_versions.c.latest_version_created_at.desc().nulls_last(),
+            col(Policy.created_at).desc(),
+        )
+    else:
+        query = query.order_by(col(Policy.created_at).desc())
+
+    rows = await session.execute(query.limit(limit).offset(offset))
+    policies = [
+        PolicyListRow(
+            policy=policy,
+            version_count=int(version_count),
+            latest_version_id=latest_version_id,
+            latest_version=latest_version,
+            latest_version_created_at=latest_version_created_at,
+        )
+        for policy, version_count, latest_version_id, latest_version, latest_version_created_at in rows.all()
+    ]
 
     return policies, total
 

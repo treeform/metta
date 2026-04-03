@@ -212,6 +212,12 @@ class MembershipHistoryEntry(BaseModel):
     created_at: str = Field(description="ISO 8601 timestamp of the membership change")
 
 
+class MyMembershipDetail(BaseModel):
+    policy_version_id: UUID = Field(description="Policy version belonging to the authenticated user")
+    season_name: str = Field(description="Name of the season")
+    season_version: int = Field(description="Version of the season")
+
+
 class PoolInfo(BaseModel):
     id: UUID | None = Field(default=None, description="Database identifier of the pool")
     name: str = Field(description="Name of the pool")
@@ -1498,6 +1504,35 @@ def create_tournament_router() -> APIRouter:
             result[pv_id_str].append(season_name)
 
         return result
+
+    @router.get("/my-memberships-detailed")
+    @timed_http_handler
+    async def get_my_memberships_detailed(
+        user: ExternalUser, session: AsyncSession = Depends(get_session)
+    ) -> list[MyMembershipDetail]:
+        """Get season memberships for the authenticated user's policy versions, preserving season version."""
+        query = (
+            select(PoolPlayer.policy_version_id, Season.name, Season.version)
+            .join(PoolPlayer.pool)
+            .join(Pool.season)
+            .join(PoolPlayer.policy_version)
+            .join(PolicyVersion.policy)
+            .where(Policy.user_id == user.id)
+            .distinct()
+            .order_by(col(Season.name).asc(), col(Season.version).desc(), col(PoolPlayer.policy_version_id).asc())
+        )
+        if not user.is_softmax_team_member:
+            query = query.where(col(Season.public).is_(True))
+        rows = (await session.execute(query)).all()
+
+        return [
+            MyMembershipDetail(
+                policy_version_id=policy_version_id,
+                season_name=season_name,
+                season_version=season_version,
+            )
+            for policy_version_id, season_name, season_version in rows
+        ]
 
     @router.get("/seasons/{season_name}/progress")
     @timed_http_handler

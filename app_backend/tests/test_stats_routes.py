@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -94,6 +95,159 @@ async def test_get_policies_with_filters(test_client: TestClient, softmax_header
     assert body["total_count"] == 2
     names = {e["name"] for e in body["entries"]}
     assert names == {"alpha-policy", "beta-policy"}
+
+
+@pytest.mark.asyncio
+async def test_get_my_policies(test_client: TestClient, softmax_headers: dict[str, str]) -> None:
+    my_user = "debug_user_id"
+    other_user = "other@example.com"
+
+    my_created_at = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
+    my_latest_created_at = datetime(2026, 3, 5, 18, 30, tzinfo=UTC)
+
+    async with db_session() as session:
+        my_policy = Policy(name="my-policy", user_id=my_user, created_at=my_created_at)
+        other_policy = Policy(
+            name="other-policy",
+            user_id=other_user,
+            created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        )
+        session.add(my_policy)
+        session.add(other_policy)
+        await session.flush()
+
+        my_v1 = PolicyVersion(
+            policy_id=my_policy.id,
+            version=1,
+            created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+        )
+        my_v2 = PolicyVersion(
+            policy_id=my_policy.id,
+            version=2,
+            created_at=my_latest_created_at,
+        )
+        other_v1 = PolicyVersion(
+            policy_id=other_policy.id,
+            version=1,
+            created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        )
+        session.add(my_v1)
+        session.add(my_v2)
+        session.add(other_v1)
+        await session.flush()
+
+        my_policy_id = my_policy.id
+        my_latest_version_id = my_v2.id
+
+    response = test_client.get("/stats/policies", params={"mine": "true"}, headers=softmax_headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_count"] == 1
+    assert len(body["entries"]) == 1
+    assert body["entries"][0]["id"] == str(my_policy_id)
+    assert body["entries"][0]["name"] == "my-policy"
+    assert body["entries"][0]["version_count"] == 2
+    assert body["entries"][0]["latest_version_id"] == str(my_latest_version_id)
+    assert body["entries"][0]["latest_version"] == 2
+    assert body["entries"][0]["latest_version_created_at"] == "2026-03-05T18:30:00Z"
+
+
+@pytest.mark.asyncio
+async def test_get_policies_can_sort_by_latest_version_created_at(
+    test_client: TestClient, softmax_headers: dict[str, str]
+) -> None:
+    user = "debug_user_id"
+
+    async with db_session() as session:
+        older_policy = Policy(
+            name="older-policy",
+            user_id=user,
+            created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+        )
+        newer_policy = Policy(
+            name="newer-policy",
+            user_id=user,
+            created_at=datetime(2026, 3, 3, 12, 0, tzinfo=UTC),
+        )
+        session.add(older_policy)
+        session.add(newer_policy)
+        await session.flush()
+
+        older_latest = PolicyVersion(
+            policy_id=older_policy.id,
+            version=2,
+            created_at=datetime(2026, 3, 6, 12, 0, tzinfo=UTC),
+        )
+        newer_latest = PolicyVersion(
+            policy_id=newer_policy.id,
+            version=1,
+            created_at=datetime(2026, 3, 4, 12, 0, tzinfo=UTC),
+        )
+        session.add(
+            PolicyVersion(
+                policy_id=older_policy.id,
+                version=1,
+                created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+            )
+        )
+        session.add(older_latest)
+        session.add(newer_latest)
+        await session.flush()
+
+    response = test_client.get(
+        "/stats/policies",
+        params={"mine": "true", "sort": "latest_version_created_at"},
+        headers=softmax_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    names = [entry["name"] for entry in body["entries"]]
+    assert names[:2] == ["older-policy", "newer-policy"]
+    assert body["entries"][0]["latest_version"] == 2
+    assert body["entries"][1]["latest_version"] == 1
+
+
+@pytest.mark.asyncio
+async def test_get_policies_sorts_versionless_policies_last_by_latest_version_created_at(
+    test_client: TestClient, softmax_headers: dict[str, str]
+) -> None:
+    user = "debug_user_id"
+
+    async with db_session() as session:
+        versionless_policy = Policy(
+            name="versionless-policy",
+            user_id=user,
+            created_at=datetime(2026, 3, 7, 12, 0, tzinfo=UTC),
+        )
+        versioned_policy = Policy(
+            name="versioned-policy",
+            user_id=user,
+            created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+        )
+        session.add(versionless_policy)
+        session.add(versioned_policy)
+        await session.flush()
+
+        session.add(
+            PolicyVersion(
+                policy_id=versioned_policy.id,
+                version=1,
+                created_at=datetime(2026, 3, 6, 12, 0, tzinfo=UTC),
+            )
+        )
+        await session.flush()
+
+    response = test_client.get(
+        "/stats/policies",
+        params={"mine": "true", "sort": "latest_version_created_at"},
+        headers=softmax_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    names = [entry["name"] for entry in body["entries"]]
+    assert names[:2] == ["versioned-policy", "versionless-policy"]
+    assert body["entries"][0]["latest_version"] == 1
+    assert body["entries"][1]["latest_version"] is None
 
 
 @pytest.mark.asyncio

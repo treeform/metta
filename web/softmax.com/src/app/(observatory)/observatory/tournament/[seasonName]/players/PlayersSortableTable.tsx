@@ -102,6 +102,9 @@ export type PlayersTableRow = {
 };
 
 type PlayersSortableTableProps = {
+  highlightedPolicyIds?: string[];
+  initialFocusedPolicyIds?: string[];
+  mode?: SeasonTabMode;
   seasonName: string;
   hasTournamentProgress: boolean;
   showEnteredColumn: boolean;
@@ -114,6 +117,9 @@ function defaultSortDirection(sortKey: SortKey): SortDirection {
 }
 
 export function PlayersSortableTable({
+  highlightedPolicyIds = [],
+  initialFocusedPolicyIds = [],
+  mode,
   seasonName,
   hasTournamentProgress,
   showEnteredColumn,
@@ -122,11 +128,15 @@ export function PlayersSortableTable({
 }: PlayersSortableTableProps) {
   const { isSoftmaxAdmin } = use(AppContext);
   const pathname = usePathname();
-  const mode: SeasonTabMode = pathname.startsWith("/observatory/freeplay")
-    ? "freeplay"
-    : "tournament";
+  const effectiveMode: SeasonTabMode =
+    mode ??
+    (pathname.startsWith("/observatory/freeplay") ? "freeplay" : "tournament");
   const [sortState, setSortState] = useState<SortState>(null);
   const allPolicyIds = useMemo(() => rows.map((row) => row.policyId), [rows]);
+  const highlightedPolicyIdSet = useMemo(
+    () => new Set(highlightedPolicyIds),
+    [highlightedPolicyIds],
+  );
   const {
     focusedPolicyIds,
     focusedPolicyIdSet,
@@ -134,6 +144,7 @@ export function PlayersSortableTable({
     setFocusedPolicyIds,
     toggleFocusedPolicy,
   } = useFocusedPolicies({
+    initialFocusedPolicyIds,
     validPolicyIds: allPolicyIds,
     orderedPolicyIds: allPolicyIds,
   });
@@ -300,10 +311,16 @@ export function PlayersSortableTable({
       <TableBody>
         {sortedRows.map((row) => {
           const isFocused = focusedPolicyIdSet.has(row.policyId);
+          const isHighlighted = highlightedPolicyIdSet.has(row.policyId);
           const focusColor = getPolicyColor(row.defaultRank);
 
           return (
-            <TR key={row.policyId}>
+            <TR
+              key={row.policyId}
+              className={clsx(
+                isHighlighted && "bg-blue-50/70 dark:bg-blue-950/20",
+              )}
+            >
               <TD className="text-center">
                 <button
                   type="button"
@@ -337,12 +354,19 @@ export function PlayersSortableTable({
                 </button>
               </TD>
               <TD className="text-left">
-                <StyledLink
-                  href={policyVersionRoute(row.policyId)}
-                  className="font-medium"
-                >
-                  {row.policyLabel}
-                </StyledLink>
+                <div className="flex items-center gap-2">
+                  <StyledLink
+                    href={policyVersionRoute(row.policyId)}
+                    className="font-medium"
+                  >
+                    {row.policyLabel}
+                  </StyledLink>
+                  {isHighlighted && (
+                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-blue-700 uppercase dark:bg-blue-950/50 dark:text-blue-300">
+                      You
+                    </span>
+                  )}
+                </div>
               </TD>
               {showEnteredColumn ? (
                 <TD className="text-foreground-muted text-left text-sm">
@@ -399,7 +423,7 @@ export function PlayersSortableTable({
                             ? undefined
                             : [column.key],
                           policy_version_ids: [row.policyId],
-                          mode,
+                          mode: effectiveMode,
                         })}
                         className="text-foreground-muted cursor-pointer text-xs no-underline transition-colors hover:text-blue-600 dark:hover:text-blue-400"
                       >

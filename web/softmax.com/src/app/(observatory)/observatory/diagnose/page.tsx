@@ -26,5 +26,5 @@ export default function DiagnosePage() {
 }
 
 export const metadata: Metadata = {
-  title: "Diagnose | Observatory",
+  title: "Diagnose | Softmax Dashboard",
 };

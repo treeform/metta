@@ -3,7 +3,7 @@ import re
 import tempfile
 import uuid
 from datetime import datetime
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Literal, Optional
 
 import aioboto3
 import duckdb
@@ -53,12 +53,18 @@ class PolicyRow(Ownable):
     created_at: datetime
     attributes: dict[str, Any]
     version_count: int
+    latest_version_id: uuid.UUID | None = None
+    latest_version: int | None = None
+    latest_version_created_at: datetime | None = None
 
     @classmethod
     def from_model(
         cls,
         policy: Policy,
         version_count: int | None = None,
+        latest_version_id: uuid.UUID | None = None,
+        latest_version: int | None = None,
+        latest_version_created_at: datetime | None = None,
     ) -> "PolicyRow":
         return cls(
             id=policy.id,
@@ -69,6 +75,9 @@ class PolicyRow(Ownable):
             version_count=(
                 version_count if version_count is not None else (len(policy.versions) if policy.versions else 0)
             ),
+            latest_version_id=latest_version_id,
+            latest_version=latest_version,
+            latest_version_created_at=latest_version_created_at,
         )
 
 
@@ -565,19 +574,34 @@ def create_stats_router() -> APIRouter:
         user: MaybeAuthenticatedUser,
         name_exact: Optional[str] = None,
         name_fuzzy: Optional[str] = None,
+        mine: bool = Query(default=False),
         limit: int = 50,
         offset: int = 0,
+        sort: Literal["created_at", "latest_version_created_at"] = Query(default="created_at"),
     ) -> PoliciesResponse:
+        if mine and not user:
+            raise HTTPException(status_code=401, detail="Authentication required for mine=true")
         filter_visibility = not (user and user.is_softmax_team_member)
         policies, total_count = await policy_queries.get_policies(
             name_exact=name_exact,
             name_fuzzy=name_fuzzy,
+            user_id=user.id if mine and user else None,
             limit=limit,
             offset=offset,
+            sort=sort,
             visible_to_user_id=user.id if user else None,
             filter_visibility=filter_visibility,
         )
-        entries = [PolicyRow.from_model(policy, version_count) for policy, version_count in policies]
+        entries = [
+            PolicyRow.from_model(
+                row.policy,
+                row.version_count,
+                latest_version_id=row.latest_version_id,
+                latest_version=row.latest_version,
+                latest_version_created_at=row.latest_version_created_at,
+            )
+            for row in policies
+        ]
         await fill_user_data(entries, current_user=user)
         return PoliciesResponse(entries=entries, total_count=total_count)
 

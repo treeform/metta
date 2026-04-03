@@ -10,6 +10,7 @@ import {
 } from "./focusPolicyQuery";
 
 type UseFocusedPoliciesArgs = {
+  initialFocusedPolicyIds?: string[];
   validPolicyIds: string[];
   orderedPolicyIds: string[];
 };
@@ -23,6 +24,7 @@ type UseFocusedPoliciesResult = {
 };
 
 export function useFocusedPolicies({
+  initialFocusedPolicyIds = [],
   validPolicyIds,
   orderedPolicyIds,
 }: UseFocusedPoliciesArgs): UseFocusedPoliciesResult {
@@ -38,8 +40,10 @@ export function useFocusedPolicies({
     const rawPolicyIds = parseFocusedPolicyIds(
       searchParams.get(FOCUS_POLICY_QUERY_KEY),
     );
-    return rawPolicyIds.filter((policyId) => validPolicyIdSet.has(policyId));
-  }, [searchParams, validPolicyIdSet]);
+    const basePolicyIds =
+      rawPolicyIds.length > 0 ? rawPolicyIds : initialFocusedPolicyIds;
+    return basePolicyIds.filter((policyId) => validPolicyIdSet.has(policyId));
+  }, [initialFocusedPolicyIds, searchParams, validPolicyIdSet]);
 
   const focusedPolicyIdSet = useMemo(
     () => new Set(focusedPolicyIds),

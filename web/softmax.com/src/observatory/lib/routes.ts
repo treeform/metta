@@ -6,12 +6,40 @@ function competitionBasePath(mode?: SeasonTabMode): string {
     : "/observatory/tournament";
 }
 
+export function homeRoute() {
+  return "/observatory/home";
+}
+
+export function leaderboardRoute(params?: { season?: string | null }) {
+  const searchParams = new URLSearchParams();
+  if (params?.season) {
+    const trimmed = params.season.trim();
+    if (trimmed) searchParams.set("season", trimmed);
+  }
+  const query = searchParams.toString();
+  return query
+    ? `/observatory/leaderboard?${query}`
+    : "/observatory/leaderboard";
+}
+
+export function seasonLeaderboardLandingRoute(seasonName: string) {
+  return `/observatory/leaderboard/${encodeURIComponent(seasonName)}`;
+}
+
+export function myPoliciesRoute() {
+  return "/observatory/my-policies";
+}
+
 export function policiesRoute() {
-  return "/observatory/policies";
+  return "/observatory/all-policies";
 }
 
 export function policyRoute(policyId: string) {
   return `/observatory/policies/${policyId}`;
+}
+
+export function policyExperimentalRoute(policyId: string) {
+  return `/observatory/policies-experimental/${policyId}`;
 }
 
 export function policyVersionRoute(policyVersionId: string) {

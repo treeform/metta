@@ -43,5 +43,5 @@ export default async function BardoPage({
 }
 
 export const metadata: Metadata = {
-  title: "Bardo | Observatory",
+  title: "Bardo | Softmax Dashboard",
 };

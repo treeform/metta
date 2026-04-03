@@ -5,7 +5,7 @@ export default function MatchesLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <Card>{children}</Card>;
+  return <Card title="Matches">{children}</Card>;
 }
 
 export async function generateMetadata({
@@ -13,6 +13,6 @@ export async function generateMetadata({
 }: PageProps<"/observatory/tournament/[seasonName]/matches">) {
   const { seasonName } = await params;
   return {
-    title: `Matches for Season ${seasonName} | Observatory`,
+    title: `Matches for Season ${seasonName} | Softmax Dashboard`,
   };
 }

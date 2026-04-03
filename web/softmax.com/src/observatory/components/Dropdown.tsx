@@ -16,8 +16,9 @@ import { FC, PropsWithChildren, ReactNode, useCallback, useState } from "react";
 export const Dropdown: FC<
   PropsWithChildren<{
     render(options: { close(): void }): ReactNode;
+    contentClassName?: string;
   }>
-> = ({ render, children }) => {
+> = ({ render, children, contentClassName }) => {
   const [isOpen, setIsOpen] = useState(false);
 
   const { refs, floatingStyles, context } = useFloating({
@@ -45,7 +46,12 @@ export const Dropdown: FC<
         <FloatingPortal>
           <div
             ref={refs.setFloating}
-            className="border-border-strong bg-surface z-50 rounded-md border shadow-xl"
+            className={[
+              "border-border bg-surface z-50 rounded-xl border shadow-lg",
+              contentClassName,
+            ]
+              .filter(Boolean)
+              .join(" ")}
             style={floatingStyles}
             {...getFloatingProps()}
           >
@@ -68,7 +74,7 @@ export const DropdownMenuItem: FC<{ title: string; onClick: () => void }> = ({
   return (
     <div
       onClick={onClick}
-      className="text-foreground-subtle hover:text-foreground cursor-pointer px-3 py-1.5 text-sm transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
+      className="text-foreground-subtle hover:text-foreground hover:bg-surface-alt cursor-pointer px-3 py-1.5 text-sm transition-colors"
     >
       {title}
     </div>
