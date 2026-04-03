@@ -30,7 +30,7 @@ class ServiceAccountResponseBase(Ownable):
 
 class ServiceAccountCreate(BaseModel):
     name: str
-    is_external: bool = False
+    softmax_team_member: bool = False
 
 
 class ServiceAccountCreateResponse(ServiceAccountResponseBase):
@@ -53,13 +53,13 @@ def create_service_accounts_router() -> APIRouter:
                 status_code=401, detail="Service accounts are not authorized to create other service accounts"
             )
 
-        prefix = TokenPrefixType.EXTERNAL if service_account.is_external else TokenPrefixType.SOFTMAX
+        prefix = TokenPrefixType.SOFTMAX if service_account.softmax_team_member else TokenPrefixType.EXTERNAL
         (token, hashed_token) = generate_token_pair(prefix=prefix)
         preview = generate_token_preview(token)
 
         async with db_session() as session:
             db_service_account = ServiceAccount(
-                **service_account.model_dump(exclude={"is_external"}),
+                **service_account.model_dump(exclude={"softmax_team_member"}),
                 user_id=user.id,
                 token_hash=hashed_token,
                 token_prefix=prefix,

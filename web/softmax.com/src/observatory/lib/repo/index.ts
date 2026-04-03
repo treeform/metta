@@ -392,11 +392,11 @@ export class Repo {
 
   async createServiceAccount(
     name: string,
-    isExternal: boolean = false,
+    softmaxTeamMember: boolean = false,
   ): Promise<ServiceAccountCreateResponse> {
     return this.apiCallWithBody<ServiceAccountCreateResponse>(
       "/service-accounts",
-      { name, is_external: isExternal },
+      { name, softmax_team_member: softmaxTeamMember },
     );
   }
 

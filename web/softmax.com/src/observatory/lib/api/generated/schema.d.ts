@@ -2582,10 +2582,10 @@ export interface components {
       /** Name */
       name: string;
       /**
-       * Is External
+       * Softmax Team Member
        * @default false
        */
-      is_external: boolean;
+      softmax_team_member: boolean;
     };
     /** ServiceAccountCreateResponse */
     ServiceAccountCreateResponse: {

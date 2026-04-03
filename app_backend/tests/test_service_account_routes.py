@@ -16,7 +16,7 @@ class TestServiceAccountRoutes:
         # Tokens only returned once on create
         assert "token" in sa_1
         assert "token_hash" not in sa_1
-        assert sa_1["token"].startswith("ssa_")
+        assert sa_1["token"].startswith("ext_")
 
         assert "id" in sa_1
         id_1 = sa_1["id"]
@@ -94,14 +94,18 @@ class TestServiceAccountRoutes:
         token_headers = {"Authorization": f"Bearer {token}"}
         response = test_client.get("/whoami", headers=token_headers)
         assert response.status_code == 200
-        # Email is synthesised from the creator's user id (debug_user_id) and their softmax membership
-        assert response.json()["user_email"] == "admin+debug_user_id@serviceaccounts.softmax.com"
+        # Default service accounts are external (not softmax team members)
+        assert response.json()["user_email"] == "external+debug_user_id@serviceaccounts.softmax.com"
 
     def test_service_account_cannot_create_service_account(
         self, test_client: TestClient, softmax_headers: dict[str, str]
     ):
-        # Create a service account and grab its one-time token
-        response = test_client.post("/service-accounts", json={"name": "bot"}, headers=softmax_headers)
+        # Create a softmax team member service account and grab its one-time token
+        response = test_client.post(
+            "/service-accounts",
+            json={"name": "bot", "softmax_team_member": True},
+            headers=softmax_headers,
+        )
         assert response.status_code == 200
         token = response.json()["token"]
 
@@ -110,20 +114,20 @@ class TestServiceAccountRoutes:
         response = test_client.post("/service-accounts", json={"name": "nested-bot"}, headers=token_headers)
         assert response.status_code == 401
 
-    def test_create_external_service_account(self, test_client: TestClient, softmax_headers: dict[str, str]):
+    def test_create_softmax_team_member_service_account(self, test_client: TestClient, softmax_headers: dict[str, str]):
         response = test_client.post(
-            "/service-accounts", json={"name": "ext-account", "is_external": True}, headers=softmax_headers
+            "/service-accounts",
+            json={"name": "team-account", "softmax_team_member": True},
+            headers=softmax_headers,
         )
         assert response.status_code == 200
         sa = response.json()
-        assert sa["token"].startswith("ext_")
+        assert sa["token"].startswith("ssa_")
 
-    def test_external_service_account_not_softmax_team_member(
+    def test_default_service_account_not_softmax_team_member(
         self, test_client: TestClient, softmax_headers: dict[str, str]
     ):
-        response = test_client.post(
-            "/service-accounts", json={"name": "ext-auth", "is_external": True}, headers=softmax_headers
-        )
+        response = test_client.post("/service-accounts", json={"name": "default-auth"}, headers=softmax_headers)
         assert response.status_code == 200
         token = response.json()["token"]
 
@@ -134,16 +138,32 @@ class TestServiceAccountRoutes:
         assert data["is_softmax_team_member"] is False
         assert data["user_email"] == "external+debug_user_id@serviceaccounts.softmax.com"
 
-    def test_external_service_account_denied_softmax_routes(
+    def test_softmax_team_member_service_account_has_access(
         self, test_client: TestClient, softmax_headers: dict[str, str]
     ):
         response = test_client.post(
-            "/service-accounts", json={"name": "ext-denied", "is_external": True}, headers=softmax_headers
+            "/service-accounts",
+            json={"name": "team-access", "softmax_team_member": True},
+            headers=softmax_headers,
         )
         assert response.status_code == 200
         token = response.json()["token"]
 
-        # External service accounts should be denied on softmax-only routes
+        token_headers = {"Authorization": f"Bearer {token}"}
+        response = test_client.get("/whoami", headers=token_headers)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["is_softmax_team_member"] is True
+        assert data["user_email"] == "admin+debug_user_id@serviceaccounts.softmax.com"
+
+    def test_default_service_account_denied_softmax_routes(
+        self, test_client: TestClient, softmax_headers: dict[str, str]
+    ):
+        response = test_client.post("/service-accounts", json={"name": "ext-denied"}, headers=softmax_headers)
+        assert response.status_code == 200
+        token = response.json()["token"]
+
+        # Default (non-team-member) service accounts should be denied on softmax-only routes
         token_headers = {"Authorization": f"Bearer {token}"}
         response = test_client.get("/service-accounts", headers=token_headers)
         assert response.status_code == 403
