@@ -163,9 +163,9 @@ def test_default_winner_policy_version_prefers_default_season_leader(monkeypatch
     calls: list[tuple[str, Any]] = []
 
     class _FakeCommissioner:
-        async def get_leaderboard(self, pool_name: str | None = None) -> list[tuple[Any, float, int]]:
-            calls.append(("get_leaderboard", pool_name))
-            return [(default_policy_id, 1.23, 9)]
+        async def get_leaderboard_with_stats(self, pool_name: str | None = None) -> list[Any]:
+            calls.append(("get_leaderboard_with_stats", pool_name))
+            return [SimpleNamespace(policy_version_id=default_policy_id, score=1.23, match_count=9)]
 
     async def fake_build_commissioner(season_name: str, *, season_id: Any) -> _FakeCommissioner:
         calls.append(("build_commissioner", (season_name, season_id)))
@@ -183,7 +183,7 @@ def test_default_winner_policy_version_prefers_default_season_leader(monkeypatch
     assert winner_season_name == "beta-cvc"
     assert calls == [
         ("build_commissioner", ("beta-cvc", default_season_id)),
-        ("get_leaderboard", None),
+        ("get_leaderboard_with_stats", None),
     ]
 
 
@@ -206,11 +206,11 @@ def test_default_winner_policy_version_falls_back_when_default_has_no_leader(mon
     calls: list[tuple[str, Any]] = []
 
     class _FakeCommissioner:
-        def __init__(self, leaderboard: list[tuple[Any, float, int]]) -> None:
+        def __init__(self, leaderboard: list[Any]) -> None:
             self._leaderboard = leaderboard
 
-        async def get_leaderboard(self, pool_name: str | None = None) -> list[tuple[Any, float, int]]:
-            calls.append(("get_leaderboard", pool_name))
+        async def get_leaderboard_with_stats(self, pool_name: str | None = None) -> list[Any]:
+            calls.append(("get_leaderboard_with_stats", pool_name))
             return self._leaderboard
 
     async def fake_build_commissioner(season_name: str, *, season_id: Any) -> _FakeCommissioner:
@@ -218,7 +218,7 @@ def test_default_winner_policy_version_falls_back_when_default_has_no_leader(mon
         if season_name == "beta-cvc":
             return _FakeCommissioner([])
         assert season_name == "beta-teams-small"
-        return _FakeCommissioner([(fallback_policy_id, 1.0, 10)])
+        return _FakeCommissioner([SimpleNamespace(policy_version_id=fallback_policy_id, score=1.0, match_count=10)])
 
     monkeypatch.setattr(
         "vibeservatory.backend.dashboard_backend.policy_dashboard.router.build_commissioner",
@@ -237,9 +237,9 @@ def test_default_winner_policy_version_falls_back_when_default_has_no_leader(mon
     assert winner_season_name == "beta-teams-small"
     assert calls == [
         ("build_commissioner", ("beta-cvc", default_season_id)),
-        ("get_leaderboard", None),
+        ("get_leaderboard_with_stats", None),
         ("build_commissioner", ("beta-teams-small", fallback_season_id)),
-        ("get_leaderboard", None),
+        ("get_leaderboard_with_stats", None),
     ]
 
 
@@ -280,9 +280,9 @@ def test_profile_data_builds_commissioner_with_season_id(
         return policy_version_id, fake_policy_version
 
     class _FakeCommissioner:
-        async def get_leaderboard(self, pool_name: str | None = None) -> list[tuple[Any, float, int]]:
-            calls.append(("get_leaderboard", pool_name))
-            return [(policy_version_id, 1.23, 9)]
+        async def get_leaderboard_with_stats(self, pool_name: str | None = None) -> list[Any]:
+            calls.append(("get_leaderboard_with_stats", pool_name))
+            return [SimpleNamespace(policy_version_id=policy_version_id, score=1.23, match_count=9)]
 
     async def fake_build_commissioner(season_name: str, *, season_id: Any) -> _FakeCommissioner:
         calls.append((season_name, season_id))
@@ -334,9 +334,9 @@ def test_profile_data_builds_commissioner_with_season_id(
     assert default_response.status_code == 200
     assert requested_policy_version_ids == [str(policy_version_id), str(policy_version_id)]
     assert calls[0] == ("beta-teams-large", season_id)
-    assert calls[1] == ("get_leaderboard", None)
+    assert calls[1] == ("get_leaderboard_with_stats", None)
     assert calls[2] == ("beta-teams-large", season_id)
-    assert calls[3] == ("get_leaderboard", None)
+    assert calls[3] == ("get_leaderboard_with_stats", None)
     payload = response.json()
     derived = payload["derived"]
     assert "unsupported" in derived

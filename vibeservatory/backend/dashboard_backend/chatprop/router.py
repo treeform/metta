@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import mimetypes
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -13,7 +14,7 @@ CHATPROP_SRC_ROOT = ensure_repo_src_on_path("chatprop/src")
 from metta.chatprop.config import load_config  # noqa: E402
 from metta.chatprop.local.backend import server as chatprop_server  # noqa: E402
 from metta.chatprop.local.backend.server import FRONTEND_ROOT  # noqa: E402
-from metta.chatprop.local.flowchart import write_flowchart_outputs  # noqa: E402
+from metta.chatprop.local.flowchart import build_flowchart_payload, write_flowchart_outputs  # noqa: E402
 from metta.chatprop.scanner import find_transcripts_for_branches  # noqa: E402
 
 CHATPROP_BASE_PATH = "/chatprop"
@@ -57,6 +58,14 @@ def _resolve_flowchart_graph_or_400(
             raise HTTPException(status_code=500, detail="Catalog missing workflow graph")
 
     return workflow_graph, catalog
+
+
+def _flowchart_export_defaults(config: Any) -> tuple[Path, Path]:
+    export_root = config.state_dir.expanduser() / "cache"
+    return (
+        export_root / chatprop_server.DEFAULT_FLOWCHART_EXPORT_RELATIVE_MERMAID,
+        export_root / chatprop_server.DEFAULT_FLOWCHART_EXPORT_RELATIVE_JSON,
+    )
 
 
 def create_chatprop_router() -> APIRouter:
@@ -155,7 +164,7 @@ def create_chatprop_router() -> APIRouter:
         if options is None:
             raise HTTPException(status_code=400, detail="Invalid flowchart options")
         workflow_graph, catalog = _resolve_flowchart_graph_or_400(payload.get("workflow_graph"))
-        return chatprop_server._flowchart_payload_with_catalog(workflow_graph, options=options, catalog=catalog)
+        return build_flowchart_payload(workflow_graph, options=options, catalog=catalog)
 
     @router.post("/api/flowchart/save")
     async def chatprop_flowchart_save(
@@ -169,9 +178,9 @@ def create_chatprop_router() -> APIRouter:
 
         config = load_config()
         workflow_graph, catalog = _resolve_flowchart_graph_or_400(payload.get("workflow_graph"), config=config)
-        rendered = chatprop_server._flowchart_payload_with_catalog(workflow_graph, options=options, catalog=catalog)
+        rendered = build_flowchart_payload(workflow_graph, options=options, catalog=catalog)
 
-        default_mermaid_path, default_json_path = chatprop_server._flowchart_export_defaults(config)
+        default_mermaid_path, default_json_path = _flowchart_export_defaults(config)
         mermaid_path_raw = payload.get("mermaid_path")
         json_path_raw = payload.get("json_path")
 

@@ -133,10 +133,10 @@ async def _season_leaderboard_winner_policy_version_id(season: Season) -> str | 
     if season.name not in SEASONS:
         return None
     commissioner = await build_commissioner(season.name, season_id=season.id)
-    leaderboard = await commissioner.get_leaderboard()
+    leaderboard = await commissioner.get_leaderboard_with_stats()
     if not leaderboard:
         return None
-    return str(leaderboard[0][0])
+    return str(leaderboard[0].policy_version_id)
 
 
 async def _default_winner_policy_version_id(session: Any) -> tuple[str | None, str | None]:
@@ -555,21 +555,21 @@ def _create_policy_surface_router(*, prefix: str, tags: list[str]) -> APIRouter:
                 )
                 if policy_season.name in SEASONS:
                     commissioner = await build_commissioner(policy_season.name, season_id=policy_season.id)
-                    leaderboard = await commissioner.get_leaderboard()
+                    leaderboard = await commissioner.get_leaderboard_with_stats()
                     leaderboard_by_policy_id = {
-                        str(lb_policy_id): (rank, score, match_count)
-                        for rank, (lb_policy_id, score, match_count) in enumerate(leaderboard, start=1)
+                        str(row.policy_version_id): (rank, row.score, row.match_count)
+                        for rank, row in enumerate(leaderboard, start=1)
                     }
                     population_policy_versions = [
                         PolicyInfo(
-                            id=str(lb_policy_id),
-                            name=str(lb_policy_id),
+                            id=str(row.policy_version_id),
+                            name=str(row.policy_version_id),
                             version=0,
                             rank=rank,
-                            score=score,
-                            matches=match_count,
+                            score=row.score,
+                            matches=row.match_count,
                         )
-                        for rank, (lb_policy_id, score, match_count) in enumerate(leaderboard, start=1)
+                        for rank, row in enumerate(leaderboard, start=1)
                     ]
                     _apply_leaderboard_entry(policy_info, leaderboard_by_policy_id.get(str(pv_id)))
 
