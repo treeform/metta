@@ -14,15 +14,23 @@ from metta.rl.training.trajectory_isolation import (
 )
 
 
-def _build_agent_range_runtime() -> tuple[TrajectoryIsolator, dict[str, TrajectoryIsolationSliceRuntime]]:
+def _build_agent_indices_runtime() -> tuple[TrajectoryIsolator, dict[str, TrajectoryIsolationSliceRuntime]]:
     config = TrajectoryIsolationConfig(
         num_agents_per_env=8,
         slices=[
             TrajectoryIsolationSliceConfig(
-                name="miner", agent_range=(0, 4), env_ratio=1.0, policies=["learner0"], losses=["ppo_actor"]
+                name="miner",
+                agent_indices=(0, 2, 4, 6),
+                env_ratio=1.0,
+                policies=["learner0"],
+                losses=["ppo_actor"],
             ),
             TrajectoryIsolationSliceConfig(
-                name="aligner", agent_range=(4, 8), env_ratio=1.0, policies=["learner0"], losses=["ppo_critic"]
+                name="aligner",
+                agent_indices=(1, 3, 5, 7),
+                env_ratio=1.0,
+                policies=["learner0"],
+                losses=["ppo_critic"],
             ),
         ],
     )
@@ -38,6 +46,47 @@ def _build_agent_range_runtime() -> tuple[TrajectoryIsolator, dict[str, Trajecto
     return isolator, runtime_slices
 
 
+def _build_interleaved_agent_indices_runtime() -> tuple[TrajectoryIsolator, dict[str, TrajectoryIsolationSliceRuntime]]:
+    config = TrajectoryIsolationConfig(
+        num_agents_per_env=8,
+        slices=[
+            TrajectoryIsolationSliceConfig(
+                name="miner",
+                agent_indices=(0, 3, 6),
+                env_ratio=1.0,
+                policies=["learner0"],
+                losses=["ppo_actor"],
+                route_slot_ids=(10, 13, 16),
+            ),
+            TrajectoryIsolationSliceConfig(
+                name="aligner",
+                agent_indices=(1, 4, 7),
+                env_ratio=1.0,
+                policies=["learner0"],
+                losses=["ppo_critic"],
+            ),
+            TrajectoryIsolationSliceConfig(
+                name="scrambler",
+                agent_indices=(2, 5),
+                env_ratio=1.0,
+                policies=["learner0"],
+                losses=["ppo_actor"],
+            ),
+        ],
+    )
+    isolator = TrajectoryIsolator(config=config)
+    isolator._context = SimpleNamespace(
+        experience=SimpleNamespace(total_agents=16),
+        device=torch.device("cpu"),
+        training_env_id=None,
+        epoch=0,
+        trajectory_isolator=isolator,
+    )
+    isolator._ensure_rand_assignments()
+    runtime_slices = {runtime_slice.name: runtime_slice for runtime_slice in isolator._build_plan(isolator._context)}
+    return isolator, runtime_slices
+
+
 def _make_rollout_td(start: int, stop: int) -> TensorDict:
     agent_slot_ids = torch.arange(start, stop, dtype=torch.long)
     return TensorDict(
@@ -47,8 +96,8 @@ def _make_rollout_td(start: int, stop: int) -> TensorDict:
     )
 
 
-def test_agent_range_slice_masks_align_with_agent_slot_windows() -> None:
-    isolator, runtime_slices = _build_agent_range_runtime()
+def test_agent_indices_slice_masks_align_with_agent_slot_groups() -> None:
+    isolator, runtime_slices = _build_agent_indices_runtime()
     miner_slice = runtime_slices["miner"]
     aligner_slice = runtime_slices["aligner"]
     context = SimpleNamespace()
@@ -67,10 +116,10 @@ def test_agent_range_slice_masks_align_with_agent_slot_windows() -> None:
 
     assert miner_td is not None and miner_mask is not None
     assert aligner_td is not None and aligner_mask is not None
-    torch.testing.assert_close(miner_mask, torch.tensor([True, True, True, True, False, False, False, False]))
-    torch.testing.assert_close(aligner_mask, torch.tensor([False, False, False, False, True, True, True, True]))
-    torch.testing.assert_close(miner_td["learner0"]["agent_slot_ids"].squeeze(-1), torch.tensor([8, 9, 10, 11]))
-    torch.testing.assert_close(aligner_td["learner0"]["agent_slot_ids"].squeeze(-1), torch.tensor([12, 13, 14, 15]))
+    torch.testing.assert_close(miner_mask, torch.tensor([True, False, True, False, True, False, True, False]))
+    torch.testing.assert_close(aligner_mask, torch.tensor([False, True, False, True, False, True, False, True]))
+    torch.testing.assert_close(miner_td["learner0"]["agent_slot_ids"].squeeze(-1), torch.tensor([8, 10, 12, 14]))
+    torch.testing.assert_close(aligner_td["learner0"]["agent_slot_ids"].squeeze(-1), torch.tensor([9, 11, 13, 15]))
 
     rollout_td_all = _make_rollout_td(0, 16)
     miner_all_td, miner_all_mask = miner_slice._split_rollout_td_per_slice(
@@ -88,11 +137,11 @@ def test_agent_range_slice_masks_align_with_agent_slot_windows() -> None:
     assert aligner_all_td is not None and aligner_all_mask is not None
     torch.testing.assert_close(
         miner_all_td["learner0"]["agent_slot_ids"].squeeze(-1),
-        torch.tensor([0, 1, 2, 3, 8, 9, 10, 11]),
+        torch.tensor([0, 2, 4, 6, 8, 10, 12, 14]),
     )
     torch.testing.assert_close(
         aligner_all_td["learner0"]["agent_slot_ids"].squeeze(-1),
-        torch.tensor([4, 5, 6, 7, 12, 13, 14, 15]),
+        torch.tensor([1, 3, 5, 7, 9, 11, 13, 15]),
     )
 
     experience = SimpleNamespace(
@@ -105,12 +154,12 @@ def test_agent_range_slice_masks_align_with_agent_slot_windows() -> None:
     )
     miner_rows = isolator._slice_row_indices(experience, miner_slice)
     aligner_rows = isolator._slice_row_indices(experience, aligner_slice)
-    torch.testing.assert_close(miner_rows, torch.tensor([0, 1, 2, 3, 8, 9, 10, 11], dtype=torch.long))
-    torch.testing.assert_close(aligner_rows, torch.tensor([4, 5, 6, 7, 12, 13, 14, 15], dtype=torch.long))
+    torch.testing.assert_close(miner_rows, torch.tensor([0, 2, 4, 6, 8, 10, 12, 14], dtype=torch.long))
+    torch.testing.assert_close(aligner_rows, torch.tensor([1, 3, 5, 7, 9, 11, 13, 15], dtype=torch.long))
 
 
 def test_slice_row_indices_handles_unordered_agent_slot_ids() -> None:
-    isolator, runtime_slices = _build_agent_range_runtime()
+    isolator, runtime_slices = _build_agent_indices_runtime()
     miner_slice = runtime_slices["miner"]
     aligner_slice = runtime_slices["aligner"]
     experience = SimpleNamespace(
@@ -124,12 +173,12 @@ def test_slice_row_indices_handles_unordered_agent_slot_ids() -> None:
 
     miner_rows = isolator._slice_row_indices(experience, miner_slice)
     aligner_rows = isolator._slice_row_indices(experience, aligner_slice)
-    torch.testing.assert_close(miner_rows, torch.tensor([1, 3, 6, 7], dtype=torch.long))
-    torch.testing.assert_close(aligner_rows, torch.tensor([0, 2, 4, 5], dtype=torch.long))
+    torch.testing.assert_close(miner_rows, torch.tensor([0, 1, 2, 3], dtype=torch.long))
+    torch.testing.assert_close(aligner_rows, torch.tensor([4, 5, 6, 7], dtype=torch.long))
 
 
 def test_slice_row_indices_cached_per_slice() -> None:
-    isolator, runtime_slices = _build_agent_range_runtime()
+    isolator, runtime_slices = _build_agent_indices_runtime()
     miner_slice = runtime_slices["miner"]
     experience = SimpleNamespace(
         buffer=TensorDict(
@@ -146,7 +195,7 @@ def test_slice_row_indices_cached_per_slice() -> None:
 
 
 def test_slice_row_indices_out_of_range_slots_raise() -> None:
-    isolator, runtime_slices = _build_agent_range_runtime()
+    isolator, runtime_slices = _build_agent_indices_runtime()
     miner_slice = runtime_slices["miner"]
     experience = SimpleNamespace(
         buffer=TensorDict(
@@ -159,6 +208,69 @@ def test_slice_row_indices_out_of_range_slots_raise() -> None:
 
     with pytest.raises(RuntimeError, match="agent_slot_ids must be in"):
         isolator._slice_row_indices(experience, miner_slice)
+
+
+def test_agent_indices_slice_masks_align_with_interleaved_agent_slots() -> None:
+    isolator, runtime_slices = _build_interleaved_agent_indices_runtime()
+    miner_slice = runtime_slices["miner"]
+    aligner_slice = runtime_slices["aligner"]
+    scrambler_slice = runtime_slices["scrambler"]
+    context = SimpleNamespace(trajectory_isolator=isolator)
+
+    rollout_td_all = _make_rollout_td(0, 16)
+    miner_td, miner_mask = miner_slice._split_rollout_td_per_slice(
+        td=rollout_td_all,
+        training_env_id=slice(0, 16),
+        context=context,
+    )
+    aligner_td, aligner_mask = aligner_slice._split_rollout_td_per_slice(
+        td=rollout_td_all,
+        training_env_id=slice(0, 16),
+        context=context,
+    )
+    scrambler_td, scrambler_mask = scrambler_slice._split_rollout_td_per_slice(
+        td=rollout_td_all,
+        training_env_id=slice(0, 16),
+        context=context,
+    )
+
+    assert miner_td is not None and miner_mask is not None
+    assert aligner_td is not None and aligner_mask is not None
+    assert scrambler_td is not None and scrambler_mask is not None
+    torch.testing.assert_close(
+        miner_td["learner0"]["agent_slot_ids"].squeeze(-1),
+        torch.tensor([0, 3, 6, 8, 11, 14]),
+    )
+    torch.testing.assert_close(
+        aligner_td["learner0"]["agent_slot_ids"].squeeze(-1),
+        torch.tensor([1, 4, 7, 9, 12, 15]),
+    )
+    torch.testing.assert_close(
+        scrambler_td["learner0"]["agent_slot_ids"].squeeze(-1),
+        torch.tensor([2, 5, 10, 13]),
+    )
+    torch.testing.assert_close(
+        miner_td["learner0"]["cortex_route_ids"].squeeze(-1),
+        torch.tensor([10, 13, 16, 10, 13, 16]),
+    )
+
+    experience = SimpleNamespace(
+        buffer=TensorDict(
+            {"agent_slot_ids": torch.arange(16, dtype=torch.long).view(16, 1, 1)},
+            batch_size=[16, 1],
+            device=torch.device("cpu"),
+        ),
+        device=torch.device("cpu"),
+    )
+    torch.testing.assert_close(
+        isolator._slice_row_indices(experience, miner_slice),
+        torch.tensor([0, 3, 6, 8, 11, 14], dtype=torch.long),
+    )
+    assert isolator.per_env_agent_slices == [
+        ("miner", (0, 3, 6)),
+        ("aligner", (1, 4, 7)),
+        ("scrambler", (2, 5)),
+    ]
 
 
 def test_split_rollout_td_uses_shallow_policy_clones() -> None:

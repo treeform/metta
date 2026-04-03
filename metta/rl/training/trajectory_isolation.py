@@ -100,17 +100,17 @@ class TrajectoryIsolationSliceConfig(Config):
     """Declarative slice definition for trajectory isolation.
 
     Each slice specifies an ``env_ratio`` (the fraction of environments assigned
-    to the slice) and optionally an ``agent_range`` restricting it to a contiguous
-    band of within-env agent positions (0-indexed, half-open).
+    to the slice) and optionally an ``agent_indices`` set restricting it to an
+    explicit collection of within-env agent positions.
 
-    Multiple slices may share the same ``agent_range`` with different ``env_ratio``
+    Multiple slices may share the same ``agent_indices`` with different ``env_ratio``
     values, enabling smooth annealing of loss assignments within a fixed agent
     partition.
     """
 
     name: str = Field(min_length=1)
     env_ratio: float = Field(gt=0.0, le=1.0)
-    agent_range: tuple[int, int] | None = None
+    agent_indices: tuple[int, ...] | None = None
     policies: list[str] = Field(min_length=1)
     primary_policy: str | None = None
     losses: list[str] = Field(default_factory=list)
@@ -133,18 +133,20 @@ class TrajectoryIsolationSliceConfig(Config):
         if len(set(self.losses)) != len(self.losses):
             raise ValueError(f"Duplicate loss reference(s) in slice '{self.name}': {self.losses}")
 
-        if self.agent_range is not None:
-            lo, hi = self.agent_range
-            if lo < 0 or hi <= lo:
-                raise ValueError(f"Slice '{self.name}' agent_range must satisfy 0 <= lo < hi, got ({lo}, {hi})")
+        if self.agent_indices is not None:
+            if not self.agent_indices:
+                raise ValueError(f"Slice '{self.name}' agent_indices must be non-empty")
+            if any(int(agent_index) < 0 for agent_index in self.agent_indices):
+                raise ValueError(f"Slice '{self.name}' agent_indices must be non-negative")
+            if len(set(self.agent_indices)) != len(self.agent_indices):
+                raise ValueError(f"Slice '{self.name}' agent_indices must be unique; got {self.agent_indices}")
         if self.route_slot_ids is not None:
-            if self.agent_range is None:
-                raise ValueError(f"Slice '{self.name}' route_slot_ids requires agent_range")
-            lo, hi = self.agent_range
-            expected = hi - lo
+            if self.agent_indices is None:
+                raise ValueError(f"Slice '{self.name}' route_slot_ids requires agent_indices")
+            expected = len(self.agent_indices)
             if len(self.route_slot_ids) != expected:
                 raise ValueError(
-                    f"Slice '{self.name}' route_slot_ids length must match agent_range width ({expected}), "
+                    f"Slice '{self.name}' route_slot_ids length must match agent_indices width ({expected}), "
                     f"got {len(self.route_slot_ids)}"
                 )
             if any(int(slot_id) < 0 for slot_id in self.route_slot_ids):
@@ -157,15 +159,15 @@ class TrajectoryIsolationConfig(Config):
     """Config for trajectory isolation slicing.
 
     Every slice specifies an ``env_ratio`` (the fraction of environments assigned
-    to the slice).  All slices must either specify ``agent_range`` or none may —
+    to the slice).  All slices must either specify ``agent_indices`` or none may —
     mixing is not allowed.
 
-    When ``agent_range`` is used, ``num_agents_per_env`` must be set and the
-    ranges must tile all agent positions exactly.  Slices sharing the same
-    ``agent_range`` form an **agent group** whose ``env_ratio`` values must
+    When ``agent_indices`` is used, ``num_agents_per_env`` must be set and the
+    groups must tile all agent positions exactly. Slices sharing the same
+    ``agent_indices`` form an **agent group** whose ``env_ratio`` values must
     sum to 1.0 (each group's environments are independently partitioned).
 
-    Without ``agent_range``, all slices share a single global group whose
+    Without ``agent_indices``, all slices share a single global group whose
     ``env_ratio`` values must sum to 1.0.
     """
 
@@ -182,52 +184,52 @@ class TrajectoryIsolationConfig(Config):
         if len(set(slice_names)) != len(slice_names):
             raise ValueError(f"Duplicate slice name(s) in trajectory isolation config: {slice_names}")
 
-        # --- Validate agent_range consistency ---
-        has_agent_range = any(s.agent_range is not None for s in self.slices)
-        if has_agent_range:
+        # --- Validate agent_indices consistency ---
+        has_agent_indices = any(s.agent_indices is not None for s in self.slices)
+        if has_agent_indices:
             if self.num_agents_per_env is None:
-                raise ValueError("num_agents_per_env is required when any slice specifies agent_range")
+                raise ValueError("num_agents_per_env is required when any slice specifies agent_indices")
             for s in self.slices:
-                if s.agent_range is None:
+                if s.agent_indices is None:
                     raise ValueError(
-                        f"Slice '{s.name}' must specify agent_range when other slices do "
-                        "(all slices must use agent_range, or none)"
+                        f"Slice '{s.name}' must specify agent_indices when other slices do "
+                        "(all slices must use agent_indices, or none)"
                     )
-                lo, hi = s.agent_range
-                if hi > self.num_agents_per_env:
+                max_agent_index = max(s.agent_indices)
+                if max_agent_index >= self.num_agents_per_env:
                     raise ValueError(
-                        f"Slice '{s.name}' agent_range ({lo}, {hi}) exceeds "
+                        f"Slice '{s.name}' agent_indices {s.agent_indices} exceed "
                         f"num_agents_per_env ({self.num_agents_per_env})"
                     )
 
         # --- Validate env_ratio per agent group ---
-        groups: dict[tuple[int, int] | None, list[TrajectoryIsolationSliceConfig]] = {}
+        groups: dict[tuple[int, ...] | None, list[TrajectoryIsolationSliceConfig]] = {}
         for s in self.slices:
-            groups.setdefault(s.agent_range, []).append(s)
+            groups.setdefault(s.agent_indices, []).append(s)
 
         for group_key, group_slices in groups.items():
             total_ratio = sum(float(s.env_ratio) for s in group_slices)
             if abs(total_ratio - 1.0) > 1e-9:
-                label = f"agent_range={group_key}" if group_key is not None else "global (no agent_range)"
+                label = f"agent_indices={group_key}" if group_key is not None else "global (no agent_indices)"
                 raise ValueError(
                     f"Sum of env_ratio for {label} must be 1.0 "
                     f"(got {total_ratio}, slices: {[s.name for s in group_slices]})"
                 )
 
         # --- Validate agent groups tile num_agents_per_env ---
-        if has_agent_range:
-            all_ranges = sorted({s.agent_range for s in self.slices})
+        if has_agent_indices:
+            all_groups = sorted({s.agent_indices for s in self.slices}, key=lambda group: group[0])
             covered = [False] * self.num_agents_per_env
-            for lo, hi in all_ranges:
-                for i in range(lo, hi):
+            for group in all_groups:
+                for i in group:
                     if covered[i]:
-                        raise ValueError(f"Agent index {i} is covered by overlapping agent_ranges: {all_ranges}")
+                        raise ValueError(f"Agent index {i} is covered by overlapping agent_indices: {all_groups}")
                     covered[i] = True
             if not all(covered):
                 uncovered = [i for i, c in enumerate(covered) if not c]
                 raise ValueError(
-                    f"Agent indices {uncovered} are not covered by any slice agent_range "
-                    f"(num_agents_per_env={self.num_agents_per_env}, ranges={all_ranges})"
+                    f"Agent indices {uncovered} are not covered by any slice agent_indices "
+                    f"(num_agents_per_env={self.num_agents_per_env}, groups={all_groups})"
                 )
 
         # Loss names must be unique *within each slice* (enforced by the slice
@@ -328,12 +330,16 @@ class TrajectoryIsolationSliceRuntime:
         base_td = td[row_indices].clone()
         set_sequence_metadata(base_td, batch_size=int(row_indices.numel()), time_steps=1)
         if self.cfg.route_slot_ids is not None:
-            if self.cfg.agent_range is None:
-                raise ValueError(f"Slice '{self.cfg.name}' route_slot_ids requires agent_range")
+            if self.cfg.agent_indices is None:
+                raise ValueError(f"Slice '{self.cfg.name}' route_slot_ids requires agent_indices")
             num_agents_per_env = context.trajectory_isolator.config.num_agents_per_env
             if num_agents_per_env is None:
                 raise ValueError(f"Slice '{self.cfg.name}' route_slot_ids requires num_agents_per_env")
-            lo, _hi = self.cfg.agent_range
+            agent_indices = torch.as_tensor(
+                self.cfg.agent_indices,
+                device=base_td.device,
+                dtype=torch.long,
+            )
             route_slot_ids = torch.as_tensor(
                 self.cfg.route_slot_ids,
                 device=base_td.device,
@@ -341,12 +347,13 @@ class TrajectoryIsolationSliceRuntime:
             )
             agent_slot_ids = base_td["agent_slot_ids"].reshape(-1).to(device=base_td.device, dtype=torch.long)
             within_env_index = torch.remainder(agent_slot_ids, int(num_agents_per_env))
-            route_offset = within_env_index - int(lo)
-            if bool((route_offset < 0).any()) or bool((route_offset >= route_slot_ids.numel()).any()):
+            matches = within_env_index.unsqueeze(1) == agent_indices.unsqueeze(0)
+            if not bool(matches.any(dim=1).all()):
                 raise ValueError(
                     f"Slice '{self.cfg.name}' route_slot_ids does not align with sampled agent slots "
-                    f"(agent_range={self.cfg.agent_range})"
+                    f"(agent_indices={self.cfg.agent_indices})"
                 )
+            route_offset = matches.to(dtype=torch.int64).argmax(dim=1)
             route_ids = route_slot_ids.index_select(0, route_offset).reshape(-1, 1)
             base_td.set("cortex_route_ids", route_ids)
         slice_td = TensorDict({}, batch_size=base_td.batch_size, device=base_td.device)
@@ -472,16 +479,16 @@ class TrajectoryIsolator(TrainerComponent):
         return self._training_phase_policy_slice_counts
 
     @property
-    def per_env_agent_slices(self) -> list[tuple[str, int, int]]:
-        """Contiguous (name, start, end) agent-index ranges within a single env.
+    def per_env_agent_slices(self) -> list[tuple[str, tuple[int, ...]]]:
+        """Named per-env agent groups used for per-slice stats aggregation.
 
-        Derived from ``agent_range`` on each slice.  Returns an empty list when
-        no slices use ``agent_range`` (pure env-ratio assignment).
+        Derived from ``agent_indices`` on each slice. Returns an empty list when
+        no slices use ``agent_indices`` (pure env-ratio assignment).
         """
-        ranges = [(s.name, s.agent_range[0], s.agent_range[1]) for s in self.config.slices if s.agent_range is not None]
-        if not ranges:
+        groups = [(s.name, s.agent_indices) for s in self.config.slices if s.agent_indices is not None]
+        if not groups:
             return []
-        return sorted(set(ranges), key=lambda t: t[1])
+        return sorted(set(groups), key=lambda item: item[1][0])
 
     def reward_centering_initial_means(self) -> torch.Tensor:
         runtime_slices = self.slice_plan
@@ -514,7 +521,7 @@ class TrajectoryIsolator(TrainerComponent):
     def _ensure_rand_assignments(self) -> None:
         """Initialize or reuse stable per-agent random values for env-ratio partitioning.
 
-        When ``agent_range`` is in use, agents sharing the same agent group get
+        When ``agent_indices`` is in use, agents sharing the same agent group get
         independent random draws so that env-ratio annealing within one group
         doesn't affect another.
         """
@@ -533,7 +540,7 @@ class TrajectoryIsolator(TrainerComponent):
         """Recompute the per-epoch slice plan from the current config.
 
         Schedulers may update ``env_ratio`` each epoch, so the plan is rebuilt
-        every epoch.  When ``agent_range`` is used, the env-ratio partitioning
+        every epoch.  When ``agent_indices`` is used, the env-ratio partitioning
         happens independently within each agent group.
         """
         self._slice_row_indices_cache = {}
@@ -569,20 +576,20 @@ class TrajectoryIsolator(TrainerComponent):
         }
 
     def _build_plan(self, context: Any) -> list[TrajectoryIsolationSliceRuntime]:
-        """Unified slice plan builder supporting both global and agent-range slicing.
+        """Unified slice plan builder supporting both global and explicit-agent slicing.
 
-        When slices have ``agent_range``, the batch is first partitioned by
+        When slices have ``agent_indices``, the batch is first partitioned by
         within-env agent position, then each agent group's slices are partitioned
-        by ``env_ratio`` using stable random assignments.  Without ``agent_range``,
+        by ``env_ratio`` using stable random assignments.  Without ``agent_indices``,
         this degenerates to the original env-ratio behaviour.
         """
         self._ensure_rand_assignments()
         batch_size = int(self.context.experience.total_agents)
         device = self.context.device
 
-        has_agent_range = any(s.agent_range is not None for s in self.config.slices)
+        has_agent_indices = any(s.agent_indices is not None for s in self.config.slices)
 
-        if has_agent_range:
+        if has_agent_indices:
             num_agents_per_env = self.config.num_agents_per_env
             if batch_size % num_agents_per_env != 0:
                 raise ValueError(
@@ -590,18 +597,18 @@ class TrajectoryIsolator(TrainerComponent):
                 )
             within_env_index = torch.arange(batch_size, device=device) % num_agents_per_env
 
-        # Group slices by agent_range for independent env-ratio partitioning.
-        groups: dict[tuple[int, int] | None, list[TrajectoryIsolationSliceConfig]] = {}
+        # Group slices by agent_indices for independent env-ratio partitioning.
+        groups: dict[tuple[int, ...] | None, list[TrajectoryIsolationSliceConfig]] = {}
         for s in self.config.slices:
-            groups.setdefault(s.agent_range, []).append(s)
+            groups.setdefault(s.agent_indices, []).append(s)
 
         plan: list[TrajectoryIsolationSliceRuntime] = []
 
         for group_key, group_slices in groups.items():
             # Build the agent-position mask for this group (all-True for global slices).
             if group_key is not None:
-                lo, hi = group_key
-                agent_pos_mask = (within_env_index >= lo) & (within_env_index < hi)
+                group_tensor = torch.as_tensor(group_key, device=device, dtype=torch.long)
+                agent_pos_mask = (within_env_index.unsqueeze(1) == group_tensor.unsqueeze(0)).any(dim=1)
             else:
                 agent_pos_mask = torch.ones(batch_size, dtype=torch.bool, device=device)
 
