@@ -11,6 +11,7 @@ from typing import Optional
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
+from cogames.games.cogs_vs_clips.game.vibes import NoVibesVariant
 from cogames.games.cogs_vs_clips.missions.arena import make_arena_map_builder
 from cogames.games.cogs_vs_clips.missions.mission import CvCMission
 from cogames.games.cogs_vs_clips.train.cvc_curriculum import split_variants
@@ -35,10 +36,9 @@ def mettagrid(
         min_cogs=num_agents,
         max_cogs=num_agents,
         max_steps=max_steps,
-    )
+    ).with_variants([NoVibesVariant()])
     _, reward_variants = split_variants(["no_objective", "miner"])
     env = mission.make_env()
-    env.game.actions.change_vibe.enabled = False
     if reward_variants:
         apply_reward_variants(env, variants=list(reward_variants))
     return env
