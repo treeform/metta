@@ -39,9 +39,9 @@ The game should be simple enough to implement in one session but complex enough 
 whose mechanics span multiple engine subsystems (events + spatial queries + object lifecycle).
 
 **Rotate games between runs.** Don't repeat the same test games — each run should exercise different mechanics. The table
-above is a starting point; any well-known game with clear mechanics works. Previous runs used Tag, Bomberman, and
-Sokoban. Future runs should pick from the remaining candidates or introduce new ones (e.g., Pac-Man for pathfinding +
-power-up state machines, Tetris for gravity + rotation, a cooking game for cooperative resource chains).
+above is a starting point; any well-known game with clear mechanics works. Previous runs used Tag, Bomberman, Sokoban,
+and Pac-Man. Future runs should pick from the remaining candidates or introduce new ones (e.g., Tetris for gravity +
+rotation, a cooking game for cooperative resource chains, Capture the Flag for team coordination + spatial objectives).
 
 ## Phase 2: Run the Implementer
 
@@ -170,9 +170,26 @@ In a 3-game run (Tag, Bomberman, Sokoban), the following failures appeared acros
 - No integration tests for the core mechanic (3/3)
 - Recipe broken or missing (3/3)
 - Game registration not discoverable (2/3)
-- No observation config for RL training (2/3)
+- No observation config for RL training (2/3) — later found to be a FALSE POSITIVE: the default ObsConfig already
+  exposes all inventory resources and tags automatically. The real issue was that the skill text implied explicit
+  configuration was needed when it isn't. Corrected in the Pac-Man run.
 
-These became the highest-priority skill updates.
+In the Pac-Man run (4th test game), after the above fixes were applied to the skill:
+- Integration tests present and passing (FIXED)
+- Game registration correct (FIXED)
+- Recipe exists but crashes (`policy_uri="random"` not a valid URI — need `"metta://policy/random"`) (1/1)
+- Observation config: the previous "no observation config" finding was WRONG — the default ObsConfig already exposes
+  all inventory resources and tags automatically. The real issue is ensuring game state lives in resources (which are
+  automatically observable) rather than hidden engine state. The prior skill text incorrectly recommended a nonexistent
+  `resource_channels` field. Corrected to document what ObsConfig actually does.
+- Recipe missing `train()` function (1/1)
+- Mechanics silently downgraded from rules.md without verification (1/1 — 4 dropped mechanics)
+- rules.md contained unimplementable conditions (episode termination) that the engine doesn't support (1/1)
+- Meta-skill process failure: implementer was fire-and-forget instead of interactive. Design questions were
+  pre-answered and mechanics were not verified incrementally. Future runs MUST iterate with the implementer agent.
+
+These became additional skill updates: correct policy URI, mandatory `train()`, episode termination engine limitation
+documentation, rules.md compliance verification step, and corrected ObsConfig guidance.
 
 ## Principles
 

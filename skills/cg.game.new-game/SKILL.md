@@ -60,6 +60,13 @@ to understand:
   lookup. Mobile AOEs (`is_static=False`) re-evaluate each tick for moving sources like agent auras. Both use
   Euclidean radius. `apply_fixed` only evaluates agents — GridObjects (crates, walls) are never hit by AOE. Do not
   use AOE for one-shot effects like explosions; it is designed for persistent aura-like effects.
+- **Episode termination:** There is no `EndEpisodeMutation` or early termination primitive. Episodes always run to
+  `max_steps`. The engine does not support ending an episode when a game condition is met (e.g., "all pellets eaten"
+  or "player dies"). All existing games (overcogged, hunger, overcooked, cogs_vs_clips) run to `max_steps`. During
+  design, frame win/lose conditions as **reward signals and scoring**, not as episode terminators. For example, "Pac-Man
+  wins when all pellets are eaten" should become "Pac-Man receives a large bonus when all pellets are eaten; episode
+  runs to max_steps." Do not write rules.md with "episode ends when X" unless the mechanism is `max_steps` — the
+  implementer will either silently drop the condition or waste time looking for a nonexistent primitive.
 - **Events:** Periodic timestep-based effects targeting objects by tag query. Fire BEFORE actions and AOE each tick.
   EventScheduler uses `std::map` (alphabetical key order), not Python dict insertion order. Name events with numeric
   prefixes to control same-timestep ordering (e.g., `bomb_1_fuse`, `bomb_2_explode`, `bomb_3_cleanup`).
@@ -78,20 +85,27 @@ extensions over one-off bespoke systems.
 
 Plan these deliverables during design, not as an afterthought:
 
-- **Recipe entrypoint:** `recipes/game/<name>.py` with at least a `play()` function. Without this, the game can't be
-  run via `./tools/run.py <game>.play`. Plan it alongside the game, not after. Follow the pattern in
+- **Recipe entrypoint:** `recipes/game/<name>.py` with both `play()` and `train()` functions. Without `play()`, the
+  game can't be run via `./tools/run.py <game>.play`. Without `train()`, agents can't be trained via
+  `./tools/run.py <game>.train`. Plan both alongside the game, not after. Follow the pattern in
   `recipes/game/overcogged.py`: import `make_game` from the game registry, build a `SimulationConfig`, return a
-  `tools.PlayTool`. For cogames-based games, register via `register_game()` in the game module and ensure the module is
-  imported at startup (add to `cogames/__init__.py`). The recipe MUST handle `policy_uri=None` gracefully — new games
-  have no trained policy yet. Either default to `"random"`, skip the policy lookup, or import a scripted policy. A recipe
-  that crashes on `info["policy_uri"]` being `None` is not a working recipe.
+  `tools.PlayTool` (for play) or `tools.TrainTool` (for train). For cogames-based games, register via `register_game()`
+  in the game module and ensure the module is imported at startup (add to `cogames/__init__.py`). The recipe MUST handle
+  `policy_uri=None` gracefully — new games have no trained policy yet. The correct random policy URI is
+  `"metta://policy/random"` (NOT the bare string `"random"`, which is treated as a file path and crashes). Either
+  register a `policy_uri` in the `register()` call or default to `"metta://policy/random"` in the recipe. A recipe that
+  crashes on `policy_uri=None` is not a working recipe. **Always test the recipe end-to-end** with
+  `uv run ./tools/run.py <game>.play render=none max_steps=100` before claiming the game is playable — unit tests alone
+  do not exercise the recipe path.
 - **Vibe restriction:** Define a minimal vibe list with only game-relevant vibes (e.g., `[Vibe("😐", "default"),
   Vibe("💣", "fire")]`). The default list has 150+ vibes, making the UI unusable.
 
-- **Observation space:** During design, decide which game resources agents need to observe for meaningful RL training.
-  Configure `ObsConfig` with resource channels for game-critical values (e.g., bomb fuse timers, agent hp, puzzle state).
-  The default obs config only provides spatial position and last action — agents cannot see object inventories, tags, or
-  game state without explicit configuration. A game where the agent can't observe the relevant state is untrainable.
+- **Observation space:** The default `ObsConfig` automatically exposes all inventory resources (multi-token encoded)
+  and all tags as observation features. The key design decision is ensuring game-critical state is stored as resources
+  in `resource_names` (automatically observable) rather than in hidden engine state. For example, a power-up timer
+  should be a resource on the agent, not a Python-side variable. Configure `GlobalObsConfig` options like
+  `local_position=True` and `last_action_move=True` for additional spatial awareness. The observation window size
+  (`width`/`height`, default 13x13) determines how far agents can see — adjust for large maps.
 
 Lock down a few implementation-sensitive decisions before handing off:
 
@@ -253,6 +267,20 @@ Study existing games for reusable patterns before inventing new ones:
 - **Directional blast / ray-based effects:** Use `RaycastQuery` as `target_query` for damage events and
   `RaycastSpawnMutation` to spawn visual markers along the ray path. Both take `directions` (default: 4 cardinal),
   `max_range`, and `blocker` filters (OR semantics — any match stops the ray). See bomber game for a complete example.
+
+## Rules Compliance Verification
+
+After implementing all mechanics, do a line-by-line comparison of `rules.md` against `game.py`. For each rule in the
+contract:
+
+1. Identify the concrete code that implements it (handler, event, mutation, config).
+2. If no code exists, the mechanic was silently dropped. Either implement it or update `rules.md` to reflect reality.
+3. If the engine cannot support the mechanic (e.g., early episode termination — see the episode termination note in
+   Engine Capability Check), update `rules.md` before implementation to avoid unimplementable promises.
+
+This check caught 4 silently dropped mechanics in the Pac-Man test game: ghost respawn, win condition, lose condition,
+and ghost vulnerability visuals. The implementer wrote rules.md, implemented the easy parts, and never went back to
+verify completeness.
 
 ## Stop Conditions
 
