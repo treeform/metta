@@ -773,7 +773,7 @@ def miner(
     num_agents: int = 4,
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
     max_steps: int = 1000,
-    variants: str | Sequence[str] | None = ("no_objective", "miner", "no_clips", "no_vibes"),
+    variants: str | Sequence[str] | None = ("no_objective", "miner", "no_clips"),
     teacher: Optional[TeacherConfig] = None,
     policy_architecture: PolicyArchitecture | str | None = None,
 ) -> tools.TrainTool:
@@ -810,7 +810,7 @@ def aligner(
     num_agents: int = 4,
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
     max_steps: int = 1000,
-    variants: str | Sequence[str] | None = ("no_objective", "aligner", "no_clips", "no_vibes"),
+    variants: str | Sequence[str] | None = ("no_objective", "aligner", "no_clips"),
     teacher: Optional[TeacherConfig] = None,
     policy_architecture: Optional[PolicyArchitecture] = None,
 ) -> tools.TrainTool:
@@ -849,7 +849,7 @@ def scout(
     num_agents: int = 4,
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
     max_steps: int = 1000,
-    variants: str | Sequence[str] | None = ("no_objective", "scout", "no_clips", "no_vibes"),
+    variants: str | Sequence[str] | None = ("no_objective", "scout", "no_clips"),
     teacher: Optional[TeacherConfig] = None,
     policy_architecture: Optional[PolicyArchitecture] = None,
 ) -> tools.TrainTool:

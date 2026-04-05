@@ -1,10 +1,24 @@
 from __future__ import annotations
 
 import metta.rl.curriculum as cc
+from cogames.games.cogs_vs_clips.game.clips import count_clips_ships_in_map_config
 from metta.app_backend.tournament.referees.envs import get_game
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from recipes.experiment import coggernaut
 from recipes.experiment import cogsguard_coggerbro as coggerbro
+
+
+def test_role_wrappers_strip_stale_vibe_actor_loss() -> None:
+    for tool in (coggernaut.train(), coggernaut.train_two_policy_miner_aligner(), coggerbro.train()):
+        assert not tool.trainer.losses.has_loss("ppo_vibe_actor")
+        assert all("ppo_vibe_actor" not in slice_cfg.losses for slice_cfg in tool.trajectory_isolation.slices)
+
+
+def test_coggernaut_play_preserves_json_string_variant_parsing() -> None:
+    tool = coggernaut.play(variants='["no_objective","no_clips"]')
+
+    assert count_clips_ships_in_map_config(tool.sim.env.game.map_builder) == 0
+    assert tool.sim.env.game.actions.change_vibe.enabled is False
 
 
 def test_coggernaut_applies_role_vibes_to_curriculum_leaf_envs() -> None:

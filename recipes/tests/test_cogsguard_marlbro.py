@@ -204,6 +204,13 @@ def test_marlbro_train_accepts_named_slice_overrides() -> None:
     assert tool.trainer.losses.losses["ppo_actor_scrambler"].clip_coef == pytest.approx(0.2)
 
 
+def test_marlbro_strips_stale_vibe_actor_loss() -> None:
+    tool = marlbro.train()
+
+    assert not tool.trainer.losses.has_loss("ppo_vibe_actor")
+    assert all("ppo_vibe_actor" not in slice_cfg.losses for slice_cfg in tool.trajectory_isolation.slices)
+
+
 def test_marlbro_defaults_match_live_machina_surface() -> None:
     tool = marlbro.train()
     envs = []

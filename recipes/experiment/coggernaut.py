@@ -17,7 +17,11 @@ from cortex.rl.feature_extractors import BoxCNNFeatureExtractorConfig
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import DEFAULT_EVENT_PROFILE, EventProfile
+from cogames.games.cogs_vs_clips.train.cvc_curriculum import (
+    DEFAULT_EVENT_PROFILE,
+    EventProfile,
+    normalize_variant_names,
+)
 from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
@@ -53,13 +57,6 @@ from recipes.experiment.cogsguard_roles import (
 )
 
 _DEFAULT_EVENT_PROFILES: list[EventProfile] = [DEFAULT_EVENT_PROFILE]
-
-
-def _with_role_conditional(variants: str | Sequence[str] | None) -> tuple[str, ...]:
-    variant_names = [variants] if isinstance(variants, str) else list(variants or [])
-    if "role_conditional" not in variant_names:
-        variant_names.append("role_conditional")
-    return tuple(variant_names)
 
 
 def _apply_role_conditional_rewards(curriculum: CurriculumConfig) -> None:
@@ -105,16 +102,11 @@ def build_role_train_tool(
         slice_roles=((agent_indices, loss_suffix) for _, agent_indices, _, loss_suffix in slice_configs),
     )
 
-    variants_with_role_conditional = _with_role_conditional(variants)
-    variants_without_role_conditional = tuple(
-        variant for variant in variants_with_role_conditional if variant != "role_conditional"
-    )
-
     tt = _cg_train(
         curriculum=curriculum,
         policy_architecture=policy_architecture,
         teacher=None,
-        variants=variants_without_role_conditional,
+        variants=[variant for variant in normalize_variant_names(variants) if variant != "role_conditional"],
         layout=layout,
         num_agents=num_agents,
         max_steps=max_steps,
@@ -143,6 +135,7 @@ def build_role_train_tool(
     for simulation in tt.evaluator.simulations:
         apply_fixed_role_vibes(simulation.env, role_names_by_agent)
         apply_reward_variants(simulation.env, variants=["role_conditional"])
+    tt.trainer.losses.losses.pop("ppo_vibe_actor", None)
 
     tt.trainer.losses.losses.pop("ppo_actor", None)
     tt.trainer.losses.losses.pop("ppo_critic", None)
@@ -258,8 +251,13 @@ def play(
     role_names: Sequence[str] = ("miner", "aligner", "scrambler"),
 ) -> tools.PlayTool:
     """Interactive play with coggernaut policies."""
-    env = _cg_make_env(variants=variants, layout=layout, num_agents=num_agents, max_steps=max_steps)
     role_names_by_agent = modulo_role_assignments(num_agents=num_agents, role_names=role_names)
+    env = _cg_make_env(
+        variants=[variant for variant in normalize_variant_names(variants) if variant != "role_conditional"],
+        layout=layout,
+        num_agents=num_agents,
+        max_steps=max_steps,
+    )
     apply_fixed_role_vibes(env, role_names_by_agent)
     apply_reward_variants(env, variants=["role_conditional"])
     sim = SimulationConfig(suite="cogsguard", name=f"coggernaut_{layout}", env=env)

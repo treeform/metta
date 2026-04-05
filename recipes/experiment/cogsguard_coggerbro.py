@@ -19,7 +19,7 @@ from cortex.rl.feature_extractors import BoxCNNFeatureExtractorConfig
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile
+from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile, normalize_variant_names
 from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
@@ -38,7 +38,6 @@ from metta.tools.utils.auto_config import auto_run_name
 from recipes.experiment.coggernaut import (
     _DEFAULT_EVENT_PROFILES,
     _apply_role_conditional_rewards,
-    _with_role_conditional,
 )
 from recipes.experiment.cogsguard import (
     DEFAULT_INCLUDE_EVAL_MISSIONS,
@@ -94,14 +93,13 @@ def train(
     if num_agents != 8:
         raise ValueError(f"Coggerbro requires 8 agents (4+4 split), got {num_agents}")
 
-    variants_with_role_conditional = _with_role_conditional(variants)
-    variants_without_role_conditional = tuple(v for v in variants_with_role_conditional if v != "role_conditional")
+    role_names_by_agent = modulo_role_assignments(num_agents=num_agents, role_names=("miner", "aligner"))
 
     tt = _cg_train(
         curriculum=curriculum,
         policy_architecture=policy_architecture,
         teacher=None,
-        variants=variants_without_role_conditional,
+        variants=[variant for variant in normalize_variant_names(variants) if variant != "role_conditional"],
         layout=layout,
         num_agents=num_agents,
         max_steps=max_steps,
@@ -136,12 +134,12 @@ def train(
         ),
     }
 
-    role_names_by_agent = modulo_role_assignments(num_agents=num_agents, role_names=("miner", "aligner"))
     apply_fixed_role_vibes_to_curriculum(tt.training_env.curriculum, role_names_by_agent)
     _apply_role_conditional_rewards(tt.training_env.curriculum)
     for simulation in tt.evaluator.simulations:
         apply_fixed_role_vibes(simulation.env, role_names_by_agent)
         apply_reward_variants(simulation.env, variants=["role_conditional"])
+    tt.trainer.losses.losses.pop("ppo_vibe_actor", None)
 
     # -- Losses: per-side actor/critic + shared action_supervised per side --
     tt.trainer.losses.losses.pop("ppo_actor", None)

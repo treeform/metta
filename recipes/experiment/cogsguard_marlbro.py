@@ -19,7 +19,7 @@ from pydantic import Field, model_validator
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile, split_variants
+from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile, normalize_variant_names
 from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
 from metta.agent.policies.cnn_shared_critic import CnnSharedCriticConfig
 from metta.agent.policy import PolicyArchitecture
@@ -154,17 +154,6 @@ def resolve_marlbro_slice_configs(
     )
 
 
-def _role_names_by_agent_from_slice_configs(
-    *,
-    num_agents: int,
-    slice_configs: Sequence[MarlbroSliceConfig],
-) -> list[str]:
-    return role_assignments_from_slices(
-        num_agents=num_agents,
-        slice_roles=((cfg.agent_indices, cfg.loss_suffix) for cfg in slice_configs),
-    )
-
-
 def _slice_widths_match(slice_configs: Sequence[MarlbroSliceConfig]) -> bool:
     return len({len(slice_cfg.agent_indices) for slice_cfg in slice_configs}) == 1
 
@@ -224,15 +213,6 @@ def _apply_role_conditional_rewards_to_curriculum(curriculum: CurriculumConfig) 
         curriculum.task_generator,
         lambda env: apply_reward_variants(env, variants=["role_conditional"]),
     )
-
-
-def _variants_without_role_conditional(
-    variants: str | Sequence[str] | None,
-) -> list[str] | None:
-    mission_variants, reward_variants = split_variants(variants)
-    filtered_reward_variants = [variant for variant in reward_variants if variant != "role_conditional"]
-    resolved_variants = [variant.name for variant in mission_variants] + filtered_reward_variants
-    return resolved_variants or None
 
 
 def build_two_policy_role_train_tool(
@@ -311,11 +291,16 @@ def build_two_policy_role_train_tool(
     if teacher is not None and teacher.enabled and teacher.mode.endswith(".sliced"):
         raise ValueError(f"Top-level teacher mode '{teacher.mode}' is unsupported for marlbro; use mixed mode")
 
+    role_names_by_agent = role_assignments_from_slices(
+        num_agents=num_agents,
+        slice_roles=((cfg.agent_indices, cfg.loss_suffix) for cfg in resolved_slice_configs),
+    )
+
     tt = _cg_train(
         curriculum=curriculum,
         policy_architecture=resolved_policy_architecture,
         teacher=None,
-        variants=_variants_without_role_conditional(variants),
+        variants=[variant for variant in normalize_variant_names(variants) if variant != "role_conditional"] or None,
         layout=layout,
         num_agents=num_agents,
         max_steps=max_steps,
@@ -364,15 +349,12 @@ def build_two_policy_role_train_tool(
                 f"Slice '{cfg.name}' route_slot_ids {invalid_slots} are out of range for num_slots={num_slots}"
             )
 
-    role_names_by_agent = _role_names_by_agent_from_slice_configs(
-        num_agents=num_agents,
-        slice_configs=resolved_slice_configs,
-    )
     apply_fixed_role_vibes_to_curriculum(tt.training_env.curriculum, role_names_by_agent)
     _apply_role_conditional_rewards_to_curriculum(tt.training_env.curriculum)
     for simulation in tt.evaluator.simulations:
         apply_fixed_role_vibes(simulation.env, role_names_by_agent)
         apply_reward_variants(simulation.env, variants=["role_conditional"])
+    tt.trainer.losses.losses.pop("ppo_vibe_actor", None)
 
     tt.trainer.losses.losses.pop("ppo_actor", None)
     tt.trainer.losses.losses.pop("ppo_critic", None)
@@ -505,11 +487,15 @@ def evaluate(
     slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] = DEFAULT_MARLBRO_SLICE_CONFIGS,
 ) -> tools.EvaluateTool:
     resolved_slice_configs = resolve_marlbro_slice_configs(slice_configs)
-    role_names_by_agent = _role_names_by_agent_from_slice_configs(
+    role_names_by_agent = role_assignments_from_slices(
         num_agents=DEFAULT_NUM_AGENTS,
-        slice_configs=resolved_slice_configs,
+        slice_roles=((cfg.agent_indices, cfg.loss_suffix) for cfg in resolved_slice_configs),
     )
-    tool = _cg_evaluate(policy_uris=policy_uris, variants=_variants_without_role_conditional(variants), layout=layout)
+    tool = _cg_evaluate(
+        policy_uris=policy_uris,
+        variants=[variant for variant in normalize_variant_names(variants) if variant != "role_conditional"] or None,
+        layout=layout,
+    )
     for simulation in tool.simulations:
         apply_fixed_role_vibes(simulation.env, role_names_by_agent)
         apply_reward_variants(simulation.env, variants=["role_conditional"])
@@ -523,11 +509,15 @@ def play(
     slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] = DEFAULT_MARLBRO_SLICE_CONFIGS,
 ) -> tools.PlayTool:
     resolved_slice_configs = resolve_marlbro_slice_configs(slice_configs)
-    role_names_by_agent = _role_names_by_agent_from_slice_configs(
+    role_names_by_agent = role_assignments_from_slices(
         num_agents=DEFAULT_NUM_AGENTS,
-        slice_configs=resolved_slice_configs,
+        slice_roles=((cfg.agent_indices, cfg.loss_suffix) for cfg in resolved_slice_configs),
     )
-    tool = _cg_play(policy_uri=policy_uri, variants=_variants_without_role_conditional(variants), layout=layout)
+    tool = _cg_play(
+        policy_uri=policy_uri,
+        variants=[variant for variant in normalize_variant_names(variants) if variant != "role_conditional"] or None,
+        layout=layout,
+    )
     apply_fixed_role_vibes(tool.sim.env, role_names_by_agent)
     apply_reward_variants(tool.sim.env, variants=["role_conditional"])
     return tool

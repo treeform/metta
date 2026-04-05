@@ -376,8 +376,27 @@ def test_train_no_vibes_variant_disables_change_vibe_for_training_and_eval_envs(
 
 
 @pytest.mark.parametrize("factory_name", ["miner", "scout"])
-def test_role_train_defaults_use_no_vibes_variant(factory_name: str) -> None:
+def test_role_train_defaults_keep_vibe_actions(factory_name: str) -> None:
     tool = getattr(cogsguard, factory_name)()
+
+    envs: list = []
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+
+    assert envs
+    assert all(env.game.actions.change_vibe.enabled is True for env in envs)
+    assert not tool.trainer.losses.has_loss("ppo_vibe_actor")
+
+    eval_env = tool.evaluator.simulations[0].env
+    assert eval_env is not None
+    assert eval_env.game.actions.change_vibe.enabled is True
+    assert PolicyEnvInterface.from_mg_cfg(eval_env).vibe_action_names
+
+
+@pytest.mark.parametrize("factory_name", ["miner", "scout"])
+def test_role_train_no_vibes_variant_is_opt_in(factory_name: str) -> None:
+    tool = getattr(cogsguard, factory_name)(
+        variants=("no_objective", factory_name, "no_clips", "no_vibes"),
+    )
 
     envs: list = []
     cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
@@ -385,6 +404,11 @@ def test_role_train_defaults_use_no_vibes_variant(factory_name: str) -> None:
     assert envs
     assert all(env.game.actions.change_vibe.enabled is False for env in envs)
     assert not tool.trainer.losses.has_loss("ppo_vibe_actor")
+
+    eval_env = tool.evaluator.simulations[0].env
+    assert eval_env is not None
+    assert eval_env.game.actions.change_vibe.enabled is False
+    assert PolicyEnvInterface.from_mg_cfg(eval_env).vibe_action_names == []
 
 
 def test_train_uses_tuned_defaults_as_single_source_of_truth() -> None:
