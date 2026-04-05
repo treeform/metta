@@ -14,15 +14,14 @@ from metta.app_backend.server import create_app
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 _EXPORT_OPENAPI_SCRIPT = _REPO_ROOT / "app_backend" / "scripts" / "export_openapi.py"
 
-_OBSERVATORY_DIR = _REPO_ROOT / "web" / "observatory"
-_OBSERVATORY_SCHEMA_DTS = _OBSERVATORY_DIR / "src" / "lib" / "api" / "generated" / "schema.d.ts"
-_OBSERVATORY_OPENAPI_TS_BIN = _OBSERVATORY_DIR / "node_modules" / ".bin" / "openapi-typescript"
-_OBSERVATORY_PRETTIER_BIN = _OBSERVATORY_DIR / "node_modules" / ".bin" / "prettier"
-
 _SOFTMAX_DIR = _REPO_ROOT / "web" / "softmax.com"
 _SOFTMAX_SCHEMA_DTS = _SOFTMAX_DIR / "src" / "lib" / "api" / "generated" / "schema.d.ts"
 _SOFTMAX_OPENAPI_TS_BIN = _SOFTMAX_DIR / "node_modules" / ".bin" / "openapi-typescript"
 _SOFTMAX_PRETTIER_BIN = _SOFTMAX_DIR / "node_modules" / ".bin" / "prettier"
+_OBSERVATORY_DIR = _SOFTMAX_DIR
+_OBSERVATORY_SCHEMA_DTS = _SOFTMAX_DIR / "src" / "observatory" / "lib" / "api" / "generated" / "schema.d.ts"
+_OBSERVATORY_OPENAPI_TS_BIN = _SOFTMAX_OPENAPI_TS_BIN
+_OBSERVATORY_PRETTIER_BIN = _SOFTMAX_PRETTIER_BIN
 
 _COGAMES_GENERATE_SCRIPT = _REPO_ROOT / "packages" / "cogames" / "scripts" / "generate_models.py"
 _COGAMES_GENERATED_MODELS = _REPO_ROOT / "packages" / "cogames" / "src" / "cogames" / "cli" / "generated_models.py"
