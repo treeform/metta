@@ -79,6 +79,29 @@ cogames upload -p my_module.MyPolicy -n my-policy -k gear=10 -k mode=aggressive
 cogames upload -p ./train_dir/my_run -n my-policy --dry-run
 ```
 
+Canonical portable workflow:
+
+```bash
+# 1. Create a self-contained submission bundle
+cogames create-bundle -p <policy-or-checkpoint> -o ./submission.zip \
+  [-f <extra-path> ...] [--setup-script <setup.py>]
+
+# 2. Dry-run the bundle
+cogames upload -p ./submission.zip -n my-policy --dry-run
+
+# 3. Upload without submitting yet
+cogames upload -p ./submission.zip -n my-policy --no-submit
+
+# 4. Submit the uploaded policy to a season
+cogames submit my-policy --season beta-cogsguard
+```
+
+If `-p` already points at a self-contained bundle directory or zip, you can upload it directly. If the policy needs
+extra runtime files or a setup script, create the portable bundle explicitly first.
+
+Metta-trained checkpoints in this repo are one such case; use `agent/COGAMES_SUBMISSION.md` for the exact bundle
+command.
+
 ### What Happens During Upload
 
 1. **Validation** (unless `--skip-validation`): Creates an isolated temp environment with the published `cogames`
@@ -332,20 +355,27 @@ cogames train -m cogsguard_arena.basic \
 # 3. Evaluate locally before uploading
 cogames scrimmage -m cogsguard_arena.basic -p ./train_dir/my-run -e 50
 
-# 4. Dry-run upload to validate packaging
-cogames upload -p ./train_dir/my-run -n my-policy --dry-run
+# 4. Build a portable bundle
+# For Metta-trained checkpoints in this repo, see agent/COGAMES_SUBMISSION.md
+cogames create-bundle -p <policy-or-checkpoint> -o ./submission.zip \
+  [-f <extra-path> ...] [--setup-script <setup.py>]
 
-# 5. Upload for real
-cogames upload -p ./train_dir/my-run -n my-policy
+# 5. Dry-run upload to validate packaging
+cogames upload -p ./submission.zip -n my-policy --dry-run
 
-# 6. Submit to the leaderboard
+# 6. Upload the bundle
+cogames upload -p ./submission.zip -n my-policy --no-submit
+
+# 7. Submit to the leaderboard
 cogames submit my-policy --season beta-cogsguard
 
-# 7. Check standings
+# 8. Check standings
 cogames leaderboard --season beta-cogsguard
 
-# 8. Iterate: upload new version, re-submit
-cogames upload -p ./train_dir/my-run-v2 -n my-policy
+# 9. Iterate: upload new version, re-submit
+cogames create-bundle -p <updated-policy-or-checkpoint> -o ./submission-v2.zip \
+  [-f <extra-path> ...] [--setup-script <setup.py>]
+cogames upload -p ./submission-v2.zip -n my-policy --no-submit
 cogames submit my-policy:v2 --season beta-cogsguard
 ```
 
@@ -391,6 +421,9 @@ Error: Policy validation failed
 
 - Ensure your policy loads without errors: `cogames play -m cogsguard_arena.basic -p <your-policy> -s 10`
 - Check that all dependencies are available in a clean environment
+- If your policy depends on extra code or setup beyond the weights bundle, build a portable bundle first with
+  `cogames create-bundle`
+- For Metta-trained checkpoints in this repo, follow `agent/COGAMES_SUBMISSION.md`
 - Use `--skip-validation` to bypass (not recommended; the tournament server will also fail)
 
 ### Duplicate Submission (409 Conflict)

@@ -8,14 +8,16 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import typer
+from click import Command
 
 from cogames.cli.policy import PolicySpec
-from cogames.cli.submit import create_submission_zip
+from cogames.cli.submit import create_bundle, create_submission_zip
 from metta.agent.mocks import MockAgent, MockArchitecture
 from metta.rl.checkpoint_manager import write_checkpoint_bundle
 from mettagrid.base_config import Config
 from mettagrid.config.mettagrid_config import MettaGridConfig
-from mettagrid.policy.submission import POLICY_SPEC_FILENAME, SubmissionPolicySpec
+from mettagrid.policy.submission import POLICY_SPEC_FILENAME
 from mettagrid.runner.episode_runner import run_episode_isolated
 from mettagrid.runner.types import EpisodeSpec
 
@@ -52,10 +54,9 @@ def second_checkpoint_dir(tmp_path: Path) -> Path:
     return checkpoint
 
 
-def _create_bundle_workdir(tmp_path: Path, checkpoint_dir: Path) -> Path:
+def _create_bundle_workdir(tmp_path: Path) -> Path:
     workdir = tmp_path / "workdir"
     workdir.mkdir()
-    shutil.copytree(checkpoint_dir, workdir / "checkpoint")
     shutil.copytree(REPO_ROOT / AGENT_DIR, workdir / AGENT_DIR, symlinks=True)
     cortex_dest = workdir / CORTEX_PYPROJECT
     cortex_dest.parent.mkdir(parents=True, exist_ok=True)
@@ -67,30 +68,19 @@ def _create_bundle_workdir(tmp_path: Path, checkpoint_dir: Path) -> Path:
     return workdir
 
 
-def _create_bundle_zip(workdir: Path, checkpoint_dir: Path) -> Path:
-    spec_path = checkpoint_dir / POLICY_SPEC_FILENAME
-    submission_spec = SubmissionPolicySpec.model_validate_json(spec_path.read_text())
-    assert submission_spec.data_path is not None
-
-    policy_spec = PolicySpec(
-        class_path=submission_spec.class_path,
-        data_path=str(Path("checkpoint") / submission_spec.data_path),
-        init_kwargs=submission_spec.init_kwargs,
-    )
-
-    include_paths = [
-        Path("checkpoint") / submission_spec.data_path,
-        SETUP_SCRIPT,
-        CORTEX_PYPROJECT,
-        CORTEX_SRC,
-        AGENT_DIR,
-    ]
-    validated = [p for p in include_paths if (workdir / p).exists()]
-
+def _create_bundle_zip(output: Path, checkpoint_dir: Path) -> Path:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    ctx = typer.Context(Command("upload"))
     old_cwd = os.getcwd()
-    os.chdir(workdir)
+    os.chdir(REPO_ROOT)
     try:
-        return create_submission_zip(validated, policy_spec, setup_script=str(SETUP_SCRIPT))
+        return create_bundle(
+            ctx=ctx,
+            policy=checkpoint_dir.as_uri(),
+            output=output,
+            include_files=[str(AGENT_DIR), str(CORTEX_PYPROJECT), str(CORTEX_SRC)],
+            setup_script=str(SETUP_SCRIPT),
+        )
     finally:
         os.chdir(old_cwd)
 
@@ -98,8 +88,8 @@ def _create_bundle_zip(workdir: Path, checkpoint_dir: Path) -> Path:
 def _create_fixed_assignment_bundle_zip(workdir: Path, checkpoint_dirs: list[Path]) -> Path:
     bundled_paths: list[Path] = []
     for idx, checkpoint_dir in enumerate(checkpoint_dirs):
-        dest = Path("bundles") / f"policy_{idx}"
-        shutil.copytree(checkpoint_dir, workdir / dest)
+        dest = Path("bundles") / f"policy_{idx}.zip"
+        _create_bundle_zip(workdir / dest, checkpoint_dir)
         bundled_paths.append(dest)
 
     manifest_path = Path("fixed_assignment_manifest.json")
@@ -133,8 +123,7 @@ def _create_fixed_assignment_bundle_zip(workdir: Path, checkpoint_dirs: list[Pat
 
 def test_trained_agent_bundle_structure(tmp_path: Path, checkpoint_dir: Path):
     """Bundle zip contains agent/, setup script, weights, and correct policy_spec."""
-    workdir = _create_bundle_workdir(tmp_path, checkpoint_dir)
-    zip_path = _create_bundle_zip(workdir, checkpoint_dir)
+    zip_path = _create_bundle_zip(tmp_path / "bundle.zip", checkpoint_dir)
 
     assert zip_path.exists()
     with zipfile.ZipFile(zip_path) as zf:
@@ -162,8 +151,7 @@ def test_trained_agent_bundle_structure(tmp_path: Path, checkpoint_dir: Path):
 
 def test_trained_agent_bundle_validates(tmp_path: Path, checkpoint_dir: Path):
     """Bundle loads and runs in an isolated policy server."""
-    workdir = _create_bundle_workdir(tmp_path, checkpoint_dir)
-    zip_path = _create_bundle_zip(workdir, checkpoint_dir)
+    zip_path = _create_bundle_zip(tmp_path / "bundle.zip", checkpoint_dir)
 
     env_cfg = MettaGridConfig()
     env_cfg.game.max_steps = 10
@@ -187,7 +175,7 @@ def test_fixed_assignment_trained_agent_bundle_validates(
     checkpoint_dir: Path,
     second_checkpoint_dir: Path,
 ):
-    workdir = _create_bundle_workdir(tmp_path, checkpoint_dir)
+    workdir = _create_bundle_workdir(tmp_path)
     zip_path = _create_fixed_assignment_bundle_zip(workdir, [checkpoint_dir, second_checkpoint_dir])
 
     env_cfg = MettaGridConfig()

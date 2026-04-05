@@ -371,23 +371,25 @@ uv run cogames login
 
 ### Upload a Policy
 
-Package and upload a policy to the tournament server:
+Canonical portable flow:
 
 ```bash
-# From a training checkpoint directory
-uv run cogames upload -p ./train_dir/my_run -n my-policy
+# 1. Build a self-contained submission bundle
+uv run cogames create-bundle -p <policy-or-checkpoint> -o ./submission.zip \
+  [-f <extra-path> ...] [--setup-script <setup.py>]
 
-# From a Python class
-uv run cogames upload -p my_module.MyPolicy -n my-policy
+# 2. Dry-run the portable bundle
+uv run cogames upload -p ./submission.zip -n my-policy --dry-run
 
-# Include extra files
-uv run cogames upload -p ./train_dir/my_run -n my-policy -f ./extra_data/
+# 3. Upload for real
+uv run cogames upload -p ./submission.zip -n my-policy --no-submit
 
-# Dry-run (validate without uploading)
-uv run cogames upload -p ./train_dir/my_run -n my-policy --dry-run
+# 4. Submit latest version
+uv run cogames submit my-policy --season beta-cogsguard
 ```
 
-Upload validates the policy loads and runs for at least one step before accepting it.
+If your `-p` value already points at a self-contained bundle directory or zip, you can upload it directly. For
+Metta-trained checkpoints in this repo, use `agent/COGAMES_SUBMISSION.md` for the exact bundle command.
 
 ### Submit to a Tournament
 
@@ -494,8 +496,11 @@ python tools/run.py recipes.experiment.cogsguard.train \
 uv run cogames scrimmage -m cogsguard_arena.basic -p ./train_dir/my-run -e 50
 uv run cogames run -m energy_starved -p ./train_dir/my-run
 
-# 5. Upload and submit
-uv run cogames upload -p ./train_dir/my-run -n my-policy
+# 5. Build a portable submission bundle, upload it, then submit it
+# For Metta-trained checkpoints in this repo, see agent/COGAMES_SUBMISSION.md
+uv run cogames create-bundle -p <policy-or-checkpoint> -o ./submission.zip \
+  [-f <extra-path> ...] [--setup-script <setup.py>]
+uv run cogames upload -p ./submission.zip -n my-policy --no-submit
 uv run cogames submit my-policy --season beta-cogsguard
 
 # 6. Check standings

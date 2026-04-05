@@ -1,5 +1,10 @@
 # Submitting Policies to CoGames
 
+## Metta-trained checkpoints
+
+For Metta-trained checkpoints in this repo, use the repo-specific instructions in `agent/COGAMES_SUBMISSION.md`.
+Those checkpoints are not self-contained and need extra runtime files bundled explicitly.
+
 ## Nim agents (nlanky, thinky, role, alignall, race_car, nim_random)
 
 Nim agents need a different setup script that handles nim compilation:
