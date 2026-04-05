@@ -16,6 +16,7 @@ from metta.app_backend.models.tournament import Match, MatchPlayer, MatchStatus,
 from metta.app_backend.tournament.commissioners.base import CommissionerBase, MembershipChangeRequest
 from metta.app_backend.tournament.commissioners.teams.config import GameEnvGenerator, PolicyEvalStage
 from metta.app_backend.tournament.referees.base import MatchCounts, MatchRequest, RefereeBase, ScoredMatchData
+from metta.app_backend.tournament.referees.four_score import FourScoreFreeplayReferee
 from metta.app_backend.tournament.referees.leaderboard_rows import group_match_rows
 from metta.app_backend.tournament.referees.teams.policy_stage import MockPolicyStageReferee
 from mettagrid.config.mettagrid_config import MettaGridConfig
@@ -511,3 +512,144 @@ async def test_leaderboard_uses_assignments_when_episode_counts_missing(stats_re
     assert scores_by_pv[pv_b_id] == pytest.approx(0.375)
     assert matches_by_pv[pv_a_id] == 2
     assert matches_by_pv[pv_b_id] == 2
+
+
+@pytest.mark.asyncio
+async def test_four_score_sync_match_scores_mix_real_team_rewards_by_assignment(stats_repo: str) -> None:
+    commissioner = _TestCommissioner(season_id=uuid4())
+    referee = FourScoreFreeplayReferee()
+    assignments = referee.match_configurations[0]
+    episode_id = uuid4()
+
+    env = referee.make_env(seed=42)
+    game_map = env.game.map_builder.create().build_for_num_agents(env.game.num_agents)
+    team_slots: dict[int, list[int]] = {team_id: [] for team_id in range(4)}
+    agent_idx = 0
+
+    for row in game_map.grid.tolist():
+        for cell in row:
+            if not isinstance(cell, str) or not cell.startswith("agent"):
+                continue
+            assert cell.startswith("agent.team_"), cell
+            team_id = int(cell.rsplit("_", 1)[1])
+            team_slots[team_id].append(agent_idx)
+            agent_idx += 1
+
+    team_reward_per_agent = {0: 8.0, 1: 4.0, 2: 2.0, 3: 0.0}
+    reward_totals_by_policy_index = {policy_index: 0.0 for policy_index in range(4)}
+    agent_counts_by_policy_index = {policy_index: 0 for policy_index in range(4)}
+    for team_id, slots in team_slots.items():
+        for slot in slots:
+            policy_index = assignments[slot]
+            reward_totals_by_policy_index[policy_index] += team_reward_per_agent[team_id]
+            agent_counts_by_policy_index[policy_index] += 1
+
+    async with db_session() as session:
+        season = Season(name=f"four-score-season-{uuid4()}", canonical=True)
+        session.add(season)
+        await session.flush()
+        commissioner.season_id = season.id
+
+        pool = Pool(season_id=season.id, name=commissioner.leaderboard_pool)
+        session.add(pool)
+        await session.flush()
+
+        policy_versions: list[PolicyVersion] = []
+        pool_players: list[PoolPlayer] = []
+        for i in range(4):
+            policy = Policy(name=f"four-score-policy-{i}-{uuid4()}", user_id="test-user")
+            session.add(policy)
+            await session.flush()
+
+            pv = PolicyVersion(policy_id=policy.id, version=1)
+            session.add(pv)
+            await session.flush()
+            await session.refresh(pv, attribute_names=["internal_id"])
+            if pv.internal_id is None:
+                raise RuntimeError("PolicyVersion internal_id not set after insert")
+
+            pool_player = PoolPlayer(pool_id=pool.id, policy_version_id=pv.id)
+            session.add(pool_player)
+            await session.flush()
+
+            policy_versions.append(pv)
+            pool_players.append(pool_player)
+
+        job = JobRequest(
+            job_type=JobType.episode,
+            job={},
+            user_id="test-user",
+            status=JobStatus.completed,
+            result={"episode_id": str(episode_id)},
+        )
+        session.add(job)
+        await session.flush()
+
+        match = Match(
+            pool_id=pool.id,
+            job_id=job.id,
+            assignments=assignments,
+            status=MatchStatus.completed,
+        )
+        session.add(match)
+        await session.flush()
+
+        for policy_index, pool_player in enumerate(pool_players):
+            session.add(
+                MatchPlayer(
+                    match_id=match.id,
+                    pool_player_id=pool_player.id,
+                    policy_index=policy_index,
+                )
+            )
+
+        episode = Episode(
+            id=episode_id,
+            data_uri="s3://test/four-score-episode.json",
+            replay_url=None,
+            thumbnail_url=None,
+            attributes={},
+            eval_task_id=None,
+        )
+        session.add(episode)
+        await session.flush()
+        await session.refresh(episode, attribute_names=["internal_id"])
+        if episode.internal_id is None:
+            raise RuntimeError("Episode internal_id not set after insert")
+        episode_internal_id = episode.internal_id
+
+        for policy_index, pv in enumerate(policy_versions):
+            pv_internal_id = pv.internal_id
+            if pv_internal_id is None:
+                raise RuntimeError("PolicyVersion internal_id not set after insert")
+            session.add(
+                EpisodePolicy(
+                    episode_id=episode.id,
+                    policy_version_id=pv.id,
+                    num_agents=agent_counts_by_policy_index[policy_index],
+                )
+            )
+            session.add(
+                EpisodePolicyMetric(
+                    episode_internal_id=episode_internal_id,
+                    pv_internal_id=pv_internal_id,
+                    metric_name="reward",
+                    value=reward_totals_by_policy_index[policy_index],
+                )
+            )
+
+    async with db_session():
+        updated = await commissioner._sync_match_scores()
+        assert updated
+
+    async with db_session() as session:
+        rows = (
+            await session.execute(
+                select(MatchPlayer.policy_index, MatchPlayer.score).where(MatchPlayer.match_id == match.id)
+            )
+        ).all()
+
+    scores_by_policy_index = {row.policy_index: row.score for row in rows}
+    for policy_index in range(4):
+        expected = reward_totals_by_policy_index[policy_index] / agent_counts_by_policy_index[policy_index]
+        assert scores_by_policy_index[policy_index] == pytest.approx(expected)
