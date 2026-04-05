@@ -161,26 +161,35 @@ This repo uses Graphite stacks. Before committing:
    git stash
    gt checkout <target-branch>
    git stash pop
-   git add <files>
-   gt modify
    ```
 
-3. If changes belong to the **current branch**:
+3. If you are updating an **existing published branch / open PR**, prefer a follow-up commit on that branch:
+
+   ```bash
+   git add <files>
+   git commit -m "short description"
+   gt submit
+   ```
+
+   Reviewed and approved PRs are eventually squash-merged, so we do not need to rewrite branch history to favor one
+   commit. Avoid force-pushes for routine review updates.
+
+4. Use `gt modify` only for **local unpublished cleanup** or when the user explicitly asks you to rewrite history:
 
    ```bash
    git add <files>
    gt modify
    ```
 
-4. If starting **new work** (or not in a stack):
+5. If starting **new work** (or not in a stack):
 
    ```bash
    git add <files>
    gt create <branch-name> -m "description"
    ```
 
-Note: `gt modify` amends the current branch's commit rather than creating a new one. Use `-m` only if the commit message
-needs updating; otherwise omit it to keep the existing message.
+Note: `gt modify` amends the current branch's commit rather than creating a new one. On published branches, prefer new
+commits plus `gt submit`; use `gt modify` only when rewriting history is intentional.
 
 When creating new branches, name them `$user/short-issue-name` (5 words or less).
 

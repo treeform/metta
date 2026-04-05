@@ -69,13 +69,17 @@ Co-Authored-By: Claude <noreply@anthropic.com>"
 gt submit --no-interactive --merge-when-ready --publish
 ```
 
-**If branch already exists** (updating):
+**If branch already exists** (updating a published/open PR branch), prefer a follow-up commit:
 
 ```bash
 git add -A
-gt modify --no-interactive
+git commit -m "docs(skills): update $SKILL_NAME guidance"
 gt submit --no-interactive --merge-when-ready --publish
 ```
+
+Reviewed and approved PRs are eventually squash-merged, so we do not need to rewrite branch history to favor one commit.
+Do not amend and force-push routine review updates. Reserve `gt modify` for local unpublished cleanup or explicit
+user-requested history rewrites.
 
 ## Step 4: Enable Merge-When-Ready
 
