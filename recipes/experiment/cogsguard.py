@@ -21,6 +21,8 @@ from cogames.games.cogs_vs_clips.evals.cvc_evals import (
     CVC_EVAL_MISSIONS,
 )
 from cogames.games.cogs_vs_clips.evals.diagnostic_evals import MAPS_DIR
+from cogames.games.cogs_vs_clips.game.heart import HeartVariant
+from cogames.games.cogs_vs_clips.game.teams.hub import TeamHubVariant
 from cogames.games.cogs_vs_clips.missions.arena import make_arena_map_builder
 from cogames.games.cogs_vs_clips.missions.machina_1 import make_machina1_map_builder
 from cogames.games.cogs_vs_clips.missions.mission import CvCMission
@@ -820,11 +822,12 @@ def aligner(
         layout=layout,
         num_agents=num_agents,
         max_steps=max_steps,
-        variants=resolved_variants,
+        variants=[
+            *resolved_variants,
+            HeartVariant(limit=3),
+            TeamHubVariant(initial_hearts={"cogs": 120}),
+        ],
     )
-    mission.cog.heart_limit = 3
-    for team in mission.teams.values():
-        team.initial_hearts = 120
     env = mission.make_env()
     if resolved_rewards:
         apply_reward_variants(env, variants=list(resolved_rewards))
@@ -896,10 +899,11 @@ def scrambler(
         layout=layout,
         num_agents=num_agents,
         max_steps=max_steps,
-        variants=list(resolved_variants or []),
+        variants=[
+            *resolved_variants,
+            TeamHubVariant(initial_hearts={"cogs": 255}),
+        ],
     )
-    for team in mission.teams.values():
-        team.initial_hearts = 255
     env = mission.make_env()
     if resolved_rewards:
         apply_reward_variants(env, variants=list(resolved_rewards))
