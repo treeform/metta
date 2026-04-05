@@ -115,12 +115,10 @@ def make_regret_learning_progress_curriculum(
 
 def make_evals(env: Optional[MettaGridConfig] = None) -> List[SimulationConfig]:
     """Create evaluation configurations."""
-    basic_env = env or make_arena_env()
+    basic_env = (env or make_arena_env()).model_copy(deep=True)
     basic_env.game.actions.attack.consumed_resources["laser"] = 100
-
-    combat_env = basic_env.model_copy()
+    combat_env = basic_env.model_copy(deep=True)
     combat_env.game.actions.attack.consumed_resources["laser"] = 1
-
     return [
         SimulationConfig(suite="regret_arena", name="basic", env=basic_env),
         SimulationConfig(suite="regret_arena", name="combat", env=combat_env),

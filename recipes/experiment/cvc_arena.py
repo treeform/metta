@@ -59,10 +59,9 @@ def make_curriculum(
 
 
 def simulations(env: Optional[MettaGridConfig] = None) -> list[SimulationConfig]:
-    basic_env = env or mettagrid()
+    basic_env = (env or mettagrid()).model_copy(deep=True)
     basic_env.game.actions.attack.consumed_resources["laser"] = 100
-
-    combat_env = basic_env.model_copy()
+    combat_env = basic_env.model_copy(deep=True)
     combat_env.game.actions.attack.consumed_resources["laser"] = 1
 
     return [
@@ -76,19 +75,10 @@ def train(
 ) -> tools.TrainTool:
     curriculum = curriculum or make_curriculum()
 
-    trainer_cfg = TrainerConfig()
-
-    evaluator_cfg = EvaluatorConfig(
-        simulations=[
-            SimulationConfig(suite="cvc_arena", name="basic", env=mettagrid(num_agents=24)),
-            SimulationConfig(suite="cvc_arena", name="combat", env=mettagrid(num_agents=24)),
-        ],
-    )
-
     return tools.TrainTool(
-        trainer=trainer_cfg,
+        trainer=TrainerConfig(),
         training_env=TrainingEnvironmentConfig(curriculum=curriculum),
-        evaluator=evaluator_cfg,
+        evaluator=EvaluatorConfig(simulations=simulations()),
     )
 
 

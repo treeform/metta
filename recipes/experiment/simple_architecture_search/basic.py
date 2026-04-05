@@ -58,10 +58,9 @@ def make_curriculum(
 
 
 def simulations(env: Optional[MettaGridConfig] = None) -> list[SimulationConfig]:
-    basic_env = env or mettagrid()
+    basic_env = (env or mettagrid()).model_copy(deep=True)
     basic_env.game.actions.attack.consumed_resources["laser"] = 100
-
-    combat_env = basic_env.model_copy()
+    combat_env = basic_env.model_copy(deep=True)
     combat_env.game.actions.attack.consumed_resources["laser"] = 1
 
     return [
@@ -108,8 +107,7 @@ def evaluate_in_sweep(policy_uri: str) -> tools.EvaluateTool:
     # Use a dedicated suite name to control the metric namespace in WandB
     basic_env = mettagrid()
     basic_env.game.actions.attack.consumed_resources["laser"] = 100
-
-    combat_env = basic_env.model_copy()
+    combat_env = basic_env.model_copy(deep=True)
     combat_env.game.actions.attack.consumed_resources["laser"] = 1
 
     simulations = [

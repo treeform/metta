@@ -106,8 +106,7 @@ def evaluate_in_sweep(policy_uri: str) -> tools.EvaluateTool:
     # Create sweep-optimized versions of the standard evaluations
     basic_env = mettagrid()
     basic_env.game.actions.attack.consumed_resources["laser"] = 100
-
-    combat_env = basic_env.model_copy()
+    combat_env = basic_env.model_copy(deep=True)
     combat_env.game.actions.attack.consumed_resources["laser"] = 1
 
     simulations_list = [
