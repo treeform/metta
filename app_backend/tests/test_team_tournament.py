@@ -690,9 +690,9 @@ async def test_score_stage_completes_when_team_input_pool_is_empty(stats_repo: s
 
 
 @pytest.mark.asyncio
-async def test_policy_stage_reopens_until_downstream_minimum_is_met(stats_repo: str) -> None:  # noqa: ARG001
+async def test_policy_stage_does_not_wait_for_downstream_minimums(stats_repo: str) -> None:  # noqa: ARG001
     commissioner = _make_dry_run_commissioner(
-        season_name_prefix="teams-policy-min-output",
+        season_name_prefix="teams-policy-downstream",
         game_model=lambda _pv_ids, _assignments: {},
         config=TeamTournamentConfig(
             game=GameEnvGenerator(num_agents=8),
@@ -748,34 +748,93 @@ async def test_policy_stage_reopens_until_downstream_minimum_is_met(stats_repo: 
         pools = await commissioner._get_pools(season.id)
         changed, complete = await commissioner._run_policy_eval_stage(season, pools, binding, binding.stage)
         assert changed is False
-        assert complete is False
+        assert complete is True
         progress = await commissioner.get_progress()
-        assert progress.stage_flow[0].status == "active"
-        assert progress.stage_flow[1].status == "pending"
+        assert progress.stage_flow[0].status == "complete"
+        assert progress.stage_flow[1].status == "active"
 
-        policy_c = Policy(name=f"policy-c-{uuid4().hex[:8]}", user_id="test")
-        session.add(policy_c)
-        await session.flush()
-        pv_c = PolicyVersion(policy_id=policy_c.id, version=1)
-        session.add(pv_c)
-        await session.flush()
-        pp_c_stage_1 = PoolPlayer(pool_id=stage_1.id, policy_version_id=pv_c.id)
-        session.add(pp_c_stage_1)
-        await session.flush()
 
-        match_c = Match(pool_id=stage_1.id, assignments=[0] * 8, status=MatchStatus.completed)
-        session.add(match_c)
-        await session.flush()
-        session.add(MatchPlayer(match_id=match_c.id, pool_player_id=pp_c_stage_1.id, policy_index=0, score=1.0))
+@pytest.mark.asyncio
+async def test_policy_stage_skips_eval_and_forwards_when_undersized(stats_repo: str) -> None:  # noqa: ARG001
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-policy-skip-forward",
+        game_model=lambda _pv_ids, _assignments: {},
+        config=TeamTournamentConfig(
+            game=GameEnvGenerator(num_agents=8),
+            stages=[
+                PolicyEvalStage(policies_per_team=2, matches_per_combo=1, min_policies=4),
+                SampleStage(team_size=1, num_teams=1, min_per_policy=1),
+                TeamEvalStage(matches_per_team=1, cull_fraction=0.0),
+                ScoreStage(top_k=1),
+            ],
+        ),
+    )
+
+    async with db_session() as session:
+        season = await _create_season(session, commissioner, started_at=datetime.now(timezone.utc))
+        stage_1 = await _create_pool(session, season.id, "stage-1")
+
+        policies: list[PolicyVersion] = []
+        for label in ("a", "b", "c"):
+            policy = Policy(name=f"policy-{label}-{uuid4().hex[:8]}", user_id="test")
+            session.add(policy)
+            await session.flush()
+            policy_version = PolicyVersion(policy_id=policy.id, version=1)
+            session.add(policy_version)
+            await session.flush()
+            policies.append(policy_version)
+            session.add(PoolPlayer(pool_id=stage_1.id, policy_version_id=policy_version.id))
+
         await session.commit()
+        await commissioner._load_config()
+
+        binding = commissioner._stage_bindings()[0]
+        assert isinstance(binding.stage, PolicyEvalStage)
 
         pools = await commissioner._get_pools(season.id)
         changed, complete = await commissioner._run_policy_eval_stage(season, pools, binding, binding.stage)
         assert changed is True
         assert complete is True
 
-        stage_2_players = await commissioner._get_pool_players(stage_2.id)
-        assert {pp.policy_version_id for pp in stage_2_players} == {pv_a.id, pv_b.id, pv_c.id}
+        pools = await commissioner._get_pools(season.id)
+        forwarded_pool = pools[binding.output_pool]
+        forwarded_players = await commissioner._get_pool_players(forwarded_pool.id)
+        assert {player.policy_version_id for player in forwarded_players} == {policy.id for policy in policies}
+
+
+@pytest.mark.asyncio
+async def test_sample_stage_completes_when_policy_input_pool_is_empty(stats_repo: str) -> None:  # noqa: ARG001
+    commissioner = _make_dry_run_commissioner(
+        season_name_prefix="teams-empty-sample-stage",
+        config=TeamTournamentConfig(
+            game=GameEnvGenerator(num_agents=8),
+            stages=[
+                PolicyEvalStage(policies_per_team=1, matches_per_combo=1),
+                SampleStage(team_size=8, num_teams=4, min_per_policy=1),
+                TeamEvalStage(matches_per_team=1, cull_fraction=0.0),
+                ScoreStage(top_k=1),
+            ],
+        ),
+    )
+
+    async with db_session() as session:
+        season = await _create_season(session, commissioner)
+        await _create_pool(session, season.id, "sample-1")
+        await session.commit()
+        await commissioner._load_config()
+
+        bindings = commissioner._stage_bindings()
+        sample_binding = next(binding for binding in bindings if isinstance(binding.stage, SampleStage))
+        sample_stage = sample_binding.stage
+        assert isinstance(sample_stage, SampleStage)
+
+        pools = await commissioner._get_pools(season.id)
+        changed, complete = await commissioner._run_sample_stage(season, pools, sample_binding, sample_stage)
+        assert changed is True
+        assert complete is True
+
+        progress = await commissioner.get_progress()
+        assert progress.stage_flow[1].status == "complete"
 
 
 @pytest.mark.asyncio

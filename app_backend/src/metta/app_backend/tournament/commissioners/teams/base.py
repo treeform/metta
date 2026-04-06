@@ -122,19 +122,23 @@ class TeamCommissionerBase(
         for binding in stage_bindings:
             match binding.stage:
                 case PolicyEvalStage():
-                    output_pool = pools.get(binding.output_pool)
-                    required_output = self._required_output_policies(binding)
-                    is_complete = (
-                        output_pool is not None and counts.policy_counts.get(output_pool.id, 0) >= required_output
-                    )
+                    is_complete = binding.output_pool in pools
                 case SampleStage():
                     output_pool = pools.get(binding.output_pool)
-                    is_complete = output_pool is not None and counts.team_counts.get(output_pool.id, 0) > 0
+                    input_pool = pools.get(binding.input_pool)
+                    is_complete = output_pool is not None and (
+                        counts.team_counts.get(output_pool.id, 0) > 0
+                        or (input_pool is not None and counts.policy_counts.get(input_pool.id, 0) == 0)
+                    )
                 case TeamEvalStage():
                     is_complete = binding.output_pool in pools
                 case ScoreStage():
                     output_pool = pools.get(binding.output_pool)
-                    is_complete = output_pool is not None and counts.policy_counts.get(output_pool.id, 0) > 0
+                    input_pool = pools.get(binding.input_pool)
+                    is_complete = output_pool is not None and (
+                        counts.policy_counts.get(output_pool.id, 0) > 0
+                        or (input_pool is not None and counts.team_counts.get(input_pool.id, 0) == 0)
+                    )
 
             if is_complete:
                 status = "complete"

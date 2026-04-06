@@ -132,19 +132,6 @@ class TeamStageExecutionMixin:
         in_flight = await self._count_in_flight_matches(pool.id)
         return not remaining and in_flight == 0
 
-    def _required_output_policies(self, binding: StageBinding) -> int:
-        if not isinstance(binding.stage, PolicyEvalStage):
-            raise AssertionError("required output policies only apply to policy stages")
-
-        policy_bindings = [b for b in self._stage_bindings() if isinstance(b.stage, PolicyEvalStage)]
-        required_by_index: dict[int, int] = {}
-        required_output = self.config.sample_stage.team_size
-        for policy_binding in reversed(policy_bindings):
-            required_by_index[policy_binding.index] = required_output
-            required_output = max(policy_binding.stage.min_policies or 0, required_output)
-
-        return required_by_index[binding.index]
-
     async def _advance_policy_stage(
         self,
         season: Season,
@@ -355,16 +342,39 @@ class TeamStageExecutionMixin:
         await self._ensure_pools_exist(season, {binding.input_pool: referee})
 
         players = await self._get_pool_players(input_pool.id)
+        output_pool = pools.get(binding.output_pool)
+        if not players:
+            if output_pool is not None:
+                return False, True
 
-        if stage.min_policies is not None and len(players) < stage.min_policies:
+            session = get_db()
+            session.add(Pool(season_id=season.id, name=binding.output_pool))
+            await session.commit()
             logger.info(
-                "[%s] %s waiting for policies: %s/%s",
+                "[%s] materialized empty policy stage pool %s from %s",
+                self.season_name,
+                binding.output_pool,
+                binding.input_pool,
+            )
+            return True, True
+
+        min_policies_to_run = max(stage.policies_per_team, stage.min_policies or 0)
+        if len(players) < min_policies_to_run:
+            logger.info(
+                "[%s] skipping %s: only %s policies available, need %s to evaluate; forwarding entrants unchanged",
                 self.season_name,
                 binding.input_pool,
                 len(players),
-                stage.min_policies,
+                min_policies_to_run,
             )
-            return False, False
+            changed = await self._advance_policy_stage(
+                season,
+                input_pool,
+                binding.output_pool,
+                stage.model_copy(update={"elim": None}),
+                output_pool=output_pool,
+            )
+            return changed, True
 
         if not await self._policy_stage_complete(input_pool, stage, players):
             scheduled = await self._schedule_with_referee(season, input_pool, referee, players=players)
@@ -377,7 +387,6 @@ class TeamStageExecutionMixin:
                 )
             return scheduled > 0, False
 
-        output_pool = pools.get(binding.output_pool)
         changed = await self._advance_policy_stage(
             season,
             input_pool,
@@ -385,24 +394,6 @@ class TeamStageExecutionMixin:
             stage,
             output_pool=output_pool,
         )
-
-        pools = await self._get_pools(season.id)
-        output_pool = pools[binding.output_pool]
-
-        required_output = self._required_output_policies(binding)
-
-        output_players = await self._get_pool_players(output_pool.id)
-        if len(output_players) < required_output:
-            logger.info(
-                "[%s] %s waiting for promoted policies in %s: %s/%s",
-                self.season_name,
-                binding.input_pool,
-                binding.output_pool,
-                len(output_players),
-                required_output,
-            )
-            return changed, False
-
         return changed, True
 
     async def _run_sample_stage(
@@ -418,21 +409,32 @@ class TeamStageExecutionMixin:
 
         session = get_db()
         output_pool = pools.get(binding.output_pool)
+        created_output_pool = False
         if output_pool is None:
             output_pool = await self._create_team_pool(season.id, binding.output_pool)
             await self._copy_pool_players(input_pool.id, output_pool.id)
             await session.commit()
             pools = await self._get_pools(season.id)
             output_pool = pools[binding.output_pool]
+            created_output_pool = True
 
         existing_teams = await self._get_teams(output_pool.id)
         if existing_teams:
             return False, True
 
+        team_pool_players = await self._get_pool_players(output_pool.id)
+        if not team_pool_players:
+            logger.info(
+                "[%s] sample stage %s has no eligible policies; leaving %s empty",
+                self.season_name,
+                binding.input_pool,
+                binding.output_pool,
+            )
+            return created_output_pool, True
+
         score_pool_name = binding.score_source_pool or binding.input_pool
         scores = await self._compute_policy_scores(pools[score_pool_name].id)
 
-        team_pool_players = await self._get_pool_players(output_pool.id)
         available_pv_ids = {pp.policy_version_id for pp in team_pool_players}
         scores = {pv_id: score for pv_id, score in scores.items() if pv_id in available_pv_ids}
 
