@@ -170,7 +170,7 @@ members = [
   "mettagrid-sdk",
   "packages/mettagrid",
   "packages/pufferlib-core",
-  "packages/softmax",
+  "packages/softmax-cli",
   "packages/softmax-common",
   "mcp_servers/pr_similarity",
   "chatprop",

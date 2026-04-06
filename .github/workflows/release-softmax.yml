@@ -76,7 +76,7 @@ jobs:
         env:
           SETUPTOOLS_SCM_PRETEND_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          pip install packages/cogames/ "packages/softmax[cogames]"
+          pip install packages/cogames/ "packages/softmax-cli[cogames]"
       - name: Smoke test CLI
         run: |
           softmax --help

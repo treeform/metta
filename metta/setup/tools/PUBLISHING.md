@@ -1,6 +1,6 @@
 # Publishing Packages
 
-This document describes how `metta publish` works for the two publishable packages: mettagrid and cogames.
+This document describes how `metta publish` works for the publishable packages: mettagrid, cogames, and softmax-cli.
 
 ## Version Scheme
 
@@ -16,10 +16,13 @@ Tag format: `{package}-v{compat}.{patch}` (e.g., `cogames-v0.4.2`).
 
 ```
 cogames → mettagrid
+cogames → softmax-cli
 ```
 
 Each package pins its dependencies to exact versions (`==X.Y.Z`) at publish time. When publishing cogames, mettagrid is
 pinned to its latest patch for the current compat version (resolved independently from mettagrid's own tags).
+
+`softmax-cli` has no internal dependencies and is published independently.
 
 ## Quick Reference
 
@@ -82,10 +85,11 @@ version to appear on PyPI (polls every 60s, 25-min timeout), runs smoke tests (`
 Each package has a release workflow at `.github/workflows/release-{package}.yml` triggered by tag pushes matching
 `{package}-v*`.
 
-| Package   | Build          | Wait gates                 | Tests                    | Publish       |
-| --------- | -------------- | -------------------------- | ------------------------ | ------------- |
-| mettagrid | Multi-platform | None                       | None                     | PyPI via OIDC |
-| cogames   | Pure Python    | mettagrid on PyPI (40 min) | pytest + CLI smoke tests | PyPI via OIDC |
+| Package     | Build          | Wait gates                 | Tests                    | Publish       |
+| ----------- | -------------- | -------------------------- | ------------------------ | ------------- |
+| mettagrid   | Multi-platform | None                       | None                     | PyPI via OIDC |
+| cogames     | Pure Python    | mettagrid on PyPI (40 min) | pytest + CLI smoke tests | PyPI via OIDC |
+| softmax-cli | Pure Python    | None                       | pytest + CLI smoke tests | PyPI via OIDC |
 
 All workflows use PyPI trusted publishers (OIDC) -- no API tokens needed. Each requires two GitHub environments:
 `{package}-pypi` and `{package}-testpypi`.
@@ -145,6 +149,7 @@ To introduce a breaking change:
 | `metta/setup/tools/publish.py`                     | CLI tool: versioning, tagging, orchestration |
 | `.github/workflows/release-mettagrid.yml`          | CI: multi-platform build + PyPI publish      |
 | `.github/workflows/release-cogames.yml`            | CI: build, wait for mettagrid, test, publish |
+| `.github/workflows/release-softmax.yml`            | CI: build, test, publish softmax-cli         |
 | `.github/workflows/build-episode-runner-image.yml` | CI: build + push episode runner Docker image |
 | `devops/git/push_child_repo.py`                    | Syncs filtered git history to child repos    |
 | `packages/{package}/pyproject.toml`                | Package metadata, setuptools_scm config      |
