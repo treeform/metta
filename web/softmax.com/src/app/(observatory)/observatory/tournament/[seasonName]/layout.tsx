@@ -20,6 +20,7 @@ import { getSeasonStageContext } from "@observatory/lib/tournament/api";
 import { parseDatetime } from "@observatory/utils/datetime";
 
 import { StageProgress } from "./StageProgress";
+import { SeasonAdminBox } from "./SeasonAdminBox";
 import { defaultSelectedStage } from "./stageSelection";
 
 const SEASON_STATUS_LABELS: Record<SeasonDetail["status"], string> = {
@@ -107,6 +108,7 @@ const SeasonDetails: FC<{ seasonName: string }> = async ({ seasonName }) => {
         )}
         <TournamentDescriptionMeta season={season} />
       </div>
+      <SeasonAdminBox season={season} />
       {season.game_description && (
         <GameDescription description={season.game_description} />
       )}

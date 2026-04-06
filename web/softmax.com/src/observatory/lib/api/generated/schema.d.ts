@@ -601,6 +601,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/tournament/seasons/{season_id}/current-season-visibility": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Current Season Visibility */
+    get: operations["get_current_season_visibility_tournament_seasons__season_id__current_season_visibility_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/tournament/seasons/{season_id}/update-current-season-visibility": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Update Current Season Visibility */
+    post: operations["update_current_season_visibility_tournament_seasons__season_id__update_current_season_visibility_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/tournament/seasons/{season_name}/leaderboard": {
     parameters: {
       query?: never;
@@ -2766,6 +2800,19 @@ export interface components {
        */
       compat_version?: string | null;
     };
+    /** SeasonVisibilitySettings */
+    SeasonVisibilitySettings: {
+      /**
+       * Public
+       * @description Whether this season is visible to non-Softmax users
+       */
+      public: boolean;
+      /**
+       * Hidden
+       * @description Whether this season is excluded from season list endpoints
+       */
+      hidden: boolean;
+    };
     /** ServiceAccountCreate */
     ServiceAccountCreate: {
       /** Name */
@@ -3148,6 +3195,19 @@ export interface components {
        * @description Compatibility version for the current canonical season
        */
       compat_version: string;
+    };
+    /** UpdateCurrentSeasonVisibilityRequest */
+    UpdateCurrentSeasonVisibilityRequest: {
+      /**
+       * Public
+       * @description Whether this season is visible to non-Softmax users
+       */
+      public: boolean;
+      /**
+       * Hidden
+       * @description Whether this season is excluded from season list endpoints
+       */
+      hidden: boolean;
     };
     /** UserRow */
     UserRow: {
@@ -4315,6 +4375,72 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SeasonSummary"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_current_season_visibility_tournament_seasons__season_id__current_season_visibility_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        season_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SeasonVisibilitySettings"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_current_season_visibility_tournament_seasons__season_id__update_current_season_visibility_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        season_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateCurrentSeasonVisibilityRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SeasonVisibilitySettings"];
         };
       };
       /** @description Validation Error */

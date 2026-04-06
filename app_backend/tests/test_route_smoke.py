@@ -30,7 +30,8 @@ from metta.app_backend.models.tournament import (
     Team,
     TeamPolicyVersion,
 )
-from metta.app_backend.test_support.client_adapter import get_user_headers
+from metta.app_backend.models.user_settings import UserSettings
+from metta.app_backend.test_support.client_adapter import get_fake_softmax_user, get_user_headers
 from metta.app_backend.tournament.registry import SEASONS
 
 _COMPAT_VERSIONS_TARGET = "metta.app_backend.routes.tournament_routes.list_available_episode_runner_compat_versions"
@@ -538,6 +539,33 @@ class TestTournamentRouteSmoke:
             assert seasons[0]["tournament_type"] in {"freeplay", "team"}
             assert "status" not in seasons[0]
             assert "entrant_count" not in seasons[0]
+
+    @pytest.mark.asyncio
+    async def test_hidden_season_is_excluded_from_list_but_available_directly(
+        self,
+        test_client: TestClient,
+        regular_headers: dict,
+        softmax_headers: dict,
+    ):
+        async with db_session() as session:
+            hidden_season = Season(name="beta", canonical=True, public=True, hidden=True)
+            visible_season = Season(name="beta-cvc", canonical=True, public=True)
+            session.add(hidden_season)
+            session.add(visible_season)
+            await session.flush()
+
+        regular_response = test_client.get("/tournament/seasons", headers=regular_headers)
+        assert regular_response.status_code == 200
+        assert {season["name"] for season in regular_response.json()} == {"beta-cvc"}
+
+        softmax_response = test_client.get("/tournament/seasons", headers=softmax_headers)
+        assert softmax_response.status_code == 200
+        assert {season["name"] for season in softmax_response.json()} == {"beta-cvc"}
+
+        direct_response = test_client.get("/tournament/seasons/beta", headers=regular_headers)
+        assert direct_response.status_code == 200
+        assert direct_response.json()["name"] == "beta"
+        assert direct_response.json()["public"] is True
 
     @pytest.mark.asyncio
     async def test_list_available_compat_versions(self, test_client: TestClient):
@@ -1060,6 +1088,40 @@ class TestTournamentRouteSmoke:
             )
         assert response.status_code == 400
         assert response.json()["detail"].startswith("compat_version 0.7 is not available in")
+
+    @pytest.mark.asyncio
+    async def test_get_current_season_visibility_requires_admin(
+        self, test_client: TestClient, softmax_headers: dict, seed_rollable_freeplay_season: dict
+    ):
+        response = test_client.get(
+            f"/tournament/seasons/{seed_rollable_freeplay_season['season_id']}/current-season-visibility",
+            headers=softmax_headers,
+        )
+        assert response.status_code == 403
+        assert response.json()["detail"] == "User is not a softmax admin"
+
+    @pytest.mark.asyncio
+    async def test_update_current_season_visibility(
+        self, test_client: TestClient, softmax_headers: dict, seed_rollable_freeplay_season: dict
+    ):
+        async with db_session() as session:
+            session.add(UserSettings(user_id=get_fake_softmax_user().id, admin=True))
+            await session.flush()
+
+        response = test_client.post(
+            f"/tournament/seasons/{seed_rollable_freeplay_season['season_id']}/update-current-season-visibility",
+            json={"public": False, "hidden": True},
+            headers=softmax_headers,
+        )
+        assert response.status_code == 200
+        assert response.json() == {"public": False, "hidden": True}
+
+        visibility_response = test_client.get(
+            f"/tournament/seasons/{seed_rollable_freeplay_season['season_id']}/current-season-visibility",
+            headers=softmax_headers,
+        )
+        assert visibility_response.status_code == 200
+        assert visibility_response.json() == {"public": False, "hidden": True}
 
     @pytest.mark.asyncio
     async def test_list_match_policy_logs_owner(self, test_client: TestClient, seed_public_season: dict):

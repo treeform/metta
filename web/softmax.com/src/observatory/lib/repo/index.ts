@@ -871,6 +871,24 @@ export class Repo {
     );
   }
 
+  async getCurrentSeasonVisibility(
+    seasonId: string,
+  ): Promise<{ public: boolean; hidden: boolean }> {
+    return this.apiCall<{ public: boolean; hidden: boolean }>(
+      `/tournament/seasons/${encodePathSegment(seasonId)}/current-season-visibility`,
+    );
+  }
+
+  async updateCurrentSeasonVisibility(
+    seasonId: string,
+    visibility: { public: boolean; hidden: boolean },
+  ): Promise<{ public: boolean; hidden: boolean }> {
+    return this.apiCallWithBody<{ public: boolean; hidden: boolean }>(
+      `/tournament/seasons/${encodePathSegment(seasonId)}/update-current-season-visibility`,
+      visibility,
+    );
+  }
+
   async getSeasonStages(seasonName: string): Promise<StageStats[]> {
     return this.apiCall<StageStats[]>(
       `/tournament/seasons/${encodePathSegment(seasonName)}/stages`,

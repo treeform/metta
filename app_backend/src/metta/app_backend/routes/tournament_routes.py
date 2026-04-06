@@ -319,6 +319,15 @@ class UpdateCurrentSeasonCompatVersionRequest(BaseModel):
     compat_version: str = Field(min_length=1, description="Compatibility version for the current canonical season")
 
 
+class SeasonVisibilitySettings(BaseModel):
+    public: bool = Field(description="Whether this season is visible to non-Softmax users")
+    hidden: bool = Field(description="Whether this season is excluded from season list endpoints")
+
+
+class UpdateCurrentSeasonVisibilityRequest(SeasonVisibilitySettings):
+    pass
+
+
 class RetirePolicyRequest(BaseModel):
     notes: str | None = Field(default=None, description="Optional notes explaining why the policy is being retired")
 
@@ -733,7 +742,7 @@ def create_tournament_router() -> APIRouter:
     async def list_seasons(
         user: MaybeAuthenticatedUser, session: AsyncSession = Depends(get_session)
     ) -> list[SeasonSummary]:
-        query = select(Season).where(col(Season.canonical).is_(True))
+        query = select(Season).where(col(Season.canonical).is_(True)).where(col(Season.hidden).is_(False))
         is_softmax = user is not None and user.is_softmax_team_member
         if not is_softmax:
             query = query.where(col(Season.public).is_(True))
@@ -883,6 +892,33 @@ def create_tournament_router() -> APIRouter:
         await session.refresh(season)
         pools_by_name = await _get_pools_by_name(session, season.id)
         return await SeasonSummary.from_commissioner(season, name, pools_by_name)
+
+    @router.get("/seasons/{season_id}/current-season-visibility")
+    @exclude_from_public_docs
+    @timed_http_handler
+    async def get_current_season_visibility(
+        season_id: UUID,
+        _user: SoftmaxAdmin,
+        session: AsyncSession = Depends(get_session),
+    ) -> SeasonVisibilitySettings:
+        _, season = await _resolve_canonical_season_by_id_or_404(session, season_id)
+        return SeasonVisibilitySettings(public=season.public, hidden=season.hidden)
+
+    @router.post("/seasons/{season_id}/update-current-season-visibility")
+    @exclude_from_public_docs
+    @timed_http_handler
+    async def update_current_season_visibility(
+        season_id: UUID,
+        request: UpdateCurrentSeasonVisibilityRequest,
+        _user: SoftmaxAdmin,
+        session: AsyncSession = Depends(get_session),
+    ) -> SeasonVisibilitySettings:
+        _, season = await _resolve_canonical_season_by_id_or_404(session, season_id)
+        season.public = request.public
+        season.hidden = request.hidden
+        await session.commit()
+        await session.refresh(season)
+        return SeasonVisibilitySettings(public=season.public, hidden=season.hidden)
 
     @router.get("/seasons/{season_name}/leaderboard")
     @timed_http_handler
@@ -1553,6 +1589,7 @@ def create_tournament_router() -> APIRouter:
             )
             .options(selectinload(MembershipChange.pool_player).selectinload(PoolPlayer.pool).selectinload(Pool.season))
         )
+        query = query.where(col(Season.hidden).is_(False))
         is_softmax = user is not None and user.is_softmax_team_member
         if not is_softmax:
             query = query.where(col(Season.public).is_(True))
@@ -1589,6 +1626,7 @@ def create_tournament_router() -> APIRouter:
             .where(Policy.user_id == user.id)
             .distinct()
         )
+        query = query.where(col(Season.hidden).is_(False))
         if not user.is_softmax_team_member:
             query = query.where(col(Season.public).is_(True))
         rows = (await session.execute(query)).all()
@@ -1629,6 +1667,7 @@ def create_tournament_router() -> APIRouter:
             .where(Policy.user_id == user.id)
             .distinct()
         )
+        membership_query = membership_query.where(col(Season.hidden).is_(False))
         if not user.is_softmax_team_member:
             membership_query = membership_query.where(col(Season.public).is_(True))
         membership_rows = (await session.execute(membership_query)).all()
@@ -1844,6 +1883,7 @@ def create_tournament_router() -> APIRouter:
                 select(Season)
                 .where(Season.name == DEFAULT_FREEPLAY_SEASON)
                 .where(col(Season.canonical).is_(True))
+                .where(col(Season.hidden).is_(False))
                 .where(col(Season.public).is_(True))
             )
         ).scalar_one_or_none()
@@ -1852,6 +1892,7 @@ def create_tournament_router() -> APIRouter:
                 await session.execute(
                     select(Season)
                     .where(col(Season.canonical).is_(True))
+                    .where(col(Season.hidden).is_(False))
                     .where(col(Season.public).is_(True))
                     .order_by(col(Season.created_at).desc(), col(Season.name).asc())
                     .limit(1)
@@ -1911,6 +1952,7 @@ def create_tournament_router() -> APIRouter:
             .where(Policy.user_id == user.id)
             .distinct()
         )
+        membership_query = membership_query.where(col(Season.hidden).is_(False))
         if not user.is_softmax_team_member:
             membership_query = membership_query.where(col(Season.public).is_(True))
         membership_rows = (await session.execute(membership_query)).all()

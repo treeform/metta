@@ -10,7 +10,11 @@ import { FC, use, useEffect, useMemo, useState } from "react";
 import { AppContext } from "@observatory-app/AppContext";
 import { Button } from "@observatory/components/Button";
 import { Select } from "@observatory/components/Select";
-import type { SeasonSummary, SeasonVersionInfo } from "@observatory/lib/api";
+import type {
+  SeasonDetail,
+  SeasonSummary,
+  SeasonVersionInfo,
+} from "@observatory/lib/api";
 import { getDisplayMessage } from "@observatory/lib/error-classification";
 import { seasonRoute } from "@observatory/lib/routes";
 import {
@@ -96,6 +100,8 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
   const [compatVersionOptions, setCompatVersionOptions] = useState<
     CompatVersionOption[]
   >([]);
+  const [selectedSeasonOverride, setSelectedSeasonOverride] =
+    useState<SeasonSummary | null>(null);
   const [isLoadingCompatVersions, setIsLoadingCompatVersions] = useState(false);
   const [isRollDialogOpen, setIsRollDialogOpen] = useState(false);
   const [isUpdateCompatDialogOpen, setIsUpdateCompatDialogOpen] =
@@ -118,9 +124,39 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
   );
 
   const selectedSeason = useMemo(
-    () => seasons.find((season) => season.name === selectedSeasonName) ?? null,
-    [seasons, selectedSeasonName],
+    () =>
+      seasons.find((season) => season.name === selectedSeasonName) ??
+      selectedSeasonOverride,
+    [seasons, selectedSeasonName, selectedSeasonOverride],
   );
+
+  useEffect(() => {
+    if (
+      !selectedSeasonName ||
+      seasons.some((season) => season.name === selectedSeasonName)
+    ) {
+      setSelectedSeasonOverride(null);
+      return;
+    }
+
+    let cancelled = false;
+    repo
+      .getSeason(selectedSeasonName)
+      .then((season: SeasonDetail) => {
+        if (!cancelled) {
+          setSelectedSeasonOverride(season);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSelectedSeasonOverride(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [repo, seasons, selectedSeasonName]);
 
   const freeplaySeasons = useMemo(
     () =>
