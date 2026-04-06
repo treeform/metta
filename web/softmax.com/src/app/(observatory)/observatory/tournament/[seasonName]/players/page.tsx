@@ -328,7 +328,7 @@ export default async function PlayersPage({
           return {
             stageKey: poolName,
             mean: stage?.hasPool ? stage.mean : null,
-            stddev: stage?.hasPool ? stage.stddev : null,
+            percentiles: stage?.hasPool ? stage.percentiles : null,
             matches: stage?.hasPool ? stage.completed : 0,
           };
         }),

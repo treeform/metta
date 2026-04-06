@@ -18,7 +18,7 @@ type ChartStage = {
 type PolicyStagePoint = {
   stageKey: string;
   mean: number | null;
-  stddev: number | null;
+  percentiles: Record<number, number> | null;
   matches: number;
 };
 
@@ -41,7 +41,8 @@ type ChartPointCustom = {
   stageLabel: string;
   rawMean: number | null;
   percentile: number | null;
-  stddev: number | null;
+  p10: number | null;
+  p90: number | null;
   matches: number;
 };
 
@@ -101,7 +102,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
   const normalizedByStage = useMemo(() => {
     const byStage = new Map<
       string,
-      { values: Map<string, number>; range: number }
+      { values: Map<string, number>; min: number; range: number }
     >();
     for (const [stageIndex, stage] of stages.entries()) {
       let min = Number.POSITIVE_INFINITY;
@@ -121,7 +122,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
       for (const { policyId, value } of raw) {
         values.set(policyId, range === 0 ? 100 : ((value - min) / range) * 100);
       }
-      byStage.set(stage.key, { values, range });
+      byStage.set(stage.key, { values, min, range });
     }
     return byStage;
   }, [series, stages]);
@@ -212,7 +213,8 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
                 : (normalizedByStage
                     .get(point.stageKey)
                     ?.values.get(policy.policyId) ?? null),
-            stddev: point.stddev,
+            p10: point.percentiles?.[10] ?? null,
+            p90: point.percentiles?.[90] ?? null,
             matches: point.matches,
           } satisfies ChartPointCustom,
         })),
@@ -257,12 +259,13 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
         [number | string, number, number] | Highcharts.PointOptionsObject
       > = [];
       policy.points.forEach((point, stageIndex) => {
+        const p10 = point.percentiles?.[10];
+        const p90 = point.percentiles?.[90];
         if (
           point.mean === null ||
-          point.stddev === null ||
-          point.stddev === undefined ||
-          Number.isNaN(point.mean) ||
-          Number.isNaN(point.stddev)
+          p10 === undefined ||
+          p90 === undefined ||
+          Number.isNaN(point.mean)
         ) {
           return;
         }
@@ -271,22 +274,16 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
           const stageData = normalizedByStage.get(point.stageKey);
           const range = stageData?.range ?? 0;
           if (range > 0) {
-            const normalized = stageData?.values.get(policy.policyId) ?? null;
-            if (normalized !== null) {
-              const scaledStddev = (point.stddev / range) * 100;
-              errorBarData.push([
-                stageIndex,
-                Math.max(0, normalized - scaledStddev),
-                Math.min(100, normalized + scaledStddev),
-              ]);
-            }
+            const normalizedP10 = ((p10 - (stageData?.min ?? 0)) / range) * 100;
+            const normalizedP90 = ((p90 - (stageData?.min ?? 0)) / range) * 100;
+            errorBarData.push([
+              stageIndex,
+              Math.max(0, normalizedP10),
+              Math.min(100, normalizedP90),
+            ]);
           }
         } else {
-          errorBarData.push([
-            stageIndex,
-            point.mean - point.stddev,
-            point.mean + point.stddev,
-          ]);
+          errorBarData.push([stageIndex, p10, p90]);
         }
       });
 
@@ -294,7 +291,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
         chartSeries.push({
           type: "errorbar",
           linkedTo: lineSeriesId,
-          name: `${policy.policyLabel} stddev`,
+          name: `${policy.policyLabel} p10–p90`,
           data: errorBarData,
           color: strokeColor,
           lineWidth: 1.2,
@@ -394,7 +391,8 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
             <div style="margin-top:4px;font-size:12px;color:var(--fg-muted);line-height:1.35;">
               <div>Normalized: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${formatScore(custom.percentile, 1)}</span></div>
               <div>Raw mean: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${formatScore(custom.rawMean)}</span></div>
-              <div>Stddev: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${custom.stddev === null ? "n/a" : formatScore(custom.stddev)}</span></div>
+              <div>p10: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${custom.p10 === null ? "n/a" : formatScore(custom.p10)}</span></div>
+              <div>p90: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${custom.p90 === null ? "n/a" : formatScore(custom.p90)}</span></div>
               <div>Matches: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${custom.matches}</span></div>
             </div>
           </div>`;

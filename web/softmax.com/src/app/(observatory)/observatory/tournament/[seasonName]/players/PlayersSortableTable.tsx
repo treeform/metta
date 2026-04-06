@@ -400,12 +400,15 @@ export function PlayersSortableTable({
                     <div className="flex flex-col items-end gap-0.5 text-right">
                       <span className="font-mono text-sm">
                         {stage.mean !== null ? stage.mean.toPrecision(4) : "-"}
-                        {stage.mean !== null && stage.stddev !== null && (
-                          <span className="text-foreground-muted ml-1 text-xs">
-                            {"\u00B1"}
-                            {stage.stddev.toPrecision(2)}
-                          </span>
-                        )}
+                        {stage.mean !== null &&
+                          stage.percentiles &&
+                          stage.percentiles[10] !== undefined &&
+                          stage.percentiles[90] !== undefined && (
+                            <span className="text-foreground-muted ml-1 text-xs">
+                              [{stage.percentiles[10].toPrecision(3)},{" "}
+                              {stage.percentiles[90].toPrecision(3)}]
+                            </span>
+                          )}
                       </span>
                       {stage.percentiles &&
                         Object.keys(stage.percentiles).length > 0 &&

@@ -205,9 +205,9 @@ export function buildUniverseStageChartSeries(
         mean:
           stageScoreStatsByPool.get(poolName)?.get(policy.policy.id)?.mean ??
           null,
-        stddev:
-          stageScoreStatsByPool.get(poolName)?.get(policy.policy.id)?.stddev ??
-          null,
+        percentiles:
+          stageScoreStatsByPool.get(poolName)?.get(policy.policy.id)
+            ?.percentiles ?? null,
         matches: poolStatusByName.get(poolName)?.completed ?? 0,
       })),
     };
