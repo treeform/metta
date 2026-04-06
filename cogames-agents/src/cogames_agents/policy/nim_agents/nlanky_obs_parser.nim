@@ -177,11 +177,15 @@ proc parse*(
     let absPos = Location(x: s.position.x + relLoc.x, y: s.position.y + relLoc.y)
     let alignment = deriveAlignment(objName, aoeMask, parser.tagNames, tagIds)
 
+    let entityVibeId = cfg.getVibe(visible, relLoc)
+    let entityVibe = parser.getVibeName(entityVibeId)
+
     ents[absPos] = Entity(
       kind: objName,
       alignment: alignment,
       inventoryAmount: invAmount,
       lastSeen: step,
+      vibe: entityVibe,
     )
 
   (state: s, visibleEntities: ents)

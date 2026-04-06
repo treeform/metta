@@ -13,6 +13,7 @@ type
     alignment*: Alignment
     inventoryAmount*: int # -1 when unknown/not applicable
     lastSeen*: int
+    vibe*: string
 
   EntityMap* = ref object
     entities*: Table[Location, Entity]

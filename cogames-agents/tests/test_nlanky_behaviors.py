@@ -16,6 +16,8 @@ from cogames_agents.evals.planky_evals import (
     PlankyAlignerHearts,
     PlankyAlignerReGear,
     PlankyAlignerReHearts,
+    PlankyCommanderAlign,
+    PlankyCommanderScramble,
     PlankyExplorationDistant,
     PlankyMaze,
     PlankyMinerBestResource,
@@ -214,6 +216,26 @@ def test_nlanky_does_not_get_stuck_in_nav_arenas(mission_cls: type) -> None:
     # Regression guard for nav cache/stuck handling. If the agent is thrashing, this spikes.
     assert agent_stats[0].get("status.max_steps_without_motion", 999) < 25, (
         f"Expected agent to avoid long stuck periods, got stats={agent_stats[0]}"
+    )
+
+
+def test_nlanky_commander_align_directive() -> None:
+    """Miner sees a heart-vibed junction and aligns it (commander directive)."""
+    stats = run_nlanky_episode(PlankyCommanderAlign, max_steps=400, roles={"miner": 1})
+    agent_stats = stats["stats"].get("agent", [])
+    assert agent_stats, "Expected agent stats to be present"
+    assert agent_stats[0].get("junction.aligned_by_agent", 0) > 0, (
+        f"Expected miner to align commander-tagged junction, got stats={agent_stats[0]}"
+    )
+
+
+def test_nlanky_commander_scramble_directive() -> None:
+    """Miner sees a scrambler-vibed enemy junction and scrambles it."""
+    stats = run_nlanky_episode(PlankyCommanderScramble, max_steps=400, roles={"miner": 1})
+    agent_stats = stats["stats"].get("agent", [])
+    assert agent_stats, "Expected agent stats to be present"
+    assert agent_stats[0].get("junction.scrambled_by_agent", 0) > 0, (
+        f"Expected miner to scramble commander-tagged junction, got stats={agent_stats[0]}"
     )
 
 

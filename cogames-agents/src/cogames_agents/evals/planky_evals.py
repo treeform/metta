@@ -201,6 +201,37 @@ class PlankyAlignerAvoidAOE(_PlankyDiagnosticBase):
     clips_align_start: int = Field(default=99999)
 
 
+class PlankyCommanderAlign(_PlankyDiagnosticBase):
+    name: str = "planky_commander_align"
+    description: str = "Miner sees heart-vibed junction and aligns it (commander directive)."
+    map_name: str = "commander_align.map"
+    max_steps: int = Field(default=400)
+
+    def configure_env(self, cfg: MettaGridConfig) -> None:
+        # Set vibe=1 (heart) on neutral junctions so the agent sees a commander directive.
+        for obj in cfg.game.objects.values():
+            if "junction" in obj.name and not obj.name.startswith("c:"):
+                obj.vibe = 1
+
+
+class PlankyCommanderScramble(_PlankyDiagnosticBase):
+    name: str = "planky_commander_scramble"
+    description: str = "Miner sees scrambler-vibed enemy junction and scrambles it."
+    map_name: str = "commander_scramble.map"
+    max_steps: int = Field(default=400)
+    clips_enabled: bool = Field(default=True)
+    clips_initial_start: int = Field(default=0)
+    clips_scramble_start: int = Field(default=99999)
+    clips_align_start: int = Field(default=0)
+
+    def configure_env(self, cfg: MettaGridConfig) -> None:
+        # Set vibe=3 (scrambler) on junctions so the agent sees a commander directive.
+        # The clips:ship AoE will make the nearby junction clips-aligned at runtime.
+        for obj in cfg.game.objects.values():
+            if obj.name == "junction":
+                obj.vibe = 3
+
+
 # ==============================================================================
 # Scrambler Missions
 # ==============================================================================

@@ -1,4 +1,4 @@
-import std/[options, tables, algorithm]
+import std/[options, tables, algorithm, strutils]
 
 import common
 import nlanky_types
@@ -1199,6 +1199,171 @@ method execute*(g: SelectRoleGoal, ctx: var NlankyContext): Option[NavAction] =
   some(naNoop)
 
 # ---------------------------------------------------------------------------
+# Commander Directive
+# ---------------------------------------------------------------------------
+
+const
+  CmdMaxNavSteps = 40
+  CmdMaxBumps = 5
+  CmdCooldownSteps = 50
+
+proc cmdRecentlyFailed(ctx: NlankyContext, prefix: string, p: Location): bool =
+  let failedStep = ctx.bb[].ints.getOrDefault(prefix & "_failed_" & locKey(p), -9999)
+  ctx.step - failedStep < CmdCooldownSteps
+
+proc findVibeTaggedJunction(
+  ctx: NlankyContext, vibe: string, wantAlignment: Alignment
+): Option[Location] =
+  ## Find nearest junction with the given vibe whose alignment matches.
+  var bestDist = high(int)
+  var best = none(Location)
+  for pos, ent in ctx.map.entities:
+    if not ent.kind.contains("junction"):
+      continue
+    if ent.vibe != vibe:
+      continue
+    if ent.alignment == wantAlignment:
+      continue
+    if cmdRecentlyFailed(ctx, "cmd_" & vibe, pos):
+      continue
+    let dist = manhattan(pos, ctx.state.position)
+    if dist < bestDist:
+      bestDist = dist
+      best = some(pos)
+  best
+
+proc executeCommanderNav(
+  ctx: var NlankyContext, prefix: string, targetOpt: Option[Location]
+): Option[NavAction] =
+  ## Shared navigate-and-bump logic for commander directives.
+  let navKey = prefix & "_nav_steps"
+  let targetKey = prefix & "_nav_target"
+  ctx.bb[].ints[navKey] = ctx.bb[].ints.getOrDefault(navKey, 0) + 1
+  var navSteps = ctx.bb[].ints[navKey]
+  if targetOpt.isNone:
+    ctx.bb[].ints[navKey] = 0
+    return none(NavAction)
+  let target = targetOpt.get()
+  let prevTarget = ctx.bb[].locs.getOrDefault(targetKey, Location(x: -9999, y: -9999))
+  if prevTarget != target:
+    ctx.bb[].ints[navKey] = 0
+    navSteps = 0
+  ctx.bb[].locs[targetKey] = target
+  if navSteps > CmdMaxNavSteps:
+    ctx.bb[].ints[prefix & "_failed_" & locKey(target)] = ctx.step
+    ctx.bb[].ints[navKey] = 0
+    return none(NavAction)
+  let dist = manhattan(ctx.state.position, target)
+  if dist <= 1:
+    let attemptsKey = prefix & "_attempts_" & locKey(target)
+    var attempts = ctx.bb[].ints.getOrDefault(attemptsKey, 0) + 1
+    ctx.bb[].ints[attemptsKey] = attempts
+    if attempts > CmdMaxBumps:
+      ctx.bb[].ints[prefix & "_failed_" & locKey(target)] = ctx.step
+      ctx.bb[].ints[attemptsKey] = 0
+      return none(NavAction)
+    return some(moveToward(ctx.state.position, target))
+  ctx.bb[].ints[prefix & "_attempts_" & locKey(target)] = 0
+  some(ctx.nav.getAction(ctx.state.position, target, ctx.map, reachAdjacent=true))
+
+# Commander Align: heart vibe on non-cogs junction → align it.
+
+type
+  CommanderAlignGoal* = ref object of Goal
+
+method name*(g: CommanderAlignGoal): string =
+  "CommanderAlign"
+
+method preconditions*(g: CommanderAlignGoal): seq[Goal] =
+  @[Goal(newAlignerGearGoal()), Goal(GetHeartsGoal(minHearts: 1))]
+
+method isSatisfied*(g: CommanderAlignGoal, ctx: var NlankyContext): bool =
+  findVibeTaggedJunction(ctx, "heart", alCogs).isNone
+
+method execute*(g: CommanderAlignGoal, ctx: var NlankyContext): Option[NavAction] =
+  executeCommanderNav(ctx, "cmd_heart",
+    findVibeTaggedJunction(ctx, "heart", alCogs))
+
+# Commander Scramble: scrambler vibe on non-neutral junction → scramble it.
+
+type
+  CommanderScrambleGoal* = ref object of Goal
+
+method name*(g: CommanderScrambleGoal): string =
+  "CommanderScramble"
+
+method preconditions*(g: CommanderScrambleGoal): seq[Goal] =
+  @[Goal(newScramblerGearGoal()), Goal(GetHeartsGoal(minHearts: 1))]
+
+method isSatisfied*(g: CommanderScrambleGoal, ctx: var NlankyContext): bool =
+  findVibeTaggedJunction(ctx, "scrambler", alCogs).isNone
+
+method execute*(g: CommanderScrambleGoal, ctx: var NlankyContext): Option[NavAction] =
+  executeCommanderNav(ctx, "cmd_scrambler",
+    findVibeTaggedJunction(ctx, "scrambler", alCogs))
+
+# Commander Mine: miner vibe on extractor → go mine it.
+
+type
+  CommanderMineGoal* = ref object of Goal
+
+method name*(g: CommanderMineGoal): string =
+  "CommanderMine"
+
+method preconditions*(g: CommanderMineGoal): seq[Goal] =
+  @[Goal(newMinerGearGoal())]
+
+proc findMinerVibeTarget(ctx: NlankyContext): Option[Location] =
+  var bestDist = high(int)
+  var best = none(Location)
+  for pos, ent in ctx.map.entities:
+    if ent.vibe != "miner":
+      continue
+    if not ent.kind.contains("extractor"):
+      continue
+    if cmdRecentlyFailed(ctx, "cmd_miner", pos):
+      continue
+    let dist = manhattan(pos, ctx.state.position)
+    if dist < bestDist:
+      bestDist = dist
+      best = some(pos)
+  best
+
+method isSatisfied*(g: CommanderMineGoal, ctx: var NlankyContext): bool =
+  findMinerVibeTarget(ctx).isNone
+
+method execute*(g: CommanderMineGoal, ctx: var NlankyContext): Option[NavAction] =
+  executeCommanderNav(ctx, "cmd_miner", findMinerVibeTarget(ctx))
+
+# Commander Scout: scout vibe on any object → walk to it.
+
+type
+  CommanderScoutGoal* = ref object of Goal
+
+method name*(g: CommanderScoutGoal): string =
+  "CommanderScout"
+
+proc findScoutVibeTarget(ctx: NlankyContext): Option[Location] =
+  var bestDist = high(int)
+  var best = none(Location)
+  for pos, ent in ctx.map.entities:
+    if ent.vibe != "scout":
+      continue
+    if cmdRecentlyFailed(ctx, "cmd_scout", pos):
+      continue
+    let dist = manhattan(pos, ctx.state.position)
+    if dist < bestDist:
+      bestDist = dist
+      best = some(pos)
+  best
+
+method isSatisfied*(g: CommanderScoutGoal, ctx: var NlankyContext): bool =
+  findScoutVibeTarget(ctx).isNone
+
+method execute*(g: CommanderScoutGoal, ctx: var NlankyContext): Option[NavAction] =
+  executeCommanderNav(ctx, "cmd_scout", findScoutVibeTarget(ctx))
+
+# ---------------------------------------------------------------------------
 # Goal lists
 # ---------------------------------------------------------------------------
 
@@ -1208,6 +1373,10 @@ proc makeGoalList*(role: string): seq[Goal] =
     @[
       Goal(SurviveGoal(hpThreshold: 15)),
       Goal(EmergencyMineGoal()),
+      Goal(CommanderAlignGoal()),
+      Goal(CommanderScrambleGoal()),
+      Goal(CommanderMineGoal()),
+      Goal(CommanderScoutGoal()),
       Goal(newMinerGearGoal()),
       Goal(ExploreHubGoal()),
       Goal(PickResourceGoal()),
@@ -1218,6 +1387,10 @@ proc makeGoalList*(role: string): seq[Goal] =
     @[
       Goal(SurviveGoal(hpThreshold: 50)),
       Goal(EmergencyMineGoal()),
+      Goal(CommanderAlignGoal()),
+      Goal(CommanderScrambleGoal()),
+      Goal(CommanderMineGoal()),
+      Goal(CommanderScoutGoal()),
       Goal(newScoutGearGoal()),
       Goal(ExploreGoal()),
     ]
@@ -1225,6 +1398,10 @@ proc makeGoalList*(role: string): seq[Goal] =
     @[
       Goal(SurviveGoal(hpThreshold: 50)),
       Goal(EmergencyMineGoal()),
+      Goal(CommanderAlignGoal()),
+      Goal(CommanderScrambleGoal()),
+      Goal(CommanderMineGoal()),
+      Goal(CommanderScoutGoal()),
       Goal(newAlignerGearGoal()),
       Goal(GetHeartsGoal(minHearts: 1)),
       Goal(AlignJunctionGoal()),
@@ -1234,6 +1411,10 @@ proc makeGoalList*(role: string): seq[Goal] =
     @[
       Goal(SurviveGoal(hpThreshold: 30)),
       Goal(EmergencyMineGoal()),
+      Goal(CommanderAlignGoal()),
+      Goal(CommanderScrambleGoal()),
+      Goal(CommanderMineGoal()),
+      Goal(CommanderScoutGoal()),
       Goal(newScramblerGearGoal()),
       Goal(GetHeartsGoal(minHearts: 1)),
       Goal(ScrambleJunctionGoal()),
@@ -1243,6 +1424,10 @@ proc makeGoalList*(role: string): seq[Goal] =
     @[
       Goal(SurviveGoal(hpThreshold: 20)),
       Goal(EmergencyMineGoal()),
+      Goal(CommanderAlignGoal()),
+      Goal(CommanderScrambleGoal()),
+      Goal(CommanderMineGoal()),
+      Goal(CommanderScoutGoal()),
       Goal(SelectRoleGoal(selected: false)),
     ]
   else:
