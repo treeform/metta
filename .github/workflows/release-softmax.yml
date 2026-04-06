@@ -72,15 +72,16 @@ jobs:
             VERSION="${VERSION#softmax-v}"
             echo "version=$VERSION" >> $GITHUB_OUTPUT
           fi
-      - name: Install softmax with test dependencies
+      - name: Install softmax with local cogames extra
         env:
           SETUPTOOLS_SCM_PRETEND_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          pip install packages/softmax/
+          pip install packages/cogames/ "packages/softmax[cogames]"
       - name: Smoke test CLI
         run: |
           softmax --help
           softmax get-login-url
+          softmax cogames --help
 
   publish:
     name: Publish to PyPI

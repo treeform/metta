@@ -20,11 +20,11 @@ function CliLoginErrorCard() {
       <div className="w-full max-w-xl space-y-6 rounded-3xl border border-softblue-900/10 bg-white/90 p-8 shadow-[0_22px_50px_rgba(14,39,88,0.08)]">
         <h1 className="text-3xl font-semibold lowercase">invalid callback</h1>
         <p className="text-sm text-[#4a5f8c]">
-          This cogames sign-in link includes a callback target that we do not
-          allow.
+          This softmax CLI sign-in link includes a callback target that we do
+          not allow.
         </p>
         <p className="text-sm text-[#4a5f8c]">
-          Run <code>cogames login</code> again to get a fresh sign-in URL.
+          Run <code>softmax login</code> again to get a fresh sign-in URL.
         </p>
       </div>
     </main>

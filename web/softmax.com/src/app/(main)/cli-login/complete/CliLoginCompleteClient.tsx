@@ -39,8 +39,8 @@ export function CliLoginCompleteClient({
   const command = useMemo(
     () =>
       loginServer === DEFAULT_COGAMES_LOGIN_SERVER
-        ? `cogames auth set-token '${token}'`
-        : `cogames auth set-token '${token}' --login-server '${loginServer}'`,
+        ? `softmax set-token '${token}'`
+        : `softmax set-token '${token}' --login-server '${loginServer}'`,
     [loginServer, token],
   );
 
@@ -110,7 +110,7 @@ export function CliLoginCompleteClient({
         ) : (
           <>
             <h1 className="text-3xl font-semibold lowercase">
-              finish sign-in for cogames
+              finish sign-in for softmax
             </h1>
             <p className="text-sm text-[#4a5f8c]">
               Copy this token into your terminal or give it to your agent.

@@ -1,5 +1,7 @@
 """softmax CLI — authentication and account tools."""
 
+import importlib
+import importlib.util
 import sys
 
 import httpx
@@ -24,6 +26,14 @@ app = typer.Typer(
     no_args_is_help=True,
     rich_markup_mode="rich",
 )
+
+
+def _register_optional_apps() -> None:
+    if importlib.util.find_spec("cogames.softmax_cli") is None:
+        return
+
+    cogames_cli = importlib.import_module("cogames.softmax_cli")
+    app.add_typer(cogames_cli.app, name="cogames", rich_help_panel="Local Games")
 
 
 def _build_manual_set_token_command(*, login_server: str) -> str:
@@ -192,3 +202,6 @@ def set_token_cmd(
     """Manually set a token (for CI or headless environments)."""
     save_token(token_kind=TokenKind.COGAMES, token=token, server=login_server)
     print(f"\nToken saved for {login_server}")
+
+
+_register_optional_apps()

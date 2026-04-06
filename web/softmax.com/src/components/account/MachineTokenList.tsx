@@ -25,7 +25,7 @@ export function MachineTokenList({ tokens }: { tokens: MachineToken[] }) {
     <div className="rounded-2xl border border-[#d8d2bf] bg-[#fffef8] p-6">
       <div className="mb-4 space-y-2">
         <P>
-          Run <InlineCode>cogames login</InlineCode> to create a new token.
+          Run <InlineCode>softmax login</InlineCode> to create a new token.
         </P>
       </div>
 
