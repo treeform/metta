@@ -1,0 +1,38 @@
+{
+  "name": "Metta Dev (Secure)",
+  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
+  "mounts": [
+    // Shared volume for all containers, separate from the host's .cache/uv.
+    // This helps disk space, and avoids the "Failed to hardlink files; falling back to full copy." error that would
+    // happen if we used a bind mount.
+    // There's a risk of cache contamination if some container becomes malicious, though.
+    "source=uv-cache,target=/home/vscode/.cache/uv,type=volume"
+  ],
+  "postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.cache && ./install.sh --profile softmax-docker --non-interactive",
+  "otherPortsAttributes": {
+    // Don't forward ports by default - they clutter VS Code "Ports" panel.
+    // TODO: pick ports dynamically and forward everything that `metta dev` starts.
+    "onAutoForward": "ignore"
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "remote.autoForwardPorts": false
+      },
+      "extensions": [
+        // Matches `.vscode/extensions.json` in the root of the repository.
+        // After we fully migrated to this devcontainer, we can remove that file and keep this as the only source of extensions.
+        "streetsidesoftware.code-spell-checker",
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "mechatroner.rainbow-csv",
+        "tamasfe.even-better-toml",
+        "ms-python.debugpy",
+        "ms-vscode.cmake-tools",
+        "ms-vscode.cpptools-extension-pack",
+        "twxs.cmake",
+        "esbenp.prettier-vscode"
+      ]
+    }
+  }
+}
