@@ -12,6 +12,8 @@ import {
 import { PercentileSparkChart } from "@observatory/components/PercentileSparkChart";
 import type { FreeplayResultEntry } from "@observatory/lib/api";
 
+import { getFreeplayPaginationItems } from "./freeplayPagination";
+
 const POLICIES_PAGE_SIZE = 12;
 
 const STORAGE_KEY_OWNER = "freeplay-owner-filter-v2";
@@ -360,7 +362,18 @@ export function FreeplayResultCards({
     1,
     Math.ceil(filtered.length / POLICIES_PAGE_SIZE),
   );
+
+  useEffect(() => {
+    if (page > totalPages - 1) {
+      setPage(totalPages - 1);
+    }
+  }, [page, totalPages]);
+
   const safePage = Math.min(page, totalPages - 1);
+  const paginationItems = useMemo(
+    () => getFreeplayPaginationItems(safePage, totalPages),
+    [safePage, totalPages],
+  );
   const visible = useMemo(
     () =>
       filtered.slice(
@@ -472,37 +485,59 @@ export function FreeplayResultCards({
       />
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-center gap-1">
+        <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/8 bg-white/[0.03] px-3 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
           <button
             type="button"
             disabled={safePage === 0}
-            onClick={() => setPage((p) => p - 1)}
-            className="text-foreground-muted hover:text-foreground rounded px-2 py-1 text-sm disabled:opacity-30"
+            onClick={() =>
+              setPage((currentPage) => Math.max(0, currentPage - 1))
+            }
+            className="text-foreground border-border bg-surface hover:bg-surface-alt flex h-9 items-center rounded-xl border px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35"
           >
             Prev
           </button>
-          {Array.from({ length: totalPages }, (_, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => setPage(i)}
-              className={`rounded px-2.5 py-1 text-sm font-medium transition-colors ${
-                i === safePage
-                  ? "bg-blue-500 text-white"
-                  : "text-foreground-muted hover:text-foreground hover:bg-surface-alt"
-              }`}
-            >
-              {i + 1}
-            </button>
-          ))}
+          <div className="flex flex-wrap items-center justify-center gap-1">
+            {paginationItems.map((item) =>
+              typeof item === "number" ? (
+                <button
+                  key={item}
+                  type="button"
+                  aria-current={item === safePage ? "page" : undefined}
+                  onClick={() => setPage(item)}
+                  className={`flex h-9 min-w-9 items-center justify-center rounded-xl border px-3 text-sm font-semibold transition-colors ${
+                    item === safePage
+                      ? "border-blue-400/50 bg-blue-500 text-white shadow-[0_12px_28px_-18px_rgba(59,130,246,0.95)]"
+                      : "border-border bg-surface text-foreground-muted hover:text-foreground hover:bg-surface-alt hover:border-blue-400/25"
+                  }`}
+                >
+                  {item + 1}
+                </button>
+              ) : (
+                <span
+                  key={item}
+                  aria-hidden
+                  className="text-foreground-muted flex h-9 min-w-7 items-center justify-center text-sm"
+                >
+                  ...
+                </span>
+              ),
+            )}
+          </div>
           <button
             type="button"
             disabled={safePage >= totalPages - 1}
-            onClick={() => setPage((p) => p + 1)}
-            className="text-foreground-muted hover:text-foreground rounded px-2 py-1 text-sm disabled:opacity-30"
+            onClick={() =>
+              setPage((currentPage) =>
+                Math.min(totalPages - 1, currentPage + 1),
+              )
+            }
+            className="text-foreground border-border bg-surface hover:bg-surface-alt flex h-9 items-center rounded-xl border px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35"
           >
             Next
           </button>
+          <span className="text-foreground-muted text-xs font-medium">
+            Page {safePage + 1} of {totalPages}
+          </span>
         </div>
       )}
     </div>
