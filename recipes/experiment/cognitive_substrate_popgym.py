@@ -17,34 +17,6 @@ from recipes.external import popgym as external_popgym
 PolicyPreset = Literal["auto", "default", "tiny", "cartpole"]
 
 
-def _is_popgym_env(env_id: str) -> bool:
-    return env_id.startswith("popgym-")
-
-
-def _is_cartpole_env(env_id: str) -> bool:
-    return env_id == "CartPole-v1"
-
-
-def _is_count_recall_env(env_id: str) -> bool:
-    return env_id.startswith("popgym-CountRecall")
-
-
-def _is_position_only_cartpole_env(env_id: str) -> bool:
-    return env_id.startswith("popgym-PositionOnlyCartPole")
-
-
-def _is_noisy_position_only_cartpole_env(env_id: str) -> bool:
-    return env_id.startswith("popgym-NoisyPositionOnlyCartPole")
-
-
-def _is_repeat_previous_env(env_id: str) -> bool:
-    return env_id.startswith("popgym-RepeatPrevious")
-
-
-def _is_repeat_first_env(env_id: str) -> bool:
-    return env_id.startswith("popgym-RepeatFirst")
-
-
 def _resolve_popgym_wrappers(
     env_id: str,
     *,
@@ -54,15 +26,15 @@ def _resolve_popgym_wrappers(
     count_recall_fix_action_space: bool | None,
     count_recall_error_clamp: float | None,
 ) -> dict[str, object]:
-    if _is_repeat_previous_env(env_id):
+    if env_id.startswith("popgym-RepeatPrevious"):
         antialias = True
         previous_action = True
-    elif _is_position_only_cartpole_env(env_id) or _is_noisy_position_only_cartpole_env(env_id):
+    elif env_id.startswith("popgym-PositionOnlyCartPole") or env_id.startswith("popgym-NoisyPositionOnlyCartPole"):
         previous_action = True
-    elif _is_repeat_first_env(env_id):
+    elif env_id.startswith("popgym-RepeatFirst"):
         antialias = True
 
-    if _is_count_recall_env(env_id):
+    if env_id.startswith("popgym-CountRecall"):
         if count_recall_fix_action_space is None:
             count_recall_fix_action_space = True
         if count_recall_error_clamp is None:
@@ -149,12 +121,12 @@ def _default_cartpole_policy_config() -> CognitiveSubstratePolicyConfig:
 
 
 def _default_policy_config(env_id: str, policy_preset: PolicyPreset) -> CognitiveSubstratePolicyConfig:
-    if _is_cartpole_env(env_id):
+    if env_id == "CartPole-v1":
         if policy_preset not in ("auto", "cartpole"):
             raise ValueError("CartPole CognitiveSubstrate recipe only supports policy_preset='auto' or 'cartpole'")
         return _default_cartpole_policy_config()
 
-    if not _is_popgym_env(env_id):
+    if not env_id.startswith("popgym-"):
         raise ValueError(f"Unsupported CognitiveSubstrate env_id {env_id!r}")
 
     if policy_preset == "auto":
@@ -184,7 +156,7 @@ def _trainer_config(
         intrinsic_delta_clip=1.0,
         gamma=0.99,
     )
-    if _is_popgym_env(env_id):
+    if env_id.startswith("popgym-"):
         trainer_cfg = TrainerConfig(
             total_timesteps=external_popgym.PPO_TOTAL_TIMESTEPS,
             batch_size=external_popgym.PPO_BATCH_SIZE,
@@ -195,7 +167,7 @@ def _trainer_config(
         )
         trainer_cfg.optimizer.learning_rate = 0.001
         return trainer_cfg
-    if _is_cartpole_env(env_id):
+    if env_id == "CartPole-v1":
         return TrainerConfig(total_timesteps=1_000_000, losses=losses)
     raise ValueError(f"Unsupported CognitiveSubstrate env_id {env_id!r}")
 
@@ -246,7 +218,7 @@ def train(
         successor_reward_coef=successor_reward_coef,
     )
 
-    if _is_popgym_env(env_id):
+    if env_id.startswith("popgym-"):
         env_cfg = ExternalEnvironmentConfig(
             api="native_puffer",
             factory_path="external_envs.popgym.make_popgym_puffer_env",
@@ -259,7 +231,7 @@ def train(
                 count_recall_error_clamp=count_recall_error_clamp,
             ),
         )
-    elif _is_cartpole_env(env_id):
+    elif env_id == "CartPole-v1":
         env_cfg = ExternalEnvironmentConfig(
             api="gymnasium",
             env_id="CartPole-v1",

@@ -108,110 +108,12 @@ DEFAULT_MARLBRO_SLICE_CONFIGS: tuple[MarlbroSliceConfig, ...] = (
 )
 
 
-def _shared_policy_default_slice_configs() -> tuple[MarlbroSliceConfig, ...]:
-    shared_policy_name = "shared_policy"
-    return tuple(
-        cfg.model_copy(
-            update={
-                "policy_name": shared_policy_name,
-                "route_slot_ids": cfg.agent_indices,
-            }
-        )
-        for cfg in DEFAULT_MARLBRO_SLICE_CONFIGS
-    )
-
-
-def _merge_default_slice_config(
-    default_cfg: MarlbroSliceConfig,
-    override: MarlbroSliceConfig | dict[str, object] | None,
-) -> MarlbroSliceConfig:
-    if override is None:
-        return default_cfg
-    if isinstance(override, MarlbroSliceConfig):
-        return override
-    return MarlbroSliceConfig.model_validate({**default_cfg.model_dump(), **override})
-
-
-def _resolve_named_train_slice_configs(
-    *,
-    miner_slice: MarlbroSliceConfig | dict[str, object] | None,
-    aligner_slice: MarlbroSliceConfig | dict[str, object] | None,
-    scrambler_slice: MarlbroSliceConfig | dict[str, object] | None,
-) -> tuple[MarlbroSliceConfig, ...]:
-    return (
-        _merge_default_slice_config(DEFAULT_MARLBRO_SLICE_CONFIGS[0], miner_slice),
-        _merge_default_slice_config(DEFAULT_MARLBRO_SLICE_CONFIGS[1], aligner_slice),
-        _merge_default_slice_config(DEFAULT_MARLBRO_SLICE_CONFIGS[2], scrambler_slice),
-    )
-
-
 def resolve_marlbro_slice_configs(
     slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]],
 ) -> tuple[MarlbroSliceConfig, ...]:
     return tuple(
-        slice_cfg if isinstance(slice_cfg, MarlbroSliceConfig) else MarlbroSliceConfig.model_validate(slice_cfg)
+        (slice_cfg if isinstance(slice_cfg, MarlbroSliceConfig) else MarlbroSliceConfig.model_validate(slice_cfg))
         for slice_cfg in slice_configs
-    )
-
-
-def _slice_widths_match(slice_configs: Sequence[MarlbroSliceConfig]) -> bool:
-    return len({len(slice_cfg.agent_indices) for slice_cfg in slice_configs}) == 1
-
-
-def _resolve_routed_adapter(
-    routed_adapter: RoutedAdapterConfig | dict[str, object] | None,
-    *,
-    num_agents: int,
-) -> RoutedAdapterConfig | None:
-    if isinstance(routed_adapter, dict):
-        routed_adapter_overrides = dict(routed_adapter)
-        routed_adapter_overrides.setdefault("num_slots", num_agents)
-        routed_adapter = RoutedAdapterConfig.model_validate(routed_adapter_overrides)
-    if routed_adapter is not None and not routed_adapter.enabled:
-        return None
-    return routed_adapter
-
-
-def _resolve_base_architecture(
-    policy_architecture: PolicyArchitecture | None,
-    routed_adapter: RoutedAdapterConfig | None,
-) -> PolicyArchitecture:
-    base_architecture = policy_architecture or CnnSharedCriticConfig()
-    if routed_adapter is None:
-        return base_architecture
-    if not hasattr(base_architecture, "cortex_routed_adapter"):
-        raise ValueError(
-            "routed_adapter requires policy_architecture to expose cortex_routed_adapter. "
-            "Pass an architecture that supports routed adapters."
-        )
-    if getattr(base_architecture, "cortex_routed_adapter", None) is not None:
-        raise ValueError(
-            "routed_adapter was provided, but policy_architecture already sets cortex_routed_adapter. "
-            "Remove one of them."
-        )
-    return base_architecture.model_copy(update={"cortex_routed_adapter": routed_adapter})
-
-
-def _with_agents_per_env_slice(
-    policy_architecture: PolicyArchitecture,
-    agents_per_env_slice: int,
-) -> PolicyArchitecture:
-    if hasattr(policy_architecture, "agents_per_env_slice"):
-        return policy_architecture.model_copy(update={"agents_per_env_slice": agents_per_env_slice})
-    return policy_architecture.model_copy(deep=True)
-
-
-def _routed_adapter_num_slots(policy_architecture: PolicyArchitecture) -> int | None:
-    routed_adapter = getattr(policy_architecture, "cortex_routed_adapter", None)
-    if routed_adapter is None or not routed_adapter.enabled:
-        return None
-    return int(routed_adapter.num_slots)
-
-
-def _apply_role_conditional_rewards_to_curriculum(curriculum: CurriculumConfig) -> None:
-    cc.visit_task_generator_mg_configs(
-        curriculum.task_generator,
-        lambda env: apply_reward_variants(env, variants=["role_conditional"]),
     )
 
 
@@ -244,19 +146,43 @@ def build_two_policy_role_train_tool(
     if isinstance(teacher, dict):
         teacher = TeacherConfig.model_validate(teacher)
 
-    resolved_routed_adapter = _resolve_routed_adapter(routed_adapter, num_agents=num_agents)
+    if isinstance(routed_adapter, dict):
+        routed_adapter_overrides = dict(routed_adapter)
+        routed_adapter_overrides.setdefault("num_slots", num_agents)
+        routed_adapter = RoutedAdapterConfig.model_validate(routed_adapter_overrides)
+    resolved_routed_adapter = None if routed_adapter is not None and not routed_adapter.enabled else routed_adapter
     effective_slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] = slice_configs
     resolved_slice_configs = resolve_marlbro_slice_configs(effective_slice_configs)
     if (
         resolved_routed_adapter is not None
         and slice_configs is DEFAULT_MARLBRO_SLICE_CONFIGS
-        and _slice_widths_match(resolved_slice_configs)
+        and len({len(slice_cfg.agent_indices) for slice_cfg in resolved_slice_configs}) == 1
     ):
-        resolved_slice_configs = _shared_policy_default_slice_configs()
-    resolved_policy_architecture = _resolve_base_architecture(
-        policy_architecture=policy_architecture,
-        routed_adapter=resolved_routed_adapter,
-    )
+        shared_policy_name = "shared_policy"
+        resolved_slice_configs = tuple(
+            cfg.model_copy(
+                update={
+                    "policy_name": shared_policy_name,
+                    "route_slot_ids": cfg.agent_indices,
+                }
+            )
+            for cfg in DEFAULT_MARLBRO_SLICE_CONFIGS
+        )
+    resolved_policy_architecture = policy_architecture or CnnSharedCriticConfig()
+    if resolved_routed_adapter is not None:
+        if not hasattr(resolved_policy_architecture, "cortex_routed_adapter"):
+            raise ValueError(
+                "routed_adapter requires policy_architecture to expose cortex_routed_adapter. "
+                "Pass an architecture that supports routed adapters."
+            )
+        if getattr(resolved_policy_architecture, "cortex_routed_adapter", None) is not None:
+            raise ValueError(
+                "routed_adapter was provided, but policy_architecture already sets cortex_routed_adapter. "
+                "Remove one of them."
+            )
+        resolved_policy_architecture = resolved_policy_architecture.model_copy(
+            update={"cortex_routed_adapter": resolved_routed_adapter}
+        )
 
     slice_names = [cfg.name for cfg in resolved_slice_configs]
     if len(set(slice_names)) != len(slice_names):
@@ -328,7 +254,11 @@ def build_two_policy_role_train_tool(
     tt.policy_assets = {
         policy_name: PolicyAssetConfig(
             run=f"{policy_run_namespace}.{policy_name}",
-            architecture=_with_agents_per_env_slice(base_architecture, slice_agent_count),
+            architecture=(
+                base_architecture.model_copy(update={"agents_per_env_slice": slice_agent_count})
+                if hasattr(base_architecture, "agents_per_env_slice")
+                else base_architecture.model_copy(deep=True)
+            ),
         )
         for policy_name, slice_agent_count in policy_slice_agents.items()
     }
@@ -338,7 +268,8 @@ def build_two_policy_role_train_tool(
         arch = tt.policy_assets[cfg.policy_name].architecture
         if arch is None:
             raise ValueError(f"Slice '{cfg.name}' route_slot_ids requires a policy architecture")
-        num_slots = _routed_adapter_num_slots(arch)
+        routed_adapter = getattr(arch, "cortex_routed_adapter", None)
+        num_slots = None if routed_adapter is None or not routed_adapter.enabled else int(routed_adapter.num_slots)
         if num_slots is None:
             raise ValueError(
                 f"Slice '{cfg.name}' route_slot_ids requires policy '{cfg.policy_name}' to enable cortex_routed_adapter"
@@ -350,7 +281,10 @@ def build_two_policy_role_train_tool(
             )
 
     apply_fixed_role_vibes_to_curriculum(tt.training_env.curriculum, role_names_by_agent)
-    _apply_role_conditional_rewards_to_curriculum(tt.training_env.curriculum)
+    cc.visit_task_generator_mg_configs(
+        tt.training_env.curriculum.task_generator,
+        lambda env: apply_reward_variants(env, variants=["role_conditional"]),
+    )
     for simulation in tt.evaluator.simulations:
         apply_fixed_role_vibes(simulation.env, role_names_by_agent)
         apply_reward_variants(simulation.env, variants=["role_conditional"])
@@ -371,7 +305,10 @@ def build_two_policy_role_train_tool(
                 agent_indices=cfg.agent_indices,
                 env_ratio=1.0,
                 policies=[cfg.policy_name],
-                losses=[f"ppo_critic_{cfg.loss_suffix}", f"ppo_actor_{cfg.loss_suffix}"],
+                losses=[
+                    f"ppo_critic_{cfg.loss_suffix}",
+                    f"ppo_actor_{cfg.loss_suffix}",
+                ],
                 route_slot_ids=cfg.route_slot_ids,
                 advantage=cfg.advantage,
             )
@@ -455,10 +392,16 @@ def train(
     if miner_slice is None and aligner_slice is None and scrambler_slice is None:
         slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] = DEFAULT_MARLBRO_SLICE_CONFIGS
     else:
-        slice_configs = _resolve_named_train_slice_configs(
-            miner_slice=miner_slice,
-            aligner_slice=aligner_slice,
-            scrambler_slice=scrambler_slice,
+        slice_overrides = (miner_slice, aligner_slice, scrambler_slice)
+        slice_configs = tuple(
+            default_cfg
+            if override is None
+            else (
+                override
+                if isinstance(override, MarlbroSliceConfig)
+                else MarlbroSliceConfig.model_validate({**default_cfg.model_dump(), **override})
+            )
+            for default_cfg, override in zip(DEFAULT_MARLBRO_SLICE_CONFIGS, slice_overrides, strict=True)
         )
     return build_two_policy_role_train_tool(
         run=run,

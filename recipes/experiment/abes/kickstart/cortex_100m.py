@@ -33,25 +33,6 @@ from mettagrid import MettaGridConfig
 from mettagrid.config.reward_config import inventoryReward
 
 
-def _trainer_and_env_overrides() -> tuple[dict[str, object], dict[str, object]]:
-    trainer_updates = {
-        "compile": False,
-        "batch_size": 4_194_304,
-        "minibatch_size": 8192,
-        "bptt_horizon": 256,
-        "optimizer": OptimizerConfig(learning_rate=1e-4),
-    }
-
-    env_updates = {
-        "forward_pass_minibatch_target_size": 16384,
-        "auto_workers": False,
-        "num_workers": 1,
-        "async_factor": 1,
-    }
-
-    return trainer_updates, env_updates
-
-
 def mettagrid(num_agents: int = 24) -> MettaGridConfig:
     arena_env = eb.make_arena(num_agents=num_agents)
 
@@ -110,7 +91,19 @@ def train(
 
     eval_simulations = simulations()
 
-    trainer_updates, env_updates = _trainer_and_env_overrides()
+    trainer_updates = {
+        "compile": False,
+        "batch_size": 4_194_304,
+        "minibatch_size": 8192,
+        "bptt_horizon": 256,
+        "optimizer": OptimizerConfig(learning_rate=1e-4),
+    }
+    env_updates = {
+        "forward_pass_minibatch_target_size": 16384,
+        "auto_workers": False,
+        "num_workers": 1,
+        "async_factor": 1,
+    }
 
     if policy_architecture is None:
         stack_cfg = build_cortex_auto_config(

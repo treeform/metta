@@ -37,7 +37,6 @@ from metta.rl.training.trajectory_isolation import (
 from metta.tools.utils.auto_config import auto_run_name
 from recipes.experiment.coggernaut import (
     _DEFAULT_EVENT_PROFILES,
-    _apply_role_conditional_rewards,
 )
 from recipes.experiment.cogsguard import (
     DEFAULT_INCLUDE_EVAL_MISSIONS,
@@ -135,7 +134,10 @@ def train(
     }
 
     apply_fixed_role_vibes_to_curriculum(tt.training_env.curriculum, role_names_by_agent)
-    _apply_role_conditional_rewards(tt.training_env.curriculum)
+    cc.visit_task_generator_mg_configs(
+        tt.training_env.curriculum.task_generator,
+        lambda env: apply_reward_variants(env, variants=["role_conditional"]),
+    )
     for simulation in tt.evaluator.simulations:
         apply_fixed_role_vibes(simulation.env, role_names_by_agent)
         apply_reward_variants(simulation.env, variants=["role_conditional"])

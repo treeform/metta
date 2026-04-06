@@ -31,26 +31,6 @@ DEFAULT_SELF_DISTILLATION = SelfDistillationConfig(
 )
 
 
-def _attach_loss_to_teacher_slices(*, tt: tools.TrainTool, teacher: TeacherConfig | None, loss_name: str) -> None:
-    if teacher is not None and teacher.enabled and teacher.mode.endswith(".sliced"):
-        target_slice_names = {"ppo", "teacher_led", "student_led"}
-    else:
-        target_slice_names = {"default"}
-
-    matching_slices = [
-        slice_cfg for slice_cfg in tt.trajectory_isolation.slices if slice_cfg.name in target_slice_names
-    ]
-    if not matching_slices:
-        raise ValueError(
-            f"Cannot attach {loss_name} to expected slices {sorted(target_slice_names)}. "
-            f"Available slices: {[slice_cfg.name for slice_cfg in tt.trajectory_isolation.slices]}"
-        )
-
-    for target_slice in matching_slices:
-        if loss_name not in target_slice.losses:
-            target_slice.losses.append(loss_name)
-
-
 def train(
     curriculum: Optional[CurriculumConfig] = None,
     policy_architecture: PolicyArchitecture | str | None = None,
@@ -89,7 +69,21 @@ def train(
         sweep_mode=sweep_mode,
     )
     tt.trainer.losses.add_loss("self_distillation", resolved_self_distillation)
-    _attach_loss_to_teacher_slices(tt=tt, teacher=resolved_teacher, loss_name="self_distillation")
+    if resolved_teacher is not None and resolved_teacher.enabled and resolved_teacher.mode.endswith(".sliced"):
+        target_slice_names = {"ppo", "teacher_led", "student_led"}
+    else:
+        target_slice_names = {"default"}
+    matching_slices = [
+        slice_cfg for slice_cfg in tt.trajectory_isolation.slices if slice_cfg.name in target_slice_names
+    ]
+    if not matching_slices:
+        raise ValueError(
+            f"Cannot attach self_distillation to expected slices {sorted(target_slice_names)}. "
+            f"Available slices: {[slice_cfg.name for slice_cfg in tt.trajectory_isolation.slices]}"
+        )
+    for target_slice in matching_slices:
+        if "self_distillation" not in target_slice.losses:
+            target_slice.losses.append("self_distillation")
     return tt
 
 

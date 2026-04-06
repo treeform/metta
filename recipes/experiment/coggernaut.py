@@ -59,13 +59,6 @@ from recipes.experiment.cogsguard_roles import (
 _DEFAULT_EVENT_PROFILES: list[EventProfile] = [DEFAULT_EVENT_PROFILE]
 
 
-def _apply_role_conditional_rewards(curriculum: CurriculumConfig) -> None:
-    cc.visit_task_generator_mg_configs(
-        curriculum.task_generator,
-        lambda env: apply_reward_variants(env, variants=["role_conditional"]),
-    )
-
-
 def build_role_train_tool(
     *,
     run: str | None = None,
@@ -131,7 +124,10 @@ def build_role_train_tool(
     }
 
     apply_fixed_role_vibes_to_curriculum(tt.training_env.curriculum, role_names_by_agent)
-    _apply_role_conditional_rewards(tt.training_env.curriculum)
+    cc.visit_task_generator_mg_configs(
+        tt.training_env.curriculum.task_generator,
+        lambda env: apply_reward_variants(env, variants=["role_conditional"]),
+    )
     for simulation in tt.evaluator.simulations:
         apply_fixed_role_vibes(simulation.env, role_names_by_agent)
         apply_reward_variants(simulation.env, variants=["role_conditional"])
@@ -244,7 +240,11 @@ def train_two_policy_miner_aligner(
 
 def play(
     policy_uris: list[str] | None = None,
-    variants: str | Sequence[str] | None = ("no_objective", "randomize_spawns", "tin_man"),
+    variants: str | Sequence[str] | None = (
+        "no_objective",
+        "randomize_spawns",
+        "tin_man",
+    ),
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
     num_agents: int = DEFAULT_NUM_AGENTS,
     max_steps: int = 1000,

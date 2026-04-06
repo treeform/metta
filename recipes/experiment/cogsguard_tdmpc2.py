@@ -29,30 +29,6 @@ from recipes.experiment.cogsguard import (
 from recipes.experiment.cogsguard_self_distill import train as _cg_train
 
 
-def _attach_tdmpc2_aux_loss(tt: tools.TrainTool, teacher: TeacherConfig | None) -> None:
-    if teacher is not None and teacher.enabled and teacher.mode.endswith(".sliced"):
-        target_slice_names = {"ppo", "teacher_led", "student_led"}
-    else:
-        target_slice_names = {"default"}
-
-    available_slice_names = [slice_cfg.name for slice_cfg in tt.trajectory_isolation.slices]
-    attached = False
-    for slice_cfg in tt.trajectory_isolation.slices:
-        if slice_cfg.name not in target_slice_names or "ppo_critic" not in slice_cfg.losses:
-            continue
-        attached = True
-        if "tdmpc2_aux" not in slice_cfg.losses:
-            slice_cfg.losses.append("tdmpc2_aux")
-
-    if attached:
-        return
-
-    raise ValueError(
-        f"Cannot attach tdmpc2_aux to expected slices {sorted(target_slice_names)}. "
-        f"Available slices: {available_slice_names}"
-    )
-
-
 def train(
     curriculum: Optional[CurriculumConfig] = None,
     policy_architecture: PolicyArchitecture | str | None = None,
@@ -95,7 +71,23 @@ def train(
             representation_coef=0.05,
         ),
     )
-    _attach_tdmpc2_aux_loss(tt, teacher)
+    if teacher is not None and teacher.enabled and teacher.mode.endswith(".sliced"):
+        target_slice_names = {"ppo", "teacher_led", "student_led"}
+    else:
+        target_slice_names = {"default"}
+    available_slice_names = [slice_cfg.name for slice_cfg in tt.trajectory_isolation.slices]
+    attached = False
+    for slice_cfg in tt.trajectory_isolation.slices:
+        if slice_cfg.name not in target_slice_names or "ppo_critic" not in slice_cfg.losses:
+            continue
+        attached = True
+        if "tdmpc2_aux" not in slice_cfg.losses:
+            slice_cfg.losses.append("tdmpc2_aux")
+    if not attached:
+        raise ValueError(
+            f"Cannot attach tdmpc2_aux to expected slices {sorted(target_slice_names)}. "
+            f"Available slices: {available_slice_names}"
+        )
     tt.training_env.forward_pass_minibatch_target_size = min(tt.training_env.forward_pass_minibatch_target_size, 512)
     tt.trainer.batch_size = (
         tt.training_env.forward_pass_minibatch_target_size * tt.training_env.async_factor * tt.trainer.bptt_horizon

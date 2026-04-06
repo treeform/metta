@@ -21,20 +21,6 @@ def validate_teacher_for_external(teacher: TeacherConfig) -> TeacherConfig:
     return teacher
 
 
-def _build_external_training_env_config(*, env_cfg: ExternalEnvironmentConfig) -> TrainingEnvironmentConfig:
-    if env_cfg.api == "native_puffer":
-        return TrainingEnvironmentConfig(
-            source="external",
-            curriculum=None,
-            external=env_cfg,
-            num_workers=1,
-            async_factor=1,
-            auto_workers=False,
-            forward_pass_minibatch_target_size=1280,
-        )
-    return TrainingEnvironmentConfig(source="external", curriculum=None, external=env_cfg)
-
-
 def _aligned_external_batch_sizes(
     *,
     env_cfg: ExternalEnvironmentConfig,
@@ -83,7 +69,18 @@ def build_external_train_tool(
         skip_git_check=True,
         num_external_episodes=2,
     )
-    training_env_cfg = _build_external_training_env_config(env_cfg=env_cfg)
+    if env_cfg.api == "native_puffer":
+        training_env_cfg = TrainingEnvironmentConfig(
+            source="external",
+            curriculum=None,
+            external=env_cfg,
+            num_workers=1,
+            async_factor=1,
+            auto_workers=False,
+            forward_pass_minibatch_target_size=1280,
+        )
+    else:
+        training_env_cfg = TrainingEnvironmentConfig(source="external", curriculum=None, external=env_cfg)
     if env_cfg.api == "native_puffer":
         batch_size, minibatch_size = _aligned_external_batch_sizes(
             env_cfg=env_cfg,

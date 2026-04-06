@@ -56,19 +56,6 @@ def _apply_decision_gate(
         tool.trainer.total_timesteps = min(tool.trainer.total_timesteps, decision_gate_steps)
 
 
-def _apply_memoroid_optimizer_defaults(tool: tools.TrainTool) -> None:
-    # The base Cogsguard recipe uses adapter-sweep optimizer settings that train the default
-    # Cortex stack well, but they over-regularize the lighter memoroid hybrid and stall early learning.
-    tool.trainer.optimizer.weight_decay = 0.01
-    tool.trainer.optimizer.momentum = 0.9
-    tool.trainer.optimizer.eps = 5.0833278919526e-07
-    tool.trainer.optimizer.warmup_steps = 1000
-    # Preserve the original memoroid checkpoint cadence after cogsguard's base recipe
-    # increased the default interval to 100 epochs.
-    if tool.checkpointer.epoch_interval <= 0 or tool.checkpointer.epoch_interval > 30:
-        tool.checkpointer.epoch_interval = 30
-
-
 def train(
     *,
     policy_architecture: PolicyArchitecture | None = None,
@@ -121,7 +108,16 @@ def train(
     )
     if total_timesteps is not None:
         tool.trainer.total_timesteps = total_timesteps
-    _apply_memoroid_optimizer_defaults(tool)
+    # The base Cogsguard recipe uses adapter-sweep optimizer settings that train the default
+    # Cortex stack well, but they over-regularize the lighter memoroid hybrid and stall early learning.
+    tool.trainer.optimizer.weight_decay = 0.01
+    tool.trainer.optimizer.momentum = 0.9
+    tool.trainer.optimizer.eps = 5.0833278919526e-07
+    tool.trainer.optimizer.warmup_steps = 1000
+    # Preserve the original memoroid checkpoint cadence after cogsguard's base recipe
+    # increased the default interval to 100 epochs.
+    if tool.checkpointer.epoch_interval <= 0 or tool.checkpointer.epoch_interval > 30:
+        tool.checkpointer.epoch_interval = 30
     _apply_decision_gate(
         tool,
         decision_gate_steps=decision_gate_steps,

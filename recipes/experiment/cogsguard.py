@@ -60,7 +60,7 @@ from metta.sweep.core import SweepParameters as SP
 from metta.sweep.core import make_sweep
 from mettagrid.config.mettagrid_config import MettaGridConfig
 from mettagrid.map_builder.map_builder import MapBuilderConfig
-from mettagrid.mapgen.mapgen import MapGen, MapGenConfig
+from mettagrid.mapgen.mapgen import MapGen
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 
 _CogsGuardLayout = Literal["machina_1", "arena"]
@@ -191,20 +191,6 @@ def _wire_vibe_actor_loss(*, trainer_cfg: TrainerConfig, slice_configs: Sequence
         losses.insert(insert_at, "ppo_vibe_actor")
 
 
-def _sync_slice_advantage(*, trainer_cfg: TrainerConfig, slice_configs: Sequence[object]) -> None:
-    for slice_cfg in slice_configs:
-        slice_cfg.advantage = trainer_cfg.advantage
-
-
-def _with_horde_num_cumulants(policy_architecture: PolicyArchitecture, num_cumulants: int) -> PolicyArchitecture:
-    if not hasattr(policy_architecture, "horde_num_cumulants"):
-        raise ValueError(
-            "diff_horde_cumulants requires a policy architecture with 'horde_num_cumulants' "
-            f"(got {type(policy_architecture).__name__})"
-        )
-    return policy_architecture.model_copy(update={"horde_num_cumulants": num_cumulants})
-
-
 def _infer_td_key_cumulant_sizes_from_policy(
     *,
     cumulants: DiffHordeCumulantsConfig,
@@ -218,17 +204,6 @@ def _infer_td_key_cumulant_sizes_from_policy(
     policy = policy_architecture.model_copy(deep=True).make_policy(policy_env_info)
     policy.initialize_to_environment(policy_env_info, torch.device("cpu"))
     cumulants.infer_td_key_sizes_from_policy(policy)
-
-
-def _merge_cumulants_by_name(
-    *,
-    base: DiffHordeCumulantsConfig,
-    override: DiffHordeCumulantsConfig,
-) -> DiffHordeCumulantsConfig:
-    merged_specs: dict[str, dict[str, object]] = {spec.name: spec.model_dump(exclude_none=True) for spec in base.specs}
-    for spec in override.specs:
-        merged_specs[spec.name] = spec.model_dump(exclude_none=True)
-    return DiffHordeCumulantsConfig.model_validate(merged_specs)
 
 
 def _make_cogsguard_mission(
@@ -321,29 +296,6 @@ def _make_eval_envs(
     return eval_envs
 
 
-def _count_spawn_pads(map_path: Path) -> int:
-    text = map_path.read_text()
-    if "map_data:" not in text:
-        raise ValueError(f"Missing map_data block in {map_path}")
-    map_section = text.split("map_data:", 1)[1].split("char_to_map_name:", 1)[0]
-    count = map_section.count("@")
-    if count <= 0:
-        raise ValueError(f"No spawn pads found in {map_path}")
-    return count
-
-
-def _load_ascii_map(map_name: str) -> MapGenConfig:
-    map_path = MAPS_DIR / map_name
-    if not map_path.exists():
-        raise FileNotFoundError(f"Map not found: {map_path}")
-    return MapGen.Config(
-        instance=MapBuilderConfig.from_uri(str(map_path)),
-        instances=1,
-        fixed_spawn_order=False,
-        instance_border_width=0,
-    )
-
-
 def _make_fixed_map_envs(
     *,
     num_agents: int,
@@ -357,7 +309,13 @@ def _make_fixed_map_envs(
         map_path = MAPS_DIR / map_name
         if not map_path.exists():
             raise FileNotFoundError(f"Map not found: {map_path}")
-        spawn_count = _count_spawn_pads(map_path)
+        text = map_path.read_text()
+        if "map_data:" not in text:
+            raise ValueError(f"Missing map_data block in {map_path}")
+        map_section = text.split("map_data:", 1)[1].split("char_to_map_name:", 1)[0]
+        spawn_count = map_section.count("@")
+        if spawn_count <= 0:
+            raise ValueError(f"No spawn pads found in {map_path}")
         if spawn_count < num_agents:
             continue
 
@@ -365,7 +323,12 @@ def _make_fixed_map_envs(
         mission = CvCMission(
             name=f"cogsguard_fixed_{stem}",
             description=f"CogsGuard fixed map: {stem}",
-            map_builder=_load_ascii_map(map_name),
+            map_builder=MapGen.Config(
+                instance=MapBuilderConfig.from_uri(str(map_path)),
+                instances=1,
+                fixed_spawn_order=False,
+                instance_border_width=0,
+            ),
             num_agents=num_agents,
             num_cogs=num_agents,
             min_cogs=num_agents,
@@ -382,14 +345,6 @@ def _make_fixed_map_envs(
             env.label = f"{env.label}.{label_suffix}"
         envs.append(env)
     return envs
-
-
-def _resolve_max_steps_buckets(max_steps: int, max_steps_buckets: Sequence[int] | None) -> list[int]:
-    buckets = [max_steps] if max_steps_buckets is None else list(max_steps_buckets)
-    buckets = sorted(set(int(steps) for steps in buckets if 0 < steps <= max_steps))
-    if max_steps not in buckets:
-        buckets.append(max_steps)
-    return sorted(set(buckets))
 
 
 def make_env(
@@ -436,7 +391,11 @@ def make_curriculum(
         resolved_variants, resolved_rewards = split_variants(variants)
         resolved_event_profiles = resolve_event_profiles(event_profiles)
         label_event_profiles = event_profiles is not None
-        resolved_max_steps = _resolve_max_steps_buckets(max_steps, max_steps_buckets)
+        resolved_max_steps = [max_steps] if max_steps_buckets is None else list(max_steps_buckets)
+        resolved_max_steps = sorted(set(int(steps) for steps in resolved_max_steps if 0 < steps <= max_steps))
+        if max_steps not in resolved_max_steps:
+            resolved_max_steps.append(max_steps)
+        resolved_max_steps = sorted(set(resolved_max_steps))
         task_generators = []
         for bucket_steps in resolved_max_steps:
             for event_profile in resolved_event_profiles:
@@ -603,10 +562,12 @@ def train(
         if resolved_diff_horde_cumulants is None:
             resolved_diff_horde_cumulants = explicit_cumulants
         else:
-            resolved_diff_horde_cumulants = _merge_cumulants_by_name(
-                base=resolved_diff_horde_cumulants,
-                override=explicit_cumulants,
-            )
+            merged_specs: dict[str, dict[str, object]] = {
+                spec.name: spec.model_dump(exclude_none=True) for spec in resolved_diff_horde_cumulants.specs
+            }
+            for spec in explicit_cumulants.specs:
+                merged_specs[spec.name] = spec.model_dump(exclude_none=True)
+            resolved_diff_horde_cumulants = DiffHordeCumulantsConfig.model_validate(merged_specs)
 
     if resolved_diff_horde_cumulants is not None:
         _infer_td_key_cumulant_sizes_from_policy(
@@ -614,9 +575,13 @@ def train(
             policy_architecture=resolved_architecture,
             curriculum=curriculum,
         )
-        resolved_architecture = _with_horde_num_cumulants(
-            policy_architecture=resolved_architecture,
-            num_cumulants=resolved_diff_horde_cumulants.num_cumulants,
+        if not hasattr(resolved_architecture, "horde_num_cumulants"):
+            raise ValueError(
+                "diff_horde_cumulants requires a policy architecture with 'horde_num_cumulants' "
+                f"(got {type(resolved_architecture).__name__})"
+            )
+        resolved_architecture = resolved_architecture.model_copy(
+            update={"horde_num_cumulants": resolved_diff_horde_cumulants.num_cumulants}
         )
 
     policy_assets = {"learner0": PolicyAssetConfig(architecture=resolved_architecture)}
@@ -649,7 +614,8 @@ def train(
             _wire_vibe_actor_loss(trainer_cfg=trainer_cfg, slice_configs=tt.trajectory_isolation.slices)
         tt.scheduler = SchedulerConfig(run_gates=scheduler_run_gates, rules=scheduler_rules)
 
-    _sync_slice_advantage(trainer_cfg=trainer_cfg, slice_configs=tt.trajectory_isolation.slices)
+    for slice_cfg in tt.trajectory_isolation.slices:
+        slice_cfg.advantage = trainer_cfg.advantage
 
     if resolved_diff_horde_cumulants is not None:
         diff_horde_loss_cfg = DiffHordeLossConfig(cumulants=resolved_diff_horde_cumulants)

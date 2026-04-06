@@ -6,7 +6,11 @@ from typing import Literal, Optional, Sequence, cast
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile, resolve_event_profiles, split_variants
+from cogames.games.cogs_vs_clips.train.cvc_curriculum import (
+    EventProfile,
+    resolve_event_profiles,
+    split_variants,
+)
 from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.curriculum import CurriculumConfig
@@ -23,7 +27,6 @@ from recipes.experiment.cogsguard import (
     DEFAULT_NUM_AGENTS,
     _CogsGuardLayout,
     _make_cogsguard_mission,
-    _sync_slice_advantage,
 )
 from recipes.experiment.cogsguard import evaluate as _cg_evaluate
 from recipes.experiment.cogsguard import play as _cg_play
@@ -118,24 +121,6 @@ def _make_subho_v5_curriculum(
     return tasks.to_curriculum()
 
 
-def _attach_loss_to_actor_slices(*, loss_name: str, slice_configs: Sequence[object]) -> None:
-    matching_slices = [
-        slice_cfg
-        for slice_cfg in slice_configs
-        if isinstance(getattr(slice_cfg, "losses", None), list) and "ppo_actor" in slice_cfg.losses
-    ]
-    if not matching_slices:
-        raise ValueError(
-            f"Cannot attach {loss_name} to a slice without ppo_actor. "
-            f"Available slices: {[getattr(slice_cfg, 'name', '<unnamed>') for slice_cfg in slice_configs]}"
-        )
-    for slice_cfg in matching_slices:
-        if loss_name in slice_cfg.losses:
-            continue
-        insert_after = "ppo_vibe_actor" if "ppo_vibe_actor" in slice_cfg.losses else "ppo_actor"
-        slice_cfg.losses.insert(slice_cfg.losses.index(insert_after) + 1, loss_name)
-
-
 def train(
     curriculum: Optional[CurriculumConfig] = None,
     policy_architecture: PolicyArchitecture | str | None = None,
@@ -219,7 +204,8 @@ def train(
         tt.trainer.optimizer.warmup_steps = 1000
         tt.trainer.advantage.gamma = 1.0
         tt.trainer.advantage.gae_lambda = 0.95
-        _sync_slice_advantage(trainer_cfg=tt.trainer, slice_configs=tt.trajectory_isolation.slices)
+        for slice_cfg in tt.trajectory_isolation.slices:
+            slice_cfg.advantage = tt.trainer.advantage
         tt.checkpointer.epoch_interval = 100
         tt.evaluator.epoch_interval = 100
         tt.evaluator.evaluate_local = False
@@ -241,7 +227,21 @@ def train(
             representation_coef=0.02,
         ),
     )
-    _attach_loss_to_actor_slices(loss_name="dreamer_v3_aux", slice_configs=tt.trajectory_isolation.slices)
+    matching_slices = [
+        slice_cfg
+        for slice_cfg in tt.trajectory_isolation.slices
+        if isinstance(getattr(slice_cfg, "losses", None), list) and "ppo_actor" in slice_cfg.losses
+    ]
+    if not matching_slices:
+        available_slices = [getattr(slice_cfg, "name", "<unnamed>") for slice_cfg in tt.trajectory_isolation.slices]
+        raise ValueError(
+            f"Cannot attach dreamer_v3_aux to a slice without ppo_actor. Available slices: {available_slices}"
+        )
+    for slice_cfg in matching_slices:
+        if "dreamer_v3_aux" in slice_cfg.losses:
+            continue
+        insert_after = "ppo_vibe_actor" if "ppo_vibe_actor" in slice_cfg.losses else "ppo_actor"
+        slice_cfg.losses.insert(slice_cfg.losses.index(insert_after) + 1, "dreamer_v3_aux")
     if tt.scheduler is None:
         tt.scheduler = SchedulerConfig()
     tt.scheduler.run_gates.extend(

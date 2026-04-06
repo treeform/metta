@@ -20,26 +20,12 @@ def cmpo_losses() -> LossesConfig:
     return losses
 
 
-def _cmpo_trainer_config() -> TrainerConfig:
-    return TrainerConfig(losses=cmpo_losses())
-
-
-def _with_cmpo(base_tool: tools.TrainTool) -> tools.TrainTool:
-    return tools.TrainTool(
-        training_env=base_tool.training_env,
-        trainer=_cmpo_trainer_config(),
-        evaluator=base_tool.evaluator,
-        policy_assets={"learner0": PolicyAssetConfig(architecture=DefaultPolicyConfig())},
-    )
-
-
 def train() -> tools.TrainTool:
     curriculum = make_curriculum()
-    trainer_config = _cmpo_trainer_config()
 
     return tools.TrainTool(
         training_env=TrainingEnvironmentConfig(curriculum=curriculum),
-        trainer=trainer_config,
+        trainer=TrainerConfig(losses=cmpo_losses()),
         evaluator=EvaluatorConfig(simulations=simulations()),
         policy_assets={"learner0": PolicyAssetConfig(architecture=DefaultPolicyConfig())},
     )
@@ -47,9 +33,19 @@ def train() -> tools.TrainTool:
 
 def train_shaped(rewards: bool = True) -> tools.TrainTool:
     base_tool = base_train_shaped(rewards=rewards)
-    return _with_cmpo(base_tool)
+    return tools.TrainTool(
+        training_env=base_tool.training_env,
+        trainer=TrainerConfig(losses=cmpo_losses()),
+        evaluator=base_tool.evaluator,
+        policy_assets={"learner0": PolicyAssetConfig(architecture=DefaultPolicyConfig())},
+    )
 
 
 def basic_easy_shaped() -> tools.TrainTool:
     base_tool = arena_basic_easy_shaped_train()
-    return _with_cmpo(base_tool)
+    return tools.TrainTool(
+        training_env=base_tool.training_env,
+        trainer=TrainerConfig(losses=cmpo_losses()),
+        evaluator=base_tool.evaluator,
+        policy_assets={"learner0": PolicyAssetConfig(architecture=DefaultPolicyConfig())},
+    )

@@ -20,10 +20,6 @@ def evaluate_stub(*args: object, **kwargs: object) -> tools.StubTool:
     return cogsguard.evaluate_stub(*args, **kwargs)
 
 
-def _encode_variant_set(variants: Sequence[str] | str) -> str:
-    return json.dumps(normalize_variant_names(variants), separators=(",", ":"))
-
-
 def _search_space(
     variants: Sequence[str],
     *,
@@ -42,7 +38,12 @@ def _search_space(
     if search_variant_sets is None:
         return parameters
 
-    choices = list(dict.fromkeys(_encode_variant_set(variant_set) for variant_set in search_variant_sets))
+    choices = list(
+        dict.fromkeys(
+            json.dumps(normalize_variant_names(variant_set), separators=(",", ":"))
+            for variant_set in search_variant_sets
+        )
+    )
     if not choices:
         raise ValueError("search_variant_sets must contain at least one variant set")
     if "variants" not in parameters:

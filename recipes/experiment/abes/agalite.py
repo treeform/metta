@@ -23,16 +23,7 @@ from recipes.prod.arena_basic_easy_shaped import (
     train as base_train,
 )
 
-_POLICY_PRESETS: dict[str, Callable[[], PolicyArchitecture]] = {
-    "agalite": AGaLiTeConfig,
-}
-
-
-def _policy_from_name(name: str) -> PolicyArchitecture:
-    if name not in _POLICY_PRESETS:
-        available = ", ".join(sorted(_POLICY_PRESETS))
-        raise ValueError(f"Unknown policy '{name}'. Available: {available}")
-    return _POLICY_PRESETS[name]()
+_POLICY_PRESETS: dict[str, Callable[[], PolicyArchitecture]] = {"agalite": AGaLiTeConfig}
 
 
 def train(
@@ -42,7 +33,13 @@ def train(
     agent: str | None = None,
 ) -> tools.TrainTool:
     if policy_architecture is None:
-        policy_architecture = _policy_from_name(agent) if agent is not None else AGaLiTeConfig()
+        if agent is None:
+            policy_architecture = AGaLiTeConfig()
+        else:
+            if agent not in _POLICY_PRESETS:
+                available = ", ".join(sorted(_POLICY_PRESETS))
+                raise ValueError(f"Unknown policy '{agent}'. Available: {available}")
+            policy_architecture = _POLICY_PRESETS[agent]()
 
     tool = base_train(
         curriculum=curriculum,

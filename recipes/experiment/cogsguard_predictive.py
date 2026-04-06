@@ -6,7 +6,9 @@ import metta.tools as tools
 from metta.agent.policies.default_future_attr_pred import DefaultFutureAttrPredConfig
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.loss.ada_world import AdaWorldLossConfig
-from metta.rl.loss.future_attribute_prediction import FutureAttributePredictionLossConfig
+from metta.rl.loss.future_attribute_prediction import (
+    FutureAttributePredictionLossConfig,
+)
 from metta.rl.loss.muesli import MuesliConfig
 from metta.rl.loss.vic_rec_core import VICRecCoreLossConfig
 from metta.rl.loss.world_model import WorldModelLossConfig
@@ -24,7 +26,11 @@ def _splice_between_critic_and_actor(loss_names: Sequence[str], inserted_loss: s
         return [*ordered_losses, inserted_loss]
     if "ppo_actor" not in ordered_losses:
         critic_idx = ordered_losses.index("ppo_critic")
-        return [*ordered_losses[: critic_idx + 1], inserted_loss, *ordered_losses[critic_idx + 1 :]]
+        return [
+            *ordered_losses[: critic_idx + 1],
+            inserted_loss,
+            *ordered_losses[critic_idx + 1 :],
+        ]
 
     critic_idx = ordered_losses.index("ppo_critic")
     actor_idx = ordered_losses.index("ppo_actor")
@@ -83,13 +89,6 @@ def _splice_future_attr_pred(loss_names: Sequence[str]) -> list[str]:
     ]
 
 
-def _default_muesli_config(*, use_retrace: bool) -> MuesliConfig:
-    return MuesliConfig(
-        use_retrace=use_retrace,
-        prior_forward_minibatch_size=_COGSGUARD_MUESLI_PRIOR_FORWARD_MINIBATCH_SIZE,
-    )
-
-
 def _resolve_policy_architecture(
     *, mode: PredictiveMode, policy_architecture: PolicyArchitecture | str | None
 ) -> PolicyArchitecture | None:
@@ -113,15 +112,39 @@ def _resolve_mode_loss(
     use_retrace: bool,
 ) -> tuple[str, object, Any]:
     if mode == "vic_rec_core":
-        return "vic_rec_core", vic_rec_core or VICRecCoreLossConfig(), _splice_between_critic_and_actor
+        return (
+            "vic_rec_core",
+            vic_rec_core or VICRecCoreLossConfig(),
+            _splice_between_critic_and_actor,
+        )
     if mode == "world_model":
-        return "world_model", world_model or WorldModelLossConfig(), _splice_requires_both_ppo_losses
+        return (
+            "world_model",
+            world_model or WorldModelLossConfig(),
+            _splice_requires_both_ppo_losses,
+        )
     if mode == "ada_world":
-        return "ada_world", ada_world or AdaWorldLossConfig(), _splice_between_critic_and_actor
+        return (
+            "ada_world",
+            ada_world or AdaWorldLossConfig(),
+            _splice_between_critic_and_actor,
+        )
     if mode == "muesli":
-        return "muesli", muesli or _default_muesli_config(use_retrace=use_retrace), _splice_requires_both_ppo_losses
+        return (
+            "muesli",
+            muesli
+            or MuesliConfig(
+                use_retrace=use_retrace,
+                prior_forward_minibatch_size=_COGSGUARD_MUESLI_PRIOR_FORWARD_MINIBATCH_SIZE,
+            ),
+            _splice_requires_both_ppo_losses,
+        )
     if mode == "fap":
-        return "future_attr_pred", fap or FutureAttributePredictionLossConfig(), _splice_future_attr_pred
+        return (
+            "future_attr_pred",
+            fap or FutureAttributePredictionLossConfig(),
+            _splice_future_attr_pred,
+        )
     raise ValueError(f"Unknown predictive mode: {mode}")
 
 
