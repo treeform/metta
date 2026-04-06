@@ -107,6 +107,11 @@ const PROFILE_AVATAR_COLORWAYS = [
   ['#1d6b78', '#84e1d8'],
   ['#a63f68', '#f7a7c8'],
 ] as const
+const OVERVIEW_TREND_METRIC_LABELS = {
+  rank: 'Leaderboard rank',
+  score: 'Leaderboard score',
+  matches: 'Matches',
+} as const
 
 type ProfileHeroBar = {
   key: string
@@ -338,12 +343,13 @@ type OpponentSummaryRow = {
 }
 
 type ReplaySpotlightMode = 'selected' | 'worst' | 'median' | 'best'
-type OverviewTrendMetric = 'reward' | 'noop_rate' | 'steps' | 'resource_gained'
+type OverviewTrendMetric = 'rank' | 'score' | 'matches'
 type TrainingFocus = 'mining' | 'aligning' | 'scouting' | 'coordination' | 'scrambling'
 
 type OverviewTrendPoint = {
   id: string
-  createdAt: string | null | undefined
+  label: string
+  order: number | null
   value: number
 }
 
@@ -980,46 +986,63 @@ function normalizeReplayUrl(replayUrl: string | null | undefined): string | null
   return `${METTASCOPE_REPLAY_URL_PREFIX}${replayUrl}`
 }
 
-function episodeResourceGained(episode: ProfileEpisode): number {
-  const candidates = [
-    metricNumber(episode, 'resource.gained'),
-    metricNumber(episode, 'resource.total_gained'),
-    metricNumber(episode, 'resources.gained'),
-  ]
-  return Math.max(...candidates, 0)
+function overviewTrendHigherIsBetter(metric: OverviewTrendMetric): boolean {
+  return metric !== 'rank'
 }
 
-function buildOverviewTrendPoints(episodes: ProfileEpisode[], metric: OverviewTrendMetric): OverviewTrendPoint[] {
+function overviewTrendDigits(metric: OverviewTrendMetric): number {
+  return metric === 'score' ? 3 : 0
+}
+
+function formatOverviewTrendValue(metric: OverviewTrendMetric, value: number): string {
+  if (metric === 'rank') return `#${formatNumber(value, 0)}`
+  return formatNumber(value, overviewTrendDigits(metric))
+}
+
+function formatOverviewTrendDelta(metric: OverviewTrendMetric, delta: number): string {
+  if (metric === 'rank') {
+    if (delta === 0) return 'no change'
+    const places = Math.abs(delta).toFixed(0)
+    return delta < 0 ? `improved ${places} place${delta === -1 ? '' : 's'}` : `down ${places} place${delta === 1 ? '' : 's'}`
+  }
+  return formatSigned(delta, overviewTrendDigits(metric))
+}
+
+function buildOverviewTrendPoints(trendPoints: ProfileTrendPoint[], metric: OverviewTrendMetric): OverviewTrendPoint[] {
   const points: OverviewTrendPoint[] = []
-  for (const episode of episodes) {
+  for (const point of trendPoints) {
     let value: number | null = null
-    if (metric === 'reward') value = toFiniteNumber(episode.reward ?? episode.avg_reward)
-    if (metric === 'noop_rate') value = episodeNoopRate(episode)
-    if (metric === 'steps') value = toFiniteNumber(episode.steps)
-    if (metric === 'resource_gained') value = episodeResourceGained(episode)
+    if (metric === 'rank') value = toFiniteNumber(point.rank)
+    if (metric === 'score') value = toFiniteNumber(point.score)
+    if (metric === 'matches') value = toFiniteNumber(point.matches)
     if (value === null) continue
+    const version = toFiniteNumber(point.version)
     points.push({
-      id: episodeIdentifier(episode),
-      createdAt: episode.created_at,
+      id: String(point.id ?? point.version ?? point.name ?? `point-${points.length}`),
+      label: version === null ? String(point.name ?? 'unknown') : `v${version.toFixed(0)}`,
+      order: version,
       value,
     })
   }
 
   return points.sort((left, right) => {
-    const leftTs = left.createdAt ? Date.parse(left.createdAt) : NaN
-    const rightTs = right.createdAt ? Date.parse(right.createdAt) : NaN
-    const leftFinite = Number.isFinite(leftTs)
-    const rightFinite = Number.isFinite(rightTs)
-    if (leftFinite && rightFinite) return leftTs - rightTs
-    if (leftFinite) return -1
-    if (rightFinite) return 1
+    if (left.order !== null && right.order !== null) return left.order - right.order
+    if (left.order !== null) return -1
+    if (right.order !== null) return 1
     return left.id.localeCompare(right.id)
   })
 }
 
-function buildSparklinePath(points: OverviewTrendPoint[], width: number, height: number, pad: number): string {
+function buildSparklinePath(
+  points: OverviewTrendPoint[],
+  width: number,
+  height: number,
+  pad: number,
+  options?: { higherIsBetter?: boolean }
+): string {
   if (points.length === 0) return ''
-  const values = points.map((point) => point.value)
+  const higherIsBetter = options?.higherIsBetter ?? true
+  const values = points.map((point) => (higherIsBetter ? point.value : -point.value))
   const min = Math.min(...values)
   const max = Math.max(...values)
   const span = Math.max(max - min, 1e-9)
@@ -1029,7 +1052,8 @@ function buildSparklinePath(points: OverviewTrendPoint[], width: number, height:
   return points
     .map((point, index) => {
       const x = pad + (points.length === 1 ? usableWidth / 2 : (usableWidth * index) / (points.length - 1))
-      const normalizedY = (point.value - min) / span
+      const plottedValue = higherIsBetter ? point.value : -point.value
+      const normalizedY = (plottedValue - min) / span
       const y = height - pad - normalizedY * usableHeight
       return `${index === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`
     })
@@ -1385,7 +1409,7 @@ export function ProfileClient() {
   const [overviewReplayMode, setOverviewReplayMode] = useState<ReplaySpotlightMode>('selected')
   const [isReplayTheaterMode, setIsReplayTheaterMode] = useState(false)
   const [loadedReplaySpotlightUrl, setLoadedReplaySpotlightUrl] = useState<string | null>(null)
-  const [overviewTrendMetric, setOverviewTrendMetric] = useState<OverviewTrendMetric>('reward')
+  const [overviewTrendMetric, setOverviewTrendMetric] = useState<OverviewTrendMetric>('rank')
   const [autoCommandCopied, setAutoCommandCopied] = useState(false)
   const [episodeSort, setEpisodeSort] = useState<EpisodeSortKey>('reward')
   const [episodeSortDir, setEpisodeSortDir] = useState<SortDir>('desc')
@@ -1892,13 +1916,28 @@ export function ProfileClient() {
     [replaySpotlightEpisode]
   )
 
+  const trendPoints = useMemo(() => asTrendPoints(trend?.points), [trend])
+  const overviewTrendAvailableMetrics = useMemo(
+    () =>
+      (Object.keys(OVERVIEW_TREND_METRIC_LABELS) as OverviewTrendMetric[]).filter((metric) =>
+        trendPoints.some((point) => {
+          if (metric === 'rank') return toFiniteNumber(point.rank) !== null
+          if (metric === 'score') return toFiniteNumber(point.score) !== null
+          return toFiniteNumber(point.matches) !== null
+        })
+      ),
+    [trendPoints]
+  )
   const overviewTrendPoints = useMemo(
-    () => buildOverviewTrendPoints(completedEpisodes, overviewTrendMetric),
-    [completedEpisodes, overviewTrendMetric]
+    () => buildOverviewTrendPoints(trendPoints, overviewTrendMetric),
+    [overviewTrendMetric, trendPoints]
   )
   const overviewTrendPath = useMemo(
-    () => buildSparklinePath(overviewTrendPoints, OVERVIEW_TREND_CHART_WIDTH, OVERVIEW_TREND_CHART_HEIGHT, 22),
-    [overviewTrendPoints]
+    () =>
+      buildSparklinePath(overviewTrendPoints, OVERVIEW_TREND_CHART_WIDTH, OVERVIEW_TREND_CHART_HEIGHT, 22, {
+        higherIsBetter: overviewTrendHigherIsBetter(overviewTrendMetric),
+      }),
+    [overviewTrendMetric, overviewTrendPoints]
   )
   const overviewTrendStats = useMemo(() => {
     if (overviewTrendPoints.length === 0) return null
@@ -1908,12 +1947,11 @@ export function ProfileClient() {
       max: Math.max(...values),
       latest: values[values.length - 1],
       oldest: values[0],
-      start: overviewTrendPoints[0].createdAt,
-      end: overviewTrendPoints[overviewTrendPoints.length - 1].createdAt,
+      startLabel: overviewTrendPoints[0].label,
+      endLabel: overviewTrendPoints[overviewTrendPoints.length - 1].label,
     }
   }, [overviewTrendPoints])
 
-  const trendPoints = useMemo(() => asTrendPoints(trend?.points), [trend])
   const trendCoveredVersionCount = useMemo(
     () =>
       trendPoints.filter(
@@ -1954,6 +1992,12 @@ export function ProfileClient() {
       tagQuery,
     })
   }, [activeTab, data, selectedEpisodeId, selectedTrendMetric, selectedTrendSeries?.key, tagQuery])
+
+  useEffect(() => {
+    if (overviewTrendAvailableMetrics.length === 0) return
+    if (overviewTrendAvailableMetrics.includes(overviewTrendMetric)) return
+    setOverviewTrendMetric(overviewTrendAvailableMetrics[0])
+  }, [overviewTrendAvailableMetrics, overviewTrendMetric])
 
   useEffect(() => {
     if (trendSeries.length === 0) return
@@ -3440,8 +3484,8 @@ export function ProfileClient() {
 
                         <article className="card grid" style={{ gap: 10, minWidth: 0 }}>
                           <div className="profile-title-line" style={{ marginBottom: 2 }}>
-                            <h2 style={{ margin: 0 }}>Episode Metrics Over Time</h2>
-                            <span className="profile-title-subline">X: episode time, Y: selected metric.</span>
+                            <h2 style={{ margin: 0 }}>Leaderboard Trend Over Time</h2>
+                            <span className="profile-title-subline">X: policy version, Y: selected leaderboard metric.</span>
                           </div>
                           <label style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 320 }}>
                             <span style={{ whiteSpace: 'nowrap' }}>Metric</span>
@@ -3450,16 +3494,21 @@ export function ProfileClient() {
                               onChange={(event) => setOverviewTrendMetric(event.target.value as OverviewTrendMetric)}
                               style={{ margin: 0, width: 'auto', minWidth: 0, flex: 1 }}
                             >
-                              <option value="reward">Reward</option>
-                              <option value="noop_rate">Noop rate</option>
-                              <option value="steps">Steps</option>
-                              <option value="resource_gained">Resource gained</option>
+                              {(overviewTrendAvailableMetrics.length > 0
+                                ? overviewTrendAvailableMetrics
+                                : (Object.keys(OVERVIEW_TREND_METRIC_LABELS) as OverviewTrendMetric[])
+                              ).map((metric) => (
+                                <option key={metric} value={metric}>
+                                  {OVERVIEW_TREND_METRIC_LABELS[metric]}
+                                </option>
+                              ))}
                             </select>
                           </label>
+                          {trend?.reason && <p style={{ margin: 0, fontSize: 13, color: '#4b617f' }}>{trend.reason}</p>}
                           {overviewTrendPoints.length < 2 || !overviewTrendStats ? (
                             <p style={{ margin: 0 }}>
-                              Not enough per-episode signal for this metric yet. Per-step curves (resource/gear over
-                              time) require richer episode telemetry; we can add those when backend collection lands.
+                              Not enough recent versions with this metric yet. Submit or evaluate more consecutive
+                              versions to plot the leaderboard trend.
                             </p>
                           ) : (
                             <>
@@ -3469,7 +3518,7 @@ export function ProfileClient() {
                                   height={OVERVIEW_TREND_CHART_HEIGHT}
                                   viewBox={`0 0 ${OVERVIEW_TREND_CHART_WIDTH} ${OVERVIEW_TREND_CHART_HEIGHT}`}
                                   role="img"
-                                  aria-label="Metric over time"
+                                  aria-label={`${OVERVIEW_TREND_METRIC_LABELS[overviewTrendMetric]} over time`}
                                   style={{
                                     display: 'block',
                                     width: '94%',
@@ -3492,31 +3541,36 @@ export function ProfileClient() {
                                   <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                                     Start:{' '}
                                     <code style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-                                      {formatDateTime(overviewTrendStats.start)}
+                                      {overviewTrendStats.startLabel} (
+                                      {formatOverviewTrendValue(overviewTrendMetric, overviewTrendStats.oldest)})
                                     </code>
                                   </span>
                                   <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                                     End:{' '}
                                     <code style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-                                      {formatDateTime(overviewTrendStats.end)}
+                                      {overviewTrendStats.endLabel} (
+                                      {formatOverviewTrendValue(overviewTrendMetric, overviewTrendStats.latest)})
                                     </code>
                                   </span>
                                 </div>
                                 <div className="grid metric-pairs" style={{ gap: 8 }}>
                                   <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                                    Min/Max:{' '}
+                                    {overviewTrendMetric === 'rank' ? 'Best/Worst:' : 'Min/Max:'}{' '}
                                     <code style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-                                      {formatNumber(overviewTrendStats.min, 3)}
+                                      {formatOverviewTrendValue(overviewTrendMetric, overviewTrendStats.min)}
                                     </code>{' '}
                                     /{' '}
                                     <code style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-                                      {formatNumber(overviewTrendStats.max, 3)}
+                                      {formatOverviewTrendValue(overviewTrendMetric, overviewTrendStats.max)}
                                     </code>
                                   </span>
                                   <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                                    Delta:{' '}
+                                    Change:{' '}
                                     <code style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-                                      {formatSigned(overviewTrendStats.latest - overviewTrendStats.oldest, 3)}
+                                      {formatOverviewTrendDelta(
+                                        overviewTrendMetric,
+                                        overviewTrendStats.latest - overviewTrendStats.oldest
+                                      )}
                                     </code>
                                   </span>
                                 </div>

@@ -702,6 +702,49 @@ describe('ProfileClient', () => {
     expect(screen.getByText('Composition Slices')).toBeTruthy()
   })
 
+  it('renders rank over time in the overview instead of the old episode-metric trend', async () => {
+    const response = buildProfileResponse({
+      policyVersionId: 'policy-rank-trend',
+      generatedAt: '2026-03-04T12:00:00Z',
+      policy: { version: 12, rank: 3, score: 2.8, matches: 34 },
+      episodes: [
+        buildEpisode({
+          episode_id: 'episode-rank-trend-1',
+          reward: 1.5,
+          opponent_name: 'opponent-rank',
+          steps: 210,
+        }),
+      ],
+      derived: {
+        trend: {
+          evidence_sufficient: true,
+          direction: 'improving',
+          reason: 'Recent rank trend is improving (5 places) from v8 to v12.',
+          rank_delta_from_oldest: -5,
+          points: [
+            { id: 'pv-8', version: 8, rank: 8, score: 1.9, matches: 12, has_leaderboard_data: true },
+            { id: 'pv-10', version: 10, rank: 6, score: 2.2, matches: 18, has_leaderboard_data: true },
+            { id: 'pv-12', version: 12, rank: 3, score: 2.8, matches: 34, has_leaderboard_data: true },
+          ],
+        },
+      },
+    })
+
+    mockProfileLoad(response)
+    render(<ProfileClient />)
+
+    await waitForProfileLoad()
+
+    expect(screen.getByText('Leaderboard Trend Over Time')).toBeTruthy()
+    expect(screen.queryByText('Episode Metrics Over Time')).toBeNull()
+    expect(screen.getByDisplayValue('Leaderboard rank')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Leaderboard rank over time' })).toBeTruthy()
+    expect(screen.getAllByText('Recent rank trend is improving (5 places) from v8 to v12.').length).toBeGreaterThan(0)
+    expect(screen.getByText('v8 (#8)')).toBeTruthy()
+    expect(screen.getByText('v12 (#3)')).toBeTruthy()
+    expect(screen.getByText('improved 5 places')).toBeTruthy()
+  })
+
   it('loads pantheon motifs when the Pantheon tab is preselected in the URL', async () => {
     const response = buildProfileResponse({
       policyVersionId: 'policy-pantheon',
