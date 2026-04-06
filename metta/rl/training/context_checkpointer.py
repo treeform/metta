@@ -10,6 +10,31 @@ from metta.rl.training import ComponentContext, DistributedHelper, TrainerCompon
 
 logger = logging.getLogger(__name__)
 
+_LOSS_STATE_KEYS_REINITIALIZED_ON_GEOMETRY_CHANGE = frozenset(
+    {
+        "phi_bar_agentF",
+        "prev_psi_agentF",
+    }
+)
+
+
+def _drop_stale_per_agent_loss_state(
+    state_dict: Dict[str, Any], *, total_agents: int
+) -> tuple[Dict[str, Any], list[str]]:
+    """Skip stale per-agent tensors so losses rebuild them for the current geometry."""
+
+    restored_state = dict(state_dict)
+    dropped_keys: list[str] = []
+    for key in _LOSS_STATE_KEYS_REINITIALIZED_ON_GEOMETRY_CHANGE:
+        if key not in restored_state:
+            continue
+        value = restored_state[key]
+        tensor = value if isinstance(value, torch.Tensor) else torch.as_tensor(value)
+        if tensor.ndim == 0 or int(tensor.shape[0]) != total_agents:
+            restored_state.pop(key)
+            dropped_keys.append(key)
+    return restored_state, sorted(dropped_keys)
+
 
 class ContextCheckpointer(TrainerComponent):
     """Persist and restore optimizer/timing state alongside policy checkpoints."""
@@ -80,7 +105,13 @@ class ContextCheckpointer(TrainerComponent):
         if avg_reward.numel() == 1:
             avg_reward = torch.broadcast_to(avg_reward, (total_agents,)).clone()
         elif avg_reward.numel() != total_agents:
-            raise RuntimeError(f"Restored avg_reward has {avg_reward.numel()} entries; expected {total_agents}.")
+            logger.warning(
+                "Restored avg_reward has %s entries; expected %s. Reinitializing reward centering for the "
+                "current env geometry.",
+                avg_reward.numel(),
+                total_agents,
+            )
+            avg_reward = default_avg_reward
         else:
             avg_reward = avg_reward.reshape((total_agents,)).clone()
         context.state.avg_reward = avg_reward
@@ -104,6 +135,15 @@ class ContextCheckpointer(TrainerComponent):
             stored = loss_states.get(name)
             if stored is None:
                 continue
+            stored, dropped_state_keys = _drop_stale_per_agent_loss_state(stored, total_agents=total_agents)
+            if dropped_state_keys:
+                logger.warning(
+                    "Skipping restored per-agent loss state for %s keys %s because the saved geometry does not "
+                    "match total_agents=%s. The loss will reinitialize them.",
+                    name,
+                    dropped_state_keys,
+                    total_agents,
+                )
             loss.load_state_dict(stored, strict=False)
 
         for loss in context.losses.values():

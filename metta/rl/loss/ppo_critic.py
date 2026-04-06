@@ -1,3 +1,4 @@
+import logging
 from typing import Any, Optional, cast
 
 import numpy as np
@@ -13,6 +14,8 @@ from metta.rl.advantage import compute_advantage, compute_delta_lambda
 from metta.rl.loss.loss import Loss, LossConfig
 from metta.rl.policy_assets import PolicyAssetRegistry
 from metta.rl.training import ComponentContext, TrainingEnvironment
+
+logger = logging.getLogger(__name__)
 
 
 class PPOCriticConfig(LossConfig):
@@ -125,21 +128,19 @@ class PPOCritic(Loss):
         expected = (total_agents, 1)
         if self.reward_phi_bar_agentF.shape == expected and self.reward_phi_bar_agentF.device == self.device:
             return
-        if self.reward_phi_bar_agentF.numel() == 0:
-            avg_reward = context.state.avg_reward
-            if isinstance(avg_reward, Tensor) and avg_reward.numel() == total_agents:
-                self.reward_phi_bar_agentF = (
-                    avg_reward.to(device=self.device, dtype=torch.float32).reshape(-1, 1).clone()
-                )
-            else:
-                self.reward_phi_bar_agentF = torch.full(expected, torch.nan, device=self.device, dtype=torch.float32)
-            return
-        if self.reward_phi_bar_agentF.shape != expected:
-            raise RuntimeError(
-                "PPOCritic reward baseline shape mismatch: "
-                f"expected {expected}, got {tuple(self.reward_phi_bar_agentF.shape)}"
+        avg_reward = context.state.avg_reward
+        if isinstance(avg_reward, Tensor) and avg_reward.numel() == total_agents:
+            baseline = avg_reward.to(device=self.device, dtype=torch.float32).reshape(-1, 1).clone()
+        else:
+            baseline = torch.full(expected, torch.nan, device=self.device, dtype=torch.float32)
+        if self.reward_phi_bar_agentF.numel() not in (0, total_agents):
+            logger.warning(
+                "PPOCritic reward baseline shape mismatch during restore: expected %s, got %s. "
+                "Reinitializing from current trainer state.",
+                expected,
+                tuple(self.reward_phi_bar_agentF.shape),
             )
-        self.reward_phi_bar_agentF = self.reward_phi_bar_agentF.to(device=self.device, dtype=torch.float32)
+        self.reward_phi_bar_agentF = baseline
 
     def _ensure_advantages_pg(self, shared_loss_data: TensorDict, context: ComponentContext) -> None:
         if "advantages_pg" in shared_loss_data:

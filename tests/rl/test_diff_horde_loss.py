@@ -310,3 +310,30 @@ def test_ppo_critic_rollout_resyncs_baseline_from_context_state() -> None:
         second_td["learner0"]["reward_baseline"],
         torch.tensor([5.0], dtype=torch.float32),
     )
+
+
+def test_ppo_critic_reinitializes_mismatched_reward_baseline_shape() -> None:
+    policy = _ToyPolicy()
+    registry = _PolicyRegistry(policy)
+    env = SimpleNamespace(single_action_space=gym_spaces.Discrete(4))
+    cfg = PPOCriticConfig()
+    loss = cfg.create(registry, SimpleNamespace(), env, torch.device("cpu"), "ppo_critic")
+    context = SimpleNamespace(
+        current_slice_cfg=TrajectoryIsolationSliceConfig(
+            name="default",
+            env_ratio=1.0,
+            policies=["learner0"],
+            primary_policy="learner0",
+        ),
+        experience=SimpleNamespace(total_agents=6),
+        state=SimpleNamespace(avg_reward=torch.arange(6, dtype=torch.float32)),
+        policy_assets=registry,
+    )
+    loss.reward_phi_bar_agentF = torch.zeros((8, 1), dtype=torch.float32)
+
+    loss.on_rollout_start(context)
+
+    torch.testing.assert_close(
+        loss.reward_phi_bar_agentF,
+        torch.arange(6, dtype=torch.float32).reshape(-1, 1),
+    )
