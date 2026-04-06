@@ -670,6 +670,10 @@ def _role_progress_metric(
     """
     names: set[str] = set()
     for name in normalize_variant_names(variants):
+        # Semantic mission variants (for example heart/team_hub JSON specs)
+        # affect env construction, but reward progress labels only track reward variants.
+        if not isinstance(name, str):
+            continue
         # Keep metric labels aligned with apply_reward_variants, which canonicalizes
         # objective_mine:<factor> to the base reward variant name.
         if name.startswith("objective_mine:"):

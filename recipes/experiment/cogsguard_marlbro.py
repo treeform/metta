@@ -19,6 +19,9 @@ from pydantic import Field, model_validator
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
+from cogames.games.cogs_vs_clips.game.days import DayConfig, DaysVariant
+from cogames.games.cogs_vs_clips.game.heart import HeartVariant
+from cogames.games.cogs_vs_clips.game.teams.hub import TeamHubVariant
 from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile, normalize_variant_names
 from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
 from metta.agent.policies.cnn_shared_critic import CnnSharedCriticConfig
@@ -421,6 +424,53 @@ def train(
         run_name_prefix="marlbro_interleaved_roles",
         slice_configs=slice_configs,
     )
+
+
+def legacy_benchmark_train(
+    run: str | None = None,
+    total_timesteps: int = 50_000_000_000,
+    forward_pass_minibatch_target_size: int = 8192,
+    num_workers: int = 16,
+    checkpoint_epoch_interval: int = 10,
+) -> tools.TrainTool:
+    tt = build_two_policy_role_train_tool(
+        run=run,
+        variants=(
+            "milestones",
+            "no_clips",
+            HeartVariant(limit=3),
+            TeamHubVariant(initial_hearts={"cogs": 120}),
+        ),
+        event_profiles=(
+            EventProfile(
+                name="no_weather",
+                variants=(DaysVariant(days_config=DayConfig(day_solar=0, night_solar=0)),),
+            ),
+        ),
+        slice_configs=(
+            MarlbroSliceConfig(
+                name="miner_slice",
+                agent_indices=(0, 1, 2, 3),
+                policy_name="miner_policy",
+                loss_suffix="miner",
+            ),
+            MarlbroSliceConfig(
+                name="aligner_slice",
+                agent_indices=(4, 5, 6, 7),
+                policy_name="aligner_policy",
+                loss_suffix="aligner",
+            ),
+        ),
+    )
+    tt.training_env.forward_pass_minibatch_target_size = forward_pass_minibatch_target_size
+    tt.training_env.num_workers = num_workers
+    tt.training_env.auto_workers = False
+    tt.trainer.total_timesteps = total_timesteps
+    tt.evaluator.epoch_interval = 0
+    tt.evaluator.evaluate_local = False
+    tt.evaluator.skip_git_check = True
+    tt.checkpointer.epoch_interval = checkpoint_epoch_interval
+    return tt
 
 
 def evaluate(

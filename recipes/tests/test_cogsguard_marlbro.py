@@ -227,6 +227,35 @@ def test_marlbro_defaults_match_live_machina_surface() -> None:
     assert "no_weather" not in (eval_env.label or "")
 
 
+def test_marlbro_accepts_cli_style_semantic_heart_variants() -> None:
+    tool = marlbro.build_two_policy_role_train_tool(
+        variants='["milestones","no_clips",{"name":"heart","limit":3},{"name":"team_hub","initial_hearts":{"cogs":120}}]'
+    )
+    envs = []
+
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+
+    assert envs
+    train_env = envs[0]
+    assert {agent.inventory.limits["heart"].base for agent in train_env.game.agents} == {3}
+    assert {obj.inventory.initial["heart"] for obj in train_env.game.objects.values() if obj.name == "hub"} == {120}
+
+
+def test_marlbro_legacy_benchmark_train_restores_old_surface() -> None:
+    tool = marlbro.legacy_benchmark_train()
+    envs = []
+
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+
+    assert envs
+    train_env = envs[0]
+    assert {agent.inventory.limits["heart"].base for agent in train_env.game.agents} == {3}
+    assert count_clips_ships_in_map_config(train_env.game.map_builder) == 0
+    assert {obj.inventory.initial["heart"] for obj in train_env.game.objects.values() if obj.name == "hub"} == {120}
+    assert train_env.game.events["day"].mutations[0].deltas == {"solar": 0}
+    assert train_env.game.events["night"].mutations[0].deltas == {"solar": 0}
+
+
 def test_marlbro_keeps_tournament_observation_surface() -> None:
     tool = marlbro.train()
     envs = []

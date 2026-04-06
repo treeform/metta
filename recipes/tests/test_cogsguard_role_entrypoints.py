@@ -34,3 +34,12 @@ def test_scrambler_entrypoint_uses_current_hub_config_surface() -> None:
 
     for env in (train_env, eval_env):
         assert _hub_heart_counts(env) == {255}
+
+
+def test_miner_entrypoint_accepts_semantic_variant_specs() -> None:
+    tool = cogsguard.miner(variants='["no_objective","miner","no_clips",{"name":"heart","limit":9}]')
+    train_env = _collect_training_env(tool)
+
+    assert {agent.inventory.limits["heart"].base for agent in train_env.game.agents} == {9}
+    assert tool.stats_reporter.progress_metric == "env_per_label_rewards/cogsguard_machina_1.basic.no_objective.miner"
+    assert tool.stats_reporter.progress_metric_label == "no_objective.miner"
