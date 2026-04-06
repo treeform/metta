@@ -44,7 +44,7 @@ import type {
   TopPerformingPoliciesBySeasonEntry,
 } from "@observatory/lib/api";
 import { isOutageSimulated } from "@observatory/lib/debug/simulate-outage";
-import { policiesRoute } from "@observatory/lib/routes";
+import { homeRoute } from "@observatory/lib/routes";
 
 // Re-export generated API types so existing `import { X } from '@/lib/repo'`
 // statements continue to work.
@@ -263,9 +263,9 @@ export class Repo {
   private async handleErrorResponse(response: Response): Promise<never> {
     if (response.status === 401) {
       if (typeof window === "undefined") {
-        redirect(policiesRoute());
+        redirect(homeRoute());
       } else {
-        window.location.href = policiesRoute();
+        window.location.href = homeRoute();
         throw new Error("Session expired, redirecting to login...");
       }
     }

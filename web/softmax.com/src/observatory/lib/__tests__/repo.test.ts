@@ -1,5 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const { redirect, notFound } = vi.hoisted(() => ({
+  notFound: vi.fn(() => {
+    throw new Error("NOT_FOUND");
+  }),
+  redirect: vi.fn((path: string) => {
+    throw new Error(`REDIRECT:${path}`);
+  }),
+}));
+
+vi.mock("next/navigation", () => ({
+  notFound,
+  redirect,
+}));
+
 import { ApiError, Repo } from "@observatory/lib/repo";
 
 async function expectApiError(
@@ -19,6 +33,8 @@ describe("Repo error handling", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    redirect.mockClear();
+    notFound.mockClear();
   });
 
   it("wraps fetch TypeError failures as transient outages", async () => {
@@ -117,5 +133,24 @@ describe("Repo error handling", () => {
       repo.listTables(),
       "__transient__Too many requests — please try again soon.",
     );
+  });
+
+  it("redirects 401 responses to observatory home", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("", {
+          status: 401,
+          statusText: "Unauthorized",
+        }),
+      ),
+    );
+
+    const repo = new Repo("https://example.invalid");
+
+    await expect(repo.listTables()).rejects.toThrow(
+      "REDIRECT:/observatory/home",
+    );
+    expect(redirect).toHaveBeenCalledWith("/observatory/home");
   });
 });
