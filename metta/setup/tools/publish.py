@@ -1,4 +1,6 @@
+import random
 import re
+import string
 import subprocess
 import sys
 from enum import StrEnum
@@ -191,7 +193,8 @@ def _pin_dependency_versions(*, package: str, pins: dict[str, str], dry_run: boo
     pin_summary = ", ".join(f"{dep} to {ver}" for dep, ver in pins.items())
     first_dep = next(iter(pins))
     first_ver = pins[first_dep]
-    new_branch_name = f"chore/update-{package}-{first_dep}-to-{first_ver}"
+    suffix = "".join(random.choices(string.ascii_lowercase, k=4))
+    new_branch_name = f"chore/update-{package}-{first_dep}-to-{first_ver}-{suffix}"
     new_commit_msg = f"chore: update {package} {pin_summary}"
 
     if dry_run:
