@@ -162,6 +162,7 @@ tools/dev/python_imports/*.txt
 
 # In-repo worktrees
 .worktrees/
+.wtprofile.json
 
 # Claude memory directories
 .memory/

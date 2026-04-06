@@ -76,4 +76,4 @@ extend-safe-fixes = ["E501"]
 # For more configuration options, see: https://docs.astral.sh/ruff/configuration/
 
 [lint.flake8-bugbear]
-extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "typer.Option"]

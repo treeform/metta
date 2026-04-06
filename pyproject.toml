@@ -88,6 +88,7 @@ dependencies = [
   "wandb>=0.23.0",
   "alembic>=1.17.0",
   "datadog-api-client>=2.44.0",
+  "softmax-wt",
 ]
 name = "metta"
 version = "0.1"
@@ -179,6 +180,7 @@ members = [
   "packages/softmax-common",
   "mcp_servers/pr_similarity",
   "chatprop",
+  "packages/wt",
 ]
 
 [tool.uv.sources]
@@ -201,3 +203,4 @@ softmax-common = { workspace = true }
 metta-pr-similarity-mcp = { workspace = true }
 metta-chatprop = { workspace = true }
 tribal-village = { git = "https://github.com/Metta-AI/tribal-village.git" }
+softmax-wt = { workspace = true }

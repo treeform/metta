@@ -14,6 +14,7 @@
     // TODO: pick ports dynamically and forward everything that `metta dev` starts.
     "onAutoForward": "ignore"
   },
+  "runArgs": ["--env-file", ".devcontainer/minimal/.env"],
   "customizations": {
     "vscode": {
       "settings": {

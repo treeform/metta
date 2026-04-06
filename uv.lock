@@ -30,6 +30,7 @@ members = [
     "pufferlib-core",
     "softmax-cli",
     "softmax-common",
+    "softmax-wt",
 ]
 
 [[package]]
@@ -2581,6 +2582,7 @@ dependencies = [
     { name = "skypilot" },
     { name = "softmax-cli" },
     { name = "softmax-common" },
+    { name = "softmax-wt" },
     { name = "sqlmodel" },
     { name = "sympy" },
     { name = "tabulate" },
@@ -2740,6 +2742,7 @@ requires-dist = [
     { name = "skypilot", specifier = "==0.11.2" },
     { name = "softmax-cli", editable = "packages/softmax" },
     { name = "softmax-common", editable = "packages/softmax-common" },
+    { name = "softmax-wt", editable = "packages/wt" },
     { name = "sqlmodel", specifier = ">=0.0.27" },
     { name = "sympy", specifier = ">=1.13.3" },
     { name = "tabulate", specifier = ">=0.9.0" },
@@ -5357,6 +5360,17 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "typer", specifier = ">=0.16.1" },
 ]
+
+[[package]]
+name = "softmax-wt"
+version = "0.1.0"
+source = { editable = "packages/wt" }
+dependencies = [
+    { name = "typer" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "typer", specifier = ">=0.15.0" }]
 
 [[package]]
 name = "soupsieve"
