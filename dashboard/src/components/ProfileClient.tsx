@@ -1003,7 +1003,9 @@ function formatOverviewTrendDelta(metric: OverviewTrendMetric, delta: number): s
   if (metric === 'rank') {
     if (delta === 0) return 'no change'
     const places = Math.abs(delta).toFixed(0)
-    return delta < 0 ? `improved ${places} place${delta === -1 ? '' : 's'}` : `down ${places} place${delta === 1 ? '' : 's'}`
+    return delta < 0
+      ? `improved ${places} place${delta === -1 ? '' : 's'}`
+      : `down ${places} place${delta === 1 ? '' : 's'}`
   }
   return formatSigned(delta, overviewTrendDigits(metric))
 }
@@ -3009,9 +3011,7 @@ export function ProfileClient() {
               <article className="profile-standby-tile">
                 <span>Profile output</span>
                 <strong>Unified Vibeservatory readout</strong>
-                <p>
-                  Skill-tree coverage, episode performance, teammate coordination, and Pantheon motifs land here.
-                </p>
+                <p>Skill-tree coverage, episode performance, teammate coordination, and Pantheon motifs land here.</p>
               </article>
             </div>
           </div>
@@ -3485,7 +3485,9 @@ export function ProfileClient() {
                         <article className="card grid" style={{ gap: 10, minWidth: 0 }}>
                           <div className="profile-title-line" style={{ marginBottom: 2 }}>
                             <h2 style={{ margin: 0 }}>Leaderboard Trend Over Time</h2>
-                            <span className="profile-title-subline">X: policy version, Y: selected leaderboard metric.</span>
+                            <span className="profile-title-subline">
+                              X: policy version, Y: selected leaderboard metric.
+                            </span>
                           </div>
                           <label style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 320 }}>
                             <span style={{ whiteSpace: 'nowrap' }}>Metric</span>
