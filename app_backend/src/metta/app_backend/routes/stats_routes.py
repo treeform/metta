@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 
 POLICY_NAME_MAX_LENGTH = 64
+_POLICY_SEARCH_VERSION_RE = re.compile(r"^(.*?)(?::v|:)(\d+)$", re.IGNORECASE)
 
 
 def _validate_policy_name(name: str) -> str:
@@ -45,6 +46,21 @@ def _validate_policy_name(name: str) -> str:
 
 
 PolicyName = Annotated[str, AfterValidator(_validate_policy_name)]
+
+
+def _parse_policy_search_query(query: str) -> tuple[str, int | None]:
+    trimmed = query.strip()
+    if not trimmed:
+        return "", None
+
+    match = _POLICY_SEARCH_VERSION_RE.fullmatch(trimmed)
+    if match is None:
+        return trimmed, None
+
+    name = match.group(1).strip()
+    if not name:
+        return trimmed, None
+    return name, int(match.group(2))
 
 
 class PolicyRow(Ownable):
@@ -646,6 +662,30 @@ def create_stats_router() -> APIRouter:
             policy_version_ids=pv_uuids,
             policy_id=policy_id,
             user_id=user.id if mine and user else None,
+            limit=limit,
+            offset=offset,
+            visible_to_user_id=user.id if user else None,
+            filter_visibility=filter_visibility,
+        )
+        entries = [PolicyVersionRow.from_model(pv, include_internal=include_internal) for pv in versions]
+        await fill_user_data(entries, current_user=user)
+        return PolicyVersionsResponse(entries=entries, total_count=total_count)
+
+    @router.get("/policy-search")
+    @exclude_from_public_docs
+    @timed_http_handler
+    async def search_policy_versions(
+        user: MaybeAuthenticatedUser,
+        q: str = Query(default=""),
+        limit: int = Query(default=20, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+    ) -> PolicyVersionsResponse:
+        name_query, version = _parse_policy_search_query(q)
+        filter_visibility = not (user and user.is_softmax_team_member)
+        include_internal = bool(user and user.is_softmax_team_member)
+        versions, total_count = await policy_queries.get_policy_versions(
+            name_fuzzy=name_query or None,
+            version=version,
             limit=limit,
             offset=offset,
             visible_to_user_id=user.id if user else None,

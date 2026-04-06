@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import func, union
+from sqlalchemy import case, func, union
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
@@ -47,6 +47,16 @@ class PolicyListRow:
     latest_version_id: UUID | None
     latest_version: int | None
     latest_version_created_at: datetime | None
+
+
+def _name_search_rank(name_fuzzy: str) -> Any:
+    lowered_name = func.lower(col(Policy.name))
+    lowered_query = name_fuzzy.strip().lower()
+    return case(
+        (lowered_name == lowered_query, 0),
+        (lowered_name.like(f"{lowered_query}%"), 1),
+        else_=2,
+    )
 
 
 @with_db
@@ -215,14 +225,19 @@ async def get_policies(
         count_query = count_query.where(col(Policy.id).in_(has_visible_version))
 
     total = (await session.execute(count_query)).scalar_one()
+    search_order = [_name_search_rank(name_fuzzy).asc()] if name_fuzzy else []
 
     if sort == "latest_version_created_at":
         query = query.order_by(
+            *search_order,
             latest_versions.c.latest_version_created_at.desc().nulls_last(),
             col(Policy.created_at).desc(),
         )
     else:
-        query = query.order_by(col(Policy.created_at).desc())
+        query = query.order_by(
+            *search_order,
+            col(Policy.created_at).desc(),
+        )
 
     rows = await session.execute(query.limit(limit).offset(offset))
     policies = [
@@ -288,11 +303,15 @@ async def get_policy_versions(
         count_query = count_query.where(col(PolicyVersion.id).in_(visible_pv_ids))
 
     total = (await session.execute(count_query)).scalar_one()
+    search_order = [_name_search_rank(name_fuzzy).asc()] if name_fuzzy else []
 
     versions = list(
         (
             await session.execute(
-                query.order_by(col(PolicyVersion.created_at).desc())
+                query.order_by(
+                    *search_order,
+                    col(PolicyVersion.created_at).desc(),
+                )
                 .limit(limit)
                 .offset(offset)
                 .options(selectinload(PolicyVersion.policy), selectinload(PolicyVersion.tags))

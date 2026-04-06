@@ -553,6 +553,23 @@ export class Repo {
     );
   }
 
+  async searchPolicyVersions(params?: {
+    q?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<PolicyVersionsResponse> {
+    const searchParams = new URLSearchParams();
+    if (params?.q !== undefined) searchParams.append("q", params.q);
+    if (params?.limit !== undefined)
+      searchParams.append("limit", params.limit.toString());
+    if (params?.offset !== undefined)
+      searchParams.append("offset", params.offset.toString());
+    const query = searchParams.toString();
+    return this.apiCall<PolicyVersionsResponse>(
+      `/stats/policy-search${query ? `?${query}` : ""}`,
+    );
+  }
+
   async getVersionsForPolicy(
     policyId: string,
     params?: { limit?: number; offset?: number },

@@ -3,7 +3,6 @@ import { parseAsString, useQueryState } from "nuqs";
 import {
   FC,
   use,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -11,14 +10,13 @@ import {
   useTransition,
 } from "react";
 
-import { AsyncSelect } from "@observatory/components/AsyncSelect";
+import { PolicyVersionPickerModal } from "@observatory/components/PolicyVersionPickerModal";
 import { Select } from "@observatory/components/Select";
 import { Spinner } from "@observatory/components/Spinner";
 import {
   ALL_JOB_STATUSES,
   JobStatus,
   PolicyVersionRow,
-  Repo,
   SeasonDetail,
   SeasonSummary,
 } from "@observatory/lib/repo";
@@ -26,24 +24,6 @@ import {
 import { AppContext } from "../AppContext";
 
 type Option = { value: string; label: string };
-
-function formatPolicyOption(pv: PolicyVersionRow): string {
-  if (pv.name && pv.version != null) return `${pv.name}:v${pv.version}`;
-  return pv.id.slice(0, 8);
-}
-
-async function searchPolicies(repo: Repo, query: string): Promise<Option[]> {
-  const response = await repo.getPolicyVersions({
-    limit: 20,
-    ...(query ? { name_fuzzy: query } : {}),
-  });
-  return response.entries.map((pv) => ({
-    value: pv.id,
-    label: formatPolicyOption(pv),
-  }));
-}
-
-const DEBOUNCE_MS = 300;
 
 const PolicySelect: FC<{ defaultPolicyVersionId?: string }> = ({
   defaultPolicyVersionId,
@@ -60,52 +40,44 @@ const PolicySelect: FC<{ defaultPolicyVersionId?: string }> = ({
   );
 
   const effectiveId = policyVersionId || defaultPolicyVersionId || "";
-  const [selected, setSelected] = useState<Option | null>(null);
+  const [selected, setSelected] = useState<PolicyVersionRow | null>(null);
   const lastResolvedId = useRef("");
 
   useEffect(() => {
     if (effectiveId && effectiveId !== lastResolvedId.current) {
       lastResolvedId.current = effectiveId;
-      searchPolicies(repo, "").then((options) => {
-        const match = options.find((o) => o.value === effectiveId);
-        if (match) setSelected(match);
-        else
-          setSelected({ value: effectiveId, label: effectiveId.slice(0, 8) });
-      });
+      let ignore = false;
+      repo
+        .getPolicyVersion(effectiveId)
+        .then((policyVersion) => {
+          if (!ignore) {
+            setSelected(policyVersion);
+          }
+        })
+        .catch(() => {
+          if (!ignore) {
+            setSelected(null);
+          }
+        });
+      return () => {
+        ignore = true;
+      };
     } else if (!effectiveId) {
       lastResolvedId.current = "";
       setSelected(null);
     }
   }, [effectiveId, repo]);
 
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
-  const loadOptions = useCallback(
-    (inputValue: string, callback: (options: Option[]) => void) => {
-      clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => {
-        searchPolicies(repo, inputValue).then(callback);
-      }, DEBOUNCE_MS);
-    },
-    [repo],
-  );
-
   return (
     <div className="flex items-center gap-2">
       <div className="w-64">
-        <AsyncSelect<Option>
-          value={selected}
-          onChange={(opt) => {
-            setSelected(opt);
-            setPolicyVersionId(opt?.value ?? null);
-          }}
-          loadOptions={loadOptions}
-          defaultOptions
-          placeholder="Search policies..."
-          isClearable
+        <PolicyVersionPickerModal
           instanceId="policy-select"
-          cacheOptions
+          value={selected}
+          onChange={(policyVersion) => {
+            setSelected(policyVersion);
+            setPolicyVersionId(policyVersion?.id ?? null);
+          }}
         />
       </div>
       <span className={isPending ? "visible" : "invisible"}>

@@ -98,6 +98,43 @@ async def test_get_policies_with_filters(test_client: TestClient, softmax_header
 
 
 @pytest.mark.asyncio
+async def test_get_policies_name_fuzzy_prioritizes_exact_matches(
+    test_client: TestClient, softmax_headers: dict[str, str]
+) -> None:
+    user = "policy-search-order@example.com"
+
+    async with db_session() as session:
+        exact_policy = Policy(
+            name="needle",
+            user_id=user,
+            created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+        )
+        prefix_policy = Policy(
+            name="needle-run",
+            user_id=user,
+            created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        )
+        newer_prefix_policy = Policy(
+            name="needle-next",
+            user_id=user,
+            created_at=datetime(2026, 3, 3, 12, 0, tzinfo=UTC),
+        )
+        session.add(exact_policy)
+        session.add(prefix_policy)
+        session.add(newer_prefix_policy)
+        await session.flush()
+
+    response = test_client.get(
+        "/stats/policies",
+        params={"name_fuzzy": "needle", "limit": 2},
+        headers=softmax_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert [entry["name"] for entry in body["entries"]] == ["needle", "needle-next"]
+
+
+@pytest.mark.asyncio
 async def test_get_my_policies(test_client: TestClient, softmax_headers: dict[str, str]) -> None:
     my_user = "debug_user_id"
     other_user = "other@example.com"
@@ -294,6 +331,186 @@ async def test_get_my_policy_versions(test_client: TestClient, softmax_headers: 
     assert len(body["entries"]) == 1
     assert body["entries"][0]["id"] == str(my_pv_id)
     assert body["entries"][0]["name"] == "my-policy"
+
+
+@pytest.mark.asyncio
+async def test_get_policy_versions_name_fuzzy_prioritizes_exact_matches(
+    test_client: TestClient, softmax_headers: dict[str, str]
+) -> None:
+    user = "policy-version-search-order@example.com"
+
+    async with db_session() as session:
+        exact_policy = Policy(
+            name="needle",
+            user_id=user,
+            created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+        )
+        prefix_policy = Policy(
+            name="needle-run",
+            user_id=user,
+            created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        )
+        newer_prefix_policy = Policy(
+            name="needle-next",
+            user_id=user,
+            created_at=datetime(2026, 3, 3, 12, 0, tzinfo=UTC),
+        )
+        session.add(exact_policy)
+        session.add(prefix_policy)
+        session.add(newer_prefix_policy)
+        await session.flush()
+
+        session.add(
+            PolicyVersion(
+                policy_id=exact_policy.id,
+                version=1,
+                created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+            )
+        )
+        session.add(
+            PolicyVersion(
+                policy_id=prefix_policy.id,
+                version=1,
+                created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+            )
+        )
+        session.add(
+            PolicyVersion(
+                policy_id=newer_prefix_policy.id,
+                version=1,
+                created_at=datetime(2026, 3, 3, 12, 0, tzinfo=UTC),
+            )
+        )
+        await session.flush()
+
+    response = test_client.get(
+        "/stats/policy-versions",
+        params={"name_fuzzy": "needle", "limit": 2},
+        headers=softmax_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert [entry["name"] for entry in body["entries"]] == ["needle", "needle-next"]
+
+
+@pytest.mark.asyncio
+async def test_search_policy_versions_prioritizes_exact_matches(
+    test_client: TestClient, softmax_headers: dict[str, str]
+) -> None:
+    user = "policy-search-endpoint@example.com"
+
+    async with db_session() as session:
+        exact_policy = Policy(
+            name="needle",
+            user_id=user,
+            created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+        )
+        prefix_policy = Policy(
+            name="needle-run",
+            user_id=user,
+            created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        )
+        newer_prefix_policy = Policy(
+            name="needle-next",
+            user_id=user,
+            created_at=datetime(2026, 3, 3, 12, 0, tzinfo=UTC),
+        )
+        session.add(exact_policy)
+        session.add(prefix_policy)
+        session.add(newer_prefix_policy)
+        await session.flush()
+
+        session.add(
+            PolicyVersion(
+                policy_id=exact_policy.id,
+                version=1,
+                created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+            )
+        )
+        session.add(
+            PolicyVersion(
+                policy_id=prefix_policy.id,
+                version=1,
+                created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+            )
+        )
+        session.add(
+            PolicyVersion(
+                policy_id=newer_prefix_policy.id,
+                version=1,
+                created_at=datetime(2026, 3, 3, 12, 0, tzinfo=UTC),
+            )
+        )
+        await session.flush()
+
+    response = test_client.get(
+        "/stats/policy-search",
+        params={"q": "needle", "limit": 2},
+        headers=softmax_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert [(entry["name"], entry["version"]) for entry in body["entries"]] == [
+        ("needle", 1),
+        ("needle-next", 1),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_search_policy_versions_parses_explicit_version_suffix(
+    test_client: TestClient, softmax_headers: dict[str, str]
+) -> None:
+    user = "policy-search-explicit-version@example.com"
+
+    async with db_session() as session:
+        exact_policy = Policy(
+            name="needle",
+            user_id=user,
+            created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+        )
+        prefix_policy = Policy(
+            name="needle-run",
+            user_id=user,
+            created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        )
+        session.add(exact_policy)
+        session.add(prefix_policy)
+        await session.flush()
+
+        session.add(
+            PolicyVersion(
+                policy_id=exact_policy.id,
+                version=1,
+                created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+            )
+        )
+        session.add(
+            PolicyVersion(
+                policy_id=exact_policy.id,
+                version=2,
+                created_at=datetime(2026, 3, 3, 12, 0, tzinfo=UTC),
+            )
+        )
+        session.add(
+            PolicyVersion(
+                policy_id=prefix_policy.id,
+                version=2,
+                created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+            )
+        )
+        await session.flush()
+
+    response = test_client.get(
+        "/stats/policy-search",
+        params={"q": "needle:v2", "limit": 5},
+        headers=softmax_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert [(entry["name"], entry["version"]) for entry in body["entries"]] == [
+        ("needle", 2),
+        ("needle-run", 2),
+    ]
 
 
 @pytest.mark.asyncio

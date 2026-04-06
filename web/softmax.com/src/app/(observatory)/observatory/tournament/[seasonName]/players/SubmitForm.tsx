@@ -3,36 +3,18 @@ import { useRouter } from "next/navigation";
 import { FC, use, useEffect, useMemo, useState } from "react";
 
 import { AppContext } from "@observatory-app/AppContext";
-import { AsyncSelect } from "@observatory/components/AsyncSelect";
 import { Button } from "@observatory/components/Button";
-import { Select } from "@observatory/components/Select";
-import type { PolicyRow, PolicyVersionRow } from "@observatory/lib/api";
+import { PolicyVersionPickerModal } from "@observatory/components/PolicyVersionPickerModal";
+import type { PolicyVersionRow } from "@observatory/lib/api";
 import { getDisplayMessage } from "@observatory/lib/error-classification";
-
-type PolicyOption = {
-  value: string;
-  label: string;
-  policy: PolicyRow;
-};
-
-type VersionOption = {
-  value: string;
-  label: string;
-  version: PolicyVersionRow;
-};
 
 export const SubmitForm: FC<{
   seasonName: string;
   existingPolicyVersionIds: Set<string>;
 }> = ({ seasonName, existingPolicyVersionIds }) => {
   const { repo } = use(AppContext);
-  const [selectedPolicy, setSelectedPolicy] = useState<PolicyOption | null>(
-    null,
-  );
-  const [versions, setVersions] = useState<VersionOption[]>([]);
-  const [selectedVersion, setSelectedVersion] = useState<VersionOption | null>(
-    null,
-  );
+  const [selectedVersion, setSelectedVersion] =
+    useState<PolicyVersionRow | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
@@ -56,43 +38,6 @@ export const SubmitForm: FC<{
     return merged;
   }, [existingPolicyVersionIds, locallySubmittedVersionIds]);
 
-  const loadPolicies = async (inputValue: string): Promise<PolicyOption[]> => {
-    if (!inputValue) return [];
-    const res = await repo.getPolicies({ name_fuzzy: inputValue, limit: 10 });
-    return res.entries.map((p) => ({
-      value: p.id,
-      label: p.name,
-      policy: p,
-    }));
-  };
-
-  useEffect(() => {
-    if (!selectedPolicy) {
-      setVersions([]);
-      setSelectedVersion(null);
-      return;
-    }
-    let ignore = false;
-    repo
-      .getVersionsForPolicy(selectedPolicy.policy.id, { limit: 50 })
-      .then((res) => {
-        if (!ignore) {
-          const versionOptions = res.entries.map((v) => ({
-            value: v.id,
-            label: `v${v.version}`,
-            version: v,
-          }));
-          setVersions(versionOptions);
-          if (versionOptions.length > 0) {
-            setSelectedVersion(versionOptions[0]);
-          }
-        }
-      });
-    return () => {
-      ignore = true;
-    };
-  }, [repo, selectedPolicy]);
-
   useEffect(() => {
     if (!submitSuccess && !submitError) return;
     const timer = setTimeout(() => {
@@ -112,22 +57,15 @@ export const SubmitForm: FC<{
     setSubmitError(null);
     setSubmitSuccess(null);
     try {
-      const submittedVersionId = selectedVersion.version.id;
+      const submittedVersionId = selectedVersion.id;
       const result = await repo.submitToSeason(seasonName, submittedVersionId);
       setSubmitSuccess(`Submitted to pools: ${result.pools.join(", ")}`);
-      const nextSubmitted = new Set(submittedVersionIds);
-      nextSubmitted.add(submittedVersionId);
-      const nextVersion = versions.find(
-        (option) => !nextSubmitted.has(option.version.id),
-      );
       setLocallySubmittedVersionIds((prev) => {
         const next = new Set(prev);
         next.add(submittedVersionId);
         return next;
       });
-      if (nextVersion) {
-        setSelectedVersion(nextVersion);
-      }
+      setSelectedVersion(null);
       router.refresh();
     } catch (err: unknown) {
       setSubmitError(
@@ -139,7 +77,7 @@ export const SubmitForm: FC<{
   };
 
   const isAlreadySubmitted =
-    selectedVersion && submittedVersionIds.has(selectedVersion.version.id);
+    selectedVersion && submittedVersionIds.has(selectedVersion.id);
 
   return (
     <div>
@@ -148,32 +86,12 @@ export const SubmitForm: FC<{
       </div>
       <div className="flex items-end gap-3">
         <div className="flex-1">
-          <AsyncSelect<PolicyOption>
+          <PolicyVersionPickerModal
             instanceId="policy-select"
-            value={selectedPolicy}
-            onChange={setSelectedPolicy}
-            loadOptions={loadPolicies}
-            placeholder="Search policies..."
-            isClearable
-            cacheOptions
-            defaultOptions={false}
-            noOptionsMessage={({ inputValue }) =>
-              inputValue ? "No policies found" : "Type to search..."
-            }
+            value={selectedVersion}
+            onChange={setSelectedVersion}
           />
         </div>
-
-        {selectedPolicy && versions.length > 0 && (
-          <div className="w-28">
-            <Select<VersionOption>
-              instanceId="version-select"
-              value={selectedVersion}
-              onChange={setSelectedVersion}
-              options={versions}
-              isSearchable={false}
-            />
-          </div>
-        )}
 
         <Button
           onClick={handleSubmit}
