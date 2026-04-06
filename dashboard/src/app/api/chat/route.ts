@@ -19,10 +19,6 @@ function proxyHeaders(req: Request): Record<string, string> {
 }
 
 function backendBaseUrl(req: Request): string {
-  const configuredBaseUrl = process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL?.trim()
-  if (configuredBaseUrl) {
-    return configuredBaseUrl.replace(/\/$/, '')
-  }
   return new URL(DEFAULT_PROXY_BASE_PATH, req.url).toString().replace(/\/$/, '')
 }
 

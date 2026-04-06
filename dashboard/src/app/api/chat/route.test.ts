@@ -5,7 +5,6 @@ import { POST } from './route'
 describe('chat route', () => {
   afterEach(() => {
     vi.restoreAllMocks()
-    delete process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL
   })
 
   it('defaults to the same-origin vibeservatory proxy when no backend env is set', async () => {
@@ -40,12 +39,11 @@ describe('chat route', () => {
     expect(await response.text()).toBe('ok')
   })
 
-  it('forwards auth headers to the backend chat endpoint', async () => {
-    process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL = 'https://profile.softmax-research.net'
+  it('forwards auth headers through the same-origin proxy', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('ok'))
     vi.stubGlobal('fetch', fetchMock)
 
-    const request = new Request('http://localhost/api/chat', {
+    const request = new Request('https://dashboard.softmax-research.net/api/chat', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -60,7 +58,7 @@ describe('chat route', () => {
     const response = await POST(request)
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://profile.softmax-research.net/profile/v1/policies/versions/chat',
+      'https://dashboard.softmax-research.net/api/vibeservatory/profile/v1/policies/versions/chat',
       expect.objectContaining({
         method: 'POST',
         headers: {

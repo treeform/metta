@@ -37,11 +37,13 @@ function appendProxyRewrites(rewrites: ProfileRewrite[], pathPrefix: string, res
 }
 
 export function profileRewrites({
+  profileApiUrl,
   bardoProxyUrl,
   pantheonProxyUrl,
   diagnoseProxyUrl,
   nodeEnv,
 }: {
+  profileApiUrl?: string
   bardoProxyUrl?: string
   pantheonProxyUrl?: string
   diagnoseProxyUrl?: string
@@ -58,7 +60,7 @@ export function profileRewrites({
     },
   ]
 
-  appendProxyRewrites(rewrites, 'api/vibeservatory', DEFAULT_PROFILE_API_PROXY_URL)
+  appendProxyRewrites(rewrites, 'api/vibeservatory', trimToNull(profileApiUrl) ?? DEFAULT_PROFILE_API_PROXY_URL)
   appendProxyRewrites(rewrites, 'bardo', trimToNull(bardoProxyUrl) ?? defaultBardoProxyUrl(nodeEnv))
   appendProxyRewrites(rewrites, 'pantheon', trimToNull(pantheonProxyUrl) ?? defaultPantheonProxyUrl(nodeEnv))
   appendProxyRewrites(rewrites, 'diagnose', trimToNull(diagnoseProxyUrl) ?? defaultDiagnoseProxyUrl(nodeEnv))

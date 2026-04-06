@@ -20,7 +20,7 @@ const DIAGNOSE_RUNS_BASE_PATH = '/diagnose/v1/runs'
 const PANTHEON_STORIES_PATH = '/pantheon/v1/stories'
 const PROFILE_DATA_INCLUDE_FLAGS = ['diagnose_runs'] as const
 
-export const PROFILE_API_BASE_URL = process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL?.replace(/\/$/, '') ?? DEFAULT_BASE_URL
+export const PROFILE_API_BASE_URL = DEFAULT_BASE_URL
 
 type RequestMethod = 'GET' | 'POST'
 type RequestBody = string | FormData | undefined
@@ -91,15 +91,6 @@ function requestHeaders(extraHeaders?: Record<string, string>, body?: RequestBod
   return headers
 }
 
-function isLocalApiBaseUrl(apiBaseUrl: string): boolean {
-  try {
-    const parsed = new URL(apiBaseUrl)
-    return parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost'
-  } catch {
-    return apiBaseUrl.includes('127.0.0.1') || apiBaseUrl.includes('localhost')
-  }
-}
-
 function isNetworkLikeError(error: unknown): boolean {
   if (error instanceof TypeError) return true
   const message = error instanceof Error ? error.message : String(error)
@@ -108,23 +99,10 @@ function isNetworkLikeError(error: unknown): boolean {
 }
 
 function networkErrorMessage(): string {
-  if (PROFILE_API_BASE_URL.startsWith('/')) {
-    return (
-      `Network error reaching ${PROFILE_API_BASE_URL}. ` +
-      `Run the local backend on ${LOCAL_BACKEND_BASE_URL} or set ` +
-      `NEXT_PUBLIC_PROFILE_API_BASE_URL=${LOCAL_BACKEND_BASE_URL}.`
-    )
-  }
-  if (isLocalApiBaseUrl(PROFILE_API_BASE_URL)) {
-    return (
-      `Network/CORS error reaching ${PROFILE_API_BASE_URL}. ` +
-      `Run the local backend on ${LOCAL_BACKEND_BASE_URL} and set ` +
-      `NEXT_PUBLIC_PROFILE_API_BASE_URL=${LOCAL_BACKEND_BASE_URL}.`
-    )
-  }
   return (
-    `Network/CORS error reaching ${PROFILE_API_BASE_URL}. ` +
-    `Check VPN/network access and verify the profile API is reachable from your environment.`
+    `Network error reaching ${PROFILE_API_BASE_URL}. ` +
+    `Run the local backend on ${LOCAL_BACKEND_BASE_URL} or set ` +
+    `NEXT_PUBLIC_PROFILE_API_BASE_URL=${LOCAL_BACKEND_BASE_URL} so the dashboard proxy can reach it.`
   )
 }
 

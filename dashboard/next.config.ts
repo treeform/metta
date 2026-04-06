@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   async rewrites() {
     return profileRewrites({
+      profileApiUrl: process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL,
       bardoProxyUrl: process.env.BARDO_PROXY_URL,
       pantheonProxyUrl: process.env.PANTHEON_PROXY_URL,
       diagnoseProxyUrl: process.env.DIAGNOSE_PROXY_URL,
