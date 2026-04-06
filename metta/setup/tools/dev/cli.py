@@ -32,6 +32,7 @@ This CLI supports running inside a devcontainer on macOS. The key challenges:
    needed for services to communicate correctly when in a container.
 """
 
+import base64
 import functools
 import json
 import os
@@ -81,6 +82,7 @@ LOCAL_AWS_PROFILE = "softmax"
 LOCAL_OBSERVATORY_AUTH_SECRET = "local-observatory-auth-secret"
 LOCAL_LOGIN_SERVICE_URL = f"http://localhost:{SOFTMAX_COM_PORT}"  # Local softmax.com frontend
 PROD_LOGIN_SERVICE_URL = "https://softmax.com"
+PROD_OBSERVATORY_K8S_CONTEXT = "softmax-main"
 
 
 def _get_backend_url_from_k8s() -> str:
@@ -112,6 +114,28 @@ def _get_k8s_context() -> str:
     if runtime is None:
         return "orbstack"  # Fallback
     return get_k8s_context(runtime)
+
+
+def _get_prod_observatory_auth_secret() -> str:
+    return base64.b64decode(
+        subprocess.run(
+            [
+                "kubectl",
+                "--context",
+                PROD_OBSERVATORY_K8S_CONTEXT,
+                "-n",
+                "observatory",
+                "get",
+                "secret",
+                "observatory-backend-env",
+                "-o",
+                "jsonpath={.data.OBSERVATORY_AUTH_SECRET}",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    ).decode()
 
 
 def handle_errors(fn):
@@ -398,7 +422,7 @@ def softmax_com(
 ):
     env = base_env()
     env.setdefault("NEXTAUTH_URL", f"http://{LOCALHOST}:{port}")
-    env["SITE_URL"] = f"http://{LOCALHOST}:{port}"
+    env.setdefault("SITE_URL", env["NEXTAUTH_URL"])
     env.setdefault("NEXTAUTH_SECRET", "dev-nextauth-secret")
     env["DATABASE_URL"] = get_db_uri("softmax-com")
 
@@ -423,9 +447,14 @@ def softmax_com(
     if "OBSERVATORY_API_URL" not in env:
         if backend == "local":
             env["OBSERVATORY_API_URL"] = DEV_STATS_SERVER_URI
-            env["OBSERVATORY_AUTH_SECRET"] = LOCAL_OBSERVATORY_AUTH_SECRET
         else:
             env["OBSERVATORY_API_URL"] = PROD_STATS_SERVER_URI
+
+    if backend == "local":
+        env.setdefault("OBSERVATORY_AUTH_SECRET", LOCAL_OBSERVATORY_AUTH_SECRET)
+    else:
+        if "OBSERVATORY_AUTH_SECRET" not in env:
+            env["OBSERVATORY_AUTH_SECRET"] = _get_prod_observatory_auth_secret()
 
     info(f"Observatory API URL: {env.get('OBSERVATORY_API_URL')}")
     info("Generating Prisma client")

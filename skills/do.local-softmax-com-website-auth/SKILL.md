@@ -1,99 +1,106 @@
 ---
 name: do.local-softmax-com-website-auth
 description:
-  Use when starting or debugging a local `web/softmax.com` auth flow, including ngrok setup, GitHub callback setup,
-  local observatory startup, and validating `cogames` login against the correct login server and API server.
+  Use when starting or debugging a local `web/softmax.com` server. Explains how to wire auth correctly, using production Observatory vs local Observatory, ngrok setup, GitHub callback setup, local observatory startup, validating `cogames` login against the correct login server and API server
 ---
-# Local Softmax.com Website Auth
+# Running softmax.com locally
 
-Use this when you need a real local `softmax.com` login flow that works from a browser, from `cogames login`, and from
-local Observatory.
+## Overview
 
-This skill is mainly for local auth wiring. If the task is to verify production Observatory admin or team-member state,
-use the production lookup flow below instead of inferring from local setup.
+**Observatory API service.** This service consists of:
 
-**Announce at start:** `Checking ngrok, login-server wiring, and local Observatory, then starting the requested local auth flow.`
+- Python backend API server with code in `app_backend/`
+- Postgres database for things like `policies`, `seasons`, `matches`, etc.
 
-## Mental Model
+- _In local_:
+  - The observatory backend is served at `http://127.0.0.1:8000`.
+  - The database is at `postgres://postgres:password@127.0.0.1:5432/metta`.
+- _In production_:
+  - The observatory backend is served to `https://api.observatory.softmax-research.net`.
+  - The database is in AWS, not accessible from the public internet, but you can connect to it via a Kubernetes pod.
 
-There are two different servers in this flow:
+**`softmax.com` web service.** This service consists of:
 
-- `--login-server`: the auth issuer. This is `softmax.com/api` or your local/ngrok-backed `web/softmax.com/api`.
-- `--server`: the tournament API server. This is Observatory, for example `https://api.observatory.softmax-research.net`
-  or a local Observatory backend like `http://127.0.0.1:60816`.
+- Next.js web server with code in `web/softmax.com`, with client-side code and server-side code, including:
+  - General marketing website and blog stuff
+  - The Softmax Dashboard (AJA Observatory frontend) at `/observatory` with code in `web/softmax.com/src/observatory`
+  - A proxy to the Observatory API service at `/api/observatory`.
+- Postgres database for auth state, like `Session`, `User`, `MachineToken`, `GitHubTeamMember`, etc.
 
-`cogames auth status` uses both:
+- _In local_:
+  - It's served to `http://localhost:3002`, `http://localhost:3003`, etc.
+  - These get tunnelled by ngrok to `https://yatharth-softmax-dot-com-3002.ngrok.app`, `https://yatharth-softmax-dot-com-3003.ngrok.app`, etc.
+  - Database is `postgres://postgres:password@127.0.0.1:5432/softmax-com`
+- _In production_:
+  - It serves to `https://softmax.com`.
+  - The database is in AWS, not accessible over the public internet, but you can connect to it via a Kubernetes pod.
+- _In GitHub branch previews_: (we don't care about these).
 
-1. load the saved token for `--login-server`
-2. call `GET /whoami` on `--server`
+**`cogames` CLI.** Code lives at `packages/cogames`, published to PyPi.
 
-If the token was minted by a local login server, local Observatory must validate against that same login server or
-`auth status` may say `Authenticated as unknown`.
+**Common setups.** The two common setups are:
 
-## Production Role Verification
+- Local web server, local observatory
+- Local web server, production observatory
 
-Use this when someone asks whether a production Observatory user is a Softmax team member, a Softmax admin, or both.
 
-- `Softmax team member` is determined by `softmax.com`, not by Observatory.
-- `Softmax admin` is determined by Observatory `user_settings.admin`, but only after runtime auth has already required
-  softmax-team membership.
-- In `web/softmax.com`, `isSoftmaxTeamMember` is derived from linked GitHub accounts that appear in the
-  `GitHubTeamMember` table.
 
-### Production data sources
+## Starting `softmax.com` web server locally
 
-1. Observatory admin ids:
-   - Query `user_settings.admin` from the private Observatory Postgres DB.
-   - The DB is private, so from a laptop you usually need to run the query from inside an `observatory-backend` pod.
-   - Read-only URI secret name: `observatory/readonly-db-uri`
-
-2. softmax.com user/team-member resolution:
-   - Call `https://softmax.com/api/users` with `X-Auth-Secret: <OBSERVATORY_AUTH_SECRET>`
-   - `OBSERVATORY_AUTH_SECRET` lives in the `observatory-backend-env` Kubernetes secret in namespace `observatory`
-
-### Example production check
+To start it connected to the production Observatory:
 
 ```bash
-aws eks update-kubeconfig --name main --region us-east-1 --alias softmax-main
-
-AUTH_SECRET="$(
-  kubectl --context softmax-main -n observatory get secret observatory-backend-env \
-    -o jsonpath='{.data.OBSERVATORY_AUTH_SECRET}' | base64 --decode
-)"
-
-ADMIN_IDS="$(
-  kubectl --context softmax-main -n observatory exec deploy/observatory-backend -- \
-    psql \"$(aws secretsmanager get-secret-value \
-      --secret-id observatory/readonly-db-uri \
-      --query SecretString --output text)\" \
-      -Atc \"SELECT user_id FROM user_settings WHERE admin IS TRUE ORDER BY user_id\"
-)"
-
-USERS_JSON="$(curl -fsS https://softmax.com/api/users -H \"X-Auth-Secret: ${AUTH_SECRET}\")"
+cd <correct worktree>
+tmux kill-session -t softmax-<port> 2>/dev/null || true
+tmux new-session -d -s softmax-<port> "cd /Users/yatharth/Documents/softmax/metta/website-2 && env NEXTAUTH_URL='https://yatharth-softmax-dot-com-<port>.ngrok.app' uv run python -m metta.setup.tools.dev.cli softmax-com --backend prod --port <port>"
 ```
 
-Then match `ADMIN_IDS` against `USERS_JSON[*].id` and inspect `isSoftmaxTeamMember`.
+Then go start the ngrok process too (see next section).
 
-## GitHub Callback URL
+The `<port>` may be 3002 or 3003 or 3004.
 
-GitHub app install/settings page:
+Note the use of tmux session names like `softmax-<port>`. Running in tmux means different Codex sessions can easily interact with the same process.
 
-`https://github.com/organizations/Metta-AI/settings/installations/103285963`
+To connect it to local observatory, change `--backend prod` to `--backend local`.
 
-For local testing, the callback must be:
+Verify:
 
-`https://<your-ngrok-domain>/api/auth/callback/github`
+```bash
+curl -fsS http://127.0.0.1:${PORT}/api/health
+curl -fsS https://<your-ngrok-domain>/api/auth/providers
+curl -fsS https://<your-ngrok-domain>/api/auth/providers | jq .
+tmux capture-pane -p -t softmax-${PORT}:0.0 | tail -n 40
+```
 
-Print both the GitHub settings URL and the exact callback URL for the user to open and add.
+What to look for:
 
-## ngrok Setup
+- `github` provider exists
+- returned callback URLs use the same `NEXTAUTH_URL` you intended
+- for a local Observatory backend, `OBSERVATORY_AUTH_SECRET` on the website
+  matches the local backend
+- for a production Observatory backend, the website process uses the real
+  production `OBSERVATORY_AUTH_SECRET` from `observatory-backend-env`
+
+
+
+## Starting ngrok tunnels
 
 Use `~/.config/ngrok/ngrok.yml`. If it does not exist, create it.
 
-Prefer a domain that includes the human/worktree name, the local port, and a timestamp so it is not easily guessable.
+Before choosing a port, check which local frontend ports are already in use:
+
+```bash
+lsof -iTCP:3002 -sTCP:LISTEN -n -P || true
+lsof -iTCP:3003 -sTCP:LISTEN -n -P || true
+lsof -iTCP:3004 -sTCP:LISTEN -n -P || true
+```
+
+If the requested port is already occupied, pick the next available port instead of stomping the existing server.
+
+Prefer a predictable domain that includes the human/worktree name and local port.
 Example pattern:
 
-`yatharth-metta-3002-20260316-1522.ngrok.app`
+`yatharth-softmax-dot-com-3004.ngrok.app`
 
 Example config:
 
@@ -105,7 +112,15 @@ tunnels:
   app3002:
     proto: http
     addr: 127.0.0.1:3002
-    domain: yatharth-metta-3002-20260316-1522.ngrok.app
+    domain: yatharth-softmax-dot-com-3002.ngrok.app
+  app3003:
+    proto: http
+    addr: 127.0.0.1:3003
+    domain: yatharth-softmax-dot-com-3003.ngrok.app
+  app3004:
+    proto: http
+    addr: 127.0.0.1:3004
+    domain: yatharth-softmax-dot-com-3004.ngrok.app
 ```
 
 Notes:
@@ -113,138 +128,26 @@ Notes:
 - `ngrok config check` is useful after editing.
 - If the user is not logged in to ngrok, tell them to fix auth first:
   `https://dashboard.ngrok.com/get-started/your-authtoken`
-- Start the tunnel in a named tmux session so it survives:
+- Start the tunnel in a named tmux session so it survives.
+- Use one tmux session per port, named `ngrok-<port>`.
+- Use the same `<port>` you picked for the local website server.
 
 ```bash
-tmux kill-session -t ngrok-3002 2>/dev/null || true
-tmux new-session -d -s ngrok-3002 "ngrok start --all --config ~/.config/ngrok/ngrok.yml"
+tmux kill-session -t ngrok-<port> 2>/dev/null || true
+tmux new-session -d -s ngrok-<port> "ngrok start app<port> --config ~/.config/ngrok/ngrok.yml --log stdout"
 ```
 
 Verify:
 
 ```bash
 curl -fsS https://<your-ngrok-domain>/api/auth/providers
+tmux capture-pane -p -t ngrok-<port>:0.0 | tail -n 40
 ```
 
-## Start Local Website
 
-Fetch GitHub OAuth dev credentials from AWS Secrets Manager and pass them at runtime. Do not write secrets into repo
-files.
+## Starting observatory locally
 
-```bash
-cd /Users/yatharth/Documents/softmax/metta/login-flow
-
-eval "$(
-  aws secretsmanager get-secret-value \
-    --secret-id github/oauth-dev \
-    --query SecretString \
-    --output text \
-  | jq -r '"export GITHUB_CLIENT_ID=\(.GITHUB_CLIENT_ID)\nexport GITHUB_CLIENT_SECRET=\(.GITHUB_CLIENT_SECRET)"'
-)"
-
-PORT=3002
-NEXTAUTH_URL="https://<your-ngrok-domain>"
-DATABASE_URL="postgres://postgres:password@127.0.0.1:5433/softmax_com"
-OBSERVATORY_API_URL="https://api.observatory.softmax-research.net"
-OBSERVATORY_AUTH_SECRET="local-dev-observatory-secret"
-
-tmux kill-session -t softmax-${PORT} 2>/dev/null || true
-fuser -k "${PORT}"/tcp 2>/dev/null || true
-
-tmux new-session -d -s softmax-${PORT} "
-  cd /Users/yatharth/Documents/softmax/metta/login-flow/web/softmax.com && \
-  DEV_AUTH_DISABLE_HACK=1 \
-  NEXTAUTH_URL='${NEXTAUTH_URL}' \
-  NEXTAUTH_SECRET='dev-nextauth-secret' \
-  DATABASE_URL='${DATABASE_URL}' \
-  OBSERVATORY_API_URL='${OBSERVATORY_API_URL}' \
-  OBSERVATORY_AUTH_SECRET='${OBSERVATORY_AUTH_SECRET}' \
-  GITHUB_CLIENT_ID='${GITHUB_CLIENT_ID}' \
-  GITHUB_CLIENT_SECRET='${GITHUB_CLIENT_SECRET}' \
-  pnpm exec next dev -p ${PORT}
-"
-```
-
-Verify:
-
-```bash
-curl -fsS http://127.0.0.1:${PORT}/api/health
-curl -fsS https://<your-ngrok-domain>/api/auth/providers
-curl -fsS https://<your-ngrok-domain>/api/auth/providers | jq .
-```
-
-What to look for:
-
-- `github` provider exists
-- returned callback URLs use the same `NEXTAUTH_URL` you intended
-- `OBSERVATORY_AUTH_SECRET` on the website matches the local Observatory backend
-
-## Local Website DB vs Remote Observatory
-
-Be explicit about whether the website auth DB is local or production, and
-whether Observatory is local or remote.
-
-Common split setup:
-
-- local Next.js site on `http://127.0.0.1:3002`
-- local softmax.com auth DB at `postgres://postgres:password@127.0.0.1:5432/softmax-com`
-- remote Observatory API at `https://api.observatory.softmax-research.net`
-
-In that setup, GitHub sign-in writes a **local** NextAuth/Prisma `User` row, but
-remote Observatory policy ownership is keyed by the **production**
-softmax.com `User.id` copied into the remote Observatory DB as `Policy.user_id`.
-
-The website proxies to Observatory using trusted headers:
-
-- `X-Auth-Secret`
-- `X-User-Id`
-- `X-User-Email`
-- `X-User-Is-Softmax-Team-Member`
-
-`mine=true` in Observatory is an exact `Policy.user_id == current_user.id`
-filter. If local softmax.com `User.id` differs from the production
-softmax.com `User.id`, "my policies" will appear empty even though GitHub login
-works.
-
-### Recommended fix for one-user local dev
-
-Prefer aligning the **local softmax.com auth DB user id** to the production
-softmax.com user id. Avoid app-layer header remapping hacks if DB alignment is
-feasible.
-
-For Yatharth's setup on 2026-04-01 / 2026-04-02:
-
-- local softmax.com `User.id`: `dm9loyezzh88wi6amy0koaa5`
-- production softmax.com / remote Observatory owner id:
-  `rxk9ypkgy9mc59r8zwxot27m`
-
-The correct fix was to rewrite the local auth DB row to use the production id
-and update all referencing tables in the local `softmax-com` Postgres DB.
-
-Tables to update:
-
-- `"Account"."userId"`
-- `"Session"."userId"`
-- `"MachineToken"."userId"`
-- `"ConsentRecord"."userId"`
-- `"Authenticator"."userId"`
-- `"User".id`
-
-Because of FK and unique-email constraints, the safe pattern is:
-
-1. Start a transaction.
-2. Read the source local user row.
-3. Temporarily clear the old row's `email`.
-4. Insert a cloned `"User"` row under the production id.
-5. Repoint child tables to the production id.
-6. Delete the old local-id row.
-7. Commit.
-
-Do this only in the **local** `softmax-com` DB, not in production.
-
-## Start Local Observatory
-
-The easiest local auth check is a local Observatory backend plus the local/ngrok-backed website as login issuer.
+You don't need to do any of this if connecting to production observatory.
 
 First, get supporting services up:
 
@@ -297,9 +200,122 @@ Expected response:
 {"user_email":"local-dev-user@example.com","is_softmax_team_member":true,"is_softmax_admin":false}
 ```
 
-## End-to-End `cogames` Testing
+## Understanding and debugging authentication
 
-Login against the local website auth server:
+**Authentication story for `softmax.com` and observatory services.** The server-side `softmax.com` web service calls the Observatory API server by passing in the following headers:
+
+- `X-Auth-Secret`: The observatory secret, proof that the caller is the trusted website service, not a random client.
+- `X-User-Id`: The website’s canonical user id for the logged-in user, if session auth was available.
+- `X-User-Email`: The user’s email as known by the website.
+- `X-User-Is-Softmax-Team-Member`: Whether the website believes this user is a Softmax team member.
+
+The client-side Next.js code calls the `softmax.com` proxy at `/api/observatory`, which validates the session auth, makes the upstream call to the Observatory API server with the headers above, then returns the response to the client-side code.
+
+**GitHub sign-in with session auth for `softmax.com`.** The `softmax.com` web service maintains NextAuth session cookies, and has GitHub sign-in.
+
+The GitHub app install/settings page is `https://github.com/organizations/Metta-AI/settings/installations/103285963`. For local testing, the callback must be `https://<your-ngrok-domain>/api/auth/callback/github`. When setting up a new ngrok URL, print both the GitHub settings URL and the exact callback URL for the user to open and add.
+
+To autonomously test the parts of the website behind a log in, use `agent-browser` with a persistent profile named `softmax`. Ask the user to log into GitHub with their account. Then you can autonomously sign in with GitHub, test protected pages, etc.
+
+**User ID alignment between `softmax.com` and observatory services.** The `Policy.user_id` table column the Observatory database needs to align with the `User.id` table column in the `softmax.com` database.
+
+E.g., when the `softmax.com` sets `?mine=true` in one of the Observatory API endpoints, the `softmax.com` service sends the User ID as it knows to the Observatory API in `X-User-Id`, which directly filters by `Policy.user_id == current_user.id`.
+
+So when running the local web server with production observatory, it's good to set the `id` of the `User` row locally for the user we care about to match the `id` in the production Observatory tables.
+
+E.g., for Yatharth's setup on 2026-04-01, the production `softmax.com`/Observatory user id was `rxk9ypkgy9mc59r8zwxot27m`.
+
+You can rewrite the local auth DB row to use the production id and update all referencing tables in the local `softmax-com` Postgres DB. Tables to update:
+
+- `"Account"."userId"`
+- `"Session"."userId"`
+- `"MachineToken"."userId"`
+- `"ConsentRecord"."userId"`
+- `"Authenticator"."userId"`
+- `"User".id`
+
+Because of FK and unique-email constraints, the safe pattern is:
+
+1. Start a transaction.
+2. Read the source local user row.
+3. Temporarily clear the old row's `email`.
+4. Insert a cloned `"User"` row under the production id.
+5. Repoint child tables to the production id.
+6. Delete the old local-id row.
+7. Commit.
+
+Do this only in the **local** `softmax-com` DB, not in production.
+
+**User roles.** There's three access levels:
+
+- External
+- Softmax team member
+- Softmax admin
+
+They are determined as follows.
+
+- `Softmax team member` is determined by `web/softmax.com`, not by Observatory.
+  - `isSoftmaxTeamMember` is derived from linked GitHub accounts that appear in the `GitHubTeamMember` table.
+  - You can call `https://<web server url>/api/users` with `X-Auth-Secret: <OBSERVATORY_AUTH_SECRET>`.
+  - The production `OBSERVATORY_AUTH_SECRET` lives in the `observatory-backend-env` Kubernetes secret in namespace `observatory`.
+
+- `Softmax admin` is determined by Observatory `user_settings.admin`, but only after runtime auth has already required
+  softmax-team membership.
+    - Query `user_settings.admin` from the Observatory Postgres DB.
+   - The DB is private, so from a laptop you usually need to run the query from inside an `observatory-backend` pod.
+   - Read-only URI secret name: `observatory/readonly-db-uri`
+
+**Checking admin status.**
+
+  ```bash
+  aws eks update-kubeconfig --name main --region us-east-1 --alias softmax-main
+
+  AUTH_SECRET="$(
+    kubectl --context softmax-main -n observatory get secret observatory-backend-env \
+      -o jsonpath='{.data.OBSERVATORY_AUTH_SECRET}' | base64 --decode
+  )"
+
+  ADMIN_IDS="$(
+    kubectl --context softmax-main -n observatory exec deploy/observatory-backend -- \
+      psql \"$(aws secretsmanager get-secret-value \
+        --secret-id observatory/readonly-db-uri \
+        --query SecretString --output text)\" \
+        -Atc \"SELECT user_id FROM user_settings WHERE admin IS TRUE ORDER BY user_id\"
+  )"
+
+  USERS_JSON="$(curl -fsS https://softmax.com/api/users -H \"X-Auth-Secret: ${AUTH_SECRET}\")"
+
+  # Then match `ADMIN_IDS` against `USERS_JSON[*].id` and inspect `isSoftmaxTeamMember`.
+  ```
+
+
+## Authenticating `cogames` CLI
+
+### How authentication works in `cogames` CLI
+
+Auth works by user typing in `cogames login`, which opens a browser window to the `softmax.com` service at `/cli-login`, which helps mint a machine token to use in the `softmax.com` database, and that the CLI stores.
+
+Then the `cogames` CLI makes requests to the observatory API directly at `https://api.observatory.softmax-research.net` by setting the `X-Auth-Token` header. The observatory service then calls `/api/validate` in the `softmax.com` service which validates the token.
+
+The `cogames` CLI can also hit the `softmax.com` proxy to the observatory API service, which will work because the proxy forwards all headers, including `X-Auth-Token`, but this is uncommon.
+
+### Verifying and testing auth in `cogames` CLI
+
+There are two different servers in this flow:
+
+- `--login-server`: the auth issuer. This is `softmax.com/api` or your local/ngrok-backed `web/softmax.com/api`.
+- `--server`: the tournament API server. This is Observatory, for example `https://api.observatory.softmax-research.net`
+  or a local Observatory backend like `http://127.0.0.1:60816`.
+
+`cogames auth status` uses both:
+
+1. load the saved token for `--login-server`
+2. call `GET /whoami` on `--server`
+
+If the token was minted by a local login server, local Observatory must validate against that same login server or
+`auth status` may say `Authenticated as unknown`.
+
+Common flow:
 
 ```bash
 uv run cogames login \
@@ -350,20 +366,13 @@ Authenticated as <real user email>
 If it prints `Authenticated as unknown`, the most likely cause is that local Observatory is still validating against the
 wrong `LOGIN_SERVICE_URL`.
 
+
 ## Common Gotchas
 
-1. `cogames auth status` is not just token existence.
-   It loads the token from `--login-server` and then calls `/whoami` on `--server`.
-2. `--login-server` and `--server` must both make sense for the test you are doing.
-   A local website is a login server. Observatory is the API server.
-3. Tokens are issuer-scoped.
-   A token minted by `https://yatharth-metta-3002-20260316-1522.ngrok.app/api` is valid there, but not necessarily at
-   `https://softmax.com/api`.
-4. If loopback callback cannot start or the browser is on a different machine, manual token paste still works.
-5. If the website signs in successfully but internal-only pages still do not appear, inspect `GitHubTeamMember` rows in
-   the website DB.
-6. If some internal-only UI appears but backend-backed pages still deny access, check for an `OBSERVATORY_AUTH_SECRET`
-   mismatch or a missing `OBSERVATORY_AUTH_SECRET` on the website process.
+- **Tokens are issuer-scoped.** A token minted by `https://yatharth-metta-3002-20260316-1522.ngrok.app/api` is valid there, but not necessarily at `https://softmax.com/api`.
+- If the website signs in successfully but internal-only pages still do not appear, inspect `GitHubTeamMember` rows in the `softmax.com` DB.
+- If some internal-only UI appears but backend-backed pages still deny access, check for an `OBSERVATORY_AUTH_SECRET` mismatch or a missing `OBSERVATORY_AUTH_SECRET` on the website process.
+
 
 ## Integration
 
