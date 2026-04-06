@@ -505,10 +505,13 @@ class TrainTool(Tool):
         cuda_teacher=None,
     ) -> Trainer:
         expected_batch_size = env.total_parallel_agents * self.trainer.bptt_horizon
-        expected_minibatch_size = min(self.trainer.minibatch_size, expected_batch_size)
-        if expected_minibatch_size % self.trainer.bptt_horizon != 0:
-            expected_minibatch_size = (expected_minibatch_size // self.trainer.bptt_horizon) * self.trainer.bptt_horizon
-        expected_minibatch_size = max(self.trainer.bptt_horizon, expected_minibatch_size)
+        batch_segments = expected_batch_size // self.trainer.bptt_horizon
+        requested_segments = max(1, min(self.trainer.minibatch_size, expected_batch_size) // self.trainer.bptt_horizon)
+        expected_minibatch_size = next(
+            divisor * self.trainer.bptt_horizon
+            for divisor in range(min(batch_segments, requested_segments), 0, -1)
+            if batch_segments % divisor == 0
+        )
 
         if self.trainer.batch_size != expected_batch_size or self.trainer.minibatch_size != expected_minibatch_size:
             logger.info(
