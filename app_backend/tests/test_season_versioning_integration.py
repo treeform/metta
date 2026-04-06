@@ -230,6 +230,28 @@ async def test_roll_season_copies_team_tournament_config_by_default(stats_repo: 
 
 
 @pytest.mark.asyncio
+async def test_roll_season_copies_visibility_flags(stats_repo: str) -> None:  # noqa: ARG001
+    season_name = "integration-test-visibility-copy"
+
+    async with db_session() as session:
+        season_v1 = Season(
+            name=season_name,
+            version=1,
+            canonical=True,
+            public=False,
+            hidden=True,
+        )
+        session.add(season_v1)
+        await session.flush()
+        session.add(Pool(season_id=season_v1.id, name="qualifying"))
+
+    async with db_session() as session:
+        season_v2 = await roll_season_version(session, season_name)
+        assert season_v2.public is False
+        assert season_v2.hidden is True
+
+
+@pytest.mark.asyncio
 async def test_roll_season_allows_team_tournament_config_override(stats_repo: str) -> None:  # noqa: ARG001
     source_config = _test_team_config(top_k=2)
     override_config = _test_team_config(top_k=7)

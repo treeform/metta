@@ -23,6 +23,8 @@ import {
 } from "@observatory/lib/tournament/tabMode";
 import { parseDatetime } from "@observatory/utils/datetime";
 
+import { SeasonAdminBox } from "./[seasonName]/SeasonAdminBox";
+
 type SeasonOption = { value: string; label: string };
 type VersionOption = { value: number; label: string; canonical: boolean };
 type CompatVersionOption = { value: string; label: string };
@@ -79,7 +81,7 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
 }) => {
   const seasonRef = useSelectedLayoutSegment();
   const pathname = usePathname();
-  const { repo, isSoftmaxTeamMember } = use(AppContext);
+  const { repo, isSoftmaxAdmin, isSoftmaxTeamMember } = use(AppContext);
 
   const seasons = useMemo(
     () =>
@@ -103,9 +105,7 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
   const [selectedSeasonOverride, setSelectedSeasonOverride] =
     useState<SeasonSummary | null>(null);
   const [isLoadingCompatVersions, setIsLoadingCompatVersions] = useState(false);
-  const [isRollDialogOpen, setIsRollDialogOpen] = useState(false);
-  const [isUpdateCompatDialogOpen, setIsUpdateCompatDialogOpen] =
-    useState(false);
+  const [isInternalActionsOpen, setIsInternalActionsOpen] = useState(false);
 
   const decodedSeasonRef = useMemo(() => {
     if (!seasonRef) {
@@ -309,12 +309,11 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
   }, [repo, selectedSeasonName, versionsRefreshNonce]);
 
   useEffect(() => {
-    if (isSoftmaxTeamMember) {
+    if (isSoftmaxTeamMember || isSoftmaxAdmin) {
       return;
     }
-    setIsRollDialogOpen(false);
-    setIsUpdateCompatDialogOpen(false);
-  }, [isSoftmaxTeamMember]);
+    setIsInternalActionsOpen(false);
+  }, [isSoftmaxAdmin, isSoftmaxTeamMember]);
 
   const versionOptions: VersionOption[] = useMemo(
     () =>
@@ -395,36 +394,29 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
   const isUpdatingCompatBusy =
     isUpdatingCurrentCompat || isLoadingCompatVersions;
   const currentCompatVersionLabel = selectedSeason?.compat_version ?? "none";
+  const canOpenInternalActions =
+    !!selectedSeasonName &&
+    !!selectedSeason?.id &&
+    (isSoftmaxTeamMember || isSoftmaxAdmin);
 
   const rollDescription = useMemo(() => {
     if (selectedMode === "freeplay") {
-      return "Creates a fresh season with empty pools. No players are migrated.";
+      return "Creates a fresh season with empty pools. No players are migrated. The new season keeps the current public and hidden settings.";
     }
-    return "Creates a new season and migrates all active entry pool submissions forward.";
+    return "Creates a new season and migrates all active entry pool submissions forward. The new season keeps the current public and hidden settings.";
   }, [selectedMode]);
 
-  const openRollDialog = () => {
+  const openInternalActions = () => {
     setRollError(null);
-    setIsRollDialogOpen(true);
-  };
-
-  const closeRollDialog = () => {
-    if (isRolling) {
-      return;
-    }
-    setIsRollDialogOpen(false);
-  };
-
-  const openUpdateCompatDialog = () => {
     setUpdateCompatError(null);
-    setIsUpdateCompatDialogOpen(true);
+    setIsInternalActionsOpen(true);
   };
 
-  const closeUpdateCompatDialog = () => {
-    if (isUpdatingCurrentCompat) {
+  const closeInternalActions = () => {
+    if (isRolling || isUpdatingCurrentCompat) {
       return;
     }
-    setIsUpdateCompatDialogOpen(false);
+    setIsInternalActionsOpen(false);
   };
 
   const handleRollSeason = async () => {
@@ -446,7 +438,7 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
     try {
       const newSeason = await repo.rollSeason(selectedSeason.id, compatVersion);
       setRollCompatVersion(compatVersion);
-      setIsRollDialogOpen(false);
+      setIsInternalActionsOpen(false);
       setVersionsRefreshNonce((current) => current + 1);
       router.push(
         seasonRoute(newSeason.name, {
@@ -482,7 +474,7 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
         compatVersion,
       );
       setUpdateCompatVersion(compatVersion);
-      setIsUpdateCompatDialogOpen(false);
+      setIsInternalActionsOpen(false);
       setVersionsRefreshNonce((current) => current + 1);
       router.refresh();
     } catch (error: unknown) {
@@ -527,138 +519,146 @@ export const SeasonSelect: FC<{ seasons: SeasonSummary[] }> = ({
           instanceId="season-version-select"
           isDisabled={!selectedSeasonName || isLoadingVersions}
         />
-        {isSoftmaxTeamMember && selectedSeasonName && selectedSeason?.id && (
-          <>
-            <Button
-              onClick={openUpdateCompatDialog}
-              size="sm"
-              disabled={
-                isUpdatingCompatBusy || compatVersionOptions.length === 0
-              }
-            >
-              Update compat version
-            </Button>
-            <Button
-              onClick={openRollDialog}
-              size="sm"
-              disabled={
-                isRollingBusy ||
-                nextVersion === null ||
-                compatVersionOptions.length === 0
-              }
-            >
-              Make new season
-            </Button>
-          </>
+        {canOpenInternalActions && (
+          <Button onClick={openInternalActions} size="sm">
+            Internal Actions
+          </Button>
         )}
       </div>
-      {isSoftmaxTeamMember && isRollDialogOpen && (
+      {canOpenInternalActions && isInternalActionsOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-surface border-border w-full max-w-lg space-y-4 rounded-lg border p-6 shadow-xl">
-            <h2 className="text-base font-semibold">
-              {nextVersion === null
-                ? "Make new season"
-                : `Make new season (v${nextVersion})`}
-            </h2>
-            <div className="space-y-1.5">
-              <label className="text-foreground-muted text-xs font-bold tracking-[0.04em] uppercase">
-                Compat version
-              </label>
-              <Select
-                options={compatVersionOptions}
-                value={selectedRollCompatVersion}
-                onChange={(option) => setRollCompatVersion(option?.value ?? "")}
-                size="sm"
-                isSearchable={false}
-                placeholder={
-                  isLoadingCompatVersions
-                    ? "Loading compat versions..."
-                    : "Select compat version..."
-                }
-                instanceId="season-roll-compat-version-dialog-select"
-                isDisabled={isRollingBusy || compatVersionOptions.length === 0}
-              />
+          <div className="bg-surface border-border w-full max-w-xl space-y-4 rounded-lg border p-6 shadow-xl">
+            <div className="space-y-1">
+              <h2 className="text-base font-semibold">Internal Actions</h2>
+              <p className="text-foreground-muted text-sm">
+                {selectedSeason?.display_name ?? selectedSeasonName}
+              </p>
             </div>
-            <p className="text-foreground-muted text-xs">{rollDescription}</p>
-            {rollError && <p className="text-xs text-red-600">{rollError}</p>}
-            <div className="flex justify-end gap-2">
-              <Button
-                onClick={closeRollDialog}
-                theme="tertiary"
-                disabled={isRolling}
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={handleRollSeason}
-                theme="primary"
-                disabled={
-                  isRollingBusy ||
-                  !rollCompatVersion.trim() ||
-                  compatVersionOptions.length === 0 ||
-                  nextVersion === null
-                }
-              >
-                {isRolling ? "Creating..." : "Make new season"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-      {isSoftmaxTeamMember && isUpdateCompatDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-surface border-border w-full max-w-lg space-y-4 rounded-lg border p-6 shadow-xl">
-            <h2 className="text-base font-semibold">
-              Update current season compat version
-            </h2>
-            <p className="text-foreground-muted text-sm">
-              Current compat version:{" "}
-              <span className="font-mono">{currentCompatVersionLabel}</span>
-            </p>
-            <div className="space-y-1.5">
-              <label className="text-foreground-muted text-xs font-bold tracking-[0.04em] uppercase">
-                Compat version
-              </label>
-              <Select
-                options={compatVersionOptions}
-                value={selectedUpdateCompatVersion}
-                onChange={(option) =>
-                  setUpdateCompatVersion(option?.value ?? "")
-                }
-                size="sm"
-                isSearchable={false}
-                placeholder={
-                  isLoadingCompatVersions
-                    ? "Loading compat versions..."
-                    : "Select compat version..."
-                }
-                instanceId="season-update-compat-version-dialog-select"
-                isDisabled={
-                  isUpdatingCompatBusy || compatVersionOptions.length === 0
-                }
-              />
-            </div>
-            {updateCompatError && (
-              <p className="text-xs text-red-600">{updateCompatError}</p>
+
+            {isSoftmaxAdmin && selectedSeason && (
+              <SeasonAdminBox season={selectedSeason} />
             )}
-            <div className="flex justify-end gap-2">
+
+            {isSoftmaxTeamMember && (
+              <>
+                <div className="border-border bg-background space-y-4 rounded-lg border p-4">
+                  <div className="space-y-1">
+                    <div className="text-foreground text-sm font-medium">
+                      Update current season compat version
+                    </div>
+                    <p className="text-foreground-muted text-sm">
+                      Current compat version:{" "}
+                      <span className="font-mono">
+                        {currentCompatVersionLabel}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-foreground-muted text-xs font-bold tracking-[0.04em] uppercase">
+                      Compat version
+                    </label>
+                    <Select
+                      options={compatVersionOptions}
+                      value={selectedUpdateCompatVersion}
+                      onChange={(option) =>
+                        setUpdateCompatVersion(option?.value ?? "")
+                      }
+                      size="sm"
+                      isSearchable={false}
+                      placeholder={
+                        isLoadingCompatVersions
+                          ? "Loading compat versions..."
+                          : "Select compat version..."
+                      }
+                      instanceId="season-update-compat-version-dialog-select"
+                      isDisabled={
+                        isUpdatingCompatBusy ||
+                        compatVersionOptions.length === 0
+                      }
+                    />
+                  </div>
+                  {updateCompatError && (
+                    <p className="text-xs text-red-600">{updateCompatError}</p>
+                  )}
+                  <div className="flex justify-end">
+                    <Button
+                      onClick={handleUpdateCurrentCompatVersion}
+                      theme="primary"
+                      disabled={
+                        isUpdatingCompatBusy ||
+                        !updateCompatVersion.trim() ||
+                        compatVersionOptions.length === 0
+                      }
+                    >
+                      {isUpdatingCurrentCompat
+                        ? "Updating..."
+                        : "Update compat"}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="border-border bg-background space-y-4 rounded-lg border p-4">
+                  <div className="space-y-1">
+                    <div className="text-foreground text-sm font-medium">
+                      {nextVersion === null
+                        ? "Make new season"
+                        : `Make new season (v${nextVersion})`}
+                    </div>
+                    <p className="text-foreground-muted text-xs">
+                      {rollDescription}
+                    </p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-foreground-muted text-xs font-bold tracking-[0.04em] uppercase">
+                      Compat version
+                    </label>
+                    <Select
+                      options={compatVersionOptions}
+                      value={selectedRollCompatVersion}
+                      onChange={(option) =>
+                        setRollCompatVersion(option?.value ?? "")
+                      }
+                      size="sm"
+                      isSearchable={false}
+                      placeholder={
+                        isLoadingCompatVersions
+                          ? "Loading compat versions..."
+                          : "Select compat version..."
+                      }
+                      instanceId="season-roll-compat-version-dialog-select"
+                      isDisabled={
+                        isRollingBusy || compatVersionOptions.length === 0
+                      }
+                    />
+                  </div>
+                  {rollError && (
+                    <p className="text-xs text-red-600">{rollError}</p>
+                  )}
+                  <div className="flex justify-end">
+                    <Button
+                      onClick={handleRollSeason}
+                      theme="primary"
+                      disabled={
+                        isRollingBusy ||
+                        !rollCompatVersion.trim() ||
+                        compatVersionOptions.length === 0 ||
+                        nextVersion === null
+                      }
+                    >
+                      {isRolling ? "Creating..." : "Make new season"}
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            <div className="flex justify-end">
               <Button
-                onClick={closeUpdateCompatDialog}
+                onClick={closeInternalActions}
                 theme="tertiary"
-                disabled={isUpdatingCurrentCompat}
+                disabled={isRolling || isUpdatingCurrentCompat}
               >
-                Cancel
-              </Button>
-              <Button
-                onClick={handleUpdateCurrentCompatVersion}
-                theme="primary"
-                disabled={
-                  isUpdatingCompatBusy ||
-                  !updateCompatVersion.trim() ||
-                  compatVersionOptions.length === 0
-                }
-              >
-                {isUpdatingCurrentCompat ? "Updating..." : "Update compat"}
+                Close
               </Button>
             </div>
           </div>

@@ -61,6 +61,7 @@ async def roll_season_version(
         canonical=True,
         disabled_at=None,
         public=old_season.public,
+        hidden=old_season.hidden,
         compat_version=compat_version,
         started_at=get_auto_started_at(effective_team_config),
         team_tournament_config=effective_team_config,

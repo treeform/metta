@@ -126,7 +126,7 @@ export const SeasonAdminBox: FC<Props> = ({ season }) => {
     <div className="border-border bg-surface rounded-xl border p-4 shadow-sm">
       <div className="space-y-1">
         <div className="text-foreground-muted text-[11px] font-semibold tracking-[0.12em] uppercase">
-          Admin
+          Visibility
         </div>
         <div className="text-foreground-muted text-sm">
           Update season visibility here. Hidden only removes the season from
