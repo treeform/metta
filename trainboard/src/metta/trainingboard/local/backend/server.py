@@ -24,6 +24,7 @@ from metta.trainingboard.llm_scoring import default_llm_cache_path, load_llm_sco
 from metta.trainingboard.models import (
     CogsguardTrainDefaultsAudit,
     FeedPost,
+    FeedPostKind,
     LaunchReliabilityAudit,
     LLMTaskScores,
     LossInventoryAudit,
@@ -851,7 +852,7 @@ def _training_dashboard_feed_posts(training_dashboard: dict) -> list[FeedPost]:
         summary_header, summary_body = _build_training_run_summary(job)
         post = FeedPost(
             post_id=f"training-run-{job_id or job_name}",
-            kind="training_run",
+            kind=FeedPostKind.TRAINING_RUN,
             timestamp=_iso_timestamp_from_unix_seconds(submitted_at),
             header=job_name,
             body="",
@@ -1226,7 +1227,9 @@ def _group_training_focus_posts(posts: list[dict[str, Any]]) -> list[dict[str, A
 def _matching_training_jobs(group: dict[str, Any], training_dashboard: dict) -> list[dict[str, Any]]:
     posts = list(group.get("posts") or [])
     thread_id = str(group.get("thread_id") or "").strip()
-    run_names = {str(post.get("header") or "").strip() for post in posts if post.get("kind") == "training_run"}
+    run_names = {
+        str(post.get("header") or "").strip() for post in posts if post.get("kind") == FeedPostKind.TRAINING_RUN
+    }
     note_posts = [post for post in posts if _is_training_focus_note_kind(post.get("kind"))]
     for post in note_posts:
         run_names.update(_training_focus_post_run_names(post))
@@ -1252,7 +1255,7 @@ def _matching_training_jobs(group: dict[str, Any], training_dashboard: dict) -> 
 
 def _training_focus_experiment(group: dict[str, Any], training_dashboard: dict) -> Optional[dict[str, Any]]:
     posts = list(group.get("posts") or [])
-    training_posts = [post for post in posts if post.get("kind") == "training_run"]
+    training_posts = [post for post in posts if post.get("kind") == FeedPostKind.TRAINING_RUN]
     narrative_posts = [post for post in posts if _is_training_focus_note_kind(post.get("kind"))]
     if not training_posts and not narrative_posts:
         return None

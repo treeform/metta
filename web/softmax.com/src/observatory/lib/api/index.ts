@@ -199,6 +199,13 @@ export type StageStats = Schemas["StageStats"];
 export type TeamSummary = Schemas["TeamSummary"];
 export type TeamCogSummary = Schemas["TeamCogSummary"];
 
+// ── Assay ──────────────────────────────────────────────────────────────
+export type AssayRunResponse = Schemas["AssayRunResponse"];
+export type AssayResultsResponse = Schemas["AssayResultsResponse"];
+export type AssayStatus = Schemas["AssayStatus"];
+export type AxisScore = Schemas["AxisScore"];
+export type MissionMetrics = Schemas["MissionMetrics"];
+
 // ── SQL (not in generated spec — routes have include_in_schema=False) ──
 export type TableInfo = {
   table_name: string;

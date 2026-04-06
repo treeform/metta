@@ -70,6 +70,10 @@ export function profileRoute(params?: {
   return query ? `/observatory/profile?${query}` : "/observatory/profile";
 }
 
+export function assayRunRoute(runId: string) {
+  return `/observatory/assay/${runId}`;
+}
+
 export function diagnoseRoute(runId?: string | null) {
   if (!runId) return "/observatory/diagnose";
   const trimmed = runId.trim();

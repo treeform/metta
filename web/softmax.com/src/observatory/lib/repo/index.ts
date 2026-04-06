@@ -6,6 +6,8 @@ import type {
   AdminUserReportRow,
   AdminUsersReportResponse,
   AIQueryResponse,
+  AssayResultsResponse,
+  AssayRunResponse,
   EpisodeQueryRequest,
   EpisodeQueryResponse,
   EpisodeStatsResponse,
@@ -893,6 +895,25 @@ export class Repo {
     const query = searchParams.toString();
     return this.apiCall<TeamSummary[]>(
       `/tournament/seasons/${encodePathSegment(seasonName)}/teams${query ? `?${query}` : ""}`,
+    );
+  }
+
+  // ── Assay ──────────────────────────────────────────────────────────────
+
+  async getAssayRuns(policyVersionId: string): Promise<AssayRunResponse[]> {
+    const query = new URLSearchParams({ policy_version_id: policyVersionId });
+    return this.apiCall<AssayRunResponse[]>(`/assay/runs?${query}`);
+  }
+
+  async getAssayRun(runId: string): Promise<AssayRunResponse> {
+    return this.apiCall<AssayRunResponse>(
+      `/assay/runs/${encodeURIComponent(runId)}`,
+    );
+  }
+
+  async getAssayResults(runId: string): Promise<AssayResultsResponse> {
+    return this.apiCall<AssayResultsResponse>(
+      `/assay/runs/${encodeURIComponent(runId)}/results`,
     );
   }
 }

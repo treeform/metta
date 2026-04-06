@@ -320,13 +320,24 @@ function formatDateOnly(value) {
   return parsed.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
+// Values from FeedPostKind enum in trainboard/src/metta/trainingboard/models.py
+const FEED_POST_KIND = {
+  NOTE: 'note',
+  TRAINING_RUN: 'training_run',
+  ANALYSIS: 'analysis',
+  ANALYSIS_REPORT: 'analysis_report',
+  STATUS_UPDATE: 'status_update',
+  EXPERIMENT: 'experiment',
+  EXPERIMENT_TRIGGERED: 'experiment_triggered',
+}
+
 const KIND_STYLES = {
-  note: { badge: 'note', label: 'Note' },
-  training_run: { badge: 'training-run', label: 'Training Run' },
+  [FEED_POST_KIND.NOTE]: { badge: 'note', label: 'Note' },
+  [FEED_POST_KIND.TRAINING_RUN]: { badge: 'training-run', label: 'Training Run' },
 }
 
 function kindStyle(kind) {
-  return String(kind || '').trim().toLowerCase() === 'training_run' ? KIND_STYLES.training_run : KIND_STYLES.note
+  return KIND_STYLES[kind] ?? KIND_STYLES[FEED_POST_KIND.NOTE]
 }
 
 function expandToggleHtml(label = 'Expand', collapseLabel = 'Collapse') {
@@ -361,7 +372,7 @@ function prettyFeedKey(value) {
 }
 
 function trainingFeedPostInRange(post) {
-  if (post.kind !== 'training_run') {
+  if (post.kind !== FEED_POST_KIND.TRAINING_RUN) {
     return true
   }
   const range =
@@ -406,8 +417,8 @@ function groupSummaryFeedPosts(posts) {
 
 function summaryFeedRowHtml(group) {
   const posts = group.posts || []
-  const narrativePosts = posts.filter((post) => post.kind !== 'training_run')
-  const runPosts = posts.filter((post) => post.kind === 'training_run')
+  const narrativePosts = posts.filter((post) => post.kind !== FEED_POST_KIND.TRAINING_RUN)
+  const runPosts = posts.filter((post) => post.kind === FEED_POST_KIND.TRAINING_RUN)
   const primaryNarrative = narrativePosts[0] || null
   const primaryRun = runPosts[0] || null
   const firstPost = posts[0] || null

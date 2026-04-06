@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
@@ -302,9 +303,19 @@ class TrainingPipelineAuditSnapshot(BaseModel):
     loss_inventory: LossInventoryAudit
 
 
+class FeedPostKind(StrEnum):
+    NOTE = "note"
+    TRAINING_RUN = "training_run"
+    ANALYSIS = "analysis"
+    ANALYSIS_REPORT = "analysis_report"
+    STATUS_UPDATE = "status_update"
+    EXPERIMENT = "experiment"
+    EXPERIMENT_TRIGGERED = "experiment_triggered"
+
+
 class FeedPost(BaseModel):
     post_id: str = ""
-    kind: str
+    kind: FeedPostKind
     timestamp: str
     header: str
     body: str = ""
