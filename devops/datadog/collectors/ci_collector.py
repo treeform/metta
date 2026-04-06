@@ -6,12 +6,12 @@ from typing import Dict, List, Set
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from softmax_common.aws.secrets_manager import get_secretsmanager_secret
 
 from devops.datadog.collectors.base import BaseCollector
 from devops.datadog.github_client import GitHubClient
 from devops.datadog.models import MetricKind, MetricSample
 from devops.datadog.utils import parse_github_timestamp, percentile, utcnow
-from softmax.aws.secrets_manager import get_secretsmanager_secret
 
 
 class CICollectorConfig(BaseSettings):

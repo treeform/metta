@@ -12,7 +12,7 @@ _metrics_imported = False
 def get_system_health_metrics() -> dict[str, Callable[..., float | None]]:
     global _metrics_imported
     if not _metrics_imported:
-        importlib.import_module("softmax.dashboard.metrics")  # register metrics
+        importlib.import_module("softmax_common.dashboard.metrics")  # register metrics
         _metrics_imported = True
     return _METRIC_REGISTRY
 

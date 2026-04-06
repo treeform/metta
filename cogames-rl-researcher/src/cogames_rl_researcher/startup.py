@@ -13,10 +13,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from cogames.auth import DEFAULT_COGAMES_SERVER, has_saved_token
 from cogames.cli.submit import DEFAULT_SUBMIT_SERVER
-from cogames.token_storage import TokenKind
 from cogames_rl_researcher.json_io import read_model, write_json
+from softmax.auth import DEFAULT_COGAMES_SERVER, has_saved_token
+from softmax.token_storage import TokenKind
 
 StepStatus = Literal["success", "failed", "stall_timeout", "wall_timeout", "skipped"]
 RunStatus = Literal["success", "failed"]

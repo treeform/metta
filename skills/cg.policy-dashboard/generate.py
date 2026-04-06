@@ -26,8 +26,8 @@ from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn
 from rich.prompt import Prompt
 from rich.table import Table
 
-from cogames.auth import load_token
-from cogames.token_storage import TokenKind
+from softmax.auth import load_token
+from softmax.token_storage import TokenKind
 
 try:
     from metta.replay_analysis import ReplayAnalysisClient

@@ -7,7 +7,6 @@ from typing import Any, TypeVar
 import httpx
 from pydantic import BaseModel
 
-from cogames.token_storage import TokenKind, load_token
 from metta.app_backend.clients.base_client import BaseAppBackendClient, NotAuthenticatedError
 from metta.app_backend.models.job_request import JobRequest, JobRequestCreate, JobRequestUpdate, JobStatus, JobType
 from metta.app_backend.routes.sql_routes import SQLQueryResponse
@@ -24,6 +23,7 @@ from metta.app_backend.routes.stats_routes import (
     UUIDResponse,
 )
 from metta.common.util.collections import remove_none_values
+from softmax.token_storage import TokenKind, load_token
 
 logger = logging.getLogger("stats_client")
 

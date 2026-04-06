@@ -20,5 +20,5 @@ RUN uv python install
 
 RUN bash install.sh --profile softmax-docker --non-interactive
 
-WORKDIR /workspace/metta/softmax
+WORKDIR /workspace/metta/packages/softmax-common
 RUN uv sync --frozen --no-dev

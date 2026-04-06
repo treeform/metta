@@ -7,8 +7,8 @@ from pydantic import BaseModel
 
 from gitta import get_commits, get_workflow_run_jobs, get_workflow_runs
 from metta.common.util.constants import METTA_GITHUB_ORGANIZATION, METTA_GITHUB_REPO
-from softmax.aws.secrets_manager import get_secretsmanager_secret
-from softmax.dashboard.registry import system_health_metric
+from softmax_common.aws.secrets_manager import get_secretsmanager_secret
+from softmax_common.dashboard.registry import system_health_metric
 
 logger = logging.getLogger(__name__)
 

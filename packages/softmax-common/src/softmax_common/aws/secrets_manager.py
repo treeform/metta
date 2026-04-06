@@ -3,7 +3,7 @@ from typing import Any, Literal, overload
 import boto3
 
 from metta.common.util.constants import METTA_AWS_REGION
-from softmax.utils import memoize
+from softmax_common.utils import memoize
 
 
 @overload

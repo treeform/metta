@@ -1,6 +1,5 @@
 import os
 
-from cogames.token_storage import TokenKind, load_token, save_token
 from devops.runners.metta_constants import LOCAL_MACHINE_TOKEN
 from metta.app_backend.clients.base_client import (
     BaseAppBackendClient,
@@ -19,6 +18,7 @@ from metta.setup.components.observatory_auth import (
 )
 from metta.setup.registry import register_module
 from metta.setup.utils import info, success, warning
+from softmax.token_storage import TokenKind, load_token, save_token
 
 
 @register_module

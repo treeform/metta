@@ -7,8 +7,6 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cogames.auth import has_saved_token, save_token
-from cogames.token_storage import TokenKind
 from devops.runners.metta_constants import OBSERVATORY_AUTH_SERVER_URL, PROD_STATS_SERVER_URI
 from devops.stable.function_checks._helpers.isolated_venv import (
     isolated_venv,
@@ -18,6 +16,8 @@ from devops.stable.function_checks._helpers.isolated_venv import (
 from devops.stable.stable_check_context import StableCheckContext
 from devops.stable.stable_check_groups import StableCheckGroup
 from devops.stable.stable_function_check_registry import stable_function_check
+from softmax.auth import has_saved_token, save_token
+from softmax.token_storage import TokenKind
 
 SUBMISSION_SEASON = "test-season"
 GOOD_SUBMISSION_REF_PATH_TEMPLATE = "devops/stable/state/{job_name}/cogames_canary_good_submission_ref.json"

@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from softmax_common.aws.secrets_manager import get_secretsmanager_secret
 
 from metta.common.util.constants import DEV_STATS_SERVER_URI, LOCAL_MACHINE_TOKEN, PROD_STATS_SERVER_URI
 from metta.common.util.fs import get_repo_root
@@ -56,7 +57,6 @@ from metta.setup.tools.dev.postgres import get_db_uri, postgres_cmd
 from metta.setup.tools.dev.run_episode import run_episode_cmd
 from metta.setup.tools.dev.utils import LOCAL_METTA_POLICY_EVAL_IMG_NAME
 from metta.setup.utils import error, info
-from softmax.aws.secrets_manager import get_secretsmanager_secret
 
 repo_root = get_repo_root()
 

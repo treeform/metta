@@ -9,10 +9,10 @@ from datadog_api_client.v1.api.service_checks_api import ServiceChecksApi
 from datadog_api_client.v1.model.service_checks import ServiceChecks
 from datadog_api_client.v2.api.metrics_api import MetricsApi
 from datadog_api_client.v2.model.metric_payload import MetricPayload
+from softmax_common.aws.secrets_manager import get_secretsmanager_secret
 
 from devops.datadog.models import MetricSample, ServiceCheckSample
 from metta.common.datadog.config import datadog_config
-from softmax.aws.secrets_manager import get_secretsmanager_secret
 
 logger = logging.getLogger(__name__)
 

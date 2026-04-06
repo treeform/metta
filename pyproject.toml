@@ -70,7 +70,8 @@ dependencies = [
   "setuptools>=80.9.0",
   "simple-term-menu>=1.6.4",
   "skypilot==0.11.2",
-  "softmax",
+  "softmax-cli",
+  "softmax-common",
   "sympy>=1.13.3",
   "tabulate>=0.9.0",
   "tensordict>=0.8.3",
@@ -174,7 +175,8 @@ members = [
   "mettagrid-sdk",
   "packages/mettagrid",
   "packages/pufferlib-core",
-  "softmax",
+  "packages/softmax",
+  "packages/softmax-common",
   "mcp_servers/pr_similarity",
   "chatprop",
 ]
@@ -194,7 +196,8 @@ metta-common = { workspace = true }
 metta-popgym = { workspace = true }
 metta-replay-analysis = { workspace = true }
 pufferlib-core = { workspace = true }
-softmax = { workspace = true }
+softmax-cli = { workspace = true }
+softmax-common = { workspace = true }
 metta-pr-similarity-mcp = { workspace = true }
 metta-chatprop = { workspace = true }
 tribal-village = { git = "https://github.com/Metta-AI/tribal-village.git" }

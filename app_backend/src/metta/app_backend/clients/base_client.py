@@ -3,9 +3,9 @@ from typing import Any, Type, TypeVar
 import httpx
 from pydantic import BaseModel, TypeAdapter
 
-from cogames.token_storage import TokenKind, load_token
 from metta.common.util.collections import remove_none_values
 from metta.common.util.constants import PROD_STATS_SERVER_URI
+from softmax.token_storage import TokenKind, load_token
 
 T = TypeVar("T")
 

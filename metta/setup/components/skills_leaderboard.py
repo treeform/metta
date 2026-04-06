@@ -1,10 +1,11 @@
 import shutil
 from pathlib import Path
 
+from softmax_common.aws.secrets_manager import get_secretsmanager_secret
+
 from metta.setup.components.base import SetupModule
 from metta.setup.registry import register_module
 from metta.setup.utils import info, success, warning
-from softmax.aws.secrets_manager import get_secretsmanager_secret
 
 CACHE_DIR = Path.home() / ".metta"
 CACHE_FILE = CACHE_DIR / "dd_api_key"

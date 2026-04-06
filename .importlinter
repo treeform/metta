@@ -28,6 +28,8 @@ root_packages =
     packages.mettagrid.tests
     cortex
     packages.cortex.tests
+    softmax
+    softmax_common
 include_external_packages = True
 
 # Layers contract: modules higher can import from lower, NOT vice versa.
@@ -173,5 +175,19 @@ source_modules =
 forbidden_modules =
     metta
     cogames
+    gitta
+    tribal_village
+
+[importlinter:contract:softmax-independence]
+name = softmax cannot import from internal packages
+type = forbidden
+source_modules =
+    softmax
+forbidden_modules =
+    metta
+    cogames
+    cogames_agents
+    softmax_common
+    cortex
     gitta
     tribal_village

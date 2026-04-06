@@ -10,7 +10,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from cogames.auth import DEFAULT_COGAMES_SERVER
 from cogames.cli.submit import DEFAULT_SUBMIT_SERVER
 from cogames_rl_researcher.json_io import write_json
 from cogames_rl_researcher.resume import ResumeConfig, run_resume
@@ -22,6 +21,7 @@ from cogames_rl_researcher.startup import (
     _utc_now,
     run_startup,
 )
+from softmax.auth import DEFAULT_COGAMES_SERVER
 
 RunStatus = Literal["success", "failed", "skipped"]
 

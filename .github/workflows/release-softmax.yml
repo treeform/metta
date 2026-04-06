@@ -1,0 +1,298 @@
+name: Build and publish softmax
+
+on:
+  push:
+    tags:
+      - softmax-v*
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Enable publishing step"
+        required: false
+        default: "yes"
+        type: choice
+        options:
+          - "yes"
+          - "no"
+      target:
+        description: "Where to publish: testpypi (safe testing) or pypi (live release)"
+        required: false
+        default: testpypi
+        type: choice
+        options:
+          - testpypi
+          - pypi
+
+permissions:
+  contents: read
+  id-token: write
+  deployments: write
+
+jobs:
+  build:
+    name: Build distributions
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tooling
+        run: python -m pip install --upgrade pip build twine
+      - name: Build distributions
+        run: python -m build --outdir dist packages/softmax
+      - name: Check distributions
+        run: python -m twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: softmax-dist
+          path: dist/*
+
+  test:
+    name: Smoke test softmax
+    needs:
+      - build
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Extract version from tag
+        id: version
+        run: |
+          if [[ "${{ github.ref_name }}" == softmax-v* ]]; then
+            VERSION="${{ github.ref_name }}"
+            VERSION="${VERSION#softmax-v}"
+            echo "version=$VERSION" >> $GITHUB_OUTPUT
+          fi
+      - name: Install softmax with test dependencies
+        env:
+          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          pip install packages/softmax/
+      - name: Smoke test CLI
+        run: |
+          softmax --help
+          softmax get-login-url
+
+  publish:
+    name: Publish to PyPI
+    needs:
+      - build
+      - test
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.publish == 'yes' }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    environment:
+      name: ${{ format('softmax-{0}', github.event_name == 'workflow_dispatch' && github.event.inputs.target || 'pypi') }}
+    env:
+      PUBLISH_TARGET: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.target || 'pypi' }}
+      DEPLOY_ENV: ${{ format('softmax-{0}', github.event_name == 'workflow_dispatch' && github.event.inputs.target || 'pypi') }}
+      DEPLOY_URL: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'testpypi' && 'https://test.pypi.org/project/softmax-cli/' || 'https://pypi.org/project/softmax-cli/' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: softmax-dist
+          path: dist
+      - name: List distributions
+        run: ls -l dist
+      - name: Create deployment record
+        id: create_deployment
+        uses: actions/github-script@v7
+        if: ${{ env.PUBLISH_TARGET == 'pypi' }}
+        env:
+          DEPLOY_DESCRIPTION: ${{ format('Publishing softmax to {0}', env.PUBLISH_TARGET) }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const response = await github.rest.repos.createDeployment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: context.ref,
+              environment: process.env.DEPLOY_ENV,
+              auto_merge: false,
+              required_contexts: [],
+              description: process.env.DEPLOY_DESCRIPTION,
+              production_environment: process.env.PUBLISH_TARGET === 'pypi',
+            });
+
+            await github.rest.repos.createDeploymentStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              deployment_id: response.data.id,
+              state: 'in_progress',
+              log_url: `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              environment_url: process.env.DEPLOY_URL,
+              description: 'Publishing in progress',
+            });
+
+            core.setOutput('deployment_id', response.data.id);
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: ${{ env.PUBLISH_TARGET == 'testpypi' && 'https://test.pypi.org/legacy/' || 'https://upload.pypi.org/legacy/' }}
+          skip-existing: ${{ env.PUBLISH_TARGET == 'testpypi' }}
+          verbose: true
+      - name: Mark deployment successful
+        if: ${{ env.PUBLISH_TARGET == 'pypi' && success() && steps.create_deployment.outputs.deployment_id != '' }}
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            await github.rest.repos.createDeploymentStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              deployment_id: Number('${{ steps.create_deployment.outputs.deployment_id }}'),
+              state: 'success',
+              log_url: `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              environment_url: process.env.DEPLOY_URL,
+              description: 'Publish succeeded',
+            });
+      - name: Mark deployment failed
+        if: ${{ env.PUBLISH_TARGET == 'pypi' && failure() && steps.create_deployment.outputs.deployment_id != '' }}
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            await github.rest.repos.createDeploymentStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              deployment_id: Number('${{ steps.create_deployment.outputs.deployment_id }}'),
+              state: 'failure',
+              log_url: `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              environment_url: process.env.DEPLOY_URL,
+              description: 'Publish failed',
+            });
+
+  verify-pypi-install:
+    name: Verify PyPI installation
+    needs:
+      - publish
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.publish == 'yes' }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    env:
+      PUBLISH_TARGET: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.target || 'pypi' }}
+    steps:
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+      - name: Create venv
+        run: uv venv .venv --python 3.12
+      - name: Extract softmax version from tag
+        id: version
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/softmax-v* ]]; then
+            VERSION="${{ github.ref_name }}"
+            VERSION="${VERSION#softmax-v}"
+            echo "version=$VERSION" >> $GITHUB_OUTPUT
+            echo "Extracted version: $VERSION"
+          else
+            echo "No version tag found, will install latest"
+            echo "version=" >> $GITHUB_OUTPUT
+          fi
+      - name: Wait for softmax on PyPI
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ "${{ env.PUBLISH_TARGET }}" == "testpypi" ]; then
+            PYPI_URL="https://test.pypi.org"
+          else
+            PYPI_URL="https://pypi.org"
+          fi
+
+          if [ -z "$VERSION" ]; then
+            echo "No specific version to wait for, skipping wait"
+            exit 0
+          fi
+
+          MAX_WAIT=1500
+          CHECK_INTERVAL=30
+          ELAPSED=0
+
+            echo "Waiting for softmax-cli==$VERSION to be available on $PYPI_URL..."
+
+          while [ $ELAPSED -le $MAX_WAIT ]; do
+            if curl -sf "$PYPI_URL/simple/softmax-cli/" | grep -qE "softmax_cli-${VERSION}(-|\\.|$)"; then
+              echo "✓ softmax-cli $VERSION is available on $PYPI_URL!"
+              exit 0
+            fi
+            echo "⏳ Waiting... ($ELAPSED/$MAX_WAIT seconds elapsed)"
+            sleep $CHECK_INTERVAL
+            ELAPSED=$((ELAPSED + CHECK_INTERVAL))
+          done
+
+          echo "❌ ERROR: softmax-cli $VERSION not found on $PYPI_URL after $MAX_WAIT seconds"
+          exit 1
+      - name: Install and test softmax from PyPI
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          UV_HTTP_TIMEOUT: "300"
+        run: |
+          source .venv/bin/activate
+
+          if [ "${{ env.PUBLISH_TARGET }}" == "testpypi" ]; then
+            INDEX_ARGS="--index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/"
+          else
+            INDEX_ARGS=""
+          fi
+
+          if [ -n "$VERSION" ]; then
+            INSTALL_SPEC="softmax-cli==$VERSION"
+          else
+            INSTALL_SPEC="softmax-cli"
+          fi
+
+          MAX_RETRIES=10
+          RETRY_DELAY=30
+          for ATTEMPT in $(seq 1 $MAX_RETRIES); do
+            echo "Attempt $ATTEMPT/$MAX_RETRIES: Installing $INSTALL_SPEC..."
+            if uv pip install --refresh $INDEX_ARGS "$INSTALL_SPEC" 2>&1; then
+              break
+            fi
+            if [ "$ATTEMPT" -eq "$MAX_RETRIES" ]; then
+              echo "Failed to install $INSTALL_SPEC after $MAX_RETRIES attempts"
+              exit 1
+            fi
+            echo "Install failed, retrying in ${RETRY_DELAY}s..."
+            sleep $RETRY_DELAY
+          done
+
+          echo ""
+          echo "=== Testing softmax CLI ==="
+          softmax --help
+          softmax get-login-url
+
+          echo ""
+          echo "✓ softmax smoke tests passed!"
+
+  notify-discord:
+    name: Notify Discord
+    needs: [build, test, publish, verify-pypi-install]
+    if: always()
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions/notify-discord-status
+      - name: Extract version from tag
+        id: version
+        run: |
+          if [[ "${{ github.ref_name }}" == softmax-v* ]]; then
+            VERSION="${{ github.ref_name }}"
+            VERSION="${VERSION#softmax-v}"
+            echo "version=$VERSION" >> $GITHUB_OUTPUT
+          fi
+      - uses: ./.github/actions/notify-discord-status
+        with:
+          webhook-url: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          package-name: softmax-cli
+          version: ${{ steps.version.outputs.version }}
+          success-message: "✅ **softmax-cli v${{ steps.version.outputs.version }}** published to [PyPI](https://pypi.org/project/softmax-cli/${{ steps.version.outputs.version }}/)"
+          needs-context: ${{ toJSON(needs) }}

@@ -28,7 +28,8 @@ members = [
     "mettagrid",
     "mettagrid-sdk",
     "pufferlib-core",
-    "softmax",
+    "softmax-cli",
+    "softmax-common",
 ]
 
 [[package]]
@@ -696,6 +697,7 @@ dependencies = [
     { name = "questionary" },
     { name = "rich" },
     { name = "scipy" },
+    { name = "softmax-cli" },
     { name = "typer" },
     { name = "uvicorn" },
 ]
@@ -731,6 +733,7 @@ requires-dist = [
     { name = "rich", specifier = ">=13.7.0" },
     { name = "ruff", marker = "extra == 'test'" },
     { name = "scipy", specifier = ">=1.15.3" },
+    { name = "softmax-cli", editable = "packages/softmax" },
     { name = "typer", specifier = ">=0.19.2" },
     { name = "uvicorn", specifier = ">=0.34.0" },
 ]
@@ -2576,7 +2579,8 @@ dependencies = [
     { name = "setuptools" },
     { name = "simple-term-menu" },
     { name = "skypilot" },
-    { name = "softmax" },
+    { name = "softmax-cli" },
+    { name = "softmax-common" },
     { name = "sqlmodel" },
     { name = "sympy" },
     { name = "tabulate" },
@@ -2734,7 +2738,8 @@ requires-dist = [
     { name = "shimmy", extras = ["meltingpot"], marker = "extra == 'public-envs'" },
     { name = "simple-term-menu", specifier = ">=1.6.4" },
     { name = "skypilot", specifier = "==0.11.2" },
-    { name = "softmax", editable = "softmax" },
+    { name = "softmax-cli", editable = "packages/softmax" },
+    { name = "softmax-common", editable = "packages/softmax-common" },
     { name = "sqlmodel", specifier = ">=0.0.27" },
     { name = "sympy", specifier = ">=1.13.3" },
     { name = "tabulate", specifier = ">=0.9.0" },
@@ -5296,9 +5301,31 @@ wheels = [
 ]
 
 [[package]]
-name = "softmax"
+name = "softmax-cli"
+source = { editable = "packages/softmax" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "pyyaml" },
+    { name = "rich" },
+    { name = "typer" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115.0" },
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "pyyaml", specifier = ">=6.0.2" },
+    { name = "rich", specifier = ">=13.7.0" },
+    { name = "typer", specifier = ">=0.19.2" },
+    { name = "uvicorn", specifier = ">=0.34.0" },
+]
+
+[[package]]
+name = "softmax-common"
 version = "0.0.1"
-source = { editable = "softmax" }
+source = { editable = "packages/softmax-common" }
 dependencies = [
     { name = "boto3" },
     { name = "datadog-api-client" },

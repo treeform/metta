@@ -3,9 +3,9 @@ from __future__ import annotations
 import sys
 from urllib.parse import urlparse
 
-from cogames.auth import has_saved_token
-from cogames.perform_login import do_interactive_login_for_token
-from cogames.token_storage import TokenKind
+from softmax.auth import has_saved_token
+from softmax.perform_login import do_interactive_login_for_token
+from softmax.token_storage import TokenKind
 
 
 def manual_observatory_login_command(*, login_server: str, observatory_server: str) -> str:

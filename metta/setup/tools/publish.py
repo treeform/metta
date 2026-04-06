@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Annotated, Optional
 
 import typer
+from softmax_common.aws.secrets_manager import get_secretsmanager_secret
 
 import gitta
 from metta.common.compat_version import get_compat_version, parse_compat_version
@@ -13,7 +14,6 @@ from metta.common.util.constants import METTA_GITHUB_ORGANIZATION, METTA_GITHUB_
 from metta.common.util.discord import send_to_discord
 from metta.common.util.fs import get_repo_root
 from metta.setup.utils import error, header, info, success, warning
-from softmax.aws.secrets_manager import get_secretsmanager_secret
 
 VERSION_PATTERN = re.compile(r"^(\d+\.\d+\.\d+(?:\.\d+)?)$")
 
@@ -24,12 +24,14 @@ class Package(StrEnum):
     COGAMES = "cogames"
     METTAGRID = "mettagrid"
     PUFFERLIB_CORE = "pufferlib-core"
+    SOFTMAX = "softmax"
 
 
 _RELEASE_WORKFLOW_URL_FOR_PACKAGE = {
     Package.COGAMES: "https://github.com/Metta-AI/metta/actions/workflows/release-cogames.yml",
     Package.METTAGRID: "https://github.com/Metta-AI/metta/actions/workflows/release-mettagrid.yml",
     Package.PUFFERLIB_CORE: "https://github.com/Metta-AI/metta/actions/workflows/release-pufferlib-core.yml",
+    Package.SOFTMAX: "https://github.com/Metta-AI/metta/actions/workflows/release-softmax.yml",
 }
 
 

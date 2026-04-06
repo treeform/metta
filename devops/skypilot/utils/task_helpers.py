@@ -17,10 +17,10 @@ from sky.server.common import get_server_url
 from sky.utils.common_utils import check_cluster_name_is_valid
 
 import gitta as git
-from cogames.token_storage import TokenKind, load_token
 from metta.common.util.constants import PROD_STATS_SERVER_URI
 from metta.common.util.git_repo import REPO_SLUG
 from metta.common.util.text_styles import blue, bold, green, red, yellow
+from softmax.token_storage import TokenKind, load_token
 
 
 def patch_task(

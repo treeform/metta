@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import json
 
+from softmax_common.aws.secrets_manager import get_secretsmanager_secret
+
 from metta.setup.components.base import SetupModule
 from metta.setup.registry import register_module
 from metta.setup.saved_settings import get_saved_settings
 from metta.setup.utils import info, success, warning
-from softmax.aws.secrets_manager import get_secretsmanager_secret
 
 DEFAULT_SECRET_NAME = "smart-plugs/founders-wing"
 

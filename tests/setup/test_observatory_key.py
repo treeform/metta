@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from cogames.token_storage import TokenKind
 from metta.app_backend.clients.base_client import NotAuthenticatedError
 from metta.setup.components.observatory_auth import do_interactive_login_for_observatory_token
 from metta.setup.components.observatory_key import ObservatoryKeyLocalSetup, ObservatoryKeySetup
+from softmax.token_storage import TokenKind
 
 
 @pytest.mark.setup

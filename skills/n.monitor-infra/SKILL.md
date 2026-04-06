@@ -271,13 +271,13 @@ kubectl --context main -n observatory logs deployment/observatory-backend --tail
 The Datadog API key is stored in AWS Secrets Manager:
 
 ```python
-from softmax.aws.secrets_manager import get_secretsmanager_secret
+from softmax_common.aws.secrets_manager import get_secretsmanager_secret
 api_key = get_secretsmanager_secret("datadog/api-key")
 ```
 
 ```bash
 # Query via curl (get API key from secrets manager first)
-DD_API_KEY=$(python3 -c "from softmax.aws.secrets_manager import get_secretsmanager_secret; print(get_secretsmanager_secret('datadog/api-key'))")
+DD_API_KEY=$(python3 -c "from softmax_common.aws.secrets_manager import get_secretsmanager_secret; print(get_secretsmanager_secret('datadog/api-key'))")
 
 # List monitors in alert state
 curl -s -H "DD-API-KEY: $DD_API_KEY" \

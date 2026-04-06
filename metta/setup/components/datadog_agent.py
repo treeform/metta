@@ -5,11 +5,11 @@ import subprocess
 import time
 
 import yaml
+from softmax_common.aws.secrets_manager import get_secretsmanager_secret
 
 from metta.setup.components.base import SetupModule
 from metta.setup.registry import register_module
 from metta.setup.utils import error, info, success, warning
-from softmax.aws.secrets_manager import get_secretsmanager_secret
 
 AGENT_BINARY = "/opt/datadog-agent/bin/agent/agent"
 

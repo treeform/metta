@@ -20,9 +20,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from rich.panel import Panel
 
-from cogames.auth import build_browser_login_url, save_token
-from cogames.cli.base import console
-from cogames.token_storage import TokenKind
+from softmax._console import console
+from softmax.auth import build_browser_login_url, save_token
+from softmax.token_storage import TokenKind
 
 
 @dataclass

@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from cogames_rl_researcher.startup import StartupConfig, run_startup
 
-from cogames.auth import DEFAULT_COGAMES_SERVER, has_saved_token
-from cogames.token_storage import TokenKind
+from softmax.auth import DEFAULT_COGAMES_SERVER, has_saved_token
+from softmax.token_storage import TokenKind
 
 
 @pytest.mark.integration

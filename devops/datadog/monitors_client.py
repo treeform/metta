@@ -11,9 +11,9 @@ from datadog_api_client.v1.model.monitor_options import MonitorOptions
 from datadog_api_client.v1.model.monitor_thresholds import MonitorThresholds
 from datadog_api_client.v1.model.monitor_type import MonitorType
 from datadog_api_client.v1.model.monitor_update_request import MonitorUpdateRequest
+from softmax_common.aws.secrets_manager import get_secretsmanager_secret
 
 from metta.common.datadog.config import datadog_config
-from softmax.aws.secrets_manager import get_secretsmanager_secret
 
 logger = logging.getLogger(__name__)
 

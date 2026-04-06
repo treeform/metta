@@ -4,8 +4,8 @@ import argparse
 import os
 import subprocess
 
-from cogames.token_storage import TokenKind, save_token
 from metta.common.util.constants import PROD_STATS_SERVER_URI
+from softmax.token_storage import TokenKind, save_token
 
 
 def main():

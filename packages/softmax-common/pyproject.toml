@@ -3,9 +3,9 @@ requires = ["setuptools==80.9.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "softmax"
+name = "softmax-common"
 version = "0.0.1"
-description = "Softmax utilities and MCP servers"
+description = "Softmax internal utilities (dashboard, AWS, etc.)"
 dependencies = [
   "pyyaml>=6.0.2",
   "fastapi>=0.115.5",

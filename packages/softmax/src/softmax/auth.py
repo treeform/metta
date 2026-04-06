@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
-from cogames.token_storage import TokenKind
-from cogames.token_storage import delete_token as delete_stored_token
-from cogames.token_storage import load_token as load_saved_token
-from cogames.token_storage import save_token as save_stored_token
+from softmax.token_storage import TokenKind
+from softmax.token_storage import delete_token as delete_stored_token
+from softmax.token_storage import load_token as load_saved_token
+from softmax.token_storage import save_token as save_stored_token
 
 DEFAULT_COGAMES_SERVER = "https://softmax.com/api"
 

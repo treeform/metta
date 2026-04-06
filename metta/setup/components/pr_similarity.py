@@ -7,13 +7,13 @@ from pathlib import Path
 from typing import Any, Optional
 
 import boto3
+from softmax_common.aws.secrets_manager import get_secretsmanager_secret
 
 from metta.setup.components.base import SetupModule
 from metta.setup.registry import register_module
 from metta.setup.saved_settings import UserType, get_saved_settings
 from metta.setup.utils import debug, info, warning
 from metta.tools.pr_similarity import DEFAULT_CACHE_PATH, resolve_cache_paths
-from softmax.aws.secrets_manager import get_secretsmanager_secret
 
 
 def _resolve_cache_paths(repo_root: Path) -> tuple[Path, Path]:

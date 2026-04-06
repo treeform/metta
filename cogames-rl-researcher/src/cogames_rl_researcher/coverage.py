@@ -6,7 +6,6 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from cogames.auth import DEFAULT_COGAMES_SERVER
 from cogames.cli.submit import DEFAULT_SUBMIT_SERVER
 from cogames_rl_researcher.json_io import read_json, write_json
 from cogames_rl_researcher.startup import (
@@ -16,6 +15,7 @@ from cogames_rl_researcher.startup import (
     _policy_family_key,
     run_startup,
 )
+from softmax.auth import DEFAULT_COGAMES_SERVER
 
 
 class CoverageVariant(BaseModel):

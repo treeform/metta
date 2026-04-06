@@ -1,7 +1,7 @@
 from typing import Optional
 
-from cogames.token_storage import TokenKind, load_token
 from metta.app_backend.sweep_client import SweepClient
+from softmax.token_storage import TokenKind, load_token
 
 
 class CogwebClient:
