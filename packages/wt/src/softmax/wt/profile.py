@@ -26,11 +26,14 @@ def read_profile(worktree_path: Path) -> Mode:
 NONO_PROFILE = "metta-cc"
 
 
+INSTALL_TIP = "Tip: run 'metta install nono' to install nono and the metta-cc profile."
+
+
 def check_nono() -> str | None:
     """Return an error message if nono isn't usable, or None if ok."""
     if not shutil.which("nono"):
-        return "'nono' is not installed. See https://nono.sh/ for installation."
+        return f"'nono' is not installed. {INSTALL_TIP}"
     profile_path = Path.home() / ".config" / "nono" / "profiles" / f"{NONO_PROFILE}.json"
     if not profile_path.exists():
-        return f"nono profile not found: {profile_path}"
+        return f"nono profile not found: {profile_path}\n{INSTALL_TIP}"
     return None
