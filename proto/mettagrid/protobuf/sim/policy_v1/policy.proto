@@ -74,6 +74,11 @@ message AgentActions {
 
     // Optional talk sidecar paired with the selected action.
     string talk_text = 3 [json_name="talk_text"];
+
+    // Optional per-step policy metadata encoded as a JSON object.
+    // This preserves the existing flexible renderer/replay payload without
+    // forcing a typed protobuf schema for policy-specific fields.
+    string infos_json = 4 [json_name="infos_json"];
 }
 
 message BatchStepResponse {

@@ -161,6 +161,31 @@ TRAINING_COMPAT_REGISTRY: dict[str, TrainingCompatRecord] = {
             ),
         },
     ),
+    "1.5": TrainingCompatRecord(
+        version="1.5",
+        git_commit="3a92a313e98ef70ca2b408e0b109b9b556eefd73",
+        env_compat_version="0.24",
+        notes=(
+            "Bump env compat for the policy-server wire change that now preserves per-step policy infos across "
+            "isolated episode-runner transport boundaries. SPS floors are inherited from 1.4."
+        ),
+        targets={
+            "arena_basic_easy_shaped.train_100m": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_100m",
+                metric="overview/sps",
+                expected_min=15_000,
+                topology="1xGPU",
+                notes="Inherited single-GPU stable SPS floor.",
+            ),
+            "arena_basic_easy_shaped.train_2b": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_2b",
+                metric="overview/sps",
+                expected_min=52_000,
+                topology="4xGPU",
+                notes="Inherited multi-GPU stable SPS floor.",
+            ),
+        },
+    ),
 }
 
 
