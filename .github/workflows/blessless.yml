@@ -1,0 +1,64 @@
+name: Blessless
+
+on:
+  pull_request:
+    types: [opened, synchronize, labeled, unlabeled]
+
+jobs:
+  blessless:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check blessless restrictions
+        run: |
+          # Only enforce on blessed (self-approved) PRs — exit fast otherwise
+          LABELS=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels -q '.labels[].name')
+          if ! echo "$LABELS" | grep -qx "blessed"; then
+            echo "PR is not blessed, no restrictions apply"
+            exit 0
+          fi
+
+          # Read .blessless from the base branch so the PR author cannot
+          # bypass protections by editing .blessless in the same PR.
+          # Fetch only the single file, no full checkout needed.
+          BASE_REF="${{ github.event.pull_request.base.ref }}"
+          BLESSLESS=$(gh api "repos/${GITHUB_REPOSITORY}/contents/.blessless?ref=${BASE_REF}" \
+            --jq '.content' 2>/dev/null | base64 -d 2>/dev/null || true)
+
+          if [ -z "$BLESSLESS" ]; then
+            echo "No .blessless on base branch ($BASE_REF), all files allowed"
+            exit 0
+          fi
+
+          CHANGED_FILES=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json files -q '.files[].path')
+
+          # Use a temp git repo to leverage git's gitignore matching engine
+          TEMP_REPO=$(mktemp -d)
+          git init -q "$TEMP_REPO"
+          echo "$BLESSLESS" > "$TEMP_REPO/.gitignore"
+
+          BLOCKED=""
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            if git -C "$TEMP_REPO" check-ignore -q "$file" 2>/dev/null; then
+              BLOCKED="${BLOCKED}  - ${file}"$'\n'
+            fi
+          done <<< "$CHANGED_FILES"
+
+          rm -rf "$TEMP_REPO"
+
+          if [ -n "$BLOCKED" ]; then
+            echo "::error::Blessed PR touches blessless-protected files:"
+            echo "$BLOCKED"
+            echo ""
+            echo "Either remove the 'blessed' label and get standard code review,"
+            echo "or move protected file changes to a separate PR."
+            exit 1
+          fi
+
+          echo "Blessed PR does not touch any blessless-protected files"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}

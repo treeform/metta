@@ -1,0 +1,9 @@
+# .blessless — files that cannot be merged via self-approval ("bless")
+# Uses gitignore pattern syntax. If a blessed PR touches any matching
+# file, the blessless status check fails and merge is blocked.
+# Read from the base branch so the PR author cannot bypass it.
+
+# Protect the bless infrastructure itself
+.github/workflows/bless.yml
+.github/workflows/blessless.yml
+.blessless
