@@ -3,8 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from cog_cyborg.memory import MemoryStore
+from cog_cyborg.sdk_compat import GridPosition, SemanticEvent
 from cog_cyborg.scratchpad import parse_scratchpad_value, render_scratchpad_value
-from mettagrid_sdk.sdk import GridPosition, SemanticEvent
 
 
 def test_memory_store_persists_typed_records(tmp_path: Path) -> None:

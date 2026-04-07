@@ -12,7 +12,7 @@ from cog_cyborg.runtime.models import (
     PolicyGenerationRecord,
     ReviewDecisionRecord,
 )
-from mettagrid_sdk.sdk import GridPosition, LogRecord, MemoryQuery
+from cog_cyborg.sdk_compat import GridPosition, LogRecord, MemoryQuery
 
 
 def test_artifact_store_strategy_and_prompt_context(tmp_path: Path) -> None:

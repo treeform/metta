@@ -11,13 +11,7 @@ from cog_cyborg.runtime import (
     compile_policy,
     execute_compiled_policy,
 )
-from cog_cyborg.test_support import (
-    ScratchpadMemoryStub,
-    build_sdk,
-    build_state,
-    neutral_junction,
-)
-from mettagrid_sdk.sdk import (
+from cog_cyborg.sdk_compat import (
     ActionCatalog,
     ActionDescriptor,
     HelperCapability,
@@ -25,6 +19,12 @@ from mettagrid_sdk.sdk import (
     KnownWorldState,
     MemoryRecord,
     MettagridSDK,
+)
+from cog_cyborg.test_support import (
+    ScratchpadMemoryStub,
+    build_sdk,
+    build_state,
+    neutral_junction,
 )
 
 from mettagrid.simulator import VisibleTalk

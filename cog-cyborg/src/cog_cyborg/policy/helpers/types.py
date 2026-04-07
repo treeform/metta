@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from mettagrid_sdk.games.cogsguard import (
+from cog_cyborg.sdk_compat import (
     COGSGUARD_GEAR_COSTS,
     COGSGUARD_HUB_ALIGN_DISTANCE,
     COGSGUARD_JUNCTION_ALIGN_DISTANCE,

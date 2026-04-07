@@ -11,9 +11,15 @@ from dataclasses import replace
 from types import MappingProxyType
 from typing import Any, cast
 
-from mettagrid_sdk.games.cogsguard import CogsguardPromptAdapter
-from mettagrid_sdk.sdk import LogRecord, MemoryQuery, MettagridSDK, ReviewRequest
 from pydantic import BaseModel, Field
+
+from cog_cyborg.sdk_compat import (
+    CogsguardPromptAdapter,
+    LogRecord,
+    MemoryQuery,
+    MettagridSDK,
+    ReviewRequest,
+)
 
 _DEADLINE_CHECK_NAME = "policy_check_deadline"
 _COGSGUARD_PROMPT_ADAPTER = CogsguardPromptAdapter()

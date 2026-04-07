@@ -8,13 +8,12 @@ from cogas_agents.policy.scripted_agent.slanky.policy import (
     SlankyAgentPolicy,
     build_slanky_config,
 )
-from mettagrid_sdk.sdk import (
+from cog_cyborg.sdk_compat import (
     LogRecord,
     MacroDirective,
     MettagridState,
     ReviewRequest,
 )
-
 from cog_cyborg.policy import helpers as _h
 from cog_cyborg.policy.semantic_cog import (
     MettagridSemanticPolicy,

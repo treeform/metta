@@ -5,8 +5,7 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
-from mettagrid_sdk.sdk import LogRecord, MettagridSDK, ReviewRequest
-
+from cog_cyborg.sdk_compat import LogRecord, MettagridSDK, ReviewRequest
 from cog_cyborg.providers.models import (
     CodeReviewRequest,
     CodeReviewResponse,

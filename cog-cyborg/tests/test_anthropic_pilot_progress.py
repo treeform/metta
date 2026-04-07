@@ -4,7 +4,7 @@ import json
 
 from cog_cyborg.memory import MemoryStore
 from cog_cyborg.policy.anthropic_pilot import AnthropicPilotSession
-from mettagrid_sdk.sdk import GridPosition, MettagridState, SelfState, TeamSummary
+from cog_cyborg.sdk_compat import GridPosition, MettagridState, SelfState, TeamSummary
 
 
 class _FakeTextBlock:

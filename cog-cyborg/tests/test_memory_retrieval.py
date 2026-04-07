@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from cog_cyborg.memory import MemoryStore
-from mettagrid_sdk.sdk import MemoryQuery
+from cog_cyborg.sdk_compat import MemoryQuery
 
 
 def test_memory_retrieval_ranks_relevant_records_highest() -> None:

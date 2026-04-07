@@ -13,8 +13,8 @@ from cog_cyborg.providers.models import CodeReviewRequest
 from cog_cyborg.providers.openai import build_openai_client
 from cog_cyborg.runtime.artifacts import DEBUG_ARTIFACT_DIR_ENV
 from cog_cyborg.runtime.openai_pilot import OpenAIPilotSession, _OpenAICodeModeBackend
+from cog_cyborg.sdk_compat import SemanticEvent
 from cog_cyborg.test_support import build_state as _support_build_state
-from mettagrid_sdk.sdk import SemanticEvent
 
 from cogames.games.cogs_vs_clips.missions.machina_1 import make_cogsguard_mission
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface

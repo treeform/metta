@@ -6,13 +6,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from mettagrid_sdk.games.cogsguard import (
-    CogsguardProgressTracker,
-    CogsguardPromptAdapter,
-)
-from mettagrid_sdk.sdk import (
+from cog_cyborg.sdk_compat import (
     ActionCatalog,
     ActionDescriptor,
+    CogsguardProgressTracker,
+    CogsguardPromptAdapter,
     LogRecord,
     MacroDirective,
     MemoryQuery,
@@ -23,7 +21,6 @@ from mettagrid_sdk.sdk import (
     StateHelperCatalog,
     TeamSummary,
 )
-
 from cog_cyborg.memory import MemoryStore
 from cog_cyborg.providers import (
     CodeReviewRequest,

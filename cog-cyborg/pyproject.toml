@@ -8,7 +8,13 @@ version = "0.1.0"
 description = "Hybrid in-cog runtime for Mettagrid policies"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = ["anthropic[bedrock]>=0.64.0", "mettagrid-sdk", "openai>=1.50.0", "pydantic>=2.12.2"]
+dependencies = [
+  "anthropic[bedrock]>=0.64.0",
+  "cogames",
+  "mettagrid",
+  "openai>=1.50.0",
+  "pydantic>=2.12.2",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -31,4 +37,5 @@ testpaths = ["tests"]
 source = ["cog_cyborg"]
 
 [tool.uv.sources]
-mettagrid-sdk = { workspace = true }
+cogames = { workspace = true }
+mettagrid = { workspace = true }

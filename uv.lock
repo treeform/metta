@@ -645,7 +645,8 @@ version = "0.1.0"
 source = { editable = "cog-cyborg" }
 dependencies = [
     { name = "anthropic", extra = ["bedrock"] },
-    { name = "mettagrid-sdk" },
+    { name = "cogames" },
+    { name = "mettagrid" },
     { name = "openai" },
     { name = "pydantic" },
 ]
@@ -653,7 +654,8 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", extras = ["bedrock"], specifier = ">=0.64.0" },
-    { name = "mettagrid-sdk", editable = "mettagrid-sdk" },
+    { name = "cogames", editable = "packages/cogames" },
+    { name = "mettagrid", editable = "packages/mettagrid" },
     { name = "openai", specifier = ">=1.50.0" },
     { name = "pydantic", specifier = ">=2.12.2" },
 ]

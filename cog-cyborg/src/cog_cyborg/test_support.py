@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from mettagrid_sdk.sdk import (
+from cog_cyborg.sdk_compat import (
     ActionCatalog,
     ActionDescriptor,
     GridPosition,
@@ -20,7 +20,6 @@ from mettagrid_sdk.sdk import (
     StateHelperCatalog,
     TeamSummary,
 )
-
 from cog_cyborg.runtime import ArtifactStore
 from cog_cyborg.scratchpad import parse_scratchpad_value, render_scratchpad_value
 from mettagrid.simulator import VisibleTalk

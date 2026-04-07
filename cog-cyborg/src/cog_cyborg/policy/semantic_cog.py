@@ -5,12 +5,13 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from mettagrid_sdk.games.cogsguard import (
+from cog_cyborg.sdk_compat import (
     COGSGUARD_BOOTSTRAP_HUB_OFFSETS,
     CogsguardSemanticSurface,
+    MacroDirective,
+    MettagridState,
+    SemanticEntity,
 )
-from mettagrid_sdk.sdk import MacroDirective, MettagridState, SemanticEntity
-
 from cog_cyborg.memory import MemoryStore
 from cog_cyborg.policy import helpers as _h
 from cog_cyborg.policy.helpers import KnownEntity

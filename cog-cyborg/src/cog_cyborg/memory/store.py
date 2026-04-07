@@ -15,7 +15,6 @@ from mettagrid_sdk.sdk import (
     RetrievedMemoryRecord,
     SemanticEvent,
 )
-
 from cog_cyborg.memory.retrieval import render_retrieved_context, retrieve_records
 from cog_cyborg.scratchpad import (
     SCRATCHPAD_LINE_RE,

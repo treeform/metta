@@ -35,7 +35,7 @@ from cog_cyborg.policy.helpers import (
     unstick_directions,
     within_alignment_network,
 )
-from mettagrid_sdk.sdk import (
+from cog_cyborg.sdk_compat import (
     GridPosition,
     MettagridState,
     SelfState,

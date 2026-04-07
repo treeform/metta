@@ -8,6 +8,7 @@ from mettagrid_sdk.sdk import (
     KnownWorldState,
     LogRecord,
     MacroDirective,
+    MemoryRecord,
     MettagridSDK,
     MettagridState,
     ReviewRequest,
@@ -19,6 +20,9 @@ from mettagrid_sdk.sdk import (
     TeamSummary,
 )
 from mettagrid_sdk.test_support import LogStub, MemoryStub, PlanStub
+
+from mettagrid.sdk.agent import GridPosition as CanonicalGridPosition
+from mettagrid.sdk.agent import MemoryRecord as CanonicalMemoryRecord
 
 
 def test_mettagrid_sdk_contracts_hold_semantic_state() -> None:
@@ -218,6 +222,11 @@ def test_macro_directive_tracks_high_level_overrides() -> None:
     assert directive.resource_bias == "oxygen"
     assert directive.talk == "Hold east junction."
     assert directive.is_empty() is False
+
+
+def test_sdk_reexports_share_identity_with_canonical_agent_sdk() -> None:
+    assert GridPosition is CanonicalGridPosition
+    assert MemoryRecord is CanonicalMemoryRecord
 
 
 def test_state_helper_catalog_exposes_team_and_agent_state() -> None:

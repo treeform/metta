@@ -26,13 +26,10 @@ from cog_cyborg.policy.anthropic_pilot import (
     AnthropicPilotSession,
 )
 from cog_cyborg.provider_utils import DEFAULT_ANTHROPIC_MODEL, DEFAULT_BEDROCK_MODEL
+from cog_cyborg.sdk_compat import MacroDirective, SemanticEvent
 from cog_cyborg.runtime.pilot_runtime_common import SharedPilotContext
 from cog_cyborg.test_support import build_artifact_store
 from cog_cyborg.test_support import build_state as _support_build_state
-from mettagrid_sdk.sdk import (
-    MacroDirective,
-    SemanticEvent,
-)
 
 from cogames.games.cogs_vs_clips.missions.machina_1 import make_cogsguard_mission
 from mettagrid.config.mettagrid_config import TalkConfig

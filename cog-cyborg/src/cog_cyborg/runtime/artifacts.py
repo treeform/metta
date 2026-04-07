@@ -6,8 +6,7 @@ import threading
 import weakref
 from pathlib import Path
 
-from mettagrid_sdk.sdk import MemoryQuery, MemoryRecord
-
+from cog_cyborg.sdk_compat import MemoryQuery, MemoryRecord
 from cog_cyborg.memory.store import MemoryStore
 from cog_cyborg.runtime.execution import PolicyExecutionRecord
 from cog_cyborg.runtime.models import (

@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from mettagrid_sdk.sdk import MettagridState, SemanticEntity
-
+from cog_cyborg.sdk_compat import MettagridState, SemanticEntity
 from cog_cyborg.policy.helpers.geometry import manhattan
 from cog_cyborg.policy.helpers.types import (
     _ELEMENTS,
