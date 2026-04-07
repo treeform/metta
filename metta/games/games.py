@@ -74,7 +74,7 @@ def make_game(
 #
 # Some published compat overlays intentionally pin older cogames/mettagrid packages.
 # Those older packages may not satisfy optional game integrations like hunger or
-# overcooked, so keep unrelated training recipes loadable when that import
+# overcogged, so keep unrelated training recipes loadable when that import
 # surface is unavailable.
 try:
     from metta.games.hunger import game as _hunger_game  # noqa: E402, F401
@@ -82,16 +82,11 @@ except ImportError:
     pass
 
 try:
-    from metta.games.overcooked import game as _overcooked_game  # noqa: E402, F401
+    from metta.games.overcogged import game as _overcogged_game  # noqa: E402, F401
 except ImportError:
     pass
 
 try:
     from metta.games.territories import game as _territories  # noqa: E402, F401
-except ImportError:
-    pass
-
-try:
-    from metta.games.overcogged import game as _overcogged  # noqa: E402, F401
 except ImportError:
     pass

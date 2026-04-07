@@ -253,11 +253,11 @@ def _draw_wall_sprite(path: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build deterministic overcooked kitchen terrain assets.")
+    parser = argparse.ArgumentParser(description="Build deterministic overcogged kitchen terrain assets.")
     parser.add_argument("--data-dir", default=DATA_DIR.as_posix())
-    parser.add_argument("--floor", default="overcooked/terrain/repeating.kitchen_floor.png")
-    parser.add_argument("--stamps-dir", default="overcooked/terrain")
-    parser.add_argument("--wall-object", default="overcooked/objects/overcooked_wall.png")
+    parser.add_argument("--floor", default="overcogged/terrain/repeating.kitchen_floor.png")
+    parser.add_argument("--stamps-dir", default="overcogged/terrain")
+    parser.add_argument("--wall-object", default="overcogged/objects/overcooked_wall.png")
     parser.add_argument("--skip-floor", action="store_true")
     parser.add_argument("--skip-stamps", action="store_true")
     parser.add_argument("--skip-wall-object", action="store_true")

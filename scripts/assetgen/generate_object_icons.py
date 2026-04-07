@@ -28,8 +28,8 @@ def main() -> None:
     parser.add_argument("--pattern", default="overcooked_*.png")
     parser.add_argument("--size", type=int, default=64)
     parser.add_argument("--canvas-height", type=int, default=65)
-    parser.add_argument("--objects-dir", default="overcooked/objects")
-    parser.add_argument("--icons-dir", default="overcooked/icons/objects")
+    parser.add_argument("--objects-dir", default="overcogged/objects")
+    parser.add_argument("--icons-dir", default="overcogged/icons/objects")
     args = parser.parse_args()
 
     data_dir = Path(args.data_dir)

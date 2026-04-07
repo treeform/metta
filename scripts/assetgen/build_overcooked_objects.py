@@ -325,9 +325,9 @@ def build_sprite(spec: SpriteSpec) -> Image.Image:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build deterministic Overcooked object sprites.")
+    parser = argparse.ArgumentParser(description="Build deterministic Overcogged object sprites.")
     parser.add_argument("--data-dir", default=DATA_DIR.as_posix())
-    parser.add_argument("--objects-dir", default="overcooked/objects")
+    parser.add_argument("--objects-dir", default="overcogged/objects")
     args = parser.parse_args()
 
     objects_dir = Path(args.data_dir) / args.objects_dir
