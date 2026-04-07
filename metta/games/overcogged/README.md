@@ -3,6 +3,10 @@
 Overcogged is a kitchen coordination game built on MettaGrid.
 Tickets arrive over time, your agents prepare dishes at stations, and you score by serving correct dishes before tickets expire.
 
+The packaged `cogames.games.overcogged` surface now contains two missions:
+- `basic`: the kitchen coordination mission documented in this README and used by the Metta recipe surface.
+- `classic`: the original cog-assembly Overcogged mission preserved in [classic/rules.md](/Users/relh/Code/fifthspace/metta/packages/cogames/src/cogames/games/overcogged/classic/rules.md).
+
 This README is intentionally plain English and operational. It explains:
 - how to run the game,
 - what the gameplay loop is,
