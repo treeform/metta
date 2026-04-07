@@ -21,6 +21,7 @@ module "observatory_irsa" {
   role_policy_arns = {
     policy  = aws_iam_policy.observatory_s3.arn
     bedrock = aws_iam_policy.observatory_bedrock.arn
+    athena  = aws_iam_policy.observatory_bedrock_analytics.arn
   }
 }
 
@@ -101,6 +102,65 @@ resource "aws_iam_policy" "observatory_bedrock" {
         "arn:aws:bedrock:*:*:foundation-model/*",
       ]
     }]
+  })
+}
+
+resource "aws_iam_policy" "observatory_bedrock_analytics" {
+  name = "observatory-bedrock-analytics"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "athena:StartQueryExecution",
+          "athena:GetQueryExecution",
+          "athena:GetQueryResults",
+          "athena:GetWorkGroup",
+        ]
+        Resource = [
+          "arn:aws:athena:${var.region}:${data.aws_caller_identity.current.account_id}:workgroup/bedrock-logs",
+        ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "glue:GetTable",
+          "glue:GetDatabase",
+          "glue:GetPartitions",
+        ]
+        Resource = [
+          "arn:aws:glue:${var.region}:${data.aws_caller_identity.current.account_id}:catalog",
+          "arn:aws:glue:${var.region}:${data.aws_caller_identity.current.account_id}:database/bedrock_logs",
+          "arn:aws:glue:${var.region}:${data.aws_caller_identity.current.account_id}:table/bedrock_logs/*",
+        ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject",
+          "s3:ListBucket",
+          "s3:GetBucketLocation",
+        ]
+        Resource = [
+          "arn:aws:s3:::softmax-bedrock-logs-${data.aws_caller_identity.current.account_id}",
+          "arn:aws:s3:::softmax-bedrock-logs-${data.aws_caller_identity.current.account_id}/*",
+        ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject",
+          "s3:PutObject",
+          "s3:ListBucket",
+          "s3:GetBucketLocation",
+        ]
+        Resource = [
+          "arn:aws:s3:::softmax-bedrock-athena-results-${data.aws_caller_identity.current.account_id}",
+          "arn:aws:s3:::softmax-bedrock-athena-results-${data.aws_caller_identity.current.account_id}/*",
+        ]
+      },
+    ]
   })
 }
 

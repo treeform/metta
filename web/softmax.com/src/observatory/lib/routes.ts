@@ -196,6 +196,10 @@ export function smartPlugsRoute() {
   return "/observatory/infra/smart-plugs";
 }
 
+export function bedrockUsageRoute() {
+  return "/observatory/admin/bedrock-usage";
+}
+
 export function serviceAccountsRoute() {
   return "/observatory/service-accounts";
 }

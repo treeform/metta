@@ -6,6 +6,8 @@ import type {
   AdminUserReportRow,
   AdminUsersReportResponse,
   AIQueryResponse,
+  BedrockUsageResponse,
+  BedrockUsageRow,
   AssayResultsResponse,
   AssayRunResponse,
   EpisodeQueryRequest,
@@ -57,6 +59,8 @@ export type {
   AgentStatsDetail,
   AIQueryRequest,
   AIQueryResponse,
+  BedrockUsageResponse,
+  BedrockUsageRow,
   EpisodePolicyStat,
   EpisodeQueryRequest,
   EpisodeQueryResponse,
@@ -448,6 +452,12 @@ export class Repo {
     toggle_after?: number | null;
   }): Promise<void> {
     await this.apiCallWithBody<unknown>("/infra/smart-plugs/power", request);
+  }
+
+  async getBedrockUsage(period: string): Promise<BedrockUsageResponse> {
+    return this.apiCall<BedrockUsageResponse>(
+      `/admin/bedrock-usage?period=${encodeURIComponent(period)}`,
+    );
   }
 
   // SQL query methods

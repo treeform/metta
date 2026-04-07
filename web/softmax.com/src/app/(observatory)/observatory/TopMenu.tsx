@@ -42,6 +42,7 @@ import { useDebugPanelVisible } from "@observatory/lib/debug/useDebugPanelVisibl
 import {
   adminUsersRoute,
   bardoRoute,
+  bedrockUsageRoute,
   chatpropRoute,
   diagnoseRoute,
   episodeJobsRoute,
@@ -291,6 +292,21 @@ const PlugIcon: FC = () => (
       d="M7 4.5v3m6-3v3m-7.25 0h8.5v1.25a4.25 4.25 0 0 1-4.25 4.25v2.5"
     />
     <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 15.5h3.5" />
+  </svg>
+);
+
+const BarChartIcon: FC = () => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 20 20"
+    fill="currentColor"
+    className="h-4 w-4"
+    aria-hidden="true"
+  >
+    <rect x="3" y="12" width="2.5" height="4" rx="0.5" />
+    <rect x="7" y="8" width="2.5" height="8" rx="0.5" />
+    <rect x="11" y="10" width="2.5" height="6" rx="0.5" />
+    <rect x="15" y="5" width="2.5" height="11" rx="0.5" />
   </svg>
 );
 
@@ -1032,6 +1048,12 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
           isActive: pathname.startsWith("/observatory/infra/smart-plugs"),
           label: "Smart Plugs",
           icon: <PlugIcon />,
+        },
+        {
+          href: bedrockUsageRoute(),
+          isActive: pathname.startsWith("/observatory/admin/bedrock-usage"),
+          label: "Bedrock Usage",
+          icon: <BarChartIcon />,
         },
       ];
 

@@ -1186,6 +1186,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/bedrock-usage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Bedrock Usage */
+    get: operations["get_bedrock_usage_admin_bedrock_usage_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/whoami": {
     parameters: {
       query?: never;
@@ -1440,6 +1457,30 @@ export interface components {
       /** Score */
       score: number;
       derived_metrics: components["schemas"]["MissionMetrics"];
+    };
+    /** BedrockUsageResponse */
+    BedrockUsageResponse: {
+      /** Period */
+      period: string;
+      /** Rows */
+      rows: components["schemas"]["BedrockUsageRow"][];
+    };
+    /** BedrockUsageRow */
+    BedrockUsageRow: {
+      /** User Arn */
+      user_arn: string;
+      /** Model Id */
+      model_id: string;
+      /** Invocations */
+      invocations: number;
+      /** Input Tokens */
+      input_tokens: number;
+      /** Cache Read Tokens */
+      cache_read_tokens: number;
+      /** Cache Write Tokens */
+      cache_write_tokens: number;
+      /** Output Tokens */
+      output_tokens: number;
     };
     /**
      * BulkEpisodeUploadResponse
@@ -5479,6 +5520,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AssayRunResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_bedrock_usage_admin_bedrock_usage_get: {
+    parameters: {
+      query?: {
+        period?: "day" | "week" | "month" | "all";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BedrockUsageResponse"];
         };
       };
       /** @description Validation Error */

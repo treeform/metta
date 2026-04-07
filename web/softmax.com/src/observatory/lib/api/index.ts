@@ -242,6 +242,10 @@ export type ServiceAccountResponseBase = Schemas["ServiceAccountResponseBase"];
 export type ServiceAccountCreateResponse =
   Schemas["ServiceAccountCreateResponse"];
 
+// ── Bedrock Usage ──
+export type BedrockUsageRow = Schemas["BedrockUsageRow"];
+export type BedrockUsageResponse = Schemas["BedrockUsageResponse"];
+
 // ── Smart Plugs (not in generated spec — routes have include_in_schema=False) ──
 export type SmartPlugStatus = {
   key: string;
