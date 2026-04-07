@@ -88,6 +88,23 @@ export default async function PlayersPage({
     : null;
   const selectedStageStatus = selectedFlowStage?.status ?? null;
   const tournamentNotStarted = stageContext.progress?.started !== true;
+
+  if (tournamentNotStarted) {
+    return (
+      <div className="space-y-4">
+        <ServerDebugDrain />
+        <StartTournamentButton
+          seasonName={seasonName}
+          policyCount={policies.length}
+        />
+        <SubmitForm
+          seasonName={seasonName}
+          existingPolicyVersionIds={existingPolicyVersionIds}
+        />
+      </div>
+    );
+  }
+
   const playerStages = getPlayerStages(
     stageContext.stages,
     stageContext.progress,
@@ -338,18 +355,6 @@ export default async function PlayersPage({
   return (
     <div className="space-y-4">
       <ServerDebugDrain />
-      {tournamentNotStarted && (
-        <>
-          <StartTournamentButton
-            seasonName={seasonName}
-            policyCount={policies.length}
-          />
-          <SubmitForm
-            seasonName={seasonName}
-            existingPolicyVersionIds={existingPolicyVersionIds}
-          />
-        </>
-      )}
       {showPendingState ? (
         <div className="text-foreground-muted py-4">
           This stage has not started yet.
@@ -364,7 +369,7 @@ export default async function PlayersPage({
           <PlayersSortableTable
             seasonName={seasonName}
             hasTournamentProgress={Boolean(stageContext.progress)}
-            showEnteredColumn={tournamentNotStarted}
+            showEnteredColumn={false}
             columns={stageColumns}
             rows={tableRows}
           />

@@ -135,7 +135,7 @@ export default async function SeasonPage({
     throw err;
   }
 
-  const mode = stageContext.teamSeason ? "tournament" : "freeplay";
+  const mode = "tournament" as const;
 
   const stageKindsByPool = stageContext.progress
     ? Object.fromEntries(
@@ -150,27 +150,19 @@ export default async function SeasonPage({
     (stage) => stage.kind === "score_policies",
   );
   const tabs: LinkTab[] = [
-    ...(mode !== "freeplay"
-      ? [
-          {
-            id: "players",
-            label: "Players",
-            href: seasonPlayersRoute(seasonName, { mode }),
-          },
-        ]
-      : []),
-    ...(mode !== "freeplay"
-      ? [
-          {
-            id: "matches",
-            label: "Matches",
-            href: matchesRoute(seasonName, { mode }),
-            ...(stageContext.progress
-              ? { allowedStageKinds: ["team_eval", "policy_eval"] }
-              : {}),
-          },
-        ]
-      : []),
+    {
+      id: "players",
+      label: "Players",
+      href: seasonPlayersRoute(seasonName, { mode }),
+    },
+    {
+      id: "matches",
+      label: "Matches",
+      href: matchesRoute(seasonName, { mode }),
+      ...(stageContext.progress
+        ? { allowedStageKinds: ["team_eval", "policy_eval"] }
+        : {}),
+    },
     ...(stageContext.hasTeams
       ? [
           {
