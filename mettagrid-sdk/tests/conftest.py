@@ -9,9 +9,10 @@ from mettagrid_sdk.games.cogsguard import CogsguardStateAdapter
 from mettagrid_sdk.runtime.observation import ObservationEnvelope
 from mettagrid_sdk.sdk import MettagridState
 
+from mettagrid.config.id_map import ObservationFeatureSpec
 from mettagrid.mettagrid_c import PackedCoordinate
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
-from mettagrid.simulator import AgentObservation, ObservationToken
+from mettagrid.simulator import AgentObservation, ObservationToken, VisibleTalk
 
 
 @pytest.fixture
@@ -20,7 +21,22 @@ def cogsguard_env_info() -> PolicyEnvInterface:
         "cogames.games.cogs_vs_clips.missions.machina_1"
     ).make_cogsguard_mission
     mission = make_cogsguard_mission(num_agents=4, max_steps=50)
-    return PolicyEnvInterface.from_mg_cfg(mission.make_env())
+    env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env())
+    if any(feature.name == "agent:frozen" for feature in env_info.obs_features):
+        return env_info
+
+    return env_info.model_copy(
+        update={
+            "obs_features": [
+                *env_info.obs_features,
+                ObservationFeatureSpec(
+                    id=max(feature.id for feature in env_info.obs_features) + 1,
+                    name="agent:frozen",
+                    normalization=1.0,
+                ),
+            ]
+        }
+    )
 
 
 @dataclass(slots=True)
@@ -98,8 +114,14 @@ class CogsguardCase:
             features={"agent_id": agent_id, **inventory_features, **(features or {})},
         )
 
-    def observation(self, tokens: Iterable[ObservationToken], *, agent_id: int = 0) -> AgentObservation:
-        return AgentObservation(agent_id=agent_id, tokens=list(tokens))
+    def observation(
+        self,
+        tokens: Iterable[ObservationToken],
+        *,
+        agent_id: int = 0,
+        talk: Iterable[VisibleTalk] = (),
+    ) -> AgentObservation:
+        return AgentObservation(agent_id=agent_id, tokens=list(tokens), talk=list(talk))
 
     def state(
         self,
@@ -108,10 +130,11 @@ class CogsguardCase:
         step: int,
         agent_id: int = 0,
         adapter: CogsguardStateAdapter | None = None,
+        talk: Iterable[VisibleTalk] = (),
     ) -> MettagridState:
         return (adapter or CogsguardStateAdapter()).build_state(
             ObservationEnvelope(
-                raw_observation=self.observation(tokens, agent_id=agent_id),
+                raw_observation=self.observation(tokens, agent_id=agent_id, talk=talk),
                 policy_env_info=self.policy_env_info,
                 step=step,
             )

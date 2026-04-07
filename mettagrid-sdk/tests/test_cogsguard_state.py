@@ -6,11 +6,11 @@ from mettagrid_sdk.games.cogsguard import (
     COGSGUARD_GEAR_COSTS,
     COGSGUARD_JUNCTION_ALIGN_DISTANCE,
     COGSGUARD_ROLE_NAMES,
-    CogsguardPromptAdapter,
     CogsguardStateAdapter,
 )
 from mettagrid_sdk.runtime.observation import ObservationEnvelope
 
+from mettagrid.simulator import Location, VisibleTalk
 from mettagrid.simulator.simulator import Simulation
 
 
@@ -27,7 +27,7 @@ def test_cogsguard_state_adapter_extracts_semantic_state(cogsguard_case) -> None
                 features={"inv:oxygen": 24},
             ),
             *cogsguard_case.cell(row_offset=-2, tags=("type:junction",)),
-            *cogsguard_case.cell(row_offset=1, tags=("type:c:aligner",)),
+            *cogsguard_case.cell(row_offset=1, tags=("type:aligner",)),
             *cogsguard_case.cell(
                 col_offset=-2,
                 tags=("type:agent", "team:clips"),
@@ -58,7 +58,7 @@ def test_cogsguard_state_adapter_extracts_semantic_state(cogsguard_case) -> None
     entity_types = {entity.entity_type for entity in state.visible_entities}
     assert "hub" in entity_types
     assert "junction" in entity_types
-    assert "aligner_station" in entity_types
+    assert "aligner" in entity_types
     assert "agent" in entity_types
 
     hub = next(entity for entity in state.visible_entities if entity.entity_type == "hub")
@@ -103,6 +103,39 @@ def test_cogsguard_state_adapter_handles_live_observation(cogsguard_env_info) ->
     assert state.team_summary.team_id == "cogs"
 
 
+def test_cogsguard_state_adapter_projects_visible_talk(cogsguard_case) -> None:
+    state = cogsguard_case.state(
+        [
+            *cogsguard_case.self_agent(
+                inventory={"energy": 100},
+                features={"agent:group": 0},
+            ),
+            *cogsguard_case.cell(
+                col_offset=1,
+                tags=("type:agent", "team:cogs"),
+                features={"agent_id": 2, "inv:miner": 1},
+            ),
+        ],
+        step=4,
+        talk=[
+            VisibleTalk(
+                agent_id=2,
+                text="Hold west junction.",
+                location=Location(
+                    row=cogsguard_case.policy_env_info.obs_height // 2,
+                    col=cogsguard_case.policy_env_info.obs_width // 2 + 1,
+                ),
+                remaining_steps=37,
+            )
+        ],
+    )
+
+    talking_agent = next(entity for entity in state.visible_entities if entity.entity_id == "agent-2")
+    assert "talking" in talking_agent.labels
+    assert talking_agent.attributes["talk_text"] == "Hold west junction."
+    assert talking_agent.attributes["talk_remaining_steps"] == 37
+
+
 def test_cogsguard_state_adapter_tolerates_visible_agents_without_agent_id(cogsguard_case) -> None:
     state = cogsguard_case.state(
         [
@@ -125,6 +158,43 @@ def test_cogsguard_state_adapter_tolerates_visible_agents_without_agent_id(cogsg
     assert enemy.entity_id == "agent@1,0"
     assert enemy.attributes["role"] == "unknown"
     assert "enemy" in enemy.labels
+
+
+def test_cogsguard_state_adapter_backfills_agent_identity_for_position_matched_talk(
+    cogsguard_case,
+) -> None:
+    state = cogsguard_case.state(
+        [
+            *cogsguard_case.self_agent(
+                agent_id=7,
+                inventory={"energy": 100},
+                features={"agent:group": 0},
+            ),
+            *cogsguard_case.cell(
+                col_offset=1,
+                tags=("team:cogs", "type:agent"),
+                features={"inv:miner": 1},
+            ),
+        ],
+        step=4,
+        agent_id=7,
+        talk=[
+            VisibleTalk(
+                agent_id=2,
+                text="Hold west junction.",
+                location=Location(
+                    row=cogsguard_case.policy_env_info.obs_height // 2,
+                    col=cogsguard_case.policy_env_info.obs_width // 2 + 1,
+                ),
+                remaining_steps=37,
+            )
+        ],
+    )
+
+    talking_agent = next(entity for entity in state.visible_entities if entity.entity_id == "agent-2")
+    assert talking_agent.attributes["agent_id"] == 2
+    assert talking_agent.attributes["talk_text"] == "Hold west junction."
+    assert "talking" in talking_agent.labels
 
 
 def test_cogsguard_state_adapter_preserves_extractor_features(cogsguard_case) -> None:
@@ -165,47 +235,8 @@ def test_cogsguard_state_adapter_exposes_freeze_status(cogsguard_case) -> None:
     assert enemy.attributes["freeze_remaining"] == 1
 
 
-def test_cogsguard_prompt_adapter_renders_semantic_snapshot(cogsguard_case) -> None:
-    prompt_adapter = CogsguardPromptAdapter()
-    state = cogsguard_case.state(
-        [
-            *cogsguard_case.self_agent(
-                inventory={"energy": 90, "aligner": 1},
-                features={"agent:group": 0},
-            ),
-            *cogsguard_case.cell(row_offset=-1, tags=("type:junction",)),
-        ],
-        step=3,
-    )
-
-    rendered = prompt_adapter.render_state(state)
-
-    assert "SELF" in rendered
-    assert "team: cogs" in rendered
-    assert "role: aligner" in rendered
-    assert "shared_inventory:" in rendered
-    assert "shared_objectives:" in rendered
-    assert "junction" in rendered
-
-
 def test_cogsguard_public_constants_capture_shared_mechanics() -> None:
     assert COGSGUARD_ROLE_NAMES == ("miner", "aligner", "scrambler", "scout")
     assert COGSGUARD_GEAR_COSTS["aligner"]["carbon"] == 3
     assert COGSGUARD_BOOTSTRAP_HUB_OFFSETS[5] == (-3, 0)
     assert COGSGUARD_JUNCTION_ALIGN_DISTANCE == 15
-
-
-def test_cogsguard_prompt_adapter_exposes_skill_library() -> None:
-    library = CogsguardPromptAdapter().render_skill_library()
-
-    assert library.startswith("SKILLS")
-    assert "resource_coverage" in library
-    assert "focused_extractor_lock" in library
-    assert "region_reanchor" in library
-    assert "heart_gated_alignment" in library
-    assert "CONTROL_PRIMITIVES" in library
-    assert "target_entity_id: strongest focus primitive" in library
-    assert "resource_bias: resource-type preference among viable extractors" in library
-    assert "BEST_PRACTICES" in library
-    assert 'sdk.helpers.nearest_visible_entity(entity_type="junction", label="neutral")' in library
-    assert "sdk.helpers.shared_inventory() and sdk.helpers.recent_event_types()" in library

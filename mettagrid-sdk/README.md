@@ -71,6 +71,32 @@ The important boundary is the SDK itself:
 situation for pause-and-review. There is no separate review shortcut API; if the LLM should be invoked later, the
 policy must emit a log record with a typed `review=ReviewRequest(...)`.
 
+## Communication Contract
+
+CoGames can expose different communication modes such as `vibes` or `talk`, but SDK-facing policy code should
+use one canonical contract for talk-and-walk:
+
+- send communication by returning `{"talk": "..."}` or `MacroDirective(talk="...")`
+- read nearby teammate communication from visible agent entities with `label="talking"`
+- inspect `entity.attributes["talk_text"]` and `entity.attributes["talk_remaining_steps"]`
+
+```python
+def step(sdk):
+    talking_teammates = sdk.helpers.visible_entities(entity_type="agent", label="talking")
+    if talking_teammates:
+        teammate_talk = talking_teammates[0].attributes.get("talk_text", "")
+        return {
+            "role": "aligner",
+            "target_region": "west_lane",
+            "talk": f'Copy "{str(teammate_talk)[:40]}". Holding west.',
+        }
+    return {"role": "miner", "objective": "resource_coverage", "talk": "Opening: covering oxygen."}
+```
+
+The low-level environment may still use discrete action ids internally, but higher-level policy code should not target
+`change_vibe_*` action names directly. When `talk` is disabled, `talk` may be ignored and no visible agent entity
+will carry `talk_text`, but the SDK contract itself stays the same.
+
 ## Helper Surface
 
 The default `StateHelperCatalog` is meant to answer the common questions that model-written policy code repeatedly

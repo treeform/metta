@@ -3,9 +3,11 @@ from __future__ import annotations
 from mettagrid_sdk.sdk import (
     ActionCatalog,
     ActionDescriptor,
+    ActionOutcome,
     GridPosition,
     KnownWorldState,
     LogRecord,
+    MacroDirective,
     MettagridSDK,
     MettagridState,
     ReviewRequest,
@@ -170,6 +172,54 @@ def test_sdk_exposes_scratchpad_helpers() -> None:
     assert plan.read_plan() == "# Plan\n- Bootstrap hearts\n- Rotate into aligners"
 
 
+def test_action_outcome_tracks_terminal_reason() -> None:
+    outcome = ActionOutcome(
+        action="capture_neutral_junction",
+        success=False,
+        reason="missing_heart",
+        step_started=20,
+        step_finished=24,
+        evidence=["inventory.heart=0", "junction.owner=neutral"],
+    )
+
+    assert outcome.reason == "missing_heart"
+    assert outcome.step_finished == 24
+
+
+def test_log_record_can_carry_a_typed_review_request() -> None:
+    record = LogRecord(
+        level="warning",
+        message="Still mining the same extractor after repeated stalls.",
+        step=24,
+        review=ReviewRequest(
+            trigger_name="extractor_fixation",
+            prompt="Rewrite the opening so the cog changes focus or phase.",
+            target="policy",
+        ),
+        data={"subtask": "mine_germanium"},
+    )
+
+    assert record.review is not None
+    assert record.review.trigger_name == "extractor_fixation"
+    assert record.data["subtask"] == "mine_germanium"
+
+
+def test_macro_directive_tracks_high_level_overrides() -> None:
+    directive = MacroDirective(
+        role="miner",
+        resource_bias="oxygen",
+        objective="resource_coverage",
+        talk="Hold east junction.",
+        note="opening coverage",
+        metadata={"phase": "opening"},
+    )
+
+    assert directive.role == "miner"
+    assert directive.resource_bias == "oxygen"
+    assert directive.talk == "Hold east junction."
+    assert directive.is_empty() is False
+
+
 def test_state_helper_catalog_exposes_team_and_agent_state() -> None:
     state = MettagridState(
         game="cogsguard",
@@ -198,6 +248,40 @@ def test_state_helper_catalog_exposes_team_and_agent_state() -> None:
     assert helpers.recent_event_types() == []
     assert "visible_entity_counts" in helpers.render_capability_summary()
     assert "current_objectives" not in helpers.render_capability_summary()
+
+
+def test_state_helper_catalog_surfaces_talking_entities() -> None:
+    state = MettagridState(
+        game="cogsguard",
+        self_state=SelfState(
+            entity_id="agent-3",
+            entity_type="agent",
+            position=GridPosition(x=0, y=0),
+            attributes={"agent_id": 3},
+        ),
+        visible_entities=[
+            SemanticEntity(
+                entity_id="agent-1",
+                entity_type="agent",
+                position=GridPosition(x=2, y=0),
+                labels=["agent", "friendly", "talking"],
+                attributes={"agent_id": 1, "talk_text": "Scout east extractor.", "talk_remaining_steps": 42},
+            ),
+            SemanticEntity(
+                entity_id="agent-2",
+                entity_type="agent",
+                position=GridPosition(x=1, y=0),
+                labels=["agent", "friendly", "talking"],
+                attributes={"agent_id": 2, "talk_text": "Acknowledged. Holding west.", "talk_remaining_steps": 17},
+            ),
+        ],
+    )
+    helpers = StateHelperCatalog(state)
+
+    talking_entities = helpers.visible_entities(entity_type="agent", label="talking")
+    assert [entity.attributes["agent_id"] for entity in talking_entities] == [1, 2]
+    assert talking_entities[1].attributes["talk_text"] == "Acknowledged. Holding west."
+    assert "talking" in helpers.render_capability_summary()
 
 
 def test_state_helper_catalog_summarizes_visible_entities_and_recent_events() -> None:
