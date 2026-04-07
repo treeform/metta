@@ -69,7 +69,8 @@ resource "aws_iam_policy" "minimal" {
           "iam:PassRole",
         ],
         "Resource" : [
-          "arn:aws:iam::${local.account_id}:role/skypilot-v1"
+          "arn:aws:iam::${local.account_id}:role/skypilot-v1",
+          "arn:aws:iam::${local.account_id}:role/metta-box"
         ]
       },
       {
@@ -79,7 +80,10 @@ resource "aws_iam_policy" "minimal" {
           "iam:CreateInstanceProfile",
           "iam:AddRoleToInstanceProfile"
         ],
-        "Resource" : "arn:aws:iam::${local.account_id}:instance-profile/skypilot-v1"
+        "Resource" : [
+          "arn:aws:iam::${local.account_id}:instance-profile/skypilot-v1",
+          "arn:aws:iam::${local.account_id}:instance-profile/metta-box"
+        ]
       },
       {
         "Effect" : "Allow",
@@ -150,4 +154,44 @@ resource "aws_iam_role_policy_attachment" "skypilot_v1_attach" {
 
 resource "aws_iam_access_key" "skypilot_api_server" {
   user = aws_iam_user.skypilot_api_server.name
+}
+
+# Role + instance profile for metta box sandbox instances (Bedrock access).
+resource "aws_iam_role" "sandbox_box" {
+  name = "metta-box"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Action    = "sts:AssumeRole"
+      Effect    = "Allow"
+      Principal = { Service = "ec2.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_instance_profile" "sandbox_box" {
+  name = "metta-box"
+  role = aws_iam_role.sandbox_box.name
+}
+
+resource "aws_iam_role_policy" "sandbox_box_bedrock" {
+  name = "bedrock-invoke"
+  role = aws_iam_role.sandbox_box.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid    = "BedrockInvoke"
+      Effect = "Allow"
+      Action = [
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream",
+        "bedrock:ListInferenceProfiles",
+      ]
+      Resource = [
+        "arn:aws:bedrock:*:*:inference-profile/*",
+        "arn:aws:bedrock:*:*:application-inference-profile/*",
+        "arn:aws:bedrock:*:*:foundation-model/*",
+      ]
+    }]
+  })
 }

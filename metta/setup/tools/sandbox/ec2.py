@@ -295,8 +295,9 @@ def launch_instance(
     image_id: str,
     repo: str,
     volume_size: int = 200,
+    iam_instance_profile: str | None = None,
 ) -> str:
-    result = ec2_client.run_instances(
+    kwargs: dict = dict(
         ImageId=image_id,
         InstanceType=instance_type,
         KeyName=key_name,
@@ -323,6 +324,18 @@ def launch_instance(
             }
         ],
     )
+    if iam_instance_profile:
+        kwargs["IamInstanceProfile"] = {"Name": iam_instance_profile}
+        try:
+            result = ec2_client.run_instances(**kwargs)
+            return result["Instances"][0]["InstanceId"]
+        except ec2_client.exceptions.ClientError as e:
+            if "iamInstanceProfile" in str(e):
+                print(f"WARNING: IAM instance profile '{iam_instance_profile}' not found, launching without it")
+                del kwargs["IamInstanceProfile"]
+            else:
+                raise
+    result = ec2_client.run_instances(**kwargs)
     return result["Instances"][0]["InstanceId"]
 
 

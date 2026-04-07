@@ -1,3 +1,5 @@
+import os
+import secrets
 import subprocess
 import time
 from collections import deque
@@ -17,12 +19,23 @@ from metta.common.util.text_styles import bold, cyan, green, red, yellow
 from metta.setup.utils import error, info, prompt_choice
 
 SCP_TARGETS = [
+    ("~/.claude.json", True, "Claude authentication"),
     ("~/.claude/settings.json", True, "Claude settings"),
     ("~/.claude/AGENTS.md", True, "Claude global instructions"),
     ("~/.claude/skills", False, "Claude skills"),
     ("~/.claude/plugins", False, "Claude plugins"),
     ("~/.codex/instructions.md", False, "Codex instructions"),
     ("~/.config/gh", True, "GitHub CLI config"),
+    ("~/.gitconfig", False, "Git user config"),
+]
+
+# Env vars to forward to the box's credentials.sh (transferred if set locally).
+ENV_FORWARD = [
+    "CLAUDE_CODE_USE_BEDROCK",
+    "AWS_REGION",
+    "AWS_PROFILE",
+    "ANTHROPIC_MODEL",
+    "ANTHROPIC_SMALL_FAST_MODEL",
 ]
 
 DEFAULT_INSTANCE_TYPE = "m6i.2xlarge"
@@ -332,6 +345,7 @@ def cmd_new(
     repo: Annotated[Optional[str], typer.Option("--repo", help="GitHub repo (org/name)")] = None,
     image_id: Annotated[Optional[str], typer.Option("--image-id", help="Override AMI ID")] = None,
     instance_type: Annotated[str, typer.Option("--instance-type", help="EC2 instance type")] = DEFAULT_INSTANCE_TYPE,
+    bedrock: Annotated[bool, typer.Option("--bedrock", help="Forward Bedrock env vars to the box")] = False,
 ) -> None:
     import gitta as git_lib  # noqa: PLC0415
 
@@ -409,6 +423,7 @@ def cmd_new(
         git_ref=git_ref,
         image_id=ami_id,
         repo=repo,
+        iam_instance_profile="metta-box" if bedrock else None,
     )
 
     print(f"  Instance ID: {instance_id}")
@@ -423,7 +438,7 @@ def cmd_new(
         print(f"  Try: {green(f'metta box ssh {instance_name}')}")
         return
 
-    _scp_credentials(ip, private_key_path)
+    _scp_credentials(ip, private_key_path, bedrock=bedrock)
 
     print(f"\n{green('Box is ready!')}")
     print(f"  {green(f'metta box ssh {instance_name}')}")
@@ -462,7 +477,7 @@ def _poll_for_ready(ip: str, key_path: Path, timeout: int = 600, interval: int =
     return False
 
 
-def _scp_credentials(ip: str, key_path: Path) -> None:
+def _scp_credentials(ip: str, key_path: Path, bedrock: bool = False) -> None:
     print(f"\nTransferring credentials to {bold(ip)}...")
     opts = _ssh_opts(key_path)
 
@@ -491,3 +506,29 @@ def _scp_credentials(ip: str, key_path: Path) -> None:
             print(f"  {green('Transferred')}  {label}")
         else:
             print(f"  {red('Failed')}  {label} ({raw_path})")
+
+    if bedrock:
+        exports = []
+        for var in ENV_FORWARD:
+            val = os.environ.get(var)
+            if val:
+                escaped_val = val.replace("\\", "\\\\").replace('"', '\\"')
+                exports.append(f'export {var}="{escaped_val}"')
+        if exports:
+            delimiter = f"ENVFWD_{secrets.token_hex(8)}"
+            payload = "\n".join(exports)
+            result = subprocess.run(
+                [
+                    "ssh",
+                    *opts,
+                    f"ubuntu@{ip}",
+                    "bash",
+                    "-c",
+                    f"cat >> ~/.config/metta/credentials.sh << '{delimiter}'\n{payload}\n{delimiter}",
+                ],
+                capture_output=True,
+            )
+            if result.returncode == 0:
+                print(f"  {green('Forwarded')}  {len(exports)} env vars")
+            else:
+                print(f"  {red('Failed')}  env var forwarding")
