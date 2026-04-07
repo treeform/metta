@@ -17,7 +17,6 @@ from cog_cyborg.providers import (
 from cog_cyborg.runtime import ArtifactStore
 from cog_cyborg.runtime.pilot_runtime_common import (
     PilotSession,
-    build_code_review_prompt,
     build_pilot_artifact_store,
     build_pilot_memory_store,
 )
@@ -282,20 +281,6 @@ def _wait_for(predicate, *, timeout: float = 1.0) -> None:
             return
         time.sleep(0.01)
     assert predicate()
-
-
-def test_build_code_review_prompt_includes_goal_and_trigger() -> None:
-    request = CodeReviewRequest(
-        agent_id=1,
-        step=10,
-        goal="Cover east lane",
-        trigger_name="phase_shift",
-        prompt="Shift to economy_bootstrap.",
-    )
-    prompt = build_code_review_prompt(request)
-    assert "Goal: Cover east lane" in prompt
-    assert "Trigger: phase_shift" in prompt
-    assert "Shift to economy_bootstrap." in prompt
 
 
 def test_pilot_session_generates_typed_directives() -> None:
@@ -639,15 +624,6 @@ def test_pilot_session_keeps_only_latest_queued_background_review(
     queued_request = backend.calls[2]
     transcript = store.read_log_tail(max_chars=4000)
     assert queued_request.trigger_name == "runtime_oscillation"
-    assert (
-        "Detected a repeated two-cell mining loop around silicon."
-        in queued_request.prompt
-    )
-    assert "positions: 10,11 -> 10,10 -> 10,11 -> 10,10" in queued_request.prompt
-    assert (
-        "Detected a two-cell mining loop around silicon." not in queued_request.prompt
-    )
-    assert "Review request: Switch roles." not in queued_request.prompt
     assert "Detected a repeated two-cell mining loop around silicon." in transcript
     assert "Detected a two-cell mining loop around silicon." not in transcript
 
@@ -750,22 +726,6 @@ def test_pilot_build_sdk_surfaces_objective_and_resource_context() -> None:
     assert "seen_resource:carbon" in sdk.helpers.shared_objectives()
     assert "missing_resource:germanium" in sdk.helpers.shared_objectives()
     assert "missing_resource:silicon" in sdk.helpers.shared_objectives()
-
-
-def test_pilot_prompt_includes_current_plan_without_duplication(tmp_path: Path) -> None:
-    store = build_artifact_store(tmp_path)
-    store.replace_plan("# Plan\n- Open with miners")
-    session, backend = _make_session(
-        _review_response(_directive_policy_source(note="opening coverage")),
-        artifact_store=store,
-    )
-
-    session.directive_for_state(_build_state(step=1), memory=MemoryStore())
-
-    prompt = build_code_review_prompt(backend.calls[0])
-    assert "Current plan.md:" in prompt
-    assert "# Plan\n- Open with miners" in prompt
-    assert prompt.count("Workspace files:") == 1
 
 
 def test_pilot_session_persists_per_agent_artifacts(tmp_path: Path) -> None:

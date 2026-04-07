@@ -824,7 +824,12 @@ class CyborgCogPolicy(MettagridSemanticPolicy):
         self._slanky_config = build_slanky_config(policy_env_info)
         self._starter_review_step = max(0, int(kwargs.get("starter_review_step", 160)))
         self._slanky_shared: dict[str, Any] = {}
-        self._shared_pilot_context = SharedPilotContext()
+        self._shared_pilot_context = SharedPilotContext(
+            talk_enabled=policy_env_info.talk.enabled,
+            talk_max_length=policy_env_info.talk.max_length,
+            talk_cooldown_steps=policy_env_info.talk.cooldown_steps,
+            friendly_team_size=policy_env_info.num_agents,
+        )
         self._pilot_sessions: dict[int, PilotSession] = {}
         self._pilot_session_kwargs = {
             **self._provider_session_kwargs(kwargs),

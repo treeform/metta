@@ -23,6 +23,7 @@ from mettagrid_sdk.sdk import (
 
 from cog_cyborg.runtime import ArtifactStore
 from cog_cyborg.scratchpad import parse_scratchpad_value, render_scratchpad_value
+from mettagrid.simulator import VisibleTalk
 
 
 class RecordingLogSink:
@@ -180,6 +181,7 @@ def build_state(
     status: list[str] | None = None,
     attributes: dict[str, str | int | float | bool] | None = None,
     visible_entities: list[SemanticEntity] | None = None,
+    visible_talk: list[VisibleTalk] | None = None,
     known_world: KnownWorldState | None = None,
     shared_inventory: dict[str, int] | None = None,
     shared_objectives: list[str] | None = None,
@@ -192,6 +194,26 @@ def build_state(
     }
     if attributes is not None:
         self_attributes.update(attributes)
+    resolved_visible_entities = (
+        [] if visible_entities is None else list(visible_entities)
+    )
+    if visible_talk is not None:
+        resolved_visible_entities.extend(
+            SemanticEntity(
+                entity_id=f"agent-{talk.agent_id}",
+                entity_type="agent",
+                position=GridPosition(x=talk.location.x, y=talk.location.y),
+                labels=["agent", "talking"],
+                attributes={
+                    "agent_id": talk.agent_id,
+                    "global_x": talk.location.x,
+                    "global_y": talk.location.y,
+                    "talk_text": talk.text,
+                    "talk_remaining_steps": talk.remaining_steps,
+                },
+            )
+            for talk in visible_talk
+        )
     return MettagridState(
         game="cogsguard",
         step=step,
@@ -205,7 +227,7 @@ def build_state(
             status=[] if status is None else status,
             attributes=self_attributes,
         ),
-        visible_entities=[] if visible_entities is None else visible_entities,
+        visible_entities=resolved_visible_entities,
         known_world=KnownWorldState() if known_world is None else known_world,
         team_summary=TeamSummary(
             team_id=team_id,

@@ -86,8 +86,24 @@ def coerce_bool_arg(value: Any, *, default: bool) -> bool:
     return bool(value)
 
 
+def _metadata_int(metadata: dict[str, Any], key: str) -> int | None:
+    value = metadata.get(key)
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped.isdigit():
+            return int(stripped)
+    return None
+
+
 def build_code_review_prompt(request: CodeReviewRequest) -> str:
     is_initial_generation = request.trigger_name == "initial_generation"
+    talk_enabled = bool(request.metadata.get("talk_enabled", False))
+    talk_max_length = _metadata_int(request.metadata, "talk_max_length")
+    talk_cooldown_steps = _metadata_int(request.metadata, "talk_cooldown_steps")
     sections = [
         "You are maintaining an executable live workspace for one individual Cogsguard cyborg.",
         (
@@ -151,6 +167,7 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
             '- target_region: a lane or region label such as "west_lane" when you need a broader tactical bias',
             '- resource_bias: "carbon", "oxygen", "germanium", or "silicon"',
             '- objective: "resource_coverage", "economy_bootstrap", or "aligner_pressure"',
+            "- talk: short coordination message when talk mode is enabled",
             "- note: short string",
             "Directive semantics:",
             (
@@ -165,6 +182,10 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
             "one extractor",
             "- if telemetry shows extractor oscillation or one productive extractor, prefer "
             "changing resource_bias, role, or phase over adding more helper logic",
+            "- if talk mode is enabled, use talk for concise target claims, blockers, or lane calls rather "
+            "than narrating every step",
+            "- if you keep a talk cooldown counter in memory, initialize it so step 1 can still send the "
+            "first greeting or lane claim",
             "Constraints:",
             "- never write import or from ... import lines; bounded main.py rejects them",
             "- LogRecord and ReviewRequest are already available by name inside main.py",
@@ -178,6 +199,19 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
                 "- sdk.helpers.visible_entities(...) and sdk.helpers.nearest_visible_entity(...) return "
                 "SemanticEntity values; prefer entity.entity_id / entity.position.x / entity.position.y when "
                 "reading them"
+            ),
+            (
+                "- when talk mode is enabled, nearby talking agents are ordinary SemanticEntity values with "
+                "label=talking plus talk_text / talk_remaining_steps attributes"
+            ),
+            (
+                "- only access sdk.state fields and helper methods that are explicitly documented in the SDK "
+                "reference or prompt; do not invent convenience fields such as sdk.state.just_deposited"
+            ),
+            (
+                "- if you need to notice deposits, pickups, or other milestones, use "
+                "sdk.helpers.recent_event_types(), sdk.helpers.shared_inventory(), and memory you maintain "
+                "yourself instead of assuming hidden booleans exist"
             ),
             "- treat sdk.helpers and the Cogsguard skill library as compact capability hints; do not "
             "reimplement low-level movement or mining loops in main.py",
@@ -222,6 +256,8 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
                 "- every review request must come from sdk.log.write(..., review=ReviewRequest(...)); "
                 "do not invent a separate review API or wrapper"
             ),
+            "- if talk mode is enabled, do not emit the same talk message every step; omit talk when nothing new "
+            "needs saying",
             (
                 "- if helper choice, goals, or phase logic depend on the durable plan, read it from "
                 "sdk.read_plan() and keep it current with sdk.replace_plan(...)"
@@ -249,6 +285,39 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
             request.prompt,
         ]
     )
+    if talk_enabled:
+        max_length_text = "140" if talk_max_length is None else str(talk_max_length)
+        cooldown_steps_value = (
+            50 if talk_cooldown_steps is None else talk_cooldown_steps
+        )
+        cooldown_text = str(cooldown_steps_value)
+        next_send_step = cooldown_steps_value + 1
+        following_send_step = cooldown_steps_value * 2 + 1
+        sections.extend(
+            [
+                "Talk mode:",
+                f"- talk is enabled and capped at {max_length_text} characters",
+                f"- active talk stays visible for about {cooldown_text} steps or until replaced",
+                f"- the resend cooldown is the full {cooldown_text} steps; do not invent shorter 5/10/20-step timers",
+                (
+                    f"- exact example: if you send talk on step 1, the earliest legal resend is step "
+                    f"{next_send_step}; "
+                    f"with a {cooldown_text}-step cooldown the next send window is 1 -> "
+                    f"{next_send_step} -> "
+                    f"{following_send_step}"
+                ),
+                "- emit talk by setting the talk field in your returned directive; omit it when you have nothing new "
+                "to say",
+                "- nearby teammate talk is available directly on visible talking agent entities via "
+                "entity.attributes['talk_text'] and entity.attributes['talk_remaining_steps']",
+                "- the talk field in your returned directive is fully wired: it publishes a speech bubble above "
+                "your cog and nearby talking agent entities surface that text in the observation",
+                "- if the goal requires staying together, set target_entity_id to a visible teammate such as "
+                "agent-1 so the semantic baseline shadows them instead of drifting apart",
+                "- use talk to coordinate concrete targets, blockers, lane assignments, or warnings",
+                "- prefer short actionable talk messages over narration",
+            ]
+        )
     if is_initial_generation:
         sections.extend(
             [
@@ -340,6 +409,10 @@ class CodeModeBackend:
 class SharedPilotContext:
     seen_resources: set[str] = field(default_factory=set)
     initial_shared_inventory: dict[str, int] | None = None
+    talk_enabled: bool = False
+    talk_max_length: int = 0
+    talk_cooldown_steps: int = 0
+    friendly_team_size: int = 0
 
     def reset(self) -> None:
         self.seen_resources.clear()
@@ -507,6 +580,9 @@ class PilotSession:
         metadata: dict[str, str | int | float | bool] = {
             "goal": self._goal,
             "objective": self._current_objective,
+            "talk_enabled": self._shared_context.talk_enabled,
+            "talk_max_length": self._shared_context.talk_max_length,
+            "talk_cooldown_steps": self._shared_context.talk_cooldown_steps,
         }
         with self._lock:
             self._last_seen_step = step
@@ -715,8 +791,17 @@ class PilotSession:
             extra_tags=[self._current_objective],
         )
         memory_context = memory.render_prompt_context(query, limit=6)
+        visible_teammate_count = (
+            len(sdk.state.team_summary.members)
+            if sdk.state.team_summary is not None
+            else 0
+        )
+        visible_friendly_count = 1 + visible_teammate_count
+        configured_team_size = (
+            self._shared_context.friendly_team_size or visible_friendly_count
+        )
         sections = [
-            "Strategic context for this single Cogsguard cyborg:",
+            "Strategic context for this Cogsguard cyborg:",
             f"Goal: {self._goal}",
             f"Current objective: {self._current_objective}",
             "Opening phases:",
@@ -736,6 +821,31 @@ class PilotSession:
                 "or request a review."
             ),
         ]
+        if configured_team_size > 0:
+            sections.append(f"Friendly team size: {configured_team_size}")
+        if (
+            visible_friendly_count > 0
+            and visible_friendly_count != configured_team_size
+        ):
+            sections.append(
+                f"Friendly cogs currently in local view: {visible_friendly_count}"
+            )
+        if self._shared_context.talk_enabled and 0 < configured_team_size <= 2:
+            sections.extend(
+                [
+                    "Sparse-team talk guidance:",
+                    "- with only two friendly cogs, talk only works while teammates stay in observation range",
+                    "- if you can see a teammate or their talk, react to it; do not just keep narrating your own phase",
+                    "- when you first re-establish contact with a visible teammate, a short hi or similar "
+                    "acknowledgement is a good opener before more specific coordination",
+                    "- if coordination matters, briefly set target_entity_id to a visible teammate so the baseline "
+                    "shadows them until lane or extractor assignments are synchronized",
+                    "- if you keep a talk cooldown counter in memory, initialize it so step 1 can still send the "
+                    "first greeting or lane claim",
+                    "- if the goal is still coordination-focused, keep emitting or reacting to talk across rewrites "
+                    "instead of deleting talk logic after the first phase change",
+                ]
+            )
         recent_events = _render_recent_events(sdk.state.recent_events)
         if recent_events:
             sections.extend(["Recent semantic events:", recent_events])
@@ -1025,6 +1135,7 @@ def _coerce_macro_directive(raw: Any, *, default_objective: str) -> MacroDirecti
             for key, value in raw_metadata.items()
             if isinstance(key, str) and isinstance(value, (str, int, float, bool))
         }
+    talk = raw["talk"] if "talk" in raw and isinstance(raw["talk"], str) else None
     return MacroDirective(
         role=role,
         target_entity_id=target_entity_id,
@@ -1032,6 +1143,7 @@ def _coerce_macro_directive(raw: Any, *, default_objective: str) -> MacroDirecti
         resource_bias=resource_bias,
         objective=objective,
         note=note,
+        talk=talk,
         metadata=metadata,
     )
 

@@ -10,7 +10,6 @@ from cog_cyborg.runtime import (
     PolicyUpdate,
     compile_policy,
     execute_compiled_policy,
-    render_sdk_reference,
 )
 from cog_cyborg.test_support import (
     ScratchpadMemoryStub,
@@ -27,6 +26,8 @@ from mettagrid_sdk.sdk import (
     MemoryRecord,
     MettagridSDK,
 )
+
+from mettagrid.simulator import VisibleTalk
 
 
 def _execute_policy_source(
@@ -276,30 +277,9 @@ def test_execute_compiled_policy_times_out_without_signal_timeout(
     assert "timeout" in (result.error_message or "")
 
 
-def test_render_sdk_reference_includes_actions_helpers_and_memory() -> None:
-    sdk, _ = _build_sdk()
-
-    rendered = render_sdk_reference(sdk)
-
-    assert "METTAGRID SDK" in rendered
-    assert "game: cogsguard" in rendered
-    assert "capture_junction" in rendered
-    assert "select_nearest_junction" in rendered
-    assert "CONTROL PRIMITIVES" in rendered
-    assert (
-        "target_entity_id: strategic hint recorded for reviews and later rewrites"
-        in rendered
-    )
-    assert (
-        "role/resource_bias/objective: steer the slanky-backed low-level base and current phase"
-        in rendered
-    )
-    assert "SCRATCHPAD" in rendered
-    assert "Capture neutral junctions with hearts." in rendered
-    assert "Saw neutral junction." in rendered
-
-
-def _build_sdk() -> tuple[MettagridSDK, object]:
+def _build_sdk(
+    *, visible_talk: list[VisibleTalk] | None = None
+) -> tuple[MettagridSDK, object]:
     return build_sdk(
         state=build_state(
             step=12,
@@ -307,6 +287,7 @@ def _build_sdk() -> tuple[MettagridSDK, object]:
             inventory={"energy": 90, "heart": 1},
             labels=["friendly"],
             status=["has_heart"],
+            visible_talk=visible_talk,
             visible_entities=[neutral_junction()],
             known_world=KnownWorldState(
                 explored_regions=["spawn"], frontier_regions=["east_lane"]

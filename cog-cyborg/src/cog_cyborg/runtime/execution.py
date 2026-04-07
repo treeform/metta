@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import inspect
+import json
 import signal
 import threading
 import time
@@ -155,6 +156,21 @@ def render_sdk_reference(sdk: MettagridSDK, *, memory_limit: int = 5) -> str:
         ", ".join(f"{name}={visible_counts[name]}" for name in sorted(visible_counts))
         or "none"
     )
+    talking_entities = [
+        entity
+        for entity in state.visible_entities
+        if isinstance(entity.attributes.get("talk_text"), str)
+        and entity.attributes.get("talk_text")
+    ]
+    talk_text = (
+        ", ".join(
+            f"{entity.entity_id}:{entity.attributes.get('talk_remaining_steps', 0)}:"
+            f"{json.dumps(str(entity.attributes.get('talk_text', '')))}"
+            for entity in talking_entities[:3]
+        )
+        if talking_entities
+        else "none"
+    )
     action_lines = [
         f"- {action.name}: {action.description}"
         for action in sdk.actions.list_actions()
@@ -197,14 +213,21 @@ def render_sdk_reference(sdk: MettagridSDK, *, memory_limit: int = 5) -> str:
             f"self: {state.self_state.entity_id} role={state.self_state.role} "
             f"pos=({state.self_state.position.x}, {state.self_state.position.y})",
             f"visible_entities: {visible_text}",
+            f"talking_entities: {talk_text}",
             "ACTIONS",
             *action_lines,
             "HELPERS",
             *helper_lines,
+            "STATE CONTRACT",
+            "- only use sdk.state fields and helper methods that are explicitly surfaced here or in the SDK docs",
+            "- do not invent convenience fields such as sdk.state.just_deposited",
+            "- infer milestones from recent_event_types(), shared_inventory(), and your own memory state",
             "CONTROL PRIMITIVES",
             "- role/resource_bias/objective: steer the slanky-backed low-level base and current phase",
             "- target_entity_id: strategic hint recorded for reviews and later rewrites",
             "- target_region: broader strategic hint for reviews and later rewrites",
+            "- talk: optional <=140-char coordination message; when talk mode is enabled it is the live "
+            "speech-bubble field that shows up on nearby talking agent entities",
             "PROGRESS",
             *progress_lines,
             "COGSGUARD NOTES",

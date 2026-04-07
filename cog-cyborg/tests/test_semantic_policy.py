@@ -20,6 +20,7 @@ from mettagrid_sdk.sdk import (
 )
 
 from cogames.games.cogs_vs_clips.missions.machina_1 import make_cogsguard_mission
+from mettagrid.config.mettagrid_config import TalkConfig
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.simulator.simulator import Simulation
 
@@ -234,6 +235,164 @@ def test_semantic_policy_resets_resource_bias_after_directive_step(
     assert agent_policy._resource_bias == "carbon"
 
 
+def test_semantic_policy_emits_talk_sidecars_when_talk_mode_enabled(
+    cogsguard_env_info,
+) -> None:
+    talk_env_info = cogsguard_env_info.model_copy(
+        update={"talk": TalkConfig(enabled=True, max_length=140, cooldown_steps=50)}
+    )
+    mission = make_cogsguard_mission(num_agents=8, max_steps=20)
+    sim = Simulation(mission.make_env())
+    agent_policy = MettagridSemanticPolicy(talk_env_info).agent_policy(0)
+    agent_policy._macro_directive = lambda state: MacroDirective(  # type: ignore[method-assign]
+        objective="resource_coverage",
+        talk="Scout east extractor and reply if blocked.",
+    )
+
+    action = agent_policy.step(sim.agent(0).observation)
+
+    assert action.name in talk_env_info.action_names
+    assert action.talk == "Scout east extractor and reply if blocked."
+    assert (
+        agent_policy.infos["directive_talk"]
+        == "Scout east extractor and reply if blocked."
+    )
+
+
+def test_semantic_policy_sanitizes_talk_to_one_line_and_max_length(
+    cogsguard_env_info,
+) -> None:
+    talk_env_info = cogsguard_env_info.model_copy(
+        update={"talk": TalkConfig(enabled=True, max_length=24, cooldown_steps=50)}
+    )
+    agent_policy = MettagridSemanticPolicy(talk_env_info).agent_policy(0)
+
+    directive = agent_policy._sanitize_macro_directive(  # type: ignore[attr-defined]
+        MacroDirective(talk="  Hold\nwest  junction and wait.  ")
+    )
+
+    assert directive.talk == "Hold west junction and w"
+
+
+def test_semantic_policy_surfaces_latest_visible_talk_metadata(
+    cogsguard_env_info,
+) -> None:
+    talk_env_info = cogsguard_env_info.model_copy(
+        update={"talk": TalkConfig(enabled=True, max_length=140, cooldown_steps=50)}
+    )
+    agent_policy = MettagridSemanticPolicy(talk_env_info).agent_policy(0)
+    state = MettagridState(
+        game="cogsguard",
+        step=12,
+        self_state=SelfState(
+            entity_id="agent-0",
+            entity_type="agent",
+            position=GridPosition(x=0, y=0),
+            attributes={"agent_id": 0, "team": "cogs", "global_x": 0, "global_y": 0},
+            inventory={"energy": 100},
+        ),
+        visible_entities=[
+            SemanticEntity(
+                entity_id="agent-1",
+                entity_type="agent",
+                position=GridPosition(x=1, y=0),
+                labels=["agent", "friendly", "talking"],
+                attributes={
+                    "agent_id": 1,
+                    "team": "cogs",
+                    "global_x": 1,
+                    "global_y": 0,
+                    "talk_text": "Cover east lane.",
+                    "talk_remaining_steps": 30,
+                },
+            )
+        ],
+        team_summary=TeamSummary(team_id="cogs"),
+    )
+    agent_policy._macro_directive = lambda current_state: MacroDirective(
+        objective="resource_coverage"
+    )  # type: ignore[method-assign]
+
+    agent_policy.evaluate_state(state)
+
+    assert agent_policy.infos["visible_talk_count"] == 1
+    assert agent_policy.infos["latest_visible_talk"] == "Cover east lane."
+    assert agent_policy.infos["latest_visible_talk_agent_id"] == 1
+
+
+def test_semantic_policy_suppresses_talk_until_cooldown_expires(
+    cogsguard_env_info,
+) -> None:
+    talk_env_info = cogsguard_env_info.model_copy(
+        update={"talk": TalkConfig(enabled=True, max_length=140, cooldown_steps=50)}
+    )
+    agent_policy = MettagridSemanticPolicy(talk_env_info).agent_policy(0)
+    agent_policy._macro_directive = lambda current_state: MacroDirective(  # type: ignore[method-assign]
+        objective="resource_coverage",
+        talk=f"Step {current_state.step}",
+    )
+    base_state = MettagridState(
+        game="cogsguard",
+        self_state=SelfState(
+            entity_id="agent-0",
+            entity_type="agent",
+            position=GridPosition(x=0, y=0),
+            attributes={"agent_id": 0, "team": "cogs", "global_x": 0, "global_y": 0},
+            inventory={"energy": 100},
+        ),
+        team_summary=TeamSummary(team_id="cogs"),
+    )
+
+    first = agent_policy.evaluate_state(base_state.model_copy(update={"step": 10}))
+    second = agent_policy.evaluate_state(base_state.model_copy(update={"step": 20}))
+    third = agent_policy.evaluate_state(base_state.model_copy(update={"step": 60}))
+
+    assert first.talk == "Step 10"
+    assert second.talk is None
+    assert third.talk == "Step 60"
+
+
+def test_semantic_policy_follows_visible_teammate_when_directed(
+    cogsguard_env_info,
+) -> None:
+    agent_policy = MettagridSemanticPolicy(cogsguard_env_info).agent_policy(0)
+    agent_policy._macro_directive = lambda current_state: MacroDirective(  # type: ignore[method-assign]
+        objective="resource_coverage",
+        target_entity_id="agent-1",
+    )
+    state = MettagridState(
+        game="cogsguard",
+        step=12,
+        self_state=SelfState(
+            entity_id="agent-0",
+            entity_type="agent",
+            position=GridPosition(x=0, y=0),
+            attributes={"agent_id": 0, "team": "cogs", "global_x": 0, "global_y": 0},
+            inventory={"hp": 100, "miner": 1},
+        ),
+        visible_entities=[
+            SemanticEntity(
+                entity_id="agent-1",
+                entity_type="agent",
+                position=GridPosition(x=3, y=0),
+                labels=["agent", "friendly"],
+                attributes={
+                    "agent_id": 1,
+                    "team": "cogs",
+                    "global_x": 3,
+                    "global_y": 0,
+                },
+            )
+        ],
+        team_summary=TeamSummary(team_id="cogs"),
+    )
+
+    action = agent_policy.evaluate_state(state)
+
+    assert action.name == "move_east"
+    assert agent_policy.infos["directive_target_entity_id"] == "agent-1"
+
+
 def test_semantic_policy_uses_independent_world_models(cogsguard_env_info) -> None:
     policy = MettagridSemanticPolicy(cogsguard_env_info)
 
@@ -414,6 +573,53 @@ def test_aligner_target_claims_reduce_same_junction_collisions(
 
     assert target is not None
     assert target.position == (6, 0)
+
+
+def test_semantic_policy_clears_claims_before_following_teammate(
+    cogsguard_env_info,
+) -> None:
+    policy = MettagridSemanticPolicy(cogsguard_env_info).agent_policy(0)
+    state = MettagridState(
+        game="cogsguard",
+        step=120,
+        self_state=SelfState(
+            entity_id="agent-0",
+            entity_type="agent",
+            position=GridPosition(x=0, y=0),
+            attributes={"global_x": 0, "global_y": 0, "team": "cogs"},
+            inventory={"aligner": 1, "hp": 100},
+        ),
+        visible_entities=[
+            SemanticEntity(
+                entity_id="agent-1",
+                entity_type="agent",
+                position=GridPosition(x=2, y=0),
+                attributes={"global_x": 2, "global_y": 0, "team": "cogs"},
+            ),
+            SemanticEntity(
+                entity_id="junction@5,0",
+                entity_type="junction",
+                position=GridPosition(x=5, y=0),
+                attributes={"global_x": 5, "global_y": 0},
+            ),
+        ],
+        team_summary=TeamSummary(team_id="cogs"),
+    )
+    policy._world_model.update(state)
+    policy._step_index = 120
+    policy._current_directive = MacroDirective(
+        role="aligner", target_entity_id="agent-1"
+    )
+    policy._claim_target((5, 0))
+    policy._set_sticky_target((5, 0), "junction")
+
+    _action, summary = policy._choose_action(state, "aligner")
+
+    assert summary in {"follow_teammate", "follow_teammate_hold"}
+    assert policy._claimed_target is None
+    assert (5, 0) not in policy._shared_claims
+    assert policy._sticky_target_position is None
+    assert policy._sticky_target_kind is None
 
 
 def test_semantic_policy_uses_directive_target_entity_for_aligner_choice(

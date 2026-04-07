@@ -222,6 +222,10 @@ class SemanticCogAgentPolicy(AgentPolicy):
         self._step_index = 0
         self._action_names = set(policy_env_info.action_names)
         self._vibe_actions = set(policy_env_info.vibe_action_names)
+        self._talk_enabled = policy_env_info.talk.enabled
+        self._talk_max_length = policy_env_info.talk.max_length
+        self._talk_cooldown_steps = policy_env_info.talk.cooldown_steps
+        self._last_sent_talk_step: int | None = None
         self._fallback_action = (
             "noop" if "noop" in self._action_names else policy_env_info.action_names[0]
         )
@@ -285,8 +289,29 @@ class SemanticCogAgentPolicy(AgentPolicy):
             state, objective=directive.objective
         )
         action, summary = self._choose_action(state, role)
+        if self._talk_enabled:
+            step = state.step or self._step_index
+            talk = directive.talk if self._talk_ready(step=step) else None
+            if talk is not None:
+                self._last_sent_talk_step = step
+                action = Action(name=action.name, vibe=action.vibe, talk=talk)
         self._record_navigation_observation(current_pos, summary)
         macro_snapshot = self._macro_snapshot(state, role)
+        talking_entities = sorted(
+            [
+                entity
+                for entity in state.visible_entities
+                if isinstance(entity.attributes.get("talk_text"), str)
+                and entity.attributes.get("talk_text")
+            ],
+            key=lambda entity: (
+                -int(entity.attributes.get("talk_remaining_steps", 0)),
+                entity.position.y,
+                entity.position.x,
+                entity.entity_id,
+            ),
+        )
+        latest_visible_talk = talking_entities[0] if talking_entities else None
         self._infos = {
             "role": role,
             "subtask": summary,
@@ -305,8 +330,20 @@ class SemanticCogAgentPolicy(AgentPolicy):
             "directive_resource_bias": directive.resource_bias or "",
             "directive_objective": directive.objective or "",
             "directive_note": directive.note,
+            "directive_talk": directive.talk or "",
             "directive_target_entity_id": directive.target_entity_id or "",
             "directive_target_region": directive.target_region or "",
+            "visible_talk_count": len(talking_entities),
+            "latest_visible_talk": (
+                ""
+                if latest_visible_talk is None
+                else str(latest_visible_talk.attributes.get("talk_text", ""))
+            ),
+            "latest_visible_talk_agent_id": (
+                -1
+                if latest_visible_talk is None
+                else int(latest_visible_talk.attributes.get("agent_id", -1))
+            ),
             **macro_snapshot,
         }
         self._previous_state = state
@@ -331,6 +368,7 @@ class SemanticCogAgentPolicy(AgentPolicy):
         self._clear_target_claim()
         self._clear_sticky_target()
         self._current_directive = MacroDirective()
+        self._last_sent_talk_step = None
         self._infos = {}
 
     def _macro_directive(self, state: MettagridState) -> MacroDirective:
@@ -363,12 +401,18 @@ class SemanticCogAgentPolicy(AgentPolicy):
             if directive.target_region is not None
             else None
         )
+        talk = None
+        if self._talk_enabled and directive.talk is not None:
+            normalized_talk = " ".join(directive.talk.split()).strip()
+            if normalized_talk:
+                talk = normalized_talk[: self._talk_max_length]
         return MacroDirective(
             role=role,
             target_entity_id=target_entity_id or None,
             target_region=target_region or None,
             resource_bias=resource_bias,
             objective=objective or None,
+            talk=talk,
             note=note,
             metadata=dict(directive.metadata),
         )
@@ -423,6 +467,12 @@ class SemanticCogAgentPolicy(AgentPolicy):
 
         if self._stalled_steps >= 12:
             return self._unstick_action(state, role)
+
+        teammate_target = self._directive_teammate_target(state)
+        if teammate_target is not None:
+            self._clear_target_claim()
+            self._clear_sticky_target()
+            return self._follow_teammate(state, teammate_target)
 
         if role != "miner" and _h.needs_emergency_mining(state):
             return self._miner_action(state, summary_prefix="emergency_")
@@ -615,6 +665,34 @@ class SemanticCogAgentPolicy(AgentPolicy):
         return self._move_to_position(
             state, entity.position, summary=summary, vibe=vibe
         )
+
+    def _follow_teammate(
+        self, state: MettagridState, teammate: SemanticEntity
+    ) -> tuple[Action, str]:
+        current_pos = _h.absolute_position(state)
+        teammate_pos = (
+            _h.attr_int(teammate, "global_x", teammate.position.x),
+            _h.attr_int(teammate, "global_y", teammate.position.y),
+        )
+        self._current_target_position = teammate_pos
+        self._current_target_kind = "agent"
+        if _h.manhattan(current_pos, teammate_pos) <= 2:
+            return self._hold(summary="follow_teammate_hold")
+
+        blocked = self._world_model.occupied_cells()
+        adjacent_cells = [
+            (teammate_pos[0] + dx, teammate_pos[1] + dy)
+            for dx, dy in _h._MOVE_DELTAS.values()
+            if (teammate_pos[0] + dx, teammate_pos[1] + dy) not in blocked
+        ]
+        if not adjacent_cells:
+            return self._hold(summary="follow_teammate_hold")
+
+        follow_target = min(
+            adjacent_cells,
+            key=lambda position: (_h.manhattan(current_pos, position), position),
+        )
+        return self._move_to_position(state, follow_target, summary="follow_teammate")
 
     def _move_to_position(
         self,
@@ -1137,6 +1215,21 @@ class SemanticCogAgentPolicy(AgentPolicy):
                 return entity
         return None
 
+    def _directive_teammate_target(
+        self, state: MettagridState
+    ) -> SemanticEntity | None:
+        target_entity_id = self._current_directive.target_entity_id
+        if target_entity_id is None:
+            return None
+        team_id = _h.team_id(state)
+        for entity in state.visible_entities:
+            if entity.entity_type != "agent" or entity.entity_id != target_entity_id:
+                continue
+            if _h.attr_str(entity, "team") != team_id:
+                continue
+            return entity
+        return None
+
     def _preferred_scramble_target(self, state: MettagridState) -> KnownEntity | None:
         candidate = self._best_scramble_target(state)
         sticky = self._sticky_scramble_target(state)
@@ -1407,6 +1500,15 @@ class SemanticCogAgentPolicy(AgentPolicy):
             )
         )
         self._oscillation_steps = self._extractor_oscillation_length()
+
+    def _talk_ready(self, *, step: int) -> bool:
+        if not self._talk_enabled:
+            return False
+        if self._current_directive.talk is None:
+            return False
+        if self._last_sent_talk_step is None:
+            return True
+        return step - self._last_sent_talk_step >= self._talk_cooldown_steps
 
     def _extractor_oscillation_length(self) -> int:
         if len(self._recent_navigation) < 2:

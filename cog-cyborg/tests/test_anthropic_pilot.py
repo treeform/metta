@@ -21,18 +21,23 @@ from cogas_agents.policy.scripted_agent.slanky.policy import (
 )
 from cog_cyborg.memory import MemoryStore
 from cog_cyborg.policy.anthropic_pilot import (
+    AnthropicCogletPolicy,
     AnthropicCyborgPolicy,
     AnthropicPilotSession,
 )
 from cog_cyborg.provider_utils import DEFAULT_ANTHROPIC_MODEL, DEFAULT_BEDROCK_MODEL
+from cog_cyborg.runtime.pilot_runtime_common import SharedPilotContext
 from cog_cyborg.test_support import build_artifact_store
 from cog_cyborg.test_support import build_state as _support_build_state
 from mettagrid_sdk.sdk import (
+    MacroDirective,
     SemanticEvent,
 )
 
 from cogames.games.cogs_vs_clips.missions.machina_1 import make_cogsguard_mission
+from mettagrid.config.mettagrid_config import TalkConfig
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
+from mettagrid.simulator import Location, VisibleTalk
 from mettagrid.simulator.simulator import Simulation
 
 
@@ -56,6 +61,24 @@ class _FakeMessages:
 class _FakeClient:
     def __init__(self, texts: str | list[str]) -> None:
         self.messages = _FakeMessages(texts)
+
+
+class _DirectivePilotSession:
+    def __init__(self, directive_factory) -> None:
+        self.artifact_store = None
+        self.generation_count = 1
+        self.current_objective = "resource_coverage"
+        self.last_generation_reason = "initial_generation"
+        self.last_generation_step: int | None = None
+        self._directive_factory = directive_factory
+
+    def directive_for_state(self, state, memory) -> MacroDirective:
+        directive = self._directive_factory(state, memory)
+        self.current_objective = directive.objective or "resource_coverage"
+        return directive
+
+    def debug_snapshot(self) -> dict[str, object]:
+        return {"events": []}
 
 
 def _directive_policy_source(
@@ -115,6 +138,7 @@ def _build_state(
     agent_id: int = 2,
     shared_inventory: dict[str, int] | None = None,
     inventory: dict[str, int] | None = None,
+    visible_talk: list[VisibleTalk] | None = None,
     recent_events: list[SemanticEvent] | None = None,
 ):
     return _support_build_state(
@@ -122,6 +146,7 @@ def _build_state(
         agent_id=agent_id,
         shared_inventory=shared_inventory,
         inventory=inventory,
+        visible_talk=visible_talk,
         recent_events=recent_events,
     )
 
@@ -232,6 +257,141 @@ def test_anthropic_cyborg_policy_parses_record_step_traces_false_string() -> Non
     )
 
     assert cast(Any, policy)._pilot_session_kwargs["record_step_traces"] is False
+
+
+def test_anthropic_pilot_session_preserves_explicit_talk_directive_field() -> None:
+    session = AnthropicPilotSession(
+        client=_FakeClient(
+            _review_response(
+                "\n".join(
+                    [
+                        "def step(sdk):",
+                        "    return {",
+                        "        'role': 'miner',",
+                        "        'objective': 'resource_coverage',",
+                        "        'talk': 'Scout east lane.',",
+                        "        'note': 'opening coverage',",
+                        "    }",
+                    ]
+                )
+            )
+        ),
+        model="fake",
+    )
+
+    directive = session.directive_for_state(_build_state(step=1), memory=MemoryStore())
+
+    assert directive.role == "miner"
+    assert directive.talk == "Scout east lane."
+
+
+def test_anthropic_pilot_prompt_includes_visible_talk_and_preserves_talk_reply() -> (
+    None
+):
+    fake_client = _FakeClient(
+        _review_response(
+            "\n".join(
+                [
+                    "def step(sdk):",
+                    "    return {",
+                    "        'role': 'miner',",
+                    "        'objective': 'resource_coverage',",
+                    "        'talk': 'Apples heard, bananas confirmed.',",
+                    "    }",
+                ]
+            )
+        )
+    )
+    session = AnthropicPilotSession(
+        client=fake_client,
+        model="fake",
+        shared_context=SharedPilotContext(
+            talk_enabled=True, talk_max_length=140, talk_cooldown_steps=50
+        ),
+    )
+
+    directive = session.directive_for_state(
+        _build_state(
+            step=51,
+            visible_talk=[
+                VisibleTalk(
+                    agent_id=1,
+                    location=Location(row=0, col=1),
+                    text="Apples on west lane.",
+                    remaining_steps=12,
+                ),
+                VisibleTalk(
+                    agent_id=2,
+                    location=Location(row=0, col=2),
+                    text="Bananas on east lane.",
+                    remaining_steps=11,
+                ),
+            ],
+        ),
+        memory=MemoryStore(),
+    )
+    assert directive.talk == "Apples heard, bananas confirmed."
+
+
+def test_anthropic_agent_policy_does_not_autofill_startup_talk_when_llm_omits_it() -> (
+    None
+):
+    mission = make_cogsguard_mission(num_agents=1, max_steps=20)
+    env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env()).model_copy(
+        update={"talk": TalkConfig(enabled=True, max_length=140, cooldown_steps=50)}
+    )
+    agent_policy = cast(
+        AnthropicCogletPolicy,
+        AnthropicCyborgPolicy(
+            env_info, model="fake", client=_FakeClient("")
+        ).agent_policy(0),
+    )
+    cast(Any, agent_policy)._pilot_session = _DirectivePilotSession(
+        lambda state, memory: MacroDirective(
+            role="miner", objective="resource_coverage", resource_bias="oxygen"
+        )
+    )
+
+    action = agent_policy.evaluate_state(_build_state(step=1, agent_id=0))
+
+    assert action.talk is None
+
+
+def test_anthropic_agent_policy_does_not_autofill_reply_talk_for_visible_teammate_message() -> (
+    None
+):
+    mission = make_cogsguard_mission(num_agents=2, max_steps=80)
+    env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env()).model_copy(
+        update={"talk": TalkConfig(enabled=True, max_length=140, cooldown_steps=50)}
+    )
+    agent_policy = cast(
+        AnthropicCogletPolicy,
+        AnthropicCyborgPolicy(
+            env_info, model="fake", client=_FakeClient("")
+        ).agent_policy(0),
+    )
+    cast(Any, agent_policy)._pilot_session = _DirectivePilotSession(
+        lambda state, memory: MacroDirective(
+            role="aligner", objective="aligner_pressure", target_region="west_lane"
+        )
+    )
+
+    action = agent_policy.evaluate_state(
+        _build_state(
+            step=51,
+            agent_id=0,
+            visible_talk=[
+                VisibleTalk(
+                    agent_id=1,
+                    location=Location(row=0, col=1),
+                    text="Holding west junction.",
+                    remaining_steps=25,
+                )
+            ],
+        )
+    )
+
+    assert action.talk is None
 
 
 def test_anthropic_cyborg_policy_parses_starter_review_step_string() -> None:
