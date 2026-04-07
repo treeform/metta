@@ -1,11 +1,10 @@
+import { MatchesTable } from "@observatory/components/MatchesTable";
 import { PaginatedControls } from "@observatory/components/PaginatedControls";
 import { StyledLink } from "@observatory/components/StyledLink";
 import type { PolicySummary, SeasonMatchSummary } from "@observatory/lib/api";
-import { matchesRoute, policyVersionRoute } from "@observatory/lib/routes";
+import { matchesRoute } from "@observatory/lib/routes";
 import type { SeasonTabMode } from "@observatory/lib/tournament/tabMode";
 
-import { MatchesTable } from "../MatchesTable";
-import { formatPolicyDisplay } from "../utils";
 import { MatchFilters } from "./MatchFilters";
 
 export function MatchesContent({
@@ -56,16 +55,6 @@ export function MatchesContent({
               theme="muted"
             >
               {match.pool_name}
-            </StyledLink>
-          )}
-          renderPlayerLink={(p, i) => (
-            <StyledLink
-              key={i}
-              href={policyVersionRoute(p.policy.id)}
-              theme="muted"
-              className="font-mono text-xs"
-            >
-              {formatPolicyDisplay(p)}
             </StyledLink>
           )}
         />

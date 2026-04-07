@@ -2257,4 +2257,255 @@ def create_tournament_router() -> APIRouter:
             )
         return await _build_score_policies_leaderboard(session, commissioner)
 
+    # ── Lineage overview endpoints ─────────────────────────────────────────
+
+    class PolicyRanking(BaseModel):
+        season_name: str = Field(description="Season this ranking is from")
+        pool_name: str = Field(description="Pool within the season")
+        rank: int = Field(description="1-indexed position on the leaderboard")
+        score: float = Field(description="Leaderboard score")
+        match_count: int = Field(description="Number of matches played in this pool")
+
+    async def _get_rankings_for_policy_version(
+        session: AsyncSession,
+        policy_version_id: UUID,
+        *,
+        is_softmax: bool,
+    ) -> list[PolicyRanking]:
+        """Compute rankings for a policy version across all seasons it participates in."""
+        memberships = (
+            await session.execute(
+                select(
+                    Pool.name,
+                    col(Season.name).label("season_name"),  # type: ignore[arg-type]
+                    col(Season.id).label("season_id"),  # type: ignore[arg-type]
+                )
+                .select_from(PoolPlayer)
+                .join(PoolPlayer.pool)
+                .join(Pool.season)
+                .where(PoolPlayer.policy_version_id == policy_version_id)
+                .where(col(Season.canonical).is_(True))
+                .where(col(Season.disabled_at).is_(None))
+                .where(col(Season.public).is_(True) if not is_softmax else True)
+            )
+        ).all()
+
+        # Group by season, collecting all pool names the policy participates in.
+        season_pools: dict[str, tuple[UUID, set[str]]] = {}  # season_name -> (season_id, {pool_names})
+        for pool_name, season_name, season_id in memberships:
+            if season_name not in tournament_registry.SEASONS:
+                continue
+            entry = season_pools.get(season_name)
+            if entry is None:
+                season_pools[season_name] = (season_id, {pool_name or "default"})
+            else:
+                entry[1].add(pool_name or "default")
+
+        # Resolve leaderboard pools for each season.
+        leaderboard_pool_ids: list[UUID] = []
+        pool_info: dict[UUID, tuple[str, str]] = {}  # leaderboard_pool_id -> (season_name, pool_name)
+        for season_name, (season_id, _member_pool_names) in season_pools.items():
+            commissioner = await build_commissioner(season_name, season_id=season_id)
+            if not _include_commissioner_in_user_summaries(commissioner):
+                continue
+            lb_pool = (
+                await session.execute(
+                    select(Pool).where(Pool.season_id == season_id).where(Pool.name == commissioner.leaderboard_pool)
+                )
+            ).scalar_one_or_none()
+            if lb_pool is None:
+                continue
+            leaderboard_pool_ids.append(lb_pool.id)
+            # Use the leaderboard pool name for display.
+            pool_info[lb_pool.id] = (season_name, commissioner.leaderboard_pool)
+
+        rank_rows_by_pool = await get_freeplay_leaderboard_ranks_for_policy_ids(
+            session,
+            leaderboard_pool_ids=leaderboard_pool_ids,
+            target_policy_version_ids={policy_version_id},
+        )
+
+        rankings: list[PolicyRanking] = []
+        for pool_id, (season_name, pool_name) in pool_info.items():
+            rank_row = rank_rows_by_pool.get(pool_id, {}).get(policy_version_id)
+            if rank_row is None:
+                continue
+            rankings.append(
+                PolicyRanking(
+                    season_name=season_name,
+                    pool_name=pool_name,
+                    rank=rank_row.rank,
+                    score=rank_row.score,
+                    match_count=rank_row.match_count,
+                )
+            )
+        return rankings
+
+    @router.get("/policies/{policy_version_id}/rankings")
+    @timed_http_handler
+    async def get_policy_rankings(
+        policy_version_id: UUID,
+        user: MaybeAuthenticatedUser,
+        session: AsyncSession = Depends(get_session),
+    ) -> list[PolicyRanking]:
+        """Get leaderboard rankings for a policy version across all seasons it participates in."""
+        is_softmax = user is not None and user.is_softmax_team_member
+        return await _get_rankings_for_policy_version(session, policy_version_id, is_softmax=is_softmax)
+
+    @router.get("/policies/{policy_version_id}/cross-season-matches")
+    @timed_http_handler
+    async def get_cross_season_matches(
+        policy_version_id: UUID,
+        user: MaybeAuthenticatedUser,
+        session: AsyncSession = Depends(get_session),
+        limit: int = Query(default=50, le=200),
+        offset: int = Query(default=0, ge=0),
+    ) -> list[MatchResponse]:
+        """Get matches for a policy version across all seasons."""
+        is_softmax = user is not None and user.is_softmax_team_member
+
+        subq = (
+            select(MatchPlayer.match_id)
+            .join(MatchPlayer.pool_player)
+            .where(PoolPlayer.policy_version_id == policy_version_id)
+        )
+
+        query = (
+            select(Match, JobRequest.episode_id, JobRequest.error)
+            .outerjoin(Match.job)
+            .join(Match.pool)
+            .join(Pool.season)
+            .where(col(Match.id).in_(subq))
+            .where(col(Season.canonical).is_(True))
+        )
+        if not is_softmax:
+            query = query.where(col(Season.public).is_(True))
+
+        query = (
+            query.order_by(col(Match.created_at).desc())
+            .limit(limit)
+            .offset(offset)
+            .options(
+                selectinload(Match.players).options(
+                    selectinload(MatchPlayer.pool_player).options(
+                        selectinload(PoolPlayer.policy_version).options(
+                            selectinload(PolicyVersion.policy),
+                            raiseload("*"),
+                        ),
+                        raiseload("*"),
+                    ),
+                    raiseload("*"),
+                ),
+                selectinload(Match.pool).options(
+                    selectinload(Pool.season).raiseload("*"),
+                    raiseload("*"),
+                ),
+                raiseload("*"),
+            )
+        )
+
+        rows = (await session.execute(query)).all()
+        return [_match_response(m, m.pool.season.name, episode_id, error) for m, episode_id, error in rows]
+
+    class PolicyVersionScore(BaseModel):
+        version: int
+        policy_version_id: UUID
+        season_name: str
+        pool_name: str
+        score: float
+        score_stddev: float | None
+        match_count: int
+
+    @router.get("/lineages/{policy_id}/version-scores")
+    @timed_http_handler
+    async def get_policy_version_scores(
+        policy_id: UUID,
+        user: MaybeAuthenticatedUser,
+        session: AsyncSession = Depends(get_session),
+        limit: int = Query(default=100, le=500),
+        offset: int = Query(default=0, ge=0),
+    ) -> list[PolicyVersionScore]:
+        """Get average match scores for each version of a policy, grouped by season."""
+        is_softmax = user is not None and user.is_softmax_team_member
+        season_filter = col(Season.public).is_(True) if not is_softmax else True
+
+        rows = (
+            await session.execute(
+                select(
+                    PolicyVersion.version,
+                    col(PolicyVersion.id).label("pv_id"),  # type: ignore[arg-type]
+                    col(Season.name).label("season_name"),  # type: ignore[arg-type]
+                    col(Pool.name).label("pool_name"),  # type: ignore[arg-type]
+                    func.avg(MatchPlayer.score).label("avg_score"),
+                    func.stddev(MatchPlayer.score).label("stddev_score"),
+                    func.count(MatchPlayer.id).label("match_count"),
+                )
+                .select_from(MatchPlayer)
+                .join(MatchPlayer.pool_player)
+                .join(PoolPlayer.policy_version)
+                .join(PolicyVersion.policy)
+                .join(PoolPlayer.pool)
+                .join(Pool.season)
+                .join(MatchPlayer.match)
+                .where(Policy.id == policy_id)
+                .where(Match.status == MatchStatus.completed)
+                .where(col(MatchPlayer.score).is_not(None))
+                .where(col(Season.canonical).is_(True))
+                .where(col(Season.disabled_at).is_(None))
+                .where(season_filter)
+                .group_by(PolicyVersion.version, PolicyVersion.id, Season.name, Pool.name)
+                .order_by(PolicyVersion.version)
+                .limit(limit)
+                .offset(offset)
+            )
+        ).all()
+
+        return [
+            PolicyVersionScore(
+                version=row.version,
+                policy_version_id=row.pv_id,
+                season_name=row.season_name,
+                pool_name=row.pool_name or "default",
+                score=float(row.avg_score),
+                score_stddev=float(row.stddev_score) if row.stddev_score is not None else None,
+                match_count=row.match_count,
+            )
+            for row in rows
+        ]
+
+    @router.get("/lineages/{policy_id}/version-memberships")
+    @timed_http_handler
+    async def get_lineage_version_memberships(
+        policy_id: UUID,
+        user: MaybeAuthenticatedUser,
+        session: AsyncSession = Depends(get_session),
+    ) -> dict[str, list[str]]:
+        """Get season memberships for all versions of a policy.
+
+        Returns a mapping of policy_version_id -> list of season names.
+        """
+        is_softmax = user is not None and user.is_softmax_team_member
+        query = (
+            select(
+                col(PoolPlayer.policy_version_id),
+                col(Season.name).label("season_name"),  # type: ignore[arg-type]
+            )
+            .join(PoolPlayer.pool)
+            .join(Pool.season)
+            .join(PoolPlayer.policy_version)
+            .join(PolicyVersion.policy)
+            .where(Policy.id == policy_id)
+            .where(col(Season.canonical).is_(True))
+            .where(col(Season.disabled_at).is_(None))
+            .distinct()
+        )
+        if not is_softmax:
+            query = query.where(col(Season.public).is_(True))
+
+        rows = (await session.execute(query)).all()
+        result: dict[str, list[str]] = {}
+        for pv_id, season_name in rows:
+            result.setdefault(str(pv_id), []).append(season_name)
+        return result
+
     return router

@@ -20,7 +20,9 @@ import type {
   MembershipHistoryEntry,
   MyHomeSummary,
   PoliciesResponse,
+  PolicyRanking,
   PolicySummary,
+  PolicyVersionScore,
   PolicyVersionRow,
   PolicyVersionsResponse,
   ProgressResponse,
@@ -76,11 +78,13 @@ export type {
   MembershipHistoryEntry,
   MyHomeSummary,
   PoliciesResponse,
+  PolicyRanking,
   PolicyRow,
   PolicyStatsDetail,
   PolicySummary,
   PolicyVersionRow,
   PolicyVersionsResponse,
+  PolicyVersionScore,
   PolicyVersionSummary,
   PoolInfo,
   PoolMembership,
@@ -965,6 +969,52 @@ export class Repo {
   async getAssayResults(runId: string): Promise<AssayResultsResponse> {
     return this.apiCall<AssayResultsResponse>(
       `/assay/runs/${encodeURIComponent(runId)}/results`,
+    );
+  }
+
+  // ── User / lineage endpoints ──────────────────────────────────────────
+
+  async getPolicyRankings(policyVersionId: string): Promise<PolicyRanking[]> {
+    return this.apiCall<PolicyRanking[]>(
+      `/tournament/policies/${encodePathSegment(policyVersionId)}/rankings`,
+    );
+  }
+
+  async getCrossSeasonMatches(
+    policyVersionId: string,
+    params?: { limit?: number; offset?: number },
+  ): Promise<SeasonMatchSummary[]> {
+    const searchParams = new URLSearchParams();
+    if (params?.limit !== undefined)
+      searchParams.append("limit", params.limit.toString());
+    if (params?.offset !== undefined)
+      searchParams.append("offset", params.offset.toString());
+    const query = searchParams.toString();
+    return this.apiCall<SeasonMatchSummary[]>(
+      `/tournament/policies/${encodePathSegment(policyVersionId)}/cross-season-matches${query ? `?${query}` : ""}`,
+    );
+  }
+
+  async getPolicyVersionScores(
+    policyId: string,
+    params?: { limit?: number; offset?: number },
+  ): Promise<PolicyVersionScore[]> {
+    const searchParams = new URLSearchParams();
+    if (params?.limit !== undefined)
+      searchParams.append("limit", params.limit.toString());
+    if (params?.offset !== undefined)
+      searchParams.append("offset", params.offset.toString());
+    const query = searchParams.toString();
+    return this.apiCall<PolicyVersionScore[]>(
+      `/tournament/lineages/${encodePathSegment(policyId)}/version-scores${query ? `?${query}` : ""}`,
+    );
+  }
+
+  async getLineageVersionMemberships(
+    policyId: string,
+  ): Promise<Record<string, string[]>> {
+    return this.apiCall<Record<string, string[]>>(
+      `/tournament/lineages/${encodePathSegment(policyId)}/version-memberships`,
     );
   }
 }

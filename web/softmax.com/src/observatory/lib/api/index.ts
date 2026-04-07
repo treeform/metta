@@ -237,6 +237,10 @@ export type AIQueryResponse = {
   query: string;
 };
 
+// ── Lineage overview ────────────────────────────────────────────────────
+export type PolicyRanking = Schemas["PolicyRanking"];
+export type PolicyVersionScore = Schemas["PolicyVersionScore"];
+
 // ── Service Accounts ────────────────────────────────────────────────────
 export type ServiceAccountResponseBase = Schemas["ServiceAccountResponseBase"];
 export type ServiceAccountCreateResponse =

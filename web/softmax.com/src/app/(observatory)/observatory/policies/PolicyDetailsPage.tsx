@@ -10,7 +10,11 @@ import { UserDisplay } from "@observatory/components/UserDisplay";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
 import type { PolicyVersionRow, Repo } from "@observatory/lib/repo";
 import { getRepo } from "@observatory/lib/repo/server";
-import { policyRoute, profileRoute } from "@observatory/lib/routes";
+import {
+  policyOverviewRoute,
+  policyRoute,
+  profileRoute,
+} from "@observatory/lib/routes";
 import {
   getPlayerStages,
   getSeasonStageContext,
@@ -286,15 +290,21 @@ export default async function PolicyDetailsPage({
                 />
               </div>
             </div>
-            {isSoftmaxTeamMember ? (
-              <div className="shrink-0">
+            <div className="flex shrink-0 gap-2">
+              <LinkButton
+                href={policyOverviewRoute(selectedVersion.policy_id)}
+                theme="secondary"
+              >
+                Overview
+              </LinkButton>
+              {isSoftmaxTeamMember ? (
                 <LinkButton href={profileHref} theme="secondary">
                   <span className="whitespace-nowrap">
                     View Experimental Profile
                   </span>
                 </LinkButton>
-              </div>
-            ) : null}
+              ) : null}
+            </div>
           </div>
           <div className="space-y-1.5 text-sm">
             <div className="text-foreground-muted flex flex-wrap gap-x-3 gap-y-1">

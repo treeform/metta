@@ -638,6 +638,88 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/tournament/policies/{policy_version_id}/rankings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Policy Rankings
+     * @description Get leaderboard rankings for a policy version across all seasons it participates in.
+     */
+    get: operations["get_policy_rankings_tournament_policies__policy_version_id__rankings_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/tournament/policies/{policy_version_id}/cross-season-matches": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Cross Season Matches
+     * @description Get matches for a policy version across all seasons.
+     */
+    get: operations["get_cross_season_matches_tournament_policies__policy_version_id__cross_season_matches_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/tournament/lineages/{policy_id}/version-scores": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Policy Version Scores
+     * @description Get average match scores for each version of a policy, grouped by season.
+     */
+    get: operations["get_policy_version_scores_tournament_lineages__policy_id__version_scores_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/tournament/lineages/{policy_id}/version-memberships": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Lineage Version Memberships
+     * @description Get season memberships for all versions of a policy.
+     *
+     *     Returns a mapping of policy_version_id -> list of season names.
+     */
+    get: operations["get_lineage_version_memberships_tournament_lineages__policy_id__version_memberships_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/assay/runs": {
     parameters: {
       query?: never;
@@ -1378,6 +1460,34 @@ export interface components {
        */
       is_system_policy: boolean;
     };
+    /** PolicyRanking */
+    PolicyRanking: {
+      /**
+       * Season Name
+       * @description Season this ranking is from
+       */
+      season_name: string;
+      /**
+       * Pool Name
+       * @description Pool within the season
+       */
+      pool_name: string;
+      /**
+       * Rank
+       * @description 1-indexed position on the leaderboard
+       */
+      rank: number;
+      /**
+       * Score
+       * @description Leaderboard score
+       */
+      score: number;
+      /**
+       * Match Count
+       * @description Number of matches played in this pool
+       */
+      match_count: number;
+    };
     /** PolicyResult */
     PolicyResult: {
       /**
@@ -1527,6 +1637,26 @@ export interface components {
       internal_id?: number | null;
       /** S3 Path */
       s3_path?: string | null;
+    };
+    /** PolicyVersionScore */
+    PolicyVersionScore: {
+      /** Version */
+      version: number;
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /** Season Name */
+      season_name: string;
+      /** Pool Name */
+      pool_name: string;
+      /** Score */
+      score: number;
+      /** Score Stddev */
+      score_stddev: number | null;
+      /** Match Count */
+      match_count: number;
     };
     /** PolicyVersionSummary */
     PolicyVersionSummary: {
@@ -3327,6 +3457,138 @@ export interface operations {
             | components["schemas"]["LeaderboardEntry"][]
             | components["schemas"]["TeamSummary"][]
             | components["schemas"]["ScorePoliciesLeaderboardEntry"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_policy_rankings_tournament_policies__policy_version_id__rankings_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        policy_version_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PolicyRanking"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_cross_season_matches_tournament_policies__policy_version_id__cross_season_matches_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path: {
+        policy_version_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MatchResponse"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_policy_version_scores_tournament_lineages__policy_id__version_scores_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path: {
+        policy_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PolicyVersionScore"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_lineage_version_memberships_tournament_lineages__policy_id__version_memberships_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        policy_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            [key: string]: string[];
+          };
         };
       };
       /** @description Validation Error */

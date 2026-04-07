@@ -207,3 +207,7 @@ export function serviceAccountsRoute() {
 export function authLoginRoute() {
   return "/observatory/auth/login";
 }
+
+export function policyOverviewRoute(policyId: string) {
+  return `/observatory/policies/${policyId}/overview`;
+}
