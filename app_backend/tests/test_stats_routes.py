@@ -514,6 +514,120 @@ async def test_search_policy_versions_parses_explicit_version_suffix(
 
 
 @pytest.mark.asyncio
+async def test_search_policy_versions_empty_query_returns_latest_version_per_policy(
+    test_client: TestClient, softmax_headers: dict[str, str]
+) -> None:
+    user = "policy-search-empty-query@example.com"
+
+    async with db_session() as session:
+        older_policy = Policy(
+            name="older-policy",
+            user_id=user,
+            created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+        )
+        newer_policy = Policy(
+            name="newer-policy",
+            user_id=user,
+            created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        )
+        session.add(older_policy)
+        session.add(newer_policy)
+        await session.flush()
+
+        session.add(
+            PolicyVersion(
+                policy_id=older_policy.id,
+                version=1,
+                created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+            )
+        )
+        session.add(
+            PolicyVersion(
+                policy_id=older_policy.id,
+                version=2,
+                created_at=datetime(2026, 3, 3, 12, 0, tzinfo=UTC),
+            )
+        )
+        session.add(
+            PolicyVersion(
+                policy_id=newer_policy.id,
+                version=1,
+                created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+            )
+        )
+        await session.flush()
+
+    response = test_client.get(
+        "/stats/policy-search",
+        params={"limit": 5, "latest_per_policy": "true"},
+        headers=softmax_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert [(entry["name"], entry["version"]) for entry in body["entries"]] == [
+        ("older-policy", 2),
+        ("newer-policy", 1),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_search_policy_versions_latest_per_policy_query_param(
+    test_client: TestClient, softmax_headers: dict[str, str]
+) -> None:
+    user = "policy-search-latest-per-policy@example.com"
+
+    async with db_session() as session:
+        alpha_policy = Policy(
+            name="demo-policy",
+            user_id=user,
+            created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+        )
+        beta_policy = Policy(
+            name="demo-policy-next",
+            user_id=user,
+            created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        )
+        session.add(alpha_policy)
+        session.add(beta_policy)
+        await session.flush()
+
+        session.add(
+            PolicyVersion(
+                policy_id=alpha_policy.id,
+                version=1,
+                created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+            )
+        )
+        session.add(
+            PolicyVersion(
+                policy_id=alpha_policy.id,
+                version=2,
+                created_at=datetime(2026, 3, 3, 12, 0, tzinfo=UTC),
+            )
+        )
+        session.add(
+            PolicyVersion(
+                policy_id=beta_policy.id,
+                version=1,
+                created_at=datetime(2026, 3, 4, 12, 0, tzinfo=UTC),
+            )
+        )
+        await session.flush()
+
+    response = test_client.get(
+        "/stats/policy-search",
+        params={"q": "demo-policy", "latest_per_policy": "true", "limit": 10},
+        headers=softmax_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert [(entry["name"], entry["version"]) for entry in body["entries"]] == [
+        ("demo-policy", 2),
+        ("demo-policy-next", 1),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_query_episodes_by_id_includes_avg_rewards_and_replay(
     test_client: TestClient, softmax_headers: dict[str, str]
 ) -> None:

@@ -679,6 +679,7 @@ def create_stats_router() -> APIRouter:
         q: str = Query(default=""),
         limit: int = Query(default=20, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
+        latest_per_policy: bool = Query(default=False),
     ) -> PolicyVersionsResponse:
         name_query, version = _parse_policy_search_query(q)
         filter_visibility = not (user and user.is_softmax_team_member)
@@ -690,6 +691,7 @@ def create_stats_router() -> APIRouter:
             offset=offset,
             visible_to_user_id=user.id if user else None,
             filter_visibility=filter_visibility,
+            latest_per_policy=latest_per_policy,
         )
         entries = [PolicyVersionRow.from_model(pv, include_internal=include_internal) for pv in versions]
         await fill_user_data(entries, current_user=user)

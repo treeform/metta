@@ -39,18 +39,24 @@ function renderPicker(props?: {
   value?: PolicyVersionRow | null;
   onChange?: (value: PolicyVersionRow | null) => void;
   searchPolicyVersions?: ReturnType<typeof vi.fn>;
+  getVersionsForPolicy?: ReturnType<typeof vi.fn>;
 }) {
   const searchPolicyVersions =
     props?.searchPolicyVersions ??
     vi.fn().mockResolvedValue({ entries: [], total_count: 0 });
+  const getVersionsForPolicy =
+    props?.getVersionsForPolicy ??
+    vi.fn().mockResolvedValue({ entries: [], total_count: 0 });
 
   return {
     searchPolicyVersions,
+    getVersionsForPolicy,
     ...render(
       <AppContext.Provider
         value={{
           repo: {
             searchPolicyVersions,
+            getVersionsForPolicy,
           } as never,
           apiBaseUrl: "https://api.example.com",
           isSoftmaxTeamMember: true,
@@ -103,6 +109,7 @@ describe("PolicyVersionPickerModal", () => {
     expect(searchPolicyVersions).toHaveBeenNthCalledWith(1, {
       q: "",
       limit: 20,
+      latest_per_policy: true,
     });
     expect(screen.getByText("recent:v1")).toBeTruthy();
 
@@ -118,6 +125,7 @@ describe("PolicyVersionPickerModal", () => {
     expect(searchPolicyVersions).toHaveBeenNthCalledWith(2, {
       q: "needle:v3",
       limit: 20,
+      latest_per_policy: false,
     });
 
     fireEvent.click(screen.getByText("needle:v3"));
@@ -137,5 +145,38 @@ describe("PolicyVersionPickerModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
 
     expect(onChange).toHaveBeenCalledWith(null);
+  });
+
+  it("loads all versions for a policy from the see versions action", async () => {
+    const latest = makePolicyVersion("pv-latest", "needle", 3);
+    const older = makePolicyVersion("pv-older", "needle", 2);
+    const getVersionsForPolicy = vi
+      .fn()
+      .mockResolvedValue({ entries: [latest, older], total_count: 2 });
+
+    renderPicker({
+      searchPolicyVersions: vi
+        .fn()
+        .mockResolvedValue({ entries: [latest], total_count: 1 }),
+      getVersionsForPolicy,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /search policies/i }));
+
+    await act(async () => {
+      vi.advanceTimersByTime(250);
+      await Promise.resolve();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "See versions" }));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(getVersionsForPolicy).toHaveBeenCalledWith("policy-pv-latest", {
+      limit: 50,
+    });
+    expect(screen.getByText("needle:v2")).toBeTruthy();
   });
 });

@@ -59,6 +59,43 @@ def _name_search_rank(name_fuzzy: str) -> Any:
     )
 
 
+def _apply_policy_version_filters(
+    query: Any,
+    *,
+    name_exact: str | None,
+    name_fuzzy: str | None,
+    version: int | None,
+    policy_version_ids: list[UUID] | None,
+    policy_id: UUID | None,
+    user_id: str | None,
+    visible_to_user_id: str | None,
+    filter_visibility: bool,
+) -> Any:
+    if policy_id is not None:
+        query = query.where(PolicyVersion.policy_id == policy_id)
+
+    if policy_version_ids:
+        query = query.where(col(PolicyVersion.id).in_(policy_version_ids))
+
+    if name_exact:
+        query = query.where(Policy.name == name_exact)
+
+    if name_fuzzy:
+        query = query.where(col(Policy.name).ilike(f"%{name_fuzzy}%"))
+
+    if version is not None:
+        query = query.where(PolicyVersion.version == version)
+
+    if user_id is not None:
+        query = query.where(Policy.user_id == user_id)
+
+    if filter_visibility:
+        visible_pv_ids = _visible_pv_ids_subquery(visible_to_user_id)
+        query = query.where(col(PolicyVersion.id).in_(visible_pv_ids))
+
+    return query
+
+
 @with_db
 async def upsert_policy(name: str, user_id: str, attributes: dict | None = None) -> UUID:
     session = get_db()
@@ -266,45 +303,102 @@ async def get_policy_versions(
     offset: int = 0,
     visible_to_user_id: str | None = None,
     filter_visibility: bool = False,
+    latest_per_policy: bool = False,
 ) -> tuple[list[PolicyVersion], int]:
     session = get_db()
 
-    query = select(PolicyVersion).join(PolicyVersion.policy)
-    count_query = select(func.count()).select_from(PolicyVersion).join(PolicyVersion.policy)
-
-    if policy_id is not None:
-        query = query.where(PolicyVersion.policy_id == policy_id)
-        count_query = count_query.where(PolicyVersion.policy_id == policy_id)
-
-    if policy_version_ids:
-        query = query.where(col(PolicyVersion.id).in_(policy_version_ids))
-        count_query = count_query.where(col(PolicyVersion.id).in_(policy_version_ids))
-
-    if name_exact:
-        query = query.where(Policy.name == name_exact)
-        count_query = count_query.where(Policy.name == name_exact)
-
-    if name_fuzzy:
-        query = query.where(col(Policy.name).ilike(f"%{name_fuzzy}%"))
-        count_query = count_query.where(col(Policy.name).ilike(f"%{name_fuzzy}%"))
-
-    if version is not None:
-        query = query.where(PolicyVersion.version == version)
-        count_query = count_query.where(PolicyVersion.version == version)
-
-    if user_id is not None:
-        query = query.where(Policy.user_id == user_id)
-        count_query = count_query.where(Policy.user_id == user_id)
-
-    # Visibility filtering: only show policy versions that are visible to the user
-    if filter_visibility:
-        visible_pv_ids = _visible_pv_ids_subquery(visible_to_user_id)
-        query = query.where(col(PolicyVersion.id).in_(visible_pv_ids))
-        count_query = count_query.where(col(PolicyVersion.id).in_(visible_pv_ids))
-
-    total = (await session.execute(count_query)).scalar_one()
     search_order = [_name_search_rank(name_fuzzy).asc()] if name_fuzzy else []
 
+    if latest_per_policy:
+        matching_versions = _apply_policy_version_filters(
+            select(
+                col(PolicyVersion.id).label("id"),
+                col(PolicyVersion.policy_id).label("policy_id"),
+                col(PolicyVersion.created_at).label("created_at"),
+                col(PolicyVersion.version).label("version"),
+            ).join(PolicyVersion.policy),
+            name_exact=name_exact,
+            name_fuzzy=name_fuzzy,
+            version=version,
+            policy_version_ids=policy_version_ids,
+            policy_id=policy_id,
+            user_id=user_id,
+            visible_to_user_id=visible_to_user_id,
+            filter_visibility=filter_visibility,
+        ).subquery()
+
+        ranked_versions = select(
+            matching_versions.c.id.label("id"),
+            matching_versions.c.created_at.label("created_at"),
+            func.row_number()
+            .over(
+                partition_by=matching_versions.c.policy_id,
+                order_by=(
+                    matching_versions.c.created_at.desc(),
+                    matching_versions.c.version.desc(),
+                ),
+            )
+            .label("row_number"),
+        ).subquery()
+
+        latest_versions = (
+            select(
+                ranked_versions.c.id,
+                ranked_versions.c.created_at,
+            )
+            .where(ranked_versions.c.row_number == 1)
+            .subquery()
+        )
+
+        total = (await session.execute(select(func.count()).select_from(latest_versions))).scalar_one()
+        query = (
+            select(PolicyVersion)
+            .join(latest_versions, latest_versions.c.id == col(PolicyVersion.id))
+            .join(PolicyVersion.policy)
+        )
+
+        versions = list(
+            (
+                await session.execute(
+                    query.order_by(
+                        *search_order,
+                        latest_versions.c.created_at.desc(),
+                        col(PolicyVersion.version).desc(),
+                    )
+                    .limit(limit)
+                    .offset(offset)
+                    .options(selectinload(PolicyVersion.policy), selectinload(PolicyVersion.tags))
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return versions, total
+
+    query = _apply_policy_version_filters(
+        select(PolicyVersion).join(PolicyVersion.policy),
+        name_exact=name_exact,
+        name_fuzzy=name_fuzzy,
+        version=version,
+        policy_version_ids=policy_version_ids,
+        policy_id=policy_id,
+        user_id=user_id,
+        visible_to_user_id=visible_to_user_id,
+        filter_visibility=filter_visibility,
+    )
+    count_query = _apply_policy_version_filters(
+        select(func.count()).select_from(PolicyVersion).join(PolicyVersion.policy),
+        name_exact=name_exact,
+        name_fuzzy=name_fuzzy,
+        version=version,
+        policy_version_ids=policy_version_ids,
+        policy_id=policy_id,
+        user_id=user_id,
+        visible_to_user_id=visible_to_user_id,
+        filter_visibility=filter_visibility,
+    )
+
+    total = (await session.execute(count_query)).scalar_one()
     versions = list(
         (
             await session.execute(

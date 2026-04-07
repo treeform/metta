@@ -557,6 +557,7 @@ export class Repo {
     q?: string;
     limit?: number;
     offset?: number;
+    latest_per_policy?: boolean;
   }): Promise<PolicyVersionsResponse> {
     const searchParams = new URLSearchParams();
     if (params?.q !== undefined) searchParams.append("q", params.q);
@@ -564,6 +565,11 @@ export class Repo {
       searchParams.append("limit", params.limit.toString());
     if (params?.offset !== undefined)
       searchParams.append("offset", params.offset.toString());
+    if (params?.latest_per_policy !== undefined)
+      searchParams.append(
+        "latest_per_policy",
+        params.latest_per_policy ? "true" : "false",
+      );
     const query = searchParams.toString();
     return this.apiCall<PolicyVersionsResponse>(
       `/stats/policy-search${query ? `?${query}` : ""}`,

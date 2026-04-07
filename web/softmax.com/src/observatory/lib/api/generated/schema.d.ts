@@ -3783,6 +3783,7 @@ export interface operations {
         q?: string;
         limit?: number;
         offset?: number;
+        latest_per_policy?: boolean;
       };
       header?: never;
       path?: never;
