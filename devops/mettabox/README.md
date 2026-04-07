@@ -77,8 +77,16 @@ Assumptions (from recent usage):
 
 ## SkyPilot sandboxes
 
+Use raw SkyPilot commands for sandboxes. For agent workflows, prefer `do.sandbox-ops`; this README keeps the command
+shapes in one place.
+
+Examples:
+
 ```bash
-./devops/mettabox/cli.py sky-status
+uv run sky status --all-users
+uv run sky queue <sandbox-name> --all-users --skip-finished
+uv run sky exec <sandbox-name> -- env -C /workspace/metta git status --short --branch
+uv run sky logs <sandbox-name>
 ```
 
-For launching sandboxes or jobs, see `devops/skypilot/README.md`.
+For creating sandboxes or launching jobs, see `devops/skypilot/README.md`.

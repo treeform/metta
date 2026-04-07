@@ -112,6 +112,6 @@ validate isolated checkpoint loading; use a separate local smoke or explicit eva
 
 ## Integration
 
-**Uses:** `do.mettabox-ops` for host/sandbox inspection, `relh.tr.run-recipe` for local recipe probes **Pairs with:**
+**Uses:** `do.sandbox-ops` for sandbox inspection, `relh.tr.run-recipe` for local recipe probes **Pairs with:**
 `tr.checkpoint-find`, `cg.submit`, `cf.bop-it` **Called by:** `tr.perf-eval` when the benchmark target is a SkyPilot
 sandbox

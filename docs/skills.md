@@ -10,7 +10,7 @@ This repo uses dot-separated namespaces for skill names (e.g., `pr.fix-ci`).
 | `st.`          | Stack management (Graphite stacks)                              | st.make-stack, st.split                          |
 | `tr.`          | Training / run orchestration                                    | tr.cogames-command                               |
 | `db.`          | Debugging / triage                                              | db.fix-traceback                                 |
-| `do.`          | DevOps / infra / ops                                            | do.kiosk-update, do.mettabox-ops                 |
+| `do.`          | DevOps / infra / ops                                            | do.kiosk-update, do.sandbox-ops                  |
 | `cb.`          | Codebase analysis/refactor/cleanup                              | cb.review-main, cb.cleanup-refactor              |
 | `cg.`          | CoGames play / submit / dashboard                               | cg.play, cg.submit                               |
 | `cg.game.`     | CoGames game creation, overhaul, and player-design workflows    | cg.game.new-game, cg.game.build-player           |

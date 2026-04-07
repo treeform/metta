@@ -157,4 +157,4 @@ PY
 
 ## Integration
 
-**Uses:** none **Called by:** none **Pairs with:** `tr.checkpoint-find`, `do.mettabox-ops`, `n.debug-jobs`
+**Uses:** none **Called by:** none **Pairs with:** `tr.checkpoint-find`, `do.sandbox-ops`, `n.debug-jobs`

@@ -277,9 +277,20 @@ ssh <sandbox-name>
 
 ### Managing Sandboxes
 
+For AI assistant sandbox operations, prefer `do.sandbox-ops`.
+
 ```bash
 # Connect to a running sandbox
 ssh <sandbox-name>
+
+# Run a command in /workspace/metta
+uv run sky exec <sandbox-name> -- env -C /workspace/metta git status --short --branch
+
+# Run a host-level command
+uv run sky exec <sandbox-name> -- nvidia-smi
+
+# Inspect the SkyPilot queue for a sandbox
+uv run sky queue <sandbox-name> --all-users --skip-finished
 
 # Stop sandbox (preserves data, saves costs)
 uv run sky stop <sandbox-name>

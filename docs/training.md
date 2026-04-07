@@ -25,9 +25,13 @@ Create an 8-GPU sandbox:
 ./devops/skypilot/sandbox.py new --gpus 8 --name subho-8x-1
 ```
 
+For AI assistant sandbox operations, prefer `do.sandbox-ops`.
+
 Common management commands (examples; see `./devops/skypilot/sandbox.py new --help` for the full list):
 
 - **SSH in**: `ssh <sandbox-name>`
+- **Run a repo command**: `uv run sky exec <sandbox-name> -- env -C /workspace/metta git status --short --branch`
+- **Run a host command**: `uv run sky exec <sandbox-name> -- nvidia-smi`
 - **Stop (keeps data)**: `uv run sky stop <sandbox-name>`
 - **Restart**: `uv run sky start <sandbox-name>`
 - **Delete completely**: `uv run sky down <sandbox-name>`

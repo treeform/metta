@@ -513,12 +513,6 @@ def profile(
     raise typer.Exit(_ssh(host, remote_cmd, tty=False))
 
 
-@app.command("sky-status")
-def sky_status() -> None:
-    """Show SkyPilot sandboxes (local command)."""
-    raise typer.Exit(subprocess.run(["uv", "run", "sky", "status"]).returncode)
-
-
 def main() -> None:
     app()
 

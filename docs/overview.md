@@ -920,7 +920,7 @@ symlink)
 | `db.*` / `t.*`          | 4     | Debugging and testing                               |
 | `sk.*`                  | 5     | Skill management: create, update, sync              |
 | `tr.*`                  | 5     | Training: cogames commands, checkpoints, recipes    |
-| `do.*`                  | 2     | DevOps: mettabox, worktrunk                         |
+| `do.*`                  | 2     | DevOps: sandbox and host ops                        |
 | `n.*`                   | 2     | Infrastructure: debug jobs, observatory             |
 | `cf.*` / `wt.*` / `r.*` | 3     | Control flow, cleanup, packaging                    |
 | `relh.*`                | 3     | Branch hygiene, merge conflicts, run recipes        |
@@ -930,7 +930,7 @@ symlink)
 - `pr.submit` - Lint, submit to Graphite, run tests in parallel with CI, fix and re-submit on failure
 - `st.issue-to-stack` - Work in a worktree branch, then split into a Graphite PR stack
 - `tr.cogames-command` - Craft cogames commands for train/play/eval
-- `do.mettabox-ops` - Manage GPU container operations
+- `do.sandbox-ops` - Manage SkyPilot sandbox operations
 - `t.run-tests` - Progressive test running: failed -> pytest -> metta ci
 
 ---
