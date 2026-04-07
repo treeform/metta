@@ -38,15 +38,15 @@ export const LinkButton: FC<Props> = ({
       className={clsx(
         "rounded-md px-[0.6em] py-[0.4em] xs:px-3 xs:py-2",
         "text-[0.9em] font-bold",
-        "border border-softblue-400/30",
+        "border border-[#859fbe]/30",
         "transition-all duration-300 ease-in-out",
         theme === "primary"
-          ? "shadow-button shadow-softblue-900/30"
-          : "hover:shadow-button hover:shadow-softblue-900/15",
+          ? "shadow-button shadow-[#0e2758]/30"
+          : "hover:shadow-button hover:shadow-[#0e2758]/15",
         "hover:underline",
-        theme === "primary" && "bg-softblue-900 text-softblue-300",
+        theme === "primary" && "bg-[#0e2758] text-[#bacbf5]",
         theme === "outline" &&
-          "bg-softblue-300/20 text-softblue-900 hover:bg-softblue-300/30",
+          "bg-[#bacbf5]/20 text-[#0e2758] hover:bg-[#bacbf5]/30",
         "hover:translate-y-[-2px]",
       )}
     >

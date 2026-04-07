@@ -22,7 +22,7 @@ export const Button: FC<
       onClick={onClick}
       className={clsx(
         "inline-flex items-center justify-center",
-        "rounded-lg border-2 border-softblue-900",
+        "rounded-lg border-2 border-[#0e2758]",
         "text-sm font-semibold tracking-[0.06em] uppercase",
         "px-6 py-[0.6rem] transition-all duration-150 ease-in-out",
         // cursor and animation on hover if not disabled
@@ -30,10 +30,9 @@ export const Button: FC<
           ? "cursor-not-allowed opacity-60"
           : "cursor-pointer hover:-translate-y-px hover:shadow-button",
         // themes
-        theme === "primary" &&
-          "bg-softblue-900 text-[#fffdf4] hover:bg-softblue-800",
+        theme === "primary" && "bg-[#0e2758] text-[#fffdf4] hover:bg-[#1a3875]",
         theme === "outline" &&
-          "bg-transparent text-softblue-900 hover:border-softblue-800 hover:text-softblue-800",
+          "bg-transparent text-[#0e2758] hover:border-[#1a3875] hover:text-[#1a3875]",
       )}
     >
       {children}
