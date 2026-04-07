@@ -18,7 +18,7 @@ data:
             "embeds": [{
               "color": 3066993,
               "fields": [
-                {"name": "Revision", "value": "{{.app.status.sync.revision | trunc 7}}", "inline": true},
+                {"name": "Revision", "value": "[{{.app.status.sync.revision | trunc 7}}](https://github.com/Metta-AI/metta/commit/{{.app.status.sync.revision}})", "inline": true},
                 {"name": "Namespace", "value": "{{.app.spec.destination.namespace}}", "inline": true}
               ]
             }]

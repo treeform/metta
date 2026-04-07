@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: 'Metta branch to build from'
+        description: "Metta branch to build from"
         required: true
-        default: 'main'
+        default: "main"
         type: string
 
 jobs:
