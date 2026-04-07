@@ -34,7 +34,7 @@ from cog_cyborg.test_support import build_state as _support_build_state
 from cogames.games.cogs_vs_clips.missions.machina_1 import make_cogsguard_mission
 from mettagrid.config.mettagrid_config import TalkConfig
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
-from mettagrid.simulator import Location, VisibleTalk
+from mettagrid.simulator import AgentObservation, Location, VisibleTalk
 from mettagrid.simulator.simulator import Simulation
 
 
@@ -146,6 +146,16 @@ def _build_state(
         inventory=inventory,
         visible_talk=visible_talk,
         recent_events=recent_events,
+    )
+
+
+def _copy_observation_with_talk(
+    observation: AgentObservation, *, talk: list[VisibleTalk]
+) -> AgentObservation:
+    return AgentObservation(
+        agent_id=observation.agent_id,
+        tokens=list(observation.tokens),
+        talk=talk,
     )
 
 
@@ -335,9 +345,9 @@ def test_anthropic_agent_policy_does_not_autofill_startup_talk_when_llm_omits_it
     None
 ):
     mission = make_cogsguard_mission(num_agents=1, max_steps=20)
-    env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env()).model_copy(
-        update={"talk": TalkConfig(enabled=True, max_length=140, cooldown_steps=50)}
-    )
+    env_cfg = mission.make_env()
+    env_cfg.game.talk = TalkConfig(enabled=True, max_length=140, cooldown_steps=50)
+    env_info = PolicyEnvInterface.from_mg_cfg(env_cfg)
     agent_policy = cast(
         AnthropicCogletPolicy,
         AnthropicCyborgPolicy(
@@ -349,8 +359,9 @@ def test_anthropic_agent_policy_does_not_autofill_startup_talk_when_llm_omits_it
             role="miner", objective="resource_coverage", resource_bias="oxygen"
         )
     )
+    sim = Simulation(env_cfg, seed=42)
 
-    action = agent_policy.evaluate_state(_build_state(step=1, agent_id=0))
+    action = agent_policy.step(sim.agent(0).observation)
 
     assert action.talk is None
 
@@ -359,9 +370,9 @@ def test_anthropic_agent_policy_does_not_autofill_reply_talk_for_visible_teammat
     None
 ):
     mission = make_cogsguard_mission(num_agents=2, max_steps=80)
-    env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env()).model_copy(
-        update={"talk": TalkConfig(enabled=True, max_length=140, cooldown_steps=50)}
-    )
+    env_cfg = mission.make_env()
+    env_cfg.game.talk = TalkConfig(enabled=True, max_length=140, cooldown_steps=50)
+    env_info = PolicyEnvInterface.from_mg_cfg(env_cfg)
     agent_policy = cast(
         AnthropicCogletPolicy,
         AnthropicCyborgPolicy(
@@ -373,15 +384,17 @@ def test_anthropic_agent_policy_does_not_autofill_reply_talk_for_visible_teammat
             role="aligner", objective="aligner_pressure", target_region="west_lane"
         )
     )
+    sim = Simulation(env_cfg, seed=42)
+    center_row = env_info.obs_height // 2
+    center_col = env_info.obs_width // 2
 
-    action = agent_policy.evaluate_state(
-        _build_state(
-            step=51,
-            agent_id=0,
-            visible_talk=[
+    action = agent_policy.step(
+        _copy_observation_with_talk(
+            sim.agent(0).observation,
+            talk=[
                 VisibleTalk(
                     agent_id=1,
-                    location=Location(row=0, col=1),
+                    location=Location(row=center_row, col=center_col + 1),
                     text="Holding west junction.",
                     remaining_steps=25,
                 )
@@ -390,6 +403,60 @@ def test_anthropic_agent_policy_does_not_autofill_reply_talk_for_visible_teammat
     )
 
     assert action.talk is None
+
+
+def test_anthropic_agent_policies_can_exchange_visible_talk() -> None:
+    mission = make_cogsguard_mission(num_agents=2, max_steps=80)
+    env_cfg = mission.make_env()
+    env_cfg.game.talk = TalkConfig(enabled=True, max_length=140, cooldown_steps=50)
+    env_info = PolicyEnvInterface.from_mg_cfg(env_cfg)
+    policy = AnthropicCyborgPolicy(env_info, model="fake", client=_FakeClient(""))
+    agent_zero = cast(AnthropicCogletPolicy, policy.agent_policy(0))
+    agent_one = cast(AnthropicCogletPolicy, policy.agent_policy(1))
+    cast(Any, agent_zero)._pilot_session = _DirectivePilotSession(
+        lambda state, memory: MacroDirective(
+            role="aligner",
+            objective="aligner_pressure",
+            target_region="west_lane",
+            talk="Holding west junction.",
+        )
+    )
+    cast(Any, agent_one)._pilot_session = _DirectivePilotSession(
+        lambda state, memory: MacroDirective(
+            role="aligner",
+            objective="aligner_pressure",
+            target_region="east_lane",
+            talk=(
+                "Copy. Holding east junction."
+                if any(
+                    entity.attributes.get("talk_text") == "Holding west junction."
+                    for entity in state.visible_entities
+                )
+                else None
+            ),
+        )
+    )
+    sim = Simulation(env_cfg, seed=42)
+    center_row = env_info.obs_height // 2
+    center_col = env_info.obs_width // 2
+
+    action_zero = agent_zero.step(sim.agent(0).observation)
+    action_one = agent_one.step(
+        _copy_observation_with_talk(
+            sim.agent(1).observation,
+            talk=[
+                VisibleTalk(
+                    agent_id=0,
+                    location=Location(row=center_row, col=center_col + 1),
+                    text=action_zero.talk or "",
+                    remaining_steps=12,
+                )
+            ],
+        )
+    )
+
+    assert action_zero.talk == "Holding west junction."
+    assert action_one.talk == "Copy. Holding east junction."
 
 
 def test_anthropic_cyborg_policy_parses_starter_review_step_string() -> None:

@@ -38,6 +38,7 @@ DEFAULT_MAX_TOKENS = 2200
 DEFAULT_TEMPERATURE = 0.0
 DEFAULT_PILOT_TIMEOUT_SECONDS = 0.05
 _HIGH_CHURN_PHASE_SHIFT_QUIET_STEPS = 192
+_EXECUTION_REVIEW_REPEAT_COOLDOWN_STEPS = 32
 _OBJECTIVE_ORDER = {
     "resource_coverage": 0,
     "economy_bootstrap": 1,
@@ -309,10 +310,22 @@ def build_code_review_prompt(request: CodeReviewRequest) -> str:
                 "entity.attributes['talk_text'] and entity.attributes['talk_remaining_steps']",
                 "- the talk field in your returned directive is fully wired: it publishes a speech bubble above "
                 "your cog and nearby talking agent entities surface that text in the observation",
+                "- when teammate talk is visible, react to it by changing target_entity_id, target_region, role, "
+                "or objective instead of only broadcasting your own status again",
+                "- if you first spot a nearby teammate and have not talked recently, a brief opener such as hi "
+                "is a good way to confirm contact before switching to task coordination",
                 "- if the goal requires staying together, set target_entity_id to a visible teammate such as "
                 "agent-1 so the semantic baseline shadows them instead of drifting apart",
+                "- in sparse teams, early coordination only works while teammates stay in observation range; "
+                "briefly shadow a visible teammate or re-anchor toward them before splitting lanes",
                 "- use talk to coordinate concrete targets, blockers, lane assignments, or warnings",
                 "- prefer short actionable talk messages over narration",
+                "- if the operator goal explicitly asks for talk-based coordination, keep talk logic live across "
+                "later rewrites; do not silently delete talk fields just because one local phase can progress "
+                "without them",
+                f"- never emit the same review trigger every step; if a review fires, store a cooldown key in "
+                f"sdk.memory and wait at least {_EXECUTION_REVIEW_REPEAT_COOLDOWN_STEPS} steps before repeating "
+                "the same review request",
             ]
         )
     if is_initial_generation:
@@ -479,6 +492,7 @@ class PilotSession:
         self._generation_count = 0
         self._last_generation_step: int | None = None
         self._last_generation_reason = "initial_generation"
+        self._last_execution_review_steps: dict[tuple[str, str], int] = {}
         self._last_seen_step: int | None = None
         self._pending_runtime_log: _PendingRuntimeLog | None = None
         self._background_review_thread: threading.Thread | None = None
@@ -545,6 +559,7 @@ class PilotSession:
         self._generation_count = 0
         self._last_generation_step = None
         self._last_generation_reason = "initial_generation"
+        self._last_execution_review_steps.clear()
         self._last_seen_step = None
 
     def set_timeout_seconds(self, timeout_seconds: float) -> None:
@@ -923,16 +938,31 @@ class PilotSession:
     def _should_process_execution_review_request(
         self, request: ReviewRequest, step: int
     ) -> bool:
-        if request.trigger_name != "phase_shift":
-            return True
-        last_generation_step = self._last_generation_step
-        if last_generation_step is None:
-            return True
-        if step <= last_generation_step:
+        request_key = (request.trigger_name or "", request.prompt or "")
+        last_review_step = self._last_execution_review_steps.get(request_key)
+        if (
+            last_review_step is not None
+            and step - last_review_step < _EXECUTION_REVIEW_REPEAT_COOLDOWN_STEPS
+        ):
             return False
-        if self._generation_count < 6:
-            return True
-        return step - last_generation_step >= _HIGH_CHURN_PHASE_SHIFT_QUIET_STEPS
+
+        if request.trigger_name == "phase_shift":
+            last_generation_step = self._last_generation_step
+            if last_generation_step is None:
+                self._last_execution_review_steps[request_key] = step
+                return True
+            if step <= last_generation_step:
+                self._last_execution_review_steps[request_key] = step
+                return False
+            if (
+                self._generation_count >= 6
+                and step - last_generation_step < _HIGH_CHURN_PHASE_SHIFT_QUIET_STEPS
+            ):
+                self._last_execution_review_steps[request_key] = step
+                return False
+
+        self._last_execution_review_steps[request_key] = step
+        return True
 
     def _record_policy_update_locked(
         self, *, policy_before: str, reason: str | None, step: int

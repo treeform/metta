@@ -462,6 +462,42 @@ def test_pilot_session_applies_runtime_review_logs() -> None:
     assert len(backend.calls) == 2
 
 
+def test_pilot_session_throttles_identical_execution_review_requests() -> None:
+    session, backend = _make_session(
+        [
+            _review_response(
+                "\n".join(
+                    [
+                        "def step(sdk):",
+                        "    if sdk.state.step >= 2:",
+                        "        sdk.log.write(",
+                        "            LogRecord(",
+                        '                level="warning",',
+                        '                message="Bootstrap stalled.",',
+                        "                step=sdk.state.step,",
+                        (
+                            '                review=ReviewRequest(trigger_name="economy_stall", '
+                            'prompt="Hearts not produced after 40+ steps."),'
+                        ),
+                        "            )",
+                        "        )",
+                        "    return {'role': 'miner', 'objective': 'economy_bootstrap', 'note': 'hold extractors'}",
+                    ]
+                )
+            ),
+            _review_response(_directive_policy_source(note="stall rewrite")),
+        ]
+    )
+    memory = MemoryStore()
+
+    session.directive_for_state(_build_state(step=1), memory=memory)
+    session.directive_for_state(_build_state(step=2), memory=memory)
+    session.directive_for_state(_build_state(step=3), memory=memory)
+
+    assert len(backend.calls) == 2
+    assert backend.calls[1].trigger_name == "economy_stall"
+
+
 def test_pilot_session_defers_late_phase_shift_after_high_churn() -> None:
     session, backend = _make_session(
         _review_response(
@@ -484,6 +520,32 @@ def test_pilot_session_defers_late_phase_shift_after_high_churn() -> None:
     assert steady.note == "opening coverage"
     assert session.generation_count == 6
     assert len(backend.calls) == 1
+
+
+def test_rejected_phase_shift_review_enters_repeat_cooldown() -> None:
+    session, _ = _make_session(
+        _review_response(_directive_policy_source(note="opening coverage"))
+    )
+    request = ReviewRequest(
+        trigger_name="phase_shift", prompt="Shift to aligner pressure."
+    )
+    session._generation_count = 6
+    session._last_generation_step = 390
+
+    assert session._should_process_execution_review_request(request, 450) is False
+    assert (
+        session._last_execution_review_steps[
+            ("phase_shift", "Shift to aligner pressure.")
+        ]
+        == 450
+    )
+    assert session._should_process_execution_review_request(request, 451) is False
+    assert (
+        session._last_execution_review_steps[
+            ("phase_shift", "Shift to aligner pressure.")
+        ]
+        == 450
+    )
 
 
 def test_pilot_session_applies_pending_runtime_reviews() -> None:

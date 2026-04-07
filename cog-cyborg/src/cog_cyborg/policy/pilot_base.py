@@ -167,7 +167,9 @@ class CogletPolicy(SemanticCogAgentPolicy):
             step=next_step,
             previous_state=self._previous_state,
         )
-        directive = self._pilot_session.directive_for_state(state, memory=self._memory)
+        directive = self._sanitize_macro_directive(
+            self._pilot_session.directive_for_state(state, memory=self._memory)
+        )
         action = self._step_with_low_level_base(
             obs=obs, state=state, directive=directive
         )
@@ -208,6 +210,11 @@ class CogletPolicy(SemanticCogAgentPolicy):
         self._current_directive = directive
         self._sync_low_level_directive(directive)
         action = self._slanky_agent_policy.step(obs)
+        action = self._action_with_directive_talk(
+            action=action,
+            directive=directive,
+            step=state.step or self._step_index,
+        )
         low_level_infos = dict(self._slanky_agent_policy.infos)
         goal = str(low_level_infos.get("goal", ""))
         mining = str(low_level_infos.get("mining", ""))

@@ -290,12 +290,11 @@ class SemanticCogAgentPolicy(AgentPolicy):
             state, objective=directive.objective
         )
         action, summary = self._choose_action(state, role)
-        if self._talk_enabled:
-            step = state.step or self._step_index
-            talk = directive.talk if self._talk_ready(step=step) else None
-            if talk is not None:
-                self._last_sent_talk_step = step
-                action = Action(name=action.name, vibe=action.vibe, talk=talk)
+        action = self._action_with_directive_talk(
+            action=action,
+            directive=directive,
+            step=state.step or self._step_index,
+        )
         self._record_navigation_observation(current_pos, summary)
         macro_snapshot = self._macro_snapshot(state, role)
         talking_entities = sorted(
@@ -417,6 +416,17 @@ class SemanticCogAgentPolicy(AgentPolicy):
             note=note,
             metadata=dict(directive.metadata),
         )
+
+    def _action_with_directive_talk(
+        self, *, action: Action, directive: MacroDirective, step: int
+    ) -> Action:
+        if not self._talk_enabled:
+            return action
+        talk = directive.talk if self._talk_ready(step=step) else None
+        if talk is None:
+            return action
+        self._last_sent_talk_step = step
+        return Action(name=action.name, vibe=action.vibe, talk=talk)
 
     def _desired_role(
         self, state: MettagridState, *, objective: str | None = None
