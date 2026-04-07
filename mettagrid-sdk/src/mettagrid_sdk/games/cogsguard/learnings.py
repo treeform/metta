@@ -76,9 +76,8 @@ def select_cogsguard_learnings(
     stalled = progress is not None and bool(progress.metric("progress_stalled", False))
     scored: list[tuple[int, int, CogsguardLearning]] = []
     for index, learning in enumerate(_COGSGUARD_LEARNINGS):
-        if learning.objectives and objective not in learning.objectives:
-            if "directive" not in learning.tags:
-                continue
+        if learning.objectives and objective not in learning.objectives and "directive" not in learning.tags:
+            continue
         score = 0
         if not learning.objectives:
             score += 2

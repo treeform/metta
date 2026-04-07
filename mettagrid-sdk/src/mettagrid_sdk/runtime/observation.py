@@ -126,17 +126,13 @@ def decode_observation(envelope: ObservationEnvelope) -> DecodedObservation:
 
 
 def _split_feature_name(feature_name: str) -> tuple[str, int]:
-    match = _PART_SUFFIX_RE.match(feature_name)
-    if match is None:
-        return feature_name, 0
-    return match.group("name"), int(match.group("part"))
+    if match := _PART_SUFFIX_RE.match(feature_name):
+        return match.group("name"), int(match.group("part"))
+    return feature_name, 0
 
 
 def _decode_feature_parts(parts: dict[int, int], normalization_base: int) -> int:
-    total = 0
-    for part_index, value in sorted(parts.items()):
-        total += value * (normalization_base**part_index)
-    return total
+    return sum(value * (normalization_base**part_index) for part_index, value in sorted(parts.items()))
 
 
 def _normalization_base(normalization: float) -> int:
