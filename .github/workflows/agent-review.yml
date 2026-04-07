@@ -1,0 +1,130 @@
+name: "Agent Review"
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+
+concurrency:
+  group: agent-review-${{ github.head_ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  CI_APP_ID: ${{ secrets.CI_APP_ID }}
+  CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
+jobs:
+  resolve-owners:
+    name: "Resolve agent owners"
+    if: "!github.event.pull_request.draft"
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    outputs:
+      owners: ${{ steps.resolve.outputs.owners }}
+    steps:
+      - id: ci-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.CI_APP_ID }}
+          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ steps.ci-token.outputs.token }}
+
+      - name: Resolve .agentowners
+        id: resolve
+        env:
+          GH_TOKEN: ${{ steps.ci-token.outputs.token }}
+        run: |
+          OWNERS=$(gh pr view ${{ github.event.pull_request.number }} \
+            --json files --jq '.files[].path' \
+            | python3 .github/scripts/resolve-agentowners.py)
+          echo "owners=$OWNERS" >> "$GITHUB_OUTPUT"
+          echo "Matched owners: $OWNERS"
+
+  review:
+    name: "Review (${{ matrix.owner }})"
+    needs: resolve-owners
+    if: needs.resolve-owners.outputs.owners != '[]'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        owner: ${{ fromJSON(needs.resolve-owners.outputs.owners) }}
+    steps:
+      - id: ci-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.CI_APP_ID }}
+          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ steps.ci-token.outputs.token }}
+          fetch-depth: 0
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Configure review hooks
+        run: |
+          mkdir -p .claude
+          jq '
+            .hooks.SessionStart = [{"hooks": [{"type": "command", "command": ".github/scripts/ci-review-start.sh"}]}] |
+            .hooks.Stop = [{"hooks": [{"type": "command", "command": ".github/scripts/ci-review-stop.sh"}]}]
+          ' .claude/settings.json > .claude/settings.json.tmp \
+            && mv .claude/settings.json.tmp .claude/settings.json
+
+      - name: Build review prompt
+        run: |
+          OWNER="${{ matrix.owner }}"
+          BASE=$(git merge-base HEAD origin/${{ github.event.pull_request.base.ref }})
+
+          OWNER_DIR=$(dirname "$OWNER")
+          if [ "$OWNER_DIR" = "." ]; then
+            git diff --name-only "$BASE" > /tmp/changed-files.txt
+            git diff "$BASE" > /tmp/pr-diff.patch
+          else
+            git diff --name-only "$BASE" -- "$OWNER_DIR" > /tmp/changed-files.txt
+            git diff "$BASE" -- "$OWNER_DIR" > /tmp/pr-diff.patch
+          fi
+
+          REVIEW_MD="$OWNER/REVIEW.md"
+          INSTRUCTIONS=""
+          if [ -f "$REVIEW_MD" ]; then
+            INSTRUCTIONS=$(cat "$REVIEW_MD")
+          fi
+
+          cat > /tmp/review-prompt.txt <<PROMPT
+          You are reviewing PR #${{ github.event.pull_request.number }}.
+
+          Review the diff below, then post your findings as comments on the
+          PR using gh pr comment. You may post as many comments as needed to
+          cover distinct topics or files.
+
+          When your review is fully complete, send the message REVIEW_COMPLETE
+          (exactly, on its own) to end your session.
+
+          ## Review instructions
+
+          ${INSTRUCTIONS}
+
+          ## Changed files
+
+          $(cat /tmp/changed-files.txt)
+
+          ## Diff
+
+          $(cat /tmp/pr-diff.patch)
+          PROMPT
+
+      - name: Run agent review
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN: ${{ steps.ci-token.outputs.token }}
+        run: |
+          claude -p --dangerously-skip-permissions < /tmp/review-prompt.txt
