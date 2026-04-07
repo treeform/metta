@@ -98,6 +98,7 @@ class DebugHarness:
 
         from mettagrid.policy.loader import initialize_or_load_policy  # noqa: PLC0415
         from mettagrid.policy.policy_env_interface import PolicyEnvInterface  # noqa: PLC0415
+        from mettagrid.policy.prepare_policy_spec import prefer_installed_package_code  # noqa: PLC0415
         from mettagrid.simulator.rollout import Rollout  # noqa: PLC0415
         from mettagrid.util.uri_resolvers.schemes import policy_spec_from_uri  # noqa: PLC0415
 
@@ -126,8 +127,9 @@ class DebugHarness:
         policy_env_info = PolicyEnvInterface.from_mg_cfg(env_cfg)
 
         # Load the role policy with role counts from URI
-        policy_spec = policy_spec_from_uri(policy_uri)
-        multi_policy = initialize_or_load_policy(policy_env_info, policy_spec)
+        with prefer_installed_package_code():
+            policy_spec = policy_spec_from_uri(policy_uri)
+            multi_policy = initialize_or_load_policy(policy_env_info, policy_spec)
 
         # Create per-agent policies
         agent_policies = [multi_policy.agent_policy(i) for i in range(num_agents)]
