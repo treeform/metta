@@ -1034,12 +1034,12 @@ class PilotSession:
                 self._active_background_review = None
                 next_review = self._queued_background_review
                 self._queued_background_review = None
-                if next_review is not None:
-                    if (
-                        next_review.revision == self._revision
-                        and next_review.live_policy is self._live_policy
-                    ):
-                        self._start_background_review_locked(next_review)
+                if (
+                    next_review is not None
+                    and next_review.revision == self._revision
+                    and next_review.live_policy is self._live_policy
+                ):
+                    self._start_background_review_locked(next_review)
 
     def _drop_background_reviews_locked(self) -> None:
         self._pending_runtime_log = None

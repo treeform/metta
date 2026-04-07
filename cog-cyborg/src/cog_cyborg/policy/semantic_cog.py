@@ -441,10 +441,11 @@ class SemanticCogAgentPolicy(AgentPolicy):
         if role not in {"aligner", "miner"}:
             self._clear_target_claim()
             self._clear_sticky_target()
-        elif role == "aligner" and self._sticky_target_kind not in {None, "junction"}:
-            self._clear_sticky_target()
-        elif role == "miner" and (
-            self._sticky_target_kind is not None
+        elif (
+            role == "aligner" and self._sticky_target_kind not in {None, "junction"}
+        ) or (
+            role == "miner"
+            and self._sticky_target_kind is not None
             and not self._sticky_target_kind.endswith("_extractor")
         ):
             self._clear_sticky_target()
@@ -477,11 +478,14 @@ class SemanticCogAgentPolicy(AgentPolicy):
         if role != "miner" and _h.needs_emergency_mining(state):
             return self._miner_action(state, summary_prefix="emergency_")
 
-        if role == "aligner" and not _h.has_role_gear(state, role):
-            if (state.step or self._step_index) < _ALIGNER_GEAR_DELAY_STEPS:
-                self._clear_target_claim()
-                self._clear_sticky_target()
-                return self._miner_action(state, summary_prefix="delay_gear_")
+        if (
+            role == "aligner"
+            and not _h.has_role_gear(state, role)
+            and (state.step or self._step_index) < _ALIGNER_GEAR_DELAY_STEPS
+        ):
+            self._clear_target_claim()
+            self._clear_sticky_target()
+            return self._miner_action(state, summary_prefix="delay_gear_")
 
         if not _h.has_role_gear(state, role):
             self._clear_target_claim()
@@ -1465,11 +1469,9 @@ class SemanticCogAgentPolicy(AgentPolicy):
             return True
         if cargo >= 8 and self._should_retreat(state, "miner", safe_target):
             return True
-        if cargo >= 12 and self._in_enemy_aoe(
+        return cargo >= 12 and self._in_enemy_aoe(
             state, _h.absolute_position(state), team_id=_h.team_id(state)
-        ):
-            return True
-        return False
+        )
 
     def _action(self, name: str, *, vibe: str | None = None) -> Action:
         action_name = name if name in self._action_names else self._fallback_action

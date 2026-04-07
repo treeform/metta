@@ -489,9 +489,8 @@ class ArtifactStore:
     @classmethod
     def _append_text_atomic(cls, path: Path, text: str) -> None:
         path_lock = cls._lock_for_path(path)
-        with path_lock.lock:
-            with path.open("a", encoding="utf-8") as handle:
-                handle.write(text)
+        with path_lock.lock, path.open("a", encoding="utf-8") as handle:
+            handle.write(text)
 
     @classmethod
     def _lock_for_path(cls, path: Path) -> _PathAppendLock:
@@ -505,6 +504,4 @@ class ArtifactStore:
 
 
 def _strip_python_shebang(text: str) -> str:
-    if text.startswith(_PYTHON_SHEBANG):
-        return text[len(_PYTHON_SHEBANG) :]
-    return text
+    return text[len(_PYTHON_SHEBANG) :] if text.startswith(_PYTHON_SHEBANG) else text

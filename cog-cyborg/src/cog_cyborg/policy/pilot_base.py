@@ -133,9 +133,7 @@ class CogletPolicy(SemanticCogAgentPolicy):
             maxlen=_RUNTIME_OBSERVATION_WINDOW
         )
         self._runtime_review_steps: dict[str, int] = {}
-        self._runtime_observation_generation_count = int(
-            getattr(pilot_session, "generation_count", 0)
-        )
+        self._runtime_observation_generation_count = pilot_session.generation_count
         self._runtime_observation_seeded_starter_policy = (
             self._using_seeded_starter_policy()
         )
@@ -182,8 +180,8 @@ class CogletPolicy(SemanticCogAgentPolicy):
         self._memory = build_pilot_memory_store(self._pilot_session.artifact_store)
         self._recent_runtime_observations.clear()
         self._runtime_review_steps.clear()
-        self._runtime_observation_generation_count = int(
-            getattr(self._pilot_session, "generation_count", 0)
+        self._runtime_observation_generation_count = (
+            self._pilot_session.generation_count
         )
         self._runtime_observation_seeded_starter_policy = (
             self._using_seeded_starter_policy()
@@ -302,10 +300,9 @@ class CogletPolicy(SemanticCogAgentPolicy):
 
     def _using_seeded_starter_policy(self) -> bool:
         return (
-            getattr(self._pilot_session, "using_local_starter_policy", False)
-            and getattr(self._pilot_session, "generation_count", 0) <= 1
-            and getattr(self._pilot_session, "last_generation_reason", "manual_review")
-            == "initial_generation"
+            self._pilot_session.using_local_starter_policy
+            and self._pilot_session.generation_count <= 1
+            and self._pilot_session.last_generation_reason == "initial_generation"
         )
 
     def _maybe_schedule_starter_review(self) -> None:
@@ -355,7 +352,7 @@ class CogletPolicy(SemanticCogAgentPolicy):
         self._mark_review_step("starter_review_checkpoint")
 
     def _refresh_runtime_observation_window(self) -> None:
-        generation_count = int(getattr(self._pilot_session, "generation_count", 0))
+        generation_count = self._pilot_session.generation_count
         seeded_starter_policy = self._using_seeded_starter_policy()
         if (
             generation_count != self._runtime_observation_generation_count
@@ -625,15 +622,13 @@ class CogletPolicy(SemanticCogAgentPolicy):
         cooldown_steps = self._stagnation_cooldown_steps(base_steps)
         if not self._review_ready(key, cooldown_steps=cooldown_steps):
             return False
-        if (
+        return (
             self._pilot_session.generation_count
-            >= _HIGH_CHURN_GLOBAL_STAGNATION_MIN_GENERATION_COUNT
-            and not self._review_ready(
+            < _HIGH_CHURN_GLOBAL_STAGNATION_MIN_GENERATION_COUNT
+            or self._review_ready(
                 "runtime_stagnation_any", cooldown_steps=cooldown_steps
             )
-        ):
-            return False
-        return True
+        )
 
     def _mark_stagnation_review_step(self, key: str) -> None:
         self._mark_review_step(key)

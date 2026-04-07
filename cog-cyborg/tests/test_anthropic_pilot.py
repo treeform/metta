@@ -70,6 +70,7 @@ class _DirectivePilotSession:
         self.current_objective = "resource_coverage"
         self.last_generation_reason = "initial_generation"
         self.last_generation_step: int | None = None
+        self.using_local_starter_policy = False
         self._directive_factory = directive_factory
 
     def directive_for_state(self, state, memory) -> MacroDirective:
