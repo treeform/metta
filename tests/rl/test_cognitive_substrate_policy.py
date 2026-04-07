@@ -85,6 +85,14 @@ def test_cognitive_substrate_policy_forward_rollout_and_training() -> None:
     assert rollout_out["cognitive_substrate_phi"].shape == (batch_size, 24)
     assert rollout_out["cognitive_substrate_psi"].shape == (batch_size, 24)
     assert rollout_out["cognitive_substrate_h"].shape == (batch_size, 24)
+    assert rollout_out["cognitive_substrate_pred_next_psi"].shape == (batch_size, 24)
+    assert policy.successor_box is not None
+    pred_next_psi = policy.successor_box.predict_next_psi(
+        rollout_out["cognitive_substrate_sf_state"],
+        [rollout_out["actions"]],
+    )
+    assert pred_next_psi.shape == (batch_size, 24)
+    torch.testing.assert_close(rollout_out["cognitive_substrate_pred_next_psi"], pred_next_psi)
     assert rollout_out["logits"].shape == (batch_size, int(env_info.action_space.n))
     assert rollout_out["values"].shape == (batch_size,)
     assert rollout_out["h_values"].shape == (batch_size,)
@@ -118,6 +126,7 @@ def test_cognitive_substrate_policy_forward_rollout_and_training() -> None:
     assert train_out["h_values"].shape == (total,)
     assert train_out["act_log_prob"].shape == (total,)
     assert train_out["entropy"].shape == (total,)
+    assert train_out["cognitive_substrate_pred_next_psi"].shape == (total, 24)
     assert train_out["cognitive_substrate_pred_latents"].shape == (total, 2, 32)
     assert train_out["cognitive_substrate_pred_rewards"].shape == (total, 2)
     assert train_out["cognitive_substrate_pred_values"].shape == (total, 2)

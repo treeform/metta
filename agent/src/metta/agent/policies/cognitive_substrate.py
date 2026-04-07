@@ -247,6 +247,8 @@ class CognitiveSubstratePolicy(PolicyAutoBuilder):
                 sf_state_dim=state_dim,
                 phi_dim=int(config.phi_dim),
                 hidden_dim=int(config.sf_hidden),
+                action_head_dims=action_head_dims,
+                action_embed_dim=int(config.action_embed_dim),
             )
         self._num_secondary_actions = int(num_secondary_actions)
         self._recompute_total_params()
@@ -308,6 +310,21 @@ class CognitiveSubstratePolicy(PolicyAutoBuilder):
             set_successor_policy_outputs(td, successor_outputs)
 
         self.action_probs(td, action)
+
+        if self.config.enable_successor:
+            assert self.successor_box is not None, "successor box must be initialized when successor is enabled"
+            if action is None:
+                primary_actions = td["actions"].to(dtype=torch.long)
+                secondary_actions = td["vibe_actions"].to(dtype=torch.long) if "vibe_actions" in td else None
+            else:
+                primary_actions, secondary_actions = self._split_action_heads(action)
+            action_head_actions: list[torch.Tensor | None] = [primary_actions]
+            if secondary_actions is not None:
+                action_head_actions.append(secondary_actions)
+            td.set(
+                "cognitive_substrate_pred_next_psi",
+                self.successor_box.predict_next_psi(sf_state, action_head_actions),
+            )
 
         if action is not None and self.config.enable_predictive:
             assert z is not None, "predictive rollout requires predictive latent"
