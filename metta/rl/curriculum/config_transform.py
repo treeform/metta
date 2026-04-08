@@ -13,6 +13,7 @@ from typing import Annotated, Any, ClassVar, Protocol, runtime_checkable
 
 from pydantic import ConfigDict, Field, SerializeAsAny, WrapValidator, model_serializer
 
+from cogames.games.cogs_vs_clips.game.roles import assign_role_vibes, require_role_names_from_vibes
 from mettagrid.base_config import Config
 from mettagrid.config.mettagrid_config import MettaGridConfig
 from mettagrid.util.module import load_symbol
@@ -131,16 +132,7 @@ class RoleAssignmentTransform:
             )
 
         config.game.actions.change_vibe.enabled = False
-
-        vibe_id_by_name = {name: idx for idx, name in enumerate(config.game.vibe_names)}
-        missing_vibes = [role_name for role_name in role_names if role_name not in vibe_id_by_name]
-        if missing_vibes:
-            raise ValueError(
-                f"Missing role vibe(s) in config.game.vibe_names: {missing_vibes}. "
-                "Expected role names to be present as vibe names."
-            )
-        for i, role_name in zip(agent_indices, role_names, strict=True):
-            agents[i].vibe = vibe_id_by_name[role_name]
+        assign_role_vibes(config, role_names, agent_cfgs=[agents[i] for i in agent_indices])
 
         return config
 
@@ -161,9 +153,20 @@ class RoleConditionalRewardTransform:
         self, config: MettaGridConfig, rng: random.Random, agent_indices: tuple[int, ...] | None = None
     ) -> MettaGridConfig:
         assert agent_indices is not None, "RoleConditionalRewardTransform requires agent_indices"
-        from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants  # noqa: PLC0415
+        from cogames.games.cogs_vs_clips.train import reward_variants as cvc_reward_variants  # noqa: PLC0415
 
-        apply_reward_variants(config, variants=["role_conditional"])
+        role_names = require_role_names_from_vibes(config, [config.game.agents[i] for i in agent_indices])
+        for agent_index, role_name in zip(agent_indices, role_names, strict=True):
+            rewards = dict(config.game.agents[agent_index].rewards)
+            if role_name == "miner":
+                cvc_reward_variants._apply_miner(rewards)
+            elif role_name == "aligner":
+                cvc_reward_variants._apply_aligner(rewards)
+            elif role_name == "scrambler":
+                cvc_reward_variants._apply_scrambler(rewards)
+            else:
+                cvc_reward_variants._apply_scout(rewards)
+            config.game.agents[agent_index].rewards = rewards
         return config
 
 

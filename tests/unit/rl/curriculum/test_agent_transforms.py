@@ -102,7 +102,7 @@ class TestRoleAssignmentTransform:
         transform = RoleAssignmentTransform(RoleAssignmentTransform.Config(role_names=["miner", "aligner"]))
         rng = random.Random(42)
 
-        with pytest.raises(ValueError, match="Missing role vibe\\(s\\) in config.game.vibe_names"):
+        with pytest.raises(ValueError, match="Missing role vibe\\(s\\)"):
             transform.apply(cfg, rng, agent_indices=(0, 1))
 
     def test_mismatched_selection_and_role_names_raises(self) -> None:
