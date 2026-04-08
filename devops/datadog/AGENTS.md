@@ -1,0 +1,53 @@
+# Datadog Monitors-as-Code
+
+## Overview
+
+Monitor definitions live in `monitors.py` as factory functions returning dicts. The CLI (`cli.py`) syncs them to Datadog via `monitors_client.py`. Production sync runs on every merge to main.
+
+## Preview System (Spec 0036)
+
+PRs that change `monitors.py` automatically get preview monitors created in Datadog:
+
+- **Trigger:** `pull_request` in `sync-datadog-monitors.yml` — runs from the PR branch so monitor code changes (refactors, multi-file splits) don't cause cross-branch compatibility issues
+- **Diffing:** `monitor_diff.py` compares branch configs against live production monitors fetched from Datadog API (tagged `env:production,managed-by:code`). Only monitors with meaningful changes (query, thresholds, options) get previews. Cosmetic changes (name, message, tags, priority) are ignored.
+- **Preview transform:** `monitor_preview.py` creates muted copies with `[Preview PR#N]` prefix, P5 priority, `env:preview` + `pr:N` tags
+- **PR comment:** Posted/updated with added/changed/deleted summary and Datadog links
+- **Cleanup:** On PR close via workflow + daily janitor (`cleanup-datadog-previews.yml`)
+
+## Commands
+
+```bash
+# Production sync (runs on main merge)
+uv run python -m devops.datadog.cli monitors sync --prune yes
+
+# Preview sync (runs on PR)
+uv run python -m devops.datadog.cli monitors sync --preview --pr 123
+
+# Dry-run preview (no sync API calls, still diffs against live production monitors)
+uv run python -m devops.datadog.cli monitors sync --preview --pr 123 --dry-run
+
+# Cleanup previews for a PR
+uv run python -m devops.datadog.cli monitors preview cleanup --pr 123
+
+# Cleanup orphaned previews (daily janitor)
+uv run python -m devops.datadog.cli monitors preview cleanup-orphaned
+```
+
+## Key Files
+
+| File | Purpose |
+|------|---------|
+| `monitors.py` | Monitor definitions (factory functions) |
+| `monitor_diff.py` | Diffing logic (added/changed/deleted/unchanged) |
+| `monitor_preview.py` | Preview transform, production monitor loading, PR comment |
+| `cli.py` | CLI commands for sync, preview, cleanup |
+| `monitors_client.py` | Datadog API client (list, create, update, delete) |
+| `github_client.py` | GitHub API client (PR state checks for janitor) |
+
+## Testing
+
+```bash
+metta pytest tests/devops/datadog/ -v
+```
+
+Tests cover diffing logic, preview transforms, and PR comment formatting. No API mocking needed — all tested modules are pure logic.

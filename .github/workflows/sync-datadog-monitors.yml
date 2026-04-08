@@ -1,25 +1,163 @@
 name: "Sync Datadog Monitors"
 
 # Syncs monitor definitions to Datadog on every merge to main.
-# Runs --prune yes so orphaned monitors (e.g. from deleted recipes) are deleted automatically.
-# See devops/datadog/monitors.py and docs/specs/0035-ci-stable-monitor-consolidation.md.
+# On PRs that change monitor definitions, creates muted preview monitors
+# and posts a PR comment with the diff.
+# See devops/datadog/monitors.py and docs/specs/0036-preview-datadog-monitors.md.
+#
+# Uses on.pull_request (not pull_request_target) so the workflow runs from the
+# PR branch — avoids cross-branch compatibility issues when monitor code is
+# refactored.
 
 on:
   push:
     branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch: {}
 
 permissions:
   contents: read
   id-token: write
+  pull-requests: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
   sync:
     name: "Sync"
+    if: github.event.action != 'closed'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Detect context
+        id: context
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "mode=preview" >> "$GITHUB_OUTPUT"
+            echo "pr_number=${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "mode=production" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Manual dispatch from non-main branch is not allowed. Use a PR to trigger preview mode."
+            exit 1
+          fi
+
+      - name: Check if monitor files changed in PR
+        if: steps.context.outputs.mode == 'preview'
+        id: changed
+        run: |
+          if ! DIFF=$(gh pr diff "${{ steps.context.outputs.pr_number }}" --name-only 2>&1); then
+            echo "::error::gh pr diff failed: $DIFF"
+            exit 1
+          fi
+          if echo "$DIFF" | grep -qE "^devops/datadog/monitors(\.py$|/)"; then
+            echo "monitors_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "monitors_changed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::PR does not change monitor definitions — skipping preview sync."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Setup Environment
+        if: steps.context.outputs.mode == 'production' || steps.context.outputs.mode == 'preview'
+        uses: ./.github/actions/setup-environment
+        with:
+          install-mode: "runtime"
+
+      - name: Configure AWS credentials
+        if: steps.context.outputs.mode == 'production' || steps.context.outputs.mode == 'preview'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE }}
+          aws-region: us-east-1
+
+      - name: Sync Datadog monitors
+        if: steps.context.outputs.mode == 'production' || steps.changed.outputs.monitors_changed == 'true'
+        run: |
+          if [ "${{ steps.context.outputs.mode }}" = "production" ]; then
+            uv run python -m devops.datadog.cli monitors sync --prune yes
+          else
+            uv run python -m devops.datadog.cli monitors sync \
+              --preview --pr "${{ steps.context.outputs.pr_number }}"
+          fi
+
+      - name: Cleanup stale previews
+        if: steps.context.outputs.mode == 'preview' && steps.changed.outputs.monitors_changed == 'false'
+        run: |
+          uv run python -m devops.datadog.cli monitors preview cleanup \
+            --pr "${{ steps.context.outputs.pr_number }}"
+
+      - name: Remove stale PR comment
+        if: steps.context.outputs.mode == 'preview' && steps.changed.outputs.monitors_changed == 'false'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = '<!-- datadog-preview-comment -->';
+            const prNumber = ${{ steps.context.outputs.pr_number }};
+            const comments = await github.paginate(
+              github.rest.issues.listComments,
+              { owner: context.repo.owner, repo: context.repo.repo, issue_number: prNumber, per_page: 100 }
+            );
+            const existing = comments.find(c =>
+              c.user.type === 'Bot' && c.body.includes(marker)
+            );
+            if (existing) {
+              await github.rest.issues.deleteComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+              });
+              core.info('Deleted stale preview comment.');
+            }
+
+      - name: Post PR comment
+        if: steps.changed.outputs.monitors_changed == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const summaryPath = '/tmp/monitor-preview-summary.json';
+            if (!fs.existsSync(summaryPath)) {
+              core.info('No preview summary found — skipping comment.');
+              return;
+            }
+            const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
+            const marker = '<!-- datadog-preview-comment -->';
+            const body = summary.comment;
+
+            const prNumber = ${{ steps.context.outputs.pr_number }};
+            const comments = await github.paginate(
+              github.rest.issues.listComments,
+              { owner: context.repo.owner, repo: context.repo.repo, issue_number: prNumber, per_page: 100 }
+            );
+            const existing = comments.find(c =>
+              c.user.type === 'Bot' && c.body.includes(marker)
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: prNumber,
+                body,
+              });
+            }
+
+  cleanup-previews:
+    name: "Cleanup Preview Monitors"
+    if: github.event.action == 'closed'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
@@ -36,5 +174,7 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE }}
           aws-region: us-east-1
 
-      - name: Sync Datadog monitors (prune orphans)
-        run: uv run python -m devops.datadog.cli monitors sync --prune yes
+      - name: Delete preview monitors
+        run: |
+          uv run python -m devops.datadog.cli monitors preview cleanup \
+            --pr "${{ github.event.pull_request.number }}"

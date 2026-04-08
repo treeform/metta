@@ -38,15 +38,15 @@ The experience for a developer:
 
 ## Goals
 
-- [ ] Auto-trigger preview sync when PR changes monitor definition files (`paths:` filter)
+- [ ] Auto-trigger preview sync when PR changes monitor definition files (via `gh pr diff` self-filtering)
 - [ ] Auto-detect PR number from workflow context (no manual input needed)
-- [ ] Diff branch configs against main — only create previews for new or meaningfully changed monitors
+- [ ] Diff branch configs against live production monitors in Datadog — only create previews for new or meaningfully changed monitors
 - [ ] Define "meaningful change" as query, threshold, or behavioral option changes (ignore name, message, tag, priority edits)
 - [ ] Create preview monitors with `[Preview PR#N]` name prefix, P5 priority, muted
 - [ ] Tag preview monitors with `env:preview`, `pr:<number>`, `monitor_key:<key>`, `managed-by:code`
 - [ ] Post a PR comment summarizing the diff: added/changed/deleted with Datadog links
 - [ ] Skip modification or pruning of production monitors when running from a PR
-- [ ] Clean up preview monitors on PR close/merge via `pull_request_target`
+- [ ] Clean up preview monitors on PR close/merge via `pull_request` closed event
 - [ ] Daily janitor cleans up orphaned previews whose PRs are no longer open
 - [ ] Respect Datadog's 1000-monitor hard limit — only create previews for actual changes
 
@@ -94,8 +94,8 @@ Changes that are **not** considered meaningful (no preview created):
 
 The diff algorithm:
 
-1. Load monitor configs from the PR branch
-2. Load monitor configs from main (via `git show main:devops/datadog/monitors.py` or by checking out main's version)
+1. Load monitor configs from the PR branch (via `get_all_monitor_configs()`)
+2. Load live production monitors from the Datadog API (tagged `env:production,managed-by:code`), normalized to code-comparable fields
 3. Compare configs keyed by `monitor_key`
 4. Classify each monitor as: **added** (new key), **changed** (query/threshold diff), **unchanged**, or
    **deleted** (key exists in main but not in branch)
@@ -132,21 +132,17 @@ def is_meaningful_change(new_config, old_config):
 
 ### Workflow changes
 
-The workflow auto-detects its PR context — no manual PR number input needed. It triggers automatically when monitor
-files change.
-
-**Trust boundary:** Preview sync uses `pull_request_target` (not `pull_request`) so the workflow code runs from main,
-not from the PR branch. The PR's monitor definitions are loaded by checking out *only* `devops/datadog/monitors.py`
-from the PR head — the CLI and all other code come from the trusted main branch. This prevents a PR author from
-executing arbitrary modified Python with Datadog credentials before review.
+The workflow auto-detects its PR context — no manual PR number input needed. It uses `on.pull_request` so the
+workflow runs entirely from the PR branch, avoiding cross-branch compatibility issues when monitor code is refactored
+(e.g. splitting `monitors.py` into a package). The sync job uses `gh pr diff` to check whether monitor files actually
+changed before running the preview sync.
 
 ```yaml
 on:
   push:
     branches: [main]
-  pull_request_target:
-    paths:
-      - "devops/datadog/monitors.py"
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch: {}
 
 jobs:
@@ -154,29 +150,34 @@ jobs:
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
-      - name: Checkout main (trusted code)
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Detect context
         id: context
         run: |
-          if [ "${{ github.event_name }}" = "pull_request_target" ]; then
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
             echo "mode=preview" >> "$GITHUB_OUTPUT"
             echo "pr_number=${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.ref }}" = "refs/heads/main" ]; then
             echo "mode=production" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::Manual dispatch from non-main branch is not allowed. Use a PR to trigger preview mode."
+            echo "::error::Manual dispatch from non-main branch is not allowed."
             exit 1
           fi
 
-      - name: Checkout PR monitor definitions only
+      - name: Check if monitor files changed in PR
         if: steps.context.outputs.mode == 'preview'
+        id: changed
         run: |
-          git fetch origin "refs/pull/${{ steps.context.outputs.pr_number }}/head"
-          git checkout FETCH_HEAD -- devops/datadog/monitors.py
+          DIFF=$(gh pr diff "${{ steps.context.outputs.pr_number }}" --name-only)
+          if echo "$DIFF" | grep -qE "^devops/datadog/monitors(\.py$|/)"; then
+            echo "monitors_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "monitors_changed=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Sync Datadog monitors
+        if: steps.context.outputs.mode == 'production' || steps.changed.outputs.monitors_changed == 'true'
         run: |
           if [ "${{ steps.context.outputs.mode }}" = "production" ]; then
             uv run python -m devops.datadog.cli monitors sync --prune yes
@@ -188,7 +189,7 @@ jobs:
 
 This ensures:
 - **Push to main** → normal production sync
-- **PR with monitor file changes** → automatic preview mode; only `monitors.py` is checked out from the PR, all other code runs from main
+- **PR with monitor file changes** → automatic preview mode, diffing branch configs against live production monitors
 - **Manual `workflow_dispatch`** → production sync (only from main)
 
 ### CLI changes (`devops/datadog/cli.py`)
@@ -245,29 +246,20 @@ The comment is posted via `gh pr comment` or the GitHub API. On subsequent pushe
 
 Preview monitors are cleaned up via two mechanisms:
 
-**1. On PR close/merge (primary fast path):** Trigger cleanup immediately when the PR is closed or merged using
-`pull_request_target`. This provides prompt cleanup in the common case.
+**1. On PR close/merge (primary fast path):** The `cleanup-previews` job in the sync workflow triggers on
+`pull_request` `closed` events and deletes all preview monitors scoped to that PR.
 
 ```yaml
-on:
-  pull_request_target:
-    types: [closed]
-    # No paths: filter — cleanup is cheap (tag-scoped delete) and must always fire.
-    # paths: on pull_request_target filters base branch files, not the PR's changes.
-
-jobs:
   cleanup-previews:
+    if: github.event.action == 'closed'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Delete preview monitors for this PR
         run: |
           uv run python -m devops.datadog.cli monitors preview cleanup \
             --pr "${{ github.event.pull_request.number }}"
 ```
-
-Note: This repo only accepts PRs from same-org collaborators (no external forks), so `pull_request_target` is safe
-here. If that changes, this trigger should be revisited.
 
 **2. Scheduled janitor (fallback):** A daily scheduled workflow catches any missed cleanups — PRs closed during GitHub
 outages, missed webhooks, etc.

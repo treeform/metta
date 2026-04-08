@@ -22,10 +22,15 @@ class DatadogMonitorsClient:
     def __init__(self) -> None:
         self._configuration = self._build_configuration()
 
-    def list_monitors(self, name_filter: str | None = None) -> list[dict[str, Any]]:
+    def list_monitors(self, name_filter: str | None = None, monitor_tags: str | None = None) -> list[dict[str, Any]]:
         with ApiClient(self._configuration) as api_client:
             api = MonitorsApi(api_client)
-            monitors = api.list_monitors(name=name_filter) if name_filter else api.list_monitors()
+            kwargs: dict[str, Any] = {}
+            if name_filter:
+                kwargs["name"] = name_filter
+            if monitor_tags:
+                kwargs["monitor_tags"] = monitor_tags
+            monitors = api.list_monitors(**kwargs)
             return [m.to_dict() for m in monitors]
 
     def get_monitor(self, monitor_id: int) -> dict[str, Any] | None:

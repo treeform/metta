@@ -1,0 +1,39 @@
+name: "Cleanup Orphaned Datadog Preview Monitors"
+
+# Daily fallback janitor that deletes preview monitors whose PRs are no longer open.
+# The primary cleanup path is the pull_request:closed trigger in
+# sync-datadog-monitors.yml — this catches anything that slips through.
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  cleanup:
+    name: "Cleanup Orphaned Previews"
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Environment
+        uses: ./.github/actions/setup-environment
+        with:
+          install-mode: "runtime"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE }}
+          aws-region: us-east-1
+
+      - name: Cleanup orphaned previews
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: uv run python -m devops.datadog.cli monitors preview cleanup-orphaned

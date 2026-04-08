@@ -116,6 +116,10 @@ class GitHubClient:
                 return None
             raise
 
+    def get_pull_request(self, repo: str, pr_number: int) -> Dict[str, Any]:
+        """Get a pull request by number."""
+        return self._get(f"/repos/{repo}/pulls/{pr_number}")
+
     def search_issues(self, query: str) -> Dict[str, Any]:
         params = {"q": query}
         return self._get("/search/issues", params=params)
