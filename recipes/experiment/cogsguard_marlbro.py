@@ -38,6 +38,7 @@ from metta.rl.training.trajectory_isolation import (
 )
 from metta.tools.utils.auto_config import auto_run_name
 from mettagrid.base_config import Config
+from recipes.experiment import cogsguard_four_score as four_score
 from recipes.experiment.cogsguard import (
     DEFAULT_INCLUDE_EVAL_MISSIONS,
     DEFAULT_INCLUDE_FIXED_MAPS,
@@ -476,6 +477,74 @@ def legacy_benchmark_train(
     tt.evaluator.evaluate_local = False
     tt.evaluator.skip_git_check = True
     tt.checkpointer.epoch_interval = checkpoint_epoch_interval
+    return tt
+
+
+def four_score_train(
+    run: str | None = "relh.h200.fourscore.marlbro.4miner4aligner.50b.20260408a",
+    total_timesteps: int = 50_000_000_000,
+    checkpoint_epoch_interval: int = 10,
+    cogs_per_team: int = four_score.DEFAULT_COGS_PER_TEAM,
+    num_teams: int = four_score.DEFAULT_NUM_TEAMS,
+    max_steps: int = four_score.DEFAULT_MAX_STEPS,
+    obs_num_tokens: int = four_score.DEFAULT_OBS_NUM_TOKENS,
+    forward_pass_minibatch_target_size: int = four_score.DEFAULT_FORWARD_PASS_MINIBATCH_TARGET_SIZE,
+    minibatch_size: int = four_score.DEFAULT_MINIBATCH_SIZE,
+    num_workers: int = 16,
+) -> tools.TrainTool:
+    env = four_score.make_env(
+        cogs_per_team=cogs_per_team,
+        num_teams=num_teams,
+        max_steps=max_steps,
+        obs_num_tokens=obs_num_tokens,
+    )
+    total_agents = cogs_per_team * num_teams
+    tt = build_two_policy_role_train_tool(
+        run=run,
+        curriculum=four_score.make_curriculum(env=env),
+        num_agents=total_agents,
+        max_steps=max_steps,
+        include_eval_missions=False,
+        include_fixed_maps=False,
+        slice_configs=(
+            MarlbroSliceConfig(
+                name="miner_slice",
+                agent_indices=tuple(range(0, total_agents, 2)),
+                policy_name="miner_policy",
+                loss_suffix="miner",
+            ),
+            MarlbroSliceConfig(
+                name="aligner_slice",
+                agent_indices=tuple(range(1, total_agents, 2)),
+                policy_name="aligner_policy",
+                loss_suffix="aligner",
+            ),
+        ),
+    )
+    tt.training_env.forward_pass_minibatch_target_size = int(forward_pass_minibatch_target_size)
+    tt.training_env.num_workers = num_workers
+    tt.training_env.auto_workers = False
+    tt.trainer.minibatch_size = int(minibatch_size)
+    tt.trainer.total_timesteps = total_timesteps
+    tt.evaluator.epoch_interval = 0
+    tt.evaluator.evaluate_local = False
+    tt.evaluator.skip_git_check = True
+    tt.checkpointer.epoch_interval = checkpoint_epoch_interval
+    tt.evaluator.simulations = four_score.simulations(
+        env=env,
+        cogs_per_team=cogs_per_team,
+        num_teams=num_teams,
+        max_steps=max_steps,
+        obs_num_tokens=obs_num_tokens,
+    )
+    tt.training_env.step_info_keys = tuple(
+        sorted(set(tt.training_env.step_info_keys + (four_score.FOUR_SCORE_HELD_AVG_METRIC,)))
+    )
+    tt.stats_reporter.default_zero_metrics = tt.stats_reporter.default_zero_metrics + (
+        four_score.FOUR_SCORE_HELD_AVG_METRIC,
+    )
+    tt.stats_reporter.progress_metric = four_score.FOUR_SCORE_HELD_AVG_METRIC
+    tt.stats_reporter.progress_metric_label = "held_avg"
     return tt
 
 

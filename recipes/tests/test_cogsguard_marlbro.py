@@ -279,6 +279,33 @@ def test_marlbro_legacy_benchmark_train_restores_old_surface() -> None:
     assert train_env.game.actions.change_vibe.enabled is False
 
 
+def test_marlbro_four_score_train_uses_even_odd_two_policy_split() -> None:
+    tool = marlbro.four_score_train()
+
+    assert set(tool.policy_assets) == {"miner_policy", "aligner_policy"}
+    assert tool.training_env.forward_pass_minibatch_target_size == 32768
+    assert tool.training_env.num_workers == 16
+    assert tool.training_env.auto_workers is False
+    assert tool.trainer.minibatch_size == 131072
+    assert tool.stats_reporter.progress_metric == "env_game/four_score/aligned.junction.held.avg"
+    assert tool.stats_reporter.progress_metric_label == "held_avg"
+
+    slices = {slice_cfg.name: slice_cfg for slice_cfg in tool.trajectory_isolation.slices}
+    assert slices["miner_slice"].agent_indices == tuple(range(0, 32, 2))
+    assert slices["aligner_slice"].agent_indices == tuple(range(1, 32, 2))
+    assert slices["miner_slice"].policies == ["miner_policy"]
+    assert slices["aligner_slice"].policies == ["aligner_policy"]
+
+    envs = []
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+
+    assert envs
+    train_env = envs[0]
+    assert train_env.game.num_agents == 32
+    assert train_env.game.obs.num_tokens == 400
+    assert tool.evaluator.simulations[0].env.game.num_agents == 32
+
+
 def test_marlbro_keeps_tournament_observation_surface() -> None:
     tool = marlbro.train()
     envs = []
