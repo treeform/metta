@@ -1,6 +1,6 @@
 """CogsGuard with interleaved role-specialist trajectory isolation.
 
-This recipe defaults to the standard 8-cog Machina interleaving, equivalent to:
+This recipe defaults to global-id modulo interleaving, equivalent to:
 - ``agent_id % 3 == 0`` -> miner policy slice
 - ``agent_id % 3 == 1`` -> aligner policy slice
 - ``agent_id % 3 == 2`` -> scrambler policy slice
@@ -89,34 +89,43 @@ class MarlbroSliceConfig(Config):
         return self
 
 
-DEFAULT_MARLBRO_SLICE_CONFIGS: tuple[MarlbroSliceConfig, ...] = (
-    MarlbroSliceConfig(
-        name="miner_slice",
-        agent_indices=(0, 3, 6),
-        policy_name="miner_policy",
-        loss_suffix="miner",
-    ),
-    MarlbroSliceConfig(
-        name="aligner_slice",
-        agent_indices=(1, 4, 7),
-        policy_name="aligner_policy",
-        loss_suffix="aligner",
-    ),
-    MarlbroSliceConfig(
-        name="scrambler_slice",
-        agent_indices=(2, 5),
-        policy_name="scrambler_policy",
-        loss_suffix="scrambler",
-    ),
-)
+def _modulo_agent_indices(*, num_agents: int, role_count: int, role_index: int) -> tuple[int, ...]:
+    return tuple(range(role_index, num_agents, role_count))
+
+
+def _default_marlbro_slice_configs(*, num_agents: int = DEFAULT_NUM_AGENTS) -> tuple[MarlbroSliceConfig, ...]:
+    return (
+        MarlbroSliceConfig(
+            name="miner_slice",
+            agent_indices=_modulo_agent_indices(num_agents=num_agents, role_count=3, role_index=0),
+            policy_name="miner_policy",
+            loss_suffix="miner",
+        ),
+        MarlbroSliceConfig(
+            name="aligner_slice",
+            agent_indices=_modulo_agent_indices(num_agents=num_agents, role_count=3, role_index=1),
+            policy_name="aligner_policy",
+            loss_suffix="aligner",
+        ),
+        MarlbroSliceConfig(
+            name="scrambler_slice",
+            agent_indices=_modulo_agent_indices(num_agents=num_agents, role_count=3, role_index=2),
+            policy_name="scrambler_policy",
+            loss_suffix="scrambler",
+        ),
+    )
 
 
 def resolve_marlbro_slice_configs(
-    slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]],
+    slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] | None,
+    *,
+    num_agents: int,
 ) -> tuple[MarlbroSliceConfig, ...]:
     return tuple(
         (slice_cfg if isinstance(slice_cfg, MarlbroSliceConfig) else MarlbroSliceConfig.model_validate(slice_cfg))
-        for slice_cfg in slice_configs
+        for slice_cfg in (
+            _default_marlbro_slice_configs(num_agents=num_agents) if slice_configs is None else slice_configs
+        )
     )
 
 
@@ -137,7 +146,7 @@ def build_two_policy_role_train_tool(
     event_profiles: Sequence[EventProfile] | None = None,
     routed_adapter: RoutedAdapterConfig | dict[str, object] | None = None,
     run_name_prefix: str = "marlbro_interleaved_roles",
-    slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] = DEFAULT_MARLBRO_SLICE_CONFIGS,
+    slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] | None = None,
 ) -> tools.TrainTool:
     """Build an interleaved role-specialist training tool.
 
@@ -154,11 +163,11 @@ def build_two_policy_role_train_tool(
         routed_adapter_overrides.setdefault("num_slots", num_agents)
         routed_adapter = RoutedAdapterConfig.model_validate(routed_adapter_overrides)
     resolved_routed_adapter = None if routed_adapter is not None and not routed_adapter.enabled else routed_adapter
-    effective_slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] = slice_configs
-    resolved_slice_configs = resolve_marlbro_slice_configs(effective_slice_configs)
+    using_default_slice_configs = slice_configs is None
+    resolved_slice_configs = resolve_marlbro_slice_configs(slice_configs, num_agents=num_agents)
     if (
         resolved_routed_adapter is not None
-        and slice_configs is DEFAULT_MARLBRO_SLICE_CONFIGS
+        and using_default_slice_configs
         and len({len(slice_cfg.agent_indices) for slice_cfg in resolved_slice_configs}) == 1
     ):
         shared_policy_name = "shared_policy"
@@ -169,7 +178,7 @@ def build_two_policy_role_train_tool(
                     "route_slot_ids": cfg.agent_indices,
                 }
             )
-            for cfg in DEFAULT_MARLBRO_SLICE_CONFIGS
+            for cfg in resolved_slice_configs
         )
     resolved_policy_architecture = policy_architecture or CnnSharedCriticConfig()
     if resolved_routed_adapter is not None:
@@ -393,8 +402,9 @@ def train(
 
     _ = supervisor_policy_uri, teacher_led_proportion
     if miner_slice is None and aligner_slice is None and scrambler_slice is None:
-        slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] = DEFAULT_MARLBRO_SLICE_CONFIGS
+        slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] | None = None
     else:
+        base_slice_configs = _default_marlbro_slice_configs(num_agents=num_agents)
         slice_overrides = (miner_slice, aligner_slice, scrambler_slice)
         slice_configs = tuple(
             default_cfg
@@ -404,7 +414,7 @@ def train(
                 if isinstance(override, MarlbroSliceConfig)
                 else MarlbroSliceConfig.model_validate({**default_cfg.model_dump(), **override})
             )
-            for default_cfg, override in zip(DEFAULT_MARLBRO_SLICE_CONFIGS, slice_overrides, strict=True)
+            for default_cfg, override in zip(base_slice_configs, slice_overrides, strict=True)
         )
     return build_two_policy_role_train_tool(
         run=run,
@@ -477,17 +487,19 @@ def evaluate(
     policy_uris: str | Sequence[str] | None = None,
     variants: str | Sequence[str] | None = None,
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
-    slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] = DEFAULT_MARLBRO_SLICE_CONFIGS,
+    num_agents: int = DEFAULT_NUM_AGENTS,
+    slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] | None = None,
 ) -> tools.EvaluateTool:
-    resolved_slice_configs = resolve_marlbro_slice_configs(slice_configs)
+    resolved_slice_configs = resolve_marlbro_slice_configs(slice_configs, num_agents=num_agents)
     role_names_by_agent = role_assignments_from_slices(
-        num_agents=DEFAULT_NUM_AGENTS,
+        num_agents=num_agents,
         slice_roles=((cfg.agent_indices, cfg.loss_suffix) for cfg in resolved_slice_configs),
     )
     tool = _cg_evaluate(
         policy_uris=policy_uris,
         variants=[variant for variant in normalize_variant_names(variants) if variant != "role_conditional"] or None,
         layout=layout,
+        num_agents=num_agents,
     )
     for simulation in tool.simulations:
         apply_fixed_role_vibes(simulation.env, role_names_by_agent)
@@ -499,17 +511,19 @@ def play(
     policy_uri: Optional[str] = None,
     variants: str | Sequence[str] | None = None,
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
-    slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] = DEFAULT_MARLBRO_SLICE_CONFIGS,
+    num_agents: int = DEFAULT_NUM_AGENTS,
+    slice_configs: Sequence[MarlbroSliceConfig | dict[str, object]] | None = None,
 ) -> tools.PlayTool:
-    resolved_slice_configs = resolve_marlbro_slice_configs(slice_configs)
+    resolved_slice_configs = resolve_marlbro_slice_configs(slice_configs, num_agents=num_agents)
     role_names_by_agent = role_assignments_from_slices(
-        num_agents=DEFAULT_NUM_AGENTS,
+        num_agents=num_agents,
         slice_roles=((cfg.agent_indices, cfg.loss_suffix) for cfg in resolved_slice_configs),
     )
     tool = _cg_play(
         policy_uri=policy_uri,
         variants=[variant for variant in normalize_variant_names(variants) if variant != "role_conditional"] or None,
         layout=layout,
+        num_agents=num_agents,
     )
     apply_fixed_role_vibes(tool.sim.env, role_names_by_agent)
     apply_reward_variants(tool.sim.env, variants=["role_conditional"])

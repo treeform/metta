@@ -204,6 +204,38 @@ def test_marlbro_train_accepts_named_slice_overrides() -> None:
     assert tool.trainer.losses.losses["ppo_actor_scrambler"].clip_coef == pytest.approx(0.2)
 
 
+def test_marlbro_defaults_expand_global_modulo_slices_for_nonstandard_num_agents() -> None:
+    tool = marlbro.train(num_agents=11)
+
+    slices = {slice_cfg.name: slice_cfg for slice_cfg in tool.trajectory_isolation.slices}
+    assert slices["miner_slice"].agent_indices == (0, 3, 6, 9)
+    assert slices["aligner_slice"].agent_indices == (1, 4, 7, 10)
+    assert slices["scrambler_slice"].agent_indices == (2, 5, 8)
+
+    envs = []
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+
+    assert envs
+    vibe_names = envs[0].game.vibe_names
+    expected_vibes = [
+        vibe_names.index("miner"),
+        vibe_names.index("aligner"),
+        vibe_names.index("scrambler"),
+        vibe_names.index("miner"),
+        vibe_names.index("aligner"),
+        vibe_names.index("scrambler"),
+        vibe_names.index("miner"),
+        vibe_names.index("aligner"),
+        vibe_names.index("scrambler"),
+        vibe_names.index("miner"),
+        vibe_names.index("aligner"),
+    ]
+    assert [agent.vibe for agent in envs[0].game.agents] == expected_vibes
+    assert "miner_gained" in envs[0].game.agents[0].rewards
+    assert "aligner_gained" in envs[0].game.agents[1].rewards
+    assert "scrambler_gained" in envs[0].game.agents[2].rewards
+
+
 def test_marlbro_strips_stale_vibe_actor_loss() -> None:
     tool = marlbro.train()
 
@@ -379,6 +411,31 @@ def test_marlbro_play_applies_fixed_role_surface_from_slice_configs() -> None:
     assert "aligner_gained" in play_env.game.agents[1].rewards
     assert "scrambler_gained" in play_env.game.agents[2].rewards
     assert "scout_gained" in play_env.game.agents[3].rewards
+
+
+def test_marlbro_play_and_evaluate_expand_defaults_for_nonstandard_num_agents() -> None:
+    eval_tool = marlbro.evaluate(num_agents=11)
+    play_tool = marlbro.play(num_agents=11)
+
+    for env in (eval_tool.simulations[0].env, play_tool.sim.env):
+        vibe_names = env.game.vibe_names
+        expected_vibes = [
+            vibe_names.index("miner"),
+            vibe_names.index("aligner"),
+            vibe_names.index("scrambler"),
+            vibe_names.index("miner"),
+            vibe_names.index("aligner"),
+            vibe_names.index("scrambler"),
+            vibe_names.index("miner"),
+            vibe_names.index("aligner"),
+            vibe_names.index("scrambler"),
+            vibe_names.index("miner"),
+            vibe_names.index("aligner"),
+        ]
+        assert [agent.vibe for agent in env.game.agents] == expected_vibes
+        assert "miner_gained" in env.game.agents[0].rewards
+        assert "aligner_gained" in env.game.agents[1].rewards
+        assert "scrambler_gained" in env.game.agents[2].rewards
 
 
 def test_marlbro_train_applies_interleaved_role_rewards_by_agent_index() -> None:

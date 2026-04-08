@@ -1,12 +1,7 @@
 """CogsGuard Coggernaut role-conditioned training recipes.
 
-The default coggernaut entrypoint trains three policies with modulo role groups:
-- agent ids 0, 3, 6 -> miner
-- agent ids 1, 4, 7 -> aligner
-- agent ids 2, 5 -> scrambler
-
-The two-policy helper keeps the same modern obs space, but uses the two-role
-miner/aligner split we have been launching on sandbox 3.
+The default coggernaut entrypoint trains three policies with global-id modulo
+role groups. The two-policy helper uses the same approach with two roles.
 """
 
 from __future__ import annotations
@@ -59,6 +54,56 @@ from recipes.experiment.cogsguard_roles import (
 _DEFAULT_EVENT_PROFILES: list[EventProfile] = [DEFAULT_EVENT_PROFILE]
 
 
+def _modulo_agent_indices(*, num_agents: int, role_count: int, role_index: int) -> tuple[int, ...]:
+    return tuple(range(role_index, num_agents, role_count))
+
+
+def _default_three_role_slice_configs(
+    *,
+    num_agents: int = DEFAULT_NUM_AGENTS,
+) -> tuple[tuple[str, tuple[int, ...], str, str], ...]:
+    return (
+        (
+            "miner_slice",
+            _modulo_agent_indices(num_agents=num_agents, role_count=3, role_index=0),
+            "miner_policy",
+            "miner",
+        ),
+        (
+            "aligner_slice",
+            _modulo_agent_indices(num_agents=num_agents, role_count=3, role_index=1),
+            "aligner_policy",
+            "aligner",
+        ),
+        (
+            "scrambler_slice",
+            _modulo_agent_indices(num_agents=num_agents, role_count=3, role_index=2),
+            "scrambler_policy",
+            "scrambler",
+        ),
+    )
+
+
+def _default_two_role_slice_configs(
+    *,
+    num_agents: int = DEFAULT_NUM_AGENTS,
+) -> tuple[tuple[str, tuple[int, ...], str, str], ...]:
+    return (
+        (
+            "miner_slice",
+            _modulo_agent_indices(num_agents=num_agents, role_count=2, role_index=0),
+            "miner_policy",
+            "miner",
+        ),
+        (
+            "aligner_slice",
+            _modulo_agent_indices(num_agents=num_agents, role_count=2, role_index=1),
+            "aligner_policy",
+            "aligner",
+        ),
+    )
+
+
 def build_role_train_tool(
     *,
     run: str | None = None,
@@ -74,15 +119,14 @@ def build_role_train_tool(
     seed_span: cc.Span | None = None,
     event_profiles: Sequence[EventProfile] | None = None,
     run_name_prefix: str = "coggernaut_three_roles",
-    slice_configs: Sequence[tuple[str, tuple[int, ...], str, str]] = (
-        ("miner_slice", (0, 3, 6), "miner_policy", "miner"),
-        ("aligner_slice", (1, 4, 7), "aligner_policy", "aligner"),
-        ("scrambler_slice", (2, 5), "scrambler_policy", "scrambler"),
-    ),
+    slice_configs: Sequence[tuple[str, tuple[int, ...], str, str]] | None = None,
 ) -> tools.TrainTool:
     if event_profiles is None:
         event_profiles = _DEFAULT_EVENT_PROFILES
-    loss_suffixes = [loss_suffix for _, _, _, loss_suffix in slice_configs]
+    resolved_slice_configs = (
+        _default_three_role_slice_configs(num_agents=num_agents) if slice_configs is None else tuple(slice_configs)
+    )
+    loss_suffixes = [loss_suffix for _, _, _, loss_suffix in resolved_slice_configs]
     unsupported_role_names = sorted(set(loss_suffixes) - ROLE_CONDITIONAL_ROLE_NAMES)
     if unsupported_role_names:
         supported_role_names = ", ".join(sorted(ROLE_CONDITIONAL_ROLE_NAMES))
@@ -92,7 +136,7 @@ def build_role_train_tool(
         )
     role_names_by_agent = role_assignments_from_slices(
         num_agents=num_agents,
-        slice_roles=((agent_indices, loss_suffix) for _, agent_indices, _, loss_suffix in slice_configs),
+        slice_roles=((agent_indices, loss_suffix) for _, agent_indices, _, loss_suffix in resolved_slice_configs),
     )
 
     tt = _cg_train(
@@ -114,7 +158,7 @@ def build_role_train_tool(
     policy_run_namespace = run or auto_run_name(prefix=run_name_prefix)
     tt.run = policy_run_namespace
 
-    policy_names = list(dict.fromkeys(policy_name for _, _, policy_name, _ in slice_configs))
+    policy_names = list(dict.fromkeys(policy_name for _, _, policy_name, _ in resolved_slice_configs))
     tt.policy_assets = {
         policy_name: PolicyAssetConfig(
             run=f"{policy_run_namespace}.{policy_name}",
@@ -149,7 +193,7 @@ def build_role_train_tool(
                 policies=[policy_name],
                 losses=[f"ppo_critic_{loss_suffix}", f"ppo_actor_{loss_suffix}"],
             )
-            for slice_name, agent_indices, policy_name, loss_suffix in slice_configs
+            for slice_name, agent_indices, policy_name, loss_suffix in resolved_slice_configs
         ],
     )
 
@@ -173,10 +217,7 @@ def build_two_policy_role_train_tool(
     seed_span: cc.Span | None = None,
     event_profiles: Sequence[EventProfile] | None = None,
     run_name_prefix: str = "coggernaut_two_roles",
-    slice_configs: Sequence[tuple[str, tuple[int, ...], str, str]] = (
-        ("miner_slice", (0, 2, 4, 6), "miner_policy", "miner"),
-        ("aligner_slice", (1, 3, 5, 7), "aligner_policy", "aligner"),
-    ),
+    slice_configs: Sequence[tuple[str, tuple[int, ...], str, str]] | None = None,
 ) -> tools.TrainTool:
     return build_role_train_tool(
         run=run,
@@ -192,7 +233,9 @@ def build_two_policy_role_train_tool(
         seed_span=seed_span,
         event_profiles=event_profiles,
         run_name_prefix=run_name_prefix,
-        slice_configs=slice_configs,
+        slice_configs=(
+            _default_two_role_slice_configs(num_agents=num_agents) if slice_configs is None else slice_configs
+        ),
     )
 
 
@@ -225,10 +268,6 @@ def train_two_policy_miner_aligner(
         seed_span=seed_span,
         event_profiles=event_profiles,
         run_name_prefix="coggernaut_two_policy_miner_aligner",
-        slice_configs=(
-            ("miner_slice", (0, 2, 4, 6), "miner_policy", "miner"),
-            ("aligner_slice", (1, 3, 5, 7), "aligner_policy", "aligner"),
-        ),
     )
     tt.trainer.optimizer.learning_rate = 0.00737503357231617
     tt.trainer.optimizer.momentum = 0.9

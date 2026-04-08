@@ -515,7 +515,7 @@ def train(
     training_env_cfg = TrainingEnvironmentConfig(curriculum=curriculum)
     training_env_cfg.step_info_keys = LIVE_CVC_STEP_INFO_KEYS
     _apply_tuned_params(training_env_cfg, "training_env")
-    evaluator_cfg = EvaluatorConfig(simulations=simulations(variants=variants, layout=layout))
+    evaluator_cfg = EvaluatorConfig(simulations=simulations(variants=variants, layout=layout, num_agents=num_agents))
     _apply_tuned_params(evaluator_cfg, "evaluator")
 
     default_architecture = DefaultPolicyConfig(
@@ -895,6 +895,7 @@ def evaluate(
     policy_uris: str | Sequence[str] | None = None,
     variants: str | Sequence[str] | None = None,
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
+    num_agents: int = DEFAULT_NUM_AGENTS,
     max_steps: int = DEFAULT_MAX_STEPS,
 ) -> tools.EvaluateTool:
     if policy_uris is None:
@@ -902,7 +903,7 @@ def evaluate(
     elif not isinstance(policy_uris, str):
         policy_uris = list(policy_uris)
     return tools.EvaluateTool(
-        simulations=simulations(variants=variants, layout=layout, max_steps=max_steps),
+        simulations=simulations(variants=variants, layout=layout, num_agents=num_agents, max_steps=max_steps),
         policy_uris=policy_uris,
     )
 

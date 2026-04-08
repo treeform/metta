@@ -78,6 +78,34 @@ def test_coggernaut_slice_configs_define_role_assignment() -> None:
     assert [agent.vibe for agent in envs[0].game.agents] == expected_vibes
 
 
+def test_coggernaut_defaults_expand_global_modulo_slices_for_nonstandard_num_agents() -> None:
+    tool = coggernaut.build_role_train_tool(num_agents=11)
+    envs = []
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+
+    assert [slice_cfg.agent_indices for slice_cfg in tool.trajectory_isolation.slices] == [
+        (0, 3, 6, 9),
+        (1, 4, 7, 10),
+        (2, 5, 8),
+    ]
+    assert envs
+    vibe_names = envs[0].game.vibe_names
+    expected_vibes = [
+        vibe_names.index("miner"),
+        vibe_names.index("aligner"),
+        vibe_names.index("scrambler"),
+        vibe_names.index("miner"),
+        vibe_names.index("aligner"),
+        vibe_names.index("scrambler"),
+        vibe_names.index("miner"),
+        vibe_names.index("aligner"),
+        vibe_names.index("scrambler"),
+        vibe_names.index("miner"),
+        vibe_names.index("aligner"),
+    ]
+    assert [agent.vibe for agent in envs[0].game.agents] == expected_vibes
+
+
 def test_coggernaut_train_evaluator_matches_fixed_role_surface() -> None:
     tool = coggernaut.train()
     eval_env = tool.evaluator.simulations[0].env
