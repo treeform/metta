@@ -8,8 +8,18 @@ links:
         url: https://wandb.ai/metta-research/metta/reportlist
         short_urls: [wr]
   - name: Observatory
-    url: https://observatory.softmax-research.net/
+    url: https://softmax.com/observatory
     short_urls: [o, observatory]
+    sub_links:
+      - name: SQL
+        url: https://softmax.com/observatory/sql-query
+        short_urls: [os]
+      - name: Tournament
+        url: https://softmax.com/observatory/tournament
+        short_urls: [ot]
+      - name: Freeplay
+        url: https://softmax.com/observatory/freeplay
+        short_urls: [of]
   - name: Mettascope
     icon: https://metta-ai.github.io/metta/data/ui/table/agentId@2x.png
     url: https://metta-ai.github.io/metta/
