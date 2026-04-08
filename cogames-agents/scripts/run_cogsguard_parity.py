@@ -17,6 +17,7 @@ from cogames_agents.policy.scripted_agent.cogsguard.parity_metrics import (
 
 from mettagrid.policy.loader import initialize_or_load_policy
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
+from mettagrid.policy.prepare_policy_spec import prefer_installed_package_code
 from mettagrid.simulator.rollout import Rollout
 from mettagrid.util.uri_resolvers.schemes import policy_spec_from_uri
 
@@ -41,6 +42,13 @@ class RecordingPolicy:
         return getattr(self._policy, name)
 
 
+def _load_multi_policy(policy_env_info: PolicyEnvInterface, policy_uri: str) -> Any:
+    # Local audit tools already imported repo code; prefer that code over bundle-local copies.
+    with prefer_installed_package_code():
+        policy_spec = policy_spec_from_uri(policy_uri)
+        return initialize_or_load_policy(policy_env_info, policy_spec)
+
+
 def _run_policy(
     *,
     recipe_module: str,
@@ -54,8 +62,7 @@ def _run_policy(
     make_env = recipe.make_env
     env_cfg = make_env(num_agents=num_agents, max_steps=max_steps)
     policy_env_info = PolicyEnvInterface.from_mg_cfg(env_cfg)
-    policy_spec = policy_spec_from_uri(policy_uri)
-    multi_policy = initialize_or_load_policy(policy_env_info, policy_spec)
+    multi_policy = _load_multi_policy(policy_env_info, policy_uri)
     agent_policies = [RecordingPolicy(multi_policy.agent_policy(i)) for i in range(num_agents)]
     rollout = Rollout(config=env_cfg, policies=agent_policies, render_mode=None, seed=seed)
 
@@ -79,11 +86,7 @@ def _run_policy(
             executed_action_name = action_names[action_id]
             update_action_counts(action_counts, executed_action_name)
 
-    return {
-        "policy_uri": policy_uri,
-        "action_counts": action_counts,
-        "move_stats": move_stats,
-    }
+    return {"policy_uri": policy_uri, "action_counts": action_counts, "move_stats": move_stats}
 
 
 def _print_summary(label: str, stats: dict[str, object], top_actions: int) -> None:
