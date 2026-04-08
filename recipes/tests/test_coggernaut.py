@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 import metta.rl.curriculum as cc
 from cogames.games.cogs_vs_clips.game.clips import count_clips_ships_in_map_config
 from metta.app_backend.tournament.referees.envs import get_game
@@ -12,6 +14,44 @@ def test_role_wrappers_strip_stale_vibe_actor_loss() -> None:
     for tool in (coggernaut.train(), coggernaut.train_two_policy_miner_aligner(), coggerbro.train()):
         assert not tool.trainer.losses.has_loss("ppo_vibe_actor")
         assert all("ppo_vibe_actor" not in slice_cfg.losses for slice_cfg in tool.trajectory_isolation.slices)
+
+
+def test_coggernaut_strips_role_conditional_before_delegating_to_cogsguard_train(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_cg_train = coggernaut._cg_train
+    captured_variants: list[str] | None = None
+
+    def wrapped_cg_train(*args: object, **kwargs: object):
+        nonlocal captured_variants
+        variants = kwargs.get("variants")
+        captured_variants = list(variants) if isinstance(variants, list) else None
+        return original_cg_train(*args, **kwargs)
+
+    monkeypatch.setattr(coggernaut, "_cg_train", wrapped_cg_train)
+
+    coggernaut.build_role_train_tool(variants=("milestones", "role_conditional"))
+
+    assert captured_variants == ["milestones", "no_vibes"]
+
+
+def test_coggerbro_strips_role_conditional_before_delegating_to_cogsguard_train(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_cg_train = coggerbro._cg_train
+    captured_variants: list[str] | None = None
+
+    def wrapped_cg_train(*args: object, **kwargs: object):
+        nonlocal captured_variants
+        variants = kwargs.get("variants")
+        captured_variants = list(variants) if isinstance(variants, list) else None
+        return original_cg_train(*args, **kwargs)
+
+    monkeypatch.setattr(coggerbro, "_cg_train", wrapped_cg_train)
+
+    coggerbro.train(variants=("milestones", "role_conditional"))
+
+    assert captured_variants == ["milestones", "no_vibes"]
 
 
 def test_coggernaut_play_preserves_json_string_variant_parsing() -> None:

@@ -15,9 +15,7 @@ import metta.tools as tools
 from cogames.games.cogs_vs_clips.train.cvc_curriculum import (
     DEFAULT_EVENT_PROFILE,
     EventProfile,
-    normalize_variant_names,
 )
-from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.curriculum.curriculum import CurriculumConfig
@@ -45,9 +43,10 @@ from recipes.experiment.cogsguard import (
 )
 from recipes.experiment.cogsguard_roles import (
     ROLE_CONDITIONAL_ROLE_NAMES,
-    apply_fixed_role_vibes,
-    apply_fixed_role_vibes_to_curriculum,
+    apply_role_surface,
+    apply_role_surface_to_curriculum,
     modulo_role_assignments,
+    normalize_role_surface_variants,
     role_assignments_from_slices,
 )
 
@@ -143,7 +142,7 @@ def build_role_train_tool(
         curriculum=curriculum,
         policy_architecture=policy_architecture,
         teacher=None,
-        variants=[variant for variant in normalize_variant_names(variants) if variant != "role_conditional"],
+        variants=normalize_role_surface_variants(variants),
         layout=layout,
         num_agents=num_agents,
         max_steps=max_steps,
@@ -167,14 +166,9 @@ def build_role_train_tool(
         for policy_name in policy_names
     }
 
-    apply_fixed_role_vibes_to_curriculum(tt.training_env.curriculum, role_names_by_agent)
-    cc.visit_task_generator_mg_configs(
-        tt.training_env.curriculum.task_generator,
-        lambda env: apply_reward_variants(env, variants=["role_conditional"]),
-    )
+    apply_role_surface_to_curriculum(tt.training_env.curriculum, role_names_by_agent)
     for simulation in tt.evaluator.simulations:
-        apply_fixed_role_vibes(simulation.env, role_names_by_agent)
-        apply_reward_variants(simulation.env, variants=["role_conditional"])
+        apply_role_surface(simulation.env, role_names_by_agent)
     tt.trainer.losses.losses.pop("ppo_vibe_actor", None)
 
     tt.trainer.losses.losses.pop("ppo_actor", None)
@@ -292,13 +286,12 @@ def play(
     """Interactive play with coggernaut policies."""
     role_names_by_agent = modulo_role_assignments(num_agents=num_agents, role_names=role_names)
     env = _cg_make_env(
-        variants=[variant for variant in normalize_variant_names(variants) if variant != "role_conditional"],
+        variants=normalize_role_surface_variants(variants),
         layout=layout,
         num_agents=num_agents,
         max_steps=max_steps,
     )
-    apply_fixed_role_vibes(env, role_names_by_agent)
-    apply_reward_variants(env, variants=["role_conditional"])
+    apply_role_surface(env, role_names_by_agent)
     sim = SimulationConfig(suite="cogsguard", name=f"coggernaut_{layout}", env=env)
     return tools.PlayTool(
         sim=sim,

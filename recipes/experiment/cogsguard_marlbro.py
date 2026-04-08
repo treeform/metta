@@ -7,7 +7,7 @@ This recipe defaults to global-id modulo interleaving, equivalent to:
 
 When callers override ``slice_configs``, those resolved ``agent_indices`` and
 the per-slice role encoded by ``loss_suffix`` define trajectory isolation,
-fixed role assignment, and reward shaping.
+agent-id role assignment, and reward shaping.
 """
 
 from __future__ import annotations
@@ -22,8 +22,7 @@ import metta.tools as tools
 from cogames.games.cogs_vs_clips.game.days import DayConfig, DaysVariant
 from cogames.games.cogs_vs_clips.game.heart import HeartVariant
 from cogames.games.cogs_vs_clips.game.teams.hub import TeamHubVariant
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile, normalize_variant_names
-from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
+from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile
 from metta.agent.policies.cnn_shared_critic import CnnSharedCriticConfig
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.curriculum.curriculum import CurriculumConfig
@@ -58,8 +57,9 @@ from recipes.experiment.cogsguard import (
 )
 from recipes.experiment.cogsguard_roles import (
     ROLE_CONDITIONAL_ROLE_NAMES,
-    apply_fixed_role_vibes,
-    apply_fixed_role_vibes_to_curriculum,
+    apply_role_surface,
+    apply_role_surface_to_curriculum,
+    normalize_role_surface_variants,
     role_assignments_from_slices,
 )
 
@@ -153,7 +153,7 @@ def build_two_policy_role_train_tool(
     By default, ``slice_configs`` implement the modulo-style interleaving above.
     If callers override them, the resolved ``agent_indices`` and per-slice role
     encoded by ``loss_suffix`` become the single source of truth for slice
-    membership, forced role vibes, and role-conditional reward routing.
+    membership and role-conditional reward routing.
     """
     if isinstance(teacher, dict):
         teacher = TeacherConfig.model_validate(teacher)
@@ -233,12 +233,13 @@ def build_two_policy_role_train_tool(
         num_agents=num_agents,
         slice_roles=((cfg.agent_indices, cfg.loss_suffix) for cfg in resolved_slice_configs),
     )
+    resolved_variants = normalize_role_surface_variants(variants)
 
     tt = _cg_train(
         curriculum=curriculum,
         policy_architecture=resolved_policy_architecture,
         teacher=None,
-        variants=[variant for variant in normalize_variant_names(variants) if variant != "role_conditional"] or None,
+        variants=resolved_variants,
         layout=layout,
         num_agents=num_agents,
         max_steps=max_steps,
@@ -292,14 +293,9 @@ def build_two_policy_role_train_tool(
                 f"Slice '{cfg.name}' route_slot_ids {invalid_slots} are out of range for num_slots={num_slots}"
             )
 
-    apply_fixed_role_vibes_to_curriculum(tt.training_env.curriculum, role_names_by_agent)
-    cc.visit_task_generator_mg_configs(
-        tt.training_env.curriculum.task_generator,
-        lambda env: apply_reward_variants(env, variants=["role_conditional"]),
-    )
+    apply_role_surface_to_curriculum(tt.training_env.curriculum, role_names_by_agent)
     for simulation in tt.evaluator.simulations:
-        apply_fixed_role_vibes(simulation.env, role_names_by_agent)
-        apply_reward_variants(simulation.env, variants=["role_conditional"])
+        apply_role_surface(simulation.env, role_names_by_agent)
     tt.trainer.losses.losses.pop("ppo_vibe_actor", None)
 
     tt.trainer.losses.losses.pop("ppo_actor", None)
@@ -497,13 +493,12 @@ def evaluate(
     )
     tool = _cg_evaluate(
         policy_uris=policy_uris,
-        variants=[variant for variant in normalize_variant_names(variants) if variant != "role_conditional"] or None,
+        variants=normalize_role_surface_variants(variants),
         layout=layout,
         num_agents=num_agents,
     )
     for simulation in tool.simulations:
-        apply_fixed_role_vibes(simulation.env, role_names_by_agent)
-        apply_reward_variants(simulation.env, variants=["role_conditional"])
+        apply_role_surface(simulation.env, role_names_by_agent)
     return tool
 
 
@@ -521,10 +516,9 @@ def play(
     )
     tool = _cg_play(
         policy_uri=policy_uri,
-        variants=[variant for variant in normalize_variant_names(variants) if variant != "role_conditional"] or None,
+        variants=normalize_role_surface_variants(variants),
         layout=layout,
         num_agents=num_agents,
     )
-    apply_fixed_role_vibes(tool.sim.env, role_names_by_agent)
-    apply_reward_variants(tool.sim.env, variants=["role_conditional"])
+    apply_role_surface(tool.sim.env, role_names_by_agent)
     return tool

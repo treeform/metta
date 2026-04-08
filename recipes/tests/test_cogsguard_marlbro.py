@@ -10,7 +10,18 @@ from metta.agent.policies.default import DefaultPolicyConfig
 from metta.app_backend.tournament.referees.envs import get_game
 from metta.rl.training.teacher import TeacherConfig
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
+from recipes.experiment import cogsguard
 from recipes.experiment import cogsguard_marlbro as marlbro
+from recipes.experiment.cogsguard_roles import apply_role_surface
+
+
+def _role_vibes(env, role_names: tuple[str, ...]) -> list[int]:
+    vibe_id_by_name = {name: idx for idx, name in enumerate(env.game.vibe_names)}
+    return [vibe_id_by_name[role_name] for role_name in role_names]
+
+
+_DEFAULT_INTERLEAVED_ROLE_NAMES = ("miner", "aligner", "scrambler", "miner", "aligner", "scrambler", "miner", "aligner")
+_EQUAL_WIDTH_ROLE_NAMES = ("miner", "aligner", "scrambler", "scout", "miner", "aligner", "scrambler", "scout")
 
 
 def _default_interleaved_routed_slice_configs() -> tuple[marlbro.MarlbroSliceConfig, ...]:
@@ -35,29 +46,6 @@ def _default_interleaved_routed_slice_configs() -> tuple[marlbro.MarlbroSliceCon
             policy_name="scrambler_policy",
             loss_suffix="scrambler",
             route_slot_ids=(2, 5),
-        ),
-    )
-
-
-def _default_interleaved_slice_configs() -> tuple[marlbro.MarlbroSliceConfig, ...]:
-    return (
-        marlbro.MarlbroSliceConfig(
-            name="miner_slice",
-            agent_indices=(0, 3, 6),
-            policy_name="miner_policy",
-            loss_suffix="miner",
-        ),
-        marlbro.MarlbroSliceConfig(
-            name="aligner_slice",
-            agent_indices=(1, 4, 7),
-            policy_name="aligner_policy",
-            loss_suffix="aligner",
-        ),
-        marlbro.MarlbroSliceConfig(
-            name="scrambler_slice",
-            agent_indices=(2, 5),
-            policy_name="scrambler_policy",
-            loss_suffix="scrambler",
         ),
     )
 
@@ -252,11 +240,13 @@ def test_marlbro_defaults_match_live_machina_surface() -> None:
     assert envs
     assert all(count_clips_ships_in_map_config(env.game.map_builder) > 0 for env in envs)
     assert all("no_weather" not in (env.label or "") for env in envs)
+    assert all(env.game.actions.change_vibe.enabled is False for env in envs)
 
     eval_env = tool.evaluator.simulations[0].env
     assert eval_env is not None
     assert count_clips_ships_in_map_config(eval_env.game.map_builder) > 0
     assert "no_weather" not in (eval_env.label or "")
+    assert eval_env.game.actions.change_vibe.enabled is False
 
 
 def test_marlbro_accepts_cli_style_semantic_heart_variants() -> None:
@@ -286,6 +276,7 @@ def test_marlbro_legacy_benchmark_train_restores_old_surface() -> None:
     assert {obj.inventory.initial["heart"] for obj in train_env.game.objects.values() if obj.name == "hub"} == {120}
     assert train_env.game.events["day"].mutations[0].deltas == {"solar": 0}
     assert train_env.game.events["night"].mutations[0].deltas == {"solar": 0}
+    assert train_env.game.actions.change_vibe.enabled is False
 
 
 def test_marlbro_keeps_tournament_observation_surface() -> None:
@@ -301,112 +292,53 @@ def test_marlbro_keeps_tournament_observation_surface() -> None:
         assert "role_id" not in env.game.resource_names
         assert "inv:own:role_id" not in env.game.obs.global_obs.obs
         assert env.game.actions.change_vibe.enabled is False
-        assert env.game.actions.change_vibe.vibes == []
-        vibe_names = env.game.vibe_names
-        expected_vibes = [
-            vibe_names.index("miner"),
-            vibe_names.index("aligner"),
-            vibe_names.index("scrambler"),
-            vibe_names.index("miner"),
-            vibe_names.index("aligner"),
-            vibe_names.index("scrambler"),
-            vibe_names.index("miner"),
-            vibe_names.index("aligner"),
-        ]
-        assert [agent.vibe for agent in env.game.agents] == expected_vibes
+        assert [agent.vibe for agent in env.game.agents] == _role_vibes(env, _DEFAULT_INTERLEAVED_ROLE_NAMES)
         pei = PolicyEnvInterface.from_mg_cfg(env)
         assert any(feature.name == "agent_id" for feature in pei.obs_features)
+        assert pei.vibe_action_names == []
         assert [feature.name for feature in pei.obs_features] == season_feature_names
 
 
-def test_marlbro_train_evaluator_matches_fixed_role_surface() -> None:
+def test_marlbro_train_evaluator_matches_agent_id_role_surface() -> None:
     tool = marlbro.train()
     eval_env = tool.evaluator.simulations[0].env
 
-    vibe_names = eval_env.game.vibe_names
-    expected_vibes = [
-        vibe_names.index("miner"),
-        vibe_names.index("aligner"),
-        vibe_names.index("scrambler"),
-        vibe_names.index("miner"),
-        vibe_names.index("aligner"),
-        vibe_names.index("scrambler"),
-        vibe_names.index("miner"),
-        vibe_names.index("aligner"),
-    ]
     assert eval_env.game.actions.change_vibe.enabled is False
-    assert eval_env.game.actions.change_vibe.vibes == []
-    assert [agent.vibe for agent in eval_env.game.agents] == expected_vibes
+    assert [agent.vibe for agent in eval_env.game.agents] == _role_vibes(eval_env, _DEFAULT_INTERLEAVED_ROLE_NAMES)
     assert "miner_gained" in eval_env.game.agents[0].rewards
     assert "aligner_gained" in eval_env.game.agents[1].rewards
     assert "scrambler_gained" in eval_env.game.agents[2].rewards
 
 
-def test_marlbro_evaluate_applies_fixed_role_surface() -> None:
+def test_marlbro_evaluate_applies_agent_id_role_surface() -> None:
     tool = marlbro.evaluate()
     eval_env = tool.simulations[0].env
 
-    vibe_names = eval_env.game.vibe_names
-    expected_vibes = [
-        vibe_names.index("miner"),
-        vibe_names.index("aligner"),
-        vibe_names.index("scrambler"),
-        vibe_names.index("miner"),
-        vibe_names.index("aligner"),
-        vibe_names.index("scrambler"),
-        vibe_names.index("miner"),
-        vibe_names.index("aligner"),
-    ]
     assert eval_env.game.actions.change_vibe.enabled is False
-    assert eval_env.game.actions.change_vibe.vibes == []
-    assert [agent.vibe for agent in eval_env.game.agents] == expected_vibes
+    assert [agent.vibe for agent in eval_env.game.agents] == _role_vibes(eval_env, _DEFAULT_INTERLEAVED_ROLE_NAMES)
     assert "miner_gained" in eval_env.game.agents[0].rewards
     assert "aligner_gained" in eval_env.game.agents[1].rewards
     assert "scrambler_gained" in eval_env.game.agents[2].rewards
 
 
-def test_marlbro_evaluate_applies_fixed_role_surface_from_slice_configs() -> None:
+def test_marlbro_evaluate_applies_agent_id_role_surface_from_slice_configs() -> None:
     tool = marlbro.evaluate(slice_configs=_equal_width_shared_policy_slice_configs())
     eval_env = tool.simulations[0].env
 
-    vibe_names = eval_env.game.vibe_names
-    expected_vibes = [
-        vibe_names.index("miner"),
-        vibe_names.index("aligner"),
-        vibe_names.index("scrambler"),
-        vibe_names.index("scout"),
-        vibe_names.index("miner"),
-        vibe_names.index("aligner"),
-        vibe_names.index("scrambler"),
-        vibe_names.index("scout"),
-    ]
     assert eval_env.game.actions.change_vibe.enabled is False
-    assert eval_env.game.actions.change_vibe.vibes == []
-    assert [agent.vibe for agent in eval_env.game.agents] == expected_vibes
+    assert [agent.vibe for agent in eval_env.game.agents] == _role_vibes(eval_env, _EQUAL_WIDTH_ROLE_NAMES)
     assert "miner_gained" in eval_env.game.agents[0].rewards
     assert "aligner_gained" in eval_env.game.agents[1].rewards
     assert "scrambler_gained" in eval_env.game.agents[2].rewards
     assert "scout_gained" in eval_env.game.agents[3].rewards
 
 
-def test_marlbro_play_applies_fixed_role_surface_from_slice_configs() -> None:
+def test_marlbro_play_applies_agent_id_role_surface_from_slice_configs() -> None:
     tool = marlbro.play(slice_configs=_equal_width_shared_policy_slice_configs())
     play_env = tool.sim.env
 
-    vibe_names = play_env.game.vibe_names
-    expected_vibes = [
-        vibe_names.index("miner"),
-        vibe_names.index("aligner"),
-        vibe_names.index("scrambler"),
-        vibe_names.index("scout"),
-        vibe_names.index("miner"),
-        vibe_names.index("aligner"),
-        vibe_names.index("scrambler"),
-        vibe_names.index("scout"),
-    ]
     assert play_env.game.actions.change_vibe.enabled is False
-    assert play_env.game.actions.change_vibe.vibes == []
-    assert [agent.vibe for agent in play_env.game.agents] == expected_vibes
+    assert [agent.vibe for agent in play_env.game.agents] == _role_vibes(play_env, _EQUAL_WIDTH_ROLE_NAMES)
     assert "miner_gained" in play_env.game.agents[0].rewards
     assert "aligner_gained" in play_env.game.agents[1].rewards
     assert "scrambler_gained" in play_env.game.agents[2].rewards
@@ -509,7 +441,7 @@ def test_marlbro_train_applies_rewards_from_slice_config_agent_indices() -> None
     assert "miner_gained" in train_env.game.agents[2].rewards
 
 
-def test_marlbro_train_applies_fixed_role_vibes_from_slice_configs() -> None:
+def test_marlbro_train_uses_role_vibes_with_custom_slice_rewards() -> None:
     tool = marlbro.build_two_policy_role_train_tool(
         slice_configs=(
             marlbro.MarlbroSliceConfig(
@@ -536,20 +468,36 @@ def test_marlbro_train_applies_fixed_role_vibes_from_slice_configs() -> None:
     cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
     train_env = envs[0]
 
-    vibe_names = train_env.game.vibe_names
-    expected_vibes = [
-        vibe_names.index("scrambler"),
-        vibe_names.index("aligner"),
-        vibe_names.index("miner"),
-        vibe_names.index("scrambler"),
-        vibe_names.index("aligner"),
-        vibe_names.index("miner"),
-        vibe_names.index("scrambler"),
-        vibe_names.index("aligner"),
-    ]
+    assert train_env.game.actions.change_vibe.enabled is False
+    assert [agent.vibe for agent in train_env.game.agents] == _role_vibes(
+        train_env,
+        ("scrambler", "aligner", "miner", "scrambler", "aligner", "miner", "scrambler", "aligner"),
+    )
+    assert "scrambler_gained" in train_env.game.agents[0].rewards
+    assert "aligner_gained" in train_env.game.agents[1].rewards
+    assert "miner_gained" in train_env.game.agents[2].rewards
+
+
+def test_marlbro_custom_curriculum_rewrites_forced_role_vibes_to_slice_roles() -> None:
+    curriculum = cogsguard.make_curriculum(variants=("milestones", "forced_role_vibes"))
+    tool = marlbro.build_two_policy_role_train_tool(curriculum=curriculum)
+    envs = []
+    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
+    train_env = envs[0]
+
     assert train_env.game.actions.change_vibe.enabled is False
     assert train_env.game.actions.change_vibe.vibes == []
-    assert [agent.vibe for agent in train_env.game.agents] == expected_vibes
+    assert [agent.vibe for agent in train_env.game.agents] == _role_vibes(train_env, _DEFAULT_INTERLEAVED_ROLE_NAMES)
+    assert "scrambler_gained" in train_env.game.agents[2].rewards
+
+
+def test_apply_role_surface_handles_missing_label() -> None:
+    env = cogsguard.make_env(num_agents=8, max_steps=100)
+    env.label = None
+
+    apply_role_surface(env, _DEFAULT_INTERLEAVED_ROLE_NAMES)
+
+    assert env.label == ".role_conditional"
 
 
 def test_marlbro_strips_role_conditional_before_delegating_to_cogsguard_train(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -566,7 +514,7 @@ def test_marlbro_strips_role_conditional_before_delegating_to_cogsguard_train(mo
 
     marlbro.build_two_policy_role_train_tool(variants=("milestones", "role_conditional"))
 
-    assert captured_variants == ["milestones"]
+    assert captured_variants == ["milestones", "no_vibes"]
 
 
 def test_marlbro_route_slot_ids_require_routed_adapter() -> None:
