@@ -14,10 +14,7 @@ from vibeservatory.backend.dashboard_backend.diagnose.router import create_diagn
 from vibeservatory.backend.dashboard_backend.pantheon.router import create_pantheon_router
 from vibeservatory.backend.dashboard_backend.policy_dashboard.router import profile_router
 from vibeservatory.backend.dashboard_backend.role_stats.router import create_role_stats_router
-from vibeservatory.backend.dashboard_backend.surface_contract import (
-    load_surface_contract,
-    required_route_paths,
-)
+from vibeservatory.backend.dashboard_backend.surface_contract import load_surface_contract, required_route_paths
 from vibeservatory.backend.dashboard_backend.trainboard.router import create_trainboard_router
 
 SURFACE_CONTRACT = load_surface_contract()

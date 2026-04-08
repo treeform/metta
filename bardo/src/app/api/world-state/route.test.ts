@@ -2,9 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { bardoProxyHeaders } from './proxy-headers'
 import { GET } from './route'
+import { bardoWorldStateUrl } from './url'
 
 const ORIGINAL_AUTH_COOKIE_NAME = process.env.OBSERVATORY_AUTH_COOKIE_NAME
 const ORIGINAL_NEXT_PUBLIC_AUTH_COOKIE_NAME = process.env.NEXT_PUBLIC_OBSERVATORY_AUTH_COOKIE_NAME
+const ORIGINAL_NODE_ENV = process.env.NODE_ENV
+const ORIGINAL_BARDO_WORLD_STATE_URL = process.env.BARDO_WORLD_STATE_URL
 
 function fakeRequest(
   args: {
@@ -40,6 +43,18 @@ afterEach(() => {
     delete process.env.NEXT_PUBLIC_OBSERVATORY_AUTH_COOKIE_NAME
   } else {
     process.env.NEXT_PUBLIC_OBSERVATORY_AUTH_COOKIE_NAME = ORIGINAL_NEXT_PUBLIC_AUTH_COOKIE_NAME
+  }
+
+  if (ORIGINAL_NODE_ENV === undefined) {
+    delete process.env.NODE_ENV
+  } else {
+    process.env.NODE_ENV = ORIGINAL_NODE_ENV
+  }
+
+  if (ORIGINAL_BARDO_WORLD_STATE_URL === undefined) {
+    delete process.env.BARDO_WORLD_STATE_URL
+  } else {
+    process.env.BARDO_WORLD_STATE_URL = ORIGINAL_BARDO_WORLD_STATE_URL
   }
 })
 
@@ -153,6 +168,13 @@ describe('bardoProxyHeaders', () => {
 })
 
 describe('GET /api/world-state', () => {
+  it('defaults to the hosted vibeservatory backend in production', () => {
+    delete process.env.BARDO_WORLD_STATE_URL
+    process.env.NODE_ENV = 'production'
+
+    expect(bardoWorldStateUrl()).toBe('https://api.vibeservatory.softmax-research.net/bardo/v1/world-state')
+  })
+
   it('forwards conditional etag headers and preserves upstream etag on success', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ generatedAt: '2026-03-07T18:36:00Z', policies: [], activeJobs: [], seasons: [] }), {

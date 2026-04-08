@@ -1,9 +1,15 @@
-const DEFAULT_BASE_URL = 'http://127.0.0.1:8010'
+const DEFAULT_BASE_URL = '/api/vibeservatory'
+const LOCAL_BACKEND_BASE_URL = 'http://127.0.0.1:8010'
+const HOSTED_BACKEND_BASE_URL = 'https://api.vibeservatory.softmax-research.net'
 const AUTH_COOKIE_NAME = process.env.NEXT_PUBLIC_OBSERVATORY_AUTH_COOKIE_NAME?.trim() || 'observatory_auth_token'
 const VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY = 'vibeservatory-auth-token'
 
-export const VIBESERVATORY_API_BASE_URL =
-  process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL?.replace(/\/$/, '') ?? DEFAULT_BASE_URL
+export const VIBESERVATORY_API_BASE_URL = DEFAULT_BASE_URL
+const DIAGNOSE_REQUEST_BASE_URL =
+  typeof window === 'undefined'
+    ? trimToNull(process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL) ??
+      (process.env.NODE_ENV === 'production' ? HOSTED_BACKEND_BASE_URL : LOCAL_BACKEND_BASE_URL)
+    : VIBESERVATORY_API_BASE_URL
 
 function trimToNull(value: string | null | undefined): string | null {
   const trimmed = value?.trim()
@@ -66,6 +72,34 @@ function isLocalApiBaseUrl(apiBaseUrl: string): boolean {
   } catch {
     return apiBaseUrl.includes('127.0.0.1') || apiBaseUrl.includes('localhost')
   }
+}
+
+function isLocalBrowserHostname(hostname: string | null | undefined): boolean {
+  return hostname === '127.0.0.1' || hostname === 'localhost'
+}
+
+function diagnoseNetworkErrorMessage(browserHostname?: string | null): string {
+  if (VIBESERVATORY_API_BASE_URL === DEFAULT_BASE_URL) {
+    if (!isLocalBrowserHostname(browserHostname)) {
+      return `Network/CORS error reaching ${VIBESERVATORY_API_BASE_URL}. Check the Vibeservatory frontend proxy and backend reachability.`
+    }
+    return (
+      `Network/CORS error reaching ${VIBESERVATORY_API_BASE_URL}. ` +
+      `Run the local backend on ${LOCAL_BACKEND_BASE_URL} or set ` +
+      `NEXT_PUBLIC_PROFILE_API_BASE_URL=${LOCAL_BACKEND_BASE_URL} so the Diagnose proxy can reach it.`
+    )
+  }
+  if (isLocalApiBaseUrl(VIBESERVATORY_API_BASE_URL)) {
+    return (
+      `Network/CORS error reaching ${VIBESERVATORY_API_BASE_URL}. ` +
+      `Run the local backend on ${LOCAL_BACKEND_BASE_URL} and set ` +
+      `NEXT_PUBLIC_PROFILE_API_BASE_URL=${LOCAL_BACKEND_BASE_URL}.`
+    )
+  }
+  return (
+    `Network/CORS error reaching ${VIBESERVATORY_API_BASE_URL}. ` +
+    `Check VPN/network access and verify the Vibeservatory API is reachable from your environment.`
+  )
 }
 
 export type DiagnoseAxis = 'stability' | 'efficiency' | 'control' | 'social_coordination'
@@ -274,7 +308,7 @@ async function diagnoseRequest<T>(
       if (typeof FormData !== 'undefined' && body instanceof FormData) {
         delete headers['Content-Type']
       }
-      return await fetch(`${VIBESERVATORY_API_BASE_URL}${path}`, {
+      return await fetch(`${DIAGNOSE_REQUEST_BASE_URL}${path}`, {
         method,
         headers,
         body,
@@ -289,17 +323,7 @@ async function diagnoseRequest<T>(
       if (!isNetworkLikeError) {
         throw error
       }
-      if (isLocalApiBaseUrl(VIBESERVATORY_API_BASE_URL)) {
-        throw new Error(
-          `Network/CORS error reaching ${VIBESERVATORY_API_BASE_URL}. ` +
-            `Run the local backend on http://127.0.0.1:8010 and set ` +
-            `NEXT_PUBLIC_PROFILE_API_BASE_URL=http://127.0.0.1:8010.`
-        )
-      }
-      throw new Error(
-        `Network/CORS error reaching ${VIBESERVATORY_API_BASE_URL}. ` +
-          `Check VPN/network access and verify the Vibeservatory API is reachable from your environment.`
-      )
+      throw new Error(diagnoseNetworkErrorMessage(typeof window === 'undefined' ? null : window.location.hostname))
     }
   }
 

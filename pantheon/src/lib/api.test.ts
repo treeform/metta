@@ -24,6 +24,6 @@ describe('pantheon api', () => {
     const response = await fetchPantheonStories()
 
     expect(response.stories).toEqual([])
-    expect(String(fetchMock.mock.calls[0][0])).toContain('/pantheon/v1/stories')
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/vibeservatory/pantheon/v1/stories')
   })
 })

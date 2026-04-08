@@ -99,7 +99,10 @@ pnpm dev
 
 Environment:
 
-- `NEXT_PUBLIC_PROFILE_API_BASE_URL` (default `http://127.0.0.1:8010`)
+- Routed Next frontends (`dashboard/`, `pantheon/`, `diagnose/`) fetch through the same-origin proxy path
+  `/api/vibeservatory`.
+- `NEXT_PUBLIC_PROFILE_API_BASE_URL` configures the proxy target for standalone/local runs and defaults to
+  `http://127.0.0.1:8010` outside production.
 
 ## Standalone Bardo Frontend
 
@@ -122,7 +125,8 @@ Environment:
 
 - `BARDO_BASE_PATH` (default `/bardo`)
 - `NEXT_PUBLIC_BARDO_BASE_PATH` (default `/bardo`; should match `BARDO_BASE_PATH`)
-- `BARDO_WORLD_STATE_URL` (default `http://127.0.0.1:8010/bardo/v1/world-state`)
+- `BARDO_WORLD_STATE_URL` (default `http://127.0.0.1:8010/bardo/v1/world-state` outside production, hosted API in
+  production)
 
 ## Local Development
 
@@ -175,7 +179,7 @@ uv run python -m vibeservatory.backend.dashboard_backend.main
 ```bash
 cd dashboard
 pnpm install
-NEXT_PUBLIC_PROFILE_API_BASE_URL=http://127.0.0.1:8010 pnpm dev
+pnpm dev
 ```
 
 5. Open:

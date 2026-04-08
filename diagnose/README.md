@@ -12,6 +12,8 @@
 - Route entrypoints:
   - `diagnose/src/app/page.tsx`
   - `diagnose/src/app/[runId]/page.tsx`
+- Browser requests go through the shared same-origin Vibeservatory proxy path (`/api/vibeservatory`).
+- `NEXT_PUBLIC_PROFILE_API_BASE_URL` configures that proxy target for local/standalone runs.
 
 ## Backend (Vibeservatory)
 

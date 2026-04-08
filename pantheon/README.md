@@ -12,6 +12,8 @@
 - Route entrypoints:
   - `pantheon/src/app/page.tsx`
   - `pantheon/src/app/v0/page.tsx`
+- Browser requests go through the shared same-origin Vibeservatory proxy path (`/api/vibeservatory`).
+- `NEXT_PUBLIC_PROFILE_API_BASE_URL` configures that proxy target for local/standalone runs.
 - Trajectory bundle exporter lives in `pantheon/exporter.py`.
 
 ## Backend (Vibeservatory)

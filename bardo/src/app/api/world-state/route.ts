@@ -1,15 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { bardoProxyHeaders } from './proxy-headers'
+import { bardoWorldStateUrl } from './url'
 
 const REVALIDATE_HEADERS = {
   'Cache-Control': 'private, no-cache',
 }
 const WORLD_STATE_SOURCE_HEADER = 'X-Bardo-World-State-Source'
-
-function bardoWorldStateUrl(): string {
-  return (process.env.BARDO_WORLD_STATE_URL || 'http://127.0.0.1:8010/bardo/v1/world-state').replace(/\/$/, '')
-}
 
 function responseHeaders(etag: string | null, worldStateSource: string | null): HeadersInit {
   const headers: Record<string, string> = { ...REVALIDATE_HEADERS }
@@ -23,7 +20,12 @@ function responseHeaders(etag: string | null, worldStateSource: string | null): 
 }
 
 export async function GET(request: NextRequest) {
-  const url = new URL(bardoWorldStateUrl())
+  const url = new URL(
+    bardoWorldStateUrl({
+      nodeEnv: process.env.NODE_ENV,
+      worldStateUrl: process.env.BARDO_WORLD_STATE_URL,
+    })
+  )
   const nameFilter = request.nextUrl.searchParams.get('q')?.trim()
   if (nameFilter) {
     url.searchParams.set('q', nameFilter)
