@@ -10,6 +10,7 @@ from metta.app_backend.models import (  # noqa: F401
     eval_task,
     job_request,
     k8s_events,
+    players,
     policies,
     service_accounts,
     sweep,

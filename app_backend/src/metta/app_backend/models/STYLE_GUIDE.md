@@ -1,5 +1,8 @@
 ### SQLModel/SQLAlchemy Async Patterns
 
+See also [ID_GUIDE.md](./ID_GUIDE.md) for the public-ID pattern:
+UUID primary keys for joins and foreign keys, generated prefixed IDs for API-facing identifiers.
+
 **Database session management:**
 
 - Entry point methods use `@with_db` decorator to establish session
