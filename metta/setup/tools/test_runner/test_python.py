@@ -271,9 +271,6 @@ def run(
             exit_code = max((result.returncode for result in results), default=0)
         raise typer.Exit(exit_code)
 
-    parallelism = _detect_pytest_parallelism()
-    cmd.extend(["-n", parallelism])
-
     # Apply benchmark filtering for non-CI mode
     if run_benchmarks and not run_tests:
         cmd.append("--benchmark-only")
@@ -282,7 +279,14 @@ def run(
     # else: both enabled, no filtering
 
     if changed:
+        # pytest-testmon stores state in a shared SQLite DB. This repo's global
+        # pytest configuration enables xdist by default, so changed-mode must
+        # force serial execution or testmon fails before collection.
         cmd.append("--testmon")
+        cmd.extend(["-n", "0"])
+    else:
+        parallelism = _detect_pytest_parallelism()
+        cmd.extend(["-n", parallelism])
     cmd.extend(extra_args)
     cmd.extend(resolved_targets)
     raise typer.Exit(_run_command(cmd))
