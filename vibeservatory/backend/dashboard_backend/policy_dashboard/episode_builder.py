@@ -107,6 +107,29 @@ async def build_profile_episodes(
     job_info_by_id = {str(job.id): job for job in unique_policy_jobs}
     profile_episodes: list[DashboardEpisode] = []
     seen_job_ids: set[str] = set()
+    missing_opponent_ids = list(
+        dict.fromkeys(
+            opponent_id
+            for ep in raw_episodes
+            for opponent_id in [
+                next(
+                    (reward_pv_id for reward_pv_id in ep.avg_rewards if reward_pv_id != policy_version_id),
+                    None,
+                )
+            ]
+            if opponent_id is not None and str(opponent_id) not in opponent_cache
+        )
+    )
+    if missing_opponent_ids:
+        opponent_versions, _total_count = await policy_queries.get_policy_versions(
+            policy_version_ids=missing_opponent_ids,
+            limit=len(missing_opponent_ids),
+        )
+        for opponent_version in opponent_versions:
+            opponent_cache[str(opponent_version.id)] = {
+                "name": opponent_version.policy.name,
+                "version": opponent_version.version,
+            }
 
     for ep in raw_episodes:
         episode_id = str(ep.id)
@@ -123,13 +146,6 @@ async def build_profile_episodes(
         opponent_version = 0
         if opponent_id:
             opp_key = str(opponent_id)
-            if opp_key not in opponent_cache:
-                opp_pv = await policy_queries.get_policy_version_with_name(opponent_id)
-                if opp_pv:
-                    opponent_cache[opp_key] = {
-                        "name": opp_pv.policy.name,
-                        "version": opp_pv.version,
-                    }
             if opp_key in opponent_cache:
                 opponent_name = opponent_cache[opp_key]["name"]
                 opponent_version = opponent_cache[opp_key]["version"]

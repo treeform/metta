@@ -196,7 +196,6 @@ function pantheonSummaryFromStories(stories: PantheonStory[]): NonNullable<Panth
 }
 
 const PROFILE_FEEDBACK_ISSUE_URL = 'https://github.com/Metta-AI/metta/issues/new'
-const DEFAULT_PROFILE_CACHE_KEY = '__default__'
 const MAX_PROFILE_CACHE_ENTRIES = 6
 const MAX_PERSISTED_PROFILE_CACHE_ENTRIES = 2
 const PROFILE_PERSISTED_CACHE_STORAGE_KEY = 'policy-profile-response-cache:v1'
@@ -211,7 +210,6 @@ let rolePercentilesCacheHydratedFromStorage = false
 type PersistedProfileCacheEntry = {
   policyVersionId: string
   response: ProfileResponse
-  isDefault?: boolean
 }
 
 type PersistedProfileCachePayload = {
@@ -397,7 +395,7 @@ function storageRemoveItem(key: string): void {
   localStorage.removeItem(key)
 }
 
-function cacheProfileResponse(response: ProfileResponse, isDefault: boolean = false): void {
+function cacheProfileResponse(response: ProfileResponse): void {
   hydrateProfileCacheFromStorage()
   const policyVersionId = String(response.policy?.id ?? '').trim()
   if (!policyVersionId) return
@@ -405,13 +403,9 @@ function cacheProfileResponse(response: ProfileResponse, isDefault: boolean = fa
     profileResponseCache.delete(policyVersionId)
   }
   profileResponseCache.set(policyVersionId, response)
-  if (isDefault) {
-    profileResponseCache.set(DEFAULT_PROFILE_CACHE_KEY, response)
-  }
-
-  const nonDefaultKeys = [...profileResponseCache.keys()].filter((key) => key !== DEFAULT_PROFILE_CACHE_KEY)
-  while (nonDefaultKeys.length > MAX_PROFILE_CACHE_ENTRIES) {
-    const oldestKey = nonDefaultKeys.shift()
+  const keys = [...profileResponseCache.keys()]
+  while (keys.length > MAX_PROFILE_CACHE_ENTRIES) {
+    const oldestKey = keys.shift()
     if (!oldestKey) break
     profileResponseCache.delete(oldestKey)
   }
@@ -422,11 +416,6 @@ function cacheProfileResponse(response: ProfileResponse, isDefault: boolean = fa
 function getCachedProfileResponse(policyVersionId: string): ProfileResponse | null {
   hydrateProfileCacheFromStorage()
   return profileResponseCache.get(policyVersionId) ?? null
-}
-
-function getCachedDefaultProfileResponse(): ProfileResponse | null {
-  hydrateProfileCacheFromStorage()
-  return profileResponseCache.get(DEFAULT_PROFILE_CACHE_KEY) ?? null
 }
 
 function hydrateProfileCacheFromStorage(): void {
@@ -451,14 +440,11 @@ function hydrateProfileCacheFromStorage(): void {
       const policyVersionId = String(entry?.policyVersionId ?? '').trim()
       if (!policyVersionId || !entry?.response || typeof entry.response !== 'object') continue
       profileResponseCache.set(policyVersionId, entry.response)
-      if (entry.isDefault) {
-        profileResponseCache.set(DEFAULT_PROFILE_CACHE_KEY, entry.response)
-      }
     }
 
-    const nonDefaultKeys = [...profileResponseCache.keys()].filter((key) => key !== DEFAULT_PROFILE_CACHE_KEY)
-    while (nonDefaultKeys.length > MAX_PROFILE_CACHE_ENTRIES) {
-      const oldestKey = nonDefaultKeys.shift()
+    const keys = [...profileResponseCache.keys()]
+    while (keys.length > MAX_PROFILE_CACHE_ENTRIES) {
+      const oldestKey = keys.shift()
       if (!oldestKey) break
       profileResponseCache.delete(oldestKey)
     }
@@ -470,27 +456,12 @@ function hydrateProfileCacheFromStorage(): void {
 function persistProfileCacheToStorage(): void {
   if (typeof window === 'undefined') return
 
-  const nonDefaultKeys = [...profileResponseCache.keys()]
-    .filter((key) => key !== DEFAULT_PROFILE_CACHE_KEY)
-    .slice(-MAX_PERSISTED_PROFILE_CACHE_ENTRIES)
+  const keys = [...profileResponseCache.keys()].slice(-MAX_PERSISTED_PROFILE_CACHE_ENTRIES)
   const entries: PersistedProfileCacheEntry[] = []
-  for (const key of nonDefaultKeys) {
+  for (const key of keys) {
     const response = profileResponseCache.get(key)
     if (!response) continue
     entries.push({ policyVersionId: key, response })
-  }
-
-  const defaultResponse = profileResponseCache.get(DEFAULT_PROFILE_CACHE_KEY)
-  if (defaultResponse) {
-    const defaultPolicyVersionId = String(defaultResponse.policy?.id ?? '').trim()
-    if (defaultPolicyVersionId) {
-      const existingEntry = entries.find((entry) => entry.policyVersionId === defaultPolicyVersionId)
-      if (existingEntry) {
-        existingEntry.isDefault = true
-      } else {
-        entries.push({ policyVersionId: defaultPolicyVersionId, response: defaultResponse, isDefault: true })
-      }
-    }
   }
 
   if (entries.length === 0) {
@@ -2400,46 +2371,41 @@ export function ProfileClient() {
         return
       }
 
-      const cachedDefault = getCachedDefaultProfileResponse()
-      if (cachedDefault) {
-        resetLoadState()
-        const defaultPolicyVersionId = String(cachedDefault.policy?.id ?? '').trim()
-        void preloadRolePercentiles(
-          defaultPolicyVersionId,
-          cachedDefault.generated_at,
-          asEmbeddedRolePercentiles(cachedDefault.role_percentiles)
-        )
-        setData(cachedDefault)
-        setError(null)
-        if (!defaultPolicyVersionId) return
-        setPolicyVersionId(defaultPolicyVersionId)
-        const url = new URL(window.location.href)
-        if (url.searchParams.get('policyVersionId') !== defaultPolicyVersionId) {
-          url.searchParams.set('policyVersionId', defaultPolicyVersionId)
-          window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
-        }
-        return
-      }
-
+      const loadSequence = beginProfileLoadProgress('Loading default profile.')
+      updateLoadStage(loadSequence, 'parses', {
+        status: 'queued',
+        detail: 'Waiting for the default winner before warming role percentiles.',
+      })
       try {
-        const loadSequence = beginProfileLoadProgress('Loading default profile.')
-        updateLoadStage(loadSequence, 'parses', {
-          status: 'queued',
-          detail: 'Waiting for the default winner before warming role percentiles.',
-        })
         const response = await fetchProfileDefaultData()
         if (cancelled) return
 
-        const defaultPolicyVersionId = String(response.policy?.id ?? '').trim()
-        cacheProfileResponse(response, true)
+        const resolvedPolicyVersionId = String(response.policy?.id ?? '').trim()
+        const embeddedRolePercentiles = asEmbeddedRolePercentiles(response.role_percentiles)
+        const embeddedDiagnoseRuns = asEmbeddedDiagnoseRuns(response.diagnose_runs)
+
+        cacheProfileResponse(response)
         setData(response)
         setError(null)
+        setSelectedEpisodeId(null)
+
         updateLoadStage(loadSequence, 'profile', {
           status: 'done',
           detail: `Loaded ${episodesLabel(response.selection?.sampled_episode_count)} from the default winner handoff.`,
         })
-
-        const embeddedDiagnoseRuns = asEmbeddedDiagnoseRuns(response.diagnose_runs)
+        updateLoadStage(
+          loadSequence,
+          'parses',
+          embeddedRolePercentiles
+            ? {
+                status: 'done',
+                detail: 'Role percentiles arrived in the initial payload.',
+              }
+            : {
+                status: 'done',
+                detail: 'Role percentile warmup will retry on demand when coordination opens.',
+              }
+        )
         updateLoadStage(
           loadSequence,
           'diagnose',
@@ -2455,40 +2421,14 @@ export function ProfileClient() {
               }
         )
 
-        if (defaultPolicyVersionId) {
-          updateLoadStage(loadSequence, 'parses', {
-            status: 'active',
-            detail: 'Warming the default winner percentile snapshot after the handoff resolves.',
-          })
-          void preloadRolePercentiles(
-            defaultPolicyVersionId,
-            response.generated_at,
-            asEmbeddedRolePercentiles(response.role_percentiles)
-          )
-            .then(() => {
-              updateLoadStage(loadSequence, 'parses', {
-                status: 'done',
-                detail: 'Role percentile snapshot is ready for overview and coordination.',
-              })
-            })
-            .catch(() => {
-              updateLoadStage(loadSequence, 'parses', {
-                status: 'done',
-                detail: 'Role percentile warmup will retry on demand when coordination opens.',
-              })
-            })
-        } else {
-          updateLoadStage(loadSequence, 'parses', {
-            status: 'done',
-            detail: 'Default profile response did not expose a policy id for percentile warmup.',
-          })
-        }
-        if (!defaultPolicyVersionId) return
+        if (!resolvedPolicyVersionId) return
 
-        setPolicyVersionId(defaultPolicyVersionId)
+        setPolicyVersionId(resolvedPolicyVersionId)
+        void preloadRolePercentiles(resolvedPolicyVersionId, response.generated_at, embeddedRolePercentiles)
+
         const url = new URL(window.location.href)
-        if (url.searchParams.get('policyVersionId') !== defaultPolicyVersionId) {
-          url.searchParams.set('policyVersionId', defaultPolicyVersionId)
+        if (url.searchParams.get('policyVersionId') !== resolvedPolicyVersionId) {
+          url.searchParams.set('policyVersionId', resolvedPolicyVersionId)
           window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
         }
       } catch (err) {
@@ -2506,14 +2446,7 @@ export function ProfileClient() {
     return () => {
       cancelled = true
     }
-  }, [
-    beginProfileLoadProgress,
-    finishProfileLoadProgress,
-    loadProfileData,
-    preloadRolePercentiles,
-    resetLoadState,
-    updateLoadStage,
-  ])
+  }, [beginProfileLoadProgress, finishProfileLoadProgress, loadProfileData, preloadRolePercentiles, updateLoadStage])
 
   const kpis = data?.derived?.kpis
   const avgReward = toFiniteNumber(kpis?.avg_reward ?? kpis?.mean_reward)
@@ -2978,7 +2911,7 @@ export function ProfileClient() {
               <p className="profile-standby-summary">
                 {loading
                   ? 'Episode traces and derived metrics are loading now. Diagnose runs arrive in the first payload while role percentiles warm in parallel so overview can render sooner.'
-                  : 'Use the default profile handoff or enter a policy version id to load episodes, diagnostics, and Pantheon motifs.'}
+                  : 'Add a policy version id to load episodes, diagnostics, and Pantheon motifs.'}
               </p>
               <div className="profile-standby-chip-row" aria-label="Incoming profile feeds">
                 <span className="profile-standby-chip">Episode traces</span>
@@ -3000,11 +2933,11 @@ export function ProfileClient() {
 
               <article className="profile-standby-tile">
                 <span>Load mode</span>
-                <strong>{policyVersionId.trim() ? 'Manual lookup' : 'Default profile handoff'}</strong>
+                <strong>{policyVersionId.trim() ? 'Policy version lookup' : 'Awaiting policy version id'}</strong>
                 <p>
                   {loading
-                    ? 'Profile handoff is in flight. Detailed progress stays in the status rail above.'
-                    : 'The page will auto-load the default profile unless you enter a policy version id.'}
+                    ? 'Profile lookup is in flight. Detailed progress stays in the status rail above.'
+                    : 'Provide a policy version id in the URL to load this profile.'}
                 </p>
               </article>
 

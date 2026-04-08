@@ -335,22 +335,26 @@ describe('ProfileClient', () => {
     pendingPercentiles.resolve(percentiles)
   })
 
-  it('preloads parses data after loading the default profile', async () => {
-    const response = buildProfileResponse({
-      policyVersionId: 'default-top-policy-uuid',
-      generatedAt: '2026-02-24T10:35:00Z',
-      policy: { version: 2, score: 1.5, matches: 12 },
-    })
+  it('loads the default profile when no policy version id is present', async () => {
+    const response: ProfileResponse = {
+      ...buildProfileResponse({
+        policyVersionId: 'default-top-policy-uuid',
+        generatedAt: '2026-02-24T10:35:00Z',
+        policy: { version: 2, score: 1.5, matches: 12 },
+        diagnoseRuns: [],
+      }),
+      role_percentiles: EMPTY_PERCENTILES,
+    }
 
     vi.mocked(api.fetchProfileDefaultData).mockResolvedValueOnce(response)
-    vi.mocked(api.fetchProfileRolePercentiles).mockResolvedValueOnce(EMPTY_PERCENTILES)
-    vi.mocked(api.fetchDiagnoseRuns).mockResolvedValue(EMPTY_DIAGNOSE_RUNS)
-
     render(<ProfileClient />)
 
-    await waitFor(() => {
-      expect(api.fetchProfileRolePercentiles).toHaveBeenCalledWith('default-top-policy-uuid')
-    })
+    expect(await screen.findByText('glanky')).toBeTruthy()
+    expect(api.fetchProfileDefaultData).toHaveBeenCalledTimes(1)
+    expect(api.fetchProfileData).not.toHaveBeenCalled()
+    expect(api.fetchProfileRolePercentiles).not.toHaveBeenCalled()
+    expect(api.fetchDiagnoseRuns).not.toHaveBeenCalled()
+    expect(new URL(window.location.href).searchParams.get('policyVersionId')).toBe('default-top-policy-uuid')
   })
 
   it('keeps the overview summary in the hero and removes the old KPI strip', async () => {

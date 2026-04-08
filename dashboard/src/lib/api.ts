@@ -18,7 +18,7 @@ const VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY = 'vibeservatory-auth-token'
 const POLICY_VERSIONS_BASE_PATH = '/profile/v1/policies/versions'
 const DIAGNOSE_RUNS_BASE_PATH = '/diagnose/v1/runs'
 const PANTHEON_STORIES_PATH = '/pantheon/v1/stories'
-const PROFILE_DATA_INCLUDE_FLAGS = ['diagnose_runs'] as const
+const PROFILE_DATA_INCLUDE_FLAGS = ['role_percentiles', 'diagnose_runs'] as const
 
 export const PROFILE_API_BASE_URL = DEFAULT_BASE_URL
 
