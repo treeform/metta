@@ -15,19 +15,19 @@ TEAM_AUTH = {"Authorization": "Bearer team-token"}
 def _make_client(user):
     patchers = []
 
-    p = patch("cogamer.api.app.validate_softmax_token", return_value=user)
+    p = patch("cogamer_api.api.app.validate_softmax_token", return_value=user)
     patchers.append(p)
     p.start()
 
-    p = patch("cogamer.api.routes.get_db")
+    p = patch("cogamer_api.api.routes.get_db")
     patchers.append(p)
     mock_db_dep = p.start()
 
-    p = patch("cogamer.api.routes.get_ecs")
+    p = patch("cogamer_api.api.routes.get_ecs")
     patchers.append(p)
     mock_ecs_dep = p.start()
 
-    p = patch("cogamer.api.routes.get_secrets")
+    p = patch("cogamer_api.api.routes.get_secrets")
     patchers.append(p)
     mock_secrets_dep = p.start()
 
@@ -63,7 +63,7 @@ def team_client():
 
 
 def test_missing_auth_returns_401():
-    with patch("cogamer.api.app.validate_softmax_token", return_value=None):
+    with patch("cogamer_api.api.app.validate_softmax_token", return_value=None):
         from cogamer_api.api.app import create_app
 
         app = create_app()
@@ -77,9 +77,9 @@ def test_create_cogamer(client):
     mock_db.get_cogamer.return_value = None
     mock_ecs.run_task.return_value = "arn:aws:ecs:us-east-1:123:task/abc"
     with (
-        patch("cogamer.api.routes._get_image_info", return_value={}),
-        patch("cogamer.api.routes._get_github_app_creds", return_value=("123", "fake-pem")),
-        patch("cogamer.api.routes.create_repo_with_deploy_key", return_value=("softmax-agents/alpha", "fake-key")),
+        patch("cogamer_api.api.routes._get_image_info", return_value={}),
+        patch("cogamer_api.api.routes._get_github_app_creds", return_value=("123", "fake-pem")),
+        patch("cogamer_api.api.routes.create_repo_with_deploy_key", return_value=("softmax-agents/alpha", "fake-key")),
     ):
         resp = tc.post("/cogamers", json={"name": "alpha"}, headers=AUTH)
     assert resp.status_code == 201
@@ -302,23 +302,23 @@ def test_cogamer_token_auth_own_endpoints():
     cogamer_caller = AuthenticatedCogamer(cogamer_name="alpha")
     patchers = []
 
-    p = patch("cogamer.api.app.validate_softmax_token", return_value=None)
+    p = patch("cogamer_api.api.app.validate_softmax_token", return_value=None)
     patchers.append(p)
     p.start()
 
-    p = patch("cogamer.api.app._resolve_cogamer_token", return_value=cogamer_caller)
+    p = patch("cogamer_api.api.app._resolve_cogamer_token", return_value=cogamer_caller)
     patchers.append(p)
     p.start()
 
-    p = patch("cogamer.api.routes.get_db")
+    p = patch("cogamer_api.api.routes.get_db")
     patchers.append(p)
     mock_db_dep = p.start()
 
-    p = patch("cogamer.api.routes.get_ecs")
+    p = patch("cogamer_api.api.routes.get_ecs")
     patchers.append(p)
     p.start()
 
-    p = patch("cogamer.api.routes.get_secrets")
+    p = patch("cogamer_api.api.routes.get_secrets")
     patchers.append(p)
     p.start()
 
@@ -353,23 +353,23 @@ def test_cogamer_token_cannot_access_other_cogamer():
     cogamer_caller = AuthenticatedCogamer(cogamer_name="alpha")
     patchers = []
 
-    p = patch("cogamer.api.app.validate_softmax_token", return_value=None)
+    p = patch("cogamer_api.api.app.validate_softmax_token", return_value=None)
     patchers.append(p)
     p.start()
 
-    p = patch("cogamer.api.app._resolve_cogamer_token", return_value=cogamer_caller)
+    p = patch("cogamer_api.api.app._resolve_cogamer_token", return_value=cogamer_caller)
     patchers.append(p)
     p.start()
 
-    p = patch("cogamer.api.routes.get_db")
+    p = patch("cogamer_api.api.routes.get_db")
     patchers.append(p)
     mock_db_dep = p.start()
 
-    p = patch("cogamer.api.routes.get_ecs")
+    p = patch("cogamer_api.api.routes.get_ecs")
     patchers.append(p)
     p.start()
 
-    p = patch("cogamer.api.routes.get_secrets")
+    p = patch("cogamer_api.api.routes.get_secrets")
     patchers.append(p)
     p.start()
 
@@ -404,23 +404,23 @@ def test_cogent_token_cannot_create(client):
     cogamer_caller = AuthenticatedCogamer(cogamer_name="alpha")
     patchers = []
 
-    p = patch("cogamer.api.app.validate_softmax_token", return_value=None)
+    p = patch("cogamer_api.api.app.validate_softmax_token", return_value=None)
     patchers.append(p)
     p.start()
 
-    p = patch("cogamer.api.app._resolve_cogamer_token", return_value=cogamer_caller)
+    p = patch("cogamer_api.api.app._resolve_cogamer_token", return_value=cogamer_caller)
     patchers.append(p)
     p.start()
 
-    p = patch("cogamer.api.routes.get_db")
+    p = patch("cogamer_api.api.routes.get_db")
     patchers.append(p)
     p.start()
 
-    p = patch("cogamer.api.routes.get_ecs")
+    p = patch("cogamer_api.api.routes.get_ecs")
     patchers.append(p)
     p.start()
 
-    p = patch("cogamer.api.routes.get_secrets")
+    p = patch("cogamer_api.api.routes.get_secrets")
     patchers.append(p)
     p.start()
 

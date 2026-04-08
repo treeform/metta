@@ -8,7 +8,7 @@ from cogamer_api.secrets import CogamerSecrets
 
 @pytest.fixture
 def secrets():
-    with patch("cogamer.secrets.boto3") as mock_boto:
+    with patch("cogamer_api.secrets.boto3") as mock_boto:
         mock_client = MagicMock()
         mock_boto.client.return_value = mock_client
         cs = CogamerSecrets()

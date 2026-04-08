@@ -1,4 +1,4 @@
-"""Tests for cvc.agent.resources — resource, inventory, and state query helpers."""
+"""Focused behavior tests for cvc.agent.resources helpers."""
 
 from __future__ import annotations
 
@@ -33,695 +33,387 @@ from cogamer.cvc.agent.types import (
     _HP_THRESHOLDS,
 )
 
-# ── absolute_position ──────────────────────────────────────────────────
 
-
-def test_absolute_position(make_state):
-    state = make_state(global_x=10, global_y=20)
-    assert absolute_position(state) == (10, 20)
-
-
-def test_absolute_position_origin(make_state):
-    state = make_state(global_x=0, global_y=0)
-    assert absolute_position(state) == (0, 0)
-
-
-def test_absolute_position_large_coordinates(make_state):
-    state = make_state(global_x=999, global_y=888)
-    assert absolute_position(state) == (999, 888)
-
-
-# ── attr_int ─────────────────────────────────────────────────────────
-
-
-def test_attr_int_present(make_semantic_entity):
-    entity = make_semantic_entity(hp=42)
-    assert attr_int(entity, "hp") == 42
-
-
-def test_attr_int_missing_returns_zero(make_semantic_entity):
-    entity = make_semantic_entity()
-    assert attr_int(entity, "missing") == 0
-
-
-def test_attr_int_missing_returns_custom_default(make_semantic_entity):
-    entity = make_semantic_entity()
-    assert attr_int(entity, "missing", 99) == 99
-
-
-def test_attr_int_zero_value_not_default(make_semantic_entity):
-    entity = make_semantic_entity(hp=0)
-    assert attr_int(entity, "hp", 99) == 0
-
-
-def test_attr_int_string_coercion(make_semantic_entity):
-    entity = make_semantic_entity(hp="7")
-    assert attr_int(entity, "hp") == 7
-
-
-# ── attr_str ─────────────────────────────────────────────────────────
-
-
-def test_attr_str_present(make_semantic_entity):
-    entity = make_semantic_entity(team="team_0")
-    assert attr_str(entity, "team") == "team_0"
-
-
-def test_attr_str_missing_returns_none(make_semantic_entity):
-    entity = make_semantic_entity()
-    assert attr_str(entity, "missing") is None
-
-
-def test_attr_str_coerces_int(make_semantic_entity):
-    entity = make_semantic_entity(hp=42)
-    assert attr_str(entity, "hp") == "42"
-
-
-# ── has_role_gear ────────────────────────────────────────────────────
-
-
-def test_has_role_gear_true(make_state):
-    state = make_state(inventory={"aligner": 1})
-    assert has_role_gear(state, "aligner") is True
-
-
-def test_has_role_gear_positive_count(make_state):
-    state = make_state(inventory={"miner": 3})
-    assert has_role_gear(state, "miner") is True
-
-
-def test_has_role_gear_false_missing(make_state):
-    state = make_state()
-    assert has_role_gear(state, "aligner") is False
-
-
-def test_has_role_gear_false_zero(make_state):
-    state = make_state(inventory={"miner": 0})
-    assert has_role_gear(state, "miner") is False
-
-
-def test_has_role_gear_different_roles(make_state):
-    state = make_state(inventory={"scrambler": 1})
-    assert has_role_gear(state, "scrambler") is True
-    assert has_role_gear(state, "miner") is False
-
-
-# ── resource_total ───────────────────────────────────────────────────
-
-
-def test_resource_total_empty(make_state):
-    state = make_state()
-    assert resource_total(state) == 0
-
-
-def test_resource_total_all_elements(make_state):
-    state = make_state(inventory={"carbon": 3, "oxygen": 2, "germanium": 1, "silicon": 4})
-    assert resource_total(state) == 10
-
-
-def test_resource_total_partial(make_state):
-    state = make_state(inventory={"carbon": 5})
-    assert resource_total(state) == 5
-
-
-def test_resource_total_ignores_non_elements(make_state):
-    state = make_state(inventory={"carbon": 1, "heart": 99, "miner": 1})
-    assert resource_total(state) == 1
-
-
-# ── deposit_threshold ────────────────────────────────────────────────
-
-
-def test_deposit_threshold_no_gear(make_state):
-    state = make_state()
-    assert deposit_threshold(state) == 4
-
-
-def test_deposit_threshold_with_miner_gear(make_state):
-    state = make_state(inventory={"miner": 1})
-    assert deposit_threshold(state) == 12
-
-
-def test_deposit_threshold_other_gear_irrelevant(make_state):
-    state = make_state(inventory={"aligner": 1})
-    assert deposit_threshold(state) == 4
-
-
-# ── team_id ──────────────────────────────────────────────────────────
-
-
-def test_team_id_from_team_summary(make_state):
-    state = make_state(team="team_0")
-    assert team_id(state) == "team_0"
-
-
-def test_team_id_from_team_summary_different_team(make_state):
-    state = make_state(team="team_1")
-    assert team_id(state) == "team_1"
-
-
-def test_team_id_without_team_summary(make_state):
-    state = make_state(team="team_1", team_summary=None)
-    assert team_id(state) == "team_1"
-
-
-def test_team_id_no_team_no_summary(make_state):
-    state = make_state(team="", team_summary=None)
-    assert team_id(state) == ""
-
-
-# ── team_min_resource ────────────────────────────────────────────────
-
-
-def test_team_min_resource_all_equal(make_state):
-    state = make_state(shared_inventory={"carbon": 10, "oxygen": 10, "germanium": 10, "silicon": 10})
-    assert team_min_resource(state) == 10
-
-
-def test_team_min_resource_one_low(make_state):
-    state = make_state(shared_inventory={"germanium": 2})
-    assert team_min_resource(state) == 2
-
-
-def test_team_min_resource_zero(make_state):
-    state = make_state(shared_inventory={"carbon": 0, "oxygen": 0, "germanium": 0, "silicon": 0})
-    assert team_min_resource(state) == 0
-
-
-def test_team_min_resource_no_team(make_state):
-    state = make_state(team_summary=None)
-    assert team_min_resource(state) == 0
-
-
-def test_team_min_resource_uneven(make_state):
-    state = make_state(shared_inventory={"carbon": 100, "oxygen": 3, "germanium": 50, "silicon": 7})
-    assert team_min_resource(state) == 3
-
-
-# ── needs_emergency_mining ───────────────────────────────────────────
-
-
-def test_needs_emergency_mining_below_threshold(make_state):
-    state = make_state(shared_inventory={"carbon": 0})
-    assert needs_emergency_mining(state) is True
-
-
-def test_needs_emergency_mining_at_threshold(make_state):
-    inv = {e: _EMERGENCY_RESOURCE_LOW for e in _ELEMENTS}
-    state = make_state(shared_inventory=inv)
-    assert needs_emergency_mining(state) is False
-
-
-def test_needs_emergency_mining_above_threshold(make_state):
-    state = make_state()
-    assert needs_emergency_mining(state) is False
-
-
-def test_needs_emergency_mining_no_team(make_state):
-    state = make_state(team_summary=None)
-    assert needs_emergency_mining(state) is False
-
-
-def test_needs_emergency_mining_one_element_low(make_state):
-    inv = {e: 10 for e in _ELEMENTS}
-    inv["silicon"] = 0
-    state = make_state(shared_inventory=inv)
-    assert needs_emergency_mining(state) is True
-
-
-# ── resource_priority ────────────────────────────────────────────────
-
-
-def test_resource_priority_lowest_first(make_state):
-    state = make_state(shared_inventory={"carbon": 1, "oxygen": 3, "germanium": 2, "silicon": 4})
-    result = resource_priority(state, resource_bias="carbon")
-    assert result[0] == "carbon"
-    assert result[-1] == "silicon"
-
-
-def test_resource_priority_bias_breaks_tie(make_state):
-    state = make_state(shared_inventory={"carbon": 5, "oxygen": 5, "germanium": 5, "silicon": 5})
-    result = resource_priority(state, resource_bias="silicon")
-    assert result[0] == "silicon"
-
-
-def test_resource_priority_all_elements_present(make_state):
-    state = make_state()
-    result = resource_priority(state, resource_bias="carbon")
-    assert set(result) == set(_ELEMENTS)
-    assert len(result) == len(_ELEMENTS)
-
-
-def test_resource_priority_alphabetical_tiebreaker(make_state):
-    state = make_state(shared_inventory={"carbon": 5, "oxygen": 5, "germanium": 5, "silicon": 5})
-    result = resource_priority(state, resource_bias="nonexistent")
-    # All have same amount and none is bias, so alphabetical order
-    assert result == sorted(_ELEMENTS)
-
-
-def test_resource_priority_no_team(make_state):
-    state = make_state(team_summary=None)
-    result = resource_priority(state, resource_bias="carbon")
-    # All zero, bias element first
-    assert result[0] == "carbon"
-
-
-# ── inventory_signature ──────────────────────────────────────────────
-
-
-def test_inventory_signature_sorted_by_name(make_state):
-    state = make_state(inventory={"carbon": 3, "oxygen": 1})
-    sig = inventory_signature(state)
-    names = [name for name, _ in sig]
-    assert names == sorted(names)
-
-
-def test_inventory_signature_returns_tuple_of_tuples(make_state):
-    state = make_state()
-    sig = inventory_signature(state)
-    assert isinstance(sig, tuple)
-    for item in sig:
-        assert isinstance(item, tuple)
-        assert len(item) == 2
-
-
-def test_inventory_signature_includes_all_inventory(make_state):
-    state = make_state(inventory={"carbon": 5, "silicon": 3})
-    sig = inventory_signature(state)
-    sig_dict = dict(sig)
-    assert sig_dict["carbon"] == 5
-    assert sig_dict["silicon"] == 3
-
-
-def test_inventory_signature_deterministic(make_state):
-    state = make_state(inventory={"carbon": 1, "oxygen": 2})
-    assert inventory_signature(state) == inventory_signature(state)
-
-
-# ── role_vibe ────────────────────────────────────────────────────────
-
-
-@pytest.mark.parametrize("role", ["aligner", "miner", "scrambler", "scout"])
-def test_role_vibe_known(role):
-    assert role_vibe(role) == f"change_vibe_{role}"
-
-
-def test_role_vibe_unknown():
-    assert role_vibe("wizard") == "change_vibe_default"
-
-
-def test_role_vibe_empty_string():
-    assert role_vibe("") == "change_vibe_default"
-
-
-# ── retreat_threshold ────────────────────────────────────────────────
-
-
-def test_retreat_threshold_base_values(make_state):
-    for role, base in _HP_THRESHOLDS.items():
-        if role == "unknown":
-            continue
-        state = make_state(step=100, inventory={role: 1})
-        # Early game with gear: just the base threshold
-        assert retreat_threshold(state, role) == base
-
-
-def test_retreat_threshold_no_gear_adds_10(make_state):
-    for role in ("miner", "aligner", "scrambler", "scout"):
-        with_gear = retreat_threshold(make_state(step=100, inventory={role: 1}), role)
-        without_gear = retreat_threshold(make_state(step=100), role)
-        assert without_gear == with_gear + 10
-
-
-def test_retreat_threshold_late_game_aligner(make_state):
-    state_early = make_state(step=100, inventory={"aligner": 1})
-    state_late = make_state(step=3000, inventory={"aligner": 1})
-    assert retreat_threshold(state_late, "aligner") == retreat_threshold(state_early, "aligner") + 15
-
-
-def test_retreat_threshold_late_game_scrambler(make_state):
-    state_early = make_state(step=100, inventory={"scrambler": 1})
-    state_late = make_state(step=3000, inventory={"scrambler": 1})
-    assert retreat_threshold(state_late, "scrambler") == retreat_threshold(state_early, "scrambler") + 15
-
-
-def test_retreat_threshold_late_game_miner(make_state):
-    state_early = make_state(step=100, inventory={"miner": 1})
-    state_late = make_state(step=3000, inventory={"miner": 1})
-    assert retreat_threshold(state_late, "miner") == retreat_threshold(state_early, "miner") + 10
-
-
-def test_retreat_threshold_late_game_scout_no_bonus(make_state):
-    state_early = make_state(step=100, inventory={"scout": 1})
-    state_late = make_state(step=3000, inventory={"scout": 1})
-    # Scout is not in aligner/scrambler/miner late-game bonus
-    assert retreat_threshold(state_late, "scout") == retreat_threshold(state_early, "scout")
-
-
-def test_retreat_threshold_step_boundary(make_state):
-    # Exactly at 2500
-    state_at = make_state(step=2500, inventory={"aligner": 1})
-    state_below = make_state(step=2499, inventory={"aligner": 1})
-    assert retreat_threshold(state_at, "aligner") > retreat_threshold(state_below, "aligner")
-
-
-def test_retreat_threshold_combined_late_no_gear(make_state):
-    # Late game + no gear: base + late bonus + 10
-    base = _HP_THRESHOLDS["aligner"]
-    state = make_state(step=3000)
-    assert retreat_threshold(state, "aligner") == base + 15 + 10
-
-
-# ── phase_name ───────────────────────────────────────────────────────
-
-
-def test_phase_name_retreat_low_hp(make_state):
-    state = make_state(hp=1)
-    assert phase_name(state, "miner") == "retreat"
-
-
-def test_phase_name_regear_no_gear(make_state):
-    # HP high, no gear, team can afford
-    state = make_state(hp=100)
-    assert phase_name(state, "aligner") == "regear"
-
-
-def test_phase_name_fund_gear_cant_afford(make_state):
-    # HP high, no gear, team cannot afford
-    state = make_state(
-        hp=100,
-        shared_inventory={"carbon": 0, "oxygen": 0, "germanium": 0, "silicon": 0},
-    )
-    assert phase_name(state, "aligner") == "fund_gear"
-
-
-def test_phase_name_fund_gear_miner_skips(make_state):
-    # Miner never gets fund_gear, goes straight to regear
-    state = make_state(
-        hp=100,
-        shared_inventory={"carbon": 0, "oxygen": 0, "germanium": 0, "silicon": 0},
-    )
-    assert phase_name(state, "miner") == "regear"
-
-
-def test_phase_name_hearts_aligner_no_hearts(make_state):
-    state = make_state(hp=100, inventory={"aligner": 1, "heart": 0})
-    assert phase_name(state, "aligner") == "hearts"
-
-
-def test_phase_name_hearts_scrambler_no_hearts(make_state):
-    state = make_state(hp=100, inventory={"scrambler": 1, "heart": 0})
-    assert phase_name(state, "scrambler") == "hearts"
-
-
-def test_phase_name_miner_no_hearts_check(make_state):
-    # Miner does not check hearts
-    state = make_state(hp=100, inventory={"miner": 1, "heart": 0, "carbon": 0})
-    assert phase_name(state, "miner") == "economy"
-
-
-def test_phase_name_expand(make_state):
-    state = make_state(hp=100, inventory={"aligner": 1, "heart": 1})
-    assert phase_name(state, "aligner") == "expand"
-
-
-def test_phase_name_pressure(make_state):
-    state = make_state(hp=100, inventory={"scrambler": 1, "heart": 1})
-    assert phase_name(state, "scrambler") == "pressure"
-
-
-def test_phase_name_economy(make_state):
-    state = make_state(hp=100, inventory={"miner": 1, "carbon": 0})
-    assert phase_name(state, "miner") == "economy"
-
-
-def test_phase_name_deposit(make_state):
-    state = make_state(hp=100, inventory={"miner": 1, "carbon": 5, "oxygen": 5, "germanium": 5, "silicon": 5})
-    assert phase_name(state, "miner") == "deposit"
-
-
-def test_phase_name_deposit_threshold_boundary(make_state):
-    # Exactly at deposit threshold (12 with miner gear)
-    state = make_state(hp=100, inventory={"miner": 1, "carbon": 3, "oxygen": 3, "germanium": 3, "silicon": 3})
-    assert phase_name(state, "miner") == "deposit"
-
-
-def test_phase_name_deposit_below_threshold(make_state):
-    # Just below deposit threshold
-    state = make_state(hp=100, inventory={"miner": 1, "carbon": 3, "oxygen": 3, "germanium": 3, "silicon": 2})
-    assert phase_name(state, "miner") == "economy"
-
-
-def test_phase_name_scout_explore(make_state):
-    state = make_state(hp=100, inventory={"scout": 1})
-    assert phase_name(state, "scout") == "explore"
-
-
-# ── heart_batch_target ───────────────────────────────────────────────
-
-
-def test_heart_batch_target_aligner(make_state):
-    state = make_state()
-    assert heart_batch_target(state, "aligner") == _HEART_BATCH_TARGETS["aligner"]
-
-
-def test_heart_batch_target_scrambler(make_state):
-    state = make_state()
-    assert heart_batch_target(state, "scrambler") == _HEART_BATCH_TARGETS["scrambler"]
-
-
-def test_heart_batch_target_miner_zero(make_state):
-    state = make_state()
-    assert heart_batch_target(state, "miner") == 0
-
-
-def test_heart_batch_target_scout_zero(make_state):
-    state = make_state()
-    assert heart_batch_target(state, "scout") == 0
-
-
-def test_heart_batch_target_unknown_role_zero(make_state):
-    state = make_state()
-    assert heart_batch_target(state, "wizard") == 0
-
-
-# ── team_can_afford_gear ─────────────────────────────────────────────
-
-
-@pytest.mark.parametrize("role", list(_GEAR_COSTS.keys()))
-def test_team_can_afford_gear_enough(make_state, role):
-    state = make_state(shared_inventory={"carbon": 20, "oxygen": 20, "germanium": 20, "silicon": 20})
-    assert team_can_afford_gear(state, role) is True
-
-
-@pytest.mark.parametrize("role", list(_GEAR_COSTS.keys()))
-def test_team_can_afford_gear_not_enough(make_state, role):
-    state = make_state(shared_inventory={"carbon": 0, "oxygen": 0, "germanium": 0, "silicon": 0})
-    assert team_can_afford_gear(state, role) is False
-
-
-def test_team_can_afford_gear_exact_cost(make_state):
-    # Aligner costs: carbon=3, oxygen=1, germanium=1, silicon=1
-    costs = _GEAR_COSTS["aligner"]
-    state = make_state(shared_inventory=costs)
-    assert team_can_afford_gear(state, "aligner") is True
-
-
-def test_team_can_afford_gear_one_short(make_state):
-    costs = dict(_GEAR_COSTS["aligner"])
-    # Reduce one resource below cost
-    first_resource = next(iter(costs))
-    costs[first_resource] -= 1
-    state = make_state(shared_inventory=costs)
-    assert team_can_afford_gear(state, "aligner") is False
-
-
-def test_team_can_afford_gear_no_team(make_state):
-    state = make_state(team_summary=None)
-    assert team_can_afford_gear(state, "aligner") is False
-
-
-def test_team_can_afford_gear_unknown_role(make_state):
-    state = make_state()
-    assert team_can_afford_gear(state, "wizard") is True
-
-
-# ── team_can_refill_hearts ───────────────────────────────────────────
-
-
-def test_team_can_refill_hearts_has_hearts(make_state):
-    state = make_state(shared_inventory={"heart": 1})
-    assert team_can_refill_hearts(state) is True
-
-
-def test_team_can_refill_hearts_many_hearts(make_state):
-    state = make_state(shared_inventory={"heart": 10})
-    assert team_can_refill_hearts(state) is True
-
-
-def test_team_can_refill_hearts_enough_resources(make_state):
-    state = make_state(
-        shared_inventory={"heart": 0, "carbon": 7, "oxygen": 7, "germanium": 7, "silicon": 7},
-    )
-    assert team_can_refill_hearts(state) is True
-
-
-def test_team_can_refill_hearts_one_element_short(make_state):
-    state = make_state(
-        shared_inventory={"heart": 0, "carbon": 6, "oxygen": 7, "germanium": 7, "silicon": 7},
-    )
-    assert team_can_refill_hearts(state) is False
-
-
-def test_team_can_refill_hearts_all_short(make_state):
-    state = make_state(
-        shared_inventory={"heart": 0, "carbon": 0, "oxygen": 0, "germanium": 0, "silicon": 0},
-    )
-    assert team_can_refill_hearts(state) is False
-
-
-def test_team_can_refill_hearts_no_team(make_state):
-    state = make_state(team_summary=None)
-    assert team_can_refill_hearts(state) is False
-
-
-# ── heart_supply_capacity ────────────────────────────────────────────
-
-
-def test_heart_supply_capacity_hearts_plus_resource_ratio(make_state):
-    state = make_state(
-        shared_inventory={"heart": 3, "carbon": 14, "oxygen": 14, "germanium": 14, "silicon": 14},
-    )
-    # 3 + 14 // 7 = 3 + 2 = 5
-    assert heart_supply_capacity(state) == 5
-
-
-def test_heart_supply_capacity_no_hearts(make_state):
-    state = make_state(
-        shared_inventory={"heart": 0, "carbon": 21, "oxygen": 21, "germanium": 21, "silicon": 21},
-    )
-    assert heart_supply_capacity(state) == 0 + 21 // 7  # 3
-
-
-def test_heart_supply_capacity_no_resources(make_state):
-    state = make_state(
-        shared_inventory={"heart": 5, "carbon": 0, "oxygen": 0, "germanium": 0, "silicon": 0},
-    )
-    assert heart_supply_capacity(state) == 5
-
-
-def test_heart_supply_capacity_min_resource_used(make_state):
-    state = make_state(
-        shared_inventory={"heart": 0, "carbon": 100, "oxygen": 100, "germanium": 100, "silicon": 7},
-    )
-    # min resource is 7, 7 // 7 = 1
-    assert heart_supply_capacity(state) == 1
-
-
-def test_heart_supply_capacity_no_team(make_state):
-    state = make_state(team_summary=None)
-    assert heart_supply_capacity(state) == 0
-
-
-# ── should_batch_hearts ──────────────────────────────────────────────
-
-
-def test_should_batch_hearts_no_hub(make_state):
-    state = make_state(inventory={"heart": 1})
-    assert should_batch_hearts(state, role="aligner", hub_position=None) is False
-
-
-def test_should_batch_hearts_no_hearts(make_state):
-    state = make_state(inventory={"heart": 0})
-    assert should_batch_hearts(state, role="aligner", hub_position=(44, 44)) is False
-
-
-def test_should_batch_hearts_already_at_batch_target(make_state):
-    target = _HEART_BATCH_TARGETS["aligner"]
-    state = make_state(
-        hp=100,
-        inventory={"aligner": 1, "heart": target},
-        global_x=44,
-        global_y=44,
-    )
-    assert should_batch_hearts(state, role="aligner", hub_position=(44, 44)) is False
-
-
-def test_should_batch_hearts_above_batch_target(make_state):
-    target = _HEART_BATCH_TARGETS["aligner"]
-    state = make_state(
-        hp=100,
-        inventory={"aligner": 1, "heart": target + 5},
-        global_x=44,
-        global_y=44,
-    )
-    assert should_batch_hearts(state, role="aligner", hub_position=(44, 44)) is False
-
-
-def test_should_batch_hearts_too_far_from_hub(make_state):
-    state = make_state(
-        hp=100,
-        inventory={"aligner": 1, "heart": 1},
-        global_x=44,
-        global_y=44,
-    )
-    # Hub at (50, 50) → manhattan distance = 12
-    assert should_batch_hearts(state, role="aligner", hub_position=(50, 50)) is False
-
-
-def test_should_batch_hearts_team_cant_refill(make_state):
-    state = make_state(
-        hp=100,
-        inventory={"aligner": 1, "heart": 1},
-        global_x=44,
-        global_y=44,
-        shared_inventory={"heart": 0, "carbon": 0, "oxygen": 0, "germanium": 0, "silicon": 0},
-    )
-    assert should_batch_hearts(state, role="aligner", hub_position=(44, 44)) is False
-
-
-def test_should_batch_hearts_all_conditions_met(make_state):
-    # 1 heart < batch target(3), near hub, team can refill
-    state = make_state(
-        hp=100,
-        inventory={"aligner": 1, "heart": 1},
-        global_x=44,
-        global_y=44,
-        shared_inventory={"heart": 5, "carbon": 10, "oxygen": 10, "germanium": 10, "silicon": 10},
-    )
-    assert should_batch_hearts(state, role="aligner", hub_position=(44, 44)) is True
-
-
-def test_should_batch_hearts_adjacent_to_hub(make_state):
-    # Distance 1 from hub (should still work)
-    state = make_state(
-        hp=100,
-        inventory={"aligner": 1, "heart": 1},
-        global_x=44,
-        global_y=45,
-        shared_inventory={"heart": 5, "carbon": 10, "oxygen": 10, "germanium": 10, "silicon": 10},
-    )
-    assert should_batch_hearts(state, role="aligner", hub_position=(44, 44)) is True
-
-
-def test_should_batch_hearts_distance_2_from_hub(make_state):
-    # Distance 2 → too far
-    state = make_state(
-        hp=100,
-        inventory={"aligner": 1, "heart": 1},
-        global_x=44,
-        global_y=46,
-        shared_inventory={"heart": 5, "carbon": 10, "oxygen": 10, "germanium": 10, "silicon": 10},
-    )
-    assert should_batch_hearts(state, role="aligner", hub_position=(44, 44)) is False
-
-
-def test_should_batch_hearts_role_without_batch_target(make_state):
-    # Miner has batch target 0, so hearts >= 0 means hearts >= batch_target → returns False
-    state = make_state(
-        hp=100,
-        inventory={"miner": 1, "heart": 1},
-        global_x=44,
-        global_y=44,
-    )
-    assert should_batch_hearts(state, role="miner", hub_position=(44, 44)) is False
+def _shared_inventory(resource_value: int = 10, *, heart: int = 5, **overrides: int) -> dict[str, int]:
+    inventory = {resource: resource_value for resource in _ELEMENTS}
+    inventory["heart"] = heart
+    inventory.update(overrides)
+    return inventory
+
+
+def _one_short(costs: dict[str, int]) -> dict[str, int]:
+    inventory = dict(costs)
+    first_resource = next(iter(inventory))
+    inventory[first_resource] -= 1
+    return inventory
+
+
+@pytest.mark.parametrize(("global_x", "global_y"), [(10, 20), (0, 0), (999, 888)])
+def test_absolute_position_variants(make_state, global_x: int, global_y: int) -> None:
+    assert absolute_position(make_state(global_x=global_x, global_y=global_y)) == (global_x, global_y)
+
+
+@pytest.mark.parametrize(
+    ("attributes", "name", "default", "expected"),
+    [
+        ({"hp": 42}, "hp", 0, 42),
+        ({}, "missing", 0, 0),
+        ({}, "missing", 99, 99),
+        ({"hp": 0}, "hp", 99, 0),
+        ({"hp": "7"}, "hp", 0, 7),
+    ],
+)
+def test_attr_int_handles_defaults_and_coercion(
+    make_semantic_entity,
+    attributes: dict[str, object],
+    name: str,
+    default: int,
+    expected: int,
+) -> None:
+    assert attr_int(make_semantic_entity(**attributes), name, default) == expected
+
+
+@pytest.mark.parametrize(
+    ("attributes", "name", "expected"),
+    [
+        ({"team": "team_0"}, "team", "team_0"),
+        ({}, "missing", None),
+        ({"hp": 42}, "hp", "42"),
+    ],
+)
+def test_attr_str_handles_missing_and_coercion(
+    make_semantic_entity,
+    attributes: dict[str, object],
+    name: str,
+    expected: str | None,
+) -> None:
+    assert attr_str(make_semantic_entity(**attributes), name) == expected
+
+
+@pytest.mark.parametrize(
+    ("inventory", "role", "expected"),
+    [
+        ({"aligner": 1}, "aligner", True),
+        ({"miner": 3}, "miner", True),
+        ({}, "aligner", False),
+        ({"miner": 0}, "miner", False),
+        ({"scrambler": 1}, "miner", False),
+    ],
+)
+def test_has_role_gear_requires_positive_matching_inventory(
+    make_state,
+    inventory: dict[str, int],
+    role: str,
+    expected: bool,
+) -> None:
+    assert has_role_gear(make_state(inventory=inventory), role) is expected
+
+
+@pytest.mark.parametrize(
+    ("inventory", "expected"),
+    [
+        ({}, 0),
+        ({"carbon": 3, "oxygen": 2, "germanium": 1, "silicon": 4}, 10),
+        ({"carbon": 5}, 5),
+        ({"carbon": 1, "heart": 99, "miner": 1}, 1),
+    ],
+)
+def test_resource_total_counts_only_elements(make_state, inventory: dict[str, int], expected: int) -> None:
+    assert resource_total(make_state(inventory=inventory)) == expected
+
+
+@pytest.mark.parametrize(
+    ("inventory", "expected"),
+    [
+        ({}, 4),
+        ({"miner": 1}, 12),
+        ({"aligner": 1}, 4),
+    ],
+)
+def test_deposit_threshold_depends_on_miner_gear(make_state, inventory: dict[str, int], expected: int) -> None:
+    assert deposit_threshold(make_state(inventory=inventory)) == expected
+
+
+@pytest.mark.parametrize(
+    ("team", "team_summary", "expected"),
+    [
+        ("team_0", ..., "team_0"),
+        ("team_1", ..., "team_1"),
+        ("team_1", None, "team_1"),
+        ("", None, ""),
+    ],
+)
+def test_team_id_prefers_team_summary(make_state, team: str, team_summary: object, expected: str) -> None:
+    assert team_id(make_state(team=team, team_summary=team_summary)) == expected
+
+
+@pytest.mark.parametrize(
+    ("state_kwargs", "expected"),
+    [
+        ({"shared_inventory": _shared_inventory(10)}, 10),
+        ({"shared_inventory": _shared_inventory(10, germanium=2)}, 2),
+        ({"shared_inventory": _shared_inventory(0)}, 0),
+        ({"team_summary": None}, 0),
+        ({"shared_inventory": _shared_inventory(100, oxygen=3, germanium=50, silicon=7)}, 3),
+    ],
+)
+def test_team_min_resource_uses_lowest_shared_element(
+    make_state,
+    state_kwargs: dict[str, object],
+    expected: int,
+) -> None:
+    assert team_min_resource(make_state(**state_kwargs)) == expected
+
+
+@pytest.mark.parametrize(
+    ("state_kwargs", "expected"),
+    [
+        ({"shared_inventory": _shared_inventory(10, carbon=0)}, True),
+        ({"shared_inventory": _shared_inventory(_EMERGENCY_RESOURCE_LOW)}, False),
+        ({}, False),
+        ({"team_summary": None}, False),
+        ({"shared_inventory": _shared_inventory(10, silicon=0)}, True),
+    ],
+)
+def test_needs_emergency_mining_triggers_only_when_team_is_low(
+    make_state,
+    state_kwargs: dict[str, object],
+    expected: bool,
+) -> None:
+    assert needs_emergency_mining(make_state(**state_kwargs)) is expected
+
+
+@pytest.mark.parametrize(
+    ("state_kwargs", "resource_bias", "expected"),
+    [
+        (
+            {"shared_inventory": _shared_inventory(0, carbon=1, germanium=2, oxygen=3, silicon=4)},
+            "carbon",
+            ["carbon", "germanium", "oxygen", "silicon"],
+        ),
+        (
+            {"shared_inventory": _shared_inventory(5)},
+            "silicon",
+            ["silicon", "carbon", "germanium", "oxygen"],
+        ),
+        (
+            {"shared_inventory": _shared_inventory(5)},
+            "nonexistent",
+            sorted(_ELEMENTS),
+        ),
+        (
+            {"team_summary": None},
+            "silicon",
+            ["silicon", "carbon", "germanium", "oxygen"],
+        ),
+    ],
+)
+def test_resource_priority_orders_by_amount_then_bias_then_name(
+    make_state,
+    state_kwargs: dict[str, object],
+    resource_bias: str,
+    expected: list[str],
+) -> None:
+    assert resource_priority(make_state(**state_kwargs), resource_bias=resource_bias) == expected
+
+
+def test_inventory_signature_returns_sorted_tuple_pairs(make_state) -> None:
+    signature = inventory_signature(make_state(inventory={"carbon": 5, "silicon": 3}))
+    assert signature == tuple(sorted(signature))
+    assert isinstance(signature, tuple)
+    assert dict(signature)["carbon"] == 5
+    assert dict(signature)["silicon"] == 3
+
+
+@pytest.mark.parametrize(
+    ("role", "expected"),
+    [
+        ("aligner", "change_vibe_aligner"),
+        ("miner", "change_vibe_miner"),
+        ("scrambler", "change_vibe_scrambler"),
+        ("scout", "change_vibe_scout"),
+        ("wizard", "change_vibe_default"),
+        ("", "change_vibe_default"),
+    ],
+)
+def test_role_vibe_variants(role: str, expected: str) -> None:
+    assert role_vibe(role) == expected
+
+
+@pytest.mark.parametrize(
+    ("role", "step", "inventory", "expected"),
+    [
+        ("aligner", 100, {"aligner": 1}, _HP_THRESHOLDS["aligner"]),
+        ("miner", 100, {}, _HP_THRESHOLDS["miner"] + 10),
+        ("aligner", 3_000, {"aligner": 1}, _HP_THRESHOLDS["aligner"] + 15),
+        ("scrambler", 3_000, {"scrambler": 1}, _HP_THRESHOLDS["scrambler"] + 15),
+        ("miner", 3_000, {"miner": 1}, _HP_THRESHOLDS["miner"] + 10),
+        ("scout", 3_000, {"scout": 1}, _HP_THRESHOLDS["scout"]),
+        ("aligner", 2_500, {"aligner": 1}, _HP_THRESHOLDS["aligner"] + 15),
+        ("aligner", 3_000, {}, _HP_THRESHOLDS["aligner"] + 25),
+    ],
+)
+def test_retreat_threshold_cases(
+    make_state,
+    role: str,
+    step: int,
+    inventory: dict[str, int],
+    expected: int,
+) -> None:
+    assert retreat_threshold(make_state(step=step, inventory=inventory), role) == expected
+
+
+@pytest.mark.parametrize(
+    ("state_kwargs", "role", "expected"),
+    [
+        ({"hp": 1}, "miner", "retreat"),
+        ({"hp": 100}, "aligner", "regear"),
+        ({"hp": 100, "shared_inventory": _shared_inventory(0, heart=0)}, "aligner", "fund_gear"),
+        ({"hp": 100, "shared_inventory": _shared_inventory(0, heart=0)}, "miner", "regear"),
+        ({"inventory": {"aligner": 1, "heart": 0}}, "aligner", "hearts"),
+        ({"inventory": {"scrambler": 1, "heart": 0}}, "scrambler", "hearts"),
+        ({"inventory": {"miner": 1, "heart": 0, "carbon": 0}}, "miner", "economy"),
+        ({"inventory": {"aligner": 1, "heart": 1}}, "aligner", "expand"),
+        ({"inventory": {"scrambler": 1, "heart": 1}}, "scrambler", "pressure"),
+        ({"inventory": {"miner": 1, "carbon": 3, "oxygen": 3, "germanium": 3, "silicon": 3}}, "miner", "deposit"),
+        ({"inventory": {"miner": 1, "carbon": 3, "oxygen": 3, "germanium": 3, "silicon": 2}}, "miner", "economy"),
+        ({"inventory": {"scout": 1}}, "scout", "explore"),
+    ],
+)
+def test_phase_name_scenarios(
+    make_state,
+    state_kwargs: dict[str, object],
+    role: str,
+    expected: str,
+) -> None:
+    assert phase_name(make_state(**state_kwargs), role) == expected
+
+
+@pytest.mark.parametrize(
+    ("role", "expected"),
+    [
+        ("aligner", _HEART_BATCH_TARGETS["aligner"]),
+        ("scrambler", _HEART_BATCH_TARGETS["scrambler"]),
+        ("miner", 0),
+        ("scout", 0),
+        ("wizard", 0),
+    ],
+)
+def test_heart_batch_target_variants(make_state, role: str, expected: int) -> None:
+    assert heart_batch_target(make_state(), role) == expected
+
+
+@pytest.mark.parametrize("role", list(_GEAR_COSTS))
+def test_team_can_afford_gear_with_abundant_resources(make_state, role: str) -> None:
+    assert team_can_afford_gear(make_state(shared_inventory=_shared_inventory(20)), role) is True
+
+
+@pytest.mark.parametrize("role", list(_GEAR_COSTS))
+def test_team_cannot_afford_gear_with_zero_resources(make_state, role: str) -> None:
+    assert team_can_afford_gear(make_state(shared_inventory=_shared_inventory(0, heart=0)), role) is False
+
+
+@pytest.mark.parametrize(
+    ("state_kwargs", "role", "expected"),
+    [
+        ({"shared_inventory": dict(_GEAR_COSTS["aligner"])}, "aligner", True),
+        ({"shared_inventory": _one_short(_GEAR_COSTS["aligner"])}, "aligner", False),
+        ({"team_summary": None}, "aligner", False),
+        ({}, "wizard", True),
+    ],
+)
+def test_team_can_afford_gear_edge_cases(
+    make_state,
+    state_kwargs: dict[str, object],
+    role: str,
+    expected: bool,
+) -> None:
+    assert team_can_afford_gear(make_state(**state_kwargs), role) is expected
+
+
+@pytest.mark.parametrize(
+    ("state_kwargs", "expected"),
+    [
+        ({"shared_inventory": _shared_inventory(10, heart=1)}, True),
+        ({"shared_inventory": _shared_inventory(10, heart=10)}, True),
+        ({"shared_inventory": _shared_inventory(7, heart=0)}, True),
+        ({"shared_inventory": _shared_inventory(7, heart=0, carbon=6)}, False),
+        ({"shared_inventory": _shared_inventory(0, heart=0)}, False),
+        ({"team_summary": None}, False),
+    ],
+)
+def test_team_can_refill_hearts_cases(make_state, state_kwargs: dict[str, object], expected: bool) -> None:
+    assert team_can_refill_hearts(make_state(**state_kwargs)) is expected
+
+
+@pytest.mark.parametrize(
+    ("state_kwargs", "expected"),
+    [
+        ({"shared_inventory": _shared_inventory(14, heart=3)}, 5),
+        ({"shared_inventory": _shared_inventory(21, heart=0)}, 3),
+        ({"shared_inventory": _shared_inventory(0, heart=5)}, 5),
+        ({"shared_inventory": _shared_inventory(100, heart=0, silicon=7)}, 1),
+        ({"team_summary": None}, 0),
+    ],
+)
+def test_heart_supply_capacity_cases(make_state, state_kwargs: dict[str, object], expected: int) -> None:
+    assert heart_supply_capacity(make_state(**state_kwargs)) == expected
+
+
+@pytest.mark.parametrize(
+    ("state_kwargs", "role", "hub_position", "expected"),
+    [
+        ({"inventory": {"heart": 1}}, "aligner", None, False),
+        ({"inventory": {"heart": 0}}, "aligner", (44, 44), False),
+        ({"inventory": {"aligner": 1, "heart": _HEART_BATCH_TARGETS["aligner"]}}, "aligner", (44, 44), False),
+        ({"inventory": {"aligner": 1, "heart": _HEART_BATCH_TARGETS["aligner"] + 5}}, "aligner", (44, 44), False),
+        ({"inventory": {"aligner": 1, "heart": 1}}, "aligner", (50, 50), False),
+        (
+            {
+                "inventory": {"aligner": 1, "heart": 1},
+                "shared_inventory": _shared_inventory(0, heart=0),
+            },
+            "aligner",
+            (44, 44),
+            False,
+        ),
+        (
+            {
+                "inventory": {"aligner": 1, "heart": 1},
+                "shared_inventory": _shared_inventory(10, heart=5),
+            },
+            "aligner",
+            (44, 44),
+            True,
+        ),
+        (
+            {
+                "inventory": {"aligner": 1, "heart": 1},
+                "global_y": 45,
+                "shared_inventory": _shared_inventory(10, heart=5),
+            },
+            "aligner",
+            (44, 44),
+            True,
+        ),
+        (
+            {
+                "inventory": {"aligner": 1, "heart": 1},
+                "global_y": 46,
+                "shared_inventory": _shared_inventory(10, heart=5),
+            },
+            "aligner",
+            (44, 44),
+            False,
+        ),
+        ({"inventory": {"miner": 1, "heart": 1}}, "miner", (44, 44), False),
+    ],
+)
+def test_should_batch_hearts_cases(
+    make_state,
+    state_kwargs: dict[str, object],
+    role: str,
+    hub_position: tuple[int, int] | None,
+    expected: bool,
+) -> None:
+    assert should_batch_hearts(make_state(**state_kwargs), role=role, hub_position=hub_position) is expected

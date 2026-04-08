@@ -7,7 +7,7 @@ from cogamer_api.ecs import CogamerECS
 
 @pytest.fixture
 def ecs():
-    with patch("cogamer.ecs.boto3") as mock_boto:
+    with patch("cogamer_api.ecs.boto3") as mock_boto:
         mock_client = MagicMock()
         mock_boto.client.return_value = mock_client
         ce = CogamerECS(

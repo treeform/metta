@@ -8,7 +8,7 @@ from cogamer_api.models import CogamerState, Message
 
 @pytest.fixture
 def db():
-    with patch("cogamer.db.boto3") as mock_boto:
+    with patch("cogamer_api.db.boto3") as mock_boto:
         mock_table = MagicMock()
         mock_boto.resource.return_value.Table.return_value = mock_table
         cdb = CogamerDB(table_name="cogamer-test")
