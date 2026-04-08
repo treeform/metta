@@ -175,6 +175,7 @@ members = [
   "mcp_servers/pr_similarity",
   "chatprop",
   "packages/wt",
+  "packages/cogamer",
 ]
 
 [tool.uv.sources]
@@ -198,3 +199,4 @@ metta-pr-similarity-mcp = { workspace = true }
 metta-chatprop = { workspace = true }
 tribal-village = { git = "https://github.com/Metta-AI/tribal-village.git" }
 softmax-wt = { workspace = true }
+cogamer = { workspace = true }
