@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import mimetypes
 from pathlib import Path
 from typing import Any
 
@@ -8,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 
 from vibeservatory.backend.dashboard_backend.auth import SoftmaxUser
 from vibeservatory.backend.dashboard_backend.local_package_bootstrap import ensure_repo_src_on_path
+from vibeservatory.backend.dashboard_backend.static_surface import load_frontend_asset
 
 CHATPROP_SRC_ROOT = ensure_repo_src_on_path("chatprop/src")
 
@@ -18,19 +18,6 @@ from metta.chatprop.local.flowchart import build_flowchart_payload, write_flowch
 from metta.chatprop.scanner import find_transcripts_for_branches  # noqa: E402
 
 CHATPROP_BASE_PATH = "/chatprop"
-
-
-def _load_frontend_asset(file_name: str, *, is_static: bool) -> tuple[bytes, str]:
-    base = FRONTEND_ROOT / ("static" if is_static else "templates")
-    target = chatprop_server._resolve_frontend_target(base, file_name)
-    if target is None or not target.is_file():
-        raise HTTPException(status_code=404, detail="Missing file")
-
-    mime_type, _ = mimetypes.guess_type(str(target))
-    body = target.read_bytes()
-    if not is_static and file_name == "index.html":
-        body = body.decode("utf-8").replace("__CHATPROP_BASE_PATH__", CHATPROP_BASE_PATH).encode("utf-8")
-    return body, (mime_type or "text/plain")
 
 
 def _extract_branches_or_400(payload: dict[str, Any]) -> list[str]:
@@ -74,12 +61,26 @@ def create_chatprop_router() -> APIRouter:
     @router.get("", include_in_schema=False)
     @router.get("/", include_in_schema=False)
     async def chatprop_index() -> Response:
-        body, content_type = _load_frontend_asset("index.html", is_static=False)
+        body, content_type = load_frontend_asset(
+            frontend_root=FRONTEND_ROOT,
+            resolve_target=chatprop_server._resolve_frontend_target,
+            base_path=CHATPROP_BASE_PATH,
+            base_path_placeholder="__CHATPROP_BASE_PATH__",
+            file_name="index.html",
+            is_static=False,
+        )
         return Response(content=body, media_type=content_type)
 
     @router.get("/static/{file_name:path}", include_in_schema=False)
     async def chatprop_static(file_name: str) -> Response:
-        body, content_type = _load_frontend_asset(file_name, is_static=True)
+        body, content_type = load_frontend_asset(
+            frontend_root=FRONTEND_ROOT,
+            resolve_target=chatprop_server._resolve_frontend_target,
+            base_path=CHATPROP_BASE_PATH,
+            base_path_placeholder="__CHATPROP_BASE_PATH__",
+            file_name=file_name,
+            is_static=True,
+        )
         return Response(content=body, media_type=content_type)
 
     @router.get("/api/health")

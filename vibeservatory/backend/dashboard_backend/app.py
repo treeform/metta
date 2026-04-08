@@ -1,6 +1,3 @@
-import json
-from pathlib import Path
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -17,25 +14,14 @@ from vibeservatory.backend.dashboard_backend.diagnose.router import create_diagn
 from vibeservatory.backend.dashboard_backend.pantheon.router import create_pantheon_router
 from vibeservatory.backend.dashboard_backend.policy_dashboard.router import profile_router
 from vibeservatory.backend.dashboard_backend.role_stats.router import create_role_stats_router
+from vibeservatory.backend.dashboard_backend.surface_contract import (
+    load_surface_contract,
+    required_route_paths,
+)
 from vibeservatory.backend.dashboard_backend.trainboard.router import create_trainboard_router
 
-
-def _load_required_route_paths_from_contract() -> frozenset[str]:
-    contract_path = Path(__file__).resolve().parents[2] / "iframe_surfaces.json"
-    payload = json.loads(contract_path.read_text(encoding="utf-8"))
-    if not isinstance(payload, list):
-        raise RuntimeError(f"Invalid iframe surface contract payload in {contract_path}")
-    required_routes = {
-        entry["backend_required_route"]
-        for entry in payload
-        if isinstance(entry, dict) and isinstance(entry.get("backend_required_route"), str)
-    }
-    if not required_routes:
-        raise RuntimeError(f"No backend_required_route entries found in {contract_path}")
-    return frozenset(required_routes)
-
-
-REQUIRED_ROUTE_PATHS = _load_required_route_paths_from_contract()
+SURFACE_CONTRACT = load_surface_contract()
+REQUIRED_ROUTE_PATHS = required_route_paths(SURFACE_CONTRACT)
 
 
 def _assert_required_routes(app: FastAPI) -> None:

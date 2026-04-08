@@ -1,16 +1,15 @@
 from __future__ import annotations
 
 import importlib
-import json
 import sys
 from pathlib import Path
 
 import pytest
 
 import vibeservatory.backend.dashboard_backend.database as dashboard_db
+from vibeservatory.backend.dashboard_backend.surface_contract import load_surface_contract, required_route_paths
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-CONTRACT_PATH = REPO_ROOT / "vibeservatory" / "iframe_surfaces.json"
 
 EXPECTED_SURFACES = {
     "bardo",
@@ -31,26 +30,20 @@ EXPECTED_ROUTE_PATHS = {
 }
 
 
-def _load_contract() -> list[dict[str, str]]:
-    payload = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
-    assert isinstance(payload, list)
-    return payload
-
-
 def test_iframe_surface_contract_has_all_six_and_top_level_folders() -> None:
-    contract = _load_contract()
-    assert {entry["name"] for entry in contract} == EXPECTED_SURFACES
-    assert {entry["backend_required_route"] for entry in contract} == EXPECTED_ROUTE_PATHS
+    contract = load_surface_contract()
+    assert {entry.name for entry in contract} == EXPECTED_SURFACES
+    assert required_route_paths(contract) == EXPECTED_ROUTE_PATHS
     for entry in contract:
-        surface_dir = REPO_ROOT / entry["top_level_folder"]
+        surface_dir = REPO_ROOT / entry.top_level_folder
         assert surface_dir.is_dir(), f"Missing top-level surface folder: {surface_dir}"
 
 
 def test_iframe_surface_contract_routes_exist_in_vibeservatory_app(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    contract = _load_contract()
-    required_routes = {entry["backend_required_route"] for entry in contract}
+    contract = load_surface_contract()
+    required_routes = required_route_paths(contract)
 
     monkeypatch.setattr(dashboard_db, "configure_dashboard_db", lambda: None)
     sys.modules.pop("vibeservatory.backend.dashboard_backend.app", None)
