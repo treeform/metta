@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gymnasium as gym
 import numpy as np
+import pytest
 import torch
 from cortex.fabric import FabricConfig, FabricFamilyConfig
 from cortex.rl.feature_extractors import BoxMLPFeatureExtractorConfig
@@ -93,6 +94,8 @@ def test_token_to_fabric_ports_masks_tokens_and_uses_fixed_port_count() -> None:
     torch.testing.assert_close(out_a, out_b, rtol=0.0, atol=0.0)
 
 
+# Flaky in CI: https://github.com/Metta-AI/metta/actions/runs/24162028215/job/70516881328
+@pytest.mark.skip(reason="Flaky test")
 def test_fabric_td_packed_sequence_matches_rollout_steps() -> None:
     config = FabricTDConfig(
         in_key="fabric_ports",
