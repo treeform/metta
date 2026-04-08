@@ -15,6 +15,8 @@ dependencies = [
   "bidict>=0.23.1",
   "boto3>=1.38.32",
   "cog-cognition",
+  "cogamer",
+  "cogamer-api",
   "cogames",
   "cogames-agents",
   "cogames-rl-researcher",
@@ -176,6 +178,7 @@ members = [
   "chatprop",
   "packages/wt",
   "packages/cogamer",
+  "packages/cogamer-api",
 ]
 
 [tool.uv.sources]
@@ -200,3 +203,4 @@ metta-chatprop = { workspace = true }
 tribal-village = { git = "https://github.com/Metta-AI/tribal-village.git" }
 softmax-wt = { workspace = true }
 cogamer = { workspace = true }
+cogamer-api = { workspace = true }
