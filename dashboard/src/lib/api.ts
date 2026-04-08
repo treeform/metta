@@ -98,7 +98,14 @@ function isNetworkLikeError(error: unknown): boolean {
   return lowered.includes('failed to fetch') || lowered.includes('networkerror')
 }
 
-function networkErrorMessage(): string {
+function isLocalBrowserHostname(hostname: string | null | undefined): boolean {
+  return hostname === '127.0.0.1' || hostname === 'localhost'
+}
+
+export function profileNetworkErrorMessage(browserHostname?: string | null): string {
+  if (!isLocalBrowserHostname(browserHostname)) {
+    return `Network error reaching ${PROFILE_API_BASE_URL}. Check the Vibeservatory frontend proxy and backend reachability.`
+  }
   return (
     `Network error reaching ${PROFILE_API_BASE_URL}. ` +
     `Run the local backend on ${LOCAL_BACKEND_BASE_URL} or set ` +
@@ -156,7 +163,9 @@ async function profileRequest<T>(path: string, options: RequestOptions = {}): Pr
       })
     } catch (error) {
       if (!isNetworkLikeError(error)) throw error
-      throw new Error(networkErrorMessage())
+      throw new Error(
+        profileNetworkErrorMessage(typeof window === 'undefined' ? null : window.location.hostname)
+      )
     }
   }
 

@@ -6,6 +6,7 @@ import {
   fetchProfileData,
   fetchProfileDefaultData,
   fetchPantheonStories,
+  profileNetworkErrorMessage,
   uploadDiagnoseBundle,
 } from './api'
 import type { ProfileResponse } from './api'
@@ -219,5 +220,11 @@ describe('profile api', () => {
     expect(requestInit.method).toBe('POST')
     expect(requestInit.body).toBeInstanceOf(FormData)
     expect(headers['Content-Type']).toBeUndefined()
+  })
+
+  it('uses hosted proxy guidance outside localhost', () => {
+    expect(profileNetworkErrorMessage('vibeservatory.softmax-research.net')).toBe(
+      'Network error reaching /api/vibeservatory. Check the Vibeservatory frontend proxy and backend reachability.'
+    )
   })
 })
