@@ -13,6 +13,7 @@ import {
 } from 'react'
 import Image from 'next/image'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { readVibeservatoryClientAuthToken } from '../../../vibeservatory/frontend_shared/vibeservatory'
 
 import {
   BARDO_COMMONS_COURTYARD,
@@ -25,9 +26,7 @@ import {
 } from '../lib/bardo-lobby-layout'
 import type { BardoPolicy, BardoWorldState } from '../lib/types'
 
-const AUTH_COOKIE_NAME = process.env.NEXT_PUBLIC_OBSERVATORY_AUTH_COOKIE_NAME?.trim() || 'observatory_auth_token'
 const BARDO_BASE_PATH = (process.env.NEXT_PUBLIC_BARDO_BASE_PATH?.trim() || '').replace(/\/$/, '')
-const BARDO_AUTH_TOKEN_SESSION_STORAGE_KEY = 'bardo-auth-token'
 const BARDO_WORLD_CACHE_KEY = 'bardo-world-cache:v1'
 const BARDO_WORLD_CACHE_AT_KEY = 'bardo-world-cache-at:v1'
 const WORLD_POLL_MS = 5_000
@@ -415,54 +414,8 @@ function interiorAirlockQueueTarget(policyId: string, building: BardoSeasonBuild
   }
 }
 
-function trimToNull(value: string | null | undefined): string | null {
-  const trimmed = value?.trim()
-  return trimmed ? trimmed : null
-}
-
-function readBardoAuthTokenFromUrlFragment(): string | null {
-  if (typeof window === 'undefined') return null
-  const currentUrl = new URL(window.location.href)
-  const rawFragment = currentUrl.hash.startsWith('#') ? currentUrl.hash.slice(1) : currentUrl.hash
-  if (!rawFragment) return null
-
-  let decodedFragment = rawFragment
-  try {
-    decodedFragment = decodeURIComponent(rawFragment)
-  } catch {
-    return null
-  }
-
-  const token = trimToNull(decodedFragment)
-  if (!token) return null
-
-  window.sessionStorage.setItem(BARDO_AUTH_TOKEN_SESSION_STORAGE_KEY, token)
-  window.history.replaceState({}, '', `${currentUrl.pathname}${currentUrl.search}`)
-  return token
-}
-
-function readBardoAuthTokenFromCookie(): string | null {
-  if (typeof document === 'undefined') return null
-  const parts = document.cookie.split('; ')
-  for (const part of parts) {
-    if (!part.startsWith(`${AUTH_COOKIE_NAME}=`)) continue
-    return trimToNull(part.slice(AUTH_COOKIE_NAME.length + 1))
-  }
-  return null
-}
-
 export function resolveBardoAuthToken(): string | null {
-  if (typeof window === 'undefined') return null
-  const hashToken = readBardoAuthTokenFromUrlFragment()
-  if (hashToken) return hashToken
-
-  const sessionToken = trimToNull(window.sessionStorage.getItem(BARDO_AUTH_TOKEN_SESSION_STORAGE_KEY))
-  if (sessionToken) return sessionToken
-
-  const cookieToken = readBardoAuthTokenFromCookie()
-  if (cookieToken) return cookieToken
-
-  return null
+  return readVibeservatoryClientAuthToken()
 }
 
 function readCachedBardoWorld(): {

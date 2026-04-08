@@ -8,13 +8,18 @@ import type {
   DiagnoseUploadResponse,
   PantheonStoriesResponse,
 } from './api.types'
+import {
+  buildVibeservatoryRequestHeaders,
+  DEFAULT_VIBESERVATORY_PROXY_BASE_URL,
+  isLocalBrowserHostname,
+  LOCAL_VIBESERVATORY_BACKEND_URL,
+  readVibeservatoryClientAuthToken,
+} from '../../../vibeservatory/frontend_shared/vibeservatory'
 
 export * from './api.types'
 
-const DEFAULT_BASE_URL = '/api/vibeservatory'
-const LOCAL_BACKEND_BASE_URL = 'http://127.0.0.1:8010'
-const AUTH_COOKIE_NAME = process.env.NEXT_PUBLIC_OBSERVATORY_AUTH_COOKIE_NAME?.trim() || 'observatory_auth_token'
-const VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY = 'vibeservatory-auth-token'
+const DEFAULT_BASE_URL = DEFAULT_VIBESERVATORY_PROXY_BASE_URL
+const LOCAL_BACKEND_BASE_URL = LOCAL_VIBESERVATORY_BACKEND_URL
 const POLICY_VERSIONS_BASE_PATH = '/profile/v1/policies/versions'
 const DIAGNOSE_RUNS_BASE_PATH = '/diagnose/v1/runs'
 const PANTHEON_STORIES_PATH = '/pantheon/v1/stories'
@@ -33,62 +38,12 @@ type ProfileDefaultPolicyVersionResponse = {
   policy_version_id: string
 }
 
-function trimToNull(value: string | null | undefined): string | null {
-  const trimmed = value?.trim()
-  return trimmed ? trimmed : null
-}
-
-function readFragmentToken(): string | null {
-  if (typeof window === 'undefined') return null
-
-  const url = new URL(window.location.href)
-  const fragment = url.hash.startsWith('#') ? url.hash.slice(1) : url.hash
-  if (!fragment) return null
-
-  try {
-    const token = trimToNull(decodeURIComponent(fragment))
-    if (!token) return null
-    window.sessionStorage.setItem(VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY, token)
-    window.history.replaceState({}, '', `${url.pathname}${url.search}`)
-    return token
-  } catch {
-    return null
-  }
-}
-
-function readCookieToken(): string | null {
-  if (typeof document === 'undefined') return null
-
-  for (const part of document.cookie.split('; ')) {
-    if (!part.startsWith(`${AUTH_COOKIE_NAME}=`)) continue
-    return trimToNull(part.slice(AUTH_COOKIE_NAME.length + 1))
-  }
-  return null
-}
-
 export function readClientAuthToken(): string | null {
-  const sessionToken =
-    typeof window === 'undefined'
-      ? null
-      : trimToNull(window.sessionStorage.getItem(VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY))
-  return readFragmentToken() ?? sessionToken ?? readCookieToken()
+  return readVibeservatoryClientAuthToken()
 }
 
 function requestHeaders(extraHeaders?: Record<string, string>, body?: RequestBody): Record<string, string> {
-  const headers: Record<string, string> = body instanceof FormData ? {} : { 'Content-Type': 'application/json' }
-  const token = readClientAuthToken()
-
-  if (token) {
-    headers['X-Auth-Token'] = token
-  }
-  if (!extraHeaders) {
-    return headers
-  }
-  for (const [key, value] of Object.entries(extraHeaders)) {
-    if (!value) continue
-    headers[key] = value
-  }
-  return headers
+  return buildVibeservatoryRequestHeaders({ extraHeaders, body })
 }
 
 function isNetworkLikeError(error: unknown): boolean {
@@ -96,10 +51,6 @@ function isNetworkLikeError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
   const lowered = message.toLowerCase()
   return lowered.includes('failed to fetch') || lowered.includes('networkerror')
-}
-
-function isLocalBrowserHostname(hostname: string | null | undefined): boolean {
-  return hostname === '127.0.0.1' || hostname === 'localhost'
 }
 
 export function profileNetworkErrorMessage(browserHostname?: string | null): string {

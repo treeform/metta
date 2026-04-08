@@ -3,6 +3,9 @@ import { profileRewrites } from './src/lib/rewrites'
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  experimental: {
+    externalDir: true,
+  },
   async rewrites() {
     return profileRewrites({
       profileApiUrl: process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL,

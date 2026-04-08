@@ -1,12 +1,10 @@
-export type ProfileRewrite = { source: string; destination: string }
+import {
+  trimVibeservatoryApiUrl,
+  type VibeservatoryRewrite,
+  vibeservatoryProxyRewrites,
+} from '../../../vibeservatory/frontend_shared/vibeservatory'
 
-const LOCAL_PROFILE_API_PROXY_URL = 'http://127.0.0.1:8010'
-const HOSTED_PROFILE_API_PROXY_URL = 'https://api.vibeservatory.softmax-research.net'
-
-function trimToNull(value: string | undefined): string | null {
-  const trimmed = value?.trim()
-  return trimmed ? trimmed.replace(/\/$/, '') : null
-}
+export type ProfileRewrite = VibeservatoryRewrite
 
 function defaultBardoProxyUrl(nodeEnv: string | undefined): string | null {
   void nodeEnv
@@ -21,10 +19,6 @@ function defaultPantheonProxyUrl(nodeEnv: string | undefined): string | null {
 function defaultDiagnoseProxyUrl(nodeEnv: string | undefined): string | null {
   void nodeEnv
   return 'http://127.0.0.1:5177/diagnose'
-}
-
-function defaultProfileApiProxyUrl(nodeEnv: string | undefined): string {
-  return nodeEnv === 'production' ? HOSTED_PROFILE_API_PROXY_URL : LOCAL_PROFILE_API_PROXY_URL
 }
 
 function appendProxyRewrites(rewrites: ProfileRewrite[], pathPrefix: string, resolvedProxyUrl: string | null): void {
@@ -65,10 +59,18 @@ export function profileRewrites({
     },
   ]
 
-  appendProxyRewrites(rewrites, 'api/vibeservatory', trimToNull(profileApiUrl) ?? defaultProfileApiProxyUrl(nodeEnv))
-  appendProxyRewrites(rewrites, 'bardo', trimToNull(bardoProxyUrl) ?? defaultBardoProxyUrl(nodeEnv))
-  appendProxyRewrites(rewrites, 'pantheon', trimToNull(pantheonProxyUrl) ?? defaultPantheonProxyUrl(nodeEnv))
-  appendProxyRewrites(rewrites, 'diagnose', trimToNull(diagnoseProxyUrl) ?? defaultDiagnoseProxyUrl(nodeEnv))
+  rewrites.push(...vibeservatoryProxyRewrites({ apiUrl: profileApiUrl, nodeEnv }))
+  appendProxyRewrites(rewrites, 'bardo', trimVibeservatoryApiUrl(bardoProxyUrl) ?? defaultBardoProxyUrl(nodeEnv))
+  appendProxyRewrites(
+    rewrites,
+    'pantheon',
+    trimVibeservatoryApiUrl(pantheonProxyUrl) ?? defaultPantheonProxyUrl(nodeEnv)
+  )
+  appendProxyRewrites(
+    rewrites,
+    'diagnose',
+    trimVibeservatoryApiUrl(diagnoseProxyUrl) ?? defaultDiagnoseProxyUrl(nodeEnv)
+  )
 
   return rewrites
 }
