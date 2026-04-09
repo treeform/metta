@@ -21,8 +21,11 @@ function buildAuthConfig(): NextAuthConfig {
   if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
     providers.push(
       GitHub({
+        // Auth.js falls back to https://authjs.dev when a plain OAuth provider
+        // omits issuer, which breaks callback validation when providers return iss.
         clientId: process.env.GITHUB_CLIENT_ID,
         clientSecret: process.env.GITHUB_CLIENT_SECRET,
+        issuer: "https://github.com",
       }),
     );
   }
@@ -39,6 +42,7 @@ function buildAuthConfig(): NextAuthConfig {
       Discord({
         clientId: process.env.DISCORD_CLIENT_ID,
         clientSecret: process.env.DISCORD_CLIENT_SECRET,
+        issuer: "https://discord.com",
         authorization: { params: { scope: "identify" } },
       }),
     );
