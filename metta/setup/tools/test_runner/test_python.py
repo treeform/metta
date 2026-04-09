@@ -43,7 +43,7 @@ def _detect_pytest_parallelism() -> str:
             return "4"
     except (FileNotFoundError, PermissionError):
         pass
-    return "auto"
+    return "4"
 
 
 class Package(BaseModel):
@@ -198,16 +198,22 @@ def run(
     test: bool = typer.Option(False, "--test", help="Run unit tests (default if no flags specified)."),
     benchmark: bool = typer.Option(False, "--benchmark", help="Run benchmarks."),
     packages: Annotated[
-        list[str] | None, typer.Option("--package", "-p", help="Limit to specific named package(s).")
+        list[str] | None,
+        typer.Option("--package", "-p", help="Limit to specific named package(s)."),
     ] = None,
     skip_packages: Annotated[
-        list[str] | None, typer.Option("--skip-package", help="Exclude package(s) by name.")
+        list[str] | None,
+        typer.Option("--skip-package", help="Exclude package(s) by name."),
     ] = None,
     changed: bool = typer.Option(
         False,
         "--changed",
         help="Run only tests impacted by staged/changed files using pytest-testmon.",
     ),
+    num_workers: Annotated[
+        str | None,
+        typer.Option("-n", help="pytest-xdist parallelism (e.g. 'auto', '4', '0')."),
+    ] = None,
 ) -> None:
     extra_args = list(ctx.args or [])
     target_args = targets or []
@@ -285,8 +291,7 @@ def run(
         cmd.append("--testmon")
         cmd.extend(["-n", "0"])
     else:
-        parallelism = _detect_pytest_parallelism()
-        cmd.extend(["-n", parallelism])
+        cmd.extend(["-n", num_workers or _detect_pytest_parallelism()])
     cmd.extend(extra_args)
     cmd.extend(resolved_targets)
     raise typer.Exit(_run_command(cmd))

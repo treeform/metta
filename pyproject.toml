@@ -146,7 +146,7 @@ filterwarnings = [
 ]
 markers = ["slow: marks tests as slow (deselect with '-m \"not slow\"')"]
 console_output_style = "progress"
-addopts = "-n auto --import-mode=importlib --ignore-glob=**/bazel-*"
+addopts = "-n 4 --import-mode=importlib --ignore-glob=**/bazel-*"
 pythonpath = [".", "packages/mettagrid/python/src", "external-envs/popgym/src"]
 norecursedirs = ["bazel-*", ".bazel_output"]
 
