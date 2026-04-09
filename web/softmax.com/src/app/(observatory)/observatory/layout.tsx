@@ -1,12 +1,10 @@
 import "@observatory/style.css";
 
 import { Metadata } from "next";
-import Link from "next/link";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { PropsWithChildren } from "react";
 import { ToastContainer } from "react-toastify";
 
-import { AccountSignInPrompt } from "@/components/account/AccountSignInPrompt";
 import { ObservatoryAnalyticsContext } from "@/components/analytics/ObservatoryAnalyticsContext";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
@@ -37,34 +35,8 @@ async function getSessionUserId(): Promise<string | null> {
 
 export default async function RootLayout({ children }: PropsWithChildren) {
   const userId = await getSessionUserId();
-  if (!userId) {
-    return (
-      <html lang="en" suppressHydrationWarning>
-        <body className={bodyClassName}>
-          <ThemeProvider>
-            <div className="bg-background mx-auto flex min-h-screen flex-col items-center justify-center">
-              <div className="mb-2 flex items-center gap-3">
-                <img
-                  src="/Assets/Softmax brand mark.svg"
-                  alt=""
-                  aria-hidden="true"
-                  className="h-10 w-auto shrink-0"
-                />
-                <img
-                  src="/Assets/softmax_wordmark.png"
-                  alt="Softmax"
-                  className="h-6 w-auto shrink-0 dark:[filter:brightness(0)_invert(1)]"
-                />
-              </div>
-              <div className="max-w-lg p-6">
-                <AccountSignInPrompt />
-              </div>
-            </div>
-          </ThemeProvider>
-        </body>
-      </html>
-    );
-  }
+  if (!userId)
+    throw new Error("Observatory layout requires authenticated user");
 
   const dbUser = await prisma.user.findUnique({
     where: { id: userId },
@@ -72,41 +44,7 @@ export default async function RootLayout({ children }: PropsWithChildren) {
   });
 
   if (!dbUser?.profileCompleted || dbUser.tosVersion !== CURRENT_TOS_VERSION) {
-    return (
-      <html lang="en" suppressHydrationWarning>
-        <body className={bodyClassName}>
-          <ThemeProvider>
-            <div className="bg-background mx-auto flex min-h-screen flex-col items-center justify-center">
-              <div className="mb-2 flex items-center gap-3">
-                <img
-                  src="/Assets/Softmax brand mark.svg"
-                  alt=""
-                  aria-hidden="true"
-                  className="h-10 w-auto shrink-0"
-                />
-                <img
-                  src="/Assets/softmax_wordmark.png"
-                  alt="Softmax"
-                  className="h-6 w-auto shrink-0 dark:[filter:brightness(0)_invert(1)]"
-                />
-              </div>
-              <div className="max-w-lg p-6 text-center">
-                <p className="text-foreground-muted mb-4">
-                  Please complete your profile and accept the Terms of Service
-                  to access the dashboard.
-                </p>
-                <Link
-                  href="/account"
-                  className="text-blue-500 underline hover:text-blue-400"
-                >
-                  Complete your profile
-                </Link>
-              </div>
-            </div>
-          </ThemeProvider>
-        </body>
-      </html>
-    );
+    throw new Error("Observatory layout requires completed profile");
   }
 
   const user = await loadUserById(userId);
