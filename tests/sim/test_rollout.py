@@ -124,6 +124,18 @@ def test_group_executor_worker_count_is_bounded(monkeypatch) -> None:
     assert created["max_workers"] == 2
 
 
+def test_rollout_seeds_policy_names_before_first_render() -> None:
+    env_cfg = MettaGridConfig.EmptyRoom(num_agents=2)
+    policies = [_StubPolicy(env_cfg.game.actions.noop.Noop()) for _ in range(env_cfg.game.num_agents)]
+
+    rollout = Rollout(env_cfg, policies, policy_names=["cogs.alpha", "clips.beta"])
+
+    assert rollout._sim._context["policy_infos"] == {
+        0: {"policy_name": "cogs.alpha"},
+        1: {"policy_name": "clips.beta"},
+    }
+
+
 def test_grouped_agent_step_spans_cover_batched_step_latency() -> None:
     env_cfg = MettaGridConfig.EmptyRoom(num_agents=2)
     env_cfg.game.max_steps = 1
