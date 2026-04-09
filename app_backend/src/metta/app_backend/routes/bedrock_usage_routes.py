@@ -7,12 +7,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 import boto3
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from metta.app_backend.auth import SoftmaxUser
+from metta.app_backend.auth import AuthContext, require_auth
 
 logger = logging.getLogger(__name__)
+TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
 
 ATHENA_WORKGROUP = "bedrock-logs"
 ATHENA_DATABASE = "bedrock_logs"
@@ -130,8 +131,8 @@ def create_bedrock_usage_router() -> APIRouter:
 
     @router.get("/bedrock-usage", response_model=BedrockUsageResponse)
     async def get_bedrock_usage(
-        _user: SoftmaxUser,
         period: Literal["day", "week", "month", "all"] = Query(default="week"),
+        _user: AuthContext = TEAM_AUTH,
     ) -> BedrockUsageResponse:
         lock = _cache_locks.setdefault(period, asyncio.Lock())
         async with lock:

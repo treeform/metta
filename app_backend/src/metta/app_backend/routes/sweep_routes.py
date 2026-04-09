@@ -2,12 +2,14 @@
 
 import uuid
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from metta.app_backend.auth import SoftmaxUser
+from metta.app_backend.auth import AuthContext, require_auth
 from metta.app_backend.queries import sweep_queries
 from metta.app_backend.route_logger import timed_http_handler
+
+TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
 
 
 # Request/Response Models
@@ -36,7 +38,11 @@ def create_sweep_router() -> APIRouter:
 
     @router.post("/{sweep_name}/create_sweep")
     @timed_http_handler
-    async def create_sweep(sweep_name: str, request: SweepCreateRequest, user: SoftmaxUser) -> SweepCreateResponse:
+    async def create_sweep(
+        sweep_name: str,
+        request: SweepCreateRequest,
+        user: AuthContext = TEAM_AUTH,
+    ) -> SweepCreateResponse:
         existing_sweep = await sweep_queries.get_sweep_by_name(sweep_name)
 
         if existing_sweep:
@@ -54,7 +60,10 @@ def create_sweep_router() -> APIRouter:
 
     @router.get("/{sweep_name}")
     @timed_http_handler
-    async def get_sweep(sweep_name: str, user: SoftmaxUser) -> SweepInfo:
+    async def get_sweep(
+        sweep_name: str,
+        user: AuthContext = TEAM_AUTH,
+    ) -> SweepInfo:
         sweep = await sweep_queries.get_sweep_by_name(sweep_name)
 
         if not sweep:
@@ -64,7 +73,10 @@ def create_sweep_router() -> APIRouter:
 
     @router.post("/{sweep_name}/runs/next")
     @timed_http_handler
-    async def get_next_run_id(sweep_name: str, user: SoftmaxUser) -> RunIdResponse:
+    async def get_next_run_id(
+        sweep_name: str,
+        user: AuthContext = TEAM_AUTH,
+    ) -> RunIdResponse:
         sweep = await sweep_queries.get_sweep_by_name(sweep_name)
 
         if not sweep:

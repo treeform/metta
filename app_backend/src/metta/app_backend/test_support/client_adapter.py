@@ -6,14 +6,14 @@ import httpx
 from fastapi.testclient import TestClient
 
 import metta.app_backend.config
-from metta.app_backend.auth import User
+from metta.app_backend.auth import AuthContext
 
 
-def get_fake_softmax_user() -> User:
-    return User(id="debug_user_id", email="softmax_user@example.com", is_softmax_team_member=True)
+def get_fake_softmax_user() -> AuthContext:
+    return AuthContext(id="debug_user_id", email="softmax_user@example.com", is_softmax_team_member=True)
 
 
-def get_user_headers(user: User) -> dict[str, str]:
+def get_user_headers(user: AuthContext) -> dict[str, str]:
     return {
         "X-User-Id": user.id,
         "X-User-Email": user.email,
@@ -25,13 +25,13 @@ def get_user_headers(user: User) -> dict[str, str]:
 class TestClientAdapter:
     """Adapter that makes TestClient work like httpx.AsyncClient for StatsClient."""
 
-    def __init__(self, test_client: TestClient, user: User):
+    def __init__(self, test_client: TestClient, user: AuthContext):
         self.test_client = test_client
         self.base_url = test_client.base_url
         self.user = user
 
     @classmethod
-    def with_user(cls, test_client: TestClient, user: User) -> httpx.Client:
+    def with_user(cls, test_client: TestClient, user: AuthContext) -> httpx.Client:
         return cast(httpx.Client, TestClientAdapter(test_client, user=user))
 
     def request(self, method: str, url: str, **kwargs) -> httpx.Response:
@@ -52,7 +52,7 @@ class TestClientAdapter:
         return self.request("GET", url, **kwargs)
 
 
-def create_test_stats_client(test_client: TestClient, user: User):
+def create_test_stats_client(test_client: TestClient, user: AuthContext):
     """Create a StatsClient that works with TestClient."""
     from metta.app_backend.clients.stats_client import StatsClient  # noqa: PLC0415
 

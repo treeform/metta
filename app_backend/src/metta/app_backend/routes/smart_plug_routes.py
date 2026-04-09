@@ -4,14 +4,15 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
-from metta.app_backend.auth import SoftmaxUser, User
+from metta.app_backend.auth import AuthContext, require_auth
 from metta.app_backend.config import settings
 from metta.app_backend.smart_plugs import SmartPlugStatus, fetch_statuses, set_power
 
 logger = logging.getLogger(__name__)
+TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
 
 
 class SmartPlugStatusResponse(BaseModel):
@@ -33,7 +34,9 @@ def create_smart_plug_router() -> APIRouter:
     router = APIRouter(prefix="/infra/smart-plugs", tags=["infra"])
 
     @router.get("/status", response_model=SmartPlugStatusResponse)
-    async def get_status(user: SoftmaxUser) -> SmartPlugStatusResponse:
+    async def get_status(
+        user: AuthContext = TEAM_AUTH,
+    ) -> SmartPlugStatusResponse:
         if not settings.SMART_PLUGS_ENABLED:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Smart plugs are disabled")
 
@@ -49,7 +52,10 @@ def create_smart_plug_router() -> APIRouter:
         return SmartPlugStatusResponse(refreshed_at=datetime.now(timezone.utc), items=items)
 
     @router.post("/power", response_model=SmartPlugSetResponse)
-    async def set_power_state(request: SmartPlugSetRequest, user: SoftmaxUser) -> SmartPlugSetResponse:
+    async def set_power_state(
+        request: SmartPlugSetRequest,
+        user: AuthContext = TEAM_AUTH,
+    ) -> SmartPlugSetResponse:
         _ensure_writable(user)
         try:
             await set_power(request.key, request.on, request.toggle_after)
@@ -66,7 +72,7 @@ def create_smart_plug_router() -> APIRouter:
     return router
 
 
-def _ensure_writable(user: User) -> None:
+def _ensure_writable(user: AuthContext) -> None:
     if not settings.SMART_PLUGS_ENABLED:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Smart plugs are disabled")
     if not settings.SMART_PLUGS_ALLOW_WRITE:

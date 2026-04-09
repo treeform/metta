@@ -11,13 +11,17 @@ the backend and softmax.com login service. This is used for requests from softma
 3) `X-Auth-Token` header (legacy header)
 """
 
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Annotated, Optional
+from typing import Optional
 from uuid import UUID
 
 import httpx
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import HTTPException, Request, status
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 from sqlmodel import col, select
 
@@ -40,7 +44,24 @@ class AuthSubjectType(StrEnum):
     PLAYER = "player"
 
 
-class User(BaseModel):
+class AuthMode(StrEnum):
+    REQUIRED = "required"
+    OPTIONAL = "optional"
+    NONE = "none"
+
+
+@dataclass(frozen=True)
+class AuthPolicy:
+    mode: AuthMode = AuthMode.REQUIRED
+    allow_user_credentials: bool = True
+    allow_player: bool = False
+    require_softmax_team_member: bool = False
+    require_softmax_admin: bool = False
+    required_scopes: frozenset[str] = field(default_factory=frozenset)
+    enforce_write_scope: bool = True
+
+
+class AuthContext(BaseModel):
     id: str
     email: str
     is_softmax_team_member: bool = Field(default=False, alias="is_softmax_team_member")
@@ -51,25 +72,59 @@ class User(BaseModel):
     scopes: set[str] = Field(default_factory=set)
     credential_id: UUID | None = Field(default=None)
 
+    @property
+    def is_player(self) -> bool:
+        return self.subject_type == AuthSubjectType.PLAYER
 
-def can_access_team_routes(user: User | None) -> bool:
-    return user is not None and user.is_softmax_team_member
+    @property
+    def is_user_credential(self) -> bool:
+        return self.subject_type == AuthSubjectType.USER and self.credential_id is not None
 
-
-def can_access_admin_routes(user: User | None) -> bool:
-    return user is not None and user.is_softmax_admin
-
-
-def _coerce_user(user: User, *, allow_player: bool) -> User:
-    if user.subject_type == AuthSubjectType.PLAYER and not allow_player:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Player credentials are not authorized for this route",
-        )
-    return user
+    @property
+    def owner_user_id(self) -> str:
+        return self.id
 
 
-def get_authenticated_user_from_header(request: Request) -> Optional[User]:
+def can_access_team_routes(principal: AuthContext | None) -> bool:
+    return principal is not None and principal.is_softmax_team_member
+
+
+def can_access_admin_routes(principal: AuthContext | None) -> bool:
+    return principal is not None and principal.is_softmax_admin
+
+
+def _normalize_required_scopes(required_scopes: Iterable[str | CredentialScope]) -> frozenset[str]:
+    return frozenset(scope.value if isinstance(scope, CredentialScope) else scope for scope in required_scopes)
+
+
+def _raise_player_not_authorized() -> None:
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Player credentials are not authorized for this route",
+    )
+
+
+def _raise_credentials_not_authorized() -> None:
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Credentials are not authorized for this route",
+    )
+
+
+def _raise_failed_to_authenticate() -> None:
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Failed to authenticate",
+    )
+
+
+def _coerce_principal(principal: AuthContext, *, allow_player: bool) -> AuthContext:
+    if principal.subject_type == AuthSubjectType.PLAYER and not allow_player:
+        _raise_player_not_authorized()
+    return principal
+
+
+def get_authenticated_principal_from_header(request: Request) -> Optional[AuthContext]:
     if not settings.OBSERVATORY_AUTH_SECRET:
         return None
 
@@ -86,7 +141,7 @@ def get_authenticated_user_from_header(request: Request) -> Optional[User]:
     is_softmax_team_member = request.headers.get("X-User-Is-Softmax-Team-Member", "false").lower() == "true"
 
     if owner_user_id:
-        return User(
+        return AuthContext(
             id=owner_user_id,
             email=owner_email,
             subject_type=AuthSubjectType.USER,
@@ -112,7 +167,7 @@ def _credential_inherits_owner_access(access_mode: str) -> bool:
     return access_mode == CredentialAccessMode.INHERIT_OWNER
 
 
-async def _local_credential_user(token: str) -> User | None:
+async def _local_credential_principal(token: str) -> AuthContext | None:
     try:
         parse_token_prefix(token)
         hashed_token = get_token_hash(token)
@@ -138,7 +193,7 @@ async def _local_credential_user(token: str) -> User | None:
         discord_id = None if owner is None else owner.discord_id
         inherits_owner_access = _credential_inherits_owner_access(credential.access_mode)
         is_softmax_team_member = inherits_owner_access and owner is not None and owner.is_softmax_team_member is True
-        base_user = {
+        base_principal = {
             "id": credential.owner_user_id,
             "email": owner_email,
             "subject_type": subject_type,
@@ -158,146 +213,207 @@ async def _local_credential_user(token: str) -> User | None:
             ).scalar_one_or_none()
             if player is None:
                 return None
-            return User(**base_user, subject_id=str(player.player_id))
+            return AuthContext(**base_principal, subject_id=str(player.player_id))
 
-        return User(
-            **base_user,
+        return AuthContext(
+            **base_principal,
             subject_id=credential.subject_id,
             is_softmax_team_member=is_softmax_team_member,
         )
 
 
-def _apply_request_auth_overrides(request: Request, user: User) -> User:
-    if can_access_team_routes(user) and request.headers.get("X-Act-As-External", "").lower() == "true":
-        return user.model_copy(update={"is_softmax_team_member": False, "is_softmax_admin": False})
-    return user
+def _apply_request_auth_overrides(request: Request, principal: AuthContext) -> AuthContext:
+    if can_access_team_routes(principal) and request.headers.get("X-Act-As-External", "").lower() == "true":
+        return principal.model_copy(update={"is_softmax_team_member": False, "is_softmax_admin": False})
+    return principal
 
 
-def _enforce_credential_scope(request: Request, user: User) -> None:
-    if user.credential_id is None or user.subject_type != AuthSubjectType.USER or request.method in SAFE_METHODS:
+def _enforce_write_scope(request: Request, principal: AuthContext, *, enforce_write_scope: bool) -> None:
+    if (
+        not enforce_write_scope
+        or principal.credential_id is None
+        or principal.subject_type != AuthSubjectType.USER
+        or request.method in SAFE_METHODS
+    ):
         return
-    if CredentialScope.WRITE not in user.scopes:
+    if CredentialScope.WRITE not in principal.scopes:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Credential is read-only and cannot access this route",
         )
 
 
+def _enforce_required_scopes(principal: AuthContext, *, required_scopes: frozenset[str]) -> None:
+    if not required_scopes or principal.credential_id is None:
+        return
+    missing_scopes = sorted(required_scopes - principal.scopes)
+    if not missing_scopes:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=f"Credential is missing required scopes: {', '.join(missing_scopes)}",
+    )
+
+
 @trace("auth.resolve_authenticated_user")
-async def resolve_authenticated_user(request: Request) -> Optional[User]:
-    user = get_authenticated_user_from_header(request)
-    if user is None:
+async def resolve_authenticated_principal(request: Request) -> Optional[AuthContext]:
+    principal = get_authenticated_principal_from_header(request)
+    if principal is None:
         token = _token_from_request(request)
         if not token:
             return None
-        user = await validate_token_via_login_service(token)
-        if user is None:
+        principal = await validate_token_via_login_service(token)
+        if principal is None:
             return None
-    user = _apply_request_auth_overrides(request, user)
-    _enforce_credential_scope(request, user)
-    return user
+    return _apply_request_auth_overrides(request, principal)
 
 
-async def get_user(request: Request) -> Optional[User]:
-    user = await resolve_authenticated_user(request)
-    if not user or user.subject_type == AuthSubjectType.PLAYER:
+async def get_optional_principal(
+    request: Request,
+    *,
+    allow_player: bool = False,
+    include_softmax_admin: bool = False,
+) -> Optional[AuthContext]:
+    principal = await resolve_authenticated_principal(request)
+    if not principal or (principal.subject_type == AuthSubjectType.PLAYER and not allow_player):
         return None
-    return user
+    if include_softmax_admin and can_access_team_routes(principal):
+        return await _populate_softmax_admin(principal)
+    return principal
 
 
-async def get_user_with_admin(request: Request, *, allow_player: bool = False) -> Optional[User]:
-    user = await resolve_authenticated_user(request)
-    if not user or (user.subject_type == AuthSubjectType.PLAYER and not allow_player):
+async def _resolve_principal_for_policy(request: Request, policy: AuthPolicy) -> AuthContext | None:
+    principal = await resolve_authenticated_principal(request)
+    if principal is None:
+        if policy.mode == AuthMode.OPTIONAL:
+            return None
+        _raise_failed_to_authenticate()
+
+    assert principal is not None
+    if policy.mode == AuthMode.OPTIONAL and principal.is_player and not policy.allow_player:
         return None
-    if not can_access_team_routes(user):
-        return user
-    return await _populate_softmax_admin(user)
+
+    principal = _coerce_principal(principal, allow_player=policy.allow_player)
+    if principal.is_user_credential and not policy.allow_user_credentials:
+        _raise_credentials_not_authorized()
+
+    _enforce_write_scope(request, principal, enforce_write_scope=policy.enforce_write_scope)
+    _enforce_required_scopes(principal, required_scopes=policy.required_scopes)
+
+    if policy.require_softmax_team_member or policy.require_softmax_admin:
+        if not can_access_team_routes(principal):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="User is not a softmax team member",
+            )
+
+    if policy.require_softmax_admin:
+        principal = await _populate_softmax_admin(principal)
+        if not can_access_admin_routes(principal):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="User is not a softmax admin",
+            )
+
+    return principal
 
 
-async def get_user_or_raise(request: Request) -> User:
-    user = await resolve_authenticated_user(request)
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Failed to authenticate",
+_AUTH_POLICY_ATTR = "__auth_policy__"
+
+
+def _build_policy_dependency(policy: AuthPolicy):
+    async def dependency(request: Request) -> AuthContext | None:
+        return await _resolve_principal_for_policy(request, policy)
+
+    setattr(dependency, _AUTH_POLICY_ATTR, policy)
+    return dependency
+
+
+def require_auth(
+    *,
+    allow_user_credentials: bool = True,
+    allow_player: bool = False,
+    require_softmax_team_member: bool = False,
+    require_softmax_admin: bool = False,
+    required_scopes: Iterable[str | CredentialScope] = (),
+    enforce_write_scope: bool = True,
+):
+    return _build_policy_dependency(
+        AuthPolicy(
+            mode=AuthMode.REQUIRED,
+            allow_user_credentials=allow_user_credentials,
+            allow_player=allow_player,
+            require_softmax_team_member=require_softmax_team_member,
+            require_softmax_admin=require_softmax_admin,
+            required_scopes=_normalize_required_scopes(required_scopes),
+            enforce_write_scope=enforce_write_scope,
         )
-    return _coerce_user(user, allow_player=False)
+    )
 
 
-async def get_user_subject_or_raise(request: Request) -> User:
-    user = await get_user_or_raise(request)
-    if user.subject_type != AuthSubjectType.USER or user.credential_id is not None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Credentials are not authorized for this route",
+def maybe_auth(
+    *,
+    allow_user_credentials: bool = True,
+    allow_player: bool = False,
+    require_softmax_team_member: bool = False,
+    require_softmax_admin: bool = False,
+    required_scopes: Iterable[str | CredentialScope] = (),
+    enforce_write_scope: bool = True,
+):
+    return _build_policy_dependency(
+        AuthPolicy(
+            mode=AuthMode.OPTIONAL,
+            allow_user_credentials=allow_user_credentials,
+            allow_player=allow_player,
+            require_softmax_team_member=require_softmax_team_member,
+            require_softmax_admin=require_softmax_admin,
+            required_scopes=_normalize_required_scopes(required_scopes),
+            enforce_write_scope=enforce_write_scope,
         )
-    return user
+    )
 
 
-async def get_softmax_user_or_raise(request: Request) -> User:
-    user = await get_user_or_raise(request)
-    if not can_access_team_routes(user):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User is not a softmax team member",
-        )
-    return user
+def no_auth():
+    async def dependency() -> None:
+        return None
+
+    setattr(dependency, _AUTH_POLICY_ATTR, AuthPolicy(mode=AuthMode.NONE))
+    return dependency
 
 
-async def get_softmax_user_subject_or_raise(request: Request) -> User:
-    user = await get_user_subject_or_raise(request)
-    if not can_access_team_routes(user):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User is not a softmax team member",
-        )
-    return user
+def _iter_dependants(dependant: Dependant):
+    for dependency in dependant.dependencies:
+        yield dependency
+        yield from _iter_dependants(dependency)
 
 
-async def get_softmax_admin_or_raise(request: Request) -> User:
-    user = await get_softmax_user_or_raise(request)
-    user = await _populate_softmax_admin(user)
-    if not can_access_admin_routes(user):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User is not a softmax admin",
-        )
-    return user
+def get_route_auth_policy(route: APIRoute) -> AuthPolicy | None:
+    policies = [
+        policy
+        for dependant in _iter_dependants(route.dependant)
+        if (policy := getattr(dependant.call, _AUTH_POLICY_ATTR, None)) is not None
+    ]
+    if not policies:
+        return None
+    if len(policies) > 1:
+        raise RuntimeError(f"Expected exactly one auth policy for route {route.path}, found {len(policies)}")
+    return policies[0]
 
 
-async def _no_auth() -> None:
-    pass
-
-
-# Dependency types for use in route decorators.
-#
-# These control runtime auth only. Public API visibility is separate — see docs_routes.py.
-# To hide a specific endpoint from the public OpenAPI spec, use @exclude_from_public_docs.
-ExternalUser = Annotated[User, Depends(get_user_or_raise)]  # 401 if not logged in
-UserSubject = Annotated[User, Depends(get_user_subject_or_raise)]  # 403 for credentials
-SoftmaxUser = Annotated[User, Depends(get_softmax_user_or_raise)]  # 403 if not softmax team
-SoftmaxUserSubject = Annotated[
-    User, Depends(get_softmax_user_subject_or_raise)
-]  # 403 if not softmax team or user-subject
-SoftmaxAdmin = Annotated[User, Depends(get_softmax_admin_or_raise)]  # 403 if not softmax admin
-MaybeAuthenticatedUser = Annotated[Optional[User], Depends(get_user)]  # always succeeds, user may be None
-NoAuthRequired = Annotated[None, Depends(_no_auth)]  # always succeeds, no-op
-
-
-async def _populate_softmax_admin(user: User) -> User:
-    if not can_access_team_routes(user):
-        return user.model_copy(update={"is_softmax_admin": False})
+async def _populate_softmax_admin(principal: AuthContext) -> AuthContext:
+    if not can_access_team_routes(principal):
+        return principal.model_copy(update={"is_softmax_admin": False})
 
     async with db_session(read_only=True) as session:
         user_settings = (
-            await session.execute(select(UserSettings).where(UserSettings.user_id == user.id))
+            await session.execute(select(UserSettings).where(UserSettings.user_id == principal.id))
         ).scalar_one_or_none()
 
-    return user.model_copy(update={"is_softmax_admin": False if user_settings is None else user_settings.admin})
+    return principal.model_copy(update={"is_softmax_admin": False if user_settings is None else user_settings.admin})
 
 
 @trace("auth.validate_token")
-async def validate_token_via_login_service(token: str) -> Optional[User]:
+async def validate_token_via_login_service(token: str) -> Optional[AuthContext]:
     """Validate a machine token via the login service and return the user if valid.
 
     Returns None if the token is definitively invalid.
@@ -305,7 +421,7 @@ async def validate_token_via_login_service(token: str) -> Optional[User]:
     so callers don't confuse infrastructure failures with bad tokens.
     """
     if settings.DEBUG_USER_EMAIL and token == settings.DEBUG_USER_EMAIL:
-        return User(
+        return AuthContext(
             id=settings.DEBUG_USER_EMAIL,
             email=settings.DEBUG_USER_EMAIL,
             subject_type=AuthSubjectType.USER,
@@ -314,9 +430,9 @@ async def validate_token_via_login_service(token: str) -> Optional[User]:
             is_softmax_admin=True,
         )
 
-    local_user = await _local_credential_user(token)
-    if local_user is not None:
-        return local_user
+    local_principal = await _local_credential_principal(token)
+    if local_principal is not None:
+        return local_principal
 
     try:
         async with httpx.AsyncClient() as client:
@@ -330,7 +446,7 @@ async def validate_token_via_login_service(token: str) -> Optional[User]:
                 data = response.json()
                 if data.get("valid"):
                     user_info = data.get("user", {})
-                    return User(
+                    return AuthContext(
                         id=user_info.get("id"),
                         email=user_info.get("email"),
                         subject_type=AuthSubjectType.USER,

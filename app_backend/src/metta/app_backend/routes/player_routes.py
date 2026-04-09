@@ -1,12 +1,12 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
-from metta.app_backend.auth import UserSubject
+from metta.app_backend.auth import AuthContext, require_auth
 from metta.app_backend.config import settings
 from metta.app_backend.credential_tokens import (
     generate_token_pair,
@@ -24,6 +24,8 @@ from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import public_api
 from metta.app_backend.user_data import Ownable
+
+DIRECT_USER_AUTH = Depends(require_auth(allow_user_credentials=False))
 
 
 class PlayerResponse(Ownable):
@@ -135,7 +137,9 @@ def create_players_router() -> APIRouter:
 
     @router.get("/players")
     @timed_http_handler
-    async def list_players(user: UserSubject) -> list[PlayerResponse]:
+    async def list_players(
+        user: AuthContext = DIRECT_USER_AUTH,
+    ) -> list[PlayerResponse]:
         async with db_session(read_only=True) as session:
             players = (
                 (
@@ -154,7 +158,10 @@ def create_players_router() -> APIRouter:
 
     @router.post("/players")
     @timed_http_handler
-    async def create_player(request: PlayerCreateRequest, user: UserSubject) -> PlayerResponse:
+    async def create_player(
+        request: PlayerCreateRequest,
+        user: AuthContext = DIRECT_USER_AUTH,
+    ) -> PlayerResponse:
         async with db_session() as session:
             player = Player(owner_user_id=user.id, name=request.name)
             session.add(player)
@@ -167,7 +174,10 @@ def create_players_router() -> APIRouter:
 
     @router.get("/players/{player_id}/credentials")
     @timed_http_handler
-    async def list_player_credentials(player_id: PlayerId, user: UserSubject) -> list[PlayerCredentialResponseBase]:
+    async def list_player_credentials(
+        player_id: PlayerId,
+        user: AuthContext = DIRECT_USER_AUTH,
+    ) -> list[PlayerCredentialResponseBase]:
         await _get_owned_player(player_id, user.id)
         async with db_session(read_only=True) as session:
             credentials = (
@@ -190,7 +200,9 @@ def create_players_router() -> APIRouter:
     @router.post("/players/{player_id}/credentials")
     @timed_http_handler
     async def create_player_credential(
-        player_id: PlayerId, request: PlayerCredentialCreateRequest, user: UserSubject
+        player_id: PlayerId,
+        request: PlayerCredentialCreateRequest,
+        user: AuthContext = DIRECT_USER_AUTH,
     ) -> PlayerCredentialCreateResponse:
         player = await _get_owned_player(player_id, user.id)
         credential, token = _build_player_credential(
@@ -216,7 +228,10 @@ def create_players_router() -> APIRouter:
 
     @router.post("/players/{player_id}/login")
     @timed_http_handler
-    async def login_player(player_id: PlayerId, user: UserSubject) -> PlayerLoginResponse:
+    async def login_player(
+        player_id: PlayerId,
+        user: AuthContext = DIRECT_USER_AUTH,
+    ) -> PlayerLoginResponse:
         player = await _get_owned_player(player_id, user.id)
         credential, token = _build_player_credential(
             owner_user_id=user.id,
@@ -241,7 +256,7 @@ def create_players_router() -> APIRouter:
     async def revoke_player_credential(
         player_id: PlayerId,
         credential_id: UUID,
-        user: UserSubject,
+        user: AuthContext = DIRECT_USER_AUTH,
     ) -> PlayerCredentialDeleteResponse:
         await _get_owned_player(player_id, user.id)
         async with db_session() as session:

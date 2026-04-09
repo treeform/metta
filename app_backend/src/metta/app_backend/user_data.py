@@ -13,7 +13,7 @@ from metta.app_backend.config import settings
 from metta.common.otel.tracing import trace
 
 if TYPE_CHECKING:
-    from metta.app_backend.auth import User
+    from metta.app_backend.auth import AuthContext
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +133,7 @@ async def load_user_id(user_id: str, *, include_sensitive: bool = True) -> Optio
     return result.get(user_id)
 
 
-async def fill_user_data(entities: Sequence[Ownable], *, current_user: Optional[User] = None) -> None:
+async def fill_user_data(entities: Sequence[Ownable], *, current_user: Optional[AuthContext] = None) -> None:
     """Batch-resolve user info for entities with user_id.
 
     Calls the softmax.com /api/users/resolve endpoint to look up user data.

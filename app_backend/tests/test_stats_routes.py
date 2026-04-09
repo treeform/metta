@@ -9,7 +9,7 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from metta.app_backend.auth import User
+from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import Pool, PoolPlayer, Season
@@ -1034,7 +1034,7 @@ async def test_visibility_owner_sees_own_policies_regardless_of_season(test_clie
         policy_id, pv_id = await _create_policy_with_season(session, "owner-unsubmitted-policy", owner_id, None)
 
     # Owner should see their own policy
-    owner_headers = get_user_headers(User(id=owner_id, email=owner_id, is_softmax_team_member=False))
+    owner_headers = get_user_headers(AuthContext(id=owner_id, email=owner_id, is_softmax_team_member=False))
     response = test_client.get("/stats/policies", headers=owner_headers)
     assert response.status_code == 200
     body = response.json()

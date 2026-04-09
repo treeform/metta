@@ -1228,6 +1228,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/players/{player_id}/login": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Login Player */
+    post: operations["login_player_players__player_id__login_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/players/{player_id}/credentials/{credential_id}": {
     parameters: {
       query?: never;
@@ -2506,6 +2523,18 @@ export interface components {
       expires_at?: string | null;
       /** Scopes */
       scopes: string[];
+    };
+    /** PlayerLoginResponse */
+    PlayerLoginResponse: {
+      /** Player Id */
+      player_id: string;
+      /** Token */
+      token: string;
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string;
     };
     /** PlayerResponse */
     PlayerResponse: {
@@ -5914,6 +5943,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PlayerCredentialCreateResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  login_player_players__player_id__login_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        player_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerLoginResponse"];
         };
       };
       /** @description Validation Error */

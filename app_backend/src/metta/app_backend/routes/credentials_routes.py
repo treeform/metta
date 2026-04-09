@@ -1,12 +1,12 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
-from metta.app_backend.auth import UserSubject
+from metta.app_backend.auth import AuthContext, require_auth
 from metta.app_backend.credential_tokens import (
     generate_token_pair,
     generate_token_preview,
@@ -21,6 +21,8 @@ from metta.app_backend.models.credentials import (
 )
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.user_data import Ownable
+
+DIRECT_USER_AUTH = Depends(require_auth(allow_user_credentials=False))
 
 
 class CredentialResponseBase(Ownable):
@@ -70,7 +72,7 @@ def create_credentials_router() -> APIRouter:
     @timed_http_handler
     async def create_user_credential(
         request: CredentialCreateRequest,
-        user: UserSubject,
+        user: AuthContext = DIRECT_USER_AUTH,
     ) -> CredentialCreateResponse:
         if request.access_mode == CredentialAccessMode.INHERIT_OWNER:
             raise HTTPException(
@@ -107,7 +109,9 @@ def create_credentials_router() -> APIRouter:
 
     @router.get("")
     @timed_http_handler
-    async def list_user_credentials(user: UserSubject) -> list[CredentialResponseBase]:
+    async def list_user_credentials(
+        user: AuthContext = DIRECT_USER_AUTH,
+    ) -> list[CredentialResponseBase]:
         async with db_session(read_only=True) as session:
             credentials = (
                 (
@@ -130,7 +134,7 @@ def create_credentials_router() -> APIRouter:
     @timed_http_handler
     async def delete_user_credential(
         credential_id: UUID,
-        user: UserSubject,
+        user: AuthContext = DIRECT_USER_AUTH,
     ) -> CredentialDeleteResponse:
         async with db_session() as session:
             result = await session.execute(

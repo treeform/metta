@@ -9,16 +9,15 @@ import aioboto3
 import duckdb
 from botocore.config import Config
 from botocore.exceptions import ClientError
-from fastapi import APIRouter, Body, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from pydantic import AfterValidator, BaseModel, Field, field_validator
 
 from metta.app_backend.auth import (
-    ExternalUser,
-    MaybeAuthenticatedUser,
-    NoAuthRequired,
-    SoftmaxUser,
-    User,
+    AuthContext,
     can_access_team_routes,
+    maybe_auth,
+    no_auth,
+    require_auth,
 )
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.config import get_dispatch_config
@@ -38,6 +37,10 @@ from metta.app_backend.user_data import Ownable, fill_user_data
 from mettagrid.runner.episode_runner import MAX_POLICY_SIZE_BYTES
 
 logger = logging.getLogger(__name__)
+TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
+USER_AUTH = Depends(require_auth())
+OPTIONAL_AUTH = Depends(maybe_auth())
+PUBLIC_AUTH = Depends(no_auth())
 
 
 POLICY_NAME_MAX_LENGTH = 64
@@ -70,7 +73,7 @@ def _parse_policy_search_query(query: str) -> tuple[str, int | None]:
     return name, int(match.group(2))
 
 
-def _submission_s3_key(user: User, upload_id: uuid.UUID) -> str:
+def _submission_s3_key(user: AuthContext, upload_id: uuid.UUID) -> str:
     return f"cogames/submissions/{user.id}/{upload_id}.zip"
 
 
@@ -317,7 +320,10 @@ def create_stats_router() -> APIRouter:
 
     @router.post("/policies")
     @timed_http_handler
-    async def upsert_policy(policy: PolicyCreate, user: SoftmaxUser) -> UUIDResponse:
+    async def upsert_policy(
+        policy: PolicyCreate,
+        user: AuthContext = TEAM_AUTH,
+    ) -> UUIDResponse:
         """
         Internal endpoint. Cogames uploads use submit/presigned-url and submit/complete.
         """
@@ -337,7 +343,9 @@ def create_stats_router() -> APIRouter:
     @router.post("/policies/{policy_id_str}/versions")
     @timed_http_handler
     async def create_policy_version(
-        policy_id_str: str, policy_version: PolicyVersionCreate, user: SoftmaxUser
+        policy_id_str: str,
+        policy_version: PolicyVersionCreate,
+        user: AuthContext = TEAM_AUTH,
     ) -> UUIDResponse:
         """
         Internal endpoint. Cogames uploads use submit/presigned-url and submit/complete.
@@ -359,7 +367,9 @@ def create_stats_router() -> APIRouter:
     @exclude_from_public_docs
     @timed_http_handler
     async def update_policy_version_tags_route(
-        policy_version_id_str: str, tags: Annotated[dict[str, str], Body(...)], user: SoftmaxUser
+        policy_version_id_str: str,
+        tags: Annotated[dict[str, str], Body(...)],
+        user: AuthContext = TEAM_AUTH,
     ) -> UUIDResponse:
         policy_version_id = uuid.UUID(policy_version_id_str)
         await policy_queries.upsert_policy_version_tags(policy_version_id, tags)
@@ -367,7 +377,9 @@ def create_stats_router() -> APIRouter:
 
     @router.post("/policies/submit/presigned-url")
     @timed_http_handler
-    async def get_submit_policy_presigned_url(user: ExternalUser) -> PresignedUploadUrlResponse:
+    async def get_submit_policy_presigned_url(
+        user: AuthContext = USER_AUTH,
+    ) -> PresignedUploadUrlResponse:
         upload_id = uuid.uuid4()
         s3_key = _submission_s3_key(user, upload_id)
 
@@ -387,7 +399,10 @@ def create_stats_router() -> APIRouter:
 
     @router.post("/policies/submit/complete")
     @timed_http_handler
-    async def complete_policy_submit(request: CompletePolicySubmitRequest, user: ExternalUser) -> PolicyVersionResponse:
+    async def complete_policy_submit(
+        request: CompletePolicySubmitRequest,
+        user: AuthContext = USER_AUTH,
+    ) -> PolicyVersionResponse:
         s3_key = _submission_s3_key(user, request.upload_id)
         is_first_submission = (
             request.season is not None and (await policy_queries.count_policy_submissions_for_user(user.id)) == 0
@@ -499,7 +514,7 @@ def create_stats_router() -> APIRouter:
     @router.post("/episodes/bulk_upload/presigned-url")
     @timed_http_handler
     async def get_bulk_upload_presigned_url(
-        user: SoftmaxUser,  # only softmax users can bulk-upload
+        user: AuthContext = TEAM_AUTH,  # only softmax users can bulk-upload
     ) -> PresignedUploadUrlResponse:
         upload_id = uuid.uuid4()
         s3_key = f"episodes/{upload_id}.duckdb"
@@ -522,7 +537,7 @@ def create_stats_router() -> APIRouter:
     @timed_http_handler
     async def complete_bulk_upload(
         request: CompleteBulkUploadRequest,
-        user: SoftmaxUser,  # only softmax users can bulk-upload
+        user: AuthContext = TEAM_AUTH,  # only softmax users can bulk-upload
     ) -> BulkEpisodeUploadResponse:
         from metta.app_backend.episode_stats_db import (  # noqa: PLC0415
             read_agent_metrics,
@@ -604,7 +619,7 @@ def create_stats_router() -> APIRouter:
     @router.get("/policies")
     @timed_http_handler
     async def get_policies(
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         name_exact: Optional[str] = None,
         name_fuzzy: Optional[str] = None,
         mine: bool = Query(default=False),
@@ -640,7 +655,10 @@ def create_stats_router() -> APIRouter:
 
     @router.get("/policy-versions/{policy_version_id}")
     @timed_http_handler
-    async def get_policy_version_detail(policy_version_id: uuid.UUID, user: MaybeAuthenticatedUser) -> PolicyVersionRow:
+    async def get_policy_version_detail(
+        policy_version_id: uuid.UUID,
+        user: AuthContext | None = OPTIONAL_AUTH,
+    ) -> PolicyVersionRow:
         include_internal = can_access_team_routes(user)
         filter_visibility = not include_internal
         pv = await policy_queries.get_policy_version_with_name(
@@ -657,7 +675,7 @@ def create_stats_router() -> APIRouter:
     @router.get("/policy-versions")
     @timed_http_handler
     async def get_policy_versions(
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         name_exact: Optional[str] = None,
         name_fuzzy: Optional[str] = None,
         version: Optional[int] = None,
@@ -692,7 +710,7 @@ def create_stats_router() -> APIRouter:
     @exclude_from_public_docs
     @timed_http_handler
     async def search_policy_versions(
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         q: str = Query(default=""),
         limit: int = Query(default=20, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
@@ -716,7 +734,10 @@ def create_stats_router() -> APIRouter:
 
     @router.post("/episodes/query")
     @timed_http_handler
-    async def query_episodes(request: EpisodeQueryRequest, _user: NoAuthRequired) -> EpisodeQueryResponse:
+    async def query_episodes(
+        request: EpisodeQueryRequest,
+        _user: None = PUBLIC_AUTH,
+    ) -> EpisodeQueryResponse:
         episodes = await episode_queries.get_episodes(
             primary_policy_version_ids=request.primary_policy_version_ids,
             episode_ids=request.episode_ids,

@@ -18,13 +18,11 @@ from sqlmodel import col, select
 # SQLModel's Relationship() returns the target type, not SQLAlchemy's InstrumentedAttribute,
 # causing false positives on join() and selectinload() calls.
 from metta.app_backend.auth import (
-    ExternalUser,
-    MaybeAuthenticatedUser,
-    NoAuthRequired,
-    SoftmaxAdmin,
-    SoftmaxUser,
-    User,
+    AuthContext,
     can_access_team_routes,
+    maybe_auth,
+    no_auth,
+    require_auth,
 )
 from metta.app_backend.database import db_session
 from metta.app_backend.episode_runner_images import (
@@ -80,6 +78,11 @@ from metta.app_backend.tournament.stage_stats import build_stage_stats_row, load
 from metta.app_backend.tournament.tournament_ops import apply_membership_changes, replace_in_entry_pool
 
 logger = logging.getLogger(__name__)
+USER_AUTH = Depends(require_auth())
+OPTIONAL_AUTH = Depends(maybe_auth())
+PUBLIC_AUTH = Depends(no_auth())
+TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
+ADMIN_AUTH = Depends(require_auth(require_softmax_admin=True))
 
 
 def _include_commissioner_in_user_summaries(commissioner: CommissionerBase) -> bool:
@@ -522,7 +525,7 @@ async def _resolve_season_or_404(
     session: AsyncSession,
     season_name: str,
     *,
-    user: User | None = None,
+    user: AuthContext | None = None,
 ) -> tuple[str, Season]:
     name, version = parse_season_ref(season_name)
     if name not in tournament_registry.SEASONS:
@@ -574,7 +577,7 @@ async def _resolve_season_and_commissioner_or_404(
     session: AsyncSession,
     season_name: str,
     *,
-    user: User | None = None,
+    user: AuthContext | None = None,
 ) -> tuple[str, Season, CommissionerBase]:
     name, season = await _resolve_season_or_404(session, season_name, user=user)
     commissioner = await build_commissioner(name, season_id=season.id)
@@ -585,7 +588,7 @@ async def _resolve_team_commissioner_or_400(
     session: AsyncSession,
     season_name: str,
     *,
-    user: User | None = None,
+    user: AuthContext | None = None,
     detail: str,
 ) -> tuple[str, Season, TeamCommissionerBase]:
     name, season, commissioner = await _resolve_season_and_commissioner_or_404(
@@ -747,7 +750,8 @@ def create_tournament_router() -> APIRouter:
     @router.get("/seasons")
     @timed_http_handler
     async def list_seasons(
-        user: MaybeAuthenticatedUser, session: AsyncSession = Depends(get_session)
+        user: AuthContext | None = OPTIONAL_AUTH,
+        session: AsyncSession = Depends(get_session),
     ) -> list[SeasonSummary]:
         query = select(Season).where(col(Season.canonical).is_(True)).where(col(Season.hidden).is_(False))
         if not can_access_team_routes(user):
@@ -763,7 +767,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_season(
         season_name: str,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> SeasonDetail:
         name, season = await _resolve_season_or_404(session, season_name, user=user)
@@ -802,7 +806,10 @@ def create_tournament_router() -> APIRouter:
     @router.get("/seasons/{season_name}/pools/{pool_name}/config")
     @timed_http_handler
     async def get_pool_config(
-        season_name: str, pool_name: str, user: MaybeAuthenticatedUser, session: AsyncSession = Depends(get_session)
+        season_name: str,
+        pool_name: str,
+        user: AuthContext | None = OPTIONAL_AUTH,
+        session: AsyncSession = Depends(get_session),
     ) -> JSONResponse:
         _, season = await _resolve_season_or_404(session, season_name, user=user)
         pool = (
@@ -820,7 +827,9 @@ def create_tournament_router() -> APIRouter:
     @router.get("/configs/{config_id}")
     @timed_http_handler
     async def get_config(
-        config_id: UUID, _user: NoAuthRequired, session: AsyncSession = Depends(get_session)
+        config_id: UUID,
+        _user: None = PUBLIC_AUTH,
+        session: AsyncSession = Depends(get_session),
     ) -> JSONResponse:
         env_config = (await session.execute(select(MettagridEnvConfig).filter_by(id=config_id))).scalar_one_or_none()
         if not env_config:
@@ -829,14 +838,14 @@ def create_tournament_router() -> APIRouter:
 
     @router.get("/compat-versions")
     @timed_http_handler
-    async def list_available_compat_versions(_user: NoAuthRequired) -> list[str]:
+    async def list_available_compat_versions(_user: None = PUBLIC_AUTH) -> list[str]:
         return await list_available_episode_runner_compat_versions()
 
     @router.get("/seasons/{season_name}/versions")
     @timed_http_handler
     async def list_season_versions(
         season_name: str,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> list[SeasonVersionInfo]:
         await _resolve_season_or_404(session, season_name, user=user)
@@ -862,7 +871,7 @@ def create_tournament_router() -> APIRouter:
     async def roll_season(
         season_id: UUID,
         request: RollSeasonRequest,
-        _user: SoftmaxUser,
+        _user: AuthContext = TEAM_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> SeasonSummary:
         name, season = await _resolve_canonical_season_by_id_or_404(session, season_id)
@@ -886,7 +895,7 @@ def create_tournament_router() -> APIRouter:
     async def update_current_season_compat_version(
         season_id: UUID,
         request: UpdateCurrentSeasonCompatVersionRequest,
-        _user: SoftmaxUser,
+        _user: AuthContext = TEAM_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> SeasonSummary:
         name, season = await _resolve_canonical_season_by_id_or_404(session, season_id)
@@ -904,7 +913,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_current_season_visibility(
         season_id: UUID,
-        _user: SoftmaxAdmin,
+        _user: AuthContext = ADMIN_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> SeasonVisibilitySettings:
         _, season = await _resolve_canonical_season_by_id_or_404(session, season_id)
@@ -916,7 +925,7 @@ def create_tournament_router() -> APIRouter:
     async def update_current_season_visibility(
         season_id: UUID,
         request: UpdateCurrentSeasonVisibilityRequest,
-        _user: SoftmaxAdmin,
+        _user: AuthContext = ADMIN_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> SeasonVisibilitySettings:
         _, season = await _resolve_canonical_season_by_id_or_404(session, season_id)
@@ -930,7 +939,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_leaderboard(
         season_name: str,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
         pool: str | None = Query(default=None, description="Pool name to scope leaderboard to (overrides default)"),
     ) -> list[LeaderboardEntry]:
@@ -945,7 +954,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_freeplay_results(
         season_name: str,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
         search: str | None = Query(default=None, description="Filter policies by name (case-insensitive substring)"),
         all_versions: bool = Query(
@@ -1110,7 +1119,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_score_policies_leaderboard(
         season_name: str,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> list[ScorePoliciesLeaderboardEntry]:
         _, _, commissioner = await _resolve_team_commissioner_or_400(
@@ -1125,7 +1134,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_policies(
         season_name: str,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
         mine: bool = Query(default=False, description="Filter to only policies owned by the authenticated user"),
     ) -> list[PolicySummary]:
@@ -1213,7 +1222,7 @@ def create_tournament_router() -> APIRouter:
         season_name: str,
         policy_version_id: UUID,
         request: RetirePolicyRequest,
-        _user: SoftmaxAdmin,
+        _user: AuthContext = ADMIN_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> RetirePolicyResponse:
         name, season = await _resolve_season_or_404(session, season_name)
@@ -1275,7 +1284,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_matches(
         season_name: str,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
         limit: int = 50,
         offset: int = 0,
@@ -1331,7 +1340,9 @@ def create_tournament_router() -> APIRouter:
     @router.get("/matches/{match_id}")
     @timed_http_handler
     async def get_match(
-        match_id: UUID, user: MaybeAuthenticatedUser, session: AsyncSession = Depends(get_session)
+        match_id: UUID,
+        user: AuthContext | None = OPTIONAL_AUTH,
+        session: AsyncSession = Depends(get_session),
     ) -> MatchResponse:
         query = (
             select(Match)
@@ -1396,7 +1407,7 @@ def create_tournament_router() -> APIRouter:
         session: AsyncSession,
         match_id: UUID,
         policy_version_id: UUID,
-        user: User,
+        user: AuthContext,
     ) -> tuple[Match, MatchPlayer]:
         """Load a match and verify the user owns the specified policy.
 
@@ -1441,7 +1452,7 @@ def create_tournament_router() -> APIRouter:
         match_id: UUID,
         policy_version_id: UUID,
         artifact_type: str,
-        user: ExternalUser,
+        user: AuthContext = USER_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> Response:
         if artifact_type not in MATCH_ARTIFACT_TYPES:
@@ -1458,7 +1469,7 @@ def create_tournament_router() -> APIRouter:
     async def list_match_policy_logs(
         match_id: UUID,
         policy_version_id: UUID,
-        user: ExternalUser,
+        user: AuthContext = USER_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> list[str]:
         """List policy log files for a specific policy in a match.
@@ -1496,7 +1507,7 @@ def create_tournament_router() -> APIRouter:
         match_id: UUID,
         policy_version_id: UUID,
         agent_idx: int,
-        user: ExternalUser,
+        user: AuthContext = USER_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> Response:
         """Get the policy log for a specific agent in a match.
@@ -1522,7 +1533,7 @@ def create_tournament_router() -> APIRouter:
     async def submit_policy(
         season_name: str,
         request: SubmitRequest,
-        user: ExternalUser,
+        user: AuthContext = USER_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> SubmitResponse:
         policy_version = (
@@ -1582,7 +1593,9 @@ def create_tournament_router() -> APIRouter:
     @router.get("/policies/{policy_version_id}/memberships")
     @timed_http_handler
     async def get_policy_memberships(
-        policy_version_id: UUID, user: MaybeAuthenticatedUser, session: AsyncSession = Depends(get_session)
+        policy_version_id: UUID,
+        user: AuthContext | None = OPTIONAL_AUTH,
+        session: AsyncSession = Depends(get_session),
     ) -> list[MembershipHistoryEntry]:
         query = (
             select(MembershipChange)
@@ -1617,7 +1630,8 @@ def create_tournament_router() -> APIRouter:
     @router.get("/my-memberships")
     @timed_http_handler
     async def get_my_memberships(
-        user: ExternalUser, session: AsyncSession = Depends(get_session)
+        user: AuthContext = USER_AUTH,
+        session: AsyncSession = Depends(get_session),
     ) -> dict[str, list[str]]:
         """Get all season memberships for the authenticated user's policy versions.
 
@@ -1649,7 +1663,7 @@ def create_tournament_router() -> APIRouter:
     @router.get("/top-performing-policies-by-season")
     @timed_http_handler
     async def get_top_performing_policies_by_season(
-        user: ExternalUser,
+        user: AuthContext = USER_AUTH,
         session: AsyncSession = Depends(get_session),
         policy_limit: int = Query(
             default=10,
@@ -1867,7 +1881,10 @@ def create_tournament_router() -> APIRouter:
 
     @router.get("/my-home-summary")
     @timed_http_handler
-    async def get_my_home_summary(user: ExternalUser, session: AsyncSession = Depends(get_session)) -> MyHomeSummary:
+    async def get_my_home_summary(
+        user: AuthContext = USER_AUTH,
+        session: AsyncSession = Depends(get_session),
+    ) -> MyHomeSummary:
         latest_uploaded_policy_row = (
             await session.execute(
                 select(PolicyVersion)
@@ -2143,7 +2160,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_progress(
         season_name: str,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> TeamTournamentProgress:
         _, _, commissioner = await _resolve_team_commissioner_or_400(
@@ -2158,7 +2175,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def start_season(
         season_name: str,
-        _user: SoftmaxUser,
+        _user: AuthContext = TEAM_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> TeamTournamentProgress:
         _, season, commissioner = await _resolve_team_commissioner_or_400(
@@ -2179,7 +2196,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_teams(
         season_name: str,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
         limit: int = 50,
         offset: int = 0,
@@ -2202,7 +2219,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_stages(
         season_name: str,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> list[StageStats]:
         _, season = await _resolve_season_or_404(session, season_name, user=user)
@@ -2231,7 +2248,7 @@ def create_tournament_router() -> APIRouter:
         season_name: str,
         leaderboard_type: Literal["policy", "team", "score-policies"],
         pool_name: str,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> list[LeaderboardEntry] | list[TeamSummary] | list[ScorePoliciesLeaderboardEntry]:
         if leaderboard_type == "policy":
@@ -2351,7 +2368,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_policy_rankings(
         policy_version_id: UUID,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> list[PolicyRanking]:
         """Get leaderboard rankings for a policy version across all seasons it participates in."""
@@ -2362,7 +2379,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_cross_season_matches(
         policy_version_id: UUID,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
         limit: int = Query(default=50, le=200),
         offset: int = Query(default=0, ge=0),
@@ -2426,7 +2443,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_policy_version_scores(
         policy_id: UUID,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
         limit: int = Query(default=100, le=500),
         offset: int = Query(default=0, ge=0),
@@ -2483,7 +2500,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_lineage_version_memberships(
         policy_id: UUID,
-        user: MaybeAuthenticatedUser,
+        user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> dict[str, list[str]]:
         """Get season memberships for all versions of a policy.

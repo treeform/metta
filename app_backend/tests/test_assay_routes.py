@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from metta.app_backend.auth import User
+from metta.app_backend.auth import AuthContext
 from metta.app_backend.queries import policy_queries
 from metta.app_backend.test_support.client_adapter import get_user_headers
 
@@ -17,7 +17,7 @@ _MISSION: dict[str, Any] = {
     "max_steps": 500,
 }
 
-_OTHER_USER = User(id="other@example.com", email="other@example.com", is_softmax_team_member=False)
+_OTHER_USER = AuthContext(id="other@example.com", email="other@example.com", is_softmax_team_member=False)
 
 
 async def _create_policy_version(user_id: str = "debug_user_id") -> uuid.UUID:

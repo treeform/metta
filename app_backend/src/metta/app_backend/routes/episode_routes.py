@@ -3,11 +3,11 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import raiseload, selectinload
 from sqlmodel import col, select
 
-from metta.app_backend.auth import NoAuthRequired
+from metta.app_backend.auth import no_auth
 from metta.app_backend.database import DbSession
 from metta.app_backend.models.episodes import Episode, EpisodeJob, EpisodePolicy, EpisodeTag
 from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest
@@ -15,6 +15,8 @@ from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.queries.episode_stats import EpisodeResponse, build_episode_response
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import public_api
+
+PUBLIC_AUTH = Depends(no_auth())
 
 _EPISODE_LOAD_OPTIONS = (
     selectinload(Episode.tags),
@@ -52,7 +54,7 @@ def create_episode_router() -> APIRouter:
 
     @router.get("/{episode_id}")
     @timed_http_handler
-    async def get_episode(episode_id: UUID, _user: NoAuthRequired, session: DbSession) -> EpisodeResponse:
+    async def get_episode(episode_id: UUID, session: DbSession, _user: None = PUBLIC_AUTH) -> EpisodeResponse:
         query = select(Episode).where(Episode.id == episode_id).options(*_EPISODE_LOAD_OPTIONS)
         episode = (await session.execute(query)).scalar_one_or_none()
         if not episode:
@@ -62,8 +64,8 @@ def create_episode_router() -> APIRouter:
     @router.get("")
     @timed_http_handler
     async def list_episodes(
-        _user: NoAuthRequired,
         session: DbSession,
+        _user: None = PUBLIC_AUTH,
         policy_version_id: UUID | None = Query(default=None),
         tags: str | None = Query(default=None, description="Comma-separated key:value filters"),
         limit: int = Query(default=50, ge=1, le=200),

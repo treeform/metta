@@ -39,7 +39,7 @@ from testcontainers.postgres import PostgresContainer
 
 from metta.app_backend import config as app_config
 from metta.app_backend import database
-from metta.app_backend.auth import User
+from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
 from metta.app_backend.models.tournament import Pool, PoolPlayer, Season
 from metta.app_backend.queries import episode_queries, policy_queries
@@ -92,7 +92,7 @@ class BenchmarkResult:
 
 def get_headers_for_user(user_id: str, is_softmax: bool = False) -> dict[str, str]:
     """Create auth headers for a test user."""
-    user = User(id=user_id, email=f"{user_id}@example.com", is_softmax_team_member=is_softmax)
+    user = AuthContext(id=user_id, email=f"{user_id}@example.com", is_softmax_team_member=is_softmax)
     return get_user_headers(user)
 
 

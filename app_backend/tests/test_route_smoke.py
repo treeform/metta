@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlmodel import select
 
-from metta.app_backend.auth import User
+from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
 from metta.app_backend.models.episodes import Episode, EpisodeJob, EpisodePolicy, EpisodeTag
 from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest, JobStatus, JobType
@@ -619,7 +619,9 @@ class TestTournamentRouteSmoke:
     async def test_top_performing_policies_by_season_uses_latest_submitted_season_version(
         self, test_client: TestClient, seed_versioned_season_memberships: dict
     ):
-        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=False)
+        )
         response = test_client.get("/tournament/top-performing-policies-by-season", headers=owner_headers)
 
         assert response.status_code == 200
@@ -651,7 +653,9 @@ class TestTournamentRouteSmoke:
     async def test_top_performing_policies_by_season_does_not_rebuild_full_leaderboards(
         self, test_client: TestClient, seed_versioned_season_memberships: dict
     ):
-        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=False)
+        )
 
         with patch(
             "metta.app_backend.routes.tournament_routes._build_policy_leaderboard",
@@ -665,7 +669,9 @@ class TestTournamentRouteSmoke:
     async def test_season_ref_routes_target_specific_version(
         self, test_client: TestClient, seed_versioned_season_memberships: dict
     ):
-        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=False)
+        )
 
         canonical_policies = test_client.get(
             f"/tournament/seasons/{seed_versioned_season_memberships['season_name']}/policies?mine=true",
@@ -701,7 +707,9 @@ class TestTournamentRouteSmoke:
 
     @pytest.mark.asyncio
     async def test_get_my_home_summary(self, test_client: TestClient, seed_home_summary_data: dict):
-        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=False)
+        )
         response = test_client.get("/tournament/my-home-summary", headers=owner_headers)
 
         assert response.status_code == 200
@@ -750,7 +758,9 @@ class TestTournamentRouteSmoke:
     async def test_get_my_home_summary_does_not_rebuild_full_leaderboards(
         self, test_client: TestClient, seed_home_summary_data: dict
     ):
-        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=False)
+        )
 
         with patch(
             "metta.app_backend.routes.tournament_routes._build_policy_leaderboard",
@@ -764,7 +774,9 @@ class TestTournamentRouteSmoke:
     async def test_top_performing_policies_by_season_ignores_partially_scored_matches(
         self, test_client: TestClient, seed_partial_freeplay_scores_data: dict
     ):
-        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=False)
+        )
 
         response = test_client.get("/tournament/top-performing-policies-by-season", headers=owner_headers)
 
@@ -787,7 +799,9 @@ class TestTournamentRouteSmoke:
     async def test_get_my_home_summary_ignores_partially_scored_matches(
         self, test_client: TestClient, seed_partial_freeplay_scores_data: dict
     ):
-        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=False)
+        )
 
         response = test_client.get("/tournament/my-home-summary", headers=owner_headers)
 
@@ -811,7 +825,9 @@ class TestTournamentRouteSmoke:
     async def test_top_performing_policies_by_season_excludes_test_commissioner(
         self, test_client: TestClient, seed_versioned_season_memberships: dict
     ):
-        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=True))
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=True)
+        )
 
         async with db_session() as session:
             season = Season(name="test-season", version=1, canonical=True, public=False)
@@ -837,7 +853,9 @@ class TestTournamentRouteSmoke:
 
     @pytest.mark.asyncio
     async def test_get_my_home_summary_excludes_test_commissioner(self, test_client: TestClient):
-        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=True))
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=True)
+        )
 
         async with db_session() as session:
             beta_season = Season(name="beta", version=1, canonical=True, public=True)
@@ -1126,7 +1144,9 @@ class TestTournamentRouteSmoke:
     @pytest.mark.asyncio
     async def test_list_match_policy_logs_owner(self, test_client: TestClient, seed_public_season: dict):
         """Policy owner can list their policy logs in a match."""
-        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=False)
+        )
         files = ["policy_agent_0.txt"]
         with patch("boto3.client") as mock_boto:
             mock_s3 = MagicMock()
@@ -1144,7 +1164,9 @@ class TestTournamentRouteSmoke:
     @pytest.mark.asyncio
     async def test_get_match_policy_log_owner(self, test_client: TestClient, seed_public_season: dict):
         """Policy owner can get a specific agent's policy log."""
-        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=False)
+        )
         with patch("boto3.client") as mock_boto:
             mock_s3 = MagicMock()
             mock_s3.get_object.return_value = {"Body": MagicMock(read=lambda: b"test log content")}
@@ -1183,7 +1205,9 @@ class TestTournamentRouteSmoke:
     @pytest.mark.asyncio
     async def test_get_match_policy_log_wrong_agent_forbidden(self, test_client: TestClient, seed_public_season: dict):
         """Requesting a log for an agent that doesn't run the specified policy returns 403."""
-        owner_headers = get_user_headers(User(id="test-user", email="test@example.com", is_softmax_team_member=False))
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=False)
+        )
         r = test_client.get(
             f"/tournament/matches/{seed_public_season['match_id']}/{seed_public_season['policy_version_id']}/policy-logs/99",
             headers=owner_headers,

@@ -720,6 +720,76 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/players": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Players */
+    get: operations["list_players_players_get"];
+    put?: never;
+    /** Create Player */
+    post: operations["create_player_players_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/players/{player_id}/credentials": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Player Credentials */
+    get: operations["list_player_credentials_players__player_id__credentials_get"];
+    put?: never;
+    /** Create Player Credential */
+    post: operations["create_player_credential_players__player_id__credentials_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/players/{player_id}/login": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Login Player */
+    post: operations["login_player_players__player_id__login_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/players/{player_id}/credentials/{credential_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Revoke Player Credential */
+    delete: operations["revoke_player_credential_players__player_id__credentials__credential_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/assay/runs": {
     parameters: {
       query?: never;
@@ -946,6 +1016,16 @@ export interface components {
       /** Missions */
       missions: components["schemas"]["MissionSpec"][];
     };
+    /**
+     * CredentialAccessMode
+     * @enum {string}
+     */
+    CredentialAccessMode: "external" | "inherit_owner";
+    /**
+     * CredentialScope
+     * @enum {string}
+     */
+    CredentialScope: "write";
     /**
      * DiagnoseAxis
      * @enum {string}
@@ -1438,6 +1518,105 @@ export interface components {
        * @description Most recent policy entries in the current season, limited for home-page display
        */
       recent_current_season_entries?: components["schemas"]["HomeRecentSeasonEntrySummary"][];
+    };
+    /** PlayerCreateRequest */
+    PlayerCreateRequest: {
+      /** Name */
+      name: string;
+    };
+    /** PlayerCredentialCreateRequest */
+    PlayerCredentialCreateRequest: {
+      /** Name */
+      name: string;
+      /** Scopes */
+      scopes?: components["schemas"]["CredentialScope"][];
+    };
+    /** PlayerCredentialCreateResponse */
+    PlayerCredentialCreateResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Player Id */
+      player_id: string;
+      /** Name */
+      name: string;
+      access_mode: components["schemas"]["CredentialAccessMode"];
+      /** Token Preview */
+      token_preview: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Expires At */
+      expires_at?: string | null;
+      /** Scopes */
+      scopes: string[];
+      /** Token */
+      token: string;
+    };
+    /** PlayerCredentialDeleteResponse */
+    PlayerCredentialDeleteResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+    };
+    /** PlayerCredentialResponseBase */
+    PlayerCredentialResponseBase: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Player Id */
+      player_id: string;
+      /** Name */
+      name: string;
+      access_mode: components["schemas"]["CredentialAccessMode"];
+      /** Token Preview */
+      token_preview: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Expires At */
+      expires_at?: string | null;
+      /** Scopes */
+      scopes: string[];
+    };
+    /** PlayerLoginResponse */
+    PlayerLoginResponse: {
+      /** Player Id */
+      player_id: string;
+      /** Token */
+      token: string;
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string;
+    };
+    /** PlayerResponse */
+    PlayerResponse: {
+      /** User Id */
+      user_id: string;
+      user?: components["schemas"]["UserRow"] | null;
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Disabled At */
+      disabled_at?: string | null;
     };
     /** PoliciesResponse */
     PoliciesResponse: {
@@ -3589,6 +3768,188 @@ export interface operations {
           "application/json": {
             [key: string]: string[];
           };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_players_players_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerResponse"][];
+        };
+      };
+    };
+  };
+  create_player_players_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlayerCreateRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_player_credentials_players__player_id__credentials_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        player_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerCredentialResponseBase"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_player_credential_players__player_id__credentials_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        player_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlayerCredentialCreateRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerCredentialCreateResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  login_player_players__player_id__login_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        player_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerLoginResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  revoke_player_credential_players__player_id__credentials__credential_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        player_id: string;
+        credential_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerCredentialDeleteResponse"];
         };
       };
       /** @description Validation Error */

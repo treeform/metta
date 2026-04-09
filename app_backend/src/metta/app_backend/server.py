@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 
 import fastapi
 import uvicorn
+from fastapi import Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi_mcp import FastApiMCP
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
@@ -20,7 +21,7 @@ from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 from pydantic import Field
 from pydantic.main import BaseModel
 
-from metta.app_backend.auth import AuthSubjectType, NoAuthRequired, get_user_with_admin
+from metta.app_backend.auth import AuthSubjectType, get_optional_principal, no_auth
 from metta.app_backend.config import settings
 from metta.app_backend.database import run_alembic_upgrade
 from metta.app_backend.otel.http_metrics import HttpMetricsMiddleware
@@ -41,6 +42,8 @@ from metta.app_backend.routes import (
 )
 from metta.app_backend.routes.docs_routes import collect_public_tags, create_docs_router
 from metta.common.otel.tracing import init_otel_tracing
+
+PUBLIC_AUTH = Depends(no_auth())
 
 _API_DESCRIPTION = """\
 Observatory is the Softmax Research platform for AI policy tournaments and evaluation.
@@ -242,8 +245,8 @@ def create_app() -> fastapi.FastAPI:
         app.include_router(router)
 
     @app.get("/whoami")
-    async def whoami(request: fastapi.Request, _user: NoAuthRequired) -> WhoAmIResponse:
-        user = await get_user_with_admin(request, allow_player=True)
+    async def whoami(request: fastapi.Request, _user: None = PUBLIC_AUTH) -> WhoAmIResponse:
+        user = await get_optional_principal(request, allow_player=True, include_softmax_admin=True)
         return WhoAmIResponse(
             user_email=(user.email or "unknown") if user else "unknown",
             is_softmax_team_member=user.is_softmax_team_member if user else False,

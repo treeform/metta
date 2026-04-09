@@ -6,7 +6,7 @@ import logging
 import time
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from psycopg import errors as pg_errors
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -18,11 +18,12 @@ from metta.app_backend.anthropic_client import (
     AnthropicTimeoutError,
     request_bedrock_message,
 )
-from metta.app_backend.auth import SoftmaxUser
+from metta.app_backend.auth import AuthContext, require_auth
 from metta.app_backend.database import db_session
 from metta.app_backend.route_logger import timed_route
 
 query_logger = logging.getLogger("db_performance")
+TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
 
 
 class SQLQueryRequest(BaseModel):
@@ -59,7 +60,7 @@ def create_sql_router() -> APIRouter:
 
     @router.get("/tables")
     @timed_route("list_tables")
-    async def list_tables(user: SoftmaxUser) -> list[TableInfo]:
+    async def list_tables(user: AuthContext = TEAM_AUTH) -> list[TableInfo]:
         try:
             async with db_session(read_only=True) as session:
                 tables_query = text("""
@@ -100,7 +101,10 @@ def create_sql_router() -> APIRouter:
 
     @router.get("/tables/{table_name}/schema")
     @timed_route("get_table_schema")
-    async def get_table_schema(table_name: str, user: SoftmaxUser) -> TableSchema:
+    async def get_table_schema(
+        table_name: str,
+        user: AuthContext = TEAM_AUTH,
+    ) -> TableSchema:
         try:
             if table_name == "schema_migrations":
                 raise HTTPException(status_code=403, detail="Access to schema_migrations table is not allowed")
@@ -148,7 +152,10 @@ def create_sql_router() -> APIRouter:
 
     @router.post("/query")
     @timed_route("execute_sql_query")
-    async def execute_query(request: SQLQueryRequest, user: SoftmaxUser) -> SQLQueryResponse:
+    async def execute_query(
+        request: SQLQueryRequest,
+        user: AuthContext = TEAM_AUTH,
+    ) -> SQLQueryResponse:
         try:
             query_lower = request.query.lower()
             if "schema_migrations" in query_lower:
@@ -197,7 +204,10 @@ def create_sql_router() -> APIRouter:
 
     @router.post("/generate-query")
     @timed_route("generate_ai_query")
-    async def generate_ai_query(request: AIQueryRequest, user: SoftmaxUser) -> AIQueryResponse:
+    async def generate_ai_query(
+        request: AIQueryRequest,
+        user: AuthContext = TEAM_AUTH,
+    ) -> AIQueryResponse:
         """Generate a SQL query from natural language description using Claude."""
         # Fetch all table schemas in parallel
         tables = await list_tables(user)

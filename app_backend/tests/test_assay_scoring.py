@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from metta.app_backend.auth import User
+from metta.app_backend.auth import AuthContext
 from metta.app_backend.queries import policy_queries
 from metta.app_backend.scoring import (
     DiagnoseAxis,
@@ -20,7 +20,7 @@ from metta.app_backend.scoring import (
 )
 from metta.app_backend.test_support.client_adapter import get_user_headers
 
-_OTHER_USER = User(id="other@example.com", email="other@example.com", is_softmax_team_member=False)
+_OTHER_USER = AuthContext(id="other@example.com", email="other@example.com", is_softmax_team_member=False)
 
 _MISSION: dict[str, Any] = {
     "mission_name": "harvest_solo",

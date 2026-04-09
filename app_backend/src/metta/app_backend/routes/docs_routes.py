@@ -16,32 +16,30 @@ How visibility is determined:
 4. The internal spec always includes every endpoint. Never use FastAPI's `include_in_schema=False`
    — it hides endpoints from both specs.
 
-Auth types (ExternalUser, SoftmaxUser, SoftmaxAdmin, etc.) are enforced at runtime and are independent of
-spec visibility. A SoftmaxUser endpoint on a @public_api router will appear in the public
+Auth policies (`require_auth`, `maybe_auth`, `no_auth`) are enforced at runtime and are independent of
+spec visibility. A softmax-only endpoint on a `@public_api` router will appear in the public
 docs; external callers will simply get 403.
 """
 
 import copy
-import inspect
 from collections.abc import Callable
 from functools import wraps
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.routing import APIRoute
 
 from metta.app_backend.auth import (
-    ExternalUser,
-    MaybeAuthenticatedUser,
-    NoAuthRequired,
-    SoftmaxAdmin,
-    SoftmaxUser,
-    SoftmaxUserSubject,
-    UserSubject,
+    AuthMode,
+    get_route_auth_policy,
+    no_auth,
+    require_auth,
 )
 
 HTTP_METHODS = {"get", "post", "put", "patch", "delete", "options", "head", "trace"}
+PUBLIC_AUTH = Depends(no_auth())
+TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
 
 
 def public_api[T: Callable[..., APIRouter]](fn: T) -> T:
@@ -134,26 +132,18 @@ def _public_openapi(full_schema: dict, public_tags: set[str], excluded_paths: se
 
 
 def _inject_operation_security(schema: dict, app: object) -> None:
-    """Add per-operation ``security`` based on endpoint auth types."""
+    """Add per-operation ``security`` based on endpoint auth policies."""
     security_map: dict[tuple[str, str], list] = {}
     for route in getattr(app, "routes", []):
         if not isinstance(route, APIRoute):
             continue
-        sig = inspect.signature(route.endpoint)
+        policy = get_route_auth_policy(route)
         security = None
-        for param in sig.parameters.values():
-            if param.annotation in {
-                ExternalUser,
-                SoftmaxUser,
-                UserSubject,
-                SoftmaxUserSubject,
-                SoftmaxAdmin,
-            }:
+        if policy is not None:
+            if policy.mode == AuthMode.REQUIRED:
                 security = [{"BearerAuth": []}]
-                break
-            if param.annotation is MaybeAuthenticatedUser:
+            elif policy.mode == AuthMode.OPTIONAL:
                 security = [{"BearerAuth": []}, {}]
-                break
         if security is not None:
             for method in route.methods or []:
                 security_map[(route.path, method.lower())] = security
@@ -201,17 +191,17 @@ def create_docs_router(app, public_tags: set[str], internal_description: str | N
     app.openapi = public_openapi  # type: ignore[method-assign]
 
     @router.get("/docs")
-    async def public_docs(_user: NoAuthRequired) -> HTMLResponse:
+    async def public_docs(_user: None = PUBLIC_AUTH) -> HTMLResponse:
         return _swagger_html("openapi.json")
 
     @router.get("/internal/openapi.json")
-    async def internal_openapi(_user: SoftmaxUser) -> JSONResponse:
+    async def internal_openapi(_user=TEAM_AUTH) -> JSONResponse:
         if _full_schema is None:
             public_openapi()
         return JSONResponse(_full_schema)
 
     @router.get("/internal/docs")
-    async def internal_docs(_user: SoftmaxUser) -> HTMLResponse:
+    async def internal_docs(_user=TEAM_AUTH) -> HTMLResponse:
         return _swagger_html("openapi.json")
 
     return router

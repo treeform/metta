@@ -124,9 +124,11 @@ def softmax_headers() -> dict[str, str]:
 @pytest.fixture
 def regular_headers() -> dict[str, str]:
     """Authentication headers for a regular (non-softmax) user."""
-    from metta.app_backend.auth import User  # noqa: PLC0415
+    from metta.app_backend.auth import AuthContext  # noqa: PLC0415
 
-    return get_user_headers(User(id="regular@example.com", email="regular@example.com", is_softmax_team_member=False))
+    return get_user_headers(
+        AuthContext(id="regular@example.com", email="regular@example.com", is_softmax_team_member=False)
+    )
 
 
 @pytest.fixture(autouse=True)

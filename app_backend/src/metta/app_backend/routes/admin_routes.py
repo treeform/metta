@@ -1,17 +1,19 @@
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlmodel import col, select
 
-from metta.app_backend.auth import SoftmaxAdmin
+from metta.app_backend.auth import AuthContext, require_auth
 from metta.app_backend.database import ReadDbSession
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import Pool, PoolPlayer, Season
 from metta.app_backend.models.user_settings import UserSettings
 from metta.app_backend.user_data import UserRow, load_all_users
+
+ADMIN_AUTH = Depends(require_auth(require_softmax_admin=True))
 
 
 class AdminUserReportRow(UserRow):
@@ -142,7 +144,10 @@ def create_admin_router() -> APIRouter:
     router = APIRouter(prefix="/admin", tags=["admin"])
 
     @router.get("/users")
-    async def admin_users_report(_user: SoftmaxAdmin, session: ReadDbSession) -> AdminUsersReportResponse:
+    async def admin_users_report(
+        session: ReadDbSession,
+        _user: AuthContext = ADMIN_AUTH,
+    ) -> AdminUsersReportResponse:
         users = await _load_users_or_503()
         user_ids = [user.id for user in users]
         softmax_admin_ids = await _load_softmax_admin_ids(session, user_ids)
@@ -161,7 +166,11 @@ def create_admin_router() -> APIRouter:
         return AdminUsersReportResponse(users=rows)
 
     @router.get("/users/{user_id}")
-    async def admin_user_detail(user_id: str, _user: SoftmaxAdmin, session: ReadDbSession) -> AdminUserDetailResponse:
+    async def admin_user_detail(
+        user_id: str,
+        session: ReadDbSession,
+        _user: AuthContext = ADMIN_AUTH,
+    ) -> AdminUserDetailResponse:
         users = await _load_users_or_503()
         user = next((candidate for candidate in users if candidate.id == user_id), None)
         if user is None:

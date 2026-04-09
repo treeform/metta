@@ -215,10 +215,10 @@ class TestCredentialRoutes:
         assert response.json() == {"detail": "Credential is read-only and cannot access this route"}
 
     def test_credentials_are_user_scoped(self, test_client: TestClient, regular_headers: dict[str, str]):
-        from metta.app_backend.auth import User  # noqa: PLC0415
+        from metta.app_backend.auth import AuthContext  # noqa: PLC0415
         from metta.app_backend.test_support.client_adapter import get_user_headers  # noqa: PLC0415
 
-        other_user = User(id="other_user_id", email="other@example.com", is_softmax_team_member=False)
+        other_user = AuthContext(id="other_user_id", email="other@example.com", is_softmax_team_member=False)
         other_headers = get_user_headers(other_user)
 
         response = test_client.post("/credentials", json={"name": "user-credential"}, headers=regular_headers)

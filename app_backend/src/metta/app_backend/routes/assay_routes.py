@@ -8,14 +8,14 @@ from datetime import UTC, datetime
 from urllib.parse import urlparse
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import field_validator
 from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import SQLModel, col, select
 
-from metta.app_backend.auth import ExternalUser
+from metta.app_backend.auth import AuthContext, require_auth
 from metta.app_backend.database import DbSession, WriterDbSession, db_session
 from metta.app_backend.models.assay import (
     AssayJob,
@@ -31,6 +31,7 @@ from metta.app_backend.routes.docs_routes import public_api
 from metta.app_backend.scoring import AssayResultsResponse, compute_assay_results
 
 logger = logging.getLogger(__name__)
+USER_AUTH = Depends(require_auth())
 
 _FAILURE_THRESHOLD = 0.2  # fraction of failed jobs that marks an entire run as failed
 
@@ -270,7 +271,10 @@ def create_assay_router() -> APIRouter:
 
     @router.post("/runs", response_model=AssayRunResponse, status_code=201)
     @timed_http_handler
-    async def create_assay_run(request: CreateAssayRunRequest, user: ExternalUser) -> AssayRunResponse:
+    async def create_assay_run(
+        request: CreateAssayRunRequest,
+        user: AuthContext = USER_AUTH,
+    ) -> AssayRunResponse:
         async with db_session() as session:
             pv = await session.get(PolicyVersion, request.policy_version_id)
             if pv is None:
@@ -334,7 +338,11 @@ def create_assay_router() -> APIRouter:
 
     @router.get("/runs/{run_id}")
     @timed_http_handler
-    async def get_assay_run(run_id: UUID, user: ExternalUser, session: DbSession) -> AssayRunResponse:
+    async def get_assay_run(
+        run_id: UUID,
+        session: DbSession,
+        user: AuthContext = USER_AUTH,
+    ) -> AssayRunResponse:
         run = await session.get(AssayRun, run_id)
         if run is None or run.user_id != user.id:
             raise HTTPException(status_code=404, detail="Assay run not found")
@@ -346,8 +354,8 @@ def create_assay_router() -> APIRouter:
     @router.get("/runs")
     @timed_http_handler
     async def list_assay_runs(
-        user: ExternalUser,
         session: DbSession,
+        user: AuthContext = USER_AUTH,
         policy_version_id: UUID | None = Query(default=None),
     ) -> list[AssayRunResponse]:
         query = select(AssayRun).where(col(AssayRun.user_id) == user.id).order_by(col(AssayRun.created_at).desc())
@@ -360,7 +368,11 @@ def create_assay_router() -> APIRouter:
 
     @router.get("/runs/{run_id}/results", response_model=AssayResultsResponse)
     @timed_http_handler
-    async def get_assay_results(run_id: UUID, user: ExternalUser, session: DbSession) -> AssayResultsResponse:
+    async def get_assay_results(
+        run_id: UUID,
+        session: DbSession,
+        user: AuthContext = USER_AUTH,
+    ) -> AssayResultsResponse:
         run = await session.get(AssayRun, run_id)
         if run is None or run.user_id != user.id:
             raise HTTPException(status_code=404, detail="Assay run not found")
@@ -374,7 +386,11 @@ def create_assay_router() -> APIRouter:
 
     @router.post("/runs/{run_id}/finalize", response_model=AssayRunResponse)
     @timed_http_handler
-    async def finalize_assay_run(run_id: UUID, user: ExternalUser, session: WriterDbSession) -> AssayRunResponse:
+    async def finalize_assay_run(
+        run_id: UUID,
+        session: WriterDbSession,
+        user: AuthContext = USER_AUTH,
+    ) -> AssayRunResponse:
         """Materialize terminal status for a run whose jobs have all finished.
 
         Callers (CLI --watch, CI) should POST here after polling shows all jobs done.

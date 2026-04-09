@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
-from metta.app_backend.auth import User
+from metta.app_backend.auth import AuthContext
 from metta.app_backend.user_data import Ownable, UserRow, _user_info_cache, fill_user_data, load_all_users
 
 
@@ -19,8 +19,8 @@ RESOLVE_USERS = {
 }
 LIST_USERS = {"users": list(RESOLVE_USERS.values())}
 
-SOFTMAX_USER = User(id="u1", email="admin@softmax.com", is_softmax_team_member=True)
-REGULAR_USER = User(id="u2", email="user@example.com", is_softmax_team_member=False)
+SOFTMAX_USER = AuthContext(id="u1", email="admin@softmax.com", is_softmax_team_member=True)
+REGULAR_USER = AuthContext(id="u2", email="user@example.com", is_softmax_team_member=False)
 
 
 @pytest.fixture

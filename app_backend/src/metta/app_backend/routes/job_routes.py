@@ -13,14 +13,14 @@ from urllib.parse import urlparse
 from uuid import UUID
 
 import boto3
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
-from metta.app_backend.auth import SoftmaxUser
+from metta.app_backend.auth import AuthContext, require_auth
 from metta.app_backend.database import db_session
 from metta.app_backend.episode_runner_images import (
     build_episode_runner_compat_image,
@@ -54,6 +54,7 @@ from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.user_data import Ownable, fill_user_data
 
 logger = logging.getLogger(__name__)
+TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
 
 MAX_OUTSTANDING_JOBS = 300
 
@@ -228,7 +229,10 @@ def create_job_router() -> APIRouter:
 
     @router.post("/batch")
     @timed_http_handler
-    async def create_jobs_batch(jobs: list[JobRequestCreate], user: SoftmaxUser) -> list[UUID]:
+    async def create_jobs_batch(
+        jobs: list[JobRequestCreate],
+        user: AuthContext = TEAM_AUTH,
+    ) -> list[UUID]:
         if not jobs:
             return []
 
@@ -343,7 +347,7 @@ def create_job_router() -> APIRouter:
     @router.get("")
     @timed_http_handler
     async def list_jobs(
-        user: SoftmaxUser,
+        user: AuthContext = TEAM_AUTH,
         job_type: JobType | None = Query(default=None),
         statuses: list[JobStatus] | None = Query(default=None),
         job_id: UUID | None = Query(default=None),
@@ -470,7 +474,11 @@ def create_job_router() -> APIRouter:
 
     @router.get("/{job_id}/artifacts/{artifact_type}")
     @timed_http_handler
-    async def get_job_artifact(job_id: UUID, artifact_type: str, _user: SoftmaxUser) -> Response:
+    async def get_job_artifact(
+        job_id: UUID,
+        artifact_type: str,
+        _user: AuthContext = TEAM_AUTH,
+    ) -> Response:
         if artifact_type not in ARTIFACT_TYPES:
             raise HTTPException(status_code=400, detail=f"Unknown artifact type: {artifact_type}")
 
@@ -486,7 +494,10 @@ def create_job_router() -> APIRouter:
 
     @router.get("/{job_id}/episode-stats")
     @timed_http_handler
-    async def get_job_episode_stats(job_id: UUID, _user: SoftmaxUser) -> EpisodeStatsResponse:
+    async def get_job_episode_stats(
+        job_id: UUID,
+        _user: AuthContext = TEAM_AUTH,
+    ) -> EpisodeStatsResponse:
         async with db_session(read_only=True) as session:
             query = (
                 select(JobRequest)
@@ -540,7 +551,10 @@ def create_job_router() -> APIRouter:
 
     @router.get("/{job_id}")
     @timed_http_handler
-    async def get_job(job_id: UUID, user: SoftmaxUser) -> JobRequestResponse:
+    async def get_job(
+        job_id: UUID,
+        user: AuthContext = TEAM_AUTH,
+    ) -> JobRequestResponse:
         async with db_session(read_only=True) as session:
             query = (
                 select(JobRequest)
@@ -568,7 +582,11 @@ def create_job_router() -> APIRouter:
 
     @router.post("/{job_id}")
     @timed_http_handler
-    async def update_job(job_id: UUID, request: JobRequestUpdate, _user: SoftmaxUser) -> JobRequest:
+    async def update_job(
+        job_id: UUID,
+        request: JobRequestUpdate,
+        _user: AuthContext = TEAM_AUTH,
+    ) -> JobRequest:
         async with db_session() as session:
             result = await session.execute(select(JobRequest).where(JobRequest.id == job_id))
             job = result.scalar_one_or_none()
@@ -628,7 +646,10 @@ def create_job_router() -> APIRouter:
     # the /artifacts/{type} pattern. See job_artifacts.py for details.
     @router.get("/{job_id}/policy-logs")
     @timed_http_handler
-    async def list_policy_logs(job_id: UUID, _user: SoftmaxUser) -> list[str]:
+    async def list_policy_logs(
+        job_id: UUID,
+        _user: AuthContext = TEAM_AUTH,
+    ) -> list[str]:
         """List all policy log files for a job."""
         cfg = get_dispatch_config()
         if not cfg.EVAL_S3_BUCKET:
@@ -649,7 +670,11 @@ def create_job_router() -> APIRouter:
 
     @router.get("/{job_id}/policy-logs/{agent_idx}")
     @timed_http_handler
-    async def get_policy_log(job_id: UUID, agent_idx: int, _user: SoftmaxUser) -> Response:
+    async def get_policy_log(
+        job_id: UUID,
+        agent_idx: int,
+        _user: AuthContext = TEAM_AUTH,
+    ) -> Response:
         """Get the combined log for a specific agent by index.
 
         Returns the log content as plain text.
