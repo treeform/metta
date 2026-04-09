@@ -32,7 +32,7 @@ RUN set -eux; \
 
 WORKDIR /workspace/metta
 
-COPY --from=ghcr.io/astral-sh/uv:0.9.5 /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.11.6 /uv /uvx /bin/
 
 COPY .python-version pyproject.toml uv.lock ./
 

@@ -103,6 +103,18 @@ if ! check_cmd uv; then
   echo "uv installed successfully"
 fi
 
+# Upgrade uv if it doesn't meet the required-version from pyproject.toml
+REQUIRED_UV=$(grep -m1 'required-version' pyproject.toml | sed 's/.*>=//; s/[" ]//g')
+INSTALLED_UV=$(uv --version | awk '{print $2}')
+if [ -n "$REQUIRED_UV" ] && [ "$(printf '%s\n%s' "$REQUIRED_UV" "$INSTALLED_UV" | sort -V | head -n1)" = "$INSTALLED_UV" ] && [ "$INSTALLED_UV" != "$REQUIRED_UV" ]; then
+  echo "uv $INSTALLED_UV is below required $REQUIRED_UV, upgrading..."
+  if ! uv self update; then
+    echo "uv self update failed (uv may have been installed via a package manager)."
+    echo "Please upgrade uv to >= $REQUIRED_UV manually (e.g., 'brew upgrade uv')."
+    exit 1
+  fi
+fi
+
 # Install bootstrap dependencies (bazel, nimby, nim, git, g++) BEFORE uv sync
 # This ensures uv sync can build packages like mettagrid that require these tools
 echo "Installing bootstrap dependencies..."
