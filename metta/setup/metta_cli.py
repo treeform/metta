@@ -429,8 +429,12 @@ def cmd_run(
 @app.command(name="clean", help="Clean build artifacts and temporary files")
 def clean(
     force: Annotated[bool, typer.Option("--force", help="Force clean")] = False,
+    deep: Annotated[
+        bool,
+        typer.Option("--deep", help="Also remove large ignored dependency and cache directories"),
+    ] = False,
 ):
-    cmd_clean(force=force)
+    cmd_clean(force=force, deep=deep)
 
 
 @app.command(
