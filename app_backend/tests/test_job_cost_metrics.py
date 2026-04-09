@@ -9,8 +9,8 @@ from uuid import uuid4
 import pytest
 
 import metta.app_backend.ec2_pricing as pricing_mod
-from devops.datadog.monitors import (
-    ALL_MONITORS,
+from devops.datadog.monitors import get_all_monitor_configs
+from devops.datadog.monitors.tournament import (
     episode_length_spike_monitor,
     job_daily_cost_monitor,
 )
@@ -354,10 +354,12 @@ class TestEC2Pricing:
 
 class TestDatadogMonitor:
     def test_monitor_in_all_monitors(self):
-        assert job_daily_cost_monitor in ALL_MONITORS
+        configs = get_all_monitor_configs()
+        names = [c["name"] for c in configs]
+        assert job_daily_cost_monitor().name in names
 
     def test_monitor_structure(self):
-        m = job_daily_cost_monitor()
+        m = job_daily_cost_monitor().to_dict()
         assert m["type"] == "query alert"
         assert m["thresholds"]["critical"] == 10000
         assert m["thresholds"]["warning"] == 8000
@@ -370,15 +372,15 @@ class TestDatadogMonitor:
 
     def test_monitor_query_uses_sum_aggregation(self):
         """Must use sum:sum: for a counter to get daily total, not avg or max."""
-        q = job_daily_cost_monitor()["query"]
+        q = job_daily_cost_monitor().query
         assert q.startswith("sum(last_1d):sum:job.cost")
 
     def test_monitor_has_discord_webhook(self):
-        m = job_daily_cost_monitor()
+        m = job_daily_cost_monitor().to_dict()
         assert "@webhook-Discord" in m["message"]
 
     def test_episode_length_spike_monitor_pages_oncall(self):
-        m = episode_length_spike_monitor()
+        m = episode_length_spike_monitor().to_dict()
         assert "@webhook-Discord" in m["message"]
         assert "@oncall-on-call" in m["message"]
 

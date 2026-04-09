@@ -2,11 +2,11 @@
 
 ## Overview
 
-Monitor definitions live in `monitors.py` as factory functions returning dicts. The CLI (`cli.py`) syncs them to Datadog via `monitors_client.py`. Production sync runs on every merge to main.
+Monitor definitions live in the `monitors/` package as Pydantic `Monitor` models grouped by domain (`k8s.py`, `tournament.py`, `observatory.py`, `stable.py`). Each submodule exposes `get_monitors() -> list[Monitor]`. The CLI (`cli.py`) syncs them to Datadog via `monitors_client.py`. Production sync runs on every merge to main.
 
 ## Preview System (Spec 0036)
 
-PRs that change `monitors.py` automatically get preview monitors created in Datadog:
+PRs that change files under `monitors/` automatically get preview monitors created in Datadog:
 
 - **Trigger:** `pull_request` in `sync-datadog-monitors.yml` — runs from the PR branch so monitor code changes (refactors, multi-file splits) don't cause cross-branch compatibility issues
 - **Diffing:** `monitor_diff.py` compares branch configs against live production monitors fetched from Datadog API (tagged `env:production,managed-by:code`). Only monitors with meaningful changes (query, thresholds, options) get previews. Cosmetic changes (name, message, tags, priority) are ignored.
@@ -37,7 +37,8 @@ uv run python -m devops.datadog.cli monitors preview cleanup-orphaned
 
 | File | Purpose |
 |------|---------|
-| `monitors.py` | Monitor definitions (factory functions) |
+| `monitors/` | Monitor definitions (Pydantic models grouped by domain) |
+| `monitors/monitor_model.py` | `Monitor`, `MonitorOptions`, `MonitorType` models |
 | `monitor_diff.py` | Diffing logic (added/changed/deleted/unchanged) |
 | `monitor_preview.py` | Preview transform, production monitor loading, PR comment |
 | `cli.py` | CLI commands for sync, preview, cleanup |
