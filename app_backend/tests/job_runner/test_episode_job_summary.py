@@ -48,12 +48,34 @@ def test_episode_tags_passed_through():
     assert job.episode_tags == {"tournament_id": "t-123", "round": "1"}
 
 
+def test_policy_names_passed_through():
+    job = EpisodeSpec.model_validate(
+        {
+            "policy_uris": ["metta://policy/v1", "metta://policy/v2"],
+            "policy_names": ["alpha:v7", "beta:v3"],
+            "assignments": [0, 1],
+            "env": {"game": {"num_agents": 2}},
+        }
+    )
+    assert job.policy_names == ["alpha:v7", "beta:v3"]
+
+
 def test_missing_required_fields_raises():
     with pytest.raises(ValidationError):
         EpisodeJobSummary.model_validate({"assignments": [0]})  # missing policy_uris
 
     with pytest.raises(ValidationError):
         EpisodeJobSummary.model_validate({"policy_uris": ["s3://x"]})  # missing assignments
+
+    with pytest.raises(ValidationError, match="policy_names must have the same length as policy_uris"):
+        EpisodeSpec.model_validate(
+            {
+                "policy_uris": ["metta://policy/v1", "metta://policy/v2"],
+                "policy_names": ["alpha:v7"],
+                "assignments": [0, 1],
+                "env": {"game": {"num_agents": 2}},
+            }
+        )
 
 
 def test_inheritance_contract():
@@ -69,3 +91,8 @@ def test_episode_spec_inherits_episode_tags_with_empty_default():
     # episode_tags is inherited, not redefined — verify the field exists and defaults correctly
     assert "episode_tags" in EpisodeSpec.model_fields
     assert EpisodeSpec.model_fields["episode_tags"].is_required() is False
+
+
+def test_episode_spec_inherits_optional_policy_names():
+    assert "policy_names" in EpisodeSpec.model_fields
+    assert EpisodeSpec.model_fields["policy_names"].is_required() is False

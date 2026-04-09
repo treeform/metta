@@ -68,6 +68,7 @@ def _run_episode_docker(job: SingleEpisodeJob, out: Path, image: str, docker_pla
 
         docker_job = SingleEpisodeJob(
             policy_uris=container_policy_uris,
+            policy_names=job.policy_names,
             assignments=job.assignments,
             env=job.env,
             seed=job.seed,

@@ -14,6 +14,7 @@ def _make_job_request() -> JobRequest:
         job={
             "type": "single_episode",
             "policy_uris": ["s3://ignored/policy.zip"],
+            "policy_names": ["alpha:v7"],
             "assignments": [0],
             "env": {"name": "test-env"},
         },
@@ -55,6 +56,7 @@ def test_create_episode_job_presigns_runner_artifacts(monkeypatch, mock_k8s_clie
 
     put_body = json.loads(s3_client.put_object.call_args.kwargs["Body"].decode("utf-8"))
     assert put_body["policy_uris"] == ["presigned://get/observatory-private/cogames/submissions/policy.zip"]
+    assert put_body["policy_names"] == ["alpha:v7"]
 
 
 def test_build_presign_s3_client_uses_web_identity_for_current_role(monkeypatch, tmp_path):

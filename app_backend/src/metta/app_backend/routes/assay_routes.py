@@ -183,8 +183,15 @@ async def _create_episode_jobs(run: AssayRun, missions: list[MissionSpec]) -> li
     # Phase 1: create all JobRequest + JobPolicyVersion rows in one transaction
     db_jobs: list[tuple[JobRequest, str]] = []
     async with db_session() as session:
-        pv = await session.get(PolicyVersion, run.policy_version_id)
+        pv_stmt = (
+            select(PolicyVersion, Policy.name)
+            .join(Policy, Policy.id == PolicyVersion.policy_id)
+            .where(PolicyVersion.id == run.policy_version_id)
+        )
+        pv_row = (await session.execute(pv_stmt)).one()
+        pv, policy_name = pv_row
         s3_key = urlparse(pv.s3_path).path.lstrip("/")
+        policy_display_name = f"{policy_name}:v{pv.version}"
 
         for spec in missions:
             for episode_idx in range(spec.num_episodes):
@@ -193,6 +200,7 @@ async def _create_episode_jobs(run: AssayRun, missions: list[MissionSpec]) -> li
                 job_spec = {
                     "env": env_config,
                     "policy_uris": [f"metta://policy/{run.policy_version_id}"],
+                    "policy_names": [policy_display_name],
                     "assignments": [0] * num_agents,
                     "seed": episode_idx,
                     "max_steps": spec.max_steps,

@@ -58,6 +58,10 @@ logger = logging.getLogger(__name__)
 MAX_OUTSTANDING_JOBS = 300
 
 
+def _format_policy_version_name(name: str, version: int) -> str:
+    return f"{name}:v{version}"
+
+
 class JobPolicyVersionSummary(BaseModel):
     position: int
     policy: PolicyVersionSummary
@@ -131,8 +135,8 @@ VALID_TRANSITIONS = {
 }
 
 
-async def _resolve_policy_uris(policy_uris: list[str]) -> list[tuple[int, UUID, str]]:
-    resolved: list[tuple[int, UUID, str]] = []
+async def _resolve_policy_uris(policy_uris: list[str]) -> list[tuple[int, UUID, str, str]]:
+    resolved: list[tuple[int, UUID, str, str]] = []
     for i, uri in enumerate(policy_uris):
         if not uri.startswith("metta://"):
             raise ValueError(f"Only metta:// policy URIs are supported, got: {uri}")
@@ -140,7 +144,7 @@ async def _resolve_policy_uris(policy_uris: list[str]) -> list[tuple[int, UUID, 
         if not pv.s3_path:
             raise ValueError(f"Policy version {pv.id} has no s3_path")
         s3_key = urlparse(pv.s3_path).path.lstrip("/")
-        resolved.append((i, pv.id, s3_key))
+        resolved.append((i, pv.id, s3_key, _format_policy_version_name(pv.policy.name, pv.version)))
     return resolved
 
 
@@ -243,8 +247,8 @@ def create_job_router() -> APIRouter:
 
         await _validate_episode_runner_images(jobs)
 
-        # Resolve metta:// policy URIs -> (position, policy_version_id, s3_key)
-        job_resolved: list[list[tuple[int, UUID, str]]] = []
+        # Resolve metta:// policy URIs -> (position, policy_version_id, s3_key, display_name)
+        job_resolved: list[list[tuple[int, UUID, str, str]]] = []
         for job_create in jobs:
             policy_uris = job_create.job.get("policy_uris", [])
             job_resolved.append(await _resolve_policy_uris(policy_uris) if policy_uris else [])
@@ -252,15 +256,25 @@ def create_job_router() -> APIRouter:
         # Create all jobs in db as pending
         db_jobs: list[JobRequest] = []
         async with db_session() as session:
-            for job_create in jobs:
-                db_job = JobRequest(**job_create.model_dump(), user_id=user.id, status=JobStatus.pending)
+            for job_create, resolved in zip(jobs, job_resolved, strict=True):
+                job_payload = dict(job_create.job)
+                if resolved:
+                    job_payload["policy_names"] = [
+                        policy_name for _, _, _, policy_name in sorted(resolved, key=lambda item: item[0])
+                    ]
+                db_job = JobRequest(
+                    job_type=job_create.job_type,
+                    job=job_payload,
+                    user_id=user.id,
+                    status=JobStatus.pending,
+                )
                 session.add(db_job)
                 db_jobs.append(db_job)
             await session.flush()
 
             # Create junction table entries
             for db_job, resolved in zip(db_jobs, job_resolved, strict=True):
-                for position, pv_id, _ in resolved:
+                for position, pv_id, _, _ in resolved:
                     session.add(JobPolicyVersion(job_id=db_job.id, position=position, policy_version_id=pv_id))
 
             await session.commit()
@@ -269,8 +283,8 @@ def create_job_router() -> APIRouter:
                 (
                     j.id,
                     j,
-                    {pos: key for pos, _, key in resolved},
-                    {pos: pv_id for pos, pv_id, _ in resolved},
+                    {pos: key for pos, _, key, _ in resolved},
+                    {pos: pv_id for pos, pv_id, _, _ in resolved},
                 )
                 for j, resolved in zip(db_jobs, job_resolved, strict=True)
             ]

@@ -104,3 +104,27 @@ class TestEpisodeJobRoutes:
 
         assert exc_info.value.response.status_code == 400
         assert "episode_runner_image" in exc_info.value.response.json()["detail"]
+
+    def test_create_jobs_injects_policy_names_for_metta_policy_uris(self, stats_client: StatsClient):
+        policy_id = stats_client.create_policy("alpha").id
+        policy_version_id = stats_client.create_policy_version(
+            policy_id,
+            policy_spec={},
+            s3_path="s3://test-bucket/cogames/submissions/policy.zip",
+        ).id
+        job_ids = stats_client.create_jobs(
+            [
+                JobRequestCreate(
+                    job_type=JobType.episode,
+                    job={
+                        "policy_uris": [f"metta://policy/{policy_version_id}"],
+                        "assignments": [0],
+                        "env": {"game": {"num_agents": 1}},
+                        "seed": 42,
+                    },
+                )
+            ]
+        )
+
+        stored_job = stats_client.get_job(job_ids[0])
+        assert stored_job.job["policy_names"] == ["alpha:v1"]
