@@ -21,8 +21,11 @@ function buildAuthConfig(): NextAuthConfig {
   if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
     providers.push(
       GitHub({
-        // Auth.js falls back to https://authjs.dev when a plain OAuth provider
-        // omits issuer, which breaks callback validation when providers return iss.
+        // Temporary workaround: GitHub callbacks currently include
+        // iss=https://github.com/login/oauth, and our current Auth.js setup
+        // rejects that response without an explicit issuer override.
+        // This is not the canonical GitHub OAuth configuration we want to rely
+        // on long-term; remove it once upstream/provider handling is fixed.
         clientId: process.env.GITHUB_CLIENT_ID,
         clientSecret: process.env.GITHUB_CLIENT_SECRET,
         issuer: "https://github.com/login/oauth",
