@@ -11,6 +11,10 @@ A nextjs app that serves MDX-based static content and dynamic content, including
 
 The site should be available at `http://localhost:3002`.
 
+If you start the full local stack with `metta dev up`, the `softmax-com`
+database is provisioned and its committed Prisma migrations are applied
+automatically before the frontend starts.
+
 ### Local Bedrock setup for Recyclopedia
 
 Softmax.com LLM calls run server-side through Amazon Bedrock from the Next.js app.

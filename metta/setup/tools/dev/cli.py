@@ -470,13 +470,13 @@ def softmax_com(
     )
 
 
-@app.command(name="softmax-com-db-migrate", help="Apply Prisma migrations to the local softmax_com database")
+@app.command(name="softmax-com-db-migrate", help="Apply committed Prisma migrations to the local softmax_com database")
 @handle_errors
 def db_migrate():
     env = base_env()
     env["DATABASE_URL"] = get_db_uri("softmax-com")
     info("Applying Prisma migrations to local softmax_com database")
-    subprocess.run(["pnpm", "db:migrate"], env=env, check=True, cwd=repo_root / "web/softmax.com")
+    subprocess.run(["pnpm", "db:migrate:deploy"], env=env, check=True, cwd=repo_root / "web/softmax.com")
 
 
 @app.command(name="watcher", help="Run the job watcher on host")

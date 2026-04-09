@@ -11,6 +11,10 @@ If you don't have the `metta` command, it has not been. It's necessary for the d
 To bring up the site locally, run:
 `metta dev softmax-com --backend local`
 
+If you start the full local stack with `metta dev up`, the `softmax-com`
+database is created and its committed Prisma migrations are applied
+automatically before the frontend starts.
+
 For first-time setup in a fresh local environment:
 
 - start Postgres: `metta dev postgres up -d`
