@@ -85,10 +85,6 @@ vi.mock("@observatory/lib/debug/useDebugPanelVisible", () => ({
   }),
 }));
 
-vi.mock("@observatory/components/AutoRefreshBadge", () => ({
-  AutoRefreshBadge: () => <span data-testid="auto-refresh-badge">Auto</span>,
-}));
-
 vi.mock("@observatory/components/ThemeToggle", () => ({
   ThemeToggle: () => <span data-testid="theme-toggle">Theme</span>,
 }));

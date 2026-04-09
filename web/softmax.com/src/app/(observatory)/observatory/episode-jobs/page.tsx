@@ -5,7 +5,6 @@ import {
   parseAsStringLiteral,
 } from "nuqs/server";
 
-import { AutoRefresh } from "@observatory/components/AutoRefresh";
 import { Card } from "@observatory/components/Card";
 import { PaginatedControls } from "@observatory/components/PaginatedControls";
 import { RefreshButton } from "@observatory/components/RefreshButton";
@@ -70,7 +69,6 @@ export default async function EpisodeJobsPage({
   return (
     <div className="mx-auto max-w-[1600px] p-5">
       <ServerDebugDrain />
-      <AutoRefresh />
       <Card title="Episode Jobs">
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <JobFilters seasons={seasons} selectedSeason={selectedSeasonDetail} />

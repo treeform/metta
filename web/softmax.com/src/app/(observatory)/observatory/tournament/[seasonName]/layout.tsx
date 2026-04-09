@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { FC, Suspense } from "react";
 
-import { AutoRefresh } from "@observatory/components/AutoRefresh";
 import { type LinkTab, LinkTabs } from "@observatory/components/LinkTabs";
 import { Spinner } from "@observatory/components/Spinner";
 import { GameDescription } from "@observatory/components/tournament/GameDescription";
@@ -189,7 +188,6 @@ export default async function SeasonPage({
 
   return (
     <div className="space-y-6">
-      <AutoRefresh interval={10000} />
       <Suspense fallback={<Spinner />}>
         <SeasonDetails seasonName={seasonName} />
       </Suspense>

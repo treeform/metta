@@ -12,7 +12,6 @@ import { CURRENT_TOS_VERSION } from "@/lib/tos";
 import { loadUserById } from "@/lib/user";
 import { AppProvider } from "@observatory-app/AppContext";
 import { TopMenu } from "@observatory-app/TopMenu";
-import { AutoRefreshProvider } from "@observatory/components/AutoRefreshProvider";
 import { ResetErrorProvider } from "@observatory/components/ResetErrorContext";
 import { ThemeProvider } from "@observatory/components/ThemeProvider";
 import { config } from "@observatory/config";
@@ -71,22 +70,18 @@ export default async function RootLayout({ children }: PropsWithChildren) {
                 isActuallySoftmaxTeamMember={user.isSoftmaxTeamMember}
                 isActuallySoftmaxAdmin={observatoryUser.is_softmax_admin}
               />
-              <AutoRefreshProvider>
-                <ResetErrorProvider>
-                  <div className="flex min-h-screen min-w-0 flex-col font-sans">
-                    <TopMenu
-                      currentUser={user.email}
-                      devMode={!!config.authToken}
-                    />
-                    <div className="bg-background min-w-0 flex-1">
-                      {children}
-                    </div>
-                  </div>
-                  <ServerDebugDrain />
-                  <RequestDebugPanel />
-                  <ToastContainer stacked />
-                </ResetErrorProvider>
-              </AutoRefreshProvider>
+              <ResetErrorProvider>
+                <div className="flex min-h-screen min-w-0 flex-col font-sans">
+                  <TopMenu
+                    currentUser={user.email}
+                    devMode={!!config.authToken}
+                  />
+                  <div className="bg-background min-w-0 flex-1">{children}</div>
+                </div>
+                <ServerDebugDrain />
+                <RequestDebugPanel />
+                <ToastContainer stacked />
+              </ResetErrorProvider>
             </AppProvider>
           </NuqsAdapter>
         </ThemeProvider>

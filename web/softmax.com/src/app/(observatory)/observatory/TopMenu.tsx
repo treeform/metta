@@ -30,7 +30,6 @@ import {
 import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
 import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 import { DISCORD_INVITE_URL } from "@/lib/constants";
-import { AutoRefreshBadge } from "@observatory/components/AutoRefreshBadge";
 import {
   Dropdown,
   DropdownMenu,
@@ -848,7 +847,6 @@ const DesktopTopNav: FC<{
       className="flex shrink-0 items-center gap-1.5"
       data-testid="desktop-top-nav-controls"
     >
-      <AutoRefreshBadge />
       <UtilityTooltip label="Help">
         <HelpMenuButton
           apiBaseUrl={apiBaseUrl}
@@ -944,10 +942,7 @@ const MobileNavOverlay: FC<{
             devMode={devMode}
             onNavigate={close}
           />
-          <div className="border-border-strong/70 flex min-w-0 items-center justify-between gap-3 px-4 py-3">
-            <div className="min-w-0 shrink overflow-hidden">
-              <AutoRefreshBadge />
-            </div>
+          <div className="border-border-strong/70 flex items-center justify-end gap-2 px-4 py-3">
             <div className="flex shrink-0 items-center gap-2">
               <HelpMenuButton
                 apiBaseUrl={apiBaseUrl}
