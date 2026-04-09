@@ -5,6 +5,35 @@ description:
 ---
 # Running softmax.com locally
 
+## Minimum to start
+
+Use this when you want a local `softmax.com` server talking to the production Observatory API.
+
+```bash
+for PORT in 3002 3003 3004; do
+  lsof -iTCP:${PORT} -sTCP:LISTEN -n -P >/dev/null || break
+done
+REPO=/Users/yatharth/Documents/softmax/metta/website-login-flow
+NGROK_DOMAIN="https://yatharth-softmax-dot-com-${PORT}.ngrok.app"
+lsof -iTCP:${PORT} -sTCP:LISTEN -n -P || true
+tmux has-session -t ngrok-${PORT} 2>/dev/null || tmux new-session -d -s ngrok-${PORT} "ngrok start app${PORT} --config ~/.config/ngrok/ngrok.yml --log stdout"
+uv run python -m metta.setup.tools.dev.cli postgres up -d
+uv run python -m metta.setup.tools.dev.cli softmax-com-db-migrate
+tmux kill-session -t softmax-${PORT} 2>/dev/null || true
+tmux new-session -d -s softmax-${PORT} "cd ${REPO} && env NEXTAUTH_URL='${NGROK_DOMAIN}' uv run python -m metta.setup.tools.dev.cli softmax-com --backend prod --port ${PORT}"
+curl -fsS ${NGROK_DOMAIN}/api/auth/providers | jq .
+curl -fsS http://127.0.0.1:${PORT}/api/health
+tmux capture-pane -p -t softmax-${PORT}:0.0 | tail -n 40
+```
+
+Notes:
+
+- `softmax.com` still needs the local `softmax-com` Postgres database even when `--backend prod` is used. `--backend prod`
+  only switches Observatory API calls to production.
+- On a routine restart, do not re-run migrations unless schema/setup changed. `softmax-com-db-migrate` is only needed if the
+  local auth DB may not be initialized yet.
+
+
 ## Overview
 
 **Observatory API service.** This service consists of:
@@ -81,6 +110,15 @@ What to look for:
 - for a production Observatory backend, the website process uses the real
   production `OBSERVATORY_AUTH_SECRET` from `observatory-backend-env`
 
+Before starting the website, make sure the local website auth DB is available:
+
+```bash
+uv run python -m metta.setup.tools.dev.cli postgres up -d
+```
+
+If Docker or OrbStack is not running, the website may still boot, but `/api/health` will return `503` because Prisma cannot
+reach `127.0.0.1:5432`.
+
 
 
 ## Starting ngrok tunnels
@@ -143,6 +181,8 @@ Verify:
 curl -fsS https://<your-ngrok-domain>/api/auth/providers
 tmux capture-pane -p -t ngrok-<port>:0.0 | tail -n 40
 ```
+
+If `ngrok-<port>` already exists, reuse it instead of restarting it.
 
 
 ## Starting observatory locally
@@ -372,6 +412,8 @@ wrong `LOGIN_SERVICE_URL`.
 - **Tokens are issuer-scoped.** A token minted by `https://yatharth-metta-3002-20260316-1522.ngrok.app/api` is valid there, but not necessarily at `https://softmax.com/api`.
 - If the website signs in successfully but internal-only pages still do not appear, inspect `GitHubTeamMember` rows in the `softmax.com` DB.
 - If some internal-only UI appears but backend-backed pages still deny access, check for an `OBSERVATORY_AUTH_SECRET` mismatch or a missing `OBSERVATORY_AUTH_SECRET` on the website process.
+- If `/api/health` returns `503` with `Can't reach database server at 127.0.0.1:5432`, this means the local `softmax-com` Postgres database is down. Commonly Docker or OrbStack is not running. Fix is `uv run python -m metta.setup.tools.dev.cli postgres up -d`. Confirm with `curl -fsS http://127.0.0.1:<port>/api/health`. If `postgres up -d` fails with a Docker socket error, start Docker/OrbStack first.
+- If you get `prisma: command not found`, the cause is the JS workspace install is missing or incomplete. Fix is `pnpm -C web/softmax.com exec prisma --version`. If that fails, install workspace dependencies before retrying.
 
 
 ## Integration
