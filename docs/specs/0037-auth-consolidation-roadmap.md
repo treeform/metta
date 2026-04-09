@@ -133,9 +133,9 @@ Backend work:
 Frontend and client work:
 
 - [ ] Update the Observatory credentials UI to describe player credentials as capable of upload and submission.
-- [ ] Add a supported player-session flow in softmax-cli and cogames so a user can select a player, mint a short-lived
+- [x] Add a supported player-session flow in softmax-cli and cogames so a user can select a player, mint a short-lived
   player token, and use that token for subsequent commands without manual token juggling.
-- [ ] Ensure `/whoami` and any client-facing status commands clearly surface the active `subject_type`, `subject_id`,
+- [x] Ensure `/whoami` and any client-facing status commands clearly surface the active `subject_type`, `subject_id`,
   and owner user.
 
 Success criteria:
