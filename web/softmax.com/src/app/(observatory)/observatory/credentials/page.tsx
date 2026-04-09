@@ -15,7 +15,8 @@ export default function CredentialsPage() {
           <p className="text-foreground-muted max-w-5xl text-balance">
             Manage user and player credentials. User credentials authenticate as
             your account, while player credentials authenticate as a specific
-            player identity you own.
+            player identity you own and can be used for player-scoped upload and
+            submission workflows.
           </p>
         </div>
 
@@ -43,8 +44,9 @@ export default function CredentialsPage() {
               <p className="text-foreground-muted max-w-5xl text-balance">
                 Players are first-class competition identities. Create a player,
                 mint a credential, copy the token once, and use it to identify a
-                player-scoped context. Player credentials are read-only for now;
-                upload and submission flows remain user-owned.
+                player-scoped context. Player credentials can upload policies
+                and submit them to seasons, whether you use the token directly
+                or switch into a player session from the CLI.
               </p>
             </div>
             <CreatePlayerModal />

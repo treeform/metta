@@ -56,7 +56,7 @@ checks to the route.
 ## Goals
 
 - [ ] Normal user, player, and automation flows all resolve through the same backend principal model.
-- [ ] Player credentials support the intended upload and submission workflows as a supported product surface, not an
+- [x] Player credentials support the intended upload and submission workflows as a supported product surface, not an
       incidental backend capability.
 - [x] Policy-version records preserve the acting principal so we know whether an upload was performed by a user or by a
       specific player.
@@ -132,7 +132,7 @@ Backend work:
 
 Frontend and client work:
 
-- [ ] Update the Observatory credentials UI to describe player credentials as capable of upload and submission.
+- [x] Update the Observatory credentials UI to describe player credentials as capable of upload and submission.
 - [x] Add a supported player-session flow in softmax-cli and cogames so a user can select a player, mint a short-lived
   player token, and use that token for subsequent commands without manual token juggling.
 - [x] Ensure `/whoami` and any client-facing status commands clearly surface the active `subject_type`, `subject_id`,
