@@ -2532,4 +2532,289 @@ def create_tournament_router() -> APIRouter:
             result.setdefault(str(pv_id), []).append(season_name)
         return result
 
+    # ── User dashboard endpoints ───────────────────────────────────────────
+
+    class MyPolicySeason(BaseModel):
+        season_name: str
+        pool_name: str
+        rank: int | None = Field(default=None, description="1-indexed position, None if unranked")
+        total_ranked: int = 0
+        score: float | None = None
+        match_count: int = 0
+        retired: bool = False
+
+    class MyPolicySummary(BaseModel):
+        policy_id: UUID
+        policy_name: str
+        latest_version: int
+        latest_version_id: UUID
+        version_count: int
+        created_at: datetime
+        seasons: list[MyPolicySeason]
+
+    class RecentMatchSummary(BaseModel):
+        match_id: UUID
+        season_name: str
+        pool_name: str
+        status: str
+        policy_version_id: UUID
+        policy_name: str
+        policy_version: int
+        score: float | None
+        opponent_count: int
+        completed_at: datetime | None
+        created_at: datetime
+
+    class MyQuickStats(BaseModel):
+        total_policies: int
+        total_versions: int
+        total_matches_played: int
+        best_rank: int | None = None
+        best_rank_season: str | None = None
+        seasons_entered: int = 0
+
+    class MyDashboardResponse(BaseModel):
+        policies: list[MyPolicySummary]
+        recent_matches: list[RecentMatchSummary]
+        stats: MyQuickStats
+
+    async def _build_user_dashboard(
+        session: AsyncSession,
+        user_id: str,
+        *,
+        is_softmax: bool,
+    ) -> MyDashboardResponse:
+        """Shared logic for building a user dashboard (used by both /my-dashboard and /users/{user_id})."""
+        policy_rows = (
+            await session.execute(
+                select(
+                    col(Policy.id),  # type: ignore[arg-type]
+                    col(Policy.name),  # type: ignore[arg-type]
+                    col(Policy.created_at),  # type: ignore[arg-type]
+                    func.count(col(PolicyVersion.id)).label("version_count"),
+                    func.max(col(PolicyVersion.version)).label("latest_version"),
+                )
+                .join(PolicyVersion, col(PolicyVersion.policy_id) == col(Policy.id))
+                .where(Policy.user_id == user_id)
+                .group_by(col(Policy.id), col(Policy.name), col(Policy.created_at))
+                .order_by(col(Policy.created_at).desc())
+            )
+        ).all()
+
+        if not policy_rows:
+            return MyDashboardResponse(
+                policies=[],
+                recent_matches=[],
+                stats=MyQuickStats(total_policies=0, total_versions=0, total_matches_played=0),
+            )
+
+        policy_ids = [pid for pid, *_ in policy_rows]
+
+        latest_pvs = (
+            await session.execute(
+                select(PolicyVersion.policy_id, PolicyVersion.id, PolicyVersion.version)
+                .where(col(PolicyVersion.policy_id).in_(policy_ids))
+                .order_by(PolicyVersion.policy_id, col(PolicyVersion.version).desc())
+            )
+        ).all()
+        latest_pv_by_policy: dict[UUID, tuple[UUID, int]] = {}
+        for pv_policy_id, pv_id, pv_version in latest_pvs:
+            if pv_policy_id not in latest_pv_by_policy:
+                latest_pv_by_policy[pv_policy_id] = (pv_id, pv_version)
+
+        all_pv_ids = list(
+            (await session.execute(select(PolicyVersion.id).where(col(PolicyVersion.policy_id).in_(policy_ids))))
+            .scalars()
+            .all()
+        )
+
+        season_filter = col(Season.public).is_(True) if not is_softmax else True
+        membership_rows = (
+            await session.execute(
+                select(
+                    PolicyVersion.policy_id,
+                    PoolPlayer.policy_version_id,
+                    col(Pool.name).label("pool_name"),  # type: ignore[arg-type]
+                    col(Season.name).label("season_name"),  # type: ignore[arg-type]
+                    col(Season.id).label("season_id"),  # type: ignore[arg-type]
+                    PoolPlayer.retired,
+                )
+                .select_from(PoolPlayer)
+                .join(PoolPlayer.pool)
+                .join(Pool.season)
+                .join(PoolPlayer.policy_version)
+                .where(col(PoolPlayer.policy_version_id).in_(all_pv_ids))
+                .where(col(Season.canonical).is_(True))
+                .where(col(Season.disabled_at).is_(None))
+                .where(season_filter)
+            )
+        ).all()
+
+        # Group memberships by season and collect season_ids for batch fetching
+        season_memberships: dict[str, list[tuple[UUID, UUID, str, UUID, bool]]] = {}
+        season_ids: dict[str, UUID] = {}
+        for policy_id, pv_id, pool_name, season_name, season_id, retired in membership_rows:
+            if season_name not in tournament_registry.SEASONS:
+                continue
+            season_ids.setdefault(season_name, season_id)
+            season_memberships.setdefault(season_name, []).append((policy_id, pv_id, pool_name, season_id, retired))
+
+        # Fetch all leaderboards concurrently
+        async def _fetch_leaderboard(sname: str) -> tuple[str, list]:
+            commissioner = await build_commissioner(sname, season_id=season_ids[sname])
+            lb = await commissioner.get_leaderboard_with_stats(pool_name=None)
+            return sname, lb
+
+        leaderboard_results = await asyncio.gather(*[_fetch_leaderboard(sn) for sn in season_memberships])
+
+        # Build indexed lookup: season -> pv_id -> (rank, score, match_count)
+        leaderboard_index: dict[str, dict[UUID, tuple[int, float, int]]] = {}
+        leaderboard_sizes: dict[str, int] = {}
+        for sname, lb in leaderboard_results:
+            leaderboard_sizes[sname] = len(lb)
+            idx: dict[UUID, tuple[int, float, int]] = {}
+            for i, entry in enumerate(lb):
+                idx[entry.policy_version_id] = (i + 1, entry.score, entry.match_count)
+            leaderboard_index[sname] = idx
+
+        seasons_by_policy: dict[UUID, list[MyPolicySeason]] = {}
+        for sname, members in season_memberships.items():
+            idx = leaderboard_index.get(sname, {})
+            total_ranked = leaderboard_sizes.get(sname, 0)
+            for policy_id, pv_id, pool_name, _season_id, retired in members:
+                rank_data = idx.get(pv_id)
+                rank = rank_data[0] if rank_data else None
+                score = rank_data[1] if rank_data else None
+                match_count = rank_data[2] if rank_data else 0
+                seasons_by_policy.setdefault(policy_id, []).append(
+                    MyPolicySeason(
+                        season_name=sname,
+                        pool_name=pool_name or "default",
+                        rank=rank,
+                        total_ranked=total_ranked,
+                        score=score,
+                        match_count=match_count,
+                        retired=retired,
+                    )
+                )
+
+        policies: list[MyPolicySummary] = []
+        for pid, pname, pcreated, vcount, _latest_v in policy_rows:
+            latest_pv_id, latest_version = latest_pv_by_policy[pid]
+            policies.append(
+                MyPolicySummary(
+                    policy_id=pid,
+                    policy_name=pname,
+                    latest_version=latest_version,
+                    latest_version_id=latest_pv_id,
+                    version_count=vcount,
+                    created_at=pcreated,
+                    seasons=seasons_by_policy.get(pid, []),
+                )
+            )
+
+        match_subq = (
+            select(MatchPlayer.match_id)
+            .join(MatchPlayer.pool_player)
+            .join(PoolPlayer.policy_version)
+            .join(PolicyVersion.policy)
+            .where(Policy.user_id == user_id)
+        )
+        recent_match_rows = (
+            await session.execute(
+                select(
+                    Match.id,
+                    Match.status,
+                    Match.completed_at,
+                    Match.created_at,
+                    col(Pool.name).label("pool_name"),  # type: ignore[arg-type]
+                    col(Season.name).label("season_name"),  # type: ignore[arg-type]
+                    MatchPlayer.score,
+                    MatchPlayer.policy_index,
+                    col(PolicyVersion.id).label("pv_id"),  # type: ignore[arg-type]
+                    col(PolicyVersion.version).label("pv_version"),  # type: ignore[arg-type]
+                    col(Policy.name).label("policy_name"),  # type: ignore[arg-type]
+                    func.count(MatchPlayer.id).over(partition_by=Match.id).label("total_players"),
+                )
+                .select_from(Match)
+                .join(Match.pool)
+                .join(Pool.season)
+                .join(Match.players)
+                .join(MatchPlayer.pool_player)
+                .join(PoolPlayer.policy_version)
+                .join(PolicyVersion.policy)
+                .where(col(Match.id).in_(match_subq))
+                .where(Policy.user_id == user_id)
+                .where(col(Season.canonical).is_(True))
+                .where(season_filter)
+                .order_by(col(Match.created_at).desc())
+                .limit(20)
+            )
+        ).all()
+
+        recent_matches: list[RecentMatchSummary] = []
+        seen_match_ids: set[UUID] = set()
+        for row in recent_match_rows:
+            if row.id in seen_match_ids:
+                continue
+            seen_match_ids.add(row.id)
+            recent_matches.append(
+                RecentMatchSummary(
+                    match_id=row.id,
+                    season_name=row.season_name,
+                    pool_name=row.pool_name or "default",
+                    status=row.status.value,
+                    policy_version_id=row.pv_id,
+                    policy_name=row.policy_name,
+                    policy_version=row.pv_version,
+                    score=row.score,
+                    opponent_count=max(0, row.total_players - 1),
+                    completed_at=row.completed_at,
+                    created_at=row.created_at,
+                )
+            )
+
+        best_rank: int | None = None
+        best_rank_season: str | None = None
+        all_seasons: set[str] = set()
+        for p in policies:
+            for s in p.seasons:
+                all_seasons.add(s.season_name)
+                if s.rank is not None and (best_rank is None or s.rank < best_rank):
+                    best_rank = s.rank
+                    best_rank_season = s.season_name
+
+        return MyDashboardResponse(
+            policies=policies,
+            recent_matches=recent_matches,
+            stats=MyQuickStats(
+                total_policies=len(policies),
+                total_versions=sum(p.version_count for p in policies),
+                total_matches_played=sum(s.match_count for p in policies for s in p.seasons),
+                best_rank=best_rank,
+                best_rank_season=best_rank_season,
+                seasons_entered=len(all_seasons),
+            ),
+        )
+
+    @router.get("/my-dashboard")
+    @timed_http_handler
+    async def get_my_dashboard(
+        user: AuthContext = USER_AUTH,
+        session: AsyncSession = Depends(get_session),
+    ) -> MyDashboardResponse:
+        """Get the authenticated user's dashboard."""
+        return await _build_user_dashboard(session, user.id, is_softmax=user.is_softmax_team_member)
+
+    @router.get("/users/{user_id}")
+    @timed_http_handler
+    async def get_player_profile(
+        user_id: str,
+        user: AuthContext | None = OPTIONAL_AUTH,
+        session: AsyncSession = Depends(get_session),
+    ) -> MyDashboardResponse:
+        """Get a player's public profile: policies, rankings, recent matches."""
+        is_softmax = user is not None and user.is_softmax_team_member
+        return await _build_user_dashboard(session, user_id, is_softmax=is_softmax)
+
     return router

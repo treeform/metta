@@ -7,6 +7,7 @@ import { auth } from "@/lib/auth";
 import { loadUserById } from "@/lib/user";
 import { InkSection } from "@observatory/components/InkSection";
 import { StandardPageLayout } from "@observatory/components/layouts/StandardPageLayout";
+import { MyDashboardContent } from "@observatory/components/MyDashboardContent";
 import type { MyHomeSummary, SeasonSummary } from "@observatory/lib/repo";
 import { getRepo } from "@observatory/lib/repo/server";
 import {
@@ -213,10 +214,27 @@ export default async function HomePage() {
   }
 
   const repo = await getRepo();
-  const [currentUser, seasons] = await Promise.all([
+  const [currentUser, seasons, dashboard] = await Promise.all([
     loadUserById(userId),
     repo.getSeasons(),
+    repo.getMyDashboard(),
   ]);
+
+  if (dashboard.policies.length > 0) {
+    return (
+      <StandardPageLayout>
+        <div className="space-y-1">
+          <h1 className="text-foreground text-2xl font-semibold">
+            My Dashboard
+          </h1>
+          <p className="text-foreground-muted text-sm">
+            Your policies, rankings, and recent match activity
+          </p>
+        </div>
+        <MyDashboardContent dashboard={dashboard} />
+      </StandardPageLayout>
+    );
+  }
   const homeSummary: MyHomeSummary = await repo.getMyHomeSummary();
   const firstName = getFirstName(currentUser?.name ?? session.user?.name);
   const hasSubmission = homeSummary.has_submission;

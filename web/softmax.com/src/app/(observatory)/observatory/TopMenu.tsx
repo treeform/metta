@@ -49,6 +49,7 @@ import {
   episodeJobsRoute,
   homeRoute,
   leaderboardRoute,
+  myDashboardRoute,
   myPoliciesRoute,
   pantheonRoute,
   policiesRoute,

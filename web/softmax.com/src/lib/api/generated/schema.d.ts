@@ -720,6 +720,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/tournament/my-dashboard": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get My Dashboard
+     * @description Get the authenticated user's dashboard.
+     */
+    get: operations["get_my_dashboard_tournament_my_dashboard_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/tournament/users/{user_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Player Profile
+     * @description Get a player's public profile: policies, rankings, recent matches.
+     */
+    get: operations["get_player_profile_tournament_users__user_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/players": {
     parameters: {
       query?: never;
@@ -1490,6 +1530,14 @@ export interface components {
        */
       max_steps: number;
     };
+    /** MyDashboardResponse */
+    MyDashboardResponse: {
+      /** Policies */
+      policies: components["schemas"]["MyPolicySummary"][];
+      /** Recent Matches */
+      recent_matches: components["schemas"]["RecentMatchSummary"][];
+      stats: components["schemas"]["MyQuickStats"];
+    };
     /** MyHomeSummary */
     MyHomeSummary: {
       /**
@@ -1518,6 +1566,79 @@ export interface components {
        * @description Most recent policy entries in the current season, limited for home-page display
        */
       recent_current_season_entries?: components["schemas"]["HomeRecentSeasonEntrySummary"][];
+    };
+    /** MyPolicySeason */
+    MyPolicySeason: {
+      /** Season Name */
+      season_name: string;
+      /** Pool Name */
+      pool_name: string;
+      /**
+       * Rank
+       * @description 1-indexed position, None if unranked
+       */
+      rank?: number | null;
+      /**
+       * Total Ranked
+       * @default 0
+       */
+      total_ranked: number;
+      /** Score */
+      score?: number | null;
+      /**
+       * Match Count
+       * @default 0
+       */
+      match_count: number;
+      /**
+       * Retired
+       * @default false
+       */
+      retired: boolean;
+    };
+    /** MyPolicySummary */
+    MyPolicySummary: {
+      /**
+       * Policy Id
+       * Format: uuid
+       */
+      policy_id: string;
+      /** Policy Name */
+      policy_name: string;
+      /** Latest Version */
+      latest_version: number;
+      /**
+       * Latest Version Id
+       * Format: uuid
+       */
+      latest_version_id: string;
+      /** Version Count */
+      version_count: number;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Seasons */
+      seasons: components["schemas"]["MyPolicySeason"][];
+    };
+    /** MyQuickStats */
+    MyQuickStats: {
+      /** Total Policies */
+      total_policies: number;
+      /** Total Versions */
+      total_versions: number;
+      /** Total Matches Played */
+      total_matches_played: number;
+      /** Best Rank */
+      best_rank?: number | null;
+      /** Best Rank Season */
+      best_rank_season?: string | null;
+      /**
+       * Seasons Entered
+       * @default 0
+       */
+      seasons_entered: number;
     };
     /** PlayerCreateRequest */
     PlayerCreateRequest: {
@@ -1968,6 +2089,40 @@ export interface components {
        * @enum {string}
        */
       status: "complete" | "active" | "pending";
+    };
+    /** RecentMatchSummary */
+    RecentMatchSummary: {
+      /**
+       * Match Id
+       * Format: uuid
+       */
+      match_id: string;
+      /** Season Name */
+      season_name: string;
+      /** Pool Name */
+      pool_name: string;
+      /** Status */
+      status: string;
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /** Policy Name */
+      policy_name: string;
+      /** Policy Version */
+      policy_version: number;
+      /** Score */
+      score: number | null;
+      /** Opponent Count */
+      opponent_count: number;
+      /** Completed At */
+      completed_at: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
     };
     /** ScorePoliciesLeaderboardEntry */
     ScorePoliciesLeaderboardEntry: {
@@ -3768,6 +3923,57 @@ export interface operations {
           "application/json": {
             [key: string]: string[];
           };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_my_dashboard_tournament_my_dashboard_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MyDashboardResponse"];
+        };
+      };
+    };
+  };
+  get_player_profile_tournament_users__user_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MyDashboardResponse"];
         };
       };
       /** @description Validation Error */

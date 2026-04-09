@@ -208,6 +208,14 @@ export function authLoginRoute() {
   return "/observatory/auth/login";
 }
 
+export function myDashboardRoute() {
+  return "/observatory/me";
+}
+
 export function policyOverviewRoute(policyId: string) {
   return `/observatory/policies/${policyId}/overview`;
+}
+
+export function userRoute(userId: string) {
+  return `/observatory/users/${encodeURIComponent(userId)}`;
 }

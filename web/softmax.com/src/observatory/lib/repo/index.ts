@@ -18,6 +18,7 @@ import type {
   JobStatus,
   LeaderboardEntry,
   MembershipHistoryEntry,
+  MyDashboardResponse,
   MyHomeSummary,
   PoliciesResponse,
   PlayerCredentialCreateResponse,
@@ -79,7 +80,11 @@ export type {
   JobStatus,
   LeaderboardEntry,
   MembershipHistoryEntry,
+  MyDashboardResponse,
   MyHomeSummary,
+  MyPolicySeason,
+  MyPolicySummary,
+  MyQuickStats,
   PoliciesResponse,
   PlayerCredentialCreateResponse,
   PlayerCredentialResponseBase,
@@ -95,6 +100,7 @@ export type {
   PoolInfo,
   PoolMembership,
   ProgressResponse,
+  RecentMatchSummary,
   ScorePoliciesLeaderboardEntry,
   SeasonDetail,
   SeasonLeaderboardQuery,
@@ -1023,6 +1029,10 @@ export class Repo {
 
   // ── User / lineage endpoints ──────────────────────────────────────────
 
+  async getMyDashboard(): Promise<MyDashboardResponse> {
+    return this.apiCall<MyDashboardResponse>("/tournament/my-dashboard");
+  }
+
   async getPolicyRankings(policyVersionId: string): Promise<PolicyRanking[]> {
     return this.apiCall<PolicyRanking[]>(
       `/tournament/policies/${encodePathSegment(policyVersionId)}/rankings`,
@@ -1041,6 +1051,12 @@ export class Repo {
     const query = searchParams.toString();
     return this.apiCall<SeasonMatchSummary[]>(
       `/tournament/policies/${encodePathSegment(policyVersionId)}/cross-season-matches${query ? `?${query}` : ""}`,
+    );
+  }
+
+  async getPlayerProfile(userId: string): Promise<MyDashboardResponse> {
+    return this.apiCall<MyDashboardResponse>(
+      `/tournament/users/${encodePathSegment(userId)}`,
     );
   }
 

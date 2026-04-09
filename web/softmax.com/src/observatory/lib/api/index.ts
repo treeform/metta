@@ -252,6 +252,13 @@ export type PlayerCredentialResponseBase =
 export type PlayerCredentialCreateResponse =
   Schemas["PlayerCredentialCreateResponse"];
 
+// ── User dashboard ─────────────────────────────────────────────────────
+export type MyPolicySeason = Schemas["MyPolicySeason"];
+export type MyPolicySummary = Schemas["MyPolicySummary"];
+export type RecentMatchSummary = Schemas["RecentMatchSummary"];
+export type MyQuickStats = Schemas["MyQuickStats"];
+export type MyDashboardResponse = Schemas["MyDashboardResponse"];
+
 // ── Bedrock Usage ──
 export type BedrockUsageRow = Schemas["BedrockUsageRow"];
 export type BedrockUsageResponse = Schemas["BedrockUsageResponse"];
