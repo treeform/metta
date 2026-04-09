@@ -9,6 +9,7 @@ from sqlmodel import col, select
 from metta.app_backend.database import db_session
 from metta.app_backend.models.credentials import Credential
 from metta.app_backend.models.players import Player
+from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.models.tournament import Season
 
 
@@ -236,6 +237,12 @@ async def test_player_credentials_can_submit_policies(
     assert mock_s3.head_object.await_args is not None
     assert mock_s3.head_object.await_args.kwargs["Key"] == presigned_body["s3_key"]
 
+    async with db_session(read_only=True) as session:
+        policy_version = (
+            await session.execute(select(PolicyVersion).where(PolicyVersion.id == UUID(complete_body["id"])))
+        ).scalar_one()
+    assert policy_version.player_id == player["id"]
+
     mock_commissioner = AsyncMock()
     mock_commissioner.submit.return_value = ["entry-pool"]
     season = Season(name="test", canonical=True, public=True)
@@ -256,7 +263,11 @@ async def test_player_credentials_can_submit_policies(
         )
     assert submit.status_code == 200
     assert submit.json() == {"pools": ["entry-pool"]}
-    mock_commissioner.submit.assert_awaited_once_with(UUID(complete_body["id"]))
+    mock_commissioner.submit.assert_awaited_once()
+    submit_call = mock_commissioner.submit.await_args
+    assert submit_call is not None
+    assert submit_call.args == (UUID(complete_body["id"]),)
+    assert submit_call.kwargs == {}
     mock_announce.assert_awaited_once()
 
 

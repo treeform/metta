@@ -61,7 +61,10 @@ async def apply_membership_changes(
         if change.action == MembershipAction.add:
             if key in existing_players:
                 continue
-            player = PoolPlayer(pool_id=pool.id, policy_version_id=change.policy_version_id)
+            player = PoolPlayer(
+                pool_id=pool.id,
+                policy_version_id=change.policy_version_id,
+            )
             session.add(player)
             await session.flush()
             session.add(

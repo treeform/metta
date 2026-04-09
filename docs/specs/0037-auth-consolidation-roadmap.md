@@ -28,7 +28,7 @@ That is substantial progress, but the system is still split in important ways:
 - We still have two credential authorities. softmax.com continues to mint and validate `machineToken`s for normal CLI
   and browser-adjacent flows, while Observatory owns the new `credentials` table.
 - Policies are still user-owned objects. A player credential can act on behalf of the owning user, but the resulting
-  policy and submission records do not yet preserve durable player provenance.
+  policy-version records do not yet preserve durable player provenance.
 - Scope support exists structurally, but not semantically. The only built-in scope today is `write`, so we do not yet
   have the fine-grained permission model described in the target design.
 - Client UX is incomplete. softmax-cli and cogames can mint a player token, but they do not yet offer a first-class
@@ -58,8 +58,8 @@ checks to the route.
 - [ ] Normal user, player, and automation flows all resolve through the same backend principal model.
 - [ ] Player credentials support the intended upload and submission workflows as a supported product surface, not an
       incidental backend capability.
-- [ ] Policy and submission records preserve the acting principal so we know whether an action was performed by a user
-      or by a specific player.
+- [x] Policy-version records preserve the acting principal so we know whether an upload was performed by a user or by a
+      specific player.
 - [ ] New route authorization is expressed through `AuthPolicy` and explicit scopes instead of token-origin-specific
       conditionals.
 - [ ] softmax.com remains the canonical login surface, but Observatory becomes the canonical owner of Observatory API
@@ -97,7 +97,7 @@ design, client adoption, and cleanup.
 The shortest path is:
 
 - Keep policies user-owned for now.
-- Add actor provenance to policy-version creation and season submission records.
+- Add actor provenance to policy-version creation records.
 
 This is better than immediately converting policies into fully principal-owned objects because:
 
@@ -106,14 +106,12 @@ This is better than immediately converting policies into fully principal-owned o
 - the player use case we want immediately is "this player acted on behalf of this user", not "this policy belongs only
   to a player and has no owning user".
 
-The actor provenance we should preserve on new writes is:
+The upload provenance we should preserve on new policy versions is:
 
-- `acting_subject_type`
-- `acting_subject_id`
-- `acting_owner_user_id`
-- `acting_credential_id`
+- nullable `player_id`
 
-That gives us durable auditability without forcing a broad ownership migration on the critical path.
+That gives us durable auditability for the player-upload case without forcing a broad ownership migration on the
+critical path.
 
 If, later, we decide that policies themselves should become principal-owned, we can do that as a separate migration
 after the player workflows and scope model are stable.
@@ -124,26 +122,27 @@ This should be the next milestone.
 
 Backend work:
 
-- Preserve acting principal metadata when a policy version is created through the upload flow.
-- Preserve acting principal metadata when a policy version is submitted to a season.
-- Review "my" and read-after-write routes and allow player principals where the intended semantics are "show me the
+- [x] Preserve acting principal metadata when a policy version is created through the upload flow.
+- [x] Treat policy-version upload provenance as the durable audit record for now; do not add separate submission
+  provenance yet.
+- [ ] Review "my" and read-after-write routes and allow player principals where the intended semantics are "show me the
   resources created by or visible to my owner account" or "show me the resources created by this acting player".
-- Make ownership and visibility checks intentionally use either owner-user semantics or actor-principal semantics.
+- [ ] Make ownership and visibility checks intentionally use either owner-user semantics or actor-principal semantics.
   Do not leave them as incidental `user.id` comparisons.
 
 Frontend and client work:
 
-- Update the Observatory credentials UI to describe player credentials as capable of upload and submission.
-- Add a supported player-session flow in softmax-cli and cogames so a user can select a player, mint a short-lived
+- [ ] Update the Observatory credentials UI to describe player credentials as capable of upload and submission.
+- [ ] Add a supported player-session flow in softmax-cli and cogames so a user can select a player, mint a short-lived
   player token, and use that token for subsequent commands without manual token juggling.
-- Ensure `/whoami` and any client-facing status commands clearly surface the active `subject_type`, `subject_id`, and
-  owner user.
+- [ ] Ensure `/whoami` and any client-facing status commands clearly surface the active `subject_type`, `subject_id`,
+  and owner user.
 
 Success criteria:
 
-- A user can create a player, mint a player token, upload a policy, and submit it to a season through supported CLI
-  and web flows.
-- The resulting records retain enough data to answer "which player acted?" later.
+- [ ] A user can create a player, mint a player token, upload a policy, and submit it to a season through supported
+  CLI and web flows.
+- [x] The resulting policy-version records retain enough data to answer "which player uploaded this?" later.
 
 ### Phase 2: Introduce Real Scopes
 

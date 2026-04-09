@@ -62,7 +62,11 @@ async def test_manual_submission_does_not_announce_after_prior_submission(
 
     assert response.status_code == 200
     assert response.json() == {"pools": ["entry-pool"]}
-    mock_commissioner.submit.assert_awaited_once_with(new_policy_version_id)
+    mock_commissioner.submit.assert_awaited_once()
+    submit_call = mock_commissioner.submit.await_args
+    assert submit_call is not None
+    assert submit_call.args == (new_policy_version_id,)
+    assert submit_call.kwargs == {}
     mock_announce.assert_not_awaited()
 
 

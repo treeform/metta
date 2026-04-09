@@ -1172,6 +1172,35 @@ async def test_complete_upload_rejects_oversized_policy(
 
 
 @pytest.mark.asyncio
+async def test_complete_upload_persists_user_actor_provenance(
+    test_client: TestClient, regular_headers: dict[str, str]
+) -> None:
+    mock_s3 = AsyncMock()
+    mock_s3.head_object.return_value = {"ContentLength": 1024}
+
+    mock_session = MagicMock()
+    mock_client_cm = AsyncMock()
+    mock_client_cm.__aenter__.return_value = mock_s3
+    mock_session.client.return_value = mock_client_cm
+
+    with patch("aioboto3.Session", return_value=mock_session):
+        response = test_client.post(
+            "/stats/policies/submit/complete",
+            json={"upload_id": str(uuid.uuid4()), "name": "user-actor-policy"},
+            headers=regular_headers,
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+
+    async with db_session(read_only=True) as session:
+        policy_version = (
+            await session.execute(select(PolicyVersion).where(PolicyVersion.id == uuid.UUID(body["id"])))
+        ).scalar_one()
+    assert policy_version.player_id is None
+
+
+@pytest.mark.asyncio
 async def test_complete_upload_announces_first_policy_submission(
     test_client: TestClient, regular_headers: dict[str, str]
 ) -> None:
@@ -1213,7 +1242,11 @@ async def test_complete_upload_announces_first_policy_submission(
     assert body["name"] == "first-upload-policy"
     assert body["version"] == 1
     assert body["pools"] == ["entry-pool"]
-    mock_commissioner.submit.assert_awaited_once_with(uuid.UUID(body["id"]))
+    mock_commissioner.submit.assert_awaited_once()
+    submit_call = mock_commissioner.submit.await_args
+    assert submit_call is not None
+    assert submit_call.args == (uuid.UUID(body["id"]),)
+    assert submit_call.kwargs == {}
     mock_announce.assert_awaited_once()
     await_args = mock_announce.await_args
     assert await_args is not None

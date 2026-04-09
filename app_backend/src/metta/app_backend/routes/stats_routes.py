@@ -21,6 +21,7 @@ from metta.app_backend.auth import (
 )
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.config import get_dispatch_config
+from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.notifications.discord import announce_first_policy_submission
 from metta.app_backend.queries import episode_queries, policy_queries
@@ -299,6 +300,7 @@ def create_stats_router() -> APIRouter:
         user_id: str,
         s3_key: str,
         policy_version_id: uuid.UUID | None = None,
+        player_id: PlayerId | None = None,
     ) -> PolicyVersionResponse:
         s3_path = f"s3://{policy_s3_bucket}/{s3_key}"
         async with db_session():
@@ -313,6 +315,7 @@ def create_stats_router() -> APIRouter:
                 policy_spec={},
                 attributes={},
                 id=policy_version_id,
+                player_id=player_id,
             )
             pv = await policy_queries.get_policy_version_with_name(policy_version_id)
             if pv is None:
@@ -456,11 +459,13 @@ def create_stats_router() -> APIRouter:
             logger.info("Created policy secrets for %s", pre_generated_id)
 
         try:
+            player_id = None if not user.is_player else PlayerId.validate(user.subject_id)
             result = await _create_policy_version_from_s3_key(
                 name=request.name,
                 user_id=user.id,
                 s3_key=s3_key,
                 policy_version_id=pre_generated_id,
+                player_id=player_id,
             )
         except Exception:
             # If policy creation fails, delete any previously-created secrets so callers can safely retry.

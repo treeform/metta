@@ -6,6 +6,9 @@ from sqlalchemy import TIMESTAMP, Column, ForeignKey, Index, UniqueConstraint, U
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
+from metta.app_backend.models.ids import PrefixedIdType
+from metta.app_backend.models.players import PlayerId
+
 if TYPE_CHECKING:
     from metta.app_backend.models.assay import AssayRun
     from metta.app_backend.models.tournament import PoolPlayer
@@ -52,6 +55,7 @@ class PolicyVersion(SQLModel, table=True):
     git_hash: str | None = None
     policy_spec: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))  # deprecated
     attributes: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
+    player_id: PlayerId | None = Field(default=None, sa_column=Column(PrefixedIdType(PlayerId), nullable=True))
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
