@@ -33,14 +33,13 @@ def test_overcogged_default_map_is_compact_kitchen_footprint() -> None:
     assert env.game.map_builder.height == 14
 
 
-def test_overcogged_default_map_anchors_render_gutter_top_left() -> None:
+def test_overcogged_default_map_keeps_outer_border_open() -> None:
     env = make_game("overcogged", num_agents=4, max_steps=120)
     grid = env.game.map_builder.create().build().grid
-    non_wall = np.argwhere(grid != "wall")
-    min_row, min_col = non_wall.min(axis=0)
-    max_row, max_col = non_wall.max(axis=0)
-    assert (min_row, min_col) == (0, 0)
-    assert (max_row, max_col) == (grid.shape[0] - 1, grid.shape[1] - 1)
+    assert np.all(grid[0, :] != "wall")
+    assert np.all(grid[:, 0] != "wall")
+    assert np.all(grid[-1, :] != "wall")
+    assert np.all(grid[:, -1] != "wall")
 
 
 def test_overcogged_default_layout_uses_service_pass_kitchen() -> None:
@@ -52,13 +51,11 @@ def test_overcogged_default_layout_uses_service_pass_kitchen() -> None:
     grid = env.game.map_builder.create().build().grid
     assert np.all(grid[0, :] == "empty")
     assert np.all(grid[:, 0] == "empty")
-    assert np.all(grid[1, 1:-1] == "wall")
-    assert np.all(grid[1:-1, 1] == "wall")
-    assert np.all(grid[-1, 1:] == "wall")
-    assert np.all(grid[1:, -1] == "wall")
-    assert grid[2, 2] == "empty"
-    assert grid[2, -2] == "empty"
-    assert grid[-2, 2] == "empty"
+    assert np.all(grid[-1, :] == "empty")
+    assert np.all(grid[:, -1] == "empty")
+    assert grid[1, 1] == "empty"
+    assert grid[1, -2] == "empty"
+    assert grid[-2, 1] == "empty"
     assert grid[-2, -2] == "empty"
 
     assert grid[3, 4] == "veg_station"
@@ -214,6 +211,23 @@ def test_overcogged_layout_variants_expand_outer_map_with_hub(
     env = make_game("overcogged", num_agents=4, max_steps=120, variants=[variant_name])
     assert env.game.map_builder.width == expected_width
     assert env.game.map_builder.height == expected_height
+
+
+def test_overcogged_render_config_uses_canonical_asset_defaults() -> None:
+    env = make_game("overcogged", num_agents=4, max_steps=120)
+    render = env.game.render
+
+    veg_rule = render.assets["veg_station"][0]
+    assert veg_rule.asset == "overcooked_veg_station"
+
+    cooking_rules = render.assets["cooking_station"]
+    assert [rule.asset for rule in cooking_rules] == [
+        "overcooked_cooking_burned",
+        "overcooked_cooking_ready",
+        "overcooked_cooking_station",
+        "overcooked_cooking_station",
+    ]
+    assert "wall" not in render.assets
 
 
 def test_overcogged_unknown_variant_is_rejected() -> None:

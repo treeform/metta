@@ -22,14 +22,23 @@ def render_object_icon(source: Path, target: Path, size: int, canvas_height: int
     canvas.save(target)
 
 
+def canonical_object_icon_name(source: Path) -> str:
+    name = source.stem.removeprefix("overcooked_")
+    if name.endswith("_station"):
+        name = name[: -len("_station")]
+    elif name.endswith("_ready") or name.endswith("_burned"):
+        name = name.rsplit("_", 1)[0]
+    return f"{name}.png"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate score-panel object icons from object sprites.")
     parser.add_argument("--data-dir", default=DATA_DIR.as_posix())
     parser.add_argument("--pattern", default="overcooked_*.png")
     parser.add_argument("--size", type=int, default=64)
     parser.add_argument("--canvas-height", type=int, default=65)
-    parser.add_argument("--objects-dir", default="overcogged/objects")
-    parser.add_argument("--icons-dir", default="overcogged/icons/objects")
+    parser.add_argument("--objects-dir", default="objects")
+    parser.add_argument("--icons-dir", default="icons/objects")
     args = parser.parse_args()
 
     data_dir = Path(args.data_dir)
@@ -37,8 +46,11 @@ def main() -> None:
     icons_dir = data_dir / args.icons_dir
 
     generated = 0
-    for source in sorted(objects_dir.glob(args.pattern)):
-        target = icons_dir / source.name
+    canonical_sources: dict[str, Path] = {}
+    for source in sorted(objects_dir.glob(args.pattern), key=lambda path: (path.stem.endswith("_station"), path.stem)):
+        canonical_sources[canonical_object_icon_name(source)] = source
+    for target_name, source in sorted(canonical_sources.items()):
+        target = icons_dir / target_name
         render_object_icon(source, target, args.size, args.canvas_height)
         generated += 1
 

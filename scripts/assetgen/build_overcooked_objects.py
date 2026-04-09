@@ -38,7 +38,6 @@ class SpriteSpec:
 
 
 SPECS: tuple[SpriteSpec, ...] = (
-    SpriteSpec("overcooked_wall.png", "wall", (0, 0, 0)),
     SpriteSpec("overcooked_veg_station.png", "veg", (98, 190, 110)),
     SpriteSpec("overcooked_meat_station.png", "meat", (204, 110, 100)),
     SpriteSpec("overcooked_plate_station.png", "plate", (228, 233, 238)),
@@ -327,7 +326,7 @@ def build_sprite(spec: SpriteSpec) -> Image.Image:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build deterministic Overcogged object sprites.")
     parser.add_argument("--data-dir", default=DATA_DIR.as_posix())
-    parser.add_argument("--objects-dir", default="overcogged/objects")
+    parser.add_argument("--objects-dir", default="objects")
     args = parser.parse_args()
 
     objects_dir = Path(args.data_dir) / args.objects_dir

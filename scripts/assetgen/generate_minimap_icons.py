@@ -22,8 +22,8 @@ def main() -> None:
     parser.add_argument("--data-dir", default=DATA_DIR.as_posix())
     parser.add_argument("--pattern", default="overcooked_*.png")
     parser.add_argument("--size", type=int, default=33)
-    parser.add_argument("--objects-dir", default="overcogged/objects")
-    parser.add_argument("--minimap-dir", default="overcogged/minimap")
+    parser.add_argument("--objects-dir", default="objects")
+    parser.add_argument("--minimap-dir", default="minimap")
     args = parser.parse_args()
 
     data_dir = Path(args.data_dir)

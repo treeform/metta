@@ -314,16 +314,8 @@ All Overcogged visual assets live under:
 Important generated outputs:
 - `objects/overcooked_*.png`
 - `resources/*.png`
-- `terrain/stamp.{veg,meat,plate,chopping,cooking,fryer,serving,wash,order_board}.png`
-- `terrain/repeating.kitchen_floor.png`
 - `minimap/*.png`
 - `icons/objects/*.png`
-
-Regenerate deterministic kitchen terrain:
-
-```bash
-python scripts/assetgen/build_kitchen_terrain.py --data-dir packages/mettagrid/nim/mettascope/data
-```
 
 Generate object/resource art from prompt manifest:
 
@@ -349,19 +341,13 @@ nim r -d:release tools/gen_atlas.nim
 
 ### Unknown assets or wrong sprites in GUI
 
-1. Regenerate terrain:
-
-```bash
-python scripts/assetgen/build_kitchen_terrain.py --data-dir packages/mettagrid/nim/mettascope/data
-```
-
-2. Rebuild MettaScope atlas:
+1. Rebuild MettaScope atlas:
 
 ```bash
 cd packages/mettagrid/nim/mettascope && nim r -d:release tools/gen_atlas.nim
 ```
 
-3. Run Overcogged asset tests:
+2. Run Overcogged asset tests:
 
 ```bash
 uv run pytest tests/metta/games/overcogged/test_assets.py -q
