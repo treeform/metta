@@ -11,12 +11,12 @@ export function getButtonClassName(
     "rounded-md",
     wide && "w-full",
     size === "sm" && "px-2 py-0.5 text-xs border",
-    size === "md" && "px-4 py-1 text-sm border-2",
-    size === "lg" && "px-6 py-2 text-base border-2",
+    size === "md" && "px-4 py-1 text-sm border-2 font-medium",
+    size === "lg" && "px-6 py-2 text-base border-2 font-medium",
     theme === "primary" && [
-      "border-[var(--accent)] bg-[var(--accent)] text-white",
+      "border-[var(--cta)] bg-[var(--cta)] text-[var(--cta-foreground)]",
       !disabled &&
-        "hover:border-[var(--accent-strong)] hover:bg-[var(--accent-strong)]",
+        "hover:border-[var(--cta-hover)] hover:bg-[var(--cta-hover)]",
     ],
     theme === "secondary" && [
       "border-[var(--accent)] text-[var(--accent-strong)] bg-surface",

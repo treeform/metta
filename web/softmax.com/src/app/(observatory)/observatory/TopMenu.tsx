@@ -760,7 +760,7 @@ const MobileAccountSection: FC<{
             type="button"
             className={itemClassName}
             onClick={() => {
-              router.push("/account");
+              router.push("/observatory/account");
               onNavigate();
             }}
           >

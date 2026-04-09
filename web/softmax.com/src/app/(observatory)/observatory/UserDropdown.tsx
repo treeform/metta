@@ -100,7 +100,7 @@ const AccountMenuActions: FC<{
       <DropdownMenuItem
         title="Account Settings"
         onClick={() => {
-          router.push("/account");
+          router.push("/observatory/account");
           close?.();
         }}
       />
