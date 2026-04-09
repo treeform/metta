@@ -97,7 +97,11 @@ def _apply_policy_version_filters(
 
 
 @with_db
-async def upsert_policy(name: str, user_id: str, attributes: dict | None = None) -> UUID:
+async def upsert_policy(
+    name: str,
+    user_id: str,
+    attributes: dict | None = None,
+) -> UUID:
     session = get_db()
     existing = (await session.execute(select(Policy).filter_by(name=name))).scalar_one_or_none()
 

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { profileRoute } from "../routes";
+import { credentialsRoute, profileRoute } from "../routes";
+
+describe("credentialsRoute", () => {
+  it("builds the credentials route", () => {
+    expect(credentialsRoute()).toBe("/observatory/credentials");
+  });
+});
 
 describe("profileRoute", () => {
   it("builds the base profile route", () => {

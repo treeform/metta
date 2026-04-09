@@ -241,10 +241,16 @@ export type AIQueryResponse = {
 export type PolicyRanking = Schemas["PolicyRanking"];
 export type PolicyVersionScore = Schemas["PolicyVersionScore"];
 
-// ── Service Accounts ────────────────────────────────────────────────────
-export type ServiceAccountResponseBase = Schemas["ServiceAccountResponseBase"];
-export type ServiceAccountCreateResponse =
-  Schemas["ServiceAccountCreateResponse"];
+// ── Credentials ─────────────────────────────────────────────────────────
+export type CredentialResponseBase = Schemas["CredentialResponseBase"];
+export type CredentialCreateResponse = Schemas["CredentialCreateResponse"];
+
+// ── Players ─────────────────────────────────────────────────────────────
+export type PlayerResponse = Schemas["PlayerResponse"];
+export type PlayerCredentialResponseBase =
+  Schemas["PlayerCredentialResponseBase"];
+export type PlayerCredentialCreateResponse =
+  Schemas["PlayerCredentialCreateResponse"];
 
 // ── Bedrock Usage ──
 export type BedrockUsageRow = Schemas["BedrockUsageRow"];

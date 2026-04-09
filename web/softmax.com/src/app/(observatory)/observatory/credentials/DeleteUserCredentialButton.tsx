@@ -7,7 +7,7 @@ import { AppContext } from "@observatory-app/AppContext";
 import { Button } from "@observatory/components/Button";
 import { Spinner } from "@observatory/components/Spinner";
 
-export const DeleteServiceAccountButton: FC<{ id: string; name: string }> = ({
+export const DeleteUserCredentialButton: FC<{ id: string; name: string }> = ({
   id,
   name,
 }) => {
@@ -19,13 +19,13 @@ export const DeleteServiceAccountButton: FC<{ id: string; name: string }> = ({
   const handleDelete = async () => {
     setDeleting(true);
     try {
-      await repo.deleteServiceAccount(id);
+      await repo.deleteUserCredential(id);
       router.refresh();
     } catch (err: unknown) {
-      toast.error("Failed to delete service account.", {
+      toast.error(`Failed to revoke credential ${name}.`, {
         autoClose: 3000,
         hideProgressBar: true,
-        toastId: "delete-service-account-error",
+        toastId: `delete-user-credential-error-${id}`,
       });
       setDeleting(false);
       setConfirming(false);

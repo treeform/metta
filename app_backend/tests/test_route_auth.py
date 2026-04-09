@@ -8,11 +8,21 @@ from metta.app_backend.auth import (
     _no_auth,
     get_softmax_admin_or_raise,
     get_softmax_user_or_raise,
+    get_softmax_user_subject_or_raise,
     get_user,
     get_user_or_raise,
+    get_user_subject_or_raise,
 )
 
-AUTH_DEPENDENCIES = {get_user, get_user_or_raise, get_softmax_user_or_raise, get_softmax_admin_or_raise, _no_auth}
+AUTH_DEPENDENCIES = {
+    get_user,
+    get_user_or_raise,
+    get_user_subject_or_raise,
+    get_softmax_user_or_raise,
+    get_softmax_user_subject_or_raise,
+    get_softmax_admin_or_raise,
+    _no_auth,
+}
 
 FRAMEWORK_PATHS = {"/openapi.json", "/mcp"}
 

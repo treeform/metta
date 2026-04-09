@@ -1,0 +1,160 @@
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlmodel import select
+
+from metta.app_backend.database import db_session
+from metta.app_backend.models.players import Player
+
+
+def _player_headers(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _create_player(test_client: TestClient, regular_headers: dict[str, str], name: str) -> dict:
+    response = test_client.post("/players", json={"name": name}, headers=regular_headers)
+    assert response.status_code == 200
+    return response.json()
+
+
+def _create_player_credential(
+    test_client: TestClient, regular_headers: dict[str, str], player_id: str, name: str
+) -> dict:
+    response = test_client.post(
+        f"/players/{player_id}/credentials",
+        json={"name": name},
+        headers=regular_headers,
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+@pytest.mark.asyncio
+async def test_player_management_and_whoami(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    player = _create_player(test_client, regular_headers, "alpha")
+    assert player["id"].startswith("ply_")
+    assert player["name"] == "alpha"
+
+    async with db_session(read_only=True) as session:
+        db_player = (await session.execute(select(Player).where(Player.player_id == player["id"]))).scalar_one()
+        assert isinstance(db_player.id, UUID)
+        assert db_player.player_id == player["id"]
+
+    listed_players = test_client.get("/players", headers=regular_headers)
+    assert listed_players.status_code == 200
+    assert [entry["name"] for entry in listed_players.json()] == ["alpha"]
+
+    credential = _create_player_credential(test_client, regular_headers, player["id"], "alpha-cli")
+    assert credential["token"].startswith("ply_")
+    assert credential["scopes"] == []
+
+    listed_credentials = test_client.get(
+        f"/players/{player['id']}/credentials",
+        headers=regular_headers,
+    )
+    assert listed_credentials.status_code == 200
+    assert listed_credentials.json() == [
+        {
+            "id": credential["id"],
+            "player_id": player["id"],
+            "name": "alpha-cli",
+            "access_mode": "external",
+            "token_preview": credential["token_preview"],
+            "created_at": credential["created_at"],
+            "expires_at": None,
+            "scopes": [],
+        }
+    ]
+
+    whoami = test_client.get("/whoami", headers=_player_headers(credential["token"]))
+    assert whoami.status_code == 200
+    assert whoami.json() == {
+        "user_email": "unknown",
+        "is_softmax_team_member": False,
+        "is_softmax_admin": False,
+        "subject_type": "player",
+        "owner_user_id": "regular@example.com",
+        "subject_id": player["id"],
+        "scopes": [],
+    }
+
+    forbidden = test_client.post(
+        "/players",
+        json={"name": "nested"},
+        headers=_player_headers(credential["token"]),
+    )
+    assert forbidden.status_code == 403
+    assert forbidden.json() == {"detail": "Player credentials are not authorized for this route"}
+
+    revoked = test_client.delete(
+        f"/players/{player['id']}/credentials/{credential['id']}",
+        headers=regular_headers,
+    )
+    assert revoked.status_code == 200
+    assert revoked.json() == {"id": credential["id"]}
+
+    listed_credentials = test_client.get(
+        f"/players/{player['id']}/credentials",
+        headers=regular_headers,
+    )
+    assert listed_credentials.status_code == 200
+    assert listed_credentials.json() == []
+
+
+@pytest.mark.asyncio
+async def test_player_credentials_are_whoami_only_for_now(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    player = _create_player(test_client, regular_headers, "whoami-only")
+    credential = _create_player_credential(test_client, regular_headers, player["id"], "whoami-only-cli")
+    token_headers = _player_headers(credential["token"])
+
+    presigned = test_client.post("/stats/policies/submit/presigned-url", headers=token_headers)
+    assert presigned.status_code == 403
+    assert presigned.json() == {"detail": "Player credentials are not authorized for this route"}
+
+    complete = test_client.post(
+        "/stats/policies/submit/complete",
+        json={"upload_id": "00000000-0000-0000-0000-000000000000", "name": "forbidden"},
+        headers=token_headers,
+    )
+    assert complete.status_code == 403
+    assert complete.json() == {"detail": "Player credentials are not authorized for this route"}
+
+    submit = test_client.post(
+        "/tournament/seasons/test/submissions",
+        json={"policy_version_id": "00000000-0000-0000-0000-000000000000"},
+        headers=token_headers,
+    )
+    assert submit.status_code == 403
+    assert submit.json() == {"detail": "Player credentials are not authorized for this route"}
+
+
+def test_same_credential_name_is_allowed_for_different_players(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    alpha = _create_player(test_client, regular_headers, "alpha")
+    beta = _create_player(test_client, regular_headers, "beta")
+
+    alpha_credential = _create_player_credential(
+        test_client,
+        regular_headers,
+        alpha["id"],
+        "shared-name",
+    )
+    beta_credential = _create_player_credential(
+        test_client,
+        regular_headers,
+        beta["id"],
+        "shared-name",
+    )
+
+    assert alpha_credential["name"] == "shared-name"
+    assert beta_credential["name"] == "shared-name"
+    assert alpha_credential["id"] != beta_credential["id"]

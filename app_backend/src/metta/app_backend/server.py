@@ -17,9 +17,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi_mcp import FastApiMCP
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+from pydantic import Field
 from pydantic.main import BaseModel
 
-from metta.app_backend.auth import NoAuthRequired, get_user_with_admin
+from metta.app_backend.auth import AuthSubjectType, NoAuthRequired, get_user_with_admin
 from metta.app_backend.config import settings
 from metta.app_backend.database import run_alembic_upgrade
 from metta.app_backend.otel.http_metrics import HttpMetricsMiddleware
@@ -28,9 +29,10 @@ from metta.app_backend.routes import (
     admin_routes,
     assay_routes,
     bedrock_usage_routes,
+    credentials_routes,
     episode_routes,
     job_routes,
-    service_accounts_routes,
+    player_routes,
     smart_plug_routes,
     sql_routes,
     stats_routes,
@@ -115,6 +117,10 @@ class WhoAmIResponse(BaseModel):
     user_email: str
     is_softmax_team_member: bool = False
     is_softmax_admin: bool = False
+    subject_type: str = AuthSubjectType.USER
+    subject_id: str | None = None
+    owner_user_id: str | None = None
+    scopes: list[str] = Field(default_factory=list)
 
 
 _logging_configured = False
@@ -227,7 +233,8 @@ def create_app() -> fastapi.FastAPI:
         tournament_routes.create_tournament_router(),
         admin_routes.create_admin_router(),
         smart_plug_routes.create_smart_plug_router(),
-        service_accounts_routes.create_service_accounts_router(),
+        credentials_routes.create_credentials_router(),
+        player_routes.create_players_router(),
         assay_routes.create_assay_router(),
         bedrock_usage_routes.create_bedrock_usage_router(),
     ]
@@ -236,11 +243,15 @@ def create_app() -> fastapi.FastAPI:
 
     @app.get("/whoami")
     async def whoami(request: fastapi.Request, _user: NoAuthRequired) -> WhoAmIResponse:
-        user = await get_user_with_admin(request)
+        user = await get_user_with_admin(request, allow_player=True)
         return WhoAmIResponse(
-            user_email=user.email if user else "unknown",
+            user_email=(user.email or "unknown") if user else "unknown",
             is_softmax_team_member=user.is_softmax_team_member if user else False,
             is_softmax_admin=user.is_softmax_admin if user else False,
+            subject_type=user.subject_type if user else "anonymous",
+            subject_id=user.subject_id if user else None,
+            owner_user_id=user.id if user else None,
+            scopes=sorted(user.scopes) if user else [],
         )
 
     public_tags = collect_public_tags(routers)

@@ -44,6 +44,7 @@ import {
   bardoRoute,
   bedrockUsageRoute,
   chatpropRoute,
+  credentialsRoute,
   diagnoseRoute,
   episodeJobsRoute,
   homeRoute,
@@ -52,7 +53,6 @@ import {
   pantheonRoute,
   policiesRoute,
   profileRoute,
-  serviceAccountsRoute,
   smartPlugsRoute,
   sqlQueryRoute,
   tournamentRoute,
@@ -746,18 +746,16 @@ const MobileAccountSection: FC<{
               ? "Hide API requests panel"
               : "Show API requests panel"}
           </button>
-          {isActuallySoftmaxTeamMember && !actAsExternal && (
-            <button
-              type="button"
-              className={itemClassName}
-              onClick={() => {
-                router.push(serviceAccountsRoute());
-                onNavigate();
-              }}
-            >
-              Service Accounts
-            </button>
-          )}
+          <button
+            type="button"
+            className={itemClassName}
+            onClick={() => {
+              router.push(credentialsRoute());
+              onNavigate();
+            }}
+          >
+            Credentials
+          </button>
           <button
             type="button"
             className={itemClassName}

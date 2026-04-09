@@ -32,6 +32,9 @@ T = TypeVar("T")
 
 class WhoAmIResponse(BaseModel):
     user_email: str
+    subject_type: str = "anonymous"
+    subject_id: str | None = None
+    owner_user_id: str | None = None
     is_softmax_admin: bool = False
 
 

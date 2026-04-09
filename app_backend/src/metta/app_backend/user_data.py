@@ -3,15 +3,17 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import httpx
 from cachetools import TTLCache
 from pydantic import BaseModel, Field
 
-from metta.app_backend.auth import User
 from metta.app_backend.config import settings
 from metta.common.otel.tracing import trace
+
+if TYPE_CHECKING:
+    from metta.app_backend.auth import User
 
 logger = logging.getLogger(__name__)
 
@@ -139,8 +141,10 @@ async def fill_user_data(entities: Sequence[Ownable], *, current_user: Optional[
     Emails are only included when current_user is a softmax team member.
     Degrades gracefully on failure — leaves entity.user as None.
     """
+    from metta.app_backend.auth import can_access_team_routes  # noqa: PLC0415
+
     user_ids = list({e.user_id for e in entities})
-    include_sensitive = current_user is not None and current_user.is_softmax_team_member
+    include_sensitive = can_access_team_routes(current_user)
 
     resolved = await load_user_ids(user_ids, include_sensitive=include_sensitive)
 

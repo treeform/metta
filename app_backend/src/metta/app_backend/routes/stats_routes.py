@@ -12,7 +12,14 @@ from botocore.exceptions import ClientError
 from fastapi import APIRouter, Body, HTTPException, Query, status
 from pydantic import AfterValidator, BaseModel, Field, field_validator
 
-from metta.app_backend.auth import ExternalUser, MaybeAuthenticatedUser, NoAuthRequired, SoftmaxUser
+from metta.app_backend.auth import (
+    ExternalUser,
+    MaybeAuthenticatedUser,
+    NoAuthRequired,
+    SoftmaxUser,
+    User,
+    can_access_team_routes,
+)
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.models.policies import Policy, PolicyVersion
@@ -61,6 +68,10 @@ def _parse_policy_search_query(query: str) -> tuple[str, int | None]:
     if not name:
         return trimmed, None
     return name, int(match.group(2))
+
+
+def _submission_s3_key(user: User, upload_id: uuid.UUID) -> str:
+    return f"cogames/submissions/{user.id}/{upload_id}.zip"
 
 
 class PolicyRow(Ownable):
@@ -280,7 +291,10 @@ def create_stats_router() -> APIRouter:
     router = APIRouter(prefix="/stats", tags=["stats"])
 
     async def _create_policy_version_from_s3_key(
-        name: str, user_id: str, s3_key: str, policy_version_id: uuid.UUID | None = None
+        name: str,
+        user_id: str,
+        s3_key: str,
+        policy_version_id: uuid.UUID | None = None,
     ) -> PolicyVersionResponse:
         s3_path = f"s3://{policy_s3_bucket}/{s3_key}"
         async with db_session():
@@ -355,7 +369,7 @@ def create_stats_router() -> APIRouter:
     @timed_http_handler
     async def get_submit_policy_presigned_url(user: ExternalUser) -> PresignedUploadUrlResponse:
         upload_id = uuid.uuid4()
-        s3_key = f"cogames/submissions/{user.id}/{upload_id}.zip"
+        s3_key = _submission_s3_key(user, upload_id)
 
         session = aioboto3.Session()
         async with session.client("s3", config=Config(signature_version="s3v4")) as s3_client:  # type: ignore
@@ -374,7 +388,7 @@ def create_stats_router() -> APIRouter:
     @router.post("/policies/submit/complete")
     @timed_http_handler
     async def complete_policy_submit(request: CompletePolicySubmitRequest, user: ExternalUser) -> PolicyVersionResponse:
-        s3_key = f"cogames/submissions/{user.id}/{request.upload_id}.zip"
+        s3_key = _submission_s3_key(user, request.upload_id)
         is_first_submission = (
             request.season is not None and (await policy_queries.count_policy_submissions_for_user(user.id)) == 0
         )
@@ -427,7 +441,10 @@ def create_stats_router() -> APIRouter:
 
         try:
             result = await _create_policy_version_from_s3_key(
-                name=request.name, user_id=user.id, s3_key=s3_key, policy_version_id=pre_generated_id
+                name=request.name,
+                user_id=user.id,
+                s3_key=s3_key,
+                policy_version_id=pre_generated_id,
             )
         except Exception:
             # If policy creation fails, delete any previously-created secrets so callers can safely retry.
@@ -597,7 +614,7 @@ def create_stats_router() -> APIRouter:
     ) -> PoliciesResponse:
         if mine and not user:
             raise HTTPException(status_code=401, detail="Authentication required for mine=true")
-        filter_visibility = not (user and user.is_softmax_team_member)
+        filter_visibility = not can_access_team_routes(user)
         policies, total_count = await policy_queries.get_policies(
             name_exact=name_exact,
             name_fuzzy=name_fuzzy,
@@ -624,8 +641,8 @@ def create_stats_router() -> APIRouter:
     @router.get("/policy-versions/{policy_version_id}")
     @timed_http_handler
     async def get_policy_version_detail(policy_version_id: uuid.UUID, user: MaybeAuthenticatedUser) -> PolicyVersionRow:
-        filter_visibility = not (user and user.is_softmax_team_member)
-        include_internal = bool(user and user.is_softmax_team_member)
+        include_internal = can_access_team_routes(user)
+        filter_visibility = not include_internal
         pv = await policy_queries.get_policy_version_with_name(
             policy_version_id,
             visible_to_user_id=user.id if user else None,
@@ -653,8 +670,8 @@ def create_stats_router() -> APIRouter:
         if mine and not user:
             raise HTTPException(status_code=401, detail="Authentication required for mine=true")
         pv_uuids = [uuid.UUID(pv_id) for pv_id in policy_version_ids] if policy_version_ids else None
-        filter_visibility = not (user and user.is_softmax_team_member)
-        include_internal = bool(user and user.is_softmax_team_member)
+        include_internal = can_access_team_routes(user)
+        filter_visibility = not include_internal
         versions, total_count = await policy_queries.get_policy_versions(
             name_exact=name_exact,
             name_fuzzy=name_fuzzy,
@@ -682,8 +699,8 @@ def create_stats_router() -> APIRouter:
         latest_per_policy: bool = Query(default=False),
     ) -> PolicyVersionsResponse:
         name_query, version = _parse_policy_search_query(q)
-        filter_visibility = not (user and user.is_softmax_team_member)
-        include_internal = bool(user and user.is_softmax_team_member)
+        include_internal = can_access_team_routes(user)
+        filter_visibility = not include_internal
         versions, total_count = await policy_queries.get_policy_versions(
             name_fuzzy=name_query or None,
             version=version,

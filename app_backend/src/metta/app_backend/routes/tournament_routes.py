@@ -17,7 +17,15 @@ from sqlmodel import col, select
 # pyright: reportArgumentType=false
 # SQLModel's Relationship() returns the target type, not SQLAlchemy's InstrumentedAttribute,
 # causing false positives on join() and selectinload() calls.
-from metta.app_backend.auth import ExternalUser, MaybeAuthenticatedUser, NoAuthRequired, SoftmaxAdmin, SoftmaxUser, User
+from metta.app_backend.auth import (
+    ExternalUser,
+    MaybeAuthenticatedUser,
+    NoAuthRequired,
+    SoftmaxAdmin,
+    SoftmaxUser,
+    User,
+    can_access_team_routes,
+)
 from metta.app_backend.database import db_session
 from metta.app_backend.episode_runner_images import (
     get_episode_runner_registry,
@@ -522,8 +530,7 @@ async def _resolve_season_or_404(
     season = await resolve_season(session, name, version)
     if not season:
         raise HTTPException(status_code=404, detail="Season version not found")
-    is_softmax = user is not None and user.is_softmax_team_member
-    if not season.public and not is_softmax:
+    if not season.public and not can_access_team_routes(user):
         raise HTTPException(status_code=404, detail="Season not found")
     return name, season
 
@@ -743,8 +750,7 @@ def create_tournament_router() -> APIRouter:
         user: MaybeAuthenticatedUser, session: AsyncSession = Depends(get_session)
     ) -> list[SeasonSummary]:
         query = select(Season).where(col(Season.canonical).is_(True)).where(col(Season.hidden).is_(False))
-        is_softmax = user is not None and user.is_softmax_team_member
-        if not is_softmax:
+        if not can_access_team_routes(user):
             query = query.where(col(Season.public).is_(True))
         seasons = (await session.execute(query)).scalars().all()
         results: list[SeasonSummary] = []
@@ -1374,8 +1380,7 @@ def create_tournament_router() -> APIRouter:
         error = job.error if job else None
         season_name = m.pool.season.name if m.pool and m.pool.season else "unknown"
         season_obj = m.pool.season if m.pool else None
-        is_softmax = user is not None and user.is_softmax_team_member
-        if season_obj and not season_obj.public and not is_softmax:
+        if season_obj and not season_obj.public and not can_access_team_routes(user):
             raise HTTPException(status_code=404, detail="Match not found")
 
         episode_resp: EpisodeResponse | None = None
@@ -1415,8 +1420,7 @@ def create_tournament_router() -> APIRouter:
         if not match:
             raise HTTPException(status_code=404, detail="Match not found")
         season_obj = match.pool.season if match.pool else None
-        is_softmax = user.is_softmax_team_member
-        if season_obj and not season_obj.public and not is_softmax:
+        if season_obj and not season_obj.public and not can_access_team_routes(user):
             raise HTTPException(status_code=404, detail="Match not found")
         if not match.job_id:
             raise HTTPException(status_code=404, detail="Match has no associated job")
@@ -1516,7 +1520,10 @@ def create_tournament_router() -> APIRouter:
     @router.post("/seasons/{season_name}/submissions")
     @timed_http_handler
     async def submit_policy(
-        season_name: str, request: SubmitRequest, user: ExternalUser, session: AsyncSession = Depends(get_session)
+        season_name: str,
+        request: SubmitRequest,
+        user: ExternalUser,
+        session: AsyncSession = Depends(get_session),
     ) -> SubmitResponse:
         policy_version = (
             await session.execute(
@@ -1527,7 +1534,7 @@ def create_tournament_router() -> APIRouter:
         ).scalar_one_or_none()
         if not policy_version:
             raise HTTPException(status_code=404, detail="Policy version not found")
-        if not user.is_softmax_team_member and policy_version.policy.user_id != user.id:
+        if not can_access_team_routes(user) and policy_version.policy.user_id != user.id:
             raise HTTPException(status_code=403, detail="You do not own this policy")
 
         _, version = parse_season_ref(season_name)
@@ -1590,8 +1597,7 @@ def create_tournament_router() -> APIRouter:
             .options(selectinload(MembershipChange.pool_player).selectinload(PoolPlayer.pool).selectinload(Pool.season))
         )
         query = query.where(col(Season.hidden).is_(False))
-        is_softmax = user is not None and user.is_softmax_team_member
-        if not is_softmax:
+        if not can_access_team_routes(user):
             query = query.where(col(Season.public).is_(True))
 
         changes = (await session.execute(query)).scalars().all()
@@ -1627,7 +1633,7 @@ def create_tournament_router() -> APIRouter:
             .distinct()
         )
         query = query.where(col(Season.hidden).is_(False))
-        if not user.is_softmax_team_member:
+        if not can_access_team_routes(user):
             query = query.where(col(Season.public).is_(True))
         rows = (await session.execute(query)).all()
 
@@ -1668,7 +1674,7 @@ def create_tournament_router() -> APIRouter:
             .distinct()
         )
         membership_query = membership_query.where(col(Season.hidden).is_(False))
-        if not user.is_softmax_team_member:
+        if not can_access_team_routes(user):
             membership_query = membership_query.where(col(Season.public).is_(True))
         membership_rows = (await session.execute(membership_query)).all()
 
@@ -1953,7 +1959,7 @@ def create_tournament_router() -> APIRouter:
             .distinct()
         )
         membership_query = membership_query.where(col(Season.hidden).is_(False))
-        if not user.is_softmax_team_member:
+        if not can_access_team_routes(user):
             membership_query = membership_query.where(col(Season.public).is_(True))
         membership_rows = (await session.execute(membership_query)).all()
 
@@ -2349,7 +2355,7 @@ def create_tournament_router() -> APIRouter:
         session: AsyncSession = Depends(get_session),
     ) -> list[PolicyRanking]:
         """Get leaderboard rankings for a policy version across all seasons it participates in."""
-        is_softmax = user is not None and user.is_softmax_team_member
+        is_softmax = can_access_team_routes(user)
         return await _get_rankings_for_policy_version(session, policy_version_id, is_softmax=is_softmax)
 
     @router.get("/policies/{policy_version_id}/cross-season-matches")
@@ -2362,7 +2368,7 @@ def create_tournament_router() -> APIRouter:
         offset: int = Query(default=0, ge=0),
     ) -> list[MatchResponse]:
         """Get matches for a policy version across all seasons."""
-        is_softmax = user is not None and user.is_softmax_team_member
+        is_softmax = can_access_team_routes(user)
 
         subq = (
             select(MatchPlayer.match_id)
@@ -2426,7 +2432,7 @@ def create_tournament_router() -> APIRouter:
         offset: int = Query(default=0, ge=0),
     ) -> list[PolicyVersionScore]:
         """Get average match scores for each version of a policy, grouped by season."""
-        is_softmax = user is not None and user.is_softmax_team_member
+        is_softmax = can_access_team_routes(user)
         season_filter = col(Season.public).is_(True) if not is_softmax else True
 
         rows = (
@@ -2484,7 +2490,7 @@ def create_tournament_router() -> APIRouter:
 
         Returns a mapping of policy_version_id -> list of season names.
         """
-        is_softmax = user is not None and user.is_softmax_team_member
+        is_softmax = can_access_team_routes(user)
         query = (
             select(
                 col(PoolPlayer.policy_version_id),

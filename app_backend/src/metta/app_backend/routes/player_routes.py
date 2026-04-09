@@ -1,0 +1,215 @@
+from datetime import UTC, datetime
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import col, select
+
+from metta.app_backend.auth import UserSubject
+from metta.app_backend.credential_tokens import (
+    generate_token_pair,
+    generate_token_preview,
+)
+from metta.app_backend.database import db_session
+from metta.app_backend.models.credentials import (
+    Credential,
+    CredentialAccessMode,
+    CredentialScope,
+    CredentialSubjectType,
+    CredentialTokenPrefix,
+)
+from metta.app_backend.models.players import Player, PlayerId
+from metta.app_backend.route_logger import timed_http_handler
+from metta.app_backend.user_data import Ownable
+
+
+class PlayerResponse(Ownable):
+    id: PlayerId
+    name: str
+    created_at: datetime
+    disabled_at: datetime | None = None
+
+    @classmethod
+    def from_model(cls, player: Player) -> "PlayerResponse":
+        return cls(
+            id=player.player_id,
+            name=player.name,
+            user_id=player.owner_user_id,
+            created_at=player.created_at,
+            disabled_at=player.disabled_at,
+        )
+
+
+class PlayerCreateRequest(BaseModel):
+    name: str
+
+
+class PlayerCredentialDeleteResponse(BaseModel):
+    id: UUID
+
+
+class PlayerCredentialResponseBase(BaseModel):
+    id: UUID
+    player_id: PlayerId
+    name: str
+    access_mode: CredentialAccessMode
+    token_preview: str
+    created_at: datetime
+    expires_at: datetime | None = None
+    scopes: list[str]
+
+    @classmethod
+    def from_model(cls, credential: Credential) -> "PlayerCredentialResponseBase":
+        return cls(
+            id=credential.id,
+            player_id=PlayerId.validate(credential.subject_id),
+            name=credential.name,
+            access_mode=CredentialAccessMode(credential.access_mode),
+            token_preview=credential.token_preview,
+            created_at=credential.created_at,
+            expires_at=credential.expires_at,
+            scopes=credential.scopes,
+        )
+
+
+class PlayerCredentialCreateRequest(BaseModel):
+    name: str
+    scopes: list[CredentialScope] = Field(default_factory=list)
+
+
+class PlayerCredentialCreateResponse(PlayerCredentialResponseBase):
+    token: str
+
+
+async def _get_owned_player(player_id: PlayerId, owner_user_id: str) -> Player:
+    async with db_session(read_only=True) as session:
+        player = (
+            await session.execute(
+                select(Player)
+                .where(Player.player_id == player_id)
+                .where(Player.owner_user_id == owner_user_id)
+                .where(col(Player.disabled_at).is_(None))
+            )
+        ).scalar_one_or_none()
+    if player is None:
+        raise HTTPException(status_code=404, detail=f"Player {player_id} not found")
+    return player
+
+
+def create_players_router() -> APIRouter:
+    router = APIRouter(tags=["players"])
+
+    @router.get("/players")
+    @timed_http_handler
+    async def list_players(user: UserSubject) -> list[PlayerResponse]:
+        async with db_session(read_only=True) as session:
+            players = (
+                (
+                    await session.execute(
+                        select(Player)
+                        .where(Player.owner_user_id == user.id)
+                        .where(col(Player.disabled_at).is_(None))
+                        .order_by(col(Player.created_at).desc())
+                    )
+                )
+                .scalars()
+                .unique()
+                .all()
+            )
+        return [PlayerResponse.from_model(player) for player in players]
+
+    @router.post("/players")
+    @timed_http_handler
+    async def create_player(request: PlayerCreateRequest, user: UserSubject) -> PlayerResponse:
+        async with db_session() as session:
+            player = Player(owner_user_id=user.id, name=request.name)
+            session.add(player)
+            try:
+                await session.commit()
+            except IntegrityError as e:
+                raise HTTPException(status_code=409, detail=f"Player with name {request.name} already exists") from e
+            await session.refresh(player)
+        return PlayerResponse.from_model(player)
+
+    @router.get("/players/{player_id}/credentials")
+    @timed_http_handler
+    async def list_player_credentials(player_id: PlayerId, user: UserSubject) -> list[PlayerCredentialResponseBase]:
+        await _get_owned_player(player_id, user.id)
+        async with db_session(read_only=True) as session:
+            credentials = (
+                (
+                    await session.execute(
+                        select(Credential)
+                        .where(Credential.owner_user_id == user.id)
+                        .where(Credential.subject_type == CredentialSubjectType.PLAYER)
+                        .where(Credential.subject_id == str(player_id))
+                        .where(col(Credential.revoked_at).is_(None))
+                        .order_by(col(Credential.created_at).desc())
+                    )
+                )
+                .scalars()
+                .unique()
+                .all()
+            )
+        return [PlayerCredentialResponseBase.from_model(credential) for credential in credentials]
+
+    @router.post("/players/{player_id}/credentials")
+    @timed_http_handler
+    async def create_player_credential(
+        player_id: PlayerId, request: PlayerCredentialCreateRequest, user: UserSubject
+    ) -> PlayerCredentialCreateResponse:
+        player = await _get_owned_player(player_id, user.id)
+        token, hashed_token = generate_token_pair(prefix=CredentialTokenPrefix.PLAYER)
+        credential = Credential(
+            owner_user_id=user.id,
+            name=request.name,
+            subject_type=CredentialSubjectType.PLAYER,
+            subject_id=str(player.player_id),
+            access_mode=CredentialAccessMode.EXTERNAL,
+            token_hash=hashed_token,
+            token_preview=generate_token_preview(token),
+            token_prefix=CredentialTokenPrefix.PLAYER,
+            scopes=sorted({scope.value for scope in request.scopes}),
+        )
+        async with db_session() as session:
+            session.add(credential)
+            try:
+                await session.commit()
+            except IntegrityError as e:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Credential with name {request.name} already exists",
+                ) from e
+            await session.refresh(credential)
+        return PlayerCredentialCreateResponse(
+            **PlayerCredentialResponseBase.from_model(credential).model_dump(),
+            token=token,
+        )
+
+    @router.delete("/players/{player_id}/credentials/{credential_id}")
+    @timed_http_handler
+    async def revoke_player_credential(
+        player_id: PlayerId,
+        credential_id: UUID,
+        user: UserSubject,
+    ) -> PlayerCredentialDeleteResponse:
+        await _get_owned_player(player_id, user.id)
+        async with db_session() as session:
+            credential = (
+                await session.execute(
+                    select(Credential)
+                    .where(Credential.id == credential_id)
+                    .where(Credential.owner_user_id == user.id)
+                    .where(Credential.subject_type == CredentialSubjectType.PLAYER)
+                    .where(Credential.subject_id == str(player_id))
+                    .where(col(Credential.revoked_at).is_(None))
+                )
+            ).scalar_one_or_none()
+            if credential is None:
+                raise HTTPException(status_code=404, detail=f"Credential {credential_id} not found")
+            credential.revoked_at = datetime.now(UTC)
+            await session.commit()
+        return PlayerCredentialDeleteResponse(id=credential_id)
+
+    return router

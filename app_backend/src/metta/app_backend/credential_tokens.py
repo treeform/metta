@@ -2,36 +2,22 @@ import base64
 import hashlib
 import secrets
 
-from pydantic import BaseModel
-
-from metta.app_backend.models.service_accounts import TokenPrefixType
+from metta.app_backend.models.credentials import CredentialTokenPrefix
 
 
-class ServiceAccountUser(BaseModel):
-    id: str
-    is_softmax_team_member: bool
-
-    @property
-    def email(self) -> str:
-        postfix = "admin" if self.is_softmax_team_member else "external"
-        return f"{postfix}+{self.id}@serviceaccounts.softmax.com"
-
-
-def validate_token_prefix(value: str) -> TokenPrefixType:
+def validate_token_prefix(value: str) -> CredentialTokenPrefix:
     try:
-        return TokenPrefixType(value)
+        return CredentialTokenPrefix(value)
     except ValueError as e:
         raise ValueError(
-            f"Invalid token_prefix: {value!r}. Must be one of: {', '.join(e.value for e in TokenPrefixType)}"
+            f"Invalid token_prefix: {value!r}. Must be one of: {', '.join(e.value for e in CredentialTokenPrefix)}"
         ) from e
 
 
-def parse_token_prefix(user_token: str) -> tuple[TokenPrefixType, str]:
+def parse_token_prefix(user_token: str) -> tuple[CredentialTokenPrefix, str]:
     """
     Generates a (prefix, token) tuple where prefix
-    has been validated against TokenPrefixType.
-
-    Use prefix to determine authorization level.
+    has been validated against CredentialTokenPrefix.
     """
     # token may contain more than one _
     [prefix, *token] = user_token.split("_")
@@ -43,13 +29,13 @@ def generate_token_preview(user_token: str) -> str:
     return f"{prefix}....{token[-5:]}"
 
 
-def generate_token_pair(prefix: TokenPrefixType = TokenPrefixType.SOFTMAX) -> tuple[str, str]:
+def generate_token_pair(prefix: CredentialTokenPrefix = CredentialTokenPrefix.USER) -> tuple[str, str]:
     """
     Generates a (token, hashed_token) key pair. Hashed tokens are stored in
     the database, token is returned for one-time sharing to the caller.
 
     Args:
-        prefix: TokenPrefixType (default="ssa_"), a prefix that must end with _
+        prefix: CredentialTokenPrefix (default="usr_"), a prefix that must end with _
     """
     validate_token_prefix(prefix)
     raw = secrets.token_bytes(32)  # 256bit

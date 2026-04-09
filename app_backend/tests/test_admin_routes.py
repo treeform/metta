@@ -309,6 +309,10 @@ async def test_whoami_exposes_admin_flag(test_client, softmax_headers: dict[str,
         "user_email": "softmax_user@example.com",
         "is_softmax_team_member": True,
         "is_softmax_admin": True,
+        "subject_type": "user",
+        "subject_id": "debug_user_id",
+        "owner_user_id": "debug_user_id",
+        "scopes": [],
     }
 
 

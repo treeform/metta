@@ -12,6 +12,9 @@ T = TypeVar("T")
 
 class WhoAmIResponse(BaseModel):
     user_email: str
+    subject_type: str = "anonymous"
+    subject_id: str | None = None
+    owner_user_id: str | None = None
     is_softmax_admin: bool = False
 
 
@@ -45,6 +48,6 @@ class BaseAppBackendClient:
 
     def _validate_authenticated(self) -> str:
         auth_user = self._make_request(WhoAmIResponse, "GET", "/whoami")
-        if auth_user.user_email in ["unknown", None]:
+        if auth_user.subject_type == "anonymous" or auth_user.owner_user_id is None:
             raise NotAuthenticatedError(f"Not authenticated. User: {auth_user.user_email}")
-        return auth_user.user_email
+        return auth_user.owner_user_id

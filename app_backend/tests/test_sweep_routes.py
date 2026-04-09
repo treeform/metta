@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from metta.app_backend.auth import User
+from metta.app_backend.auth import AuthSubjectType, User
 from metta.app_backend.models.sweep import Sweep
 from metta.app_backend.server import create_app
 
@@ -102,7 +102,13 @@ def test_create_sweep_with_machine_token(mock_test_client: TestClient):
     test_sweep_id = uuid.uuid4()
 
     mock_validate = AsyncMock(
-        return_value=User(id="machine_user_id", email="machine_user@example.com", is_softmax_team_member=True)
+        return_value=User(
+            id="machine_user_id",
+            email="machine_user@example.com",
+            subject_type=AuthSubjectType.USER,
+            subject_id="machine_user_id",
+            is_softmax_team_member=True,
+        )
     )
 
     with (

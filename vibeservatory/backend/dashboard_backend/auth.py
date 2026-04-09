@@ -6,8 +6,8 @@ import httpx
 from fastapi import Depends, HTTPException, Request, status
 from pydantic import BaseModel
 
-from metta.app_backend.models.service_accounts import TokenPrefixType
-from metta.app_backend.queries.service_account_queries import get_service_account_user
+from metta.app_backend.models.credentials import CredentialTokenPrefix
+from metta.app_backend.queries.credential_queries import get_user_credential_user
 from vibeservatory.backend.dashboard_backend.config import settings
 
 
@@ -15,7 +15,6 @@ class User(BaseModel):
     id: str
     email: str
     is_softmax_team_member: bool = False
-    is_service_account_user: bool = False
 
 
 def _is_local_request(request: Request) -> bool:
@@ -51,16 +50,15 @@ async def validate_token_via_login_service(token: str) -> Optional[User]:
             is_softmax_team_member=True,
         )
 
-    if any(token.startswith(prefix.value) for prefix in TokenPrefixType):
+    if any(token.startswith(prefix.value) for prefix in CredentialTokenPrefix):
         try:
-            service_account_user = await get_service_account_user(token)
-            if not service_account_user:
+            credential_user = await get_user_credential_user(token)
+            if not credential_user:
                 return None
             return User(
-                id=service_account_user.id,
-                email=service_account_user.email,
-                is_softmax_team_member=service_account_user.is_softmax_team_member,
-                is_service_account_user=True,
+                id=credential_user.id,
+                email=credential_user.email,
+                is_softmax_team_member=credential_user.is_softmax_team_member,
             )
         except Exception:
             return None

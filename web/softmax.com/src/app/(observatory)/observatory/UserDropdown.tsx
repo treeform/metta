@@ -15,7 +15,7 @@ import {
   DropdownMenuItem,
 } from "@observatory/components/Dropdown";
 import { useDebugPanelVisible } from "@observatory/lib/debug/useDebugPanelVisible";
-import { serviceAccountsRoute } from "@observatory/lib/routes";
+import { credentialsRoute } from "@observatory/lib/routes";
 
 export const AccountIcon: FC = () => (
   <svg
@@ -90,15 +90,13 @@ const AccountMenuActions: FC<{
           close?.();
         }}
       />
-      {isActuallySoftmaxTeamMember && !actAsExternal && (
-        <DropdownMenuItem
-          title="Service Accounts"
-          onClick={() => {
-            router.push(serviceAccountsRoute());
-            close?.();
-          }}
-        />
-      )}
+      <DropdownMenuItem
+        title="Credentials"
+        onClick={() => {
+          router.push(credentialsRoute());
+          close?.();
+        }}
+      />
       <DropdownMenuItem
         title="Account Settings"
         onClick={() => {

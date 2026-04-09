@@ -7,26 +7,26 @@ import { Button } from "@observatory/components/Button";
 import { CopyableUri } from "@observatory/components/CopyableUri";
 import { Input } from "@observatory/components/Input";
 import { Spinner } from "@observatory/components/Spinner";
-import type { ServiceAccountCreateResponse } from "@observatory/lib/api";
+import type { CredentialCreateResponse } from "@observatory/lib/api";
 import { getDisplayMessage } from "@observatory/lib/error-classification";
 
 type ModalState =
   | { type: "closed" }
   | { type: "form" }
   | { type: "submitting" }
-  | { type: "success"; result: ServiceAccountCreateResponse }
+  | { type: "success"; result: CredentialCreateResponse }
   | { type: "error"; error: string };
 
-export const CreateServiceAccountModal: FC = () => {
+export const CreateUserCredentialModal: FC = () => {
   const { repo } = use(AppContext);
   const router = useRouter();
   const [modal, setModal] = useState<ModalState>({ type: "closed" });
   const [name, setName] = useState("");
-  const [employeeAccess, setEmployeeAccess] = useState(false);
+  const [allowWriteAccess, setAllowWriteAccess] = useState(true);
 
   const open = () => {
     setName("");
-    setEmployeeAccess(false);
+    setAllowWriteAccess(true);
     setModal({ type: "form" });
   };
 
@@ -39,9 +39,9 @@ export const CreateServiceAccountModal: FC = () => {
     if (!name.trim()) return;
     setModal({ type: "submitting" });
     try {
-      const result = await repo.createServiceAccount(
+      const result = await repo.createUserCredential(
         name.trim(),
-        employeeAccess,
+        allowWriteAccess ? ["write"] : [],
       );
       setModal({ type: "success", result });
     } catch (err: unknown) {
@@ -50,7 +50,7 @@ export const CreateServiceAccountModal: FC = () => {
         error:
           err instanceof Error
             ? getDisplayMessage(err)
-            : "Failed to create service account",
+            : "Failed to create credential",
       });
     }
   };
@@ -72,7 +72,7 @@ export const CreateServiceAccountModal: FC = () => {
             {modal.type === "success" ? (
               <>
                 <h2 className="text-base font-semibold">
-                  Service Account Created
+                  User Credential Created
                 </h2>
                 <p className="text-sm font-medium text-amber-600 dark:text-amber-400">
                   Copy your token now — it won&apos;t be shown again.
@@ -96,7 +96,7 @@ export const CreateServiceAccountModal: FC = () => {
             ) : (
               <>
                 <h2 className="text-base font-semibold">
-                  Create Service Account
+                  Create User Credential
                 </h2>
                 <div className="space-y-1.5">
                   <label className="text-foreground-muted text-xs font-bold tracking-[0.04em] uppercase">
@@ -105,17 +105,17 @@ export const CreateServiceAccountModal: FC = () => {
                   <Input
                     value={name}
                     onChange={setName}
-                    placeholder="my-service-account"
+                    placeholder="my-credential"
                   />
                 </div>
                 <label className="flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
-                    checked={employeeAccess}
-                    onChange={(e) => setEmployeeAccess(e.target.checked)}
+                    checked={allowWriteAccess}
+                    onChange={(e) => setAllowWriteAccess(e.target.checked)}
                     disabled={modal.type === "submitting"}
                   />
-                  Softmax team member access
+                  Allow write access
                 </label>
                 {modal.type === "error" && (
                   <p className="text-xs text-red-600">{modal.error}</p>

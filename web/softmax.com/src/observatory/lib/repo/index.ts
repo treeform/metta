@@ -20,6 +20,9 @@ import type {
   MembershipHistoryEntry,
   MyHomeSummary,
   PoliciesResponse,
+  PlayerCredentialCreateResponse,
+  PlayerCredentialResponseBase,
+  PlayerResponse,
   PolicyRanking,
   PolicySummary,
   PolicyVersionScore,
@@ -33,8 +36,8 @@ import type {
   SeasonSummary,
   SeasonTeamsQuery,
   SeasonVersionInfo,
-  ServiceAccountCreateResponse,
-  ServiceAccountResponseBase,
+  CredentialCreateResponse,
+  CredentialResponseBase,
   SmartPlugStatus,
   SQLQueryRequest,
   SQLQueryResponse,
@@ -78,6 +81,9 @@ export type {
   MembershipHistoryEntry,
   MyHomeSummary,
   PoliciesResponse,
+  PlayerCredentialCreateResponse,
+  PlayerCredentialResponseBase,
+  PlayerResponse,
   PolicyRanking,
   PolicyRow,
   PolicyStatsDetail,
@@ -97,8 +103,8 @@ export type {
   SeasonSummary,
   SeasonTeamsQuery,
   SeasonVersionInfo,
-  ServiceAccountCreateResponse,
-  ServiceAccountResponseBase,
+  CredentialCreateResponse,
+  CredentialResponseBase,
   SmartPlugStatus,
   SQLQueryRequest,
   SQLQueryResponse,
@@ -399,23 +405,58 @@ export class Repo {
     }
   }
 
-  // Service account methods
-  async listServiceAccounts(): Promise<ServiceAccountResponseBase[]> {
-    return this.apiCall<ServiceAccountResponseBase[]>("/service-accounts");
+  // User credential methods
+  async listUserCredentials(): Promise<CredentialResponseBase[]> {
+    return this.apiCall<CredentialResponseBase[]>("/credentials");
   }
 
-  async createServiceAccount(
+  async createUserCredential(
     name: string,
-    softmaxTeamMember: boolean = false,
-  ): Promise<ServiceAccountCreateResponse> {
-    return this.apiCallWithBody<ServiceAccountCreateResponse>(
-      "/service-accounts",
-      { name, softmax_team_member: softmaxTeamMember },
+    scopes: string[] = ["write"],
+  ): Promise<CredentialCreateResponse> {
+    return this.apiCallWithBody<CredentialCreateResponse>("/credentials", {
+      name,
+      scopes,
+    });
+  }
+
+  async deleteUserCredential(id: string): Promise<void> {
+    return this.apiCallDelete(`/credentials/${id}`);
+  }
+
+  async listPlayers(): Promise<PlayerResponse[]> {
+    return this.apiCall<PlayerResponse[]>("/players");
+  }
+
+  async createPlayer(name: string): Promise<PlayerResponse> {
+    return this.apiCallWithBody<PlayerResponse>("/players", { name });
+  }
+
+  async listPlayerCredentials(
+    playerId: string,
+  ): Promise<PlayerCredentialResponseBase[]> {
+    return this.apiCall<PlayerCredentialResponseBase[]>(
+      `/players/${encodePathSegment(playerId)}/credentials`,
     );
   }
 
-  async deleteServiceAccount(id: string): Promise<void> {
-    return this.apiCallDelete(`/service-accounts/${id}`);
+  async createPlayerCredential(
+    playerId: string,
+    name: string,
+  ): Promise<PlayerCredentialCreateResponse> {
+    return this.apiCallWithBody<PlayerCredentialCreateResponse>(
+      `/players/${encodePathSegment(playerId)}/credentials`,
+      { name },
+    );
+  }
+
+  async deletePlayerCredential(
+    playerId: string,
+    credentialId: string,
+  ): Promise<void> {
+    return this.apiCallDelete(
+      `/players/${encodePathSegment(playerId)}/credentials/${encodePathSegment(credentialId)}`,
+    );
   }
 
   // User methods
@@ -423,11 +464,19 @@ export class Repo {
     user_email: string;
     is_softmax_team_member: boolean;
     is_softmax_admin: boolean;
+    subject_type: string;
+    owner_user_id: string | null;
+    subject_id: string | null;
+    scopes: string[];
   }> {
     return this.apiCall<{
       user_email: string;
       is_softmax_team_member: boolean;
       is_softmax_admin: boolean;
+      subject_type: string;
+      owner_user_id: string | null;
+      subject_id: string | null;
+      scopes: string[];
     }>("/whoami");
   }
 

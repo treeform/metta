@@ -200,8 +200,8 @@ export function bedrockUsageRoute() {
   return "/observatory/admin/bedrock-usage";
 }
 
-export function serviceAccountsRoute() {
-  return "/observatory/service-accounts";
+export function credentialsRoute() {
+  return "/observatory/credentials";
 }
 
 export function authLoginRoute() {

@@ -1157,25 +1157,25 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/service-accounts": {
+  "/credentials": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** List Service Accounts */
-    get: operations["list_service_accounts_service_accounts_get"];
+    /** List User Credentials */
+    get: operations["list_user_credentials_credentials_get"];
     put?: never;
-    /** Create Service Account */
-    post: operations["create_service_account_service_accounts_post"];
+    /** Create User Credential */
+    post: operations["create_user_credential_credentials_post"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/service-accounts/{service_account_id}": {
+  "/credentials/{credential_id}": {
     parameters: {
       query?: never;
       header?: never;
@@ -1185,8 +1185,61 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Delete Service Account */
-    delete: operations["delete_service_account_service_accounts__service_account_id__delete"];
+    /** Delete User Credential */
+    delete: operations["delete_user_credential_credentials__credential_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/players": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Players */
+    get: operations["list_players_players_get"];
+    put?: never;
+    /** Create Player */
+    post: operations["create_player_players_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/players/{player_id}/credentials": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Player Credentials */
+    get: operations["list_player_credentials_players__player_id__credentials_get"];
+    put?: never;
+    /** Create Player Credential */
+    post: operations["create_player_credential_players__player_id__credentials_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/players/{player_id}/credentials/{credential_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Revoke Player Credential */
+    delete: operations["revoke_player_credential_players__player_id__credentials__credential_id__delete"];
     options?: never;
     head?: never;
     patch?: never;
@@ -1618,6 +1671,85 @@ export interface components {
       /** Missions */
       missions: components["schemas"]["MissionSpec"][];
     };
+    /**
+     * CredentialAccessMode
+     * @enum {string}
+     */
+    CredentialAccessMode: "external" | "inherit_owner";
+    /** CredentialCreateRequest */
+    CredentialCreateRequest: {
+      /** Name */
+      name: string;
+      /** @default external */
+      access_mode: components["schemas"]["CredentialAccessMode"];
+      /** Scopes */
+      scopes?: components["schemas"]["CredentialScope"][];
+    };
+    /** CredentialCreateResponse */
+    CredentialCreateResponse: {
+      /** User Id */
+      user_id: string;
+      user?: components["schemas"]["UserRow"] | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      access_mode: components["schemas"]["CredentialAccessMode"];
+      /** Token Preview */
+      token_preview: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Expires At */
+      expires_at?: string | null;
+      /** Scopes */
+      scopes: string[];
+      /** Token */
+      token: string;
+    };
+    /** CredentialDeleteResponse */
+    CredentialDeleteResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+    };
+    /** CredentialResponseBase */
+    CredentialResponseBase: {
+      /** User Id */
+      user_id: string;
+      user?: components["schemas"]["UserRow"] | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      access_mode: components["schemas"]["CredentialAccessMode"];
+      /** Token Preview */
+      token_preview: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Expires At */
+      expires_at?: string | null;
+      /** Scopes */
+      scopes: string[];
+    };
+    /**
+     * CredentialScope
+     * @enum {string}
+     */
+    CredentialScope: "write";
     /**
      * DiagnoseAxis
      * @enum {string}
@@ -2304,6 +2436,93 @@ export interface components {
        * @description Most recent policy entries in the current season, limited for home-page display
        */
       recent_current_season_entries?: components["schemas"]["HomeRecentSeasonEntrySummary"][];
+    };
+    /** PlayerCreateRequest */
+    PlayerCreateRequest: {
+      /** Name */
+      name: string;
+    };
+    /** PlayerCredentialCreateRequest */
+    PlayerCredentialCreateRequest: {
+      /** Name */
+      name: string;
+      /** Scopes */
+      scopes?: components["schemas"]["CredentialScope"][];
+    };
+    /** PlayerCredentialCreateResponse */
+    PlayerCredentialCreateResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Player Id */
+      player_id: string;
+      /** Name */
+      name: string;
+      access_mode: components["schemas"]["CredentialAccessMode"];
+      /** Token Preview */
+      token_preview: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Expires At */
+      expires_at?: string | null;
+      /** Scopes */
+      scopes: string[];
+      /** Token */
+      token: string;
+    };
+    /** PlayerCredentialDeleteResponse */
+    PlayerCredentialDeleteResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+    };
+    /** PlayerCredentialResponseBase */
+    PlayerCredentialResponseBase: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Player Id */
+      player_id: string;
+      /** Name */
+      name: string;
+      access_mode: components["schemas"]["CredentialAccessMode"];
+      /** Token Preview */
+      token_preview: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Expires At */
+      expires_at?: string | null;
+      /** Scopes */
+      scopes: string[];
+    };
+    /** PlayerResponse */
+    PlayerResponse: {
+      /** User Id */
+      user_id: string;
+      user?: components["schemas"]["UserRow"] | null;
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Disabled At */
+      disabled_at?: string | null;
     };
     /** PoliciesResponse */
     PoliciesResponse: {
@@ -3001,66 +3220,6 @@ export interface components {
        */
       hidden: boolean;
     };
-    /** ServiceAccountCreate */
-    ServiceAccountCreate: {
-      /** Name */
-      name: string;
-      /**
-       * Softmax Team Member
-       * @default false
-       */
-      softmax_team_member: boolean;
-    };
-    /** ServiceAccountCreateResponse */
-    ServiceAccountCreateResponse: {
-      /** User Id */
-      user_id: string;
-      user?: components["schemas"]["UserRow"] | null;
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Name */
-      name: string;
-      /** Token Preview */
-      token_preview: string;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /** Token */
-      token: string;
-    };
-    /** ServiceAccountDeleteResponse */
-    ServiceAccountDeleteResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-    };
-    /** ServiceAccountResponseBase */
-    ServiceAccountResponseBase: {
-      /** User Id */
-      user_id: string;
-      user?: components["schemas"]["UserRow"] | null;
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Name */
-      name: string;
-      /** Token Preview */
-      token_preview: string;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
     /** SmartPlugSetRequest */
     SmartPlugSetRequest: {
       /** Key */
@@ -3439,6 +3598,17 @@ export interface components {
        * @default false
        */
       is_softmax_admin: boolean;
+      /**
+       * Subject Type
+       * @default user
+       */
+      subject_type: string;
+      /** Subject Id */
+      subject_id?: string | null;
+      /** Owner User Id */
+      owner_user_id?: string | null;
+      /** Scopes */
+      scopes?: string[];
     };
   };
   responses: never;
@@ -5554,7 +5724,7 @@ export interface operations {
       };
     };
   };
-  list_service_accounts_service_accounts_get: {
+  list_user_credentials_credentials_get: {
     parameters: {
       query?: never;
       header?: never;
@@ -5569,12 +5739,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ServiceAccountResponseBase"][];
+          "application/json": components["schemas"]["CredentialResponseBase"][];
         };
       };
     };
   };
-  create_service_account_service_accounts_post: {
+  create_user_credential_credentials_post: {
     parameters: {
       query?: never;
       header?: never;
@@ -5583,7 +5753,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["ServiceAccountCreate"];
+        "application/json": components["schemas"]["CredentialCreateRequest"];
       };
     };
     responses: {
@@ -5593,7 +5763,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ServiceAccountCreateResponse"];
+          "application/json": components["schemas"]["CredentialCreateResponse"];
         };
       };
       /** @description Validation Error */
@@ -5607,12 +5777,12 @@ export interface operations {
       };
     };
   };
-  delete_service_account_service_accounts__service_account_id__delete: {
+  delete_user_credential_credentials__credential_id__delete: {
     parameters: {
       query?: never;
       header?: never;
       path: {
-        service_account_id: string;
+        credential_id: string;
       };
       cookie?: never;
     };
@@ -5624,7 +5794,158 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ServiceAccountDeleteResponse"];
+          "application/json": components["schemas"]["CredentialDeleteResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_players_players_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerResponse"][];
+        };
+      };
+    };
+  };
+  create_player_players_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlayerCreateRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_player_credentials_players__player_id__credentials_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        player_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerCredentialResponseBase"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_player_credential_players__player_id__credentials_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        player_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlayerCredentialCreateRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerCredentialCreateResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  revoke_player_credential_players__player_id__credentials__credential_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        player_id: string;
+        credential_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerCredentialDeleteResponse"];
         };
       };
       /** @description Validation Error */

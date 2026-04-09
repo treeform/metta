@@ -288,6 +288,17 @@ describe("TopMenu", () => {
     expect(screen.getByText("Acting as: External")).toBeTruthy();
   });
 
+  it("routes the account menu credentials entry to the unified page", () => {
+    renderTopMenu();
+
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Credentials" }));
+
+    expect(pushMock).toHaveBeenCalledWith("/observatory/credentials");
+    expect(screen.queryByText("Players")).toBeNull();
+    expect(screen.queryByText("Service Accounts")).toBeNull();
+  });
+
   it("treats policy detail flows as part of my policies", () => {
     renderTopMenu({
       pathname: "/observatory/policies/versions/pv_123",
@@ -333,6 +344,9 @@ describe("TopMenu", () => {
       within(overlay).getAllByText("averylongemailaddress@example.softmax.com")
         .length,
     ).toBeGreaterThan(0);
+    expect(
+      within(overlay).getByRole("button", { name: "Credentials" }),
+    ).toBeTruthy();
     expect(
       within(overlay).getByRole("button", { name: "Account Settings" }),
     ).toBeTruthy();

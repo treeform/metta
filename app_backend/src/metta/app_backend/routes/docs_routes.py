@@ -31,7 +31,15 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.routing import APIRoute
 
-from metta.app_backend.auth import ExternalUser, MaybeAuthenticatedUser, NoAuthRequired, SoftmaxAdmin, SoftmaxUser
+from metta.app_backend.auth import (
+    ExternalUser,
+    MaybeAuthenticatedUser,
+    NoAuthRequired,
+    SoftmaxAdmin,
+    SoftmaxUser,
+    SoftmaxUserSubject,
+    UserSubject,
+)
 
 HTTP_METHODS = {"get", "post", "put", "patch", "delete", "options", "head", "trace"}
 
@@ -134,7 +142,13 @@ def _inject_operation_security(schema: dict, app: object) -> None:
         sig = inspect.signature(route.endpoint)
         security = None
         for param in sig.parameters.values():
-            if param.annotation is ExternalUser or param.annotation is SoftmaxUser or param.annotation is SoftmaxAdmin:
+            if param.annotation in {
+                ExternalUser,
+                SoftmaxUser,
+                UserSubject,
+                SoftmaxUserSubject,
+                SoftmaxAdmin,
+            }:
                 security = [{"BearerAuth": []}]
                 break
             if param.annotation is MaybeAuthenticatedUser:
