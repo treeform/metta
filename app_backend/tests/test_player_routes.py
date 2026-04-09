@@ -10,7 +10,8 @@ from metta.app_backend.database import db_session
 from metta.app_backend.models.credentials import Credential
 from metta.app_backend.models.players import Player
 from metta.app_backend.models.policies import PolicyVersion
-from metta.app_backend.models.tournament import Season
+from metta.app_backend.models.tournament import Pool, PoolPlayer, Season
+from metta.app_backend.queries import policy_queries
 
 
 def _player_headers(token: str) -> dict[str, str]:
@@ -269,6 +270,69 @@ async def test_player_credentials_can_submit_policies(
     assert submit_call.args == (UUID(complete_body["id"]),)
     assert submit_call.kwargs == {}
     mock_announce.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_player_credentials_can_read_owner_policy_routes(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    player = _create_player(test_client, regular_headers, "owner-reader")
+    credential = _create_player_credential(test_client, regular_headers, player["id"], "owner-reader-cli")
+    token_headers = _player_headers(credential["token"])
+
+    policy_id = await policy_queries.upsert_policy(
+        name="owner-reader-policy",
+        user_id="regular@example.com",
+        attributes={},
+    )
+    policy_version_id = await policy_queries.create_policy_version(
+        policy_id=policy_id,
+        s3_path=None,
+        git_hash=None,
+        policy_spec={},
+        attributes={},
+    )
+
+    policy_versions = test_client.get(
+        "/stats/policy-versions",
+        params={"mine": "true"},
+        headers=token_headers,
+    )
+    assert policy_versions.status_code == 200
+    assert policy_versions.json()["entries"][0]["id"] == str(policy_version_id)
+
+    policy_detail = test_client.get(f"/stats/policy-versions/{policy_version_id}", headers=token_headers)
+    assert policy_detail.status_code == 200
+    assert policy_detail.json()["id"] == str(policy_version_id)
+
+    home_summary = test_client.get("/tournament/my-home-summary", headers=token_headers)
+    assert home_summary.status_code == 200
+    assert home_summary.json()["owned_policy_count"] == 1
+
+    async with db_session() as session:
+        season = Season(name="test-season", canonical=True, public=True)
+        session.add(season)
+        await session.flush()
+
+        pool = Pool(season_id=season.id, name="entry-pool")
+        session.add(pool)
+        await session.flush()
+
+        session.add(PoolPlayer(pool_id=pool.id, policy_version_id=policy_version_id))
+        await session.commit()
+
+    memberships = test_client.get("/tournament/my-memberships", headers=token_headers)
+    assert memberships.status_code == 200
+    assert memberships.json() == {str(policy_version_id): ["test-season"]}
+
+    season_policies = test_client.get(
+        "/tournament/seasons/test-season/policies",
+        params={"mine": "true"},
+        headers=token_headers,
+    )
+    assert season_policies.status_code == 200
+    assert season_policies.json()[0]["policy"]["id"] == str(policy_version_id)
 
 
 def test_same_credential_name_is_allowed_for_different_players(

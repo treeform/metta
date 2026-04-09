@@ -81,6 +81,8 @@ logger = logging.getLogger(__name__)
 USER_AUTH = Depends(require_auth())
 SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
 OPTIONAL_AUTH = Depends(maybe_auth())
+OWNER_AUTH = Depends(require_auth(allow_player=True))
+OWNER_OPTIONAL_AUTH = Depends(maybe_auth(allow_player=True))
 PUBLIC_AUTH = Depends(no_auth())
 TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
 ADMIN_AUTH = Depends(require_auth(require_softmax_admin=True))
@@ -1135,7 +1137,7 @@ def create_tournament_router() -> APIRouter:
     @timed_http_handler
     async def get_policies(
         season_name: str,
-        user: AuthContext | None = OPTIONAL_AUTH,
+        user: AuthContext | None = OWNER_OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
         mine: bool = Query(default=False, description="Filter to only policies owned by the authenticated user"),
     ) -> list[PolicySummary]:
@@ -1631,7 +1633,7 @@ def create_tournament_router() -> APIRouter:
     @router.get("/my-memberships")
     @timed_http_handler
     async def get_my_memberships(
-        user: AuthContext = USER_AUTH,
+        user: AuthContext = OWNER_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> dict[str, list[str]]:
         """Get all season memberships for the authenticated user's policy versions.
@@ -1664,7 +1666,7 @@ def create_tournament_router() -> APIRouter:
     @router.get("/top-performing-policies-by-season")
     @timed_http_handler
     async def get_top_performing_policies_by_season(
-        user: AuthContext = USER_AUTH,
+        user: AuthContext = OWNER_AUTH,
         session: AsyncSession = Depends(get_session),
         policy_limit: int = Query(
             default=10,
@@ -1883,7 +1885,7 @@ def create_tournament_router() -> APIRouter:
     @router.get("/my-home-summary")
     @timed_http_handler
     async def get_my_home_summary(
-        user: AuthContext = USER_AUTH,
+        user: AuthContext = OWNER_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> MyHomeSummary:
         latest_uploaded_policy_row = (

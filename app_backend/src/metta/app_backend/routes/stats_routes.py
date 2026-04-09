@@ -42,6 +42,7 @@ TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
 USER_AUTH = Depends(require_auth())
 SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
 OPTIONAL_AUTH = Depends(maybe_auth())
+OWNER_OPTIONAL_AUTH = Depends(maybe_auth(allow_player=True))
 PUBLIC_AUTH = Depends(no_auth())
 
 
@@ -625,7 +626,7 @@ def create_stats_router() -> APIRouter:
     @router.get("/policies")
     @timed_http_handler
     async def get_policies(
-        user: AuthContext | None = OPTIONAL_AUTH,
+        user: AuthContext | None = OWNER_OPTIONAL_AUTH,
         name_exact: Optional[str] = None,
         name_fuzzy: Optional[str] = None,
         mine: bool = Query(default=False),
@@ -663,7 +664,7 @@ def create_stats_router() -> APIRouter:
     @timed_http_handler
     async def get_policy_version_detail(
         policy_version_id: uuid.UUID,
-        user: AuthContext | None = OPTIONAL_AUTH,
+        user: AuthContext | None = OWNER_OPTIONAL_AUTH,
     ) -> PolicyVersionRow:
         include_internal = can_access_team_routes(user)
         filter_visibility = not include_internal
@@ -681,7 +682,7 @@ def create_stats_router() -> APIRouter:
     @router.get("/policy-versions")
     @timed_http_handler
     async def get_policy_versions(
-        user: AuthContext | None = OPTIONAL_AUTH,
+        user: AuthContext | None = OWNER_OPTIONAL_AUTH,
         name_exact: Optional[str] = None,
         name_fuzzy: Optional[str] = None,
         version: Optional[int] = None,
@@ -716,7 +717,7 @@ def create_stats_router() -> APIRouter:
     @exclude_from_public_docs
     @timed_http_handler
     async def search_policy_versions(
-        user: AuthContext | None = OPTIONAL_AUTH,
+        user: AuthContext | None = OWNER_OPTIONAL_AUTH,
         q: str = Query(default=""),
         limit: int = Query(default=20, ge=1, le=100),
         offset: int = Query(default=0, ge=0),

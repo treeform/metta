@@ -125,9 +125,9 @@ Backend work:
 - [x] Preserve acting principal metadata when a policy version is created through the upload flow.
 - [x] Treat policy-version upload provenance as the durable audit record for now; do not add separate submission
   provenance yet.
-- [ ] Review "my" and read-after-write routes and allow player principals where the intended semantics are "show me the
+- [x] Review "my" and read-after-write routes and allow player principals where the intended semantics are "show me the
   resources created by or visible to my owner account" or "show me the resources created by this acting player".
-- [ ] Make ownership and visibility checks intentionally use either owner-user semantics or actor-principal semantics.
+- [x] Make ownership and visibility checks intentionally use either owner-user semantics or actor-principal semantics.
   Do not leave them as incidental `user.id` comparisons.
 
 Frontend and client work:
