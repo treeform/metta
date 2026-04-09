@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     SMART_PLUGS_CONFIG_JSON: str | None = None
 
     LOCAL_DEV: bool = False
+    PLAYER_LOGIN_TTL_SECONDS: int = 86400
 
     DB_WRITER_POOL_SIZE: int = 10
     DB_WRITER_MAX_OVERFLOW: int = 10

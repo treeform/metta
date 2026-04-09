@@ -1,10 +1,12 @@
+from datetime import datetime
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import select
+from sqlmodel import col, select
 
 from metta.app_backend.database import db_session
+from metta.app_backend.models.credentials import Credential
 from metta.app_backend.models.players import Player
 
 
@@ -26,6 +28,12 @@ def _create_player_credential(
         json={"name": name},
         headers=regular_headers,
     )
+    assert response.status_code == 200
+    return response.json()
+
+
+def _login_player(test_client: TestClient, regular_headers: dict[str, str], player_id: str) -> dict:
+    response = test_client.post(f"/players/{player_id}/login", headers=regular_headers)
     assert response.status_code == 200
     return response.json()
 
@@ -103,6 +111,87 @@ async def test_player_management_and_whoami(
     )
     assert listed_credentials.status_code == 200
     assert listed_credentials.json() == []
+
+
+@pytest.mark.asyncio
+async def test_player_login_mints_short_lived_player_token(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    player = _create_player(test_client, regular_headers, "logged-in-player")
+    login = _login_player(test_client, regular_headers, player["id"])
+    token_headers = _player_headers(login["token"])
+
+    assert login["player_id"] == player["id"]
+    assert login["token"].startswith("ply_")
+    assert datetime.fromisoformat(login["expires_at"].replace("Z", "+00:00"))
+
+    listed_credentials = test_client.get(
+        f"/players/{player['id']}/credentials",
+        headers=regular_headers,
+    )
+    assert listed_credentials.status_code == 200
+    assert len(listed_credentials.json()) == 1
+    session_credential = listed_credentials.json()[0]
+    assert session_credential["player_id"] == player["id"]
+    assert session_credential["name"].startswith("session-")
+    assert session_credential["expires_at"] == login["expires_at"]
+
+    async with db_session(read_only=True) as session:
+        credentials = (
+            (
+                await session.execute(
+                    select(Credential)
+                    .where(Credential.owner_user_id == "regular@example.com")
+                    .where(Credential.subject_id == player["id"])
+                    .where(col(Credential.expires_at).is_not(None))
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert len(credentials) == 1
+
+    whoami = test_client.get("/whoami", headers=token_headers)
+    assert whoami.status_code == 200
+    assert whoami.json() == {
+        "user_email": "unknown",
+        "is_softmax_team_member": False,
+        "is_softmax_admin": False,
+        "subject_type": "player",
+        "owner_user_id": "regular@example.com",
+        "subject_id": player["id"],
+        "scopes": [],
+    }
+
+    forbidden = test_client.post(
+        "/players",
+        json={"name": "nested"},
+        headers=token_headers,
+    )
+    assert forbidden.status_code == 403
+    assert forbidden.json() == {"detail": "Player credentials are not authorized for this route"}
+
+
+def test_player_login_requires_direct_user_auth(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    player = _create_player(test_client, regular_headers, "direct-user-only")
+
+    user_credential = test_client.post(
+        "/credentials",
+        json={"name": "direct-user-only"},
+        headers=regular_headers,
+    )
+    assert user_credential.status_code == 200
+
+    login = test_client.post(
+        f"/players/{player['id']}/login",
+        headers=_player_headers(user_credential.json()["token"]),
+    )
+    assert login.status_code == 403
+    assert login.json() == {"detail": "Credentials are not authorized for this route"}
 
 
 @pytest.mark.asyncio

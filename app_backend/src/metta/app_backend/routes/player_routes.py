@@ -1,5 +1,5 @@
-from datetime import UTC, datetime
-from uuid import UUID
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
 from metta.app_backend.auth import UserSubject
+from metta.app_backend.config import settings
 from metta.app_backend.credential_tokens import (
     generate_token_pair,
     generate_token_preview,
@@ -21,6 +22,7 @@ from metta.app_backend.models.credentials import (
 )
 from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.route_logger import timed_http_handler
+from metta.app_backend.routes.docs_routes import public_api
 from metta.app_backend.user_data import Ownable
 
 
@@ -82,6 +84,12 @@ class PlayerCredentialCreateResponse(PlayerCredentialResponseBase):
     token: str
 
 
+class PlayerLoginResponse(BaseModel):
+    player_id: PlayerId
+    token: str
+    expires_at: datetime
+
+
 async def _get_owned_player(player_id: PlayerId, owner_user_id: str) -> Player:
     async with db_session(read_only=True) as session:
         player = (
@@ -97,6 +105,31 @@ async def _get_owned_player(player_id: PlayerId, owner_user_id: str) -> Player:
     return player
 
 
+def _build_player_credential(
+    *,
+    owner_user_id: str,
+    player_id: PlayerId,
+    name: str,
+    scopes: list[str],
+    expires_at: datetime | None = None,
+) -> tuple[Credential, str]:
+    token, hashed_token = generate_token_pair(prefix=CredentialTokenPrefix.PLAYER)
+    credential = Credential(
+        owner_user_id=owner_user_id,
+        name=name,
+        subject_type=CredentialSubjectType.PLAYER,
+        subject_id=str(player_id),
+        access_mode=CredentialAccessMode.EXTERNAL,
+        token_hash=hashed_token,
+        token_preview=generate_token_preview(token),
+        token_prefix=CredentialTokenPrefix.PLAYER,
+        scopes=scopes,
+        expires_at=expires_at,
+    )
+    return credential, token
+
+
+@public_api
 def create_players_router() -> APIRouter:
     router = APIRouter(tags=["players"])
 
@@ -160,16 +193,10 @@ def create_players_router() -> APIRouter:
         player_id: PlayerId, request: PlayerCredentialCreateRequest, user: UserSubject
     ) -> PlayerCredentialCreateResponse:
         player = await _get_owned_player(player_id, user.id)
-        token, hashed_token = generate_token_pair(prefix=CredentialTokenPrefix.PLAYER)
-        credential = Credential(
+        credential, token = _build_player_credential(
             owner_user_id=user.id,
+            player_id=player.player_id,
             name=request.name,
-            subject_type=CredentialSubjectType.PLAYER,
-            subject_id=str(player.player_id),
-            access_mode=CredentialAccessMode.EXTERNAL,
-            token_hash=hashed_token,
-            token_preview=generate_token_preview(token),
-            token_prefix=CredentialTokenPrefix.PLAYER,
             scopes=sorted({scope.value for scope in request.scopes}),
         )
         async with db_session() as session:
@@ -185,6 +212,28 @@ def create_players_router() -> APIRouter:
         return PlayerCredentialCreateResponse(
             **PlayerCredentialResponseBase.from_model(credential).model_dump(),
             token=token,
+        )
+
+    @router.post("/players/{player_id}/login")
+    @timed_http_handler
+    async def login_player(player_id: PlayerId, user: UserSubject) -> PlayerLoginResponse:
+        player = await _get_owned_player(player_id, user.id)
+        credential, token = _build_player_credential(
+            owner_user_id=user.id,
+            player_id=player.player_id,
+            name=f"session-{uuid4()}",
+            scopes=[],
+            expires_at=datetime.now(UTC) + timedelta(seconds=settings.PLAYER_LOGIN_TTL_SECONDS),
+        )
+        async with db_session() as session:
+            session.add(credential)
+            await session.commit()
+            await session.refresh(credential)
+        assert credential.expires_at is not None
+        return PlayerLoginResponse(
+            player_id=player.player_id,
+            token=token,
+            expires_at=credential.expires_at,
         )
 
     @router.delete("/players/{player_id}/credentials/{credential_id}")

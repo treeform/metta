@@ -823,7 +823,6 @@ dependencies = [
     { name = "nbstripout" },
     { name = "openai" },
     { name = "packaging" },
-    { name = "pufferlib-core" },
     { name = "pydantic" },
     { name = "pytest-httpserver" },
     { name = "pyyaml" },
@@ -836,6 +835,10 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+neural = [
+    { name = "pufferlib-core" },
+    { name = "torch" },
+]
 test = [
     { name = "pytest" },
     { name = "pytest-xdist" },
@@ -855,7 +858,7 @@ requires-dist = [
     { name = "nbstripout", specifier = ">=0.8.0" },
     { name = "openai", specifier = ">=1.0.0" },
     { name = "packaging", specifier = ">=24.0.0" },
-    { name = "pufferlib-core", editable = "packages/pufferlib-core" },
+    { name = "pufferlib-core", marker = "extra == 'neural'", editable = "packages/pufferlib-core" },
     { name = "pydantic", specifier = ">=2.11.5" },
     { name = "pytest", marker = "extra == 'test'" },
     { name = "pytest-httpserver", specifier = ">=1.1.0" },
@@ -867,10 +870,11 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'test'" },
     { name = "scipy", specifier = ">=1.15.3" },
     { name = "softmax-cli", editable = "packages/softmax-cli" },
+    { name = "torch", marker = "extra == 'neural'" },
     { name = "typer", specifier = ">=0.19.2" },
     { name = "uvicorn", specifier = ">=0.34.0" },
 ]
-provides-extras = ["test"]
+provides-extras = ["neural", "test"]
 
 [[package]]
 name = "cogames-agents"
