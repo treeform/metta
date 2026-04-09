@@ -65,13 +65,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Setup Environment
-        if: steps.context.outputs.mode == 'production' || steps.context.outputs.mode == 'preview'
+        if: steps.context.outputs.mode == 'production' || steps.changed.outputs.monitors_changed == 'true'
         uses: ./.github/actions/setup-environment
         with:
           install-mode: "runtime"
 
       - name: Configure AWS credentials
-        if: steps.context.outputs.mode == 'production' || steps.context.outputs.mode == 'preview'
+        if: steps.context.outputs.mode == 'production' || steps.changed.outputs.monitors_changed == 'true'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_ROLE }}
@@ -86,12 +86,6 @@ jobs:
             uv run python -m devops.datadog.cli monitors sync \
               --preview --pr "${{ steps.context.outputs.pr_number }}"
           fi
-
-      - name: Cleanup stale previews
-        if: steps.context.outputs.mode == 'preview' && steps.changed.outputs.monitors_changed == 'false'
-        run: |
-          uv run python -m devops.datadog.cli monitors preview cleanup \
-            --pr "${{ steps.context.outputs.pr_number }}"
 
       - name: Remove stale PR comment
         if: steps.context.outputs.mode == 'preview' && steps.changed.outputs.monitors_changed == 'false'
