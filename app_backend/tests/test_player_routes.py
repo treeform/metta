@@ -1,4 +1,5 @@
 from datetime import datetime
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
 import pytest
@@ -8,6 +9,7 @@ from sqlmodel import col, select
 from metta.app_backend.database import db_session
 from metta.app_backend.models.credentials import Credential
 from metta.app_backend.models.players import Player
+from metta.app_backend.models.tournament import Season
 
 
 def _player_headers(token: str) -> dict[str, str]:
@@ -195,7 +197,7 @@ def test_player_login_requires_direct_user_auth(
 
 
 @pytest.mark.asyncio
-async def test_player_credentials_are_whoami_only_for_now(
+async def test_player_credentials_can_submit_policies(
     test_client: TestClient,
     regular_headers: dict[str, str],
 ) -> None:
@@ -203,25 +205,59 @@ async def test_player_credentials_are_whoami_only_for_now(
     credential = _create_player_credential(test_client, regular_headers, player["id"], "whoami-only-cli")
     token_headers = _player_headers(credential["token"])
 
-    presigned = test_client.post("/stats/policies/submit/presigned-url", headers=token_headers)
-    assert presigned.status_code == 403
-    assert presigned.json() == {"detail": "Player credentials are not authorized for this route"}
+    mock_s3 = AsyncMock()
+    mock_s3.generate_presigned_url.return_value = "https://example.com/upload"
+    mock_s3.head_object.return_value = {"ContentLength": 1024}
 
-    complete = test_client.post(
-        "/stats/policies/submit/complete",
-        json={"upload_id": "00000000-0000-0000-0000-000000000000", "name": "forbidden"},
-        headers=token_headers,
-    )
-    assert complete.status_code == 403
-    assert complete.json() == {"detail": "Player credentials are not authorized for this route"}
+    mock_session = MagicMock()
+    mock_client_cm = AsyncMock()
+    mock_client_cm.__aenter__.return_value = mock_s3
+    mock_session.client.return_value = mock_client_cm
 
-    submit = test_client.post(
-        "/tournament/seasons/test/submissions",
-        json={"policy_version_id": "00000000-0000-0000-0000-000000000000"},
-        headers=token_headers,
-    )
-    assert submit.status_code == 403
-    assert submit.json() == {"detail": "Player credentials are not authorized for this route"}
+    with patch("aioboto3.Session", return_value=mock_session):
+        presigned = test_client.post("/stats/policies/submit/presigned-url", headers=token_headers)
+    assert presigned.status_code == 200
+    presigned_body = presigned.json()
+    assert presigned_body["upload_url"] == "https://example.com/upload"
+    assert presigned_body["s3_key"].startswith("cogames/submissions/regular@example.com/")
+    assert presigned_body["upload_id"]
+
+    with patch("aioboto3.Session", return_value=mock_session):
+        complete = test_client.post(
+            "/stats/policies/submit/complete",
+            json={"upload_id": presigned_body["upload_id"], "name": "player-policy"},
+            headers=token_headers,
+        )
+    assert complete.status_code == 200
+    complete_body = complete.json()
+    assert complete_body["name"] == "player-policy"
+    assert complete_body["version"] == 1
+    mock_s3.head_object.assert_awaited_once()
+    assert mock_s3.head_object.await_args is not None
+    assert mock_s3.head_object.await_args.kwargs["Key"] == presigned_body["s3_key"]
+
+    mock_commissioner = AsyncMock()
+    mock_commissioner.submit.return_value = ["entry-pool"]
+    season = Season(name="test", canonical=True, public=True)
+    with (
+        patch(
+            "metta.app_backend.routes.tournament_routes._resolve_season_and_commissioner_or_404",
+            new=AsyncMock(return_value=("test", season, mock_commissioner)),
+        ),
+        patch(
+            "metta.app_backend.routes.tournament_routes.announce_first_policy_submission",
+            new=AsyncMock(),
+        ) as mock_announce,
+    ):
+        submit = test_client.post(
+            "/tournament/seasons/test/submissions",
+            json={"policy_version_id": complete_body["id"]},
+            headers=token_headers,
+        )
+    assert submit.status_code == 200
+    assert submit.json() == {"pools": ["entry-pool"]}
+    mock_commissioner.submit.assert_awaited_once_with(UUID(complete_body["id"]))
+    mock_announce.assert_awaited_once()
 
 
 def test_same_credential_name_is_allowed_for_different_players(

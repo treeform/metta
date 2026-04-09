@@ -39,6 +39,7 @@ from mettagrid.runner.episode_runner import MAX_POLICY_SIZE_BYTES
 logger = logging.getLogger(__name__)
 TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
 USER_AUTH = Depends(require_auth())
+SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
 OPTIONAL_AUTH = Depends(maybe_auth())
 PUBLIC_AUTH = Depends(no_auth())
 
@@ -378,7 +379,7 @@ def create_stats_router() -> APIRouter:
     @router.post("/policies/submit/presigned-url")
     @timed_http_handler
     async def get_submit_policy_presigned_url(
-        user: AuthContext = USER_AUTH,
+        user: AuthContext = SUBMITTER_AUTH,
     ) -> PresignedUploadUrlResponse:
         upload_id = uuid.uuid4()
         s3_key = _submission_s3_key(user, upload_id)
@@ -401,7 +402,7 @@ def create_stats_router() -> APIRouter:
     @timed_http_handler
     async def complete_policy_submit(
         request: CompletePolicySubmitRequest,
-        user: AuthContext = USER_AUTH,
+        user: AuthContext = SUBMITTER_AUTH,
     ) -> PolicyVersionResponse:
         s3_key = _submission_s3_key(user, request.upload_id)
         is_first_submission = (

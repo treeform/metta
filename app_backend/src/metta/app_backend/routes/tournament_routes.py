@@ -79,6 +79,7 @@ from metta.app_backend.tournament.tournament_ops import apply_membership_changes
 
 logger = logging.getLogger(__name__)
 USER_AUTH = Depends(require_auth())
+SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
 OPTIONAL_AUTH = Depends(maybe_auth())
 PUBLIC_AUTH = Depends(no_auth())
 TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
@@ -1533,7 +1534,7 @@ def create_tournament_router() -> APIRouter:
     async def submit_policy(
         season_name: str,
         request: SubmitRequest,
-        user: AuthContext = USER_AUTH,
+        user: AuthContext = SUBMITTER_AUTH,
         session: AsyncSession = Depends(get_session),
     ) -> SubmitResponse:
         policy_version = (
