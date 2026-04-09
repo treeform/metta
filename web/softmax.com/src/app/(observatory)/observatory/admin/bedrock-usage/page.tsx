@@ -1,5 +1,5 @@
 "use client";
-import { use, useEffect, useMemo, useState } from "react";
+import { Fragment, use, useEffect, useMemo, useState } from "react";
 
 import { AppContext } from "@observatory-app/AppContext";
 import { Button } from "@observatory/components/Button";
@@ -19,7 +19,6 @@ import type { BedrockUsageRow } from "@observatory/lib/repo";
 const PERIODS = ["day", "week", "month", "all"] as const;
 
 function extractEmail(arn: string): string {
-  // arn:aws:sts::...:assumed-role/.../slava@softmax.com -> slava@softmax.com
   const parts = arn.split("/");
   return parts[parts.length - 1] || arn;
 }
@@ -30,7 +29,6 @@ function normalizeModelId(modelId: string): string {
 }
 
 function displayModelName(normalized: string, allNormalized: string[]): string {
-  // strip date-version suffix like "-20251001-v1:0" or "-v1"
   const match = normalized.match(/^(.+?)-(\d{8}.*|v\d+)$/);
   if (!match) return normalized;
   const [, base, qualifier] = match;
@@ -42,12 +40,22 @@ function displayModelName(normalized: string, allNormalized: string[]): string {
 
 type MergedRow = BedrockUsageRow & { displayModel: string };
 
-function mergeRows(rows: BedrockUsageRow[]): MergedRow[] {
-  const grouped = new Map<string, MergedRow>();
+type UserGroup = {
+  email: string;
+  invocations: number;
+  input_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  output_tokens: number;
+  models: MergedRow[];
+};
+
+function groupByUser(rows: BedrockUsageRow[]): UserGroup[] {
+  const merged = new Map<string, MergedRow>();
   for (const row of rows) {
     const norm = normalizeModelId(row.model_id);
     const k = `${row.user_arn}\0${norm}`;
-    const existing = grouped.get(k);
+    const existing = merged.get(k);
     if (existing) {
       existing.invocations += row.invocations;
       existing.input_tokens += row.input_tokens;
@@ -55,15 +63,43 @@ function mergeRows(rows: BedrockUsageRow[]): MergedRow[] {
       existing.cache_write_tokens += row.cache_write_tokens;
       existing.output_tokens += row.output_tokens;
     } else {
-      grouped.set(k, { ...row, displayModel: norm });
+      merged.set(k, { ...row, displayModel: norm });
     }
   }
-  const merged = Array.from(grouped.values());
-  const allNormalized = [...new Set(merged.map((r) => r.displayModel))];
-  for (const row of merged) {
+  const allRows = Array.from(merged.values());
+  const allNormalized = [...new Set(allRows.map((r) => r.displayModel))];
+  for (const row of allRows) {
     row.displayModel = displayModelName(row.displayModel, allNormalized);
   }
-  return merged;
+
+  const groups = new Map<string, UserGroup>();
+  for (const row of allRows) {
+    const email = extractEmail(row.user_arn);
+    const group = groups.get(email);
+    if (group) {
+      group.invocations += row.invocations;
+      group.input_tokens += row.input_tokens;
+      group.cache_read_tokens += row.cache_read_tokens;
+      group.cache_write_tokens += row.cache_write_tokens;
+      group.output_tokens += row.output_tokens;
+      group.models.push(row);
+    } else {
+      groups.set(email, {
+        email,
+        invocations: row.invocations,
+        input_tokens: row.input_tokens,
+        cache_read_tokens: row.cache_read_tokens,
+        cache_write_tokens: row.cache_write_tokens,
+        output_tokens: row.output_tokens,
+        models: [row],
+      });
+    }
+  }
+
+  return Array.from(groups.values()).sort(
+    (a, b) =>
+      b.input_tokens + b.output_tokens - (a.input_tokens + a.output_tokens),
+  );
 }
 
 function formatNumber(n: number): string {
@@ -78,7 +114,17 @@ export default function BedrockUsagePage() {
   const [rawRows, setRawRows] = useState<BedrockUsageRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const rows = useMemo(() => mergeRows(rawRows), [rawRows]);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const groups = useMemo(() => groupByUser(rawRows), [rawRows]);
+
+  const toggleExpanded = (email: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(email)) next.delete(email);
+      else next.add(email);
+      return next;
+    });
+  };
 
   const refresh = async (p: string) => {
     setLoading(true);
@@ -135,7 +181,7 @@ export default function BedrockUsagePage() {
               Retry
             </Button>
           </div>
-        ) : !loading && rows.length === 0 ? (
+        ) : !loading && groups.length === 0 ? (
           <p className="text-foreground-muted">
             No usage data for this period.
           </p>
@@ -143,7 +189,6 @@ export default function BedrockUsagePage() {
           <Table>
             <TableHeader>
               <TH>User</TH>
-              <TH>Model</TH>
               <TH className="text-right">Invocations</TH>
               <TH className="text-right">Input</TH>
               <TH className="text-right">Cache Read</TH>
@@ -151,26 +196,66 @@ export default function BedrockUsagePage() {
               <TH className="text-right">Output</TH>
             </TableHeader>
             <TableBody>
-              {rows.map((row, i) => (
-                <TR key={i}>
-                  <TD className="font-medium">{extractEmail(row.user_arn)}</TD>
-                  <TD className="text-foreground-subtle">{row.displayModel}</TD>
-                  <TD className="text-foreground-subtle text-right">
-                    {formatNumber(row.invocations)}
-                  </TD>
-                  <TD className="text-foreground-subtle text-right">
-                    {formatNumber(row.input_tokens)}
-                  </TD>
-                  <TD className="text-foreground-subtle text-right">
-                    {formatNumber(row.cache_read_tokens)}
-                  </TD>
-                  <TD className="text-foreground-subtle text-right">
-                    {formatNumber(row.cache_write_tokens)}
-                  </TD>
-                  <TD className="text-foreground-subtle text-right">
-                    {formatNumber(row.output_tokens)}
-                  </TD>
-                </TR>
+              {groups.map((group) => (
+                <Fragment key={group.email}>
+                  <TR
+                    key={group.email}
+                    className="cursor-pointer"
+                    onClick={() => toggleExpanded(group.email)}
+                  >
+                    <TD className="font-medium">
+                      <span className="text-foreground-subtle mr-1.5 inline-block w-3 text-xs">
+                        {expanded.has(group.email) ? "▼" : "▶"}
+                      </span>
+                      {group.email}
+                    </TD>
+                    <TD className="text-right font-medium">
+                      {formatNumber(group.invocations)}
+                    </TD>
+                    <TD className="text-right font-medium">
+                      {formatNumber(group.input_tokens)}
+                    </TD>
+                    <TD className="text-right font-medium">
+                      {formatNumber(group.cache_read_tokens)}
+                    </TD>
+                    <TD className="text-right font-medium">
+                      {formatNumber(group.cache_write_tokens)}
+                    </TD>
+                    <TD className="text-right font-medium">
+                      {formatNumber(group.output_tokens)}
+                    </TD>
+                  </TR>
+                  {expanded.has(group.email) &&
+                    group.models
+                      .sort(
+                        (a, b) =>
+                          b.input_tokens +
+                          b.output_tokens -
+                          (a.input_tokens + a.output_tokens),
+                      )
+                      .map((row, i) => (
+                        <TR key={`${group.email}-${i}`}>
+                          <TD className="text-foreground-subtle pl-8">
+                            {row.displayModel}
+                          </TD>
+                          <TD className="text-foreground-subtle text-right">
+                            {formatNumber(row.invocations)}
+                          </TD>
+                          <TD className="text-foreground-subtle text-right">
+                            {formatNumber(row.input_tokens)}
+                          </TD>
+                          <TD className="text-foreground-subtle text-right">
+                            {formatNumber(row.cache_read_tokens)}
+                          </TD>
+                          <TD className="text-foreground-subtle text-right">
+                            {formatNumber(row.cache_write_tokens)}
+                          </TD>
+                          <TD className="text-foreground-subtle text-right">
+                            {formatNumber(row.output_tokens)}
+                          </TD>
+                        </TR>
+                      ))}
+                </Fragment>
               ))}
             </TableBody>
           </Table>
