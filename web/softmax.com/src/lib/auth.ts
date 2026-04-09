@@ -25,7 +25,7 @@ function buildAuthConfig(): NextAuthConfig {
         // omits issuer, which breaks callback validation when providers return iss.
         clientId: process.env.GITHUB_CLIENT_ID,
         clientSecret: process.env.GITHUB_CLIENT_SECRET,
-        issuer: "https://github.com",
+        issuer: "https://github.com/login/oauth",
       }),
     );
   }
