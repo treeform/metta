@@ -434,6 +434,7 @@ def cmd_lint(
     staged: Annotated[bool, typer.Option("--staged", help="Only lint staged files")] = False,
     fix: Annotated[bool, typer.Option("--fix", help="Apply fixes automatically")] = False,
     verbose: Annotated[bool, typer.Option("--verbose", help="Print total lint time")] = False,
+    profile: Annotated[bool, typer.Option("--profile", help="Run sequentially and report per-runner timing")] = False,
 ):
     """Run linting and formatting on code files.
 
@@ -484,42 +485,62 @@ def cmd_lint(
             all_runners.remove(runner)
             files_by_linter.pop(runner.name, None)
 
+    def run_one(runner: FileLinter | ProjectCheck) -> tuple[FormatterResult, float]:
+        t0 = time.perf_counter()
+        if isinstance(runner, FileLinter):
+            result = runner.run(fix=fix, files=files_by_linter.get(runner.name, set()), is_full_run=is_full_run)
+        else:
+            result = runner.run(fix=fix)
+        return result, time.perf_counter() - t0
+
     failed_formatters: list[tuple[str, str]] = []
+    timings: list[tuple[str, float, bool]] = []
+    action_word = "Formatting" if fix else "Checking"
+    max_workers = 1 if profile else (len(all_runners) or 1)
     columns = (
         SpinnerColumn(style="cyan"),
         TextColumn("{task.description}", justify="left"),
     )
 
-    with Progress(*columns, transient=True, console=get_console()) as progress:
-        with ThreadPoolExecutor(max_workers=len(all_runners) or 1) as executor:
+    with Progress(*columns, transient=not profile, console=get_console()) as progress:
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
             futures = {}
             for runner in all_runners:
-                action_word = "Formatting" if fix else "Checking"
-                if isinstance(runner, FileLinter):
-                    fs = files_by_linter.get(runner.name, set())
-                    file_count = len(fs) or None
-                    desc = _format_progress_message(runner.name, action_word, file_count, "blue")
-                    task_id = progress.add_task(desc, total=None, start=True)
-                    future = executor.submit(runner.run, fix=fix, files=fs, is_full_run=is_full_run)
-                else:
-                    file_count = None
-                    desc = _format_progress_message(runner.name, action_word, file_count, "blue")
-                    task_id = progress.add_task(desc, total=None, start=True)
-                    future = executor.submit(runner.run, fix=fix)
+                file_count = len(files_by_linter.get(runner.name, ())) or None
+                desc = _format_progress_message(runner.name, action_word, file_count, "blue")
+                task_id = progress.add_task(desc, total=None, start=True)
+                future = executor.submit(run_one, runner)
                 futures[future] = (runner, task_id, file_count)
 
             for future in as_completed(futures):
                 runner, task_id, planned_count = futures[future]
-                result = future.result()
+                result, elapsed = future.result()
+                timings.append((runner.name, elapsed, result.success))
                 if result.success:
-                    progress.remove_task(task_id)
+                    if profile:
+                        action = f"passed ({elapsed:.2f}s)"
+                        done_desc = _format_progress_message(runner.name, action, planned_count, "green")
+                        progress.update(task_id, description=done_desc)
+                        progress.stop_task(task_id)
+                    else:
+                        progress.remove_task(task_id)
                 else:
                     processed = result.processed_files or planned_count
-                    final_action = "Formatted" if fix else "Checked"
+                    suffix = f" ({elapsed:.2f}s)" if profile else ""
+                    final_action = ("Formatted" if fix else "Checked") + suffix
                     final_desc = _format_progress_message(runner.name, final_action, processed, "red")
                     progress.update(task_id, description=final_desc)
                     progress.stop_task(task_id)
                     failed_formatters.append((runner.name, result.output))
+
+    if profile:
+        console = get_console()
+        console.print("\n[bold]Profile results:[/]")
+        for name, duration, ok in sorted(timings, key=lambda t: -t[1]):
+            status = "[green]ok[/]" if ok else "[red]FAIL[/]"
+            console.print(f"  {name:<30s} {duration:7.2f}s  {status}")
+        total = sum(d for _, d, _ in timings)
+        console.print(f"  {'Total (sequential)':<30s} {total:7.2f}s")
 
     if failed_formatters:
         error(f"Linting/formatting failed for: {', '.join(name for name, _ in failed_formatters)}")
@@ -530,7 +551,7 @@ def cmd_lint(
     else:
         success("All formatting complete")
 
-    if verbose:
+    if verbose or profile:
         elapsed = time.perf_counter() - start_time
         info(f"Lint finished in {elapsed:.2f}s")
 

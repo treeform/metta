@@ -26,3 +26,5 @@ packages/cogames/tutorials/
 
 **/prisma/migrations/migration_lock.toml
 web/softmax.com/scripts/db-migrate.sh
+
+web/softmax.com/src/scripts/import-media-page-talks-into-recyclopedia-notes/talks-cache
