@@ -100,7 +100,7 @@ function buildAuthConfig(): NextAuthConfig {
             },
           });
 
-          return "/account";
+          return "/observatory/account";
         }
         return true;
       },

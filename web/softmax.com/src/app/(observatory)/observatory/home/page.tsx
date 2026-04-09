@@ -378,7 +378,7 @@ export default async function HomePage() {
         <div className="space-y-8">
           <h1 className="text-foreground max-w-6xl text-[1.65rem] leading-[1] font-semibold md:text-[2.1rem]">
             Hi{" "}
-            <Link href="/account" className="ias-link">
+            <Link href="/observatory/account" className="ias-link">
               {firstName}
             </Link>
             .{" "}

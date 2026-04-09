@@ -445,7 +445,9 @@ export function AccountCard({
               <TrackedButton
                 type="button"
                 onClick={() => {
-                  void signIn("discord", { callbackUrl: "/account" });
+                  void signIn("discord", {
+                    callbackUrl: "/observatory/account",
+                  });
                 }}
                 analyticsEvent={
                   ANALYTICS_EVENTS.accountPageLinkDiscordAccountClicked
