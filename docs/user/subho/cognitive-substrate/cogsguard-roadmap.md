@@ -66,6 +66,43 @@ The immediate implication is:
 - if we want to start teacherless CoGsGuard experiments now, `count + successor prediction error` is the first
   substrate variant worth trying
 
+### Important Caveat: Noise-TV Risk
+
+`count + successor prediction error` is better than raw `delta(psi)`, but it is not a universal fix for spurious
+curiosity.
+
+Why it is better:
+
+- the old intrinsic rewarded raw temporal change in successor features
+- the new intrinsic rewards mismatch between predicted and realized successor features conditioned on the chosen action
+- so it is closer to transition surprise than to generic state drift
+
+Why the caveat still matters:
+
+- if the environment contains irreducible stochasticity, raw successor prediction error can still become a noise-TV
+  bonus
+- in that case the agent can keep collecting intrinsic reward from futures that are unpredictable but not actually
+  useful to control
+
+For CoGsGuard, this risk is likely smaller than in highly stochastic domains because the environment is mostly
+structured and strategic. But it should still be treated as a known failure mode for teacherless discovery on large
+maps.
+
+If this appears in practice, the preferred fix is not to abandon successor prediction. The preferred fix is to stop
+rewarding raw prediction error and instead reward reducible uncertainty:
+
+1. successor-predictor disagreement in successor space
+   - replace single-model raw error with an ensemble disagreement signal over next-`psi` predictions
+2. controllability gating
+   - only pay strong curiosity when actions actually change the predicted future structure
+3. learning-progress variants
+   - favor prediction improvements over absolute persistent error
+
+So the substrate roadmap should treat `count + successor prediction error` as:
+
+- the current best teacherless CoGsGuard starting point
+- but not yet the final intrinsic if stochasticity becomes a dominant source of curiosity reward
+
 ## Direction A: Run CoGsGuard Now
 
 This direction uses the current real benchmark and only the substrate pieces that already exist.
@@ -210,23 +247,127 @@ Existing atomic helpers already exist:
 
 See [recipes/experiment/cogsguard.py](../../../../recipes/experiment/cogsguard.py).
 
-What is still missing is explicit join-style planning tasks.
+The planning benchmark should stay inside the cognitive substrate suite rather than moving to a separate generic
+CoGsGuard suite.
 
-Required planning diagnostics:
+Current planning category surfaces:
 
-1. `scout_plus_miner_find_then_mine`
+- category registration in [benchmark.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/benchmark.py)
+- current mission export in [__init__.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/__init__.py)
+- current planning missions in [planning.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/planning.py)
+- mission defaults in [common.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/common.py)
+
+That current cognitive-substrate planning category is still minimal:
+
+- `planning_unlock_chain_easy`
+- `planning_unlock_chain_medium`
+- `planning_unlock_chain_hard`
+
+These are useful and should stay, but they are all:
+
+- single-agent
+- abstract rather than CoGsGuard-native
+- vibe-off and combat-off
+
+So the right move is to expand the existing cognitive-substrate planning category into a ladder rather than replacing
+it.
+
+#### Planning Suite Ladder
+
+##### Tier 0: Primitive gates
+
+Keep the existing generic primitives as prerequisite gates:
+
+- navigation / delivery diagnostics
+- charge-up
+- memory
+
+These stay outside the headline planning score, but they remain useful failure filters before interpreting planning
+results.
+
+##### Tier 1: Abstract single-agent planning
+
+Keep the existing unlock-chain tasks as the base planning gate:
+
+- `planning_unlock_chain_easy`
+- `planning_unlock_chain_medium`
+- `planning_unlock_chain_hard`
+
+Agent count:
+
+- single-agent
+
+Purpose:
+
+- sequential dependency solving
+- backtracking cost
+- generic local replanning
+
+##### Tier 2: Solo CoGsGuard planning
+
+Add CoGsGuard-native single-agent tasks to the same cognitive-substrate planning category:
+
+- `planning_mine_then_deposit_easy/medium/hard`
+- `planning_mine_then_align_solo_easy/medium/hard`
+- `planning_scramble_then_align_solo_easy/medium/hard`
+- `planning_local_role_switch_easy/medium/hard`
+
+Agent count:
+
+- single-agent
+
+Purpose:
+
+- move from abstract unlock chains to real CoGsGuard prerequisite chains
+- test whether the agent can sequence mine, deposit, scramble, align, and local role changes with actual game
+  mechanics
+
+##### Tier 3: Join planning
+
+This should become the main cognitive-substrate planning benchmark.
+
+Add:
+
+1. `planning_scout_plus_miner_find_then_mine_easy/medium/hard`
    - scout discovers profitable extractor region
    - miner reaches and exploits it
-2. `mine_then_align`
+2. `planning_mine_share_then_align_easy/medium/hard`
    - team first establishes resource flow
-   - then converts resources into aligned territory
-3. `scramble_then_align`
+   - then converts shared resources into aligned territory
+3. `planning_scramble_then_align_easy/medium/hard`
    - team first neutralizes enemy pressure
    - then captures the newly safe junction
-4. `role_switch_chain`
-   - agent or team changes role as local affordances change
-5. `mine_align_scramble_rotation`
-   - multi-stage chain rather than single isolated skill
+4. `planning_role_switch_chain_k2`
+   - explicit reassignment under changing local affordances for 2 agents
+5. `planning_role_switch_chain_k4`
+   - same pattern for a small team
+
+Agent count:
+
+- mostly multi-agent
+- `2` agents for the scout/miner, mine/share/align, and scramble/align joins
+- `2` or `4` agents for role-switch chains depending on difficulty
+
+Purpose:
+
+- test long-horizon sequencing with actual multi-agent dependencies
+- test whether successor-based structure is helping role coordination and not just single-agent pathing
+
+##### Tier 4: Integrated planning
+
+Add larger compositional planning missions to the same cognitive-substrate planning category:
+
+- `planning_mine_align_scramble_rotation_easy/medium/hard`
+- `planning_expand_and_hold_frontier_easy/medium/hard`
+
+Agent count:
+
+- `3-4` agents
+
+Purpose:
+
+- longer chains rather than one isolated prerequisite
+- transition from join tasks into small-team integrated CoGsGuard play
 
 Planning success metrics should be task-specific, for example:
 
@@ -234,6 +375,13 @@ Planning success metrics should be task-specific, for example:
 - number of successful prerequisite transitions
 - failure mode location in the chain
 - final territorial outcome
+
+Headline planning score should be weighted toward:
+
+- Tier 3 join planning
+- Tier 4 integrated planning
+
+while Tier 0 and Tier 1 remain gates and debugging surfaces.
 
 The planning claim should be:
 
@@ -345,6 +493,7 @@ The substrate architecture changes should follow the benchmark plan, not the oth
 1. better CoGsGuard-specific discovery metrics
 2. explicit planning join tasks
 3. SF critic for transfer
+4. if needed, noise-TV hardening of the intrinsic via successor-disagreement and controllability gating
 
 ### Add Later
 
