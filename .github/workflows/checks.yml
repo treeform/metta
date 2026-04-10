@@ -238,6 +238,8 @@ jobs:
         shell: bash
         env:
           DD_CIVISIBILITY_LOG_LEVEL: warning
+          # Datadog process-tag propagation currently breaks torch.compile graph hashing in CI.
+          DD_EXPERIMENTAL_PROPAGATE_PROCESS_TAGS_ENABLED: "false"
           EPISODE_RUNNER_USE_ISOLATED_VENVS: "0"
         run: |
           set -eo pipefail
