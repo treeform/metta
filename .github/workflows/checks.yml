@@ -43,7 +43,7 @@ jobs:
     runs-on: blacksmith-2vcpu-ubuntu-2404
     outputs:
       skip: ${{ steps.graphite_ci.outputs.skip || 'false' }}
-      has_relevant_changes: ${{ steps.filter.outputs.py_files || 'false' }}
+      has_relevant_changes: ${{ steps.filter.outputs.source_files || 'false' }}
       app_backend_has_changes: ${{ steps.filter.outputs.app_backend_files || 'false' }}
       cogames_docs_changed: ${{ steps.filter.outputs.cogames_docs || 'false' }}
       compat_sources_changed: ${{ steps.filter.outputs.compat_sources || 'false' }}
@@ -79,17 +79,22 @@ jobs:
         uses: dorny/paths-filter@v3.0.2
         with:
           filters: |
-            py_files:
+            source_files:
               - '**/*.py'
               - '**/*.cpp'
               - '**/*.hpp'
               - '**/*.nim'
+              - '**/*.ts'
+              - '**/*.tsx'
+              - '**/*.js'
+              - '**/*.jsx'
               - 'TRAINING_COMPAT_VERSION'
               - '**/*.toml'
               - '**/conftest.py'
               - '**/pyproject.toml'
               - '**/pytest.ini'
               - 'uv.lock'
+              - 'pnpm-lock.yaml'
               - 'README.md'
               - '**/BUILD'
               - '**/BUILD.bazel'
@@ -130,7 +135,7 @@ jobs:
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             # Use workflow dispatch inputs for manual runs
             RUN_TEST="${{ github.event.inputs.run_test }}"
-          elif [[ "${{ steps.filter.outputs.py_files }}" == "false" ]]; then
+          elif [[ "${{ steps.filter.outputs.source_files }}" == "false" ]]; then
             # Skip everything when no relevant files changed (PRs, merge queue, pushes)
             RUN_TEST="false"
             echo "::notice title=Skipping Tasks::Skipping all tasks because no relevant files have changed"
@@ -162,11 +167,42 @@ jobs:
       - name: Setup Environment
         uses: ./.github/actions/setup-environment
         with:
+          install-mode: "minimal"
+          pnpm: "true"
+
+      - name: Install lint dependencies
+        run: uv sync --package metta-cli-lint
+
+      - name: Run linting and formatting
+        run: uv run python -m metta.setup.tools.lint --skip-project-checks
+        env:
+          UV_NO_SYNC: "1"
+
+  type-check:
+    name: "Type Check"
+    needs: setup-checks
+    if: |
+      needs.setup-checks.outputs.skip == 'false' &&
+      needs.setup-checks.outputs.run_test == 'true'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - id: ci-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.CI_APP_ID }}
+          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ steps.ci-token.outputs.token }}
+
+      - name: Setup Environment
+        uses: ./.github/actions/setup-environment
+        with:
           install-mode: "testing"
           pnpm: "true"
 
-      - name: Run linting and formatting
-        run: metta ci lint
+      - name: Run project checks
+        run: metta lint --only-project-checks
 
   python-tests:
     name: "Tests - Python"
@@ -375,6 +411,7 @@ jobs:
         recipe-tests,
         overcogged-production-gate,
         lint,
+        type-check,
         cogames-docsync,
         episode-runner-compat,
       ]

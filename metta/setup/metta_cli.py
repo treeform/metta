@@ -35,9 +35,9 @@ from metta.setup.saved_settings import get_saved_settings
 from metta.setup.tools.book import app as book_app
 from metta.setup.tools.ci_runner import cmd_ci
 from metta.setup.tools.clean import cmd_clean
-from metta.setup.tools.code_formatters import app as code_formatters_app
 from metta.setup.tools.codebase import app as codebase_app
 from metta.setup.tools.dev.cli import app as dev_app
+from metta.setup.tools.lint import app as lint_app
 from metta.setup.tools.publish import cmd_publish
 from metta.setup.tools.sandbox.cli import app as sandbox_app
 from metta.setup.tools.test_runner.test_cpp import app as cpp_test_runner_app
@@ -814,7 +814,7 @@ app.command(
     help="Run CI checks locally",
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True, "allow_interspersed_args": False},
 )(cmd_ci)
-app.add_typer(code_formatters_app, name="lint")
+app.add_typer(lint_app, name="lint")
 app.command(name="publish", help="Create and push a release tag for a package")(cmd_publish)
 
 

@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-04-02T18:32:12.715043Z"
+exclude-newer = "2026-04-03T00:54:07.446622Z"
 exclude-newer-span = "P1W"
 
 [manifest]
@@ -27,6 +27,7 @@ members = [
     "metta-agent",
     "metta-app-backend",
     "metta-chatprop",
+    "metta-cli-lint",
     "metta-common",
     "metta-popgym",
     "metta-pr-similarity-mcp",
@@ -2743,6 +2744,7 @@ dependencies = [
     { name = "metta-agent" },
     { name = "metta-app-backend" },
     { name = "metta-chatprop" },
+    { name = "metta-cli-lint" },
     { name = "metta-common" },
     { name = "metta-popgym" },
     { name = "metta-replay-analysis" },
@@ -2897,6 +2899,7 @@ requires-dist = [
     { name = "metta-agent", editable = "agent" },
     { name = "metta-app-backend", editable = "app_backend" },
     { name = "metta-chatprop", editable = "chatprop" },
+    { name = "metta-cli-lint", editable = "packages/metta-cli-lint" },
     { name = "metta-common", editable = "common" },
     { name = "metta-popgym", editable = "external-envs/popgym" },
     { name = "metta-replay-analysis", editable = "replay_analysis" },
@@ -3141,6 +3144,33 @@ dependencies = [
 requires-dist = [
     { name = "click", specifier = ">=8.0.0" },
     { name = "pydantic", specifier = ">=2.0.0" },
+]
+
+[[package]]
+name = "metta-cli-lint"
+version = "0.1.0"
+source = { editable = "packages/metta-cli-lint" }
+dependencies = [
+    { name = "cpplint" },
+    { name = "import-linter" },
+    { name = "mypy" },
+    { name = "pydantic" },
+    { name = "pyright" },
+    { name = "rich" },
+    { name = "ruff" },
+    { name = "typer" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cpplint", specifier = ">=2.0.2" },
+    { name = "import-linter", specifier = ">=2.1" },
+    { name = "mypy", specifier = ">=1.18.2" },
+    { name = "pydantic", specifier = ">=2.0.0" },
+    { name = "pyright", specifier = "==1.1.408" },
+    { name = "rich", specifier = ">=13.9.4" },
+    { name = "ruff", specifier = ">=0.11.13" },
+    { name = "typer", specifier = ">=0.15.0" },
 ]
 
 [[package]]

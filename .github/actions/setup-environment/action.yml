@@ -37,6 +37,7 @@ runs:
           **/pyproject.toml
 
     - name: Get week number for cache key
+      if: inputs.install-mode != 'minimal'
       id: get-week
       shell: bash
       run: |
@@ -44,6 +45,7 @@ runs:
         echo "yearweek=$(date +%Y-%U)" >> "$GITHUB_OUTPUT"
 
     - name: Cache nimby
+      if: inputs.install-mode != 'minimal'
       id: cache-nimby
       uses: actions/cache@v4
       with:
@@ -53,7 +55,7 @@ runs:
           nimby-0.1.26-nim-2.2.6-${{ runner.os }}-
 
     - name: Set up nim
-      if: steps.cache-nimby.outputs.cache-hit != 'true'
+      if: inputs.install-mode != 'minimal' && steps.cache-nimby.outputs.cache-hit != 'true'
       shell: bash
       run: |
         NIMBY_VERSION=$(cat .nimby-version)
@@ -63,17 +65,19 @@ runs:
         install -m 0755 nimby "$HOME/.nimby/nim/bin/nimby"
 
     - name: Add nim to PATH
+      if: inputs.install-mode != 'minimal'
       shell: bash
       run: |
         echo "$HOME/.nimby/nim/bin" >> "$GITHUB_PATH"
 
     # Install OpenAL (dependency for sound in Mettascope)
     - name: Install Linux OpenAL dependency
-      if: runner.os == 'Linux'
+      if: runner.os == 'Linux' && inputs.install-mode != 'minimal'
       shell: bash
       run: sudo apt install -y libopenal-dev
 
     - name: Cache Bazel build artifacts
+      if: inputs.install-mode != 'minimal'
       uses: actions/cache@v4
       with:
         path: |

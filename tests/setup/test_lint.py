@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from metta.setup.tools.code_formatters import get_file_linters
+from metta.setup.tools.lint.registry import get_file_linters
 
 pytestmark = pytest.mark.setup
 

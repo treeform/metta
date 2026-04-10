@@ -84,6 +84,7 @@ dependencies = [
   "alembic>=1.17.0",
   "datadog-api-client>=2.44.0",
   "softmax-wt",
+  "metta-cli-lint",
 ]
 name = "metta"
 version = "0.1"
@@ -180,6 +181,7 @@ members = [
   "packages/wt",
   "packages/cogamer",
   "packages/cogamer-api",
+  "packages/metta-cli-lint",
 ]
 
 [tool.uv.sources]
@@ -205,3 +207,4 @@ tribal-village = { git = "https://github.com/Metta-AI/tribal-village.git" }
 softmax-wt = { workspace = true }
 cogamer = { workspace = true }
 cogamer-api = { workspace = true }
+metta-cli-lint = { workspace = true }

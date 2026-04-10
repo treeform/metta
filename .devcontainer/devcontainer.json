@@ -99,7 +99,7 @@
   "customizations": {
     "vscode": {
       // Extensions should match those used in metta.code-workspace
-      // emeraldwalk.runonsave is used for lint-on-save (runs metta's code_formatters)
+      // emeraldwalk.runonsave is used for lint-on-save (runs metta's lint)
       "extensions": ["ms-python.python", "emeraldwalk.runonsave"]
     }
   }

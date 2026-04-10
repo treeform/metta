@@ -14,7 +14,7 @@
         {
           "match": ".*",
           "isAsync": false,
-          "cmd": "uv run --no-sync python -m metta.setup.tools.code_formatters --verbose --fix ${file}",
+          "cmd": "uv run --no-sync python -m metta.setup.tools.lint --verbose --fix ${file}",
         },
       ],
     },
