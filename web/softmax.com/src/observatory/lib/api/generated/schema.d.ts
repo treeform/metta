@@ -1728,17 +1728,10 @@ export interface components {
       /** Missions */
       missions: components["schemas"]["MissionSpec"][];
     };
-    /**
-     * CredentialAccessMode
-     * @enum {string}
-     */
-    CredentialAccessMode: "external" | "inherit_owner";
     /** CredentialCreateRequest */
     CredentialCreateRequest: {
       /** Name */
       name: string;
-      /** @default external */
-      access_mode: components["schemas"]["CredentialAccessMode"];
       /** Scopes */
       scopes?: components["schemas"]["CredentialScope"][];
     };
@@ -1754,7 +1747,6 @@ export interface components {
       id: string;
       /** Name */
       name: string;
-      access_mode: components["schemas"]["CredentialAccessMode"];
       /** Token Preview */
       token_preview: string;
       /**
@@ -1789,7 +1781,6 @@ export interface components {
       id: string;
       /** Name */
       name: string;
-      access_mode: components["schemas"]["CredentialAccessMode"];
       /** Token Preview */
       token_preview: string;
       /**
@@ -2598,7 +2589,6 @@ export interface components {
       player_id: string;
       /** Name */
       name: string;
-      access_mode: components["schemas"]["CredentialAccessMode"];
       /** Token Preview */
       token_preview: string;
       /**
@@ -2632,7 +2622,6 @@ export interface components {
       player_id: string;
       /** Name */
       name: string;
-      access_mode: components["schemas"]["CredentialAccessMode"];
       /** Token Preview */
       token_preview: string;
       /**

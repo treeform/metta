@@ -15,7 +15,6 @@ from metta.app_backend.credential_tokens import (
 from metta.app_backend.database import db_session
 from metta.app_backend.models.credentials import (
     Credential,
-    CredentialAccessMode,
     CredentialScope,
     CredentialSubjectType,
     CredentialTokenPrefix,
@@ -57,7 +56,6 @@ class PlayerCredentialResponseBase(BaseModel):
     id: UUID
     player_id: PlayerId
     name: str
-    access_mode: CredentialAccessMode
     token_preview: str
     created_at: datetime
     expires_at: datetime | None = None
@@ -69,7 +67,6 @@ class PlayerCredentialResponseBase(BaseModel):
             id=credential.id,
             player_id=PlayerId.validate(credential.subject_id),
             name=credential.name,
-            access_mode=CredentialAccessMode(credential.access_mode),
             token_preview=credential.token_preview,
             created_at=credential.created_at,
             expires_at=credential.expires_at,
@@ -121,7 +118,6 @@ def _build_player_credential(
         name=name,
         subject_type=CredentialSubjectType.PLAYER,
         subject_id=str(player_id),
-        access_mode=CredentialAccessMode.EXTERNAL,
         token_hash=hashed_token,
         token_preview=generate_token_preview(token),
         token_prefix=CredentialTokenPrefix.PLAYER,

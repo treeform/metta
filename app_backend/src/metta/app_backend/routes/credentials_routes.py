@@ -14,7 +14,6 @@ from metta.app_backend.credential_tokens import (
 from metta.app_backend.database import db_session
 from metta.app_backend.models.credentials import (
     Credential,
-    CredentialAccessMode,
     CredentialScope,
     CredentialSubjectType,
     CredentialTokenPrefix,
@@ -28,7 +27,6 @@ DIRECT_USER_AUTH = Depends(require_auth(allow_user_credentials=False))
 class CredentialResponseBase(Ownable):
     id: UUID
     name: str
-    access_mode: CredentialAccessMode
     token_preview: str
     created_at: datetime
     expires_at: datetime | None = None
@@ -43,7 +41,6 @@ class CredentialResponseBase(Ownable):
             id=credential.id,
             name=credential.name,
             user_id=credential.owner_user_id,
-            access_mode=CredentialAccessMode(credential.access_mode),
             token_preview=credential.token_preview,
             created_at=credential.created_at,
             expires_at=credential.expires_at,
@@ -53,7 +50,6 @@ class CredentialResponseBase(Ownable):
 
 class CredentialCreateRequest(BaseModel):
     name: str
-    access_mode: CredentialAccessMode = CredentialAccessMode.EXTERNAL
     scopes: list[CredentialScope] = Field(default_factory=lambda: [CredentialScope.WRITE])
 
 
@@ -74,11 +70,6 @@ def create_credentials_router() -> APIRouter:
         request: CredentialCreateRequest,
         user: AuthContext = DIRECT_USER_AUTH,
     ) -> CredentialCreateResponse:
-        if request.access_mode == CredentialAccessMode.INHERIT_OWNER:
-            raise HTTPException(
-                status_code=400,
-                detail="inherit_owner credentials are deprecated and can no longer be created",
-            )
         token, hashed_token = generate_token_pair(prefix=CredentialTokenPrefix.USER)
         preview = generate_token_preview(token)
 
@@ -88,7 +79,6 @@ def create_credentials_router() -> APIRouter:
                 owner_user_id=user.id,
                 subject_type=CredentialSubjectType.USER,
                 subject_id=user.id,
-                access_mode=request.access_mode,
                 token_hash=hashed_token,
                 token_prefix=CredentialTokenPrefix.USER,
                 token_preview=preview,

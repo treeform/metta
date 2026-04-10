@@ -1057,11 +1057,6 @@ export interface components {
       missions: components["schemas"]["MissionSpec"][];
     };
     /**
-     * CredentialAccessMode
-     * @enum {string}
-     */
-    CredentialAccessMode: "external" | "inherit_owner";
-    /**
      * CredentialScope
      * @enum {string}
      */
@@ -1663,7 +1658,6 @@ export interface components {
       player_id: string;
       /** Name */
       name: string;
-      access_mode: components["schemas"]["CredentialAccessMode"];
       /** Token Preview */
       token_preview: string;
       /**
@@ -1697,7 +1691,6 @@ export interface components {
       player_id: string;
       /** Name */
       name: string;
-      access_mode: components["schemas"]["CredentialAccessMode"];
       /** Token Preview */
       token_preview: string;
       /**

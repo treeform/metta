@@ -26,8 +26,7 @@ export default function CredentialsPage() {
               <h2 className="text-2xl font-semibold">User Credentials</h2>
               <p className="text-foreground-muted max-w-5xl text-balance">
                 User credentials act as your account. They can be read-only or
-                write-enabled. Previously issued inherited-owner credentials
-                still work and are shown as legacy entries below.
+                write-enabled.
               </p>
             </div>
             <CreateUserCredentialModal />

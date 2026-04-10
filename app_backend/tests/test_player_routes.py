@@ -74,7 +74,6 @@ async def test_player_management_and_whoami(
             "id": credential["id"],
             "player_id": player["id"],
             "name": "alpha-cli",
-            "access_mode": "external",
             "token_preview": credential["token_preview"],
             "created_at": credential["created_at"],
             "expires_at": None,

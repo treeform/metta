@@ -12,12 +12,6 @@ import { formatDate, formatRelativeTime } from "@observatory/utils/datetime";
 
 import { DeleteUserCredentialButton } from "./DeleteUserCredentialButton";
 
-function formatAccessMode(accessMode: string): string {
-  return accessMode === "inherit_owner"
-    ? "Inherited owner (legacy)"
-    : "External";
-}
-
 function formatScopes(scopes: string[]): string {
   return scopes.length === 0 ? "read-only" : scopes.join(", ");
 }
@@ -31,22 +25,16 @@ export const UserCredentialsTable = async () => {
       <ServerDebugDrain />
       <Table>
         <TableHeader>
-          <TH className="w-3/12">Name</TH>
-          <TH className="w-2/12">Access</TH>
+          <TH className="w-4/12">Name</TH>
           <TH className="w-2/12">Scopes</TH>
           <TH className="w-2/12">Token Preview</TH>
           <TH className="w-2/12">Created</TH>
-          <TH className="w-1/12">Actions</TH>
+          <TH className="w-2/12">Actions</TH>
         </TableHeader>
         <TableBody>
           {credentials.map((credential) => (
             <TR key={credential.id}>
               <TD className="align-middle font-medium">{credential.name}</TD>
-              <TD className="align-middle">
-                <span className="text-foreground-muted text-sm">
-                  {formatAccessMode(credential.access_mode)}
-                </span>
-              </TD>
               <TD className="align-middle">
                 <span className="text-foreground-muted text-sm">
                   {formatScopes(credential.scopes)}

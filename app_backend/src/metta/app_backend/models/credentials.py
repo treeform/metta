@@ -12,11 +12,6 @@ class CredentialSubjectType(StrEnum):
     PLAYER = "player"
 
 
-class CredentialAccessMode(StrEnum):
-    EXTERNAL = "external"
-    INHERIT_OWNER = "inherit_owner"
-
-
 class CredentialScope(StrEnum):
     WRITE = "write"
 
@@ -41,10 +36,6 @@ class Credential(SQLModel, table=True):
         sa_column_kwargs={"server_default": text("'user'")},
     )
     subject_id: str
-    access_mode: str = Field(
-        default=CredentialAccessMode.EXTERNAL,
-        sa_column_kwargs={"server_default": text("'external'")},
-    )
     token_hash: str = Field(index=True, sa_column_kwargs={"unique": True})
     token_preview: str
     token_prefix: str = Field(

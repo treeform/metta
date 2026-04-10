@@ -208,8 +208,8 @@ Success criteria:
 
 After the new flows are live:
 
-- Remove remaining meaning and references for `inherit_owner` credentials. Creation is already blocked, but legacy
-  schema, generated API types, UI copy, and compatibility handling still exist.
+- [x] Remove remaining meaning and references for `inherit_owner` credentials, including the legacy schema field and
+  UI/API surface.
 - Remove remaining code paths that treat old service-account behavior as a first-class mode.
 - Remove normal-user dependency on softmax.com `machineToken` validation for Observatory APIs.
 - Delete stale UI and docs that describe player credentials or Observatory credentials using the old model.

@@ -8,7 +8,6 @@ from metta.app_backend.credential_tokens import compare_tokens, generate_token_p
 from metta.app_backend.database import db_session
 from metta.app_backend.models.credentials import (
     Credential,
-    CredentialAccessMode,
     CredentialSubjectType,
     CredentialTokenPrefix,
 )
@@ -21,7 +20,6 @@ class TestCredentialRoutes:
         assert response.status_code == 200
         credential_1 = response.json()
         assert credential_1["name"] == "account-1"
-        assert credential_1["access_mode"] == CredentialAccessMode.EXTERNAL
         assert credential_1["scopes"] == ["write"]
         assert credential_1["token"].startswith("usr_")
 
@@ -130,7 +128,6 @@ class TestCredentialRoutes:
                 owner_user_id="owner-user-id",
                 subject_type=CredentialSubjectType.USER,
                 subject_id="local-user-id",
-                access_mode=CredentialAccessMode.EXTERNAL,
                 token_hash=hashed_token,
                 token_prefix=CredentialTokenPrefix.USER,
                 token_preview="usr_....local",
@@ -151,17 +148,6 @@ class TestCredentialRoutes:
             "owner_user_id": "owner-user-id",
             "scopes": [],
         }
-
-    def test_cannot_create_new_inherit_owner_credentials(
-        self, test_client: TestClient, softmax_headers: dict[str, str]
-    ):
-        response = test_client.post(
-            "/credentials",
-            json={"name": "team-access", "access_mode": "inherit_owner"},
-            headers=softmax_headers,
-        )
-        assert response.status_code == 400
-        assert response.json() == {"detail": "inherit_owner credentials are deprecated and can no longer be created"}
 
     @pytest.mark.asyncio
     async def test_softmax_team_user_credential_can_access_team_routes(
