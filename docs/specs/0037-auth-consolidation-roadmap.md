@@ -84,6 +84,9 @@ The following pieces are already in place:
   route-level capability flags.
 - The `credentials` table can represent user and player credentials with expiry, revocation, subject identity, and
   prefixes like `usr_` and `ply_`.
+- Observatory-issued user credentials now inherit the owner's Softmax team eligibility during auth resolution, so
+  internal team-only backend routes can authenticate with Observatory credentials instead of requiring a distinct
+  softmax.com `machineToken` path just to satisfy `require_softmax_team_member`.
 - Player management routes can create players, mint long-lived player credentials, and mint short-lived player login
   tokens.
 - The stats and tournament submission routes already admit player principals for the upload-and-submit path.
@@ -186,6 +189,8 @@ Target direction:
 
 Migration steps:
 
+- [x] Allow internal team-only backend routes to authorize Observatory-issued user credentials so automation can
+      migrate off softmax.com `machineToken`s incrementally.
 - Add an exchange flow where a logged-in softmax.com session can request an Observatory credential instead of a
   softmax.com `machineToken`.
 - Update the CLI login flow to store Observatory-issued user credentials for Observatory and cogames access.
@@ -203,7 +208,8 @@ Success criteria:
 
 After the new flows are live:
 
-- Remove creation and meaning of `inherit_owner` credentials.
+- Remove remaining meaning and references for `inherit_owner` credentials. Creation is already blocked, but legacy
+  schema, generated API types, UI copy, and compatibility handling still exist.
 - Remove remaining code paths that treat old service-account behavior as a first-class mode.
 - Remove normal-user dependency on softmax.com `machineToken` validation for Observatory APIs.
 - Delete stale UI and docs that describe player credentials or Observatory credentials using the old model.

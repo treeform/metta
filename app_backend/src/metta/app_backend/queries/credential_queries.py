@@ -5,7 +5,7 @@ from sqlmodel import col, select
 
 from metta.app_backend.credential_tokens import get_token_hash
 from metta.app_backend.database import get_db, with_db
-from metta.app_backend.models.credentials import Credential, CredentialAccessMode, CredentialSubjectType
+from metta.app_backend.models.credentials import Credential, CredentialSubjectType
 from metta.app_backend.user_data import load_user_id
 
 
@@ -37,9 +37,5 @@ async def get_user_credential_user(token: str) -> CredentialUser | None:
     return CredentialUser(
         id=credential.subject_id,
         email="" if owner is None or owner.email is None else owner.email,
-        is_softmax_team_member=(
-            credential.access_mode == CredentialAccessMode.INHERIT_OWNER
-            and owner is not None
-            and owner.is_softmax_team_member is True
-        ),
+        is_softmax_team_member=owner is not None and owner.is_softmax_team_member is True,
     )

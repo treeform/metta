@@ -30,7 +30,6 @@ from metta.app_backend.credential_tokens import get_token_hash, parse_token_pref
 from metta.app_backend.database import db_session
 from metta.app_backend.models.credentials import (
     Credential,
-    CredentialAccessMode,
     CredentialScope,
 )
 from metta.app_backend.models.players import Player
@@ -163,10 +162,6 @@ def _token_from_request(request: Request) -> str | None:
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
-def _credential_inherits_owner_access(access_mode: str) -> bool:
-    return access_mode == CredentialAccessMode.INHERIT_OWNER
-
-
 async def _local_credential_principal(token: str) -> AuthContext | None:
     try:
         parse_token_prefix(token)
@@ -191,8 +186,7 @@ async def _local_credential_principal(token: str) -> AuthContext | None:
         subject_type = AuthSubjectType(credential.subject_type)
         owner_email = "" if owner is None or owner.email is None else owner.email
         discord_id = None if owner is None else owner.discord_id
-        inherits_owner_access = _credential_inherits_owner_access(credential.access_mode)
-        is_softmax_team_member = inherits_owner_access and owner is not None and owner.is_softmax_team_member is True
+        is_softmax_team_member = owner is not None and owner.is_softmax_team_member is True
         base_principal = {
             "id": credential.owner_user_id,
             "email": owner_email,

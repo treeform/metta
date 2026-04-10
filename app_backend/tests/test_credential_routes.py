@@ -164,8 +164,11 @@ class TestCredentialRoutes:
         assert response.json() == {"detail": "inherit_owner credentials are deprecated and can no longer be created"}
 
     @pytest.mark.asyncio
-    async def test_existing_inherit_owner_credential_marks_softmax_team_member(
-        self, test_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    async def test_softmax_team_user_credential_can_access_team_routes(
+        self,
+        test_client: TestClient,
+        monkeypatch: pytest.MonkeyPatch,
+        softmax_headers: dict[str, str],
     ):
         async def fake_load_user_id(user_id: str, *, include_sensitive: bool = True) -> UserRow | None:
             assert user_id == "debug_user_id"
@@ -178,25 +181,17 @@ class TestCredentialRoutes:
 
         monkeypatch.setattr("metta.app_backend.auth.load_user_id", fake_load_user_id)
 
-        token, hashed_token = generate_token_pair(prefix=CredentialTokenPrefix.USER)
-        async with db_session() as session:
-            credential = Credential(
-                name="legacy-team-access",
-                owner_user_id="debug_user_id",
-                subject_type=CredentialSubjectType.USER,
-                subject_id="debug_user_id",
-                access_mode=CredentialAccessMode.INHERIT_OWNER,
-                token_hash=hashed_token,
-                token_prefix=CredentialTokenPrefix.USER,
-                token_preview="usr_....legacy",
-                scopes=["write"],
-            )
-            session.add(credential)
-            await session.commit()
+        response = test_client.post("/credentials", json={"name": "team-access"}, headers=softmax_headers)
+        assert response.status_code == 200
+        token = response.json()["token"]
 
         response = test_client.get("/whoami", headers={"Authorization": f"Bearer {token}"})
         assert response.status_code == 200
         assert response.json()["is_softmax_team_member"] is True
+
+        response = test_client.post("/jobs/batch", json=[], headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 200
+        assert response.json() == []
 
     def test_read_only_credential_cannot_write(self, test_client: TestClient, regular_headers: dict[str, str]):
         response = test_client.post(
