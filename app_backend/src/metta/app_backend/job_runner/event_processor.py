@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
@@ -54,6 +55,8 @@ from metta.common.util.log_config import init_logging, suppress_noisy_logs
 from mettagrid.runner.types import PureSingleEpisodeResult, RunnerError, RuntimeInfo
 
 logger = logging.getLogger(__name__)
+
+_EXCEPTION_LINE_RE = re.compile(r"(?:^|\s)(?:[\w.]+)?(?:Error|Exception)(?:Group)?(?::|\s|$)")
 
 POLL_INTERVAL_SECONDS = 5
 BATCH_SIZE = 500
@@ -356,28 +359,10 @@ def _extract_python_traceback(lines: list[str]) -> str | None:
     if traceback_start == -1:
         return None
 
-    exception_keywords = [
-        "Error:",
-        "Exception:",
-        "Error",
-        "Exception",
-        "AssertionError",
-        "ValueError",
-        "RuntimeError",
-        "TypeError",
-        "AttributeError",
-        "KeyError",
-        "IndexError",
-        "ModuleNotFoundError",
-        "ImportError",
-        "PolicyStepError",
-        "TimeoutError",
-        "ConnectionError",
-    ]
     exception_line = -1
     for i in range(len(lines) - 1, traceback_start, -1):
         line = lines[i].strip()
-        if any(keyword in line for keyword in exception_keywords):
+        if _EXCEPTION_LINE_RE.search(line):
             exception_line = i
             break
 
@@ -408,6 +393,10 @@ def _extract_policy_server_error(lines: list[str]) -> str | None:
         "PolicyStepError",
         "failed to connect",
         "connection refused",
+        "ConnectionClosedError",
+        "ConnectionClosedOK",
+        "received 1011",
+        "sent 1011",
         "grpc",
     )
     marker_idx = _scan_backwards_for_markers(lines, policy_error_markers)

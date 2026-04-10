@@ -1181,6 +1181,25 @@ class TestTournamentRouteSmoke:
         assert r.text == "test log content"
 
     @pytest.mark.asyncio
+    async def test_get_match_error_info_artifact_owner(self, test_client: TestClient, seed_public_season: dict):
+        """Policy owner can get structured runner error info for a failed match."""
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=False)
+        )
+        with patch("boto3.client") as mock_boto:
+            mock_s3 = MagicMock()
+            mock_s3.get_object.return_value = {"Body": MagicMock(read=lambda: b'{"error_type":"policy_error"}')}
+            mock_boto.return_value = mock_s3
+
+            r = test_client.get(
+                f"/tournament/matches/{seed_public_season['match_id']}/{seed_public_season['policy_version_id']}/artifacts/error-info",
+                headers=owner_headers,
+            )
+
+        assert r.status_code == 200
+        assert r.json() == {"error_type": "policy_error"}
+
+    @pytest.mark.asyncio
     async def test_match_policy_logs_forbidden_for_non_owner(
         self, test_client: TestClient, regular_headers: dict, seed_public_season: dict
     ):

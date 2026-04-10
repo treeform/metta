@@ -1447,7 +1447,10 @@ def create_tournament_router() -> APIRouter:
 
         return match, pv_player
 
-    MATCH_ARTIFACT_TYPES = {"logs": (JobArtifact.LOGS.key, JobArtifact.LOGS.content_type)}
+    MATCH_ARTIFACT_TYPES = {
+        "logs": (JobArtifact.LOGS.key, JobArtifact.LOGS.content_type),
+        "error-info": (JobArtifact.ERROR_INFO.key, JobArtifact.ERROR_INFO.content_type),
+    }
 
     @router.get("/matches/{match_id}/{policy_version_id}/artifacts/{artifact_type}")
     @timed_http_handler
