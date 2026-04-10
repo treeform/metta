@@ -3,8 +3,8 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
+from devops.datadog.status_page import StatusPageMapping
 from devops.datadog.synthetics.synthetic_model import (
-    StatusPageMapping,
     SyntheticAssertion,
     SyntheticAssertionType,
     SyntheticOptions,

@@ -23,6 +23,20 @@ def test_managed_monitors_missing_from_code_filters_and_sorts() -> None:
     assert [candidate["name"] for candidate in candidates] == ["b-managed-extra", "c-managed-extra"]
 
 
+def test_managed_monitors_excludes_synthetics_alert_type() -> None:
+    """Datadog auto-creates monitors for synthetic tests that inherit managed-by:code tags.
+
+    These should never be pruned by the monitor sync — they're owned by the synthetics system.
+    """
+    monitors = [
+        {"id": 1, "name": "[Synthetics] Website", "tags": ["managed-by:code"], "type": "synthetics alert"},
+        {"id": 2, "name": "real-orphan", "tags": ["managed-by:code"], "type": "query alert"},
+    ]
+    candidates = _managed_monitors_missing_from_code(monitors, set())
+
+    assert [c["id"] for c in candidates] == [2]
+
+
 def test_should_delete_candidates_honors_prune_mode() -> None:
     assert _should_delete_candidates(PruneMode.YES) is True
     assert _should_delete_candidates(PruneMode.NO) is False

@@ -8,6 +8,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from devops.datadog.status_page import StatusPageMapping
+
 
 class SyntheticAssertionType(str, Enum):
     STATUS_CODE = "statusCode"
@@ -52,18 +54,6 @@ class SyntheticOptions(BaseModel):
     monitor_priority: int = 3
 
     model_config = {"extra": "forbid"}
-
-
-class StatusPageMapping(BaseModel):
-    """Maps a synthetic test to a Datadog Status Page component."""
-
-    page_id: str
-    component_id: str
-
-    model_config = {"extra": "forbid"}
-
-    def workflow_handle(self) -> str:
-        return f'@workflow-monitor-status-page-automation(pageId="{self.page_id}",componentId="{self.component_id}")'
 
 
 class SyntheticTest(BaseModel):

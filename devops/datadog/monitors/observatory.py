@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from devops.datadog.monitors.monitor_model import WEBHOOK_ALERTS, Monitor, MonitorOptions, MonitorType
+from devops.datadog.status_page import COMPONENT_API, STATUS_PAGE_ID, StatusPageMapping
 
 OBSERVATORY_API_METRIC_FILTER = "service:observatory-backend,env:production"
 OBSERVATORY_API_5XX_FILTER = f"{OBSERVATORY_API_METRIC_FILTER},http.status_code:5*"
@@ -44,6 +45,7 @@ def api_5xx_density_monitor() -> Monitor:
             include_tags=False,
             require_full_window=True,
         ),
+        status_page=StatusPageMapping(page_id=STATUS_PAGE_ID, component_id=COMPONENT_API),
     )
 
 
@@ -71,4 +73,5 @@ def api_reachability_drop_monitor() -> Monitor:
             include_tags=False,
             require_full_window=True,
         ),
+        status_page=StatusPageMapping(page_id=STATUS_PAGE_ID, component_id=COMPONENT_API),
     )

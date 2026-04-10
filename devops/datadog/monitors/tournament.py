@@ -3,6 +3,14 @@
 from __future__ import annotations
 
 from devops.datadog.monitors.monitor_model import WEBHOOK_ALERTS, WEBHOOK_DISCORD, Monitor, MonitorOptions, MonitorType
+from devops.datadog.status_page import (
+    COMPONENT_EPISODE_RECORDING,
+    COMPONENT_MATCH_PROCESSING,
+    COMPONENT_MATCH_QUEUE,
+    COMPONENT_SCORING,
+    STATUS_PAGE_ID,
+    StatusPageMapping,
+)
 from metta.common.compat_version import get_compat_version
 
 TOURNAMENT_EPISODE_METRIC_FILTER = "service:observatory-backend,env:production,job_type:episode"
@@ -51,6 +59,7 @@ def job_queue_buildup_monitor() -> Monitor:
             renotify_interval=30,
             include_tags=False,
         ),
+        status_page=StatusPageMapping(page_id=STATUS_PAGE_ID, component_id=COMPONENT_MATCH_QUEUE),
     )
 
 
@@ -215,6 +224,7 @@ def dispatch_activity_drop_monitor() -> Monitor:
             include_tags=False,
             require_full_window=True,
         ),
+        status_page=StatusPageMapping(page_id=STATUS_PAGE_ID, component_id=COMPONENT_MATCH_PROCESSING),
     )
 
 
@@ -244,6 +254,7 @@ def unscored_completed_matches_monitor() -> Monitor:
             include_tags=False,
             require_full_window=True,
         ),
+        status_page=StatusPageMapping(page_id=STATUS_PAGE_ID, component_id=COMPONENT_SCORING),
     )
 
 
@@ -326,6 +337,7 @@ def episode_recording_failures_monitor() -> Monitor:
             renotify_interval=60 * 24,  # 24h
             include_tags=False,
         ),
+        status_page=StatusPageMapping(page_id=STATUS_PAGE_ID, component_id=COMPONENT_EPISODE_RECORDING),
     )
 
 

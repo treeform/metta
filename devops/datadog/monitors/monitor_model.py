@@ -8,6 +8,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from devops.datadog.status_page import StatusPageMapping
+
 # Shared webhook constants — single source of truth for all monitor submodules.
 WEBHOOK_DISCORD = "@webhook-Discord"
 WEBHOOK_ONCALL = "@oncall-on-call"
@@ -44,6 +46,7 @@ class Monitor(BaseModel):
     priority: int = 3
     thresholds: dict[str, float | int] = Field(default_factory=dict)
     options: MonitorOptions = Field(default_factory=MonitorOptions)
+    status_page: StatusPageMapping | None = None
 
     model_config = {"extra": "forbid"}
 
@@ -62,11 +65,18 @@ class Monitor(BaseModel):
         monitor_key = monitor_key_tag_for_name(self.name)
         if monitor_key not in tags:
             tags.append(monitor_key)
+
+        message = self.message
+        if self.status_page:
+            handle = self.status_page.workflow_handle()
+            if handle not in message:
+                message = f"{message}\n\n{handle}".strip() if message else handle
+
         return {
             "name": self.name,
             "type": self.type.value,
             "query": self.query,
-            "message": self.message,
+            "message": message,
             "tags": tags,
             "priority": self.priority,
             "thresholds": dict(self.thresholds),

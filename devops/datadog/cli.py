@@ -70,7 +70,9 @@ def _managed_monitors_missing_from_code(monitors: list[dict], expected_names: se
     candidates = [
         monitor
         for monitor in monitors
-        if "managed-by:code" in monitor.get("tags", []) and monitor.get("name") not in expected_names
+        if "managed-by:code" in monitor.get("tags", [])
+        and monitor.get("name") not in expected_names
+        and monitor.get("type") != "synthetics alert"
     ]
     return sorted(candidates, key=lambda monitor: str(monitor.get("name", "")))
 
