@@ -153,6 +153,25 @@ def test_scripted_overcogged_four_agents_outperform_random() -> None:
     assert scripted.avg_reward_sum > random_run.avg_reward_sum
 
 
+def test_scripted_overcogged_four_agent_default_does_not_stall_on_station_search() -> None:
+    info = GAMES["overcogged"]
+
+    for seed in (7, 8, 9):
+        report = audit.run_detailed_episode(
+            policy_uri=info["policy_uri"],
+            seed=seed,
+            max_steps=180,
+            num_agents=4,
+        )
+        scout = next(agent for agent in report.agent_summaries if agent.agent_id == 3)
+        longest_station_search = max(
+            (segment.steps for segment in scout.task_segments if segment.task in {"find veg", "find order board"}),
+            default=0,
+        )
+
+        assert longest_station_search < 40
+
+
 def test_scripted_overcogged_hard_layout_touches_fries_mechanics() -> None:
     info = GAMES["overcogged"]
     for package_name in info["policy_packages"]:

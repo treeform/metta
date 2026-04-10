@@ -17,6 +17,13 @@ def test_overcogged_mission_enables_local_position_tokens() -> None:
     assert env.game.obs.global_obs.local_position is True
 
 
+def test_overcogged_enables_native_talk_without_resend_cooldown() -> None:
+    env = make_game("overcogged", num_agents=2, max_steps=50)
+    assert env.game.talk.enabled is True
+    assert env.game.talk.max_length == 140
+    assert env.game.talk.cooldown_steps == 0
+
+
 def test_overcogged_site_scales_hub_spawn_count_with_num_agents() -> None:
     env = make_game("overcogged", num_agents=24, max_steps=120)
     assert env.game.map_builder.instance.spawn_count == 24

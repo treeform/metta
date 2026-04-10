@@ -72,12 +72,10 @@ class OvercookedBrain(StatefulPolicyImpl[OvercookedAgentState]):
         self._obs_parser = ObsParser(pei)
 
     def initial_agent_state(self) -> OvercookedAgentState:
-        preferred_directions = ("east", "west", "north", "south")
-        preferred_direction = preferred_directions[self._agent_id % len(preferred_directions)]
         return OvercookedAgentState(
             agent_id=self._agent_id,
             role=self._role,
-            navigator=Navigator(preferred_direction=preferred_direction),
+            navigator=Navigator(preferred_direction=_preferred_direction(self._agent_id)),
         )
 
     def step_with_state(
@@ -117,7 +115,6 @@ class OvercookedBrain(StatefulPolicyImpl[OvercookedAgentState]):
             state.current_task = _action_task_label(action.name)
 
         self._infos = {
-            "bubble_text": state.current_task,
             "current_task": state.current_task,
             "current_action": action.name,
             "focus_recipe": state.recipe_preference,
@@ -128,7 +125,7 @@ class OvercookedBrain(StatefulPolicyImpl[OvercookedAgentState]):
 
         state.last_pos = state.position
         state.last_action = action.name
-        return action, state
+        return Action(name=action.name, vibe=action.vibe, talk=state.current_task), state
 
     def _choose_action(self, state: OvercookedAgentState) -> Action:
         board_visible = self._has_visible_object(state, "order_board")
@@ -177,10 +174,11 @@ class OvercookedBrain(StatefulPolicyImpl[OvercookedAgentState]):
             else:
                 state.active_station_task = None
 
-        needs_initial_board_refresh = state.board_last_seen_step == 0 and (
-            self._num_agents == 1 or state.role == "server"
-        )
-        if needs_initial_board_refresh or state.step - state.board_last_seen_step > BOARD_REFRESH_STEPS:
+        should_refresh_board = self._num_agents == 1 or state.role == "server"
+        needs_initial_board_refresh = should_refresh_board and state.board_last_seen_step == 0
+        if should_refresh_board and (
+            needs_initial_board_refresh or state.step - state.board_last_seen_step > BOARD_REFRESH_STEPS
+        ):
             return self._route_to_station(state, "order_board")
 
         inv = state.inventory
@@ -784,3 +782,8 @@ def _assign_role(agent_id: int, num_agents: int) -> RoleName:
         return "cook" if agent_id == 0 else "server"
     roles: tuple[RoleName, ...] = ("prep", "cook", "server")
     return roles[agent_id % len(roles)]
+
+
+def _preferred_direction(agent_id: int) -> str:
+    preferred_directions = ("east", "west", "north", "north")
+    return preferred_directions[agent_id % len(preferred_directions)]

@@ -262,11 +262,7 @@ class Navigator:
         for direction in self._ordered_directions(bias):
             dr, dc = MOVE_DELTAS[direction]
             nxt = (pos[0] + dr, pos[1] + dc)
-            if nxt in entity_map.explored and not entity_map.is_wall(nxt) and not entity_map.is_structure(nxt):
-                return Action(name=f"move_{direction}")
-        for direction in self._ordered_directions(bias):
-            dr, dc = MOVE_DELTAS[direction]
-            if not entity_map.is_wall((pos[0] + dr, pos[1] + dc)):
+            if self._walkable(nxt, entity_map, False):
                 return Action(name=f"move_{direction}")
         return Action(name="noop")
 
