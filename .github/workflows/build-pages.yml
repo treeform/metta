@@ -3,7 +3,7 @@ on:
   push:
     paths: &site_paths
       - "packages/mettagrid/nim/mettascope/**"
-      - ".github/workflows/**"
+      - ".github/workflows/build-pages.yml"
   pull_request:
     paths: *site_paths
   workflow_dispatch: {}
