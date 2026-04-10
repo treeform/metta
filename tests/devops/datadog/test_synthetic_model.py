@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import pytest
+from pydantic import ValidationError
+
 from devops.datadog.synthetics.synthetic_model import (
+    StatusPageMapping,
     SyntheticAssertion,
     SyntheticAssertionType,
     SyntheticOptions,
@@ -134,3 +138,47 @@ def test_status_defaults_to_live() -> None:
     test = _make_test()
     d = test.to_dict()
     assert d["status"] == "live"
+
+
+# -- StatusPageMapping tests --
+
+
+def test_status_page_mapping_workflow_handle() -> None:
+    mapping = StatusPageMapping(page_id="page-abc", component_id="comp-xyz")
+    assert mapping.workflow_handle() == (
+        '@workflow-monitor-status-page-automation(pageId="page-abc",componentId="comp-xyz")'
+    )
+
+
+def test_to_dict_injects_workflow_handle_into_empty_message() -> None:
+    mapping = StatusPageMapping(page_id="p1", component_id="c1")
+    test = _make_test(status_page=mapping)
+    d = test.to_dict()
+    assert d["message"] == '@workflow-monitor-status-page-automation(pageId="p1",componentId="c1")'
+
+
+def test_to_dict_appends_workflow_handle_to_existing_message() -> None:
+    mapping = StatusPageMapping(page_id="p1", component_id="c1")
+    test = _make_test(message="Service is down", status_page=mapping)
+    d = test.to_dict()
+    assert d["message"].startswith("Service is down\n\n")
+    assert '@workflow-monitor-status-page-automation(pageId="p1",componentId="c1")' in d["message"]
+
+
+def test_to_dict_no_handle_when_status_page_is_none() -> None:
+    test = _make_test()
+    d = test.to_dict()
+    assert d["message"] == ""
+
+
+def test_to_dict_does_not_duplicate_workflow_handle() -> None:
+    mapping = StatusPageMapping(page_id="p1", component_id="c1")
+    handle = mapping.workflow_handle()
+    test = _make_test(message=handle, status_page=mapping)
+    d = test.to_dict()
+    assert d["message"].count("@workflow-monitor-status-page-automation") == 1
+
+
+def test_status_page_mapping_rejects_extra_fields() -> None:
+    with pytest.raises(ValidationError):
+        StatusPageMapping(page_id="p1", component_id="c1", extra="bad")

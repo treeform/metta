@@ -33,6 +33,22 @@ uv run python -m devops.datadog.cli monitors preview cleanup --pr 123
 uv run python -m devops.datadog.cli monitors preview cleanup-orphaned
 ```
 
+## Synthetics & Status Page Integration (Spec 0035)
+
+Synthetic test definitions live in `synthetics/tests.py` as `SyntheticTest` Pydantic models. Each test has an optional `status_page` field (`StatusPageMapping`) with a `page_id` and `component_id`. When set, `to_dict()` auto-injects the `@workflow-monitor-status-page-automation(pageId="...",componentId="...")` handle into the test's `message` field during sync.
+
+Page and component IDs are hardcoded constants in `synthetics/tests.py`, discovered via:
+
+```bash
+# List all status pages
+uv run python -m devops.datadog.cli statuspages list
+
+# List components for a specific page
+uv run python -m devops.datadog.cli statuspages list --page-id <PAGE_ID>
+```
+
+The `statuspages_client.py` uses raw HTTP to the v2 Status Pages API (no SDK support).
+
 ## Key Files
 
 | File | Purpose |
@@ -43,6 +59,9 @@ uv run python -m devops.datadog.cli monitors preview cleanup-orphaned
 | `monitor_preview.py` | Preview transform, production monitor loading, PR comment |
 | `cli.py` | CLI commands for sync, preview, cleanup |
 | `monitors_client.py` | Datadog API client (list, create, update, delete) |
+| `synthetics/` | Synthetic test definitions (`SyntheticTest`, `StatusPageMapping` models) |
+| `synthetics_client.py` | Datadog Synthetics API client |
+| `statuspages_client.py` | Datadog Status Pages API client (raw HTTP, v2) |
 | `github_client.py` | GitHub API client (PR state checks for janitor) |
 
 ## Testing

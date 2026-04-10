@@ -54,6 +54,18 @@ class SyntheticOptions(BaseModel):
     model_config = {"extra": "forbid"}
 
 
+class StatusPageMapping(BaseModel):
+    """Maps a synthetic test to a Datadog Status Page component."""
+
+    page_id: str
+    component_id: str
+
+    model_config = {"extra": "forbid"}
+
+    def workflow_handle(self) -> str:
+        return f'@workflow-monitor-status-page-automation(pageId="{self.page_id}",componentId="{self.component_id}")'
+
+
 class SyntheticTest(BaseModel):
     name: str
     request: SyntheticRequest
@@ -63,6 +75,7 @@ class SyntheticTest(BaseModel):
     message: str = ""
     options: SyntheticOptions = Field(default_factory=SyntheticOptions)
     status: str = "live"  # "live" or "paused"
+    status_page: StatusPageMapping | None = None
 
     model_config = {"extra": "forbid"}
 
@@ -79,13 +92,20 @@ class SyntheticTest(BaseModel):
         synthetic_key = synthetic_key_tag_for_name(self.name)
         if synthetic_key not in tags:
             tags.append(synthetic_key)
+
+        message = self.message
+        if self.status_page:
+            handle = self.status_page.workflow_handle()
+            if handle not in message:
+                message = f"{message}\n\n{handle}".strip() if message else handle
+
         return {
             "name": self.name,
             "request": self.request.model_dump(),
             "assertions": [a.model_dump(exclude_none=True) for a in self.assertions],
             "locations": list(self.locations),
             "tags": tags,
-            "message": self.message,
+            "message": message,
             "options": self.options.model_dump(),
             "status": self.status,
         }

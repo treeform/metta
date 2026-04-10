@@ -7,6 +7,7 @@ Tests are mapped 1:1 to Datadog Status Page components per spec 0035.
 from __future__ import annotations
 
 from devops.datadog.synthetics.synthetic_model import (
+    StatusPageMapping,
     SyntheticAssertion,
     SyntheticAssertionType,
     SyntheticOptions,
@@ -16,6 +17,14 @@ from devops.datadog.synthetics.synthetic_model import (
 )
 
 METTASCOPE_URL = "https://metta-ai.github.io/metta/mettascope/mettascope.html"
+
+# Datadog Status Page IDs — discovered via `cli statuspages list --page-id <id>`.
+# These are stable UUIDs; update only if the page or components are recreated.
+STATUS_PAGE_ID = "1ff907ff-ca53-402c-a6b4-6ad5c180f1d3"
+COMPONENT_WEBSITE = "de49318e-75d4-4e8b-84ff-14918931c992"  # Website group → Website
+COMPONENT_API = "8a794c8c-3336-41c3-8837-037d9017a7bc"  # Platform API group → API
+COMPONENT_SEASONS = "5c669e3b-c6b8-4368-b026-eda6177f422d"  # Platform API group → Seasons & Leaderboards
+COMPONENT_REPLAY_VIEWER = "f239795e-ad14-4168-bd2c-a054a6b26046"  # Replays group → Replay Viewer
 
 
 def get_synthetic_tests() -> list[SyntheticTest]:
@@ -42,7 +51,8 @@ def website_test() -> SyntheticTest:
                 target=200,
             ),
         ],
-        options=SyntheticOptions(tick_every=60),
+        options=SyntheticOptions(tick_every=300),
+        status_page=StatusPageMapping(page_id=STATUS_PAGE_ID, component_id=COMPONENT_WEBSITE),
     )
 
 
@@ -66,7 +76,8 @@ def api_health_test() -> SyntheticTest:
                 target='"database":"connected"',
             ),
         ],
-        options=SyntheticOptions(tick_every=60),
+        options=SyntheticOptions(tick_every=300),
+        status_page=StatusPageMapping(page_id=STATUS_PAGE_ID, component_id=COMPONENT_API),
     )
 
 
@@ -92,6 +103,7 @@ def seasons_test() -> SyntheticTest:
             ),
         ],
         options=SyntheticOptions(tick_every=300),
+        status_page=StatusPageMapping(page_id=STATUS_PAGE_ID, component_id=COMPONENT_SEASONS),
     )
 
 
@@ -114,4 +126,5 @@ def replay_viewer_test() -> SyntheticTest:
             ),
         ],
         options=SyntheticOptions(tick_every=300, follow_redirects=False),
+        status_page=StatusPageMapping(page_id=STATUS_PAGE_ID, component_id=COMPONENT_REPLAY_VIEWER),
     )
