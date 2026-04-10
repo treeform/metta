@@ -18,19 +18,24 @@ export default async function EpisodeDetailPage(
 ) {
   const repo = await getRepo();
   const { episodeId } = await props.params;
-  const response = await repo.queryEpisodes({
-    episode_ids: [episodeId],
-    limit: 1,
-    offset: 0,
-  });
+  const [response, userInfo] = await Promise.all([
+    repo.queryEpisodes({
+      episode_ids: [episodeId],
+      limit: 1,
+      offset: 0,
+    }),
+    repo.whoami(),
+  ]);
   const episode = response.episodes[0];
   if (!episode) {
     notFound();
   }
+  const isSoftmaxTeamMember = userInfo.is_softmax_team_member;
 
-  const jobs = episode.job_id
-    ? await repo.getJobs({ job_id: episode.job_id, limit: 1 })
-    : [];
+  const jobs =
+    isSoftmaxTeamMember && episode.job_id
+      ? await repo.getJobs({ job_id: episode.job_id, limit: 1 })
+      : [];
 
   return (
     <StandardPageLayout>
@@ -47,7 +52,7 @@ export default async function EpisodeDetailPage(
             <span title={formatDate(episode.created_at)}>
               Created: {formatRelativeTime(episode.created_at)}
             </span>
-            {episode.job_id && (
+            {isSoftmaxTeamMember && episode.job_id && (
               <a
                 href={episodeJobsRoute({ jobId: episode.job_id })}
                 className="text-blue-600 hover:underline"
@@ -66,7 +71,9 @@ export default async function EpisodeDetailPage(
       </div>
 
       <GameStats attributes={episode.attributes} />
-      <PoliciesAndAgents jobId={episode.tags?.job_id} />
+      {isSoftmaxTeamMember ? (
+        <PoliciesAndAgents jobId={episode.tags?.job_id} />
+      ) : null}
 
       {jobs.length > 0 && (
         <Card title="Job">
