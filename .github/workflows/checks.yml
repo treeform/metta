@@ -8,7 +8,7 @@ name: "Test and Benchmark"
 
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, labeled]
+    types: [opened, synchronize]
   push:
     branches: [main]
   workflow_dispatch:
@@ -36,10 +36,6 @@ jobs:
   # check if any source code files have changed, and if Graphite wants to skip the checks
   setup-checks:
     name: "Set up for source code checks"
-    if: |
-      !contains(github.event.pull_request.labels.*.name, 'skip-ci') ||
-       github.event_name == 'push' ||
-       github.event_name == 'workflow_dispatch'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     outputs:
       skip: ${{ steps.graphite_ci.outputs.skip || 'false' }}
