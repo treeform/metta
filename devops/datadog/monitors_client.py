@@ -1,26 +1,23 @@
 from __future__ import annotations
 
 import logging
-import os
 from typing import Any
 
-from datadog_api_client import ApiClient, Configuration
+from datadog_api_client import ApiClient
 from datadog_api_client.v1.api.monitors_api import MonitorsApi
 from datadog_api_client.v1.model.monitor import Monitor
 from datadog_api_client.v1.model.monitor_options import MonitorOptions
 from datadog_api_client.v1.model.monitor_thresholds import MonitorThresholds
 from datadog_api_client.v1.model.monitor_type import MonitorType
 from datadog_api_client.v1.model.monitor_update_request import MonitorUpdateRequest
-from softmax_common.aws.secrets_manager import get_secretsmanager_secret
 
-from metta.common.datadog.config import datadog_config
+from devops.datadog.base_client import DatadogBaseClient
 
 logger = logging.getLogger(__name__)
 
 
-class DatadogMonitorsClient:
-    def __init__(self) -> None:
-        self._configuration = self._build_configuration()
+class DatadogMonitorsClient(DatadogBaseClient):
+    """Client to interact with Datadog monitors API"""
 
     def list_monitors(self, name_filter: str | None = None, monitor_tags: str | None = None) -> list[dict[str, Any]]:
         with ApiClient(self._configuration) as api_client:
@@ -114,25 +111,3 @@ class DatadogMonitorsClient:
             priority=config.get("priority"),
             options=options,
         )
-
-    def _build_configuration(self) -> Configuration:
-        configuration = Configuration()
-        configuration.server_variables["site"] = os.environ.get("DD_SITE", datadog_config.DD_SITE)
-
-        api_key = self._get_api_key()
-        app_key = self._get_app_key()
-
-        if not api_key:
-            raise RuntimeError("Missing Datadog API key (set DD_API_KEY or datadog/api-key in Secrets Manager)")
-        if not app_key:
-            raise RuntimeError("Missing Datadog app key (set DD_APP_KEY or datadog/app-key in Secrets Manager)")
-
-        configuration.api_key["apiKeyAuth"] = api_key
-        configuration.api_key["appKeyAuth"] = app_key
-        return configuration
-
-    def _get_api_key(self) -> str | None:
-        return os.environ.get("DD_API_KEY") or get_secretsmanager_secret("datadog/api-key", require_exists=False)
-
-    def _get_app_key(self) -> str | None:
-        return os.environ.get("DD_APP_KEY") or get_secretsmanager_secret("datadog/app-key", require_exists=False)

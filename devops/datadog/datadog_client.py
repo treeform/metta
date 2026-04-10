@@ -1,27 +1,22 @@
 from __future__ import annotations
 
 import logging
-import os
 from typing import Iterable
 
-from datadog_api_client import ApiClient, Configuration
+from datadog_api_client import ApiClient
 from datadog_api_client.v1.api.service_checks_api import ServiceChecksApi
 from datadog_api_client.v1.model.service_checks import ServiceChecks
 from datadog_api_client.v2.api.metrics_api import MetricsApi
 from datadog_api_client.v2.model.metric_payload import MetricPayload
-from softmax_common.aws.secrets_manager import get_secretsmanager_secret
 
+from devops.datadog.base_client import DatadogBaseClient
 from devops.datadog.models import MetricSample, ServiceCheckSample
-from metta.common.datadog.config import datadog_config
 
 logger = logging.getLogger(__name__)
 
 
-class DatadogMetricsClient:
+class DatadogMetricsClient(DatadogBaseClient):
     """Thin wrapper that submits MetricSample batches to Datadog."""
-
-    def __init__(self) -> None:
-        self._configuration = self._build_configuration()
 
     def submit(self, samples: Iterable[MetricSample]) -> None:
         series = [sample.to_series() for sample in samples]
@@ -71,37 +66,3 @@ class DatadogMetricsClient:
         except Exception as e:
             logger.error("Failed to submit service checks to Datadog: %s", e, exc_info=True)
             raise
-
-    def _build_configuration(self) -> Configuration:
-        configuration = Configuration()
-        configuration.server_variables["site"] = os.environ.get("DD_SITE", datadog_config.DD_SITE)
-
-        api_key = self._get_api_key()
-        app_key = self._get_app_key()
-
-        if not api_key:
-            error_msg = (
-                "Missing Datadog API key. "
-                "Ensure 'datadog/api-key' exists in AWS Secrets Manager. "
-                "The service account needs permissions to read from Secrets Manager."
-            )
-            logger.error(error_msg)
-            raise RuntimeError(error_msg)
-
-        # Log API key status (masked for security)
-        api_key_preview = f"{api_key[:8]}...{api_key[-4:]}" if len(api_key) > 12 else "***"
-        logger.info("Using Datadog API key: %s", api_key_preview)
-
-        configuration.api_key["apiKeyAuth"] = api_key
-        if app_key:
-            configuration.api_key["appKeyAuth"] = app_key
-
-        return configuration
-
-    def _get_api_key(self) -> str | None:
-        """Get Datadog API key from AWS Secrets Manager."""
-        return get_secretsmanager_secret("datadog/api-key", require_exists=False)
-
-    def _get_app_key(self) -> str | None:
-        """Get Datadog app key from AWS Secrets Manager."""
-        return get_secretsmanager_secret("datadog/app-key", require_exists=False)
