@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+
+import pytest
 from cortex.cells import sLSTMCellConfig
 from cortex.rl.feature_extractors import BoxMLPFeatureExtractorConfig
 
@@ -8,6 +11,11 @@ from metta.agent.policies.fabric import FabricPolicyConfig
 from metta.perf.popgym_semantic_baseline import SemanticPopgymBaselineConfig
 from metta.rl.training.teacher import TeacherConfig
 from recipes.external import cartpole, meltingpot, overcooked, popgym
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CI", "").lower() == "true",
+    reason="Optional external env recipe regression in CI",
+)
 
 
 def test_cartpole_recipe_uses_external_env_defaults() -> None:

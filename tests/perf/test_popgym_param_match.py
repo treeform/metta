@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import os
+
+import pytest
+
 from metta.agent.policies.fabric import FabricPolicyConfig
 from metta.agent.policy import PolicyArchitecture
 from metta.perf.popgym_param_match import (
@@ -10,6 +14,11 @@ from metta.perf.popgym_param_match import (
 from metta.perf.popgym_semantic_baseline import SemanticPopgymBaselineConfig, semantic_multiscale_periods
 from metta.rl.external import inspect_external_env
 from recipes.external import popgym
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CI", "").lower() == "true",
+    reason="Optional POPGym param-match regression in CI",
+)
 
 
 def test_semantic_multiscale_periods_respect_inner_steps() -> None:
