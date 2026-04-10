@@ -11,7 +11,7 @@ def test_make_env_has_four_teams_and_32_agents() -> None:
     env = cogsguard_four_score.make_env()
 
     assert env.game.num_agents == 32
-    assert env.game.obs.num_tokens == 400
+    assert env.game.obs.num_tokens == cogsguard_four_score.DEFAULT_OBS_NUM_TOKENS == 600
     assert sorted(tag for tag in env.game.tags if tag.startswith("team:")) == [
         "team:cogs_blue",
         "team:cogs_green",
