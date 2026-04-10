@@ -23,10 +23,14 @@ export default async function PolicyVersionPage(
   const profileHref = profileRoute({ policyVersionId });
 
   const repo = await getRepo();
-  const pvInfo = await repo.getPolicyVersion(policyVersionId).catch(() => null);
+  const [pvInfo, userInfo] = await Promise.all([
+    repo.getPolicyVersion(policyVersionId).catch(() => null),
+    repo.whoami(),
+  ]);
   if (!pvInfo) {
     notFound();
   }
+  const isSoftmaxTeamMember = userInfo.is_softmax_team_member;
 
   const policyCreatedAt = pvInfo?.created_at || null;
   const policyDisplay = formatPolicyVersion(pvInfo, policyVersionId);
@@ -61,9 +65,11 @@ export default async function PolicyVersionPage(
         </div>
         {pvInfo && (
           <div className="flex gap-2">
-            <LinkButton href={profileHref} theme="secondary">
-              View Profile
-            </LinkButton>
+            {isSoftmaxTeamMember ? (
+              <LinkButton href={profileHref} theme="secondary">
+                View Profile
+              </LinkButton>
+            ) : null}
             <LinkButton
               href={policyRoute({
                 policyName: pvInfo.name,
@@ -79,12 +85,14 @@ export default async function PolicyVersionPage(
 
       <CopyableUri uri={`metta://policy/${pvInfo.name}:v${pvInfo.version}`} />
 
-      <Suspense fallback={<Spinner />}>
-        <PolicyVersionJobsCard
-          policyVersionId={policyVersionId}
-          searchParams={props.searchParams}
-        />
-      </Suspense>
+      {isSoftmaxTeamMember ? (
+        <Suspense fallback={<Spinner />}>
+          <PolicyVersionJobsCard
+            policyVersionId={policyVersionId}
+            searchParams={props.searchParams}
+          />
+        </Suspense>
+      ) : null}
 
       <Suspense fallback={<Spinner />}>
         <PolicyVersionTournamentMembershipsCard
