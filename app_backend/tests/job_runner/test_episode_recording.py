@@ -5,7 +5,7 @@ import pytest
 from sqlmodel import Session, create_engine, select
 
 from metta.app_backend.job_runner.episode_recording import EpisodeJobSummary, record_job_episode
-from metta.app_backend.models.episodes import EpisodeJob, EpisodePolicy
+from metta.app_backend.models.episodes import Episode, EpisodeJob, EpisodePolicy
 from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest, JobStatus, JobType
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from mettagrid.runner.types import PureSingleEpisodeResult
@@ -97,6 +97,15 @@ def test_record_job_episode_uses_persisted_job_policy_versions(engine) -> None:
     assert {row.policy_version_id for row in episode_policies} == set(policy_version_ids.values())
     assert stored_job is not None
     assert stored_job.result == {"episode_id": str(episode_id)}
+
+    with Session(engine) as session:
+        episode = session.get(Episode, episode_id)
+    assert episode is not None
+    assert episode.attributes is not None
+    assert episode.attributes["rewards"] == [1.0, 2.0]
+    assert episode.attributes["steps"] == 5
+    assert "stats" in episode.attributes
+    assert episode.attributes["stats"]["agent"] == [{}, {}]
 
 
 def test_record_job_episode_fails_on_incomplete_job_policy_versions(engine) -> None:

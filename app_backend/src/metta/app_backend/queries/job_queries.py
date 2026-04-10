@@ -172,6 +172,7 @@ def record_episode_direct(
     replay_uri: str | None,
     assignments: list[int],
     agent_metrics: list[tuple[int, str, float]],
+    attributes: dict | None = None,
 ) -> None:
     agent_policy_map = {agent_id: policy_version_ids[assignment] for agent_id, assignment in enumerate(assignments)}
 
@@ -180,7 +181,7 @@ def record_episode_direct(
     policy_metrics = aggregate_policy_metrics(filtered, agent_policy_map)
 
     with Session(engine) as session:
-        episode = Episode(id=episode_id, data_uri="", replay_url=replay_uri)
+        episode = Episode(id=episode_id, data_uri="", replay_url=replay_uri, attributes=attributes)
         session.add(episode)
         session.flush()
         session.refresh(episode, attribute_names=["internal_id"])

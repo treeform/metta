@@ -39,6 +39,12 @@ def record_job_episode(
         for metric_name, metric_value in results.stats["agent"][agent_id].items():
             agent_metrics.append((agent_id, metric_name, metric_value))
 
+    attributes = {
+        "rewards": list(results.rewards),
+        "stats": dict(results.stats),
+        "steps": results.steps,
+    }
+
     record_episode_direct(
         engine,
         episode_id=episode_id,
@@ -48,6 +54,7 @@ def record_job_episode(
         replay_uri=http_url(replay_uri) if replay_uri else None,
         assignments=job.assignments,
         agent_metrics=agent_metrics,
+        attributes=attributes,
     )
 
     get_job_metrics().record_episode_length(results.steps, job_type="episode")
