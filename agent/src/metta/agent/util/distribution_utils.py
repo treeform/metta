@@ -1,9 +1,14 @@
+import os
 from typing import Any, Tuple
 
 import torch
 import torch.distributed as dist
 import torch.nn.functional as F
 from torch import Tensor
+
+_DDTRACE_PYTEST = os.environ.get("DD_CIVISIBILITY_ENABLED") == "true" or "--ddtrace" in os.environ.get(
+    "PYTEST_ADDOPTS", ""
+)
 
 
 def sample_actions(action_logits: Tensor) -> Tuple[Tensor, Tensor, Tensor, Tensor]:
@@ -73,8 +78,9 @@ def evaluate_actions(action_logits: Tensor, actions: Tensor) -> Tuple[Tensor, Te
     return log_probs, entropy, action_log_probs
 
 
-sample_actions = torch.compile(sample_actions)
-evaluate_actions = torch.compile(evaluate_actions)
+if not _DDTRACE_PYTEST:
+    sample_actions = torch.compile(sample_actions)
+    evaluate_actions = torch.compile(evaluate_actions)
 
 
 def get_from_master(x: Any) -> Any:
