@@ -15,7 +15,6 @@ from devops.datadog.monitors.tournament import (
     TOURNAMENT_EPISODE_RECORDING_FAILURES_MONITOR_NAME,
     dispatch_activity_drop_monitor,
     episode_recording_failures_monitor,
-    job_dispatched_queue_stuck_monitor,
     latest_compat_runner_stale_monitor,
     unscored_completed_matches_monitor,
 )
@@ -73,13 +72,6 @@ def test_tournament_progress_monitors_config() -> None:
     assert "service:observatory-backend,env:production,job_type:episode" in dispatch_drop["query"]
     assert dispatch_drop["thresholds"]["critical"] == 1
     assert WEBHOOK_ALERTS in dispatch_drop["message"]
-
-    dispatched_queue = job_dispatched_queue_stuck_monitor().to_dict()
-    assert dispatched_queue["type"] == "query alert"
-    assert "job.outstanding_count" in dispatched_queue["query"]
-    assert "status:dispatched" in dispatched_queue["query"]
-    assert dispatched_queue["thresholds"]["critical"] == 100
-    assert WEBHOOK_ALERTS in dispatched_queue["message"]
 
     unscored = unscored_completed_matches_monitor().to_dict()
     assert unscored["type"] == "query alert"

@@ -25,8 +25,6 @@ def get_monitors() -> list[Monitor]:
         job_failure_rate_monitor(),
         job_config_error_monitor(),
         job_total_failure_rate_monitor(),
-        job_high_pending_queue_monitor(),
-        job_dispatched_queue_stuck_monitor(),
         dispatch_activity_drop_monitor(),
         unscored_completed_matches_monitor(),
         latest_compat_runner_stale_monitor(),
@@ -141,58 +139,6 @@ def job_total_failure_rate_monitor() -> Monitor:
             notify_no_data=False,
             renotify_interval=60,
             include_tags=False,
-        ),
-    )
-
-
-def job_high_pending_queue_monitor() -> Monitor:
-    """Monitor for sustained high pending job count."""
-    return Monitor(
-        name="[Tournament] High Pending Queue",
-        type=MonitorType.QUERY_ALERT,
-        query=f"avg(last_10m):avg:job.outstanding_count{{status:pending,{TOURNAMENT_EPISODE_METRIC_FILTER}}} > 100",
-        message=(
-            "{{value}} jobs pending (sustained >10min). Dispatch may be slower than submission rate.\n\n"
-            "Check:\n"
-            "- K8s node availability: `kubectl get nodes`\n"
-            "- Job dispatcher health\n"
-            "- https://observatory.softmax-research.net/episode-jobs?status=pending\n\n"
-            f"{WEBHOOK_DISCORD}"
-        ),
-        tags=["service:tournament"],
-        priority=3,
-        thresholds={"critical": 100},
-        options=MonitorOptions(
-            notify_no_data=False,
-            renotify_interval=30,
-            include_tags=False,
-        ),
-    )
-
-
-def job_dispatched_queue_stuck_monitor() -> Monitor:
-    """Monitor for sustained queue in dispatched state (scheduled but not running)."""
-    return Monitor(
-        name="[Tournament] High Dispatched Queue",
-        type=MonitorType.QUERY_ALERT,
-        query=f"avg(last_10m):avg:job.outstanding_count{{status:dispatched,{TOURNAMENT_EPISODE_METRIC_FILTER}}} > 100",
-        message=(
-            "{{value}} jobs are stuck in dispatched state over the last 10 minutes.\n\n"
-            "This means jobs are being scheduled but not reaching running state.\n\n"
-            "Check:\n"
-            "- K8s node availability / autoscaling\n"
-            "- Runner pod scheduling errors\n"
-            "- https://observatory.softmax-research.net/episode-jobs?status=dispatched\n\n"
-            f"{WEBHOOK_ALERTS}"
-        ),
-        tags=["service:tournament"],
-        priority=2,
-        thresholds={"critical": 100, "warning": 50},
-        options=MonitorOptions(
-            notify_no_data=False,
-            renotify_interval=30,
-            include_tags=False,
-            require_full_window=True,
         ),
     )
 
