@@ -194,6 +194,12 @@ def test_cogents_setup_check_installed_requires_checkout_layout(tmp_path: Path) 
     (cogents_root / "prompts" / "example.md").write_text("# Example\n", encoding="utf-8")
     build_skill_catalog(skill_source_roots(repo_root, cogents_root), catalog_dir)
 
+    assert not setup.check_installed()
+
+    for link_rel in (".claude/skills", ".codex/skills"):
+        (repo_root / link_rel).unlink()
+        _link(repo_root / link_rel, repo_root / "skills")
+
     assert setup.check_installed()
 
     (cogents_root / "prompts" / "example.md").unlink()
@@ -223,8 +229,9 @@ def test_cogents_setup_check_installed_allows_shadowed_skill_names(tmp_path: Pat
     catalog_dir = skill_catalog_dir(repo_root)
     catalog_dir.parent.mkdir(parents=True, exist_ok=True)
     catalog_dir.mkdir()
-    for link_rel in SKILL_SYMLINKS:
-        _link(repo_root / link_rel, catalog_dir)
+    for link_rel in (".claude/skills", ".codex/skills"):
+        _link(repo_root / link_rel, repo_root / "skills")
+    _link(repo_root / ".cursor/skills", catalog_dir)
     for link_rel, target_subdir in COGENTS_SYMLINKS.items():
         _link(repo_root / link_rel, cogents_root / target_subdir)
 
@@ -351,8 +358,9 @@ def test_check_installed_fails_when_subagent_refs_missing(tmp_path: Path) -> Non
 
     catalog_dir = skill_catalog_dir(repo_root)
     build_skill_catalog(skill_source_roots(repo_root, cogents_root), catalog_dir)
-    for link_rel in SKILL_SYMLINKS:
-        _link(repo_root / link_rel, catalog_dir)
+    for link_rel in (".claude/skills", ".codex/skills"):
+        _link(repo_root / link_rel, repo_root / "skills")
+    _link(repo_root / ".cursor/skills", catalog_dir)
     for link_rel, target_subdir in COGENTS_SYMLINKS.items():
         _link(repo_root / link_rel, cogents_root / target_subdir)
 

@@ -106,9 +106,10 @@ fi
 update_existing_checkout
 verify_cogents_layout
 
-for target in .claude/skills .codex/skills .cursor/skills; do
-  link_path "$target" "$REPO_ROOT/.local/skills-catalog"
+for target in .claude/skills .codex/skills; do
+  link_path "$target" "$REPO_ROOT/skills"
 done
+link_path .cursor/skills "$REPO_ROOT/.local/skills-catalog"
 
 for target in .claude/agents .codex/agents .cursor/agents .agent/subagents; do
   link_path "$target" "$COGENTS_DIR/subagents"

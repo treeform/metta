@@ -150,7 +150,8 @@ class CogentsSetup(SetupModule):
 
         for link_rel in SKILL_SYMLINKS:
             link = self.repo_root / link_rel
-            if not link.is_symlink() or link.resolve() != catalog_dir.resolve():
+            target = self.repo_root / "skills" if link_rel != ".cursor/skills" else catalog_dir
+            if not link.is_symlink() or link.resolve() != target.resolve():
                 return False
 
         for link_rel, target_subdir in COGENTS_SYMLINKS.items():
@@ -188,7 +189,8 @@ class CogentsSetup(SetupModule):
                 f"earlier roots win in the local catalog. Affected skills: {summarize_skill_names(drifted)}"
             )
         for link_rel in SKILL_SYMLINKS:
-            self._link_path(self.repo_root / link_rel, catalog_dir)
+            target = self.repo_root / "skills" if link_rel != ".cursor/skills" else catalog_dir
+            self._link_path(self.repo_root / link_rel, target)
         for link_rel, target_subdir in COGENTS_SYMLINKS.items():
             self._link_path(self.repo_root / link_rel, cogents / target_subdir)
 
