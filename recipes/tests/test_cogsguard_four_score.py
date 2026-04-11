@@ -33,9 +33,9 @@ def test_train_defaults_to_large_forward_pass_target() -> None:
 
 def test_four_score_variant_skips_aggregate_held_handler_without_agents() -> None:
     variant = FourScoreVariant(num_teams=1)
-    env = SimpleNamespace(game=SimpleNamespace(agents=[], on_tick={}))
+    env = SimpleNamespace(game=SimpleNamespace(agents=[], on_tick=None))
     mission = SimpleNamespace(required_variant=lambda cls: TeamVariant(team_sizes={"cogs_red": 1}))
 
     variant.modify_env(mission, env)
 
-    assert "aligned_junction_held_four_score_avg" not in env.game.on_tick
+    assert env.game.on_tick is None

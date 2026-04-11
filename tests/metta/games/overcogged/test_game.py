@@ -126,7 +126,8 @@ def test_overcogged_serving_station_allows_recipe_ticket_serves_without_fifo_gat
     ticket_specs = build_ticket_specs(max_steps=120)
     fries_ticket = next(ticket for ticket in ticket_specs if ticket.recipe == "fries")
     station = serving_station_config(ticket_specs)
-    handler = station.on_use_handlers[f"serve_ticket_{fries_ticket.index:03d}_{fries_ticket.recipe}"]
+    handler_name = f"serve_ticket_{fries_ticket.index:03d}_{fries_ticket.recipe}"
+    handler = next(h for h in station.on_use_handler.handlers if h.name == handler_name)
     # dish check + ticket active check; no older-ticket gate.
     assert len(handler.filters) == 2
 
@@ -169,7 +170,7 @@ def test_overcogged_tutorial_variant_sets_onboarding_layout() -> None:
     assert "soup_finish_cook" not in env.game.events
     assert "soup_burn" not in env.game.events
     assert "fries_finish_cook" not in env.game.events
-    assert env.game.objects["wash_station"].on_use_handlers == {}
+    assert env.game.objects["wash_station"].on_use_handler is None
 
 
 def test_overcogged_tight_hub_variant_uses_tight_layout() -> None:

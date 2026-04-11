@@ -12,7 +12,7 @@ from metta.games.territories.variants.food import FoodVariant
 from metta.games.territories.variants.genes import N_GENES, GenesVariant
 from mettagrid.config.filter.tag_filter import hasTag
 from mettagrid.config.game_value import QueryInventoryValue, SumGameValue
-from mettagrid.config.handler_config import Handler, actorHas, targetHas, updateActor, updateTarget
+from mettagrid.config.handler_config import Handler, actorHas, allOf, targetHas, updateActor, updateTarget
 from mettagrid.config.mettagrid_config import MettaGridConfig, ResourceLimitsConfig
 from mettagrid.config.query import query
 from mettagrid.config.render_config import RenderHudConfig, RenderStatusBarConfig
@@ -43,7 +43,8 @@ class MatingVariant(CoGameMissionVariant):
             inv.limits["kid"] = ResourceLimitsConfig(base=100, resources=["kid"])
 
             # Mating handler: both agents must have satiation > 50, costs 50 satiation each.
-            agent.on_use_handlers["mate"] = Handler(
+            mate_handler = Handler(
+                name="mate",
                 filters=[
                     actorHas({"satiation": MATE_SATIATION_COST}),
                     targetHas({"satiation": MATE_SATIATION_COST}),
@@ -53,6 +54,7 @@ class MatingVariant(CoGameMissionVariant):
                     updateTarget({"kid": 1, "satiation": -MATE_SATIATION_COST}),
                 ],
             )
+            agent.on_use_handler = allOf([agent.on_use_handler, mate_handler])
 
             # Kinship reward: sum kids across agents sharing each gene tag.
             gene_kid_sums = []

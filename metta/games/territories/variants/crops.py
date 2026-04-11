@@ -5,7 +5,7 @@ from __future__ import annotations
 from cogames.core import CoGameMissionVariant, Deps
 from metta.games.territories.variants.food import FoodVariant
 from mettagrid.config.filter.filter import isNot
-from mettagrid.config.handler_config import Handler, targetHas, withdraw
+from mettagrid.config.handler_config import Handler, firstMatch, targetHas, withdraw
 from mettagrid.config.mettagrid_config import GridObjectConfig, InventoryConfig, MettaGridConfig
 from mettagrid.config.render_config import RenderAsset, RenderStatusBarConfig
 
@@ -27,16 +27,20 @@ class CropsVariant(CoGameMissionVariant):
         env.game.objects["crop"] = GridObjectConfig(
             name="crop",
             inventory=InventoryConfig(initial={"food": INITIAL_CROP_FOOD}, default_limit=MAX_CROP_FOOD),
-            on_use_handlers={
-                "harvest_last": Handler(
-                    filters=[isNot(targetHas({"food": 2}))],
-                    mutations=[withdraw({"food": 100})],
-                ),
-                "harvest": Handler(
-                    filters=[],
-                    mutations=[withdraw({"food": 100})],
-                ),
-            },
+            on_use_handler=firstMatch(
+                [
+                    Handler(
+                        name="harvest_last",
+                        filters=[isNot(targetHas({"food": 2}))],
+                        mutations=[withdraw({"food": 100})],
+                    ),
+                    Handler(
+                        name="harvest",
+                        filters=[],
+                        mutations=[withdraw({"food": 100})],
+                    ),
+                ]
+            ),
         )
 
         env.game.render.assets["crop"] = [

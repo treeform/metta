@@ -315,7 +315,7 @@ class TestCropsVariant:
         cfg = _base_cfg()
         _apply_variants(cfg, FoodVariant, CropsVariant)
         crop_cfg = cfg.game.objects["crop"]
-        assert "harvest" in crop_cfg.on_use_handlers
+        assert any(h.name == "harvest" for h in crop_cfg.on_use_handler.handlers)
 
 
 # ---------------------------------------------------------------------------
@@ -484,7 +484,7 @@ class TestBarricadeVariant:
         cfg = _base_cfg()
         _apply_variants(cfg, FoodVariant, StoneVariant, CombatVariant, BuildingVariant, BarricadeVariant)
         barricade = cfg.game.objects["barricade"]
-        assert "hit" in barricade.on_use_handlers
+        assert barricade.on_use_handler.name == "hit"
 
     def test_build_targets_barricade(self):
         cfg = _base_cfg()
@@ -517,13 +517,13 @@ class TestStorageVariant:
         cfg = _base_cfg()
         _apply_variants(cfg, FoodVariant, StoneVariant, CombatVariant, StorageVariant)
         chest = cfg.game.objects["cache"]
-        assert "withdraw" in chest.on_use_handlers
+        assert any(h.name == "withdraw" for h in chest.on_use_handler.handlers)
 
     def test_chest_has_deposit_handler(self):
         cfg = _base_cfg()
         _apply_variants(cfg, FoodVariant, StoneVariant, CombatVariant, StorageVariant)
         chest = cfg.game.objects["cache"]
-        assert "deposit" in chest.on_use_handlers
+        assert any(h.name == "deposit" for h in chest.on_use_handler.handlers)
 
     def test_chest_max_capacity(self):
         cfg = _base_cfg()
@@ -536,7 +536,7 @@ class TestStorageVariant:
         cfg = _base_cfg()
         _apply_variants(cfg, FoodVariant, StoneVariant, CombatVariant, StorageVariant)
         chest = cfg.game.objects["cache"]
-        deposit_handler = chest.on_use_handlers["deposit"]
+        deposit_handler = next(h for h in chest.on_use_handler.handlers if h.name == "deposit")
         # First filter must be package vibe check
         assert deposit_handler.filters[0].filter_type == "vibe"
         assert deposit_handler.filters[0].vibe == "package"
@@ -632,7 +632,7 @@ class TestMatingVariant:
         cfg = _base_cfg()
         _apply_variants(cfg, FoodVariant, MetabolismVariant, AutoEatVariant, GenesVariant, MatingVariant)
         agent_cfg = cfg.game.agents[0]
-        assert "mate" in agent_cfg.on_use_handlers
+        assert agent_cfg.on_use_handler.name == "mate"
 
     def test_kinship_reward_exists(self):
         cfg = _base_cfg()

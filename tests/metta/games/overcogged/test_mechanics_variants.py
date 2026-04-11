@@ -154,9 +154,9 @@ def test_salad_recipe_variant_scopes_orders_and_serving_to_salad() -> None:
     assert "soup_finish_cook" not in env.game.events
     assert "fries_finish_cook" not in env.game.events
 
-    serving_handlers = env.game.objects["serving_station"].on_use_handlers
-    assert serving_handlers
-    assert all(name.endswith("_salad") for name in serving_handlers)
+    handler = env.game.objects["serving_station"].on_use_handler
+    assert handler is not None
+    assert all(h.name.endswith("_salad") for h in handler.handlers)
 
 
 def test_queue_orders_variant_keeps_default_ticket_arrivals_even_without_recipe_mechanics() -> None:

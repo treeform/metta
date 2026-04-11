@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from cogames.core import CoGameMissionVariant
 from mettagrid.config.game_value import stat
-from mettagrid.config.handler_config import Handler, actorHas
+from mettagrid.config.handler_config import Handler, actorHas, allOf
 from mettagrid.config.mettagrid_config import (
     MettaGridConfig,
     RenderHudConfig,
@@ -27,10 +27,12 @@ class FoodVariant(CoGameMissionVariant):
         for agent in env.game.agents:
             agent.inventory.limits["food"] = ResourceLimitsConfig(base=100, resources=["food"])
             agent.inventory.initial["food"] = 20
-            agent.on_tick["track_food"] = Handler(
+            handler = Handler(
+                name="track_food",
                 filters=[actorHas({"food": 1})],
                 mutations=[logActorAgentStat("fed_ticks")],
             )
+            agent.on_tick = allOf([agent.on_tick, handler])
             agent.rewards["food"] = reward(
                 stat("fed_ticks"),
                 weight=1.0 / env.game.max_steps,

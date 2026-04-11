@@ -42,12 +42,11 @@ class StoneVariant(CoGameMissionVariant):
                 initial={"stone": STONE_PER_DEPOSIT},
                 default_limit=STONE_PER_DEPOSIT,
             ),
-            on_use_handlers={
-                "mine": Handler(
-                    filters=[targetHas({"stone": 1})],
-                    mutations=[withdraw({"stone": STONE_PER_MINE})],
-                ),
-            },
+            on_use_handler=Handler(
+                name="mine",
+                filters=[targetHas({"stone": 1})],
+                mutations=[withdraw({"stone": STONE_PER_MINE})],
+            ),
         )
 
         env.game.render.assets["stone_deposit"] = [

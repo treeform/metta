@@ -5,7 +5,7 @@ from __future__ import annotations
 from cogames.core import CoGameMissionVariant, Deps
 from metta.games.hunger.variants.plants import PlantVariant
 from mettagrid.config.filter import actorHasAnyOf
-from mettagrid.config.handler_config import Handler, updateActor
+from mettagrid.config.handler_config import Handler, firstMatch, updateActor
 from mettagrid.config.mettagrid_config import GridObjectConfig, MettaGridConfig
 from mettagrid.config.render_config import RenderAsset
 
@@ -14,16 +14,20 @@ def herbivore_station_config() -> GridObjectConfig:
     """Gear station that gives herbivore role. Once picked, cannot be changed."""
     return GridObjectConfig(
         name="herbivore_station",
-        on_use_handlers={
-            "has_gear": Handler(
-                filters=[actorHasAnyOf(["carnivore", "herbivore"])],
-                mutations=[],
-            ),
-            "get_gear": Handler(
-                filters=[],
-                mutations=[updateActor({"herbivore": 1})],
-            ),
-        },
+        on_use_handler=firstMatch(
+            [
+                Handler(
+                    name="has_gear",
+                    filters=[actorHasAnyOf(["carnivore", "herbivore"])],
+                    mutations=[],
+                ),
+                Handler(
+                    name="get_gear",
+                    filters=[],
+                    mutations=[updateActor({"herbivore": 1})],
+                ),
+            ]
+        ),
     )
 
 

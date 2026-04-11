@@ -5,7 +5,7 @@ from __future__ import annotations
 from cogames.core import CoGameMissionVariant, Deps
 from metta.games.hunger.variants.food import FoodVariant
 from mettagrid.config.filter.filter import isNot
-from mettagrid.config.handler_config import Handler, actorHas, targetHas, withdraw
+from mettagrid.config.handler_config import Handler, actorHas, firstMatch, targetHas, withdraw
 from mettagrid.config.mettagrid_config import GridObjectConfig, InventoryConfig, MettaGridConfig
 from mettagrid.config.render_config import RenderAsset, RenderStatusBarConfig
 
@@ -53,14 +53,18 @@ def plant_config() -> GridObjectConfig:
     return GridObjectConfig(
         name="plant",
         inventory=InventoryConfig(initial={"food": INITIAL_PLANT_FOOD}, default_limit=MAX_PLANT_FOOD),
-        on_use_handlers={
-            "harvest_last": Handler(
-                filters=[actorHas({"herbivore": 1}), isNot(targetHas({"food": 2}))],
-                mutations=[withdraw({"food": 100})],
-            ),
-            "harvest": Handler(
-                filters=[actorHas({"herbivore": 1})],
-                mutations=[withdraw({"food": 100})],
-            ),
-        },
+        on_use_handler=firstMatch(
+            [
+                Handler(
+                    name="harvest_last",
+                    filters=[actorHas({"herbivore": 1}), isNot(targetHas({"food": 2}))],
+                    mutations=[withdraw({"food": 100})],
+                ),
+                Handler(
+                    name="harvest",
+                    filters=[actorHas({"herbivore": 1})],
+                    mutations=[withdraw({"food": 100})],
+                ),
+            ]
+        ),
     )

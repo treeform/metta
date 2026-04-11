@@ -13,7 +13,7 @@ from metta.games.territories.variants.metabolism import METABOLISM_PERIOD, Metab
 from mettagrid.config.event_config import EventConfig, periodic
 from mettagrid.config.filter.filter import isNot
 from mettagrid.config.game_value import stat
-from mettagrid.config.handler_config import Handler, actorHas, updateActor, updateTarget
+from mettagrid.config.handler_config import Handler, actorHas, allOf, updateActor, updateTarget
 from mettagrid.config.mettagrid_config import (
     MettaGridConfig,
     RenderHudConfig,
@@ -51,16 +51,20 @@ class AutoEatVariant(CoGameMissionVariant):
             agent.inventory.limits["food"] = ResourceLimitsConfig(base=MAX_FOOD_CARRIED, resources=["food"])
 
             # Auto-eat: each tick, if satiation < max and food >= 1, eat.
-            agent.on_tick["auto_eat"] = Handler(
+            auto_eat_handler = Handler(
+                name="auto_eat",
                 filters=[actorHas({"food": 1}), isNot(actorHas({"satiation": MAX_SATIATION}))],
                 mutations=[updateActor({"food": -1, "satiation": 1})],
             )
+            agent.on_tick = allOf([agent.on_tick, auto_eat_handler])
 
             # Override fed reward to track satiation instead of food.
-            agent.on_tick["track_food"] = Handler(
+            track_food_handler = Handler(
+                name="track_food",
                 filters=[actorHas({"satiation": 1})],
                 mutations=[logActorAgentStat("fed_ticks")],
             )
+            agent.on_tick = allOf([agent.on_tick, track_food_handler])
             agent.rewards["food"] = reward(
                 stat("fed_ticks"),
                 weight=1.0 / env.game.max_steps,

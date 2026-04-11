@@ -186,6 +186,32 @@ TRAINING_COMPAT_REGISTRY: dict[str, TrainingCompatRecord] = {
             ),
         },
     ),
+    "1.6": TrainingCompatRecord(
+        version="1.6",
+        git_commit="d05339f0fd9487bb20bf06f4e812d9cb24cb6d5d",
+        env_compat_version="0.25",
+        notes=(
+            "Bump env compat for on_tick changed from dict[str, Handler] to AnyHandler | None, "
+            "and on_use_handler dict API replaced with composable single-handler API. "
+            "No game behavior changes. SPS floors inherited from 1.5."
+        ),
+        targets={
+            "arena_basic_easy_shaped.train_100m": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_100m",
+                metric="overview/sps",
+                expected_min=15_000,
+                topology="1xGPU",
+                notes="Inherited single-GPU stable SPS floor.",
+            ),
+            "arena_basic_easy_shaped.train_2b": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_2b",
+                metric="overview/sps",
+                expected_min=52_000,
+                topology="4xGPU",
+                notes="Inherited multi-GPU stable SPS floor.",
+            ),
+        },
+    ),
 }
 
 

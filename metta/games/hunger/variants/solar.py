@@ -6,7 +6,7 @@ from cogames.core import CoGameMissionVariant, Deps
 from metta.games.hunger.variants.energy import EnergyVariant
 from mettagrid.config.event_config import EventConfig, periodic
 from mettagrid.config.game_value import InventoryValue
-from mettagrid.config.handler_config import Handler, updateTarget
+from mettagrid.config.handler_config import Handler, allOf, updateTarget
 from mettagrid.config.mettagrid_config import MettaGridConfig, ResourceLimitsConfig
 from mettagrid.config.mutation.game_value_mutation import SetGameValueMutation
 from mettagrid.config.mutation.mutation import EntityTarget
@@ -32,15 +32,17 @@ class SolarVariant(CoGameMissionVariant):
         for agent in env.game.agents:
             agent.inventory.limits["solar"] = ResourceLimitsConfig(base=1, resources=["solar"])
             agent.inventory.initial["solar"] = 1
-            agent.on_tick["solar_to_energy"] = Handler(
+            handler = Handler(
+                name="solar_to_energy",
                 mutations=[
                     SetGameValueMutation(
                         value=InventoryValue(item="energy"),
                         source=InventoryValue(item="solar"),
                         target=EntityTarget.ACTOR,
                     )
-                ]
+                ],
             )
+            agent.on_tick = allOf([agent.on_tick, handler])
 
         max_steps = env.game.max_steps
         half_day = DAY_LENGTH // 2

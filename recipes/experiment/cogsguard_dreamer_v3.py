@@ -18,6 +18,7 @@ from metta.rl.loss.dreamer_v3 import DreamerV3AuxConfig
 from metta.rl.training.scheduler import LossRunGate, SchedulerConfig
 from metta.rl.training.teacher import TeacherConfig
 from metta.sim.simulation_config import SimulationConfig
+from mettagrid.config.handler_config import AllOf, Handler
 from mettagrid.config.mettagrid_config import ResourceLimitsConfig
 from recipes.experiment.cogsguard import (
     DEFAULT_INCLUDE_EVAL_MISSIONS,
@@ -44,10 +45,24 @@ def _normalize_subho_v5_env(env, *, variants: str | Sequence[str] | None) -> Non
     variant_names = [variants] if isinstance(variants, str) else ([] if variants is None else list(variants))
     if "no_clips" in variant_names and ".no_clips" not in env.label:
         env.label = env.label.replace(".basic", ".basic.no_clips", 1)
+
+    def _filter_on_tick(handler):
+        """Rename hp_regen→regen, remove hp_death from on_tick handler tree."""
+        if handler is None:
+            return None
+        if isinstance(handler, Handler):
+            if handler.name == "hp_death":
+                return None
+            if handler.name == "hp_regen":
+                handler.name = "regen"
+            return handler
+        if isinstance(handler, AllOf):
+            kept = [h for h in (_filter_on_tick(h) for h in handler.handlers) if h is not None]
+            return AllOf(handlers=kept) if len(kept) > 1 else (kept[0] if kept else None)
+        return handler
+
     for agent in env.game.agents:
-        if "hp_regen" in agent.on_tick and "regen" not in agent.on_tick:
-            agent.on_tick["regen"] = agent.on_tick.pop("hp_regen")
-        agent.on_tick.pop("hp_death", None)
+        agent.on_tick = _filter_on_tick(agent.on_tick)
         agent.inventory.limits["gear"] = ResourceLimitsConfig(
             base=0,
             max=1,

@@ -24,7 +24,15 @@ from metta.games.hunger.variants.seasons import (
 from metta.games.hunger.variants.solar import DAY_LENGTH, DAY_SOLAR_DELTA
 from mettagrid.config.event_config import EventConfig, periodic
 from mettagrid.config.filter.filter import isNot
-from mettagrid.config.handler_config import Handler, actorHas, targetHas, updateActor, updateTarget, withdraw
+from mettagrid.config.handler_config import (
+    Handler,
+    actorHas,
+    firstMatch,
+    targetHas,
+    updateActor,
+    updateTarget,
+    withdraw,
+)
 from mettagrid.config.mettagrid_config import (
     ActionsConfig,
     AgentConfig,
@@ -80,16 +88,20 @@ def _agent_with_carnivores(max_steps: int = 100) -> AgentConfig:
     )
     return AgentConfig(
         inventory=InventoryConfig(initial={}, limits=limits),
-        on_use_handlers={
-            "carnivore_hunts_herbivore": Handler(
-                filters=[actorHas({"carnivore": 1}), targetHas({"herbivore": 1})],
-                mutations=[withdraw({"food": 9999}), updateTarget({"egg": -1})],
-            ),
-            "carnivore_tags_carnivore": Handler(
-                filters=[actorHas({"carnivore": 1}), targetHas({"carnivore": 1})],
-                mutations=[updateActor({"egg": -1}), updateTarget({"egg": -1})],
-            ),
-        },
+        on_use_handler=firstMatch(
+            [
+                Handler(
+                    name="carnivore_hunts_herbivore",
+                    filters=[actorHas({"carnivore": 1}), targetHas({"herbivore": 1})],
+                    mutations=[withdraw({"food": 9999}), updateTarget({"egg": -1})],
+                ),
+                Handler(
+                    name="carnivore_tags_carnivore",
+                    filters=[actorHas({"carnivore": 1}), targetHas({"carnivore": 1})],
+                    mutations=[updateActor({"egg": -1}), updateTarget({"egg": -1})],
+                ),
+            ]
+        ),
     )
 
 

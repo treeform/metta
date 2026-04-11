@@ -14,7 +14,7 @@ from mettagrid.config.action_config import ChangeVibeActionConfig
 from mettagrid.config.filter import HandlerTarget, TargetLocEmptyFilter, VibeFilter
 from mettagrid.config.filter.filter import isNot
 from mettagrid.config.filter.vibe_filter import actorVibe
-from mettagrid.config.handler_config import Handler, actorHas, deposit, targetHas, withdraw
+from mettagrid.config.handler_config import Handler, actorHas, deposit, firstMatch, targetHas, withdraw
 from mettagrid.config.mettagrid_config import GridObjectConfig, InventoryConfig, MettaGridConfig
 from mettagrid.config.mutation import SpawnObjectMutation
 from mettagrid.config.render_config import RenderAsset, RenderStatusBarConfig
@@ -41,18 +41,22 @@ class StorageVariant(CoGameMissionVariant):
                 initial={"food": 0},
                 default_limit=MAX_CACHE_FOOD,
             ),
-            on_use_handlers={
-                # Package vibe = deposit food.
-                "deposit": Handler(
-                    filters=[actorVibe("package"), actorHas({"food": DEPOSIT_AMOUNT})],
-                    mutations=[deposit({"food": DEPOSIT_AMOUNT})],
-                ),
-                # Any other vibe = withdraw food.
-                "withdraw": Handler(
-                    filters=[isNot(actorVibe("package")), targetHas({"food": 1})],
-                    mutations=[withdraw({"food": WITHDRAW_AMOUNT})],
-                ),
-            },
+            on_use_handler=firstMatch(
+                [
+                    # Package vibe = deposit food.
+                    Handler(
+                        name="deposit",
+                        filters=[actorVibe("package"), actorHas({"food": DEPOSIT_AMOUNT})],
+                        mutations=[deposit({"food": DEPOSIT_AMOUNT})],
+                    ),
+                    # Any other vibe = withdraw food.
+                    Handler(
+                        name="withdraw",
+                        filters=[isNot(actorVibe("package")), targetHas({"food": 1})],
+                        mutations=[withdraw({"food": WITHDRAW_AMOUNT})],
+                    ),
+                ]
+            ),
         )
 
         env.game.render.assets["cache"] = [

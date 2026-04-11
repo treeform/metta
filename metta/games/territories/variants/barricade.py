@@ -39,12 +39,11 @@ class BarricadeVariant(CoGameMissionVariant):
                 initial={"wall_hp": WALL_HP_MAX},
                 default_limit=WALL_HP_MAX,
             ),
-            on_use_handlers={
-                "hit": Handler(
-                    filters=[actorVibe("swords")],
-                    mutations=[withdraw({"wall_hp": 1}, remove_when_empty=True)],
-                ),
-            },
+            on_use_handler=Handler(
+                name="hit",
+                filters=[actorVibe("swords")],
+                mutations=[withdraw({"wall_hp": 1}, remove_when_empty=True)],
+            ),
         )
 
         env.game.render.assets["barricade"] = [

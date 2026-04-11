@@ -241,13 +241,13 @@ Study existing games for reusable patterns before inventing new ones:
   ticks down to 0. Two events: one decrements cooldown, one replenishes when cooldown is empty.
 - **Contact interaction (object):** Move handler with team/tag filters applies mutations when an agent walks onto a
   GridObject. Use `handlers` on `GridObjectConfig`. Filters gate on actor (the walking agent) and target (the object).
-- **Contact interaction (agent-to-agent):** When agent A moves onto agent B, B's `on_use_handlers` fire via the default
+- **Contact interaction (agent-to-agent):** When agent A moves onto agent B, B's `on_use_handler` fires via the default
   move chain's on-use step (actor=A the mover, target=B the occupant). Use `actorHasTag()`/`hasTag()` filters to gate on
   roles. Mutations can modify both actor and target in the same handler — all filters evaluate before any mutations
   execute, so tag swaps are safe. Use `sharedTagPrefix("team")` to distinguish friend from foe. This requires the
   default move chain (no custom `MoveActionConfig.handlers`). See `territories/variants/mating.py` for a working example.
 - **Tag/role transfer on contact:** For mechanics where contact transfers a role (tag, infection, "it" status), use
-  `on_use_handlers` with `actorHasTag("role")` filter and mutations: `removeTag("role", target=EntityTarget.ACTOR)`,
+  `on_use_handler` with `actorHasTag("role")` filter and mutations: `removeTag("role", target=EntityTarget.ACTOR)`,
   `addTag("role", target=EntityTarget.TARGET)`. Both agents must have the handler defined.
 - **Short-lived visual markers:** Spawn GridObjects with a `life` resource and a cleanup event that decrements and
   removes when empty. **Timing matters:** if the spawn event and cleanup event fire on the same tick (common when both

@@ -5,7 +5,15 @@ from __future__ import annotations
 from cogames.core import CoGameMissionVariant, Deps
 from metta.games.hunger.variants.food import FoodVariant
 from mettagrid.config.filter import actorHasAnyOf
-from mettagrid.config.handler_config import Handler, actorHas, targetHas, updateActor, updateTarget, withdraw
+from mettagrid.config.handler_config import (
+    Handler,
+    actorHas,
+    firstMatch,
+    targetHas,
+    updateActor,
+    updateTarget,
+    withdraw,
+)
 from mettagrid.config.mettagrid_config import GridObjectConfig, MettaGridConfig
 from mettagrid.config.render_config import RenderAsset
 
@@ -24,16 +32,20 @@ class CarnivoreVariant(CoGameMissionVariant):
         """Gear station that gives carnivore role. Once picked, cannot be changed."""
         return GridObjectConfig(
             name="carnivore_station",
-            on_use_handlers={
-                "has_gear": Handler(
-                    filters=[actorHasAnyOf(["carnivore", "herbivore"])],
-                    mutations=[],
-                ),
-                "get_gear": Handler(
-                    filters=[],
-                    mutations=[updateActor({"carnivore": 1})],
-                ),
-            },
+            on_use_handler=firstMatch(
+                [
+                    Handler(
+                        name="has_gear",
+                        filters=[actorHasAnyOf(["carnivore", "herbivore"])],
+                        mutations=[],
+                    ),
+                    Handler(
+                        name="get_gear",
+                        filters=[],
+                        mutations=[updateActor({"carnivore": 1})],
+                    ),
+                ]
+            ),
         )
 
     def modify_env(self, mission, env: MettaGridConfig) -> None:
@@ -42,13 +54,19 @@ class CarnivoreVariant(CoGameMissionVariant):
 
         for agent in env.game.agents:
             agent.inventory.limits["gear"].resources.append("carnivore")
-            agent.on_use_handlers["eat_prey"] = Handler(
-                filters=[actorHas({"carnivore": 1}), targetHas({"herbivore": 1})],
-                mutations=[withdraw({"food": 9999})],
-            )
-            agent.on_use_handlers["fight_predator"] = Handler(
-                filters=[actorHas({"carnivore": 1}), targetHas({"carnivore": 1})],
-                mutations=[updateActor({"egg": -1}), updateTarget({"egg": -1})],
+            agent.on_use_handler = firstMatch(
+                [
+                    Handler(
+                        name="eat_prey",
+                        filters=[actorHas({"carnivore": 1}), targetHas({"herbivore": 1})],
+                        mutations=[withdraw({"food": 9999})],
+                    ),
+                    Handler(
+                        name="fight_predator",
+                        filters=[actorHas({"carnivore": 1}), targetHas({"carnivore": 1})],
+                        mutations=[updateActor({"egg": -1}), updateTarget({"egg": -1})],
+                    ),
+                ]
             )
 
         instance = getattr(env.game.map_builder, "instance", None)

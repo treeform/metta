@@ -76,29 +76,32 @@ Add/remove tags dynamically to reflect object state (e.g., has resources vs empt
 
 ## Handlers
 
-Handlers define what happens when agents interact. The `on_use_handlers` dict uses **FirstMatch** — the first handler
-whose filters all pass wins, and no further handlers are tried.
+Handlers define what happens when agents interact. The `on_use_handler` field accepts a `FirstMatch`, `AllOf`, or bare
+`Handler`. Use `firstMatch()` for ordered dispatch — the first handler whose filters all pass wins, and no further
+handlers are tried.
 
 ```python
-on_use_handlers={
+on_use_handler=firstMatch([
     # Checked first: block agents who already have gear
-    "has_gear": Handler(
+    Handler(
+        name="has_gear",
         filters=[actorHasAnyOf(["scrambler", "scout"])],
         mutations=[],  # Do nothing, just block fallthrough
     ),
     # Checked second: give gear if no gear yet
-    "get_gear": Handler(
+    Handler(
+        name="get_gear",
         filters=[],
         mutations=[updateActor({"scrambler": 1})],
     ),
-}
+])
 ```
 
 ### Handler Contexts
 
 | Handler Type      | Actor         | Target                     | Dispatch Mode                  |
 | ----------------- | ------------- | -------------------------- | ------------------------------ |
-| `on_use_handlers` | Agent         | Object/Agent being used    | **FirstMatch** (order matters) |
+| `on_use_handler`  | Agent         | Object/Agent being used    | **FirstMatch** (order matters) |
 | `on_tick`         | Agent         | Agent (self)               | All matching                   |
 | `aoes`            | Source object | Affected object in radius  | All matching                   |
 | `events`          | N/A           | Matched by query + filters | All matching                   |
@@ -108,18 +111,20 @@ on_use_handlers={
 Use two handlers with FirstMatch to branch on remaining resources:
 
 ```python
-on_use_handlers={
+on_use_handler=firstMatch([
     # First: if plant will be emptied (food <= HARVEST_AMOUNT)
-    "harvest_last": Handler(
+    Handler(
+        name="harvest_last",
         filters=[actorHas({"scout": 1}), isNot(targetHas({"hp": HARVEST + 1}))],
         mutations=[withdraw({"hp": HARVEST}), removeTag("team:cogs_green")],
     ),
     # Second: normal harvest (food > HARVEST_AMOUNT)
-    "harvest": Handler(
+    Handler(
+        name="harvest",
         filters=[actorHas({"scout": 1})],
         mutations=[withdraw({"hp": HARVEST})],
     ),
-}
+])
 ```
 
 ## Filters
@@ -388,23 +393,20 @@ from metta.games.my_game import game  # noqa: E402, F401
 
 ## Common Gotchas
 
-1. **`on_use_handlers` is FirstMatch** — handler order matters. Put guards (empty-mutation handlers) before catch-all
-   handlers.
-
-2. **`name` drives MettaScope rendering**. Use `map_name` to decouple the map placement key from the display name. Use
+1. **`name` drives MettaScope rendering**. Use `map_name` to decouple the map placement key from the display name. Use
    `game.render.symbols` to set text-rendering symbols per object name.
 
-3. **Tags must be declared** somewhere in the config (object tags, `GameConfig.tags`, or auto type tags). Undeclared tag
+2. **Tags must be declared** somewhere in the config (object tags, `GameConfig.tags`, or auto type tags). Undeclared tag
    references cause `ValueError` at build time.
 
-4. **`typeTag("X")` creates `type:X`** — this matches the auto type tag from `GridObjectConfig.name`. If you rename
+3. **`typeTag("X")` creates `type:X`** — this matches the auto type tag from `GridObjectConfig.name`. If you rename
    `name`, update all `typeTag()` references.
 
-5. **Resource limits: `min` is the base capacity**, not a floor. Modifiers add to `min`. `max` is the hard cap.
+4. **Resource limits: `min` is the base capacity**, not a floor. Modifiers add to `min`. `max` is the hard cap.
 
-6. **Events need explicit timestep lists** — use `periodic(start, period, end)` or build lists manually.
+5. **Events need explicit timestep lists** — use `periodic(start, period, end)` or build lists manually.
 
-7. **`withdraw` transfers target→actor** (pull from object to agent). `deposit` does the reverse.
+6. **`withdraw` transfers target→actor** (pull from object to agent). `deposit` does the reverse.
 
-8. **Nim JArray iteration** — if editing MettaScope Nim code, use `controls.getElems()` before iterating with index, not
+7. **Nim JArray iteration** — if editing MettaScope Nim code, use `controls.getElems()` before iterating with index, not
    `for i, item in jsonArray:` (which calls `pairs()` and crashes on arrays).
