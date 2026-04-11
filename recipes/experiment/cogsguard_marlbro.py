@@ -487,7 +487,6 @@ def four_score_train(
     cogs_per_team: int = four_score.DEFAULT_COGS_PER_TEAM,
     num_teams: int = four_score.DEFAULT_NUM_TEAMS,
     max_steps: int = four_score.DEFAULT_MAX_STEPS,
-    obs_num_tokens: int = four_score.DEFAULT_OBS_NUM_TOKENS,
     forward_pass_minibatch_target_size: int = four_score.DEFAULT_FORWARD_PASS_MINIBATCH_TARGET_SIZE,
     minibatch_size: int = four_score.DEFAULT_MINIBATCH_SIZE,
     num_workers: int = 16,
@@ -496,7 +495,6 @@ def four_score_train(
         cogs_per_team=cogs_per_team,
         num_teams=num_teams,
         max_steps=max_steps,
-        obs_num_tokens=obs_num_tokens,
     )
     total_agents = cogs_per_team * num_teams
     tt = build_two_policy_role_train_tool(
@@ -535,7 +533,6 @@ def four_score_train(
         cogs_per_team=cogs_per_team,
         num_teams=num_teams,
         max_steps=max_steps,
-        obs_num_tokens=obs_num_tokens,
     )
     tt.training_env.step_info_keys = tuple(
         sorted(set(tt.training_env.step_info_keys + (four_score.FOUR_SCORE_HELD_AVG_METRIC,)))

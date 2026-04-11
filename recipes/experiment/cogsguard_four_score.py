@@ -18,7 +18,6 @@ from recipes.experiment import cogsguard
 DEFAULT_COGS_PER_TEAM = 8
 DEFAULT_NUM_TEAMS = 4
 DEFAULT_MAX_STEPS = 10000
-DEFAULT_OBS_NUM_TOKENS = 600
 DEFAULT_FORWARD_PASS_MINIBATCH_TARGET_SIZE = 32768
 DEFAULT_MINIBATCH_SIZE = 131072
 TEAM_NAMES = ("cogs_red", "cogs_blue", "cogs_green", "cogs_yellow")
@@ -30,7 +29,6 @@ def make_env(
     cogs_per_team: int = DEFAULT_COGS_PER_TEAM,
     num_teams: int = DEFAULT_NUM_TEAMS,
     max_steps: int = DEFAULT_MAX_STEPS,
-    obs_num_tokens: int = DEFAULT_OBS_NUM_TOKENS,
 ) -> MettaGridConfig:
     total_agents = cogs_per_team * num_teams
     if not 1 <= num_teams <= len(TEAM_NAMES):
@@ -42,9 +40,7 @@ def make_env(
         max_cogs=total_agents,
         max_steps=max_steps,
     ).with_variants([TeamVariant(team_sizes={name: cogs_per_team for name in TEAM_NAMES[:num_teams]})])
-    env = mission.make_env()
-    env.game.obs.num_tokens = int(obs_num_tokens)
-    return env
+    return mission.make_env()
 
 
 def make_curriculum(
@@ -54,16 +50,10 @@ def make_curriculum(
     cogs_per_team: int = DEFAULT_COGS_PER_TEAM,
     num_teams: int = DEFAULT_NUM_TEAMS,
     max_steps: int = DEFAULT_MAX_STEPS,
-    obs_num_tokens: int = DEFAULT_OBS_NUM_TOKENS,
     seed_span: cc.Span | None = None,
 ) -> CurriculumConfig:
     algorithm_config = algorithm_config or DiscreteRandomConfig()
-    env = env or make_env(
-        cogs_per_team=cogs_per_team,
-        num_teams=num_teams,
-        max_steps=max_steps,
-        obs_num_tokens=obs_num_tokens,
-    )
+    env = env or make_env(cogs_per_team=cogs_per_team, num_teams=num_teams, max_steps=max_steps)
     task_generator = cc.bucketed(env)
     task_generator.add_bucket("game.map_builder.seed", [seed_span or cc.Span(0, 1_000_000)])
     return task_generator.to_curriculum(algorithm_config=algorithm_config)
@@ -75,14 +65,8 @@ def simulations(
     cogs_per_team: int = DEFAULT_COGS_PER_TEAM,
     num_teams: int = DEFAULT_NUM_TEAMS,
     max_steps: int = DEFAULT_MAX_STEPS,
-    obs_num_tokens: int = DEFAULT_OBS_NUM_TOKENS,
 ) -> list[SimulationConfig]:
-    env = env or make_env(
-        cogs_per_team=cogs_per_team,
-        num_teams=num_teams,
-        max_steps=max_steps,
-        obs_num_tokens=obs_num_tokens,
-    )
+    env = env or make_env(cogs_per_team=cogs_per_team, num_teams=num_teams, max_steps=max_steps)
     return [
         SimulationConfig(
             suite="cogsguard_four_score",
@@ -100,18 +84,12 @@ def train(
     num_teams: int = DEFAULT_NUM_TEAMS,
     max_steps: int = DEFAULT_MAX_STEPS,
     seed_span: cc.Span | None = None,
-    obs_num_tokens: int = DEFAULT_OBS_NUM_TOKENS,
     forward_pass_minibatch_target_size: int = DEFAULT_FORWARD_PASS_MINIBATCH_TARGET_SIZE,
     minibatch_size: int = DEFAULT_MINIBATCH_SIZE,
     **kwargs,
 ) -> tools.TrainTool:
     total_agents = cogs_per_team * num_teams
-    env = make_env(
-        cogs_per_team=cogs_per_team,
-        num_teams=num_teams,
-        max_steps=max_steps,
-        obs_num_tokens=obs_num_tokens,
-    )
+    env = make_env(cogs_per_team=cogs_per_team, num_teams=num_teams, max_steps=max_steps)
     curriculum = curriculum or make_curriculum(
         env=env,
         seed_span=seed_span,

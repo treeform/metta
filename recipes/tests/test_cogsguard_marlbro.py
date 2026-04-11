@@ -9,6 +9,7 @@ from metta.agent.policies.cnn_shared_critic import CnnSharedCriticConfig
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.app_backend.tournament.referees.envs import get_game
 from metta.rl.training.teacher import TeacherConfig
+from mettagrid.config.obs_config import ObsConfig
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from recipes.experiment import cogsguard
 from recipes.experiment import cogsguard_marlbro as marlbro
@@ -302,7 +303,7 @@ def test_marlbro_four_score_train_uses_even_odd_two_policy_split() -> None:
     assert envs
     train_env = envs[0]
     assert train_env.game.num_agents == 32
-    assert train_env.game.obs.num_tokens == 400
+    assert train_env.game.obs.num_tokens == ObsConfig().num_tokens == 500
     assert tool.evaluator.simulations[0].env.game.num_agents == 32
 
 

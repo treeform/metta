@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from cogames.games.cogs_vs_clips.game.teams.four_score import FourScoreVariant
 from cogames.games.cogs_vs_clips.game.teams.team import TeamVariant
+from mettagrid.config.obs_config import ObsConfig
 from recipes.experiment import cogsguard_four_score
 
 
@@ -11,7 +12,7 @@ def test_make_env_has_four_teams_and_32_agents() -> None:
     env = cogsguard_four_score.make_env()
 
     assert env.game.num_agents == 32
-    assert env.game.obs.num_tokens == cogsguard_four_score.DEFAULT_OBS_NUM_TOKENS == 600
+    assert env.game.obs.num_tokens == ObsConfig().num_tokens == 500
     assert sorted(tag for tag in env.game.tags if tag.startswith("team:")) == [
         "team:cogs_blue",
         "team:cogs_green",

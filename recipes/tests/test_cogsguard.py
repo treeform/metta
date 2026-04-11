@@ -19,6 +19,7 @@ from metta.app_backend.tournament.referees.envs import get_game
 from metta.rl.curriculum.task_generator import TaskGeneratorSet
 from metta.rl.training.teacher import TeacherConfig
 from metta.sweep.parameter_config import ParameterConfig
+from mettagrid.config.obs_config import ObsConfig
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 
 # Import after cogsguard to avoid circular import issues
@@ -68,6 +69,11 @@ class TestCogsguardEnvironment:
         # Check element resources
         for element in ELEMENTS:
             assert element in env_config.game.resource_names
+
+    def test_make_env_uses_cogsguard_obs_token_budget(self) -> None:
+        env_config = cogsguard.make_env(num_agents=8, max_steps=100)
+
+        assert env_config.game.obs.num_tokens == ObsConfig().num_tokens == 500
 
     def test_no_clips_make_env_matches_tournament_observation_space(self) -> None:
         env_config = cogsguard.make_env(num_agents=8, max_steps=100, variants="no_clips")
@@ -217,6 +223,12 @@ class TestCogsguardEnvironment:
 
 class TestCogsguardCurriculum:
     """Test cogsguard curriculum configuration."""
+
+    def test_train_uses_cogsguard_obs_token_budget(self) -> None:
+        tool = cogsguard.train()
+        env_config = cc.Curriculum(tool.training_env.curriculum).get_task().config
+
+        assert env_config.game.obs.num_tokens == ObsConfig().num_tokens == 500
 
     def test_make_curriculum_returns_valid_config(self) -> None:
         """Test that make_curriculum creates a valid curriculum config."""
