@@ -208,6 +208,10 @@ jobs:
       needs.setup-checks.outputs.run_test == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 30
+    env:
+      DD_CIVISIBILITY_LOG_LEVEL: warning
+      DD_EXPERIMENTAL_PROPAGATE_PROCESS_TAGS_ENABLED: "false"
+      EPISODE_RUNNER_USE_ISOLATED_VENVS: "0"
     steps:
       - id: ci-token
         uses: actions/create-github-app-token@v1
@@ -229,6 +233,8 @@ jobs:
         with:
           languages: python
           api_key: ${{ secrets.DD_API_KEY }}
+          # ddtrace 4.7.0 still trips torch.compile graph hashing in CI.
+          python-tracer-version: "4.6.7"
 
       - name: Pre-pull Docker images for tests
         if: needs.setup-checks.outputs.app_backend_has_changes == 'true'
@@ -236,11 +242,6 @@ jobs:
 
       - name: Run Python tests
         shell: bash
-        env:
-          DD_CIVISIBILITY_LOG_LEVEL: warning
-          # Datadog process-tag propagation currently breaks torch.compile graph hashing in CI.
-          DD_EXPERIMENTAL_PROPAGATE_PROCESS_TAGS_ENABLED: "false"
-          EPISODE_RUNNER_USE_ISOLATED_VENVS: "0"
         run: |
           set -eo pipefail
           ARGS=()
