@@ -37,7 +37,7 @@ pip install -e cogames-agents
 
 ## 2. Upload a Policy
 
-Upload packages your policy and sends it to the tournament server.
+Package your policy into a submission bundle, then upload that bundle to the tournament server.
 
 ### Command
 
@@ -63,26 +63,7 @@ cogames upload -p <policy> -n <name> [options]
 ### Examples
 
 ```bash
-# From a training checkpoint
-cogames upload -p ./train_dir/my_run -n my-policy
-
-# From a Python class
-cogames upload -p my_module.MyPolicy -n my-policy
-
-# With extra data files
-cogames upload -p ./train_dir/my_run -n my-policy -f ./extra_data/
-
-# With init kwargs
-cogames upload -p my_module.MyPolicy -n my-policy -k gear=10 -k mode=aggressive
-
-# Dry-run validation only
-cogames upload -p ./train_dir/my_run -n my-policy --dry-run
-```
-
-Canonical portable workflow:
-
-```bash
-# 1. Create a self-contained submission bundle
+# 1. Create the submission bundle
 cogames create-bundle -p <policy-or-checkpoint> -o ./submission.zip \
   [-f <extra-path> ...] [--setup-script <setup.py>]
 
@@ -96,11 +77,7 @@ cogames upload -p ./submission.zip -n my-policy --no-submit
 cogames submit my-policy --season beta-cogsguard
 ```
 
-If `-p` already points at a self-contained bundle directory or zip, you can upload it directly. If the policy needs
-extra runtime files or a setup script, create the portable bundle explicitly first.
-
-Metta-trained checkpoints in this repo are one such case; use `agent/COGAMES_SUBMISSION.md` for the exact bundle
-command.
+If your policy needs extra runtime files or setup, include them in the bundle (more details in `agent/COGAMES_SUBMISSION.md`).
 
 ### What Happens During Upload
 
@@ -355,8 +332,8 @@ cogames train -m cogsguard_arena.basic \
 # 3. Evaluate locally before uploading
 cogames scrimmage -m cogsguard_arena.basic -p ./train_dir/my-run -e 50
 
-# 4. Build a portable bundle
-# For Metta-trained checkpoints in this repo, see agent/COGAMES_SUBMISSION.md
+# 4. Build a submission bundle
+# Include any extra runtime files or setup your policy needs. `agent/COGAMES_SUBMISSION.md` has a full repo example.
 cogames create-bundle -p <policy-or-checkpoint> -o ./submission.zip \
   [-f <extra-path> ...] [--setup-script <setup.py>]
 
@@ -383,25 +360,29 @@ cogames submit my-policy:v2 --season beta-cogsguard
 
 ## 9. Submitting a Custom Python Policy
 
-If your policy is a Python class (not a trained checkpoint), the process requires the class to be importable in the
-tournament's evaluation environment.
+Package the policy into `submission.zip`, then upload that bundle.
 
 ### Steps
 
 1. Define your policy class in `cogames-agents` or a standalone module
-2. Upload using the class path:
+2. Build the bundle:
    ```bash
-   cogames upload -p cogames_agents.policy.MyCustomPolicy -n my-custom
+   cogames create-bundle -p cogames_agents.policy.MyCustomPolicy -o ./submission.zip \
+     -f ./cogames_agents
    ```
-3. If your policy needs additional files at runtime, include them:
+3. If your policy needs additional files at runtime, include them while building:
    ```bash
-   cogames upload -p cogames_agents.policy.MyCustomPolicy -n my-custom \
-     -f ./model_weights/ -f ./config.yaml
+   cogames create-bundle -p cogames_agents.policy.MyCustomPolicy -o ./submission.zip \
+     -f ./cogames_agents -f ./model_weights/ -f ./config.yaml
    ```
-4. If your policy needs setup (e.g., compiling Nim bindings), provide a setup script:
+4. If your policy needs setup (e.g., compiling Nim bindings), include a setup script:
    ```bash
-   cogames upload -p cogames_agents.policy.MyCustomPolicy -n my-custom \
-     --setup-script ./setup_nim_bindings.py
+   cogames create-bundle -p cogames_agents.policy.MyCustomPolicy -o ./submission.zip \
+     -f ./cogames_agents --setup-script ./setup_nim_bindings.py
+   ```
+5. Upload the bundle:
+   ```bash
+   cogames upload -p ./submission.zip -n my-custom
    ```
 
 ### Package Requirements
@@ -421,9 +402,8 @@ Error: Policy validation failed
 
 - Ensure your policy loads without errors: `cogames play -m cogsguard_arena.basic -p <your-policy> -s 10`
 - Check that all dependencies are available in a clean environment
-- If your policy depends on extra code or setup beyond the weights bundle, build a portable bundle first with
-  `cogames create-bundle`
-- For Metta-trained checkpoints in this repo, follow `agent/COGAMES_SUBMISSION.md`
+- Rebuild `submission.zip` with every runtime file and setup step your policy needs
+- Include any extra runtime files or setup your policy needs (more details in `agent/COGAMES_SUBMISSION.md`)
 - Use `--skip-validation` to bypass (not recommended; the tournament server will also fail)
 
 ### Duplicate Submission (409 Conflict)
