@@ -42,7 +42,7 @@ Package your policy into a submission bundle, then upload that bundle to the tou
 ### Command
 
 ```bash
-cogames upload -p <policy> -n <name> [options]
+cogames upload -p ./submission.zip -n <name> [options]
 ```
 
 ### Arguments
@@ -324,20 +324,16 @@ The tournament system tracks:
 cogames login
 
 # 2. Train a policy (on mettabox or locally)
-cogames train -m cogsguard_arena.basic \
-  --steps 5000000000 \
-  --batch-size 2097152 \
-  -p lstm
+cogames train -m cogsguard_arena.basic --steps 5000000000 --batch-size 2097152 -p lstm
 
 # 3. Evaluate locally before uploading
 cogames scrimmage -m cogsguard_arena.basic -p ./train_dir/my-run -e 50
 
 # 4. Build a submission bundle
 # Include any extra runtime files or setup your policy needs. `agent/COGAMES_SUBMISSION.md` has a full repo example.
-cogames create-bundle -p <policy-or-checkpoint> -o ./submission.zip \
-  [-f <extra-path> ...] [--setup-script <setup.py>]
+cogames create-bundle -p <policy-or-checkpoint> -o ./submission.zip [-f <extra-path> ...] [--setup-script <setup.py>]
 
-# 5. Dry-run upload to validate packaging
+# 5. Dry-run the bundle
 cogames upload -p ./submission.zip -n my-policy --dry-run
 
 # 6. Upload the bundle
@@ -350,8 +346,7 @@ cogames submit my-policy --season beta-cogsguard
 cogames leaderboard --season beta-cogsguard
 
 # 9. Iterate: upload new version, re-submit
-cogames create-bundle -p <updated-policy-or-checkpoint> -o ./submission-v2.zip \
-  [-f <extra-path> ...] [--setup-script <setup.py>]
+cogames create-bundle -p <updated-policy-or-checkpoint> -o ./submission-v2.zip [-f <extra-path> ...] [--setup-script <setup.py>]
 cogames upload -p ./submission-v2.zip -n my-policy --no-submit
 cogames submit my-policy:v2 --season beta-cogsguard
 ```
@@ -367,22 +362,12 @@ Package the policy into `submission.zip`, then upload that bundle.
 1. Define your policy class in `cogames-agents` or a standalone module
 2. Build the bundle:
    ```bash
-   cogames create-bundle -p cogames_agents.policy.MyCustomPolicy -o ./submission.zip \
-     -f ./cogames_agents
+   cogames create-bundle -p cogames_agents.policy.MyCustomPolicy -o ./submission.zip [-f <extra-path> ...] [--setup-script <setup.py>]
    ```
-3. If your policy needs additional files at runtime, include them while building:
+3. Upload the bundle:
    ```bash
-   cogames create-bundle -p cogames_agents.policy.MyCustomPolicy -o ./submission.zip \
-     -f ./cogames_agents -f ./model_weights/ -f ./config.yaml
-   ```
-4. If your policy needs setup (e.g., compiling Nim bindings), include a setup script:
-   ```bash
-   cogames create-bundle -p cogames_agents.policy.MyCustomPolicy -o ./submission.zip \
-     -f ./cogames_agents --setup-script ./setup_nim_bindings.py
-   ```
-5. Upload the bundle:
-   ```bash
-   cogames upload -p ./submission.zip -n my-custom
+   cogames upload -p ./submission.zip -n my-custom --no-submit
+   cogames submit my-custom --season beta-cogsguard
    ```
 
 ### Package Requirements
@@ -412,10 +397,11 @@ Error: Policy validation failed
 Error: Policy already submitted to this season
 ```
 
-Upload a new version and submit that instead:
+Upload a new bundle version and submit that instead:
 
 ```bash
-cogames upload -p ./new_checkpoint -n my-policy
+cogames create-bundle -p <updated-policy-or-checkpoint> -o ./submission-v2.zip [-f <extra-path> ...] [--setup-script <setup.py>]
+cogames upload -p ./submission-v2.zip -n my-policy --no-submit
 cogames submit my-policy:v2 --season beta-cogsguard
 ```
 
