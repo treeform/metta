@@ -37,7 +37,7 @@ _DreamerV3Baseline = Literal["subho_v5", "plain"]
 _GATE_100M_TIMESTEPS = 100_000_000
 _DREAMER_WARMUP_STEPS = _GATE_100M_TIMESTEPS
 _PARITY_BASELINE_TEACHER_POLICY_URI = "metta://policy/nlanky?miner=4&aligner=2&scrambler=2&disable_role_switching=1"
-_PARITY_BASELINE_VARIANTS = ("no_clips", "milestones_2")
+_PARITY_BASELINE_VARIANTS = ("no_clips", "objective_mine")
 _SUBHO_V5_GEAR_RESOURCES = ["aligner", "scrambler", "miner", "scout"]
 
 

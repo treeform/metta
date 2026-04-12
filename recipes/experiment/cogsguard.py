@@ -515,7 +515,9 @@ def train(
     training_env_cfg = TrainingEnvironmentConfig(curriculum=curriculum)
     training_env_cfg.step_info_keys = LIVE_CVC_STEP_INFO_KEYS
     _apply_tuned_params(training_env_cfg, "training_env")
-    evaluator_cfg = EvaluatorConfig(simulations=simulations(variants=variants, layout=layout, num_agents=num_agents))
+    evaluator_cfg = EvaluatorConfig(
+        simulations=simulations(variants=variants, layout=layout, num_agents=num_agents, max_steps=max_steps)
+    )
     _apply_tuned_params(evaluator_cfg, "evaluator")
 
     default_architecture = DefaultPolicyConfig(
@@ -782,9 +784,11 @@ def aligner(
     max_steps: int = 1000,
     variants: str | Sequence[str] | None = ("no_objective", "aligner", "no_clips"),
     teacher: Optional[TeacherConfig] = None,
-    policy_architecture: Optional[PolicyArchitecture] = None,
+    policy_architecture: PolicyArchitecture | str | None = None,
 ) -> tools.TrainTool:
     """Train aligner role with optional teacher supervision."""
+    if isinstance(policy_architecture, str):
+        policy_architecture = PolicyArchitecture.from_spec(policy_architecture)
     resolved_teacher = _resolve_role_teacher(teacher)
 
     resolved_variants, resolved_rewards = split_variants(variants)
@@ -821,9 +825,11 @@ def scout(
     max_steps: int = 1000,
     variants: str | Sequence[str] | None = ("no_objective", "scout", "no_clips"),
     teacher: Optional[TeacherConfig] = None,
-    policy_architecture: Optional[PolicyArchitecture] = None,
+    policy_architecture: PolicyArchitecture | str | None = None,
 ) -> tools.TrainTool:
     """Train scout role with optional teacher supervision."""
+    if isinstance(policy_architecture, str):
+        policy_architecture = PolicyArchitecture.from_spec(policy_architecture)
     resolved_teacher = _resolve_role_teacher(teacher)
 
     resolved_variants, resolved_rewards = split_variants(variants)
@@ -856,12 +862,14 @@ def scrambler(
     max_steps: int = 1000,
     variants: str | Sequence[str] | None = ("no_objective", "scrambler"),
     teacher: Optional[TeacherConfig] = None,
-    policy_architecture: Optional[PolicyArchitecture] = None,
+    policy_architecture: PolicyArchitecture | str | None = None,
 ) -> tools.TrainTool:
     """Train scrambler role with optional teacher supervision.
 
     Hubs start with 255 hearts. Clips invade normally.
     """
+    if isinstance(policy_architecture, str):
+        policy_architecture = PolicyArchitecture.from_spec(policy_architecture)
     resolved_teacher = _resolve_role_teacher(teacher)
 
     resolved_variants, resolved_rewards = split_variants(variants)
@@ -928,9 +936,14 @@ def replay(
     policy_uri: Optional[str] = None,
     variants: str | Sequence[str] | None = None,
     layout: _CogsGuardLayout = DEFAULT_LAYOUT,
+    num_agents: int = DEFAULT_NUM_AGENTS,
+    max_steps: int = DEFAULT_MAX_STEPS,
 ) -> tools.ReplayTool:
     """Generate replay from a policy."""
-    return tools.ReplayTool(sim=simulations(variants=variants, layout=layout)[0], policy_uri=policy_uri)
+    return tools.ReplayTool(
+        sim=simulations(variants=variants, layout=layout, num_agents=num_agents, max_steps=max_steps)[0],
+        policy_uri=policy_uri,
+    )
 
 
 def train_sweep(

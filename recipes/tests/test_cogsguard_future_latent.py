@@ -45,3 +45,9 @@ def test_train_rebuilds_stale_future_latent_policy_components(policy_architectur
     assert isinstance(architecture, DefaultFutureLatentConfig)
     assert architecture.future_latent_hidden == 96
     assert architecture.components == []
+
+
+def test_replay_honors_max_steps() -> None:
+    tool = cogsguard_future_latent.replay(max_steps=123)
+
+    assert tool.sim.env.game.max_steps == 123

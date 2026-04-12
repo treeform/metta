@@ -300,6 +300,14 @@ class TestCogsguardCurriculum:
         tool = cogsguard.play(policy_uri="metta://policy/random", max_steps=987)
         assert tool.sim.env.game.max_steps == 987
 
+    def test_train_honors_max_steps_for_evaluator(self) -> None:
+        tool = cogsguard.train(max_steps=432)
+        assert tool.evaluator.simulations[0].env.game.max_steps == 432
+
+    def test_replay_honors_max_steps(self) -> None:
+        tool = cogsguard.replay(policy_uri="metta://policy/random", max_steps=765)
+        assert tool.sim.env.game.max_steps == 765
+
 
 @pytest.mark.skip(reason="clips_wave_only variant not yet migrated to games.cogs_vs_clips")
 def test_wave_only_variant_disables_followup_events() -> None:
