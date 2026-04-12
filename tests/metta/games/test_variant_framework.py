@@ -226,6 +226,26 @@ class TestTopologicalOrder:
         order = reg.configured_names()
         assert order.index("beta") < order.index("alpha")
 
+    def test_sibling_dependency_order_follows_dependency_declaration_order(self):
+        class LeftVariant(CoGameMissionVariant):
+            name: str = "left"
+            description: str = ""
+
+        class RightVariant(CoGameMissionVariant):
+            name: str = "right"
+            description: str = ""
+
+        class ParentVariant(CoGameMissionVariant):
+            name: str = "parent"
+            description: str = ""
+
+            def dependencies(self) -> Deps:
+                return Deps(required=[LeftVariant, RightVariant])
+
+        reg = VariantRegistry([ParentVariant(), RightVariant(), LeftVariant()])
+        reg.run_configure(["parent", "right", "left"])
+        assert reg.configured_names() == ["left", "right", "parent"]
+
     def test_circular_dependency_detected(self):
         """Circular deps should raise AssertionError."""
 
