@@ -7,20 +7,22 @@
 // Grid dimensions
 // ---------------------------------------------------------------------------
 #define DINKY_MAX_SPECIAL 32
-#define DINKY_MAX_TROUBLED 16
-#define DINKY_HEAP_MAX 1024
-#define DINKY_ASTAR_MAX_EXPAND 3584
-#define DINKY_BFS_MAX 1536
+#define DINKY_MAX_TROUBLED 4096
+#define DINKY_ASTAR_MAX_EXPAND 20000
+#define DINKY_HEAP_MAX DINKY_ASTAR_MAX_EXPAND
+#define DINKY_BFS_MAX 3000
+#define DINKY_MAX_PATH 3584
 
 // ---------------------------------------------------------------------------
 // Constants from dinky_agents.nim
 // ---------------------------------------------------------------------------
-#define DINKY_HEART_MAX 5
+#define DINKY_HEART_MAX 10
 #define DINKY_CARGO_MAX 4
 #define DINKY_MINER_CARGO_MAX 40
 #define DINKY_SPAWN_SHIP_OFFSET 38
 #define DINKY_LOW_RESOURCES 10
 #define DINKY_JUNCTION_ALIGN_DIST_SQ 225  // 15*15
+#define DINKY_HUB_ALIGN_DIST_SQ 625       // 25*25
 #define DINKY_RIG_CHANGE_COOLDOWN 40
 #define DINKY_SETUP_TIME 30
 #define DINKY_MAX_HP 90           // 100 - 10
@@ -52,13 +54,28 @@ struct DinkyCellCompact {
     int8_t tag;       // tag value, -1 = no tag
     uint8_t flags;    // bit 0: has_data
                       // bit 1: group_present (agent)
-                      // bit 2: A* visited
-                      // bit 3: BFS visited
+                      // bit 2: unused
+                      // bit 3: was_present_before_visible_update
                       // bit 4: written_this_step
-                      // bits 5-6: A* came_from direction (0=E, 1=W, 2=N, 3=S)
+                      // bits 5-6: unused
+                      // bit 7: previous_visible_clips_junction
     int8_t aoe_mask;  // -1=unknown, 0=neutral, 1=friendly, 2=hostile
     uint8_t jflags;   // bit 0: is_cogs, bit 1: is_clips, bit 2: is_clipped
+                      // bit 3: visible aligner, bit 4: visible scrambler
+                      // bit 5: visible miner, bit 6: visible scout
 };
+
+#define DINKY_JFLAG_COGS 0x01
+#define DINKY_JFLAG_CLIPS 0x02
+#define DINKY_JFLAG_CLIPPED 0x04
+#define DINKY_JFLAG_ALIGNER 0x08
+#define DINKY_JFLAG_SCRAMBLER 0x10
+#define DINKY_JFLAG_MINER 0x20
+#define DINKY_JFLAG_SCOUT 0x40
+#define DINKY_JFLAG_HEARTS 0x80
+
+#define DINKY_FLAG_PREV_PRESENT 0x08
+#define DINKY_FLAG_PREV_TROUBLED 0x80
 
 // ---------------------------------------------------------------------------
 // Special cells (hubs, extractors, stations)
@@ -84,6 +101,14 @@ struct DinkyAgentState {
     DinkyCellCompact* map;
     // Seen bitfield (external pointer: (map_h * map_w + 31) / 32 uint32s)
     uint32_t* seen;
+    // Persistent Nim-style Table state for exact agent.map.pairs ordering.
+    int32_t* map_slots;
+    int32_t* map_insert_serial;
+    int32_t* map_cell_for_serial;
+    int32_t* map_slot_to_cell;
+    int32_t map_entry_count;
+    int32_t map_table_mask;
+    int32_t map_slot_capacity;
 
     // Special cells
     DinkySpecialCell specials[DINKY_MAX_SPECIAL];
@@ -110,7 +135,7 @@ struct DinkyAgentState {
 
     // Troubled junctions (ring buffer)
     int16_t troubled[DINKY_MAX_TROUBLED][2];
-    int8_t troubled_head, troubled_count;
+    int16_t troubled_head, troubled_count;
 
     // Stuck detection
     int8_t last_actions[8];
@@ -122,8 +147,14 @@ struct DinkyAgentState {
     // First step
     uint8_t first_step;
 
-    // RNG (xorshift32)
-    uint32_t rng_state;
+    // RNG (matches Nim std/random Rand state)
+    uint64_t rng_a0;
+    uint64_t rng_a1;
+
+    // Cached remaining path as flat map indices, matching Nim's pathTo/followPathIfValid flow.
+    int16_t path_head;
+    int16_t path_len;
+    uint16_t path[DINKY_MAX_PATH];
 };
 
 // ---------------------------------------------------------------------------
@@ -200,6 +231,11 @@ __device__ __forceinline__ int dinky_dist_sq(int x1, int y1, int x2, int y2) {
     return dx * dx + dy * dy;
 }
 
+__device__ __forceinline__ void dinky_clear_path(DinkyAgentState* s) {
+    s->path_head = 0;
+    s->path_len = 0;
+}
+
 // Seen bitfield
 __device__ __forceinline__ bool dinky_is_seen(const DinkyAgentState* s, int mx, int my) {
     int bit = my * s->map_w + mx;
@@ -211,11 +247,6 @@ __device__ __forceinline__ void dinky_set_seen(DinkyAgentState* s, int mx, int m
     s->seen[bit / 32] |= (1u << (bit % 32));
 }
 
-__device__ __forceinline__ void dinky_clear_seen(DinkyAgentState* s, int mx, int my) {
-    int bit = my * s->map_w + mx;
-    s->seen[bit / 32] &= ~(1u << (bit % 32));
-}
-
 // Danger level from aoe_mask (matches dinky dangerLevel)
 __device__ __forceinline__ int dinky_danger(const DinkyAgentState* s, int mx, int my) {
     if (!dinky_in_map(mx, my, s->map_w, s->map_h)) return 1;
@@ -225,39 +256,191 @@ __device__ __forceinline__ int dinky_danger(const DinkyAgentState* s, int mx, in
     return 1;                // neutral/unknown
 }
 
-// Walkability: walls and agents block
+// Walkability: any tagged object or agent blocks, matching dinky_agents.nim.
+// Pathfinding handles tagged objective targets separately via an explicit
+// goal-cell exception in dinky_astar.
 __device__ __forceinline__ bool dinky_is_walkable(const DinkyAgentState* s, int mx, int my) {
     if (!dinky_in_map(mx, my, s->map_w, s->map_h)) return false;
     const DinkyCellCompact* c = &s->map[my * s->map_w + mx];
     if (!(c->flags & 1)) return true;  // unknown = walkable
-    if (c->tag == d_dinky_cfg.tag_wall) return false;
+    if (c->tag >= 0) return false;
     if (c->flags & 2) return false;    // agent there
     return true;
 }
 
-// Walkability with danger awareness
-__device__ __forceinline__ bool dinky_is_walkable_safe(
-    const DinkyAgentState* s, int mx, int my, bool can_traverse_danger
-) {
-    if (!dinky_is_walkable(s, mx, my)) return false;
-    if (!can_traverse_danger && dinky_danger(s, mx, my) == 2) return false;
-    return true;
+// RNG parity with Nim std/random (xoroshiro128+)
+__device__ __forceinline__ uint64_t dinky_rotl64(uint64_t x, int k) {
+    return (x << k) | (x >> (64 - k));
 }
 
-// XorShift32 RNG
-__device__ __forceinline__ uint32_t dinky_xorshift32(uint32_t* state) {
-    uint32_t x = *state;
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
-    *state = x;
-    return x;
+__device__ __forceinline__ uint64_t dinky_rng_next(DinkyAgentState* s) {
+    uint64_t s0 = s->rng_a0;
+    uint64_t s1 = s->rng_a1;
+    uint64_t result = s0 + s1;
+    s1 ^= s0;
+    s->rng_a0 = dinky_rotl64(s0, 55) ^ s1 ^ (s1 << 14);
+    s->rng_a1 = dinky_rotl64(s1, 36);
+    return result;
 }
 
-__device__ __forceinline__ int dinky_rand_range(uint32_t* rng, int lo, int hi) {
-    uint32_t r = dinky_xorshift32(rng);
-    return lo + (int)(r % (uint32_t)(hi - lo + 1));
+__device__ __forceinline__ void dinky_rng_skip(DinkyAgentState* s) {
+    constexpr uint64_t helper[2] = {0xbeac0467eba5facbuLL, 0xd86b048b86aa9922uLL};
+    uint64_t s0 = 0;
+    uint64_t s1 = 0;
+    for (int i = 0; i < 2; i++) {
+        for (int b = 0; b < 64; b++) {
+            if ((helper[i] & (uint64_t(1) << b)) != 0) {
+                s0 ^= s->rng_a0;
+                s1 ^= s->rng_a1;
+            }
+            (void)dinky_rng_next(s);
+        }
+    }
+    s->rng_a0 = s0;
+    s->rng_a1 = s1;
 }
+
+__device__ __forceinline__ void dinky_rng_init(DinkyAgentState* s, int64_t seed) {
+    constexpr int64_t seed_fallback_0 = INT32_MAX;
+    int64_t seeded = seed != 0 ? seed : seed_fallback_0;
+    s->rng_a0 = uint64_t(seeded >> 16);
+    s->rng_a1 = uint64_t(seeded & 0xffff);
+    dinky_rng_skip(s);
+    (void)dinky_rng_next(s);
+}
+
+__device__ __forceinline__ uint64_t dinky_rand_max(DinkyAgentState* s, uint64_t max) {
+    if (max == 0) return 0;
+    if (max == UINT64_MAX) return dinky_rng_next(s);
+
+    int iters = 0;
+    while (true) {
+        uint64_t x = dinky_rng_next(s);
+        if (x <= UINT64_MAX - (UINT64_MAX % max) || iters > 20) {
+            return x % (max + 1);
+        }
+        iters++;
+    }
+}
+
+__device__ __forceinline__ int dinky_rand_range(DinkyAgentState* s, int lo, int hi) {
+    return lo + int(dinky_rand_max(s, uint64_t(hi - lo)));
+}
+
+__device__ __forceinline__ uint64_t dinky_hi_xor_lo(uint64_t a, uint64_t b) {
+    uint64_t a_hi = a >> 32;
+    uint64_t a_lo = a & 0xFFFFFFFFull;
+    uint64_t b_hi = b >> 32;
+    uint64_t b_lo = b & 0xFFFFFFFFull;
+    uint64_t r_hh = a_hi * b_hi;
+    uint64_t r_hl = a_hi * b_lo;
+    uint64_t r_lh = a_lo * b_hi;
+    uint64_t r_ll = a_lo * b_lo;
+    uint64_t t = r_ll + (r_hl << 32);
+    uint64_t carry = t < r_ll ? 1ull : 0ull;
+    uint64_t lo = t + (r_lh << 32);
+    carry += lo < t ? 1ull : 0ull;
+    uint64_t hi = r_hh + (r_hl >> 32) + (r_lh >> 32) + carry;
+    return hi ^ lo;
+}
+
+__device__ __forceinline__ uint64_t dinky_nim_hash_int(int value) {
+    constexpr uint64_t P0 = 0xa0761d6478bd642full;
+    constexpr uint64_t P1 = 0xe7037ed1a0b428dbull;
+    constexpr uint64_t P58 = 0xeb44accab455d16dull;
+    return dinky_hi_xor_lo(dinky_hi_xor_lo(P0, uint64_t(int64_t(value)) ^ P1), P58);
+}
+
+__device__ __forceinline__ uint64_t dinky_nim_hash_mix(uint64_t h, uint64_t value) {
+    uint64_t res = h + value;
+    res += res << 10;
+    res ^= res >> 6;
+    return res;
+}
+
+__device__ __forceinline__ uint64_t dinky_nim_hash_finish(uint64_t h) {
+    uint64_t res = h + (h << 3);
+    res ^= res >> 11;
+    res += res << 15;
+    return res;
+}
+
+__device__ __forceinline__ uint64_t dinky_nim_hash_location(int wx, int wy) {
+    uint64_t h = 0;
+    h = dinky_nim_hash_mix(h, dinky_nim_hash_int(wx));
+    h = dinky_nim_hash_mix(h, dinky_nim_hash_int(wy));
+    return dinky_nim_hash_finish(h);
+}
+
+__device__ __forceinline__ int dinky_nim_table_mask_for_count(int entry_count) {
+    int slots_needed = entry_count + entry_count / 2 + 4;
+    int size = 1;
+    while (size < slots_needed) size <<= 1;
+    return size - 1;
+}
+
+__device__ __forceinline__ int dinky_seen_table_mask(const DinkyAgentState* s) {
+    int total_bits = s->map_w * s->map_h;
+    int word_count = (total_bits + 31) / 32;
+    int seen_count = 0;
+    for (int i = 0; i < word_count; i++) {
+        seen_count += __popc(s->seen[i]);
+    }
+    return dinky_nim_table_mask_for_count(seen_count);
+}
+
+__device__ __forceinline__ int dinky_map_cell_index(const DinkyAgentState* s, int mx, int my) {
+    return my * s->map_w + mx;
+}
+
+__device__ __forceinline__ int dinky_map_iteration_slot(const DinkyAgentState* s, int mx, int my) {
+    return s->map_slots[dinky_map_cell_index(s, mx, my)];
+}
+
+__device__ __forceinline__ int dinky_probe_map_slot(const DinkyAgentState* s, int mx, int my) {
+    int slot = int(dinky_nim_hash_location(dinky_to_wx(mx, s->map_w), dinky_to_wy(my, s->map_h)) & uint64_t(s->map_table_mask));
+    while (s->map_slot_to_cell[slot] >= 0) {
+        slot = (slot + 1) & s->map_table_mask;
+    }
+    return slot;
+}
+
+__device__ void dinky_rebuild_map_slots(DinkyAgentState* s) {
+    int table_size = s->map_table_mask + 1;
+    for (int slot = 0; slot < table_size; slot++) s->map_slot_to_cell[slot] = -1;
+    int total_cells = s->map_w * s->map_h;
+    for (int idx = 0; idx < total_cells; idx++) s->map_slots[idx] = -1;
+    for (int serial = 0; serial < s->map_entry_count; serial++) {
+        int idx = s->map_cell_for_serial[serial];
+        int mx = idx % s->map_w;
+        int my = idx / s->map_w;
+        int slot = dinky_probe_map_slot(s, mx, my);
+        s->map_slot_to_cell[slot] = idx;
+        s->map_slots[idx] = slot;
+    }
+}
+
+__device__ void dinky_insert_map_cell(DinkyAgentState* s, int mx, int my) {
+    int idx = dinky_map_cell_index(s, mx, my);
+    if (s->map_insert_serial[idx] >= 0) return;
+
+    int serial = s->map_entry_count;
+    s->map_insert_serial[idx] = serial;
+    s->map_cell_for_serial[serial] = idx;
+    s->map_entry_count = serial + 1;
+
+    int new_mask = dinky_nim_table_mask_for_count(s->map_entry_count);
+    if (new_mask != s->map_table_mask) {
+        s->map_table_mask = new_mask;
+        dinky_rebuild_map_slots(s);
+        return;
+    }
+
+    int slot = dinky_probe_map_slot(s, mx, my);
+    s->map_slot_to_cell[slot] = idx;
+    s->map_slots[idx] = slot;
+}
+
 
 // Cardinal direction arrays (E, W, N, S)
 __device__ constexpr int DINKY_DX[4] = {1, -1, 0, 0};
@@ -304,33 +487,46 @@ __device__ __forceinline__ bool dinky_has_tag(const DinkyAgentState* s, int mx, 
     return (c->flags & 1) && c->tag == tag_id;
 }
 
-// Find nearest cell with given tag
-__device__ bool dinky_get_nearby(
-    const DinkyAgentState* s, int16_t tag_id,
-    int16_t* out_mx, int16_t* out_my
-) {
-    if (tag_id <= 0) return false;
-    int best_dist = INT_MAX;
-    int pmx = dinky_to_mx(s->pos_x, s->map_w);
-    int pmy = dinky_to_my(s->pos_y, s->map_h);
-    bool found = false;
-    for (int my = 0; my < s->map_h; my++) {
-        for (int mx = 0; mx < s->map_w; mx++) {
-            const DinkyCellCompact* c = &s->map[my * s->map_w + mx];
-            if (!(c->flags & 1) || c->tag != tag_id) continue;
-            int d = dinky_manhattan(pmx, pmy, mx, my);
-            if (d < best_dist) {
-                best_dist = d;
-                *out_mx = mx; *out_my = my;
-                found = true;
-            }
-        }
-    }
-    return found;
+__device__ __forceinline__ int dinky_team_at(const DinkyAgentState* s, int mx, int my) {
+    if (!dinky_in_map(mx, my, s->map_w, s->map_h)) return 0;
+    const DinkyCellCompact* c = &s->map[my * s->map_w + mx];
+    if (!(c->flags & 1)) return 0;
+    if (c->jflags & DINKY_JFLAG_COGS) return DINKY_JFLAG_COGS;
+    if (c->jflags & DINKY_JFLAG_CLIPS) return DINKY_JFLAG_CLIPS;
+    return 0;
 }
 
-// Find nearest cell with tag, avoiding hostile territory
-__device__ bool dinky_get_nearby_safe(
+__device__ __forceinline__ uint8_t dinky_rig_flag(int rig) {
+    switch (rig) {
+        case DINKY_RIG_ALIGNER: return DINKY_JFLAG_ALIGNER;
+        case DINKY_RIG_SCRAMBLER: return DINKY_JFLAG_SCRAMBLER;
+        case DINKY_RIG_MINER: return DINKY_JFLAG_MINER;
+        case DINKY_RIG_SCOUT: return DINKY_JFLAG_SCOUT;
+        default: return 0;
+    }
+}
+
+__device__ int dinky_count_visible_rig(const DinkyAgentState* s, int rig) {
+    uint8_t rig_flag = dinky_rig_flag(rig);
+    if (rig_flag == 0) return 0;
+
+    int pmx = dinky_to_mx(s->pos_x, s->map_w);
+    int pmy = dinky_to_my(s->pos_y, s->map_h);
+    int count = 0;
+    for (int my = 0; my < s->map_h; my++) {
+        for (int mx = 0; mx < s->map_w; mx++) {
+            if (mx == pmx && my == pmy) continue;
+            const DinkyCellCompact* c = &s->map[my * s->map_w + mx];
+            bool has_agent = (c->flags & 2) || c->tag == d_dinky_cfg.tag_agent;
+            if (!has_agent) continue;
+            if (c->jflags & rig_flag) count++;
+        }
+    }
+    return count;
+}
+
+// Find nearest cell with given tag
+__device__ bool dinky_get_nearby(
     const DinkyAgentState* s, int16_t tag_id,
     int16_t* out_mx, int16_t* out_my
 ) {
@@ -396,11 +592,6 @@ __device__ bool dinky_next_to(const DinkyAgentState* s, int16_t tag_id) {
 
 // Troubled junction ops
 __device__ void dinky_add_troubled(DinkyAgentState* s, int16_t mx, int16_t my) {
-    // Check if already present
-    for (int i = 0; i < s->troubled_count; i++) {
-        int idx = (s->troubled_head + i) % DINKY_MAX_TROUBLED;
-        if (s->troubled[idx][0] == mx && s->troubled[idx][1] == my) return;
-    }
     if (s->troubled_count < DINKY_MAX_TROUBLED) {
         int idx = (s->troubled_head + s->troubled_count) % DINKY_MAX_TROUBLED;
         s->troubled[idx][0] = mx;

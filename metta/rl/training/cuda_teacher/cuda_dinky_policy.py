@@ -38,7 +38,7 @@ def _sources_hash() -> str:
     for pattern in ("*.cu", "kernels/*.cuh"):
         for f in sorted(CUDA_DIR.glob(pattern)):
             h.update(f.read_bytes())
-    return h.hexdigest()[:8]
+    return h.hexdigest()
 
 
 def _get_feat(feat: dict, key: str) -> int:
@@ -80,6 +80,15 @@ def _validate_cinky_map_size(map_w: int, map_h: int) -> tuple[int, int]:
     return map_w, map_h
 
 
+def _cinky_map_table_capacity(map_w: int, map_h: int) -> int:
+    entry_count = map_w * map_h
+    slots_needed = entry_count + entry_count // 2 + 4
+    size = 1
+    while size < slots_needed:
+        size <<= 1
+    return size
+
+
 @register_cuda_teacher("cinky")
 class CudaDinkyPolicy(MultiAgentPolicy):
     short_names = ["cinky"]
@@ -99,6 +108,7 @@ class CudaDinkyPolicy(MultiAgentPolicy):
         self.device = torch.device(device if torch.cuda.is_available() else "cpu")
         self._map_w = map_w
         self._map_h = map_h
+        self._map_slot_capacity = _cinky_map_table_capacity(map_w, map_h)
 
         self._ext = load(
             name=f"dinky_cuda_{_sources_hash()}",
@@ -209,6 +219,12 @@ class CudaDinkyPolicy(MultiAgentPolicy):
         self._states: torch.Tensor | None = None
         self._map: torch.Tensor | None = None
         self._seen: torch.Tensor | None = None
+        self._map_slots: torch.Tensor | None = None
+        self._map_insert_serial: torch.Tensor | None = None
+        self._map_cell_for_serial: torch.Tensor | None = None
+        self._map_slot_to_cell: torch.Tensor | None = None
+        self._astar_gscore: torch.Tensor | None = None
+        self._astar_meta: torch.Tensor | None = None
         self._num_agents: int | None = None
 
     def _cuda_step(
@@ -235,7 +251,57 @@ class CudaDinkyPolicy(MultiAgentPolicy):
                 dtype=torch.int32,
                 device=self.device,
             )
-            self._states = self._ext.init_states(N, self.device, map_w, map_h, self._map, self._seen)
+            self._map_slots = torch.full(
+                (N * map_h * map_w,),
+                fill_value=-1,
+                dtype=torch.int32,
+                device=self.device,
+            )
+            self._map_insert_serial = torch.full(
+                (N * map_h * map_w,),
+                fill_value=-1,
+                dtype=torch.int32,
+                device=self.device,
+            )
+            self._map_cell_for_serial = torch.full(
+                (N * map_h * map_w,),
+                fill_value=-1,
+                dtype=torch.int32,
+                device=self.device,
+            )
+            self._map_slot_to_cell = torch.full(
+                (N * self._map_slot_capacity,),
+                fill_value=-1,
+                dtype=torch.int32,
+                device=self.device,
+            )
+            self._astar_gscore = torch.full(
+                (N * map_h * map_w,),
+                fill_value=torch.iinfo(torch.int16).max,
+                dtype=torch.int16,
+                device=self.device,
+            )
+            self._astar_meta = torch.full(
+                (N * map_h * map_w,),
+                fill_value=255,
+                dtype=torch.uint8,
+                device=self.device,
+            )
+            self._states = self._ext.init_states(
+                N,
+                self.device,
+                map_w,
+                map_h,
+                self._map_slot_capacity,
+                self._map,
+                self._seen,
+                self._map_slots,
+                self._map_insert_serial,
+                self._map_cell_for_serial,
+                self._map_slot_to_cell,
+                self._astar_gscore,
+                self._astar_meta,
+            )
 
         self._ext.teacher_step(
             observations,
@@ -244,8 +310,15 @@ class CudaDinkyPolicy(MultiAgentPolicy):
             dones,
             self._map_w,
             self._map_h,
+            self._map_slot_capacity,
             self._map,
             self._seen,
+            self._map_slots,
+            self._map_insert_serial,
+            self._map_cell_for_serial,
+            self._map_slot_to_cell,
+            self._astar_gscore,
+            self._astar_meta,
         )
 
     # ------------------------------------------------------------------

@@ -161,11 +161,8 @@ __device__ void dinky_update_position(DinkyAgentState* state, const DinkySelfFea
         state->pos_x = (int16_t)col_offset;
         state->pos_y = (int16_t)row_offset;
     } else {
-        int la = sf->last_action;
-        if      (la == d_dinky_cfg.act_move_north) state->pos_y -= 1;
-        else if (la == d_dinky_cfg.act_move_south) state->pos_y += 1;
-        else if (la == d_dinky_cfg.act_move_west)  state->pos_x -= 1;
-        else if (la == d_dinky_cfg.act_move_east)  state->pos_x += 1;
+        state->pos_x = 0;
+        state->pos_y = 0;
     }
 }
 
@@ -184,6 +181,30 @@ __device__ void dinky_parse_observations(
     int pmx = dinky_to_mx(state->pos_x, state->map_w);
     int pmy = dinky_to_my(state->pos_y, state->map_h);
 
+    for (int dx = -halfW; dx <= halfW; dx++) {
+        for (int dy = -halfH; dy <= halfH; dy++) {
+            if (!within_obs_shape(dy, dx, halfH, halfW)) continue;
+            int mx = pmx + dx;
+            int my = pmy + dy;
+            if (!dinky_in_map(mx, my, state->map_w, state->map_h)) continue;
+
+            DinkyCellCompact* cell = &state->map[my * state->map_w + mx];
+            if (cell->flags & 1) {
+                cell->flags |= DINKY_FLAG_PREV_PRESENT;
+            } else {
+                cell->flags &= ~DINKY_FLAG_PREV_PRESENT;
+            }
+            bool prev_troubled = (cell->flags & 1) &&
+                cell->tag == d_dinky_cfg.tag_junction &&
+                (cell->jflags & DINKY_JFLAG_CLIPS);
+            if (prev_troubled) {
+                cell->flags |= DINKY_FLAG_PREV_TROUBLED;
+            } else {
+                cell->flags &= ~DINKY_FLAG_PREV_TROUBLED;
+            }
+        }
+    }
+
     for (int t = 0; t < num_tokens; t++) {
         uint8_t loc_packed = obs[t * 3];
         uint8_t feat_id    = obs[t * 3 + 1];
@@ -191,24 +212,19 @@ __device__ void dinky_parse_observations(
 
         if (loc_packed == 0xFF && feat_id == 0xFF && value == 0xFF) break;
 
-        int rel_x, rel_y;
-        bool is_self = false;
-
         if (loc_packed == 0xFE) {
-            rel_x = 0; rel_y = 0;
-            is_self = true;
-        } else if (loc_packed != 0xFF) {
-            rel_y = (int)(loc_packed >> 4) - halfH;
-            rel_x = (int)(loc_packed & 0x0F) - halfW;
-        } else {
+            dinky_parse_self(sf, feat_id, value);
             continue;
         }
+        if (loc_packed == 0xFF) continue;
+
+        int rel_y = (int)(loc_packed >> 4) - halfH;
+        int rel_x = (int)(loc_packed & 0x0F) - halfW;
 
         int mx = pmx + rel_x;
         int my = pmy + rel_y;
 
-        // Parse self/global features
-        if (is_self || (rel_x == 0 && rel_y == 0)) {
+        if (rel_x == 0 && rel_y == 0) {
             dinky_parse_self(sf, feat_id, value);
         }
 
@@ -217,13 +233,10 @@ __device__ void dinky_parse_observations(
         DinkyCellCompact* cell = &state->map[my * state->map_w + mx];
 
         bool first_cell_token_this_step = (cell->flags & 16) == 0;
-        bool was_junction = false;
-        bool was_clips = false;
         if (first_cell_token_this_step) {
-            was_junction = (cell->tag == d_dinky_cfg.tag_junction);
-            was_clips = (cell->jflags & 2) != 0;
+            uint8_t prev_flags = cell->flags & (DINKY_FLAG_PREV_PRESENT | DINKY_FLAG_PREV_TROUBLED);
             cell->tag = -1;
-            cell->flags = 1 | 16;  // has_data + written
+            cell->flags = 1 | 16 | prev_flags;  // has_data + written
             cell->aoe_mask = -1;
             cell->jflags = 0;
         }
@@ -234,16 +247,6 @@ __device__ void dinky_parse_observations(
             if (dinky_is_special_tag((int8_t)value)) {
                 dinky_upsert_special(state, mx, my);
             }
-
-            // Track troubled: junction that was clips or clips→neutral
-            if (was_junction && was_clips) {
-                int8_t new_tag = (int8_t)value;
-                if (new_tag == d_dinky_cfg.tag_junction) {
-                    // Still a junction — will update team flags below
-                } else {
-                    dinky_add_troubled(state, mx, my);
-                }
-            }
         } else if (feat_id == d_dinky_cfg.feat_group) {
             cell->flags |= (1 | 2 | 16);  // has_data + group + written
         } else if (feat_id == d_dinky_cfg.feat_aoe_mask) {
@@ -251,15 +254,40 @@ __device__ void dinky_parse_observations(
             cell->flags |= 16;
         } else if (feat_id == d_dinky_cfg.feat_collective) {
             // collective: 0=clips, 1=cogs
-            if (value == 1) cell->jflags |= 1;  // is_cogs
-            if (value == 0) cell->jflags |= 2;  // is_clips
+            if (value == 1) cell->jflags |= DINKY_JFLAG_COGS;
+            if (value == 0) cell->jflags |= DINKY_JFLAG_CLIPS;
             cell->flags |= 16;
         } else if (feat_id == d_dinky_cfg.feat_clipped) {
-            if (value > 0) cell->jflags |= 4;  // is_clipped
+            if (value > 0) cell->jflags |= DINKY_JFLAG_CLIPPED;
             cell->flags |= 16;
         } else if (feat_id == d_dinky_cfg.feat_remaining_uses) {
             DinkySpecialCell* sc = dinky_find_special(state, mx, my);
             if (sc) sc->remaining_uses = (int8_t)value;
+            cell->flags |= 16;
+        } else if (
+            (feat_id == d_dinky_cfg.feat_inv_aligner || feat_id == d_dinky_cfg.feat_inv_aligner_p1) && value > 0
+        ) {
+            cell->jflags |= DINKY_JFLAG_ALIGNER;
+            cell->flags |= 16;
+        } else if (
+            (feat_id == d_dinky_cfg.feat_inv_scrambler || feat_id == d_dinky_cfg.feat_inv_scrambler_p1) && value > 0
+        ) {
+            cell->jflags |= DINKY_JFLAG_SCRAMBLER;
+            cell->flags |= 16;
+        } else if (
+            (feat_id == d_dinky_cfg.feat_inv_miner || feat_id == d_dinky_cfg.feat_inv_miner_p1) && value > 0
+        ) {
+            cell->jflags |= DINKY_JFLAG_MINER;
+            cell->flags |= 16;
+        } else if (
+            (feat_id == d_dinky_cfg.feat_inv_scout || feat_id == d_dinky_cfg.feat_inv_scout_p1) && value > 0
+        ) {
+            cell->jflags |= DINKY_JFLAG_SCOUT;
+            cell->flags |= 16;
+        } else if (
+            (feat_id == d_dinky_cfg.feat_inv_heart || feat_id == d_dinky_cfg.feat_inv_heart_p1) && value > 0
+        ) {
+            cell->jflags |= DINKY_JFLAG_HEARTS;
             cell->flags |= 16;
         } else {
             cell->flags |= 16;
@@ -268,12 +296,10 @@ __device__ void dinky_parse_observations(
         // Handle multi-tag cells (cogs/clips tags on junctions)
         if (feat_id == d_dinky_cfg.feat_tag) {
             if (d_dinky_cfg.tag_cogs > 0 && value == (uint8_t)d_dinky_cfg.tag_cogs) {
-                cell->jflags |= 1;  // is_cogs
+                cell->jflags |= DINKY_JFLAG_COGS;
             }
             if (d_dinky_cfg.tag_clips > 0 && value == (uint8_t)d_dinky_cfg.tag_clips) {
-                cell->jflags |= 2;  // is_clips
-                // Track clips junctions as troubled
-                dinky_add_troubled(state, mx, my);
+                cell->jflags |= DINKY_JFLAG_CLIPS;
             }
         }
 
@@ -293,22 +319,36 @@ __device__ void dinky_clear_visible_stale(DinkyAgentState* state) {
     int pmx = dinky_to_mx(state->pos_x, state->map_w);
     int pmy = dinky_to_my(state->pos_y, state->map_h);
 
-    for (int dy = -halfH; dy <= halfH; dy++) {
-        for (int dx = -halfW; dx <= halfW; dx++) {
+    for (int dx = -halfW; dx <= halfW; dx++) {
+        for (int dy = -halfH; dy <= halfH; dy++) {
+            if (!within_obs_shape(dy, dx, halfH, halfW)) continue;
             int mx = pmx + dx;
             int my = pmy + dy;
             if (!dinky_in_map(mx, my, state->map_w, state->map_h)) continue;
 
             DinkyCellCompact* cell = &state->map[my * state->map_w + mx];
+            bool prev_present = (cell->flags & DINKY_FLAG_PREV_PRESENT) != 0;
             if (cell->flags & 16) {
                 cell->flags &= ~16;
             } else {
                 // Not written this step — empty
                 cell->tag = -1;
-                cell->flags = 1;  // has_data, no group
+                cell->flags = 1 | (cell->flags & (DINKY_FLAG_PREV_PRESENT | DINKY_FLAG_PREV_TROUBLED));  // has_data, no group
                 cell->aoe_mask = -1;
                 cell->jflags = 0;
             }
+            if (!prev_present) {
+                dinky_insert_map_cell(state, mx, my);
+            }
+            bool prev_troubled = (cell->flags & DINKY_FLAG_PREV_TROUBLED) != 0;
+            bool current_is_junction = (cell->flags & 1) && cell->tag == d_dinky_cfg.tag_junction;
+            bool current_clips = current_is_junction && (cell->jflags & DINKY_JFLAG_CLIPS);
+            bool current_cogs = current_is_junction && (cell->jflags & DINKY_JFLAG_COGS);
+            bool current_no_team = !current_clips && !current_cogs;
+            if (current_clips || (prev_troubled && current_no_team)) {
+                dinky_add_troubled(state, mx, my);
+            }
+            cell->flags &= ~(DINKY_FLAG_PREV_PRESENT | DINKY_FLAG_PREV_TROUBLED);
             dinky_set_seen(state, mx, my);
         }
     }

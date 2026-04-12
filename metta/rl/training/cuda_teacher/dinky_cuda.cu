@@ -1,4 +1,6 @@
 #include <torch/extension.h>
+#include <c10/cuda/CUDAException.h>
+#include <c10/cuda/CUDAStream.h>
 #include <cuda_runtime.h>
 #include <cstring>
 
@@ -15,9 +17,15 @@ __global__ void dinky_step_kernel(
     DinkyAgentState* __restrict__ states, // [N]
     const bool* __restrict__ dones,       // [N] or nullptr
     int N, int T,
-    int map_w, int map_h,
+    int map_w, int map_h, int map_slot_capacity,
     DinkyCellCompact* __restrict__ global_map,  // [N * map_h * map_w]
-    uint32_t* __restrict__ global_seen          // [N * ((map_h * map_w + 31) / 32)]
+    uint32_t* __restrict__ global_seen,         // [N * ((map_h * map_w + 31) / 32)]
+    int32_t* __restrict__ global_map_slots,     // [N * map_h * map_w]
+    int32_t* __restrict__ global_map_insert_serial,  // [N * map_h * map_w]
+    int32_t* __restrict__ global_map_cell_for_serial,  // [N * map_h * map_w]
+    int32_t* __restrict__ global_map_slot_to_cell,  // [N * map_slot_capacity]
+    int16_t* __restrict__ global_astar_gscore,  // [N * map_h * map_w]
+    uint8_t* __restrict__ global_astar_meta     // [N * map_h * map_w]
 ) {
     int agent_id = blockIdx.x * blockDim.x + threadIdx.x;
     if (agent_id >= N) return;
@@ -28,13 +36,36 @@ __global__ void dinky_step_kernel(
     int seen_stride = (map_h * map_w + 31) / 32;
     state->map  = &global_map[agent_id * map_h * map_w];
     state->seen = &global_seen[agent_id * seen_stride];
+    state->map_slots = &global_map_slots[agent_id * map_h * map_w];
+    state->map_insert_serial = &global_map_insert_serial[agent_id * map_h * map_w];
+    state->map_cell_for_serial = &global_map_cell_for_serial[agent_id * map_h * map_w];
+    state->map_slot_to_cell = &global_map_slot_to_cell[agent_id * map_slot_capacity];
+    int16_t* astar_gscore = &global_astar_gscore[agent_id * map_h * map_w];
+    uint8_t* astar_meta = &global_astar_meta[agent_id * map_h * map_w];
     state->map_w = map_w;
     state->map_h = map_h;
+    state->map_slot_capacity = map_slot_capacity;
 
     // -------------------------------------------------------------------
     // Episode reset
     // -------------------------------------------------------------------
     if (agent_done(dones, agent_id)) {
+        DinkyCellCompact* map_buf = state->map;
+        uint32_t* seen_buf = state->seen;
+        int32_t* map_slots_buf = state->map_slots;
+        int32_t* map_insert_serial_buf = state->map_insert_serial;
+        int32_t* map_cell_for_serial_buf = state->map_cell_for_serial;
+        int32_t* map_slot_to_cell_buf = state->map_slot_to_cell;
+        *state = {};
+        state->map = map_buf;
+        state->seen = seen_buf;
+        state->map_slots = map_slots_buf;
+        state->map_insert_serial = map_insert_serial_buf;
+        state->map_cell_for_serial = map_cell_for_serial_buf;
+        state->map_slot_to_cell = map_slot_to_cell_buf;
+        state->map_w = map_w;
+        state->map_h = map_h;
+        state->map_slot_capacity = map_slot_capacity;
         state->first_step = 1;
         state->pos_x = 0; state->pos_y = 0;
         state->step = 0;
@@ -48,6 +79,9 @@ __global__ void dinky_step_kernel(
         state->troubled_head = 0; state->troubled_count = 0;
         state->num_last_actions = 0;
         state->need_heal = 0;
+        state->map_entry_count = 0;
+        state->map_table_mask = dinky_nim_table_mask_for_count(0);
+        dinky_clear_path(state);
 
         for (int y = 0; y < map_h; y++)
             for (int x = 0; x < map_w; x++) {
@@ -58,6 +92,16 @@ __global__ void dinky_step_kernel(
             }
         for (int j = 0; j < seen_stride; j++)
             state->seen[j] = 0;
+        for (int j = 0; j < map_h * map_w; j++) {
+            state->map_slots[j] = -1;
+            state->map_insert_serial[j] = -1;
+            state->map_cell_for_serial[j] = -1;
+            astar_gscore[j] = INT16_MAX;
+        }
+        for (int j = 0; j < map_slot_capacity; j++)
+            state->map_slot_to_cell[j] = -1;
+        for (int j = 0; j < map_h * map_w; j++)
+            astar_meta[j] = 0xFF;
         for (int j = 0; j < DINKY_MAX_SPECIAL; j++)
             state->specials[j] = {};
 
@@ -117,7 +161,7 @@ __global__ void dinky_step_kernel(
     // -------------------------------------------------------------------
     // Step 6: Decision tree
     // -------------------------------------------------------------------
-    int action = dinky_decide(state, &sf, agent_id);
+    int action = dinky_decide(state, &sf, agent_id, astar_gscore, astar_meta);
 
     // Step 7: Stuck prevention
     action = dinky_unstuck(state, action);
@@ -216,14 +260,21 @@ void dinky_set_config(
 // Agent state initialization kernel
 __global__ void dinky_init_states_kernel(
     DinkyAgentState* states, int N,
-    int map_w, int map_h,
+    int map_w, int map_h, int map_slot_capacity,
     DinkyCellCompact* global_map,
-    uint32_t* global_seen
+    uint32_t* global_seen,
+    int32_t* global_map_slots,
+    int32_t* global_map_insert_serial,
+    int32_t* global_map_cell_for_serial,
+    int32_t* global_map_slot_to_cell,
+    int16_t* global_astar_gscore,
+    uint8_t* global_astar_meta
 ) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= N) return;
     DinkyAgentState* s = &states[i];
 
+    *s = {};
     s->first_step = 1;
     s->pos_x = 0; s->pos_y = 0;
     s->step = 0;
@@ -237,7 +288,11 @@ __global__ void dinky_init_states_kernel(
     s->troubled_head = 0; s->troubled_count = 0;
     s->num_last_actions = 0;
     s->need_heal = 0;
-    s->rng_state = (uint32_t)(i + 1);
+    s->map_entry_count = 0;
+    s->map_table_mask = dinky_nim_table_mask_for_count(0);
+    s->map_slot_capacity = map_slot_capacity;
+    dinky_rng_init(s, i);
+    dinky_clear_path(s);
 
     // Set runtime map dimensions and external buffer pointers
     s->map_w = map_w;
@@ -245,6 +300,12 @@ __global__ void dinky_init_states_kernel(
     int seen_stride = (map_h * map_w + 31) / 32;
     s->map  = &global_map[i * map_h * map_w];
     s->seen = &global_seen[i * seen_stride];
+    s->map_slots = &global_map_slots[i * map_h * map_w];
+    s->map_insert_serial = &global_map_insert_serial[i * map_h * map_w];
+    s->map_cell_for_serial = &global_map_cell_for_serial[i * map_h * map_w];
+    s->map_slot_to_cell = &global_map_slot_to_cell[i * map_slot_capacity];
+    int16_t* astar_gscore = &global_astar_gscore[i * map_h * map_w];
+    uint8_t* astar_meta = &global_astar_meta[i * map_h * map_w];
 
     for (int y = 0; y < map_h; y++)
         for (int x = 0; x < map_w; x++) {
@@ -255,6 +316,16 @@ __global__ void dinky_init_states_kernel(
         }
     for (int j = 0; j < seen_stride; j++)
         s->seen[j] = 0;
+    for (int j = 0; j < map_h * map_w; j++) {
+        s->map_slots[j] = -1;
+        s->map_insert_serial[j] = -1;
+        s->map_cell_for_serial[j] = -1;
+        astar_gscore[j] = INT16_MAX;
+    }
+    for (int j = 0; j < map_slot_capacity; j++)
+        s->map_slot_to_cell[j] = -1;
+    for (int j = 0; j < map_h * map_w; j++)
+        astar_meta[j] = 0xFF;
     for (int j = 0; j < DINKY_MAX_SPECIAL; j++)
         s->specials[j] = {};
 
@@ -273,12 +344,24 @@ __global__ void dinky_init_states_kernel(
 
 torch::Tensor dinky_init_states_impl(
     int num_agents, torch::Device device,
-    int map_w, int map_h,
+    int map_w, int map_h, int map_slot_capacity,
     torch::Tensor global_map,
-    torch::Tensor global_seen
+    torch::Tensor global_seen,
+    torch::Tensor global_map_slots,
+    torch::Tensor global_map_insert_serial,
+    torch::Tensor global_map_cell_for_serial,
+    torch::Tensor global_map_slot_to_cell,
+    torch::Tensor global_astar_gscore,
+    torch::Tensor global_astar_meta
 ) {
     TORCH_CHECK(global_map.is_cuda(), "global_map must be on CUDA");
     TORCH_CHECK(global_seen.is_cuda(), "global_seen must be on CUDA");
+    TORCH_CHECK(global_map_slots.is_cuda(), "global_map_slots must be on CUDA");
+    TORCH_CHECK(global_map_insert_serial.is_cuda(), "global_map_insert_serial must be on CUDA");
+    TORCH_CHECK(global_map_cell_for_serial.is_cuda(), "global_map_cell_for_serial must be on CUDA");
+    TORCH_CHECK(global_map_slot_to_cell.is_cuda(), "global_map_slot_to_cell must be on CUDA");
+    TORCH_CHECK(global_astar_gscore.is_cuda(), "global_astar_gscore must be on CUDA");
+    TORCH_CHECK(global_astar_meta.is_cuda(), "global_astar_meta must be on CUDA");
 
     int64_t bytes = (int64_t)num_agents * sizeof(DinkyAgentState);
     auto options = torch::TensorOptions().dtype(torch::kUInt8).device(device);
@@ -287,10 +370,32 @@ torch::Tensor dinky_init_states_impl(
     DinkyAgentState* ptr = reinterpret_cast<DinkyAgentState*>(states.data_ptr<uint8_t>());
     DinkyCellCompact* map_ptr = reinterpret_cast<DinkyCellCompact*>(global_map.data_ptr<uint8_t>());
     uint32_t* seen_ptr = reinterpret_cast<uint32_t*>(global_seen.data_ptr<int32_t>());
+    int32_t* map_slots_ptr = global_map_slots.data_ptr<int32_t>();
+    int32_t* map_insert_serial_ptr = global_map_insert_serial.data_ptr<int32_t>();
+    int32_t* map_cell_for_serial_ptr = global_map_cell_for_serial.data_ptr<int32_t>();
+    int32_t* map_slot_to_cell_ptr = global_map_slot_to_cell.data_ptr<int32_t>();
+    int16_t* astar_gscore_ptr = global_astar_gscore.data_ptr<int16_t>();
+    uint8_t* astar_meta_ptr = global_astar_meta.data_ptr<uint8_t>();
 
     int threads = 128;
     int blocks = (num_agents + threads - 1) / threads;
-    dinky_init_states_kernel<<<blocks, threads>>>(ptr, num_agents, map_w, map_h, map_ptr, seen_ptr);
+    cudaStream_t stream = at::cuda::getCurrentCUDAStream();
+    dinky_init_states_kernel<<<blocks, threads, 0, stream>>>(
+        ptr,
+        num_agents,
+        map_w,
+        map_h,
+        map_slot_capacity,
+        map_ptr,
+        seen_ptr,
+        map_slots_ptr,
+        map_insert_serial_ptr,
+        map_cell_for_serial_ptr,
+        map_slot_to_cell_ptr,
+        astar_gscore_ptr,
+        astar_meta_ptr
+    );
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
 
     return states;
 }
@@ -300,9 +405,15 @@ void dinky_teacher_step(
     torch::Tensor actions,
     torch::Tensor states_flat,
     torch::optional<torch::Tensor> dones,
-    int map_w, int map_h,
+    int map_w, int map_h, int map_slot_capacity,
     torch::Tensor global_map,
-    torch::Tensor global_seen
+    torch::Tensor global_seen,
+    torch::Tensor global_map_slots,
+    torch::Tensor global_map_insert_serial,
+    torch::Tensor global_map_cell_for_serial,
+    torch::Tensor global_map_slot_to_cell,
+    torch::Tensor global_astar_gscore,
+    torch::Tensor global_astar_meta
 ) {
     TORCH_CHECK(observations.is_cuda(), "observations must be on CUDA");
     TORCH_CHECK(actions.is_cuda(), "actions must be on CUDA");
@@ -318,6 +429,12 @@ void dinky_teacher_step(
     DinkyAgentState* state_ptr = reinterpret_cast<DinkyAgentState*>(states_flat.data_ptr<uint8_t>());
     DinkyCellCompact* map_ptr = reinterpret_cast<DinkyCellCompact*>(global_map.data_ptr<uint8_t>());
     uint32_t* seen_ptr = reinterpret_cast<uint32_t*>(global_seen.data_ptr<int32_t>());
+    int32_t* map_slots_ptr = global_map_slots.data_ptr<int32_t>();
+    int32_t* map_insert_serial_ptr = global_map_insert_serial.data_ptr<int32_t>();
+    int32_t* map_cell_for_serial_ptr = global_map_cell_for_serial.data_ptr<int32_t>();
+    int32_t* map_slot_to_cell_ptr = global_map_slot_to_cell.data_ptr<int32_t>();
+    int16_t* astar_gscore_ptr = global_astar_gscore.data_ptr<int16_t>();
+    uint8_t* astar_meta_ptr = global_astar_meta.data_ptr<uint8_t>();
 
     const bool* dones_ptr = nullptr;
     if (dones.has_value() && dones->defined()) {
@@ -328,8 +445,27 @@ void dinky_teacher_step(
 
     int threads = 128;
     int blocks = (N + threads - 1) / threads;
-    dinky_step_kernel<<<blocks, threads>>>(obs_ptr, act_ptr, state_ptr, dones_ptr, N, T,
-                                           map_w, map_h, map_ptr, seen_ptr);
+    cudaStream_t stream = at::cuda::getCurrentCUDAStream();
+    dinky_step_kernel<<<blocks, threads, 0, stream>>>(
+        obs_ptr,
+        act_ptr,
+        state_ptr,
+        dones_ptr,
+        N,
+        T,
+        map_w,
+        map_h,
+        map_slot_capacity,
+        map_ptr,
+        seen_ptr,
+        map_slots_ptr,
+        map_insert_serial_ptr,
+        map_cell_for_serial_ptr,
+        map_slot_to_cell_ptr,
+        astar_gscore_ptr,
+        astar_meta_ptr
+    );
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
 // ---------------------------------------------------------------------------
@@ -341,4 +477,3 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("init_states", &dinky_init_states_impl, "Allocate and initialize dinky agent states on GPU");
     m.def("teacher_step", &dinky_teacher_step, "Run one dinky step for all agents");
 }
-
