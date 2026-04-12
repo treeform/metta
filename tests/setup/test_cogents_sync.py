@@ -163,6 +163,47 @@ def test_skills_sync_follows_symlinked_skill_dirs(tmp_path: Path) -> None:
     assert (sync_root / "codex-skills" / "symlinked-skill").resolve() == source_skill.resolve()
 
 
+def test_skills_sync_defaults_to_repo_local_skills(tmp_path: Path) -> None:
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo_root, check=True)
+
+    local_skill = repo_root / "skills" / "local-only"
+    local_skill.mkdir(parents=True)
+    (local_skill / "SKILL.md").write_text("# Local\n", encoding="utf-8")
+
+    catalog_skill = repo_root / ".local" / "skills-catalog" / "catalog-only"
+    catalog_skill.mkdir(parents=True)
+    (catalog_skill / "SKILL.md").write_text("# Catalog\n", encoding="utf-8")
+
+    setup_script = repo_root / "scripts" / "setup-cogents.sh"
+    setup_script.parent.mkdir(parents=True)
+    setup_script.write_text("#!/bin/bash\nset -euo pipefail\n", encoding="utf-8")
+    setup_script.chmod(0o755)
+
+    sync_root = tmp_path / "synced"
+    env = {
+        **os.environ,
+        "CLAUDE_SKILLS_DIR": str(sync_root / "claude-skills"),
+        "CODEX_SKILLS_DIR": str(sync_root / "codex-skills"),
+        "CLAUDE_AGENTS_DIR": str(sync_root / "claude-agents"),
+        "CODEX_AGENTS_DIR": str(sync_root / "codex-agents"),
+    }
+    subprocess.run(
+        ["bash", str(Path(__file__).resolve().parents[2] / "scripts" / "skills-sync.sh"), "--force"],
+        cwd=repo_root,
+        env=env,
+        check=True,
+    )
+
+    assert (sync_root / "claude-skills" / "local-only").is_symlink()
+    assert (sync_root / "claude-skills" / "local-only").resolve() == local_skill.resolve()
+    assert (sync_root / "codex-skills" / "local-only").is_symlink()
+    assert (sync_root / "codex-skills" / "local-only").resolve() == local_skill.resolve()
+    assert not (sync_root / "claude-skills" / "catalog-only").exists()
+    assert not (sync_root / "codex-skills" / "catalog-only").exists()
+
+
 def test_cogents_setup_check_installed_requires_checkout_layout(tmp_path: Path) -> None:
     repo_root = tmp_path / "repo"
     repo_root.mkdir()

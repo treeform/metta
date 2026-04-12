@@ -450,8 +450,9 @@
 
 # Requires SSH access to Metta-AI/cogents
 # Clones into ../cogents (sibling to metta/)
-# Wires .claude/skills, .codex/skills,
-# .cursor/skills, .cursor/agents, .agent/prompts</div>
+# Keeps .claude/skills and .codex/skills on repo-local skills/
+# Keeps .cursor/skills on the merged local catalog
+# Wires agents and prompts from cogents</div>
 
       <div class="step">
         <div class="step-num">1</div>
@@ -474,16 +475,18 @@
       <div class="panel-num">Global Sync</div>
       <div class="panel-title">Skills everywhere</div>
       <p class="panel-desc">
-        Claude Code also loads skills from <code>~/.claude/skills/</code> — your global user directory.
-        If you want cogents skills available in <em>every</em> project (not just metta), sync them globally.
+        Claude Code and Codex can also load skills from your global user directories.
+        Use the default sync when you want metta's repo-local skills available in <em>every</em> project.
+        If you want the merged metta+cogents catalog globally after a cogents update, pass it explicitly.
       </p>
 
       <span class="lbl">Sync to global Claude config</span>
       <div class="code-block">./scripts/skills-sync.sh
 
-# Copies skills to ~/.claude/skills/
+# By default syncs repo-local skills/ to ~/.claude/skills/
 # and ~/.codex/skills/
-# Run this after updating cogents</div>
+# To sync the merged catalog instead:
+# ./scripts/skills-sync.sh ./.local/skills-catalog</div>
 
       <span class="lbl">When to re-run</span>
       <div class="concept">
@@ -492,7 +495,7 @@
       </div>
       <div class="concept">
         <span class="concept-term">skills-sync</span>
-        <span class="concept-def">Run after pulling new skills from cogents, to propagate them to the global ~/.claude/skills/ directory.</span>
+        <span class="concept-def">Run with no path to sync repo-local metta skills globally. After a cogents update, pass <code>./.local/skills-catalog</code> explicitly if you want the merged catalog globally instead.</span>
       </div>
 
       <div class="annotation">
@@ -625,7 +628,7 @@ Steps:
       </div>
       <div class="step">
         <div class="step-num">5</div>
-        <div class="step-body"><strong>Global sync</strong> (optional): <code>./scripts/skills-sync.sh</code> copies the new skill into <code>~/.claude/skills/</code> so it's available in every project.</div>
+        <div class="step-body"><strong>Global sync</strong> (optional): use <code>./scripts/skills-sync.sh</code> for repo-local metta skills, or <code>./scripts/skills-sync.sh ./.local/skills-catalog</code> if you want the merged metta+cogents catalog available globally after updating cogents.</div>
       </div>
 
       <div class="annotation">

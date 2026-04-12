@@ -21,17 +21,14 @@ Symlink all skills from a directory to both Claude Code (`~/.claude/skills/`) an
 ```bash
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 
-# Use arg if provided. In metta, prefer the live merged catalog when available.
-if [ -d "$REPO_ROOT/.local/skills-catalog" ]; then
-  SKILLS_DIR="${1:-$REPO_ROOT/.local/skills-catalog}"
-else
-  SKILLS_DIR="${1:-$REPO_ROOT/skills}"
-fi
+# Use arg if provided. In metta, the default is repo-local skills.
+SKILLS_DIR="${1:-$REPO_ROOT/skills}"
 ```
 
-Verify the directory exists and contains skill subdirectories (dirs with `SKILL.md` inside). In metta, build the merged
-catalog first with `./scripts/setup-cogents.sh` so `SKILLS_DIR` includes both `skills/` and sibling `../cogents/skills`.
-Any skill directory with a `.private` file is skipped.
+Verify the directory exists and contains skill subdirectories (dirs with `SKILL.md` inside). In metta, `./scripts/skills-sync.sh`
+without an argument should sync repo-local `skills/` so Claude Code and Codex match the repo-local wiring.
+If you intentionally want the merged metta+cogents catalog instead, build it first with `./scripts/setup-cogents.sh` and then pass
+`$REPO_ROOT/.local/skills-catalog` explicitly. Any skill directory with a `.private` file is skipped.
 
 ## Step 2: Sync Symlinks
 

@@ -3,14 +3,16 @@
 # Skips any skill directory containing a .private file.
 #
 # Usage:
-#   ./scripts/skills-sync.sh
-#   ./scripts/skills-sync.sh --force         # Replace existing directories/links
-#   ./scripts/skills-sync.sh <path>          # Sync from a specific repo root or skills directory
+#   ./scripts/skills-sync.sh                 # Sync repo-local metta skills
+#   ./scripts/skills-sync.sh --force        # Replace existing directories/links
+#   ./scripts/skills-sync.sh ./.local/skills-catalog
+#                                           # Sync the merged local catalog explicitly
+#   ./scripts/skills-sync.sh <path>         # Sync from a specific repo root or skills directory
 
 set -euo pipefail
 
 FORCE=false
-COGENTS_OVERRIDE=""
+SOURCE_OVERRIDE=""
 
 for arg in "$@"; do
   case "$arg" in
@@ -18,23 +20,23 @@ for arg in "$@"; do
       FORCE=true
       ;;
     *)
-      COGENTS_OVERRIDE="$arg"
+      SOURCE_OVERRIDE="$arg"
       ;;
   esac
 done
 
-if [ -n "$COGENTS_OVERRIDE" ]; then
-  if [ -d "$COGENTS_OVERRIDE/skills" ]; then
-    SKILLS_DIR="$COGENTS_OVERRIDE/skills"
-    SUBAGENTS_DIR="$COGENTS_OVERRIDE/subagents"
+if [ -n "$SOURCE_OVERRIDE" ]; then
+  if [ -d "$SOURCE_OVERRIDE/skills" ]; then
+    SKILLS_DIR="$SOURCE_OVERRIDE/skills"
+    SUBAGENTS_DIR="$SOURCE_OVERRIDE/subagents"
   else
-    SKILLS_DIR="$COGENTS_OVERRIDE"
+    SKILLS_DIR="$SOURCE_OVERRIDE"
     SUBAGENTS_DIR=""
   fi
 else
   REPO_ROOT=$(git rev-parse --show-toplevel 2> /dev/null || pwd)
   "$REPO_ROOT/scripts/setup-cogents.sh"
-  SKILLS_DIR="$REPO_ROOT/.local/skills-catalog"
+  SKILLS_DIR="$REPO_ROOT/skills"
   COGENTS_DIR="${COGENTS_PATH:-$(dirname "$REPO_ROOT")/cogents}"
   if [ -d "$COGENTS_DIR/subagents" ]; then
     SUBAGENTS_DIR="$COGENTS_DIR/subagents"

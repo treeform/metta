@@ -33,6 +33,19 @@ metta status --components codex-plugins
 If you previously used the old global sync path for `pr.*` or `st.*`, remove those stale `~/.codex/skills/*` symlinks.
 The home-local Codex marketplace wiring is now the intended source for the migrated Graphite workflows.
 
+If you want to sync repo-local metta skills into your global Claude/Codex skill directories, run:
+
+```bash
+./scripts/skills-sync.sh
+```
+
+If you intentionally want to sync the merged local catalog instead, build it first and pass it explicitly:
+
+```bash
+./scripts/setup-cogents.sh
+./scripts/skills-sync.sh ./.local/skills-catalog
+```
+
 ### For Cursor
 
 The rule file at `.cursor/rules/skills.mdc` tells Cursor to discover the live catalog from `.cursor/skills/` instead of
