@@ -288,6 +288,22 @@ def test_marlbro_four_score_train_uses_even_odd_two_policy_split() -> None:
     assert tool.training_env.num_workers == 16
     assert tool.training_env.auto_workers is False
     assert tool.trainer.minibatch_size == 131072
+    assert "env_game/cogs/aligned.junction.held" not in tool.training_env.step_info_keys
+    assert "env_game/clips/aligned.junction.held" not in tool.training_env.step_info_keys
+    assert tool.training_env.step_info_keys[-5:] == (
+        "env_game/cogs_red/aligned.junction.held",
+        "env_game/cogs_blue/aligned.junction.held",
+        "env_game/cogs_green/aligned.junction.held",
+        "env_game/cogs_yellow/aligned.junction.held",
+        marlbro.four_score.FOUR_SCORE_HELD_AVG_METRIC,
+    )
+    assert tool.stats_reporter.default_zero_metrics == (
+        "env_game/cogs_red/aligned.junction.held",
+        "env_game/cogs_blue/aligned.junction.held",
+        "env_game/cogs_green/aligned.junction.held",
+        "env_game/cogs_yellow/aligned.junction.held",
+        marlbro.four_score.FOUR_SCORE_HELD_AVG_METRIC,
+    )
     assert tool.stats_reporter.progress_metric == "env_game/four_score/aligned.junction.held.avg"
     assert tool.stats_reporter.progress_metric_label == "held_avg"
 
@@ -305,6 +321,39 @@ def test_marlbro_four_score_train_uses_even_odd_two_policy_split() -> None:
     assert train_env.game.num_agents == 32
     assert train_env.game.obs.num_tokens == ObsConfig().num_tokens == 500
     assert tool.evaluator.simulations[0].env.game.num_agents == 32
+
+
+def test_marlbro_four_score_train_auto_generates_run_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured_prefixes: list[str] = []
+
+    def fake_auto_run_name(*, prefix: str) -> str:
+        captured_prefixes.append(prefix)
+        return f"{prefix}.generated"
+
+    monkeypatch.setattr(marlbro, "auto_run_name", fake_auto_run_name)
+
+    tool = marlbro.four_score_train()
+
+    assert tool.run == "fourscore_marlbro.generated"
+    assert tool.policy_assets["miner_policy"].run == "fourscore_marlbro.generated.miner_policy"
+    assert tool.policy_assets["aligner_policy"].run == "fourscore_marlbro.generated.aligner_policy"
+    assert captured_prefixes == ["fourscore_marlbro"]
+
+
+def test_marlbro_four_score_train_respects_num_teams_override() -> None:
+    tool = marlbro.four_score_train(cogs_per_team=1, num_teams=2)
+
+    assert tool.training_env.step_info_keys[-3:] == (
+        "env_game/cogs_red/aligned.junction.held",
+        "env_game/cogs_blue/aligned.junction.held",
+        marlbro.four_score.FOUR_SCORE_HELD_AVG_METRIC,
+    )
+    assert tool.stats_reporter.default_zero_metrics == (
+        "env_game/cogs_red/aligned.junction.held",
+        "env_game/cogs_blue/aligned.junction.held",
+        marlbro.four_score.FOUR_SCORE_HELD_AVG_METRIC,
+    )
+    assert tool.evaluator.simulations[0].env.game.num_agents == 2
 
 
 def test_marlbro_keeps_tournament_observation_surface() -> None:

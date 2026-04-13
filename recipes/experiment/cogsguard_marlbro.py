@@ -481,7 +481,7 @@ def legacy_benchmark_train(
 
 
 def four_score_train(
-    run: str | None = "relh.h200.fourscore.marlbro.4miner4aligner.50b.20260408a",
+    run: str | None = None,
     total_timesteps: int = 50_000_000_000,
     checkpoint_epoch_interval: int = 10,
     cogs_per_team: int = four_score.DEFAULT_COGS_PER_TEAM,
@@ -504,6 +504,7 @@ def four_score_train(
         max_steps=max_steps,
         include_eval_missions=False,
         include_fixed_maps=False,
+        run_name_prefix="fourscore_marlbro",
         slice_configs=(
             MarlbroSliceConfig(
                 name="miner_slice",
@@ -534,14 +535,7 @@ def four_score_train(
         num_teams=num_teams,
         max_steps=max_steps,
     )
-    tt.training_env.step_info_keys = tuple(
-        sorted(set(tt.training_env.step_info_keys + (four_score.FOUR_SCORE_HELD_AVG_METRIC,)))
-    )
-    tt.stats_reporter.default_zero_metrics = tt.stats_reporter.default_zero_metrics + (
-        four_score.FOUR_SCORE_HELD_AVG_METRIC,
-    )
-    tt.stats_reporter.progress_metric = four_score.FOUR_SCORE_HELD_AVG_METRIC
-    tt.stats_reporter.progress_metric_label = "held_avg"
+    four_score.configure_training_metrics(tt, num_teams=num_teams)
     return tt
 
 

@@ -6,6 +6,7 @@ from typing import Optional
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
+from cogames.games.cogs_vs_clips.game.teams.four_score import FourScoreVariant
 from cogames.games.cogs_vs_clips.game.teams.team import TeamVariant
 from cogames.games.cogs_vs_clips.missions.four_score import FourScoreMission
 from metta.agent.policy import PolicyArchitecture
@@ -22,6 +23,25 @@ DEFAULT_FORWARD_PASS_MINIBATCH_TARGET_SIZE = 32768
 DEFAULT_MINIBATCH_SIZE = 131072
 TEAM_NAMES = ("cogs_red", "cogs_blue", "cogs_green", "cogs_yellow")
 FOUR_SCORE_HELD_AVG_METRIC = "env_game/four_score/aligned.junction.held.avg"
+_BASE_HELD_METRICS = frozenset(
+    {
+        "env_game/cogs/aligned.junction.held",
+        "env_game/clips/aligned.junction.held",
+    }
+)
+_BASE_STEP_INFO_KEYS = tuple(key for key in cogsguard.LIVE_CVC_STEP_INFO_KEYS if key not in _BASE_HELD_METRICS)
+
+
+def held_metrics(*, num_teams: int) -> tuple[str, ...]:
+    return tuple(f"env_game/{team_name}/aligned.junction.held" for team_name in TEAM_NAMES[:num_teams])
+
+
+def configure_training_metrics(tool: tools.TrainTool, *, num_teams: int) -> None:
+    team_held_metrics = held_metrics(num_teams=num_teams)
+    tool.training_env.step_info_keys = _BASE_STEP_INFO_KEYS + team_held_metrics + (FOUR_SCORE_HELD_AVG_METRIC,)
+    tool.stats_reporter.default_zero_metrics = team_held_metrics + (FOUR_SCORE_HELD_AVG_METRIC,)
+    tool.stats_reporter.progress_metric = FOUR_SCORE_HELD_AVG_METRIC
+    tool.stats_reporter.progress_metric_label = "held_avg"
 
 
 def make_env(
@@ -39,7 +59,12 @@ def make_env(
         min_cogs=total_agents,
         max_cogs=total_agents,
         max_steps=max_steps,
-    ).with_variants([TeamVariant(team_sizes={name: cogs_per_team for name in TEAM_NAMES[:num_teams]})])
+    ).with_variants(
+        [
+            FourScoreVariant(num_teams=num_teams),
+            TeamVariant(team_sizes={name: cogs_per_team for name in TEAM_NAMES[:num_teams]}),
+        ]
+    )
     return mission.make_env()
 
 
@@ -104,14 +129,6 @@ def train(
     )
     tool.training_env.forward_pass_minibatch_target_size = int(forward_pass_minibatch_target_size)
     tool.trainer.minibatch_size = int(minibatch_size)
-    # Four-score splits held-junction stats across four teams, so expose a
-    # dedicated aggregate for CLI progress output that is directly comparable
-    # to the single-team Cogsguard held metric.
-    tool.training_env.step_info_keys = tuple(
-        sorted(set(tool.training_env.step_info_keys + (FOUR_SCORE_HELD_AVG_METRIC,)))
-    )
-    tool.stats_reporter.default_zero_metrics = tool.stats_reporter.default_zero_metrics + (FOUR_SCORE_HELD_AVG_METRIC,)
-    tool.stats_reporter.progress_metric = FOUR_SCORE_HELD_AVG_METRIC
-    tool.stats_reporter.progress_metric_label = "held_avg"
+    configure_training_metrics(tool, num_teams=num_teams)
     tool.evaluator.simulations = simulations(env=env, cogs_per_team=cogs_per_team, num_teams=num_teams)
     return tool
