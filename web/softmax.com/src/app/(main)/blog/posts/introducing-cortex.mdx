@@ -1,0 +1,119 @@
+---
+title: "Introducing Cortex: Composable Memory for RL Agents"
+date: 2026-04-08
+author: "Yatharth Agarwal and Subhojeet Pramanik"
+isDraft: true
+snippet: "Cortex is our modular framework for composing memory backbones for RL agents, making it practical to sweep across heterogeneous memory architectures while staying correct and performant."
+---
+
+At Softmax, we study how populations of agents learn to align with each other, developing the capacity to cooperate, specialise, and model each other in shared environments.
+
+The standard theory of model-free RL assumes a stationary environment—the transition dynamics are a fixed function. Multi-agent settings break this assumption completely. The transition dynamics depend on who you're playing with, and that changes between episodes—different partners, different dynamics. They also shift within episodes as other agents adapt, and those agents are adapting in part to you. To perform well, an agent needs to model other agents from within-episode observations and continuously adjust. This is **in-context learning**, and the choice of memory architecture heavily shapes what kind of in-context learning is possible.
+
+<!-- The standard theory of model-free RL assumes a stationary environment. Multi-agent settings break this assumption completely—multiple agents are learning simultaneously, so from any one agent's perspective, the environment is a moving target: the dynamics change as other agents adapt, and those agents are adapting in part to you. Agents need to learn not just from what they experienced during training, but also adapt within an episode to what they observe other agents to be doing. This is **in-context learning**, and memory architectures shape what kind of in-context learning is possible. -->
+
+![CleanShot 2026-02-13 at 01.01.44](https://hackmd.io/_uploads/By3FuD3Pbl.png)
+
+<!-- https://link.excalidraw.com/l/7Qg9AcXS3yx/4PFyKXaLHHe -->
+
+We needed a way to try different agent memory architectures while holding everything else fixed, so we built **Cortex**: a modular framework for composing memory backbones for RL agents.
+
+We plan to release Cortex as an open source project along with an accompanying paper. This post describes why we built Cortex and how it works.
+
+## The problem: sweeping across memory architectures
+
+Different memory architectures excel at some kinds of tasks—and struggle with other ones.
+
+- A linear SSM maintains a smooth, continuously-decaying summary of the past, which makes it natural for tracking slow-moving statistics like a partner's overall aggression level over hundreds of timesteps. But ask it to count how many times a specific event occurred and it struggles—maintaing an exact count requires sharp state updates, and exponential decay resists that.
+
+- An LSTM's learned gates can hold a counter in a state slot, writing sharply when a trigger occurs and holding the value otherwise. But LSTMs compress everything into a fixed-size state vector with no retrieval mechanism — if you need to recall what specifically happened 1000 steps ago, you can't ask for it.
+
+- A Transformer-XL, with its cached history and attention mechanism, can look back and retrieve that exact moment. But the cache stores every observation at full resolution whether it's useful or not. If the input stream is noisy or redundant, the cache fills with junk, and compute scales quadratically with cache size.
+
+These architectures represent fundamentally different approaches to memory: a summary to be maintained, a database to be queried, or a set of facts to be selectively written and held. And our research is increasingly suggesting that agents with access to multiple types of memory—heterogeneous architectures that mix, say, an attention expert with an SSM expert and a gated recurrence—develop richer behaviours than agents locked into any single memory type.
+
+This is particularly important to us in our multi-agent environments. The memory demands on agents are high—agents need to identify unfamiliar partners, model ongoing behaviour, and adapt within episodes. Getting the memory architecture right directly affects what our agents can learn and, therefore, what alignment dynamics we can study. We run many controlled experiments where the memory mechanism is the independent variable and everything else is held fixed.
+
+In practice, this kind of experimentation is painful. The memory mechanism is tightly coupled to everything around it—projection dimensions, normalisation, residual structure, state management. PyTorch gives you monolithic `nn.LSTM` modules that bundle recurrent logic with projection layers and state management. If you want to wrap an LSTM cell in a residual block with different normalization, or route tokens through a mixture of an LSTM expert and an attention expert, you're writing bespoke code from scratch every time.
+
+Cortex makes this composable. An mLSTM stack is `pattern="M"`. Transformer-XL? `pattern="X"`. A mixture-of-experts column where tokens route between AGaLiTe, mLSTM, and sLSTM experts? `pattern="AgMS"`. Enable stateful projections across the network? Append `^`. Stack it four layers deep? `num_layers=4`. Sweeping over architectures becomes sweeping over strings and parameters.
+
+Beyond avoiding bespoke code, Cortex provides the principled abstractions—a clean separation between the memory mechanism (Cells), the architectural scaffolding around it (Blocks), horizontal scaling via routing (Columns), and vertical scaling (Stacks)—so that new ideas compose with existing infrastructure rather than requiring a rewrite. A new recurrence from a paper you read this morning is a new Cell: implement the state update and it works with every Block, Column, and routing configuration that already exists.
+
+Cortex also takes care of certain subtle correctness concerns. Recurrent memory implementations are uniquely prone to bugs that don't crash, don't produce NaNs, and don't prevent training from converging—they just quietly produce agents that learn worse strategies. As one example: training in chunks means the gradient signal for long-range memory parameters gets cut off at chunk boundaries, which can invisibly bias the optimiser for short horizons. Cortex's eligibility trace machinery carries that signal across boundaries by maintaining forward traces as part of the recurrent state and hand-written backward passes inside custom autograd functions, mirrored across multiple backends (PyTorch, Triton, and CUDA) that must produce identical results. It zeros traces on mid-chunk environment resets and masks corrections at episode boundaries. Getting any of this wrong produces gradients that are finite, plausible-looking, and systematically biased toward short-term solutions. You'd never know unless you compared against a correct implementation.
+
+Lastly, it's about performance. Naive PyTorch recurrence loops are unusably slow at scale, and custom kernels can take weeks to write and verify. Cortex ships fused kernels—Triton for long training unrolls, CUDA for single-step rollout—for its core cells. You get practical training speeds without writing GPU code.
+
+<!-- When it begins to go from hours/days of engineering time to days/weeks of work is (A) finding hidden bugs, and (B) writing performant kernels. -->
+
+<!-- Each has characteristic strengths. LSTMs gate information flow through learned valves. Transformers attend over explicit history buffers. SSMs compress context into continuously-updated state vectors. Each represents a different *theory of what memory should be*. -->
+
+## How Cortex works
+
+Cortex separates the memory mechanism from the architectural scaffolding around it, using four abstractions:
+
+- **Cells** implement the recurrence equation — the state update itself. An LSTM cell, an attention cell, and a state-space cell all share the same interface: take input and state, return output and new state.
+
+- **Blocks** wrap a cell with projections, normalisation, residual connections, and gating. Separating this from the cell means you can swap the memory mechanism without touching anything else — or try a different residual structure without touching the cell.
+
+- **Columns** run multiple expert Blocks in parallel with learned routing. The key difference from standard MoE is that experts in the same column can use different cell types. Each expert isn't just a different set of weights—it's a different computational approach for memory.
+
+- **Stacks** compose Blocks and Columns sequentially for depth.
+
+All four levels share the same forward signature, so level can be composed with anything at any other. Your training loop doesn't need to care whether it's talking to a single LSTM or a four-layer MoE stack with heterogeneous memory experts—it's the same interface either way.
+
+![CleanShot 2026-02-13 at 00.51.57](https://hackmd.io/_uploads/r1fBIP2DZx.png)
+
+<!-- https://link.excalidraw.com/l/7Qg9AcXS3yx/3Y4Jr0fqYdi -->
+
+## What we found
+
+We think about memory cells along two axes.
+
+1. **Storage format** (how they represent state):
+   - **Content-addressable stores**. Cells like Transformer-XL, mLSTM, AGaLiTe keep history and retrieve by query—powerful but expensive.
+   - **Summary-state dynamic systems**. Cells like LSTM, sLSTM, AxonCell compress information into a fixed vector—cheap but lossy.
+   - **Local temporal filters**. Cells like causal and dilated convolutions capture short-range patterns only, but stream efficiently.
+2. **Learning signal span** (how they propagate learning signals and credit assignment over time)
+   - **BPTT-only**. Most cells depend entirely on gradients through the unrolled computation graph, which means truncated BPTT caps how far back they can learn from.
+   - **Trace-augmented**. AxonCell maintains eligibility traces and boundary corrections that carry credit assignment across chunk boundaries.
+
+Different tasks reward different mechanisms. Delayed recall (can you remember a token from many steps ago?) favour content-addressable cells, majority tracking (can you maintain a running count?) favour gated recurrences, and Dyck language recognition (can you track nested structure?) favour stack-like state.
+
+Heterogeneous columns were generally able to match or outperform any single cell type across the suite, and one combination—AGaLiTe, sLSTM, and AxonCell (`AgSA`)—has proven robust enough across tasks that we use it as our default.
+
+## Extending Cortex
+
+Cortex has made exploring new memory architectures easy.
+
+As an example, standard architectures put all recurrence in one place: the memory cells. Everything else—the projections that compute queries, keys, values, gates, FFN—uses static `nn.Linear` layers. Same transformation regardless of temporal context.
+
+We wanted to test whether making those projections temporally adaptive would help. So we built AxonLayer, a lightweight recurrent projection that replaces `nn.Linear(x)` with `nn.Linear(x) + AxonCell(x, state)`. Early results suggest this helps significantly under truncated training, where cross-boundary credit assignment is at a premium.
+
+We call the broader pattern **meta-recurrence**. It's a more distributed temporal inductive bias: instead of concentrating all sequential awareness in one module, temporal sensitivity pervades the architecture.
+
+In Cortex, toggling AxonLayer on is adding `^`—append it to any pattern string and every eligible projection in the architecture becomes stateful. Turning it off for a controlled comparison is removing one character.
+
+## Open-sourcing Cortex
+
+We're releasing Cortex because the RL community has largely standardised on a small number of memory backbones, and we think there's more to explore.
+
+Heterogeneous architectures in particular—columns that mix content-addressable, summary-state, and trace-augmented experts—seem underexplored relative to their potential.
+
+With Cortex, we aimed to make composing different memory architectures, sweeping over them, and extending to novel architectures easy, while staying correct and performant. Check out the code [on our public GitHub repository](https://github.com/Metta-AI/metta-public/tree/main/packages/cortex).
+
+If this is the kind of problem you want to spend your time on—deep RL, memory mechanisms, multi-agent environments, alignment—[we're hiring](https://softmax.com/jobs).
+
+## Appendix: The truncation problem
+
+**The truncation problem, concretely.** Recurrent RL is usually trained with truncated BPTT: unroll for somewhere between 64 to 256 steps, backprop, detach state, repeat. That is often fine for purely local effects. But in the RTU, some parameters control long-horizon memory dynamics, so their effect propagates far beyond one chunk. In our implementation, that includes both the dynamics parameters (`nu_log`, `theta_log`) and the input-map parameters (`w1/w2` in diagonal mode, `Wc1/Wc2` in full-rank mode). If gradients are naively truncated at chunk boundaries, optimization is biased toward short-horizon behavior.
+
+**The solution used here: carried eligibility traces + boundary correction.** During forward, the RTU carries forward-mode eligibility traces in recurrent state across chunks. During backward, it adds a boundary correction term that pairs the chunk-head adjoint (mapped one step back) with the traces carried in from previous chunks. That restores cross-chunk parameter credit assignment that detach would otherwise drop.
+
+This is where correctness is easiest to silently get wrong:
+
+We are pairing quantities from different chunks, with nontrivial indexing, sign conventions and a one-step adjoint mapping. Getting that slightly wrong means gradients can still look finite and plausible, while training quietly degrades.
+
+Resets make it harder. In vectorized rollouts, different batch elements can reset at different timesteps. The kernel must zero state/traces at those reset timesteps, and the boundary correction must be masked at chunk start for rows whose first timestep is a reset (no valid pre-chunk trace to pair against). Both are handled inside our streaming kernels.
+
+Implementation-wise, these are custom autograd functions with hand-written backward logic. Diagonal mode has PyTorch, Triton, and CUDA implementations; full-rank has PyTorch and CUDA. There are parity tests, but this remains the kind of machinery where small mistakes can pass basic sanity checks and still bias training.
