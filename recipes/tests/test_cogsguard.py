@@ -35,6 +35,44 @@ def _getattr_path(target: object, dotted_path: str) -> object:
     return current
 
 
+def _loss_surface_signature(
+    *,
+    losses,
+    trajectory_isolation,
+) -> tuple[tuple[str, ...], float, tuple[str, ...], object, tuple[tuple[str, tuple[str, ...]], ...]]:
+    ppo_actor = losses["ppo_actor"]
+    vibe_actor = losses.losses.get("ppo_vibe_actor")
+    vibe_signature = None
+    if vibe_actor is not None:
+        vibe_signature = (
+            vibe_actor.actor_name,
+            vibe_actor.log_prob_key,
+            vibe_actor.entropy_key,
+            float(vibe_actor.loss_coef),
+            tuple(vibe_actor.extra_action_keys),
+        )
+    return (
+        tuple(losses.losses.keys()),
+        float(ppo_actor.loss_coef),
+        tuple(ppo_actor.extra_action_keys),
+        vibe_signature,
+        tuple((slice_cfg.name, tuple(slice_cfg.losses)) for slice_cfg in trajectory_isolation.slices),
+    )
+
+
+def _assert_role_tool_loss_surface_matches_env(tool) -> None:
+    env = tool.evaluator.simulations[0].env
+    assert env is not None
+    before = _loss_surface_signature(losses=tool.trainer.losses, trajectory_isolation=tool.trajectory_isolation)
+    losses = tool.trainer.losses.model_copy(deep=True)
+    trajectory_isolation = tool.trajectory_isolation.model_copy(deep=True)
+    losses.configure_for_policy_env(
+        policy_env_info=PolicyEnvInterface.from_mg_cfg(env),
+        trajectory_isolation=trajectory_isolation,
+    )
+    assert _loss_surface_signature(losses=losses, trajectory_isolation=trajectory_isolation) == before
+
+
 class TestCogsguardEnvironment:
     """Test cogsguard environment creation and basic operation."""
 
@@ -395,8 +433,8 @@ def test_train_no_vibes_variant_disables_change_vibe_for_training_and_eval_envs(
     assert PolicyEnvInterface.from_mg_cfg(eval_env).vibe_action_names == []
 
 
-@pytest.mark.parametrize("factory_name", ["miner", "scout"])
-def test_role_train_defaults_keep_vibe_actions(factory_name: str) -> None:
+@pytest.mark.parametrize("factory_name", ["miner", "aligner", "scout", "scrambler"])
+def test_role_train_defaults_keep_vibe_actions_and_train_vibe_actor(factory_name: str) -> None:
     tool = getattr(cogsguard, factory_name)()
 
     envs: list = []
@@ -404,15 +442,20 @@ def test_role_train_defaults_keep_vibe_actions(factory_name: str) -> None:
 
     assert envs
     assert all(env.game.actions.change_vibe.enabled is True for env in envs)
-    assert not tool.trainer.losses.has_loss("ppo_vibe_actor")
+    assert tool.trainer.losses.has_loss("ppo_vibe_actor")
+    assert all(
+        ("ppo_vibe_actor" in slice_cfg.losses) == ("ppo_actor" in slice_cfg.losses)
+        for slice_cfg in tool.trajectory_isolation.slices
+    )
 
     eval_env = tool.evaluator.simulations[0].env
     assert eval_env is not None
     assert eval_env.game.actions.change_vibe.enabled is True
     assert PolicyEnvInterface.from_mg_cfg(eval_env).vibe_action_names
+    _assert_role_tool_loss_surface_matches_env(tool)
 
 
-@pytest.mark.parametrize("factory_name", ["miner", "scout"])
+@pytest.mark.parametrize("factory_name", ["miner", "aligner", "scout", "scrambler"])
 def test_role_train_no_vibes_variant_is_opt_in(factory_name: str) -> None:
     tool = getattr(cogsguard, factory_name)(
         variants=("no_objective", factory_name, "no_clips", "no_vibes"),
@@ -429,6 +472,21 @@ def test_role_train_no_vibes_variant_is_opt_in(factory_name: str) -> None:
     assert eval_env is not None
     assert eval_env.game.actions.change_vibe.enabled is False
     assert PolicyEnvInterface.from_mg_cfg(eval_env).vibe_action_names == []
+    _assert_role_tool_loss_surface_matches_env(tool)
+
+
+def test_role_train_teacher_slices_keep_vibe_actor_when_vibes_enabled() -> None:
+    tool = cogsguard.miner(
+        teacher=TeacherConfig(policy_uri="metta://policy/teacher", mode="scripted.eer_cloner.sliced"),
+    )
+
+    assert tool.scheduler is not None
+    assert tool.trainer.losses.has_loss("ppo_vibe_actor")
+    assert all(
+        ("ppo_vibe_actor" in slice_cfg.losses) == ("ppo_actor" in slice_cfg.losses)
+        for slice_cfg in tool.trajectory_isolation.slices
+    )
+    _assert_role_tool_loss_surface_matches_env(tool)
 
 
 def test_train_uses_tuned_defaults_as_single_source_of_truth() -> None:

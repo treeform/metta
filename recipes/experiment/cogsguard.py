@@ -704,7 +704,6 @@ def _make_role_train_tool(
     layout: _CogsGuardLayout,
     teacher: TeacherConfig,
     policy_architecture: Optional[PolicyArchitecture],
-    enable_vibe_actor_loss: bool = False,
 ) -> tools.TrainTool:
     curriculum = cc.bucketed(env)
     curriculum.add_bucket("game.map_builder.seed", [cc.Span(0, 1_000_000)])
@@ -720,9 +719,6 @@ def _make_role_train_tool(
         policy_assets={"learner0": PolicyAssetConfig(architecture=policy_architecture or default_architecture)},
     )
 
-    if enable_vibe_actor_loss and _vibe_actions_enabled(training_env_cfg=training_env_cfg):
-        _wire_vibe_actor_loss(trainer_cfg=trainer_cfg, slice_configs=tt.trajectory_isolation.slices)
-
     if teacher.enabled:
         scheduler_run_gates: list[LossRunGate] = []
         scheduler_rules: list[ScheduleRule] = []
@@ -737,6 +733,12 @@ def _make_role_train_tool(
             trajectory_isolation=tt.trajectory_isolation,
         )
         tt.scheduler = SchedulerConfig(run_gates=scheduler_run_gates, rules=scheduler_rules)
+
+    # Keep the recipe surface aligned with the trainer's canonical split-action wiring.
+    trainer_cfg.losses.configure_for_policy_env(
+        policy_env_info=PolicyEnvInterface.from_mg_cfg(env),
+        trajectory_isolation=tt.trajectory_isolation,
+    )
 
     return tt
 
@@ -891,7 +893,6 @@ def scrambler(
         layout=layout,
         teacher=resolved_teacher,
         policy_architecture=policy_architecture,
-        enable_vibe_actor_loss=True,
     )
 
     tt.stats_reporter.progress_metric = f"env_per_label_rewards/{env.label}"
