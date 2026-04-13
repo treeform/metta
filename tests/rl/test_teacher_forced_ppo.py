@@ -619,6 +619,100 @@ def test_ppo_critic_gtd_lambda_treats_truncateds_as_episode_boundaries() -> None
     assert shared["advantages_pg"][0, 0].item() == pytest.approx(10.0 - 0.0)
 
 
+def test_ppo_critic_mse_calls_compute_advantage_with_expected_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
+    registry = _PolicyRegistry(_ToyPolicy())
+    env = SimpleNamespace(single_action_space=gym_spaces.Discrete(4))
+    loss = PPOCriticConfig(critic_update="mse").create(
+        registry,
+        SimpleNamespace(),
+        env,
+        torch.device("cpu"),
+        "ppo_critic",
+    )
+    loss.attach_replay_buffer(SimpleNamespace(update=lambda *_args, **_kwargs: None))  # type: ignore[arg-type]
+
+    captured: dict[str, object] = {}
+
+    def fake_compute_advantage(
+        *,
+        values: torch.Tensor,
+        rewards: torch.Tensor,
+        dones: torch.Tensor,
+        importance_sampling_ratio: torch.Tensor,
+        advantages: torch.Tensor,
+        gamma: float,
+        gae_lambda: float,
+        device: torch.device,
+        vtrace_rho_clip: float = 1.0,
+        vtrace_c_clip: float = 1.0,
+    ) -> torch.Tensor:
+        captured.update(
+            values=values.clone(),
+            rewards=rewards.clone(),
+            dones=dones.clone(),
+            importance_sampling_ratio=importance_sampling_ratio.clone(),
+            advantages=advantages.clone(),
+            gamma=gamma,
+            gae_lambda=gae_lambda,
+            device=device,
+            vtrace_rho_clip=vtrace_rho_clip,
+            vtrace_c_clip=vtrace_c_clip,
+        )
+        return torch.full_like(advantages, 3.0)
+
+    monkeypatch.setattr("metta.rl.loss.ppo_critic.compute_advantage", fake_compute_advantage)
+
+    minibatch = TensorDict(
+        {
+            "values": torch.tensor([[1.0, 2.0, 3.0]], dtype=torch.float32),
+            "rewards": torch.tensor([[5.0, 6.0, 7.0]], dtype=torch.float32),
+            "reward_baseline": torch.tensor([[0.5, 1.5, 2.5]], dtype=torch.float32),
+            "dones": torch.tensor([[0.0, 1.0, 0.0]], dtype=torch.float32),
+            "truncateds": torch.tensor([[0.0, 0.0, 1.0]], dtype=torch.float32),
+            "actions": torch.zeros((1, 3), dtype=torch.int32),
+        },
+        batch_size=[1, 3],
+    )
+    shared = TensorDict(
+        {
+            "sampled_mb": minibatch,
+            "policy_td": TensorDict(
+                {"values": torch.tensor([[1.25, 2.25, 3.25]], dtype=torch.float32, requires_grad=True)},
+                batch_size=[1, 3],
+            ),
+            "indices": torch.zeros((1, 3), dtype=torch.long),
+            "advantages": torch.zeros((1, 3), dtype=torch.float32),
+        },
+        batch_size=[],
+    )
+    context = SimpleNamespace(
+        current_slice_cfg=TrajectoryIsolationSliceConfig(
+            name="default",
+            env_ratio=1.0,
+            policies=["learner0"],
+            losses=["ppo_critic"],
+        ),
+    )
+    context.current_slice_cfg.advantage.gamma = 0.91
+    context.current_slice_cfg.advantage.gae_lambda = 0.73
+    context.current_slice_cfg.advantage.vtrace_rho_clip = 0.67
+    context.current_slice_cfg.advantage.vtrace_c_clip = 0.59
+
+    loss.train(shared, context, mb_idx=0)
+
+    torch.testing.assert_close(captured["values"], minibatch["values"])
+    torch.testing.assert_close(captured["rewards"], minibatch["rewards"] - minibatch["reward_baseline"])
+    torch.testing.assert_close(captured["dones"], torch.tensor([[0.0, 1.0, 1.0]], dtype=torch.float32))
+    torch.testing.assert_close(captured["importance_sampling_ratio"], torch.ones((1, 3), dtype=torch.float32))
+    torch.testing.assert_close(captured["advantages"], torch.zeros((1, 3), dtype=torch.float32))
+    assert captured["gamma"] == 0.91
+    assert captured["gae_lambda"] == 0.73
+    assert captured["device"] == torch.device("cpu")
+    assert captured["vtrace_rho_clip"] == 0.67
+    assert captured["vtrace_c_clip"] == 0.59
+    torch.testing.assert_close(shared["advantages_pg"], torch.full((1, 3), 3.0, dtype=torch.float32))
+
+
 def test_pad_tensor_like_casts_dtype_to_rollout() -> None:
     slice_value = torch.zeros((2, 3), dtype=torch.int32)
     rollout_value = torch.zeros((2, 3), dtype=torch.long)

@@ -223,3 +223,44 @@ def test_rollout_phase_reads_stats_step_info_keys_from_env() -> None:
     result = loop.rollout_phase(env, context)
 
     assert result.raw_infos == [{"foo": 1.0}, {"foo": 2.0}]
+
+
+def test_rollout_phase_clears_stale_tensor_values_before_policy_writeback() -> None:
+    experience = _FakeExperience()
+    experience.buffer = TensorDict(
+        {
+            "actions": torch.full((2, 1), 9, dtype=torch.int64),
+            "stale_metric": torch.full((2, 1), 7.0, dtype=torch.float32),
+        },
+        batch_size=[2, 1],
+        device=torch.device("cpu"),
+    )
+    experience.store_keys = ["actions", "stale_metric"]
+
+    trajectory_isolator = _FakeTrajectoryIsolator()
+    env = _FakeEnv()
+    context = SimpleNamespace(
+        state=SimpleNamespace(avg_reward=torch.tensor([10.0, 20.0], dtype=torch.float32)),
+        stopwatch=lambda _name: nullcontext(),
+        training_env_id=None,
+        policy_assets=SimpleNamespace(policies={}, get=lambda _name: None),
+    )
+
+    loop = CoreTrainingLoop(
+        experience=experience,
+        losses={},
+        device=torch.device("cpu"),
+        context=context,
+        trajectory_isolator=trajectory_isolator,
+    )
+    loop.rollout_phase(env, context)
+
+    assert experience.stored_td is not None
+    torch.testing.assert_close(
+        experience.stored_td["actions"],
+        torch.zeros((2,), dtype=torch.int64),
+    )
+    torch.testing.assert_close(
+        experience.stored_td["stale_metric"],
+        torch.zeros((2,), dtype=torch.float32),
+    )

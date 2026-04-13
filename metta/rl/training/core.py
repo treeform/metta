@@ -461,7 +461,7 @@ class CoreTrainingLoop:
             info_rows = _normalize_info_rows(info)
             # Prepare data for policy
             with context.stopwatch("_rollout.td_prep"):
-                td = buffer_step[training_env_id].clone()
+                td = buffer_step[training_env_id].clone().zero_()
                 target_device = td.device
                 assert target_device is not None
                 all_inputs_pinned_cpu = all(x.device.type == "cpu" and x.is_pinned() for x in (o, r, d, t, ta))
