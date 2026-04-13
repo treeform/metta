@@ -54,24 +54,5 @@ def test_cogsguard_fap_recipe_keeps_loss_on_student_slice_for_sliced_teacher() -
     assert {gate.loss_instance_name for gate in tool.scheduler.run_gates} == {"teacher_led", "student_led"}
 
 
-def test_cogsguard_fap_recipe_copies_default_loss_config(monkeypatch) -> None:
-    captured: list[FutureAttributePredictionLossConfig] = []
-
-    def fake_train(**kwargs):
-        captured.append(kwargs["fap"])
-        return kwargs["fap"]
-
-    monkeypatch.setattr(cogsguard_fap.cogsguard_predictive, "train", fake_train)
-
-    first = cogsguard_fap.train()
-    first.loss_coef = 123.0
-    second = cogsguard_fap.train()
-
-    assert first is captured[0]
-    assert second is captured[1]
-    assert second is not first
-    assert second.loss_coef == cogsguard_fap.DEFAULT_FAP.loss_coef
-
-
 def test_cogsguard_fap_recipe_exposes_teacher_override() -> None:
     assert "teacher" in inspect.signature(cogsguard_fap.train).parameters

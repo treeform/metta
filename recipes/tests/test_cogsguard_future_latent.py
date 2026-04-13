@@ -6,6 +6,7 @@ from metta.agent.components.obs_shim import ObsShimBoxConfig
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policies.default_future_latent import DefaultFutureLatentConfig
 from metta.rl.loss.future_latent_ema import FutureLatentEMALossConfig
+from recipes.experiment import cogsguard as base_cogsguard
 from recipes.experiment import cogsguard_future_latent
 
 
@@ -47,7 +48,7 @@ def test_train_rebuilds_stale_future_latent_policy_components(policy_architectur
     assert architecture.components == []
 
 
-def test_replay_honors_max_steps() -> None:
-    tool = cogsguard_future_latent.replay(max_steps=123)
-
-    assert tool.sim.env.game.max_steps == 123
+def test_reuses_canonical_cogsguard_runtime_entrypoints() -> None:
+    assert cogsguard_future_latent.evaluate is base_cogsguard.evaluate
+    assert cogsguard_future_latent.play is base_cogsguard.play
+    assert cogsguard_future_latent.replay is base_cogsguard.replay

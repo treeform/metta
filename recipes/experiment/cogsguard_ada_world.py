@@ -20,8 +20,6 @@ def train(
     ada_world: AdaWorldLossConfig | dict[str, object] | None = None,
     **kwargs,
 ) -> tools.TrainTool:
-    if isinstance(teacher, dict):
-        teacher = TeacherConfig.model_validate(teacher)
     if isinstance(ada_world, dict):
         ada_world = AdaWorldLossConfig.model_validate(ada_world)
     return cogsguard_predictive.train(
@@ -31,30 +29,11 @@ def train(
         num_agents=num_agents,
         max_steps=max_steps,
         teacher=teacher,
-        ada_world=DEFAULT_ADA_WORLD if ada_world is None else ada_world,
+        ada_world=ada_world,
         **kwargs,
     )
 
 
-def evaluate(
-    policy_uris: str | Sequence[str] | None = None,
-    variants: str | Sequence[str] | None = None,
-    layout: base_cogsguard._CogsGuardLayout = base_cogsguard.DEFAULT_LAYOUT,
-) -> tools.EvaluateTool:
-    return base_cogsguard.evaluate(policy_uris=policy_uris, variants=variants, layout=layout)
-
-
-def play(
-    policy_uri: str | None = None,
-    variants: str | Sequence[str] | None = None,
-    layout: base_cogsguard._CogsGuardLayout = base_cogsguard.DEFAULT_LAYOUT,
-) -> tools.PlayTool:
-    return base_cogsguard.play(policy_uri=policy_uri, variants=variants, layout=layout)
-
-
-def replay(
-    policy_uri: str | None = None,
-    variants: str | Sequence[str] | None = None,
-    layout: base_cogsguard._CogsGuardLayout = base_cogsguard.DEFAULT_LAYOUT,
-) -> tools.ReplayTool:
-    return base_cogsguard.replay(policy_uri=policy_uri, variants=variants, layout=layout)
+evaluate = base_cogsguard.evaluate
+play = base_cogsguard.play
+replay = base_cogsguard.replay

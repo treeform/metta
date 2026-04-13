@@ -25,8 +25,6 @@ def train(
     efficientzero_consistency_hidden: int = DEFAULT_EFFICIENTZERO_CONSISTENCY_HIDDEN,
     **kwargs: Any,
 ) -> tools.TrainTool:
-    if isinstance(teacher, dict):
-        teacher = TeacherConfig.model_validate(teacher)
     return cogsguard_future_latent.train(
         variants=variants,
         layout=layout,
@@ -41,25 +39,6 @@ def train(
     )
 
 
-def evaluate(
-    policy_uris: str | Sequence[str] | None = None,
-    variants: str | Sequence[str] | None = None,
-    layout: base_cogsguard._CogsGuardLayout = base_cogsguard.DEFAULT_LAYOUT,
-) -> tools.EvaluateTool:
-    return base_cogsguard.evaluate(policy_uris=policy_uris, variants=variants, layout=layout)
-
-
-def play(
-    policy_uri: str | None = None,
-    variants: str | Sequence[str] | None = None,
-    layout: base_cogsguard._CogsGuardLayout = base_cogsguard.DEFAULT_LAYOUT,
-) -> tools.PlayTool:
-    return base_cogsguard.play(policy_uri=policy_uri, variants=variants, layout=layout)
-
-
-def replay(
-    policy_uri: str | None = None,
-    variants: str | Sequence[str] | None = None,
-    layout: base_cogsguard._CogsGuardLayout = base_cogsguard.DEFAULT_LAYOUT,
-) -> tools.ReplayTool:
-    return base_cogsguard.replay(policy_uri=policy_uri, variants=variants, layout=layout)
+evaluate = base_cogsguard.evaluate
+play = base_cogsguard.play
+replay = base_cogsguard.replay

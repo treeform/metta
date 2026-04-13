@@ -10,6 +10,7 @@ from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.loss.muesli import MuesliConfig
 from metta.rl.training.teacher import TeacherConfig
+from recipes.experiment import cogsguard as base_cogsguard
 from recipes.experiment import cogsguard_predictive
 from recipes.experiment.cogsguard import (
     DEFAULT_INCLUDE_EVAL_MISSIONS,
@@ -42,12 +43,11 @@ def train(
     sweep_mode: bool = True,
     **kwargs: Any,
 ) -> tools.TrainTool:
-    resolved_muesli = DEFAULT_MUESLI if muesli is None else MuesliConfig.model_validate(muesli)
     return cogsguard_predictive.train(
         mode="muesli",
         policy_architecture=policy_architecture,
         teacher=teacher,
-        muesli=resolved_muesli,
+        muesli=MuesliConfig.model_validate(muesli) if muesli is not None else None,
         variants=variants,
         layout=layout,
         num_agents=num_agents,
@@ -62,17 +62,6 @@ def train(
     )
 
 
-def evaluate(
-    policy_uris: str | Sequence[str] | None = None,
-    variants: str | Sequence[str] | None = None,
-    layout: _CogsGuardLayout = DEFAULT_LAYOUT,
-) -> tools.EvaluateTool:
-    return cogsguard_predictive.evaluate(policy_uris=policy_uris, variants=variants, layout=layout)
-
-
-def play(
-    policy_uri: str | None = None,
-    variants: str | Sequence[str] | None = None,
-    layout: _CogsGuardLayout = DEFAULT_LAYOUT,
-) -> tools.PlayTool:
-    return cogsguard_predictive.play(policy_uri=policy_uri, variants=variants, layout=layout)
+evaluate = base_cogsguard.evaluate
+play = base_cogsguard.play
+replay = base_cogsguard.replay
