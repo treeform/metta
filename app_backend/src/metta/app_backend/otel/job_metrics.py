@@ -86,6 +86,7 @@ class JobMetrics:
         )
         self._running_counts: dict[str, int] = {}
         self._outstanding_counts: dict[tuple[str, str], int] = {}
+        self._oldest_pending_age: dict[str, float] = {}
         meter.create_observable_gauge(
             "job.running_count",
             callbacks=[self._observe_running_count],
@@ -98,6 +99,12 @@ class JobMetrics:
             description="Jobs by status (pending/dispatched/running)",
             unit="1",
         )
+        meter.create_observable_gauge(
+            "job.oldest_pending_age",
+            callbacks=[self._observe_oldest_pending_age],
+            description="Age in seconds of the oldest pending job",
+            unit="s",
+        )
 
     def _observe_running_count(self, options: CallbackOptions) -> Iterable[Observation]:
         del options
@@ -108,6 +115,11 @@ class JobMetrics:
         del options
         snapshot = dict(self._outstanding_counts)
         return [Observation(count, {"job_type": jt, "status": st}) for (jt, st), count in snapshot.items()]
+
+    def _observe_oldest_pending_age(self, options: CallbackOptions) -> Iterable[Observation]:
+        del options
+        snapshot = dict(self._oldest_pending_age)
+        return [Observation(age, {"job_type": jt}) for jt, age in snapshot.items()]
 
     def record_event_processing_lag(self, created_at: datetime, processed_at: datetime, job_type: str = "") -> None:
         c = created_at.replace(tzinfo=UTC) if created_at.tzinfo is None else created_at
@@ -204,6 +216,28 @@ class JobMetrics:
             return
         result = session.execute(self._counts_query(job_types))
         self._apply_counts(result.all(), job_types)
+
+    def update_oldest_pending_age(self, session: Session, job_types: set[JobType]) -> None:
+        if not job_types:
+            return
+        stmt = (
+            select(JobRequest.job_type, func.min(col(JobRequest.created_at)))
+            .where(col(JobRequest.status) == JobStatus.pending)
+            .where(col(JobRequest.job_type).in_(job_types))
+            .group_by(JobRequest.job_type)
+        )
+        rows = session.execute(stmt).all()
+        oldest_by_type: dict[JobType, datetime | None] = {jt: None for jt in job_types}
+        for job_type, oldest_created in rows:
+            oldest_by_type[job_type] = oldest_created
+        now = datetime.now(UTC)
+        for job_type in job_types:
+            oldest = oldest_by_type.get(job_type)
+            if oldest is None:
+                self._oldest_pending_age.pop(job_type.value, None)
+            else:
+                t = oldest.replace(tzinfo=UTC) if oldest.tzinfo is None else oldest
+                self._oldest_pending_age[job_type.value] = max((now - t).total_seconds(), 0.0)
 
 
 @lru_cache

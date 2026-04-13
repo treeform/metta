@@ -891,10 +891,14 @@ def _pick_winner(events: list[K8sEvent]) -> K8sEvent:
     return best
 
 
-def _process_batch(executor: ThreadPoolExecutor, cfg_dispatch) -> int:
+def _process_batch(executor: ThreadPoolExecutor, cfg_dispatch, refresh_gauges: bool = False) -> int:
     engine = _get_db_engine()
     with Session(engine, expire_on_commit=False) as session:
         events = _fetch_unprocessed_events(session)
+        if refresh_gauges:
+            metrics = get_job_metrics()
+            metrics.update_running_counts(session, {JobType.episode})
+            metrics.update_oldest_pending_age(session, {JobType.episode})
         if not events:
             return 0
 
@@ -996,12 +1000,6 @@ def _reconcile_stale_jobs(core_v1: client.CoreV1Api):
         )
 
 
-def _refresh_outstanding_gauges() -> None:
-    engine = _get_db_engine()
-    with Session(engine) as session:
-        get_job_metrics().update_running_counts(session, {JobType.episode})
-
-
 def run_event_processor():
     cfg = get_dispatch_config()
     start_health_server()
@@ -1018,8 +1016,8 @@ def run_event_processor():
             try:
                 _refresh_backlog_metrics_best_effort()
                 now = time.monotonic()
-                if now - last_gauge_refresh >= GAUGE_REFRESH_INTERVAL_SECONDS:
-                    _refresh_outstanding_gauges()
+                refresh_gauges = now - last_gauge_refresh >= GAUGE_REFRESH_INTERVAL_SECONDS
+                if refresh_gauges:
                     last_gauge_refresh = now
                 clients = _get_k8s_clients()
                 if clients is None:
@@ -1028,7 +1026,7 @@ def run_event_processor():
                     continue
                 core_v1, _ = clients
 
-                processed = _process_batch(executor, cfg)
+                processed = _process_batch(executor, cfg, refresh_gauges=refresh_gauges)
                 if processed > 0:
                     logger.info(f"Processed {processed} events")
                 else:

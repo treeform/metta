@@ -16,6 +16,7 @@ from devops.datadog.monitors.tournament import (
     dispatch_activity_drop_monitor,
     episode_recording_failures_monitor,
     latest_compat_runner_stale_monitor,
+    oldest_pending_job_monitor,
     unscored_completed_matches_monitor,
 )
 from devops.stable.stable_check_metrics import (
@@ -85,6 +86,17 @@ def test_tournament_progress_monitors_config() -> None:
     assert f"compat_version:{LATEST_COMPAT_VERSION}" in compat["query"]
     assert compat["thresholds"]["critical"] == 1
     assert WEBHOOK_ALERTS in compat["message"]
+
+
+def test_oldest_pending_job_monitor_config() -> None:
+    config = oldest_pending_job_monitor().to_dict()
+    assert config["name"] == "[Tournament] Oldest Pending Job Age"
+    assert config["type"] == "query alert"
+    assert "job.oldest_pending_age" in config["query"]
+    assert "service:observatory-backend,env:production,job_type:episode" in config["query"]
+    assert config["thresholds"]["critical"] == 900
+    assert config["thresholds"]["warning"] == 600
+    assert WEBHOOK_ALERTS in config["message"]
 
 
 def test_monitor_names_are_unique() -> None:

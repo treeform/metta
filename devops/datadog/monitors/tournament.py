@@ -31,6 +31,7 @@ def get_monitors() -> list[Monitor]:
         job_daily_cost_monitor(),
         episode_recording_failures_monitor(),
         episode_length_spike_monitor(),
+        oldest_pending_job_monitor(),
     ]
 
 
@@ -308,4 +309,39 @@ def episode_length_spike_monitor() -> Monitor:
             include_tags=False,
             require_full_window=True,
         ),
+    )
+
+
+def oldest_pending_job_monitor() -> Monitor:
+    """Monitor for jobs stuck in pending state too long.
+
+    Alerts when the oldest pending job has been waiting more than 15 minutes,
+    indicating dispatch stalls or resource exhaustion. Replaces the old
+    outstanding_count monitors which couldn't distinguish burst scheduling
+    from actual backlogs.
+    """
+    return Monitor(
+        name="[Tournament] Oldest Pending Job Age",
+        type=MonitorType.QUERY_ALERT,
+        query=f"max(last_5m):max:job.oldest_pending_age{{{TOURNAMENT_EPISODE_METRIC_FILTER}}} > 900",
+        message=(
+            "Oldest pending job has been waiting {{value}}s (>15 minutes).\n\n"
+            "This indicates jobs are not being dispatched, unlike burst scheduling "
+            "which is normal and self-resolving.\n\n"
+            "Check:\n"
+            "- K8s node availability / autoscaling\n"
+            "- Job dispatcher health\n"
+            "- https://observatory.softmax-research.net/episode-jobs?status=pending\n\n"
+            f"{WEBHOOK_ALERTS}"
+        ),
+        tags=["service:tournament"],
+        priority=2,
+        thresholds={"critical": 900, "warning": 600},
+        options=MonitorOptions(
+            notify_no_data=False,
+            renotify_interval=30,
+            include_tags=False,
+            require_full_window=True,
+        ),
+        status_page=StatusPageMapping(page_id=STATUS_PAGE_ID, component_id=COMPONENT_MATCH_QUEUE),
     )
