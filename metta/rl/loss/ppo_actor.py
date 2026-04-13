@@ -92,6 +92,8 @@ class PPOActor(Loss):
         if ratio is None:
             logratio = torch.clamp(new_logprob - old_logprob, -10, 10)
             ratio = logratio.exp()
+        else:
+            logratio = ratio.log()
 
         pg_loss1 = -advantages * ratio
         pg_loss2 = -advantages * torch.clamp(
@@ -101,8 +103,7 @@ class PPOActor(Loss):
         )
         pg_loss = torch.max(pg_loss1, pg_loss2).mean()
 
-        logratio_metric = new_logprob - old_logprob
-        approx_kl = ((ratio - 1) - logratio_metric).mean()
+        approx_kl = ((ratio - 1) - logratio).mean()
         clipfrac = ((ratio - 1.0).abs() > self.cfg.clip_coef).float().mean()
         return pg_loss, ratio, approx_kl, clipfrac
 

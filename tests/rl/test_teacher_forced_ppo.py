@@ -273,6 +273,114 @@ def test_ppo_critic_teacher_rho_uses_behavior_logprob() -> None:
     assert loss.loss_tracker["teacher_td_lambda_rho_clipfrac"][-1] == 1.0
 
 
+def test_ppo_actor_approx_kl_uses_supplied_joint_ratio() -> None:
+    registry = _PolicyRegistry(_ToyPolicy())
+    env = SimpleNamespace(single_action_space=gym_spaces.Discrete(4))
+    actor = _actor_losses(registry=registry, env=env)["ppo_actor"]
+
+    primary_logratio = torch.tensor([[0.2, -0.1]], dtype=torch.float32)
+    vibe_logratio = torch.tensor([[0.3, 0.4]], dtype=torch.float32)
+    joint_logratio = primary_logratio + vibe_logratio
+    ratio = joint_logratio.exp()
+
+    _, _, approx_kl, _ = actor._ppo_policy_loss(
+        advantages=torch.ones_like(primary_logratio),
+        old_logprob=torch.zeros_like(primary_logratio),
+        new_logprob=primary_logratio,
+        ratio=ratio,
+    )
+
+    expected = ((ratio - 1.0) - joint_logratio).mean()
+    torch.testing.assert_close(approx_kl, expected)
+
+
+def test_ppo_critic_mse_compute_advantage_passes_full_signature(monkeypatch: pytest.MonkeyPatch) -> None:
+    registry = _PolicyRegistry(_ToyPolicy())
+    env = SimpleNamespace(single_action_space=gym_spaces.Discrete(4))
+    cfg = PPOCriticConfig(critic_update="mse")
+    loss = cfg.create(registry, SimpleNamespace(), env, torch.device("cpu"), "ppo_critic")
+
+    captured: dict[str, object] = {}
+
+    def fake_compute_advantage(
+        *,
+        values: torch.Tensor,
+        rewards: torch.Tensor,
+        dones: torch.Tensor,
+        importance_sampling_ratio: torch.Tensor,
+        advantages: torch.Tensor,
+        gamma: float,
+        gae_lambda: float,
+        device: torch.device,
+        vtrace_rho_clip: float = 1.0,
+        vtrace_c_clip: float = 1.0,
+    ) -> torch.Tensor:
+        captured.update(
+            {
+                "values": values.clone(),
+                "rewards": rewards.clone(),
+                "dones": dones.clone(),
+                "importance_sampling_ratio": importance_sampling_ratio.clone(),
+                "advantages": advantages.clone(),
+                "gamma": gamma,
+                "gae_lambda": gae_lambda,
+                "device": device,
+                "vtrace_rho_clip": vtrace_rho_clip,
+                "vtrace_c_clip": vtrace_c_clip,
+            }
+        )
+        return advantages + 2.0
+
+    monkeypatch.setattr("metta.rl.loss.ppo_critic.compute_advantage", fake_compute_advantage)
+
+    minibatch = TensorDict(
+        {
+            "values": torch.tensor([[0.5, 1.0, -0.5]], dtype=torch.float32),
+            "rewards": torch.tensor([[1.0, 0.0, 2.0]], dtype=torch.float32),
+            "reward_baseline": torch.tensor([[0.25, 0.25, 0.25]], dtype=torch.float32),
+            "dones": torch.tensor([[0.0, 1.0, 0.0]], dtype=torch.float32),
+            "truncateds": torch.tensor([[0.0, 0.0, 1.0]], dtype=torch.float32),
+        },
+        batch_size=[1, 3],
+    )
+    policy_td = TensorDict(
+        {
+            "values": torch.tensor([[1.5, -0.5, 0.0]], dtype=torch.float32),
+        },
+        batch_size=[1, 3],
+    )
+    context = SimpleNamespace(
+        current_slice_cfg=TrajectoryIsolationSliceConfig(
+            name="student",
+            env_ratio=1.0,
+            policies=["learner0"],
+            primary_policy="learner0",
+            losses=["ppo_critic"],
+        ),
+    )
+    shared = TensorDict(
+        {
+            "sampled_mb": minibatch,
+            "policy_td": policy_td,
+            "advantages": torch.tensor([[0.1, 0.2, 0.3]], dtype=torch.float32),
+        },
+        batch_size=[],
+    )
+
+    loss._ensure_advantages_pg(shared, context)
+
+    assert captured["gamma"] == pytest.approx(float(context.current_slice_cfg.advantage.gamma))
+    assert captured["gae_lambda"] == pytest.approx(float(context.current_slice_cfg.advantage.gae_lambda))
+    assert captured["device"] == torch.device("cpu")
+    assert captured["vtrace_rho_clip"] == pytest.approx(float(context.current_slice_cfg.advantage.vtrace_rho_clip))
+    assert captured["vtrace_c_clip"] == pytest.approx(float(context.current_slice_cfg.advantage.vtrace_c_clip))
+    torch.testing.assert_close(captured["rewards"], minibatch["rewards"] - minibatch["reward_baseline"])
+    torch.testing.assert_close(
+        shared["advantages_pg"],
+        torch.tensor([[2.1, 2.2, 2.3]], dtype=torch.float32),
+    )
+
+
 def test_ppo_critic_td_lambda_offpolicy_applies_to_student_slices() -> None:
     policy = _ToyPolicy()
     registry = _PolicyRegistry(policy)

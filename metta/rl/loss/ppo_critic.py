@@ -189,14 +189,16 @@ class PPOCritic(Loss):
                 )
 
                 shared_loss_data["advantages_pg"] = compute_advantage(
-                    values_for_adv,
-                    centered_rewards,
-                    episode_boundaries,
-                    importance_sampling_ratio,
-                    shared_loss_data["advantages"].clone(),
-                    advantage_cfg.gamma,
-                    advantage_cfg.vtrace_rho_clip,
-                    advantage_cfg.vtrace_c_clip,
+                    values=values_for_adv,
+                    rewards=centered_rewards,
+                    dones=episode_boundaries,
+                    importance_sampling_ratio=importance_sampling_ratio,
+                    advantages=shared_loss_data["advantages"].clone(),
+                    gamma=float(advantage_cfg.gamma),
+                    gae_lambda=float(advantage_cfg.gae_lambda),
+                    device=self.device,
+                    vtrace_rho_clip=float(advantage_cfg.vtrace_rho_clip),
+                    vtrace_c_clip=float(advantage_cfg.vtrace_c_clip),
                 )
                 minibatch["returns"] = (values_for_adv + shared_loss_data["advantages_pg"]).detach()
 
