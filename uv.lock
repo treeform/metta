@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-04-03T00:54:07.446622Z"
+exclude-newer = "2026-04-03T17:38:58.551804Z"
 exclude-newer-span = "P1W"
 
 [manifest]
@@ -430,21 +430,21 @@ wheels = [
 
 [[package]]
 name = "aws-cdk-cloud-assembly-schema"
-version = "53.12.0"
+version = "53.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jsii" },
     { name = "publication" },
     { name = "typeguard" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8a/96/e03bceab04c11e33e042c0abd206ea5e7198b0677712963990da64bd3af9/aws_cdk_cloud_assembly_schema-53.12.0.tar.gz", hash = "sha256:b183af9225b31c952f316f86ff61303c0a3911135d5a6d96adedc47dd472e7cc", size = 210908, upload-time = "2026-04-01T21:39:11.782Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/63/42/095e6ee33d23c1799a43d998008c120e62506cb9e7e7bbd29a4717f5ae4e/aws_cdk_cloud_assembly_schema-53.13.0.tar.gz", hash = "sha256:d0f4ed7f8122f57d62983c0274d10480909e4b15362d28ff1f9b505e2bd92a72", size = 210925, upload-time = "2026-04-03T15:43:53.84Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/65/73/18027493e1e827f5b65a8d5d91c26f78471b8331041eb15ce87428440c43/aws_cdk_cloud_assembly_schema-53.12.0-py3-none-any.whl", hash = "sha256:cf1b95e953b2e0f6b845c8313ae5f2e6380db79abc6ef88a3982a6b942064a65", size = 210664, upload-time = "2026-04-01T21:39:10.507Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/60/b533fbe43938ec0b90c6b036956d3d13fda916675d6d18266bc2628721bc/aws_cdk_cloud_assembly_schema-53.13.0-py3-none-any.whl", hash = "sha256:b6612da9451a23e1f1ddacfe94dc5359b5ca42bad91a923b04a3d12e14078016", size = 210668, upload-time = "2026-04-03T15:43:52.217Z" },
 ]
 
 [[package]]
 name = "aws-cdk-lib"
-version = "2.247.0"
+version = "2.248.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aws-cdk-asset-awscli-v1" },
@@ -455,9 +455,9 @@ dependencies = [
     { name = "publication" },
     { name = "typeguard" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/64/2e/ae7511963e9b7988cccd69c4390a51d0dd7f9b6f51526eda1e44a70dd6ae/aws_cdk_lib-2.247.0.tar.gz", hash = "sha256:bebeeb91f0d84ebbedcf2746627ce55e65f964274f9e46d8f34d4254045d15c4", size = 48733642, upload-time = "2026-04-02T12:14:32.249Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/70/42/a8250f31763adb21acb90088b99f7f37c3b8d09c3fd94dc631c0e69d9463/aws_cdk_lib-2.248.0.tar.gz", hash = "sha256:a00c73bfa6865ef62d700d6f97dd4124979ccfe69dc1ef70f2526aa49c52bbc8", size = 48734274, upload-time = "2026-04-03T07:35:05.438Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c8/96/aacf76ff2e055b4dc97b492b3046c7d6034056a579091d6f1d1c3516de59/aws_cdk_lib-2.247.0-py3-none-any.whl", hash = "sha256:1131675fa6caef5a6d3e259ad01e8d2de7e0887311d1c17133b72422167b7d65", size = 49395496, upload-time = "2026-04-02T12:13:50.903Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/0b/41b0979581668c709b01a7d26f9c2716031f2b0c53ad5a01341160c631b0/aws_cdk_lib-2.248.0-py3-none-any.whl", hash = "sha256:e89db288365371e6b42aaae8b45ad2064615dfbe87e95741a2f2bb7ec1f33dad", size = 49395398, upload-time = "2026-04-03T07:34:25.671Z" },
 ]
 
 [[package]]
@@ -818,7 +818,6 @@ name = "cogames"
 source = { editable = "packages/cogames" }
 dependencies = [
     { name = "anthropic", extra = ["bedrock"] },
-    { name = "einops" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "ipykernel" },
@@ -833,7 +832,6 @@ dependencies = [
     { name = "pyyaml" },
     { name = "questionary" },
     { name = "rich" },
-    { name = "scipy" },
     { name = "softmax-cli" },
     { name = "typer" },
     { name = "uvicorn" },
@@ -841,6 +839,8 @@ dependencies = [
 
 [package.optional-dependencies]
 neural = [
+    { name = "einops" },
+    { name = "mettagrid", extra = ["train"] },
     { name = "pufferlib-core" },
     { name = "torch" },
 ]
@@ -853,12 +853,13 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", extras = ["bedrock"], specifier = ">=0.64.0" },
-    { name = "einops", specifier = ">=0.8.0" },
+    { name = "einops", marker = "extra == 'neural'", specifier = ">=0.8.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "ipykernel", specifier = ">=6.29.5" },
     { name = "jupytext", specifier = ">=1.16.0" },
     { name = "mettagrid", editable = "packages/mettagrid" },
+    { name = "mettagrid", extras = ["train"], marker = "extra == 'neural'", editable = "packages/mettagrid" },
     { name = "nbconvert", specifier = ">=7.16.0" },
     { name = "nbstripout", specifier = ">=0.8.0" },
     { name = "openai", specifier = ">=1.0.0" },
@@ -873,7 +874,6 @@ requires-dist = [
     { name = "questionary", specifier = ">=2.1.0" },
     { name = "rich", specifier = ">=13.7.0" },
     { name = "ruff", marker = "extra == 'test'" },
-    { name = "scipy", specifier = ">=1.15.3" },
     { name = "softmax-cli", editable = "packages/softmax-cli" },
     { name = "torch", marker = "extra == 'neural'" },
     { name = "typer", specifier = ">=0.19.2" },
@@ -2720,7 +2720,7 @@ dependencies = [
     { name = "cog-cyborg" },
     { name = "cogamer" },
     { name = "cogamer-api" },
-    { name = "cogames" },
+    { name = "cogames", extra = ["neural"] },
     { name = "cogames-agents" },
     { name = "cogames-rl-researcher" },
     { name = "colorama" },
@@ -2873,7 +2873,7 @@ requires-dist = [
     { name = "cog-cyborg", editable = "cog-cyborg" },
     { name = "cogamer", editable = "packages/cogamer" },
     { name = "cogamer-api", editable = "packages/cogamer-api" },
-    { name = "cogames", editable = "packages/cogames" },
+    { name = "cogames", extras = ["neural"], editable = "packages/cogames" },
     { name = "cogames-agents", editable = "cogames-agents" },
     { name = "cogames-rl-researcher", editable = "cogames-rl-researcher" },
     { name = "colorama", specifier = ">=0.4.6" },
@@ -3299,13 +3299,17 @@ dependencies = [
     { name = "numpy" },
     { name = "pettingzoo" },
     { name = "protobuf" },
-    { name = "pufferlib-core" },
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "requests" },
     { name = "scipy-stubs" },
     { name = "typer" },
     { name = "websockets" },
+]
+
+[package.optional-dependencies]
+train = [
+    { name = "pufferlib-core" },
 ]
 
 [package.dev-dependencies]
@@ -3334,7 +3338,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.3.3,<3" },
     { name = "pettingzoo", specifier = ">=1.25" },
     { name = "protobuf", specifier = ">=6.31.1" },
-    { name = "pufferlib-core", editable = "packages/pufferlib-core" },
+    { name = "pufferlib-core", marker = "extra == 'train'", editable = "packages/pufferlib-core" },
     { name = "pydantic", specifier = ">=2.12.2" },
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "requests", specifier = ">=2.32.0" },
@@ -3342,6 +3346,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.15.0" },
     { name = "websockets", specifier = ">=13.0" },
 ]
+provides-extras = ["train"]
 
 [package.metadata.requires-dev]
 dev = [

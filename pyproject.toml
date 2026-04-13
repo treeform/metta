@@ -17,7 +17,7 @@ dependencies = [
   "cog-cognition",
   "cogamer",
   "cogamer-api",
-  "cogames",
+  "cogames[neural]",
   "cogames-agents",
   "cogames-rl-researcher",
   "cog-cyborg",
