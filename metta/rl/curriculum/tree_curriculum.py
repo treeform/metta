@@ -10,7 +10,7 @@ from pydantic import Field
 from cogames.variants import VariantRegistry
 from metta.games.games import GAMES, make_game
 from metta.rl.curriculum.curriculum import CurriculumAlgorithmConfig, CurriculumEnvConfig, DiscreteRandomConfig
-from metta.rl.curriculum.task_generator import TaskGeneratorBase, TaskGeneratorConfig, _auto_bind_config
+from metta.rl.curriculum.task_generator import TaskGeneratorBase, TaskGeneratorConfig
 from metta.rl.curriculum.types import GeneratedTask
 from mettagrid.config.mettagrid_config import MettaGridConfig
 
@@ -119,9 +119,6 @@ class TreeTaskGenerator(TaskGeneratorBase):
                 "num_mechanics": float(len(node.mechanics)),
             },
         )
-
-
-_auto_bind_config(TreeTaskGenerator)
 
 
 def make_tree_curriculum(

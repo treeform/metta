@@ -7,7 +7,6 @@ from pydantic import Field
 from metta.games.diplomacy.variants import DIPLOMACY_INTERFACE_VARIANTS, diplomacy_mechanics
 from metta.rl.curriculum.curriculum import CurriculumAlgorithmConfig, CurriculumConfig
 from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
-from metta.rl.curriculum.task_generator import _auto_bind_config
 from metta.rl.curriculum.tree_curriculum import (
     TreeNode,
     TreeTaskGenerator,
@@ -39,9 +38,6 @@ class DiplomacyTreeTaskGenerator(TreeTaskGenerator):
         mechanics: list[str] = Field(default_factory=lambda: list(_DIPLOMACY_MECHANICS))
         max_steps: int = Field(default=400, ge=1)
         interface_variants: list[str] | None = Field(default_factory=lambda: list(DIPLOMACY_INTERFACE_VARIANTS))
-
-
-_auto_bind_config(DiplomacyTreeTaskGenerator)
 
 
 def make_diplomacy_tree_curriculum(

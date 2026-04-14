@@ -97,11 +97,6 @@ class TaskGenerator(Protocol):
     def get_task(self, task_id: int) -> GeneratedTask: ...
 
 
-def _auto_bind_config(cls: type) -> None:
-    """Bind a TaskGeneratorBase subclass's nested Config to it."""
-    cls.Config._generator_cls = cls  # type: ignore[assignment]
-
-
 class TaskGeneratorBase:
     """Concrete base class for task generators with deterministic seeding.
 
@@ -110,6 +105,15 @@ class TaskGeneratorBase:
     """
 
     Config: ClassVar[type[TaskGeneratorConfig[Any]]]
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        config_cls = cls.__dict__.get("Config")
+        if config_cls is None:
+            return
+        if not isinstance(config_cls, type) or not issubclass(config_cls, TaskGeneratorConfig):
+            raise TypeError(f"{cls.__name__}.Config must subclass TaskGeneratorConfig")
+        config_cls._generator_cls = cls  # type: ignore[assignment]
 
     def __init__(self, config: TaskGeneratorConfig):
         self._config = config
@@ -159,9 +163,6 @@ class SingleTaskGenerator(TaskGeneratorBase):
 
     def _generate_task(self, task_id: int, rng: random.Random) -> MettaGridConfig:
         return self._config.mg_config.model_copy(deep=True)
-
-
-_auto_bind_config(SingleTaskGenerator)
 
 
 ################################################################################
@@ -220,9 +221,6 @@ class TaskGeneratorSet(TaskGeneratorBase):
         return chosen_generator.get_task(task_id)
 
 
-_auto_bind_config(TaskGeneratorSet)
-
-
 ################################################################################
 # CyclicTaskGeneratorSet
 ################################################################################
@@ -260,9 +258,6 @@ class CyclicTaskGeneratorSet(TaskGeneratorBase):
             raise ValueError("CyclicTaskGeneratorSet has no task generators")
         chosen_generator = self._sub_task_generators[task_id % len(self._sub_task_generators)]
         return chosen_generator.get_task(task_id)
-
-
-_auto_bind_config(CyclicTaskGeneratorSet)
 
 
 ################################################################################
@@ -357,9 +352,6 @@ class BucketedTaskGenerator(TaskGeneratorBase):
         return GeneratedTask(config=mg_config, bucket_values=merged)
 
 
-_auto_bind_config(BucketedTaskGenerator)
-
-
 ################################################################################
 # TransformingTaskGenerator
 ################################################################################
@@ -400,9 +392,6 @@ class TransformingTaskGenerator(TaskGeneratorBase):
         raise KeyError(f"No transform of type {cls.__name__} found")
 
 
-_auto_bind_config(TransformingTaskGenerator)
-
-
 ################################################################################
 # StaticTransformSetGenerator
 ################################################################################
@@ -426,9 +415,6 @@ class StaticTransformSetGenerator(TaskGeneratorBase):
 
     def _apply_overrides(self, config: Any, overrides: dict[str, Any]) -> Any:
         return config  # Transform lists don't support overrides
-
-
-_auto_bind_config(StaticTransformSetGenerator)
 
 
 ################################################################################
@@ -467,9 +453,6 @@ class PolicyPoolGenerator(TaskGeneratorBase):
 
     def _apply_overrides(self, config: Any, overrides: dict[str, Any]) -> Any:
         return config  # URIs don't support overrides
-
-
-_auto_bind_config(PolicyPoolGenerator)
 
 
 def _validate_open_task_generator(v: Any, handler):

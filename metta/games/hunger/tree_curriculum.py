@@ -3,7 +3,6 @@ from __future__ import annotations
 from pydantic import Field
 
 from metta.games.hunger.variants import VARIANTS
-from metta.rl.curriculum.task_generator import _auto_bind_config
 from metta.rl.curriculum.tree_curriculum import (
     TreeTaskGenerator,
 )
@@ -19,6 +18,3 @@ class HungerTreeTaskGenerator(TreeTaskGenerator):
         max_steps: int = Field(default=250, ge=1)
         # Keep interface fixed to full hunger mechanics by default.
         interface_variants: list[str] | None = Field(default_factory=lambda: list(HUNGER_MECHANICS))
-
-
-_auto_bind_config(HungerTreeTaskGenerator)

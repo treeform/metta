@@ -86,6 +86,18 @@ class TestCurriculumEnvConfigSerialization(unittest.TestCase):
         self.assertIsInstance(restored.task_generator, SingleTaskGenerator.Config)
         self.assertEqual(restored.task_generator.mg_config.model_dump(), arena.model_dump())
 
+    def test_nested_configs_stay_bound_to_generator_classes(self):
+        """Nested task-generator configs should create their owning generators directly."""
+        arena = eb.make_arena(num_agents=1)
+
+        self.assertIs(SingleTaskGenerator.Config.generator_cls(), SingleTaskGenerator)
+        self.assertIs(TaskGeneratorSet.Config.generator_cls(), TaskGeneratorSet)
+        self.assertIs(BucketedTaskGenerator.Config.generator_cls(), BucketedTaskGenerator)
+
+        generator = SingleTaskGenerator.Config(mg_config=arena).create()
+
+        self.assertIsInstance(generator, SingleTaskGenerator)
+
     def test_deeply_nested_sliced(self):
         """Test nested `BucketedTaskGenerator.Config` round-trip."""
         arena = eb.make_arena(num_agents=2)
