@@ -11,7 +11,7 @@ class TestCurriculumCapacityAndEviction:
         """Test that curriculum initializes at full capacity when configured."""
         # Create a curriculum with capacity initialization
         arena = make_arena(num_agents=4)
-        sliced_config = cc.bucketed(arena)
+        sliced_config = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
         sliced_config.add_bucket("game.agent.rewards.inventory.ore_red", [0.0, 1.0])
 
         config = sliced_config.to_curriculum()
@@ -29,7 +29,7 @@ class TestCurriculumCapacityAndEviction:
         """Test that algorithm-based eviction works with learning progress criteria."""
         # Create a curriculum with algorithm-based eviction
         arena = make_arena(num_agents=4)
-        sliced_config = cc.bucketed(arena)
+        sliced_config = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
         sliced_config.add_bucket("game.agent.rewards.inventory.ore_red", [0.0, 0.5, 1.0])
         sliced_config.add_bucket("game.agent.rewards.inventory.battery_red", [0.0, 0.5, 1.0])
 
@@ -103,7 +103,7 @@ class TestCurriculumCapacityAndEviction:
     def test_curriculum_without_algorithm(self):
         """Test that curriculum behavior without algorithm doesn't evict tasks."""
         arena = make_arena(num_agents=4)
-        sliced_config = cc.bucketed(arena)
+        sliced_config = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
         sliced_config.add_bucket("game.agent.rewards.inventory.ore_red", [0.0, 1.0])
 
         config = sliced_config.to_curriculum()
@@ -129,7 +129,7 @@ class TestCurriculumCapacityAndEviction:
     def test_minimum_presentations_requirement(self):
         """Test that tasks are only evicted after minimum presentations."""
         arena = make_arena(num_agents=4)
-        sliced_config = cc.bucketed(arena)
+        sliced_config = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
         sliced_config.add_bucket("game.agent.rewards.inventory.ore_red", [0.0, 1.0])
 
         config = sliced_config.to_curriculum()
@@ -208,7 +208,7 @@ class TestCurriculumCapacityAndEviction:
         random.seed(42)
 
         arena = make_arena(num_agents=4)
-        sliced_config = cc.bucketed(arena)
+        sliced_config = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
         sliced_config.add_bucket("game.agent.rewards.inventory.ore_red", [0.0, 1.0])
 
         config = sliced_config.to_curriculum()

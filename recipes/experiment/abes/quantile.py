@@ -49,7 +49,7 @@ def make_curriculum(
 ) -> CurriculumConfig:
     arena_env = arena_env or mettagrid()
 
-    arena_tasks = cc.bucketed(arena_env)
+    arena_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena_env))
 
     for item in ["ore_red", "battery_red", "laser", "armor"]:
         arena_tasks.add_bucket(f"game.agent.rewards.{item}.weight", [0, 0.1, 0.5, 0.9, 1.0])

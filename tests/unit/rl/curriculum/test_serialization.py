@@ -37,7 +37,7 @@ class TestCurriculumEnvConfigSerialization(unittest.TestCase):
     def test_sliced_task_generator(self):
         """Test `BucketedTaskGenerator.Config` round-trip."""
         arena = eb.make_arena(num_agents=4)
-        arena_tasks = cc.bucketed(arena)
+        arena_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
 
         # Add various bucket types
         arena_tasks.add_bucket("game.level_map.width", [10, 20, 30])
@@ -103,7 +103,7 @@ class TestCurriculumEnvConfigSerialization(unittest.TestCase):
         arena = eb.make_arena(num_agents=2)
 
         # Create inner bucketed config
-        inner_tasks = cc.bucketed(arena)
+        inner_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
         inner_tasks.add_bucket("game.level_map.width", [5, 10])
 
         # Create outer bucketed config with inner as child
@@ -123,7 +123,7 @@ class TestCurriculumEnvConfigSerialization(unittest.TestCase):
     def test_value_ranges(self):
         """Test that ValueRange objects survive round-trip."""
         arena = eb.make_arena(num_agents=1)
-        arena_tasks = cc.bucketed(arena)
+        arena_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
 
         # Add bucket with ValueRange
         arena_tasks.add_bucket("test.param", [0, Span(0.5, 1.5), 2])

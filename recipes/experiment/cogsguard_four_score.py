@@ -79,7 +79,7 @@ def make_curriculum(
 ) -> CurriculumConfig:
     algorithm_config = algorithm_config or DiscreteRandomConfig()
     env = env or make_env(cogs_per_team=cogs_per_team, num_teams=num_teams, max_steps=max_steps)
-    task_generator = cc.bucketed(env)
+    task_generator = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(env))
     task_generator.add_bucket("game.map_builder.seed", [seed_span or cc.Span(0, 1_000_000)])
     return task_generator.to_curriculum(algorithm_config=algorithm_config)
 

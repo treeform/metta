@@ -51,7 +51,7 @@ def make_curriculum(
     """Create curriculum with sparse reward environment."""
     arena_env = arena_env or mettagrid()
 
-    arena_tasks = cc.bucketed(arena_env)
+    arena_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena_env))
 
     # Only vary heart rewards (final objective) in curriculum
     arena_tasks.add_bucket("game.agent.rewards.heart.weight", [0.5, 1.0, 2.0])

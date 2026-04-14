@@ -6,7 +6,7 @@ from metta.rl.curriculum.task_generator import Span
 arena = eb.make_arena(num_agents=24)
 
 # make a set of training tasks for the arena
-arena_tasks = cc.bucketed(arena)
+arena_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
 
 # arena_tasks.add_bucket("game.level_map.num_agents", [1, 2, 3, 4, 6, 24])
 

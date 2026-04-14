@@ -106,9 +106,7 @@ __all__ = [
     "LeaderboardSource",
     "TrainingRunSource",
     "LocalDirectorySource",
-    "bucketed",
     "single_task",
-    "merge",
     "env_curriculum",
     "visit_task_generator_mg_configs",
     "fcp",
@@ -122,16 +120,6 @@ __all__ = [
 def single_task(mg_config: MettaGridConfig) -> SingleTaskGenerator.Config:
     """Create a `SingleTaskGenerator.Config` from a `MettaGridConfig`."""
     return SingleTaskGenerator.Config(mg_config=mg_config.model_copy(deep=True))
-
-
-def bucketed(mg_config: MettaGridConfig) -> BucketedTaskGenerator.Config:
-    """Create a `BucketedTaskGenerator.Config` from a `MettaGridConfig`."""
-    return BucketedTaskGenerator.Config.from_mg(mg_config.model_copy(deep=True))
-
-
-def merge(task_generator_configs: list[AnyTaskGeneratorConfig]) -> TaskGeneratorSet.Config:
-    """Merge configs into a `TaskGeneratorSet.Config`."""
-    return TaskGeneratorSet.Config(task_generators=task_generator_configs, weights=[1.0] * len(task_generator_configs))
 
 
 def env_curriculum(mg_config: MettaGridConfig) -> CurriculumEnvConfig:

@@ -50,7 +50,7 @@ def make_curriculum(
 ) -> CurriculumConfig:
     env = env or mettagrid()
 
-    tasks = cc.bucketed(env)
+    tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(env))
     tasks.add_bucket("game.map_builder.seed", [cc.Span(0, 1_000_000)])
     tasks.add_bucket("game.agent.rewards.ore_red.weight", [0.0, 0.5, 1.0])
     tasks.add_bucket("game.agent.rewards.battery_red.weight", [0.0, 0.5, 1.0])

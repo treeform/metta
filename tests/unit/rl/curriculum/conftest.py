@@ -42,7 +42,7 @@ def learning_progress_algorithm():
 @pytest.fixture(scope="function")
 def production_curriculum_config(arena_env):
     """Create a production-like curriculum configuration similar to arena.py."""
-    arena_tasks = cc.bucketed(arena_env)
+    arena_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena_env))
 
     # Add reward buckets for all resources
     for item in arena_env.game.resource_names:
@@ -62,9 +62,9 @@ def production_curriculum_config(arena_env):
 @pytest.fixture(scope="function")
 def production_navigation_curriculum(navigation_env):
     """Create a production-like navigation curriculum similar to navigation.py."""
-    nav_tasks = cc.bucketed(navigation_env)
+    nav_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(navigation_env))
 
-    dense_tasks = cc.bucketed(navigation_env)
+    dense_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(navigation_env))
     dense_tasks.add_bucket("game.agent.rewards.inventory.heart", [0.1, 0.5, 1.0])
     dense_tasks.add_bucket("game.agent.rewards.inventory_max.heart", [1, 2])
 
@@ -79,12 +79,12 @@ def production_navigation_curriculum(navigation_env):
     # Sparse tasks
     sparse_env = navigation_env.model_copy()
     sparse_env.game.map_builder = make_navigation(num_agents=4).game.map_builder
-    sparse_tasks = cc.bucketed(sparse_env)
+    sparse_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(sparse_env))
     sparse_tasks.add_bucket("game.map_builder.width", [Span(60, 120)])
     sparse_tasks.add_bucket("game.map_builder.height", [Span(60, 120)])
     sparse_tasks.add_bucket("game.map_builder.objects.hub", [Span(1, 10)])
 
-    nav_tasks = cc.merge([dense_tasks, sparse_tasks])
+    nav_tasks = cc.TaskGeneratorSet.Config(task_generators=[dense_tasks, sparse_tasks])
     return nav_tasks.to_curriculum()
 
 
@@ -97,7 +97,7 @@ def single_task_generator_config(arena_env):
 @pytest.fixture(scope="function")
 def sliced_task_generator_config(arena_env):
     """Create a bucketed task generator configuration."""
-    return cc.bucketed(arena_env)
+    return cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena_env))
 
 
 @pytest.fixture(scope="function")

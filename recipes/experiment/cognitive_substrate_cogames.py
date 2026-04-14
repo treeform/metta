@@ -199,7 +199,9 @@ def train(
         cc.env_curriculum(missions[0].make_env())
         if len(missions) == 1
         else cc.CurriculumEnvConfig(
-            task_generator=cc.merge([cc.single_task(mission.make_env()) for mission in missions]),
+            task_generator=cc.TaskGeneratorSet.Config(
+                task_generators=[cc.single_task(mission.make_env()) for mission in missions]
+            ),
             num_active_tasks=len(missions),
         )
     )

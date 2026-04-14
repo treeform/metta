@@ -291,19 +291,6 @@ class Span(Config):
         return f"{self.range_min}-{self.range_max}"
 
 
-def _get_bucket_value(bucket_values: Sequence[int | float | str | Span], rng: random.Random) -> Any:
-    """Sample a single value from a bucket, expanding Span ranges."""
-    bucket_value = rng.choice(bucket_values)
-
-    if isinstance(bucket_value, Span):
-        min_val, max_val = bucket_value.range_min, bucket_value.range_max
-        if isinstance(min_val, int) and isinstance(max_val, int):
-            bucket_value = rng.randint(min_val, max_val)
-        elif isinstance(min_val, (int, float)) and isinstance(max_val, (int, float)):
-            bucket_value = rng.uniform(min_val, max_val)
-    return bucket_value
-
-
 class BucketedTaskGenerator(TaskGeneratorBase):
     """TaskGenerator that picks values from buckets and applies them as overrides to a child generator.
 
@@ -327,11 +314,6 @@ class BucketedTaskGenerator(TaskGeneratorBase):
             self.buckets[path] = values
             return self
 
-        @classmethod
-        def from_mg(cls, mg_config: MettaGridConfig) -> "BucketedTaskGenerator.Config":
-            """Create a BucketedTaskGenerator.Config from an MettaGridConfig."""
-            return cls(child_generator_config=SingleTaskGenerator.Config(mg_config=mg_config))
-
     def __init__(self, config: "BucketedTaskGenerator.Config"):
         super().__init__(config)
         self._config = config
@@ -342,7 +324,15 @@ class BucketedTaskGenerator(TaskGeneratorBase):
         """Generate task by calling child generator then applying bucket overrides."""
         overrides = {}
         for key, bucket_values in self._config.buckets.items():
-            overrides[key] = _get_bucket_value(bucket_values, rng)
+            bucket_value = rng.choice(bucket_values)
+            if isinstance(bucket_value, Span):
+                if isinstance(bucket_value.range_min, int) and isinstance(bucket_value.range_max, int):
+                    bucket_value = rng.randint(bucket_value.range_min, bucket_value.range_max)
+                elif isinstance(bucket_value.range_min, (int, float)) and isinstance(
+                    bucket_value.range_max, (int, float)
+                ):
+                    bucket_value = rng.uniform(bucket_value.range_min, bucket_value.range_max)
+            overrides[key] = bucket_value
 
         child_result = self._child_generator.get_task(task_id)
         mg_config = self._apply_overrides(child_result.config, overrides)

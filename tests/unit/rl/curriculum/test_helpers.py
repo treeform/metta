@@ -103,7 +103,7 @@ class CurriculumTestHelper:
             return CurriculumEnvConfig(task_generator=base_config, algorithm_config=algorithm, **kwargs)
         elif curriculum_type == "production":
             # Create production-like curriculum with buckets
-            tasks = cc.bucketed(MettaGridConfig())
+            tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(MettaGridConfig()))
             tasks.add_bucket("test.param", [1, 2, 3])
             return tasks.to_curriculum(**kwargs)
         else:
@@ -134,9 +134,28 @@ def test_visit_task_generator_mg_configs_traverses_nested_fixed_env_leaves() -> 
 
     env_a = MettaGridConfig(label="env_a")
     env_b = MettaGridConfig(label="env_b")
-    task_generator = cc.merge([cc.bucketed(env_a), cc.bucketed(env_b)])
+    task_generator = cc.TaskGeneratorSet.Config(
+        task_generators=[
+            cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(env_a)),
+            cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(env_b)),
+        ]
+    )
     labels: list[str | None] = []
 
     cc.visit_task_generator_mg_configs(task_generator, lambda env: labels.append(env.label))
 
     assert labels == ["env_a", "env_b"]
+
+
+def test_bucketed_helper_wraps_an_isolated_single_task_config() -> None:
+    from mettagrid.config.mettagrid_config import MettaGridConfig  # noqa: PLC0415
+
+    env = MettaGridConfig(label="env")
+    task_generator = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(env))
+
+    assert isinstance(task_generator.child_generator_config, cc.SingleTaskGenerator.Config)
+    assert task_generator.child_generator_config.mg_config.label == "env"
+
+    env.label = "mutated"
+
+    assert task_generator.child_generator_config.mg_config.label == "env"

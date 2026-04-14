@@ -38,7 +38,7 @@ def make_curriculum(
 ) -> CurriculumConfig:
     arena_env = arena_env or mettagrid()
 
-    arena_tasks = cc.bucketed(arena_env)
+    arena_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena_env))
 
     # arena_tasks.add_bucket("game.map_builder.instance.params.agents", [1, 2, 3, 4, 6])
     # arena_tasks.add_bucket("game.map_builder.width", [10, 20, 30, 40])

@@ -129,10 +129,12 @@ def _make_subho_v5_curriculum(
                 label_event_profile=label_event_profiles,
                 layout=layout,
             )
-            task_gen = cc.bucketed(env)
+            task_gen = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(env))
             task_gen.add_bucket("game.map_builder.seed", [resolved_seed_span])
             task_generators.append(task_gen)
-    tasks = task_generators[0] if len(task_generators) == 1 else cc.merge(task_generators)
+    tasks = (
+        task_generators[0] if len(task_generators) == 1 else cc.TaskGeneratorSet.Config(task_generators=task_generators)
+    )
     return tasks.to_curriculum()
 
 

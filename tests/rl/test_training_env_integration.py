@@ -64,7 +64,7 @@ def test_curriculum_with_multiple_tasks_runs_both():
 
     # Create a curriculum with 2 tasks (different max_steps values)
     # Use None for algorithm_config to get random selection for more predictable testing
-    tasks = cc.bucketed(env_cfg)
+    tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(env_cfg))
     tasks.add_bucket("game.max_steps", [20, 50])  # 2 tasks: one with 20 steps, one with 50 steps
     curriculum_config = tasks.to_curriculum(num_active_tasks=2, algorithm_config=None)
     curriculum = Curriculum(curriculum_config)

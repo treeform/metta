@@ -384,7 +384,7 @@ def make_curriculum(
     resolved_seed_span = seed_span or cc.Span(0, 1_000_000)
 
     if env is not None:
-        task_generator = cc.bucketed(env)
+        task_generator = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(env))
         task_generator.add_bucket("game.map_builder.seed", [resolved_seed_span])
         task_generators = [task_generator]
     else:
@@ -401,14 +401,16 @@ def make_curriculum(
             for event_profile in resolved_event_profiles:
                 event_variants = [*resolved_variants, *event_profile.variants]
                 event_name = event_profile.name if label_event_profiles else None
-                task_generator = cc.bucketed(
-                    _make_env_from_variants(
-                        num_agents=num_agents,
-                        max_steps=bucket_steps,
-                        variants=event_variants,
-                        reward_variants=resolved_rewards,
-                        label_suffix=event_name,
-                        layout=layout,
+                task_generator = cc.BucketedTaskGenerator.Config(
+                    child_generator_config=cc.single_task(
+                        _make_env_from_variants(
+                            num_agents=num_agents,
+                            max_steps=bucket_steps,
+                            variants=event_variants,
+                            reward_variants=resolved_rewards,
+                            label_suffix=event_name,
+                            layout=layout,
+                        )
                     )
                 )
                 task_generator.add_bucket("game.map_builder.seed", [resolved_seed_span])
@@ -424,7 +426,7 @@ def make_curriculum(
                         reward_variants=resolved_rewards,
                         label_suffix=event_name,
                     ):
-                        task_generator = cc.bucketed(env_cfg)
+                        task_generator = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(env_cfg))
                         task_generator.add_bucket("game.map_builder.seed", [resolved_seed_span])
                         task_generators.append(task_generator)
             if include_fixed_maps:
@@ -438,11 +440,13 @@ def make_curriculum(
                         reward_variants=resolved_rewards,
                         label_suffix=event_name,
                     ):
-                        task_generator = cc.bucketed(env_cfg)
+                        task_generator = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(env_cfg))
                         task_generator.add_bucket("game.map_builder.seed", [resolved_seed_span])
                         task_generators.append(task_generator)
 
-    tasks = task_generators[0] if len(task_generators) == 1 else cc.merge(task_generators)
+    tasks = (
+        task_generators[0] if len(task_generators) == 1 else cc.TaskGeneratorSet.Config(task_generators=task_generators)
+    )
 
     return tasks.to_curriculum(algorithm_config=algorithm_config)
 
@@ -705,7 +709,7 @@ def _make_role_train_tool(
     teacher: TeacherConfig,
     policy_architecture: Optional[PolicyArchitecture],
 ) -> tools.TrainTool:
-    curriculum = cc.bucketed(env)
+    curriculum = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(env))
     curriculum.add_bucket("game.map_builder.seed", [cc.Span(0, 1_000_000)])
 
     default_architecture = DefaultPolicyConfig(feature_extractor=BoxCNNFeatureExtractorConfig())

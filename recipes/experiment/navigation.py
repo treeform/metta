@@ -128,7 +128,7 @@ def make_curriculum(
     nav_env = nav_env or mettagrid()
 
     # make a set of training tasks for navigation
-    dense_tasks = cc.bucketed(nav_env)
+    dense_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(nav_env))
 
     maps = ["terrain_maps_nohearts"]
     for size in ["large", "medium", "small"]:
@@ -144,12 +144,12 @@ def make_curriculum(
         agents=4,
         objects={"hub": 10},
     )
-    sparse_tasks = cc.bucketed(sparse_nav_env)
+    sparse_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(sparse_nav_env))
     sparse_tasks.add_bucket("game.map_builder.width", [Span(60, 120)])
     sparse_tasks.add_bucket("game.map_builder.height", [Span(60, 120)])
     sparse_tasks.add_bucket("game.map_builder.objects.hub", [Span(1, 10)])
 
-    nav_tasks = cc.merge([dense_tasks, sparse_tasks])
+    nav_tasks = cc.TaskGeneratorSet.Config(task_generators=[dense_tasks, sparse_tasks])
 
     if algorithm_config is None:
         algorithm_config = LearningProgressConfig.default().model_copy(update={"ema_timescale": 0.006})
