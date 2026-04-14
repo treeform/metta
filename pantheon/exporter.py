@@ -172,7 +172,7 @@ def build_pantheon_bundle(
     description: str = _DEFAULT_BUNDLE_DESCRIPTION,
     generated_at: str | None = None,
 ) -> PantheonStoryBundle:
-    created_at = generated_at or _isoformat_utc(datetime.now(UTC))
+    created_at = generated_at or datetime.now(UTC).isoformat().replace("+00:00", "Z")
     stories: list[PantheonStory] = []
     used_story_ids: set[str] = set()
     for report in reports:
@@ -211,7 +211,11 @@ def _story_from_report(
 ) -> PantheonStory:
     hall = _classify_report(report)
     pattern = _select_pattern(report, hall=hall)
-    story_id = _unique_story_id(_base_story_id(report), used_story_ids=used_story_ids)
+    policy_identity_slug = _policy_identity_slug(report)
+    story_id = _unique_story_id(
+        f"{policy_identity_slug}-{_slug(report.mission_name)}-{report.seed}",
+        used_story_ids=used_story_ids,
+    )
     return PantheonStory(
         story_id=story_id,
         hall=hall,
@@ -219,7 +223,7 @@ def _story_from_report(
         motif=pattern.motif,
         summary=_story_summary(report),
         policy=report.policy_name,
-        run_id=_run_id(report),
+        run_id=f"{policy_identity_slug}-{report.mission_name}-seed-{report.seed}",
         episode_id=f"{report.mission_name}-seed-{report.seed}",
         source="trajectory_analysis",
         tags=[hall, report.mission_name, pattern.key],
@@ -293,10 +297,6 @@ def _story_summary(report: TrajectoryReport) -> str:
         f"{report.final_enemy_aligned_junction_held:.0f} enemy-held over {report.steps} ticks. "
         f"{primary_insight}"
     )
-
-
-def _run_id(report: TrajectoryReport) -> str:
-    return f"{_policy_identity_slug(report)}-{report.mission_name}-seed-{report.seed}"
 
 
 def _dominant_role(report: TrajectoryReport) -> str:
@@ -419,31 +419,14 @@ def _learning_targets(
     if hall == "lame":
         targets.append("recover control")
     for insight in report.insights:
-        if "scramble" in insight.lower():
+        lowered = insight.lower()
+        if "scramble" in lowered:
             targets.append("scramble timing")
-        if "heart" in insight.lower():
+        if "heart" in lowered:
             targets.append("heart throughput")
-        if "target" in insight.lower():
+        if "target" in lowered:
             targets.append("target commitment")
-    return _dedupe_strings(targets)
-
-
-def _dedupe_strings(values: list[str]) -> list[str]:
-    seen: set[str] = set()
-    ordered: list[str] = []
-    for value in values:
-        normalized = value.strip()
-        if not normalized or normalized in seen:
-            continue
-        seen.add(normalized)
-        ordered.append(normalized)
-    return ordered
-
-
-def _base_story_id(report: TrajectoryReport) -> str:
-    policy_slug = _policy_identity_slug(report)
-    mission_slug = _slug(report.mission_name)
-    return f"{policy_slug}-{mission_slug}-{report.seed}"
+    return list(dict.fromkeys(target.strip() for target in targets if target.strip()))
 
 
 def _policy_identity_slug(report: TrajectoryReport) -> str:
@@ -466,28 +449,16 @@ def _slug(value: str) -> str:
     return _SLUG_RE.sub("-", value.lower()).strip("-")
 
 
-def _isoformat_utc(value: datetime) -> str:
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
-
-
-def _resolve_repo_root() -> Path | None:
-    current = Path.cwd()
-    while True:
-        if (current / _REPO_SENTINEL).is_file():
-            return current
-        if current.parent == current:
-            return None
-        current = current.parent
-
-
-def _default_output_root() -> Path:
-    repo_root = _resolve_repo_root()
-    if repo_root is None:
-        return Path("outputs") / "pantheon"
-    return repo_root / "outputs" / "pantheon"
-
-
 def _parse_args() -> argparse.Namespace:
+    repo_root = Path.cwd()
+    while not (repo_root / _REPO_SENTINEL).is_file():
+        if repo_root.parent == repo_root:
+            repo_root = Path("outputs") / "pantheon"
+            break
+        repo_root = repo_root.parent
+    else:
+        repo_root /= Path("outputs") / "pantheon"
+
     parser = argparse.ArgumentParser(description="Export trajectory analysis into a Pantheon story bundle.")
     parser.add_argument("--mission", default="machina_1")
     parser.add_argument("--policy", action="append", required=True)
@@ -496,7 +467,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--sample-every", type=int, default=250)
     parser.add_argument("--max-action-time-ms", type=int, default=10_000)
-    parser.add_argument("--output-root", type=Path, default=_default_output_root())
+    parser.add_argument("--output-root", type=Path, default=repo_root)
     parser.add_argument("--merge-existing", action="store_true")
     parser.add_argument("--generated-at")
     return parser.parse_args()
