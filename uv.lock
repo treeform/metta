@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-04-06T21:18:41.755726Z"
+exclude-newer = "2026-04-06T23:30:11.11508Z"
 exclude-newer-span = "P1W"
 
 [manifest]
@@ -845,14 +845,19 @@ neural = [
     { name = "torch" },
 ]
 test = [
+    { name = "einops" },
+    { name = "mettagrid", extra = ["train"] },
+    { name = "pufferlib-core" },
     { name = "pytest" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+    { name = "torch" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "anthropic", extras = ["bedrock"], specifier = ">=0.64.0" },
+    { name = "cogames", extras = ["neural"], marker = "extra == 'test'", editable = "packages/cogames" },
     { name = "einops", marker = "extra == 'neural'", specifier = ">=0.8.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx", specifier = ">=0.28.1" },
