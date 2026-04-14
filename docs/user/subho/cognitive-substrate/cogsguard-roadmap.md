@@ -2,331 +2,225 @@
 
 ## Goal
 
-Use the cognitive substrate to improve the benchmark that actually matters: CoGsGuard and its variants.
+Use the cognitive substrate to improve CoGsGuard-style agents, with Four Score as the standing evaluation target.
 
-The roadmap is intentionally split into two tracks:
+Four Score is not a one-off phase. It is the continuous benchmark used to decide whether substrate changes matter in
+the game setting we care about.
 
-1. `Run now`
-   - use the substrate pieces that already work and start real CoGsGuard experiments immediately
-2. `Build next`
-   - use diagnostic tasks to develop the substrate capabilities that are still missing or not yet validated:
-     planning, transfer, and explicit multi-agent communication
+The main research directions, in priority order, are:
 
-This split is important because the current substrate work already has one component that looks useful for exploration,
-but the full CoGsGuard claim is larger than exploration.
+1. transfer
+2. planning
+3. further exploration improvements, including noise-TV hardening
+4. communication
 
-## Benchmark Facts
+Each direction should produce candidates that periodically return to Four Score for evaluation.
 
-CoGsGuard is a dense-reward territorial-control game, but it is still exploration-hard in practice.
+## Standing Evaluation: Four Score
 
-Why:
+The main ongoing target is [cogsguard_four_score.py](../../../../recipes/experiment/cogsguard_four_score.py).
 
-- the map is large and profitable chains are spatially distributed
-- miners still need to discover useful extractors
-- aligners and scramblers still need to discover feasible expansion frontiers
-- clips pressure and day-cycle pressure change what is profitable over time
-- role specialization means the agent must discover not only locations, but also which role sequence is useful
+Why Four Score:
 
-The spec makes the key structure explicit:
+- it uses [FourScoreMission](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/missions/four_score.py),
+  which is Machina1-style gameplay with four corner teams
+- it defaults to `32` agents, `4` teams, and `8` cogs per team
+- it is large enough that discovery, territorial expansion, economy, and role sequencing all matter
+- it exposes the aggregate progress metric `env_game/four_score/aligned.junction.held.avg`
 
-- dense per-tick territorial reward in [0009-cogsguard.md](../../../specs/0009-cogsguard.md)
-- role interdependence across miner, aligner, scrambler, and scout in [0009-cogsguard.md](../../../specs/0009-cogsguard.md)
-- shared team inventory and clips pressure in [0009-cogsguard.md](../../../specs/0009-cogsguard.md)
+The live-style evaluation surface is
+[four_score.py](../../../../app_backend/src/metta/app_backend/tournament/referees/four_score.py):
 
-The strongest current training prior is also clear:
+- `32` agents
+- `4` teams
+- `8` agents per team
+- rotating corner assignments
 
-- the main stable recipe is [recipes/experiment/cogsguard.py](../../../../recipes/experiment/cogsguard.py)
-- the best current control is BC + PPO with the smart-gear scripted teacher
-- see [training-and-submission-guide.md](../../../../cogames-agents/docs/training-and-submission-guide.md)
-- see [wandb-analysis-cogsguard-training.md](../../../../cogames-agents/docs/wandb-analysis-cogsguard-training.md)
+Four Score should be measured continuously for:
 
-So the substrate program should not assume one single regime. It should support both:
-
-- teacher-assisted ceiling training
-- teacherless autonomous discovery
-
-## Current Substrate Starting Point
-
-The substrate component that currently has the strongest evidence is:
-
+- plain PPO
+- current cognitive substrate
 - `count(psi) + successor prediction error`
+- future transfer/planning/communication variants
 
-Conceptually:
+Primary Four Score metrics:
 
-- keep the count-style successor novelty term
-- replace raw successor change with action-conditioned successor prediction error
+- `env_game/four_score/aligned.junction.held.avg`
+- final reward
+- early chain discovery
+- team resource flow
+- role acquisition and role-switch behavior
+- unique cells visited and frontier distance
 
-This matters because the old intrinsic rewarded temporal change in successor features, while the new term rewards
-unexpected successor change given the chosen action.
+Regular CoGsGuard / `machina_1` remains important, but mainly as a transfer and compatibility check, not the first
+training target.
 
-That makes it a much better fit for large-map teacherless discovery than the old raw `delta(psi)` term.
+## Direction 1: Transfer
 
-The immediate implication is:
+Transfer is the first research priority because it most directly tests the cognitive-substrate thesis.
 
-- if we want to start teacherless CoGsGuard experiments now, `count + successor prediction error` is the first
-  substrate variant worth trying
+The claim is not only that the substrate explores better. The stronger claim is:
 
-### Important Caveat: Noise-TV Risk
+- the substrate learns reusable long-horizon structure
+- that structure should reduce adaptation cost when rewards, layouts, team scales, or game pressures change
 
-`count + successor prediction error` is better than raw `delta(psi)`, but it is not a universal fix for spurious
-curiosity.
+### Current Gap
 
-Why it is better:
+The value function still primarily comes from the RL route, not from successor features.
 
-- the old intrinsic rewarded raw temporal change in successor features
-- the new intrinsic rewards mismatch between predicted and realized successor features conditioned on the chosen action
-- so it is closer to transition surprise than to generic state drift
+That weakens the transfer story because the policy is not forced to value states through the reusable successor
+representation.
 
-Why the caveat still matters:
+### Next Architecture Step
 
-- if the environment contains irreducible stochasticity, raw successor prediction error can still become a noise-TV
-  bonus
-- in that case the agent can keep collecting intrinsic reward from futures that are unpredictable but not actually
-  useful to control
+Add an optional SF critic.
 
-For CoGsGuard, this risk is likely smaller than in highly stochastic domains because the environment is mostly
-structured and strategic. But it should still be treated as a known failure mode for teacherless discovery on large
-maps.
+Start simple:
 
-If this appears in practice, the preferred fix is not to abandon successor prediction. The preferred fix is to stop
-rewarding raw prediction error and instead reward reducible uncertainty:
+```text
+V_sf = f(psi)
+```
 
-1. successor-predictor disagreement in successor space
-   - replace single-model raw error with an ensemble disagreement signal over next-`psi` predictions
-2. controllability gating
-   - only pay strong curiosity when actions actually change the predicted future structure
-3. learning-progress variants
-   - favor prediction improvements over absolute persistent error
+Then test the more canonical successor-feature form:
 
-So the substrate roadmap should treat `count + successor prediction error` as:
+```text
+r_hat = w^T phi
+V_hat = w^T psi
+```
 
-- the current best teacherless CoGsGuard starting point
-- but not yet the final intrinsic if stochasticity becomes a dominant source of curiosity reward
+This matches the standard SF transfer intuition: if dynamics stay related but reward changes, adapt the reward readout
+instead of relearning the entire representation.
 
-## Direction A: Run CoGsGuard Now
+### Transfer Experiments
 
-This direction uses the current real benchmark and only the substrate pieces that already exist.
+Use Four Score as the pretraining and evaluation anchor.
 
-### A1. Teacherless Discovery Track
+Initial matrix:
 
-This is the most important new experiment.
+1. PPO from scratch
+2. current substrate from scratch
+3. substrate pretraining + current RL critic
+4. substrate pretraining + RL critic plus SF critic
+5. substrate pretraining + SF-dominant critic if stable
 
-Hypothesis:
+Transfer axes:
 
-- teacherless CoGsGuard still needs intrinsic motivation even with denser reward shaping
-- `objective_mine + count_plus_spe` should improve discovery of the mine -> deposit/share -> align/scramble -> hold
-  chain relative to both plain PPO and the current substrate baseline
+1. reward transfer
+   - default Four Score reward
+   - FourScore-compatible dense mining/economy shaping
+   - later, CoGsGuard reward variants from
+     [reward_variants.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/train/reward_variants.py)
+2. scale transfer
+   - `cogs_per_team` changes such as `1`, `2`, `4`, `8`
+   - team count changes where supported
+3. layout transfer
+   - Four Score
+   - `machina_1`
+   - `arena`
+   - fixed maps from the CoGsGuard recipe
+4. pressure transfer
+   - event profiles from
+     [cvc_curriculum.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/train/cvc_curriculum.py)
+   - this is mostly for regular CoGsGuard, because Four Score currently uses no-clips four-corner gameplay
 
-Starting configuration:
+Transfer metrics:
 
-- recipe: [recipes/experiment/cogsguard.py](../../../../recipes/experiment/cogsguard.py)
-- no teacher
-- reward variant: `objective_mine`
-- same default layout and rollout machinery as the normal CoGsGuard training entrypoint
+- adaptation speed
+- sample efficiency
+- final Four Score score
+- fine-tuning instability
+- performance retained when substrate components are frozen or partially frozen
 
-Initial comparison matrix:
+### Transfer Gate
 
-1. default policy PPO
-2. cognitive substrate with current baseline intrinsic
-3. cognitive substrate with `count + successor prediction error`
+Advance this direction only if the SF critic or SF readout improves at least one of:
 
-Recommended rollout ladder:
+- faster adaptation after reward or scale change
+- better final Four Score performance after transfer
+- less instability during fine-tuning
+- better performance with frozen or partially frozen substrate representations
 
-1. `arena` first
-   - cheaper gate
-   - validate that the intrinsic is helping discovery at all
-2. `machina_1` second
-   - this is the real environment shape that matters
-3. event profile sweep after one winner exists
-   - `events_baseline`
-   - `events_no_clips`
-   - `events_fast_clips_short_day`
-   - `events_slow_clips_long_day`
+## Direction 2: Planning
 
-The available event profiles already exist in [cvc_curriculum.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/train/cvc_curriculum.py).
+Planning is the second research priority.
 
-Primary metrics:
-
-- `overview/reward`
-- `env_game/cogs/aligned.junction.held`
-- `env_agent/heart.gained`
-
-Required discovery metrics to add or track:
-
-- time to first extractor contact
-- time to first successful deposit
-- time to first aligned junction
-- time to first scrambled enemy junction
-- role acquisition counts
-- team resource deposited
-- unique cells visited
-- max distance from spawn
-- frontier depth from base
-
-Success criterion:
-
-- the winning intrinsic should improve chain discovery and territorial progress, not merely cause more wandering
-
-### A2. Teacher-Assisted Ceiling Track
-
-This track is not about autonomous discovery. It is about improving the strongest current CoGsGuard training path.
-
-Hypothesis:
-
-- with a strong teacher, the substrate is more likely to help as a predictive or value-learning scaffold than as a
-  curiosity engine
-
-Control:
-
-- BC + PPO with `metta://policy/cogsguard?gear=10`
-
-Initial comparison matrix:
-
-1. current control recipe
-2. control + substrate auxiliaries only
-3. control + substrate auxiliaries + intrinsic, only if A1 already shows that intrinsic is net positive
-
-Use cases:
-
-- leaderboard-facing ceiling runs
-- assessing whether the substrate helps optimization when exploration is less of a bottleneck
-
-Decision rule:
-
-- if intrinsic helps in teacherless but hurts under teacher, keep it for autonomous runs and leave it off in the
-  teacher-assisted path
-
-### A3. CoGsGuard Evaluation Ladder
-
-The full evaluation order for Direction A should be:
-
-1. local `arena` gate
-2. local `machina_1` gate
-3. event-profile variation
-4. fixed-map stress
-5. true pairing and self-play evaluation
-
-The existing tournament referee surface already gives the relevant live configurations:
-
-- 2v6
-- 6v2
-- 4v4
-
-See [app_backend/src/metta/app_backend/tournament/referees/cogsguard.py](../../../../app_backend/src/metta/app_backend/tournament/referees/cogsguard.py).
-
-This means the final CoGsGuard claim should never stop at single-policy reward on one map.
-
-## Direction B: Build Missing Capabilities With Diagnostics
-
-This direction is for claims we do not yet have:
-
-- planning
-- transfer
-- explicit multi-agent communication
-
-The principle is:
-
-- use CoGsGuard-specific tasks where possible
-- only invent new diagnostics when the existing recipe and variant surfaces do not isolate the capability
-
-### B1. Planning Diagnostics
-
-The training-tree draft already describes the right shape:
-
-- atomic mechanics first
-- then join mechanics
-
-See [0027-cogsguard-training-tree-autocurricula.md](../../../specs/0027-cogsguard-training-tree-autocurricula.md).
-
-Existing atomic helpers already exist:
-
-- `miner`
-- `aligner`
-- `scout`
-- `scrambler`
-
-See [recipes/experiment/cogsguard.py](../../../../recipes/experiment/cogsguard.py).
-
-The planning benchmark should stay inside the cognitive substrate suite rather than moving to a separate generic
+The planning work should stay inside the cognitive-substrate benchmark suite rather than moving to a separate generic
 CoGsGuard suite.
 
 Current planning category surfaces:
 
-- category registration in [benchmark.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/benchmark.py)
-- current mission export in [__init__.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/__init__.py)
-- current planning missions in [planning.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/planning.py)
-- mission defaults in [common.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/common.py)
+- category registration in
+  [benchmark.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/benchmark.py)
+- mission export in
+  [__init__.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/__init__.py)
+- current planning missions in
+  [planning.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/planning.py)
+- mission defaults in
+  [common.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/common.py)
 
-That current cognitive-substrate planning category is still minimal:
+### Existing Planning Tasks
+
+The current cognitive-substrate planning suite is:
 
 - `planning_unlock_chain_easy`
 - `planning_unlock_chain_medium`
 - `planning_unlock_chain_hard`
 
-These are useful and should stay, but they are all:
+These are useful, but limited:
 
 - single-agent
 - abstract rather than CoGsGuard-native
 - vibe-off and combat-off
 
-So the right move is to expand the existing cognitive-substrate planning category into a ladder rather than replacing
-it.
+They should remain as the abstract planning gate, but they should not be the headline planning benchmark.
 
-#### Planning Suite Ladder
+### Expanded Planning Suite
 
-##### Tier 0: Primitive gates
+The planning suite should become a ladder.
 
-Keep the existing generic primitives as prerequisite gates:
+#### Tier 0: Primitive Gates
 
-- navigation / delivery diagnostics
+Use existing generic diagnostics only as prerequisite gates:
+
+- navigation / delivery
 - charge-up
 - memory
 
-These stay outside the headline planning score, but they remain useful failure filters before interpreting planning
-results.
+These are debugging filters, not the planning score.
 
-##### Tier 1: Abstract single-agent planning
+#### Tier 1: Abstract Single-Agent Planning
 
-Keep the existing unlock-chain tasks as the base planning gate:
+Keep:
 
 - `planning_unlock_chain_easy`
 - `planning_unlock_chain_medium`
 - `planning_unlock_chain_hard`
 
-Agent count:
-
-- single-agent
-
 Purpose:
 
 - sequential dependency solving
 - backtracking cost
-- generic local replanning
+- local replanning
 
-##### Tier 2: Solo CoGsGuard planning
+#### Tier 2: Solo CoGsGuard Planning
 
-Add CoGsGuard-native single-agent tasks to the same cognitive-substrate planning category:
+Add single-agent CoGsGuard-native tasks:
 
 - `planning_mine_then_deposit_easy/medium/hard`
 - `planning_mine_then_align_solo_easy/medium/hard`
 - `planning_scramble_then_align_solo_easy/medium/hard`
 - `planning_local_role_switch_easy/medium/hard`
 
-Agent count:
-
-- single-agent
-
 Purpose:
 
 - move from abstract unlock chains to real CoGsGuard prerequisite chains
-- test whether the agent can sequence mine, deposit, scramble, align, and local role changes with actual game
-  mechanics
+- test whether the agent can sequence mine, deposit, scramble, align, and role changes with actual mechanics
 
-##### Tier 3: Join planning
+#### Tier 3: Join Planning
 
-This should become the main cognitive-substrate planning benchmark.
+This should become the main planning benchmark.
 
-Add:
+Add multi-agent tasks:
 
 1. `planning_scout_plus_miner_find_then_mine_easy/medium/hard`
    - scout discovers profitable extractor region
@@ -335,127 +229,131 @@ Add:
    - team first establishes resource flow
    - then converts shared resources into aligned territory
 3. `planning_scramble_then_align_easy/medium/hard`
-   - team first neutralizes enemy pressure
+   - team neutralizes enemy pressure
    - then captures the newly safe junction
 4. `planning_role_switch_chain_k2`
-   - explicit reassignment under changing local affordances for 2 agents
+   - reassignment under changing local affordances for 2 agents
 5. `planning_role_switch_chain_k4`
    - same pattern for a small team
-
-Agent count:
-
-- mostly multi-agent
-- `2` agents for the scout/miner, mine/share/align, and scramble/align joins
-- `2` or `4` agents for role-switch chains depending on difficulty
 
 Purpose:
 
 - test long-horizon sequencing with actual multi-agent dependencies
-- test whether successor-based structure is helping role coordination and not just single-agent pathing
+- test whether successor structure helps role coordination, not just pathing
 
-##### Tier 4: Integrated planning
+#### Tier 4: Integrated Planning
 
-Add larger compositional planning missions to the same cognitive-substrate planning category:
+Add small-team integrated planning missions:
 
 - `planning_mine_align_scramble_rotation_easy/medium/hard`
 - `planning_expand_and_hold_frontier_easy/medium/hard`
 
-Agent count:
-
-- `3-4` agents
-
 Purpose:
 
 - longer chains rather than one isolated prerequisite
-- transition from join tasks into small-team integrated CoGsGuard play
+- bridge from diagnostic planning into Four Score behavior
 
-Planning success metrics should be task-specific, for example:
+### Planning Metrics
+
+Planning success should be stage-aware:
 
 - time to chain completion
 - number of successful prerequisite transitions
-- failure mode location in the chain
+- failure stage in the chain
 - final territorial outcome
+- role-switch timing
+- incorrect action attempts before preconditions are satisfied
 
-Headline planning score should be weighted toward:
+Headline planning score should be weighted toward Tier 3 and Tier 4.
 
-- Tier 3 join planning
-- Tier 4 integrated planning
+### Planning Gate
 
-while Tier 0 and Tier 1 remain gates and debugging surfaces.
+Advance this direction only if the substrate improves:
 
-The planning claim should be:
+- join-task completion
+- chain reliability
+- long-horizon role sequencing
+- downstream Four Score behavior after the diagnostic improvement
 
-- substrate improves long-horizon sequencing under partial observability and large spatial layout
+## Direction 3: Exploration And Noise-TV Hardening
 
-not merely:
+Exploration remains essential for Four Score because useful economy and frontier chains are spatially distributed.
 
-- substrate gets higher shaped reward on a toy task
+The current best intrinsic is:
 
-### B2. Transfer Diagnostics
+```text
+count(psi) + successor prediction error
+```
 
-Transfer should be tested before explicit communication work.
+Conceptually:
 
-The correct transfer axes already exist in the repo:
+- keep successor-space count novelty
+- replace raw successor change with action-conditioned next-successor prediction error
 
-1. reward transfer
-2. event-profile transfer
-3. layout transfer
+This is better than raw `delta(psi)` because it asks whether the next successor state was surprising given the action,
+not merely whether `psi` changed.
 
-Use the existing surfaces:
+### Noise-TV Caveat
 
-- reward variants in [reward_variants.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/train/reward_variants.py)
-- event profiles in [cvc_curriculum.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/train/cvc_curriculum.py)
-- fixed maps and eval-map inclusion in [recipes/experiment/cogsguard.py](../../../../recipes/experiment/cogsguard.py)
+Successor prediction error is not a complete solution to spurious curiosity.
 
-Recommended order:
+If the environment contains irreducible stochasticity, raw successor prediction error can still become a noise-TV bonus:
 
-1. reward transfer
-   - `objective_mine`
-   - `milestones`
-   - `credit`
-   - `role_conditional`
-2. event transfer
-   - baseline
-   - fast clips / short day
-   - slow clips / long day
-   - no clips
-3. map transfer
-   - `machina_1`
-   - `arena`
-   - fixed maps
+- the future remains hard to predict
+- the agent gets intrinsic reward
+- but the unpredictability may not be useful or controllable
 
-This is where the architecture should change next.
+For Four Score and CoGsGuard this risk is lower than in highly stochastic domains, but it should remain explicit in the
+roadmap.
 
-Current issue:
+### Preferred Fix Path
 
-- value is still built from the RL route, not from successor features
+If noise-TV behavior appears, do not abandon successor prediction. Harden it.
 
-Next architectural step for transfer:
+Preferred order:
 
-- keep the actor unchanged initially
-- add an optional SF critic on top of `psi`
-- compare:
-  - RL critic only
-  - RL critic + SF critic
-  - SF-dominant critic if stable
+1. successor-predictor disagreement
+   - use ensemble disagreement in next-`psi` prediction space
+   - reward reducible uncertainty rather than realized error
+2. controllability gating
+   - pay curiosity mostly where actions change predicted future structure
+3. learning-progress variants
+   - reward prediction improvement rather than persistent absolute error
 
-Transfer claim to aim for:
+### Exploration Experiments
 
-- the substrate should reduce adaptation cost when reward or environment pressure changes but the underlying dynamics
-  remain related
+Four Score exploration should run continuously, but it is not the first architecture priority after this rewrite.
 
-### B3. Multi-Agent Communication Diagnostics
+Initial comparison:
 
-This should come after planning and transfer.
+1. PPO
+2. current cognitive substrate
+3. `count(psi) + successor prediction error`
+4. later, disagreement or controllability-gated variants if needed
 
-Reason:
+Key metrics:
 
-- the CoGsGuard spec intentionally de-emphasizes vibes as core mechanics
-- the main unsolved benchmark pain is currently planning plus large-map discovery, not explicit communication bandwidth
+- early extractor discovery
+- team resource flow
+- first aligned junction
+- frontier depth
+- unique cells visited
+- `env_game/four_score/aligned.junction.held.avg`
 
-So the communication claim should not be forced into the core CoGsGuard benchmark first.
+### Exploration Gate
 
-If explicit communication is still a target, propose new diagnostics that isolate it:
+Advance only if exploration improves useful chain discovery and Four Score progress, not merely raw movement or map
+coverage.
+
+## Direction 4: Communication
+
+Communication is important, but it should come after transfer and planning.
+
+The communication claim should not be forced into the main benchmark until we can isolate information-sharing failures.
+
+### Communication Diagnostics
+
+Add explicit information-asymmetry tasks only when needed:
 
 1. `hidden_resource_handoff`
    - one agent observes a profitable extractor region
@@ -465,129 +363,52 @@ If explicit communication is still a target, propose new diagnostics that isolat
    - another must act on that signal
 3. `distributed_role_assignment`
    - different agents observe different local affordances
-   - team must coordinate role choices
+   - the team must coordinate role choices
 4. `threat_handoff`
-   - one agent detects clips pressure
-   - a scrambler or aligner must respond in time
+   - one agent detects pressure
+   - another role must respond in time
 
-Communication success metrics:
+Metrics:
 
-- time between information availability and correct downstream action
-- performance drop when communication channel is disabled
-- value of communication under budget constraints
+- time between information availability and downstream action
+- performance with communication enabled
+- performance with communication disabled
+- value under communication cost or budget
 
-Only after these diagnostics are real should the substrate make a strong communication claim.
+### Communication Gate
 
-## Architecture Sequencing
+Advance only if explicit communication adds measurable value beyond implicit coordination.
 
-The substrate architecture changes should follow the benchmark plan, not the other way around.
+## Continuous Evaluation Loop
 
-### Keep Now
+Every research direction should feed back into Four Score.
 
-- current actor route
-- current teachered CoGsGuard control recipe
-- current `count + successor prediction error` intrinsic for teacherless discovery experiments
+Candidate promotion loop:
 
-### Add Next
+1. implement the capability change or diagnostic
+2. verify it on the smallest relevant diagnostic
+3. run a small Four Score gate
+4. promote to default Four Score if the gate is positive
+5. run transfer or compatibility checks against regular CoGsGuard when relevant
 
-1. better CoGsGuard-specific discovery metrics
-2. explicit planning join tasks
-3. SF critic for transfer
-4. if needed, noise-TV hardening of the intrinsic via successor-disagreement and controllability gating
+This prevents the roadmap from becoming disconnected from the final benchmark.
 
-### Add Later
+## Near-Term Order
 
-1. explicit communication tasks
-2. communication budget experiments
-3. explicit multi-agent substrate claims
-
-## Suggested Experiment Program
-
-### Phase 1: Immediate CoGsGuard runs
-
-1. teacherless `arena`, `objective_mine`
-   - PPO
-   - old substrate
-   - `count + SPE`
-2. promote winner to `machina_1`
-3. run baseline vs winner on `events_baseline` and `events_no_clips`
-
-### Phase 2: Planning diagnostics
-
-1. formalize atomic role metrics around the existing role helpers
-2. add join tasks:
-   - scout+miner
-   - mine+align
-   - scramble+align
-   - role-switch chain
-3. test whether the winning Phase 1 substrate variant actually improves chain completion
-
-### Phase 3: Transfer
-
-1. add optional SF critic
-2. pretrain on one reward/event/layout setting
-3. transfer across:
-   - reward variants first
-   - event profiles second
-   - layouts/maps third
-
-### Phase 4: Communication
-
-1. build explicit information-sharing diagnostics
-2. test communication value with and without channel cost
-3. only then fold the result back into broader CoGsGuard claims
-
-## Decision Gates
-
-The plan should only advance if each stage clears the right bar.
-
-### Gate A: Teacherless CoGsGuard
-
-Advance only if the substrate improves:
-
-- early chain discovery
-- aligned junction progress
-- final reward
-
-without relying on a teacher
-
-### Gate B: Planning
-
-Advance only if the substrate improves:
-
-- join-task completion
-- chain reliability
-- long-horizon role sequencing
-
-not just isolated atomic skills
-
-### Gate C: Transfer
-
-Advance only if the substrate reduces:
-
-- adaptation time
-- sample complexity
-- or fine-tuning instability
-
-across reward, event, or layout shifts
-
-### Gate D: Communication
-
-Advance only if explicit communication adds measurable value beyond the already-improved planning and transfer substrate
+1. Implement optional SF critic and run the first transfer pilot.
+2. Keep Four Score evaluation running as the standing scoreboard.
+3. Expand the cognitive-substrate planning suite only where it explains or predicts Four Score failures.
+4. Continue exploration work with `count + successor prediction error`, but harden against noise-TV only if the failure
+   appears.
+5. Add communication diagnostics after transfer and planning expose information-sharing as a bottleneck.
 
 ## Summary
 
-The roadmap is:
+The full cognitive substrate plan is:
 
-1. run CoGsGuard now with the substrate pieces that already work
-2. treat planning as the next missing claim
-3. treat transfer as the next architectural milestone
-4. leave explicit multi-agent communication until after the planning and transfer story is real
-
-The most important immediate experiment is:
-
-- teacherless CoGsGuard
-- `objective_mine`
-- compare PPO, current substrate, and `count + successor prediction error`
-
-because that is the shortest path from the current exploration win to a real CoGsGuard substrate result.
+- Four Score is the continuous final evaluation target.
+- Transfer is the first research direction because it directly tests reusable successor structure.
+- Planning is second, focused on CoGsGuard-native prerequisite chains inside the cognitive-substrate suite.
+- Exploration remains active, with `count + successor prediction error` as the current best starting point and
+  disagreement/controllability as the noise-TV fix path.
+- Communication comes after transfer and planning, once explicit information-sharing is the clear bottleneck.
