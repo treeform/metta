@@ -6,7 +6,6 @@ from types import SimpleNamespace
 import pytest
 
 import metta.rl.curriculum as cc
-from mettagrid.config import vibes
 from mettagrid.config.mettagrid_config import MettaGridConfig
 from recipes.experiment import machina_1
 
@@ -25,6 +24,10 @@ def _make_fake_env() -> MettaGridConfig:
     env.game.agent.vibe = 0
     env.game.max_steps = 0
     return env
+
+
+def _vibe_names(env: MettaGridConfig) -> list[str]:
+    return [v.name for v in env.game.actions.change_vibe.vibes]
 
 
 def test_lookup_default_teacher_policy_uri_uses_top_ranked_dinky(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -138,11 +141,24 @@ def test_train_uses_current_single_task_curriculum_shape() -> None:
 
     assert isinstance(tool.training_env.curriculum.task_generator, cc.SingleTaskGenerator.Config)
 
+    base_env_cfg = machina_1.make_training_env()
     training_env_cfg = tool.training_env.curriculum.task_generator.mg_config
 
     assert training_env_cfg.game.max_steps == 10000
-    assert training_env_cfg.game.vibe_names == [v.name for v in vibes.VIBES]
+    assert training_env_cfg.game.vibe_names == base_env_cfg.game.vibe_names
+    assert _vibe_names(training_env_cfg) == _vibe_names(base_env_cfg)
 
     eval_env_cfg = tool.evaluator.simulations[0].env
     assert eval_env_cfg.game.max_steps == 10000
-    assert eval_env_cfg.game.vibe_names == [v.name for v in vibes.VIBES]
+    assert eval_env_cfg.game.vibe_names == base_env_cfg.game.vibe_names
+    assert _vibe_names(eval_env_cfg) == _vibe_names(base_env_cfg)
+
+
+def test_make_play_sim_preserves_canonical_vibes() -> None:
+    base_env_cfg = machina_1.make_training_env()
+
+    env_cfg = machina_1._make_play_sim().env
+
+    assert env_cfg.game.max_steps == 10000
+    assert env_cfg.game.vibe_names == base_env_cfg.game.vibe_names
+    assert _vibe_names(env_cfg) == _vibe_names(base_env_cfg)

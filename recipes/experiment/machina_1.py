@@ -1,4 +1,4 @@
-"""Machina v1 open-world recipe using the full vibe set and sweep helpers."""
+"""Machina v1 open-world recipe with sweep helpers."""
 
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ from metta.sweep.core import Distribution as D
 from metta.sweep.core import ParameterSpec, make_sweep
 from metta.sweep.core import SweepParameters as SP
 from metta.tools.utils.auto_config import auto_stats_server_uri
-from mettagrid.config import vibes
 from recipes.experiment import cogsguard
 
 DEFAULT_TEACHER_SERVER_URL = "https://api.observatory.softmax-research.net"
@@ -200,20 +199,6 @@ def get_cvc_sweep_search_space() -> dict[str, ParameterSpec]:
     }
 
 
-def _apply_full_vibes(env_cfg) -> None:
-    env_cfg.game.vibe_names = [v.name for v in vibes.VIBES]
-    change_vibe = getattr(env_cfg.game.actions, "change_vibe", None)
-    if change_vibe is not None:
-        change_vibe.vibes = list(vibes.VIBES)
-    if env_cfg.game.agent.vibe >= len(vibes.VIBES):
-        env_cfg.game.agent.vibe = 0
-
-
-def _prepare_env_cfg(env_cfg) -> None:
-    env_cfg.game.max_steps = 10000
-    _apply_full_vibes(env_cfg)
-
-
 def _lookup_default_teacher_policy_uri(
     *,
     server_url: str | None = None,
@@ -272,9 +257,6 @@ def train(
         learner_cfg.architecture = resolved_arch
     tt.system.torch_deterministic = False
 
-    # Explicitly keep full vibe/action definitions so saved checkpoints remain compatible.
-    cc.visit_task_generator_mg_configs(tt.training_env.curriculum.task_generator, _prepare_env_cfg)
-
     eval_variant_names = _normalize_variant_names(
         variants=eval_variants,
     )
@@ -283,7 +265,6 @@ def train(
         mission="machina_1.open_world",
         variants=eval_variant_names or None,
     )
-    _prepare_env_cfg(eval_env)
     tt.evaluator.simulations = [
         SimulationConfig(
             suite="cogs_vs_clips",
@@ -306,8 +287,6 @@ def _make_play_sim(
         mission="machina_1.open_world",
         variants=variant_names or None,
     )
-    env_cfg.game.max_steps = 10000
-    _apply_full_vibes(env_cfg)
     return SimulationConfig(
         suite="cogs_vs_clips",
         name=f"machina_1_open_world_{num_cogs}cogs",
