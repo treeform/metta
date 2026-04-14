@@ -51,10 +51,13 @@ jobs:
           MAX_WAIT: ${{ inputs.max-wait }}
           CHECK_INTERVAL: ${{ inputs.check-interval }}
         run: |
+          # PEP 625: hyphens in the project name become underscores in wheel
+          # and sdist filenames, so grep the filename-form when matching.
+          FILENAME_NAME="${DEPENDENCY//-/_}"
           ELAPSED=0
           echo "Waiting for ${DEPENDENCY}==${VERSION} on PyPI..."
           while [ $ELAPSED -le $MAX_WAIT ]; do
-            if curl -sf "https://pypi.org/simple/${DEPENDENCY}/" | grep -qE "${DEPENDENCY}-${VERSION}(-|\\.|$)"; then
+            if curl -sf "https://pypi.org/simple/${DEPENDENCY}/" | grep -qE "${FILENAME_NAME}-${VERSION}(-|\\.|$)"; then
               echo "${DEPENDENCY} ${VERSION} is available on PyPI!"
               exit 0
             fi
