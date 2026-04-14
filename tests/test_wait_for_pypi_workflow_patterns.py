@@ -10,6 +10,8 @@ def test_wait_for_pypi_workflows_use_delimited_version_match_regression() -> Non
     assert 'grep -qE "${DEPENDENCY}-${VERSION}(-|\\\\.|$)"' in wait_workflow
     assert 'grep -qE "cogames-${VERSION}(-|\\\\.|$)"' in episode_runner_workflow
     assert 'grep -qE "cogames-${VERSION}(-|\\\\.|$)"' in release_workflow
+    assert "wait-for-softmax" in release_workflow
+    assert "dependency: softmax-cli" in release_workflow
 
 
 def test_release_mettagrid_workflow_installs_openal_for_linux_wheels() -> None:

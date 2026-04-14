@@ -57,6 +57,12 @@ jobs:
       pyproject-path: packages/cogames/pyproject.toml
       dependency: mettagrid
 
+  wait-for-softmax:
+    uses: ./.github/workflows/_wait-for-pypi.yml
+    with:
+      pyproject-path: packages/cogames/pyproject.toml
+      dependency: softmax-cli
+
   test:
     name: Smoke test cogames
     needs:
@@ -64,6 +70,7 @@ jobs:
       #  specified in cogames' pyproject.toml, we let mettagrid get automatically installed
       #  from PyPI. Hence we need to wait for it to be available on PyPI.
       - wait-for-mettagrid
+      - wait-for-softmax
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v6

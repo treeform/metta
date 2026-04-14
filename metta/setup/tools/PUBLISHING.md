@@ -20,14 +20,16 @@ cogames → softmax-cli
 ```
 
 Each package pins its dependencies to exact versions (`==X.Y.Z`) at publish time. When publishing cogames, mettagrid is
-pinned to its latest patch for the current compat version (resolved independently from mettagrid's own tags).
+pinned to its latest patch for the current compat version (resolved independently from mettagrid's own tags), and
+`softmax-cli` is pinned to the exact version selected for that release.
 
 `softmax-cli` has no internal dependencies and is published independently.
 
 ## Quick Reference
 
 ```bash
-metta publish cogames                 # Full flow: mettagrid → cogames
+metta publish cogames                 # Full flow: mettagrid → softmax-cli → cogames
+metta publish softmax                 # Just softmax-cli
 metta publish mettagrid               # Just mettagrid
 metta publish cogames --dry-run --force  # Preview without doing anything
 ```
@@ -50,7 +52,7 @@ Fetches tags from origin, reads `COMPAT_VERSION`, finds the latest `cogames-v{co
 Also publish mettagrid first (and update cogames' mettagrid pin)? [Y/n]:
 ```
 
-If **no**: skips to step 4, publishes cogames with mettagrid pinned to mettagrid's latest patch for the current compat
+If **no**: skips to step 5, publishes cogames with mettagrid pinned to mettagrid's latest patch for the current compat
 version.
 
 ### 3. Publish mettagrid
@@ -65,20 +67,33 @@ Recursively calls `_publish(Package.METTAGRID)`:
 The tag push triggers `.github/workflows/release-mettagrid.yml`, which builds multi-platform wheels (Linux x86, Linux
 ARM, macOS) and publishes to PyPI via OIDC trusted publisher.
 
-### 4. Publish cogames
+### 4. Publish softmax-cli
 
-Recursively calls `_publish(Package.COGAMES, mettagrid_version_to_pin=...)`:
+Recursively calls `_publish(Package.SOFTMAX)`:
 
-- Since `mettagrid_version_to_pin` is already set, the cogames orchestration block is skipped (no double-publish of
-  mettagrid)
-- **Pins mettagrid** in cogames: creates branch `chore/update-cogames-mettagrid-to-X.Y.Z`, writes the exact pin to
-  `packages/cogames/pyproject.toml`, commits, pushes, creates PR back to main
+- Bumps the softmax-cli version tag (e.g., `0.4.1` → `0.4.2`)
+- Creates and pushes git tag `softmax-v0.4.2` to origin
+- Posts release announcement to Discord
+- Pushes filtered git history to the `Metta-AI/softmax-cli` child repo
+
+The tag push triggers `.github/workflows/release-softmax.yml`, which builds the wheel from `packages/softmax-cli`,
+runs smoke tests, and publishes to PyPI via OIDC trusted publisher.
+
+### 5. Publish cogames
+
+Recursively calls `_publish(Package.COGAMES, mettagrid_version_to_pin=..., softmax_version_to_pin=...)`:
+
+- Since `mettagrid_version_to_pin` and `softmax_version_to_pin` are already set, the cogames orchestration block is
+  skipped (no double-publish of either dependency)
+- **Pins mettagrid and softmax-cli** in cogames: creates branch
+  `chore/update-cogames-mettagrid-to-X.Y.Z`, writes the exact pins to `packages/cogames/pyproject.toml`, commits,
+  pushes, creates PR back to main
 - Creates and pushes git tag `cogames-v0.4.2` on the pin branch (so the tagged version includes the correct dependency)
 - Posts to Discord, pushes to `Metta-AI/cogames` child repo
 
 The tag push triggers `.github/workflows/release-cogames.yml`, which builds the wheel, waits for the pinned mettagrid
-version to appear on PyPI (polls every 60s, 25-min timeout), runs smoke tests (`pytest`, `cogames version`,
-`cogames missions`), then publishes.
+and softmax-cli versions to appear on PyPI (polls every 60s, 25-min timeout), runs smoke tests (`pytest`,
+`cogames version`, `cogames missions`), then publishes.
 
 ## CI Workflows
 
@@ -88,7 +103,7 @@ Each package has a release workflow at `.github/workflows/release-{package}.yml`
 | Package     | Build          | Wait gates                 | Tests                    | Publish       |
 | ----------- | -------------- | -------------------------- | ------------------------ | ------------- |
 | mettagrid   | Multi-platform | None                       | None                     | PyPI via OIDC |
-| cogames     | Pure Python    | mettagrid on PyPI (40 min) | pytest + CLI smoke tests | PyPI via OIDC |
+| cogames     | Pure Python    | mettagrid + softmax-cli on PyPI (40 min) | pytest + CLI smoke tests | PyPI via OIDC |
 | softmax-cli | Pure Python    | None                       | pytest + CLI smoke tests | PyPI via OIDC |
 
 All workflows use PyPI trusted publishers (OIDC) -- no API tokens needed. Each requires two GitHub environments:
@@ -109,10 +124,10 @@ Two Discord messages are sent per package:
 
 After a full `metta publish cogames`:
 
-- 2 new git tags pushed to origin
-- 2 CI workflows triggered (running in parallel, with wait gates ensuring correct ordering)
+- 3 new git tags pushed to origin
+- 3 CI workflows triggered (running in parallel, with wait gates ensuring correct ordering)
 - 1 PR to merge the mettagrid pin back to main (if you opted into pinning)
-- Packages appear on PyPI in order: mettagrid first, then cogames (cogames waits for mettagrid)
+- Packages appear on PyPI in order: mettagrid first, softmax-cli second, then cogames (cogames waits for both)
 
 ### `metta publish mettagrid`
 
