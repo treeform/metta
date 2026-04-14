@@ -223,6 +223,7 @@ def test_rollout_phase_reads_stats_step_info_keys_from_env() -> None:
     result = loop.rollout_phase(env, context)
 
     assert result.raw_infos == [{"foo": 1.0}, {"foo": 2.0}]
+    assert context.training_env_id == slice(0, 2)
 
 
 def test_rollout_phase_clears_stale_tensor_values_before_policy_writeback() -> None:

@@ -316,7 +316,6 @@ class RolloutResult(Config):
 
     raw_infos: list[dict[str, Any]]
     agent_steps: int
-    training_env_id: slice
 
 
 class CoreTrainingLoop:
@@ -451,13 +450,11 @@ class CoreTrainingLoop:
             buffer_step = buffer_step.select(*store_keys)
 
         total_steps = 0
-        last_env_id: slice | None = None
 
         while not self.experience.ready_for_training:
             # Get observation from environment
             with context.stopwatch("_rollout.env_wait"):
                 o, r, d, t, ta, info, training_env_id, _, num_steps = env.get_observations()
-            last_env_id = training_env_id
             info_rows = _normalize_info_rows(info)
             # Prepare data for policy
             with context.stopwatch("_rollout.td_prep"):
@@ -685,9 +682,8 @@ class CoreTrainingLoop:
 
             total_steps += num_steps
 
-        context.training_env_id = last_env_id
-        assert last_env_id is not None, "No rollout steps completed - last_env_id is None"
-        return RolloutResult(raw_infos=raw_infos, agent_steps=total_steps, training_env_id=last_env_id)
+        assert context.training_env_id is not None, "No rollout steps completed - training_env_id is None"
+        return RolloutResult(raw_infos=raw_infos, agent_steps=total_steps)
 
     def training_phase(
         self,

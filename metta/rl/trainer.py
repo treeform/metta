@@ -246,7 +246,6 @@ class Trainer:
                 optimizer.eval()
 
             rollout_result = self.core_loop.rollout_phase(self._env, self._context)
-            self._context.training_env_id = rollout_result.training_env_id
             world_size = self._distributed_helper.get_world_size()
             previous_agent_step = self._context.agent_step
             if rollout_result.agent_steps:
