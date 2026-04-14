@@ -91,21 +91,6 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def _looks_like_auth_failure(text: str) -> bool:
-    lowered = text.lower()
-    return any(marker in lowered for marker in AUTH_MARKERS)
-
-
-def _likely_owner(observed_error: str) -> str:
-    return "auth" if _looks_like_auth_failure(observed_error) else "cogames-cli"
-
-
-def _default_fix(likely_owner: str) -> str:
-    if likely_owner == "auth":
-        return "Refresh login token and rerun command with explicit login-server/server args."
-    return "Reproduce with exact command and stderr, then patch root-cause in CLI/runtime path."
-
-
 def _defects_path(store_dir: Path) -> Path:
     return store_dir / "crash_defects.jsonl"
 
@@ -116,10 +101,6 @@ def _backlog_path(store_dir: Path) -> Path:
 
 def _fix_plan_path(store_dir: Path) -> Path:
     return store_dir / "defect_fix_plan.json"
-
-
-def _fix_attempts_path(store_dir: Path) -> Path:
-    return store_dir / "fix_attempts.jsonl"
 
 
 def load_crash_defects(store_dir: Path) -> list[CrashDefect]:
@@ -139,11 +120,6 @@ def _write_crash_defects(store_dir: Path, defects: list[CrashDefect]) -> None:
     store_dir.mkdir(parents=True, exist_ok=True)
     lines = [defect.model_dump_json() for defect in defects]
     _defects_path(store_dir).write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
-
-
-def _refresh_defect_views(store_dir: Path) -> None:
-    build_defect_backlog(store_dir)
-    build_defect_fix_plan(store_dir)
 
 
 def build_defect_backlog(store_dir: Path) -> DefectBacklog:
@@ -215,7 +191,8 @@ def submit_crash_defect(
 ) -> CrashDefect:
     store_dir.mkdir(parents=True, exist_ok=True)
 
-    likely_owner = _likely_owner(observed_error)
+    lowered_error = observed_error.lower()
+    likely_owner = "auth" if any(marker in lowered_error for marker in AUTH_MARKERS) else "cogames-cli"
     submitted_at = _utc_now()
     defect = CrashDefect(
         defect_id=f"defect-{submitted_at.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}",
@@ -228,14 +205,20 @@ def submit_crash_defect(
         season=season,
         policy_name=policy_name,
         likely_owner=likely_owner,
-        proposed_fix=proposed_fix or _default_fix(likely_owner),
+        proposed_fix=proposed_fix
+        or (
+            "Refresh login token and rerun command with explicit login-server/server args."
+            if likely_owner == "auth"
+            else "Reproduce with exact command and stderr, then patch root-cause in CLI/runtime path."
+        ),
         status="open",
     )
 
     defects = load_crash_defects(store_dir)
     defects.append(defect)
     _write_crash_defects(store_dir, defects)
-    _refresh_defect_views(store_dir)
+    build_defect_backlog(store_dir)
+    build_defect_fix_plan(store_dir)
     return defect
 
 
@@ -247,7 +230,8 @@ def set_defect_status(*, store_dir: Path, defect_id: str, status: DefectStatus) 
         updated = defect.model_copy(update={"status": status})
         defects[index] = updated
         _write_crash_defects(store_dir, defects)
-        _refresh_defect_views(store_dir)
+        build_defect_backlog(store_dir)
+        build_defect_fix_plan(store_dir)
         return updated
     raise ValueError(f"Defect not found: {defect_id}")
 
@@ -309,13 +293,14 @@ def validate_defect_fix(
     )
 
     store_dir.mkdir(parents=True, exist_ok=True)
-    with _fix_attempts_path(store_dir).open("a", encoding="utf-8") as sink:
+    with (store_dir / "fix_attempts.jsonl").open("a", encoding="utf-8") as sink:
         sink.write(attempt.model_dump_json() + "\n")
 
     if attempt.status == "success" and mark_fixed_on_success:
         set_defect_status(store_dir=store_dir, defect_id=defect_id, status="fixed")
     else:
-        _refresh_defect_views(store_dir)
+        build_defect_backlog(store_dir)
+        build_defect_fix_plan(store_dir)
 
     return attempt
 
