@@ -34,7 +34,12 @@ class _AnthropicCodeModeBackend(CodeModeBackend):
             messages=[{"role": "user", "content": prompt}],
         )
         latency_ms = (time.perf_counter() - start) * 1000
-        raw_text = _response_text(response)
+        for block in getattr(response, "content", []):
+            raw_text = getattr(block, "text", None)
+            if isinstance(raw_text, str):
+                break
+        else:
+            raise ValueError("Anthropic response did not include a text block")
         stop_reason = getattr(response, "stop_reason", None)
         usage = getattr(response, "usage", None)
         input_tokens = getattr(usage, "input_tokens", None)
@@ -72,14 +77,13 @@ class AnthropicPilotSession(PilotSession):
             if client is not None
             else build_anthropic_client(api_key=resolved_api_key)
         )
-        backend = _AnthropicCodeModeBackend(
-            client=resolved_client,
-            model=model or get_default_anthropic_model(api_key=resolved_api_key),
-            max_tokens=max_tokens,
-            temperature=temperature,
-        )
         super().__init__(
-            backend=backend,
+            backend=_AnthropicCodeModeBackend(
+                client=resolved_client,
+                model=model or get_default_anthropic_model(api_key=resolved_api_key),
+                max_tokens=max_tokens,
+                temperature=temperature,
+            ),
             goal=goal,
             initial_policy_source=initial_policy_source,
             timeout_seconds=timeout_seconds,
@@ -88,11 +92,3 @@ class AnthropicPilotSession(PilotSession):
             shared_context=shared_context,
             artifact_store=artifact_store,
         )
-
-
-def _response_text(response: Any) -> str:
-    for block in getattr(response, "content", []):
-        text = getattr(block, "text", None)
-        if isinstance(text, str):
-            return text
-    raise ValueError("Anthropic response did not include a text block")
