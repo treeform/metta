@@ -327,13 +327,6 @@ class CommissionerBase(ABC):
     async def _get_or_create_env_config(self, referee: RefereeBase, compat_version: str | None) -> MettagridEnvConfig:
         session = get_db()
 
-        server_compat = get_compat_version()
-        if compat_version is not None and compat_version != server_compat:
-            raise RuntimeError(
-                f"No stored env config for '{referee.env_name}' at compat {compat_version}, "
-                f"and server is on {server_compat} — cannot generate. "
-                f"Deploy a server matching compat {compat_version} to register the config."
-            )
         lookup_stmt = select(MettagridEnvConfig).where(
             MettagridEnvConfig.name == referee.env_name,
             (
@@ -345,6 +338,14 @@ class CommissionerBase(ABC):
         resolved_env_config = (await session.execute(lookup_stmt)).scalar_one_or_none()
         if resolved_env_config:
             return resolved_env_config
+
+        server_compat = get_compat_version()
+        if compat_version is not None and compat_version != server_compat:
+            raise RuntimeError(
+                f"No stored env config for '{referee.env_name}' at compat {compat_version}, "
+                f"and server is on {server_compat} — cannot generate. "
+                f"Deploy a server matching compat {compat_version} to register the config."
+            )
 
         logger.info(
             f"[{self.season_name}]creating env config for '{referee.env_name}' "

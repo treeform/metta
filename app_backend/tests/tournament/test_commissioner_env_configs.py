@@ -124,6 +124,36 @@ async def test_get_or_create_env_config_allows_same_hash_across_env_names(stats_
 
 
 @pytest.mark.asyncio
+async def test_get_or_create_env_config_reuses_stored_compat_row_on_server_mismatch(stats_repo: str) -> None:
+    _ = stats_repo
+    commissioner = StubCommissioner(season_id=uuid4())
+    referee = _StubReferee()
+
+    async with db_session() as session:
+        env = referee.make_env(seed=0).model_dump(mode="json")
+        env_hash = hashlib.sha256(json.dumps(env, sort_keys=True).encode()).hexdigest()
+        env_row = MettagridEnvConfig(
+            config_hash=env_hash,
+            config=env,
+            name=referee.env_name,
+            compat_version="0.5",
+            num_agents=referee.num_agents,
+        )
+        session.add(env_row)
+        await session.commit()
+        existing_id = env_row.id
+
+    async with db_session():
+        with patch(
+            "metta.app_backend.tournament.commissioners.base.get_compat_version",
+            return_value="0.6",
+        ):
+            resolved = await commissioner._get_or_create_env_config(referee, compat_version="0.5")
+
+    assert resolved.id == existing_id
+
+
+@pytest.mark.asyncio
 async def test_get_or_create_env_config_is_atomic_for_duplicate_name(
     stats_repo: str,
     monkeypatch: pytest.MonkeyPatch,
