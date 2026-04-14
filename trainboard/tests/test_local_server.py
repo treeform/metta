@@ -1428,10 +1428,10 @@ def test_pipeline_audit_returns_degraded_payload_when_build_fails(monkeypatch) -
         ),
         (
             task_ranking_llm_cache_path_for_state_dir,
-            "default_repo_llm_cache_path",
+            "_default_repo_cache_path",
             "repo_llm_cache.ndjson",
             lambda state_dir: cache_path_for_state_dir(state_dir).parent / "task_llm_scores.ndjson",
-            "llm_cache_path_for_state_dir",
+            "default_llm_cache_path",
         ),
     ],
 )
@@ -1450,7 +1450,10 @@ def test_state_dir_cache_paths_prefer_newer_cache_between_repo_and_state(
     state_cache_path = state_path_builder(tmp_path)
     state_cache_path.parent.mkdir(parents=True, exist_ok=True)
     state_cache_path.write_text("", encoding="utf-8")
-    monkeypatch.setattr(server_module, repo_attr, lambda _: repo_cache_path)
+    if repo_attr == "_default_repo_cache_path":
+        monkeypatch.setattr(server_module, repo_attr, lambda *_, **__: repo_cache_path)
+    else:
+        monkeypatch.setattr(server_module, repo_attr, lambda _: repo_cache_path)
     if state_attr is not None:
         monkeypatch.setattr(server_module, state_attr, lambda _: state_cache_path)
 
@@ -1469,5 +1472,6 @@ def test_dashboard_cache_path_falls_back_to_repo_cache_when_state_missing(monkey
 
 
 def test_default_repo_cache_path_falls_back_to_state_cache_when_repo_missing(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(server_module, "_discover_repo_cache_dir", lambda: None)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(server_module, "REPO_CACHE_DIRECTORY", ".missing-trainboard-cache")
     assert default_repo_cache_path(tmp_path) == cache_path_for_state_dir(tmp_path)

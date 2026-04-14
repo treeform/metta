@@ -133,34 +133,17 @@ def cache_path_for_state_dir(state_dir: Path) -> Path:
     return state_dir.expanduser() / DEFAULT_CACHE_RELATIVE_PATH
 
 
-def llm_cache_path_for_state_dir(state_dir: Path) -> Path:
-    return default_llm_cache_path(state_dir)
-
-
-def _discover_repo_cache_dir() -> Optional[Path]:
-    module_path = Path(__file__).resolve()
-    for parent in module_path.parents:
-        candidate = parent / REPO_CACHE_DIRECTORY
-        if candidate.is_dir():
-            return candidate
-
-    cwd = Path.cwd().resolve()
-    for parent in (cwd, *cwd.parents):
-        candidate = parent / REPO_CACHE_DIRECTORY
-        if candidate.is_dir():
-            return candidate
-    return None
-
-
 def _default_repo_cache_path(
     file_name: str,
     *,
     state_dir: Optional[Path],
     state_path_for_dir: Callable[[Path], Path],
 ) -> Path:
-    repo_cache_dir = _discover_repo_cache_dir()
-    if repo_cache_dir is not None:
-        return repo_cache_dir / file_name
+    module_path = Path(__file__).resolve()
+    for parent in (*module_path.parents, Path.cwd().resolve(), *Path.cwd().resolve().parents):
+        candidate = parent / REPO_CACHE_DIRECTORY
+        if candidate.is_dir():
+            return candidate / file_name
     return state_path_for_dir(state_dir or DEFAULT_STATE_DIR)
 
 
@@ -169,14 +152,6 @@ def default_repo_cache_path(state_dir: Optional[Path] = None) -> Path:
         DEFAULT_REPO_CACHE_FILE_NAME,
         state_dir=state_dir,
         state_path_for_dir=cache_path_for_state_dir,
-    )
-
-
-def default_repo_llm_cache_path(state_dir: Optional[Path] = None) -> Path:
-    return _default_repo_cache_path(
-        DEFAULT_REPO_LLM_CACHE_FILE_NAME,
-        state_dir=state_dir,
-        state_path_for_dir=llm_cache_path_for_state_dir,
     )
 
 
@@ -197,7 +172,14 @@ def dashboard_cache_path_for_state_dir(state_dir: Path) -> Path:
 
 
 def task_ranking_llm_cache_path_for_state_dir(state_dir: Path) -> Path:
-    return _prefer_newer_cache(llm_cache_path_for_state_dir(state_dir), default_repo_llm_cache_path(state_dir))
+    return _prefer_newer_cache(
+        default_llm_cache_path(state_dir),
+        _default_repo_cache_path(
+            DEFAULT_REPO_LLM_CACHE_FILE_NAME,
+            state_dir=state_dir,
+            state_path_for_dir=default_llm_cache_path,
+        ),
+    )
 
 
 def _load_board_inputs_for_state_dir(
