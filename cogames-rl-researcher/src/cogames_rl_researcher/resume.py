@@ -37,7 +37,6 @@ from cogames_rl_researcher.startup import (
     _run_docs_readthrough_step,
     _summarize_step_failures,
     _synthetic_step_result,
-    _timestamp_slug,
     _utc_now,
     _write_daily_report,
 )
@@ -307,7 +306,7 @@ def run_resume(config: ResumeConfig) -> tuple[AuditBundle, list[RankedNextAction
     effective_config = _build_effective_startup_config(previous, config)
 
     run_started_at = _utc_now()
-    run_id = f"{_timestamp_slug(run_started_at)}_resume"
+    run_id = f"{run_started_at.strftime('%Y%m%d_%H%M%S')}_resume"
     run_dir = effective_config.output_root / run_id
     steps_dir = run_dir / "steps"
     replay_dir = run_dir / "replays"

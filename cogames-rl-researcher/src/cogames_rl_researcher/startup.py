@@ -47,10 +47,6 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def _timestamp_slug(ts: datetime) -> str:
-    return ts.strftime("%Y%m%d_%H%M%S")
-
-
 def _step_slug(name: str) -> str:
     return name.lower().replace(" ", "_").replace("-", "_")
 
@@ -322,19 +318,12 @@ def _looks_like_auth_failure(text: str) -> bool:
     return any(marker in lowered for marker in auth_markers)
 
 
-def _find_repo_root() -> Path | None:
-    this_file = Path(__file__).resolve()
-    for candidate in [this_file.parent, *this_file.parents]:
-        if (candidate / "packages" / "cogames" / "README.md").exists():
-            return candidate
-    return None
-
-
 def _docs_source_paths() -> list[Path]:
-    repo_root = _find_repo_root()
-    if repo_root is None:
-        return []
-    return [repo_root / relative for relative in DOCS_RELATIVE_PATHS if (repo_root / relative).exists()]
+    this_file = Path(__file__).resolve()
+    for repo_root in [this_file.parent, *this_file.parents]:
+        if (repo_root / "packages" / "cogames" / "README.md").exists():
+            return [repo_root / relative for relative in DOCS_RELATIVE_PATHS if (repo_root / relative).exists()]
+    return []
 
 
 def _extract_cogames_commands(text: str) -> list[str]:
@@ -1086,17 +1075,12 @@ def _write_daily_report(path: Path, bundle: AuditBundle) -> None:
     path.write_text("\n".join(report_lines) + "\n", encoding="utf-8")
 
 
-def _extract_policy_class_path(policy: str) -> str | None:
+def _infer_upload_include_files(policy: str, cwd: Path | None = None) -> list[str]:
     match = re.search(r"(?:^|,)class=([^,]+)", policy)
     if match is None:
-        return None
+        return []
     class_path = match.group(1).strip()
-    return class_path or None
-
-
-def _infer_upload_include_files(policy: str, cwd: Path | None = None) -> list[str]:
-    class_path = _extract_policy_class_path(policy)
-    if class_path is None:
+    if not class_path:
         return []
 
     module_path, _, _ = class_path.rpartition(".")
@@ -1251,7 +1235,7 @@ def _select_startup_steps(config: StartupConfig, catalog: dict[str, StepSpec]) -
 
 def run_startup(config: StartupConfig) -> AuditBundle:
     run_started_at = _utc_now()
-    run_id = _timestamp_slug(run_started_at)
+    run_id = run_started_at.strftime("%Y%m%d_%H%M%S")
     run_dir = config.output_root / run_id
     steps_dir = run_dir / "steps"
     replay_dir = run_dir / "replays"

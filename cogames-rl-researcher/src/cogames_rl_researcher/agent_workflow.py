@@ -39,10 +39,6 @@ def report_path_for_profile(profile: WorkflowProfile, repo_root: Path | None = N
     return root / "artifacts" / "ai_researcher" / f"{profile}_workflow_report.md"
 
 
-def _train_steps(profile: WorkflowProfile) -> int:
-    return 2000 if profile == "neophyte" else 3000
-
-
 def _run_agent_prompt(prompt_text: str, agent: AgentName, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         agent_command(agent),
@@ -75,7 +71,6 @@ def _report_generated(report_path: Path, baseline_mtime: float | None) -> bool:
 
 
 def _deterministic_fallback_script(profile: WorkflowProfile, report_relative_path: Path) -> str:
-    train_steps = _train_steps(profile)
     report_path_str = report_relative_path.as_posix()
     return f"""set -euo pipefail
 mkdir -p artifacts/ai_researcher
@@ -91,7 +86,7 @@ mkdir -p "$WORKFLOW_DIR"
 uv run cogames tutorial make-policy --trainable -o "$POLICY_FILE" | tee "$WORKFLOW_DIR/01_make_policy.log"
 uv run cogames tutorial train -m cogsguard_machina_1.basic \\
   -p "class=${{POLICY_MODULE}}.MyTrainablePolicy" \\
-  --steps {train_steps} \\
+  --steps {2000 if profile == "neophyte" else 3000} \\
   --checkpoints "$CHECKPOINT_DIR" | tee "$WORKFLOW_DIR/02_train.log"
 
 CKPT_FILE=$(find "$CHECKPOINT_DIR" -name 'model_*.pt' | sort | tail -n 1)

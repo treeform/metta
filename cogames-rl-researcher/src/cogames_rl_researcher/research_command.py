@@ -17,7 +17,6 @@ from cogames_rl_researcher.startup import (
     DEFAULT_SEASON,
     ResearcherProfile,
     StartupConfig,
-    _timestamp_slug,
     _utc_now,
     run_startup,
 )
@@ -125,7 +124,7 @@ def _run_train_command(*, command: str, run_dir: Path, timeout_seconds: int) -> 
 
 def run_research_command(config: ResearchCommandConfig) -> ResearchCommandSummary:
     started_at = _utc_now()
-    research_run_id = f"{_timestamp_slug(started_at)}_research"
+    research_run_id = f"{started_at.strftime('%Y%m%d_%H%M%S')}_research"
     research_run_dir = config.output_root / research_run_id
     research_run_dir.mkdir(parents=True, exist_ok=True)
 

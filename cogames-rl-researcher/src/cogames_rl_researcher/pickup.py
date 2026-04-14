@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from cogames_rl_researcher.json_io import write_json
-from cogames_rl_researcher.startup import _run_command, _timestamp_slug
+from cogames_rl_researcher.startup import _run_command
 
 PickupStatus = Literal["success", "failed", "stall_timeout", "wall_timeout"]
 
@@ -51,7 +51,7 @@ def _utc_now() -> datetime:
 
 def run_pickup(config: PickupConfig) -> PickupResult:
     started_at = _utc_now()
-    run_id = f"{_timestamp_slug(started_at)}_pickup"
+    run_id = f"{started_at.strftime('%Y%m%d_%H%M%S')}_pickup"
     run_dir = config.output_root / run_id
     steps_dir = run_dir / "steps"
     replay_dir = run_dir / "replays"
