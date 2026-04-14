@@ -135,12 +135,12 @@ action = agent.step(obs[0])
 **CLI**:
 
 ```bash
-# Single agent
-uv run cogames play --mission evals.diagnostic_radial -p baseline --cogs 1
-
-# Multi-agent
-uv run cogames play --mission evals.diagnostic_radial -p baseline --cogs 4
+# Single-cog diagnostic
+uv run cogames play --mission evals.diagnostic_chest_navigation1 -p baseline --cogs 1
 ```
+
+For the full, current mission catalog, see
+`packages/cogames/src/cogames/games/cogs_vs_clips/evals/README.md`.
 
 ### 3. UnclippingAgent
 
@@ -251,28 +251,27 @@ class ExtractorInfo:
 
 ### Quick Tests
 
-#### BaselineAgent (Diagnostic Missions)
+#### BaselineAgent (Current Diagnostic Missions)
+
+These diagnostics are single-cog by design. For fixed multi-cog eval maps, use `cvc_evals.*` missions from the eval
+README.
 
 ```bash
-# Basic diagnostic (single agent)
-uv run cogames play --mission evals.diagnostic_radial -p baseline --cogs 1 --steps 1000
-
 # Chest navigation
 uv run cogames play --mission evals.diagnostic_chest_navigation1 -p baseline --cogs 1 --steps 1000
 
-# Resource extraction
-uv run cogames play --mission evals.diagnostic_extract_missing_oxygen -p baseline --cogs 1 --steps 1000
+# Chest search
+uv run cogames play --mission evals.diagnostic_chest_deposit_search -p baseline --cogs 1 --steps 1000
 
-# Hard version
-uv run cogames play --mission evals.diagnostic_radial_hard -p baseline --cogs 1 --steps 2000
+# Charging
+uv run cogames play --mission evals.diagnostic_charge_up -p baseline --cogs 1 --steps 1000
 
-# Multi-agent (2, 4 agents)
-uv run cogames play --mission evals.diagnostic_radial -p baseline --cogs 2 --steps 1500
-uv run cogames play --mission evals.diagnostic_radial -p baseline --cogs 4 --steps 2000
-
-# Assembly test
-uv run cogames play --mission evals.diagnostic_assemble_seeded_search -p baseline --cogs 1 --steps 1000
+# Harder memory challenge
+uv run cogames play --mission evals.diagnostic_memory_hard -p baseline --cogs 1 --steps 1000
 ```
+
+For the rest of the current diagnostic and CvC eval surfaces, see
+`packages/cogames/src/cogames/games/cogs_vs_clips/evals/README.md`.
 
 ### Comprehensive Evaluation
 
