@@ -1,5 +1,5 @@
 ---
-name: relh.pr.merge-conflicts
+name: pr.merge-conflicts
 description:
   'Resolve merge conflicts after syncing with main and explain non-trivial resolutions. Use when asked to resolve
   conflicts.'

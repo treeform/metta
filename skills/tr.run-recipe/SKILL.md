@@ -1,5 +1,5 @@
 ---
-name: relh.tr.run-recipe
+name: tr.run-recipe
 description:
   'Run ./tools/run.py recipes (train/play/evaluate) and summarize outcomes or failures. Use when asked to run a recipe.'
 ---

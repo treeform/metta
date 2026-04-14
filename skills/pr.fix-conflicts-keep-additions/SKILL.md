@@ -11,7 +11,7 @@ description: 'Use when fixing conflicts keep additions.'
 - Variant: "conflicts with main"
 - Variant: "conflicts keeping how main works"
 - Variant: "conflicts if needed merge to main with ff only push"
-- Variant: "conflicts for our relh hunger agent followup main branch please"
+- Variant: "conflicts for our hunger agent follow-up branch against main"
 - Variant: "conflicts sensibly keeping main unless it s related to our"
 - Variant: "conflicts by taking theirs"
 - Variant: "conflicts whenever we merge main we see a big diff"

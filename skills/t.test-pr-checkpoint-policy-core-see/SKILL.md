@@ -9,7 +9,7 @@ description: 'Use when testing PR checkpoint policy core see.'
 
 - Primary: "pr for checkpoint policy core v3 to see if we"
 - Variant: "pr to make sure it s passing ci if you"
-- Variant: "pr i think it has ugly relh metta3 specific text"
+- Variant: "pr i think it has ugly metta3 specific text"
 
 ## Workflow
 

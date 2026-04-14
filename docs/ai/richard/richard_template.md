@@ -29,7 +29,7 @@ Source notes:
   - Summarize scope, key files, and behavior changes.
   - Note tests run or recommend targeted tests.
 
-### /relh.pr.merge-conflicts
+### /pr.merge-conflicts
 
 - Intent: Resolve merge conflicts (often after main updates), preserve main where required, explain key resolutions.
 - Typical ask: "Can you resolve the merge conflicts... and explain what the diff is about?"
@@ -86,7 +86,7 @@ Source notes:
   run `git diff` against that SHA to see what changes we would merge into the main branch. Provide prioritized,
   actionable findings."
 
-### /relh.cb.branch-hygiene
+### /cb.branch-hygiene
 
 - Intent: Audit the branch for unintended changes vs main and call out cleanup or missing tests.
 - Template: "Audit this branch against origin/main. Show the merge-base SHA, list the files changed, and call out
@@ -140,12 +140,12 @@ Notes:
 - Intent: Review the merge diff vs origin/main and return prioritized, actionable findings.
 - Template: "Review the code changes vs origin/main using the merge base and list prioritized findings."
 
-### /relh.cb.branch-hygiene
+### /cb.branch-hygiene
 
 - Intent: Audit the branch for unintended changes or simplification opportunities.
 - Template: "Audit this branch vs origin/main and call out any unintended changes or cleanup opportunities."
 
-### /relh.tr.run-recipe
+### /tr.run-recipe
 
 - Intent: Run ./tools/run.py recipes (train/play/evaluate) with timeouts and summarize results.
 - Template: "Run ./tools/run.py <recipe>.<mode> with these args, capture failures, and summarize results."
@@ -248,7 +248,7 @@ Notes:
   - Run `uv run cogames diagnose <policy> --cogs <n> -e <n>`.
   - Summarize results/regressions.
 
-### /relh.tr.run-recipe
+### /tr.run-recipe
 
 - Intent: Run a recipe via `./tools/run.py` (train/play/evaluate) and summarize outcome.
 - Typical ask: "Run ./tools/run.py <recipe>.<mode> and summarize the outcome."
@@ -303,7 +303,7 @@ Template:
 
 - "Run the evaluation command, compare results to origin/main, and summarize differences or fixes."
 
-### /relh.tr.run-recipe
+### /tr.run-recipe
 
 Purpose: run tools/run.py recipes for training or evaluation, and summarize outcomes or failures. Inputs: recipe_cmd
 (required), timeout (optional), summary=short. Template:

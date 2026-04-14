@@ -1,15 +1,15 @@
 ---
-name: cb.fix-richard-address-correct
-description: 'Use when fixing richard address correct.'
+name: cb.fix-address-correct
+description: 'Use when checking whether an addressed fix is correct and landing the needed follow-up.'
 ---
 
-# Fix Richard Address Correct
+# Fix Address Correct
 
 ## Trigger
 
-- Primary: "richard address bc is their fix correct"
-- Variant: "new richard fixpad branch so we dont need to patch"
-- Variant: "comment on our richard pinkyreadme branch"
+- Primary: "address whether their fix is correct"
+- Variant: "new fixup branch so we dont need to patch"
+- Variant: "comment on our docs branch"
 
 ## Workflow
 

@@ -9,7 +9,7 @@ description: 'Use when fixing benchmark shows improvement.'
 
 - Primary: "benchmark shows improvement"
 - Variant: "benchmark from earlier today cog aligned"
-- Variant: "benchmark results cg szes author mayor richard softmax"
+- Variant: "benchmark results from our authored perf branch"
 
 ## Workflow
 

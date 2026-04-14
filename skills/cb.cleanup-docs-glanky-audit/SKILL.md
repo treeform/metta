@@ -7,7 +7,7 @@ description: 'Use when cleaning up docs based on a focused Glanky audit.'
 
 ## Trigger
 
-- Primary: "docs ai richard folder so that the asana file becomes"
+- Primary: "docs ai folder so that the asana file becomes"
 - Variant: "docs to focus on cog too"
 - Variant: "docs glanky audit"
 - Variant: "old docs like the ep3 docs as those i think"

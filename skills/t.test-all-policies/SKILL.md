@@ -10,7 +10,7 @@ description: 'Use when running tests across all policies for regression coverage
 - Primary: "all policies"
 - Variant: "all co gas merges landed cleanly on main p1 hooked"
 - Variant: "all the key changes by reviewing the modified sections"
-- Variant: "all relh branches to see if any are failing"
+- Variant: "all our branches to see if any are failing"
 - Variant: "all slot indices have corresponding policies for idx in range"
 
 ## Workflow

@@ -1,5 +1,5 @@
 ---
-name: relh.cb.branch-hygiene
+name: cb.branch-hygiene
 description:
   'Audit the branch vs origin/main for unintended changes, redundant code, or missing tests. Use when asked for branch
   hygiene.'

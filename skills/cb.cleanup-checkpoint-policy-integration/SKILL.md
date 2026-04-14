@@ -7,8 +7,8 @@ description: 'Use when cleaning up checkpoint-policy integration code and refere
 
 ## Trigger
 
-- Primary: "checkpoint io to checkpointpolicy policy spec dirs open relh wants"
-- Variant: "checkpoint io to checkpointpolicy policy spec dirs open relh"
+- Primary: "checkpoint io to checkpointpolicy policy spec dirs cleanup"
+- Variant: "checkpoint io to checkpointpolicy policy spec dirs"
 - Variant: "checkpoint latest branch"
 - Variant: "checkpoint policy integration v1 branch"
 

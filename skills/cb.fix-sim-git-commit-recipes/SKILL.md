@@ -8,8 +8,8 @@ description: 'Use when fixing sim git commit recipes.'
 ## Trigger
 
 - Primary: "sim git commit m recipes"
-- Variant: "sim origin richard fix sim author richard higgins richard softmax"
-- Variant: "sim workspace metta git richard fix sim"
+- Variant: "sim origin branch fix sim author metadata"
+- Variant: "sim workspace metta git fix sim"
 
 ## Workflow
 

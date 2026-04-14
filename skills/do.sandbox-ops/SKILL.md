@@ -17,16 +17,16 @@ description:
 
 ```bash
 uv run sky status --all-users
-uv run sky queue relh-sandbox-1 --all-users --skip-finished
-ssh relh-sandbox-1
-uv run sky exec relh-sandbox-1 -- env -C /workspace/metta git status --short --branch
-uv run sky exec relh-sandbox-1 -- nvidia-smi
-uv run sky logs relh-sandbox-1 209
-uv run sky stop relh-sandbox-1
-uv run sky start relh-sandbox-1
-uv run sky down relh-sandbox-1
-uv run sky launch -c relh-sandbox-1 --no-setup
-uv run sky autostop --cancel relh-sandbox-1
+uv run sky queue <sandbox-name> --all-users --skip-finished
+ssh <sandbox-name>
+uv run sky exec <sandbox-name> -- env -C /workspace/metta git status --short --branch
+uv run sky exec <sandbox-name> -- nvidia-smi
+uv run sky logs <sandbox-name> <job_id>
+uv run sky stop <sandbox-name>
+uv run sky start <sandbox-name>
+uv run sky down <sandbox-name>
+uv run sky launch -c <sandbox-name> --no-setup
+uv run sky autostop --cancel <sandbox-name>
 ```
 
 ### Audit finished vs failed runs and relaunch sensible follow-ups
@@ -58,7 +58,7 @@ whether they crashed, finished cleanly, or never launched correctly.
 Example relaunch shape:
 
 ```bash
-ssh relh-sandbox-2 "cd /workspace/metta && tmux new-session -d -s memoroid_launch './devops/run.sh recipes.experiment.cogsguard_memoroid.train run=team.memoroid.teacher.5b.20260331 trainer.total_timesteps=5000000000 teacher.policy_uri=metta://policy/<uuid> teacher.execution=env_side teacher.mode=scripted.supervisor.mixed teacher.steps=5000000000 evaluator.skip_git_check=true'"
+ssh <sandbox-name> "cd /workspace/metta && tmux new-session -d -s memoroid_launch './devops/run.sh recipes.experiment.cogsguard_memoroid.train run=team.memoroid.teacher.5b.20260331 trainer.total_timesteps=5000000000 teacher.policy_uri=metta://policy/<uuid> teacher.execution=env_side teacher.mode=scripted.supervisor.mixed teacher.steps=5000000000 evaluator.skip_git_check=true'"
 ```
 
 ## Guardrails

@@ -9,7 +9,7 @@ description: 'Use when implementing docs framework something.'
 
 - Primary: "into our chatprop docs framework so that when something is"
 - Variant: "docs readme"
-- Variant: "docs ai richard folder"
+- Variant: "docs ai workspace folder"
 - Variant: "docs two new spec files inside docs specs one for"
 
 ## Workflow

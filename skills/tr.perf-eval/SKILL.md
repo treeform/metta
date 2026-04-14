@@ -20,8 +20,8 @@ result passes freshness and parity checks.
 
 ```bash
 uv run sky status --all-users
-uv run sky queue relh-sandbox-1 --all-users --skip-finished
-uv run sky exec relh-sandbox-1 -- nvidia-smi
+uv run sky queue <cluster> --all-users --skip-finished
+uv run sky exec <cluster> -- nvidia-smi
 ```
 
 - Use the canonical training entrypoint only:
@@ -33,12 +33,12 @@ uv run sky exec relh-sandbox-1 -- nvidia-smi
 ```bash
 MAIN_SHA=$(gh api repos/Metta-AI/metta/commits/main --jq .sha)
 TOKEN=$(gh auth token)
-uv run sky exec relh-sandbox-1 -- env -C /workspace/metta \
+uv run sky exec <cluster> -- env -C /workspace/metta \
   git fetch https://x-access-token:${TOKEN}@github.com/Metta-AI/metta.git \
   +refs/heads/main:refs/remotes/origin/main +refs/heads/<branch>:refs/remotes/origin/<branch>
-uv run sky exec relh-sandbox-1 -- env -C /workspace/metta \
+uv run sky exec <cluster> -- env -C /workspace/metta \
   bash -lc "test \"\$(git rev-parse origin/main)\" = \"$MAIN_SHA\""
-uv run sky exec relh-sandbox-1 -- env -C /workspace/metta \
+uv run sky exec <cluster> -- env -C /workspace/metta \
   bash -lc "test \"\$(git merge-base origin/<branch> origin/main)\" = \"\$(git rev-parse origin/main)\""
 ```
 
@@ -58,29 +58,26 @@ All publishable numbers must satisfy:
 ## Step 3: Baseline Run
 
 ```bash
-MASTER_PORT_BASE=12466
-uv run sky exec relh-sandbox-1 -- env -C /workspace/metta git checkout --detach origin/main
-uv run sky exec relh-sandbox-1 -d --gpus L4:4 -- \
-  env -C /workspace/metta NUM_GPUS=4 MASTER_PORT="$MASTER_PORT_BASE" \
+uv run sky exec <cluster> -- env -C /workspace/metta git checkout --detach origin/main
+uv run sky exec <cluster> -d --gpus L4:4 -- \
+  env -C /workspace/metta NUM_GPUS=4 MASTER_PORT=12466 \
   ./devops/run.sh recipes.experiment.cogsguard.train \
   run=<baseline_run> trainer.total_timesteps=6291456
-while uv run sky queue relh-sandbox-1 --all-users --skip-finished | rg -q "<baseline_run>"; do sleep 30; done
+while uv run sky queue <cluster> --all-users --skip-finished | rg -q "<baseline_run>"; do sleep 30; done
 ```
 
 Then immediately re-check main freshness before launching the branch:
 
 ```bash
-MAIN_SHA_LATEST=$(gh api repos/Metta-AI/metta/commits/main --jq .sha)
-test "$MAIN_SHA_LATEST" = "$MAIN_SHA" || { echo "main moved; restart benchmark set"; exit 1; }
+test "$(gh api repos/Metta-AI/metta/commits/main --jq .sha)" = "$MAIN_SHA" || { echo "main moved; restart benchmark set"; exit 1; }
 ```
 
 ## Step 4: Branch Run
 
 ```bash
-MASTER_PORT_BRANCH=12467
-uv run sky exec relh-sandbox-1 -- env -C /workspace/metta git checkout --detach origin/<branch>
-uv run sky exec relh-sandbox-1 -d --gpus L4:4 -- \
-  env -C /workspace/metta NUM_GPUS=4 MASTER_PORT="$MASTER_PORT_BRANCH" \
+uv run sky exec <cluster> -- env -C /workspace/metta git checkout --detach origin/<branch>
+uv run sky exec <cluster> -d --gpus L4:4 -- \
+  env -C /workspace/metta NUM_GPUS=4 MASTER_PORT=12467 \
   ./devops/run.sh recipes.experiment.cogsguard.train \
   run=<pr_run> trainer.total_timesteps=6291456
 ```

@@ -8,7 +8,7 @@ description: 'Use when fixing GitHub PR comments.'
 ## Trigger
 
 - Primary: "github comment on our pr if necessary"
-- Variant: "github pr comments on our richard oldcici branch"
+- Variant: "github pr comments on our old ci branch"
 - Variant: "fixing necessary read github PR"
 
 ## Workflow

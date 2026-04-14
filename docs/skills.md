@@ -21,7 +21,6 @@ This repo uses dot-separated namespaces for skill names (e.g., `pr.fix-ci`).
 | `cf.`          | Control-flow / meta-execution                                   | cf.really                                        |
 | `hr.`          | Hiring / recruiting pipeline                                    | hr.screen-resumes                                |
 | `n.`           | Nishad-specific variants (only when truly personal)             | n.debug-jobs                                     |
-| `relh.`        | Richard-specific variants (only when truly personal)            | relh.cb.branch-hygiene                           |
 | `rl.research.` | RL research pipeline (full flow + phase skills)                 | rl.research.begin, rl.research.task-characterize |
 | `rl.feature.`  | RL feature build pipeline (spec → algorithm → launch)           | rl.feature.begin                                 |
 | `rl.improve.`  | RL recipe improvement (diagnose → fix → launch → evaluate loop) | rl.improve.begin                                 |
@@ -36,7 +35,7 @@ Top-level `cg.game.` entrypoints:
 - `cg.game.build-game` for turning a known contract into a playable package, assets, tests, and variant tree
 - `cg.game.build-player` for policy work on a stable game through audit, profiling, gap analysis, and scrimmages
 
-- Prefer the shared prefixes above; only use `n.`/`relh.` for clearly personal skills.
+- Prefer the shared prefixes above; only use `n.` for clearly personal skills.
 - If a skill touches multiple domains, pick the most central intent.
 - If no prefix fits, propose a new prefix in this file before adding the skill.
 

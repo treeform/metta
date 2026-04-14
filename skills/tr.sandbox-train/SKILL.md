@@ -9,7 +9,7 @@ description:
 
 ## Overview
 
-Launch training on a `relh-sandbox-*` machine in a repeatable way: pick a clean sandbox, stage the exact git ref in
+Launch training on a SkyPilot sandbox in a repeatable way: pick a clean sandbox, stage the exact git ref in
 `/workspace/metta`, dry-run the real `devops/run.sh` shape, then launch detached and verify the inner trainer logs.
 
 **Announce at start:** "I’m using tr.sandbox-train: I’ll pick a clean sandbox, stage the branch, dry-run the exact
@@ -20,16 +20,17 @@ launch shape, then verify the real run from logs."
 1. Pick an idle sandbox and inspect the workspace:
 
 ```bash
-for s in relh-sandbox-{1..7}; do
+for s in sandbox-{1..7}; do
   echo "== $s =="
   uv run sky queue "$s" --all-users --skip-finished || true
 done
 
-CLUSTER=relh-sandbox-6
+CLUSTER=sandbox-6
 uv run sky exec "$CLUSTER" --gpus L4:4 -- env -C /workspace/metta git status --short --branch
 ```
 
 Prefer a box with no active jobs. If `/workspace/metta` is dirty, only reset it after explicit user approval.
+Replace the example `sandbox-*` names above with the actual cluster names visible to the current user.
 
 2. Stage the exact branch and bootstrap the environment:
 
@@ -70,7 +71,7 @@ can fail while inferring arch flags.
 4. Launch detached with an explicit `MASTER_PORT`:
 
 ```bash
-RUN=relh.marlbro.shared.milestones_noobj.$(date +%Y%m%d%H%M)
+RUN=marlbro.shared.milestones_noobj.$(date +%Y%m%d%H%M)
 MASTER_PORT=12466
 uv run sky exec "$CLUSTER" -d --gpus L4:4 -- \
   env -C /workspace/metta NUM_GPUS=4 MASTER_PORT="$MASTER_PORT" \
@@ -103,7 +104,7 @@ validate isolated checkpoint loading; use a separate local smoke or explicit eva
 
 | Task                | Command                                                                                                              |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Pick sandbox        | `uv run sky queue relh-sandbox-X --all-users --skip-finished`                                                        |
+| Pick sandbox        | `uv run sky queue <cluster> --all-users --skip-finished`                                                             |
 | Check workspace     | `uv run sky exec <cluster> --gpus L4:4 -- env -C /workspace/metta git status --short --branch`                       |
 | Bootstrap env       | `env -C /workspace/metta PATH=/home/ubuntu/.local/bin:... uv sync --locked`                                          |
 | Safe list overrides | `variants.0=... variants.1=...`                                                                                      |
@@ -112,6 +113,6 @@ validate isolated checkpoint loading; use a separate local smoke or explicit eva
 
 ## Integration
 
-**Uses:** `do.sandbox-ops` for sandbox inspection, `relh.tr.run-recipe` for local recipe probes **Pairs with:**
+**Uses:** `do.sandbox-ops` for sandbox inspection, `tr.run-recipe` for local recipe probes **Pairs with:**
 `tr.checkpoint-find`, `cg.submit`, `cf.bop-it` **Called by:** `tr.perf-eval` when the benchmark target is a SkyPilot
 sandbox

@@ -9,7 +9,7 @@ description: 'Use when submitting docsdocs updates.'
 
 - Primary: "submitting docsdocs updates"
 - Variant: "submitting updated docsdocs"
-- Variant: "submitting richard docsdocs"
+- Variant: "submitting docsdocs follow-up"
 
 ## Workflow
 
