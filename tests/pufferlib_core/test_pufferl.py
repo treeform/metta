@@ -194,3 +194,29 @@ def test_resolve_extension_build_config_raises_when_cuda_is_forced_without_toolk
         assert "nvcc" in str(err)
     else:
         raise AssertionError("Expected forcing CUDA without a toolkit to fail")
+
+
+def test_discover_torch_cuda_arch_list_parses_visible_gpu_caps(monkeypatch) -> None:
+    module = _load_build_config_module()
+
+    monkeypatch.setattr(module.shutil, "which", lambda cmd: "/usr/bin/nvidia-smi" if cmd == "nvidia-smi" else None)
+    monkeypatch.setattr(
+        module.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout="9.0\n9.0\n8.9\n",
+            stderr="",
+        ),
+    )
+
+    assert module.discover_torch_cuda_arch_list() == "8.9;9.0"
+
+
+def test_discover_torch_cuda_arch_list_returns_none_without_nvidia_smi(monkeypatch) -> None:
+    module = _load_build_config_module()
+
+    monkeypatch.setattr(module.shutil, "which", lambda _cmd: None)
+
+    assert module.discover_torch_cuda_arch_list() is None
