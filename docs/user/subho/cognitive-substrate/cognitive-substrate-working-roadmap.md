@@ -1,11 +1,11 @@
-# Cognitive Substrate Roadmap for CoGsGuard
+# Cognitive Substrate Working Roadmap
 
 ## Goal
 
 Use the cognitive substrate to improve CoGsGuard-style agents, with Four Score as the standing evaluation target.
 
-Four Score is not a one-off phase. It is the continuous benchmark used to decide whether substrate changes matter in
-the game setting we care about.
+Four Score is not a one-off phase. It is the continuous benchmark used to decide whether substrate changes matter in the
+game setting we care about.
 
 The main research directions, in priority order, are:
 
@@ -16,14 +16,25 @@ The main research directions, in priority order, are:
 
 Each direction should produce candidates that periodically return to Four Score for evaluation.
 
+Experiment results should be recorded in the relevant cognitive-substrate markdown as well as in PR bodies. PR
+descriptions are useful review artifacts, but the durable record should live in this docs folder so later substrate work
+does not have to reconstruct results from closed PRs.
+
+Each active research direction should maintain a living research timeline in this folder using the
+`tr.research-timeline-doc` skill. That document should start from the initial approach, then append dated entries for
+each improvement with text equations, motivation, exact algorithmic change, baseline comparison, quantitative evidence,
+caveats, decision, and the next discriminating experiment. The exploration thread is tracked in
+[exploration-research.md](exploration-research.md); transfer, planning, and communication should follow the same pattern
+as they move from roadmap to active experiments.
+
 ## Standing Evaluation: Four Score
 
 The main ongoing target is [cogsguard_four_score.py](../../../../recipes/experiment/cogsguard_four_score.py).
 
 Why Four Score:
 
-- it uses [FourScoreMission](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/missions/four_score.py),
-  which is Machina1-style gameplay with four corner teams
+- it uses [FourScoreMission](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/missions/four_score.py), which
+  is Machina1-style gameplay with four corner teams
 - it defaults to `32` agents, `4` teams, and `8` cogs per team
 - it is large enough that discovery, territorial expansion, economy, and role sequencing all matter
 - it exposes the aggregate progress metric `env_game/four_score/aligned.junction.held.avg`
@@ -152,7 +163,7 @@ Current planning category surfaces:
 - category registration in
   [benchmark.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/benchmark.py)
 - mission export in
-  [__init__.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/__init__.py)
+  [`__init__.py`](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/__init__.py)
 - current planning missions in
   [planning.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/planning.py)
 - mission defaults in
@@ -279,6 +290,9 @@ Advance this direction only if the substrate improves:
 
 Exploration remains essential for Four Score because useful economy and frontier chains are spatially distributed.
 
+The detailed exploration research record is [exploration-research.md](exploration-research.md). That file is the source
+of truth for formulas, baselines, benchmark tables, and future exploration-result updates.
+
 The current best intrinsic is:
 
 ```text
@@ -390,6 +404,7 @@ Candidate promotion loop:
 3. run a small Four Score gate
 4. promote to default Four Score if the gate is positive
 5. run transfer or compatibility checks against regular CoGsGuard when relevant
+6. append the result table, protocol, interpretation, and decision to the relevant cognitive-substrate markdown
 
 This prevents the roadmap from becoming disconnected from the final benchmark.
 
