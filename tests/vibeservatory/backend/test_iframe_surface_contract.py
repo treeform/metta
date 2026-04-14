@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 import vibeservatory.backend.dashboard_backend.database as dashboard_db
-from vibeservatory.backend.dashboard_backend.surface_contract import load_surface_contract, required_route_paths
+from vibeservatory.backend.dashboard_backend.surface_contract import load_surface_contract
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -33,7 +33,7 @@ EXPECTED_ROUTE_PATHS = {
 def test_iframe_surface_contract_has_all_six_and_top_level_folders() -> None:
     contract = load_surface_contract()
     assert {entry.name for entry in contract} == EXPECTED_SURFACES
-    assert required_route_paths(contract) == EXPECTED_ROUTE_PATHS
+    assert frozenset(entry.backend_required_route for entry in contract) == EXPECTED_ROUTE_PATHS
     for entry in contract:
         surface_dir = REPO_ROOT / entry.top_level_folder
         assert surface_dir.is_dir(), f"Missing top-level surface folder: {surface_dir}"
@@ -43,7 +43,7 @@ def test_iframe_surface_contract_routes_exist_in_vibeservatory_app(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     contract = load_surface_contract()
-    required_routes = required_route_paths(contract)
+    required_routes = frozenset(entry.backend_required_route for entry in contract)
 
     monkeypatch.setattr(dashboard_db, "configure_dashboard_db", lambda: None)
     sys.modules.pop("vibeservatory.backend.dashboard_backend.app", None)

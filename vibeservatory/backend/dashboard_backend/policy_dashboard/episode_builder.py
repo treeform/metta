@@ -25,25 +25,6 @@ def _parse_tag_list(raw_value: Any) -> list[Any]:
     return parsed if isinstance(parsed, list) else []
 
 
-def _parse_assignments(raw_value: Any) -> list[int]:
-    return [assignment for assignment in _parse_tag_list(raw_value) if isinstance(assignment, int)]
-
-
-def _resolve_policy_index(policy_version_id: str, raw_policy_version_ids: Any) -> int:
-    policy_version_ids = [str(policy_id) for policy_id in _parse_tag_list(raw_policy_version_ids)]
-    try:
-        return policy_version_ids.index(policy_version_id)
-    except ValueError:
-        return 0
-
-
-def _compute_team_comp(assignments: list[int], policy_index: int) -> str:
-    if not assignments:
-        return "?v?"
-    my_count = sum(1 for assignment in assignments if assignment == policy_index)
-    return f"{my_count}v{len(assignments) - my_count}"
-
-
 def _extract_job_error_details(job: Any | None) -> tuple[str | None, dict[str, Any]]:
     if job is None:
         return None, {}
@@ -152,11 +133,21 @@ async def build_profile_episodes(
 
         tags = ep.tags
         raw_tags = {key: str(value) for key, value in tags.items()}
-        assignments = _parse_assignments(tags.get("assignments"))
-        policy_index = (
-            _resolve_policy_index(policy_version_id_str, tags.get("policy_version_ids")) if assignments else 0
-        )
-        team_comp = _compute_team_comp(assignments, policy_index)
+        assignments = [
+            assignment for assignment in _parse_tag_list(tags.get("assignments")) if isinstance(assignment, int)
+        ]
+        policy_index = 0
+        if assignments:
+            try:
+                policy_index = [str(policy_id) for policy_id in _parse_tag_list(tags.get("policy_version_ids"))].index(
+                    policy_version_id_str
+                )
+            except ValueError:
+                pass
+        team_comp = "?v?"
+        if assignments:
+            my_count = sum(1 for assignment in assignments if assignment == policy_index)
+            team_comp = f"{my_count}v{len(assignments) - my_count}"
 
         attributes = ep.attributes or {}
         stats = attributes.get("stats", {})

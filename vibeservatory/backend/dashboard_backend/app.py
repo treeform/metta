@@ -14,18 +14,11 @@ from vibeservatory.backend.dashboard_backend.diagnose.router import create_diagn
 from vibeservatory.backend.dashboard_backend.pantheon.router import create_pantheon_router
 from vibeservatory.backend.dashboard_backend.policy_dashboard.router import profile_router
 from vibeservatory.backend.dashboard_backend.role_stats.router import create_role_stats_router
-from vibeservatory.backend.dashboard_backend.surface_contract import load_surface_contract, required_route_paths
+from vibeservatory.backend.dashboard_backend.surface_contract import load_surface_contract
 from vibeservatory.backend.dashboard_backend.trainboard.router import create_trainboard_router
 
 SURFACE_CONTRACT = load_surface_contract()
-REQUIRED_ROUTE_PATHS = required_route_paths(SURFACE_CONTRACT)
-
-
-def _assert_required_routes(app: FastAPI) -> None:
-    route_paths = {route.path for route in app.routes}
-    missing_routes = sorted(REQUIRED_ROUTE_PATHS - route_paths)
-    if missing_routes:
-        raise RuntimeError(f"Vibeservatory app missing required routes: {', '.join(missing_routes)}")
+REQUIRED_ROUTE_PATHS = frozenset(entry.backend_required_route for entry in SURFACE_CONTRACT)
 
 
 def create_app() -> FastAPI:
@@ -62,7 +55,9 @@ def create_app() -> FastAPI:
     ):
         app.include_router(router)
     app.include_router(create_role_stats_router())
-    _assert_required_routes(app)
+    route_paths = {route.path for route in app.routes}
+    if missing_routes := sorted(REQUIRED_ROUTE_PATHS - route_paths):
+        raise RuntimeError(f"Vibeservatory app missing required routes: {', '.join(missing_routes)}")
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> JSONResponse:

@@ -26,7 +26,3 @@ def load_surface_contract(contract_path: Path = SURFACE_CONTRACT_PATH) -> tuple[
     if not contract:
         raise RuntimeError(f"No surface entries found in {contract_path}")
     return contract
-
-
-def required_route_paths(contract: tuple[SurfaceContractEntry, ...]) -> frozenset[str]:
-    return frozenset(entry.backend_required_route for entry in contract)

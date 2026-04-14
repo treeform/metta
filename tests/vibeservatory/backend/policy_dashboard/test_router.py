@@ -377,12 +377,12 @@ def test_profile_data_embeds_role_percentiles_when_requested(monkeypatch: Any) -
             "rows": [],
         }
 
-    def fake_build_diagnose_run_summaries() -> list[dict[str, Any]]:
+    def fake_list_run_summaries() -> list[Any]:
         return [
-            {
-                "run_id": "run-1",
-                "manifest": {"run_id": "run-1", "created_at": "2026-02-25T00:00:00Z"},
-            }
+            SimpleNamespace(
+                run_id="run-1",
+                manifest={"run_id": "run-1", "created_at": "2026-02-25T00:00:00Z"},
+            )
         ]
 
     @asynccontextmanager
@@ -414,8 +414,8 @@ def test_profile_data_embeds_role_percentiles_when_requested(monkeypatch: Any) -
         fake_build_role_percentiles_response,
     )
     monkeypatch.setattr(
-        "vibeservatory.backend.dashboard_backend.policy_dashboard.router._build_diagnose_run_summaries",
-        fake_build_diagnose_run_summaries,
+        "vibeservatory.backend.dashboard_backend.policy_dashboard.router.list_run_summaries",
+        fake_list_run_summaries,
     )
     monkeypatch.setattr(
         "vibeservatory.backend.dashboard_backend.policy_dashboard.router.db_session",

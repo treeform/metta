@@ -207,23 +207,6 @@ async def _metric_percentiles(
     return results
 
 
-def _cache_key_for_roles(pool_id: UUID, roles: tuple[str, ...]) -> tuple[UUID, tuple[str, ...]]:
-    return pool_id, tuple(sorted(roles))
-
-
-def _source_metric_names_for_roles(roles: tuple[str, ...]) -> tuple[str, ...]:
-    names: list[str] = []
-    seen: set[str] = set()
-    for role in roles:
-        for metric in ROLE_METRICS[role]:
-            for source_name in metric.source_names:
-                if source_name in seen:
-                    continue
-                seen.add(source_name)
-                names.append(source_name)
-    return tuple(names)
-
-
 async def _pool_source_metrics_by_policy(
     pool_id: UUID,
     source_metric_names: tuple[str, ...],
@@ -272,14 +255,22 @@ async def _compute_role_percentile_payloads(
         unknown_csv = ", ".join(sorted(unknown_roles))
         raise ValueError(f"Unknown role(s) requested: {unknown_csv}")
 
-    cache_key = _cache_key_for_roles(pool_id, selected_roles)
+    cache_key = (pool_id, tuple(sorted(selected_roles)))
     cached = _role_percentile_payload_cache.get(cache_key)
     if cached is not None:
         return list(cached)
 
+    source_metric_names = tuple(
+        dict.fromkeys(
+            source_name
+            for role in selected_roles
+            for metric in ROLE_METRICS[role]
+            for source_name in metric.source_names
+        )
+    )
     source_metrics_by_policy = await _pool_source_metrics_by_policy(
         pool_id,
-        _source_metric_names_for_roles(selected_roles),
+        source_metric_names,
     )
 
     role_payloads: dict[tuple[UUID, str], dict[str, Any]] = {}

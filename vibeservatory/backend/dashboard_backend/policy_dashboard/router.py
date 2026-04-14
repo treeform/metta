@@ -97,6 +97,21 @@ class RouterRolePercentileRow(RolePercentileRow):
     model_config = ConfigDict(from_attributes=True)
 
 
+ROLE_METRIC_DEFINITIONS = {
+    role: [
+        RoleMetricDef(
+            key=metric.key,
+            source_names=list(metric.source_names),
+            higher_is_better=metric.higher_is_better,
+            include_in_overall=metric.include_in_overall,
+            overall_weight=metric.overall_weight,
+        )
+        for metric in metrics
+    ]
+    for role, metrics in ROLE_METRICS.items()
+}
+
+
 async def _latest_default_season(session: Any) -> Season | None:
     season_query = (
         select(Season)
@@ -220,28 +235,6 @@ async def _fetch_policy_profile_sources(
     return raw_episodes, policy_jobs
 
 
-def _role_metric_definitions() -> dict[str, list[RoleMetricDef]]:
-    return {
-        role: [
-            RoleMetricDef(
-                key=metric.key,
-                source_names=list(metric.source_names),
-                higher_is_better=metric.higher_is_better,
-                include_in_overall=metric.include_in_overall,
-                overall_weight=metric.overall_weight,
-            )
-            for metric in metrics
-        ]
-        for role, metrics in ROLE_METRICS.items()
-    }
-
-
-def _parse_include_flags(include: str | None) -> set[str]:
-    if not include:
-        return set()
-    return {token.strip().lower() for token in include.split(",") if token.strip()}
-
-
 def _preferred_pool_names_for_season(season_name: str) -> list[str]:
     if season_name not in SEASONS:
         return []
@@ -358,7 +351,6 @@ async def _select_role_pool_and_rows(
 
 
 async def _build_role_percentiles_response(policy_version_id: UUID) -> DashboardRolePercentilesResponse:
-    roles = _role_metric_definitions()
     async with db_session(read_only=True) as session:
         preferred_pool, rows = await _select_role_pool_and_rows(session, policy_version_id)
 
@@ -366,23 +358,16 @@ async def _build_role_percentiles_response(policy_version_id: UUID) -> Dashboard
         return DashboardRolePercentilesResponse(
             pool_id=None,
             pool_name=None,
-            roles=roles,
+            roles=ROLE_METRIC_DEFINITIONS,
             rows=[],
         )
 
     return DashboardRolePercentilesResponse(
         pool_id=str(preferred_pool.id),
         pool_name=preferred_pool.name,
-        roles=roles,
+        roles=ROLE_METRIC_DEFINITIONS,
         rows=[RouterRolePercentileRow.model_validate(row) for row in rows],
     )
-
-
-def _build_diagnose_run_summaries() -> list[DashboardDiagnoseRunSummary]:
-    return [
-        DashboardDiagnoseRunSummary(run_id=summary.run_id, manifest=summary.manifest)
-        for summary in list_run_summaries()
-    ]
 
 
 async def _build_sorted_profile_episodes(
@@ -519,7 +504,7 @@ def _create_policy_surface_router(*, prefix: str, tags: list[str]) -> APIRouter:
         include: str | None = None,
     ) -> DashboardResponse:
         """Compute profile data for a policy version."""
-        include_flags = _parse_include_flags(include)
+        include_flags = {token.strip().lower() for token in include.split(",") if token.strip()} if include else set()
         pv_id, pv = await _require_policy_version(policy_version_id)
         raw_episodes, policy_jobs = await _fetch_policy_profile_sources(pv_id, PROFILE_LIMIT)
 
@@ -711,7 +696,14 @@ def _create_policy_surface_router(*, prefix: str, tags: list[str]) -> APIRouter:
         role_percentiles_summary = (
             await _build_role_percentiles_response(pv_id) if INCLUDE_ROLE_PERCENTILES in include_flags else None
         )
-        diagnose_runs_summary = _build_diagnose_run_summaries() if INCLUDE_DIAGNOSE_RUNS in include_flags else None
+        diagnose_runs_summary = (
+            [
+                DashboardDiagnoseRunSummary(run_id=summary.run_id, manifest=summary.manifest)
+                for summary in list_run_summaries()
+            ]
+            if INCLUDE_DIAGNOSE_RUNS in include_flags
+            else None
+        )
 
         return DashboardResponse(
             policy=policy_info,

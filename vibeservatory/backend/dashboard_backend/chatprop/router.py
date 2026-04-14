@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -45,14 +44,6 @@ def _resolve_flowchart_graph_or_400(
             raise HTTPException(status_code=500, detail="Catalog missing workflow graph")
 
     return workflow_graph, catalog
-
-
-def _flowchart_export_defaults(config: Any) -> tuple[Path, Path]:
-    export_root = config.state_dir.expanduser() / "cache"
-    return (
-        export_root / chatprop_server.DEFAULT_FLOWCHART_EXPORT_RELATIVE_MERMAID,
-        export_root / chatprop_server.DEFAULT_FLOWCHART_EXPORT_RELATIVE_JSON,
-    )
 
 
 def create_chatprop_router() -> APIRouter:
@@ -181,7 +172,9 @@ def create_chatprop_router() -> APIRouter:
         workflow_graph, catalog = _resolve_flowchart_graph_or_400(payload.get("workflow_graph"), config=config)
         rendered = build_flowchart_payload(workflow_graph, options=options, catalog=catalog)
 
-        default_mermaid_path, default_json_path = _flowchart_export_defaults(config)
+        export_root = config.state_dir.expanduser() / "cache"
+        default_mermaid_path = export_root / chatprop_server.DEFAULT_FLOWCHART_EXPORT_RELATIVE_MERMAID
+        default_json_path = export_root / chatprop_server.DEFAULT_FLOWCHART_EXPORT_RELATIVE_JSON
         mermaid_path_raw = payload.get("mermaid_path")
         json_path_raw = payload.get("json_path")
 

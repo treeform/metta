@@ -154,6 +154,10 @@ describe('BardoLobby', () => {
     expect(portalSprites.length).toBeGreaterThan(0)
     expect(portalSprites.every((sprite) => sprite.getAttribute('src')?.includes('generator_blue.png'))).toBe(true)
 
+    await waitFor(() => {
+      expect(container.querySelectorAll('.bardo-policy .bardo-policy-sprite').length).toBeGreaterThan(0)
+    })
+
     const policySprites = Array.from(container.querySelectorAll('.bardo-policy .bardo-policy-sprite'))
     expect(policySprites.length).toBeGreaterThan(0)
     expect(policySprites.every((sprite) => sprite.getAttribute('src')?.includes('/assets/mettascope/agents/'))).toBe(
@@ -263,7 +267,10 @@ describe('BardoLobby', () => {
   })
 
   it('shows a top loading toast with a spinner while world data is still booting', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {}))
+    )
 
     render(<BardoLobby />)
 

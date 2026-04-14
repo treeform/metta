@@ -374,7 +374,10 @@ function corridorStyleForBuilding(building: BardoSeasonBuilding): CSSProperties 
   }
 }
 
-function interiorAirlockQueueTarget(policyId: string, building: BardoSeasonBuilding): {
+function interiorAirlockQueueTarget(
+  policyId: string,
+  building: BardoSeasonBuilding
+): {
   x: number
   y: number
 } {
@@ -412,10 +415,6 @@ function interiorAirlockQueueTarget(policyId: string, building: BardoSeasonBuild
         y: clamp01(centerY - verticalSpread + verticalSpread * 2 * ySeed),
       }
   }
-}
-
-export function resolveBardoAuthToken(): string | null {
-  return readVibeservatoryClientAuthToken()
 }
 
 function readCachedBardoWorld(): {
@@ -608,7 +607,7 @@ export function BardoLobby() {
       if (nameFilter) query.set('q', nameFilter)
       const endpoint = query.size > 0 ? `${WORLD_STATE_ENDPOINT}?${query.toString()}` : WORLD_STATE_ENDPOINT
 
-      const authToken = resolveBardoAuthToken()
+      const authToken = readVibeservatoryClientAuthToken()
       const headers: Record<string, string> = {}
       if (authToken) headers['X-Auth-Token'] = authToken
       if (worldStateEtagRef.current) headers['If-None-Match'] = worldStateEtagRef.current
@@ -761,7 +760,7 @@ export function BardoLobby() {
       for (const policy of displayWorld.policies) {
         const seasonId = seasonPlan.policySeasonById[policy.policyId] ?? null
         const building = seasonId ? buildingBySeasonId[seasonId] : undefined
-        const activePortal = seasonId ? buildingPortalBySeasonId[seasonId] ?? null : null
+        const activePortal = seasonId ? (buildingPortalBySeasonId[seasonId] ?? null) : null
         const spawn = homeSpawnPoint(policy.policyId, seasonId, buildingBySeasonId)
         const homeKey = actorHomeKey(seasonId, building)
         const actor = ensureActorState(actorStore, policy.policyId, spawn, homeKey)

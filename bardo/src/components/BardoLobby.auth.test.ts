@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { isLocalApiBaseUrl } from '../../../vibeservatory/frontend_shared/vibeservatory'
-import { prefixBardoPath, resolveBardoAuthToken } from './BardoLobby'
+import {
+  isLocalApiBaseUrl,
+  readVibeservatoryClientAuthToken,
+} from '../../../vibeservatory/frontend_shared/vibeservatory'
+import { prefixBardoPath } from './BardoLobby'
 
 afterEach(() => {
   window.sessionStorage.clear()
@@ -9,12 +12,12 @@ afterEach(() => {
   window.history.replaceState({}, '', '/')
 })
 
-describe('resolveBardoAuthToken', () => {
+describe('readVibeservatoryClientAuthToken', () => {
   it('prefers URL hash token over cookie token, stores it, and scrubs it from URL', () => {
     document.cookie = 'observatory_auth_token=cookie-token'
     window.history.replaceState({}, '', '/bardo?q=alpha#hash-token')
 
-    expect(resolveBardoAuthToken()).toBe('hash-token')
+    expect(readVibeservatoryClientAuthToken()).toBe('hash-token')
     expect(window.sessionStorage.getItem('vibeservatory-auth-token')).toBe('hash-token')
     expect(new URL(window.location.href).hash).toBe('')
   })
@@ -24,20 +27,20 @@ describe('resolveBardoAuthToken', () => {
     document.cookie = 'observatory_auth_token=cookie-token'
     window.history.replaceState({}, '', '/bardo')
 
-    expect(resolveBardoAuthToken()).toBe('session-token')
+    expect(readVibeservatoryClientAuthToken()).toBe('session-token')
   })
 
   it('uses sessionStorage token when URL fragment and cookie are absent', () => {
     window.sessionStorage.setItem('vibeservatory-auth-token', 'session-token')
 
-    expect(resolveBardoAuthToken()).toBe('session-token')
+    expect(readVibeservatoryClientAuthToken()).toBe('session-token')
   })
 
   it('overrides stored session token when a fresh hash token appears', () => {
     window.sessionStorage.setItem('vibeservatory-auth-token', 'old-session-token')
     window.history.replaceState({}, '', '/bardo#fresh-token')
 
-    expect(resolveBardoAuthToken()).toBe('fresh-token')
+    expect(readVibeservatoryClientAuthToken()).toBe('fresh-token')
     expect(window.sessionStorage.getItem('vibeservatory-auth-token')).toBe('fresh-token')
   })
 
@@ -46,14 +49,14 @@ describe('resolveBardoAuthToken', () => {
     document.cookie = 'observatory_auth_token=cookie-token'
     window.history.replaceState({}, '', '/bardo#bad%zz')
 
-    expect(resolveBardoAuthToken()).toBe('session-token')
+    expect(readVibeservatoryClientAuthToken()).toBe('session-token')
     expect(new URL(window.location.href).hash).toBe('#bad%zz')
   })
 
   it('falls back to observatory auth cookie when no fragment or session token exists', () => {
     document.cookie = 'observatory_auth_token=cookie-token'
 
-    expect(resolveBardoAuthToken()).toBe('cookie-token')
+    expect(readVibeservatoryClientAuthToken()).toBe('cookie-token')
   })
 })
 

@@ -268,17 +268,12 @@ def _seeded_pantheon_stories() -> list[PantheonStory]:
     ]
 
 
-def _story_timestamp(created_at: str) -> float:
-    normalized = created_at.replace("Z", "+00:00")
-    return datetime.fromisoformat(normalized).timestamp()
-
-
 def _sorted_stories(stories: list[PantheonStory]) -> list[PantheonStory]:
     return sorted(
         stories,
         key=lambda story: (
             _HALL_ORDER[story.hall],
-            -_story_timestamp(story.created_at),
+            -datetime.fromisoformat(story.created_at.replace("Z", "+00:00")).timestamp(),
             story.story_id,
         ),
     )
@@ -296,11 +291,6 @@ def _story_files(root: Path) -> list[Path]:
     if stories_dir.is_dir():
         files.extend(sorted(path for path in stories_dir.glob("*.json") if path.is_file()))
     return files
-
-
-def _read_json(path: Path) -> Any:
-    with path.open("r", encoding="utf-8") as file:
-        return json.load(file)
 
 
 def _story_payloads(payload: Any, *, file_path: Path) -> tuple[list[dict[str, Any]], PantheonStoryBundle | None]:
@@ -352,7 +342,7 @@ def _load_file_backed_bank(root: Path) -> PantheonBankSnapshot:
     snapshot = PantheonBankSnapshot(source_root=str(root))
     for file_path in _story_files(root):
         try:
-            payload = _read_json(file_path)
+            payload = json.loads(file_path.read_text(encoding="utf-8"))
             story_payloads, bundle = _story_payloads(payload, file_path=file_path)
         except Exception as error:
             _LOG.warning("Skipping invalid Pantheon file %s: %s", file_path, error)
@@ -375,10 +365,6 @@ def _load_file_backed_bank(root: Path) -> PantheonBankSnapshot:
     return snapshot
 
 
-def _story_has_trajectory(story: PantheonStory) -> bool:
-    return story.trajectory is not None or bool(story.beats) or bool(story.evidence)
-
-
 def _summarize_stories(stories: list[PantheonStory]) -> PantheonSummary:
     hall_counts = PantheonHallCounts()
     replay_linked_count = 0
@@ -394,7 +380,7 @@ def _summarize_stories(stories: list[PantheonStory]) -> PantheonSummary:
             hall_counts.lame += 1
         if _normalized_optional_text(story.replay_url) is not None:
             replay_linked_count += 1
-        if _story_has_trajectory(story):
+        if story.trajectory is not None or story.beats or story.evidence:
             trajectory_story_count += 1
         policy = story.policy.strip()
         if policy:
