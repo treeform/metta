@@ -117,20 +117,6 @@ class CogsguardAlignAllAgentsMultiPolicy(NimMultiAgentPolicy):
 class NlankyAgentsMultiPolicy(NimMultiAgentPolicy):
     short_names = ["nlanky"]
 
-    @staticmethod
-    def _coerce_bool(value: object) -> bool:
-        if isinstance(value, bool):
-            return value
-        if isinstance(value, int):
-            return bool(value)
-        if isinstance(value, str):
-            v = value.strip().lower()
-            if v in {"1", "true", "t", "yes", "y", "on"}:
-                return True
-            if v in {"0", "false", "f", "no", "n", "off", ""}:
-                return False
-        return bool(value)
-
     def __init__(
         self,
         policy_env_info: PolicyEnvInterface,
@@ -150,44 +136,31 @@ class NlankyAgentsMultiPolicy(NimMultiAgentPolicy):
         **_: object,
     ):
         # `cogames play -p "... kw.foo=1"` passes strings; be robust and coerce.
-        _ = int(bio)
-        _ = int(stats)
-        miner_i = int(miner)
-        scout_i = int(scout)
-        aligner_i = int(aligner)
-        scrambler_i = int(scrambler)
-        stem_i = int(stem)
-        trace_i = int(trace)
-        trace_level_i = int(trace_level)
-        trace_agent_i = int(trace_agent)
-        disable_role_switching_b = self._coerce_bool(disable_role_switching)
-
-        # Don't rely on newer mettagrid APIs (some runners don't support passing
-        # `init_config_json` into NimMultiAgentPolicy). Instead, wrap the
-        # env JSON provided by NimMultiAgentPolicy into Nlanky's expected shape.
-        def _policy_factory(env_json: str):
-            env = json.loads(env_json)
-            init_config_json = json.dumps(
-                {
-                    "env": env,
-                    "nlanky": {
-                        "miner": miner_i,
-                        "scout": scout_i,
-                        "aligner": aligner_i,
-                        "scrambler": scrambler_i,
-                        "stem": stem_i,
-                        "trace": trace_i,
-                        "traceLevel": trace_level_i,
-                        "traceAgent": trace_agent_i,
-                        "disableRoleSwitching": disable_role_switching_b,
-                    },
-                }
-            )
-            return _nim_agents().NlankyPolicy(init_config_json)
+        int(bio)
+        int(stats)
+        if isinstance(disable_role_switching, str):
+            value = disable_role_switching.strip().lower()
+            if value in {"1", "true", "t", "yes", "y", "on"}:
+                disable_role_switching = True
+            elif value in {"0", "false", "f", "no", "n", "off", ""}:
+                disable_role_switching = False
+        nlanky_config = {
+            "miner": int(miner),
+            "scout": int(scout),
+            "aligner": int(aligner),
+            "scrambler": int(scrambler),
+            "stem": int(stem),
+            "trace": int(trace),
+            "traceLevel": int(trace_level),
+            "traceAgent": int(trace_agent),
+            "disableRoleSwitching": bool(disable_role_switching),
+        }
 
         super().__init__(
             policy_env_info,
-            nim_policy_factory=_policy_factory,
+            nim_policy_factory=lambda env_json: _nim_agents().NlankyPolicy(
+                json.dumps({"env": json.loads(env_json), "nlanky": nlanky_config})
+            ),
             agent_ids=agent_ids,
             device=device,
         )
