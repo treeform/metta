@@ -10,7 +10,7 @@ import random
 import pytest
 
 import metta.rl.curriculum as cc
-from cogames.games.cogs_vs_clips.game.clips import ClipsConfig, ClipsVariant, count_clips_ships_in_map_config
+from cogames.games.cogs_vs_clips.game.clips import ClipsConfig, ClipsVariant, clips_ship_map_names_in_map_config
 from cogames.games.cogs_vs_clips.game.days import DayConfig, DaysVariant
 from cogames.games.cogs_vs_clips.game.multi_team import GEAR
 from cogames.play import ELEMENTS
@@ -176,7 +176,7 @@ class TestCogsguardEnvironment:
         )
         env_config = mission.make_env()
 
-        assert count_clips_ships_in_map_config(env_config.game.map_builder) == 0
+        assert not clips_ship_map_names_in_map_config(env_config.game.map_builder)
         assert all(
             not event_name.startswith(("neutral_to_clips", "cogs_to_neutral")) for event_name in env_config.game.events
         )
@@ -524,7 +524,7 @@ def test_stable_teacher_baseline_matches_canonical_cogsguard_setup() -> None:
     assert tool.scheduler is not None
     assert env.game.num_agents == 8
     assert env.label == "cogsguard_machina_1.basic.objective_mine"
-    assert count_clips_ships_in_map_config(env.game.map_builder) == 0
+    assert not clips_ship_map_names_in_map_config(env.game.map_builder)
     assert "cogs_to_neutral" not in env.game.events
     assert "neutral_to_clips" not in env.game.events
 

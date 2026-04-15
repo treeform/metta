@@ -8,7 +8,7 @@ import pytest
 from sqlmodel import col, func, select
 
 import metta.app_backend.tournament.settings as tournament_settings
-from cogames.games.cogs_vs_clips.game.clips.ship import count_clips_ships_in_map_config
+from cogames.games.cogs_vs_clips.game.clips.ship import clips_ship_map_names_in_map_config
 from metta.app_backend.database import db_session, get_db
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import (
@@ -257,7 +257,7 @@ def test_cogsguard_game_make_env():
 def test_no_clips_tournament_envs_disable_clips(env_name: str, change_vibe_enabled: bool) -> None:
     env = GameEnvGenerator(env_name=env_name, num_agents=8).generate(seed=42)
 
-    assert count_clips_ships_in_map_config(env.game.map_builder) == 0
+    assert not clips_ship_map_names_in_map_config(env.game.map_builder)
     assert not any(name.startswith("clips:ship") for name in env.game.objects)
     assert not any(
         name.startswith("neutral_to_clips") or name.startswith("cogs_to_neutral") for name in env.game.events

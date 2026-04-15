@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 import metta.rl.curriculum as cc
-from cogames.games.cogs_vs_clips.game.clips import count_clips_ships_in_map_config
+from cogames.games.cogs_vs_clips.game.clips import clips_ship_map_names_in_map_config
 from metta.app_backend.tournament.referees.envs import get_game
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from recipes.experiment import coggernaut
@@ -57,7 +57,7 @@ def test_coggerbro_strips_role_conditional_before_delegating_to_cogsguard_train(
 def test_coggernaut_play_preserves_json_string_variant_parsing() -> None:
     tool = coggernaut.play(variants='["no_objective","no_clips"]')
 
-    assert count_clips_ships_in_map_config(tool.sim.env.game.map_builder) == 0
+    assert not clips_ship_map_names_in_map_config(tool.sim.env.game.map_builder)
     assert tool.sim.env.game.actions.change_vibe.enabled is False
 
 

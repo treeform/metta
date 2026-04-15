@@ -4,7 +4,7 @@ import pytest
 from cortex.config import RoutedAdapterConfig
 
 import metta.rl.curriculum as cc
-from cogames.games.cogs_vs_clips.game.clips import count_clips_ships_in_map_config
+from cogames.games.cogs_vs_clips.game.clips import clips_ship_map_names_in_map_config
 from metta.agent.policies.cnn_shared_critic import CnnSharedCriticConfig
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.app_backend.tournament.referees.envs import get_game
@@ -239,13 +239,13 @@ def test_marlbro_defaults_match_live_machina_surface() -> None:
     cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
 
     assert envs
-    assert all(count_clips_ships_in_map_config(env.game.map_builder) > 0 for env in envs)
+    assert all(clips_ship_map_names_in_map_config(env.game.map_builder) for env in envs)
     assert all("no_weather" not in (env.label or "") for env in envs)
     assert all(env.game.actions.change_vibe.enabled is False for env in envs)
 
     eval_env = tool.evaluator.simulations[0].env
     assert eval_env is not None
-    assert count_clips_ships_in_map_config(eval_env.game.map_builder) > 0
+    assert clips_ship_map_names_in_map_config(eval_env.game.map_builder)
     assert "no_weather" not in (eval_env.label or "")
     assert eval_env.game.actions.change_vibe.enabled is False
 
@@ -273,7 +273,7 @@ def test_marlbro_legacy_benchmark_train_restores_old_surface() -> None:
     assert envs
     train_env = envs[0]
     assert {agent.inventory.limits["heart"].base for agent in train_env.game.agents} == {3}
-    assert count_clips_ships_in_map_config(train_env.game.map_builder) == 0
+    assert not clips_ship_map_names_in_map_config(train_env.game.map_builder)
     assert {obj.inventory.initial["heart"] for obj in train_env.game.objects.values() if obj.name == "hub"} == {120}
     assert train_env.game.events["day"].mutations[0].deltas == {"solar": 0}
     assert train_env.game.events["night"].mutations[0].deltas == {"solar": 0}
