@@ -3,7 +3,7 @@
 Handles installation of critical bootstrap dependencies needed before core.py can run:
 - bazel (via bazelisk)
 - nimby + nim
-- git, g++, OpenAL headers (via system package manager)
+- git, git-lfs, g++, OpenAL headers (via system package manager)
 """
 
 import argparse
@@ -97,8 +97,10 @@ def _apt_package_installed(package: str) -> bool:
 
 def check_bootstrap_deps() -> bool:
     """Check bootstrap deps using the current PATH (no temporary additions)."""
-    # Check git
+    # Check git and git-lfs
     if not shutil.which("git"):
+        return False
+    if not shutil.which("git-lfs"):
         return False
 
     # Check g++
@@ -182,7 +184,7 @@ def install_system_packages(run_command=None, non_interactive: bool = False) -> 
 
     if platform.system() == "Darwin":
         if shutil.which("brew"):
-            for pkg in ["git", "gcc"]:
+            for pkg in ["git", "git-lfs", "gcc"]:
                 if not shutil.which(pkg):
                     info(f"Installing {pkg} via Homebrew...")
                     run_command(["brew", "install", pkg], non_interactive=non_interactive)
@@ -191,6 +193,8 @@ def install_system_packages(run_command=None, non_interactive: bool = False) -> 
             packages = []
             if not shutil.which("git"):
                 packages.append("git")
+            if not shutil.which("git-lfs"):
+                packages.append("git-lfs")
             if not shutil.which("g++"):
                 packages.append("build-essential")
             if not _apt_package_installed("libopenal-dev"):
@@ -204,6 +208,10 @@ def install_system_packages(run_command=None, non_interactive: bool = False) -> 
                     non_interactive=non_interactive,
                     capture_output=False,
                 )
+
+    # Configure git-lfs hooks after ensuring it's installed.
+    if shutil.which("git-lfs"):
+        run_command(["git", "lfs", "install"], non_interactive=non_interactive)
 
 
 def get_bazelisk_url() -> str:
@@ -378,7 +386,7 @@ def _install_nimby(target_nimby_path: Path) -> None:
 
 
 def install_bootstrap_deps(run_command=None, non_interactive: bool = False) -> None:
-    """Install all bootstrap dependencies: bazel, nimby, nim, git, g++, OpenAL headers."""
+    """Install all bootstrap dependencies: bazel, nimby, nim, git, git-lfs, g++, OpenAL headers."""
     # Install system packages required before workspace builds
     install_system_packages(run_command, non_interactive=non_interactive)
 
@@ -395,7 +403,7 @@ def main() -> None:
     # dependencies (typer/rich/etc.) are installed. argparse is in the stdlib.
 
     parser = argparse.ArgumentParser(
-        description="Install bootstrap dependencies (bazel, nimby, nim, git, g++, OpenAL headers)"
+        description="Install bootstrap dependencies (bazel, nimby, nim, git, git-lfs, g++, OpenAL headers)"
     )
     parser.add_argument(
         "--non-interactive",

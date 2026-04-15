@@ -106,10 +106,12 @@
               argocd
               gh
               git
+              git-lfs
               gnutar
               nimby
               patchelf
               curl
+              zip
               zlib
               zstd
 
@@ -152,11 +154,12 @@
                 echo "# AMD GPU detected, configuring PyTorch for ROCm 6.4"
                 export FORCE_CUDA=0
 
-                # Create and activate virtual environment with uv
-                uv sync
+                # Sync everything except torch — uv would overwrite the ROCm wheel
+                # with the CUDA one from the lockfile on every shell entry.
+                uv sync --inexact --no-install-package torch --no-install-package pytorch-triton-rocm
                 source .venv/bin/activate
 
-                # Check if ROCm PyTorch is already installed to avoid slow reinstall
+                # Install ROCm PyTorch if not already present
                 if python -c "import torch; print(torch.__version__)" 2>/dev/null | grep -q "rocm"; then
                   echo "# ROCm PyTorch already installed, skipping reinstall"
                 else

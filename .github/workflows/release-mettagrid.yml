@@ -138,8 +138,42 @@ jobs:
           name: wheels-${{ matrix.os }}
           path: wheelhouse/*.whl
 
+  cook-assets:
+    name: Cook and upload assets to S3
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          lfs: true
+
+      - name: Package assets
+        run: |
+          cd packages/mettagrid/nim/mettascope
+          zip -r mettagrid-assets.zip data/ -x "data/replays/*"
+
+      - name: Extract version
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#mettagrid-v}"
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE }}
+          aws-region: us-east-1
+
+      - name: Upload to S3
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          aws s3 cp packages/mettagrid/nim/mettascope/mettagrid-assets.zip \
+            "s3://softmax-public/mettagrid-assets/v${VERSION}/mettagrid-assets.zip"
+          echo "Uploaded to https://softmax-public.s3.amazonaws.com/mettagrid-assets/v${VERSION}/mettagrid-assets.zip"
+
   publish:
-    needs: [build-sdist, build-wheels]
+    needs: [build-sdist, build-wheels, cook-assets]
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.publish == 'yes' }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
     env:
