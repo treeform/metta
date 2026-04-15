@@ -149,7 +149,10 @@ def test_succeeded_event_marks_failed_when_episode_recording_fails() -> None:
             "metta.app_backend.job_runner.event_processor._build_result_metadata",
             return_value={"runner_image": RUNNER_IMAGE},
         ),
-        patch("metta.app_backend.job_runner.event_processor.record_job_episode", side_effect=ValueError("boom")),
+        patch(
+            "metta.app_backend.job_runner.event_processor.finalize_successful_episode_job",
+            side_effect=ValueError("boom"),
+        ),
         patch("metta.app_backend.job_runner.event_processor.copy_replay_to_public"),
         patch("metta.app_backend.job_runner.event_processor.capture_pod_logs"),
         patch("metta.app_backend.job_runner.event_processor._delete_k8s_job"),

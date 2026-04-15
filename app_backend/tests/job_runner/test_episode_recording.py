@@ -4,7 +4,11 @@ from uuid import UUID, uuid4
 import pytest
 from sqlmodel import Session, create_engine, select
 
-from metta.app_backend.job_runner.episode_recording import EpisodeJobSummary, record_job_episode
+from metta.app_backend.job_runner.episode_recording import (
+    EpisodeJobSummary,
+    finalize_successful_episode_job,
+    record_job_episode,
+)
 from metta.app_backend.models.episodes import Episode, EpisodeJob, EpisodePolicy
 from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest, JobStatus, JobType
 from metta.app_backend.models.policies import Policy, PolicyVersion
@@ -128,3 +132,62 @@ def test_record_job_episode_fails_on_incomplete_job_policy_versions(engine) -> N
         episode_jobs = session.exec(select(EpisodeJob).where(EpisodeJob.job_id == job_id)).all()
 
     assert episode_jobs == []
+
+
+def test_finalize_successful_episode_job_marks_job_completed(engine) -> None:
+    job_id, _policy_version_ids = _create_job_with_policy_versions(
+        engine,
+        policy_uris=["metta://policy/a", "metta://policy/b"],
+        stored_positions=[0, 1],
+    )
+
+    with patch("metta.app_backend.job_runner.episode_recording.get_job_metrics") as mock_metrics:
+        mock_metrics.return_value = MagicMock()
+        episode_id = finalize_successful_episode_job(
+            job_id,
+            _results(),
+            engine,
+            result_data={"runner_image": "ghcr.io/example/runner"},
+        )
+
+    with Session(engine) as session:
+        stored_job = session.get(JobRequest, job_id)
+        episode_jobs = session.exec(select(EpisodeJob).where(EpisodeJob.job_id == job_id)).all()
+
+    assert stored_job is not None
+    assert stored_job.status == JobStatus.completed
+    assert stored_job.result == {
+        "runner_image": "ghcr.io/example/runner",
+        "episode_id": str(episode_id),
+    }
+    assert len(episode_jobs) == 1
+    assert episode_jobs[0].episode_id == episode_id
+
+
+def test_finalize_successful_episode_job_reuses_existing_episode(engine) -> None:
+    job_id, _policy_version_ids = _create_job_with_policy_versions(
+        engine,
+        policy_uris=["metta://policy/a", "metta://policy/b"],
+        stored_positions=[0, 1],
+    )
+    job = EpisodeJobSummary.model_validate(
+        {
+            "policy_uris": ["metta://policy/a", "metta://policy/b"],
+            "assignments": [0, 1],
+        }
+    )
+
+    with patch("metta.app_backend.job_runner.episode_recording.get_job_metrics") as mock_metrics:
+        mock_metrics.return_value = MagicMock()
+        episode_id = record_job_episode(job_id, job, _results(), engine)
+        finalized_episode_id = finalize_successful_episode_job(job_id, _results(), engine)
+
+    with Session(engine) as session:
+        stored_job = session.get(JobRequest, job_id)
+        episode_jobs = session.exec(select(EpisodeJob).where(EpisodeJob.job_id == job_id)).all()
+
+    assert stored_job is not None
+    assert stored_job.status == JobStatus.completed
+    assert stored_job.result == {"episode_id": str(episode_id)}
+    assert finalized_episode_id == episode_id
+    assert len(episode_jobs) == 1

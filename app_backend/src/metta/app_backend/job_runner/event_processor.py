@@ -36,7 +36,7 @@ from metta.app_backend.job_runner.config import (
     LABEL_JOB_ID,
     get_dispatch_config,
 )
-from metta.app_backend.job_runner.episode_recording import EpisodeJobSummary, record_job_episode
+from metta.app_backend.job_runner.episode_recording import finalize_successful_episode_job
 from metta.app_backend.job_runner.job_artifacts import JobArtifact, job_policy_secrets_key
 from metta.app_backend.job_runner.shared import (
     capture_pod_logs,
@@ -720,17 +720,14 @@ def _handle_pod_succeeded(
             dispatched_at=job_request.dispatched_at,
             running_at=job_request.running_at,
         )
-        job = EpisodeJobSummary.model_validate(job_request.job)
         _fire_and_forget(copy_replay_to_public, ctx.job_id)
-        record_job_episode(
+        finalize_successful_episode_job(
             ctx.job_id,
-            job,
             results,
             engine=_get_db_engine(),
             result_data=result_data,
             replay_uri=replay_public_uri(ctx.job_id),
         )
-        _update_job_status(ctx.job_id, JobStatus.completed)
         logger.info(f"Job {ctx.job_id} completed (pod {ctx.pod_name})")
     except Exception as e:
         logger.error(f"Failed to record episode for job {ctx.job_id}: {e}", exc_info=True)
