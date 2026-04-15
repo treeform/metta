@@ -1,13 +1,13 @@
 ---
 name: cg.submit
-description: Use when submitting a policy to the CogsGuard tournament via `cogames upload`
+description: Use when submitting a scripted or trained policy to a CoGames tournament via `cogames upload`
 ---
 
 # CoGames Submit
 
-Submit a scripted or trained policy to the CogsGuard tournament.
+Submit a scripted or trained policy to a CoGames tournament.
 
-**Announce at start:** "Submitting policy to the CogsGuard tournament. Let me verify it works first."
+**Announce at start:** "Submitting policy to the CoGames tournament. Let me verify it works first."
 
 ## The Process
 
@@ -57,38 +57,58 @@ After it completes, report the Episode Stats table (gear, reward) to the user.
 
 ## Step 4: Upload
 
-Run from `cogames-agents/`:
+Run from the Metta repo root so include paths and setup scripts resolve consistently.
+
+For scripted policies, `--include-files` and `--setup-script` should point at the package that actually defines the policy. The example below uses `cogames-agents`, but the general rule is to keep those paths repo-root relative and matched to the policy implementation:
 
 ```bash
-cd cogames-agents
 uv run cogames upload \
   -p "class=<full_class_path>" \
   -n "<name>" \
   --season <season> \
-  --include-files src/cogames_agents \
-  --setup-script setup_script.py
+  --include-files cogames-agents/src/cogames_agents \
+  --setup-script cogames-agents/setup_script.py
 ```
 
 Example:
 
 ```bash
-cd cogames-agents
 uv run cogames upload \
   -p "class=cogames_agents.policy.nim_agents.agents.NlankyAgentsMultiPolicy" \
   -n "daveey.nlanky" \
   --season beta-cvc \
-  --include-files src/cogames_agents \
-  --setup-script setup_script.py
+  --include-files cogames-agents/src/cogames_agents \
+  --setup-script cogames-agents/setup_script.py
 ```
 
-For **trained checkpoints**, use the checkpoint URI instead of the short name:
+For **trained checkpoints**, do not upload the raw checkpoint directory. Build a submission bundle first so the tournament runner gets the policy weights, runtime imports, and setup script together:
 
 ```bash
+uv run cogames create-bundle \
+  -p "./train_dir/<run>/checkpoints/<checkpoint-dir>" \
+  -o /tmp/<name>.zip \
+  -f agent \
+  -f packages/cortex/pyproject.toml \
+  -f packages/cortex/src \
+  --setup-script cogames-agents/trained_setup_script.py
+
 uv run cogames upload \
-  -p "file://./train_dir/<run>/checkpoints" \
+  -p "file:///tmp/<name>.zip" \
+  -n "<name>" \
+  --season <season> \
+  --dry-run
+
+uv run cogames upload \
+  -p "file:///tmp/<name>.zip" \
   -n "<name>" \
   --season <season>
 ```
+
+Canonical guide for metta-trained checkpoints: `agent/COGAMES_SUBMISSION.md`
+
+Common pitfall: `cogames upload -p file://.../checkpoints/...` fails for trained runs because the raw checkpoint does not include the runtime code the policy imports.
+
+Common pitfall: `cogames create-bundle` and `cogames upload --include-files/--setup-script` resolve paths relative to the current working directory. In the Metta repo, describe and run these commands from repo root unless you are intentionally using a different cwd.
 
 ## Step 5: Show Observatory Link
 
@@ -104,7 +124,7 @@ The first entry in the JSON array is the most recent submission. Use its `policy
 Show:
 
 ```
-Policy page:  https://observatory.softmax-research.net/policies/versions/<version-uuid>
+Policy page:  https://softmax.com/observatory/profile?policyVersionId=<version-uuid>
 Check status: uv run cogames submissions --season <season>
 Leaderboard:  uv run cogames leaderboard --season <season>
 ```
@@ -114,10 +134,10 @@ Leaderboard:  uv run cogames leaderboard --season <season>
 | Field         | Default                   | Override               |
 | ------------- | ------------------------- | ---------------------- |
 | Name          | `<git-user>.<policy>`     | User chooses           |
-| Season        | `beta-cvc`                | From `cogames seasons` |
-| Working dir   | `cogames-agents` | -                      |
-| Include-files | `src/cogames_agents`      | Explicit path          |
-| Setup script  | `setup_script.py`         | Explicit path          |
+| Season        | active tournament season  | From `cogames seasons` |
+| Working dir   | repo root                 | Use a different cwd only intentionally |
+| Include-files | repo-root relative paths for the policy package | Explicit path |
+| Setup script  | repo-root relative path for that package        | Explicit path |
 
 ## Integration
 
