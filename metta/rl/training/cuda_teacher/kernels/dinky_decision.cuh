@@ -95,6 +95,8 @@ __device__ int dinky_astar(
     int16_t start_mx, int16_t start_my,
     int16_t target_mx, int16_t target_my,
     bool can_traverse_danger,
+    DinkyHeapEntry* heap,
+    uint8_t (*touched)[2],
     bool cache_path = false
 ) {
     if (start_mx == target_mx && start_my == target_my) return -1;
@@ -107,11 +109,7 @@ __device__ int dinky_astar(
         return -1;
     }
 
-    DinkyHeapEntry heap[DINKY_HEAP_MAX];
     int heap_size = 0;
-
-    // Track touched cells for cleanup
-    uint8_t touched[DINKY_ASTAR_MAX_EXPAND][2];
     int num_touched = 0;
 
     int16_t h0 = (int16_t)dinky_manhattan(start_mx, start_my, target_mx, target_my);
@@ -254,31 +252,45 @@ __device__ int dinky_follow_path_if_valid(DinkyAgentState* s) {
 
 // Convenience: cached pathTo with implicit start position
 __device__ int dinky_path_to(DinkyAgentState* s, int16_t* gscore, uint8_t* meta, int16_t tx, int16_t ty,
-                             bool can_traverse_danger = false) {
+                             bool can_traverse_danger, DinkyHeapEntry* heap, uint8_t (*touched)[2]) {
     dinky_clear_path(s);
     return dinky_astar(s,
         gscore,
         meta,
         (int16_t)dinky_to_mx(s->pos_x, s->map_w), (int16_t)dinky_to_my(s->pos_y, s->map_h),
-        tx, ty, can_traverse_danger, true);
+        tx, ty, can_traverse_danger, heap, touched, true);
 }
 
 __device__ int dinky_path_to_no_cache(
-    DinkyAgentState* s, int16_t* gscore, uint8_t* meta, int16_t tx, int16_t ty, bool can_traverse_danger = false
+    DinkyAgentState* s,
+    int16_t* gscore,
+    uint8_t* meta,
+    int16_t tx,
+    int16_t ty,
+    bool can_traverse_danger,
+    DinkyHeapEntry* heap,
+    uint8_t (*touched)[2]
 ) {
     return dinky_astar(s,
         gscore,
         meta,
         (int16_t)dinky_to_mx(s->pos_x, s->map_w), (int16_t)dinky_to_my(s->pos_y, s->map_h),
-        tx, ty, can_traverse_danger, false);
+        tx, ty, can_traverse_danger, heap, touched, false);
 }
 
 // ---------------------------------------------------------------------------
 // BFS exploration — find nearest unseen cell
 // ---------------------------------------------------------------------------
 
-__device__ int dinky_explore(DinkyAgentState* s, int16_t* gscore, uint8_t* meta, bool can_traverse_danger) {
-    uint8_t queue[DINKY_BFS_MAX + 1][2];
+__device__ int dinky_explore(
+    DinkyAgentState* s,
+    int16_t* gscore,
+    uint8_t* meta,
+    bool can_traverse_danger,
+    DinkyHeapEntry* heap,
+    uint8_t (*touched)[2],
+    uint8_t (*queue)[2]
+) {
     int queue_head = 0;
     int queue_tail = 0;
     int visited_count = 0;
@@ -327,7 +339,7 @@ __device__ int dinky_explore(DinkyAgentState* s, int16_t* gscore, uint8_t* meta,
 
     if (found_mx < 0) return -1;
 
-    return dinky_path_to(s, gscore, meta, found_mx, found_my, can_traverse_danger);
+    return dinky_path_to(s, gscore, meta, found_mx, found_my, can_traverse_danger, heap, touched);
 }
 
 // ---------------------------------------------------------------------------
@@ -762,7 +774,14 @@ __device__ bool dinky_hearts_available(const DinkyAgentState* s, int16_t hub_mx,
 // ---------------------------------------------------------------------------
 
 __device__ int dinky_decide(
-    DinkyAgentState* s, const DinkySelfFeatures* sf, int agent_id, int16_t* gscore, uint8_t* meta
+    DinkyAgentState* s,
+    const DinkySelfFeatures* sf,
+    int agent_id,
+    int16_t* gscore,
+    uint8_t* meta,
+    DinkyHeapEntry* heap,
+    uint8_t (*touched)[2],
+    uint8_t (*queue)[2]
 ) {
     int pmx = dinky_to_mx(s->pos_x, s->map_w);
     int pmy = dinky_to_my(s->pos_y, s->map_h);
@@ -800,7 +819,7 @@ __device__ int dinky_decide(
                 int16_t stack_mx = tx;
                 int16_t stack_my = ty + 2;
                 if (dinky_in_map(stack_mx, stack_my, s->map_w, s->map_h)) {
-                    action = dinky_path_to(s, gscore, meta, stack_mx, stack_my, can_traverse);
+                    action = dinky_path_to(s, gscore, meta, stack_mx, stack_my, can_traverse, heap, touched);
                     if (action >= 0) return action;
                 }
             }
@@ -852,7 +871,7 @@ __device__ int dinky_decide(
                     s->num_key_locs--;
                     continue;
                 }
-                action = dinky_path_to(s, gscore, meta, kmx, kmy, can_traverse);
+                action = dinky_path_to(s, gscore, meta, kmx, kmy, can_traverse, heap, touched);
                 if (action >= 0) return action;
                 s->num_key_locs--;
             }
@@ -882,7 +901,7 @@ __device__ int dinky_decide(
             if (need_to_wait) {
                 int16_t station_tag = dinky_station_tag_for_rig(s->preferred_rig);
                 if (dinky_get_nearby(s, station_tag, &tx, &ty)) {
-                    action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+                    action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
                     if (action >= 0) return action;
                 }
                 return d_dinky_cfg.act_noop;
@@ -896,7 +915,7 @@ __device__ int dinky_decide(
     if (rig != DINKY_RIG_SCRAMBLER && rig != DINKY_RIG_ALIGNER &&
         dinky_danger(s, pmx, pmy) == 2) {
         if (dinky_get_nearby_friendly(s, d_dinky_cfg.tag_hub, &tx, &ty)) {
-            action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+            action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
             if (action >= 0) return action;
         }
     }
@@ -911,7 +930,7 @@ __device__ int dinky_decide(
     if (sf->inv_hp < max_hp / 2 || s->need_heal) {
         s->need_heal = 1;
         if (dinky_find_friendly_tile(s, &tx, &ty)) {
-            action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+            action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
             if (action >= 0) return action;
         }
     }
@@ -921,7 +940,7 @@ __device__ int dinky_decide(
     // -----------------------------------------------------------------------
     if (dinky_next_to(s, d_dinky_cfg.tag_hub) && cargo > 0) {
         if (dinky_get_nearby_friendly(s, d_dinky_cfg.tag_hub, &tx, &ty)) {
-            action = dinky_path_to_no_cache(s, gscore, meta, tx, ty, can_traverse);
+            action = dinky_path_to_no_cache(s, gscore, meta, tx, ty, can_traverse, heap, touched);
             if (action >= 0) return action;
         }
     }
@@ -936,7 +955,7 @@ __device__ int dinky_decide(
         sf->inv_heart < heart_carry_limit &&
         dinky_get_nearby_friendly(s, d_dinky_cfg.tag_hub, &tx, &ty) &&
         dinky_hearts_available(s, tx, ty, can_afford)) {
-        action = dinky_path_to_no_cache(s, gscore, meta, tx, ty, can_traverse);
+        action = dinky_path_to_no_cache(s, gscore, meta, tx, ty, can_traverse, heap, touched);
         if (action >= 0) {
             // Rotate ship target when aligner takes hearts
             if (rig == DINKY_RIG_ALIGNER) {
@@ -957,26 +976,26 @@ __device__ int dinky_decide(
 
         if (cargo < DINKY_MINER_CARGO_MAX) {
             if (dinky_find_extractor(s, ext_tag, &tx, &ty)) {
-                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
                 if (action >= 0) return action;
             }
         }
 
         if (cargo == DINKY_MINER_CARGO_MAX) {
             if (dinky_find_friendly_dropoff(s, &tx, &ty)) {
-                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
                 if (action >= 0) return action;
             }
         }
 
         // Explore to find resources
-        action = dinky_explore(s, gscore, meta, can_traverse);
+        action = dinky_explore(s, gscore, meta, can_traverse, heap, touched, queue);
         if (action >= 0) return action;
 
         // Fallback: any extractor
         bool found_any_extractor = dinky_find_any_extractor(s, &tx, &ty);
         if (found_any_extractor) {
-            action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+            action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
             if (action >= 0) return action;
         }
 
@@ -999,14 +1018,14 @@ __device__ int dinky_decide(
             sf->inv_heart == 0 &&
             dinky_get_nearby_friendly(s, d_dinky_cfg.tag_hub, &tx, &ty) &&
             dinky_hearts_available(s, tx, ty, can_afford)) {
-            action = dinky_path_to_no_cache(s, gscore, meta, tx, ty, can_traverse);
+            action = dinky_path_to_no_cache(s, gscore, meta, tx, ty, can_traverse, heap, touched);
             if (action >= 0) return action;
         }
 
         if (sf->inv_heart > 0) {
             // Find enemy junction to scramble
             if (dinky_find_enemy_junction(s, &tx, &ty)) {
-                action = dinky_path_to(s, gscore, meta, tx, ty, true);
+                action = dinky_path_to(s, gscore, meta, tx, ty, true, heap, touched);
                 if (action >= 0) return action;
             }
 
@@ -1027,20 +1046,20 @@ __device__ int dinky_decide(
             int16_t ship_mx = s->ship_locs[s->ship_idx][0];
             int16_t ship_my = s->ship_locs[s->ship_idx][1];
             if (dinky_in_map(ship_mx, ship_my, s->map_w, s->map_h)) {
-                action = dinky_path_to(s, gscore, meta, ship_mx, ship_my, true);
+                action = dinky_path_to(s, gscore, meta, ship_mx, ship_my, true, heap, touched);
                 if (action >= 0) return action;
             }
         }
 
         // Explore aggressively (through danger)
-        action = dinky_explore(s, gscore, meta, true);
+        action = dinky_explore(s, gscore, meta, true, heap, touched, queue);
         if (action >= 0) return action;
 
         if (dinky_rand_range(s, 0, 99) < 50) {
             if (s->troubled_count > 0) {
                 int16_t tmx = s->troubled[s->troubled_head][0];
                 int16_t tmy = s->troubled[s->troubled_head][1];
-                action = dinky_path_to(s, gscore, meta, tmx, tmy, true);
+                action = dinky_path_to(s, gscore, meta, tmx, tmy, true, heap, touched);
                 if (action >= 0) {
                     int tail = (s->troubled_head + s->troubled_count) % DINKY_MAX_TROUBLED;
                     s->troubled[tail][0] = tmx;
@@ -1052,7 +1071,7 @@ __device__ int dinky_decide(
                 s->troubled_count--;
             }
         } else if (dinky_get_random_junction(s, &tx, &ty)) {
-            action = dinky_path_to(s, gscore, meta, tx, ty, true);
+            action = dinky_path_to(s, gscore, meta, tx, ty, true, heap, touched);
             if (action >= 0) return action;
         }
     }
@@ -1066,27 +1085,27 @@ __device__ int dinky_decide(
             sf->inv_heart == 0 &&
             dinky_get_nearby_friendly(s, d_dinky_cfg.tag_hub, &tx, &ty) &&
             dinky_hearts_available(s, tx, ty, can_afford)) {
-            action = dinky_path_to_no_cache(s, gscore, meta, tx, ty, can_traverse);
+            action = dinky_path_to_no_cache(s, gscore, meta, tx, ty, can_traverse, heap, touched);
             if (action >= 0) return action;
         }
 
         if (sf->inv_heart > 0) {
             // Find neutral junction near other junctions
             if (dinky_find_junction_to_align(s, &tx, &ty)) {
-                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
                 if (action >= 0) return action;
             }
         }
 
         // Explore to find more junctions
-        action = dinky_explore(s, gscore, meta, can_traverse);
+        action = dinky_explore(s, gscore, meta, can_traverse, heap, touched, queue);
         if (action >= 0) return action;
 
         if (dinky_rand_range(s, 0, 99) < 50) {
             if (s->troubled_count > 0) {
                 int16_t tmx = s->troubled[s->troubled_head][0];
                 int16_t tmy = s->troubled[s->troubled_head][1];
-                action = dinky_path_to(s, gscore, meta, tmx, tmy, can_traverse);
+                action = dinky_path_to(s, gscore, meta, tmx, tmy, can_traverse, heap, touched);
                 if (action >= 0) {
                     int tail = (s->troubled_head + s->troubled_count) % DINKY_MAX_TROUBLED;
                     s->troubled[tail][0] = tmx;
@@ -1098,7 +1117,7 @@ __device__ int dinky_decide(
                 s->troubled_count--;
             }
         } else if (dinky_get_random_junction(s, &tx, &ty)) {
-            action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+            action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
             if (action >= 0) return action;
         }
     }
@@ -1110,7 +1129,7 @@ __device__ int dinky_decide(
         // Deposit cargo at friendly junction
         if (cargo == DINKY_CARGO_MAX) {
             if (dinky_find_friendly_junction(s, &tx, &ty)) {
-                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
                 if (action >= 0) return action;
             }
         }
@@ -1118,41 +1137,41 @@ __device__ int dinky_decide(
         // Emergency mining when any resource is critically low
         if (sf->team_carbon < DINKY_LOW_RESOURCES) {
             if (dinky_find_extractor(s, d_dinky_cfg.tag_carbon_ext, &tx, &ty)) {
-                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
                 if (action >= 0) return action;
             }
-            action = dinky_explore(s, gscore, meta, can_traverse);
+            action = dinky_explore(s, gscore, meta, can_traverse, heap, touched, queue);
             if (action >= 0) return action;
         }
         if (sf->team_oxygen < DINKY_LOW_RESOURCES) {
             if (dinky_find_extractor(s, d_dinky_cfg.tag_oxygen_ext, &tx, &ty)) {
-                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
                 if (action >= 0) return action;
             }
-            action = dinky_explore(s, gscore, meta, can_traverse);
+            action = dinky_explore(s, gscore, meta, can_traverse, heap, touched, queue);
             if (action >= 0) return action;
         }
         if (sf->team_germanium < DINKY_LOW_RESOURCES) {
             if (dinky_find_extractor(s, d_dinky_cfg.tag_germanium_ext, &tx, &ty)) {
-                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
                 if (action >= 0) return action;
             }
-            action = dinky_explore(s, gscore, meta, can_traverse);
+            action = dinky_explore(s, gscore, meta, can_traverse, heap, touched, queue);
             if (action >= 0) return action;
         }
         if (sf->team_silicon < DINKY_LOW_RESOURCES) {
             if (dinky_find_extractor(s, d_dinky_cfg.tag_silicon_ext, &tx, &ty)) {
-                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+                action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
                 if (action >= 0) return action;
             }
-            action = dinky_explore(s, gscore, meta, can_traverse);
+            action = dinky_explore(s, gscore, meta, can_traverse, heap, touched, queue);
             if (action >= 0) return action;
         }
 
         // Go get preferred rig
         int16_t station_tag = dinky_station_tag_for_rig(s->preferred_rig);
         if (dinky_get_nearby(s, station_tag, &tx, &ty)) {
-            action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+            action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
             if (action >= 0) return action;
         }
     }
@@ -1160,12 +1179,12 @@ __device__ int dinky_decide(
     // -----------------------------------------------------------------------
     // Fallback: explore
     // -----------------------------------------------------------------------
-    action = dinky_explore(s, gscore, meta, can_traverse);
+    action = dinky_explore(s, gscore, meta, can_traverse, heap, touched, queue);
     if (action >= 0) return action;
 
     // Last resort: go to hub
     if (dinky_get_nearby_friendly(s, d_dinky_cfg.tag_hub, &tx, &ty)) {
-        action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse);
+        action = dinky_path_to(s, gscore, meta, tx, ty, can_traverse, heap, touched);
         if (action >= 0) return action;
     }
 

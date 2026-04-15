@@ -2,6 +2,7 @@
 #include <c10/cuda/CUDAException.h>
 #include <c10/cuda/CUDAStream.h>
 #include <cuda_runtime.h>
+#include <cstdlib>
 #include <cstring>
 
 #include "kernels/shared.cuh"
@@ -25,7 +26,10 @@ __global__ void dinky_step_kernel(
     int32_t* __restrict__ global_map_cell_for_serial,  // [N * map_h * map_w]
     int32_t* __restrict__ global_map_slot_to_cell,  // [N * map_slot_capacity]
     int16_t* __restrict__ global_astar_gscore,  // [N * map_h * map_w]
-    uint8_t* __restrict__ global_astar_meta     // [N * map_h * map_w]
+    uint8_t* __restrict__ global_astar_meta,    // [N * map_h * map_w]
+    uint8_t* __restrict__ global_astar_heap,    // [N * DINKY_HEAP_MAX * sizeof(DinkyHeapEntry)]
+    uint8_t* __restrict__ global_astar_touched, // [N * DINKY_ASTAR_MAX_EXPAND * 2]
+    uint8_t* __restrict__ global_bfs_queue      // [N * (DINKY_BFS_MAX + 1) * 2]
 ) {
     int agent_id = blockIdx.x * blockDim.x + threadIdx.x;
     if (agent_id >= N) return;
@@ -42,6 +46,15 @@ __global__ void dinky_step_kernel(
     state->map_slot_to_cell = &global_map_slot_to_cell[agent_id * map_slot_capacity];
     int16_t* astar_gscore = &global_astar_gscore[agent_id * map_h * map_w];
     uint8_t* astar_meta = &global_astar_meta[agent_id * map_h * map_w];
+    DinkyHeapEntry* astar_heap = reinterpret_cast<DinkyHeapEntry*>(
+        &global_astar_heap[agent_id * DINKY_HEAP_MAX * sizeof(DinkyHeapEntry)]
+    );
+    uint8_t (*astar_touched)[2] = reinterpret_cast<uint8_t (*)[2]>(
+        &global_astar_touched[agent_id * DINKY_ASTAR_MAX_EXPAND * 2]
+    );
+    uint8_t (*bfs_queue)[2] = reinterpret_cast<uint8_t (*)[2]>(
+        &global_bfs_queue[agent_id * (DINKY_BFS_MAX + 1) * 2]
+    );
     state->map_w = map_w;
     state->map_h = map_h;
     state->map_slot_capacity = map_slot_capacity;
@@ -161,7 +174,7 @@ __global__ void dinky_step_kernel(
     // -------------------------------------------------------------------
     // Step 6: Decision tree
     // -------------------------------------------------------------------
-    int action = dinky_decide(state, &sf, agent_id, astar_gscore, astar_meta);
+    int action = dinky_decide(state, &sf, agent_id, astar_gscore, astar_meta, astar_heap, astar_touched, bfs_queue);
 
     // Step 7: Stuck prevention
     action = dinky_unstuck(state, action);
@@ -173,6 +186,20 @@ __global__ void dinky_step_kernel(
 // ---------------------------------------------------------------------------
 // Host-side functions
 // ---------------------------------------------------------------------------
+
+namespace {
+
+int dinky_launch_threads() {
+    const char* raw = std::getenv("CINKY_CUDA_THREADS");
+    if (raw == nullptr || raw[0] == '\0') return 128;
+    char* end = nullptr;
+    long parsed = std::strtol(raw, &end, 10);
+    if (end == raw || parsed < 1) return 128;
+    if (parsed > 128) parsed = 128;
+    return static_cast<int>(parsed);
+}
+
+}  // namespace
 
 void dinky_set_config(
     // Actions
@@ -377,7 +404,7 @@ torch::Tensor dinky_init_states_impl(
     int16_t* astar_gscore_ptr = global_astar_gscore.data_ptr<int16_t>();
     uint8_t* astar_meta_ptr = global_astar_meta.data_ptr<uint8_t>();
 
-    int threads = 128;
+    int threads = dinky_launch_threads();
     int blocks = (num_agents + threads - 1) / threads;
     cudaStream_t stream = at::cuda::getCurrentCUDAStream();
     dinky_init_states_kernel<<<blocks, threads, 0, stream>>>(
@@ -413,11 +440,17 @@ void dinky_teacher_step(
     torch::Tensor global_map_cell_for_serial,
     torch::Tensor global_map_slot_to_cell,
     torch::Tensor global_astar_gscore,
-    torch::Tensor global_astar_meta
+    torch::Tensor global_astar_meta,
+    torch::Tensor global_astar_heap,
+    torch::Tensor global_astar_touched,
+    torch::Tensor global_bfs_queue
 ) {
     TORCH_CHECK(observations.is_cuda(), "observations must be on CUDA");
     TORCH_CHECK(actions.is_cuda(), "actions must be on CUDA");
     TORCH_CHECK(states_flat.is_cuda(), "states must be on CUDA");
+    TORCH_CHECK(global_astar_heap.is_cuda(), "global_astar_heap must be on CUDA");
+    TORCH_CHECK(global_astar_touched.is_cuda(), "global_astar_touched must be on CUDA");
+    TORCH_CHECK(global_bfs_queue.is_cuda(), "global_bfs_queue must be on CUDA");
     TORCH_CHECK(observations.dtype() == torch::kUInt8, "observations must be uint8");
     TORCH_CHECK(actions.dtype() == torch::kInt64, "actions must be int64");
 
@@ -435,6 +468,9 @@ void dinky_teacher_step(
     int32_t* map_slot_to_cell_ptr = global_map_slot_to_cell.data_ptr<int32_t>();
     int16_t* astar_gscore_ptr = global_astar_gscore.data_ptr<int16_t>();
     uint8_t* astar_meta_ptr = global_astar_meta.data_ptr<uint8_t>();
+    uint8_t* astar_heap_ptr = global_astar_heap.data_ptr<uint8_t>();
+    uint8_t* astar_touched_ptr = global_astar_touched.data_ptr<uint8_t>();
+    uint8_t* bfs_queue_ptr = global_bfs_queue.data_ptr<uint8_t>();
 
     const bool* dones_ptr = nullptr;
     if (dones.has_value() && dones->defined()) {
@@ -443,7 +479,7 @@ void dinky_teacher_step(
         dones_ptr = dones->data_ptr<bool>();
     }
 
-    int threads = 128;
+    int threads = dinky_launch_threads();
     int blocks = (N + threads - 1) / threads;
     cudaStream_t stream = at::cuda::getCurrentCUDAStream();
     dinky_step_kernel<<<blocks, threads, 0, stream>>>(
@@ -463,7 +499,10 @@ void dinky_teacher_step(
         map_cell_for_serial_ptr,
         map_slot_to_cell_ptr,
         astar_gscore_ptr,
-        astar_meta_ptr
+        astar_meta_ptr,
+        astar_heap_ptr,
+        astar_touched_ptr,
+        bfs_queue_ptr
     );
     C10_CUDA_KERNEL_LAUNCH_CHECK();
 }

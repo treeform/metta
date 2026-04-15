@@ -30,6 +30,9 @@ def _machina1_playable_map_size() -> tuple[int, int]:
 
 DEFAULT_CINKY_MAP_W, DEFAULT_CINKY_MAP_H = _machina1_playable_map_size()
 _MAX_CINKY_SCRATCH_DIM = 256
+_DINKY_ASTAR_MAX_EXPAND = 20_000
+_DINKY_BFS_MAX = 3_000
+_DINKY_HEAP_ENTRY_BYTES = 8
 
 
 def _sources_hash() -> str:
@@ -225,6 +228,9 @@ class CudaDinkyPolicy(MultiAgentPolicy):
         self._map_slot_to_cell: torch.Tensor | None = None
         self._astar_gscore: torch.Tensor | None = None
         self._astar_meta: torch.Tensor | None = None
+        self._astar_heap: torch.Tensor | None = None
+        self._astar_touched: torch.Tensor | None = None
+        self._bfs_queue: torch.Tensor | None = None
         self._num_agents: int | None = None
 
     def _cuda_step(
@@ -287,6 +293,21 @@ class CudaDinkyPolicy(MultiAgentPolicy):
                 dtype=torch.uint8,
                 device=self.device,
             )
+            self._astar_heap = torch.empty(
+                (N * _DINKY_ASTAR_MAX_EXPAND * _DINKY_HEAP_ENTRY_BYTES,),
+                dtype=torch.uint8,
+                device=self.device,
+            )
+            self._astar_touched = torch.empty(
+                (N * _DINKY_ASTAR_MAX_EXPAND * 2,),
+                dtype=torch.uint8,
+                device=self.device,
+            )
+            self._bfs_queue = torch.empty(
+                (N * (_DINKY_BFS_MAX + 1) * 2,),
+                dtype=torch.uint8,
+                device=self.device,
+            )
             self._states = self._ext.init_states(
                 N,
                 self.device,
@@ -319,6 +340,9 @@ class CudaDinkyPolicy(MultiAgentPolicy):
             self._map_slot_to_cell,
             self._astar_gscore,
             self._astar_meta,
+            self._astar_heap,
+            self._astar_touched,
+            self._bfs_queue,
         )
 
     # ------------------------------------------------------------------
