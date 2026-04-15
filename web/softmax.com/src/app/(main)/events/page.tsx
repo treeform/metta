@@ -42,7 +42,11 @@ function EventsIcon() {
 
 // ─── Data ──────────────────────────────────────────────────────────────────
 
-const pastAlignmentHours: string[] = ["February 4", "February 25"];
+const pastEvents: { name: string; date: string }[] = [
+  { name: "Building Games with AI, for AI", date: "March 12" },
+  { name: "Alignment Hour", date: "February 25" },
+  { name: "Alignment Hour", date: "February 4" },
+];
 
 const joinMailto =
   CONTACT_EMAIL_MAILTO +
@@ -229,13 +233,13 @@ export default function EventsPage() {
               .
             </P>
 
-            {pastAlignmentHours.length > 0 && (
+            {pastEvents.length > 0 && (
               <>
                 <H2>Past Events</H2>
                 <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-                  {pastAlignmentHours.map((date) => (
+                  {pastEvents.map((event) => (
                     <li
-                      key={date}
+                      key={`${event.name}-${event.date}`}
                       style={{
                         borderTop: "1px solid #e8e4dc",
                         padding: "0.65rem 0",
@@ -243,7 +247,7 @@ export default function EventsPage() {
                         color: "#555",
                       }}
                     >
-                      Alignment Hour — {date}
+                      {event.date} — {event.name}
                     </li>
                   ))}
                   <li style={{ borderTop: "1px solid #e8e4dc" }} />
