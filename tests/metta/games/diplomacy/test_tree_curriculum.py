@@ -7,6 +7,7 @@ from metta.games.diplomacy.tree_curriculum import (
 )
 from metta.games.diplomacy.variants import DIPLOMACY_INTERFACE_VARIANTS
 from metta.games.games import make_game
+from metta.rl.curriculum import Curriculum
 from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
 
 
@@ -52,3 +53,11 @@ def test_make_diplomacy_tree_curriculum_defaults_to_learning_progress() -> None:
     curriculum = make_diplomacy_tree_curriculum(num_agents=8, max_steps=200)
     assert isinstance(curriculum.algorithm_config, LearningProgressConfig)
     assert curriculum.task_generator.generator_cls() is DiplomacyTreeTaskGenerator
+
+
+def test_make_diplomacy_tree_curriculum_uses_diplomacy_config_defaults() -> None:
+    defaults = DiplomacyTreeTaskGenerator.Config()
+    env_cfg = Curriculum(make_diplomacy_tree_curriculum()).get_task().config
+
+    assert env_cfg.game.num_agents == defaults.num_agents
+    assert env_cfg.game.max_steps == defaults.max_steps

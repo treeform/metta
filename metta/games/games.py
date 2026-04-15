@@ -73,9 +73,13 @@ def make_game(
 # Import games to trigger self-registration.
 #
 # Some published compat overlays intentionally pin older cogames/mettagrid packages.
-# Those older packages may not satisfy optional game integrations like hunger or
-# overcogged, so keep unrelated training recipes loadable when that import
-# surface is unavailable.
+# Those older packages may not satisfy optional game integrations like diplomacy,
+# hunger, or overcogged, so keep unrelated training recipes loadable when that
+# import surface is unavailable.
+try:
+    from metta.games.diplomacy import game as _diplomacy  # noqa: E402, F401
+except ImportError:
+    pass
 try:
     from metta.games.hunger import game as _hunger_game  # noqa: E402, F401
 except ImportError:

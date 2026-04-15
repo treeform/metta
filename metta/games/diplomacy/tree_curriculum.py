@@ -35,6 +35,7 @@ def build_diplomacy_tree_nodes(
 class DiplomacyTreeTaskGenerator(TreeTaskGenerator):
     class Config(TreeTaskGenerator.Config):
         game: str = "diplomacy"
+        num_agents: int = Field(default=24, ge=1)
         mechanics: list[str] = Field(default_factory=lambda: list(_DIPLOMACY_MECHANICS))
         max_steps: int = Field(default=400, ge=1)
         interface_variants: list[str] | None = Field(default_factory=lambda: list(DIPLOMACY_INTERFACE_VARIANTS))
@@ -42,19 +43,20 @@ class DiplomacyTreeTaskGenerator(TreeTaskGenerator):
 
 def make_diplomacy_tree_curriculum(
     *,
-    num_agents: int = 24,
-    max_steps: int = 400,
+    num_agents: int | None = None,
+    max_steps: int | None = None,
     mechanics: Sequence[str] | None = None,
     max_combination_size: int | None = None,
     max_task_id: int = 1_000_000,
     num_active_tasks: int = 64,
     algorithm_config: CurriculumAlgorithmConfig | None = None,
 ) -> CurriculumConfig:
+    defaults = DiplomacyTreeTaskGenerator.Config()
     return make_tree_curriculum(
         game="diplomacy",
         mechanics=mechanics if mechanics is not None else _DIPLOMACY_MECHANICS,
-        num_agents=num_agents,
-        max_steps=max_steps,
+        num_agents=defaults.num_agents if num_agents is None else num_agents,
+        max_steps=defaults.max_steps if max_steps is None else max_steps,
         interface_variants=DIPLOMACY_INTERFACE_VARIANTS,
         max_combination_size=max_combination_size,
         max_task_id=max_task_id,
