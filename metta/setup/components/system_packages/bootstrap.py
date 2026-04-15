@@ -209,9 +209,40 @@ def install_system_packages(run_command=None, non_interactive: bool = False) -> 
                     capture_output=False,
                 )
 
-    # Configure git-lfs hooks after ensuring it's installed.
+    # Remove legacy metta-managed symlinked hooks that conflict with git-lfs.
+    # Old versions of metta install symlinked devops/git-hooks/* into .git/hooks/.
+    # git lfs install refuses to overwrite hooks it didn't create.
+    # Only remove symlinks pointing into our devops/git-hooks/ directory.
+    git_hooks_dir = _REPO_ROOT / ".git" / "hooks"
+    metta_hooks_dir = _REPO_ROOT / "devops" / "git-hooks"
+    if git_hooks_dir.is_dir():
+        for hook in git_hooks_dir.iterdir():
+            if hook.is_symlink() and metta_hooks_dir in hook.resolve().parents:
+                info(f"Removing legacy metta hook symlink: {hook}")
+                hook.unlink()
+
+    # Fix core.hooksPath=/dev/null, a common misconfiguration that causes
+    # git lfs install to fail with "mkdir /dev/null: not a directory".
+    # Engineers sometimes set this to disable hooks; it breaks LFS entirely.
+    for scope in ["--local", "--global"]:
+        result = subprocess.run(
+            ["git", "config", scope, "core.hooksPath"],
+            cwd=_REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode == 0 and result.stdout.strip() == "/dev/null":
+            info(f"Unsetting broken core.hooksPath=/dev/null ({scope})")
+            subprocess.run(["git", "config", scope, "--unset", "core.hooksPath"], cwd=_REPO_ROOT, check=False)
+
+    # Configure git-lfs: two-step to handle broken hooks (e.g. stale hook files).
+    # 1. --skip-repo --force: sets global filter.lfs config without touching repo hooks.
+    #    This always succeeds regardless of hook state.
+    # 2. update --force: installs/overwrites repo hooks, fixing any broken state.
     if shutil.which("git-lfs"):
-        run_command(["git", "lfs", "install"], non_interactive=non_interactive)
+        run_command(["git", "lfs", "install", "--skip-repo", "--force"], non_interactive=non_interactive)
+        run_command(["git", "lfs", "update", "--force"], non_interactive=non_interactive)
 
 
 def get_bazelisk_url() -> str:
