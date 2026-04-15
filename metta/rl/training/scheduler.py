@@ -303,10 +303,12 @@ class LossScheduler(TrainerComponent):
                     sup_off = True
                     break
             if sup_off:
-                driver = getattr(self.context.env.vecenv, "driver_env", None)
+                driver = getattr(self.context.env, "driver_env", None)
+                if driver is None:
+                    vecenv = getattr(self.context.env, "vecenv", None)
+                    driver = getattr(vecenv, "driver_env", None)
                 if driver and hasattr(driver, "disable_supervisor"):
                     driver.disable_supervisor()
-                self.context.config.training_env.supervisor_policy_uri = None
 
         # 2) Apply unified rules (trainer + policy assets)
         policy_asset_target = {"policy_assets": self.context.policy_assets.configs}
