@@ -655,6 +655,21 @@ class TrainTool(Tool):
         if autotune_cfg and getattr(autotune_cfg, "enabled", False):
             components.append(UpdateEpochAutoTuner(autotune_cfg))
 
+        if self.context_checkpointer:
+            logger.debug(
+                "Context checkpointer configuration is ignored; checkpointing is policy-driven now: %s",
+                self.context_checkpointer,
+            )
+
+        # Save trainer state before policy checkpoints so remote checkpoint bundles include the current context.
+        components.append(
+            ContextCheckpointer(
+                checkpoint_manager=checkpoint_manager,
+                distributed_helper=distributed_helper,
+                epoch_interval=self.checkpointer.epoch_interval,
+            )
+        )
+
         if distributed_helper.is_master():
             stats_config = self.stats_reporter.model_copy(update={"report_to_wandb": bool(wandb_run)})
             reporting_enabled = stats_config.report_to_wandb or stats_config.report_to_console
@@ -697,20 +712,6 @@ class TrainTool(Tool):
 
             components.append(Monitor(enabled=reporting_enabled))
             components.append(ProgressLogger())
-
-        if self.context_checkpointer:
-            logger.debug(
-                "Context checkpointer configuration is ignored; checkpointing is policy-driven now: %s",
-                self.context_checkpointer,
-            )
-
-        components.append(
-            ContextCheckpointer(
-                checkpoint_manager=checkpoint_manager,
-                distributed_helper=distributed_helper,
-                epoch_interval=self.checkpointer.epoch_interval,
-            )
-        )
         components.append(WandbAborter(wandb_run=wandb_run, config=self.wandb_aborter))
 
         if distributed_helper.is_master() and getattr(self.torch_profiler, "interval_epochs", 0):

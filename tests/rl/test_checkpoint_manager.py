@@ -107,6 +107,24 @@ class TestCheckpointManagerFlows:
         assert latest is not None
         assert ":v10" in latest or "%3Av10" in latest
 
+    def test_get_latest_checkpoint_returns_highest_epoch_for_dotted_run_names(
+        self, test_system_cfg, mock_agent, mock_policy_architecture
+    ):
+        checkpoint_manager = CheckpointManager(
+            run="relh.cogsguard.cinky_teacher.50b.20260414c",
+            system_cfg=test_system_cfg,
+        )
+        for epoch in [1, 5, 10]:
+            checkpoint_manager.save_policy_checkpoint(
+                state_dict=mock_agent.state_dict(),
+                architecture=mock_policy_architecture,
+                epoch=epoch,
+            )
+
+        latest = checkpoint_manager.get_latest_checkpoint()
+        assert latest is not None
+        assert get_checkpoint_metadata(latest).epoch == 10
+
     def test_trainer_state_save_and_restore(self, checkpoint_manager, mock_agent, mock_policy_architecture):
         """Trainer state must be saved alongside policy for proper resume."""
         checkpoint_manager.save_policy_checkpoint(
