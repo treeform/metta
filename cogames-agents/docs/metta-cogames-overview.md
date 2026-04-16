@@ -92,6 +92,9 @@ Trains agents using PufferLib (PPO). Outputs versioned checkpoints with `policy_
 `cogames run` supports `--mission-set` for predefined evaluation suites: `integrated_evals`, `spanning_evals`,
 `diagnostic_evals`, `all`.
 
+For a first local run, start with `cogames play`. Use `cogames scrimmage` when you want repeated single-policy
+evaluation. Reserve `cogames pickup` for VOR comparisons against a policy pool.
+
 ### Leaderboard & Submission
 
 | Command                                      | Description             |
@@ -190,7 +193,7 @@ when capturing (Aligner) or disrupting (Scrambler) junctions.
 1. **Start with scripted baselines** -- Use built-in policies (baseline, thinky, role) to understand the game
 2. **Create a custom policy** -- `cogames make-policy` generates a template (starter heuristic or trainable neural net)
 3. **Train with PufferLib** -- `cogames train` runs PPO with vectorized environments
-4. **Evaluate locally** -- `cogames run` / `cogames pickup` to measure VORP
+4. **Evaluate locally** -- `cogames play` / `cogames scrimmage` first; use `cogames pickup` later when you want VORP
 5. **Submit to leaderboard** -- Upload and submit for tournament ranking
 
 ### Training Configuration

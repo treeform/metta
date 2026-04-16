@@ -193,11 +193,11 @@ Show the command you're about to use, then run a sanity check on the tutorial mi
 
 ```
 Let's see if <Name>Policy can breathe.
-Running: cogames pickup -m tutorial
+Running: cogames play -m tutorial
 ```
 
 ```bash
-cogames pickup -m tutorial --policy "class=<name>_policy.<Name>Policy" --pool random --episodes 1 --steps 300
+cogames play -m tutorial --policy "class=<name>_policy.<Name>Policy" --render log --steps 300
 ```
 
 If the sanity check succeeds, use their policy name in the success art:
@@ -222,14 +222,14 @@ One heartbeat isn't enough.
 Let's see if <Name>Policy can fight.
 ```
 
-Show the command, then run a real play session:
+Show the command, then run a multi-episode field test:
 
 ```
-Running: cogames pickup -m tutorial (5 episodes)
+Running: cogames scrimmage -m tutorial (5 episodes)
 ```
 
 ```bash
-cogames pickup -m tutorial --policy "class=<name>_policy.<Name>Policy" --pool random --episodes 5 --steps 1000
+cogames scrimmage -m tutorial --policy "class=<name>_policy.<Name>Policy" --episodes 5 --steps 1000
 ```
 
 Report the results. Frame it as a scouting report — mention wins, losses, rewards, whatever the output gives you.
@@ -369,8 +369,10 @@ Then render the finale:
 
   What happens next is up to you:
 
+    cogames play         watch a live run
+    cogames scrimmage    run repeated local evals
     cogames diagnose     study your agent's behavior
-    cogames pickup       test against other policies
+    cogames pickup       compare against a policy pool
     cogames tutorial     learn to write custom policies
     cogames upload       deploy an improved agent
 

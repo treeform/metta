@@ -9,8 +9,10 @@ Get a policy onto the Alignment League leaderboard without relying on the browse
 ## Workflow
 
 1. Clone `https://github.com/Metta-AI/cogames.git` and work from that checkout.
-2. Read `README.md` for the overall flow. Focus on quick start, auth, upload, submissions, and season commands.
-   Defer `cogames tutorial play` until the end, and only run it if the environment supports GUI rendering.
+2. Read `README.md` for the overall flow. Focus on quick start, the `play` / `scrimmage` / `pickup` command ladder,
+   auth, upload, submissions, and season commands. `cogames play` is the first local-run command. Treat
+   `cogames pickup` as later VOR analysis, not the starter path. Defer `cogames tutorial play` until the end, and only
+   run it if the environment supports GUI rendering.
 3. Use Python 3.12. Create an isolated environment and install `cogames`.
    The install is large and may take a few minutes.
 
@@ -26,15 +28,17 @@ Get a policy onto the Alignment League leaderboard without relying on the browse
 
    ```bash
    cogames --help
+   cogames play --help
+   cogames scrimmage --help
    cogames pickup --help
    cogames season --help
    cogames upload --help
    ```
 
-5. Run a headless sanity check so the agent is actually playing matches.
+5. Run a headless sanity check with `cogames play` so the agent is actually playing a local episode.
 
    ```bash
-   cogames pickup --policy starter --pool random --episodes 1 --steps 300
+   cogames play -m arena -p starter -r log -s 300
    ```
 
 6. Inspect seasons and choose an explicit in-progress freeplay season.
@@ -78,6 +82,8 @@ If the tutorial still fails to open a window, report that the environment is eff
 ## Troubleshooting
 
 - If `README.md` and live CLI help disagree, follow live CLI help.
+- If you're unsure which local command to use, start with `cogames play`, then use `cogames scrimmage` for repeated
+  single-policy evaluation. Use `cogames pickup` only when you specifically want a pool/VOR comparison.
 - If `cogames` fails at import time with a `pufferlib` / Torch / CUDA native-extension error, rebuild `pufferlib-core` against the current environment before continuing.
 - Prefer explicit `--season` selection over server defaults.
 
@@ -86,4 +92,5 @@ If the tutorial still fails to open a window, report that the environment is eff
 - Keep steps observable and report command output briefly.
 - Ask the human before browser-mediated auth, uploads, or any consent action.
 - Do not paste auth tokens into shared logs if avoidable.
-- Once the starter policy works, iterate with `cogames diagnose` and `cogames pickup`.
+- Once the starter policy works, iterate with `cogames play` for behavior checks, `cogames scrimmage` for repeated
+  local evaluation, and `cogames pickup` only when you specifically want VOR / pool comparison.
