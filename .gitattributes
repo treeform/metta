@@ -1,0 +1,4 @@
+packages/mettagrid/nim/mettascope/data/**/*.png filter=lfs diff=lfs merge=lfs -text
+packages/mettagrid/nim/mettascope/data/**/*.wav filter=lfs diff=lfs merge=lfs -text
+packages/mettagrid/nim/mettascope/data/**/*.ttf filter=lfs diff=lfs merge=lfs -text
+packages/mettagrid/nim/mettascope/tools/**/*.png filter=lfs diff=lfs merge=lfs -text
