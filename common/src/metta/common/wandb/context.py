@@ -1,6 +1,8 @@
 import logging
 import os
+import signal
 import socket
+import threading
 from typing import TYPE_CHECKING, Any, Optional
 
 from mettagrid.base_config import Config
@@ -78,6 +80,7 @@ class WandbContext:
         self.wandb_host = "api.wandb.ai"
         self.wandb_port = 443
         self._generated_ipc_file_path: str | None = None  # To store path if generated
+        self._previous_signal_handlers: dict[signal.Signals, Any] = {}
 
     def __enter__(self) -> WandbRun | None:
         if not self.wandb_config.enabled:
@@ -160,6 +163,7 @@ class WandbContext:
                     policy="live",
                 )
             logger.info(f"Successfully initialized W&B run: {self.run.name} ({self.run.id})")
+            self._install_signal_handlers()
 
         except (TimeoutError, CommError) as e:
             error_type = "timeout" if isinstance(e, TimeoutError) else "communication"
@@ -175,17 +179,57 @@ class WandbContext:
         return self.run
 
     @staticmethod
-    def cleanup_run(run: WandbRun | None):
-        if run:
-            import wandb  # noqa: PLC0415
+    def cleanup_run(run: WandbRun | None, exit_code: int | None = None) -> None:
+        if not run:
+            return
 
-            try:
-                wandb.finish()
-            except Exception as e:
-                logger.error(f"Error during W&B cleanup: {str(e)}", exc_info=True)
+        import wandb  # noqa: PLC0415
+
+        try:
+            wandb.finish(exit_code=exit_code)
+        except Exception as e:
+            logger.error(f"Error during W&B cleanup: {str(e)}", exc_info=True)
+
+    def _finish_run(self, exit_code: int | None) -> None:
+        run, self.run = self.run, None
+        self.cleanup_run(run, exit_code=exit_code)
+
+    def _install_signal_handlers(self) -> None:
+        if threading.current_thread() is not threading.main_thread():
+            return
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            self._previous_signal_handlers[sig] = signal.getsignal(sig)
+            signal.signal(sig, self._handle_exit_signal)
+
+    def _restore_signal_handlers(self) -> None:
+        if threading.current_thread() is threading.main_thread():
+            for sig, previous_handler in self._previous_signal_handlers.items():
+                signal.signal(sig, previous_handler)
+        self._previous_signal_handlers.clear()
+
+    def _handle_exit_signal(self, signum: int, frame: Any) -> None:
+        exit_code = 128 + signum
+        previous_handler = self._previous_signal_handlers.get(signal.Signals(signum), signal.SIG_DFL)
+        self._finish_run(exit_code=exit_code)
+        self._restore_signal_handlers()
+        if callable(previous_handler):
+            previous_handler(signum, frame)
+            return
+        if previous_handler == signal.SIG_IGN:
+            return
+        raise SystemExit(exit_code)
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        self.cleanup_run(self.run)
+        exit_code = 0
+        if exc_type is not None and issubclass(exc_type, KeyboardInterrupt):
+            exit_code = 130
+        elif exc_type is not None and issubclass(exc_type, SystemExit):
+            code = exc_val.code if isinstance(exc_val, SystemExit) else None
+            exit_code = 0 if code is None else code if isinstance(code, int) else 1
+        elif exc_type is not None:
+            exit_code = 1
+        self._finish_run(exit_code=exit_code)
+        self._restore_signal_handlers()
 
 
 class WandbRunAppendContext:

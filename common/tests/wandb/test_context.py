@@ -2,6 +2,8 @@
 Unit tests for WandbContext - simplified version with good coverage.
 """
 
+from typing import Any, cast
+
 import pytest
 import wandb
 from wandb.errors import CommError
@@ -23,6 +25,20 @@ class FakeRun:
     def __init__(self, name="test-run", id="run-123"):
         self.name = name
         self.id = id
+
+
+class DerivedKeyboardInterrupt(KeyboardInterrupt):
+    """KeyboardInterrupt subclass for exit-code handling tests."""
+
+
+def _record_finish_calls(monkeypatch):
+    finish_calls = []
+
+    def fake_finish(exit_code=None, quiet=None):
+        finish_calls.append({"exit_code": exit_code, "quiet": quiet})
+
+    monkeypatch.setattr(wandb, "finish", fake_finish)
+    return finish_calls
 
 
 def test_wandb_config_factories():
@@ -73,7 +89,7 @@ def test_successful_initialization_and_parameters(monkeypatch):
     """Test successful wandb initialization with all parameters."""
     init_calls = []
     save_calls = []
-    finish_calls = []
+    finish_calls = _record_finish_calls(monkeypatch)
 
     def fake_init(**kwargs):
         init_calls.append(kwargs)
@@ -82,12 +98,8 @@ def test_successful_initialization_and_parameters(monkeypatch):
     def fake_save(*args, **kwargs):
         save_calls.append((args, kwargs))
 
-    def fake_finish():
-        finish_calls.append(True)
-
     monkeypatch.setattr(wandb, "init", fake_init)
     monkeypatch.setattr(wandb, "save", fake_save)
-    monkeypatch.setattr(wandb, "finish", fake_finish)
     monkeypatch.setenv("METTA_USER", "alice")
 
     # Test with full configuration
@@ -127,6 +139,7 @@ def test_successful_initialization_and_parameters(monkeypatch):
 
     # Verify cleanup
     assert len(finish_calls) == 1
+    assert finish_calls[0]["exit_code"] == 0
 
     # Test with missing METTA_USER
     monkeypatch.delenv("METTA_USER", raising=False)
@@ -208,7 +221,7 @@ def test_file_saving_behavior(monkeypatch):
 
     monkeypatch.setattr(wandb, "init", fake_init)
     monkeypatch.setattr(wandb, "save", fake_save)
-    monkeypatch.setattr(wandb, "finish", lambda: None)
+    monkeypatch.setattr(wandb, "finish", lambda exit_code=None, quiet=None: None)
 
     # Test with data_dir
     cfg_with_dir = WandbConfig(enabled=True, project="test", entity="test", data_dir="/data")
@@ -262,9 +275,66 @@ def test_exception_handling(monkeypatch):
         assert run is None
 
     # Test cleanup error handling
-    def fake_finish_error():
+    def fake_finish_error(exit_code=None, quiet=None):
         raise Exception("cleanup error")
 
     monkeypatch.setattr(wandb, "finish", fake_finish_error)
     # Should not raise
     WandbContext.cleanup_run(FakeRun())  # type: ignore
+
+
+def test_cleanup_run_passes_exit_code(monkeypatch):
+    finish_calls = _record_finish_calls(monkeypatch)
+
+    WandbContext.cleanup_run(FakeRun(), exit_code=143)  # type: ignore[arg-type]
+
+    assert finish_calls == [{"exit_code": 143, "quiet": None}]
+
+
+@pytest.mark.parametrize(
+    ("exc_type", "exc_val", "expected_exit_code"),
+    [
+        (RuntimeError, RuntimeError("boom"), 1),
+        (KeyboardInterrupt, KeyboardInterrupt(), 130),
+        (DerivedKeyboardInterrupt, DerivedKeyboardInterrupt(), 130),
+        (SystemExit, SystemExit(), 0),
+    ],
+)
+def test_exit_uses_expected_exit_code(monkeypatch, exc_type, exc_val, expected_exit_code):
+    finish_calls = _record_finish_calls(monkeypatch)
+    ctx = WandbContext(WandbConfig(enabled=True, project="test", entity="test"))
+    ctx.run = cast(Any, FakeRun())
+
+    ctx.__exit__(exc_type, exc_val, None)
+
+    assert finish_calls == [{"exit_code": expected_exit_code, "quiet": None}]
+
+
+def test_signal_handler_marks_run_failed(monkeypatch):
+    finish_calls = _record_finish_calls(monkeypatch)
+
+    ctx = WandbContext(WandbConfig(enabled=True, project="test", entity="test"))
+    ctx.run = cast(Any, FakeRun())
+
+    with pytest.raises(SystemExit, match="143"):
+        ctx._handle_exit_signal(15, None)
+
+    assert finish_calls == [{"exit_code": 143, "quiet": None}]
+
+
+def test_exit_finishes_run_before_restoring_signal_handlers(monkeypatch):
+    call_order = []
+
+    def fake_finish_run(exit_code):
+        call_order.append(("finish", exit_code))
+
+    def fake_restore_signal_handlers():
+        call_order.append(("restore", None))
+
+    ctx = WandbContext(WandbConfig(enabled=True, project="test", entity="test"))
+    monkeypatch.setattr(ctx, "_finish_run", fake_finish_run)
+    monkeypatch.setattr(ctx, "_restore_signal_handlers", fake_restore_signal_handlers)
+
+    ctx.__exit__(RuntimeError, RuntimeError("boom"), None)
+
+    assert call_order == [("finish", 1), ("restore", None)]
