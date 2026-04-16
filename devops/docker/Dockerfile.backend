@@ -5,7 +5,7 @@ ENV GIT_COMMIT=${GIT_COMMIT}
 
 WORKDIR /workspace/metta
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update -o Acquire::Retries=3 && apt-get install -y --no-install-recommends \
     curl \
     git \
     git-lfs \
