@@ -83,7 +83,6 @@ describe("/api/recyclopedia/rheomoder", () => {
         selectionText: "The model makes mistakes.",
         question: "Convert this selection to rheomode.",
         history: [],
-        rheomodeSource: "Rheomode reference article.",
         analytics: {
           distinctId: "anon-123",
           sessionId: "session-123",

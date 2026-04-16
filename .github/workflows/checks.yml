@@ -250,6 +250,41 @@ jobs:
           fi
           metta ci python-tests "${ARGS[@]}"
 
+  js-tests:
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    name: "Tests - JavaScript"
+    needs: setup-checks
+    if: |
+      needs.setup-checks.outputs.skip == 'false' &&
+      needs.setup-checks.outputs.run_test == 'true'
+    timeout-minutes: 10
+    steps:
+      - id: ci-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.CI_APP_ID }}
+          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ steps.ci-token.outputs.token }}
+
+      # Copy-pasted from setup-environment action, but without uv
+      - uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install pnpm dependencies
+        run: pnpm install
+        shell: bash
+
+      - name: Run JavaScript tests
+        run: pnpm exec turbo test
+
   recipe-tests:
     name: "Tests - Recipes (Smoke)"
     needs: setup-checks
@@ -406,6 +441,7 @@ jobs:
     needs:
       [
         python-tests,
+        js-tests,
         cpp-tests,
         recipe-tests,
         overcogged-production-gate,

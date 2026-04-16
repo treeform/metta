@@ -10,11 +10,11 @@ At Softmax, we study how populations of agents learn to align with each other, d
 
 The standard theory of model-free RL assumes a stationary environment—the transition dynamics are a fixed function. Multi-agent settings break this assumption completely. The transition dynamics depend on who you're playing with, and that changes between episodes—different partners, different dynamics. They also shift within episodes as other agents adapt, and those agents are adapting in part to you. To perform well, an agent needs to model other agents from within-episode observations and continuously adjust. This is **in-context learning**, and the choice of memory architecture heavily shapes what kind of in-context learning is possible.
 
-<!-- The standard theory of model-free RL assumes a stationary environment. Multi-agent settings break this assumption completely—multiple agents are learning simultaneously, so from any one agent's perspective, the environment is a moving target: the dynamics change as other agents adapt, and those agents are adapting in part to you. Agents need to learn not just from what they experienced during training, but also adapt within an episode to what they observe other agents to be doing. This is **in-context learning**, and memory architectures shape what kind of in-context learning is possible. -->
+{/* The standard theory of model-free RL assumes a stationary environment. Multi-agent settings break this assumption completely—multiple agents are learning simultaneously, so from any one agent's perspective, the environment is a moving target: the dynamics change as other agents adapt, and those agents are adapting in part to you. Agents need to learn not just from what they experienced during training, but also adapt within an episode to what they observe other agents to be doing. This is **in-context learning**, and memory architectures shape what kind of in-context learning is possible. */}
 
 ![CleanShot 2026-02-13 at 01.01.44](https://hackmd.io/_uploads/By3FuD3Pbl.png)
 
-<!-- https://link.excalidraw.com/l/7Qg9AcXS3yx/4PFyKXaLHHe -->
+{/* https://link.excalidraw.com/l/7Qg9AcXS3yx/4PFyKXaLHHe */}
 
 We needed a way to try different agent memory architectures while holding everything else fixed, so we built **Cortex**: a modular framework for composing memory backbones for RL agents.
 
@@ -44,9 +44,9 @@ Cortex also takes care of certain subtle correctness concerns. Recurrent memory 
 
 Lastly, it's about performance. Naive PyTorch recurrence loops are unusably slow at scale, and custom kernels can take weeks to write and verify. Cortex ships fused kernels—Triton for long training unrolls, CUDA for single-step rollout—for its core cells. You get practical training speeds without writing GPU code.
 
-<!-- When it begins to go from hours/days of engineering time to days/weeks of work is (A) finding hidden bugs, and (B) writing performant kernels. -->
+{/* When it begins to go from hours/days of engineering time to days/weeks of work is (A) finding hidden bugs, and (B) writing performant kernels. */}
 
-<!-- Each has characteristic strengths. LSTMs gate information flow through learned valves. Transformers attend over explicit history buffers. SSMs compress context into continuously-updated state vectors. Each represents a different *theory of what memory should be*. -->
+{/* Each has characteristic strengths. LSTMs gate information flow through learned valves. Transformers attend over explicit history buffers. SSMs compress context into continuously-updated state vectors. Each represents a different *theory of what memory should be*. */}
 
 ## How Cortex works
 
@@ -64,7 +64,7 @@ All four levels share the same forward signature, so level can be composed with 
 
 ![CleanShot 2026-02-13 at 00.51.57](https://hackmd.io/_uploads/r1fBIP2DZx.png)
 
-<!-- https://link.excalidraw.com/l/7Qg9AcXS3yx/3Y4Jr0fqYdi -->
+{/* https://link.excalidraw.com/l/7Qg9AcXS3yx/3Y4Jr0fqYdi */}
 
 ## What we found
 
