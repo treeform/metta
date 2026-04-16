@@ -240,9 +240,11 @@ def install_system_packages(run_command=None, non_interactive: bool = False) -> 
     # 1. --skip-repo --force: sets global filter.lfs config without touching repo hooks.
     #    This always succeeds regardless of hook state.
     # 2. update --force: installs/overwrites repo hooks, fixing any broken state.
+    #    Only runs inside a git repo (skipped in Docker builds that bootstrap from /tmp).
     if shutil.which("git-lfs"):
         run_command(["git", "lfs", "install", "--skip-repo", "--force"], non_interactive=non_interactive)
-        run_command(["git", "lfs", "update", "--force"], non_interactive=non_interactive)
+        if (_REPO_ROOT / ".git").exists():
+            run_command(["git", "lfs", "update", "--force"], non_interactive=non_interactive)
 
 
 def get_bazelisk_url() -> str:

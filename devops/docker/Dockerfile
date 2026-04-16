@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     curl \
     git \
+    git-lfs \
     ca-certificates \
     libgomp1 \
     libopenal-dev \

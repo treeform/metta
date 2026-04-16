@@ -8,6 +8,7 @@ WORKDIR /workspace/metta
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     git \
+    git-lfs \
     build-essential \
     ca-certificates \
     libopenal-dev \
