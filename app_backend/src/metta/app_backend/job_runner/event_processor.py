@@ -428,8 +428,14 @@ def _extract_generic_error(lines: list[str]) -> str | None:
     return _extract_context(lines, start_idx, end_idx)
 
 
+_LOG_TAIL_BYTES = 256 * 1024  # 256 KiB — enough for ~200 lines of typical log output
+
+
 def _extract_error_from_logs(job_id: UUID, max_lines: int = 200) -> str | None:
     """Extract meaningful error message from pod logs stored in S3.
+
+    Only fetches the tail of the log file (last 256 KiB via S3 range read) to
+    avoid loading multi-MB logs into memory across many concurrent threads.
 
     Args:
         job_id: The job ID to extract logs for
@@ -440,13 +446,21 @@ def _extract_error_from_logs(job_id: UUID, max_lines: int = 200) -> str | None:
     """
     cfg = get_dispatch_config()
     s3 = get_s3_client()
+    key = JobArtifact.LOGS.key(job_id)
 
-    # Read logs from S3
+    # Single request using an HTTP suffix range (bytes=-N) to fetch only the
+    # tail. S3 returns the last N bytes (or the whole object if smaller). This
+    # avoids a separate HEAD, eliminating the race where the file is rewritten
+    # between HEAD and GET.
     try:
-        response = s3.get_object(Bucket=cfg.EVAL_S3_BUCKET, Key=JobArtifact.LOGS.key(job_id))
+        response = s3.get_object(Bucket=cfg.EVAL_S3_BUCKET, Key=key, Range=f"bytes=-{_LOG_TAIL_BYTES}")
+        content_range = response.get("ContentRange", "")
         logs = response["Body"].read().decode("utf-8", errors="replace")
-    except s3.exceptions.NoSuchKey:
-        logger.debug(f"No logs found in S3 for job {job_id}")
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "NoSuchKey":
+            logger.debug(f"No logs found in S3 for job {job_id}")
+            return None
+        logger.warning(f"Failed to read logs from S3 for job {job_id}: {e}")
         return None
     except Exception as e:
         logger.warning(f"Failed to read logs from S3 for job {job_id}: {e}")
@@ -455,8 +469,12 @@ def _extract_error_from_logs(job_id: UUID, max_lines: int = 200) -> str | None:
     if not logs:
         return None
 
-    # Get last N lines efficiently
     lines = logs.split("\n")
+    # If we got a partial range (Content-Range starts after byte 0) the first
+    # line is likely truncated mid-text — drop it.
+    is_partial = content_range and not content_range.startswith("bytes 0-")
+    if is_partial and len(lines) > 1:
+        lines = lines[1:]
     tail_lines = lines[-max_lines:] if len(lines) > max_lines else lines
 
     # Try multiple extraction strategies in order of specificity
