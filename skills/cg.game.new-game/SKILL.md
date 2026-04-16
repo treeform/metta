@@ -40,53 +40,29 @@ it without guessing.
 
 ### Engine Capability Check
 
-Before committing to the design, audit what the engine can and cannot do. The design must map to mettagrid primitives.
-Read a few nearby examples first: `overcogged` for fixed-map cooperative flows, `hunger` or `territories` for procedural
-and role-heavy patterns, and `cogs_vs_clips` for larger multi-system composition. Then read the mettagrid config layer
-to understand:
+For each mechanic in your contract, identify the engine primitive it maps to. Read
+`packages/mettagrid/docs/capabilities.md` first -- it lists what's available and (importantly) what's deliberately not.
+Also read a few nearby game examples: `overcogged` for fixed-map cooperative flows, `hunger` or `territories` for
+procedural and role-heavy patterns, and `cogs_vs_clips` for larger multi-system composition.
 
-- **Spatial queries:** `isNear` uses Euclidean distance (dr²+dc²). It cannot distinguish cardinal from diagonal at
-  distance > 1, and has no line-of-sight or occlusion. For mechanics requiring directional propagation (blast arms,
-  projectiles, laser beams) or obstacle blocking (walls stop explosions), use `RaycastQuery` — it walks rays in
-  specified directions, stopping at objects that match blocker filters. For spawning visual markers along ray paths
-  (explosion effects, beam segments), use `RaycastSpawnMutation`. Map directional/line-of-sight mechanics to these
-  primitives during design — do not attempt to approximate them with `isNear`.
-- **Actions:** move (with handler chain), noop, change_vibe, attack. Custom actions require C++ work.
-- **Object lifecycle:** GridObjects are created via map placement or SpawnObjectMutation. There is no standalone "remove
-  object" mutation. Removal requires `ResourceTransferMutation` with `remove_source_when_empty=True`. In event context
-  where actor=target (the object being removed), a self-transfer of 0 still triggers the `is_empty()` check. `on_tick`
-  is agent-only; use EventConfig for GridObject state changes.
-- **AOE system:** Static AOEs (`is_static=True`, default) are pre-computed at registration for efficient per-tile
-  lookup. Mobile AOEs (`is_static=False`) re-evaluate each tick for moving sources like agent auras. Both use
-  Euclidean radius. `apply_fixed` only evaluates agents — GridObjects (crates, walls) are never hit by AOE. Do not
-  use AOE for one-shot effects like explosions; it is designed for persistent aura-like effects.
-- **Episode termination:** There is no `EndEpisodeMutation` or early termination primitive. Episodes always run to
-  `max_steps`. The engine does not support ending an episode when a game condition is met (e.g., "all pellets eaten"
-  or "player dies"). All existing games (overcogged, hunger, overcooked, cogs_vs_clips) run to `max_steps`. During
-  design, frame win/lose conditions as **reward signals and scoring**, not as episode terminators. For example, "Pac-Man
-  wins when all pellets are eaten" should become "Pac-Man receives a large bonus when all pellets are eaten; episode
-  runs to max_steps." Do not write rules.md with "episode ends when X" unless the mechanism is `max_steps` — the
-  implementer will either silently drop the condition or waste time looking for a nonexistent primitive.
-- **Events:** Periodic timestep-based effects targeting objects by tag query. Fire BEFORE actions and AOE each tick.
-  EventScheduler uses `std::map` (alphabetical key order), not Python dict insertion order. Name events with numeric
-  prefixes to control same-timestep ordering (e.g., `bomb_1_fuse`, `bomb_2_explode`, `bomb_3_cleanup`).
-- **Movement handlers:** First-match chain. Can gate on vibe, resources, target cell state. Can spawn objects
-  (SpawnObjectMutation), relocate, transfer resources, attack.
-- **Vibes:** Agent identity/personality. Used to gate move handler behavior (e.g., different vibe = different action on
-  move).
-- **Teams:** `team_id` and tags (e.g., `team:player`, `team:enemy`). Filter with `sharedTagPrefix("team")`.
-- **Rendering:** RenderAsset matched by resources, tags, or both. First match wins. Agents use `agents/` directory
-  (lowercase direction suffixes: `.n`, `.s`, `.e`, `.w`). Objects use `objects/`. Vibes use `vibe/` (32x32). Atlas must
-  be rebuilt after adding sprites.
+Common mismatches that have wrecked prior games:
 
-Flag engine gaps early. If a mechanic requires C++ changes, scope them as isolated extensions to existing systems (new
-enum values, new config fields, new mutation types) rather than architectural changes. Prefer additive, test-covered
-extensions over one-off bespoke systems.
+- **Episode termination.** No primitive exists; `max_steps` only. Reframe "episode ends when X" as "X grants a large
+  reward; episode runs to max_steps." Don't write rules.md with terminator language.
+- **Directional / line-of-sight effects.** `isNear` is Euclidean with no occlusion. `RaycastQuery` is what you want for
+  blast arms, beams, sightlines, etc. Don't approximate with `isNear`.
+- **GridObject state machines.** `on_tick` is agent-only; use EventConfig for object countdowns / cleanup.
+- **Object removal.** No "remove object" mutation. Use `ResourceTransferMutation` with `remove_source_when_empty=True`.
+- **AOE for one-shot effects.** AOE is persistent aura-like effects only; `apply_fixed` only hits agents, never
+  GridObjects. Use events + RaycastSpawnMutation for explosions.
+
+Flag any mechanic that has no clear primitive. If it requires C++, scope it as an isolated additive extension (new
+mutation type, new filter type) -- not an architectural change.
 
 Plan these deliverables during design, not as an afterthought:
 
-- **Recipe entrypoint:** `recipes/game/<name>.py` with both `play()` and `train()` functions. Without `play()`, the
-  game can't be run via `./tools/run.py <game>.play`. Without `train()`, agents can't be trained via
+- **Recipe entrypoint:** `recipes/game/<name>.py` with both `play()` and `train()` functions. Without `play()`, the game
+  can't be run via `./tools/run.py <game>.play`. Without `train()`, agents can't be trained via
   `./tools/run.py <game>.train`. Plan both alongside the game, not after. Follow the pattern in
   `recipes/game/overcogged.py`: import `make_game` from the game registry, build a `SimulationConfig`, return a
   `tools.PlayTool` (for play) or `tools.TrainTool` (for train). For cogames-based games, register via `register_game()`
@@ -97,15 +73,15 @@ Plan these deliverables during design, not as an afterthought:
   crashes on `policy_uri=None` is not a working recipe. **Always test the recipe end-to-end** with
   `uv run ./tools/run.py <game>.play render=none max_steps=100` before claiming the game is playable — unit tests alone
   do not exercise the recipe path.
-- **Vibe restriction:** Define a minimal vibe list with only game-relevant vibes (e.g., `[Vibe("😐", "default"),
-  Vibe("💣", "fire")]`). The default list has 150+ vibes, making the UI unusable.
+- **Vibe restriction:** Define a minimal vibe list with only game-relevant vibes (e.g.,
+  `[Vibe("😐", "default"), Vibe("💣", "fire")]`). The default list has 150+ vibes, making the UI unusable.
 
-- **Observation space:** The default `ObsConfig` automatically exposes all inventory resources (multi-token encoded)
-  and all tags as observation features. The key design decision is ensuring game-critical state is stored as resources
-  in `resource_names` (automatically observable) rather than in hidden engine state. For example, a power-up timer
-  should be a resource on the agent, not a Python-side variable. Configure `GlobalObsConfig` options like
-  `local_position=True` and `last_action_move=True` for additional spatial awareness. The observation window size
-  (`width`/`height`, default 13x13) determines how far agents can see — adjust for large maps.
+- **Observation space:** The default `ObsConfig` automatically exposes all inventory resources (multi-token encoded) and
+  all tags as observation features. The key design decision is ensuring game-critical state is stored as resources in
+  `resource_names` (automatically observable) rather than in hidden engine state. For example, a power-up timer should
+  be a resource on the agent, not a Python-side variable. Configure `GlobalObsConfig` options like `local_position=True`
+  and `last_action_move=True` for additional spatial awareness. The observation window size (`width`/`height`, default
+  13x13) determines how far agents can see — adjust for large maps.
 
 Lock down a few implementation-sensitive decisions before handing off:
 
@@ -146,6 +122,9 @@ Before leaving `cg.game.new-game`, make sure you have:
     silently fails — the `register_game()` call never executes. This was missed in 2 out of 3 test games.
   - **`metta/games/<game>/`** for games using the simpler `metta.games.games.register()` pattern. Register in
     `metta/games/games.py` with a guarded import.
+  - **Standalone repo** for games developed outside the monorepo (e.g., tournament entries, external collaborators).
+    These depend on `mettagrid` and optionally `cogames` as published packages. The recipe still lives in the consuming
+    repo's `recipes/` directory.
   - In either case, plan the recipe entrypoint at `recipes/game/<name>.py` and tests alongside the game package.
 
 ## Phase 3: Shared Build Loop
@@ -203,8 +182,15 @@ the correct order (e.g., `bomb_1_fuse_tick`, `bomb_2_explode`, `bomb_3_cleanup`)
 ### Variant Registration
 
 - `game.py` must import the variants module (e.g., `from .variants import VARIANTS as _VARIANTS`) or variant classes
-  won't be registered in `CoGameMissionVariant._type_registry`. Without this import, `make_env()` silently falls back
-  to a different game's variant with the same name.
+  won't be registered in `CoGameMissionVariant._type_registry`. Without this import, `make_env()` silently falls back to
+  a different game's variant with the same name.
+
+### Variant-Added Inventory
+
+When a variant adds new resources or objects, ensure those resources appear in `resource_names` on the base
+`GameConfig`. If they're only added in the variant's `make_env()` override but not in the base config, the observation
+encoder won't allocate tokens for them and agents will be blind to the new state. Add all resources the full variant
+tree will ever use to the base config's `resource_names`, even if the base game doesn't use them yet.
 
 ### Testing
 
@@ -213,21 +199,32 @@ the correct order (e.g., `bomb_1_fuse_tick`, `bomb_2_explode`, `bomb_3_cleanup`)
   catches lifecycle issues (markers created and immediately destroyed), spatial bugs (diagonals hit when they shouldn't
   be), and timing issues (events firing in unexpected order).
 - **Integration tests are mandatory** — config-level tests that validate structure (map dimensions, resource names,
-  object counts) are necessary but not sufficient. Every game must have at least one test that instantiates a `Simulation`
-  from the full game config, steps agents through the core mechanic (tag someone, place a bomb, push a box), and asserts
-  on the resulting grid state via `sim.grid_objects()` and `sim.agent(i).inventory`. Config tests missed broken mechanics
-  in 3 out of 3 test games. If a mechanic cannot be tested because it depends on a C++ extension that cannot be built,
-  mark the test with `@pytest.mark.skipif` and document why — but still write the test.
+  object counts) are necessary but not sufficient. Every game must have at least one test that instantiates a
+  `Simulation` from the full game config, steps agents through the core mechanic (tag someone, place a bomb, push a
+  box), and asserts on the resulting grid state via `sim.grid_objects()` and `sim.agent(i).inventory`. Config tests
+  missed broken mechanics in 3 out of 3 test games. If a mechanic cannot be tested because it depends on a C++ extension
+  that cannot be built, mark the test with `@pytest.mark.skipif` and document why — but still write the test.
 - **Test what the player sees**, not just what the simulation computes. If explosions should be visible, assert that
   explosion objects exist in `sim.grid_objects()`. If destroyed crates should be walkable, test that movement succeeds.
   Headless smoke tests that only check "no crash" miss most gameplay bugs.
 - **Run the game interactively** (`./tools/run.py <game>.play`) and verify mechanics yourself before claiming they work.
   Headless tests missed explosion markers being created and immediately destroyed (0 visible ticks) in the Bomber game.
-- Use `make_game()` for integration tests, not minimal hand-built configs. Minimal configs miss tag registration,
-  event context wiring, and variant module loading.
+- Use `make_game()` for integration tests, not minimal hand-built configs. Minimal configs miss tag registration, event
+  context wiring, and variant module loading.
 - Use `sim.grid_objects()` to verify object counts and state directly — don't use indirect proxies like
   agent-walking-through-cell.
 - Write a failing test that reproduces a bug before fixing it. Verify it fails for the right reason.
+- **Beware false-positive tests.** A test that asserts "no crash after N steps" passes for both working and broken
+  mechanics. Always assert on specific grid state: object counts, agent inventory values, tag presence. If a mechanic
+  creates explosion markers, assert `len([o for o in sim.grid_objects() if o.type == "explosion"]) > 0` at the right
+  tick, not just that the simulation didn't crash.
+
+### Pipeline-Split Discipline
+
+When the game design spans both the skill (design contract) and the reference (`capabilities.md`), keep them in sync.
+The skill owns design decisions, variant decomposition, and patterns. The reference owns primitive signatures and
+constraints. If you discover a new engine limitation during implementation, update `capabilities.md` (or file a PR
+against mettagrid) -- don't just add a workaround note in the skill.
 
 ### Common Mechanic Patterns
 
@@ -245,7 +242,8 @@ Study existing games for reusable patterns before inventing new ones:
   move chain's on-use step (actor=A the mover, target=B the occupant). Use `actorHasTag()`/`hasTag()` filters to gate on
   roles. Mutations can modify both actor and target in the same handler — all filters evaluate before any mutations
   execute, so tag swaps are safe. Use `sharedTagPrefix("team")` to distinguish friend from foe. This requires the
-  default move chain (no custom `MoveActionConfig.handlers`). See `territories/variants/mating.py` for a working example.
+  default move chain (no custom `MoveActionConfig.handlers`). See `territories/variants/mating.py` for a working
+  example.
 - **Tag/role transfer on contact:** For mechanics where contact transfers a role (tag, infection, "it" status), use
   `on_use_handler` with `actorHasTag("role")` filter and mutations: `removeTag("role", target=EntityTarget.ACTOR)`,
   `addTag("role", target=EntityTarget.TARGET)`. Both agents must have the handler defined.
@@ -261,12 +259,29 @@ Study existing games for reusable patterns before inventing new ones:
   `addTag`/`removeTag` mutations must also be declared in `GameConfig.tags` — omitting this causes a `ValueError` at
   build time. The `GameConfig.agents` list is per-agent, so index 0 can differ from the rest.
 - **Per-tick conditional scoring:** Use `on_tick` handlers on `AgentConfig` with tag filters to award resources
-  conditionally each tick. Example: `on_tick={"runner_score": Handler(filters=[isNot(actorHasTag("it"))],
-  mutations=[updateActor({"survival_score": 1})])}` — only non-"it" agents accumulate score. Pair with
-  `inventoryReward("survival_score", weight=1.0)` for the RL signal.
+  conditionally each tick. Example:
+  `on_tick={"runner_score": Handler(filters=[isNot(actorHasTag("it"))], mutations=[updateActor({"survival_score": 1})])}`
+  — only non-"it" agents accumulate score. Pair with `inventoryReward("survival_score", weight=1.0)` for the RL signal.
 - **Directional blast / ray-based effects:** Use `RaycastQuery` as `target_query` for damage events and
   `RaycastSpawnMutation` to spawn visual markers along the ray path. Both take `directions` (default: 4 cardinal),
   `max_range`, and `blocker` filters (OR semantics — any match stops the ray). See bomber game for a complete example.
+- **Destroy-and-replace:** No in-place mutation of object type exists. To "upgrade" or "transform" an object, remove it
+  via `ResourceTransferMutation(remove_source_when_empty=True)` and spawn the replacement with `SpawnObjectMutation` in
+  the same handler or event. The replacement spawns at `target_location`, so ordering within the handler matters —
+  remove first, then spawn.
+- **Upgradeable capacity (modifier-based caps):** Use `ResourceLimitsConfig.modifiers` to let inventory items raise
+  another resource's cap dynamically. E.g., each `backpack` held adds 5 to `cargo` capacity:
+  `ResourceLimitsConfig(base=5, max=20, resources=["cargo"], modifiers={"backpack": 5})`. The agent observes effective
+  limits automatically.
+- **Carry-placer stats:** When an agent carries an item and places it (vibe-gated placement), track placement counts via
+  `StatsMutation` in the placement handler. Pair with `inventoryReward` on the carried resource for the RL signal and
+  `logStatToGame` for analytics.
+- **Vibe auto-reset:** After a vibe-gated action (placement, special move), reset the agent's vibe to `"default"` in the
+  same handler chain using `ChangeVibeMutation(vibe_name="default", target=EntityTarget.ACTOR)`. Prevents agents from
+  staying in a special vibe indefinitely.
+- **Bodyblock / push mechanics:** Use `PushObjectMutation` in a move handler to push objects the agent walks into. The
+  push direction is actor-to-target. If the destination is occupied or off-grid, `ctx.mutation_failed` is set — chain a
+  fallback handler after the push attempt if the agent should stop instead of walking through.
 
 ## Rules Compliance Verification
 
@@ -292,8 +307,8 @@ verify completeness.
 - Do not generate art before mechanics are testable.
 - Do not hand off to the user without running the game yourself first — both headless tests and interactive play.
 - Do not silently downgrade mechanics when you hit an engine limitation. If the design calls for range-2 cross-shaped
-  blast and the engine can only do range-1, tell the user: "This requires a C++ extension (e.g., RaycastQuery). Want
-  me to implement it?" Don't quietly reduce the blast radius and move on.
+  blast and the engine can only do range-1, tell the user: "This requires a C++ extension (e.g., RaycastQuery). Want me
+  to implement it?" Don't quietly reduce the blast radius and move on.
 - Do not assume engine capabilities — read existing game configs and the C++ implementation to verify what's possible.
 - Do not use agent `name` for differentiation — use tags and team_id.
 - Do not claim engine features work without reading the C++ implementation — the Python config layer may reference
