@@ -138,6 +138,7 @@ def fake_aws_credentials(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
     monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
     monkeypatch.setenv("EVAL_S3_BUCKET", "test-bucket")
+    monkeypatch.setenv("POLICY_S3_BUCKET", "test-policy-bucket")
     from metta.app_backend.job_runner.config import get_dispatch_config  # noqa: PLC0415
 
     get_dispatch_config.cache_clear()
@@ -223,3 +224,44 @@ def test_client(test_app: FastAPI) -> TestClient:
 def stats_client(test_client: TestClient) -> StatsClient:
     """Create a stats client with isolated database for testing."""
     return create_test_stats_client(test_client, user=get_fake_softmax_user())
+
+
+@pytest.fixture(autouse=True)
+def route_v2_job_submission_through_test_client(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Make v2.episode_requests.submit_episode_jobs hit /jobs/batch via TestClient.
+
+    The production path constructs a real StatsClient and makes an HTTP round-trip
+    to settings.STATS_SERVER_URI. Inside pytest we need to route that call back
+    through the same in-process FastAPI app that TestClient is serving.
+    """
+    import asyncio as _asyncio  # noqa: PLC0415
+
+    from metta.app_backend.models.job_request import JobRequestCreate, JobType  # noqa: PLC0415
+
+    if "test_client" not in request.fixturenames:
+        return
+
+    tc: TestClient = request.getfixturevalue("test_client")
+
+    async def _submit(job_specs: list[dict]) -> list:
+        if not job_specs:
+            return []
+        payload = [JobRequestCreate(job_type=JobType.episode, job=spec).model_dump(mode="json") for spec in job_specs]
+
+        def _post() -> list:
+            response = tc.post(
+                "/jobs/batch",
+                headers=get_user_headers(get_fake_softmax_user()),
+                json=payload,
+            )
+            response.raise_for_status()
+            import uuid as _uuid  # noqa: PLC0415
+
+            return [_uuid.UUID(item) for item in response.json()]
+
+        return await _asyncio.to_thread(_post)
+
+    monkeypatch.setattr("metta.app_backend.v2.episode_requests.submit_episode_jobs", _submit)

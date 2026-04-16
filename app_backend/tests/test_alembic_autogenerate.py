@@ -10,11 +10,13 @@ from metta.app_backend.models import (  # noqa: F401
     eval_task,
     job_request,
     k8s_events,
+    players,
     policies,
     sweep,
     tournament,
     user_settings,
 )
+from metta.app_backend.v2 import models as v2_models  # noqa: F401
 
 
 def test_autogenerate_is_empty(db_context):

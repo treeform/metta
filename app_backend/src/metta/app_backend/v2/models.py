@@ -1,0 +1,847 @@
+from datetime import UTC, datetime
+from enum import Enum
+from typing import Any, Optional
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, computed_field
+from pydantic import Field as PydanticField
+from sqlalchemy import TIMESTAMP, Boolean, Column, Float, ForeignKey, Index, Integer, UniqueConstraint, Uuid, text
+from sqlalchemy import Enum as SQLEnum
+from sqlalchemy.dialects.postgresql import ARRAY, INTEGER, JSONB
+from sqlmodel import Field, Relationship, SQLModel
+
+from metta.app_backend.models.ids import PrefixedId, PrefixedIdType, generated_prefixed_id_field
+from metta.app_backend.models.players import Player, PlayerId
+from metta.app_backend.models.policies import PolicyVersion
+from metta.app_backend.models.tournament import MettagridEnvConfig
+
+# ---------------------------------------------------------------------------
+# Public wrappers for external models. Reused as nested sub-models in all v2
+# Public classes. Each has `from_attributes=True` so FastAPI can auto-marshal
+# from a loaded ORM instance via `response_model=`.
+# ---------------------------------------------------------------------------
+
+
+class PolicyPublic(BaseModel):
+    model_config = {"from_attributes": True, "populate_by_name": True}
+    id: UUID
+    name: str
+
+
+class PlayerPublic(BaseModel):
+    model_config = {"from_attributes": True, "populate_by_name": True}
+    id: PlayerId = PydanticField(validation_alias="player_id")
+    name: str
+
+
+class PolicyVersionPublic(BaseModel):
+    model_config = {"from_attributes": True, "populate_by_name": True}
+    id: UUID
+    policy: PolicyPublic
+    version: int
+    player_id: PlayerId | None = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def label(self) -> str:
+        return f"{self.policy.name}:v{self.version}"
+
+
+class EnvConfigPublic(BaseModel):
+    model_config = {"from_attributes": True, "populate_by_name": True}
+    id: UUID
+    name: str | None = None
+    compat_version: str | None = None
+    num_agents: int | None = None
+    created_at: datetime
+
+
+class GameId(PrefixedId):
+    prefix = "game_"
+    domain_name = "game_id"
+    column_name = "game_id"
+
+
+class ModId(PrefixedId):
+    prefix = "mod_"
+    domain_name = "mod_id"
+    column_name = "mod_id"
+
+
+class LeagueId(PrefixedId):
+    prefix = "league_"
+    domain_name = "league_id"
+    column_name = "league_id"
+
+
+class DivisionId(PrefixedId):
+    prefix = "div_"
+    domain_name = "division_id"
+    column_name = "division_id"
+
+
+class SubmissionId(PrefixedId):
+    prefix = "sub_"
+    domain_name = "submission_id"
+    column_name = "submission_id"
+
+
+class LeaguePolicyMembershipId(PrefixedId):
+    prefix = "lpm_"
+    domain_name = "league_policy_membership_id"
+    column_name = "league_policy_membership_id"
+
+
+class RoundId(PrefixedId):
+    prefix = "round_"
+    domain_name = "round_id"
+    column_name = "round_id"
+
+
+class PoolId(PrefixedId):
+    prefix = "pool_"
+    domain_name = "pool_id"
+    column_name = "pool_id"
+
+
+class EpisodeRequestId(PrefixedId):
+    prefix = "ereq_"
+    domain_name = "episode_request_id"
+    column_name = "episode_request_id"
+
+
+class RoundResultId(PrefixedId):
+    prefix = "rres_"
+    domain_name = "round_result_id"
+    column_name = "round_result_id"
+
+
+class LeagueSubmissionStatus(str, Enum):
+    pending = "pending"
+    processing = "processing"
+    placed = "placed"
+    rejected = "rejected"
+    withdrawn = "withdrawn"
+
+
+class RoundStatus(str, Enum):
+    pending = "pending"
+    claimed = "claimed"
+    running = "running"
+    completed = "completed"
+    failed = "failed"
+    cancelled = "cancelled"
+
+
+class RoundExecutionBackend(str, Enum):
+    dispatch = "dispatch"
+    mock = "mock"
+
+
+class PoolStatus(str, Enum):
+    pending = "pending"
+    running = "running"
+    completed = "completed"
+    failed = "failed"
+
+
+class EpisodeRequestStatus(str, Enum):
+    pending = "pending"
+    submitted = "submitted"
+    running = "running"
+    completed = "completed"
+    failed = "failed"
+    cancelled = "cancelled"
+
+
+# SQLModel multi-model pattern: _XxxBase holds the shared content fields
+# (no `table=True`), Xxx is the table class inheriting the base plus server-managed
+# fields + relationships, XxxPublic is the API response shape with `from_attributes`
+# so FastAPI can auto-marshal from a loaded ORM instance. Joined parents are exposed
+# as nested Public sub-models rather than flattened `*_name` fields.
+# See metta/app_backend/models/job_request.py for the pattern reference.
+
+
+class _GameBase(SQLModel):
+    name: str
+    slug: str
+    description: str | None = None
+    owner_user_id: str
+    notes: str | None = None
+
+
+class Game(_GameBase, table=True):
+    __tablename__ = "games"  # type: ignore[assignment]
+    __table_args__ = (UniqueConstraint("slug", name="games_slug_key"),)
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    game_id: GameId = generated_prefixed_id_field(GameId)
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+
+class GamePublic(_GameBase):
+    model_config = {"from_attributes": True, "populate_by_name": True}  # type: ignore[misc]
+    id: GameId = PydanticField(validation_alias="game_id")
+    created_at: datetime
+
+
+class _ModBase(SQLModel):
+    name: str
+    slug: str
+    description: str | None = None
+    owner_user_id: str
+    notes: str | None = None
+
+
+class Mod(_ModBase, table=True):
+    __tablename__ = "mods"  # type: ignore[assignment]
+    __table_args__ = (
+        UniqueConstraint("game_id", "slug", name="mods_game_id_slug_key"),
+        Index("idx_mods_game_id", "game_id"),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    mod_id: ModId = generated_prefixed_id_field(ModId)
+    game_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("games.id", ondelete="CASCADE"), nullable=False))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+    game: Game = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+
+
+class ModPublic(_ModBase):
+    model_config = {"from_attributes": True, "populate_by_name": True}  # type: ignore[misc]
+    id: ModId = PydanticField(validation_alias="mod_id")
+    game: GamePublic
+    created_at: datetime
+
+
+class ModEnvConfig(SQLModel, table=True):
+    __tablename__ = "mod_env_configs"  # type: ignore[assignment]
+    __table_args__ = (
+        UniqueConstraint("mod_id", "env_config_id", name="mod_env_configs_mod_id_env_config_id_key"),
+        Index("idx_mod_env_configs_mod_id", "mod_id"),
+        Index("idx_mod_env_configs_env_config_id", "env_config_id"),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    mod_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("mods.id", ondelete="CASCADE"), nullable=False))
+    env_config_id: UUID = Field(
+        sa_column=Column(Uuid, ForeignKey("mettagrid_env_configs.id", ondelete="RESTRICT"), nullable=False)
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+    mod: Mod = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    env_config: MettagridEnvConfig = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+
+
+class ModEnvConfigPublic(BaseModel):
+    model_config = {"from_attributes": True, "populate_by_name": True}
+    id: UUID
+    mod: ModPublic
+    env_config: EnvConfigPublic
+    created_at: datetime
+
+
+class _LeagueBase(SQLModel):
+    name: str
+    slug: str
+    description: str | None = None
+    commissioner_key: str
+    commissioner_config: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
+    rules: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
+    notes: str | None = None
+
+
+class League(_LeagueBase, table=True):
+    __tablename__ = "leagues"  # type: ignore[assignment]
+    __table_args__ = (
+        UniqueConstraint("slug", name="leagues_slug_key"),
+        Index("idx_leagues_game_id", "game_id"),
+        Index("idx_leagues_mod_id", "mod_id"),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    league_id: LeagueId = generated_prefixed_id_field(LeagueId)
+    game_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("games.id", ondelete="CASCADE"), nullable=False))
+    mod_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("mods.id", ondelete="CASCADE"), nullable=False))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+    game: Game = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    mod: Mod = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+
+
+class LeaguePublic(_LeagueBase):
+    model_config = {"from_attributes": True, "populate_by_name": True}  # type: ignore[misc]
+    id: LeagueId = PydanticField(validation_alias="league_id")
+    game: GamePublic
+    mod: ModPublic
+    created_at: datetime
+
+
+class _DivisionBase(SQLModel):
+    name: str
+    level: int
+    description: str | None = None
+    leaderboard_config: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
+    round_schedule: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
+    notes: str | None = None
+
+
+class Division(_DivisionBase, table=True):
+    __tablename__ = "divisions"  # type: ignore[assignment]
+    __table_args__ = (
+        UniqueConstraint("league_id", "name", name="divisions_league_id_name_key"),
+        Index("idx_divisions_league_id_level", "league_id", "level"),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    division_id: DivisionId = generated_prefixed_id_field(DivisionId)
+    league_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("leagues.id", ondelete="CASCADE"), nullable=False))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+    league: League = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+
+
+class DivisionPublic(_DivisionBase):
+    model_config = {"from_attributes": True, "populate_by_name": True}  # type: ignore[misc]
+    id: DivisionId = PydanticField(validation_alias="division_id")
+    league: LeaguePublic
+    created_at: datetime
+
+
+class _LeagueSubmissionBase(SQLModel):
+    preferences: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
+    notes: str | None = None
+
+
+class LeagueSubmission(_LeagueSubmissionBase, table=True):
+    __tablename__ = "league_submissions"  # type: ignore[assignment]
+    __table_args__ = (
+        Index("idx_league_submissions_league_id", "league_id"),
+        Index("idx_league_submissions_policy_version_id", "policy_version_id"),
+        Index("idx_league_submissions_league_policy_membership_id", "league_policy_membership_id"),
+        Index("idx_league_submissions_status_created_at", "status", "created_at"),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    submission_id: SubmissionId = generated_prefixed_id_field(SubmissionId)
+    league_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("leagues.id", ondelete="CASCADE"), nullable=False))
+    policy_version_id: UUID = Field(
+        sa_column=Column(Uuid, ForeignKey("policy_versions.id", ondelete="CASCADE"), nullable=False)
+    )
+    league_policy_membership_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("league_policy_memberships.id", ondelete="SET NULL"), nullable=True),
+    )
+    status: LeagueSubmissionStatus = Field(
+        default=LeagueSubmissionStatus.pending,
+        nullable=False,
+        sa_type=SQLEnum(LeagueSubmissionStatus, name="league_submission_status"),
+        sa_column_kwargs={"server_default": text("'pending'::league_submission_status")},
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+    league: League = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    policy_version: PolicyVersion = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    league_policy_membership: Optional["LeaguePolicyMembership"] = Relationship(
+        sa_relationship_kwargs={"lazy": "raise", "foreign_keys": "LeagueSubmission.league_policy_membership_id"}
+    )
+
+    @property
+    def player(self) -> Player | None:
+        return self.policy_version.player
+
+    @property
+    def league_policy_membership_public_id(self) -> LeaguePolicyMembershipId | None:
+        membership = self.league_policy_membership
+        return None if membership is None else membership.league_policy_membership_id
+
+
+class LeagueSubmissionPublic(_LeagueSubmissionBase):
+    model_config = {"from_attributes": True, "populate_by_name": True}  # type: ignore[misc]
+    id: SubmissionId = PydanticField(validation_alias="submission_id")
+    status: LeagueSubmissionStatus
+    league: LeaguePublic
+    policy_version: PolicyVersionPublic
+    player: PlayerPublic | None
+    league_policy_membership_id: LeaguePolicyMembershipId | None = PydanticField(
+        default=None,
+        validation_alias="league_policy_membership_public_id",
+    )
+    created_at: datetime
+
+
+class _LeaguePolicyMembershipBase(SQLModel):
+    is_active: bool = Field(
+        default=True,
+        sa_column=Column(Boolean, nullable=False, server_default=text("true")),
+    )
+    is_champion: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
+    start_time: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+    end_time: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
+    notes: str | None = None
+
+
+# league_id is denormalized from division_id -> divisions.league_id so that the
+# active-membership uniqueness constraints can be enforced in Postgres, which
+# cannot express unique constraints across a join.
+class LeaguePolicyMembership(_LeaguePolicyMembershipBase, table=True):
+    __tablename__ = "league_policy_memberships"  # type: ignore[assignment]
+    __table_args__ = (
+        Index("idx_league_policy_memberships_league_id", "league_id"),
+        Index("idx_league_policy_memberships_division_id", "division_id"),
+        Index("idx_league_policy_memberships_policy_version_id", "policy_version_id"),
+        Index("idx_league_policy_memberships_active", "is_active"),
+        Index(
+            "lpm_league_policy_active_key",
+            "league_id",
+            "policy_version_id",
+            unique=True,
+            postgresql_where=text("is_active = true"),
+        ),
+        Index(
+            "lpm_league_player_active_champion_key",
+            "league_id",
+            "player_id",
+            unique=True,
+            postgresql_where=text("is_active = true AND is_champion = true AND player_id IS NOT NULL"),
+        ),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    league_policy_membership_id: LeaguePolicyMembershipId = generated_prefixed_id_field(LeaguePolicyMembershipId)
+    league_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("leagues.id", ondelete="CASCADE"), nullable=False))
+    division_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("divisions.id", ondelete="CASCADE"), nullable=False))
+    policy_version_id: UUID = Field(
+        sa_column=Column(Uuid, ForeignKey("policy_versions.id", ondelete="CASCADE"), nullable=False)
+    )
+    player_id: PlayerId | None = Field(
+        default=None,
+        sa_column=Column(
+            PrefixedIdType(PlayerId),
+            ForeignKey("players.player_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+    league: League = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    division: Division = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    policy_version: PolicyVersion = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    player: Player | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+
+
+class LeaguePolicyMembershipPublic(_LeaguePolicyMembershipBase):
+    model_config = {"from_attributes": True, "populate_by_name": True}  # type: ignore[misc]
+    id: LeaguePolicyMembershipId = PydanticField(validation_alias="league_policy_membership_id")
+    league: LeaguePublic
+    division: DivisionPublic
+    policy_version: PolicyVersionPublic
+    player: PlayerPublic | None
+    created_at: datetime
+
+
+class Round(SQLModel, table=True):
+    __tablename__ = "rounds"  # type: ignore[assignment]
+    __table_args__ = (
+        Index("idx_rounds_division_id", "division_id"),
+        Index("idx_rounds_status_created_at", "status", "created_at"),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    round_id: RoundId = generated_prefixed_id_field(RoundId)
+    division_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("divisions.id", ondelete="CASCADE"), nullable=False))
+    round_number: int
+    commissioner_key: str
+    execution_backend: RoundExecutionBackend = Field(
+        default=RoundExecutionBackend.dispatch,
+        nullable=False,
+        sa_type=SQLEnum(RoundExecutionBackend, name="round_execution_backend"),
+        sa_column_kwargs={"server_default": text("'dispatch'::round_execution_backend")},
+    )
+    round_config: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSONB, nullable=False))
+    round_display: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
+    status: RoundStatus = Field(
+        default=RoundStatus.pending,
+        nullable=False,
+        sa_type=SQLEnum(RoundStatus, name="round_status"),
+        sa_column_kwargs={"server_default": text("'pending'::round_status")},
+    )
+    error: str | None = None
+    started_at: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
+    completed_at: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+    division: Division = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+
+
+class RoundPublic(BaseModel):
+    model_config = {"from_attributes": True, "populate_by_name": True}
+    id: RoundId = PydanticField(validation_alias="round_id")
+    round_number: int
+    commissioner_key: str
+    execution_backend: RoundExecutionBackend
+    round_config: dict[str, Any]
+    round_display: dict[str, Any] | None = None
+    status: RoundStatus
+    error: str | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    division: DivisionPublic
+    created_at: datetime
+
+
+class PolicyPool(SQLModel, table=True):
+    __tablename__ = "policy_pools"  # type: ignore[assignment]
+    __table_args__ = (
+        Index("idx_policy_pools_round_id", "round_id"),
+        Index("idx_policy_pools_mod_id", "mod_id"),
+        Index("idx_policy_pools_env_config_id", "env_config_id"),
+        Index(
+            "policy_pools_round_id_pool_index_key",
+            "round_id",
+            "pool_index",
+            unique=True,
+            postgresql_where=text("round_id IS NOT NULL"),
+        ),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    pool_id: PoolId = generated_prefixed_id_field(PoolId)
+    round_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("rounds.id", ondelete="CASCADE"), nullable=True),
+    )
+    pool_index: int | None = None
+    label: str
+    pool_type: str
+    mod_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("mods.id", ondelete="CASCADE"), nullable=False))
+    env_config_id: UUID = Field(
+        sa_column=Column(Uuid, ForeignKey("mettagrid_env_configs.id", ondelete="RESTRICT"), nullable=False)
+    )
+    config: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSONB, nullable=False))
+    status: PoolStatus = Field(
+        default=PoolStatus.pending,
+        nullable=False,
+        sa_type=SQLEnum(PoolStatus, name="pool_status"),
+        sa_column_kwargs={"server_default": text("'pending'::pool_status")},
+    )
+    error: str | None = None
+    started_at: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
+    completed_at: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+    round: Round | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    mod: Mod = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    env_config: MettagridEnvConfig = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+
+    @property
+    def round_public_id(self) -> RoundId | None:
+        return None if self.round is None else self.round.round_id
+
+
+class PolicyPoolPublic(BaseModel):
+    model_config = {"from_attributes": True, "populate_by_name": True}
+    id: PoolId = PydanticField(validation_alias="pool_id")
+    round_id: RoundId | None = PydanticField(default=None, validation_alias="round_public_id")
+    pool_index: int | None = None
+    label: str
+    pool_type: str
+    mod: ModPublic
+    env_config: EnvConfigPublic
+    config: dict[str, Any]
+    status: PoolStatus
+    error: str | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    created_at: datetime
+
+
+class PolicyPoolEntry(SQLModel, table=True):
+    __tablename__ = "policy_pool_entries"  # type: ignore[assignment]
+    __table_args__ = (
+        Index("idx_policy_pool_entries_pool_id", "pool_id"),
+        Index("idx_policy_pool_entries_policy_version_id", "policy_version_id"),
+        UniqueConstraint("pool_id", "seed_order", name="policy_pool_entries_pool_id_seed_order_key"),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    pool_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("policy_pools.id", ondelete="CASCADE"), nullable=False))
+    league_policy_membership_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("league_policy_memberships.id", ondelete="SET NULL"), nullable=True),
+    )
+    policy_version_id: UUID = Field(
+        sa_column=Column(Uuid, ForeignKey("policy_versions.id", ondelete="CASCADE"), nullable=False)
+    )
+    player_id: PlayerId | None = Field(
+        default=None,
+        sa_column=Column(
+            PrefixedIdType(PlayerId),
+            ForeignKey("players.player_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    seed_order: int
+    metadata_: dict[str, Any] | None = Field(default=None, sa_column=Column("metadata", JSONB))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+    pool: PolicyPool = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    policy_version: PolicyVersion = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    player: Player | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    league_policy_membership: LeaguePolicyMembership | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+
+    @property
+    def pool_public_id(self) -> PoolId:
+        return self.pool.pool_id
+
+    @property
+    def league_policy_membership_public_id(self) -> LeaguePolicyMembershipId | None:
+        membership = self.league_policy_membership
+        return None if membership is None else membership.league_policy_membership_id
+
+
+class PolicyPoolEntryPublic(BaseModel):
+    model_config = {"from_attributes": True, "populate_by_name": True}
+    id: UUID
+    pool_id: PoolId = PydanticField(validation_alias="pool_public_id")
+    league_policy_membership_id: LeaguePolicyMembershipId | None = PydanticField(
+        default=None,
+        validation_alias="league_policy_membership_public_id",
+    )
+    policy_version: PolicyVersionPublic
+    player: PlayerPublic | None
+    seed_order: int
+    metadata: dict[str, Any] | None = PydanticField(default=None, validation_alias="metadata_")
+    created_at: datetime
+
+
+class EpisodeRequest(SQLModel, table=True):
+    __tablename__ = "episode_requests"  # type: ignore[assignment]
+    __table_args__ = (
+        Index("idx_episode_requests_pool_id", "pool_id"),
+        Index("idx_episode_requests_mod_id", "mod_id"),
+        Index("idx_episode_requests_env_config_id", "env_config_id"),
+        Index("idx_episode_requests_requester_user_id", "requester_user_id"),
+        Index("idx_episode_requests_job_request_id", "job_request_id"),
+        UniqueConstraint("pool_id", "job_index", name="episode_requests_pool_id_job_index_key"),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    episode_request_id: EpisodeRequestId = generated_prefixed_id_field(EpisodeRequestId)
+    pool_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("policy_pools.id", ondelete="CASCADE"), nullable=True),
+    )
+    mod_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("mods.id", ondelete="CASCADE"), nullable=False))
+    env_config_id: UUID = Field(
+        sa_column=Column(Uuid, ForeignKey("mettagrid_env_configs.id", ondelete="RESTRICT"), nullable=False)
+    )
+    requester_user_id: str
+    job_index: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
+    assignments: list[int] = Field(sa_column=Column(ARRAY(INTEGER), nullable=False))
+    seed: int | None = None
+    max_steps: int | None = None
+    episode_tags: dict[str, str] = Field(default_factory=dict, sa_column=Column(JSONB, nullable=False))
+    job_request_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("job_requests.id", ondelete="SET NULL"), nullable=True),
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+    mod: Mod = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    env_config: MettagridEnvConfig = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+
+
+class EpisodeRequestPolicy(SQLModel, table=True):
+    __tablename__ = "episode_request_policies"  # type: ignore[assignment]
+    __table_args__ = (Index("idx_episode_request_policies_policy_version_id", "policy_version_id"),)
+
+    episode_request_id: UUID = Field(
+        sa_column=Column(Uuid, ForeignKey("episode_requests.id", ondelete="CASCADE"), primary_key=True)
+    )
+    position: int = Field(primary_key=True)
+    policy_version_id: UUID = Field(
+        sa_column=Column(Uuid, ForeignKey("policy_versions.id", ondelete="CASCADE"), nullable=False)
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+
+class RoundResult(SQLModel, table=True):
+    __tablename__ = "round_results"  # type: ignore[assignment]
+    __table_args__ = (
+        Index("idx_round_results_round_id_rank", "round_id", "rank"),
+        Index("idx_round_results_policy_version_id", "policy_version_id"),
+        UniqueConstraint("round_id", "policy_version_id", name="round_results_round_id_policy_version_id_key"),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    round_result_id: RoundResultId = generated_prefixed_id_field(RoundResultId)
+    round_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("rounds.id", ondelete="CASCADE"), nullable=False))
+    policy_version_id: UUID = Field(
+        sa_column=Column(Uuid, ForeignKey("policy_versions.id", ondelete="CASCADE"), nullable=False)
+    )
+    rank: int
+    score: float = Field(sa_column=Column(Float, nullable=False))
+    result_metadata: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+    policy_version: PolicyVersion = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+
+    @property
+    def player(self) -> Player | None:
+        return self.policy_version.player
+
+
+class RoundResultPublic(BaseModel):
+    model_config = {"from_attributes": True, "populate_by_name": True}
+    id: RoundResultId = PydanticField(validation_alias="round_result_id")
+    rank: int
+    score: float
+    result_metadata: dict[str, Any] | None = None
+    policy_version: PolicyVersionPublic
+    player: PlayerPublic | None
+    created_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Composite Public models (detail views that bundle related collections).
+# ---------------------------------------------------------------------------
+
+
+class PoolDetailPublic(PolicyPoolPublic):
+    entries: list[PolicyPoolEntryPublic]
+
+
+class RoundDetailPublic(RoundPublic):
+    pools: list[PolicyPoolPublic]
+    results: list[RoundResultPublic]
+
+
+class LeaderboardEntryPublic(BaseModel):
+    policy_version_id: UUID
+    policy_label: str
+    player_id: PlayerId | None = None
+    player_name: str | None = None
+    avg_score: float
+    rounds_played: int
+    best_rank: int

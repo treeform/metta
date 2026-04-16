@@ -13,6 +13,7 @@ Observatory is the tournament and job orchestration platform. It includes:
 - **Watcher** - Monitors K8s pod events, stores them to database
 - **Event Processor** - Processes stored events, reads results from S3, updates job statuses
 - **Tournament Commissioner** - Creates matches, updates scores
+- **V2 Round Runner** - Claims and executes `/v2/league-rounds`
 
 ## Quick Start
 

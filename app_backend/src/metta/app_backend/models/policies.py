@@ -1,5 +1,5 @@
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Optional
 from uuid import UUID, uuid4
 
 from sqlalchemy import TIMESTAMP, Column, ForeignKey, Index, UniqueConstraint, Uuid, text
@@ -11,6 +11,7 @@ from metta.app_backend.models.players import PlayerId
 
 if TYPE_CHECKING:
     from metta.app_backend.models.assay import AssayRun
+    from metta.app_backend.models.players import Player
     from metta.app_backend.models.tournament import PoolPlayer
 
 
@@ -63,6 +64,12 @@ class PolicyVersion(SQLModel, table=True):
     )
 
     policy: Policy = Relationship(back_populates="versions")
+    player: Optional["Player"] = Relationship(
+        sa_relationship_kwargs={
+            "primaryjoin": "foreign(PolicyVersion.player_id) == Player.player_id",
+            "viewonly": True,
+        }
+    )
     pool_players: list["PoolPlayer"] = Relationship(back_populates="policy_version")
     tags: list["PolicyVersionTag"] = Relationship(back_populates="policy_version")
     assay_runs: list["AssayRun"] = Relationship(back_populates="policy_version")

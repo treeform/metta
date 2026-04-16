@@ -213,6 +213,7 @@ describe("TopMenu", () => {
     expect(screen.queryByText("Admin")).toBeNull();
     expect(screen.queryByText("Experimental")).toBeNull();
     expect(screen.queryByText("Universe")).toBeNull();
+    expect(screen.queryByText("V2")).toBeNull();
     expect(screen.queryByText("Bardo")).toBeNull();
     expect(screen.queryAllByText("Freeplay").length).toBeGreaterThan(0);
     expect(screen.queryAllByText("Tournament").length).toBeGreaterThan(0);
@@ -253,6 +254,20 @@ describe("TopMenu", () => {
     expect(screen.getByText("Public API docs")).toBeTruthy();
     expect(screen.queryByText("Private API docs")).toBeNull();
     expect(screen.getByText("Get help on Discord")).toBeTruthy();
+  });
+
+  it("shows the V2 menu entry for softmax team members and marks it active", () => {
+    renderTopMenu({ pathname: "/observatory/v2" });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open navigation menu" }),
+    );
+
+    const v2Links = screen.getAllByText("V2");
+    expect(v2Links.length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole("link", { name: "V2" })[0].getAttribute("href"),
+    ).toBe("/observatory/v2");
   });
 
   it("uses an account icon trigger and shows the current email in the menu", () => {

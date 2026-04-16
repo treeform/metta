@@ -252,6 +252,46 @@ export type PlayerCredentialResponseBase =
 export type PlayerCredentialCreateResponse =
   Schemas["PlayerCredentialCreateResponse"];
 
+// ── Observatory V2 ─────────────────────────────────────────────────────
+export type V2SchemaResponse = Schemas["V2SchemaResponse"];
+export type V2SchemaColumn = Schemas["V2SchemaColumn"];
+export type V2SchemaForeignKey = Schemas["V2SchemaForeignKey"];
+export type V2SchemaTable = Schemas["V2SchemaTable"];
+export type V2EnvConfigRow = Schemas["V2EnvConfigRow"];
+export type V2EnvConfigDetail = Schemas["V2EnvConfigDetail"];
+export type V2PolicyVersionRow = Schemas["V2PolicyVersionRow"];
+export type GamePublic = Schemas["GamePublic"];
+export type ModPublic = Schemas["ModPublic"];
+export type ModEnvConfigPublic = Schemas["ModEnvConfigPublic"];
+export type LeaguePublic = Schemas["LeaguePublic"];
+export type DivisionPublic = Schemas["DivisionPublic"];
+export type LeagueSubmissionPublic = Schemas["LeagueSubmissionPublic"];
+export type LeaguePolicyMembershipPublic =
+  Schemas["LeaguePolicyMembershipPublic"];
+export type V2EpisodeRequestRow = Schemas["V2EpisodeRequestRow"];
+export type RoundPublic = Schemas["RoundPublic"];
+export type PolicyPoolPublic = Schemas["PolicyPoolPublic"];
+export type PolicyPoolEntryPublic = Schemas["PolicyPoolEntryPublic"];
+export type PoolDetailPublic = Schemas["PoolDetailPublic"];
+export type RoundResultPublic = Schemas["RoundResultPublic"];
+export type RoundDetailPublic = Schemas["RoundDetailPublic"];
+export type LeaderboardEntryPublic = Schemas["LeaderboardEntryPublic"];
+export type PlayerPublic = Schemas["PlayerPublic"];
+export type PolicyVersionPublic = Schemas["PolicyVersionPublic"];
+export type V2CreateGameRequest = Schemas["V2CreateGameRequest"];
+export type V2CreateModRequest = Schemas["V2CreateModRequest"];
+export type V2CreateModEnvConfigRequest =
+  Schemas["V2CreateModEnvConfigRequest"];
+export type V2CreateLeagueRequest = Schemas["V2CreateLeagueRequest"];
+export type V2CreateDivisionRequest = Schemas["V2CreateDivisionRequest"];
+export type V2CreateLeagueSubmissionRequest =
+  Schemas["V2CreateLeagueSubmissionRequest"];
+export type V2CreateLeaguePolicyMembershipRequest =
+  Schemas["V2CreateLeaguePolicyMembershipRequest"];
+export type V2CreateEpisodeRequestRequest =
+  Schemas["V2CreateEpisodeRequestRequest"];
+export type V2CreateRoundRequest = Schemas["V2CreateRoundRequest"];
+
 // ── User dashboard ─────────────────────────────────────────────────────
 export type MyPolicySeason = Schemas["MyPolicySeason"];
 export type MyPolicySummary = Schemas["MyPolicySummary"];

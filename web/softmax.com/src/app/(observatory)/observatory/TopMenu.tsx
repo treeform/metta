@@ -50,6 +50,7 @@ import {
   leaderboardRoute,
   myDashboardRoute,
   myPoliciesRoute,
+  observatoryV2Route,
   pantheonRoute,
   policiesRoute,
   profileRoute,
@@ -973,6 +974,7 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
     const isPolicyFlowActive =
       pathname.startsWith("/observatory/my-policies") ||
       pathname.startsWith("/observatory/policies/");
+    const isV2Active = pathname.startsWith("/observatory/v2");
     const isUniverseActive = pathname.startsWith("/observatory/universe");
     const isHomeActive = pathname.startsWith("/observatory/home");
     const isLeaderboardActive = pathname.startsWith("/observatory/leaderboard");
@@ -1104,6 +1106,11 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
             href: trainBoardRoute(),
             isActive: pathname.startsWith("/observatory/train-board"),
             label: "Train Board",
+          },
+          {
+            href: observatoryV2Route(),
+            isActive: isV2Active,
+            label: "V2",
           },
           {
             href: universeRoute(),

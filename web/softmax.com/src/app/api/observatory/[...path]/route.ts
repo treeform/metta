@@ -46,7 +46,8 @@ async function proxy(req: NextRequest, method: string, path: string) {
     url.searchParams.append(key, value);
   });
 
-  const body = method === "POST" ? await req.text() : undefined;
+  const body =
+    method === "POST" || method === "PATCH" ? await req.text() : undefined;
 
   let response: Response;
   try {
@@ -86,6 +87,13 @@ export async function POST(
   { params }: { params: Promise<{ path: string[] }> },
 ) {
   return proxy(req, "POST", (await params).path.join("/"));
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ path: string[] }> },
+) {
+  return proxy(req, "PATCH", (await params).path.join("/"));
 }
 
 export async function DELETE(

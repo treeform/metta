@@ -1,0 +1,156 @@
+from __future__ import annotations
+
+from uuid import UUID
+
+# pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
+from fastapi import APIRouter, HTTPException
+from sqlalchemy.orm import selectinload
+from sqlmodel import select
+
+from metta.app_backend.auth import AuthContext
+from metta.app_backend.database import db_session
+from metta.app_backend.models.players import PlayerId
+from metta.app_backend.models.policies import PolicyVersion
+from metta.app_backend.route_logger import timed_http_handler
+from metta.app_backend.v2.api_types import V2CreateLeagueRequest, V2CreateLeagueSubmissionRequest
+from metta.app_backend.v2.league_policy_memberships import policy_version_has_active_league_policy_membership
+from metta.app_backend.v2.models import (
+    Game,
+    GameId,
+    League,
+    LeagueId,
+    LeaguePublic,
+    LeagueSubmission,
+    LeagueSubmissionPublic,
+    Mod,
+)
+from metta.app_backend.v2.routes._shared import (
+    TEAM_AUTH,
+    ensure_slug_free,
+    load_scalar_or_404,
+    make_public_id_getter,
+    resolve_slug,
+)
+
+_LEAGUE_EAGER = (
+    selectinload(League.game),
+    selectinload(League.mod).selectinload(Mod.game),
+)
+
+_SUBMISSION_EAGER = (
+    selectinload(LeagueSubmission.league).selectinload(League.game),
+    selectinload(LeagueSubmission.league).selectinload(League.mod).selectinload(Mod.game),
+    selectinload(LeagueSubmission.policy_version).selectinload(PolicyVersion.policy),
+    selectinload(LeagueSubmission.policy_version).selectinload(PolicyVersion.player),
+    selectinload(LeagueSubmission.league_policy_membership),
+)
+
+router = APIRouter(tags=["v2"])
+
+_get_game = make_public_id_getter(Game, Game.game_id, "Game")
+_get_mod = make_public_id_getter(Mod, Mod.mod_id, "Mod")
+_get_league = make_public_id_getter(League, League.league_id, "League")
+_get_policy_version = make_public_id_getter(PolicyVersion, PolicyVersion.id, "Policy version")
+
+
+async def _load_submission(session, submission_id: UUID) -> LeagueSubmission:
+    stmt = select(LeagueSubmission).options(*_SUBMISSION_EAGER).where(LeagueSubmission.id == submission_id)
+    return await load_scalar_or_404(session, stmt, "Submission", submission_id)
+
+
+@router.get("/leagues", response_model=list[LeaguePublic])
+@timed_http_handler
+async def list_leagues(game_id: GameId | None = None, _user: AuthContext = TEAM_AUTH) -> list[League]:
+    async with db_session(read_only=True) as session:
+        stmt = select(League).options(*_LEAGUE_EAGER).order_by(League.created_at.desc())
+        if game_id is not None:
+            stmt = stmt.join(Game, Game.id == League.game_id).where(Game.game_id == game_id)
+        leagues = (await session.execute(stmt)).scalars().all()
+    return list(leagues)
+
+
+@router.post("/leagues", response_model=LeaguePublic)
+@timed_http_handler
+async def create_league(request: V2CreateLeagueRequest, user: AuthContext = TEAM_AUTH) -> League:
+    game = await _get_game(request.game_id)
+    mod = await _get_mod(request.mod_id)
+    if mod.game_id != game.id:
+        raise HTTPException(status_code=400, detail="mod_id does not belong to the specified game")
+    slug = resolve_slug(request.name, request.slug)
+    async with db_session() as session:
+        await ensure_slug_free(session, League, "League", slug)
+        league = League(
+            game_id=game.id,
+            mod_id=mod.id,
+            name=request.name.strip(),
+            slug=slug,
+            description=request.description,
+            commissioner_key=request.commissioner_key,
+            commissioner_config=request.commissioner_config,
+            rules=request.rules,
+            notes=request.notes,
+        )
+        session.add(league)
+        await session.commit()
+        stmt = select(League).options(*_LEAGUE_EAGER).where(League.id == league.id)
+        return await load_scalar_or_404(session, stmt, "League", league.id)
+
+
+@router.get("/leagues/{league_id}", response_model=LeaguePublic)
+@timed_http_handler
+async def get_league(league_id: LeagueId, _user: AuthContext = TEAM_AUTH) -> League:
+    async with db_session(read_only=True) as session:
+        stmt = select(League).options(*_LEAGUE_EAGER).where(League.league_id == league_id)
+        return await load_scalar_or_404(session, stmt, "League", league_id)
+
+
+@router.get("/league-submissions", response_model=list[LeagueSubmissionPublic])
+@timed_http_handler
+async def list_league_submissions(
+    league_id: LeagueId | None = None,
+    player_id: PlayerId | None = None,
+    policy_version_id: UUID | None = None,
+    _user: AuthContext = TEAM_AUTH,
+) -> list[LeagueSubmission]:
+    async with db_session(read_only=True) as session:
+        stmt = select(LeagueSubmission).options(*_SUBMISSION_EAGER).order_by(LeagueSubmission.created_at.desc())
+        if league_id is not None:
+            stmt = stmt.join(League, League.id == LeagueSubmission.league_id).where(League.league_id == league_id)
+        if player_id is not None:
+            stmt = stmt.join(PolicyVersion, PolicyVersion.id == LeagueSubmission.policy_version_id).where(
+                PolicyVersion.player_id == player_id
+            )
+        if policy_version_id is not None:
+            stmt = stmt.where(LeagueSubmission.policy_version_id == policy_version_id)
+        submissions = (await session.execute(stmt)).scalars().all()
+    return list(submissions)
+
+
+@router.post("/league-submissions", response_model=LeagueSubmissionPublic)
+@timed_http_handler
+async def create_league_submission(
+    request: V2CreateLeagueSubmissionRequest,
+    _user: AuthContext = TEAM_AUTH,
+) -> LeagueSubmission:
+    league = await _get_league(request.league_id)
+    policy_version = await _get_policy_version(request.policy_version_id)
+    if policy_version.player_id is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Policy version {policy_version.id} must have a player_id to enter league play",
+        )
+    async with db_session() as session:
+        if await policy_version_has_active_league_policy_membership(session, league.id, policy_version.id):
+            raise HTTPException(
+                status_code=409,
+                detail=f"policy version {policy_version.id} already has an active membership in this league",
+            )
+        submission = LeagueSubmission(
+            league_id=league.id,
+            policy_version_id=policy_version.id,
+            preferences=request.preferences,
+            notes=request.notes,
+        )
+        session.add(submission)
+        await session.commit()
+        return await _load_submission(session, submission.id)

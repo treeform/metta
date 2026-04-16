@@ -1395,6 +1395,406 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v2/schema": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get V2 Schema */
+    get: operations["get_v2_schema_v2_schema_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/env-configs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Env Configs */
+    get: operations["list_env_configs_v2_env_configs_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/env-configs/{env_config_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Env Config */
+    get: operations["get_env_config_v2_env_configs__env_config_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/policy-versions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Policy Versions */
+    get: operations["list_policy_versions_v2_policy_versions_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/games": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Games */
+    get: operations["list_games_v2_games_get"];
+    put?: never;
+    /** Create Game */
+    post: operations["create_game_v2_games_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/games/{game_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Game */
+    get: operations["get_game_v2_games__game_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/mods": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Mods */
+    get: operations["list_mods_v2_mods_get"];
+    put?: never;
+    /** Create Mod */
+    post: operations["create_mod_v2_mods_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/mods/{mod_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Mod */
+    get: operations["get_mod_v2_mods__mod_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/mod-env-configs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Mod Env Configs */
+    get: operations["list_mod_env_configs_v2_mod_env_configs_get"];
+    put?: never;
+    /** Create Mod Env Config */
+    post: operations["create_mod_env_config_v2_mod_env_configs_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/leagues": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Leagues */
+    get: operations["list_leagues_v2_leagues_get"];
+    put?: never;
+    /** Create League */
+    post: operations["create_league_v2_leagues_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/leagues/{league_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get League */
+    get: operations["get_league_v2_leagues__league_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/league-submissions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List League Submissions */
+    get: operations["list_league_submissions_v2_league_submissions_get"];
+    put?: never;
+    /** Create League Submission */
+    post: operations["create_league_submission_v2_league_submissions_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/divisions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Divisions */
+    get: operations["list_divisions_v2_divisions_get"];
+    put?: never;
+    /** Create Division */
+    post: operations["create_division_v2_divisions_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/divisions/{division_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Division */
+    get: operations["get_division_v2_divisions__division_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/league-policy-memberships": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List League Policy Memberships */
+    get: operations["list_league_policy_memberships_v2_league_policy_memberships_get"];
+    put?: never;
+    /** Create League Policy Membership Route */
+    post: operations["create_league_policy_membership_route_v2_league_policy_memberships_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/league-policy-memberships/{league_policy_membership_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update League Policy Membership */
+    patch: operations["update_league_policy_membership_v2_league_policy_memberships__league_policy_membership_id__patch"];
+    trace?: never;
+  };
+  "/v2/episode-requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Episode Requests */
+    get: operations["list_episode_requests_v2_episode_requests_get"];
+    put?: never;
+    /** Submit Episode Request */
+    post: operations["submit_episode_request_v2_episode_requests_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/episode-requests/{episode_request_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Episode Request */
+    get: operations["get_episode_request_v2_episode_requests__episode_request_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/rounds": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Rounds */
+    get: operations["list_rounds_v2_rounds_get"];
+    put?: never;
+    /** Create Round */
+    post: operations["create_round_v2_rounds_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/rounds/{round_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Round */
+    get: operations["get_round_v2_rounds__round_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/pools": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Pools */
+    get: operations["list_pools_v2_pools_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/pools/{pool_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Pool */
+    get: operations["get_pool_v2_pools__pool_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/divisions/{division_id}/leaderboard": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Division Leaderboard */
+    get: operations["get_division_leaderboard_v2_divisions__division_id__leaderboard_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/whoami": {
     parameters: {
       query?: never;
@@ -1803,6 +2203,52 @@ export interface components {
      * @enum {string}
      */
     DiagnoseAxis: "stability" | "efficiency" | "control";
+    /** DivisionPublic */
+    DivisionPublic: {
+      /** Name */
+      name: string;
+      /** Level */
+      level: number;
+      /** Description */
+      description?: string | null;
+      /** Leaderboard Config */
+      leaderboard_config?: {
+        [key: string]: unknown;
+      } | null;
+      /** Round Schedule */
+      round_schedule?: {
+        [key: string]: unknown;
+      } | null;
+      /** Notes */
+      notes?: string | null;
+      /** Id */
+      id: string;
+      league: components["schemas"]["LeaguePublic"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** EnvConfigPublic */
+    EnvConfigPublic: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name?: string | null;
+      /** Compat Version */
+      compat_version?: string | null;
+      /** Num Agents */
+      num_agents?: number | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
     /** EpisodePolicyStat */
     EpisodePolicyStat: {
       /**
@@ -1841,6 +2287,27 @@ export interface components {
       /** Episodes */
       episodes: components["schemas"]["EpisodeWithTags"][];
     };
+    /** EpisodeRequestScore */
+    EpisodeRequestScore: {
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /** Score */
+      score: number;
+    };
+    /**
+     * EpisodeRequestStatus
+     * @enum {string}
+     */
+    EpisodeRequestStatus:
+      | "pending"
+      | "submitted"
+      | "running"
+      | "completed"
+      | "failed"
+      | "cancelled";
     /** EpisodeResponse */
     EpisodeResponse: {
       /**
@@ -1970,6 +2437,26 @@ export interface components {
     FreeplayResultEntry: {
       leaderboard: components["schemas"]["LeaderboardEntry"];
       freeplay: components["schemas"]["FreeplayDetails"];
+    };
+    /** GamePublic */
+    GamePublic: {
+      /** Name */
+      name: string;
+      /** Slug */
+      slug: string;
+      /** Description */
+      description?: string | null;
+      /** Owner User Id */
+      owner_user_id: string;
+      /** Notes */
+      notes?: string | null;
+      /** Id */
+      id: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -2299,6 +2786,121 @@ export interface components {
        */
       matches: number;
     };
+    /** LeaderboardEntryPublic */
+    LeaderboardEntryPublic: {
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /** Policy Label */
+      policy_label: string;
+      /** Player Id */
+      player_id?: string | null;
+      /** Player Name */
+      player_name?: string | null;
+      /** Avg Score */
+      avg_score: number;
+      /** Rounds Played */
+      rounds_played: number;
+      /** Best Rank */
+      best_rank: number;
+    };
+    /** LeaguePolicyMembershipPublic */
+    LeaguePolicyMembershipPublic: {
+      /**
+       * Is Active
+       * @default true
+       */
+      is_active: boolean;
+      /**
+       * Is Champion
+       * @default false
+       */
+      is_champion: boolean;
+      /**
+       * Start Time
+       * Format: date-time
+       */
+      start_time?: string;
+      /** End Time */
+      end_time?: string | null;
+      /** Notes */
+      notes?: string | null;
+      /** Id */
+      id: string;
+      league: components["schemas"]["LeaguePublic"];
+      division: components["schemas"]["DivisionPublic"];
+      policy_version: components["schemas"]["PolicyVersionPublic"];
+      player: components["schemas"]["PlayerPublic"] | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** LeaguePublic */
+    LeaguePublic: {
+      /** Name */
+      name: string;
+      /** Slug */
+      slug: string;
+      /** Description */
+      description?: string | null;
+      /** Commissioner Key */
+      commissioner_key: string;
+      /** Commissioner Config */
+      commissioner_config?: {
+        [key: string]: unknown;
+      } | null;
+      /** Rules */
+      rules?: {
+        [key: string]: unknown;
+      } | null;
+      /** Notes */
+      notes?: string | null;
+      /** Id */
+      id: string;
+      game: components["schemas"]["GamePublic"];
+      mod: components["schemas"]["ModPublic"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** LeagueSubmissionPublic */
+    LeagueSubmissionPublic: {
+      /** Preferences */
+      preferences?: {
+        [key: string]: unknown;
+      } | null;
+      /** Notes */
+      notes?: string | null;
+      /** Id */
+      id: string;
+      status: components["schemas"]["LeagueSubmissionStatus"];
+      league: components["schemas"]["LeaguePublic"];
+      policy_version: components["schemas"]["PolicyVersionPublic"];
+      player: components["schemas"]["PlayerPublic"] | null;
+      /** League Policy Membership Id */
+      league_policy_membership_id?: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
+     * LeagueSubmissionStatus
+     * @enum {string}
+     */
+    LeagueSubmissionStatus:
+      | "pending"
+      | "processing"
+      | "placed"
+      | "rejected"
+      | "withdrawn";
     /** MatchPlayerInfo */
     MatchPlayerInfo: {
       /** @description Identity of the participating policy version */
@@ -2455,6 +3057,42 @@ export interface components {
        * @default 10000
        */
       max_steps: number;
+    };
+    /** ModEnvConfigPublic */
+    ModEnvConfigPublic: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      mod: components["schemas"]["ModPublic"];
+      env_config: components["schemas"]["EnvConfigPublic"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** ModPublic */
+    ModPublic: {
+      /** Name */
+      name: string;
+      /** Slug */
+      slug: string;
+      /** Description */
+      description?: string | null;
+      /** Owner User Id */
+      owner_user_id: string;
+      /** Notes */
+      notes?: string | null;
+      /** Id */
+      id: string;
+      game: components["schemas"]["GamePublic"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
     };
     /** MyDashboardResponse */
     MyDashboardResponse: {
@@ -2646,6 +3284,13 @@ export interface components {
        */
       expires_at: string;
     };
+    /** PlayerPublic */
+    PlayerPublic: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+    };
     /** PlayerResponse */
     PlayerResponse: {
       /** User Id */
@@ -2683,6 +3328,72 @@ export interface components {
        * @default false
        */
       is_system_policy: boolean;
+    };
+    /** PolicyPoolEntryPublic */
+    PolicyPoolEntryPublic: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Pool Id */
+      pool_id: string;
+      /** League Policy Membership Id */
+      league_policy_membership_id?: string | null;
+      policy_version: components["schemas"]["PolicyVersionPublic"];
+      player: components["schemas"]["PlayerPublic"] | null;
+      /** Seed Order */
+      seed_order: number;
+      /** Metadata */
+      metadata?: {
+        [key: string]: unknown;
+      } | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** PolicyPoolPublic */
+    PolicyPoolPublic: {
+      /** Id */
+      id: string;
+      /** Round Id */
+      round_id?: string | null;
+      /** Pool Index */
+      pool_index?: number | null;
+      /** Label */
+      label: string;
+      /** Pool Type */
+      pool_type: string;
+      mod: components["schemas"]["ModPublic"];
+      env_config: components["schemas"]["EnvConfigPublic"];
+      /** Config */
+      config: {
+        [key: string]: unknown;
+      };
+      status: components["schemas"]["PoolStatus"];
+      /** Error */
+      error?: string | null;
+      /** Started At */
+      started_at?: string | null;
+      /** Completed At */
+      completed_at?: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** PolicyPublic */
+    PolicyPublic: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
     };
     /** PolicyRanking */
     PolicyRanking: {
@@ -2825,6 +3536,21 @@ export interface components {
       /** S3 Path */
       s3_path?: string | null;
     };
+    /** PolicyVersionPublic */
+    PolicyVersionPublic: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      policy: components["schemas"]["PolicyPublic"];
+      /** Version */
+      version: number;
+      /** Player Id */
+      player_id?: string | null;
+      /** Label */
+      readonly label: string;
+    };
     /** PolicyVersionResponse */
     PolicyVersionResponse: {
       /**
@@ -2929,6 +3655,39 @@ export interface components {
       /** Total Count */
       total_count: number;
     };
+    /** PoolDetailPublic */
+    PoolDetailPublic: {
+      /** Id */
+      id: string;
+      /** Round Id */
+      round_id?: string | null;
+      /** Pool Index */
+      pool_index?: number | null;
+      /** Label */
+      label: string;
+      /** Pool Type */
+      pool_type: string;
+      mod: components["schemas"]["ModPublic"];
+      env_config: components["schemas"]["EnvConfigPublic"];
+      /** Config */
+      config: {
+        [key: string]: unknown;
+      };
+      status: components["schemas"]["PoolStatus"];
+      /** Error */
+      error?: string | null;
+      /** Started At */
+      started_at?: string | null;
+      /** Completed At */
+      completed_at?: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Entries */
+      entries: components["schemas"]["PolicyPoolEntryPublic"][];
+    };
     /** PoolInfo */
     PoolInfo: {
       /**
@@ -2980,6 +3739,11 @@ export interface components {
        */
       pending: number;
     };
+    /**
+     * PoolStatus
+     * @enum {string}
+     */
+    PoolStatus: "pending" | "running" | "completed" | "failed";
     /**
      * PresignedUploadUrlResponse
      * @description Response containing presigned URL for direct S3 upload.
@@ -3099,6 +3863,108 @@ export interface components {
        */
       compat_version: string;
     };
+    /** RoundDetailPublic */
+    RoundDetailPublic: {
+      /** Id */
+      id: string;
+      /** Round Number */
+      round_number: number;
+      /** Commissioner Key */
+      commissioner_key: string;
+      execution_backend: components["schemas"]["RoundExecutionBackend"];
+      /** Round Config */
+      round_config: {
+        [key: string]: unknown;
+      };
+      /** Round Display */
+      round_display?: {
+        [key: string]: unknown;
+      } | null;
+      status: components["schemas"]["RoundStatus"];
+      /** Error */
+      error?: string | null;
+      /** Started At */
+      started_at?: string | null;
+      /** Completed At */
+      completed_at?: string | null;
+      division: components["schemas"]["DivisionPublic"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Pools */
+      pools: components["schemas"]["PolicyPoolPublic"][];
+      /** Results */
+      results: components["schemas"]["RoundResultPublic"][];
+    };
+    /**
+     * RoundExecutionBackend
+     * @enum {string}
+     */
+    RoundExecutionBackend: "dispatch" | "mock";
+    /** RoundPublic */
+    RoundPublic: {
+      /** Id */
+      id: string;
+      /** Round Number */
+      round_number: number;
+      /** Commissioner Key */
+      commissioner_key: string;
+      execution_backend: components["schemas"]["RoundExecutionBackend"];
+      /** Round Config */
+      round_config: {
+        [key: string]: unknown;
+      };
+      /** Round Display */
+      round_display?: {
+        [key: string]: unknown;
+      } | null;
+      status: components["schemas"]["RoundStatus"];
+      /** Error */
+      error?: string | null;
+      /** Started At */
+      started_at?: string | null;
+      /** Completed At */
+      completed_at?: string | null;
+      division: components["schemas"]["DivisionPublic"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** RoundResultPublic */
+    RoundResultPublic: {
+      /** Id */
+      id: string;
+      /** Rank */
+      rank: number;
+      /** Score */
+      score: number;
+      /** Result Metadata */
+      result_metadata?: {
+        [key: string]: unknown;
+      } | null;
+      policy_version: components["schemas"]["PolicyVersionPublic"];
+      player: components["schemas"]["PlayerPublic"] | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
+     * RoundStatus
+     * @enum {string}
+     */
+    RoundStatus:
+      | "pending"
+      | "claimed"
+      | "running"
+      | "completed"
+      | "failed"
+      | "cancelled";
     /** RunIdResponse */
     RunIdResponse: {
       /** Run Id */
@@ -3743,6 +4609,334 @@ export interface components {
       discord_id?: string | null;
       /** Created At */
       created_at?: string | null;
+    };
+    /** V2CreateDivisionRequest */
+    V2CreateDivisionRequest: {
+      /** League Id */
+      league_id: string;
+      /** Name */
+      name: string;
+      /** Level */
+      level: number;
+      /** Description */
+      description?: string | null;
+      /** Notes */
+      notes?: string | null;
+    };
+    /** V2CreateEpisodeRequestRequest */
+    V2CreateEpisodeRequestRequest: {
+      /** Mod Id */
+      mod_id: string;
+      /** Policy Version Ids */
+      policy_version_ids: string[];
+      /** Assignments */
+      assignments?: number[] | null;
+      /** Requested Seed */
+      requested_seed?: number | null;
+      /**
+       * Num Episodes
+       * @default 1
+       */
+      num_episodes: number;
+      /** Max Steps */
+      max_steps?: number | null;
+      /** Notes */
+      notes?: string | null;
+    };
+    /** V2CreateGameRequest */
+    V2CreateGameRequest: {
+      /** Name */
+      name: string;
+      /** Slug */
+      slug?: string | null;
+      /** Description */
+      description?: string | null;
+      /** Notes */
+      notes?: string | null;
+    };
+    /** V2CreateLeaguePolicyMembershipRequest */
+    V2CreateLeaguePolicyMembershipRequest: {
+      /** League Id */
+      league_id: string;
+      /** Division Id */
+      division_id: string;
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /**
+       * Is Champion
+       * @default true
+       */
+      is_champion: boolean;
+      /** Notes */
+      notes?: string | null;
+    };
+    /** V2CreateLeagueRequest */
+    V2CreateLeagueRequest: {
+      /** Game Id */
+      game_id: string;
+      /** Mod Id */
+      mod_id: string;
+      /** Name */
+      name: string;
+      /** Slug */
+      slug?: string | null;
+      /** Description */
+      description?: string | null;
+      /**
+       * Commissioner Key
+       * @default auto
+       */
+      commissioner_key: string;
+      /** Commissioner Config */
+      commissioner_config?: {
+        [key: string]: unknown;
+      } | null;
+      /** Rules */
+      rules?: {
+        [key: string]: unknown;
+      } | null;
+      /** Notes */
+      notes?: string | null;
+    };
+    /** V2CreateLeagueSubmissionRequest */
+    V2CreateLeagueSubmissionRequest: {
+      /** League Id */
+      league_id: string;
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /** Preferences */
+      preferences?: {
+        [key: string]: unknown;
+      } | null;
+      /** Notes */
+      notes?: string | null;
+    };
+    /** V2CreateModEnvConfigRequest */
+    V2CreateModEnvConfigRequest: {
+      /** Mod Id */
+      mod_id: string;
+      /**
+       * Env Config Id
+       * Format: uuid
+       */
+      env_config_id: string;
+    };
+    /** V2CreateModRequest */
+    V2CreateModRequest: {
+      /** Game Id */
+      game_id: string;
+      /** Name */
+      name: string;
+      /** Slug */
+      slug?: string | null;
+      /** Description */
+      description?: string | null;
+      /** Notes */
+      notes?: string | null;
+    };
+    /** V2CreateRoundConfig */
+    V2CreateRoundConfig: {
+      /** Mod Id */
+      mod_id: string;
+      /**
+       * Seed
+       * @default 0
+       */
+      seed: number;
+      /** Assignments */
+      assignments?: number[] | null;
+      /** Mock Scores */
+      mock_scores?: {
+        [key: string]: number;
+      } | null;
+      /** Stages */
+      stages?: components["schemas"]["V2StageConfig"][] | null;
+    };
+    /** V2CreateRoundRequest */
+    V2CreateRoundRequest: {
+      /** Division Id */
+      division_id: string;
+      /** @default dispatch */
+      execution_backend: components["schemas"]["RoundExecutionBackend"];
+      round_config: components["schemas"]["V2CreateRoundConfig"];
+    };
+    /** V2EnvConfigDetail */
+    V2EnvConfigDetail: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name?: string | null;
+      /** Compat Version */
+      compat_version?: string | null;
+      /** Num Agents */
+      num_agents?: number | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Config */
+      config: {
+        [key: string]: unknown;
+      };
+      /** Config Hash */
+      config_hash: string;
+      /** Git Commit */
+      git_commit?: string | null;
+    };
+    /** V2EnvConfigRow */
+    V2EnvConfigRow: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name?: string | null;
+      /** Compat Version */
+      compat_version?: string | null;
+      /** Num Agents */
+      num_agents?: number | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** V2EpisodeRequestRow */
+    V2EpisodeRequestRow: {
+      /** Id */
+      id: string;
+      /** Requester User Id */
+      requester_user_id: string;
+      /** Pool Id */
+      pool_id?: string | null;
+      /** Mod Id */
+      mod_id: string;
+      /** Mod Name */
+      mod_name: string;
+      /**
+       * Env Config Id
+       * Format: uuid
+       */
+      env_config_id: string;
+      /** Env Config Name */
+      env_config_name?: string | null;
+      /** Seed */
+      seed?: number | null;
+      /** Assignments */
+      assignments: number[];
+      /** Max Steps */
+      max_steps?: number | null;
+      status: components["schemas"]["EpisodeRequestStatus"];
+      /** Policy Version Ids */
+      policy_version_ids: string[];
+      /** Job Id */
+      job_id?: string | null;
+      /** Episode Id */
+      episode_id?: string | null;
+      /** Scores */
+      scores: components["schemas"]["EpisodeRequestScore"][];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** V2PolicyVersionRow */
+    V2PolicyVersionRow: {
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /**
+       * Policy Id
+       * Format: uuid
+       */
+      policy_id: string;
+      /** Policy Name */
+      policy_name: string;
+      /** Version */
+      version: number;
+      /** Player Id */
+      player_id?: string | null;
+      /** Player Name */
+      player_name?: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** V2SchemaColumn */
+    V2SchemaColumn: {
+      /** Name */
+      name: string;
+      /** Type */
+      type: string;
+      /** Nullable */
+      nullable: boolean;
+      /** Default */
+      default?: string | null;
+      /** Pk */
+      pk?: number | null;
+    };
+    /** V2SchemaForeignKey */
+    V2SchemaForeignKey: {
+      /** From */
+      from: string;
+      /** To */
+      to: string;
+      /** Table */
+      table: string;
+      /** Optional */
+      optional: boolean;
+    };
+    /** V2SchemaResponse */
+    V2SchemaResponse: {
+      /** Tables */
+      tables: components["schemas"]["V2SchemaTable"][];
+    };
+    /** V2SchemaTable */
+    V2SchemaTable: {
+      /** Name */
+      name: string;
+      /** Row Count */
+      row_count?: number | null;
+      /** Columns */
+      columns: components["schemas"]["V2SchemaColumn"][];
+      /** Foreign Keys */
+      foreign_keys: components["schemas"]["V2SchemaForeignKey"][];
+    };
+    /** V2StageConfig */
+    V2StageConfig: {
+      /**
+       * Label
+       * @default Round
+       */
+      label: string;
+      /**
+       * Num Episodes
+       * @default 1
+       */
+      num_episodes: number;
+      /** Top K */
+      top_k?: number | null;
+    };
+    /** V2UpdateLeaguePolicyMembershipRequest */
+    V2UpdateLeaguePolicyMembershipRequest: {
+      /** Is Champion */
+      is_champion: boolean;
     };
     /** ValidationError */
     ValidationError: {
@@ -6389,6 +7583,1021 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["BedrockUsageResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_v2_schema_v2_schema_get: {
+    parameters: {
+      query?: {
+        include_counts?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["V2SchemaResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_env_configs_v2_env_configs_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["V2EnvConfigRow"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_env_config_v2_env_configs__env_config_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        env_config_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["V2EnvConfigDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_policy_versions_v2_policy_versions_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        q?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["V2PolicyVersionRow"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_games_v2_games_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GamePublic"][];
+        };
+      };
+    };
+  };
+  create_game_v2_games_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["V2CreateGameRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GamePublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_game_v2_games__game_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        game_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GamePublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_mods_v2_mods_get: {
+    parameters: {
+      query?: {
+        game_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModPublic"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_mod_v2_mods_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["V2CreateModRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModPublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_mod_v2_mods__mod_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        mod_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModPublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_mod_env_configs_v2_mod_env_configs_get: {
+    parameters: {
+      query?: {
+        mod_id?: string | null;
+        env_config_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModEnvConfigPublic"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_mod_env_config_v2_mod_env_configs_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["V2CreateModEnvConfigRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModEnvConfigPublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_leagues_v2_leagues_get: {
+    parameters: {
+      query?: {
+        game_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LeaguePublic"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_league_v2_leagues_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["V2CreateLeagueRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LeaguePublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_league_v2_leagues__league_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        league_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LeaguePublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_league_submissions_v2_league_submissions_get: {
+    parameters: {
+      query?: {
+        league_id?: string | null;
+        player_id?: string | null;
+        policy_version_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LeagueSubmissionPublic"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_league_submission_v2_league_submissions_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["V2CreateLeagueSubmissionRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LeagueSubmissionPublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_divisions_v2_divisions_get: {
+    parameters: {
+      query?: {
+        league_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DivisionPublic"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_division_v2_divisions_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["V2CreateDivisionRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DivisionPublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_division_v2_divisions__division_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        division_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DivisionPublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_league_policy_memberships_v2_league_policy_memberships_get: {
+    parameters: {
+      query?: {
+        league_id?: string | null;
+        division_id?: string | null;
+        policy_version_id?: string | null;
+        active_only?: boolean;
+        champions_only?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LeaguePolicyMembershipPublic"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_league_policy_membership_route_v2_league_policy_memberships_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["V2CreateLeaguePolicyMembershipRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LeaguePolicyMembershipPublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_league_policy_membership_v2_league_policy_memberships__league_policy_membership_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        league_policy_membership_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["V2UpdateLeaguePolicyMembershipRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LeaguePolicyMembershipPublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_episode_requests_v2_episode_requests_get: {
+    parameters: {
+      query?: {
+        mod_id?: string | null;
+        player_id?: string | null;
+        pool_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["V2EpisodeRequestRow"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  submit_episode_request_v2_episode_requests_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["V2CreateEpisodeRequestRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["V2EpisodeRequestRow"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_episode_request_v2_episode_requests__episode_request_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        episode_request_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["V2EpisodeRequestRow"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_rounds_v2_rounds_get: {
+    parameters: {
+      query?: {
+        league_id?: string | null;
+        division_id?: string | null;
+        status?: components["schemas"]["RoundStatus"] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RoundPublic"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_round_v2_rounds_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["V2CreateRoundRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RoundPublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_round_v2_rounds__round_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        round_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RoundDetailPublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_pools_v2_pools_get: {
+    parameters: {
+      query?: {
+        round_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PolicyPoolPublic"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_pool_v2_pools__pool_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pool_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PoolDetailPublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_division_leaderboard_v2_divisions__division_id__leaderboard_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        division_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LeaderboardEntryPublic"][];
         };
       };
       /** @description Validation Error */

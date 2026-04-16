@@ -164,7 +164,7 @@ Run services for local development.
 
 [bold]Quick start:[/bold]
   metta dev local-k8s setup  # One-time: build image and create jobs namespace
-  metta dev up               # Start all services (postgres, server, watcher, tournament)
+  metta dev up               # Start all services (postgres, server, watcher, tournament, v2-round-runner)
 
 [bold]Start specific services:[/bold]
   metta dev up server  # Only server
@@ -173,7 +173,7 @@ Run services for local development.
   metta dev postgres up -d   # Backgrounded postgres for api server
   metta dev server           # API server (uses LocalStack for S3)
   metta dev watcher          # Watches k8s jobs, reads results from S3
-  metta dev tournament run    # Tournament commissioner (creates matches, updates scores)
+  metta dev tournament run   # Tournament commissioner (creates matches, updates scores)
   metta dev tournament roll-season <name>  # Roll a season to a new version
 
 [bold]Upload policy:[/bold]
@@ -303,7 +303,7 @@ def _process_compose_env() -> dict[str, str]:
     return env
 
 
-@app.command(name="up", help="Start all services (postgres, server, watcher)")
+@app.command(name="up", help="Start all services (postgres, server, watcher, tournament, v2-round-runner)")
 @handle_errors
 def up(
     services: Annotated[list[str] | None, typer.Argument(help="Services to start (default: all)")] = None,
@@ -569,6 +569,18 @@ def tournament_roll_season(
     if compat_version is not None:
         cmd.extend(["--compat-version", compat_version])
     subprocess.run(cmd, env=env, check=True)
+
+
+@app.command(name="v2-round-runner", help="Run the v2 league round runner")
+@handle_errors
+def v2_round_runner():
+    env = _local_dev_env()
+    info("Starting v2 round runner...")
+    subprocess.run(
+        ["uv", "run", "python", "-m", "metta.app_backend.v2.round_runner"],
+        env=env,
+        check=True,
+    )
 
 
 app.add_typer(tournament_app, name="tournament")

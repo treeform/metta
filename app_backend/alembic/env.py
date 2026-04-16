@@ -17,6 +17,7 @@ from metta.app_backend.models import (  # noqa: F401
     tournament,
     user_settings,
 )
+from metta.app_backend.v2 import models as v2_models  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

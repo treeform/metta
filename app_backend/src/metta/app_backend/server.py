@@ -41,6 +41,7 @@ from metta.app_backend.routes import (
     tournament_routes,
 )
 from metta.app_backend.routes.docs_routes import collect_public_tags, create_docs_router
+from metta.app_backend.v2.routes import create_v2_router
 from metta.common.otel.tracing import init_otel_tracing
 
 PUBLIC_AUTH = Depends(no_auth())
@@ -240,6 +241,7 @@ def create_app() -> fastapi.FastAPI:
         player_routes.create_players_router(),
         assay_routes.create_assay_router(),
         bedrock_usage_routes.create_bedrock_usage_router(),
+        create_v2_router(),
     ]
     for router in routers:
         app.include_router(router)

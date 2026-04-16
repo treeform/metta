@@ -64,3 +64,15 @@ eventProcessor:
     limits:
       cpu: 200m
       memory: 2Gi
+
+roundRunner:
+  enabled: true
+  dbSecret: "observatory-backend-env"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 1Gi
+      ephemeral-storage: 10Gi
+    limits:
+      cpu: 1000m
+      memory: 4Gi

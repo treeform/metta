@@ -99,15 +99,18 @@ processes:
       initial_delay_seconds: 1
       period_seconds: 2
 
-  # Creates the softmax-com database needed by the softmax.com website
+  # Creates the softmax-com database needed by the softmax.com website.
+  # Idempotent: `grep -q` tolerates trailing whitespace in psql output, and
+  # createdb only runs when the row is actually missing, so retries never fail.
   postgres-init:
     command: |
-      set -e
-      db_exists="$(docker compose -f metta/setup/tools/dev/docker-compose.yml exec -T postgres psql -U "${POSTGRES_USER}" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'softmax-com'")"
-      if [ "${db_exists}" = "1" ]; then
+      if docker compose -f metta/setup/tools/dev/docker-compose.yml exec -T postgres \
+           psql -U "${POSTGRES_USER}" -d postgres -tAc \
+           "SELECT 1 FROM pg_database WHERE datname = 'softmax-com'" | grep -q '^1$'; then
         echo "PostgreSQL softmax-com database already exists"
       else
-        docker compose -f metta/setup/tools/dev/docker-compose.yml exec -T postgres createdb -U "${POSTGRES_USER}" "softmax-com"
+        docker compose -f metta/setup/tools/dev/docker-compose.yml exec -T postgres \
+          createdb -U "${POSTGRES_USER}" softmax-com
         echo "PostgreSQL softmax-com database created"
       fi
     availability:
@@ -204,6 +207,17 @@ processes:
     command: metta dev tournament run
     environment:
       - ENABLE_MOCK_TOURNAMENTS=true
+    depends_on:
+      server:
+        condition: process_healthy
+
+  # ===========================================================================
+  # ROUND RUNNER
+  # ===========================================================================
+  # Polls pending league rounds and executes them through the mock or
+  # dispatch backends.
+  round-runner:
+    command: metta dev v2-round-runner
     depends_on:
       server:
         condition: process_healthy

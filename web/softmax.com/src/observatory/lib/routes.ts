@@ -89,6 +89,10 @@ export function universeRoute() {
   return "/observatory/universe";
 }
 
+export function observatoryV2Route() {
+  return "/observatory/v2";
+}
+
 export function tournamentRoute(params?: { mode?: SeasonTabMode }) {
   return competitionBasePath(params?.mode);
 }
