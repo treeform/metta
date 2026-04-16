@@ -14,13 +14,13 @@ write-up in text so the branch can merge without the binary.
 - source artifact sha256: `bbbcc8bc7bf2c84fc6760eb461042f70ac7d6d4939d34d1fc9f8dac5f1e3f58c`
 - extraction method used for this archive: macOS PDFKit text extraction plus manual formatting cleanup
 
-## Claims Used By The Former `0032` Audit Plan And The Current Cyborg Runtime Spec
+## Claims Used By The Former `0032` Audit Plan And The Former Cyborg Runtime Spec
 
 | Section | Claim used in the spec | Why it matters |
 | --- | --- | --- |
 | Main Results | The write-up compares 288 trials across the single-action, multi-action, subtask, and subtask-plus-tool-calling variants. | This is the quantitative basis for treating the note as more than anecdotal prompt feedback. |
 | Main Results | The subtask-plus-tool-calling setup is described as reducing token use by about 60% relative to single-action control. | This is the main cost/performance claim the roadmap preserves. |
-| Approaches So Far | `navigate_to` is called out as the main deterministic helper added in the stronger variant. | This is why the roadmap treats navigation/pathing helpers as a salvageable idea even though the old package shape is not. |
+| Approaches So Far | `navigate_to` is called out as the main deterministic helper added in the stronger variant. | This is why the roadmap treats navigation/pathing helpers as a salvageable idea even though the old package shape is gone. |
 | Findings By Now | The write-up argues that short evaluations hide long-run issues and recommends benchmark-style measurement. | This is the rationale for committing a fixed rollout benchmark instead of relying only on scenario probes. |
 
 ## Full Text Archive

@@ -27,10 +27,10 @@ code should target.
 
 `mettagrid-sdk` is the plumbing layer for semantic game state, memory, logs, and helper queries.
 
-Higher-level cyborg runtimes are the porcelain layer. They can:
+Higher-level runtimes such as `cogamer` are the porcelain layer. They can:
 
-- generate or revise `step(sdk)` code
-- maintain `memory.md` and `plan.md`
+- choose validated strategy / skill directives from semantic state
+- maintain optional planning state or lightweight memory
 - translate high-level directives into lower-level scripted behavior
 
 Game-specific skill summaries, helper guidance, and semantic control primitives belong here so every runtime can share
@@ -109,8 +109,8 @@ needs:
   `nearest_visible_entity(...)`, `distance_to_entity(...)`)
 - what recently changed (`visible_entity_counts()`, `recent_event_types()`)
 
-Prefer these helper queries over open-coding repeated scans of `sdk.state.visible_entities` inside generated `step(sdk)`
-code.
+Prefer these helper queries over open-coding repeated scans of `sdk.state.visible_entities` inside higher-level policy
+logic.
 
 ## Cogsguard Usage Notes
 

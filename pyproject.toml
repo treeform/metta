@@ -14,13 +14,11 @@ dependencies = [
   "asana>=5.2.2",
   "bidict>=0.23.1",
   "boto3>=1.38.32",
-  "cog-cognition",
   "cogamer",
   "cogamer-api",
   "cogames[neural]",
   "cogames-agents",
   "cogames-rl-researcher",
-  "cog-cyborg",
   "colorama>=0.4.6",
   "cortexcore",
   "cpplint>=2.0.2",
@@ -163,10 +161,8 @@ members = [
   "app_backend",
   "common",
   "replay_analysis",
-  "cog-cognition",
   "cogames-agents",
   "cogames-rl-researcher",
-  "cog-cyborg",
   "packages/cogames",
   "packages/cortex",
   "packages/gitta",
@@ -185,10 +181,8 @@ members = [
 ]
 
 [tool.uv.sources]
-cog-cognition = { workspace = true }
 cogames-agents = { workspace = true }
 cogames-rl-researcher = { workspace = true }
-cog-cyborg = { workspace = true }
 cogames = { workspace = true }
 cortexcore = { workspace = true }
 gitta = { workspace = true }

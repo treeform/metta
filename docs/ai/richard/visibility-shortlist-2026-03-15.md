@@ -133,7 +133,7 @@ Repo signals:
 
 - `vibeservatory/backend/dashboard_backend/pantheon/router.py`
 - `vibeservatory/README.md`
-- `docs/specs/0034-cog-cyborg-llm-cvc-runtime.md`
+- `packages/cogamer/docs/llm-runtime-breakdowns.md`
 - `vibeservatory/iframe_surfaces.json`
 
 ## Surfaces not in the top shortlist

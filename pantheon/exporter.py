@@ -9,10 +9,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from cog_cognition.analysis.trajectory import TrajectoryReport, analyze_cogsguard_policy
 from pydantic import BaseModel, Field
 
 from cogames.cli.policy import parse_policy_spec
+from pantheon.trajectory_analysis import TrajectoryReport, analyze_cogsguard_policy
 
 _REPO_SENTINEL = "pnpm-workspace.yaml"
 _DEFAULT_BUNDLE_TITLE = "Pantheon Trajectory Bank"

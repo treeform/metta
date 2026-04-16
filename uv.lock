@@ -9,13 +9,11 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-04-06T23:30:11.11508Z"
+exclude-newer = "2026-04-07T18:47:22.064157Z"
 exclude-newer-span = "P1W"
 
 [manifest]
 members = [
-    "cog-cognition",
-    "cog-cyborg",
     "cogamer",
     "cogamer-api",
     "cogames",
@@ -696,48 +694,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/52/39/069100b84d7418bc358d81669d5748efb14b9cceacd2f9c75f550424132f/cloudpickle-3.1.1.tar.gz", hash = "sha256:b216fa8ae4019d5482a8ac3c95d8f6346115d8835911fd4aefd1a445e4242c64", size = 22113, upload-time = "2025-01-14T17:02:05.085Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7e/e8/64c37fadfc2816a7701fa8a6ed8d87327c7d54eacfbfb6edab14a2f2be75/cloudpickle-3.1.1-py3-none-any.whl", hash = "sha256:c8c5a44295039331ee9dad40ba100a9c7297b6f988e50e87ccdf3765a668350e", size = 20992, upload-time = "2025-01-14T17:02:02.417Z" },
-]
-
-[[package]]
-name = "cog-cognition"
-version = "0.1.0"
-source = { editable = "cog-cognition" }
-dependencies = [
-    { name = "cog-cyborg" },
-    { name = "cogames" },
-    { name = "mettagrid" },
-    { name = "mettagrid-sdk" },
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "cog-cyborg", editable = "cog-cyborg" },
-    { name = "cogames", editable = "packages/cogames" },
-    { name = "mettagrid", editable = "packages/mettagrid" },
-    { name = "mettagrid-sdk", editable = "mettagrid-sdk" },
-    { name = "pydantic", specifier = ">=2.12.2" },
-]
-
-[[package]]
-name = "cog-cyborg"
-version = "0.1.0"
-source = { editable = "cog-cyborg" }
-dependencies = [
-    { name = "anthropic", extra = ["bedrock"] },
-    { name = "cogames" },
-    { name = "mettagrid" },
-    { name = "openai" },
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "anthropic", extras = ["bedrock"], specifier = ">=0.64.0" },
-    { name = "cogames", editable = "packages/cogames" },
-    { name = "mettagrid", editable = "packages/mettagrid" },
-    { name = "openai", specifier = ">=1.50.0" },
-    { name = "pydantic", specifier = ">=2.12.2" },
 ]
 
 [[package]]
@@ -2721,8 +2677,6 @@ dependencies = [
     { name = "asana" },
     { name = "bidict" },
     { name = "boto3" },
-    { name = "cog-cognition" },
-    { name = "cog-cyborg" },
     { name = "cogamer" },
     { name = "cogamer-api" },
     { name = "cogames", extra = ["neural"] },
@@ -2874,8 +2828,6 @@ requires-dist = [
     { name = "asana", specifier = ">=5.2.2" },
     { name = "bidict", specifier = ">=0.23.1" },
     { name = "boto3", specifier = ">=1.38.32" },
-    { name = "cog-cognition", editable = "cog-cognition" },
-    { name = "cog-cyborg", editable = "cog-cyborg" },
     { name = "cogamer", editable = "packages/cogamer" },
     { name = "cogamer-api", editable = "packages/cogamer-api" },
     { name = "cogames", extras = ["neural"], editable = "packages/cogames" },

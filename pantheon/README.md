@@ -29,7 +29,7 @@ Generate a bundle from trajectory analysis with:
 
 ```bash
 uv run python -m pantheon.exporter \
-  --policy cog_cyborg.policy.semantic_cog.MettagridSemanticPolicy \
+  --policy class=cogamer.cvc.cogamer_policy.CvCPolicy \
   --mission machina_1 \
   --steps 1000 \
   --output-root outputs/pantheon

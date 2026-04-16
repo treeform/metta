@@ -3,8 +3,12 @@ from __future__ import annotations
 import json
 
 import pytest
-from cog_cognition.analysis import analyze_cogsguard_policy as exported_analyze_cogsguard_policy
-from cog_cognition.analysis.trajectory import (
+from mettagrid_sdk.games.cogsguard import COGSGUARD_BOOTSTRAP_HUB_OFFSETS
+from mettagrid_sdk.sdk import GridPosition, MettagridState, SelfState, SemanticEntity, TeamSummary
+
+import pantheon.trajectory_analysis as trajectory_analysis_module
+from mettagrid.policy.policy import PolicySpec
+from pantheon.trajectory_analysis import (
     AgentMotifSummary,
     ResourceVector,
     RoleCounts,
@@ -13,22 +17,13 @@ from cog_cognition.analysis.trajectory import (
     TrajectoryReport,
     _aligner_target_overlap,
     _derive_cogsguard_insights,
-    _first_objective_success_step,
     _first_resource_coverage_step,
     _hub_position_for_agent,
-    _pilot_objective_completed,
-    _pilot_objectives,
-    _pilot_override_agents,
-    _pilot_override_usage,
     _resource_coverage_count,
     _safe_depot_distance,
     _team_can_refill_hearts,
     analyze_cogsguard_policy,
 )
-from mettagrid_sdk.games.cogsguard import COGSGUARD_BOOTSTRAP_HUB_OFFSETS
-from mettagrid_sdk.sdk import GridPosition, MettagridState, SelfState, SemanticEntity, TeamSummary
-
-from mettagrid.policy.policy import PolicySpec
 
 
 def _resources(**values: int) -> ResourceVector:
@@ -97,7 +92,7 @@ def _motif(agent_id: int = 4, declared_role: str = "aligner", **overrides: objec
 
 
 def test_analysis_package_exports_trajectory_analyzer() -> None:
-    assert exported_analyze_cogsguard_policy is analyze_cogsguard_policy
+    assert trajectory_analysis_module.analyze_cogsguard_policy is analyze_cogsguard_policy
 
 
 @pytest.mark.skip(
@@ -109,7 +104,7 @@ def test_analysis_package_exports_trajectory_analyzer() -> None:
 def test_analyze_cogsguard_policy_returns_live_checkpoints() -> None:
     report = analyze_cogsguard_policy(
         mission_name="machina_1",
-        policy_spec=PolicySpec(class_path="cog_cyborg.policy.semantic_cog.MettagridSemanticPolicy"),
+        policy_spec=PolicySpec(class_path="cogamer.cvc.cogamer_policy.CvCPolicy"),
         cogs=8,
         steps=40,
         seed=42,
@@ -118,7 +113,7 @@ def test_analyze_cogsguard_policy_returns_live_checkpoints() -> None:
 
     assert report.steps == 40
     assert json.loads(report.policy_identity) == {
-        "class_path": "cog_cyborg.policy.semantic_cog.MettagridSemanticPolicy",
+        "class_path": "cogamer.cvc.cogamer_policy.CvCPolicy",
         "data_path": None,
         "init_kwargs": {},
     }
@@ -417,63 +412,17 @@ def test_probe_uses_shared_bootstrap_hub_layout_when_hub_is_unseen() -> None:
     assert _hub_position_for_agent(5, state) == COGSGUARD_BOOTSTRAP_HUB_OFFSETS[5]
 
 
-def test_probe_tracks_resource_coverage_and_objective_completion() -> None:
+def test_probe_tracks_resource_coverage() -> None:
     inventory = ResourceVector(carbon=1, oxygen=0, germanium=2, silicon=0)
     deposits = ResourceVector(carbon=0, oxygen=1, germanium=0, silicon=0)
     withdrawals = ResourceVector(carbon=0, oxygen=0, germanium=0, silicon=1)
-
-    assert _resource_coverage_count(inventory, deposits, withdrawals) == 4
-    assert _pilot_objective_completed(
-        {"resource_coverage"},
-        resource_coverage_count=4,
-        effective_heart_gains=0,
-        aligned_junctions=0,
-    )
-
-
-def test_probe_tracks_override_usage_and_first_success_step() -> None:
-    policy_infos = {
-        0: {"directive_role": "miner", "directive_objective": "resource_coverage"},
-        1: {"directive_resource_bias": "oxygen"},
-        2: {},
-    }
     checkpoints = [
-        _checkpoint(
-            step=1,
-            avg_reward_per_agent=0.0,
-            aligned_junctions=0,
-            aligned_junctions_gained=0,
-            aligned_junction_held=0.0,
-            enemy_aligned_junction_held=0.0,
-            control_per_heart_withdrawn=0.0,
-            control_per_alignment_gain=0.0,
-            pilot_override_agents=2,
-            pilot_generation_count=1,
-            pilot_objective_completion=False,
-            resource_coverage_count=2,
-        ),
-        _checkpoint(
-            step=50,
-            avg_reward_per_agent=0.0,
-            aligned_junctions=1,
-            aligned_junctions_gained=1,
-            aligned_junction_held=10.0,
-            enemy_aligned_junction_held=0.0,
-            control_per_heart_withdrawn=10.0,
-            control_per_alignment_gain=10.0,
-            team_inventory=ResourceVector(carbon=1, oxygen=1, germanium=1, silicon=1),
-            pilot_override_agents=1,
-            pilot_generation_count=1,
-            pilot_objective_completion=True,
-            resource_coverage_count=4,
-        ),
+        _checkpoint(step=1, resource_coverage_count=2),
+        _checkpoint(step=50, resource_coverage_count=4),
     ]
 
-    assert _pilot_override_agents(policy_infos) == 2
-    assert _pilot_objectives(policy_infos) == {"resource_coverage"}
+    assert _resource_coverage_count(inventory, deposits, withdrawals) == 4
     assert _first_resource_coverage_step(checkpoints) == 50
-    assert _first_objective_success_step(checkpoints) == 50
-    assert _pilot_override_usage(checkpoints, 4) == 0.375
 
 
 def test_derive_cogsguard_insights_flags_target_oscillation() -> None:

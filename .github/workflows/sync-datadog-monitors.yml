@@ -51,8 +51,9 @@ jobs:
         if: steps.context.outputs.mode == 'preview'
         id: changed
         run: |
-          if ! DIFF=$(gh pr diff "${{ steps.context.outputs.pr_number }}" --name-only 2>&1); then
-            echo "::error::gh pr diff failed: $DIFF"
+          # `gh pr diff --name-only` fails with HTTP 406 on very large PRs.
+          if ! DIFF=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ steps.context.outputs.pr_number }}/files" --jq '.[].filename' 2>&1); then
+            echo "::error::gh api pull files failed: $DIFF"
             exit 1
           fi
           if echo "$DIFF" | grep -qE "^devops/datadog/monitors(\.py$|/)"; then

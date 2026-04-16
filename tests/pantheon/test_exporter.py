@@ -5,7 +5,9 @@ import json
 import sys
 from pathlib import Path
 
-from cog_cognition.analysis.trajectory import (
+from mettagrid.policy.policy import PolicySpec
+from pantheon.exporter import build_pantheon_bundle, main, write_pantheon_bundle
+from pantheon.trajectory_analysis import (
     AgentMotifSummary,
     ResourceVector,
     RoleCounts,
@@ -14,9 +16,6 @@ from cog_cognition.analysis.trajectory import (
     TrajectoryMilestones,
     TrajectoryReport,
 )
-
-from mettagrid.policy.policy import PolicySpec
-from pantheon.exporter import build_pantheon_bundle, main, write_pantheon_bundle
 from vibeservatory.backend.dashboard_backend.pantheon.router import PantheonStory as RouterPantheonStory
 
 

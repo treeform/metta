@@ -120,9 +120,6 @@ class TrajectoryCheckpoint(BaseModel):
     cumulative_risky_low_hp_steps: int = 0
     cumulative_payload_risk_steps: int = 0
     resource_coverage_count: int = 0
-    pilot_override_agents: int = 0
-    pilot_generation_count: int = 0
-    pilot_objective_completion: bool = False
 
 
 class TrajectoryMilestones(BaseModel):
@@ -146,11 +143,7 @@ class TrajectoryReport(BaseModel):
     final_aligned_junctions: int
     final_aligned_junction_held: float
     final_enemy_aligned_junction_held: float
-    objective_first_success_step: int | None = None
     resource_coverage_step: int | None = None
-    pilot_generation_count: int = 0
-    pilot_override_usage: float = 0.0
-    pilot_objective_completion: bool = False
     plateau_step: int | None = None
     agent_motifs: list["AgentMotifSummary"] = Field(default_factory=list)
     checkpoints: list[TrajectoryCheckpoint] = Field(default_factory=list)
@@ -637,7 +630,6 @@ class _CogsguardTrajectorySampler(SimulatorEventHandler):
         )
         pressure_budget = _policy_info_shared_int(policy_infos, "pressure_budget")
         heart_supply_capacity = _policy_info_shared_int(policy_infos, "heart_supply")
-        pilot_generation_count = _policy_info_shared_int(policy_infos, "pilot_generation_count")
         declared_roles = _declared_role_counts(states, policy_infos)
         pressure_oversubscription = max(
             0,
@@ -647,7 +639,6 @@ class _CogsguardTrajectorySampler(SimulatorEventHandler):
         team_deposits = _resource_vector_from_game_stats(game_stats, prefix=f"{team_id}/", suffix="deposited")
         team_withdrawals = _resource_vector_from_game_stats(game_stats, prefix=f"{team_id}/", suffix="withdrawn")
         resource_coverage_count = _resource_coverage_count(team_inventory, team_deposits, team_withdrawals)
-        active_objectives = _pilot_objectives(policy_infos)
         aligned_junctions = int(_game_stat_value(game_stats, f"{team_id}/aligned.junction"))
         return TrajectoryCheckpoint(
             step=step,
@@ -710,14 +701,6 @@ class _CogsguardTrajectorySampler(SimulatorEventHandler):
             cumulative_risky_low_hp_steps=self._cumulative_risky_low_hp_steps,
             cumulative_payload_risk_steps=self._cumulative_payload_risk_steps,
             resource_coverage_count=resource_coverage_count,
-            pilot_override_agents=_pilot_override_agents(policy_infos),
-            pilot_generation_count=pilot_generation_count,
-            pilot_objective_completion=_pilot_objective_completed(
-                active_objectives,
-                resource_coverage_count=resource_coverage_count,
-                effective_heart_gains=effective_heart_gains,
-                aligned_junctions=aligned_junctions,
-            ),
         )
 
 
@@ -764,14 +747,7 @@ def analyze_cogsguard_policy(
         final_enemy_aligned_junction_held=_game_stat_value(
             game_stats, f"{_enemy_team_id(team_prefix)}/aligned.junction.held"
         ),
-        objective_first_success_step=_first_objective_success_step(sampler.checkpoints),
         resource_coverage_step=_first_resource_coverage_step(sampler.checkpoints),
-        pilot_generation_count=max(
-            (checkpoint.pilot_generation_count for checkpoint in sampler.checkpoints),
-            default=0,
-        ),
-        pilot_override_usage=_pilot_override_usage(sampler.checkpoints, len(agent_policies)),
-        pilot_objective_completion=any(checkpoint.pilot_objective_completion for checkpoint in sampler.checkpoints),
         plateau_step=_plateau_step(sampler.checkpoints),
         agent_motifs=sampler.agent_motifs,
         checkpoints=sampler.checkpoints,
@@ -828,12 +804,7 @@ def render_trajectory_report(report: TrajectoryReport) -> str:
         f"enemy_held={report.final_enemy_aligned_junction_held:.0f} "
         f"plateau={_format_milestone(report.plateau_step)}",
         "milestones: " + ", ".join(milestone_lines),
-        "pilot: "
-        f"resource_coverage={_format_milestone(report.resource_coverage_step)} "
-        f"objective_success={_format_milestone(report.objective_first_success_step)} "
-        f"generation_count={report.pilot_generation_count} "
-        f"override_usage={report.pilot_override_usage:.2f} "
-        f"objective_complete={report.pilot_objective_completion}",
+        f"coverage: resource_coverage={_format_milestone(report.resource_coverage_step)}",
     ]
     for checkpoint in report.checkpoints:
         lines.append(
@@ -853,9 +824,6 @@ def render_trajectory_report(report: TrajectoryReport) -> str:
             f"pressure={checkpoint.pressure_budget:>2}/{checkpoint.pressure_oversubscription:>2} "
             f"aligner_collisions={checkpoint.aligner_target_collisions:>2} "
             f"resource_cover={checkpoint.resource_coverage_count:>1}/{len(_RESOURCE_NAMES)} "
-            f"pilot_overrides={checkpoint.pilot_override_agents:>2} "
-            f"pilot_gen={checkpoint.pilot_generation_count:>2} "
-            f"objective_done={int(checkpoint.pilot_objective_completion):>1} "
             f"hub_queue={checkpoint.hub_queue_agents:>2}/{checkpoint.hub_zone_agents:>2} "
             f"far_enemy={checkpoint.far_enemy_junctions_seen:>2} "
             f"scrambler_range={checkpoint.role_max_hub_distance.scrambler:>3} "
@@ -1335,57 +1303,11 @@ def _resource_coverage_count(
     return covered
 
 
-def _pilot_override_agents(policy_infos: dict[int, dict]) -> int:
-    return sum(
-        1
-        for info in policy_infos.values()
-        if str(info.get("directive_role", "")).strip()
-        or str(info.get("directive_resource_bias", "")).strip()
-        or str(info.get("directive_objective", "")).strip()
-    )
-
-
-def _pilot_objectives(policy_infos: dict[int, dict]) -> set[str]:
-    return {
-        objective for info in policy_infos.values() if (objective := str(info.get("directive_objective", "")).strip())
-    }
-
-
-def _pilot_objective_completed(
-    objectives: set[str],
-    *,
-    resource_coverage_count: int,
-    effective_heart_gains: int,
-    aligned_junctions: int,
-) -> bool:
-    for objective in objectives:
-        if objective == "resource_coverage" and resource_coverage_count >= len(_RESOURCE_NAMES):
-            return True
-        if objective in {"economy_bootstrap", "heart_economy"} and effective_heart_gains > 0:
-            return True
-        if objective in {"aligner_pressure", "junction_pressure"} and aligned_junctions > 0:
-            return True
-    return False
-
-
 def _first_resource_coverage_step(checkpoints: list[TrajectoryCheckpoint]) -> int | None:
     for checkpoint in checkpoints:
         if checkpoint.resource_coverage_count >= len(_RESOURCE_NAMES):
             return checkpoint.step
     return None
-
-
-def _first_objective_success_step(checkpoints: list[TrajectoryCheckpoint]) -> int | None:
-    for checkpoint in checkpoints:
-        if checkpoint.pilot_objective_completion:
-            return checkpoint.step
-    return None
-
-
-def _pilot_override_usage(checkpoints: list[TrajectoryCheckpoint], num_agents: int) -> float:
-    if not checkpoints or num_agents <= 0:
-        return 0.0
-    return sum(checkpoint.pilot_override_agents for checkpoint in checkpoints) / (len(checkpoints) * num_agents)
 
 
 def _target_signature(policy_info: dict | None) -> tuple[str, str] | None:

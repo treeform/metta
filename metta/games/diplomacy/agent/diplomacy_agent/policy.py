@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
+import importlib
+import os
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from cog_cyborg.provider_utils import get_default_anthropic_model, get_default_openai_model
-from cog_cyborg.providers.anthropic import build_anthropic_client
-from cog_cyborg.providers.openai import build_openai_client
-from cog_cyborg.secret_utils import resolve_api_key
 from pydantic import BaseModel, Field
 
 from metta.games.diplomacy.game import COUNTRIES, RIVAL_COUNTRY_BY_TARGET
@@ -69,6 +68,9 @@ _TUTORIAL_OVERLAY_PHASES = (
     "the global win score versus pressure. Rising centers and stability mean the game is going well.",
 )
 _DISCUSSION_TARGETS = ("country_a_hub", "country_b_hub", "country_c_hub")
+_DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5"
+_DEFAULT_BEDROCK_MODEL = "global.anthropic.claude-sonnet-4-5-20250929-v1:0"
+_DEFAULT_OPENAI_MODEL = "gpt-4.1"
 _OPENAI_DIPLOMACY_SYSTEM_PROMPT = (
     "You are one power in a discussion-first Diplomacy scenario. "
     "Return JSON only with keys talk and post_discussion_target. "
@@ -92,6 +94,75 @@ def _manhattan(a: tuple[int, int], b: tuple[int, int]) -> int:
 
 def _offset_position(position: tuple[int, int], delta: tuple[int, int]) -> tuple[int, int]:
     return (position[0] + delta[0], position[1] + delta[1])
+
+
+def _resolve_api_key(*, direct_value: str | None, file_path: str | Path | None, env_var: str) -> str | None:
+    if direct_value:
+        stripped = direct_value.strip()
+        if stripped:
+            return stripped
+
+    if file_path:
+        path = Path(file_path)
+        if path.is_file():
+            return path.read_text().strip()
+
+    value = os.getenv(env_var)
+    if value:
+        return value.strip()
+
+    return None
+
+
+def _env_flag_enabled(name: str) -> bool:
+    return os.getenv(name, "").lower() in {"1", "true", "yes", "on"}
+
+
+def _should_use_anthropic_bedrock(api_key: str | None) -> bool:
+    return _env_flag_enabled("CLAUDE_CODE_USE_BEDROCK") or not api_key
+
+
+def _get_default_openai_model() -> str:
+    model = os.getenv("OPENAI_MODEL")
+    if model:
+        stripped = model.strip()
+        if stripped:
+            return stripped
+    return _DEFAULT_OPENAI_MODEL
+
+
+def _get_default_anthropic_model(*, api_key: str | None) -> str:
+    if _should_use_anthropic_bedrock(api_key):
+        model = os.getenv("ANTHROPIC_MODEL")
+        if model:
+            stripped = model.strip()
+            if stripped:
+                return stripped
+        return _DEFAULT_BEDROCK_MODEL
+    return _DEFAULT_ANTHROPIC_MODEL
+
+
+def _build_openai_client(*, api_key: str | None) -> object:
+    if api_key is None:
+        raise ValueError("OpenAI API key is required")
+
+    OpenAI = importlib.import_module("openai").OpenAI
+    return OpenAI(api_key=api_key)
+
+
+def _build_anthropic_client(*, api_key: str | None) -> object:
+    anthropic = importlib.import_module("anthropic")
+
+    if _should_use_anthropic_bedrock(api_key):
+        return anthropic.AnthropicBedrock(
+            aws_profile=os.getenv("AWS_PROFILE"),
+            aws_region=os.getenv("AWS_REGION", os.getenv("AWS_DEFAULT_REGION")),
+        )
+
+    if api_key is None:
+        raise ValueError("Anthropic API key is required when Bedrock is disabled")
+
+    return anthropic.Anthropic(api_key=api_key)
 
 
 @dataclass
@@ -236,13 +307,13 @@ class DiplomacySummitOpenAIController:
         max_tokens: int = 220,
         temperature: float = 0.0,
     ) -> None:
-        resolved_api_key = resolve_api_key(
+        resolved_api_key = _resolve_api_key(
             direct_value=openai_api_key or api_key,
             file_path=openai_api_key_file or api_key_file,
             env_var="OPENAI_API_KEY",
         )
-        self._client = client if client is not None else build_openai_client(api_key=resolved_api_key)
-        self._model = model or get_default_openai_model()
+        self._client = client if client is not None else _build_openai_client(api_key=resolved_api_key)
+        self._model = model or _get_default_openai_model()
         self._max_tokens = max_tokens
         self._temperature = temperature
 
@@ -290,13 +361,13 @@ class DiplomacySummitAnthropicController:
         max_tokens: int = 220,
         temperature: float = 0.0,
     ) -> None:
-        resolved_api_key = resolve_api_key(
+        resolved_api_key = _resolve_api_key(
             direct_value=anthropic_api_key or api_key,
             file_path=anthropic_api_key_file or api_key_file,
             env_var="ANTHROPIC_API_KEY",
         )
-        self._client = client if client is not None else build_anthropic_client(api_key=resolved_api_key)
-        self._model = model or get_default_anthropic_model(api_key=resolved_api_key)
+        self._client = client if client is not None else _build_anthropic_client(api_key=resolved_api_key)
+        self._model = model or _get_default_anthropic_model(api_key=resolved_api_key)
         self._max_tokens = max_tokens
         self._temperature = temperature
 
