@@ -426,11 +426,9 @@ def softmax_com(
     env.setdefault("NEXTAUTH_SECRET", "dev-nextauth-secret")
     env["DATABASE_URL"] = get_db_uri("softmax-com")
 
-    # These are tied to a sandbox oauth app under nishu-builder's account.
-    # These are not production keys.
-    # In production, we use a custom Github App, which require two more fields:
-    # GITHUB_INSTALLATION_ID and GITHUB_APP_PEM.
-    # Those two fields are optional but allow us to populate GitHubTeamMember table.
+    # Dev uses a sandbox OAuth app under nishu-builder's account.
+    # Production uses a separate GitHub OAuth App for sign-in (github/softmax-com-oauth)
+    # and a GitHub App for org-member sync (github/softmax-com-app, via GITHUB_APP_* vars).
     github_oauth_raw = get_secretsmanager_secret("github/oauth-dev", require_exists=False)
     if github_oauth_raw is not None:
         github_oauth_secret = json.loads(github_oauth_raw)

@@ -41,6 +41,17 @@ curl -X POST http://localhost:3002/api/recyclopedia/explainer \
 - The `softmax-com` frontend should run with a dedicated Kubernetes service account.
 - Keep all provider auth server-side; do not expose model credentials to the browser.
 
+## GitHub auth
+
+User sign-in uses a **GitHub OAuth App** (`GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`).
+Production credentials live in AWS Secrets Manager at `github/oauth`; dev
+uses a sandbox app from `github/oauth-dev`.
+
+Org-member sync (`update-softmax-team` cron job) uses a **GitHub App** with its own set
+of credentials (`GITHUB_APP_CLIENT_ID`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PEM`),
+stored in `github/softmax-com-app`. These are optional in dev (the cron job is not run
+locally).
+
 ### Updating Nextjs pages
 
 These can be modified within `app/`, and updates here should be reflected even quicker.

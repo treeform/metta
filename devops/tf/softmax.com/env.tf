@@ -6,6 +6,14 @@ data "aws_secretsmanager_secret_version" "oauth_secret" {
   secret_id = data.aws_secretsmanager_secret.oauth_secret.id
 }
 
+data "aws_secretsmanager_secret" "github_oauth_secret" {
+  name = var.github_oauth_secret_name
+}
+
+data "aws_secretsmanager_secret_version" "github_oauth_secret" {
+  secret_id = data.aws_secretsmanager_secret.github_oauth_secret.id
+}
+
 data "aws_secretsmanager_secret" "github_app_secret" {
   name = var.github_app_secret_name
 }
@@ -46,10 +54,14 @@ locals {
     GOOGLE_CLIENT_ID     = jsondecode(data.aws_secretsmanager_secret_version.oauth_secret.secret_string)["client-id"]
     GOOGLE_CLIENT_SECRET = jsondecode(data.aws_secretsmanager_secret_version.oauth_secret.secret_string)["client-secret"]
 
-    GITHUB_CLIENT_ID       = jsondecode(data.aws_secretsmanager_secret_version.github_app_secret.secret_string)["client_id"]
-    GITHUB_CLIENT_SECRET   = jsondecode(data.aws_secretsmanager_secret_version.github_app_secret.secret_string)["client_secret"]
-    GITHUB_INSTALLATION_ID = jsondecode(data.aws_secretsmanager_secret_version.github_app_secret.secret_string)["installation_id"]
-    GITHUB_APP_PEM         = jsondecode(data.aws_secretsmanager_secret_version.github_app_secret.secret_string)["pem"]
+    # GitHub OAuth App — used by Auth.js for user sign-in
+    GITHUB_CLIENT_ID     = jsondecode(data.aws_secretsmanager_secret_version.github_oauth_secret.secret_string)["client-id"]
+    GITHUB_CLIENT_SECRET = jsondecode(data.aws_secretsmanager_secret_version.github_oauth_secret.secret_string)["client-secret"]
+
+    # GitHub App — used only by the update-softmax-team cron job for org member sync
+    GITHUB_APP_CLIENT_ID       = jsondecode(data.aws_secretsmanager_secret_version.github_app_secret.secret_string)["client_id"]
+    GITHUB_APP_INSTALLATION_ID = jsondecode(data.aws_secretsmanager_secret_version.github_app_secret.secret_string)["installation_id"]
+    GITHUB_APP_PEM             = jsondecode(data.aws_secretsmanager_secret_version.github_app_secret.secret_string)["pem"]
 
     DISCORD_CLIENT_ID                 = jsondecode(data.aws_secretsmanager_secret_version.discord_app.secret_string)["DISCORD_CLIENT_ID"]
     DISCORD_CLIENT_SECRET             = jsondecode(data.aws_secretsmanager_secret_version.discord_app.secret_string)["DISCORD_CLIENT_SECRET"]

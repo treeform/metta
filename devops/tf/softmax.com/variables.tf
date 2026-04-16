@@ -31,8 +31,13 @@ variable "oauth_secret_arn" {
   default     = "arn:aws:secretsmanager:us-east-1:751442549699:secret:softmax-infra-oauth-rLFTw6"
 }
 
+variable "github_oauth_secret_name" {
+  description = "Name of the AWS Secrets Manager secret containing GitHub OAuth App credentials (sign-in)"
+  default     = "github/oauth"
+}
+
 variable "github_app_secret_name" {
-  description = "Name of the AWS Secrets Manager secret containing credentials for GitHub"
+  description = "Name of the AWS Secrets Manager secret containing GitHub App credentials (org member sync)"
   default     = "github/softmax-com-app"
 }
 

@@ -121,9 +121,9 @@ async function fail(msg: string): Promise<never> {
 
 async function main() {
   try {
-    const installationId = process.env.GITHUB_INSTALLATION_ID;
+    const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
     const privateKey = process.env.GITHUB_APP_PEM;
-    const clientId = process.env.GITHUB_CLIENT_ID;
+    const clientId = process.env.GITHUB_APP_CLIENT_ID;
 
     if (!installationId || !privateKey || !clientId) {
       return await fail("Missing required environment variables");
