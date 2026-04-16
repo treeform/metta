@@ -44,7 +44,6 @@ jobs:
       cogames_docs_changed: ${{ steps.filter.outputs.cogames_docs || 'false' }}
       compat_sources_changed: ${{ steps.filter.outputs.compat_sources || 'false' }}
       compat_version_changed: ${{ steps.filter.outputs.compat_version || 'false' }}
-      overcogged_changed: ${{ steps.filter.outputs.overcogged || 'false' }}
       run_test: ${{ steps.determine_tasks.outputs.run_test || 'false' }}
       is_external: ${{ steps.detect-pr.outputs.is_external || 'true' }}
     steps:
@@ -109,19 +108,6 @@ jobs:
               - 'packages/mettagrid/**'
             compat_version:
               - 'COMPAT_VERSION'
-            overcogged:
-              - 'metta/games/overcogged/**'
-              - 'metta/tools/overcogged_audit.py'
-              - 'packages/cogames/src/cogames/__init__.py'
-              - 'packages/cogames/src/cogames/games/overcogged/**'
-              - 'packages/cogames/tests/test_overcogged_cogame_registration.py'
-              - 'recipes/game/overcogged.py'
-              - 'recipes/game/common.py'
-              - 'tests/metta/games/overcogged/**'
-              - 'tests/tools/test_overcogged_audit_tool.py'
-              - 'tests/tools/test_game_train_recipe.py'
-              - 'tests/tools/test_game_recipe_common.py'
-              - 'tests/tools/test_game_production_gate_recipe.py'
 
       - name: Determine which tasks to run
         if: steps.graphite_ci.outputs.skip != 'true'
@@ -311,49 +297,6 @@ jobs:
       - name: Run recipe smoke test
         run: metta ci recipe-tests
 
-  overcogged-production-gate:
-    name: "Overcogged Production Gate"
-    needs: setup-checks
-    if: |
-      needs.setup-checks.outputs.skip == 'false' &&
-      needs.setup-checks.outputs.run_test == 'true' &&
-      needs.setup-checks.outputs.overcogged_changed == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 15
-    steps:
-      - id: ci-token
-        uses: actions/create-github-app-token@v1
-        with:
-          app-id: ${{ env.CI_APP_ID }}
-          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
-      - uses: actions/checkout@v6
-        with:
-          token: ${{ steps.ci-token.outputs.token }}
-
-      - name: Setup Environment
-        uses: ./.github/actions/setup-environment
-        with:
-          install-mode: "runtime"
-
-      - name: Run Overcogged production gate
-        run: |
-          ./tools/run.py overcogged.production_gate \
-            release_suite=default \
-            release_seeds=7,11,13 \
-            release_episodes_per_seed=2 \
-            max_steps=300 \
-            num_agents=1 \
-            release_min_pass_rate=1.0 \
-            output_json=artifacts/overcogged/production_gate.json \
-            print_json=false
-
-      - name: Upload Overcogged production gate report
-        uses: actions/upload-artifact@v4
-        with:
-          name: overcogged-production-gate
-          path: artifacts/overcogged/production_gate.json
-          if-no-files-found: error
-
   cpp-tests:
     name: "Tests - C++ and Nim"
     needs: setup-checks
@@ -444,7 +387,6 @@ jobs:
         js-tests,
         cpp-tests,
         recipe-tests,
-        overcogged-production-gate,
         lint,
         type-check,
         cogames-docsync,
