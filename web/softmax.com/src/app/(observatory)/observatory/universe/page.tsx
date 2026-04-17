@@ -155,7 +155,7 @@ function seasonStatusClasses(status: string) {
     case "in_progress":
       return "border border-emerald-400/25 bg-emerald-500/14 text-emerald-900 dark:border-emerald-500/25 dark:bg-emerald-500/18 dark:text-emerald-100";
     case "complete":
-      return "border border-blue-400/25 bg-blue-500/14 text-blue-900 dark:border-blue-500/25 dark:bg-blue-500/18 dark:text-blue-100";
+      return "border border-ink-navy/20 bg-ink-navy/10 text-ink-navy dark:border-ink-navy/25 dark:bg-ink-navy/15 dark:text-slate-100";
     default:
       return "border border-slate-400/25 bg-slate-500/14 text-slate-900 dark:border-slate-500/25 dark:bg-slate-500/18 dark:text-slate-100";
   }
@@ -507,7 +507,7 @@ export default async function UniversePage() {
             </div>
             <div className="relative flex flex-1 flex-col gap-3">
               <div className="space-y-2">
-                <h1 className="text-foreground text-2xl leading-tight font-bold tracking-tight">
+                <h1 className="text-foreground font-serif text-2xl leading-tight font-bold tracking-tight">
                   {formatUniverseHeroTitle(teamSeason.display_name)}
                 </h1>
                 <p className="text-foreground-subtle max-w-2xl text-sm leading-5">

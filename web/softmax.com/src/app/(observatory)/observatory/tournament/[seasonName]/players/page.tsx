@@ -1,5 +1,8 @@
 import { createLoader, parseAsString } from "nuqs/server";
 
+import { auth } from "@/lib/auth";
+
+import { CopyCodeBlock } from "@observatory/components/CopyCodeBlock";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
 import { getRepo } from "@observatory/lib/repo/server";
 import {
@@ -16,10 +19,6 @@ import {
   type PlayersTableRow,
   type PlayersTableStageCell,
 } from "./PlayersSortableTable";
-import {
-  PlayersStageScoreChart,
-  type PolicyStageSeries,
-} from "./PlayersStageScoreChart";
 import { compareMissingLast } from "./scoreSort";
 import { SubmitForm } from "./SubmitForm";
 
@@ -74,11 +73,16 @@ export default async function PlayersPage({
   const { seasonName } = await params;
   const parsed = await parseSearchParams(searchParams);
   const repo = await getRepo();
-  const [season, policies, stageContext] = await Promise.all([
+  const [session, season, policies, stageContext] = await Promise.all([
+    auth(),
     repo.getSeason(seasonName),
     repo.getSeasonPolicies(seasonName),
     getSeasonStageContext(repo, seasonName, parsed.stage),
   ]);
+  const myPolicies = session?.user?.id
+    ? await repo.getSeasonPolicies(seasonName, { mine: true })
+    : [];
+  const myPolicyIds = myPolicies.map((p) => p.policy.id);
   const existingPolicyVersionIds = new Set(policies.map((p) => p.policy.id));
   const selectedStage = stageContext.selectedStage;
   const selectedFlowStage = selectedStage
@@ -268,13 +272,6 @@ export default async function PlayersPage({
   const defaultSortedPolicies = shouldRenderPlayerTable
     ? [...policies].sort(defaultPolicySort)
     : policies;
-  const chartStages = shouldRenderPlayerTable
-    ? poolNames.map((poolName) => ({
-        key: poolName,
-        label: stageLabelByPool.get(poolName) ?? poolName,
-        selected: selectedDisplayStage === poolName,
-      }))
-    : [];
   const stageColumns = shouldRenderPlayerTable
     ? poolNames.map((poolName) => ({
         key: poolName,
@@ -336,22 +333,6 @@ export default async function PlayersPage({
         };
       })
     : [];
-  const chartSeries: PolicyStageSeries[] = shouldRenderPlayerTable
-    ? tableRows.map((row) => ({
-        policyId: row.policyId,
-        policyLabel: row.policyLabel,
-        points: poolNames.map((poolName) => {
-          const stage = row.stages[poolName];
-          return {
-            stageKey: poolName,
-            mean: stage?.hasPool ? stage.mean : null,
-            percentiles: stage?.hasPool ? stage.percentiles : null,
-            matches: stage?.hasPool ? stage.completed : 0,
-          };
-        }),
-      }))
-    : [];
-
   return (
     <div className="space-y-4">
       <ServerDebugDrain />
@@ -365,13 +346,56 @@ export default async function PlayersPage({
         </div>
       ) : (
         <div className="space-y-4">
-          <PlayersStageScoreChart stages={chartStages} series={chartSeries} />
+          {season?.status === "complete" ? (
+            myPolicyIds.length > 0 ? (
+              <p className="text-foreground-muted text-sm">
+                This tournament is complete. You had{" "}
+                <a
+                  href="#my-first-row"
+                  className="font-semibold underline decoration-1 underline-offset-2"
+                >
+                  {myPolicyIds.length} polic
+                  {myPolicyIds.length === 1 ? "y" : "ies"}
+                </a>{" "}
+                entered.
+              </p>
+            ) : null
+          ) : myPolicyIds.length > 0 ? (
+            <div className="space-y-2">
+              <p className="text-foreground text-sm">
+                You have{" "}
+                <a
+                  href="#my-first-row"
+                  className="font-semibold underline decoration-1 underline-offset-2"
+                >
+                  {myPolicyIds.length} polic
+                  {myPolicyIds.length === 1 ? "y" : "ies"}
+                </a>{" "}
+                in this tournament.
+              </p>
+              <CopyCodeBlock
+                label="Submit a new version from Claude Code"
+                code='cogames upload --policy "class=your.PolicyClass" --name "$USER.my-policy"'
+              />
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-foreground text-sm">
+                <span className="font-semibold">Join the tournament</span> —
+                build a policy in Claude Code, then submit it:
+              </p>
+              <CopyCodeBlock code='cogames upload --policy "class=your.PolicyClass" --name "$USER.my-policy"' />
+            </div>
+          )}
           <PlayersSortableTable
             seasonName={seasonName}
             hasTournamentProgress={Boolean(stageContext.progress)}
             showEnteredColumn={false}
             columns={stageColumns}
             rows={tableRows}
+            highlightedPolicyIds={myPolicyIds}
+            initialFocusedPolicyIds={myPolicyIds}
+            firstHighlightedRowId="my-first-row"
           />
         </div>
       )}

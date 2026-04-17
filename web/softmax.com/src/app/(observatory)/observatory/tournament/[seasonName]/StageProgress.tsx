@@ -12,20 +12,6 @@ import {
 
 import { resolveSelectedStage } from "./stageSelection";
 
-const ChevronRight: FC<{ className?: string }> = ({ className }) => (
-  <svg
-    viewBox="0 0 16 16"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={2}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M6 4l4 4-4 4" />
-  </svg>
-);
-
 type ProgressStage = ProgressResponse["stage_flow"][number];
 
 type StageGroup = {
@@ -50,12 +36,37 @@ function groupStages(
   return groups;
 }
 
+function formatCount(count: number | null, label: string): string {
+  if (count === null) return "";
+  return `${count.toLocaleString()} ${label}`;
+}
+
+type PodiumEntry = {
+  rank: number;
+  name: string | null;
+  version: number | null;
+};
+
+function formatEntryLabel(entry: PodiumEntry): string {
+  const name = entry.name ?? "?";
+  return entry.version != null ? `${name}:v${entry.version}` : name;
+}
+
 export const StageProgress: FC<{
   stageFlow: ProgressStage[];
   stages: StageStats[];
   defaultStage: string;
   started: boolean;
-}> = ({ stageFlow, stages, defaultStage, started }) => {
+  stagePodiums?: Record<string, PodiumEntry[]>;
+  scorePoliciesPool?: string;
+}> = ({
+  stageFlow,
+  stages,
+  defaultStage,
+  started,
+  stagePodiums,
+  scorePoliciesPool,
+}) => {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -79,6 +90,10 @@ export const StageProgress: FC<{
 
   const groups = useMemo(() => groupStages(progressItems), [progressItems]);
 
+  const finalPodium = scorePoliciesPool
+    ? (stagePodiums?.[scorePoliciesPool] ?? [])
+    : [];
+
   const onSelect = (stage: string) => {
     startTransition(() => {
       const nextParams = new URLSearchParams(searchParams?.toString() ?? "");
@@ -94,167 +109,152 @@ export const StageProgress: FC<{
     });
   };
 
-  const formatCount = (count: number | null) =>
-    count === null ? "—" : count.toLocaleString();
-  const formatMatchCount = (stage: { status: string; matchCount: number }) =>
-    stage.status === "pending" ? "—" : stage.matchCount.toLocaleString();
-
   return (
-    <div className="border-border space-y-3 rounded-md border px-3 py-2">
-      <div className="overflow-x-auto pb-1">
-        <div className="space-y-1">
-          <div className="flex items-end gap-2">
-            {groups.map((group, gi) => (
-              <Fragment
-                key={group.label ?? `ungrouped-${group.items[0].index}`}
-              >
-                {gi > 0 && <div className="w-3.5 shrink-0" />}
-                <div className="flex shrink-0 gap-1">
-                  {group.items.map((item, idx) => (
-                    <Fragment key={item.index}>
-                      {idx > 0 && <div className="w-3 shrink-0" />}
-                      <div className="w-[5.75rem] shrink-0">
-                        {idx === 0 && group.label && (
-                          <div className="text-foreground-subtle mb-1 px-1 text-[10px] font-semibold tracking-wide uppercase">
-                            {group.label}
-                          </div>
-                        )}
-                      </div>
-                    </Fragment>
-                  ))}
-                </div>
-              </Fragment>
-            ))}
-          </div>
-          <div className="flex items-center gap-2">
-            {groups.map((group, gi) => (
-              <Fragment
-                key={group.label ?? `ungrouped-${group.items[0].index}`}
-              >
-                {gi > 0 && (
-                  <div
-                    aria-hidden="true"
-                    className="text-foreground-muted shrink-0 select-none"
+    <div className="space-y-3 pt-1">
+      {/* Vertical stage list */}
+      <div className="space-y-0.5">
+        {groups.map((group) => (
+          <Fragment key={group.label ?? `ungrouped-${group.items[0].index}`}>
+            {group.items.map((stage) => {
+              const isSelected =
+                selectedProgressItem?.inputPool === stage.inputPool;
+              const isActive = stage.status === "active";
+              const isComplete = stage.status === "complete";
+              const isPending = stage.status === "pending";
+              const isFinalStage = stage.inputPool === scorePoliciesPool;
+              const rawTitle = group.label
+                ? stage.title.slice(stage.title.indexOf(":") + 1).trim()
+                : stage.title;
+              const shortTitle =
+                rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
+
+              const countStr = formatCount(
+                stage.entrantCount,
+                stage.entrantLabel.toLowerCase().replace("starting ", ""),
+              );
+              const pctStr =
+                isActive && stage.completionPct > 0
+                  ? `${stage.completionPct.toFixed(0)}%`
+                  : null;
+
+              // Per-stage: only #1 and #2 (not for final scoring stage)
+              const podium = !isFinalStage
+                ? stagePodiums?.[stage.inputPool]
+                : undefined;
+
+              return (
+                <div
+                  key={stage.index}
+                  className="flex items-baseline gap-1 py-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelect(stage.inputPool)}
+                    title={stage.description}
+                    className={clsx(
+                      "inline-flex shrink-0 cursor-pointer items-baseline gap-2 border-0 bg-transparent px-1 text-left text-sm transition-colors",
+                      isSelected && "underline decoration-1 underline-offset-4",
+                      isSelected ? "font-semibold" : "font-medium",
+                      isActive && "text-ink-sage dark:text-ink-sage",
+                      isComplete && !isSelected && "text-ink-navy/70",
+                      isComplete &&
+                        isSelected &&
+                        "text-ink-navy dark:text-ink-navy",
+                      isPending && "text-foreground-muted",
+                      !isSelected &&
+                        isActive &&
+                        "hover:text-ink-sage dark:hover:text-ink-sage",
+                      !isSelected && isPending && "hover:text-foreground",
+                      !isSelected &&
+                        isComplete &&
+                        "hover:text-ink-navy dark:hover:text-ink-navy",
+                    )}
                   >
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </div>
-                )}
-                <div className="flex shrink-0 items-center gap-1">
-                  {group.items.map((stage, idx) => {
-                    const isPending = stage.status === "pending";
-                    const isSelected =
-                      selectedProgressItem?.inputPool === stage.inputPool;
-                    const rawTitle = group.label
-                      ? stage.title.slice(stage.title.indexOf(":") + 1).trim()
-                      : stage.title;
-                    const shortTitle =
-                      rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
-                    const selectedRingClass = !isSelected
-                      ? "opacity-70 hover:opacity-100"
-                      : "opacity-100 shadow-none";
-                    const toneClass = isSelected
-                      ? stage.status === "active"
-                        ? "border-2 border-border-strong bg-green-100 text-green-950 dark:bg-green-500/25 dark:text-green-100"
-                        : stage.status === "complete"
-                          ? "border-2 border-border-strong bg-blue-100 text-blue-950 dark:bg-blue-500/25 dark:text-blue-100"
-                          : "border-2 border-border-strong bg-surface-alt text-foreground"
-                      : stage.status === "active"
-                        ? "border-green-900/60 bg-green-950/15 text-foreground-muted hover:border-green-700 hover:bg-green-950/25 hover:text-foreground"
-                        : stage.status === "complete"
-                          ? "border-blue-900/60 bg-blue-950/15 text-foreground-muted hover:border-blue-700 hover:bg-blue-950/25 hover:text-foreground"
-                          : "border-border bg-surface text-foreground-muted hover:bg-surface-alt hover:text-foreground";
-                    const statusLabel =
-                      stage.status === "active"
-                        ? "active"
-                        : !started && isSelected
-                          ? "not started"
-                          : null;
-                    return (
-                      <Fragment key={stage.index}>
-                        {idx > 0 && (
-                          <div
-                            aria-hidden="true"
-                            className="text-foreground-muted shrink-0 select-none"
-                          >
-                            <ChevronRight className="h-3 w-3" />
-                          </div>
-                        )}
-                        <div className="w-[5.75rem] shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => onSelect(stage.inputPool)}
-                            title={`${stage.index}. ${stage.title}`}
-                            className={clsx(
-                              "min-h-[2.5rem] w-full rounded-md border px-2 py-1.5 text-left transition-[background-color,border-color,opacity,box-shadow]",
-                              "cursor-pointer",
-                              isPending ? "saturate-75" : "",
-                              selectedRingClass,
-                              toneClass,
-                            )}
-                          >
-                            <div className="flex items-start gap-1.5">
-                              <span className="bg-surface-alt text-foreground-muted rounded px-1 py-0.5 text-[10px] font-semibold">
-                                {stage.index}
-                              </span>
-                              <div className="text-[11px] leading-4 font-semibold break-words whitespace-normal">
-                                {shortTitle}
-                              </div>
-                            </div>
-                          </button>
-                          {statusLabel && (
-                            <div className="mt-1">
-                              <span
-                                className={clsx(
-                                  "pointer-events-none rounded px-1.5 py-0.5 text-[10px] font-medium select-none",
-                                  statusLabel === "active"
-                                    ? "bg-green-200 text-green-900 dark:bg-green-900 dark:text-green-100"
-                                    : "bg-surface-alt text-foreground-muted",
-                                )}
-                              >
-                                {statusLabel}
-                              </span>
-                            </div>
+                    <span className="w-3 shrink-0 text-center text-[10px]">
+                      {isComplete && (
+                        <span className="text-ink-navy dark:text-ink-navy">
+                          ✓
+                        </span>
+                      )}
+                      {isActive && (
+                        <span className="ink-pulse text-ink-sage dark:text-ink-sage">
+                          ●
+                        </span>
+                      )}
+                      {isPending && (
+                        <span className="text-foreground-muted">○</span>
+                      )}
+                    </span>
+                    <span>
+                      {shortTitle}
+                      {countStr && (
+                        <span
+                          className={clsx(
+                            "ml-1 text-xs font-normal",
+                            isSelected ? "opacity-70" : "opacity-50",
                           )}
-                        </div>
-                      </Fragment>
-                    );
-                  })}
+                        >
+                          ({countStr}
+                          {pctStr && <> · {pctStr}</>}
+                          {isActive && (
+                            <span className="ink-pulse text-ink-sage dark:text-ink-sage ml-1">
+                              Live
+                            </span>
+                          )}
+                          )
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                  {/* Inline #1 #2 for non-final completed stages */}
+                  {podium && podium.length > 0 && (
+                    <span className="text-foreground-muted/40 inline-flex items-baseline gap-2.5 text-xs">
+                      {podium.slice(0, 2).map((entry) => (
+                        <span key={entry.rank} className="whitespace-nowrap">
+                          <span className="font-semibold">#{entry.rank}</span>{" "}
+                          {formatEntryLabel(entry)}
+                        </span>
+                      ))}
+                    </span>
+                  )}
                 </div>
-              </Fragment>
-            ))}
-          </div>
-        </div>
+              );
+            })}
+          </Fragment>
+        ))}
       </div>
-      {selectedProgressItem && (
-        <div className="px-1">
-          <div className="text-foreground-muted text-sm">
-            {selectedProgressItem.description}
+
+      {/* Final podium — full visual treatment */}
+      {finalPodium.length > 0 && (
+        <div className="border-border border-t pt-3">
+          <div className="text-foreground-muted mb-2 text-[10px] font-semibold tracking-widest uppercase">
+            Final Standing
           </div>
-          <div className="text-foreground-muted mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-            {selectedProgressItem.showMatchCount && (
-              <span>
-                <span className="text-foreground-subtle">Matches:</span>{" "}
-                {formatMatchCount(selectedProgressItem)}
-              </span>
-            )}
-            <span>
-              <span className="text-foreground-subtle">
-                {selectedProgressItem.entrantLabel}:
-              </span>{" "}
-              {formatCount(selectedProgressItem.entrantCount)}
-            </span>
-            <span>
-              <span className="text-foreground-subtle">
-                {selectedProgressItem.exitLabel}:
-              </span>{" "}
-              {formatCount(selectedProgressItem.exitCount)}
-            </span>
-            {selectedProgressItem.status === "active" && (
-              <span>
-                <span className="text-foreground-subtle">Completion:</span>{" "}
-                {selectedProgressItem.completionPct.toFixed(0)}%
-              </span>
-            )}
+          <div className="space-y-1">
+            {finalPodium.map((entry, i) => (
+              <div key={entry.rank} className="flex items-baseline gap-2">
+                <span
+                  className={clsx(
+                    "w-5 shrink-0 text-right font-serif text-sm font-bold",
+                    i === 0
+                      ? "text-ink-gold"
+                      : i === 1
+                        ? "text-foreground-muted"
+                        : "text-foreground-muted/60",
+                  )}
+                >
+                  #{entry.rank}
+                </span>
+                <span
+                  className={clsx(
+                    "text-sm",
+                    i === 0 ? "text-foreground font-semibold" : "font-medium",
+                  )}
+                >
+                  {formatEntryLabel(entry)}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       )}

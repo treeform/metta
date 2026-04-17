@@ -349,7 +349,7 @@ export function AccountCard({
                 href="/terms"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-semibold text-[#1a3875] underline"
+                className="text-ink-navy font-semibold underline"
               >
                 Terms of Service
               </a>
@@ -358,7 +358,7 @@ export function AccountCard({
                 href="/privacy"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-semibold text-[#1a3875] underline"
+                className="text-ink-navy font-semibold underline"
               >
                 Privacy Policy
               </a>

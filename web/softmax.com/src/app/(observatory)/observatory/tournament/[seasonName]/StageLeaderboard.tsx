@@ -49,7 +49,7 @@ const LeaderboardTable = <Row,>({
   }
 
   return (
-    <Table>
+    <Table theme="ink">
       <TableHeader>
         {columns.map((column) => (
           <TH key={column.key} className={column.className}>
@@ -146,8 +146,8 @@ const teamColumns: LeaderboardColumn<TeamSummary>[] = [
       <span
         className={
           team.eliminated
-            ? "rounded bg-red-100 px-2 py-1 text-xs font-medium text-red-800 dark:bg-red-900/30 dark:text-red-400"
-            : "rounded bg-green-100 px-2 py-1 text-xs font-medium text-green-800 dark:bg-green-900/30 dark:text-green-400"
+            ? "bg-ink-terracotta/10 text-ink-terracotta rounded px-2 py-1 text-xs font-medium"
+            : "bg-ink-sage/10 text-ink-sage rounded px-2 py-1 text-xs font-medium"
         }
       >
         {team.eliminated ? "Eliminated" : "Alive"}
@@ -268,7 +268,7 @@ function getScorePolicyColumns(
                     Array.from({ length: missingCount }, (_value, index) => (
                       <span
                         key={`${entry.policy.id}-missing-${index}`}
-                        className="text-red-600/80 dark:text-red-400/80"
+                        className="text-ink-terracotta/80"
                         title="Missing team appearance penalty (n+1)"
                       >
                         {entry.team_ranks.length > 0 || index > 0 ? ", " : ""}+

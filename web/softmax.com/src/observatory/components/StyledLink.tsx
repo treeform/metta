@@ -10,8 +10,8 @@ export const StyledLink: FC<
     className={clsx(
       className,
       theme === "normal"
-        ? "text-[var(--accent-strong)] no-underline hover:text-[var(--accent)] hover:underline"
-        : "text-foreground no-underline transition-colors hover:text-[var(--accent)]",
+        ? "text-accent-strong hover:text-accent no-underline hover:underline"
+        : "text-foreground hover:text-accent no-underline transition-colors",
     )}
   />
 );

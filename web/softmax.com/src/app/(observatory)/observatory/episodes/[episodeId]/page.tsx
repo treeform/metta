@@ -40,35 +40,30 @@ export default async function EpisodeDetailPage(
   return (
     <StandardPageLayout>
       <ServerDebugDrain />
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <p className="text-foreground-muted text-xs font-semibold tracking-wide uppercase">
-            Episode
-          </p>
-          <h1 className="text-foreground text-2xl font-semibold break-all">
-            {episodeId}
-          </h1>
-          <div className="text-foreground-muted flex flex-wrap gap-3 text-sm">
-            <span title={formatDate(episode.created_at)}>
-              Created: {formatRelativeTime(episode.created_at)}
-            </span>
-            {isSoftmaxTeamMember && episode.job_id && (
-              <a
-                href={episodeJobsRoute({ jobId: episode.job_id })}
-                className="text-blue-600 hover:underline"
-              >
-                Job: {episode.job_id.slice(0, 8)}
-              </a>
-            )}
-            <span className="text-foreground-muted flex items-center gap-1">
-              Episode ID:
-              <span className="text-foreground-subtle font-mono text-xs">
-                {episodeId}
-              </span>
-            </span>
-          </div>
-        </div>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 className="text-foreground font-serif text-xl font-semibold">
+          Episode
+        </h1>
+        <span className="text-foreground-muted font-mono text-xs">
+          {episodeId}
+        </span>
+        <span
+          className="text-foreground-muted text-sm"
+          title={formatDate(episode.created_at)}
+        >
+          {formatRelativeTime(episode.created_at)}
+        </span>
+        {isSoftmaxTeamMember && episode.job_id && (
+          <a
+            href={episodeJobsRoute({ jobId: episode.job_id })}
+            className="text-ink-navy text-sm hover:underline"
+          >
+            Job: {episode.job_id.slice(0, 8)}
+          </a>
+        )}
       </div>
+
+      <ReplayViewer replayUrl={episode.replay_url} />
 
       <GameStats attributes={episode.attributes} />
       {isSoftmaxTeamMember ? (
@@ -80,10 +75,6 @@ export default async function EpisodeDetailPage(
           <JobsTable jobs={jobs} />
         </Card>
       )}
-
-      <Card title="Replay">
-        <ReplayViewer replayUrl={episode.replay_url} label="Episode replay" />
-      </Card>
 
       <div className="bg-surface border-border rounded-lg border shadow-sm">
         <div className="space-y-6 p-5">

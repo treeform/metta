@@ -153,7 +153,7 @@ const ExpandDownloadRow: FC<{
     <span className="flex justify-end gap-1.5">
       <button
         onClick={onToggle}
-        className="cursor-pointer border-none bg-transparent p-0 text-blue-600 hover:underline"
+        className="text-ink-navy cursor-pointer border-none bg-transparent p-0 hover:underline"
       >
         {show ? "Collapse" : "Expand"}
       </button>
@@ -169,7 +169,7 @@ const ExpandDownloadRow: FC<{
           a.click();
           URL.revokeObjectURL(url);
         }}
-        className="cursor-pointer border-none bg-transparent p-0 text-blue-600 hover:underline"
+        className="text-ink-navy cursor-pointer border-none bg-transparent p-0 hover:underline"
       >
         Download
       </button>
@@ -197,7 +197,7 @@ const ExpansionPanel: FC<{
               setCopied(true);
               setTimeout(() => setCopied(false), 1500);
             }}
-            className="cursor-pointer border-none bg-transparent p-0 text-xs text-blue-600 hover:underline"
+            className="text-ink-navy cursor-pointer border-none bg-transparent p-0 text-xs hover:underline"
           >
             {copied ? "Copied!" : "Copy"}
           </button>
@@ -620,7 +620,7 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                     href={normalizeReplayUrl(job.episode.replay_url)!}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-blue-600 hover:underline"
+                    className="text-ink-navy hover:underline"
                   >
                     MS
                   </a>
@@ -655,7 +655,7 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                         href={`https://github.com/${METTA_GITHUB_ORGANIZATION}/${METTA_GITHUB_REPO}/commit/${gitCommit}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-mono text-xs text-blue-600 hover:underline"
+                        className="text-ink-navy font-mono text-xs hover:underline"
                       >
                         {gitCommit.slice(0, 7)}
                       </a>
@@ -706,7 +706,7 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                       <span className="flex justify-end gap-1.5">
                         <button
                           onClick={() => setShowSpec(!showSpec)}
-                          className="cursor-pointer border-none bg-transparent p-0 text-blue-600 hover:underline"
+                          className="text-ink-navy cursor-pointer border-none bg-transparent p-0 hover:underline"
                         >
                           {showSpec ? "Collapse" : "Expand"}
                         </button>
@@ -723,7 +723,7 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                             a.click();
                             URL.revokeObjectURL(url);
                           }}
-                          className="cursor-pointer border-none bg-transparent p-0 text-blue-600 hover:underline"
+                          className="text-ink-navy cursor-pointer border-none bg-transparent p-0 hover:underline"
                         >
                           Download
                         </button>
@@ -733,7 +733,7 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                   <LabelRow label="Local reproduce command">
                     <CopyButton
                       text={`./tools/run.py recipes.experiment.episode_runner.repro source=${job.id}`}
-                      className="text-blue-600 hover:underline"
+                      className="text-ink-navy hover:underline"
                       title="Copy local repro command"
                     >
                       <span>Copy</span>
@@ -778,11 +778,11 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                         <button
                           onClick={openTraceViewer}
                           disabled={traceLoading}
-                          className="cursor-pointer border-none bg-transparent p-0 text-blue-600 hover:underline disabled:cursor-default disabled:opacity-50"
+                          className="text-ink-navy cursor-pointer border-none bg-transparent p-0 hover:underline disabled:cursor-default disabled:opacity-50"
                         >
                           {traceLoading ? (
                             <span className="inline-flex items-center gap-1">
-                              <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-400 border-t-transparent" />
+                              <span className="border-ink-navy inline-block h-3 w-3 animate-spin rounded-full border-2 border-t-transparent" />
                               Loading
                             </span>
                           ) : (
@@ -791,7 +791,7 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                         </button>
                         <button
                           onClick={downloadTrace}
-                          className="cursor-pointer border-none bg-transparent p-0 text-blue-600 hover:underline"
+                          className="text-ink-navy cursor-pointer border-none bg-transparent p-0 hover:underline"
                         >
                           Download
                         </button>
@@ -804,11 +804,11 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                         <button
                           onClick={openSetupTraceViewer}
                           disabled={setupTraceLoading}
-                          className="cursor-pointer border-none bg-transparent p-0 text-blue-600 hover:underline disabled:cursor-default disabled:opacity-50"
+                          className="text-ink-navy cursor-pointer border-none bg-transparent p-0 hover:underline disabled:cursor-default disabled:opacity-50"
                         >
                           {setupTraceLoading ? (
                             <span className="inline-flex items-center gap-1">
-                              <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-400 border-t-transparent" />
+                              <span className="border-ink-navy inline-block h-3 w-3 animate-spin rounded-full border-2 border-t-transparent" />
                               Loading
                             </span>
                           ) : (
@@ -817,7 +817,7 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                         </button>
                         <button
                           onClick={downloadSetupTrace}
-                          className="cursor-pointer border-none bg-transparent p-0 text-blue-600 hover:underline"
+                          className="text-ink-navy cursor-pointer border-none bg-transparent p-0 hover:underline"
                         >
                           Download
                         </button>
@@ -840,7 +840,7 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                               setShowLogs(!showLogs);
                             }
                           }}
-                          className="cursor-pointer border-none bg-transparent p-0 text-blue-600 hover:underline"
+                          className="text-ink-navy cursor-pointer border-none bg-transparent p-0 hover:underline"
                         >
                           {showLogs ? "Collapse" : "Expand"}
                         </button>
@@ -868,7 +868,7 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                                 });
                             }
                           }}
-                          className="cursor-pointer border-none bg-transparent p-0 text-blue-600 hover:underline"
+                          className="text-ink-navy cursor-pointer border-none bg-transparent p-0 hover:underline"
                         >
                           Download
                         </button>
@@ -898,7 +898,7 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                               }
                             }}
                             disabled={isLoading}
-                            className="cursor-pointer border-none bg-transparent p-0 text-blue-600 hover:underline disabled:opacity-50"
+                            className="text-ink-navy cursor-pointer border-none bg-transparent p-0 hover:underline disabled:opacity-50"
                           >
                             {isLoading
                               ? "Loading..."

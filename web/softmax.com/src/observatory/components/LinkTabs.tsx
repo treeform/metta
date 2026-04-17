@@ -64,7 +64,7 @@ export const LinkTabs: FC<LinkTabsProps> = ({
           className={clsx(
             "rounded-full border px-4 py-2 text-sm font-medium no-underline",
             pathname === tab.href.split("?")[0]
-              ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+              ? "border-accent bg-accent-soft text-accent-strong"
               : "border-border-strong text-foreground-subtle hover:bg-surface-alt hover:text-foreground border",
           )}
         >

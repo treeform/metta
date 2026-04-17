@@ -21,7 +21,7 @@ export default function NotFound() {
           className={clsx(
             "rounded-lg border-2 border-[#0e2758] bg-[#0e2758]",
             "px-6 py-2",
-            "font-semibold text-[#fffdf4]! transition-all hover:-translate-y-1 hover:bg-[#1a3875] hover:no-underline hover:shadow-lg",
+            "hover:bg-ink-navy font-semibold text-[#fffdf4]! transition-all hover:-translate-y-1 hover:no-underline hover:shadow-lg",
           )}
         >
           return home

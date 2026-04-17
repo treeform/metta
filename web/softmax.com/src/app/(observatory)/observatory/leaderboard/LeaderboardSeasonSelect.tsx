@@ -34,7 +34,7 @@ const EPISODE_RUNNER_GHCR_URL =
 
 const actionButtonClass =
   "inline-flex cursor-pointer items-center rounded-md border px-2 py-0.75 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50";
-const accentButtonClass = `${actionButtonClass} border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)] hover:border-[var(--accent-strong)] hover:bg-[color:color-mix(in_srgb,var(--accent-soft)_55%,white)]`;
+const accentButtonClass = `${actionButtonClass} border-accent bg-accent-soft text-accent-strong hover:border-accent-strong hover:bg-[color:color-mix(in_srgb,var(--accent-soft)_55%,white)]`;
 const tertiaryButtonClass = `${actionButtonClass} border-border-strong bg-transparent px-3 py-1 text-sm text-foreground-muted hover:bg-surface-alt hover:text-foreground`;
 
 const ChevronDown: FC = () => (
@@ -332,7 +332,7 @@ export const LeaderboardSeasonSelect: FC<LeaderboardSeasonSelectProps> = ({
                   href={compatGhcrHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[var(--accent)] no-underline hover:underline"
+                  className="text-accent no-underline hover:underline"
                 >
                   GHCR
                 </a>
@@ -662,7 +662,7 @@ export const LeaderboardSeasonAdminControls: FC<{
                 href={compatGhcrHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[var(--accent)] no-underline hover:underline"
+                className="text-accent no-underline hover:underline"
               >
                 GHCR
               </a>

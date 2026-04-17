@@ -65,7 +65,7 @@ export const PolicyVersionAssayCard: FC<{
                 <TD>
                   {run.completed_jobs}/{run.total_jobs}
                   {run.failed_jobs > 0 && (
-                    <span className="ml-1 text-red-500">
+                    <span className="text-ink-terracotta ml-1">
                       ({run.failed_jobs} failed)
                     </span>
                   )}

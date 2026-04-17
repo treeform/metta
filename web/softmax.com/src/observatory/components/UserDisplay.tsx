@@ -24,7 +24,7 @@ export const UserDisplay: FC<{ user?: UserRow | null; userId: string }> = ({
             <div className="text-foreground-muted">{user.email}</div>
           )}
           {user?.is_softmax_team_member && (
-            <span className="inline-flex items-center self-start rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-strong)]">
+            <span className="border-accent bg-accent-soft text-accent-strong inline-flex items-center self-start rounded border px-1.5 py-0.5 text-[10px] font-medium">
               Softmax Team
             </span>
           )}

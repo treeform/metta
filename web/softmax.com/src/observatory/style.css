@@ -9,21 +9,30 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #f9fafb;
-  --surface: #ffffff;
-  --surface-alt: #f3f4f6;
+  --bg: #fffdf4;
+  --surface: #fffaf0;
+  --surface-alt: #f8f6ef;
   --fg: #111827;
-  --fg-muted: #6b7280;
-  --fg-subtle: #374151;
-  --border: #e5e7eb;
-  --border-strong: #d1d5db;
-  --border-subtle: #f3f4f6;
+  --fg-muted: #999999;
+  --fg-subtle: #555555;
+  --border: #e4dac8;
+  --border-strong: #d4c9b5;
+  --border-subtle: #f0ebe1;
   --accent: #859ebe;
-  --accent-strong: #6f86a3;
+  --accent-strong: #1a3875;
   --accent-soft: #eef2f7;
   --cta: #0e2758;
   --cta-hover: #1a3875;
   --cta-foreground: #fffdf4;
+  --ink-navy: #1a3875;
+  --ink-sage: #6e8050;
+  --ink-terracotta: #b36e4e;
+  --ink-gold: #d4a853;
+
+  /* v2 semantic aliases — ready for Tournament Architecture v2 (PR #11304) */
+  --streak: var(--ink-sage);
+  --breaking: var(--ink-terracotta);
+  --exclusive: #8f5b3f;
 }
 
 .dark {
@@ -42,9 +51,16 @@
   --cta: #bacbf5;
   --cta-hover: #9eb7df;
   --cta-foreground: #0e2758;
+  --ink-navy: #859ebe;
+  --ink-sage: #a3b88c;
+  --ink-terracotta: #b36e4e;
+  --ink-gold: #d4a853;
+  --exclusive: #c4896a;
 }
 
 @theme inline {
+  --font-sans: "Merriweather Sans", sans-serif;
+  --font-serif: "Merriweather", serif;
   --color-background: var(--bg);
   --color-surface: var(--surface);
   --color-surface-alt: var(--surface-alt);
@@ -60,11 +76,24 @@
   --color-cta: var(--cta);
   --color-cta-hover: var(--cta-hover);
   --color-cta-foreground: var(--cta-foreground);
+  --color-ink-navy: var(--ink-navy);
+  --color-ink-sage: var(--ink-sage);
+  --color-ink-terracotta: var(--ink-terracotta);
+  --color-ink-gold: var(--ink-gold);
+  --color-streak: var(--streak);
+  --color-breaking: var(--breaking);
+  --color-exclusive: var(--exclusive);
 }
 
 @layer base {
   * {
     box-sizing: border-box;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
   }
 
   /* Observatory opts out of Tailwind preflight, so custom controls need a small base reset. */
@@ -91,7 +120,7 @@
 }
 
 body {
-  font-family: Arial, sans-serif;
+  font-family: "Merriweather Sans", sans-serif;
   padding: 0;
   margin: 0;
 }
@@ -112,6 +141,143 @@ body {
   to {
     opacity: 1;
   }
+}
+
+/* Live-data pulse for active tournament indicators */
+@keyframes ink-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.ink-pulse {
+  animation: ink-pulse 2s ease-in-out infinite;
+}
+
+/* Ink&Print: hand-drawn underline link */
+.ink-link {
+  color: var(--fg);
+  text-decoration: none;
+  line-height: 1;
+  padding-bottom: 0.06em;
+  position: relative;
+  display: inline-block;
+  transition: color 0.1s;
+  vertical-align: baseline;
+}
+.ink-link:visited {
+  color: var(--fg);
+}
+.ink-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.03em;
+  height: 0.24em;
+  background-color: currentColor;
+  -webkit-mask: url("/Assets/ul.svg") no-repeat bottom / 100% 100%;
+  mask: url("/Assets/ul.svg") no-repeat bottom / 100% 100%;
+  transition:
+    background-color 0.1s,
+    transform 0.1s;
+  transform-origin: bottom;
+}
+.ink-link:hover {
+  color: var(--accent);
+}
+.ink-link:hover::after {
+  transform: scaleY(1.05);
+}
+.dark .ink-link:hover {
+  color: var(--accent-strong);
+}
+
+/* Ink&Print: nav active link (hand-drawn SVG underline for navbar) */
+.ink-nav-active {
+  position: relative;
+}
+.ink-nav-active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(50% - 1.1em);
+  height: 0.22em;
+  background-color: var(--accent-strong);
+  -webkit-mask: url("/Assets/ul.svg") no-repeat bottom / 100% 100%;
+  mask: url("/Assets/ul.svg") no-repeat bottom / 100% 100%;
+}
+
+/* Ink&Print: table header cell — hand-drawn rule beneath each header */
+.ink-th {
+  position: relative;
+}
+.ink-th::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.18em;
+  background-color: var(--border-strong);
+  -webkit-mask: url("/Assets/ul.svg") no-repeat bottom / 100% 100%;
+  mask: url("/Assets/ul.svg") no-repeat bottom / 100% 100%;
+}
+
+/* Ink&Print: sorted column header underline — applied to the button/text, not the cell */
+.ink-th-sorted {
+  position: relative;
+  display: inline-block;
+}
+.ink-th-sorted::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.03em;
+  height: 0.18em;
+  background-color: currentColor;
+  -webkit-mask: url("/Assets/ul.svg") no-repeat bottom / 100% 100%;
+  mask: url("/Assets/ul.svg") no-repeat bottom / 100% 100%;
+}
+
+/* Ink&Print: horizontal scrollbar */
+.ink-scroll::-webkit-scrollbar {
+  height: 4px;
+}
+.ink-scroll::-webkit-scrollbar-track {
+  background: #f8f6ef;
+  border-radius: 2px;
+}
+.ink-scroll::-webkit-scrollbar-thumb {
+  background: rgba(179, 110, 78, 0.25);
+  border-radius: 2px;
+}
+.ink-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(179, 110, 78, 0.25) #f8f6ef;
+}
+
+/* Ink&Print: vertical scrollbar */
+.ink-scroll-y::-webkit-scrollbar {
+  width: 4px;
+}
+.ink-scroll-y::-webkit-scrollbar-track {
+  background: #f8f6ef;
+  border-radius: 2px;
+}
+.ink-scroll-y::-webkit-scrollbar-thumb {
+  background: rgba(179, 110, 78, 0.25);
+  border-radius: 2px;
+}
+.ink-scroll-y {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(179, 110, 78, 0.25) #f8f6ef;
 }
 
 /* react-select dark mode overrides */

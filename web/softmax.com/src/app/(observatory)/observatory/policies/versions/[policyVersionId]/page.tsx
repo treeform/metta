@@ -14,6 +14,7 @@ import { formatPolicyVersion } from "@observatory/utils/format";
 
 import { PolicyVersionAssayCard } from "./PolicyVersionAssayCard";
 import { PolicyVersionJobsCard } from "./PolicyVersionJobsCard";
+import { PolicyVersionStageChart } from "./PolicyVersionStageChart";
 import { PolicyVersionTournamentMembershipsCard } from "./PolicyVersionTournamentMembershipsCard";
 
 export default async function PolicyVersionPage(
@@ -43,7 +44,7 @@ export default async function PolicyVersionPage(
           <p className="text-foreground-muted text-xs font-semibold tracking-wide uppercase">
             Policy Version
           </p>
-          <h1 className="text-foreground text-2xl font-semibold">
+          <h1 className="text-foreground font-serif text-2xl font-semibold">
             {policyDisplay}
           </h1>
           <div className="text-foreground-muted flex flex-wrap gap-3 text-sm">
@@ -93,6 +94,10 @@ export default async function PolicyVersionPage(
           />
         </Suspense>
       ) : null}
+
+      <Suspense fallback={<Spinner />}>
+        <PolicyVersionStageChart policyVersionId={policyVersionId} />
+      </Suspense>
 
       <Suspense fallback={<Spinner />}>
         <PolicyVersionTournamentMembershipsCard

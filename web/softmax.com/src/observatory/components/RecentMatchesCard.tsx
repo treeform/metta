@@ -1,8 +1,6 @@
 import type { RecentMatchSummary } from "@observatory/lib/api";
 import { formatRelativeTime } from "@observatory/utils/datetime";
-
-import { Card } from "./Card";
-import { MatchStatusBadge } from "./MatchStatusBadge";
+import { formatVoRShort as formatVoR } from "@observatory/utils/formatVoR";
 
 export function RecentMatchesCard({
   matches,
@@ -10,43 +8,52 @@ export function RecentMatchesCard({
   matches: RecentMatchSummary[];
 }) {
   if (matches.length === 0) {
-    return (
-      <Card title="Recent Matches">
-        <p className="text-foreground-muted text-sm">No matches yet.</p>
-      </Card>
-    );
+    return null;
   }
 
+  const completed = matches.filter(
+    (m) => m.status === "completed" && m.score != null,
+  );
+  const avgVoR =
+    completed.length > 0
+      ? completed.reduce((sum, m) => sum + (m.score ?? 0), 0) / completed.length
+      : null;
+  const bestVoR =
+    completed.length > 0 ? Math.max(...completed.map((m) => m.score!)) : null;
+
+  const topMatches = [...completed]
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+    .slice(0, 5);
+
   return (
-    <Card title="Recent Matches">
-      <div className="space-y-3">
-        {matches.map((m) => (
+    <div>
+      <h2 className="text-foreground mb-1 text-lg font-semibold">
+        Recent Matches
+      </h2>
+      <p className="text-foreground-muted mb-3 text-sm">
+        {completed.length} played
+        {avgVoR != null ? ` \u00b7 avg VoR ${formatVoR(avgVoR)}` : ""}
+        {bestVoR != null ? ` \u00b7 best ${formatVoR(bestVoR)}` : ""}
+      </p>
+      <div className="space-y-2">
+        {topMatches.map((m) => (
           <div
             key={m.match_id}
-            className="border-border flex items-center justify-between gap-3 border-b pb-3 last:border-0 last:pb-0"
+            className="border-border flex items-center justify-between gap-3 border-b pb-2 last:border-0 last:pb-0"
           >
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <MatchStatusBadge status={m.status} />
-                <span className="text-foreground truncate text-sm font-medium">
-                  {m.policy_name} v{m.policy_version}
-                </span>
-              </div>
-              <div className="text-foreground-muted mt-0.5 text-xs">
-                {m.season_name} · {m.opponent_count} opponent
+              <span className="text-foreground text-sm font-medium">
+                {m.policy_name} v{m.policy_version}
+              </span>
+              <div className="text-foreground-muted text-xs">
+                {m.season_name} &middot; {m.opponent_count} opponent
                 {m.opponent_count !== 1 ? "s" : ""}
               </div>
             </div>
             <div className="shrink-0 text-right">
-              {m.score != null ? (
-                <span className="text-foreground text-sm font-medium">
-                  {m.score.toFixed(1)}
-                </span>
-              ) : (
-                <span className="text-foreground-muted text-sm">
-                  {"\u2014"}
-                </span>
-              )}
+              <span className="text-foreground text-sm font-medium">
+                {m.score != null ? formatVoR(m.score) : "\u2014"}
+              </span>
               <div className="text-foreground-muted text-xs">
                 {formatRelativeTime(m.created_at)}
               </div>
@@ -54,6 +61,6 @@ export function RecentMatchesCard({
           </div>
         ))}
       </div>
-    </Card>
+    </div>
   );
 }

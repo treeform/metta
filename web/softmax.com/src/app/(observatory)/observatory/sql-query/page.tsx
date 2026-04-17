@@ -174,8 +174,8 @@ export default function SQLQueryPage() {
 
             {/* Schema Info */}
             {tableSchema && !schemaLoading && (
-              <div className="mb-3 rounded border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-950">
-                <h4 className="mt-0 mb-2 text-xs font-semibold text-blue-800 dark:text-blue-300">
+              <div className="border-ink-navy/20 bg-ink-navy/5 dark:border-ink-navy/30 dark:bg-ink-navy/10 mb-3 rounded border p-3">
+                <h4 className="text-ink-navy dark:text-ink-navy mt-0 mb-2 text-xs font-semibold">
                   Schema for {tableSchema.table_name}
                 </h4>
                 <div className="text-xs leading-relaxed">
@@ -198,7 +198,7 @@ export default function SQLQueryPage() {
             {/* Query Input */}
             <div className="relative">
               <textarea
-                className="border-border bg-surface-alt text-foreground focus:bg-surface box-border min-h-[120px] w-full resize-y rounded border p-2.5 pr-36 pb-12 font-mono text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none"
+                className="border-border bg-surface-alt text-foreground focus:bg-surface focus:border-ink-navy/50 focus:ring-ink-navy/10 box-border min-h-[120px] w-full resize-y rounded border p-2.5 pr-36 pb-12 font-mono text-sm focus:ring-2 focus:outline-none"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
@@ -239,7 +239,7 @@ export default function SQLQueryPage() {
             </div>
 
             {queryState.type === "error" && (
-              <div className="mb-4 rounded border border-red-200 bg-red-50 p-4 text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-400">
+              <div className="border-ink-terracotta/20 bg-ink-terracotta/5 text-ink-terracotta mb-4 rounded border p-4">
                 <strong>Error:</strong> {queryState.error}
               </div>
             )}

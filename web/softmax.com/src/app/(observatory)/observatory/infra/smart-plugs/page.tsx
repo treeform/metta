@@ -71,7 +71,7 @@ export default function SmartPlugsPage() {
       <SoftmaxGuard>
         <div className="p-6">
           <h2 className="mb-2 text-xl font-semibold">Smart Plugs</h2>
-          <div className="mb-4 text-red-600">{error}</div>
+          <div className="text-ink-terracotta mb-4">{error}</div>
           <Button onClick={refresh} theme="primary">
             Retry
           </Button>
@@ -127,8 +127,8 @@ export default function SmartPlugsPage() {
                   plug.online == null
                     ? "bg-foreground-muted"
                     : plug.online
-                      ? "bg-green-500"
-                      : "bg-red-500";
+                      ? "bg-ink-sage"
+                      : "bg-ink-terracotta";
                 const powerLabel =
                   plug.is_on == null ? "Unknown" : plug.is_on ? "On" : "Off";
                 const apowerLabel =
@@ -167,7 +167,7 @@ export default function SmartPlugsPage() {
                           Turn On
                         </button>
                         <button
-                          className="rounded bg-red-600 px-3 py-1 text-white disabled:opacity-50"
+                          className="bg-ink-terracotta rounded px-3 py-1 text-white disabled:opacity-50"
                           onClick={() => handleToggle(plug, false)}
                           disabled={isBusy || loading}
                         >

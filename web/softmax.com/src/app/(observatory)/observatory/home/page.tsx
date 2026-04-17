@@ -1,6 +1,6 @@
 import { Metadata } from "next";
 import Link from "next/link";
-import { ReactNode } from "react";
+import { ReactNode, Suspense } from "react";
 
 import { AgentPromptCard, PromptCopyCard } from "@/components/PromptCopyCard";
 import { auth } from "@/lib/auth";
@@ -8,15 +8,22 @@ import { loadUserById } from "@/lib/user";
 import { InkSection } from "@observatory/components/InkSection";
 import { StandardPageLayout } from "@observatory/components/layouts/StandardPageLayout";
 import { MyDashboardContent } from "@observatory/components/MyDashboardContent";
-import type { MyHomeSummary, SeasonSummary } from "@observatory/lib/repo";
+import type {
+  FreeplayResultEntry,
+  LeaderboardEntry,
+  MyDashboardResponse,
+  MyHomeSummary,
+  SeasonMatchSummary,
+  SeasonSummary,
+} from "@observatory/lib/repo";
 import { getRepo } from "@observatory/lib/repo/server";
 import {
   myPoliciesRoute,
-  policyRoute,
   seasonLeaderboardRoute,
   seasonRoute,
   tournamentRoute,
 } from "@observatory/lib/routes";
+import { buildPolicyDetailHref } from "@observatory/utils/buildPolicyDetailHref";
 import {
   formatRelativeTime,
   formatRelativeTimeLong,
@@ -26,8 +33,6 @@ import { ScrollAnchorLink } from "./ScrollAnchorLink";
 
 const README_URL = "https://github.com/Metta-AI/cogames/blob/main/README.md";
 const INSTALL_COMMAND = "pip install cogames";
-const FONT_URL =
-  "https://fonts.googleapis.com/css2?family=Merriweather:ital,opsz,wght@0,18..144,300..900;1,18..144,300..900&family=Merriweather+Sans:ital,wght@0,300..800;1,300..800&display=swap";
 
 function formatPolicyName(name: string | null, version: number | null) {
   const policyName = name?.trim() || "Unnamed policy";
@@ -44,18 +49,6 @@ function seasonMode(
   tournamentType: SeasonSummary["tournament_type"],
 ): "freeplay" | "tournament" {
   return tournamentType === "freeplay" ? "freeplay" : "tournament";
-}
-
-function buildPolicyDetailHref(
-  policyName: string | null | undefined,
-  params: { version?: number | null },
-) {
-  return policyName
-    ? policyRoute({
-        policyName,
-        version: params.version,
-      })
-    : myPoliciesRoute();
 }
 
 const homeCardClassName = "bg-surface rounded-xl";
@@ -206,6 +199,421 @@ function HumanSquiggleIcon() {
   );
 }
 
+type HeaderStatus =
+  | {
+      type: "ranked";
+      rank: number;
+      totalRanked: number;
+      seasonName: string;
+      poolName: string;
+      seasonHref: string;
+    }
+  | { type: "failing"; failedCount: number }
+  | { type: "awaiting" }
+  | {
+      type: "previous";
+      rank: number;
+      seasonName: string;
+      poolName: string;
+      seasonHref: string;
+      prevVersion: number;
+    };
+
+/** Renders inline status text for the h1 sentence (no wrapper element). */
+function HeaderStatusInline({
+  status,
+  latestUploadedPolicy,
+}: {
+  status: HeaderStatus | null;
+  latestUploadedPolicy: NonNullable<MyHomeSummary["latest_uploaded_policy"]>;
+}) {
+  if (!status) return <>.</>;
+
+  if (status.type === "ranked") {
+    return (
+      <>
+        {" "}
+        ranks{" "}
+        <Link href={status.seasonHref} className="ink-link">
+          #{status.rank}
+        </Link>{" "}
+        in{" "}
+        <Link href={status.seasonHref} className="ink-link">
+          {status.seasonName}
+        </Link>{" "}
+        {status.poolName}.
+      </>
+    );
+  }
+
+  if (status.type === "failing") {
+    return (
+      <>
+        {" "}
+        has failed{" "}
+        <span className="text-ink-terracotta">
+          {status.failedCount} {status.failedCount === 1 ? "match" : "matches"}
+        </span>
+        . Check your policy for errors.
+      </>
+    );
+  }
+
+  if (status.type === "awaiting") {
+    return <> is awaiting matches.</>;
+  }
+
+  if (status.type === "previous") {
+    return (
+      <>
+        {" "}
+        is new. Your previous best,{" "}
+        <Link
+          href={buildPolicyDetailHref(latestUploadedPolicy.policy_name, {
+            version: status.prevVersion,
+          })}
+          className="ink-link"
+        >
+          v{status.prevVersion}
+        </Link>
+        , ranks{" "}
+        <Link href={status.seasonHref} className="ink-link">
+          #{status.rank}
+        </Link>{" "}
+        in{" "}
+        <Link href={status.seasonHref} className="ink-link">
+          {status.seasonName}
+        </Link>{" "}
+        {status.poolName}.
+      </>
+    );
+  }
+
+  return <>.</>;
+}
+
+async function fetchSharedData(
+  dashboard: MyDashboardResponse,
+  homeSummary: MyHomeSummary,
+  seasons: SeasonSummary[],
+) {
+  const repo = await getRepo();
+  const liveSeasonNames = new Set(
+    seasons.filter((s) => s.status === "in_progress").map((s) => s.name),
+  );
+  let displaySeasonRef: string | null = null;
+  for (const p of dashboard.policies) {
+    for (const s of p.seasons) {
+      if (s.retired || !liveSeasonNames.has(s.season_name)) continue;
+      if (!displaySeasonRef) displaySeasonRef = s.season_name;
+    }
+  }
+  displaySeasonRef ??=
+    homeSummary.best_policy?.season_ref ??
+    homeSummary.current_season_name ??
+    null;
+
+  const [freeplayResults, recentMatches] = displaySeasonRef
+    ? await Promise.all([
+        repo.getFreeplayResults(displaySeasonRef, { all_versions: true }),
+        repo.getSeasonMatches(displaySeasonRef, { limit: 1000 }),
+      ])
+    : [[] as FreeplayResultEntry[], [] as SeasonMatchSummary[]];
+
+  // Build leaderboard: best played version per lineage, sorted by score
+  // Filter matches > 0 BEFORE inserting so lineages with only unplayed
+  // latest versions fall back to their best played version.
+  const bestPlayedByLineage = new Map<string, FreeplayResultEntry>();
+  for (const r of freeplayResults) {
+    const name = r.leaderboard.policy.name;
+    if (!name || r.leaderboard.matches <= 0) continue;
+    const existing = bestPlayedByLineage.get(name);
+    if (
+      !existing ||
+      (r.leaderboard.policy.version ?? 0) >
+        (existing.leaderboard.policy.version ?? 0)
+    ) {
+      bestPlayedByLineage.set(name, r);
+    }
+  }
+  const sortedLive = [...bestPlayedByLineage.values()].sort(
+    (a, b) => b.leaderboard.score - a.leaderboard.score,
+  );
+  const leaderboard: LeaderboardEntry[] = sortedLive.map((r, i) => ({
+    ...r.leaderboard,
+    rank: i + 1,
+  }));
+
+  // Fetch user match history
+  const allUserVersions = await repo.getPolicyVersions({
+    mine: true,
+    limit: 200,
+  });
+  const userVersionIds = allUserVersions.entries.map((v) => v.id);
+  const userSeasonNames = new Set<string>();
+  for (const p of dashboard.policies) {
+    for (const s of p.seasons) {
+      userSeasonNames.add(s.season_name);
+    }
+  }
+  if (displaySeasonRef) userSeasonNames.add(displaySeasonRef);
+  const userMatchArrays = await Promise.all(
+    [...userSeasonNames].map((seasonName) =>
+      userVersionIds.length > 0
+        ? repo.getSeasonMatches(seasonName, {
+            limit: 2000,
+            policy_version_ids: userVersionIds,
+          })
+        : ([] as SeasonMatchSummary[]),
+    ),
+  );
+  const seenMatchIds = new Set(recentMatches.map((m) => m.id));
+  const enrichedMatches = [...recentMatches];
+  for (const m of userMatchArrays.flat()) {
+    if (!seenMatchIds.has(m.id)) {
+      enrichedMatches.push(m);
+      seenMatchIds.add(m.id);
+    }
+  }
+
+  return {
+    repo,
+    liveSeasonNames,
+    displaySeasonRef,
+    freeplayResults,
+    leaderboard,
+    enrichedMatches,
+    userVersionIds,
+  };
+}
+
+type SharedData = Awaited<ReturnType<typeof fetchSharedData>>;
+
+/** Async: fetches enriched data then renders inline header status. */
+async function AsyncHeaderStatus({
+  dashboard,
+  homeSummary,
+  seasons,
+  sharedDataPromise,
+}: {
+  dashboard: MyDashboardResponse;
+  homeSummary: MyHomeSummary;
+  seasons: SeasonSummary[];
+  sharedDataPromise: Promise<SharedData>;
+}) {
+  const latestUploadedPolicy = homeSummary.latest_uploaded_policy;
+  if (!latestUploadedPolicy) return <>.</>;
+
+  const { leaderboard, enrichedMatches } = await sharedDataPromise;
+
+  let status = computeHeaderStatus({
+    latestUploadedPolicy,
+    dashboard,
+    seasons,
+    leaderboard,
+    enrichedMatches,
+  });
+
+  if (!status) {
+    status = { type: "awaiting" };
+  }
+
+  return (
+    <HeaderStatusInline
+      status={status}
+      latestUploadedPolicy={latestUploadedPolicy}
+    />
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="bg-border-subtle h-3 w-64 animate-pulse rounded" />
+      <div className="bg-border-subtle h-[200px] w-full animate-pulse rounded-lg" />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-2">
+          <div className="bg-border-subtle h-4 w-32 animate-pulse rounded" />
+          <div className="bg-border-subtle h-3 w-full animate-pulse rounded" />
+          <div className="bg-border-subtle h-3 w-5/6 animate-pulse rounded" />
+        </div>
+        <div className="space-y-2">
+          <div className="bg-border-subtle h-4 w-32 animate-pulse rounded" />
+          <div className="bg-border-subtle h-3 w-full animate-pulse rounded" />
+          <div className="bg-border-subtle h-3 w-5/6 animate-pulse rounded" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function computeHeaderStatus({
+  latestUploadedPolicy,
+  dashboard,
+  seasons,
+  leaderboard,
+  enrichedMatches,
+}: {
+  latestUploadedPolicy: NonNullable<MyHomeSummary["latest_uploaded_policy"]>;
+  dashboard: MyDashboardResponse;
+  seasons: SeasonSummary[];
+  leaderboard: LeaderboardEntry[];
+  enrichedMatches: SeasonMatchSummary[];
+}): HeaderStatus | null {
+  const policyName = latestUploadedPolicy.policy_name;
+  const policyVersion = latestUploadedPolicy.policy_version;
+  const latestVersionId = latestUploadedPolicy.policy_version_id;
+
+  const seasonByName = new Map(seasons.map((s) => [s.name, s]));
+  const liveSeasonNames = new Set(
+    seasons.filter((s) => s.status === "in_progress").map((s) => s.name),
+  );
+  const latestPolicy = dashboard.policies.find(
+    (p) => p.policy_name === policyName,
+  );
+  const findLiveSeasonHref = (seasonName: string) => {
+    const season = seasonByName.get(seasonName);
+    const mode = seasonMode(season?.tournament_type ?? "freeplay");
+    return seasonRoute(seasonName, { mode });
+  };
+
+  // Match by policy_version_id (more reliable than name+version)
+  const versionMatches = enrichedMatches.filter((m) =>
+    m.players.some((p) => p.policy.id === latestVersionId),
+  );
+  const failedCount = versionMatches.filter(
+    (m) => m.status === "failed" || m.status === "error",
+  ).length;
+  const completedCount = versionMatches.filter(
+    (m) => m.status === "completed",
+  ).length;
+
+  // 1. Failures first — most important signal
+  if (failedCount > 0 && completedCount === 0) {
+    return { type: "failing", failedCount };
+  }
+
+  // 2. Check leaderboard for exact version rank (only if it has completions)
+  if (completedCount > 0 && leaderboard.length > 0) {
+    const entry = leaderboard.find(
+      (e) => e.policy.name === policyName && e.policy.version === policyVersion,
+    );
+    if (entry && latestPolicy) {
+      for (const s of latestPolicy.seasons) {
+        if (s.retired || !liveSeasonNames.has(s.season_name)) continue;
+        return {
+          type: "ranked",
+          rank: entry.rank,
+          totalRanked: leaderboard.length,
+          seasonName: s.season_name,
+          poolName: s.pool_name,
+          seasonHref: findLiveSeasonHref(s.season_name),
+        };
+      }
+    }
+  }
+
+  // 3. Fall back to previous version's rank (new upload or not in leaderboard yet)
+  if (leaderboard.length > 0 && latestPolicy) {
+    const prevEntry = leaderboard
+      .filter(
+        (e) =>
+          e.policy.name === policyName &&
+          e.policy.version != null &&
+          e.policy.version < (policyVersion ?? 0),
+      )
+      .reduce<LeaderboardEntry | null>(
+        (best, e) =>
+          !best || (e.policy.version ?? 0) > (best.policy.version ?? 0)
+            ? e
+            : best,
+        null,
+      );
+    if (prevEntry && prevEntry.policy.version != null) {
+      for (const s of latestPolicy.seasons) {
+        if (s.retired || !liveSeasonNames.has(s.season_name)) continue;
+        return {
+          type: "previous",
+          rank: prevEntry.rank,
+          seasonName: s.season_name,
+          poolName: s.pool_name,
+          seasonHref: findLiveSeasonHref(s.season_name),
+          prevVersion: prevEntry.policy.version,
+        };
+      }
+    }
+  }
+
+  // 4. No leaderboard data — awaiting if no completions
+  if (completedCount === 0) {
+    return { type: "awaiting" };
+  }
+
+  return null;
+}
+
+/** Async server component — does Phase 3 data fetching, then renders. */
+async function EnrichedDashboard({
+  dashboard,
+  homeSummary,
+  seasons,
+  sharedDataPromise,
+}: {
+  dashboard: MyDashboardResponse;
+  homeSummary: MyHomeSummary;
+  seasons: SeasonSummary[];
+  sharedDataPromise: Promise<SharedData>;
+}) {
+  const latestUploadedPolicy = homeSummary.latest_uploaded_policy;
+  const {
+    repo,
+    liveSeasonNames,
+    displaySeasonRef,
+    freeplayResults,
+    leaderboard,
+    enrichedMatches,
+    userVersionIds,
+  } = await sharedDataPromise;
+
+  // Phase 3: top player match history (unique to dashboard)
+  const topPlayerName =
+    leaderboard.length > 0 ? leaderboard[0].policy.name : null;
+  const topPlayerVersionIds =
+    topPlayerName && displaySeasonRef
+      ? freeplayResults
+          .filter((r) => r.leaderboard.policy.name === topPlayerName)
+          .map((r) => r.leaderboard.policy.id)
+      : [];
+  const topPlayerMatches =
+    topPlayerVersionIds.length > 0 && displaySeasonRef
+      ? await repo.getSeasonMatches(displaySeasonRef, {
+          limit: 500,
+          policy_version_ids: topPlayerVersionIds,
+        })
+      : ([] as SeasonMatchSummary[]);
+
+  // Merge top player matches into enrichedMatches (cross-season, for table)
+  const seenIds = new Set(enrichedMatches.map((m) => m.id));
+  const allMatches = [...enrichedMatches];
+  for (const m of topPlayerMatches) {
+    if (!seenIds.has(m.id)) {
+      allMatches.push(m);
+      seenIds.add(m.id);
+    }
+  }
+  allMatches.sort((a, b) => a.created_at.localeCompare(b.created_at));
+
+  return (
+    <MyDashboardContent
+      dashboard={dashboard}
+      leaderboard={leaderboard}
+      enrichedMatches={allMatches}
+      liveSeasonNames={liveSeasonNames}
+      latestPolicyName={latestUploadedPolicy?.policy_name ?? undefined}
+    />
+  );
+}
+
 export default async function HomePage() {
   const session = await auth();
   const userId = session?.user?.id;
@@ -214,42 +622,81 @@ export default async function HomePage() {
   }
 
   const repo = await getRepo();
-  const [currentUser, seasons, dashboard] = await Promise.all([
+  // Phase 1: core data
+  const [currentUser, seasons, dashboard, homeSummary] = await Promise.all([
     loadUserById(userId),
     repo.getSeasons(),
     repo.getMyDashboard(),
+    repo.getMyHomeSummary(),
   ]);
 
   if (dashboard.policies.length > 0) {
+    const firstName = getFirstName(currentUser?.name ?? session.user?.name);
+    const latestUploadedPolicy = homeSummary.latest_uploaded_policy;
+    const sharedDataPromise = fetchSharedData(dashboard, homeSummary, seasons);
+
     return (
       <StandardPageLayout>
-        <div className="space-y-1">
-          <h1 className="text-foreground text-2xl font-semibold">
-            My Dashboard
-          </h1>
-          <p className="text-foreground-muted text-sm">
-            Your policies, rankings, and recent match activity
-          </p>
-        </div>
-        <MyDashboardContent dashboard={dashboard} />
+        <h1 className="text-foreground max-w-4xl font-serif text-[1.65rem] leading-[1.15] font-semibold md:text-[2.1rem]">
+          Hi{" "}
+          <span className="text-ink-navy dark:text-ink-navy">{firstName}</span>.{" "}
+          {latestUploadedPolicy ? (
+            <>
+              Your current policy{" "}
+              <Link
+                href={buildPolicyDetailHref(latestUploadedPolicy.policy_name, {
+                  version: latestUploadedPolicy.policy_version,
+                })}
+                className="ink-link"
+              >
+                {formatPolicyName(
+                  latestUploadedPolicy.policy_name,
+                  latestUploadedPolicy.policy_version,
+                )}
+              </Link>
+              <Suspense fallback={<>.</>}>
+                <AsyncHeaderStatus
+                  dashboard={dashboard}
+                  homeSummary={homeSummary}
+                  seasons={seasons}
+                  sharedDataPromise={sharedDataPromise}
+                />
+              </Suspense>
+            </>
+          ) : (
+            <>
+              You have{" "}
+              <Link href={myPoliciesRoute()} className="ink-link">
+                {homeSummary.owned_policy_count}
+              </Link>{" "}
+              {homeSummary.owned_policy_count === 1 ? "policy" : "policies"}.
+              {dashboard.stats.seasons_entered > 0
+                ? " Matches are running — check back for rankings."
+                : " Submit to a season to start competing."}
+            </>
+          )}
+        </h1>
+        <Suspense fallback={<DashboardSkeleton />}>
+          <EnrichedDashboard
+            dashboard={dashboard}
+            homeSummary={homeSummary}
+            seasons={seasons}
+            sharedDataPromise={sharedDataPromise}
+          />
+        </Suspense>
       </StandardPageLayout>
     );
   }
-  const homeSummary: MyHomeSummary = await repo.getMyHomeSummary();
   const firstName = getFirstName(currentUser?.name ?? session.user?.name);
   const hasSubmission = homeSummary.has_submission;
   const ownedPolicyCount = homeSummary.owned_policy_count;
   const bestPolicy = homeSummary.best_policy;
   const latestUploadedPolicy = homeSummary.latest_uploaded_policy;
-  const visibleSeasons = seasons.filter(
-    (season: SeasonSummary) => season.public,
-  );
-  const seasonByName = new Map(
-    seasons.map((season: SeasonSummary) => [season.name, season]),
-  );
+  const visibleSeasons = seasons.filter((season) => season.public);
+  const seasonByName = new Map(seasons.map((season) => [season.name, season]));
   const currentSeasonName =
     homeSummary.current_season_name ??
-    visibleSeasons.find((season: SeasonSummary) => season.is_default)?.name ??
+    visibleSeasons.find((season) => season.is_default)?.name ??
     visibleSeasons[0]?.name ??
     null;
   const currentSeason =
@@ -334,58 +781,18 @@ export default async function HomePage() {
 
   return (
     <StandardPageLayout>
-      <style>{`
-        @import url('${FONT_URL}');
-
-        .ias-link {
-          color: var(--fg) !important;
-          text-decoration: none;
-          line-height: 1;
-          padding-bottom: .06em;
-          position: relative;
-          display: inline-block;
-          transition: color 0.1s;
-          vertical-align: baseline;
-        }
-        .ias-link:visited {
-          color: var(--fg) !important;
-        }
-        .ias-link::after {
-          content: "";
-          position: absolute;
-          left: 0;
-          right: 0;
-          bottom: -.03em;
-          height: .24em;
-          background-color: currentColor;
-          -webkit-mask: url('/Assets/ul.svg') no-repeat bottom / 100% 100%;
-          mask: url('/Assets/ul.svg') no-repeat bottom / 100% 100%;
-          transition: background-color 0.1s, transform 0.1s;
-          transform-origin: bottom;
-        }
-        .ias-link:hover {
-          color: var(--accent) !important;
-        }
-        .ias-link:hover::after {
-          background-color: currentColor;
-          transform: scaleY(1.05);
-        }
-        .dark .ias-link:hover {
-          color: var(--accent-strong) !important;
-        }
-      `}</style>
       <div className="bg-background -mx-6 -my-6 px-6 py-6">
         <div className="space-y-8">
-          <h1 className="text-foreground max-w-6xl text-[1.65rem] leading-[1] font-semibold md:text-[2.1rem]">
+          <h1 className="text-foreground max-w-6xl font-serif text-[1.65rem] leading-[1] font-semibold md:text-[2.1rem]">
             Hi{" "}
-            <Link href="/observatory/account" className="ias-link">
+            <Link href="/observatory/account" className="ink-link">
               {firstName}
             </Link>
             .{" "}
             {ownedPolicyCount === 0 ? (
               <>
                 You have no policies. Get started using the{" "}
-                <ScrollAnchorLink href="#get-started" className="ias-link">
+                <ScrollAnchorLink href="#get-started" className="ink-link">
                   instructions
                 </ScrollAnchorLink>{" "}
                 below.
@@ -393,7 +800,7 @@ export default async function HomePage() {
             ) : (
               <>
                 You have{" "}
-                <Link href={myPoliciesRoute()} className="ias-link">
+                <Link href={myPoliciesRoute()} className="ink-link">
                   {ownedPolicyCount}
                 </Link>{" "}
                 {ownedPolicyCount === 1 ? "policy" : "policies"}.{" "}
@@ -404,7 +811,7 @@ export default async function HomePage() {
                       href={buildPolicyDetailHref(bestPolicy.policy_name, {
                         version: bestPolicy.policy_version,
                       })}
-                      className="ias-link"
+                      className="ink-link"
                     >
                       {formatPolicyName(
                         bestPolicy.policy_name,
@@ -415,14 +822,14 @@ export default async function HomePage() {
                     <Link
                       href={bestPolicyView.rankHref}
                       title={bestPolicyView.title}
-                      className="ias-link"
+                      className="ink-link"
                     >
                       #{bestPolicy.rank}
                     </Link>{" "}
                     in{" "}
                     <Link
                       href={bestPolicyView.seasonHref}
-                      className="ias-link"
+                      className="ink-link"
                       title={bestPolicyView.title}
                     >
                       {bestPolicyView.title}
@@ -441,7 +848,7 @@ export default async function HomePage() {
                           version: latestUploadedPolicy.policy_version,
                         },
                       )}
-                      className="ias-link"
+                      className="ink-link"
                     >
                       {formatPolicyName(
                         latestUploadedPolicy.policy_name,
@@ -467,7 +874,7 @@ export default async function HomePage() {
                     <GetStartedCard
                       icon={<AgentSquiggleIcon />}
                       title="With an AI coding agent"
-                      accentColor="#CF675A"
+                      accentColor="var(--ink-terracotta)"
                     >
                       <div className="space-y-4">
                         <p className="text-foreground m-0 text-sm">
@@ -483,7 +890,7 @@ export default async function HomePage() {
                     <GetStartedCard
                       icon={<HumanSquiggleIcon />}
                       title="As a human, manually"
-                      accentColor="#308E63"
+                      accentColor="var(--ink-sage)"
                     >
                       <div className="space-y-3">
                         <div className="space-y-1.5">
@@ -520,7 +927,7 @@ export default async function HomePage() {
                                     })
                                   : tournamentRoute()
                               }
-                              className="ias-link"
+                              className="ink-link"
                             >
                               leaderboard
                             </Link>
@@ -535,7 +942,7 @@ export default async function HomePage() {
                               href={README_URL}
                               target="_blank"
                               rel="noreferrer"
-                              className="ias-link"
+                              className="ink-link"
                             >
                               README
                             </Link>
@@ -638,8 +1045,8 @@ export default async function HomePage() {
                             <div
                               className={
                                 event.type === "entry"
-                                  ? "mt-1 size-2 shrink-0 rounded-full bg-[#CF675A] shadow-[0_1px_4px_rgba(207,103,90,0.35)]"
-                                  : "mt-1 size-2 shrink-0 rounded-full bg-[#308E63] shadow-[0_1px_4px_rgba(48,142,99,0.35)]"
+                                  ? "bg-ink-terracotta mt-1 size-2 shrink-0 rounded-full shadow-[0_1px_4px_rgba(179,110,78,0.35)]"
+                                  : "bg-ink-sage mt-1 size-2 shrink-0 rounded-full shadow-[0_1px_4px_rgba(110,128,80,0.35)]"
                               }
                             />
                             <div className="min-w-0 flex-1">

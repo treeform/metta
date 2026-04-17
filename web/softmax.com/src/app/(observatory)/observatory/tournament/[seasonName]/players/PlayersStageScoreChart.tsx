@@ -332,7 +332,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
               ? {
                   from: i - 0.5,
                   to: i + 0.5,
-                  color: "rgba(59, 130, 246, 0.08)",
+                  color: "rgba(26, 56, 117, 0.06)",
                 }
               : null,
           )
@@ -347,7 +347,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
       },
       yAxis: {
         title: {
-          text: scoreMode === "percentile" ? "Normalized score" : "Raw score",
+          text: scoreMode === "percentile" ? "Normalized VoR" : "Raw VoR",
           margin: 18,
           style: {
             color: "var(--fg-muted)",
@@ -385,15 +385,15 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
             return false;
           }
 
-          return `<div style="border:1px solid var(--border);background:var(--surface);border-radius:6px;padding:8px 12px;box-shadow:0 4px 12px rgba(0,0,0,0.16);">
-            <div style="font-size:12px;color:var(--fg-muted);">${escapeHtml(custom.stageLabel)}</div>
-            <div style="margin-top:4px;font-size:14px;font-weight:600;color:var(--fg);">${escapeHtml(custom.policyLabel)}</div>
-            <div style="margin-top:4px;font-size:12px;color:var(--fg-muted);line-height:1.35;">
-              <div>Normalized: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${formatScore(custom.percentile, 1)}</span></div>
-              <div>Raw mean: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${formatScore(custom.rawMean)}</span></div>
-              <div>p10: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${custom.p10 === null ? "n/a" : formatScore(custom.p10)}</span></div>
-              <div>p90: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${custom.p90 === null ? "n/a" : formatScore(custom.p90)}</span></div>
-              <div>Matches: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;color:var(--fg);">${custom.matches}</span></div>
+          return `<div style="border:1px solid var(--border);background:var(--surface);border-radius:4px;padding:8px 12px;box-shadow:0 4px 12px rgba(96,63,35,0.1);font-family:'Merriweather Sans',sans-serif;">
+            <div style="font-size:11px;color:var(--fg-muted);letter-spacing:0.04em;text-transform:uppercase;">${escapeHtml(custom.stageLabel)}</div>
+            <div style="margin-top:4px;font-size:13px;font-weight:600;color:var(--fg);">${escapeHtml(custom.policyLabel)}</div>
+            <div style="margin-top:4px;font-size:12px;color:var(--fg-muted);line-height:1.4;">
+              <div>Normalized: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;color:var(--fg);">${formatScore(custom.percentile, 1)}</span></div>
+              <div>Raw mean: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;color:var(--fg);">${formatScore(custom.rawMean)}</span></div>
+              <div>p10: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;color:var(--fg);">${custom.p10 === null ? "n/a" : formatScore(custom.p10)}</span></div>
+              <div>p90: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;color:var(--fg);">${custom.p90 === null ? "n/a" : formatScore(custom.p90)}</span></div>
+              <div>Matches: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;color:var(--fg);">${custom.matches}</span></div>
             </div>
           </div>`;
         },
@@ -436,15 +436,15 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
   }
 
   return (
-    <div className="border-border-subtle bg-surface-alt flex flex-col overflow-hidden rounded-lg border">
-      <div className="border-border-subtle flex items-center justify-end gap-2 border-b px-3 py-2">
+    <div className="border-border flex flex-col overflow-hidden border-t border-b">
+      <div className="border-border flex items-center justify-end gap-2 border-b px-3 py-2">
         <button
           type="button"
           onClick={() => setScoreMode("percentile")}
           aria-pressed={scoreMode === "percentile"}
-          className={`rounded px-2 py-1 text-xs ${
+          className={`rounded px-2 py-1 text-xs font-medium ${
             scoreMode === "percentile"
-              ? "bg-indigo-600 text-white"
+              ? "bg-ink-navy text-white"
               : "bg-surface text-foreground-muted hover:text-foreground"
           }`}
         >
@@ -454,9 +454,9 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
           type="button"
           onClick={() => setScoreMode("raw")}
           aria-pressed={scoreMode === "raw"}
-          className={`rounded px-2 py-1 text-xs ${
+          className={`rounded px-2 py-1 text-xs font-medium ${
             scoreMode === "raw"
-              ? "bg-indigo-600 text-white"
+              ? "bg-ink-navy text-white"
               : "bg-surface text-foreground-muted hover:text-foreground"
           }`}
         >

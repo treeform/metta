@@ -11,7 +11,7 @@ export const A: FC<ComponentProps<"a">> = ({
       {...props}
       className={clsx(
         className,
-        "text-[var(--accent-strong)] no-underline hover:text-[var(--accent)] hover:underline",
+        "text-accent-strong hover:text-accent no-underline hover:underline",
       )}
     >
       {children}

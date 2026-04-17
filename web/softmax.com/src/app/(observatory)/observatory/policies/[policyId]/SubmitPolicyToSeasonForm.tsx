@@ -81,7 +81,7 @@ export const SubmitPolicyToSeasonForm: FC<{
             </div>
 
             {errorMessage && (
-              <div className="text-sm text-red-600">{errorMessage}</div>
+              <div className="text-ink-terracotta text-sm">{errorMessage}</div>
             )}
 
             <div className="flex justify-end gap-2">

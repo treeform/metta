@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { StyledLink } from "@observatory/components/StyledLink";
+import { formatVoR } from "@observatory/utils/formatVoR";
 import {
   Table,
   TableBody,
@@ -41,11 +42,11 @@ export function LeaderboardTable({
 
   return (
     <>
-      <Table>
+      <Table theme="ink">
         <TableHeader>
           <TH className="w-16">Rank</TH>
           <TH>Policy</TH>
-          <TH className="text-right">Score</TH>
+          <TH className="text-right">VoR</TH>
           <TH className="text-right">Matches</TH>
         </TableHeader>
         <TableBody>
@@ -65,7 +66,7 @@ export function LeaderboardTable({
                 <TR
                   key={entry.policyId}
                   className={
-                    isMine ? "bg-blue-50/70 dark:bg-blue-950/20" : undefined
+                    isMine ? "bg-ink-navy/5 dark:bg-ink-navy/10" : undefined
                   }
                 >
                   <TD className="font-medium">{entry.displayRank}</TD>
@@ -78,14 +79,14 @@ export function LeaderboardTable({
                         {entry.policyLabel}
                       </StyledLink>
                       {isMine && (
-                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-blue-700 uppercase dark:bg-blue-950/50 dark:text-blue-300">
+                        <span className="bg-ink-navy/10 text-ink-navy dark:bg-ink-navy/30 dark:text-ink-navy rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
                           You
                         </span>
                       )}
                     </div>
                   </TD>
                   <TD className="text-right font-mono">
-                    {entry.score.toPrecision(4)}
+                    {formatVoR(entry.score)}
                   </TD>
                   <TD className="text-right">
                     <StyledLink

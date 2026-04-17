@@ -177,7 +177,7 @@ describe("TopMenu", () => {
     renderTopMenu();
 
     expect(screen.getByTestId("top-menu-shell").className).toContain(
-      "border-b",
+      "bg-background",
     );
     expect(screen.getByTestId("desktop-top-nav").className).toContain("hidden");
     expect(screen.getByTestId("desktop-nav-links").className).toContain(
@@ -317,9 +317,9 @@ describe("TopMenu", () => {
 
     expect(
       screen.getByRole("link", { name: /My Policies/i }).className,
-    ).toContain("text-[var(--accent-strong)]");
+    ).toContain("text-accent-strong");
     expect(screen.getByText("Admin").className).not.toContain(
-      "text-[var(--accent-strong)]",
+      "text-accent-strong",
     );
   });
 

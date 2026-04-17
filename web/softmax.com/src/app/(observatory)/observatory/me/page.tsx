@@ -9,7 +9,9 @@ export default function MyDashboardPage() {
   return (
     <StandardPageLayout>
       <div className="space-y-1">
-        <h1 className="text-foreground text-2xl font-semibold">My Dashboard</h1>
+        <h1 className="text-foreground font-serif text-2xl font-semibold">
+          My Dashboard
+        </h1>
         <p className="text-foreground-muted text-sm">
           Your policies, rankings, and recent match activity
         </p>

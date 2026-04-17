@@ -26,7 +26,7 @@ type ReplayViewerProps = {
 export const ReplayViewer: FC<ReplayViewerProps> = ({
   replayUrl,
   label,
-  height = 480,
+  height = 720,
   showExternalLink = true,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -52,7 +52,7 @@ export const ReplayViewer: FC<ReplayViewerProps> = ({
       {label ? <SmallHeader>{label}</SmallHeader> : null}
       <div
         className="border-border w-full overflow-hidden rounded border bg-black"
-        style={{ minHeight: "360px", height }}
+        style={{ minHeight: "480px", height, maxHeight: "80vh" }}
       >
         <iframe
           src={normalized}
@@ -68,7 +68,7 @@ export const ReplayViewer: FC<ReplayViewerProps> = ({
           </A>
           <button
             onClick={handleCopyUrl}
-            className="cursor-pointer text-[var(--accent-strong)] hover:text-[var(--accent)] hover:underline"
+            className="text-accent-strong hover:text-accent cursor-pointer hover:underline"
           >
             {copied ? "Copied!" : "Copy Url"}
           </button>

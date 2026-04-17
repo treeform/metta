@@ -4,79 +4,18 @@ import { Suspense } from "react";
 import { Card } from "@observatory/components/Card";
 import { CopyableUri } from "@observatory/components/CopyableUri";
 import { StandardPageLayout } from "@observatory/components/layouts/StandardPageLayout";
+import { LineageTimeline } from "@observatory/components/LineageTimeline";
 import { LinkButton } from "@observatory/components/LinkButton";
 import { MatchesTable } from "@observatory/components/MatchesTable";
 import { Spinner } from "@observatory/components/Spinner";
-import { StyledLink } from "@observatory/components/StyledLink";
-import {
-  Table,
-  TableBody,
-  TableHeader,
-  TD,
-  TH,
-  TR,
-} from "@observatory/components/Table";
 import { UserDisplay } from "@observatory/components/UserDisplay";
-import type {
-  PolicyRanking,
-  PolicyVersionScore,
-  SeasonMatchSummary,
-} from "@observatory/lib/api";
+import type { SeasonMatchSummary, PolicyRanking } from "@observatory/lib/api";
 import { getRepo } from "@observatory/lib/repo/server";
-import {
-  policyRoute,
-  policyVersionRoute,
-  seasonRoute,
-} from "@observatory/lib/routes";
+import { policyRoute } from "@observatory/lib/routes";
 import { formatDate, formatRelativeTime } from "@observatory/utils/datetime";
 
+import { MatchHistoryFade } from "./MatchHistoryFade";
 import { PolicyVersionScoreChart } from "./PolicyVersionScoreChart";
-
-function PolicyRankingsCard({ rankings }: { rankings: PolicyRanking[] }) {
-  if (rankings.length === 0) {
-    return (
-      <Card title="Rankings">
-        <p className="text-foreground-muted text-sm">
-          This policy is not ranked in any active seasons.
-        </p>
-      </Card>
-    );
-  }
-
-  return (
-    <Card title="Rankings">
-      <div className="overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TH>Season</TH>
-            <TH>Pool</TH>
-            <TH>Rank</TH>
-            <TH>Score</TH>
-            <TH>Matches</TH>
-          </TableHeader>
-          <TableBody>
-            {rankings.map((r) => (
-              <TR key={`${r.season_name}-${r.pool_name}`}>
-                <TD>
-                  <StyledLink
-                    href={seasonRoute(r.season_name)}
-                    className="font-medium"
-                  >
-                    {r.season_name}
-                  </StyledLink>
-                </TD>
-                <TD>{r.pool_name}</TD>
-                <TD>#{r.rank}</TD>
-                <TD>{r.score.toFixed(1)}</TD>
-                <TD>{r.match_count}</TD>
-              </TR>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </Card>
-  );
-}
 
 function PolicyMatchHistoryCard({
   matches,
@@ -91,11 +30,16 @@ function PolicyMatchHistoryCard({
     );
   }
 
+  const VISIBLE = 10;
+  const hasMore = matches.length > VISIBLE;
+
   return (
     <Card title="Match History">
-      <div className="overflow-x-auto">
-        <MatchesTable matches={matches} showTournament showPool />
-      </div>
+      <MatchHistoryFade
+        matches={matches}
+        visibleCount={VISIBLE}
+        hasMore={hasMore}
+      />
     </Card>
   );
 }
@@ -112,14 +56,20 @@ async function PolicyOverviewContent({ policyId }: { policyId: string }) {
   const policyName = versions[0]?.name ?? "Unknown Policy";
   const latestVersion = versions[0];
 
-  // Fetch rankings, matches, version scores, and memberships in parallel
-  const [rankings, matches, versionScores, versionMemberships] =
+  // Fetch matches, version scores, and memberships in parallel
+  const [matches, versionScores, versionMemberships, latestRankings] =
     await Promise.all([
-      repo.getPolicyRankings(latestVersion.id),
       repo.getCrossSeasonMatches(latestVersion.id, { limit: 50 }),
       repo.getPolicyVersionScores(policyId),
       repo.getLineageVersionMemberships(policyId),
+      repo.getPolicyRankings(latestVersion.id),
     ]);
+
+  const seasonLeaderboard =
+    latestRankings.length > 0
+      ? await repo.getSeasonLeaderboard(latestRankings[0].season_name)
+      : [];
+  const totalRanked = seasonLeaderboard.length;
 
   return (
     <>
@@ -128,7 +78,7 @@ async function PolicyOverviewContent({ policyId }: { policyId: string }) {
           <p className="text-foreground-muted text-xs font-semibold tracking-wide uppercase">
             Lineage Overview
           </p>
-          <h1 className="text-foreground text-2xl font-semibold">
+          <h1 className="text-foreground font-serif text-2xl font-semibold">
             {policyName}
           </h1>
           <div className="text-foreground-muted flex flex-wrap gap-3 text-sm">
@@ -163,61 +113,25 @@ async function PolicyOverviewContent({ policyId }: { policyId: string }) {
         <CopyableUri uri={`metta://policy/${latestVersion.name}`} />
       )}
 
-      <PolicyRankingsCard rankings={rankings} />
-
-      <Card title="Score vs Policy">
-        <PolicyVersionScoreChart scores={versionScores} />
-      </Card>
+      <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
+        <div className="min-h-0">
+          <LineageTimeline
+            versions={versions}
+            versionScores={versionScores}
+            versionMemberships={versionMemberships}
+            latestVersionRankings={latestRankings}
+            totalRanked={totalRanked}
+          />
+        </div>
+        <Card title="VoR by Version">
+          <PolicyVersionScoreChart
+            scores={versionScores}
+            communityScores={seasonLeaderboard.map((e) => e.score)}
+          />
+        </Card>
+      </div>
 
       <PolicyMatchHistoryCard matches={matches} />
-
-      <Card title="Policies">
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TH>Policy</TH>
-              <TH>Created</TH>
-              <TH>Tournaments</TH>
-            </TableHeader>
-            <TableBody>
-              {versions.map((v) => {
-                const seasonNames = versionMemberships[v.id] ?? [];
-                return (
-                  <TR key={v.id}>
-                    <TD>
-                      <StyledLink
-                        href={policyVersionRoute(v.id)}
-                        className="font-medium"
-                      >
-                        v{v.version}
-                        {v.id === latestVersion.id && (
-                          <span className="text-foreground-muted ml-1 text-xs font-normal">
-                            (latest)
-                          </span>
-                        )}
-                      </StyledLink>
-                    </TD>
-                    <TD title={formatDate(v.created_at)}>
-                      {formatRelativeTime(v.created_at)}
-                    </TD>
-                    <TD>
-                      {seasonNames.length > 0 ? (
-                        <span className="text-foreground-muted text-xs">
-                          {seasonNames.join(", ")}
-                        </span>
-                      ) : (
-                        <span className="text-foreground-muted text-xs">
-                          not submitted
-                        </span>
-                      )}
-                    </TD>
-                  </TR>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      </Card>
     </>
   );
 }

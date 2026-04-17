@@ -347,13 +347,13 @@ export const PoliciesAndAgents: FC<{ jobId?: string }> = ({ jobId }) => {
           value={metricFilter}
           onChange={(e) => setMetricFilter(e.target.value)}
           placeholder="Filter metrics..."
-          className="border-border bg-surface text-foreground w-48 rounded border px-2 py-0.5 text-xs focus:border-blue-400 focus:outline-none"
+          className="border-border bg-surface text-foreground focus:border-ink-navy/50 w-48 rounded border px-2 py-0.5 text-xs focus:outline-none"
         />
         <button
           onClick={() =>
             downloadBlob(generateCsv(policies, labels), "episode-stats.csv")
           }
-          className="text-xs whitespace-nowrap text-blue-600 hover:text-blue-800"
+          className="text-ink-navy hover:text-ink-navy/90 text-xs whitespace-nowrap"
         >
           Download CSV
         </button>

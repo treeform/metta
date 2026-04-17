@@ -1,13 +1,12 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { use, useMemo, useState } from "react";
 
 import { AppContext } from "@observatory-app/AppContext";
-import { PercentileSparkChart } from "@observatory/components/PercentileSparkChart";
 import { StyledLink } from "@observatory/components/StyledLink";
+import { formatVoR } from "@observatory/utils/formatVoR";
 import {
   Table,
   TableBody,
@@ -16,8 +15,7 @@ import {
   TH,
   TR,
 } from "@observatory/components/Table";
-import { matchesRoute, policyVersionRoute } from "@observatory/lib/routes";
-import type { SeasonTabMode } from "@observatory/lib/tournament/tabMode";
+import { policyVersionRoute } from "@observatory/lib/routes";
 
 import { getPolicyColor } from "./policyColor";
 import { compareMissingLast, type ScoreSortDirection } from "./scoreSort";
@@ -61,11 +59,13 @@ function RetirePolicyButton({
         type="button"
         onClick={handleRetire}
         disabled={retiring}
-        className="cursor-pointer rounded border border-red-300 bg-transparent px-2 py-0.5 text-xs text-red-600 transition-colors hover:bg-red-50 disabled:cursor-default disabled:opacity-50 dark:border-red-700 dark:text-red-400 dark:hover:bg-red-950/30"
+        className="border-ink-terracotta/40 text-ink-terracotta hover:bg-ink-terracotta/5 cursor-pointer rounded border bg-transparent px-2 py-0.5 text-xs transition-colors disabled:cursor-default disabled:opacity-50"
       >
         {retiring ? "..." : "Retire"}
       </button>
-      {error && <span className="text-[10px] text-red-600">{error}</span>}
+      {error && (
+        <span className="text-ink-terracotta text-[10px]">{error}</span>
+      )}
     </div>
   );
 }
@@ -104,7 +104,7 @@ export type PlayersTableRow = {
 type PlayersSortableTableProps = {
   highlightedPolicyIds?: string[];
   initialFocusedPolicyIds?: string[];
-  mode?: SeasonTabMode;
+  firstHighlightedRowId?: string;
   seasonName: string;
   hasTournamentProgress: boolean;
   showEnteredColumn: boolean;
@@ -119,7 +119,7 @@ function defaultSortDirection(sortKey: SortKey): SortDirection {
 export function PlayersSortableTable({
   highlightedPolicyIds = [],
   initialFocusedPolicyIds = [],
-  mode,
+  firstHighlightedRowId,
   seasonName,
   hasTournamentProgress,
   showEnteredColumn,
@@ -127,10 +127,6 @@ export function PlayersSortableTable({
   rows,
 }: PlayersSortableTableProps) {
   const { isSoftmaxAdmin } = use(AppContext);
-  const pathname = usePathname();
-  const effectiveMode: SeasonTabMode =
-    mode ??
-    (pathname.startsWith("/observatory/freeplay") ? "freeplay" : "tournament");
   const [sortState, setSortState] = useState<SortState>(null);
   const allPolicyIds = useMemo(() => rows.map((row) => row.policyId), [rows]);
   const highlightedPolicyIdSet = useMemo(
@@ -151,22 +147,28 @@ export function PlayersSortableTable({
   const hasAllPoliciesFocused =
     rows.length > 0 && focusedPolicyIds.length === rows.length;
 
-  const poolPercentileRanges = useMemo(() => {
-    const ranges: Record<string, { min: number; max: number }> = {};
+  // Compute per-stage ranks from scores (descending)
+  const stageRanks = useMemo(() => {
+    const ranks: Record<
+      string,
+      Map<string, { rank: number; total: number }>
+    > = {};
     for (const col of columns) {
-      const allValues: number[] = [];
-      for (const row of rows) {
-        const p = row.stages[col.key]?.percentiles;
-        if (p) allValues.push(...Object.values(p));
+      const scored = rows
+        .filter(
+          (r) => r.stages[col.key]?.hasPool && r.stages[col.key]?.mean !== null,
+        )
+        .sort(
+          (a, b) =>
+            (b.stages[col.key]!.mean ?? 0) - (a.stages[col.key]!.mean ?? 0),
+        );
+      const map = new Map<string, { rank: number; total: number }>();
+      for (let i = 0; i < scored.length; i++) {
+        map.set(scored[i].policyId, { rank: i + 1, total: scored.length });
       }
-      if (allValues.length > 0) {
-        ranges[col.key] = {
-          min: Math.min(...allValues),
-          max: Math.max(...allValues),
-        };
-      }
+      ranks[col.key] = map;
     }
-    return ranges;
+    return ranks;
   }, [columns, rows]);
 
   const onSort = (sortKey: SortKey) => {
@@ -220,7 +222,7 @@ export function PlayersSortableTable({
   }, [rows, showEnteredColumn, sortState]);
 
   return (
-    <Table>
+    <Table theme="ink">
       <TableHeader>
         <TH className="text-center">
           <div className="inline-flex flex-col items-center gap-0.5">
@@ -289,7 +291,7 @@ export function PlayersSortableTable({
               className={clsx(
                 "text-right",
                 column.selected
-                  ? "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-200"
+                  ? "bg-ink-navy/10 text-ink-navy dark:bg-ink-navy/20 dark:text-ink-navy"
                   : "",
               )}
             >
@@ -309,147 +311,155 @@ export function PlayersSortableTable({
         {isSoftmaxAdmin && <TH className="text-center">Admin</TH>}
       </TableHeader>
       <TableBody>
-        {sortedRows.map((row) => {
-          const isFocused = focusedPolicyIdSet.has(row.policyId);
-          const isHighlighted = highlightedPolicyIdSet.has(row.policyId);
-          const focusColor = getPolicyColor(row.defaultRank);
+        {(() => {
+          let firstHighlightedAssigned = false;
+          return sortedRows.map((row) => {
+            const isFocused = focusedPolicyIdSet.has(row.policyId);
+            const isHighlighted = highlightedPolicyIdSet.has(row.policyId);
+            const focusColor = getPolicyColor(row.defaultRank);
+            const rowId =
+              isHighlighted &&
+              !firstHighlightedAssigned &&
+              firstHighlightedRowId
+                ? ((firstHighlightedAssigned = true), firstHighlightedRowId)
+                : undefined;
 
-          return (
-            <TR
-              key={row.policyId}
-              className={clsx(
-                isHighlighted && "bg-blue-50/70 dark:bg-blue-950/20",
-              )}
-            >
-              <TD className="text-center">
-                <button
-                  type="button"
-                  onClick={() => toggleFocusedPolicy(row.policyId)}
-                  className={clsx(
-                    "inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded border text-[11px] leading-none transition-colors",
-                    isFocused
-                      ? "text-white"
-                      : "border-border-subtle hover:border-foreground-muted hover:text-foreground-muted text-transparent",
-                  )}
-                  style={
-                    isFocused
-                      ? {
-                          backgroundColor: focusColor,
-                          borderColor: focusColor,
-                        }
-                      : undefined
-                  }
-                  title={
-                    isFocused
-                      ? `Unfocus ${row.policyLabel}`
-                      : `Focus ${row.policyLabel}`
-                  }
-                  aria-label={
-                    isFocused
-                      ? `Unfocus ${row.policyLabel}`
-                      : `Focus ${row.policyLabel}`
-                  }
-                >
-                  ✓
-                </button>
-              </TD>
-              <TD className="text-left">
-                <div className="flex items-center gap-2">
-                  <StyledLink
-                    href={policyVersionRoute(row.policyId)}
-                    className="font-medium"
+            return (
+              <TR
+                key={row.policyId}
+                id={rowId}
+                className={clsx(
+                  isHighlighted && "bg-ink-navy/5 dark:bg-ink-navy/10",
+                )}
+              >
+                <TD className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => toggleFocusedPolicy(row.policyId)}
+                    className={clsx(
+                      "inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded border text-[11px] leading-none transition-colors",
+                      isFocused
+                        ? "text-white"
+                        : "border-border-subtle hover:border-foreground-muted hover:text-foreground-muted text-transparent",
+                    )}
+                    style={
+                      isFocused
+                        ? {
+                            backgroundColor: focusColor,
+                            borderColor: focusColor,
+                          }
+                        : undefined
+                    }
+                    title={
+                      isFocused
+                        ? `Unfocus ${row.policyLabel}`
+                        : `Focus ${row.policyLabel}`
+                    }
+                    aria-label={
+                      isFocused
+                        ? `Unfocus ${row.policyLabel}`
+                        : `Focus ${row.policyLabel}`
+                    }
                   >
-                    {row.policyLabel}
-                  </StyledLink>
-                  {isHighlighted && (
-                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-blue-700 uppercase dark:bg-blue-950/50 dark:text-blue-300">
-                      You
-                    </span>
-                  )}
-                </div>
-              </TD>
-              {showEnteredColumn ? (
-                <TD className="text-foreground-muted text-left text-sm">
-                  {row.enteredAtLabel}
+                    ✓
+                  </button>
                 </TD>
-              ) : null}
-              {columns.map((column) => {
-                const stage = row.stages[column.key];
-                if (!stage || !stage.hasPool) {
+                <TD className="text-left">
+                  <div className="flex items-center gap-2">
+                    <StyledLink
+                      href={policyVersionRoute(row.policyId)}
+                      className="font-medium"
+                    >
+                      {row.policyLabel}
+                    </StyledLink>
+                    {isHighlighted && (
+                      <span className="bg-ink-navy/10 text-ink-navy dark:bg-ink-navy/30 dark:text-ink-navy rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
+                        You
+                      </span>
+                    )}
+                  </div>
+                </TD>
+                {showEnteredColumn ? (
+                  <TD className="text-foreground-muted text-left text-sm">
+                    {row.enteredAtLabel}
+                  </TD>
+                ) : null}
+                {columns.map((column) => {
+                  const stage = row.stages[column.key];
+                  if (!stage || !stage.hasPool) {
+                    return (
+                      <TD
+                        key={column.key}
+                        className={clsx(
+                          "text-foreground-muted text-right",
+                          column.selected ? "bg-ink-navy/10" : "",
+                        )}
+                      >
+                        -
+                      </TD>
+                    );
+                  }
+
+                  const rankInfo = stageRanks[column.key]?.get(row.policyId);
+                  const vorStr =
+                    stage.mean !== null ? formatVoR(stage.mean) : null;
+
                   return (
                     <TD
                       key={column.key}
                       className={clsx(
-                        "text-foreground-muted text-right",
-                        column.selected ? "bg-blue-950/10" : "",
+                        "text-right",
+                        column.selected ? "bg-ink-navy/10" : "",
                       )}
                     >
-                      -
+                      <div className="flex flex-col items-end gap-0.5">
+                        {vorStr ? (
+                          <span className="font-mono text-sm font-medium">
+                            {vorStr}{" "}
+                            <span className="text-foreground-muted text-xs font-normal">
+                              VoR
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-foreground-muted text-sm">
+                            -
+                          </span>
+                        )}
+                        {rankInfo && (
+                          <span className="text-foreground-muted text-xs">
+                            #{rankInfo.rank}{" "}
+                            <span className="text-foreground-subtle">
+                              of {rankInfo.total}
+                            </span>
+                          </span>
+                        )}
+                        {stage.pending > 0 && (
+                          <span className="text-ink-sage dark:text-ink-sage text-xs">
+                            {stage.pending} playing
+                          </span>
+                        )}
+                        {stage.failed > 0 && (
+                          <span className="text-ink-terracotta text-xs">
+                            {stage.failed} failed
+                          </span>
+                        )}
+                      </div>
                     </TD>
                   );
-                }
-
-                return (
-                  <TD
-                    key={column.key}
-                    className={clsx(
-                      "text-right",
-                      column.selected ? "bg-blue-950/10" : "",
-                    )}
-                  >
-                    <div className="flex flex-col items-end gap-0.5 text-right">
-                      <span className="font-mono text-sm">
-                        {stage.mean !== null ? stage.mean.toPrecision(4) : "-"}
-                        {stage.mean !== null &&
-                          stage.percentiles &&
-                          stage.percentiles[10] !== undefined &&
-                          stage.percentiles[90] !== undefined && (
-                            <span className="text-foreground-muted ml-1 text-xs">
-                              [{stage.percentiles[10].toPrecision(3)},{" "}
-                              {stage.percentiles[90].toPrecision(3)}]
-                            </span>
-                          )}
-                      </span>
-                      {stage.percentiles &&
-                        Object.keys(stage.percentiles).length > 0 &&
-                        poolPercentileRanges[column.key] && (
-                          <PercentileSparkChart
-                            percentiles={stage.percentiles}
-                            poolMin={poolPercentileRanges[column.key].min}
-                            poolMax={poolPercentileRanges[column.key].max}
-                          />
-                        )}
-                      <Link
-                        href={matchesRoute(seasonName, {
-                          stage: hasTournamentProgress ? column.key : undefined,
-                          pool_names: hasTournamentProgress
-                            ? undefined
-                            : [column.key],
-                          policy_version_ids: [row.policyId],
-                          mode: effectiveMode,
-                        })}
-                        className="text-foreground-muted cursor-pointer text-xs no-underline transition-colors hover:text-blue-600 dark:hover:text-blue-400"
-                      >
-                        {stage.completed} matches
-                        {stage.failed > 0 && `, ${stage.failed} failed`}
-                        {stage.pending > 0 && `, ${stage.pending} pending`}
-                      </Link>
-                    </div>
+                })}
+                {isSoftmaxAdmin && (
+                  <TD className="text-center">
+                    <RetirePolicyButton
+                      seasonName={seasonName}
+                      policyId={row.policyId}
+                      policyLabel={row.policyLabel}
+                    />
                   </TD>
-                );
-              })}
-              {isSoftmaxAdmin && (
-                <TD className="text-center">
-                  <RetirePolicyButton
-                    seasonName={seasonName}
-                    policyId={row.policyId}
-                    policyLabel={row.policyLabel}
-                  />
-                </TD>
-              )}
-            </TR>
-          );
-        })}
+                )}
+              </TR>
+            );
+          });
+        })()}
       </TableBody>
     </Table>
   );

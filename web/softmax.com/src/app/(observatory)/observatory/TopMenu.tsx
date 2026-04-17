@@ -451,7 +451,7 @@ const DesktopMenuLink: FC<
     className={clsx(
       "inline-flex h-full items-center border-b-0 px-2.5 text-sm whitespace-nowrap no-underline transition-colors",
       isActive
-        ? "text-[var(--accent-strong)] shadow-[inset_0_-4px_0_var(--accent-strong)]"
+        ? "ink-nav-active text-accent-strong"
         : "text-foreground-muted hover:text-foreground",
     )}
   >
@@ -496,7 +496,7 @@ const DesktopNavDropdown: FC<{
         className={clsx(
           "inline-flex h-full appearance-none items-center gap-1.5 border-0 bg-transparent px-2.5 text-sm shadow-none transition-colors outline-none",
           anyActive
-            ? "text-[var(--accent-strong)] shadow-[inset_0_-4px_0_var(--accent-strong)]"
+            ? "ink-nav-active text-accent-strong"
             : "text-foreground-muted hover:text-foreground",
         )}
       >
@@ -518,8 +518,7 @@ const DesktopNavDropdown: FC<{
               className={clsx(
                 "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] no-underline transition-colors",
                 link.isActive
-                  ? (activeItemClassName ??
-                      "bg-[var(--accent-soft)] text-[var(--accent-strong)]")
+                  ? (activeItemClassName ?? "bg-accent-soft text-accent-strong")
                   : (inactiveItemClassName ??
                       "text-foreground-muted hover:text-foreground hover:bg-surface-alt"),
                 itemClassName,
@@ -636,7 +635,7 @@ const MobileNavSection: FC<{
               className={clsx(
                 "flex min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-[14px] font-medium no-underline transition-colors",
                 link.isActive
-                  ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                  ? "bg-accent-soft text-accent-strong"
                   : "text-foreground-muted hover:text-foreground hover:bg-surface-alt",
               )}
             >
@@ -663,7 +662,7 @@ const MobilePrimaryLinks: FC<{
         className={clsx(
           "flex min-w-0 items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] font-semibold no-underline transition-colors",
           link.isActive
-            ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+            ? "bg-accent-soft text-accent-strong"
             : "text-foreground hover:bg-surface-alt",
         )}
       >
@@ -921,7 +920,7 @@ const MobileNavOverlay: FC<{
       className="bg-background fixed inset-0 z-50 box-border flex h-dvh w-screen max-w-none flex-col overflow-hidden md:hidden"
       data-testid="mobile-nav-overlay"
     >
-      <div className="border-border-strong bg-background box-border flex h-12 w-full shrink-0 items-center justify-between border-b px-4">
+      <div className="bg-background box-border flex h-12 w-full shrink-0 items-center justify-between px-4">
         <WordmarkLink />
         <TopBarIconButton ariaLabel="Close navigation menu" onClick={close}>
           <HamburgerIcon open />
@@ -1127,10 +1126,7 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
   const [primarySection, ...secondarySections] = sections;
 
   return (
-    <nav
-      className="border-border-strong bg-surface border-b px-4 md:px-6"
-      data-testid="top-menu-shell"
-    >
+    <nav className="bg-background px-4 md:px-6" data-testid="top-menu-shell">
       <DesktopTopNav
         currentUser={currentUser}
         devMode={devMode}
@@ -1149,10 +1145,6 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
         secondarySections={secondarySections}
         apiBaseUrl={apiBaseUrl}
         isSoftmaxTeamMember={isSoftmaxTeamMember}
-      />
-      <div
-        className="-mx-4 h-px bg-[var(--accent)]/70 md:-mx-6"
-        aria-hidden="true"
       />
     </nav>
   );

@@ -48,7 +48,7 @@ export const TablesSidebar: FC<{
                 className={clsx(
                   "mb-0.5 cursor-pointer rounded px-2.5 py-1.5 transition-colors",
                   selectedTable === table.table_name
-                    ? "bg-blue-500 text-white"
+                    ? "bg-ink-navy text-white"
                     : "hover:bg-surface-alt",
                 )}
                 onClick={() => onTableClick(table.table_name)}
@@ -58,7 +58,7 @@ export const TablesSidebar: FC<{
                   className={clsx(
                     "text-xs",
                     selectedTable === table.table_name
-                      ? "text-blue-100"
+                      ? "text-white/80"
                       : "text-foreground-muted",
                   )}
                 >
@@ -105,7 +105,7 @@ export const TablesSidebar: FC<{
                       <span>{isToday ? timeStr : dateStr}</span>
                       <span
                         className={
-                          item.error ? "text-red-500" : "text-green-600"
+                          item.error ? "text-ink-terracotta" : "text-ink-sage"
                         }
                       >
                         {item.error

@@ -170,7 +170,7 @@ export default async function TeamsPage({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <Table>
+          <Table theme="ink">
             <TableHeader>
               <TH>Team</TH>
               {teamStages.map((stage) => {
@@ -181,7 +181,7 @@ export default async function TeamsPage({
                     className={clsx(
                       "min-w-40",
                       selectedTeamStage === stage.name
-                        ? "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-200"
+                        ? "bg-ink-navy/10 text-ink-navy dark:bg-ink-navy/20 dark:text-ink-navy"
                         : "",
                     )}
                   >
@@ -201,7 +201,7 @@ export default async function TeamsPage({
                         <StyledLink
                           key={cog.position}
                           href={policyVersionRoute(cog.policy.id)}
-                          className="bg-surface-alt border-border inline-block rounded border px-2 py-0.5 font-mono text-xs transition-colors hover:border-blue-400"
+                          className="bg-surface-alt border-border hover:border-ink-navy/50 inline-block rounded border px-2 py-0.5 font-mono text-xs transition-colors"
                         >
                           {formatPolicyTag(cog.policy)}
                         </StyledLink>
@@ -217,7 +217,7 @@ export default async function TeamsPage({
                           className={clsx(
                             "text-foreground-muted",
                             selectedTeamStage === stage.name
-                              ? "bg-blue-950/10"
+                              ? "bg-ink-navy/10"
                               : "",
                           )}
                         >
@@ -230,7 +230,7 @@ export default async function TeamsPage({
                         key={stage.name}
                         className={
                           selectedTeamStage === stage.name
-                            ? "bg-blue-950/10"
+                            ? "bg-ink-navy/10"
                             : ""
                         }
                       >
@@ -246,8 +246,8 @@ export default async function TeamsPage({
                           <span
                             className={
                               team.eliminated
-                                ? "rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800 dark:bg-red-900/30 dark:text-red-400"
-                                : "rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900/30 dark:text-green-400"
+                                ? "bg-ink-terracotta/10 text-ink-terracotta rounded px-2 py-0.5 text-xs font-medium"
+                                : "bg-ink-sage/10 text-ink-sage rounded px-2 py-0.5 text-xs font-medium"
                             }
                           >
                             {team.eliminated ? "Eliminated" : "Alive"}

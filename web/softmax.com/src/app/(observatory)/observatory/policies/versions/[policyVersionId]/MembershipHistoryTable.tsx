@@ -18,7 +18,7 @@ import { formatRelativeTime } from "@observatory/utils/datetime";
 
 const ActionBadge: FC<{ action: string }> = ({ action }) => {
   const colors: Record<string, string> = {
-    add: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+    add: "bg-ink-sage/10 text-ink-sage",
     remove: "bg-surface-alt text-foreground-muted",
   };
   return (
@@ -142,7 +142,7 @@ export const MembershipHistoryTable: FC<{
           No membership changes for this filter.
         </div>
       ) : (
-        <Table>
+        <Table theme="ink">
           <TableHeader>
             <TH>Time</TH>
             <TH>Season</TH>

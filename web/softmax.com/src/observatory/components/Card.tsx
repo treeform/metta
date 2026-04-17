@@ -1,4 +1,3 @@
-import clsx from "clsx";
 import { FC, PropsWithChildren, ReactNode } from "react";
 
 export const Card: FC<
@@ -6,22 +5,15 @@ export const Card: FC<
     title?: ReactNode;
     padding?: "sm" | "md";
   }>
-> = ({ children, title, padding = "md" }) => {
+> = ({ children, title }) => {
   return (
-    <div className="bg-surface border-border rounded-lg border shadow-sm">
+    <div>
       {title && (
-        <div
-          className={clsx(
-            "border-border flex items-center justify-between border-b py-2",
-            padding === "sm" ? "px-3" : "px-5",
-          )}
-        >
-          <div>
-            <h2 className="text-foreground my-2 text-2xl font-bold">{title}</h2>
-          </div>
-        </div>
+        <h2 className="text-foreground border-border mb-3 border-b pb-2 text-lg font-semibold">
+          {title}
+        </h2>
       )}
-      <div className={clsx(padding === "sm" ? "p-3" : "p-5")}>{children}</div>
+      <div>{children}</div>
     </div>
   );
 };

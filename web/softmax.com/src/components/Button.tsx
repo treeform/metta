@@ -30,9 +30,9 @@ export const Button: FC<
           ? "cursor-not-allowed opacity-60"
           : "cursor-pointer hover:-translate-y-px hover:shadow-button",
         // themes
-        theme === "primary" && "bg-[#0e2758] text-[#fffdf4] hover:bg-[#1a3875]",
+        theme === "primary" && "hover:bg-ink-navy bg-[#0e2758] text-[#fffdf4]",
         theme === "outline" &&
-          "bg-transparent text-[#0e2758] hover:border-[#1a3875] hover:text-[#1a3875]",
+          "hover:border-ink-navy hover:text-ink-navy bg-transparent text-[#0e2758]",
       )}
     >
       {children}

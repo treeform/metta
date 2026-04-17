@@ -24,7 +24,7 @@ export default async function AllPoliciesPage({
     <StandardPageLayout>
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-foreground text-2xl font-semibold">
+          <h1 className="text-foreground font-serif text-2xl font-semibold">
             All Policies
           </h1>
           <p className="text-foreground-muted text-sm">

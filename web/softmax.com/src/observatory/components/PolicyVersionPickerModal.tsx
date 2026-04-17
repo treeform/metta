@@ -171,7 +171,7 @@ export const PolicyVersionPickerModal: FC<{
           onClick={() => setIsOpen(true)}
           className={clsx(
             "border-border-strong bg-surface text-foreground flex min-h-8 w-full appearance-none items-center justify-between rounded-lg border px-3 py-2 text-left text-sm shadow-none",
-            "focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] focus:outline-none",
+            "focus:border-accent focus:ring-accent-soft focus:ring-2 focus:outline-none",
           )}
         >
           <span className={clsx("truncate", !value && "text-foreground-muted")}>
@@ -233,7 +233,7 @@ export const PolicyVersionPickerModal: FC<{
                 placeholder={placeholder}
                 className={clsx(
                   "border-border-strong bg-surface text-foreground box-border w-full rounded-lg border px-3 py-2.5 text-sm",
-                  "focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] focus:outline-none",
+                  "focus:border-accent focus:ring-accent-soft focus:ring-2 focus:outline-none",
                 )}
               />
               <div className="text-foreground-muted mt-3 flex flex-wrap items-center gap-2 text-[11px]">
@@ -280,8 +280,7 @@ export const PolicyVersionPickerModal: FC<{
                         key={result.id}
                         className={clsx(
                           "border-border bg-surface-alt/15 hover:border-border-strong hover:bg-surface-alt/35 rounded-xl border px-4 py-3 shadow-none transition-colors",
-                          isSelected &&
-                            "border-[var(--accent)] bg-[var(--accent-soft)]/70",
+                          isSelected && "border-accent bg-accent-soft/70",
                         )}
                       >
                         <div className="flex items-start justify-between gap-3">
@@ -289,7 +288,7 @@ export const PolicyVersionPickerModal: FC<{
                             type="button"
                             className={clsx(
                               "min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-left shadow-none outline-none",
-                              "focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)]",
+                              "focus-visible:ring-accent-soft focus-visible:ring-2",
                             )}
                             onClick={() => {
                               onChange(result);
@@ -315,7 +314,7 @@ export const PolicyVersionPickerModal: FC<{
                                 className={clsx(
                                   "border-border text-foreground-muted hover:border-border-strong hover:text-foreground appearance-none rounded-full border bg-transparent px-2.5 py-1 text-[11px] font-medium shadow-none transition-colors",
                                   isExpanded &&
-                                    "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]",
+                                    "border-accent bg-accent-soft text-accent-strong",
                                 )}
                                 onClick={() => toggleVersions(result.policy_id)}
                               >
@@ -326,7 +325,7 @@ export const PolicyVersionPickerModal: FC<{
                               className={clsx(
                                 "bg-surface text-foreground-muted shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold uppercase",
                                 isSelected &&
-                                  "bg-[var(--accent)] text-white dark:text-white",
+                                  "bg-accent text-white dark:text-white",
                               )}
                             >
                               {formatPolicyVersionBadge(result.version)}
@@ -356,9 +355,9 @@ export const PolicyVersionPickerModal: FC<{
                                       type="button"
                                       className={clsx(
                                         "border-border text-foreground hover:border-border-strong hover:bg-surface-alt/60 w-full appearance-none rounded-lg border bg-transparent px-3 py-2 text-left shadow-none transition-colors outline-none",
-                                        "focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)]",
+                                        "focus-visible:border-accent focus-visible:ring-accent-soft focus-visible:ring-2",
                                         isExpandedSelected &&
-                                          "border-[var(--accent)] bg-[var(--accent-soft)]/70",
+                                          "border-accent bg-accent-soft/70",
                                       )}
                                       onClick={() => {
                                         onChange(versionRow);

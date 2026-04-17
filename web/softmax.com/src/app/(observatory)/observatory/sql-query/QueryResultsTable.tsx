@@ -79,12 +79,12 @@ export const QueryResultsTable: FC<{
               onClick={() => handleSort(col)}
               className={clsx(
                 "hover:bg-surface-alt cursor-pointer transition-colors select-none",
-                sortConfig?.column === col && "text-blue-600",
+                sortConfig?.column === col && "text-ink-navy",
               )}
             >
               {col}
               {sortConfig?.column === col && (
-                <span className="ml-1 text-blue-500">
+                <span className="text-ink-navy ml-1">
                   {sortConfig.direction === "asc" ? "↑" : "↓"}
                 </span>
               )}

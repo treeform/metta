@@ -123,7 +123,7 @@ function TournamentsCard({
                       {row.displayName}
                     </StyledLink>
                     {row.active && (
-                      <span className="rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-medium text-green-800 dark:bg-green-900/30 dark:text-green-400">
+                      <span className="bg-ink-sage/10 text-ink-sage rounded px-1.5 py-0.5 text-[10px] font-medium">
                         active
                       </span>
                     )}
@@ -191,7 +191,7 @@ async function UserContent({ userId }: { userId: string }) {
 
   return (
     <>
-      <QuickStatsBar stats={dashboard.stats} />
+      <QuickStatsBar dashboard={dashboard} />
       <TournamentsCard allSeasons={allSeasons} policies={dashboard.policies} />
       <RecentMatchesCard matches={dashboard.recent_matches} />
     </>
@@ -231,7 +231,7 @@ async function UserContentWrapper({
         <p className="text-foreground-muted text-xs font-semibold tracking-wide uppercase">
           User
         </p>
-        <h1 className="text-foreground text-2xl font-semibold">
+        <h1 className="text-foreground font-serif text-2xl font-semibold">
           {decodedUserId}
         </h1>
       </div>

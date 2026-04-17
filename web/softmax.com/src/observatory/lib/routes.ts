@@ -167,6 +167,10 @@ export function episodeRoute(episodeId: string) {
   return `/observatory/episodes/${episodeId}`;
 }
 
+export function episodeReportRoute(episodeId: string) {
+  return `/observatory/episodes/${episodeId}/report`;
+}
+
 export function episodeJobsRoute(params?: { jobId?: string }) {
   if (params?.jobId) return `/observatory/episode-jobs?jobId=${params.jobId}`;
   return "/observatory/episode-jobs";

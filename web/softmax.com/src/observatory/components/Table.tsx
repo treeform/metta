@@ -2,7 +2,7 @@
 import clsx from "clsx";
 import { createContext, FC, PropsWithChildren, use } from "react";
 
-type TableTheme = "large" | "inner" | "light";
+type TableTheme = "large" | "inner" | "light" | "ink";
 
 const TableContext = createContext<{ theme: TableTheme }>({ theme: "large" });
 
@@ -18,6 +18,7 @@ export const Table: FC<PropsWithChildren<{ theme?: TableTheme }>> & {
           theme === "large" && "text-sm",
           theme === "inner" && "text-xs",
           theme === "light" && "text-sm",
+          theme === "ink" && "text-sm",
         )}
       >
         {children}
@@ -27,8 +28,9 @@ export const Table: FC<PropsWithChildren<{ theme?: TableTheme }>> & {
 };
 
 export const TableHeader: FC<PropsWithChildren> = ({ children }) => {
+  const { theme } = use(TableContext);
   return (
-    <thead className="bg-surface-alt">
+    <thead className={theme === "ink" ? "" : "bg-surface-alt"}>
       <tr>{children}</tr>
     </thead>
   );
@@ -38,24 +40,49 @@ export const TableBody: FC<PropsWithChildren> = ({ children }) => {
   return <tbody>{children}</tbody>;
 };
 
-export const TH: FC<React.ThHTMLAttributes<HTMLTableCellElement>> = ({
-  className,
-  ...props
-}) => {
+export const TH: FC<
+  React.ThHTMLAttributes<HTMLTableCellElement> & {
+    sorted?: boolean;
+    onSort?: () => void;
+  }
+> = ({ className, sorted, onSort, children, ...props }) => {
   const { theme } = use(TableContext);
 
+  const isInk = theme === "ink";
+
+  const thClass = clsx(
+    isInk
+      ? [
+          "text-foreground-subtle text-left align-top font-serif text-[11px] font-normal italic tracking-normal",
+          // Non-sortable ink headers still get the base underline
+          !onSort && "ink-th",
+        ]
+      : "text-foreground-muted text-left align-top text-xs font-bold tracking-[0.04em] uppercase",
+    theme === "large" && "border-border border-b px-3 py-2",
+    theme === "inner" &&
+      "border-border text-foreground-muted bg-surface-alt border p-1.5",
+    theme === "light" && "p-2",
+    isInk && "px-2 py-1",
+    className,
+  );
+
   return (
-    <th
-      className={clsx(
-        "text-foreground-muted text-left align-top text-xs font-bold tracking-[0.04em] uppercase",
-        theme === "large" && "border-border border-b px-3 py-2",
-        theme === "inner" &&
-          "border-border text-foreground-muted bg-surface-alt border p-1.5",
-        theme === "light" && "p-2",
-        className,
+    <th className={thClass} {...props}>
+      {onSort ? (
+        <button
+          type="button"
+          onClick={onSort}
+          className={clsx(
+            "cursor-pointer select-none",
+            sorted && "ink-th-sorted",
+          )}
+        >
+          {children}
+        </button>
+      ) : (
+        children
       )}
-      {...props}
-    />
+    </th>
   );
 };
 
@@ -72,11 +99,11 @@ export const TD: FC<
   return (
     <td
       className={clsx(
-        // TODO - use tailwind-merge or tailwind-variants?
         "align-top",
         theme === "large" && "border-border-subtle border-b px-3 py-2",
         theme === "inner" && "border-border border p-1.5",
         theme === "light" && "p-2",
+        theme === "ink" && "border-border-subtle border-b px-2 py-2",
         className,
       )}
       {...props}

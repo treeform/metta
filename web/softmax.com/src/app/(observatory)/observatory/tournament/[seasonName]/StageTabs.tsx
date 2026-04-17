@@ -39,7 +39,7 @@ export const StageTabs: FC<{ stages: StageStats[]; selectedStage: string }> = ({
           className={clsx(
             "rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
             selectedStage === tab.id
-              ? "border-blue-400 bg-blue-200 text-blue-800 dark:border-blue-700 dark:bg-blue-900 dark:text-blue-200"
+              ? "border-ink-navy/50 bg-ink-navy/15 text-ink-navy dark:border-ink-navy/70 dark:bg-ink-navy/25 dark:text-ink-navy"
               : "border-border-strong text-foreground-subtle hover:bg-surface-alt hover:text-foreground",
           )}
         >

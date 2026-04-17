@@ -45,12 +45,12 @@ function formatTime(timestamp: number): string {
 const StatusBadge: FC<{ status: number }> = ({ status }) => {
   const color =
     status === 0
-      ? "bg-red-200 text-red-800 dark:bg-red-900 dark:text-red-200"
+      ? "bg-ink-terracotta/15 text-ink-terracotta"
       : status < 300
-        ? "bg-green-200 text-green-800 dark:bg-green-900 dark:text-green-200"
+        ? "bg-ink-sage/15 text-ink-sage"
         : status < 400
-          ? "bg-yellow-200 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200"
-          : "bg-red-200 text-red-800 dark:bg-red-900 dark:text-red-200";
+          ? "bg-ink-gold/15 text-ink-gold"
+          : "bg-ink-terracotta/15 text-ink-terracotta";
 
   return (
     <span className={clsx("rounded px-1.5 py-0.5 font-mono text-xs", color)}>
@@ -62,8 +62,8 @@ const StatusBadge: FC<{ status: number }> = ({ status }) => {
 const SourceBadge: FC<{ source: "server" | "client" }> = ({ source }) => {
   const color =
     source === "server"
-      ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
-      : "bg-purple-200 text-purple-800 dark:bg-purple-900 dark:text-purple-200";
+      ? "bg-accent-soft text-accent-strong"
+      : "bg-accent-soft text-accent-strong";
   return (
     <span className={clsx("rounded px-1.5 py-0.5 text-xs", color)}>
       {source}
@@ -100,7 +100,7 @@ const EndpointCell: FC<{ entry: RequestLogEntry }> = ({ entry }) => {
         </DropdownMenu>
       )}
     >
-      <span className="text-foreground max-w-md cursor-pointer truncate font-mono hover:text-[var(--accent)]">
+      <span className="text-foreground hover:text-accent max-w-md cursor-pointer truncate font-mono">
         {entry.endpoint}
       </span>
     </Dropdown>
@@ -127,7 +127,10 @@ const RequestRow: FC<{ entry: RequestLogEntry }> = ({ entry }) => {
         {entry.durationMs}ms
       </TD>
       {entry.error && (
-        <TD className="max-w-xs truncate text-red-600" title={entry.error}>
+        <TD
+          className="text-ink-terracotta max-w-xs truncate"
+          title={entry.error}
+        >
           {entry.error}
         </TD>
       )}
@@ -180,7 +183,7 @@ export const RequestDebugPanel: FC = () => {
               onClick={() => setOutageSimulated(!outageActive)}
             >
               {outageActive ? (
-                <span className="font-semibold text-red-600 dark:text-red-400">
+                <span className="text-ink-terracotta font-semibold">
                   API Outage: ON
                 </span>
               ) : (

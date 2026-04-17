@@ -1,223 +1,105 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { PercentileSparkChart } from "@observatory/components/PercentileSparkChart";
+import {
+  Table,
+  TableBody,
+  TableHeader,
+  TD,
+  TH,
+  TR,
+} from "@observatory/components/Table";
 import type { FreeplayResultEntry } from "@observatory/lib/api";
+import { formatVoR } from "@observatory/utils/formatVoR";
 
 import { getFreeplayPaginationItems } from "./freeplayPagination";
 
-const POLICIES_PAGE_SIZE = 12;
+const POLICIES_PAGE_SIZE = 25;
 
-const STORAGE_KEY_OWNER = "freeplay-owner-filter-v2";
-const STORAGE_KEY_VERSIONS = "freeplay-versions-filter-v2";
 const STORAGE_KEY_HIDE_FAILED = "freeplay-hide-failed-v2";
 const STORAGE_KEY_SORT = "freeplay-sort-v2";
 
-type OwnerFilter = "yours" | "all";
 type SortOrder = "recent" | "stage" | "performance";
 
-const DEFAULT_OWNER_FILTER: OwnerFilter = "all";
 const DEFAULT_HIDE_FAILED = true;
-const DEFAULT_SORT_ORDER: SortOrder = "recent";
+const DEFAULT_SORT_ORDER: SortOrder = "performance";
 
 function readStorage(key: string, fallback: string): string {
   if (typeof window === "undefined") return fallback;
   return localStorage.getItem(key) ?? fallback;
 }
 
-function FreeplayResultCard({
-  entry,
-  selected,
-  onClick,
+function ViewModeButtons({
+  allVersions,
+  onSwitch,
 }: {
-  entry: FreeplayResultEntry;
-  selected: boolean;
-  onClick: () => void;
+  allVersions: boolean;
+  onSwitch: (allVersions: boolean) => void;
 }) {
-  const { leaderboard: lb, freeplay: fp } = entry;
+  return (
+    <div className="border-border inline-flex overflow-hidden rounded-lg border text-xs font-medium">
+      <button
+        type="button"
+        onClick={() => onSwitch(false)}
+        className={`px-3 py-1.5 transition-colors ${
+          !allVersions
+            ? "bg-foreground text-background"
+            : "text-foreground-muted hover:text-foreground"
+        }`}
+      >
+        Live
+      </button>
+      <button
+        type="button"
+        onClick={() => onSwitch(true)}
+        className={`border-border border-l px-3 py-1.5 transition-colors ${
+          allVersions
+            ? "bg-foreground text-background"
+            : "text-foreground-muted hover:text-foreground"
+        }`}
+      >
+        All Time
+      </button>
+    </div>
+  );
+}
+
+function StatusBadge({ entry }: { entry: FreeplayResultEntry }) {
+  const { freeplay: fp, leaderboard: lb } = entry;
   const isInEntryPool = fp.pool !== "competition";
-  const percentiles = lb.score_percentiles ?? {};
-  const percentileValues = Object.values(percentiles);
-  const poolMin =
-    percentileValues.length > 0 ? Math.min(...percentileValues) : 0;
-  const poolMax =
-    percentileValues.length > 0 ? Math.max(...percentileValues) : 1;
 
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`border-border bg-surface flex w-full cursor-pointer flex-col gap-1.5 rounded-md border px-3 py-2 text-left transition-all ${selected ? "ring-2 ring-blue-500" : "hover:border-blue-400/50"}`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-sm font-medium text-blue-500">
-          {lb.policy.name}:v{lb.policy.version}
-        </span>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {fp.entered_at && (
-            <span className="text-[10px] text-white/30">
-              {new Date(fp.entered_at).toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-              })}
-            </span>
-          )}
-          {fp.retired ? (
-            <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800 dark:bg-red-900/30 dark:text-red-400">
-              Retired
-            </span>
-          ) : isInEntryPool ? (
-            <span className="rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-medium text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400">
-              Qualifying
-            </span>
-          ) : fp.matches_remaining > 0 ? (
-            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900/30 dark:text-blue-400">
-              Playing
-            </span>
-          ) : null}
-        </div>
-      </div>
-      <div className="flex items-center gap-2">
-        {lb.matches > 0 ? (
-          <span className="font-mono text-xs">
-            {lb.score.toPrecision(4)}
-            {lb.score_stddev != null && (
-              <span className="text-foreground-muted">
-                {" "}
-                +/- {lb.score_stddev.toPrecision(3)}
-              </span>
-            )}
-          </span>
-        ) : (
-          <span className="text-foreground-muted text-xs">
-            {fp.failed > 0 ? `${fp.failed} failed` : "pending"}
-          </span>
-        )}
-        {percentileValues.length > 0 && (
-          <PercentileSparkChart
-            percentiles={percentiles}
-            poolMin={poolMin}
-            poolMax={poolMax}
-          />
-        )}
-        <span className="text-foreground-muted ml-auto flex gap-1.5 text-xs">
-          {lb.matches > 0 && <span>{lb.matches} done</span>}
-          {fp.matches_remaining > 0 && <span>{fp.matches_remaining} left</span>}
-          {fp.failed > 0 && (
-            <span className="text-red-400">{fp.failed} fail</span>
-          )}
-        </span>
-      </div>
-    </button>
-  );
-}
-
-function CardGrid({
-  entries,
-  selectedId,
-  onSelect,
-}: {
-  entries: FreeplayResultEntry[];
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-}) {
-  if (entries.length === 0) return null;
-  return (
-    <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
-      {entries.map((entry) => (
-        <FreeplayResultCard
-          key={entry.leaderboard.policy.id}
-          entry={entry}
-          selected={selectedId === entry.leaderboard.policy.id}
-          onClick={() => onSelect(entry.leaderboard.policy.id)}
-        />
-      ))}
-    </div>
-  );
-}
-
-function SegmentedControl({
-  options,
-  value,
-  onChange,
-  ariaLabel,
-}: {
-  options: { value: string; label: string }[];
-  value: string;
-  onChange: (value: string) => void;
-  ariaLabel: string;
-}) {
-  const activeIndex = Math.max(
-    0,
-    options.findIndex((opt) => opt.value === value),
-  );
-
-  return (
-    <div
-      role="group"
-      aria-label={ariaLabel}
-      className="border-border bg-surface-alt/80 relative inline-grid shrink-0 rounded-full border p-[3px] text-[11px] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
-      style={{
-        gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`,
-      }}
-    >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute top-[3px] bottom-[3px] rounded-full bg-white/92 shadow-[0_1px_2px_rgba(15,23,42,0.06),0_8px_18px_-18px_rgba(37,99,235,0.35)] ring-1 ring-blue-400/10 transition-[left,width] duration-200 dark:bg-slate-900/88"
-        style={{
-          left: `calc(3px + (${activeIndex} * ((100% - 6px) / ${options.length})))`,
-          width: `calc((100% - 6px) / ${options.length})`,
-        }}
-      />
-      {options.map((opt) => (
-        <button
-          key={opt.value}
-          type="button"
-          aria-pressed={value === opt.value}
-          onClick={() => onChange(opt.value)}
-          className={`text-foreground-muted relative z-10 min-w-0 appearance-none rounded-full border-0 bg-transparent px-3 py-1 text-[12px] font-medium whitespace-nowrap shadow-none transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25 focus-visible:ring-offset-0 ${
-            value === opt.value
-              ? "text-blue-600 dark:text-blue-300"
-              : "hover:text-foreground"
-          }`}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function ControlGroup({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex shrink-0 flex-col gap-0.5">
-      <span className="text-foreground-muted/80 px-1 text-[9px] font-medium tracking-[0.14em] uppercase">
-        {label}
+  if (fp.retired) {
+    return (
+      <span className="bg-ink-terracotta/10 text-ink-terracotta rounded-full px-2 py-0.5 text-[10px] font-medium">
+        Retired
       </span>
-      {children}
-    </div>
-  );
+    );
+  }
+  if (isInEntryPool) {
+    return (
+      <span className="bg-ink-gold/10 text-ink-gold rounded-full px-2 py-0.5 text-[10px] font-medium">
+        Qualifying
+      </span>
+    );
+  }
+  if (fp.matches_remaining > 0) {
+    return (
+      <span className="bg-ink-navy/10 text-ink-navy dark:bg-ink-navy/20 dark:text-ink-navy rounded-full px-2 py-0.5 text-[10px] font-medium">
+        Playing
+      </span>
+    );
+  }
+  if (lb.matches > 0) {
+    return (
+      <span className="bg-surface-alt text-foreground-muted rounded-full px-2 py-0.5 text-[10px] font-medium">
+        Idle
+      </span>
+    );
+  }
+  return null;
 }
-
-const SORT_OPTIONS: { value: SortOrder; label: string }[] = [
-  { value: "recent", label: "Recent" },
-  { value: "stage", label: "Stage" },
-  { value: "performance", label: "Score" },
-];
 
 const STAGE_ORDER: Record<string, number> = {
   competition: 0,
@@ -271,20 +153,27 @@ export function FreeplayResultCards({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [searchValue, setSearchValue] = useState("");
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    if (mounted) return;
-    setMounted(true);
-    const stored = localStorage.getItem(STORAGE_KEY_VERSIONS);
-    if (stored === "all_versions" && !searchParams.has("all_versions")) {
-      const params = new URLSearchParams(searchParams.toString());
-      params.set("all_versions", "true");
-      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-    }
-  }, [mounted, searchParams, router, pathname]);
 
   const selectedId = searchParams.get("policy_version_ids") ?? null;
+  const myPolicyIdSet = useMemo(
+    () => new Set(myPolicies.map((r) => r.leaderboard.policy.id)),
+    [myPolicies],
+  );
+  const allPolicies = useMemo(
+    () => [...myPolicies, ...otherPolicies],
+    [myPolicies, otherPolicies],
+  );
+  // Compute ranks from score (descending) since the API assigns them in arbitrary order
+  const rankByPolicyId = useMemo(() => {
+    const sorted = [...allPolicies].sort(
+      (a, b) => b.leaderboard.score - a.leaderboard.score,
+    );
+    const map = new Map<string, number>();
+    for (let i = 0; i < sorted.length; i++) {
+      map.set(sorted[i].leaderboard.policy.id, i + 1);
+    }
+    return map;
+  }, [allPolicies]);
 
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
@@ -311,9 +200,6 @@ export function FreeplayResultCards({
     });
   };
 
-  const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>(() => {
-    return readStorage(STORAGE_KEY_OWNER, DEFAULT_OWNER_FILTER) as OwnerFilter;
-  });
   const [hideFailed, setHideFailed] = useState(
     () =>
       readStorage(STORAGE_KEY_HIDE_FAILED, String(DEFAULT_HIDE_FAILED)) ===
@@ -325,9 +211,6 @@ export function FreeplayResultCards({
   const [page, setPage] = useState(0);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY_OWNER, ownerFilter);
-  }, [ownerFilter]);
-  useEffect(() => {
     localStorage.setItem(STORAGE_KEY_HIDE_FAILED, String(hideFailed));
   }, [hideFailed]);
   useEffect(() => {
@@ -335,8 +218,7 @@ export function FreeplayResultCards({
   }, [sortOrder]);
 
   const filtered = useMemo(() => {
-    let base =
-      ownerFilter === "yours" ? myPolicies : [...myPolicies, ...otherPolicies];
+    let base = [...myPolicies, ...otherPolicies];
     if (searchValue) {
       const needle = searchValue.toLowerCase();
       base = base.filter((r) =>
@@ -349,14 +231,7 @@ export function FreeplayResultCards({
       );
     }
     return sortEntries(base, sortOrder);
-  }, [
-    ownerFilter,
-    myPolicies,
-    otherPolicies,
-    searchValue,
-    hideFailed,
-    sortOrder,
-  ]);
+  }, [myPolicies, otherPolicies, searchValue, hideFailed, sortOrder]);
 
   const totalPages = Math.max(
     1,
@@ -385,107 +260,142 @@ export function FreeplayResultCards({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-2 2xl:flex-row 2xl:items-end">
-        <div className="min-w-0 flex-1 2xl:max-w-[12rem]">
-          <label
-            htmlFor="freeplay-policy-search"
-            className="text-foreground-muted/80 mb-1 block px-1 text-[9px] font-medium tracking-[0.14em] uppercase"
-          >
-            Search
-          </label>
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-3">
+        <ViewModeButtons
+          allVersions={allVersions}
+          onSwitch={(showAll) => {
+            updateParams({ all_versions: showAll ? "true" : null });
+            setPage(0);
+          }}
+        />
+        <input
+          id="freeplay-policy-search"
+          type="text"
+          value={searchValue}
+          onChange={(e) => {
+            setSearchValue(e.target.value);
+            setPage(0);
+          }}
+          placeholder="Search policies…"
+          className="border-border bg-surface text-foreground placeholder:text-foreground-muted focus:ring-ink-navy/50 w-48 min-w-0 rounded-lg border px-3 py-1.5 text-sm outline-none focus:ring-2"
+        />
+        <label className="text-foreground-muted flex items-center gap-1.5 text-xs">
           <input
-            id="freeplay-policy-search"
-            type="text"
-            value={searchValue}
-            onChange={(e) => {
-              setSearchValue(e.target.value);
-              setPage(0);
-            }}
-            placeholder="Search"
-            className="border-border bg-surface text-foreground placeholder:text-foreground-muted w-full min-w-0 rounded-lg border px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+            type="checkbox"
+            checked={hideFailed}
+            onChange={(e) => setHideFailed(e.target.checked)}
+            className="accent-ink-navy"
           />
-        </div>
-        <div className="flex flex-wrap items-end gap-2 2xl:ml-auto">
-          <div className="flex flex-wrap items-end gap-2">
-            <ControlGroup label="Owner">
-              <SegmentedControl
-                ariaLabel="Owner filter"
-                options={[
-                  { value: "all", label: "All" },
-                  { value: "yours", label: "Yours" },
-                ]}
-                value={ownerFilter}
-                onChange={(v) => {
-                  setOwnerFilter(v as OwnerFilter);
-                  localStorage.setItem(STORAGE_KEY_OWNER, v);
-                  setPage(0);
-                }}
-              />
-            </ControlGroup>
-            <ControlGroup label="Versions">
-              <SegmentedControl
-                ariaLabel="Version filter"
-                options={[
-                  { value: "latest", label: "Latest" },
-                  { value: "all_versions", label: "All versions" },
-                ]}
-                value={allVersions ? "all_versions" : "latest"}
-                onChange={(v) => {
-                  localStorage.setItem(STORAGE_KEY_VERSIONS, v);
-                  updateParams({
-                    all_versions: v === "all_versions" ? "true" : null,
-                  });
-                }}
-              />
-            </ControlGroup>
-            <ControlGroup label="Failed">
-              <SegmentedControl
-                ariaLabel="Failed results filter"
-                options={[
-                  { value: "show", label: "Show" },
-                  { value: "hide", label: "Hide" },
-                ]}
-                value={hideFailed ? "hide" : "show"}
-                onChange={(v) => {
-                  setHideFailed(v === "hide");
-                  setPage(0);
-                }}
-              />
-            </ControlGroup>
-          </div>
-          <div className="border-border-subtle flex flex-col gap-0.5 2xl:ml-1 2xl:border-l 2xl:pl-2">
-            <span className="text-foreground-muted/80 px-1 text-[9px] font-medium tracking-[0.14em] uppercase">
-              Sort by
-            </span>
-            <SegmentedControl
-              ariaLabel="Sort order"
-              options={SORT_OPTIONS}
-              value={sortOrder}
-              onChange={(v) => {
-                setSortOrder(v as SortOrder);
-                setPage(0);
-              }}
-            />
-          </div>
-        </div>
+          Hide failed
+        </label>
       </div>
 
-      {visible.length === 0 && (
+      {/* Leaderboard Table */}
+      {visible.length === 0 ? (
         <div className="text-foreground-muted py-8 text-center text-sm">
           {searchValue
             ? "No policies match your search."
             : "No policies found."}
         </div>
+      ) : (
+        <Table theme="ink">
+          <TableHeader>
+            <TH
+              className="w-16"
+              sorted={sortOrder === "performance"}
+              onSort={() => {
+                setSortOrder("performance");
+                setPage(0);
+              }}
+            >
+              Rank
+            </TH>
+            <TH
+              sorted={sortOrder === "recent"}
+              onSort={() => {
+                setSortOrder("recent");
+                setPage(0);
+              }}
+            >
+              Policy
+            </TH>
+            <TH
+              className="text-right"
+              sorted={sortOrder === "performance"}
+              onSort={() => {
+                setSortOrder("performance");
+                setPage(0);
+              }}
+            >
+              VoR
+            </TH>
+            <TH className="text-right">Matches</TH>
+            <TH className="w-24 text-right">Status</TH>
+          </TableHeader>
+          <TableBody>
+            {visible.map((entry) => {
+              const { leaderboard: lb, freeplay: fp } = entry;
+              const isMine = myPolicyIdSet.has(lb.policy.id);
+              const isSelected = selectedId === lb.policy.id;
+              return (
+                <TR
+                  key={lb.policy.id}
+                  className={`cursor-pointer transition-colors ${
+                    isSelected
+                      ? "bg-ink-navy/10"
+                      : isMine
+                        ? "bg-ink-sage/5"
+                        : "hover:bg-surface-alt"
+                  }`}
+                  onClick={() => handleSelect(lb.policy.id)}
+                >
+                  <TD className="font-medium">
+                    {rankByPolicyId.get(lb.policy.id) ?? "—"}
+                  </TD>
+                  <TD>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium">
+                        {lb.policy.name}:v{lb.policy.version}
+                      </span>
+                      {isMine && (
+                        <span className="bg-ink-sage/10 text-ink-sage rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
+                          You
+                        </span>
+                      )}
+                    </div>
+                  </TD>
+                  <TD className="text-right font-mono text-sm">
+                    {lb.matches > 0 ? (
+                      formatVoR(lb.score)
+                    ) : (
+                      <span className="text-foreground-muted">
+                        {fp.failed > 0 ? `${fp.failed} failed` : "pending"}
+                      </span>
+                    )}
+                  </TD>
+                  <TD className="text-foreground-muted text-right text-sm">
+                    {lb.matches > 0 && <span>{lb.matches}</span>}
+                    {fp.matches_remaining > 0 && (
+                      <span className="text-foreground-muted">
+                        {lb.matches > 0 ? " + " : ""}
+                        {fp.matches_remaining} left
+                      </span>
+                    )}
+                  </TD>
+                  <TD className="text-right">
+                    <StatusBadge entry={entry} />
+                  </TD>
+                </TR>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
 
-      <CardGrid
-        entries={visible}
-        selectedId={selectedId}
-        onSelect={handleSelect}
-      />
-
+      {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/8 bg-white/[0.03] px-3 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+        <div className="flex flex-wrap items-center justify-center gap-2 py-2">
           <button
             type="button"
             disabled={safePage === 0}
@@ -506,8 +416,8 @@ export function FreeplayResultCards({
                   onClick={() => setPage(item)}
                   className={`flex h-9 min-w-9 items-center justify-center rounded-xl border px-3 text-sm font-semibold transition-colors ${
                     item === safePage
-                      ? "border-blue-400/50 bg-blue-500 text-white shadow-[0_12px_28px_-18px_rgba(59,130,246,0.95)]"
-                      : "border-border bg-surface text-foreground-muted hover:text-foreground hover:bg-surface-alt hover:border-blue-400/25"
+                      ? "border-ink-navy/50 bg-ink-navy text-white"
+                      : "border-border bg-surface text-foreground-muted hover:text-foreground hover:bg-surface-alt"
                   }`}
                 >
                   {item + 1}
@@ -535,9 +445,6 @@ export function FreeplayResultCards({
           >
             Next
           </button>
-          <span className="text-foreground-muted text-xs font-medium">
-            Page {safePage + 1} of {totalPages}
-          </span>
         </div>
       )}
     </div>

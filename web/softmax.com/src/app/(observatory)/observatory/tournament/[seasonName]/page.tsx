@@ -6,7 +6,6 @@ import {
   parseAsString,
 } from "nuqs/server";
 
-import { Card } from "@observatory/components/Card";
 import { getRepo } from "@observatory/lib/repo/server";
 import { seasonPlayersRoute } from "@observatory/lib/routes";
 import { getSeasonStageContext } from "@observatory/lib/tournament/api";
@@ -24,6 +23,7 @@ const nuqsParams = {
   pool_names: parseAsArrayOf(parseAsString).withDefault([]),
   policy_version_ids: parseAsArrayOf(parseAsString).withDefault([]),
   match_page: parseAsInteger.withDefault(0),
+  player_filter: parseAsString,
 };
 const parseSearchParams = createLoader(nuqsParams);
 
@@ -59,12 +59,12 @@ export default async function SeasonPage({
     if (!progress || !progress.started) {
       const policyCount = stageContext.stages[0]?.policy_count ?? 0;
       return (
-        <Card title="Tournament">
+        <div>
           <StartTournamentButton
             seasonName={seasonName}
             policyCount={policyCount}
           />
-        </Card>
+        </div>
       );
     }
 
@@ -74,11 +74,11 @@ export default async function SeasonPage({
       stageContext.stages[0]?.name;
     if (!leaderboardStage) {
       return (
-        <Card>
+        <div>
           <div className="text-foreground-muted text-sm">
             No stages configured.
           </div>
-        </Card>
+        </div>
       );
     }
     const selectedFlowStage = progress.stage_flow.find(
@@ -86,16 +86,16 @@ export default async function SeasonPage({
     );
     if (selectedFlowStage?.status === "pending") {
       return (
-        <Card>
+        <div>
           <div className="text-foreground-muted py-4 text-center">
             This stage has not started yet.
           </div>
-        </Card>
+        </div>
       );
     }
 
     return (
-      <Card>
+      <div>
         <StageLeaderboard
           seasonName={seasonName}
           stage={leaderboardStage}
@@ -103,7 +103,7 @@ export default async function SeasonPage({
           scorePoliciesPool={stageContext.scorePoliciesPool}
           scorePoliciesDescription={stageContext.scorePoliciesDescription}
         />
-      </Card>
+      </div>
     );
   }
 
@@ -113,6 +113,7 @@ export default async function SeasonPage({
       allVersions={parsed.all_versions === "true"}
       poolNames={parsed.pool_names}
       policyVersionIds={parsed.policy_version_ids}
+      playerFilter={parsed.player_filter}
       matchPage={parsed.match_page}
     />
   );

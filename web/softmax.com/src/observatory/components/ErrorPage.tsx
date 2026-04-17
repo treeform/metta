@@ -73,7 +73,7 @@ export function ErrorPage({
 
   if (autoRetrying) {
     return (
-      <div className="flex h-64 items-center justify-center gap-3 text-zinc-500 dark:text-zinc-400">
+      <div className="text-foreground-muted flex h-64 items-center justify-center gap-3">
         <div className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
         <span className="text-sm">Retrying...</span>
       </div>
@@ -86,11 +86,11 @@ export function ErrorPage({
   if (transient) {
     return (
       <div className="flex min-h-96 items-center justify-center p-8">
-        <div className="w-full max-w-md rounded-2xl border border-[var(--accent)]/20 bg-white p-8 shadow-lg dark:border-[var(--accent)]/40 dark:bg-zinc-900">
+        <div className="border-accent/20 bg-surface dark:border-accent/40 w-full max-w-md rounded-2xl border p-8 shadow-lg">
           <div className="mb-6 flex flex-col items-center text-center">
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent-soft)]">
+            <div className="bg-accent-soft mb-4 flex h-14 w-14 items-center justify-center rounded-full">
               <svg
-                className="h-7 w-7 text-[var(--accent-strong)]"
+                className="text-accent-strong h-7 w-7"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -103,10 +103,10 @@ export function ErrorPage({
                 />
               </svg>
             </div>
-            <h2 className="mb-2 text-xl font-semibold text-zinc-800 dark:text-zinc-100">
+            <h2 className="text-foreground mb-2 text-xl font-semibold">
               Observatory is temporarily unavailable
             </h2>
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="text-foreground-muted text-sm">
               {displayMessage}. Please try again in a moment.
             </p>
           </div>
@@ -131,11 +131,11 @@ export function ErrorPage({
 
   return (
     <div className="flex min-h-96 items-center justify-center p-8">
-      <div className="w-full max-w-md rounded-2xl border border-red-100 bg-white p-8 shadow-lg dark:border-red-800 dark:bg-zinc-900">
+      <div className="border-ink-terracotta/20 bg-surface dark:border-ink-terracotta/40 w-full max-w-md rounded-2xl border p-8 shadow-lg">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/40">
+          <div className="bg-ink-terracotta/10 mb-4 flex h-14 w-14 items-center justify-center rounded-full">
             <svg
-              className="h-7 w-7 text-red-500"
+              className="text-ink-terracotta h-7 w-7"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -148,12 +148,10 @@ export function ErrorPage({
               />
             </svg>
           </div>
-          <h2 className="mb-2 text-xl font-semibold text-zinc-800 dark:text-zinc-100">
+          <h2 className="text-foreground mb-2 text-xl font-semibold">
             Something went wrong
           </h2>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            {displayMessage}
-          </p>
+          <p className="text-foreground-muted text-sm">{displayMessage}</p>
         </div>
         <div className="flex flex-col gap-2">
           <Button onClick={() => (resetError ?? reset)()}>Try again</Button>

@@ -16,29 +16,20 @@ async function FreeplayResultsInner({
   allVersions,
   poolNames,
   policyVersionIds,
+  playerFilter,
   matchPage,
 }: {
   seasonName: string;
   allVersions: boolean;
   poolNames: string[];
   policyVersionIds: string[];
+  playerFilter: string | null;
   matchPage: number;
 }) {
   const [repo, session] = await Promise.all([getRepo(), auth()]);
-  const [results, policies, matches, season] = await Promise.all([
-    repo.getFreeplayResults(seasonName, {
-      ...(allVersions ? { all_versions: true } : {}),
-    }),
-    repo.getSeasonPolicies(seasonName),
-    repo.getSeasonMatches(seasonName, {
-      limit: MATCHES_PAGE_SIZE,
-      offset: matchPage * MATCHES_PAGE_SIZE,
-      pool_names: poolNames.length > 0 ? poolNames : undefined,
-      policy_version_ids:
-        policyVersionIds.length > 0 ? policyVersionIds : undefined,
-    }),
-    repo.getSeason(seasonName),
-  ]);
+  const results = await repo.getFreeplayResults(seasonName, {
+    ...(allVersions ? { all_versions: true } : {}),
+  });
   const userId = session?.user?.id ?? null;
 
   const myPolicies = userId
@@ -48,6 +39,30 @@ async function FreeplayResultsInner({
     ? results.filter((r) => r.freeplay.user_id !== userId)
     : results;
 
+  // Compute effective match filter:
+  // - explicit IDs in URL → use those
+  // - player_filter=all → no filter (show all matches)
+  // - neither set → default to user's policy IDs
+  const myPolicyVersionIds = myPolicies.map((r) => r.leaderboard.policy.id);
+  const effectiveMatchFilter =
+    policyVersionIds.length > 0
+      ? policyVersionIds
+      : playerFilter === "all"
+        ? []
+        : myPolicyVersionIds;
+
+  const [policies, matches, season] = await Promise.all([
+    repo.getSeasonPolicies(seasonName),
+    repo.getSeasonMatches(seasonName, {
+      limit: MATCHES_PAGE_SIZE,
+      offset: matchPage * MATCHES_PAGE_SIZE,
+      pool_names: poolNames.length > 0 ? poolNames : undefined,
+      policy_version_ids:
+        effectiveMatchFilter.length > 0 ? effectiveMatchFilter : undefined,
+    }),
+    repo.getSeason(seasonName),
+  ]);
+
   const existingPolicyVersionIds = new Set(
     results.map((r) => r.leaderboard.policy.id),
   );
@@ -56,6 +71,10 @@ async function FreeplayResultsInner({
 
   return (
     <>
+      <FreeplaySubmitCard
+        seasonName={seasonName}
+        existingPolicyVersionIds={existingPolicyVersionIds}
+      />
       <Card>
         <FreeplayResultCards
           seasonName={seasonName}
@@ -71,16 +90,13 @@ async function FreeplayResultsInner({
           policies={policies}
           matches={matches}
           poolNames={poolNames}
-          policyVersionIds={policyVersionIds}
+          policyVersionIds={effectiveMatchFilter}
+          defaultPolicyVersionIds={myPolicyVersionIds}
           availablePoolNames={availablePoolNames}
           matchPage={matchPage}
           pageSize={MATCHES_PAGE_SIZE}
         />
       </Card>
-      <FreeplaySubmitCard
-        seasonName={seasonName}
-        existingPolicyVersionIds={existingPolicyVersionIds}
-      />
     </>
   );
 }
@@ -90,12 +106,14 @@ export function FreeplayResults({
   allVersions,
   poolNames,
   policyVersionIds,
+  playerFilter,
   matchPage,
 }: {
   seasonName: string;
   allVersions: boolean;
   poolNames: string[];
   policyVersionIds: string[];
+  playerFilter: string | null;
   matchPage: number;
 }) {
   return (
@@ -113,6 +131,7 @@ export function FreeplayResults({
         allVersions={allVersions}
         poolNames={poolNames}
         policyVersionIds={policyVersionIds}
+        playerFilter={playerFilter}
         matchPage={matchPage}
       />
     </Suspense>

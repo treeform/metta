@@ -6,6 +6,8 @@ import { Card } from "@observatory/components/Card";
 import { StyledLink } from "@observatory/components/StyledLink";
 import { matchesRoute } from "@observatory/lib/routes";
 
+import { formatVoR } from "@observatory/utils/formatVoR";
+
 import { PolicySeasonSelector } from "./[policyId]/PolicyDetailSelectors";
 import { SubmitPolicyToSeasonForm } from "./[policyId]/SubmitPolicyToSeasonForm";
 
@@ -22,8 +24,22 @@ type PolicySeasonPerformanceDetail = {
     rank: number | null;
     score: number | null;
     matches: number | null;
+    totalRanked: number;
+    medianMatches: number;
   }[];
 } | null;
+
+function matchCountChip(
+  matches: number,
+  medianMatches: number,
+): { label: string; color: string } | null {
+  if (medianMatches <= 0) return null;
+  const ratio = matches / medianMatches;
+  if (ratio < 0.5) return { label: "low-n", color: "var(--ink-terracotta)" };
+  if (ratio <= 1.5) return null; // typical — no chip needed
+  if (ratio <= 2.5) return { label: "high-n", color: "var(--ink-sage)" };
+  return { label: "grinder", color: "var(--ink-sage)" };
+}
 
 export function PolicySeasonPerformanceCard({
   policyVersionId,
@@ -142,13 +158,61 @@ export function PolicySeasonPerformanceCard({
                     </StyledLink>
                   </td>
                   <td className="text-foreground-muted py-3 pr-4">
-                    {stage.rank ?? "—"}
+                    {stage.rank != null ? (
+                      <span>
+                        #{stage.rank}
+                        {stage.totalRanked > 0 && (
+                          <span className="text-foreground-muted">
+                            /{stage.totalRanked}
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td className="text-foreground-muted py-3 pr-4">
-                    {stage.score !== null ? stage.score.toFixed(2) : "—"}
+                    {stage.score !== null ? (
+                      <span>
+                        {formatVoR(stage.score)}
+                        {stage.rank != null && stage.totalRanked > 1 && (
+                          <span className="ml-1 text-xs opacity-60">
+                            P
+                            {100 -
+                              Math.ceil((stage.rank / stage.totalRanked) * 100)}
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td className="text-foreground-muted py-3">
-                    {stage.matches ?? "—"}
+                    {stage.matches != null ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        {stage.matches}
+                        {(() => {
+                          const chip = matchCountChip(
+                            stage.matches,
+                            stage.medianMatches,
+                          );
+                          if (!chip) return null;
+                          return (
+                            <span
+                              className="rounded-full px-1.5 py-0.5 text-[10px] leading-none font-medium"
+                              style={{
+                                color: chip.color,
+                                backgroundColor: `color-mix(in srgb, ${chip.color} 10%, transparent)`,
+                              }}
+                            >
+                              {chip.label}
+                            </span>
+                          );
+                        })()}
+                      </span>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                 </tr>
               ))}

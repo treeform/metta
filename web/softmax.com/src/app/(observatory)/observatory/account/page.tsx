@@ -42,7 +42,7 @@ export default async function ObservatoryAccountPage() {
     <StandardPageLayout>
       <div className="max-w-3xl space-y-6">
         <header>
-          <h1 className="m-0">Account Settings</h1>
+          <h1 className="m-0 font-serif">Account Settings</h1>
         </header>
         <AccountSettingsForm
           discordEnabled={discordEnabled}

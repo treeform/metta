@@ -2,12 +2,15 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { auth } from "@/lib/auth";
+import { ActionableInsight } from "@observatory/components/ActionableInsight";
 import { CopyableUri } from "@observatory/components/CopyableUri";
 import { StandardPageLayout } from "@observatory/components/layouts/StandardPageLayout";
 import { LinkButton } from "@observatory/components/LinkButton";
 import { Spinner } from "@observatory/components/Spinner";
 import { UserDisplay } from "@observatory/components/UserDisplay";
+import type { MyPolicySummary, SeasonMatchSummary } from "@observatory/lib/api";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
+import { deriveInsight } from "@observatory/lib/insights";
 import type { PolicyVersionRow, Repo } from "@observatory/lib/repo";
 import { getRepo } from "@observatory/lib/repo/server";
 import {
@@ -123,12 +126,22 @@ async function loadSeasonPerformanceDetail(
         const entry = leaderboard.rows.find(
           (row) => row.policy.id === selectedVersion.id,
         );
+        const totalRanked = leaderboard.rows.length;
+        const allMatchCounts = leaderboard.rows
+          .map((r) => r.matches ?? 0)
+          .sort((a, b) => a - b);
+        const medianMatches =
+          allMatchCounts.length > 0
+            ? allMatchCounts[Math.floor(allMatchCounts.length / 2)]
+            : 0;
         return {
           label: flowStage?.description || stage.name,
           poolName: stage.name,
           rank: entry?.rank ?? null,
           score: entry?.score ?? null,
           matches: entry?.matches ?? null,
+          totalRanked,
+          medianMatches,
         };
       }
 
@@ -136,12 +149,22 @@ async function loadSeasonPerformanceDetail(
         const entry = leaderboard.rows.find(
           (row) => row.policy.id === selectedVersion.id,
         );
+        const totalRanked = leaderboard.rows.length;
+        const allMatchCounts = leaderboard.rows
+          .map((r) => r.team_appearances ?? 0)
+          .sort((a, b) => a - b);
+        const medianMatches =
+          allMatchCounts.length > 0
+            ? allMatchCounts[Math.floor(allMatchCounts.length / 2)]
+            : 0;
         return {
           label: flowStage?.description || stage.name,
           poolName: stage.name,
           rank: entry?.rank ?? null,
           score: entry?.placement_score ?? null,
           matches: entry?.team_appearances ?? null,
+          totalRanked,
+          medianMatches,
         };
       }
 
@@ -151,6 +174,8 @@ async function loadSeasonPerformanceDetail(
         rank: null,
         score: null,
         matches: null,
+        totalRanked: 0,
+        medianMatches: 0,
       };
     }),
   );
@@ -233,11 +258,10 @@ export default async function PolicyDetailsPage({
   }
 
   const isSoftmaxTeamMember = userInfo.is_softmax_team_member;
-  const accessibleSeasonsForVersion = await loadAccessibleSeasonsForVersion(
-    repo,
-    seasons,
-    selectedVersion.id,
-  );
+  const [accessibleSeasonsForVersion, crossSeasonMatches] = await Promise.all([
+    loadAccessibleSeasonsForVersion(repo, seasons, selectedVersion.id),
+    repo.getCrossSeasonMatches(selectedVersion.id, { limit: 50 }),
+  ]);
   const seasonOptions = accessibleSeasonsForVersion
     .map((season) => ({
       value: season.name,
@@ -259,6 +283,22 @@ export default async function PolicyDetailsPage({
     }))
     .sort((left, right) => left.label.localeCompare(right.label));
 
+  // Construct insight data
+  const policySummary: MyPolicySummary = {
+    policy_id: selectedVersion.policy_id,
+    policy_name: selectedVersion.name ?? "Unknown",
+    latest_version: selectedVersion.version ?? 0,
+    latest_version_id: selectedVersion.id,
+    version_count: policyVersions.length,
+    created_at: selectedVersion.created_at,
+    seasons: [], // deriveInsight uses match data primarily, not seasons
+  };
+
+  const insight = deriveInsight({
+    policies: [policySummary],
+    enrichedMatches: crossSeasonMatches,
+  });
+
   const profileHref = profileRoute({ policyVersionId: selectedVersion.id });
   const session = await auth();
   const canSubmit =
@@ -276,7 +316,7 @@ export default async function PolicyDetailsPage({
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-3">
-              <h1 className="text-foreground m-0 text-2xl leading-tight font-semibold">
+              <h1 className="text-foreground m-0 font-serif text-2xl leading-tight font-semibold">
                 {policyDisplay}
               </h1>
               <div className="max-w-36 min-w-28">
@@ -346,6 +386,27 @@ export default async function PolicyDetailsPage({
             uri={`metta://policy/${selectedVersion.name}:v${selectedVersion.version}`}
           />
         </div>
+
+        {insight && <ActionableInsight insight={insight} />}
+
+        {crossSeasonMatches.length > 0 && (
+          <div className="text-foreground-muted text-xs">
+            <span className="text-foreground font-medium">
+              {
+                crossSeasonMatches.filter((m) => m.status === "completed")
+                  .length
+              }
+            </span>{" "}
+            completed matches
+            {crossSeasonMatches[0] && (
+              <>
+                {" "}
+                · Last match{" "}
+                {formatRelativeTime(crossSeasonMatches[0].created_at)}
+              </>
+            )}
+          </div>
+        )}
 
         <PolicySeasonPerformanceCard
           policyVersionId={selectedVersion.id}

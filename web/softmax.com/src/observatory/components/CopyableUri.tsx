@@ -41,7 +41,7 @@ export const CopyableUri: FC<CopyableUriProps> = ({
         "transition-colors",
         className,
         copied
-          ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+          ? "border-accent bg-accent-soft"
           : "border-border-strong bg-surface-alt hover:border-foreground-muted",
       )}
     >
@@ -54,7 +54,7 @@ export const CopyableUri: FC<CopyableUriProps> = ({
         className={clsx(
           "shrink-0 rounded border px-2 py-1 text-xs font-semibold whitespace-nowrap transition-colors",
           copied
-            ? "border-[var(--accent)] text-[var(--accent-strong)]"
+            ? "border-accent text-accent-strong"
             : "border-border-strong text-foreground-muted hover:border-foreground-muted hover:text-foreground",
         )}
       >

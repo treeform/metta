@@ -10,7 +10,8 @@ import { useMatchFilter } from "./hooks";
 export const MatchFilters: FC<{
   policies: PolicySummary[];
   poolNames?: string[];
-}> = ({ policies, poolNames }) => {
+  defaultPolicyVersionIds?: string[];
+}> = ({ policies, poolNames, defaultPolicyVersionIds }) => {
   const [matchFilter, setMatchFilter] = useMatchFilter();
 
   const playerOptions = policies.map((p) => ({
@@ -22,6 +23,14 @@ export const MatchFilters: FC<{
     value: name,
     label: name,
   }));
+
+  // Show effective filter in the Select: URL values if set, otherwise defaults
+  const effectivePlayerIds =
+    matchFilter.policy_version_ids.length > 0
+      ? matchFilter.policy_version_ids
+      : matchFilter.player_filter === "all"
+        ? []
+        : (defaultPolicyVersionIds ?? []);
 
   return (
     <div className="border-border-subtle mb-4 flex flex-wrap gap-4 border-b pb-4">
@@ -53,15 +62,17 @@ export const MatchFilters: FC<{
           isMulti
           options={playerOptions}
           value={playerOptions.filter((o) =>
-            matchFilter.policy_version_ids.includes(o.value),
+            effectivePlayerIds.includes(o.value),
           )}
-          onChange={(selected) =>
+          onChange={(selected) => {
+            const ids = selected.map((s) => s.value);
             setMatchFilter((f) => ({
               ...f,
-              policy_version_ids: selected.map((s) => s.value),
+              policy_version_ids: ids,
+              player_filter: ids.length === 0 ? "all" : null,
               match_page: 0,
-            }))
-          }
+            }));
+          }}
           placeholder="All players"
           isClearable
           instanceId="player-select"

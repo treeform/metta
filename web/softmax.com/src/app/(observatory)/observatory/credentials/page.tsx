@@ -11,7 +11,7 @@ export default function CredentialsPage() {
     <StandardPageLayout>
       <div className="space-y-10">
         <div className="space-y-2">
-          <h1>Credentials</h1>
+          <h1 className="font-serif">Credentials</h1>
           <p className="text-foreground-muted max-w-5xl text-balance">
             Manage user and player credentials. User credentials authenticate as
             your account, while player credentials authenticate as a specific

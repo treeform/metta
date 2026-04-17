@@ -45,15 +45,15 @@ export const AIQueryBuilder: FC<{
   };
 
   return (
-    <div className="mb-4 rounded-md border border-blue-200 bg-sky-50 p-4 dark:border-blue-800 dark:bg-sky-950">
+    <div className="border-ink-navy/20 bg-ink-navy/5 dark:border-ink-navy/30 dark:bg-ink-navy/10 mb-4 rounded-md border p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h3 className="m-0 text-sm font-semibold tracking-wide text-blue-800 uppercase dark:text-blue-300">
+        <h3 className="text-ink-navy dark:text-ink-navy m-0 text-sm font-semibold tracking-wide uppercase">
           Describe your query
         </h3>
       </div>
 
       <textarea
-        className="border-border-strong bg-surface text-foreground mb-3 min-h-[60px] w-full resize-y rounded border p-2.5 text-sm leading-normal focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none"
+        className="border-border-strong bg-surface text-foreground focus:border-ink-navy/50 focus:ring-ink-navy/10 mb-3 min-h-[60px] w-full resize-y rounded border p-2.5 text-sm leading-normal focus:ring-2 focus:outline-none"
         value={description}
         onChange={(e) => setDescription(e.target.value)}
         onKeyDown={handleKeyDown}
@@ -71,7 +71,7 @@ export const AIQueryBuilder: FC<{
         </Button>
       </div>
 
-      {error && <div className="mt-2 text-xs text-red-600">{error}</div>}
+      {error && <div className="text-ink-terracotta mt-2 text-xs">{error}</div>}
     </div>
   );
 };

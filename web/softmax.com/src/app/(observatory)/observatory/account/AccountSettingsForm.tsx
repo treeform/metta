@@ -130,7 +130,7 @@ export function AccountSettingsForm({
             <input
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className="border-border-strong bg-surface text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+              className="border-border-strong bg-surface text-foreground focus:border-accent focus:ring-accent-soft w-full rounded-md border px-3 py-2 text-sm outline-none focus:ring-2"
               autoComplete="name"
               required
             />
@@ -141,7 +141,7 @@ export function AccountSettingsForm({
             <input
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="border-border-strong bg-surface text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+              className="border-border-strong bg-surface text-foreground focus:border-accent focus:ring-accent-soft w-full rounded-md border px-3 py-2 text-sm outline-none focus:ring-2"
               autoComplete="email"
               type="email"
               required
@@ -155,7 +155,7 @@ export function AccountSettingsForm({
             <input
               value={institution}
               onChange={(event) => setInstitution(event.target.value)}
-              className="border-border-strong bg-surface text-foreground w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+              className="border-border-strong bg-surface text-foreground focus:border-accent focus:ring-accent-soft w-full rounded-md border px-3 py-2 text-sm outline-none focus:ring-2"
               autoComplete="organization"
               required
             />
@@ -216,7 +216,7 @@ export function AccountSettingsForm({
                   href={`https://discord.com/users/${discordUserId}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 text-[var(--accent-strong)] underline hover:text-[var(--accent)]"
+                  className="text-accent-strong hover:text-accent inline-flex items-center gap-2 underline"
                 >
                   Discord
                 </a>
@@ -226,7 +226,7 @@ export function AccountSettingsForm({
                     href={DISCORD_INVITE_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[var(--accent-strong)] underline hover:text-[var(--accent)]"
+                    className="text-accent-strong hover:text-accent underline"
                   >
                     join our Discord server
                   </a>
