@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+import tomllib
+from pathlib import Path
+from typing import Any
+
+from cogames.standalone_games import STANDALONE_GAMES
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+COGAMES_NON_STANDALONE_EXTRAS = {"neural", "test"}
+METTA_NON_STANDALONE_EXTRAS = {"tribal-village", "mamba", "public-envs"}
+
+
+def _load_pyproject(path: Path) -> dict[str, Any]:
+    return tomllib.loads(path.read_text(encoding="utf-8"))
+
+
+def test_cogames_pyproject_matches_standalone_game_manifest() -> None:
+    pyproject = _load_pyproject(REPO_ROOT / "packages" / "cogames" / "pyproject.toml")
+    optional_dependencies = pyproject["project"]["optional-dependencies"]
+    uv_sources = pyproject["tool"]["uv"]["sources"]
+    expected_standalone_extras = {name: [install.package_name] for name, install in STANDALONE_GAMES.items()}
+    actual_standalone_extras = {
+        name: dependencies
+        for name, dependencies in optional_dependencies.items()
+        if name not in COGAMES_NON_STANDALONE_EXTRAS
+    }
+    expected_standalone_sources = {
+        install.package_name: install.source.model_dump(mode="python") for install in STANDALONE_GAMES.values()
+    }
+
+    assert actual_standalone_extras == expected_standalone_extras
+    actual_standalone_packages = set()
+    for name, dependencies in actual_standalone_extras.items():
+        assert dependencies, f"Standalone extra '{name}' has empty dependency list"
+        actual_standalone_packages.add(dependencies[0])
+    missing_sources = actual_standalone_packages - uv_sources.keys()
+    assert not missing_sources, f"Standalone packages missing from tool.uv.sources: {sorted(missing_sources)}"
+    actual_standalone_sources = {package_name: uv_sources[package_name] for package_name in actual_standalone_packages}
+    assert actual_standalone_sources == expected_standalone_sources
+
+
+def test_metta_reexports_each_standalone_game_via_cogames_extra() -> None:
+    pyproject = _load_pyproject(REPO_ROOT / "pyproject.toml")
+    optional_dependencies = pyproject["project"]["optional-dependencies"]
+    direct_dependencies = pyproject["project"]["dependencies"]
+    uv_sources = pyproject["tool"]["uv"]["sources"]
+    expected_reexport_extras = {name: [f"cogames[{name}]"] for name in STANDALONE_GAMES}
+    actual_reexport_extras = {
+        name: dependencies
+        for name, dependencies in optional_dependencies.items()
+        if name not in METTA_NON_STANDALONE_EXTRAS
+    }
+
+    assert actual_reexport_extras == expected_reexport_extras
+    for install in STANDALONE_GAMES.values():
+        assert install.package_name not in direct_dependencies
+        assert install.package_name not in uv_sources

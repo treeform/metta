@@ -800,6 +800,9 @@ neural = [
     { name = "pufferlib-core" },
     { name = "torch" },
 ]
+overcogged = [
+    { name = "overcogged" },
+]
 test = [
     { name = "einops" },
     { name = "mettagrid", extra = ["train"] },
@@ -824,6 +827,7 @@ requires-dist = [
     { name = "nbconvert", specifier = ">=7.16.0" },
     { name = "nbstripout", specifier = ">=0.8.0" },
     { name = "openai", specifier = ">=1.0.0" },
+    { name = "overcogged", marker = "extra == 'overcogged'", git = "https://github.com/Metta-AI/overcogged.git" },
     { name = "packaging", specifier = ">=24.0.0" },
     { name = "pufferlib-core", marker = "extra == 'neural'", editable = "packages/pufferlib-core" },
     { name = "pydantic", specifier = ">=2.11.5" },
@@ -840,7 +844,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.19.2" },
     { name = "uvicorn", specifier = ">=0.34.0" },
 ]
-provides-extras = ["neural", "test"]
+provides-extras = ["overcogged", "neural", "test"]
 
 [[package]]
 name = "cogames-agents"
@@ -2752,6 +2756,9 @@ dependencies = [
 mamba = [
     { name = "mamba-ssm" },
 ]
+overcogged = [
+    { name = "cogames", extra = ["overcogged"] },
+]
 public-envs = [
     { name = "overcooked-ai" },
     { name = "shimmy", extra = ["meltingpot"] },
@@ -2831,6 +2838,7 @@ requires-dist = [
     { name = "cogamer", editable = "packages/cogamer" },
     { name = "cogamer-api", editable = "packages/cogamer-api" },
     { name = "cogames", extras = ["neural"], editable = "packages/cogames" },
+    { name = "cogames", extras = ["overcogged"], marker = "extra == 'overcogged'", editable = "packages/cogames" },
     { name = "cogames-agents", editable = "cogames-agents" },
     { name = "cogames-rl-researcher", editable = "cogames-rl-researcher" },
     { name = "colorama", specifier = ">=0.4.6" },
@@ -2903,7 +2911,7 @@ requires-dist = [
     { name = "wandb", specifier = ">=0.23.0" },
     { name = "wandb-core", specifier = ">=0.17.0b11" },
 ]
-provides-extras = ["tribal-village", "mamba", "public-envs"]
+provides-extras = ["overcogged", "tribal-village", "mamba", "public-envs"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -4040,6 +4048,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/38/70/b14dcfae7aff0e379b0119c8a812f8396678919c431efccc8e8a0263e4d9/orjson-3.11.3-cp312-cp312-win32.whl", hash = "sha256:3782d2c60b8116772aea8d9b7905221437fdf53e7277282e8d8b07c220f96cca", size = 136248, upload-time = "2025-08-26T17:45:32.567Z" },
     { url = "https://files.pythonhosted.org/packages/35/b8/9e3127d65de7fff243f7f3e53f59a531bf6bb295ebe5db024c2503cc0726/orjson-3.11.3-cp312-cp312-win_amd64.whl", hash = "sha256:79b44319268af2eaa3e315b92298de9a0067ade6e6003ddaef72f8e0bedb94f1", size = 131437, upload-time = "2025-08-26T17:45:34.949Z" },
     { url = "https://files.pythonhosted.org/packages/51/92/a946e737d4d8a7fd84a606aba96220043dcc7d6988b9e7551f7f6d5ba5ad/orjson-3.11.3-cp312-cp312-win_arm64.whl", hash = "sha256:0e92a4e83341ef79d835ca21b8bd13e27c859e4e9e4d7b63defc6e58462a3710", size = 125978, upload-time = "2025-08-26T17:45:36.422Z" },
+]
+
+[[package]]
+name = "overcogged"
+version = "0.1.0"
+source = { git = "https://github.com/Metta-AI/overcogged.git#e57b2d55300024b2b1678f09ff9ab6dbdca1a809" }
+dependencies = [
+    { name = "mettagrid" },
+    { name = "pydantic" },
+    { name = "rich" },
+    { name = "typer" },
+    { name = "typing-extensions" },
 ]
 
 [[package]]
