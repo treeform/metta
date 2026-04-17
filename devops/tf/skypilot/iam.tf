@@ -121,6 +121,21 @@ resource "aws_iam_policy" "minimal" {
         ],
         "Resource" : "*"
       },
+      # Bedrock invoke for Claude Code dev use on skypilot instances
+      {
+        "Sid" : "BedrockInvoke",
+        "Effect" : "Allow",
+        "Action" : [
+          "bedrock:InvokeModel",
+          "bedrock:InvokeModelWithResponseStream",
+          "bedrock:ListInferenceProfiles",
+        ],
+        "Resource" : [
+          "arn:aws:bedrock:*:*:inference-profile/*",
+          "arn:aws:bedrock:*:*:application-inference-profile/*",
+          "arn:aws:bedrock:*:*:foundation-model/*",
+        ]
+      },
     ]
   })
 }
