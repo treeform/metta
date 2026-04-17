@@ -19,7 +19,7 @@ from asset_prompt_rows import (
 )
 from cliff_assets import maybe_derive_cliff_variants
 from PIL import Image
-from script_paths import DATA_DIR
+from script_paths import DATA_DIR, DEFAULT_PROMPTS
 from sprite_transforms import apply_transform
 
 # Setup notes:
@@ -158,7 +158,7 @@ def oriented_uses_purple_bg(output: OrientedOutput) -> bool:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate image assets from TSV prompts.")
-    parser.add_argument("--prompts", required=True)
+    parser.add_argument("--prompts", default=DEFAULT_PROMPTS.as_posix())
     parser.add_argument("--out-dir", default=DATA_DIR.as_posix())
     parser.add_argument(
         "--model",
