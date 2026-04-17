@@ -4,6 +4,8 @@ import { cookies } from "next/headers";
 
 import { auth } from "@/lib/auth";
 import { loadUserById } from "@/lib/user";
+import { getObservatoryApiBaseUrl } from "@/observatory/api-base-url";
+import type { CredentialCreateResponse } from "@/observatory/lib/api";
 
 const ACT_AS_EXTERNAL_COOKIE = "act-as-external";
 
@@ -41,6 +43,45 @@ export async function getApiHeadersFromSession(opts?: {
     console.error("Failed to load auth headers for Observatory API", error);
     return {};
   }
+}
+
+export async function mintObservatoryUserCredential({
+  name,
+  expiresAt,
+  scopes = ["write"],
+}: {
+  name: string;
+  expiresAt?: Date;
+  scopes?: string[];
+}): Promise<CredentialCreateResponse> {
+  const headers = await getApiHeadersFromSession();
+  if (!headers["X-User-Id"] || !headers["X-Auth-Secret"]) {
+    throw new Error(
+      "Cannot mint an Observatory credential without an authenticated session",
+    );
+  }
+
+  const response = await fetch(`${getObservatoryApiBaseUrl()}/credentials`, {
+    method: "POST",
+    headers: {
+      ...headers,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      name,
+      scopes,
+      expires_at: expiresAt?.toISOString(),
+    }),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `Failed to mint Observatory credential (${response.status}): ${await response.text()}`,
+    );
+  }
+
+  return response.json();
 }
 
 export async function getAuthToken(): Promise<string | null> {

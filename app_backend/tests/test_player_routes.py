@@ -176,7 +176,7 @@ async def test_player_login_mints_short_lived_player_token(
     assert forbidden.json() == {"detail": "Player credentials are not authorized for this route"}
 
 
-def test_player_login_requires_direct_user_auth(
+def test_user_credentials_can_list_players_and_login_player(
     test_client: TestClient,
     regular_headers: dict[str, str],
 ) -> None:
@@ -189,12 +189,16 @@ def test_player_login_requires_direct_user_auth(
     )
     assert user_credential.status_code == 200
 
+    players = test_client.get("/players", headers=_player_headers(user_credential.json()["token"]))
+    assert players.status_code == 200
+    assert [entry["id"] for entry in players.json()] == [player["id"]]
+
     login = test_client.post(
         f"/players/{player['id']}/login",
         headers=_player_headers(user_credential.json()["token"]),
     )
-    assert login.status_code == 403
-    assert login.json() == {"detail": "Credentials are not authorized for this route"}
+    assert login.status_code == 200
+    assert login.json()["player_id"] == player["id"]
 
 
 @pytest.mark.asyncio

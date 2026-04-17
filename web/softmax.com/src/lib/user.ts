@@ -3,6 +3,8 @@ import { Prisma } from "@/generated/prisma/client";
 
 import { prisma } from "@/lib/db/prisma";
 import { isDevMode } from "@/observatory/config";
+import { getObservatoryApiBaseUrl } from "@/observatory/api-base-url";
+import type { Schemas } from "@/observatory/lib/api";
 
 export type UserInfo = {
   id: string;
@@ -12,6 +14,8 @@ export type UserInfo = {
   isSoftmaxTeamMember: boolean;
   createdAt: string;
 };
+
+export type ObservatoryWhoAmIResponse = Schemas["WhoAmIResponse"];
 
 type DbUserWithAccounts = Prisma.UserGetPayload<{
   include: { accounts: true };
@@ -65,7 +69,7 @@ function buildUserInfo(
   };
 }
 
-// used by /api/validate
+// TODO(old machine-token path): delete this function once all callers use Observatory credentials
 export async function loadUserByMachineToken(
   token: string,
 ): Promise<UserInfo | null> {
@@ -96,6 +100,36 @@ export async function loadUserByMachineToken(
   });
   const teamMemberIds = await getSoftmaxTeamMemberIds([machineToken.user]);
   return buildUserInfo(machineToken.user, teamMemberIds);
+}
+
+export async function fetchObservatoryWhoAmI(
+  token: string,
+): Promise<ObservatoryWhoAmIResponse | null> {
+  const response = await fetch(`${getObservatoryApiBaseUrl()}/whoami`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    return null;
+  }
+
+  const payload: ObservatoryWhoAmIResponse = await response.json();
+  if (payload.subject_type === "anonymous" || !payload.owner_user_id) {
+    return null;
+  }
+  return payload;
+}
+
+export async function loadUserByObservatoryCredential(
+  token: string,
+): Promise<UserInfo | null> {
+  const whoami = await fetchObservatoryWhoAmI(token);
+  if (!whoami || whoami.subject_type !== "user" || !whoami.owner_user_id) {
+    return null;
+  }
+  return loadUserById(whoami.owner_user_id);
 }
 
 export async function loadUserById(id: string): Promise<UserInfo | null> {

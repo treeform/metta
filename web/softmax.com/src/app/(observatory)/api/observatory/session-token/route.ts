@@ -1,9 +1,8 @@
-import crypto from "crypto";
 import { NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/db/prisma";
 import { loadUserById } from "@/lib/user";
+import { mintObservatoryUserCredential } from "@/observatory/auth/server";
 
 const OBSERVATORY_SESSION_TOKEN_TTL_MS = 15 * 60 * 1000;
 const NO_STORE_HEADERS = {
@@ -28,25 +27,18 @@ export async function POST() {
     );
   }
 
-  const token = crypto.randomBytes(32).toString("base64url");
-  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
   const expirationTime = new Date(
     Date.now() + OBSERVATORY_SESSION_TOKEN_TTL_MS,
   );
-
-  await prisma.machineToken.create({
-    data: {
-      userId,
-      name: "Observatory Surface Session Token",
-      tokenHash,
-      expirationTime,
-    },
+  const credential = await mintObservatoryUserCredential({
+    name: `observatory-session-${crypto.randomUUID()}`,
+    expiresAt: expirationTime,
   });
 
   return NextResponse.json(
     {
-      token,
-      expiresAt: expirationTime.toISOString(),
+      token: credential.token,
+      expiresAt: credential.expires_at ?? expirationTime.toISOString(),
     },
     { headers: NO_STORE_HEADERS },
   );

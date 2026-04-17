@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { getApiHeadersFromSession } from "@/observatory/auth/server";
+import { getObservatoryApiBaseUrl } from "@/observatory/api-base-url";
 
 const HOP_BY_HOP_HEADERS = new Set([
   "host",
@@ -11,14 +12,6 @@ const HOP_BY_HOP_HEADERS = new Set([
   "accept-encoding",
   "upgrade",
 ]);
-
-const DEFAULT_OBSERVATORY_API_URL =
-  "https://api.observatory.softmax-research.net";
-
-function getObservatoryApiBaseUrl(): string {
-  const configured = process.env.OBSERVATORY_API_URL?.trim();
-  return configured || DEFAULT_OBSERVATORY_API_URL;
-}
 
 async function proxy(req: NextRequest, method: string, path: string) {
   const headers: Record<string, string> = {

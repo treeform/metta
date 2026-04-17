@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { loadUserByMachineToken, UserInfo } from "@/lib/user";
+import {
+  loadUserByMachineToken,
+  loadUserByObservatoryCredential,
+  UserInfo,
+} from "@/lib/user";
 
 type Response =
   | {
@@ -18,7 +22,7 @@ function typedResponse(
 
 export async function GET(request: NextRequest) {
   try {
-    // First check for machine token in headers
+    // TODO(old machine-token path): remove X-Auth-Token support once callers migrate
     const authToken =
       request.headers.get("X-Auth-Token") ||
       request.headers.get("Authorization")?.replace(/^bearer /i, "");
@@ -27,7 +31,10 @@ export async function GET(request: NextRequest) {
       return typedResponse({ valid: false, error: "No token provided" }, 401);
     }
 
-    const user = await loadUserByMachineToken(authToken);
+    // TODO(old machine-token path): remove loadUserByMachineToken once all callers use Observatory credentials
+    const user =
+      (await loadUserByMachineToken(authToken)) ||
+      (await loadUserByObservatoryCredential(authToken));
     if (user) {
       return typedResponse({
         valid: true,

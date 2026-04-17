@@ -51,6 +51,7 @@ class CredentialResponseBase(Ownable):
 class CredentialCreateRequest(BaseModel):
     name: str
     scopes: list[CredentialScope] = Field(default_factory=lambda: [CredentialScope.WRITE])
+    expires_at: datetime | None = None
 
 
 class CredentialCreateResponse(CredentialResponseBase):
@@ -83,6 +84,7 @@ def create_credentials_router() -> APIRouter:
                 token_prefix=CredentialTokenPrefix.USER,
                 token_preview=preview,
                 scopes=sorted({scope.value for scope in request.scopes}),
+                expires_at=request.expires_at,
             )
             session.add(credential)
             try:

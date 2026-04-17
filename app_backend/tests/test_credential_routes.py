@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
@@ -87,6 +88,46 @@ class TestCredentialRoutes:
             "owner_user_id": "regular@example.com",
             "scopes": ["write"],
         }
+
+    def test_create_credential_accepts_expiration(self, test_client: TestClient, regular_headers: dict[str, str]):
+        expires_at = datetime(2030, 1, 1, tzinfo=UTC).isoformat()
+
+        response = test_client.post(
+            "/credentials",
+            json={"name": "expiring", "expires_at": expires_at},
+            headers=regular_headers,
+        )
+
+        assert response.status_code == 200
+        credential = response.json()
+        assert datetime.fromisoformat(credential["expires_at"].replace("Z", "+00:00")) == datetime.fromisoformat(
+            expires_at
+        )
+
+    def test_team_user_credentials_preserve_team_membership(
+        self,
+        test_client: TestClient,
+        softmax_headers: dict[str, str],
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        async def fake_load_user_id(user_id: str, *, include_sensitive: bool = True) -> UserRow | None:
+            assert user_id == "debug_user_id"
+            assert include_sensitive is True
+            return UserRow(
+                id="debug_user_id",
+                email="softmax_user@example.com",
+                is_softmax_team_member=True,
+            )
+
+        monkeypatch.setattr("metta.app_backend.auth.load_user_id", fake_load_user_id)
+
+        response = test_client.post("/credentials", json={"name": "team-api"}, headers=softmax_headers)
+        assert response.status_code == 200
+        token = response.json()["token"]
+
+        response = test_client.get("/whoami", headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 200
+        assert response.json()["is_softmax_team_member"] is True
 
     def test_credential_cannot_create_nested_credentials(
         self, test_client: TestClient, regular_headers: dict[str, str]

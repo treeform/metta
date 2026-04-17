@@ -6,9 +6,10 @@ There are several ways to authenticate requests:
 1) `X-User-Id` and `X-Auth-Secret` header pair, where `X-Auth-Secret` is the secret static key that is shared between
 the backend and softmax.com login service. This is used for requests from softmax.com.
 
-2) `Authorization` header with Bearer token
+2) `Authorization` header with Bearer token (Observatory credentials resolve locally; legacy machineTokens
+   fall back to remote validation via softmax.com /api/validate)
 
-3) `X-Auth-Token` header (legacy header)
+3) `X-Auth-Token` header (old machine-token path, remove once callers migrate to Authorization header)
 """
 
 from collections.abc import Iterable
@@ -151,7 +152,8 @@ def get_authenticated_principal_from_header(request: Request) -> Optional[AuthCo
 
 
 def _token_from_request(request: Request) -> str | None:
-    token = request.headers.get("X-Auth-Token")  # Legacy header
+    # TODO(old machine-token path): remove X-Auth-Token support once all callers use Authorization header
+    token = request.headers.get("X-Auth-Token")
     if not token:
         authorization_header = request.headers.get("Authorization", "")
         if authorization_header.lower().startswith("bearer "):
@@ -186,7 +188,9 @@ async def _local_credential_principal(token: str) -> AuthContext | None:
         subject_type = AuthSubjectType(credential.subject_type)
         owner_email = "" if owner is None or owner.email is None else owner.email
         discord_id = None if owner is None else owner.discord_id
-        is_softmax_team_member = owner is not None and owner.is_softmax_team_member is True
+        is_softmax_team_member = (
+            subject_type == AuthSubjectType.USER and owner is not None and owner.is_softmax_team_member is True
+        )
         base_principal = {
             "id": credential.owner_user_id,
             "email": owner_email,
@@ -408,12 +412,8 @@ async def _populate_softmax_admin(principal: AuthContext) -> AuthContext:
 
 @trace("auth.validate_token")
 async def validate_token_via_login_service(token: str) -> Optional[AuthContext]:
-    """Validate a machine token via the login service and return the user if valid.
-
-    Returns None if the token is definitively invalid.
-    Raises HTTPException(503) if the login service is unreachable or erroring,
-    so callers don't confuse infrastructure failures with bad tokens.
-    """
+    # TODO(old machine-token path): remove the remote /api/validate call once softmax.com
+    # no longer issues machineTokens and all tokens resolve locally via _local_credential_principal
     if settings.DEBUG_USER_EMAIL and token == settings.DEBUG_USER_EMAIL:
         return AuthContext(
             id=settings.DEBUG_USER_EMAIL,

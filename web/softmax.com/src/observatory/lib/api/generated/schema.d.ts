@@ -2157,6 +2157,8 @@ export interface components {
       name: string;
       /** Scopes */
       scopes?: components["schemas"]["CredentialScope"][];
+      /** Expires At */
+      expires_at?: string | null;
     };
     /** CredentialCreateResponse */
     CredentialCreateResponse: {

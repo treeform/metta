@@ -1,15 +1,16 @@
 # Softmax Auth Consolidation Roadmap
 
-> **Status:** Draft **Author:** Codex **Created:** 2026-04-09
+> **Status:** In Progress **Author:** Codex **Created:** 2026-04-09 **Updated:** 2026-04-09
 
 ## Summary
 
 This spec captures the current state of the Softmax auth consolidation work and proposes the next implementation
 phases to reach the target model: softmax.com as the canonical user login surface, softmax-cli as the canonical client
 auth library, and Observatory as the place that owns credentials, resolves requests into a single `AuthContext`, and
-enforces authorization. The immediate priority is to finish the player-auth vertical so that player-scoped workflows
-work end to end without introducing another bespoke auth path. It is intended as a follow-up roadmap to
-`0008-auth.md`, which describes the broader auth system and historical baseline.
+enforces authorization. The immediate priority changed after the initial draft: before introducing fine-grained scopes,
+we first removed the remaining normal-user dependence on softmax.com `machineToken` issuance for CLI login and
+Observatory browser-session flows. It is intended as a follow-up roadmap to `0008-auth.md`, which describes the
+broader auth system and historical baseline.
 
 ## Problem
 
@@ -25,14 +26,15 @@ The backend now has most of the normalization machinery we wanted:
 
 That is substantial progress, but the system is still split in important ways:
 
-- We still have two credential authorities. softmax.com continues to mint and validate `machineToken`s for normal CLI
-  and browser-adjacent flows, while Observatory owns the new `credentials` table.
+- The split between softmax.com login and Observatory credentials is much smaller than before, but not gone.
+  softmax.com no longer needs to mint `machineToken`s for normal CLI login or Observatory surface sessions, yet
+  compatibility validation for older callers still exists in softmax.com.
 - Policies are still user-owned objects. A player credential can act on behalf of the owning user, but the resulting
   policy-version records do not yet preserve durable player provenance.
 - Scope support exists structurally, but not semantically. The only built-in scope today is `write`, so we do not yet
   have the fine-grained permission model described in the target design.
-- Client UX is incomplete. softmax-cli and cogames can mint a player token, but they do not yet offer a first-class
-  player session model for ongoing upload and submission workflows.
+- Client UX is still incomplete. softmax-cli and cogames can mint a player token, but the broader player-scoped
+  day-to-day workflow still needs polish and clearer first-class product support.
 - The UI and docs still describe player credentials as read-only even though the backend already allows the initial
   player-submitter flow.
 
@@ -45,8 +47,8 @@ layers.
 Treat the current work as phase one of a larger migration and complete the remaining steps in a strict order:
 
 1. Finish the player-submission vertical on top of the existing `AuthContext` system.
-2. Add real route-level scopes and start using them for new workflows.
-3. Move normal user API credentials toward Observatory-owned credentials instead of softmax.com `machineToken`s.
+2. Move normal user API credentials toward Observatory-owned credentials instead of softmax.com `machineToken`s`.
+3. Add real route-level scopes and start using them for new workflows.
 4. Remove the remaining legacy compatibility paths once the replacement flows are in active use.
 
 The key design rule is unchanged: adding a new auth-enabled workflow should not require adding a new auth path. It
@@ -62,7 +64,7 @@ checks to the route.
       specific player.
 - [ ] New route authorization is expressed through `AuthPolicy` and explicit scopes instead of token-origin-specific
       conditionals.
-- [ ] softmax.com remains the canonical login surface, but Observatory becomes the canonical owner of Observatory API
+- [x] softmax.com remains the canonical login surface, but Observatory becomes the canonical owner of Observatory API
       credentials.
 - [ ] Legacy service-account and inherited-owner compatibility paths can be removed after migration.
 
@@ -89,11 +91,16 @@ The following pieces are already in place:
   softmax.com `machineToken` path just to satisfy `require_softmax_team_member`.
 - Player management routes can create players, mint long-lived player credentials, and mint short-lived player login
   tokens.
+- User-scoped Observatory credentials can list players and mint player login tokens on behalf of the owning user.
 - The stats and tournament submission routes already admit player principals for the upload-and-submit path.
+- softmax.com now exchanges logged-in user sessions for Observatory credentials in the CLI login flow and the
+  Observatory surface session-token flow instead of minting new `machineToken` rows.
+- softmax.com compatibility auth now understands Observatory credentials in `/api/validate` and `/api/whoami` so
+  downstream clients can migrate without another auth path.
 - Route coverage is enforced so every FastAPI route has an explicit auth policy.
 
-This means the backend core is no longer the primary blocker. The remaining work is mostly data-model completion, scope
-design, client adoption, and cleanup.
+This means the backend core is no longer the primary blocker. The remaining work is mostly scope design, player-facing
+workflow polish, and removal of transitional compatibility paths.
 
 ### Recommended Ownership Model
 
@@ -147,10 +154,38 @@ Success criteria:
   CLI and web flows.
 - [x] The resulting policy-version records retain enough data to answer "which player uploaded this?" later.
 
-### Phase 2: Introduce Real Scopes
+### Phase 2: Consolidate User Credential Issuance Into Observatory
 
-The current scope model is structurally ready but semantically too coarse. We should add explicit scopes for the
-workflows we actually want to support.
+This is the phase we chose to pull forward ahead of real scopes. It is now mostly complete: normal user access for CLI
+login and Observatory browser-session flows no longer depends on softmax.com `machineToken` issuance, but the
+compatibility cleanup is not done yet.
+
+Target direction:
+
+- softmax.com continues to own user identity and login.
+- Observatory owns Observatory API credentials.
+- softmax-cli continues to be the canonical client library that drives login and stores tokens locally.
+
+Migration steps:
+
+- [x] Add an exchange flow where a logged-in softmax.com session can request an Observatory credential instead of a
+      softmax.com `machineToken`.
+- [x] Update the CLI login flow to store Observatory-issued user credentials for Observatory and cogames access.
+- [x] Update Observatory surface session-token flows to use Observatory credentials rather than softmax.com
+      `machineToken`s.
+- [x] Keep `/api/validate` and `/api/whoami` as transitional compatibility layers so downstream clients can validate
+      Observatory credentials while they migrate.
+- [ ] Remove the remaining legacy `machineToken` compatibility paths after downstream callers have moved.
+
+Success criteria:
+
+- [x] Normal user API access no longer depends on softmax.com `machineToken` rows.
+- [x] softmax.com handles authentication, but Observatory is the source of truth for Observatory API credentials.
+
+### Phase 3: Introduce Real Scopes
+
+The current scope model is structurally ready but semantically too coarse. We intentionally deferred this until after
+the machine-token dependency removal so we could finish the credential-authority consolidation first.
 
 Initial scope set:
 
@@ -176,34 +211,6 @@ Success criteria:
 - A player credential can be narrowly authorized for player-scoped submission without implicitly gaining all write
   access.
 
-### Phase 3: Consolidate User Credential Issuance Into Observatory
-
-Today softmax.com still issues and validates long-lived `machineToken`s for CLI login and some browser-adjacent flows.
-That keeps the system split.
-
-Target direction:
-
-- softmax.com continues to own user identity and login.
-- Observatory owns Observatory API credentials.
-- softmax-cli continues to be the canonical client library that drives login and stores tokens locally.
-
-Migration steps:
-
-- [x] Allow internal team-only backend routes to authorize Observatory-issued user credentials so automation can
-      migrate off softmax.com `machineToken`s incrementally.
-- Add an exchange flow where a logged-in softmax.com session can request an Observatory credential instead of a
-  softmax.com `machineToken`.
-- Update the CLI login flow to store Observatory-issued user credentials for Observatory and cogames access.
-- Update Observatory surface session-token flows to use Observatory credentials or a dedicated Observatory session
-  credential type instead of softmax.com `machineToken`s.
-- Keep `/api/validate` and the trusted header path only as transitional compatibility layers until downstream clients
-  have moved.
-
-Success criteria:
-
-- Normal user API access no longer depends on softmax.com `machineToken` rows.
-- softmax.com handles authentication, but Observatory is the source of truth for Observatory API credentials.
-
 ### Phase 4: Remove Legacy Paths
 
 After the new flows are live:
@@ -211,7 +218,7 @@ After the new flows are live:
 - [x] Remove remaining meaning and references for `inherit_owner` credentials, including the legacy schema field and
   UI/API surface.
 - Remove remaining code paths that treat old service-account behavior as a first-class mode.
-- Remove normal-user dependency on softmax.com `machineToken` validation for Observatory APIs.
+- Remove the remaining softmax.com `machineToken` compatibility validation paths for Observatory APIs.
 - Delete stale UI and docs that describe player credentials or Observatory credentials using the old model.
 
 This phase should happen only after the replacement flows are exercised in real usage.

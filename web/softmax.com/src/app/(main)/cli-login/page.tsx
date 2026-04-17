@@ -1,4 +1,3 @@
-import crypto from "crypto";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -7,8 +6,9 @@ import { AccountSignInPrompt } from "@/components/account/AccountSignInPrompt";
 import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
 import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/db/prisma";
 import { captureServerAnalyticsEvent } from "@/lib/analytics/server";
+import { prisma } from "@/lib/db/prisma";
+import { mintObservatoryUserCredential } from "@/observatory/auth/server";
 
 import { getCliCallbackState } from "./callback";
 
@@ -96,18 +96,11 @@ export default async function CliLoginPage({
 
   if (dbUser?.profileCompleted) {
     const headerStore = await headers();
-    const token = crypto.randomBytes(32).toString("base64url");
-    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
     const expirationTime = new Date();
     expirationTime.setDate(expirationTime.getDate() + 365);
-
-    await prisma.machineToken.create({
-      data: {
-        userId: session.user.id,
-        name: "CLI Token",
-        tokenHash,
-        expirationTime,
-      },
+    const credential = await mintObservatoryUserCredential({
+      name: `cli-login-${crypto.randomUUID()}`,
+      expiresAt: expirationTime,
     });
 
     await captureServerAnalyticsEvent({
@@ -121,7 +114,7 @@ export default async function CliLoginPage({
     });
 
     const completionUrl = new URL("/cli-login/complete", "https://softmax.com");
-    completionUrl.searchParams.set("token", token);
+    completionUrl.searchParams.set("token", credential.token);
     if (callback) {
       completionUrl.searchParams.set("callback", callback);
     }

@@ -25,6 +25,7 @@ from metta.app_backend.routes.docs_routes import public_api
 from metta.app_backend.user_data import Ownable
 
 DIRECT_USER_AUTH = Depends(require_auth(allow_user_credentials=False))
+USER_AUTH = Depends(require_auth())
 
 
 class PlayerResponse(Ownable):
@@ -134,7 +135,7 @@ def create_players_router() -> APIRouter:
     @router.get("/players")
     @timed_http_handler
     async def list_players(
-        user: AuthContext = DIRECT_USER_AUTH,
+        user: AuthContext = USER_AUTH,
     ) -> list[PlayerResponse]:
         async with db_session(read_only=True) as session:
             players = (
@@ -226,7 +227,7 @@ def create_players_router() -> APIRouter:
     @timed_http_handler
     async def login_player(
         player_id: PlayerId,
-        user: AuthContext = DIRECT_USER_AUTH,
+        user: AuthContext = USER_AUTH,
     ) -> PlayerLoginResponse:
         player = await _get_owned_player(player_id, user.id)
         credential, token = _build_player_credential(
