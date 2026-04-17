@@ -106,7 +106,10 @@ export default async function PolicyVersionPage(
       </Suspense>
 
       <Suspense fallback={<Spinner />}>
-        <PolicyVersionAssayCard policyVersionId={policyVersionId} />
+        <PolicyVersionAssayCard
+          policyVersionId={policyVersionId}
+          policyUserId={pvInfo.user_id}
+        />
       </Suspense>
     </div>
   );

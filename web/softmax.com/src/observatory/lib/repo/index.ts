@@ -1021,6 +1021,16 @@ export class Repo {
     );
   }
 
+  async submitAssayRun(
+    policyVersionId: string,
+    missionSet: string = "cvc_evals",
+  ): Promise<AssayRunResponse> {
+    return this.apiCallWithBody<AssayRunResponse>("/assay/runs/submit", {
+      policy_version_id: policyVersionId,
+      mission_set: missionSet,
+    });
+  }
+
   async getAssayResults(runId: string): Promise<AssayResultsResponse> {
     return this.apiCall<AssayResultsResponse>(
       `/assay/runs/${encodeURIComponent(runId)}/results`,

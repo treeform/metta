@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import Field as PydanticField
 from pydantic import field_validator
 from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError
@@ -47,6 +48,42 @@ class CreateAssayRunRequest(_AssayRunFields):
     def missions_non_empty(cls, v: list[MissionSpec]) -> list[MissionSpec]:
         if not v:
             raise ValueError("missions must not be empty")
+        return v
+
+
+# Keep in sync with the if-branches in cogames.diagnose.load_diagnose_missions().
+VALID_MISSION_SETS = frozenset(
+    {
+        "all",
+        "cvc_evals",
+        "diagnostic_evals",
+        "tournament",
+        "integrated_evals",
+        "spanning_evals",
+        "role_specific_evals",
+        "cognitive_substrate_evals",
+        "cognitive_substrate_memory",
+        "cognitive_substrate_exploration",
+        "cognitive_substrate_planning",
+    }
+)
+
+
+class SubmitAssayRunRequest(SQLModel):
+    """Simplified request for UI/CLI callers that don't build mission specs themselves."""
+
+    policy_version_id: UUID
+    name: str | None = None
+    compat_version: str | None = None
+    mission_set: str = "cvc_evals"
+    episodes: int = PydanticField(default=3, gt=0)
+    max_steps: int = PydanticField(default=10000, gt=0)
+
+    @field_validator("mission_set")
+    @classmethod
+    def mission_set_must_be_valid(cls, v: str) -> str:
+        if v not in VALID_MISSION_SETS:
+            raise ValueError(f"Unknown mission set: {v!r}. Valid sets: {sorted(VALID_MISSION_SETS)}")
         return v
 
 
@@ -262,6 +299,26 @@ async def _create_episode_jobs(run: AssayRun, missions: list[MissionSpec]) -> li
     return [(db_job.id, mission_name) for db_job, mission_name in db_jobs]
 
 
+def _build_mission_specs(mission_set: str, episodes: int, max_steps: int) -> list[MissionSpec]:
+    """Resolve a named mission set into concrete MissionSpec objects."""
+    from cogames.diagnose import load_diagnose_missions  # noqa: PLC0415
+
+    missions = load_diagnose_missions(mission_set)
+    specs: list[MissionSpec] = []
+    for mission in missions:
+        env_cfg = mission.make_env()
+        env_cfg.game.max_steps = max_steps
+        specs.append(
+            MissionSpec(
+                mission_name=mission.full_name(),
+                env_config=env_cfg.model_dump(mode="json"),
+                num_episodes=episodes,
+                max_steps=max_steps,
+            )
+        )
+    return specs
+
+
 # --- Router factory ---
 
 
@@ -335,6 +392,27 @@ def create_assay_router() -> APIRouter:
                     await cleanup_session.commit()
             raise
         return AssayRunResponse.from_run(run, 0, 0)
+
+    # /runs/submit must be registered before /runs/{run_id} so FastAPI
+    # doesn't try to parse "submit" as a UUID path parameter.
+    @router.post("/runs/submit", response_model=AssayRunResponse, status_code=201)
+    @timed_http_handler
+    async def submit_assay_run(request: SubmitAssayRunRequest, user: AuthContext = USER_AUTH) -> AssayRunResponse:
+        """Create an assay run by resolving missions from a named mission set.
+
+        This is the UI-friendly alternative to POST /runs which requires
+        callers to provide fully-resolved MissionSpec objects.
+        """
+        missions = await asyncio.to_thread(
+            _build_mission_specs, request.mission_set, request.episodes, request.max_steps
+        )
+        full_request = CreateAssayRunRequest(
+            policy_version_id=request.policy_version_id,
+            name=request.name,
+            compat_version=request.compat_version,
+            missions=missions,
+        )
+        return await create_assay_run(full_request, user)
 
     @router.get("/runs/{run_id}")
     @timed_http_handler

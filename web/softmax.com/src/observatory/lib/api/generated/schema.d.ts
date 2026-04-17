@@ -1320,6 +1320,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/assay/runs/submit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Submit Assay Run
+     * @description Create an assay run by resolving missions from a named mission set.
+     *
+     *     This is the UI-friendly alternative to POST /runs which requires
+     *     callers to provide fully-resolved MissionSpec objects.
+     */
+    post: operations["submit_assay_run_assay_runs_submit_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/assay/runs/{run_id}": {
     parameters: {
       query?: never;
@@ -4333,6 +4356,36 @@ export interface components {
        * @description Number of teams in this pool with eliminated=true (null when team_count is null)
        */
       eliminated_count?: number | null;
+    };
+    /**
+     * SubmitAssayRunRequest
+     * @description Simplified request for UI/CLI callers that don't build mission specs themselves.
+     */
+    SubmitAssayRunRequest: {
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /** Name */
+      name?: string | null;
+      /** Compat Version */
+      compat_version?: string | null;
+      /**
+       * Mission Set
+       * @default cvc_evals
+       */
+      mission_set: string;
+      /**
+       * Episodes
+       * @default 3
+       */
+      episodes: number;
+      /**
+       * Max Steps
+       * @default 10000
+       */
+      max_steps: number;
     };
     /** SubmitRequest */
     SubmitRequest: {
@@ -7449,6 +7502,39 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["CreateAssayRunRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssayRunResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  submit_assay_run_assay_runs_submit_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SubmitAssayRunRequest"];
       };
     };
     responses: {

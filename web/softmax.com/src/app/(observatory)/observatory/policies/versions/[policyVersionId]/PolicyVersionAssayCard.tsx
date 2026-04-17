@@ -16,14 +16,24 @@ import { ASSAY_STATUS_COLORS } from "@observatory/lib/assay";
 import { assayRunRoute } from "@observatory/lib/routes";
 import { formatDate } from "@observatory/utils/datetime";
 
+import { RequestAssayRunButton } from "./RequestAssayRunButton";
+
 export const PolicyVersionAssayCard: FC<{
   policyVersionId: string;
-}> = async ({ policyVersionId }) => {
+  policyUserId: string;
+}> = async ({ policyVersionId, policyUserId }) => {
   const repo = await getRepo();
 
   let runs;
+  let isOwner = false;
   try {
     runs = await repo.getAssayRuns(policyVersionId);
+    try {
+      const whoami = await repo.whoami();
+      isOwner = whoami.owner_user_id === policyUserId;
+    } catch {
+      // Ownership check failed, default to not showing button
+    }
   } catch {
     return (
       <Card title="Assay Runs">
@@ -34,9 +44,19 @@ export const PolicyVersionAssayCard: FC<{
     );
   }
 
+  const hasPendingRun = runs.some((r) => r.status === "pending");
+
   return (
     <Card title="Assay Runs">
       <ServerDebugDrain />
+      {isOwner && (
+        <div className="mb-4">
+          <RequestAssayRunButton
+            policyVersionId={policyVersionId}
+            hasPendingRun={hasPendingRun}
+          />
+        </div>
+      )}
       {runs.length === 0 ? (
         <div className="text-foreground-muted text-sm">
           No assay runs found for this policy version.
