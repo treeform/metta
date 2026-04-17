@@ -86,7 +86,7 @@ class DatadogMonitorsClient(DatadogBaseClient):
             thresholds=thresholds,
             **{k: v for k, v in config.get("options", {}).items() if k != "thresholds"},
         )
-        return Monitor(
+        kwargs: dict[str, Any] = dict(
             name=config["name"],
             type=MonitorType(config["type"]),
             query=config["query"],
@@ -95,6 +95,11 @@ class DatadogMonitorsClient(DatadogBaseClient):
             priority=config.get("priority"),
             options=options,
         )
+        if "draft_status" in config:
+            from datadog_api_client.v1.model.monitor_draft_status import MonitorDraftStatus  # noqa: PLC0415
+
+            kwargs["draft_status"] = MonitorDraftStatus(config["draft_status"])
+        return Monitor(**kwargs)
 
     def _build_update_request(self, config: dict[str, Any]) -> MonitorUpdateRequest:
         thresholds = MonitorThresholds(**config.get("thresholds", {}))
@@ -102,7 +107,7 @@ class DatadogMonitorsClient(DatadogBaseClient):
             thresholds=thresholds,
             **{k: v for k, v in config.get("options", {}).items() if k != "thresholds"},
         )
-        return MonitorUpdateRequest(
+        kwargs: dict[str, Any] = dict(
             name=config["name"],
             type=MonitorType(config["type"]),
             query=config["query"],
@@ -111,3 +116,8 @@ class DatadogMonitorsClient(DatadogBaseClient):
             priority=config.get("priority"),
             options=options,
         )
+        if "draft_status" in config:
+            from datadog_api_client.v1.model.monitor_draft_status import MonitorDraftStatus  # noqa: PLC0415
+
+            kwargs["draft_status"] = MonitorDraftStatus(config["draft_status"])
+        return MonitorUpdateRequest(**kwargs)

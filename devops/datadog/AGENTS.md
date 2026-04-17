@@ -10,7 +10,7 @@ PRs that change files under `monitors/` automatically get preview monitors creat
 
 - **Trigger:** `pull_request` in `sync-datadog-monitors.yml` — runs from the PR branch so monitor code changes (refactors, multi-file splits) don't cause cross-branch compatibility issues
 - **Diffing:** `monitor_diff.py` compares branch configs against live production monitors fetched from Datadog API (tagged `env:production,managed-by:code`). Only monitors with meaningful changes (query, thresholds, options) get previews. Cosmetic changes (name, message, tags, priority) are ignored.
-- **Preview transform:** `monitor_preview.py` creates muted copies with `[Preview PR#N]` prefix, P5 priority, `env:preview` + `pr:N` tags
+- **Preview transform:** `monitor_preview.py` creates muted copies with `[Preview PR#N]` prefix, `draft_status: "draft"`, no priority (None), `env:preview` + `pr:N` tags
 - **PR comment:** Posted/updated with added/changed/deleted summary and Datadog links
 - **Cleanup:** On PR close via workflow + daily janitor (`cleanup-datadog-previews.yml`)
 

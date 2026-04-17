@@ -32,10 +32,11 @@ def test_make_preview_config_sets_name_prefix() -> None:
     assert preview["name"] == "[Preview PR#42] My Monitor"
 
 
-def test_make_preview_config_sets_priority_5() -> None:
+def test_make_preview_config_sets_draft_status() -> None:
     config = _make_config()
     preview = make_preview_config(config, pr_number=1)
-    assert preview["priority"] == 5
+    assert preview["priority"] is None
+    assert preview["draft_status"] == "draft"
 
 
 def test_make_preview_config_replaces_env_tag() -> None:

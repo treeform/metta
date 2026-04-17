@@ -21,6 +21,7 @@ exclude = [
   "generated",               # Nim python generated files
   "*_pb2.py",                # Protobuf generated code
   "*_pb2.pyi",               # Protobuf generated stubs
+  ".bazel_output",           # Bazel build artifacts
 ]
 
 [lint.isort]

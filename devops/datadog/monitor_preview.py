@@ -23,7 +23,8 @@ def make_preview_config(config: dict, *, pr_number: int) -> dict:
     preview: dict[str, Any] = {**config}
 
     preview["name"] = f"[Preview PR#{pr_number}] {config['name']}"
-    preview["priority"] = 5
+    preview["priority"] = None
+    preview["draft_status"] = "draft"
 
     tags = [t for t in config.get("tags", []) if not t.startswith("env:")]
     tags.extend(["env:preview", f"pr:{pr_number}"])
@@ -133,7 +134,7 @@ def format_preview_comment(
 
     lines.append("---")
     lines.append(
-        "*Preview monitors are muted (P5) and tagged `env:preview`. They will be cleaned up when this PR is closed.*"
+        "*Preview monitors are muted (draft) and tagged `env:preview`. They will be cleaned up when this PR is closed.*"
     )
 
     return "\n".join(lines)

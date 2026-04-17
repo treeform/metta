@@ -13,7 +13,7 @@ from devops.datadog.monitors import monitor_key_tag_for_name
 
 # Fields that do NOT affect when or how a monitor fires.
 # Changes to these are cosmetic and don't warrant a preview.
-COSMETIC_FIELDS = frozenset({"name", "message", "tags", "priority"})
+COSMETIC_FIELDS = frozenset({"name", "message", "tags", "priority", "draft_status"})
 
 
 @dataclass(frozen=True)
