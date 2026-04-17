@@ -49,6 +49,23 @@ uv run python -m devops.datadog.cli statuspages list --page-id <PAGE_ID>
 
 The `statuspages_client.py` uses raw HTTP to the v2 Status Pages API (no SDK support).
 
+## Workflow Automations
+
+Case Management notification workflows (Case -> Discord) are defined in `workflows/sync_notifications.py`. The sync is diff-based: it fetches live workflows from Datadog, matches by `handle`, and only creates/updates workflows that differ.
+
+```bash
+# Sync workflow definitions to Datadog
+uv run python -m devops.datadog.cli workflows sync
+
+# Dry-run (shows what would change)
+uv run python -m devops.datadog.cli workflows sync --dry-run
+
+# List all workflows
+uv run python -m devops.datadog.cli workflows list
+```
+
+The `workflows_client.py` uses raw HTTP to the v2 Workflows API (no SDK support). Discord webhook URL is loaded from AWS Secrets Manager (`discord/channel-webhook/infra-alerts`).
+
 ## Key Files
 
 | File | Purpose |
@@ -62,6 +79,8 @@ The `statuspages_client.py` uses raw HTTP to the v2 Status Pages API (no SDK sup
 | `synthetics/` | Synthetic test definitions (`SyntheticTest`, `StatusPageMapping` models) |
 | `synthetics_client.py` | Datadog Synthetics API client |
 | `statuspages_client.py` | Datadog Status Pages API client (raw HTTP, v2) |
+| `workflows/` | Workflow automation definitions (Case -> Discord notifications) |
+| `workflows_client.py` | Datadog Workflows API client (raw HTTP, v2) |
 | `github_client.py` | GitHub API client (PR state checks for janitor) |
 
 ## Testing
