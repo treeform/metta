@@ -18,7 +18,7 @@ jobs:
   cleanup:
     name: "Cleanup Orphaned Previews"
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
 
