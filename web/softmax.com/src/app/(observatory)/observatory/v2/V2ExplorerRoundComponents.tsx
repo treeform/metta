@@ -11,6 +11,7 @@ import {
   TH,
   TR,
 } from "@observatory/components/Table";
+import { isDevMode } from "@observatory/config";
 import type { RoundDetailPublic } from "@observatory/lib/api";
 
 import { CommissionerHint } from "./components/CommissionerHint";
@@ -20,6 +21,8 @@ import type { V2ExplorerData } from "./types";
 const baseSelectClassName =
   "border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] font-[inherit] box-border w-full rounded border px-2.5 py-1.5 text-[12px] focus:border-[var(--accent-strong)] focus:outline-none [color-scheme:light] [&_optgroup]:bg-[var(--surface)] [&_option]:bg-[var(--surface)] [&_option]:text-[var(--foreground)]";
 const selectClassName = `${baseSelectClassName} appearance-none pr-8 [background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23555555' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")] [background-position:right_0.75rem_center] [background-repeat:no-repeat] [background-size:0.625rem]`;
+const stageInputClassName =
+  "border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] font-[inherit] box-border w-full min-w-0 rounded border px-2.5 py-1.5 text-[12px] focus:border-[var(--accent-strong)] focus:outline-none [color-scheme:light]";
 
 export function CollapsibleSection({
   label,
@@ -130,6 +133,35 @@ export function RoundDetailInline({ roundId }: { roundId: string }) {
   );
 }
 
+type StageInput = { label: string; numEpisodes: string; topK: string };
+
+const DEFAULT_STAGE_LABELS = ["Play-ins", "Playoffs", "Finals"];
+
+type StagePayload = { label: string; num_episodes: number; top_k?: number };
+
+function buildStagesPayload(stages: StageInput[]): StagePayload[] | string {
+  const payload: StagePayload[] = [];
+  for (let i = 0; i < stages.length; i++) {
+    const stage = stages[i];
+    const label = stage.label.trim();
+    if (!label) return `Stage ${i + 1}: label required`;
+    const numEpisodes = Number(stage.numEpisodes);
+    if (!Number.isInteger(numEpisodes) || numEpisodes < 1) {
+      return `Stage ${i + 1}: num_episodes must be a positive integer`;
+    }
+    const out: StagePayload = { label, num_episodes: numEpisodes };
+    if (stage.topK.trim() !== "") {
+      const topK = Number(stage.topK);
+      if (!Number.isInteger(topK) || topK < 1) {
+        return `Stage ${i + 1}: top_k must be a positive integer when set`;
+      }
+      out.top_k = topK;
+    }
+    payload.push(out);
+  }
+  return payload;
+}
+
 export function CreateRoundForm({
   data,
   leagueId,
@@ -147,7 +179,11 @@ export function CreateRoundForm({
 
   const [roundLeagueId, setRoundLeagueId] = useState(leagueId ?? "");
   const [roundDivisionId, setRoundDivisionId] = useState(divisionId ?? "");
-  const [executionBackend, setExecutionBackend] = useState("mock");
+  const devMode = isDevMode();
+  const [executionBackend, setExecutionBackend] = useState(
+    devMode ? "mock" : "dispatch",
+  );
+  const [stages, setStages] = useState<StageInput[]>([]);
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -188,15 +224,24 @@ export function CreateRoundForm({
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
     if (!roundDivisionId || !selectedLeague) return;
+    const roundConfig: Record<string, unknown> = {
+      mod_id: selectedLeague.mod.id,
+    };
+    if (stages.length > 0) {
+      const stagesPayload = buildStagesPayload(stages);
+      if (typeof stagesPayload === "string") {
+        setFormError(stagesPayload);
+        return;
+      }
+      roundConfig.stages = stagesPayload;
+    }
     setCreating(true);
     setFormError(null);
     try {
       await apiPost("/v2/rounds", {
         division_id: roundDivisionId,
         execution_backend: executionBackend,
-        round_config: {
-          mod_id: selectedLeague.mod.id,
-        },
+        round_config: roundConfig,
       });
       onDone();
     } catch (error) {
@@ -257,9 +302,109 @@ export function CreateRoundForm({
           value={executionBackend}
           onChange={(event) => setExecutionBackend(event.target.value)}
         >
-          <option value="mock">Mock</option>
           <option value="dispatch">Dispatch</option>
+          {devMode && <option value="mock">Mock</option>}
         </select>
+      </Field>
+      <Field
+        label="Stages"
+        hint="Leave empty for a single-round default. Set top_k on any stage to eliminate down to that many entrants before the next stage."
+      >
+        {stages.length === 0 ? (
+          <div className="text-[12px] text-[var(--fg-muted)]">
+            Default: one arena round.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="grid grid-cols-[1.25rem_minmax(0,1fr)_6rem_6rem_1rem] items-center gap-2 px-2 text-[10px] font-semibold tracking-[0.04em] text-[var(--fg-muted)] uppercase">
+              <span />
+              <span>Label</span>
+              <span>Episodes</span>
+              <span>Top K</span>
+              <span />
+            </div>
+            {stages.map((stage, index) => (
+              <div
+                key={index}
+                className="grid grid-cols-[1.25rem_minmax(0,1fr)_6rem_6rem_1rem] items-center gap-2 rounded border border-[var(--border)] bg-[var(--surface-alt)] p-2"
+              >
+                <span className="text-[11px] text-[var(--fg-muted)]">
+                  #{index + 1}
+                </span>
+                <input
+                  className={stageInputClassName}
+                  placeholder="e.g. Play-ins"
+                  value={stage.label}
+                  onChange={(event) =>
+                    setStages((prev) =>
+                      prev.map((s, i) =>
+                        i === index ? { ...s, label: event.target.value } : s,
+                      ),
+                    )
+                  }
+                />
+                <input
+                  className={stageInputClassName}
+                  type="number"
+                  min={1}
+                  placeholder="3"
+                  value={stage.numEpisodes}
+                  onChange={(event) =>
+                    setStages((prev) =>
+                      prev.map((s, i) =>
+                        i === index
+                          ? { ...s, numEpisodes: event.target.value }
+                          : s,
+                      ),
+                    )
+                  }
+                />
+                <input
+                  className={stageInputClassName}
+                  type="number"
+                  min={1}
+                  placeholder="(none)"
+                  value={stage.topK}
+                  onChange={(event) =>
+                    setStages((prev) =>
+                      prev.map((s, i) =>
+                        i === index ? { ...s, topK: event.target.value } : s,
+                      ),
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStages((prev) => prev.filter((_, i) => i !== index))
+                  }
+                  className="text-[14px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                  aria-label={`Remove stage ${index + 1}`}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() =>
+            setStages((prev) => [
+              ...prev,
+              {
+                label:
+                  DEFAULT_STAGE_LABELS[prev.length] ??
+                  `Stage ${prev.length + 1}`,
+                numEpisodes: "3",
+                topK: "",
+              },
+            ])
+          }
+          className="mt-2 rounded border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"
+        >
+          + Add stage
+        </button>
       </Field>
       <div className="flex items-center gap-3">
         <Button
