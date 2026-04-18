@@ -25,8 +25,7 @@ export type TabKey =
   | "submissions"
   | "rounds"
   | "episode-requests"
-  | "you"
-  | "submit";
+  | "you";
 
 export type DetailView =
   | { type: "game"; id: string }

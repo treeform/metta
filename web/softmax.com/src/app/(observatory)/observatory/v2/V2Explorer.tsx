@@ -13,7 +13,6 @@ import { ModDetail } from "./details/ModDetail";
 import { PoolDetail } from "./details/PoolDetail";
 import { RoundDetail } from "./details/RoundDetail";
 import { useExpandableRows } from "./hooks/useExpandableRows";
-import { SubmitTab } from "./SubmitTab";
 import { YouTab } from "./YouTab";
 import { DivisionMembersList } from "./lists/DivisionMembersList";
 import { DivisionsList } from "./lists/DivisionsList";
@@ -69,6 +68,15 @@ function RelationshipMapTab() {
 }
 
 const TABS: TabConfig[] = [
+  {
+    key: "you",
+    label: "You",
+    icon: "☺",
+    inNav: true,
+    navPosition: "top",
+    component: YouTab,
+    subtitle: () => "Your players, policies, submissions, and activity",
+  },
   {
     key: "overview",
     label: "Overview",
@@ -140,24 +148,6 @@ const TABS: TabConfig[] = [
     component: EpisodeRequestsList,
     subtitle: (d) =>
       `${d?.episodeRequests.length ?? 0} queued or completed requests`,
-  },
-  {
-    key: "you",
-    label: "You",
-    icon: "☺",
-    inNav: true,
-    navPosition: "bottom",
-    component: YouTab,
-    subtitle: () => "Your players, policies, submissions, and activity",
-  },
-  {
-    key: "submit",
-    label: "Submit",
-    icon: "↗",
-    inNav: true,
-    navPosition: "bottom",
-    component: SubmitTab,
-    subtitle: () => "Submit a policy to a league",
   },
   {
     key: "relationship-map",
