@@ -20,6 +20,7 @@ from metta.app_backend.models.credentials import (
     CredentialTokenPrefix,
 )
 from metta.app_backend.models.players import Player, PlayerId
+from metta.app_backend.queries.player_queries import get_or_create_default_player
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import public_api
 from metta.app_backend.user_data import Ownable
@@ -31,6 +32,7 @@ USER_AUTH = Depends(require_auth())
 class PlayerResponse(Ownable):
     id: PlayerId
     name: str
+    is_default: bool
     created_at: datetime
     disabled_at: datetime | None = None
 
@@ -39,6 +41,7 @@ class PlayerResponse(Ownable):
         return cls(
             id=player.player_id,
             name=player.name,
+            is_default=player.is_default,
             user_id=player.owner_user_id,
             created_at=player.created_at,
             disabled_at=player.disabled_at,
@@ -46,6 +49,10 @@ class PlayerResponse(Ownable):
 
 
 class PlayerCreateRequest(BaseModel):
+    name: str
+
+
+class PlayerRenameRequest(BaseModel):
     name: str
 
 
@@ -137,14 +144,16 @@ def create_players_router() -> APIRouter:
     async def list_players(
         user: AuthContext = USER_AUTH,
     ) -> list[PlayerResponse]:
-        async with db_session(read_only=True) as session:
+        async with db_session() as session:
+            await get_or_create_default_player(session, user)
+            await session.commit()
             players = (
                 (
                     await session.execute(
                         select(Player)
                         .where(Player.owner_user_id == user.id)
                         .where(col(Player.disabled_at).is_(None))
-                        .order_by(col(Player.created_at).desc())
+                        .order_by(col(Player.is_default).desc(), col(Player.created_at).desc())
                     )
                 )
                 .scalars()
@@ -166,6 +175,36 @@ def create_players_router() -> APIRouter:
                 await session.commit()
             except IntegrityError as e:
                 raise HTTPException(status_code=409, detail=f"Player with name {request.name} already exists") from e
+            await session.refresh(player)
+        return PlayerResponse.from_model(player)
+
+    @router.patch("/players/{player_id}")
+    @timed_http_handler
+    async def rename_player(
+        player_id: PlayerId,
+        request: PlayerRenameRequest,
+        user: AuthContext = DIRECT_USER_AUTH,
+    ) -> PlayerResponse:
+        new_name = request.name.strip()
+        if not new_name:
+            raise HTTPException(status_code=400, detail="Player name cannot be empty")
+        async with db_session() as session:
+            player = (
+                await session.execute(
+                    select(Player)
+                    .where(Player.player_id == player_id)
+                    .where(Player.owner_user_id == user.id)
+                    .where(col(Player.disabled_at).is_(None))
+                )
+            ).scalar_one_or_none()
+            if player is None:
+                raise HTTPException(status_code=404, detail=f"Player {player_id} not found")
+            player.name = new_name
+            session.add(player)
+            try:
+                await session.commit()
+            except IntegrityError as e:
+                raise HTTPException(status_code=409, detail=f"Player with name {new_name} already exists") from e
             await session.refresh(player)
         return PlayerResponse.from_model(player)
 

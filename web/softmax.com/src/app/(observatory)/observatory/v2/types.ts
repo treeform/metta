@@ -24,7 +24,9 @@ export type TabKey =
   | "league-policy-memberships"
   | "submissions"
   | "rounds"
-  | "episode-requests";
+  | "episode-requests"
+  | "you"
+  | "submit";
 
 export type DetailView =
   | { type: "game"; id: string }

@@ -9,6 +9,7 @@ from sqlmodel import select
 
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
+from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.v2.api_types import (
@@ -61,6 +62,7 @@ async def list_league_policy_memberships(
     league_id: LeagueId | None = None,
     division_id: DivisionId | None = None,
     policy_version_id: UUID | None = None,
+    player_id: PlayerId | None = None,
     active_only: bool = False,
     champions_only: bool = False,
     _user: AuthContext = TEAM_AUTH,
@@ -79,6 +81,8 @@ async def list_league_policy_memberships(
             )
         if policy_version_id is not None:
             stmt = stmt.where(LeaguePolicyMembership.policy_version_id == policy_version_id)
+        if player_id is not None:
+            stmt = stmt.where(LeaguePolicyMembership.player_id == player_id)
         if active_only:
             stmt = stmt.where(LeaguePolicyMembership.is_active.is_(True))
         if champions_only:

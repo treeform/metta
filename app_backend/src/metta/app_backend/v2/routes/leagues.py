@@ -11,6 +11,7 @@ from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
 from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.policies import PolicyVersion
+from metta.app_backend.queries.player_queries import get_or_create_default_player
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.v2.api_types import V2CreateLeagueRequest, V2CreateLeagueSubmissionRequest
 from metta.app_backend.v2.league_policy_memberships import policy_version_has_active_league_policy_membership
@@ -130,21 +131,23 @@ async def list_league_submissions(
 @timed_http_handler
 async def create_league_submission(
     request: V2CreateLeagueSubmissionRequest,
-    _user: AuthContext = TEAM_AUTH,
+    user: AuthContext = TEAM_AUTH,
 ) -> LeagueSubmission:
     league = await _get_league(request.league_id)
     policy_version = await _get_policy_version(request.policy_version_id)
-    if policy_version.player_id is None:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Policy version {policy_version.id} must have a player_id to enter league play",
-        )
+
     async with db_session() as session:
         if await policy_version_has_active_league_policy_membership(session, league.id, policy_version.id):
             raise HTTPException(
                 status_code=409,
                 detail=f"policy version {policy_version.id} already has an active membership in this league",
             )
+        if policy_version.player_id is None:
+            default_player = await get_or_create_default_player(session, user)
+            pv_stmt = select(PolicyVersion).where(PolicyVersion.id == policy_version.id)
+            pv_row = (await session.execute(pv_stmt)).scalar_one()
+            pv_row.player_id = default_player.player_id
+            session.add(pv_row)
         submission = LeagueSubmission(
             league_id=league.id,
             policy_version_id=policy_version.id,

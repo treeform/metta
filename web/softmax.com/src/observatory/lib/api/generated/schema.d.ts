@@ -1250,6 +1250,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/players/{player_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Rename Player */
+    patch: operations["rename_player_players__player_id__patch"];
+    trace?: never;
+  };
   "/players/{player_id}/credentials": {
     parameters: {
       query?: never;
@@ -3316,6 +3333,11 @@ export interface components {
       /** Name */
       name: string;
     };
+    /** PlayerRenameRequest */
+    PlayerRenameRequest: {
+      /** Name */
+      name: string;
+    };
     /** PlayerResponse */
     PlayerResponse: {
       /** User Id */
@@ -3325,6 +3347,8 @@ export interface components {
       id: string;
       /** Name */
       name: string;
+      /** Is Default */
+      is_default: boolean;
       /**
        * Created At
        * Format: date-time
@@ -7334,6 +7358,41 @@ export interface operations {
       };
     };
   };
+  rename_player_players__player_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        player_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlayerRenameRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   list_player_credentials_players__player_id__credentials_get: {
     parameters: {
       query?: never;
@@ -8315,6 +8374,7 @@ export interface operations {
         league_id?: string | null;
         division_id?: string | null;
         policy_version_id?: string | null;
+        player_id?: string | null;
         active_only?: boolean;
         champions_only?: boolean;
       };

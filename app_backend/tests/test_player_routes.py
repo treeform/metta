@@ -361,3 +361,82 @@ def test_same_credential_name_is_allowed_for_different_players(
     assert alpha_credential["name"] == "shared-name"
     assert beta_credential["name"] == "shared-name"
     assert alpha_credential["id"] != beta_credential["id"]
+
+
+def test_get_players_auto_provisions_default_for_fresh_user(
+    test_client: TestClient,
+) -> None:
+    from metta.app_backend.auth import AuthContext  # noqa: PLC0415
+    from metta.app_backend.test_support.client_adapter import get_user_headers  # noqa: PLC0415
+
+    headers = get_user_headers(
+        AuthContext(id="fresh.user@example.com", email="fresh.user@example.com", is_softmax_team_member=False)
+    )
+    response = test_client.get("/players", headers=headers)
+    assert response.status_code == 200
+    players = response.json()
+    assert len(players) == 1
+    assert players[0]["is_default"] is True
+    # Name falls back to email local-part when login service resolve is unavailable.
+    assert players[0]["name"] == "fresh.user"
+
+
+def test_get_players_promotes_existing_player_to_default(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    player = _create_player(test_client, regular_headers, "alpha")
+    assert player["is_default"] is False
+
+    response = test_client.get("/players", headers=regular_headers)
+    assert response.status_code == 200
+    players = response.json()
+    assert len(players) == 1
+    assert players[0]["id"] == player["id"]
+    assert players[0]["is_default"] is True
+
+
+def test_patch_player_renames(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    player = _create_player(test_client, regular_headers, "alpha")
+    response = test_client.patch(
+        f"/players/{player['id']}",
+        headers=regular_headers,
+        json={"name": "beta"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "beta"
+
+
+def test_patch_player_rejects_empty_name(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    player = _create_player(test_client, regular_headers, "alpha")
+    response = test_client.patch(
+        f"/players/{player['id']}",
+        headers=regular_headers,
+        json={"name": "   "},
+    )
+    assert response.status_code == 400, response.text
+
+
+def test_patch_player_rejects_non_owner(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    from metta.app_backend.auth import AuthContext  # noqa: PLC0415
+    from metta.app_backend.test_support.client_adapter import get_user_headers  # noqa: PLC0415
+
+    player = _create_player(test_client, regular_headers, "alpha")
+    other_headers = get_user_headers(
+        AuthContext(id="other@example.com", email="other@example.com", is_softmax_team_member=False)
+    )
+    response = test_client.patch(
+        f"/players/{player['id']}",
+        headers=other_headers,
+        json={"name": "attacker"},
+    )
+    assert response.status_code == 404
