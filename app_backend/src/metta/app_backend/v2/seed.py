@@ -188,6 +188,17 @@ async def _ensure_leagues(game_id: UUID, mod_ids: dict[str, UUID]) -> None:
             ).scalar_one_or_none()
 
             if existing:
+                expected_mod_id = mod_ids[league_spec["mod_slug"]]
+                if existing.game_id != game_id:
+                    existing.game_id = game_id
+                if existing.mod_id != expected_mod_id:
+                    existing.mod_id = expected_mod_id
+                if existing.name != league_spec["name"]:
+                    existing.name = league_spec["name"]
+                if existing.description != league_spec["description"]:
+                    existing.description = league_spec["description"]
+                if existing.commissioner_key != league_spec["commissioner_key"]:
+                    existing.commissioner_key = league_spec["commissioner_key"]
                 league_id = existing.id
             else:
                 league = League(

@@ -19,8 +19,9 @@ from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2 import pipeline
 from metta.app_backend.v2.episode_requests import dispatch_episode_requests
-from metta.app_backend.v2.models import EpisodeRequest, LeaguePolicyMembership, PolicyPool, Round
+from metta.app_backend.v2.models import EpisodeRequest, League, LeaguePolicyMembership, PolicyPool, Round
 from metta.app_backend.v2.pipeline import run_round_runner_once, run_submission_processor_once
+from metta.app_backend.v2.seed import seed as seed_v2
 from metta.common.compat_version import get_compat_version
 
 
@@ -184,6 +185,24 @@ async def _create_policy_version_without_player(owner_user_id: str) -> dict[str,
         await session.commit()
 
         return {"policy_version_id": str(policy_version.id)}
+
+
+@pytest.mark.asyncio
+async def test_v2_seed_reconciles_existing_league_metadata(stats_repo: str) -> None:  # type: ignore[unused-arg]
+    await seed_v2()
+
+    async with db_session() as session:
+        league = (await session.execute(select(League).where(League.slug == "one-score"))).scalar_one()
+        league.commissioner_key = "multi_stage"
+        league.description = "stale description"
+        await session.commit()
+
+    await seed_v2()
+
+    async with db_session(read_only=True) as session:
+        league = (await session.execute(select(League).where(League.slug == "one-score"))).scalar_one()
+        assert league.commissioner_key == "auto"
+        assert league.description == "8-agent OneScore league with multi-stage elimination rounds."
 
 
 async def _get_policy_version_player_id(policy_version_id: str) -> str | None:
