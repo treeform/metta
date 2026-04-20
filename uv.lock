@@ -812,6 +812,9 @@ test = [
     { name = "ruff" },
     { name = "torch" },
 ]
+tribal-village = [
+    { name = "tribal-village" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -841,10 +844,11 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'test'" },
     { name = "softmax-cli", editable = "packages/softmax-cli" },
     { name = "torch", marker = "extra == 'neural'" },
+    { name = "tribal-village", marker = "extra == 'tribal-village'", git = "https://github.com/Metta-AI/cogame-tribal_village.git" },
     { name = "typer", specifier = ">=0.19.2" },
     { name = "uvicorn", specifier = ">=0.34.0" },
 ]
-provides-extras = ["overcogged", "neural", "test"]
+provides-extras = ["overcogged", "tribal-village", "neural", "test"]
 
 [[package]]
 name = "cogames-agents"
@@ -2764,7 +2768,7 @@ public-envs = [
     { name = "shimmy", extra = ["meltingpot"] },
 ]
 tribal-village = [
-    { name = "tribal-village" },
+    { name = "cogames", extra = ["tribal-village"] },
 ]
 
 [package.dev-dependencies]
@@ -2839,6 +2843,7 @@ requires-dist = [
     { name = "cogamer-api", editable = "packages/cogamer-api" },
     { name = "cogames", extras = ["neural"], editable = "packages/cogames" },
     { name = "cogames", extras = ["overcogged"], marker = "extra == 'overcogged'", editable = "packages/cogames" },
+    { name = "cogames", extras = ["tribal-village"], marker = "extra == 'tribal-village'", editable = "packages/cogames" },
     { name = "cogames-agents", editable = "cogames-agents" },
     { name = "cogames-rl-researcher", editable = "cogames-rl-researcher" },
     { name = "colorama", specifier = ">=0.4.6" },
@@ -2905,7 +2910,6 @@ requires-dist = [
     { name = "torchrl", specifier = ">=0.8.1" },
     { name = "tqdm", specifier = ">=4.67.1" },
     { name = "transformers", specifier = ">=4.46.0" },
-    { name = "tribal-village", marker = "extra == 'tribal-village'", git = "https://github.com/Metta-AI/tribal-village.git" },
     { name = "typer", specifier = ">=0.19.2" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34.2" },
     { name = "wandb", specifier = ">=0.23.0" },
@@ -5898,12 +5902,13 @@ wheels = [
 [[package]]
 name = "tribal-village"
 version = "0.1.2"
-source = { git = "https://github.com/Metta-AI/tribal-village.git#000a17a7b3b2d89f13a85743ec8eeb57758d093b" }
+source = { git = "https://github.com/Metta-AI/cogame-tribal_village.git#506671d9eb79fcccb2293e9dc546ad6be7c4324b" }
 dependencies = [
     { name = "gymnasium" },
     { name = "numpy" },
     { name = "opencv-python-headless" },
     { name = "pufferlib-core" },
+    { name = "pydantic" },
     { name = "rich" },
     { name = "typer" },
 ]

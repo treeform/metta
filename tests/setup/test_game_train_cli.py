@@ -69,6 +69,11 @@ def _invoke_cli(
             "hunger.play",
             ["hunger.play", "max_steps=123"],
         ),
+        (
+            ["play", "tribal_village", "max_steps=123"],
+            "tribal_village.play",
+            ["tribal_village.play", "max_steps=123"],
+        ),
     ],
 )
 def test_game_commands_route_to_expected_recipe(

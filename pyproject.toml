@@ -92,7 +92,7 @@ license = "MIT"
 
 [project.optional-dependencies]
 overcogged = ["cogames[overcogged]"]
-tribal-village = ["tribal-village"]
+tribal-village = ["cogames[tribal-village]"]
 mamba = ["mamba-ssm"]
 public-envs = ["shimmy[meltingpot]", "dm-meltingpot; python_version < '3.12'", "overcooked-ai"]
 
@@ -198,7 +198,6 @@ softmax-cli = { workspace = true }
 softmax-common = { workspace = true }
 metta-pr-similarity-mcp = { workspace = true }
 metta-chatprop = { workspace = true }
-tribal-village = { git = "https://github.com/Metta-AI/tribal-village.git" }
 softmax-wt = { workspace = true }
 cogamer = { workspace = true }
 cogamer-api = { workspace = true }

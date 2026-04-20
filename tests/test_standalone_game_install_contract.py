@@ -8,7 +8,7 @@ from cogames.standalone_games import STANDALONE_GAMES
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COGAMES_NON_STANDALONE_EXTRAS = {"neural", "test"}
-METTA_NON_STANDALONE_EXTRAS = {"tribal-village", "mamba", "public-envs"}
+METTA_NON_STANDALONE_EXTRAS = {"mamba", "public-envs"}
 
 
 def _load_pyproject(path: Path) -> dict[str, Any]:

@@ -56,6 +56,17 @@ def test_short_cogs_vs_clips_train_tool_path_prefers_canonical_namespace() -> No
         recipe_registry.clear()
 
 
+def test_short_tribal_village_play_tool_path_prefers_canonical_namespace() -> None:
+    recipe_registry.clear()
+    try:
+        maker = resolve_and_load_tool_maker("tribal_village.play")
+        assert maker is not None
+        assert maker.__module__ == "recipes.game.tribal_village"
+        assert maker.__name__ == "play"
+    finally:
+        recipe_registry.clear()
+
+
 def test_short_name_recipe_lookup_prefers_game_then_prod_then_experiment() -> None:
     game_recipe = object()
     prod_recipe = object()
