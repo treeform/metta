@@ -143,7 +143,7 @@ PROFILE_DEFINITIONS: dict[UserType, ProfileConfig] = {
             "wandb": {"enabled": True, "expected_connection": METTA_WANDB_ENTITY},
             "skypilot": {"enabled": True, "expected_connection": METTA_SKYPILOT_URL},
             "tailscale": {"enabled": False, "expected_connection": "@stem.ai"},
-            "argocd": {"enabled": True, "expected_connection": METTA_ARGOCD_SERVER},
+            "argocd": {"enabled": False, "expected_connection": METTA_ARGOCD_SERVER},
             "scratchpad": {"enabled": True},
             "docker-compose": {"enabled": True},
             "pr-similarity": {"enabled": False},
