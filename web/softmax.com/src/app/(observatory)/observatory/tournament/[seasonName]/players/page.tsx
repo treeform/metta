@@ -14,6 +14,7 @@ import { formatRelativeTime } from "@observatory/utils/datetime";
 import { StartTournamentButton } from "../StartTournamentButton";
 import { stageFlowLabel, stageLabel } from "../stageSelection";
 import { formatPolicyDisplay } from "../utils";
+import { EntryPoolSection, type EntryPoolEntry } from "./EntryPoolSection";
 import {
   PlayersSortableTable,
   type PlayersTableRow,
@@ -333,9 +334,32 @@ export default async function PlayersPage({
         };
       })
     : [];
+  const entryPoolName = season.entry_pool;
+  const entryPoolEntries: EntryPoolEntry[] = entryPoolName
+    ? policies
+        .flatMap((policy) => {
+          const inEntryPool = policy.pools.some(
+            (pool) => pool.pool_name === entryPoolName,
+          );
+          if (!inEntryPool) return [];
+          return [
+            {
+              policy,
+              enteredAt: policy.entered_at,
+            } satisfies EntryPoolEntry,
+          ];
+        })
+        .sort((a, b) => b.enteredAt.localeCompare(a.enteredAt))
+    : [];
   return (
     <div className="space-y-4">
       <ServerDebugDrain />
+      {entryPoolName && (
+        <EntryPoolSection
+          entryPoolName={entryPoolName}
+          entries={entryPoolEntries}
+        />
+      )}
       {showPendingState ? (
         <div className="text-foreground-muted py-4">
           This stage has not started yet.
