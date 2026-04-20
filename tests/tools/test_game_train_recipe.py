@@ -4,13 +4,36 @@ import pytest
 
 from metta.games.games import make_game
 from metta.rl.curriculum import Curriculum
-from recipes.game import cogs_vs_clips, cogsguard, hunger, tribal_village
+from recipes.game import cogs_vs_clips, cogsguard, diplomacog, hunger, tribal_village
 
 
 def test_hunger_train_uses_default_steps_when_max_steps_omitted() -> None:
     tool = hunger.train(num_agents=8, max_steps=None)
     env_cfg = Curriculum(tool.training_env.curriculum).get_task().config
     assert env_cfg.game.max_steps == hunger.DEFAULT_MAX_TRAIN_STEPS
+
+
+def test_diplomacog_play_forwards_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, object] = {}
+    sentinel = object()
+
+    def fake_import_module(name: str):
+        assert name == "diplomacog.recipe"
+        return SimpleNamespace(play=lambda **kwargs: captured.update(kwargs) or sentinel)
+
+    monkeypatch.setattr(diplomacog.importlib, "import_module", fake_import_module)
+
+    result = diplomacog.play(num_agents=8, max_steps=120, variants=["discussion_sessions"])
+
+    assert result is sentinel
+    assert captured == {
+        "policy_uri": None,
+        "num_agents": 8,
+        "cogs": None,
+        "max_steps": 120,
+        "variants": ["discussion_sessions"],
+        "autostart": True,
+    }
 
 
 def test_tribal_village_play_delegates_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
