@@ -6,7 +6,7 @@
 
 This spec defines the canonical way to hook a standalone game repo into the Metta monorepo. The game owns its code in
 its own package/repo, `cogames` owns the optional dependency and runtime discovery contract, and `metta` re-exports
-the same extra for repo-local installs.
+the same extra so `metta install <game>` works from the monorepo.
 
 ## Problem
 
@@ -30,14 +30,16 @@ We keep one manifest-backed contract for standalone games:
    entry.
 3. `pyproject.toml` re-exports that same install path as `game = ["cogames[game]"]`.
 4. `get_game()` always points missing installs at `pip install cogames[<game>]`.
-5. `metta` default dependencies do not pull the standalone game in.
-6. `recipes/game/<game>.py` stays thin and imports the standalone package directly instead of duplicating game logic.
+5. `metta install <game>` resolves standalone game names to those re-exported extras.
+6. `metta` default dependencies do not pull the standalone game in.
+7. The standalone package exports any `metta play <game>` / `metta train <game>` recipe entrypoints it owns. Add a
+   `recipes/game/<game>.py` bridge only when the standalone package cannot expose that surface directly yet.
 
 ## Goals
 
 - [x] Every standalone game has one runtime-discovery entry in `cogames`.
 - [x] Every standalone game uses one `cogames` extra that installs its package.
-- [x] Every standalone game uses one matching `metta` extra for repo-local `uv sync --extra <game>` flows.
+- [x] Every standalone game uses one matching `metta` extra for repo-local `metta install <game>` flows.
 - [x] Default `metta` installs stay free of standalone game dependencies.
 - [x] Tests fail if runtime metadata and packaging metadata drift apart.
 
@@ -56,7 +58,8 @@ We keep one manifest-backed contract for standalone games:
 3. Add `game = ["package-name"]` to `packages/cogames/pyproject.toml` under `project.optional-dependencies`.
 4. Add the matching `tool.uv.sources` entry in `packages/cogames/pyproject.toml`.
 5. Add `game = ["cogames[game]"]` to the repo root `pyproject.toml` under `project.optional-dependencies`.
-6. Add a thin `recipes/game/<game>.py` bridge if `metta play <game>` should work from this repo.
+6. Export `play` / `train` from the standalone package if `metta play <game>` or `metta train <game>` should work.
+   Add a thin `recipes/game/<game>.py` bridge only as a temporary compatibility layer.
 7. Add or update focused tests that cover the recipe surface and the shared install contract.
 
 ### Rules
@@ -68,4 +71,5 @@ We keep one manifest-backed contract for standalone games:
   install path here.
 - Do not add the standalone repo to the workspace unless the goal is to vendor it permanently rather than keep it
   optional.
-- If the standalone package can be imported directly, prefer that over shelling out to another CLI.
+- If the standalone package can expose recipe entrypoints directly, prefer that over an in-tree bridge or shelling out
+  to another CLI.

@@ -92,6 +92,7 @@ license = "MIT"
 
 [project.optional-dependencies]
 diplomacog = ["cogames[diplomacog]"]
+hungercog = ["cogames[hungercog]"]
 overcogged = ["cogames[overcogged]"]
 tribal-village = ["cogames[tribal-village]"]
 mamba = ["mamba-ssm"]

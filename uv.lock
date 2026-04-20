@@ -797,6 +797,9 @@ dependencies = [
 diplomacog = [
     { name = "diplomacog" },
 ]
+hungercog = [
+    { name = "hungercog" },
+]
 neural = [
     { name = "einops" },
     { name = "mettagrid", extra = ["train"] },
@@ -827,6 +830,7 @@ requires-dist = [
     { name = "einops", marker = "extra == 'neural'", specifier = ">=0.8.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "hungercog", marker = "extra == 'hungercog'", git = "https://github.com/Metta-AI/cogame-hungercog.git" },
     { name = "ipykernel", specifier = ">=6.29.5" },
     { name = "jupytext", specifier = ">=1.16.0" },
     { name = "mettagrid", editable = "packages/mettagrid" },
@@ -852,7 +856,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.19.2" },
     { name = "uvicorn", specifier = ">=0.34.0" },
 ]
-provides-extras = ["diplomacog", "overcogged", "tribal-village", "neural", "test"]
+provides-extras = ["diplomacog", "overcogged", "tribal-village", "hungercog", "neural", "test"]
 
 [[package]]
 name = "cogames-agents"
@@ -1843,6 +1847,16 @@ wheels = [
 ]
 
 [[package]]
+name = "hungercog"
+version = "0.1.0"
+source = { git = "https://github.com/Metta-AI/cogame-hungercog.git#520763cfe45044a42be4df70c338d293833f6832" }
+dependencies = [
+    { name = "cogames" },
+    { name = "mettagrid" },
+    { name = "pydantic" },
+]
+
+[[package]]
 name = "idna"
 version = "3.11"
 source = { registry = "https://pypi.org/simple" }
@@ -2776,6 +2790,9 @@ dependencies = [
 diplomacog = [
     { name = "cogames", extra = ["diplomacog"] },
 ]
+hungercog = [
+    { name = "cogames", extra = ["hungercog"] },
+]
 mamba = [
     { name = "mamba-ssm" },
 ]
@@ -2861,6 +2878,7 @@ requires-dist = [
     { name = "cogamer", editable = "packages/cogamer" },
     { name = "cogamer-api", editable = "packages/cogamer-api" },
     { name = "cogames", extras = ["diplomacog"], marker = "extra == 'diplomacog'", editable = "packages/cogames" },
+    { name = "cogames", extras = ["hungercog"], marker = "extra == 'hungercog'", editable = "packages/cogames" },
     { name = "cogames", extras = ["neural"], editable = "packages/cogames" },
     { name = "cogames", extras = ["overcogged"], marker = "extra == 'overcogged'", editable = "packages/cogames" },
     { name = "cogames", extras = ["tribal-village"], marker = "extra == 'tribal-village'", editable = "packages/cogames" },
@@ -2935,7 +2953,7 @@ requires-dist = [
     { name = "wandb", specifier = ">=0.23.0" },
     { name = "wandb-core", specifier = ">=0.17.0b11" },
 ]
-provides-extras = ["diplomacog", "overcogged", "tribal-village", "mamba", "public-envs"]
+provides-extras = ["diplomacog", "overcogged", "tribal-village", "hungercog", "mamba", "public-envs"]
 
 [package.metadata.requires-dev]
 dev = [

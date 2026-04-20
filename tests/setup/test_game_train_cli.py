@@ -70,6 +70,16 @@ def _invoke_cli(
             ["overcogged.play", "max_steps=123"],
         ),
         (
+            ["play", "hungercog", "max_steps=123"],
+            "hungercog.play",
+            ["hungercog.play", "max_steps=123"],
+        ),
+        (
+            ["train", "hungercog", "trainer.total_timesteps=12345"],
+            "hungercog.train",
+            ["hungercog.train", "trainer.total_timesteps=12345"],
+        ),
+        (
             ["play", "tribal_village", "max_steps=123"],
             "tribal_village.play",
             ["tribal_village.play", "max_steps=123"],
