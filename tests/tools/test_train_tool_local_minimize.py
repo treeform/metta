@@ -7,7 +7,6 @@ import metta.tools.train as train_mod
 from metta.rl.curriculum import Curriculum
 from metta.rl.training.batch import calculate_batch_sizes
 from recipes.experiment import cogsguard
-from recipes.game import hunger
 
 
 @pytest.mark.parametrize(
@@ -22,7 +21,7 @@ def test_initialize_trainer_aligns_minibatch_size_to_valid_divisor(
     total_parallel_agents: int,
     expected_minibatch_size: int,
 ) -> None:
-    tool = hunger.train(num_agents=40, max_steps=250)
+    tool = cogsguard.train(max_steps=250)
     tool.trainer = tool.trainer.model_copy(
         update={
             "batch_size": 1,
@@ -71,6 +70,6 @@ def test_minimize_config_keeps_agent_aligned_batch_sizes() -> None:
 
 
 def test_minimize_config_handles_non_divisible_initial_batches() -> None:
-    tool = hunger.train(num_agents=40, max_steps=250)
+    tool = cogsguard.train(max_steps=250)
     tool._minimize_config_for_debugging()
     assert tool.trainer.batch_size == tool.trainer.minibatch_size

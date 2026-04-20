@@ -4,7 +4,7 @@ Guide for building new MettaGrid games. All game mechanics are declarative Pytho
 
 ## Quick Start
 
-Copy the hunger game structure as a template:
+Copy the territories game structure as a template:
 
 ```
 metta/games/my_game/
@@ -20,7 +20,7 @@ Tests go in `tests/metta/games/my_game/test_*.py`.
 
 ## Examples
 
-- **Simple**: `metta/games/hunger/` — single arena, two roles, seasonal events
+- **Simple**: `metta/games/territories/` — single arena, declarative resources and variants
 - **Complex**: `packages/cogames/src/cogames/games/cogs_vs_clips/` — multiple teams, territories, materialized queries,
   vibes
 

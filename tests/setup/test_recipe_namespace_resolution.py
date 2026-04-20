@@ -8,18 +8,18 @@ from metta.common.tool.tool_path import resolve_and_load_tool_maker
 pytestmark = pytest.mark.setup
 
 
-def test_short_hunger_recipe_resolves_to_canonical_namespace() -> None:
+def test_short_cogsguard_recipe_resolves_to_canonical_namespace() -> None:
     recipe_registry.clear()
     try:
-        recipe = recipe_registry.get("hunger")
+        recipe = recipe_registry.get("cogsguard")
         assert recipe is not None
-        assert recipe.module_name == "recipes.game.hunger"
-        assert recipe.short_name == "hunger"
+        assert recipe.module_name == "recipes.game.cogsguard"
+        assert recipe.short_name == "cogsguard"
     finally:
         recipe_registry.clear()
 
 
-def test_short_hunger_recipe_resolves_without_full_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_short_cogsguard_recipe_resolves_without_full_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
     recipe_registry.clear()
     try:
         monkeypatch.setattr(
@@ -27,9 +27,9 @@ def test_short_hunger_recipe_resolves_without_full_discovery(monkeypatch: pytest
             "_ensure_discovered",
             lambda: (_ for _ in ()).throw(AssertionError("full recipe discovery should not run")),
         )
-        recipe = recipe_registry.get("hunger")
+        recipe = recipe_registry.get("cogsguard")
         assert recipe is not None
-        assert recipe.module_name == "recipes.game.hunger"
+        assert recipe.module_name == "recipes.game.cogsguard"
     finally:
         recipe_registry.clear()
 

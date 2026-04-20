@@ -129,14 +129,14 @@ The runner supports flexible syntax for invoking tools:
 
 **Short recipe names**: Omit the `recipes.game.`, `recipes.experiment.`, or `recipes.prod.` prefix
 
-- Example: `hunger` → `recipes.game.hunger` (canonical game recipe namespace)
+- Example: `cogsguard` → `recipes.game.cogsguard` (canonical game recipe namespace)
 
 **Equivalent invocations**:
 
 ```bash
-./tools/run.py train hunger run=test
-./tools/run.py hunger.train run=test
-./tools/run.py recipes.game.hunger.train run=test
+./tools/run.py train cogsguard run=test
+./tools/run.py cogsguard.train run=test
+./tools/run.py recipes.game.cogsguard.train run=test
 ```
 
 ## Discovering Tools

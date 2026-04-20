@@ -4,13 +4,7 @@ import pytest
 
 from metta.games.games import make_game
 from metta.rl.curriculum import Curriculum
-from recipes.game import cogs_vs_clips, cogsguard, diplomacog, hunger, tribal_village
-
-
-def test_hunger_train_uses_default_steps_when_max_steps_omitted() -> None:
-    tool = hunger.train(num_agents=8, max_steps=None)
-    env_cfg = Curriculum(tool.training_env.curriculum).get_task().config
-    assert env_cfg.game.max_steps == hunger.DEFAULT_MAX_TRAIN_STEPS
+from recipes.game import cogs_vs_clips, cogsguard, diplomacog, tribal_village
 
 
 def test_diplomacog_play_forwards_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -55,7 +49,7 @@ class _FakeTournamentGame:
 
     def generate(self, seed: int):
         assert seed == 0
-        return make_game("hunger", num_agents=self.num_agents, max_steps=10_000)
+        return make_game("territories", num_agents=self.num_agents, max_steps=10_000)
 
 
 def _patch_tournament_game(

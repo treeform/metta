@@ -402,7 +402,7 @@ constructor/function vs configuration overrides based on introspection.
         nargs="?",
         help=(
             "Path or shorthand to the tool maker (function or Tool class). Examples: "
-            "'recipes.game.hunger.train', 'hunger.train', or two-part "
+            "'recipes.game.cogsguard.train', 'cogsguard.train', or two-part "
             "'train arena' (equivalent to 'arena.train')."
         ),
     )

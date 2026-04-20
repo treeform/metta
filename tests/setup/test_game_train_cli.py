@@ -40,19 +40,14 @@ def _invoke_cli(
     ("argv", "resolved_recipe", "expected_args"),
     [
         (
-            ["train", "hunger", "trainer.total_timesteps=12345"],
-            "hunger.train",
-            ["hunger.train", "trainer.total_timesteps=12345"],
-        ),
-        (
             ["train", "cogsguard", "trainer.total_timesteps=12345"],
             "cogsguard.train",
             ["cogsguard.train", "trainer.total_timesteps=12345"],
         ),
         (
-            ["train", "game.hunger", "trainer.total_timesteps=12345"],
-            "hunger.train",
-            ["hunger.train", "trainer.total_timesteps=12345"],
+            ["train", "game.cogsguard", "trainer.total_timesteps=12345"],
+            "cogsguard.train",
+            ["cogsguard.train", "trainer.total_timesteps=12345"],
         ),
         (
             ["train", "cogs_vs_clips", "env_name=cogsguard_8agents", "trainer.total_timesteps=12345"],
@@ -65,9 +60,9 @@ def _invoke_cli(
             ["cogs_vs_clips.play", "env_name=cogsguard_8agents", "max_steps=123"],
         ),
         (
-            ["play", "game.hunger", "max_steps=123"],
-            "hunger.play",
-            ["hunger.play", "max_steps=123"],
+            ["play", "game.cogsguard", "max_steps=123"],
+            "cogsguard.play",
+            ["cogsguard.play", "max_steps=123"],
         ),
         (
             ["play", "overcogged", "max_steps=123"],
