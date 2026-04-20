@@ -34,7 +34,9 @@ export async function GET(request: NextRequest) {
     // TODO(old machine-token path): remove loadUserByMachineToken once all callers use Observatory credentials
     const user =
       (await loadUserByMachineToken(authToken)) ||
-      (await loadUserByObservatoryCredential(authToken));
+      (await loadUserByObservatoryCredential(authToken, {
+        fromValidateRoute: true,
+      }));
     if (user) {
       return typedResponse({
         valid: true,

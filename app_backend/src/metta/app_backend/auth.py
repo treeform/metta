@@ -260,7 +260,9 @@ async def resolve_authenticated_principal(request: Request) -> Optional[AuthCont
         token = _token_from_request(request)
         if not token:
             return None
-        principal = await validate_token_via_login_service(token)
+        principal = await validate_token_via_login_service(
+            token, from_validate_route=request.headers.get("X-From-Validate-Route", "").strip().lower() == "true"
+        )
         if principal is None:
             return None
     return _apply_request_auth_overrides(request, principal)
@@ -411,7 +413,7 @@ async def _populate_softmax_admin(principal: AuthContext) -> AuthContext:
 
 
 @trace("auth.validate_token")
-async def validate_token_via_login_service(token: str) -> Optional[AuthContext]:
+async def validate_token_via_login_service(token: str, *, from_validate_route: bool = False) -> Optional[AuthContext]:
     # TODO(old machine-token path): remove the remote /api/validate call once softmax.com
     # no longer issues machineTokens and all tokens resolve locally via _local_credential_principal
     if settings.DEBUG_USER_EMAIL and token == settings.DEBUG_USER_EMAIL:
@@ -427,6 +429,9 @@ async def validate_token_via_login_service(token: str) -> Optional[AuthContext]:
     local_principal = await _local_credential_principal(token)
     if local_principal is not None:
         return local_principal
+
+    if from_validate_route:
+        return None  # break the infinite loop
 
     try:
         async with httpx.AsyncClient() as client:

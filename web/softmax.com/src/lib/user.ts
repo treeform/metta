@@ -1,9 +1,9 @@
 import crypto from "crypto";
-import { Prisma } from "@/generated/prisma/client";
 
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { isDevMode } from "@/observatory/config";
 import { getObservatoryApiBaseUrl } from "@/observatory/api-base-url";
+import { isDevMode } from "@/observatory/config";
 import type { Schemas } from "@/observatory/lib/api";
 
 export type UserInfo = {
@@ -104,10 +104,12 @@ export async function loadUserByMachineToken(
 
 export async function fetchObservatoryWhoAmI(
   token: string,
+  { fromValidateRoute }: { fromValidateRoute?: boolean } = {},
 ): Promise<ObservatoryWhoAmIResponse | null> {
   const response = await fetch(`${getObservatoryApiBaseUrl()}/whoami`, {
     headers: {
       Authorization: `Bearer ${token}`,
+      ...(fromValidateRoute ? { "X-From-Validate-Route": "true" } : {}),
     },
     cache: "no-store",
   });
@@ -124,8 +126,9 @@ export async function fetchObservatoryWhoAmI(
 
 export async function loadUserByObservatoryCredential(
   token: string,
+  { fromValidateRoute }: { fromValidateRoute?: boolean } = {},
 ): Promise<UserInfo | null> {
-  const whoami = await fetchObservatoryWhoAmI(token);
+  const whoami = await fetchObservatoryWhoAmI(token, { fromValidateRoute });
   if (!whoami || whoami.subject_type !== "user" || !whoami.owner_user_id) {
     return null;
   }

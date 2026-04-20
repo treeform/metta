@@ -48,6 +48,7 @@ describe("/api/validate", () => {
     expect(loadUserByMachineTokenMock).toHaveBeenCalledWith("usr_testtoken");
     expect(loadUserByObservatoryCredentialMock).toHaveBeenCalledWith(
       "usr_testtoken",
+      { fromValidateRoute: true },
     );
   });
 

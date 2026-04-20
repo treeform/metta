@@ -132,7 +132,7 @@ def test_create_sweep_with_machine_token(mock_test_client: TestClient):
         assert response.status_code == 200
         assert response.json() == {"created": True, "sweep_id": str(test_sweep_id)}
 
-        mock_validate.assert_called_once_with("machine_token_123")
+        mock_validate.assert_called_once_with("machine_token_123", from_validate_route=False)
 
         mock_create.assert_called_once_with(
             name="test_sweep",
