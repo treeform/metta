@@ -572,10 +572,14 @@ class TeamStageExecutionMixin:
 
     async def _migrate_entry_to_stage1(self, season: Season, pools: dict[str, Pool]) -> bool:
         entry = pools.get(self.entry_pool)
-        stage1_name = self._stage_bindings()[0].input_pool
+        stage1_binding = self._stage_bindings()[0]
+        stage1_name = stage1_binding.input_pool
         stage1 = pools.get(stage1_name)
 
         if entry is None:
+            return False
+
+        if stage1_binding.output_pool in pools:
             return False
 
         entry_players = await self._get_pool_players(entry.id)

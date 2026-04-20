@@ -1387,6 +1387,45 @@ async def test_auto_rolling_season_autostarts_on_cycle(stats_repo: str) -> None:
 
 
 @pytest.mark.asyncio
+async def test_migrate_entry_to_stage1_skipped_after_stage1_complete(stats_repo: str) -> None:  # noqa: ARG001
+    commissioner = _make_dry_run_commissioner(season_name_prefix="teams-entry-post-complete")
+
+    async with db_session() as session:
+        season = await _create_season(session, commissioner, started_at=datetime.now(timezone.utc))
+        entry_pool = await _create_pool(session, season.id, commissioner.entry_pool)
+        stage1_pool = await _create_pool(session, season.id, _policy_pool(1))
+        # Creating sample-1 marks stage-1 as complete (its output_pool exists).
+        await _create_pool(session, season.id, "sample-1")
+
+        policy = Policy(name=f"late-entry-{uuid4().hex[:8]}", user_id="test")
+        session.add(policy)
+        await session.flush()
+        pv = PolicyVersion(policy_id=policy.id, version=1)
+        session.add(pv)
+        await session.flush()
+        session.add(PoolPlayer(pool_id=entry_pool.id, policy_version_id=pv.id))
+        await session.commit()
+        season_id = season.id
+        stage1_id = stage1_pool.id
+
+    async with db_session():
+        await commissioner._load_config()
+        pools = await commissioner._get_pools(season_id)
+        migrated = await commissioner._migrate_entry_to_stage1(
+            (await get_db().execute(select(Season).where(Season.id == season_id))).scalar_one(),
+            pools,
+        )
+
+    assert migrated is False
+
+    async with db_session() as session:
+        stage1_members = (
+            (await session.execute(select(PoolPlayer).where(PoolPlayer.pool_id == stage1_id))).scalars().all()
+        )
+    assert stage1_members == []
+
+
+@pytest.mark.asyncio
 async def test_get_progress_errors_when_season_team_config_missing(stats_repo: str) -> None:  # noqa: ARG001
     commissioner = _make_dry_run_commissioner(
         season_name_prefix="teams-progress-backfill",
