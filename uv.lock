@@ -830,7 +830,7 @@ requires-dist = [
     { name = "nbconvert", specifier = ">=7.16.0" },
     { name = "nbstripout", specifier = ">=0.8.0" },
     { name = "openai", specifier = ">=1.0.0" },
-    { name = "overcogged", marker = "extra == 'overcogged'", git = "https://github.com/Metta-AI/overcogged.git" },
+    { name = "overcogged", marker = "extra == 'overcogged'", git = "https://github.com/Metta-AI/cogame-overcogged.git" },
     { name = "packaging", specifier = ">=24.0.0" },
     { name = "pufferlib-core", marker = "extra == 'neural'", editable = "packages/pufferlib-core" },
     { name = "pydantic", specifier = ">=2.11.5" },
@@ -4057,7 +4057,7 @@ wheels = [
 [[package]]
 name = "overcogged"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/overcogged.git#e57b2d55300024b2b1678f09ff9ab6dbdca1a809" }
+source = { git = "https://github.com/Metta-AI/cogame-overcogged.git#e1ff91324f15d20b4ec7d5aa4361a173cfdc6832" }
 dependencies = [
     { name = "mettagrid" },
     { name = "pydantic" },
