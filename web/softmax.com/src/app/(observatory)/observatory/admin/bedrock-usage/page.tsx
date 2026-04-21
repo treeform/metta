@@ -98,7 +98,9 @@ function groupByUser(rows: BedrockUsageRow[]): UserGroup[] {
 
   return Array.from(groups.values()).sort(
     (a, b) =>
-      b.input_tokens + b.output_tokens - (a.input_tokens + a.output_tokens),
+      b.input_tokens +
+      5 * b.output_tokens -
+      (a.input_tokens + 5 * a.output_tokens),
   );
 }
 
@@ -230,8 +232,8 @@ export default function BedrockUsagePage() {
                       .sort(
                         (a, b) =>
                           b.input_tokens +
-                          b.output_tokens -
-                          (a.input_tokens + a.output_tokens),
+                          5 * b.output_tokens -
+                          (a.input_tokens + 5 * a.output_tokens),
                       )
                       .map((row, i) => (
                         <TR key={`${group.email}-${i}`}>
