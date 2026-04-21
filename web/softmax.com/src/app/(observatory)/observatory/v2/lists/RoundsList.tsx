@@ -47,7 +47,6 @@ export function RoundsList() {
             <TH>Round</TH>
             <TH>League</TH>
             <TH>Division</TH>
-            <TH>Backend</TH>
             <TH>Status</TH>
             <TH>Date</TH>
           </TableHeader>
@@ -86,9 +85,6 @@ export function RoundsList() {
                     <TD>{round.division.league.name}</TD>
                     <TD>{round.division.name}</TD>
                     <TD>
-                      <StatusTag status={round.execution_backend} />
-                    </TD>
-                    <TD>
                       <StatusTag status={round.status} />
                     </TD>
                     <TD className="text-[var(--fg-muted)]">
@@ -97,7 +93,7 @@ export function RoundsList() {
                   </TR>
                   {expandedRoundIds.has(round.id) && (
                     <TR key={`${round.id}-detail`}>
-                      <TD colSpan={6}>
+                      <TD colSpan={5}>
                         <RoundDetailInline roundId={round.id} />
                       </TD>
                     </TR>
@@ -105,7 +101,7 @@ export function RoundsList() {
                 </Fragment>
               ))
             ) : (
-              <EmptyTableRow colSpan={7} message="No rounds yet." />
+              <EmptyTableRow colSpan={5} message="No rounds yet." />
             )}
           </TableBody>
         </Table>

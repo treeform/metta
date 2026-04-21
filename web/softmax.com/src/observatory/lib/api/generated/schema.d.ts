@@ -7841,6 +7841,7 @@ export interface operations {
       query?: {
         limit?: number;
         q?: string | null;
+        mine?: boolean;
       };
       header?: never;
       path?: never;

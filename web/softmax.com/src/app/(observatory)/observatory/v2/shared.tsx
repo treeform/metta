@@ -182,6 +182,7 @@ export const ICONS: Record<string, string> = {
   round: "⟳",
   pool: "▣",
   episode: "✦",
+  player: "☺",
 };
 
 export function formatDate(value: string | null | undefined): string {

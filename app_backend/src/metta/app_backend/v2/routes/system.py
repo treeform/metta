@@ -62,7 +62,8 @@ async def get_env_config(env_config_id: UUID, _user: AuthContext = TEAM_AUTH) ->
 async def list_policy_versions(
     limit: int = Query(default=100, ge=1, le=500),
     q: str | None = None,
-    _user: AuthContext = TEAM_AUTH,
+    mine: bool = Query(default=False),
+    user: AuthContext = TEAM_AUTH,
 ) -> list[V2PolicyVersionRow]:
     async with db_session(read_only=True) as session:
         stmt = (
@@ -71,6 +72,8 @@ async def list_policy_versions(
             .outerjoin(Player, Player.player_id == PolicyVersion.player_id)
             .order_by(PolicyVersion.created_at.desc())
         )
+        if mine:
+            stmt = stmt.where(Policy.user_id == user.id)
         if q is not None and q.strip():
             escaped_q = q.strip().replace("%", r"\%").replace("_", r"\_")
             stmt = stmt.where(Policy.name.ilike(f"%{escaped_q}%"))

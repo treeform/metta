@@ -13,8 +13,10 @@ import {
 import type { LeaderboardEntryPublic } from "@observatory/lib/api";
 
 import { apiGet, SectionHeader } from "../shared";
+import { useV2Explorer } from "../V2ExplorerContext";
 
 export function DivisionLeaderboard({ divisionId }: { divisionId: string }) {
+  const { setDetailView } = useV2Explorer();
   const [entries, setEntries] = useState<LeaderboardEntryPublic[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -52,7 +54,21 @@ export function DivisionLeaderboard({ divisionId }: { divisionId: string }) {
           {entries.map((e, i) => (
             <TR key={e.policy_version_id}>
               <TD className="font-bold">{i + 1}</TD>
-              <TD className="font-medium">{e.player_name || "—"}</TD>
+              <TD className="font-medium">
+                {e.player_id && e.player_name ? (
+                  <button
+                    type="button"
+                    className="text-[var(--accent-strong)] hover:underline"
+                    onClick={() =>
+                      setDetailView({ type: "player", id: e.player_id! })
+                    }
+                  >
+                    {e.player_name}
+                  </button>
+                ) : (
+                  <span className="text-[var(--fg-muted)]">—</span>
+                )}
+              </TD>
               <TD>{e.policy_label}</TD>
               <TD>{e.avg_score.toFixed(4)}</TD>
               <TD>{e.rounds_played}</TD>

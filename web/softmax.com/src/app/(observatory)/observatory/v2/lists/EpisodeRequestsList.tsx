@@ -13,7 +13,7 @@ import {
 import { useV2Explorer } from "../V2ExplorerContext";
 
 export function EpisodeRequestsList() {
-  const { data } = useV2Explorer();
+  const { data, setDetailView } = useV2Explorer();
   return (
     <div className="space-y-4">
       <ListPanel
@@ -61,8 +61,21 @@ export function EpisodeRequestsList() {
               </div>
             </TD>
             <TD>
-              {formatOptional(
-                policyVersion.player_name ?? policyVersion.player_id,
+              {policyVersion.player_id ? (
+                <button
+                  type="button"
+                  className="font-medium text-[var(--accent-strong)] hover:underline"
+                  onClick={() =>
+                    setDetailView({
+                      type: "player",
+                      id: policyVersion.player_id!,
+                    })
+                  }
+                >
+                  {policyVersion.player_name ?? policyVersion.player_id}
+                </button>
+              ) : (
+                <span className="text-[var(--fg-muted)]">—</span>
               )}
             </TD>
             <TD>{formatDate(policyVersion.created_at)}</TD>

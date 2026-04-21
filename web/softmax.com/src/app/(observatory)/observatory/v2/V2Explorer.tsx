@@ -10,6 +10,7 @@ import { EpisodeRequestDetail } from "./details/EpisodeRequestDetail";
 import { GameDetail } from "./details/GameDetail";
 import { LeagueDetail } from "./details/LeagueDetail";
 import { ModDetail } from "./details/ModDetail";
+import { PlayerDetail, resolvePlayerName } from "./details/PlayerDetail";
 import { PoolDetail } from "./details/PoolDetail";
 import { RoundDetail } from "./details/RoundDetail";
 import { useExpandableRows } from "./hooks/useExpandableRows";
@@ -227,6 +228,12 @@ const DETAILS: DetailConfig[] = [
     tab: "episode-requests",
     component: (id) => <EpisodeRequestDetail requestId={id} />,
     title: () => "Episode",
+  },
+  {
+    type: "player",
+    tab: "you",
+    component: (id) => <PlayerDetail playerId={id} />,
+    title: (id, d) => resolvePlayerName(d, id) ?? "Player",
   },
 ];
 

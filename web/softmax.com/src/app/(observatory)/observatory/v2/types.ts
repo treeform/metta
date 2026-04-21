@@ -34,7 +34,8 @@ export type DetailView =
   | { type: "division"; id: string }
   | { type: "round"; id: string }
   | { type: "pool"; id: string }
-  | { type: "episode-request"; id: string };
+  | { type: "episode-request"; id: string }
+  | { type: "player"; id: string };
 
 export type V2ExplorerData = {
   schema: V2SchemaResponse | null;

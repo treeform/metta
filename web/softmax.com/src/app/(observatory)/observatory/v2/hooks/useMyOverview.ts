@@ -27,8 +27,8 @@ export function useMyOverview() {
     const players = await apiGet<PlayerResponse[]>("/players");
     const playerIds = players.map((p) => p.id);
 
-    const [allPolicyVersions, ...perPlayer] = await Promise.all([
-      apiGet<V2PolicyVersionRow[]>("/v2/policy-versions?limit=200"),
+    const [policyVersions, ...perPlayer] = await Promise.all([
+      apiGet<V2PolicyVersionRow[]>("/v2/policy-versions?limit=200&mine=true"),
       ...playerIds.flatMap((pid) => [
         apiGet<LeagueSubmissionPublic[]>(
           `/v2/league-submissions${buildQuery({ player_id: pid })}`,
@@ -47,11 +47,6 @@ export function useMyOverview() {
         ...(perPlayer[i * 2 + 1] as LeaguePolicyMembershipPublic[]),
       );
     }
-
-    const mine = new Set<string>(playerIds);
-    const policyVersions = allPolicyVersions.filter(
-      (pv) => pv.player_id == null || mine.has(pv.player_id),
-    );
 
     return { players, policyVersions, submissions, memberships };
   }, []);

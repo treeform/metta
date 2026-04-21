@@ -30,7 +30,21 @@ export function SubmissionsList() {
             </button>
           </TD>
           <TD>{sub.policy_version.label}</TD>
-          <TD>{sub.player?.name || "—"}</TD>
+          <TD>
+            {sub.player ? (
+              <button
+                type="button"
+                className="font-medium text-[var(--accent-strong)] hover:underline"
+                onClick={() =>
+                  setDetailView({ type: "player", id: sub.player!.id })
+                }
+              >
+                {sub.player.name}
+              </button>
+            ) : (
+              <span className="text-[var(--fg-muted)]">—</span>
+            )}
+          </TD>
           <TD>
             <StatusTag status={sub.status} />
           </TD>

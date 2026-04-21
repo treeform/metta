@@ -101,7 +101,24 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
                 divPlacements.map((p, i) => (
                   <TR key={p.id}>
                     <TD>{i + 1}</TD>
-                    <TD className="font-medium">{p.player?.name || "—"}</TD>
+                    <TD className="font-medium">
+                      {p.player ? (
+                        <button
+                          type="button"
+                          className="text-[var(--accent-strong)] hover:underline"
+                          onClick={() =>
+                            setDetailView({
+                              type: "player",
+                              id: p.player!.id,
+                            })
+                          }
+                        >
+                          {p.player.name}
+                        </button>
+                      ) : (
+                        <span className="text-[var(--fg-muted)]">—</span>
+                      )}
+                    </TD>
                     <TD>{p.policy_version.label}</TD>
                     <TD>
                       <button

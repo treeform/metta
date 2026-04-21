@@ -198,7 +198,24 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
                         <TD className="font-medium">
                           {sub.policy_version.label}
                         </TD>
-                        <TD>{sub.player?.name || "—"}</TD>
+                        <TD>
+                          {sub.player ? (
+                            <button
+                              type="button"
+                              className="font-medium text-[var(--accent-strong)] hover:underline"
+                              onClick={() =>
+                                setDetailView({
+                                  type: "player",
+                                  id: sub.player!.id,
+                                })
+                              }
+                            >
+                              {sub.player.name}
+                            </button>
+                          ) : (
+                            <span className="text-[var(--fg-muted)]">—</span>
+                          )}
+                        </TD>
                         <TD>
                           <StatusTag status={sub.status} />
                         </TD>
@@ -254,7 +271,22 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
                         <TR key={p.id}>
                           <TD>{i + 1}</TD>
                           <TD className="font-medium">
-                            {p.player?.name || "—"}
+                            {p.player ? (
+                              <button
+                                type="button"
+                                className="text-[var(--accent-strong)] hover:underline"
+                                onClick={() =>
+                                  setDetailView({
+                                    type: "player",
+                                    id: p.player!.id,
+                                  })
+                                }
+                              >
+                                {p.player.name}
+                              </button>
+                            ) : (
+                              <span className="text-[var(--fg-muted)]">—</span>
+                            )}
                           </TD>
                           <TD>{p.policy_version.label}</TD>
                           <TD className="text-[var(--fg-muted)]">

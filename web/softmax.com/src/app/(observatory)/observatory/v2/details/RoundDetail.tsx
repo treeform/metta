@@ -242,7 +242,24 @@ export function RoundDetail({ roundId }: { roundId: string }) {
               {detail.results.map((r) => (
                 <TR key={r.id}>
                   <TD className="font-bold">{r.rank}</TD>
-                  <TD>{r.player?.name || "—"}</TD>
+                  <TD>
+                    {r.player ? (
+                      <button
+                        type="button"
+                        className="font-medium text-[var(--accent-strong)] hover:underline"
+                        onClick={() =>
+                          setDetailView({
+                            type: "player",
+                            id: r.player!.id,
+                          })
+                        }
+                      >
+                        {r.player.name}
+                      </button>
+                    ) : (
+                      <span className="text-[var(--fg-muted)]">—</span>
+                    )}
+                  </TD>
                   <TD>{r.policy_version.label}</TD>
                   <TD>{r.score.toFixed(4)}</TD>
                 </TR>

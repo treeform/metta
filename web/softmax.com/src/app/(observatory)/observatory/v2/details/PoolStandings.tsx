@@ -77,7 +77,22 @@ export function PoolStandings({
                 <TD className="font-bold">{rank + 1}</TD>
                 <TD>
                   <span className={eliminated ? "line-through" : ""}>
-                    {entry.player?.name || "—"}
+                    {entry.player ? (
+                      <button
+                        type="button"
+                        className="font-medium text-[var(--accent-strong)] hover:underline"
+                        onClick={() =>
+                          setDetailView({
+                            type: "player",
+                            id: entry.player!.id,
+                          })
+                        }
+                      >
+                        {entry.player.name}
+                      </button>
+                    ) : (
+                      <span className="text-[var(--fg-muted)]">—</span>
+                    )}
                   </span>
                 </TD>
                 <TD>

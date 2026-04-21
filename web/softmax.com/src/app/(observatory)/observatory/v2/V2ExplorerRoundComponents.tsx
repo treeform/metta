@@ -17,6 +17,7 @@ import type { RoundDetailPublic } from "@observatory/lib/api";
 import { CommissionerHint } from "./components/CommissionerHint";
 import { apiGet, apiPost, Field, StatusTag } from "./shared";
 import type { V2ExplorerData } from "./types";
+import { useV2Explorer } from "./V2ExplorerContext";
 
 const baseSelectClassName =
   "border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] font-[inherit] box-border w-full rounded border px-2.5 py-1.5 text-[12px] focus:border-[var(--accent-strong)] focus:outline-none [color-scheme:light] [&_optgroup]:bg-[var(--surface)] [&_option]:bg-[var(--surface)] [&_option]:text-[var(--foreground)]";
@@ -64,6 +65,7 @@ export function CollapsibleSection({
 }
 
 export function RoundDetailInline({ roundId }: { roundId: string }) {
+  const { setDetailView } = useV2Explorer();
   const [detail, setDetail] = useState<RoundDetailPublic | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -102,7 +104,24 @@ export function RoundDetailInline({ roundId }: { roundId: string }) {
               {detail.results.map((result) => (
                 <TR key={result.id}>
                   <TD className="font-bold">{result.rank}</TD>
-                  <TD>{result.player?.name || "—"}</TD>
+                  <TD>
+                    {result.player ? (
+                      <button
+                        type="button"
+                        className="font-medium text-[var(--accent-strong)] hover:underline"
+                        onClick={() =>
+                          setDetailView({
+                            type: "player",
+                            id: result.player!.id,
+                          })
+                        }
+                      >
+                        {result.player.name}
+                      </button>
+                    ) : (
+                      <span className="text-[var(--fg-muted)]">—</span>
+                    )}
+                  </TD>
                   <TD>{result.policy_version.label}</TD>
                   <TD>{result.score.toFixed(4)}</TD>
                 </TR>

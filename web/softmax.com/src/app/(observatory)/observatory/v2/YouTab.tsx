@@ -72,7 +72,7 @@ export function YouTab() {
           />
         </Section>
 
-        <Section title="Policy versions">
+        <Section title="Policies">
           <PolicyVersionsList policyVersions={data.policyVersions} />
         </Section>
 
@@ -266,6 +266,7 @@ function PlayerRow({
   placementCount: number;
   onRenamed: () => void;
 }) {
+  const { setDetailView } = useV2Explorer();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(player.name);
   const [saving, setSaving] = useState(false);
@@ -318,7 +319,13 @@ function PlayerRow({
           </div>
         ) : (
           <span className="flex items-center gap-2">
-            {player.name}
+            <button
+              type="button"
+              className="font-medium text-[var(--accent-strong)] hover:underline"
+              onClick={() => setDetailView({ type: "player", id: player.id })}
+            >
+              {player.name}
+            </button>
             {player.is_default ? (
               <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-[var(--accent-strong)] uppercase">
                 Default
@@ -369,10 +376,11 @@ function PolicyVersionsList({
 }: {
   policyVersions: V2PolicyVersionRow[];
 }) {
+  const { setDetailView } = useV2Explorer();
   if (policyVersions.length === 0) {
     return (
       <div className="text-sm text-[var(--fg-muted)] italic">
-        No policy versions. Upload one via the CLI.
+        No policies. Upload one via the CLI.
       </div>
     );
   }
@@ -389,12 +397,20 @@ function PolicyVersionsList({
           <TR key={p.policy_version_id}>
             <TD>{p.policy_name}</TD>
             <TD>v{p.version}</TD>
-            <TD
-              className={
-                p.player_name ? undefined : "text-[var(--fg-muted)] italic"
-              }
-            >
-              {p.player_name ?? "unbound"}
+            <TD>
+              {p.player_id && p.player_name ? (
+                <button
+                  type="button"
+                  className="font-medium text-[var(--accent-strong)] hover:underline"
+                  onClick={() =>
+                    setDetailView({ type: "player", id: p.player_id! })
+                  }
+                >
+                  {p.player_name}
+                </button>
+              ) : (
+                <span className="text-[var(--fg-muted)] italic">unbound</span>
+              )}
             </TD>
             <TD>{formatDate(p.created_at)}</TD>
           </TR>
