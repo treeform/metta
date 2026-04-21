@@ -15,8 +15,9 @@ import {
   TH,
   TR,
 } from "@observatory/components/Table";
-import { policyVersionRoute } from "@observatory/lib/routes";
+import { matchesRoute, policyVersionRoute } from "@observatory/lib/routes";
 
+import { PercentileBar } from "../PercentileBar";
 import { getPolicyColor } from "./policyColor";
 import { compareMissingLast, type ScoreSortDirection } from "./scoreSort";
 import { useFocusedPolicies } from "./useFocusedPolicies";
@@ -147,6 +148,11 @@ export function PlayersSortableTable({
   const hasAllPoliciesFocused =
     rows.length > 0 && focusedPolicyIds.length === rows.length;
 
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+
+  const totalColumns =
+    3 + (showEnteredColumn ? 1 : 0) + columns.length + (isSoftmaxAdmin ? 1 : 0);
+
   // Compute per-stage ranks from scores (descending)
   const stageRanks = useMemo(() => {
     const ranks: Record<
@@ -224,6 +230,7 @@ export function PlayersSortableTable({
   return (
     <Table theme="ink">
       <TableHeader>
+        <TH className="w-6" />
         <TH className="text-center">
           <div className="inline-flex flex-col items-center gap-0.5">
             <span>Show</span>
@@ -313,9 +320,10 @@ export function PlayersSortableTable({
       <TableBody>
         {(() => {
           let firstHighlightedAssigned = false;
-          return sortedRows.map((row) => {
+          return sortedRows.flatMap((row) => {
             const isFocused = focusedPolicyIdSet.has(row.policyId);
             const isHighlighted = highlightedPolicyIdSet.has(row.policyId);
+            const isExpanded = expandedIds.has(row.policyId);
             const focusColor = getPolicyColor(row.defaultRank);
             const rowId =
               isHighlighted &&
@@ -324,7 +332,7 @@ export function PlayersSortableTable({
                 ? ((firstHighlightedAssigned = true), firstHighlightedRowId)
                 : undefined;
 
-            return (
+            const elements = [
               <TR
                 key={row.policyId}
                 id={rowId}
@@ -332,6 +340,24 @@ export function PlayersSortableTable({
                   isHighlighted && "bg-ink-navy/5 dark:bg-ink-navy/10",
                 )}
               >
+                <TD
+                  className="cursor-pointer !px-1 text-center select-none"
+                  onClick={() => {
+                    setExpandedIds((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(row.policyId)) {
+                        next.delete(row.policyId);
+                      } else {
+                        next.add(row.policyId);
+                      }
+                      return next;
+                    });
+                  }}
+                >
+                  <span className="text-foreground-muted text-xs">
+                    {isExpanded ? "\u25BC" : "\u25B6"}
+                  </span>
+                </TD>
                 <TD className="text-center">
                   <button
                     type="button"
@@ -401,8 +427,15 @@ export function PlayersSortableTable({
                   }
 
                   const rankInfo = stageRanks[column.key]?.get(row.policyId);
-                  const vorStr =
-                    stage.mean !== null ? formatVoR(stage.mean) : null;
+                  const p95 =
+                    stage.percentiles?.[95] ??
+                    stage.percentiles?.["95" as unknown as number];
+                  const scoreStr =
+                    p95 != null
+                      ? formatVoR(p95)
+                      : stage.mean !== null
+                        ? formatVoR(stage.mean)
+                        : null;
 
                   return (
                     <TD
@@ -413,17 +446,20 @@ export function PlayersSortableTable({
                       )}
                     >
                       <div className="flex flex-col items-end gap-0.5">
-                        {vorStr ? (
+                        {scoreStr ? (
                           <span className="font-mono text-sm font-medium">
-                            {vorStr}{" "}
+                            {scoreStr}{" "}
                             <span className="text-foreground-muted text-xs font-normal">
-                              VoR
+                              p95
                             </span>
                           </span>
                         ) : (
                           <span className="text-foreground-muted text-sm">
                             -
                           </span>
+                        )}
+                        {stage.percentiles && (
+                          <PercentileBar percentiles={stage.percentiles} />
                         )}
                         {rankInfo && (
                           <span className="text-foreground-muted text-xs">
@@ -456,8 +492,69 @@ export function PlayersSortableTable({
                     />
                   </TD>
                 )}
-              </TR>
-            );
+              </TR>,
+            ];
+
+            if (isExpanded) {
+              elements.push(
+                <TR key={`${row.policyId}-detail`}>
+                  <TD colSpan={totalColumns} className="!p-0">
+                    <div
+                      className="bg-surface-alt border-border grid gap-4 border-t px-6 py-3"
+                      style={{
+                        gridTemplateColumns: `repeat(${columns.length}, 1fr)`,
+                      }}
+                    >
+                      {columns.map((col) => {
+                        const stage = row.stages[col.key];
+                        if (!stage?.hasPool) {
+                          return <div key={col.key} />;
+                        }
+                        const p10 = stage.percentiles?.[10];
+                        const p90 = stage.percentiles?.[90];
+                        return (
+                          <div
+                            key={col.key}
+                            className="flex flex-col items-end gap-1 text-right"
+                          >
+                            <span className="text-foreground-muted text-xs font-semibold">
+                              {col.label}
+                            </span>
+                            {stage.percentiles && (
+                              <PercentileBar percentiles={stage.percentiles} />
+                            )}
+                            {p10 !== undefined && p90 !== undefined && (
+                              <span className="text-foreground-muted font-mono text-xs">
+                                [{p10.toPrecision(3)}, {p90.toPrecision(3)}]
+                              </span>
+                            )}
+                            {stage.stddev !== null && (
+                              <span className="text-foreground-muted font-mono text-xs">
+                                &sigma; = {stage.stddev.toPrecision(3)}
+                              </span>
+                            )}
+                            <StyledLink
+                              href={matchesRoute(seasonName, {
+                                pool_names: [col.key],
+                                policy_version_ids: [row.policyId],
+                              })}
+                              className="text-foreground-muted text-xs"
+                            >
+                              {stage.completed} completed
+                              {stage.failed > 0 && `, ${stage.failed} failed`}
+                              {stage.pending > 0 &&
+                                `, ${stage.pending} pending`}
+                            </StyledLink>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </TD>
+                </TR>,
+              );
+            }
+
+            return elements;
           });
         })()}
       </TableBody>

@@ -2,7 +2,7 @@ import { auth } from "@/lib/auth";
 import { getRepo } from "@observatory/lib/repo/server";
 import { formatVoR } from "@observatory/utils/formatVoR";
 
-import { CopySubmitButton } from "./CopySubmitButton";
+import { CopyCodeBlock } from "@observatory/components/CopyCodeBlock";
 
 export async function FreeplayStanding({ seasonName }: { seasonName: string }) {
   const [repo, session] = await Promise.all([getRepo(), auth()]);
@@ -21,8 +21,9 @@ export async function FreeplayStanding({ seasonName }: { seasonName: string }) {
           competing
         </p>
         <p className="text-foreground-muted text-sm">
-          Submit a policy to join. <CopySubmitButton />
+          Submit a policy to join.
         </p>
+        <CopyCodeBlock code='cogames upload --policy "class=your.PolicyClass" --name "$USER.my-policy"' />
       </div>
     );
   }
@@ -67,7 +68,7 @@ export async function FreeplayStanding({ seasonName }: { seasonName: string }) {
         )}
         ranked #{myRank ?? "?"} of {results.length}.{" "}
         <span className="font-medium">
-          VoR {formatVoR(bestMyPolicy.leaderboard.score)}
+          Score {formatVoR(bestMyPolicy.leaderboard.score)}
         </span>
         {bestMyPolicy.leaderboard.matches > 0 && (
           <span className="text-foreground-muted font-normal">
@@ -76,14 +77,12 @@ export async function FreeplayStanding({ seasonName }: { seasonName: string }) {
           </span>
         )}
       </p>
-      <p className="text-foreground-muted text-sm">
-        {gapToNext && (
-          <>
-            {formatVoR(gapToNext.gap)} VoR to reach #{gapToNext.rank}.{" "}
-          </>
-        )}
-        <CopySubmitButton />
-      </p>
+      {gapToNext && (
+        <p className="text-foreground-muted text-sm">
+          {formatVoR(gapToNext.gap)} to reach #{gapToNext.rank}.
+        </p>
+      )}
+      <CopyCodeBlock code='cogames upload --policy "class=your.PolicyClass" --name "$USER.my-policy"' />
     </div>
   );
 }

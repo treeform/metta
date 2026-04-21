@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -12,9 +13,12 @@ import {
   TR,
 } from "@observatory/components/Table";
 import type { FreeplayResultEntry } from "@observatory/lib/api";
+import { matchesRoute, policyVersionRoute } from "@observatory/lib/routes";
+import { formatRelativeTime } from "@observatory/utils/datetime";
 import { formatVoR } from "@observatory/utils/formatVoR";
 
 import { getFreeplayPaginationItems } from "./freeplayPagination";
+import { PercentileBar } from "./PercentileBar";
 
 const POLICIES_PAGE_SIZE = 25;
 
@@ -23,8 +27,8 @@ const STORAGE_KEY_SORT = "freeplay-sort-v2";
 
 type SortOrder = "recent" | "stage" | "performance";
 
-const DEFAULT_HIDE_FAILED = true;
-const DEFAULT_SORT_ORDER: SortOrder = "performance";
+const DEFAULT_HIDE_FAILED = false;
+const DEFAULT_SORT_ORDER: SortOrder = "recent";
 
 function readStorage(key: string, fallback: string): string {
   if (typeof window === "undefined") return fallback;
@@ -68,7 +72,6 @@ function ViewModeButtons({
 
 function StatusBadge({ entry }: { entry: FreeplayResultEntry }) {
   const { freeplay: fp, leaderboard: lb } = entry;
-  const isInEntryPool = fp.pool !== "competition";
 
   if (fp.retired) {
     return (
@@ -77,7 +80,7 @@ function StatusBadge({ entry }: { entry: FreeplayResultEntry }) {
       </span>
     );
   }
-  if (isInEntryPool) {
+  if (fp.pool !== "competition") {
     return (
       <span className="bg-ink-gold/10 text-ink-gold rounded-full px-2 py-0.5 text-[10px] font-medium">
         Qualifying
@@ -87,14 +90,14 @@ function StatusBadge({ entry }: { entry: FreeplayResultEntry }) {
   if (fp.matches_remaining > 0) {
     return (
       <span className="bg-ink-navy/10 text-ink-navy dark:bg-ink-navy/20 dark:text-ink-navy rounded-full px-2 py-0.5 text-[10px] font-medium">
-        Playing
+        Active
       </span>
     );
   }
   if (lb.matches > 0) {
     return (
-      <span className="bg-surface-alt text-foreground-muted rounded-full px-2 py-0.5 text-[10px] font-medium">
-        Idle
+      <span className="bg-ink-sage/10 text-ink-sage rounded-full px-2 py-0.5 text-[10px] font-medium">
+        Complete
       </span>
     );
   }
@@ -159,22 +162,6 @@ export function FreeplayResultCards({
     () => new Set(myPolicies.map((r) => r.leaderboard.policy.id)),
     [myPolicies],
   );
-  const allPolicies = useMemo(
-    () => [...myPolicies, ...otherPolicies],
-    [myPolicies, otherPolicies],
-  );
-  // Compute ranks from score (descending) since the API assigns them in arbitrary order
-  const rankByPolicyId = useMemo(() => {
-    const sorted = [...allPolicies].sort(
-      (a, b) => b.leaderboard.score - a.leaderboard.score,
-    );
-    const map = new Map<string, number>();
-    for (let i = 0; i < sorted.length; i++) {
-      map.set(sorted[i].leaderboard.policy.id, i + 1);
-    }
-    return map;
-  }, [allPolicies]);
-
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
       const params = new URLSearchParams(searchParams.toString());
@@ -209,6 +196,7 @@ export function FreeplayResultCards({
     () => readStorage(STORAGE_KEY_SORT, DEFAULT_SORT_ORDER) as SortOrder,
   );
   const [page, setPage] = useState(0);
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY_HIDE_FAILED, String(hideFailed));
@@ -301,16 +289,7 @@ export function FreeplayResultCards({
       ) : (
         <Table theme="ink">
           <TableHeader>
-            <TH
-              className="w-16"
-              sorted={sortOrder === "performance"}
-              onSort={() => {
-                setSortOrder("performance");
-                setPage(0);
-              }}
-            >
-              Rank
-            </TH>
+            <TH className="w-6" />
             <TH
               sorted={sortOrder === "recent"}
               onSort={() => {
@@ -321,6 +300,16 @@ export function FreeplayResultCards({
               Policy
             </TH>
             <TH
+              className="w-24"
+              sorted={sortOrder === "stage"}
+              onSort={() => {
+                setSortOrder("stage");
+                setPage(0);
+              }}
+            >
+              Status
+            </TH>
+            <TH
               className="text-right"
               sorted={sortOrder === "performance"}
               onSort={() => {
@@ -328,17 +317,25 @@ export function FreeplayResultCards({
                 setPage(0);
               }}
             >
-              VoR
+              Score
             </TH>
+            <TH className="text-right">p10–p90</TH>
             <TH className="text-right">Matches</TH>
-            <TH className="w-24 text-right">Status</TH>
+            <TH className="text-right">Remaining</TH>
           </TableHeader>
           <TableBody>
-            {visible.map((entry) => {
+            {visible.flatMap((entry) => {
               const { leaderboard: lb, freeplay: fp } = entry;
               const isMine = myPolicyIdSet.has(lb.policy.id);
               const isSelected = selectedId === lb.policy.id;
-              return (
+              const isExpanded = expandedIds.has(lb.policy.id);
+              const p10 =
+                lb.score_percentiles?.[10] ?? lb.score_percentiles?.["10"];
+              const p90 =
+                lb.score_percentiles?.[90] ?? lb.score_percentiles?.["90"];
+              const p95 =
+                lb.score_percentiles?.[95] ?? lb.score_percentiles?.["95"];
+              const elements = [
                 <TR
                   key={lb.policy.id}
                   className={`cursor-pointer transition-colors ${
@@ -350,8 +347,24 @@ export function FreeplayResultCards({
                   }`}
                   onClick={() => handleSelect(lb.policy.id)}
                 >
-                  <TD className="font-medium">
-                    {rankByPolicyId.get(lb.policy.id) ?? "—"}
+                  <TD
+                    className="!px-1 text-center select-none"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setExpandedIds((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(lb.policy.id)) {
+                          next.delete(lb.policy.id);
+                        } else {
+                          next.add(lb.policy.id);
+                        }
+                        return next;
+                      });
+                    }}
+                  >
+                    <span className="text-foreground-muted text-xs">
+                      {isExpanded ? "\u25BC" : "\u25B6"}
+                    </span>
                   </TD>
                   <TD>
                     <div className="flex items-center gap-2">
@@ -364,30 +377,153 @@ export function FreeplayResultCards({
                         </span>
                       )}
                     </div>
+                    <div className="text-foreground-muted mt-0.5 text-[10px]">
+                      {fp.entered_at && (
+                        <>entered {formatRelativeTime(fp.entered_at)}</>
+                      )}
+                      {fp.last_match_at && (
+                        <>
+                          {" "}
+                          · last match {formatRelativeTime(fp.last_match_at)}
+                        </>
+                      )}
+                    </div>
                   </TD>
-                  <TD className="text-right font-mono text-sm">
+                  <TD>
+                    <StatusBadge entry={entry} />
+                  </TD>
+                  <TD className="text-right">
                     {lb.matches > 0 ? (
-                      formatVoR(lb.score)
+                      <div className="flex flex-col items-end gap-0.5">
+                        <span className="font-mono text-sm font-medium">
+                          {formatVoR(p95 != null ? p95 : lb.score)}{" "}
+                          <span className="text-foreground-muted text-xs font-normal">
+                            p95
+                          </span>
+                        </span>
+                        {lb.score_percentiles && (
+                          <PercentileBar percentiles={lb.score_percentiles} />
+                        )}
+                        {lb.score_stddev != null && (
+                          <span className="text-foreground-muted text-[10px]">
+                            ±{lb.score_stddev.toFixed(4)}
+                          </span>
+                        )}
+                      </div>
                     ) : (
-                      <span className="text-foreground-muted">
+                      <span className="text-foreground-muted text-sm">
                         {fp.failed > 0 ? `${fp.failed} failed` : "pending"}
                       </span>
                     )}
                   </TD>
-                  <TD className="text-foreground-muted text-right text-sm">
-                    {lb.matches > 0 && <span>{lb.matches}</span>}
-                    {fp.matches_remaining > 0 && (
-                      <span className="text-foreground-muted">
-                        {lb.matches > 0 ? " + " : ""}
-                        {fp.matches_remaining} left
-                      </span>
+                  <TD className="text-foreground-muted text-right font-mono text-[11px]">
+                    {p10 != null && p90 != null ? (
+                      <>
+                        {p10.toFixed(2)} – {p90.toFixed(2)}
+                      </>
+                    ) : (
+                      <span className="text-foreground-muted">—</span>
                     )}
                   </TD>
-                  <TD className="text-right">
-                    <StatusBadge entry={entry} />
+                  <TD className="text-right text-sm">
+                    <div className="flex flex-col items-end">
+                      {lb.matches > 0 && <span>{lb.matches}</span>}
+                      {fp.failed > 0 && (
+                        <span className="text-ink-terracotta text-[10px]">
+                          {fp.failed} failed
+                        </span>
+                      )}
+                      {lb.matches === 0 && fp.failed === 0 && (
+                        <span className="text-foreground-muted">—</span>
+                      )}
+                    </div>
                   </TD>
-                </TR>
-              );
+                  <TD className="text-right text-sm tabular-nums">
+                    {fp.matches_remaining > 0 ? (
+                      <span className="text-ink-navy font-medium">
+                        {fp.matches_remaining}
+                      </span>
+                    ) : (
+                      <span className="text-foreground-muted">0</span>
+                    )}
+                  </TD>
+                </TR>,
+              ];
+
+              if (isExpanded) {
+                elements.push(
+                  <TR key={`${lb.policy.id}-detail`}>
+                    <TD colSpan={7} className="!p-0">
+                      <div className="bg-surface-alt border-border grid grid-cols-3 gap-6 border-t px-6 py-3">
+                        <div className="flex flex-col gap-1">
+                          <span className="text-foreground-muted text-xs font-semibold">
+                            Score range
+                          </span>
+                          {p10 != null && p90 != null ? (
+                            <span className="font-mono text-sm">
+                              p10={p10.toFixed(2)} · p90={p90.toFixed(2)}
+                            </span>
+                          ) : (
+                            <span className="text-foreground-muted text-sm">
+                              —
+                            </span>
+                          )}
+                          {lb.score_stddev != null && (
+                            <span className="text-foreground-muted font-mono text-xs">
+                              &sigma; = {lb.score_stddev.toFixed(4)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <span className="text-foreground-muted text-xs font-semibold">
+                            Match breakdown
+                          </span>
+                          <span className="text-sm">
+                            {lb.matches} completed
+                            {fp.failed > 0 && (
+                              <span className="text-ink-terracotta">
+                                , {fp.failed} failed
+                              </span>
+                            )}
+                          </span>
+                          {fp.matches_remaining > 0 && (
+                            <span className="text-ink-navy text-sm">
+                              {fp.matches_remaining} remaining
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <span className="text-foreground-muted text-xs font-semibold">
+                            Timeline
+                          </span>
+                          {fp.entered_at && (
+                            <span className="text-sm">
+                              Entered {formatRelativeTime(fp.entered_at)}
+                            </span>
+                          )}
+                          {fp.last_match_at && (
+                            <span className="text-sm">
+                              Last match {formatRelativeTime(fp.last_match_at)}
+                            </span>
+                          )}
+                          <Link
+                            href={matchesRoute(seasonName, {
+                              policy_version_ids: [lb.policy.id],
+                              mode: "freeplay",
+                            })}
+                            onClick={(e) => e.stopPropagation()}
+                            className="ink-link text-xs"
+                          >
+                            View matches →
+                          </Link>
+                        </div>
+                      </div>
+                    </TD>
+                  </TR>,
+                );
+              }
+
+              return elements;
             })}
           </TableBody>
         </Table>

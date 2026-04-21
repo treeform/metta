@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { auth } from "@/lib/auth";
 import { Card } from "@observatory/components/Card";
+import { CopyCodeBlock } from "@observatory/components/CopyCodeBlock";
 import { Spinner } from "@observatory/components/Spinner";
 import { getRepo } from "@observatory/lib/repo/server";
 
@@ -74,6 +75,10 @@ async function FreeplayResultsInner({
       <FreeplaySubmitCard
         seasonName={seasonName}
         existingPolicyVersionIds={existingPolicyVersionIds}
+      />
+      <CopyCodeBlock
+        label="Submit a new version from Claude Code"
+        code='cogames upload --policy "class=your.PolicyClass" --name "$USER.my-policy"'
       />
       <Card>
         <FreeplayResultCards
