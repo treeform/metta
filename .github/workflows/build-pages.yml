@@ -29,14 +29,6 @@ jobs:
         with:
           lfs: true
 
-      - name: Detect Scope Changes
-        id: changes
-        uses: dorny/paths-filter@v3
-        with:
-          filters: |
-            mettascope:
-              - "packages/mettagrid/nim/mettascope/**"
-
       - name: Setup Environment
         uses: ./.github/actions/setup-environment
         with:
