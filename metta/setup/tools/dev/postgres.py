@@ -4,6 +4,7 @@ from typing import Literal
 
 import typer
 
+from metta.setup.tools.dev.docker_check import ensure_docker_running
 from metta.setup.tools.dev.env import POSTGRES_PASSWORD, POSTGRES_PORT, POSTGRES_USER, postgres_env
 from metta.setup.tools.dev.local_k8s import _is_running_in_container
 
@@ -35,8 +36,9 @@ def get_db_uri(db: Literal["metta", "softmax-com"]) -> str:
 
 
 def postgres_cmd(ctx: typer.Context):
-    cmd = ["docker", "compose", "-f", str(Path(__file__).parent / "docker-compose.yml")]
+    ensure_docker_running()
     args = ctx.args if ctx.args else ["up"]
+    cmd = ["docker", "compose", "-f", str(Path(__file__).parent / "docker-compose.yml")]
     if "up" in args and "-d" in args and "--wait" not in args:
         args = args + ["--wait"]
     cmd.extend(args)

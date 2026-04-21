@@ -1,5 +1,4 @@
 import platform
-import shutil
 import subprocess
 import tempfile
 import uuid
@@ -9,6 +8,7 @@ from typing import Annotated
 import typer
 
 from metta.app_backend.clients.stats_client import StatsClient
+from metta.setup.tools.dev.docker_check import ensure_docker_running
 from metta.setup.tools.dev.local_k8s import IMAGE
 from metta.setup.utils import error, info
 from metta.tools.utils.auto_config import auto_stats_server_uri
@@ -122,15 +122,7 @@ def _load_job(source: str) -> SingleEpisodeJob:
 
 
 def _check_docker_prerequisites(image: str) -> None:
-    if not shutil.which("docker"):
-        error("Docker not found. Install OrbStack: https://orbstack.dev")
-        error("  Or use --mode local to skip Docker.")
-        raise typer.Exit(1)
-    if subprocess.run(["docker", "info"], capture_output=True).returncode != 0:
-        error("Docker daemon not running. Start OrbStack first:")
-        error("  orb start")
-        error("  Or use --mode local to skip Docker.")
-        raise typer.Exit(1)
+    ensure_docker_running(hint="Or use --mode local to skip Docker.")
     result = subprocess.run(["docker", "images", image, "--format", "{{.Repository}}"], capture_output=True, text=True)
     if not result.stdout.strip():
         error(f"Image {image} not found. Build it first:")

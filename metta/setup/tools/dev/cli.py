@@ -45,6 +45,7 @@ from softmax_common.aws.secrets_manager import get_secretsmanager_secret
 
 from metta.common.util.constants import DEV_STATS_SERVER_URI, LOCAL_MACHINE_TOKEN, PROD_STATS_SERVER_URI
 from metta.common.util.fs import get_repo_root
+from metta.setup.tools.dev.docker_check import ensure_docker_running
 from metta.setup.tools.dev.env import base_env, postgres_env
 from metta.setup.tools.dev.local_k8s import (
     K3D_CLUSTER_NAME,
@@ -67,6 +68,9 @@ repo_root = get_repo_root()
 # These values are used for the local development environment.
 # LOCALHOST is used for services binding and health checks.
 # For container->host communication, we use host.docker.internal (see get_db_uri).
+
+# Services in process-compose that only need kubectl, not Docker
+_DOCKER_FREE_SERVICES = frozenset({"k8s", "jobs"})
 
 LOCALHOST = "127.0.0.1"
 SERVER_PORT = 8000
@@ -311,6 +315,8 @@ def up(
     login_server: Annotated[str, typer.Option("--login-server", "-l", help="Login server: local or prod")] = "local",
     force: Annotated[bool, typer.Option("--force", "-f", help="Kill stale processes before starting")] = False,
 ):
+    if not services or not set(services).issubset(_DOCKER_FREE_SERVICES):
+        ensure_docker_running()
     if force:
         _kill_stale_processes()
     compose_file = Path(__file__).parent / "process-compose.yaml"

@@ -68,6 +68,7 @@ from typing import Annotated
 import typer
 
 from metta.common.util.fs import get_repo_root
+from metta.setup.tools.dev.docker_check import ensure_docker_running
 from metta.setup.utils import error, info, success, warning
 
 repo_root = get_repo_root()
@@ -464,6 +465,7 @@ local_k8s_app = typer.Typer(
 @local_k8s_app.command(name="setup")
 def cmd_setup():
     """Build image and create jobs namespace."""
+    ensure_docker_running()
     runtime = detect_k8s_runtime()
     if runtime is None:
         error("No supported Kubernetes runtime found.")
@@ -545,6 +547,7 @@ def cmd_logs(pod_name: Annotated[str | None, typer.Argument(help="Pod name")] = 
 @local_k8s_app.command(name="build-image")
 def cmd_build_image():
     """Rebuild the job runner Docker image."""
+    ensure_docker_running()
     runtime = detect_k8s_runtime()
 
     _build_image()
