@@ -4,7 +4,7 @@ import pytest
 
 from metta.games.games import make_game
 from metta.rl.curriculum import Curriculum
-from recipes.game import amongcog, cogs_vs_clips, cogsguard, diplomacog, tribal_village
+from recipes.game import amongcog, cogs_vs_clips, cogsguard, diplomacog, tribal_village, werecog
 
 
 def test_diplomacog_play_forwards_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -133,3 +133,26 @@ def test_cogsguard_recipe_defaults_to_canonical_env_name(monkeypatch: pytest.Mon
     assert result is sentinel
     assert captured["env_name"] == "cogsguard_8agents"
     assert captured["max_steps"] == 123
+
+
+def test_werecog_play_forwards_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, object] = {}
+    sentinel = object()
+
+    def fake_import_module(name: str):
+        assert name == "werecog.recipe"
+        return SimpleNamespace(play=lambda **kwargs: captured.update(kwargs) or sentinel)
+
+    monkeypatch.setattr(werecog, "import_module", fake_import_module)
+
+    result = werecog.play(num_agents=8, max_steps=120)
+
+    assert result is sentinel
+    assert captured == {
+        "policy_uri": None,
+        "num_agents": 8,
+        "cogs": None,
+        "max_steps": 120,
+        "variants": None,
+        "autostart": True,
+    }

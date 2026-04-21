@@ -96,6 +96,7 @@ hungercog = ["cogames[hungercog]"]
 overcogged = ["cogames[overcogged]"]
 tribal-village = ["cogames[tribal-village]"]
 amongcog = ["cogames[amongcog]"]
+werecog = ["cogames[werecog]"]
 mamba = ["mamba-ssm"]
 public-envs = ["shimmy[meltingpot]", "dm-meltingpot; python_version < '3.12'", "overcooked-ai"]
 
