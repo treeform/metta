@@ -1,7 +1,16 @@
 "use client";
 
-import { useMemo } from "react";
+import { use, useEffect, useMemo, useState } from "react";
 
+import { AppContext } from "@observatory-app/AppContext";
+import { JobsTable } from "@observatory-app/episode-jobs/JobsTable";
+import {
+  GameStats,
+  PoliciesAndAgents,
+} from "@observatory-app/episodes/[episodeId]/PoliciesAndAgents";
+import { Card } from "@observatory/components/Card";
+import { ReplayViewer } from "@observatory/components/ReplayViewer";
+import { SmallHeader } from "@observatory/components/SmallHeader";
 import {
   Table,
   TableBody,
@@ -10,6 +19,8 @@ import {
   TH,
   TR,
 } from "@observatory/components/Table";
+import { TagList } from "@observatory/components/TagList";
+import { EpisodeWithTags, JobRequest } from "@observatory/lib/repo";
 
 import { BreadcrumbItem } from "../components/Breadcrumbs";
 import { DetailHeader } from "../components/DetailHeader";
@@ -18,8 +29,60 @@ import { useV2Explorer } from "../V2ExplorerContext";
 
 export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
   const { data, setDetailView } = useV2Explorer();
+  const { repo, isSoftmaxTeamMember } = use(AppContext);
 
   const request = data.episodeRequests.find((r) => r.id === requestId);
+  const episodeId = request?.episode_id ?? null;
+  const jobId = request?.job_id ?? null;
+
+  const [episode, setEpisode] = useState<EpisodeWithTags | null>(null);
+  const [episodeLoading, setEpisodeLoading] = useState(false);
+  const [jobs, setJobs] = useState<JobRequest[]>([]);
+
+  useEffect(() => {
+    if (!episodeId) {
+      setEpisode(null);
+      setEpisodeLoading(false);
+      return;
+    }
+    let ignore = false;
+    setEpisodeLoading(true);
+    repo
+      .queryEpisodes({ episode_ids: [episodeId], limit: 1, offset: 0 })
+      .then((response) => {
+        if (ignore) return;
+        setEpisode(response.episodes[0] ?? null);
+        setEpisodeLoading(false);
+      })
+      .catch(() => {
+        if (ignore) return;
+        setEpisodeLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [repo, episodeId]);
+
+  useEffect(() => {
+    if (!jobId || !isSoftmaxTeamMember) {
+      setJobs([]);
+      return;
+    }
+    let ignore = false;
+    repo
+      .getJobs({ job_id: jobId, limit: 1 })
+      .then((result) => {
+        if (ignore) return;
+        setJobs(result);
+      })
+      .catch(() => {
+        if (ignore) return;
+        setJobs([]);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [repo, jobId, isSoftmaxTeamMember]);
 
   const context = useMemo(() => {
     if (!request) return null;
@@ -229,6 +292,55 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
           </div>
         )}
       </div>
+
+      {episodeId &&
+        (episode ? (
+          <ReplayViewer replayUrl={episode.replay_url} />
+        ) : episodeLoading ? (
+          <div className="text-[11px] text-[var(--fg-muted)]">
+            Loading episode…
+          </div>
+        ) : null)}
+
+      {episode && <GameStats attributes={episode.attributes} />}
+
+      {isSoftmaxTeamMember && jobId && <PoliciesAndAgents jobId={jobId} />}
+
+      {isSoftmaxTeamMember && jobs.length > 0 && (
+        <Card title="Job">
+          <JobsTable jobs={jobs} />
+        </Card>
+      )}
+
+      {episode && (
+        <div className="bg-surface border-border rounded-lg border shadow-sm">
+          <div className="space-y-6 p-5">
+            <div>
+              <SmallHeader>Tags</SmallHeader>
+              {Object.keys(episode.tags).length === 0 ? (
+                <div className="text-foreground-muted text-sm">
+                  No tags found.
+                </div>
+              ) : (
+                <TagList tags={episode.tags} />
+              )}
+            </div>
+
+            <div>
+              <SmallHeader>Attributes</SmallHeader>
+              {Object.keys(episode.attributes || {}).length === 0 ? (
+                <div className="text-foreground-muted text-sm">
+                  No attributes recorded.
+                </div>
+              ) : (
+                <pre className="bg-surface-alt border-border text-foreground overflow-auto rounded border p-3 text-xs">
+                  {JSON.stringify(episode.attributes, null, 2)}
+                </pre>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
