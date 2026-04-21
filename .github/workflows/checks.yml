@@ -314,6 +314,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           token: ${{ steps.ci-token.outputs.token }}
+          lfs: true
 
       - name: Setup Environment
         uses: ./.github/actions/setup-environment
