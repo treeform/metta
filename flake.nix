@@ -78,7 +78,7 @@
           nixDynamicLinker = pkgs.lib.fileContents "${pkgs.stdenv.cc}/nix-support/dynamic-linker";
 
           linuxPackages = with pkgs; [
-            emscripten
+            unstable.emscripten
             xorg.libX11
             xorg.libXext
             xorg.libXcursor
