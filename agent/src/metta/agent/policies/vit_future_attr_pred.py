@@ -32,7 +32,7 @@ class ViTFutureAttrPredConfig(PolicyArchitecture):
     obs_shim_ignore_inventory_power_tokens: bool = True
 
     # Whether training passes cached pre-state to the Cortex core
-    pass_state_during_training: bool = False
+    pass_state_during_training: bool = True
     critic_hidden: int = Field(default=512)
 
     # Trunk configuration

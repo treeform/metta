@@ -35,7 +35,7 @@ class DefaultPolicyConfig(PolicyArchitecture):
     feature_extractor: FeatureExtractorConfig = Field(default_factory=TokenPerceiverFeatureExtractorConfig)
     actor_hidden: int = Field(default=256)
 
-    pass_state_during_training: bool = False
+    pass_state_during_training: bool = True
     critic_hidden: int = Field(default=512)
     horde_num_cumulants: int = Field(default=0, ge=0)
     horde_hidden: int = Field(default=256, ge=1)

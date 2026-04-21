@@ -24,7 +24,7 @@ class ViTSize2Config(PolicyArchitecture):
     _actor_hidden = 512
 
     # Whether training passes cached pre-state to the Cortex core
-    pass_state_during_training: bool = False
+    pass_state_during_training: bool = True
     _critic_hidden = 512
 
     components: List[ComponentConfig] = [

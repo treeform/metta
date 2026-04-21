@@ -15,6 +15,10 @@ from metta.agent.policies.cognitive_substrate import CognitiveSubstratePolicyCon
 from metta.agent.policies.cortex import CortexBaseConfig
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policies.drama_policy import DramaPolicyConfig
+from metta.agent.policies.vit_future_attr_pred import ViTFutureAttrPredConfig
+from metta.agent.policies.vit_quantile import ViTQuantileConfig
+from metta.agent.policies.vit_shared_critic import ViTSharedCriticConfig
+from metta.agent.policies.vit_size_2 import ViTSize2Config
 from metta.agent.policy import PolicyArchitecture
 
 
@@ -104,6 +108,20 @@ def test_drama_world_model_config_has_no_dead_field_shims() -> None:
     assert "pool" not in DramaWorldModelConfig.model_fields
     assert "use_reward_token" not in DramaWorldModelConfig.model_fields
     assert "use_reset_token" not in DramaWorldModelConfig.model_fields
+
+
+@pytest.mark.parametrize(
+    "cfg",
+    [
+        DefaultPolicyConfig(),
+        ViTSize2Config(),
+        ViTQuantileConfig(),
+        ViTSharedCriticConfig(),
+        ViTFutureAttrPredConfig(),
+    ],
+)
+def test_recurrent_policy_defaults_pass_state_during_training(cfg: PolicyArchitecture) -> None:
+    assert cfg.pass_state_during_training is True
 
 
 def test_drama_world_model_config_accepts_legacy_payload_and_normalizes_none() -> None:

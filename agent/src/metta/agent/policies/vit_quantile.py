@@ -44,7 +44,7 @@ class ViTQuantileConfig(PolicyArchitecture):
     _actor_hidden = 256
 
     # Whether training passes cached pre-state to the Cortex core
-    pass_state_during_training: bool = False
+    pass_state_during_training: bool = True
     # Whether to torch.compile the trunk (Cortex stack)
     cortex_compile: bool = False
     _critic_hidden = 512
