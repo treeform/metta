@@ -84,6 +84,11 @@ def _invoke_cli(
             "tribal_village.play",
             ["tribal_village.play", "max_steps=123"],
         ),
+        (
+            ["play", "amongcog", "max_steps=123"],
+            "amongcog.play",
+            ["amongcog.play", "max_steps=123"],
+        ),
     ],
 )
 def test_game_commands_route_to_expected_recipe(

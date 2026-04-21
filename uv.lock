@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-04-13T22:47:09.675239951Z"
+exclude-newer = "2026-04-14T04:30:32.576728796Z"
 exclude-newer-span = "P1W"
 
 [manifest]
@@ -188,6 +188,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/16/b1/f2969c7bdb8ad8bbdda031687defdce2c19afba2aa2c8e1d2a17f78376d8/altair-5.5.0.tar.gz", hash = "sha256:d960ebe6178c56de3855a68c47b516be38640b73fb3b5111c2a9ca90546dd73d", size = 705305, upload-time = "2024-11-23T23:39:58.542Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/aa/f3/0b6ced594e51cc95d8c1fc1640d3623770d01e4969d29c0bd09945fafefa/altair-5.5.0-py3-none-any.whl", hash = "sha256:91a310b926508d560fe0148d02a194f38b824122641ef528113d029fcd129f8c", size = 731200, upload-time = "2024-11-23T23:39:56.4Z" },
+]
+
+[[package]]
+name = "amongcog"
+version = "0.1.0"
+source = { git = "https://github.com/Metta-AI/cogame-amongcog.git#75c1d5f6e7c3e4bf848f0e9c86845f73b9741e54" }
+dependencies = [
+    { name = "anthropic" },
+    { name = "cogames" },
+    { name = "mettagrid" },
+    { name = "pydantic" },
+    { name = "typing-extensions" },
 ]
 
 [[package]]
@@ -794,6 +806,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+amongcog = [
+    { name = "amongcog" },
+]
 diplomacog = [
     { name = "diplomacog" },
 ]
@@ -824,6 +839,7 @@ tribal-village = [
 
 [package.metadata]
 requires-dist = [
+    { name = "amongcog", marker = "extra == 'amongcog'", git = "https://github.com/Metta-AI/cogame-amongcog.git" },
     { name = "anthropic", extras = ["bedrock"], specifier = ">=0.64.0" },
     { name = "cogames", extras = ["neural"], marker = "extra == 'test'", editable = "packages/cogames" },
     { name = "diplomacog", marker = "extra == 'diplomacog'", git = "https://github.com/Metta-AI/cogame-diplomacog.git" },
@@ -856,7 +872,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.19.2" },
     { name = "uvicorn", specifier = ">=0.34.0" },
 ]
-provides-extras = ["diplomacog", "overcogged", "tribal-village", "hungercog", "neural", "test"]
+provides-extras = ["diplomacog", "hungercog", "overcogged", "tribal-village", "amongcog", "neural", "test"]
 
 [[package]]
 name = "cogames-agents"
@@ -2787,6 +2803,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+amongcog = [
+    { name = "cogames", extra = ["amongcog"] },
+]
 diplomacog = [
     { name = "cogames", extra = ["diplomacog"] },
 ]
@@ -2877,6 +2896,7 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.38.32" },
     { name = "cogamer", editable = "packages/cogamer" },
     { name = "cogamer-api", editable = "packages/cogamer-api" },
+    { name = "cogames", extras = ["amongcog"], marker = "extra == 'amongcog'", editable = "packages/cogames" },
     { name = "cogames", extras = ["diplomacog"], marker = "extra == 'diplomacog'", editable = "packages/cogames" },
     { name = "cogames", extras = ["hungercog"], marker = "extra == 'hungercog'", editable = "packages/cogames" },
     { name = "cogames", extras = ["neural"], editable = "packages/cogames" },
@@ -2953,7 +2973,7 @@ requires-dist = [
     { name = "wandb", specifier = ">=0.23.0" },
     { name = "wandb-core", specifier = ">=0.17.0b11" },
 ]
-provides-extras = ["diplomacog", "overcogged", "tribal-village", "hungercog", "mamba", "public-envs"]
+provides-extras = ["diplomacog", "hungercog", "overcogged", "tribal-village", "amongcog", "mamba", "public-envs"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -4,7 +4,7 @@ import pytest
 
 from metta.games.games import make_game
 from metta.rl.curriculum import Curriculum
-from recipes.game import cogs_vs_clips, cogsguard, diplomacog, tribal_village
+from recipes.game import amongcog, cogs_vs_clips, cogsguard, diplomacog, tribal_village
 
 
 def test_diplomacog_play_forwards_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -41,6 +41,29 @@ def test_tribal_village_play_delegates_to_standalone_recipe(monkeypatch: pytest.
     )
 
     assert tribal_village.play() is sentinel
+
+
+def test_amongcog_play_forwards_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, object] = {}
+    sentinel = object()
+
+    def fake_import_module(name: str):
+        assert name == "amongcog.recipe"
+        return SimpleNamespace(play=lambda **kwargs: captured.update(kwargs) or sentinel)
+
+    monkeypatch.setattr(amongcog, "import_module", fake_import_module)
+
+    result = amongcog.play(num_agents=10, max_steps=222)
+
+    assert result is sentinel
+    assert captured == {
+        "policy_uri": None,
+        "num_agents": 10,
+        "cogs": None,
+        "max_steps": 222,
+        "variants": None,
+        "autostart": True,
+    }
 
 
 class _FakeTournamentGame:
