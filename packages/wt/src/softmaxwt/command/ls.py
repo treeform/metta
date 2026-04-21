@@ -2,10 +2,10 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from softmax.wt.app import app
-from softmax.wt.docker import list_devcontainers
-from softmax.wt.profile import read_profile
-from softmax.wt.worktree import list_worktrees
+from softmaxwt.app import app
+from softmaxwt.isolation.devcontainer import list_devcontainers
+from softmaxwt.profile import read_profile
+from softmaxwt.worktree import list_worktrees
 
 
 @app.command()

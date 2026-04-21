@@ -45,7 +45,8 @@
     "./packages/cogames/src",
     "./packages/cogames/tests/docsync",
     "./packages/mettagrid/python/src",
-    "./packages/pufferlib-core/src"
+    "./packages/pufferlib-core/src",
+    "./packages/wt/src"
   ],
   "stubPath": "./typings",
   "typeCheckingMode": "basic",

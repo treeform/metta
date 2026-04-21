@@ -10,8 +10,8 @@ requires-python = ">=3.11"
 dependencies = ["typer>=0.15.0"]
 
 [project.scripts]
-wt = "softmax.wt.cli:app"
+wt = "softmaxwt.cli:app"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["softmax*"]
+include = ["softmaxwt*"]

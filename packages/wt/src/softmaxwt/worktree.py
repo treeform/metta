@@ -11,13 +11,14 @@ class Worktree:
 
 
 def git_root() -> Path:
+    """Return the main repo root, even when invoked from inside a worktree."""
     result = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
+        ["git", "rev-parse", "--git-common-dir"],
         capture_output=True,
         text=True,
     )
     result.check_returncode()
-    return Path(result.stdout.strip())
+    return Path(result.stdout.strip()).absolute().parent
 
 
 def list_worktrees() -> list[Worktree]:
