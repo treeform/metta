@@ -5,7 +5,6 @@ from typing import Optional
 
 import torch
 from metta_alo.scoring import allocate_counts, validate_proportions
-from pydantic import PrivateAttr
 from rich.console import Console
 
 from cogames.seed import seed_rollout_rng
@@ -50,40 +49,24 @@ class PlayTool(Tool):
     render: RenderMode = "gui"
     autostart: bool = False
 
-    _explicit_seed_overrides: set[str] = PrivateAttr(default_factory=set)
+    def apply_defaults_and_mutations(self, args: dict[str, str]) -> None:
+        explicit_seed = "seed" in args
+        explicit_system_seed = "system.seed" in args
 
-    def override(self, key: str, value: object):  # type: ignore[override]
-        """Keep `seed` a single determinism knob unless the user explicitly overrides individual seeds."""
-        tool = super().override(key, value)
-        assert isinstance(tool, PlayTool)
+        if self.seed is None:
+            if not explicit_system_seed or explicit_seed:
+                return
+            self.seed = int(self.system.seed)
 
-        if key in {"seed", "system.seed", "sim.env.game.map_builder.seed"}:
-            tool._explicit_seed_overrides.add(key)
+        seed = int(self.seed)
+        if not explicit_system_seed:
+            self.system.seed = seed
 
-        if key == "seed" and tool.seed is not None:
-            if "system.seed" not in tool._explicit_seed_overrides:
-                tool.system.seed = int(tool.seed)
-            map_builder = tool.sim.env.game.map_builder
-            if (
-                isinstance(map_builder, HasSeed)
-                and "sim.env.game.map_builder.seed" not in tool._explicit_seed_overrides
-            ):
-                map_builder.seed = int(tool.seed)
-
-        if key == "system.seed":
-            if "seed" not in tool._explicit_seed_overrides and tool.seed is None:
-                tool.seed = int(tool.system.seed)
-            map_builder = tool.sim.env.game.map_builder
-            if (
-                isinstance(map_builder, HasSeed)
-                and "sim.env.game.map_builder.seed" not in tool._explicit_seed_overrides
-            ):
-                seed = tool.seed
-                if seed is None:
-                    raise RuntimeError("PlayTool.seed should be set when syncing map_builder seed")
-                map_builder.seed = int(seed)
-
-        return tool
+        map_builder = self.sim.env.game.map_builder
+        if not isinstance(map_builder, HasSeed) or "sim.env.game.map_builder.seed" in args:
+            return
+        if explicit_seed or explicit_system_seed or map_builder.seed is None:
+            map_builder.seed = seed
 
     def _resolve_assignments(self, *, num_agents: int, num_policies: int) -> list[int]:
         if self.assignments is not None and self.proportions is not None:

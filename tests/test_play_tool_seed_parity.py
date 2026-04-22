@@ -10,7 +10,59 @@ from metta.sim.simulation_config import SimulationConfig
 from metta.tools import play as play_module
 from metta.tools.play import PlayTool
 from mettagrid import MettaGridConfig
+from mettagrid.map_builder.map_builder import HasSeed
 from mettagrid.policy.policy import PolicySpec
+
+
+def _play_tool() -> PlayTool:
+    return PlayTool(
+        sim=SimulationConfig(suite="test", name="seeded", env=MettaGridConfig.EmptyRoom(num_agents=1)),
+        policy_uri="metta://policy/random",
+        render="none",
+        autostart=True,
+    )
+
+
+def _map_seed(tool: PlayTool) -> int | None:
+    map_builder = tool.sim.env.game.map_builder
+    assert isinstance(map_builder, HasSeed)
+    return map_builder.seed
+
+
+def test_play_tool_seed_default_sync_uses_normal_preparation_hook() -> None:
+    tool = _play_tool().override("seed", 42)
+
+    tool.apply_defaults_and_mutations({"seed": "42"})
+
+    assert tool.system.seed == 42
+    assert _map_seed(tool) == 42
+
+
+def test_play_tool_system_seed_default_sync_uses_normal_preparation_hook() -> None:
+    tool = _play_tool().override("system.seed", 7)
+
+    tool.apply_defaults_and_mutations({"system.seed": "7"})
+
+    assert tool.seed == 7
+    assert _map_seed(tool) == 7
+
+
+def test_play_tool_explicit_map_builder_seed_wins() -> None:
+    tool = _play_tool().override("seed", 42).override("sim.env.game.map_builder.seed", 99)
+
+    tool.apply_defaults_and_mutations({"seed": "42", "sim.env.game.map_builder.seed": "99"})
+
+    assert tool.system.seed == 42
+    assert _map_seed(tool) == 99
+
+
+def test_play_tool_preconfigured_map_builder_seed_is_preserved() -> None:
+    tool = _play_tool().override("seed", 42).override("sim.env.game.map_builder.seed", 99)
+
+    tool.apply_defaults_and_mutations({})
+
+    assert tool.system.seed == 42
+    assert _map_seed(tool) == 99
 
 
 def test_play_tool_seeds_global_rng_from_seed(monkeypatch) -> None:
