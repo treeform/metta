@@ -16,7 +16,7 @@ dependencies = [
   "boto3>=1.38.32",
   "cogamer",
   "cogamer-api",
-  "cogames[neural]",
+  "cogames[neural,cogsguard]",
   "cogames-agents",
   "cogames-rl-researcher",
   "colorama>=0.4.6",
