@@ -72,6 +72,11 @@
   border-bottom-color: #859fbe;
 }
 
+.ias-icon-link:hover {
+  color: #0e2758;
+  background: rgba(14, 39, 88, 0.08);
+}
+
 @font-face {
   font-family: "ABC Marfa Variable";
   src: url("/Assets/Fonts/ABCMarfa-Regular.woff2") format("woff2");
