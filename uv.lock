@@ -1203,7 +1203,7 @@ wheels = [
 [[package]]
 name = "diplomacog"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/cogame-diplomacog.git#347c66803297de9a71149706e9a65fc94ebce180" }
+source = { git = "https://github.com/Metta-AI/cogame-diplomacog.git#d57ee55b8996fbc66122f2f74856b683555bfecc" }
 dependencies = [
     { name = "cogames" },
     { name = "mettagrid" },
