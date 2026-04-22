@@ -31,8 +31,12 @@ model User {
   consentServiceUpdates Boolean   @default(false)
   consentMarketing      Boolean   @default(false)
 
-  machineTokens  MachineToken[]
-  consentRecords ConsentRecord[]
+  machineTokens                MachineToken[]
+  consentRecords               ConsentRecord[]
+  feedbackSessionsCreated      FeedbackSession[]     @relation("FeedbackSessionCreator")
+  feedbackCommentsAuthored     FeedbackComment[]     @relation("FeedbackCommentAuthor")
+  feedbackTextCommentsAuthored FeedbackTextComment[] @relation("FeedbackTextCommentAuthor")
+  feedbackTextEditsAuthored    FeedbackTextEdit[]    @relation("FeedbackTextEditAuthor")
 }
 
 model MachineToken {
@@ -109,4 +113,96 @@ model ConsentRecord {
 model GitHubTeamMember {
   userId String @id
   login  String
+}
+
+model FeedbackSession {
+  id              String                @id @default(cuid(2))
+  name            String
+  createdById     String
+  createdBy       User                  @relation("FeedbackSessionCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  forkedFromId    String?
+  forkedFrom      FeedbackSession?      @relation("FeedbackSessionFork", fields: [forkedFromId], references: [id], onDelete: SetNull)
+  forks           FeedbackSession[]     @relation("FeedbackSessionFork")
+  lastActiveRoute String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  archivedAt      DateTime?
+  comments        FeedbackComment[]
+  textComments    FeedbackTextComment[]
+  textEdits       FeedbackTextEdit[]
+
+  @@index([updatedAt])
+}
+
+model FeedbackComment {
+  id             String          @id @default(cuid(2))
+  sessionId      String
+  session        FeedbackSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  authorId       String
+  author         User            @relation("FeedbackCommentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  pageRoute      String
+  pageUrl        String
+  selector       String
+  targetText     String?
+  rectX          Int
+  rectY          Int
+  rectWidth      Int
+  rectHeight     Int
+  viewportWidth  Int
+  viewportHeight Int
+  body           String
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([sessionId, pageRoute, createdAt])
+}
+
+model FeedbackTextEdit {
+  id             String          @id @default(cuid(2))
+  sessionId      String
+  session        FeedbackSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  authorId       String
+  author         User            @relation("FeedbackTextEditAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  pageRoute      String
+  pageUrl        String
+  selector       String
+  targetText     String?
+  rectX          Int
+  rectY          Int
+  rectWidth      Int
+  rectHeight     Int
+  viewportWidth  Int
+  viewportHeight Int
+  beforeText     String
+  afterText      String
+  createdAt      DateTime        @default(now())
+
+  @@index([sessionId, pageRoute, createdAt])
+}
+
+model FeedbackTextComment {
+  id             String          @id @default(cuid(2))
+  sessionId      String
+  session        FeedbackSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  authorId       String
+  author         User            @relation("FeedbackTextCommentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  pageRoute      String
+  pageUrl        String
+  anchorSelector String
+  selectedText   String
+  quotePrefix    String
+  quoteSuffix    String
+  startOffset    Int
+  endOffset      Int
+  rectX          Int
+  rectY          Int
+  rectWidth      Int
+  rectHeight     Int
+  viewportWidth  Int
+  viewportHeight Int
+  body           String
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([sessionId, pageRoute, createdAt])
 }

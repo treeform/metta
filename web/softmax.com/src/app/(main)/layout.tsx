@@ -1,10 +1,11 @@
 import "./globals.css";
 
 import type { Metadata } from "next";
-import { PropsWithChildren } from "react";
+import { PropsWithChildren, Suspense } from "react";
 
 import { MainSiteAnalyticsContext } from "@/components/analytics/MainSiteAnalyticsContext";
 import { AuthProvider } from "@/components/auth/AuthProvider";
+import { FeedbackBootstrap } from "@/feedback/FeedbackBootstrap";
 import { SiteFooter } from "./SiteFooter";
 
 export const metadata: Metadata = {
@@ -18,6 +19,9 @@ export default function RootLayout({ children }: PropsWithChildren) {
         <AuthProvider>
           <MainSiteAnalyticsContext />
           {children}
+          <Suspense fallback={null}>
+            <FeedbackBootstrap />
+          </Suspense>
           <SiteFooter />
         </AuthProvider>
       </body>

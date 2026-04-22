@@ -305,6 +305,108 @@ They are determined as follows.
    - The DB is private, so from a laptop you usually need to run the query from inside an `observatory-backend` pod.
    - Read-only URI secret name: `observatory/readonly-db-uri`
 
+### Populating local `GitHubTeamMember`
+
+If local GitHub sign-in works but the site still says the user is not a Softmax
+team member, inspect the website auth DB first.
+
+Before running any of these commands, point `SOFTMAX_COM_DB_URI` at the auth DB
+used by the running `softmax.com` process. For the standard local setup this is
+usually `postgres://postgres:password@127.0.0.1:5432/softmax-com`, but do not
+hardcode that if the website is using some other DB.
+
+```bash
+export SOFTMAX_COM_DB_URI='<website auth db uri>'
+```
+
+Then inspect the current table contents:
+
+```bash
+node - <<'NODE'
+const {Client}=require('./web/softmax.com/node_modules/pg');
+const connectionString = process.env.SOFTMAX_COM_DB_URI;
+if (!connectionString) throw new Error('SOFTMAX_COM_DB_URI is required');
+const client=new Client({connectionString});
+(async()=>{
+  await client.connect();
+  const res=await client.query('select count(*)::int as count from "GitHubTeamMember"');
+  console.log(res.rows[0]);
+  await client.end();
+})().catch((error)=>{console.error(error); process.exit(1);});
+NODE
+```
+
+If the table is empty, prefer the real org sync when the GitHub App secret is
+available:
+
+```bash
+uv run python - <<'PY'
+import json
+import os
+import subprocess
+from softmax_common.aws.secrets_manager import get_secretsmanager_secret
+
+secret = json.loads(get_secretsmanager_secret("github/softmax-com-app", require_exists=True))
+env = os.environ.copy()
+env["DATABASE_URL"] = os.environ["SOFTMAX_COM_DB_URI"]
+env["GITHUB_APP_CLIENT_ID"] = str(secret["client_id"])
+env["GITHUB_APP_INSTALLATION_ID"] = str(secret["installation_id"])
+env["GITHUB_APP_PEM"] = secret["pem"]
+subprocess.run(["pnpm", "--dir", "web/softmax.com", "update-softmax-team"], check=True, env=env)
+PY
+```
+
+If you only need to unblock one local user, a direct insert is also fine.
+Critical detail: `GitHubTeamMember.userId` is the linked GitHub numeric account
+id from `Account.providerAccountId`, not the website `User.id`.
+
+Find the linked GitHub account:
+
+```bash
+node - <<'NODE'
+const {Client}=require('./web/softmax.com/node_modules/pg');
+const connectionString = process.env.SOFTMAX_COM_DB_URI;
+if (!connectionString) throw new Error('SOFTMAX_COM_DB_URI is required');
+const client=new Client({connectionString});
+(async()=>{
+  await client.connect();
+  const res=await client.query(`
+    select
+      u.id as website_user_id,
+      u.email,
+      u.name,
+      a."providerAccountId" as github_account_id
+    from "User" u
+    join "Account" a on a."userId" = u.id
+    where a.provider = 'github'
+    order by u."createdAt" desc
+  `);
+  console.log(JSON.stringify(res.rows, null, 2));
+  await client.end();
+})().catch((error)=>{console.error(error); process.exit(1);});
+NODE
+```
+
+Then upsert the team-member row using the GitHub numeric id and login:
+
+```bash
+node - <<'NODE'
+const {Client}=require('./web/softmax.com/node_modules/pg');
+const connectionString = process.env.SOFTMAX_COM_DB_URI;
+if (!connectionString) throw new Error('SOFTMAX_COM_DB_URI is required');
+const client=new Client({connectionString});
+(async()=>{
+  await client.connect();
+  await client.query(`
+    insert into "GitHubTeamMember" ("userId", "login")
+    values ($1, $2)
+    on conflict ("userId") do update set login = excluded.login
+  `, ['1520684', 'yatharth']);
+  await client.end();
+})().catch((error)=>{console.error(error); process.exit(1);});
+NODE
+```
+
 **Checking admin status.**
 
   ```bash

@@ -2,10 +2,11 @@ import "@observatory/style.css";
 
 import { Metadata } from "next";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
-import { PropsWithChildren } from "react";
+import { PropsWithChildren, Suspense } from "react";
 import { ToastContainer } from "react-toastify";
 
 import { ObservatoryAnalyticsContext } from "@/components/analytics/ObservatoryAnalyticsContext";
+import { FeedbackBootstrap } from "@/feedback/FeedbackBootstrap";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { CURRENT_TOS_VERSION } from "@/lib/tos";
@@ -84,6 +85,9 @@ export default async function RootLayout({ children }: PropsWithChildren) {
                   />
                   <div className="bg-background min-w-0 flex-1">{children}</div>
                 </div>
+                <Suspense fallback={null}>
+                  <FeedbackBootstrap />
+                </Suspense>
                 <ServerDebugDrain />
                 <RequestDebugPanel />
                 <ToastContainer stacked />
