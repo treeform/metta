@@ -4141,7 +4141,7 @@ wheels = [
 [[package]]
 name = "overcogged"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/cogame-overcogged.git#e1ff91324f15d20b4ec7d5aa4361a173cfdc6832" }
+source = { git = "https://github.com/Metta-AI/cogame-overcogged.git#d2b14ad18c25c831e63d28abf47bb553fe692ed5" }
 dependencies = [
     { name = "mettagrid" },
     { name = "pydantic" },
