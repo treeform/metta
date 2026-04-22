@@ -21,7 +21,16 @@ class AptInstaller(PackageInstaller[AptPackageConfig]):
         return [line.split("\t")[0] for line in lines if "\tinstall" in line]
 
     def _is_package_available(self, package: str) -> bool:
-        return subprocess.run(["apt-cache", "show", package], capture_output=True, check=False).returncode == 0
+        # Use "apt-cache policy" instead of "apt-cache show" because show returns
+        # success for virtual/transitional packages (e.g. awscli on Ubuntu Noble)
+        # that have metadata but no installable candidate.
+        result = subprocess.run(["apt-cache", "policy", package], capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            return False
+        for line in result.stdout.splitlines():
+            if "Candidate:" in line and "(none)" not in line:
+                return True
+        return False
 
     def _ensure_updated(self) -> None:
         if not self._apt_updated:
@@ -43,6 +52,10 @@ class AptInstaller(PackageInstaller[AptPackageConfig]):
         if not to_install:
             return
 
+        # Some packages in deps.yaml only have brew candidates (e.g. helm, kind) or
+        # exist as virtual packages with no installable candidate on certain Ubuntu
+        # versions (e.g. awscli on Noble). Filter these out rather than failing the
+        # entire install.
         available = [pkg for pkg in to_install if self._is_package_available(pkg)]
         skipped = set(to_install) - set(available)
         if skipped:
