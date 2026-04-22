@@ -1,0 +1,42 @@
+name: "PR Cleanup"
+
+# Runs cleanup tasks when a PR is closed or merged.
+# Uses pull_request_target so it runs from the base branch — this ensures the
+# workflow triggers even when the head branch is deleted before the event fires
+# (which happens with Graphite's merge queue).
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  cleanup:
+    name: "Cleanup Preview Monitors"
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Environment
+        uses: ./.github/actions/setup-environment
+        with:
+          install-mode: "runtime"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE }}
+          aws-region: us-east-1
+
+      - name: Delete preview monitors
+        run: |
+          uv run python -m devops.datadog.cli monitors preview cleanup \
+            --pr "${{ github.event.pull_request.number }}"

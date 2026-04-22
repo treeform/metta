@@ -1,8 +1,7 @@
 name: "Cleanup Orphaned Datadog Preview Monitors"
 
 # Daily fallback janitor that deletes preview monitors whose PRs are no longer open.
-# The primary cleanup path is the pull_request:closed trigger in
-# sync-datadog-monitors.yml — this catches anything that slips through.
+# The primary cleanup path is pr-cleanup.yml — this catches anything that slips through.
 
 on:
   schedule:
