@@ -1,3 +1,5 @@
+import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -31,16 +33,46 @@ def test_diplomacog_play_forwards_to_standalone_recipe(monkeypatch: pytest.Monke
 
 
 def test_tribal_village_play_delegates_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
-    sentinel = object()
-    fake_module = SimpleNamespace(play=lambda: sentinel)
+    captured: dict[str, object] = {}
 
-    monkeypatch.setattr(
-        tribal_village.importlib,
-        "import_module",
-        lambda name: fake_module if name == "tribal_village_env.recipe" else None,
-    )
+    def fake_run(cmd, cwd, check, stdout=None):
+        captured["cmd"] = cmd
+        captured["cwd"] = cwd
+        captured["check"] = check
+        captured["stdout"] = stdout
+        return SimpleNamespace(returncode=0)
 
-    assert tribal_village.play() is sentinel
+    tmp_path = Path("/tmp/metta-tribal-village")
+    monkeypatch.setattr(tribal_village, "get_repo_root", lambda: tmp_path)
+    monkeypatch.setattr(tribal_village.subprocess, "run", fake_run)
+
+    tool = tribal_village.play()
+    tool.max_steps = 77
+    tool.steps = 5
+
+    assert tool.invoke({}) == 0
+    assert captured == {
+        "cmd": [
+            "uv",
+            "run",
+            "--project",
+            str(tmp_path),
+            "--extra",
+            "tribal-village",
+            "tribal-village",
+            "play",
+            "--render",
+            "ansi",
+            "--steps",
+            "5",
+            "--random-actions",
+            "--max-steps",
+            "77",
+        ],
+        "cwd": tmp_path,
+        "check": True,
+        "stdout": subprocess.DEVNULL,
+    }
 
 
 def test_amongcog_play_forwards_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
