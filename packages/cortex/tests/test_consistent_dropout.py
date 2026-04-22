@@ -315,3 +315,23 @@ class TestConsistentDropoutWithBlocks:
 
         assert out.shape == x.shape
         assert any(isinstance(module, ConsistentDropout) for module in stack.modules())
+
+    def test_auto_stack_with_iterable_dropout_configs(self):
+        """Test that build_cortex_auto_stack accepts non-list global configs."""
+        global_configs = (
+            config
+            for config in [
+                PostUpScaffoldConfig(dropout=0.1),
+                PostUpGatedScaffoldConfig(dropout=0.1),
+                PreUpScaffoldConfig(dropout=0.1),
+            ]
+        )
+
+        stack = build_cortex_auto_stack(
+            d_hidden=32,
+            num_layers=1,
+            compile_scaffolds=False,
+            override_global_configs=global_configs,
+        )
+
+        assert any(isinstance(module, ConsistentDropout) for module in stack.modules())

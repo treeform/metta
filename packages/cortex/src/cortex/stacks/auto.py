@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Iterable, List, Sequence, cast
+from typing import Iterable, Sequence, cast
 
 from pydantic import BaseModel
 
@@ -33,10 +33,9 @@ def build_cortex_auto_config(
         col_cfg = build_column_auto_config(d_hidden=d_hidden, cells=layer_cells, router=router)
         scaffolds.append(col_cfg)
 
-    if override_global_configs:
-        scaffolds = [
-            cast(ScaffoldConfig, _apply_overrides_model(scaffold, override_global_configs)) for scaffold in scaffolds
-        ]
+    global_configs = tuple(override_global_configs or ())
+    if global_configs:
+        scaffolds = [cast(ScaffoldConfig, _apply_overrides_model(scaffold, global_configs)) for scaffold in scaffolds]
 
     return CortexStackConfig(
         scaffolds=scaffolds,
@@ -86,21 +85,16 @@ def _resolve_layers(
     return [[cast(PublicCellConfig, cell.model_copy(deep=True)) for cell in default_cells()] for _ in range(num_layers)]
 
 
-def _merge_model(model: BaseModel, update: BaseModel) -> BaseModel:
-    """Return a new model with explicitly set fields from update overriding model."""
-    fields_set = update.model_fields_set
-    upd_data = update.model_dump()
-    if fields_set:
-        upd = {k: upd_data[k] for k in fields_set if k in upd_data}
-    else:
-        upd = update.model_dump(exclude_unset=True)
-    return model.model_copy(update=upd)
-
-
-def _apply_overrides_model(model: BaseModel, overrides: Iterable[BaseModel]) -> BaseModel:
+def _apply_overrides_model(model: BaseModel, overrides: Sequence[BaseModel]) -> BaseModel:
     for override in overrides:
         if isinstance(model, type(override)):
-            return _merge_model(model, override)
+            fields_set = override.model_fields_set
+            update = override.model_dump()
+            if fields_set:
+                update = {key: update[key] for key in fields_set if key in update}
+            else:
+                update = override.model_dump(exclude_unset=True)
+            return model.model_copy(update=update)
 
     cloned = model.model_copy(deep=True)
     fields = type(cloned).model_fields
@@ -112,12 +106,12 @@ def _apply_overrides_model(model: BaseModel, overrides: Iterable[BaseModel]) -> 
     return cloned
 
 
-def _apply_overrides_value(value, overrides: Iterable[BaseModel]):
+def _apply_overrides_value(value, overrides: Sequence[BaseModel]):
     if isinstance(value, BaseModel):
         return _apply_overrides_model(value, overrides)
     if isinstance(value, list):
         changed = False
-        out: List = []
+        out = []
         for item in value:
             new_item = _apply_overrides_value(item, overrides)
             changed = changed or (new_item is not item)
