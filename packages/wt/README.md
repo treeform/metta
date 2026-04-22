@@ -13,7 +13,7 @@ The default isolation mode uses [nono](https://nono.sh/) which uses macOS Seatbe
 ## Quick start
 
 ```bash
-# Create a worktree (default: nono mode)
+# Create a worktree (default: nono mode, claude session)
 wt create my-feature
 
 # Create with a specific mode
@@ -32,8 +32,7 @@ wt destroy my-feature
 
 ## How it works
 
-Worktrees are created under `.worktrees/` in the repo root on a `wt/<name>` branch. Each worktree stores its mode in a
-`.wtprofile.json` file so that `attach` and `destroy` know how to handle it.
+Worktrees are created under `.worktrees/` in the repo root on a `wt/<name>` branch.
 
 ## Similar tools
 

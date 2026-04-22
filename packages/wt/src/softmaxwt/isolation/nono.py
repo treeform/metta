@@ -1,16 +1,34 @@
+import json
 import os
 import shutil
+import subprocess
 import sys
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import NoReturn
 
 import typer
-from softmaxwt.isolation.common import IsolationBackend
+from softmaxwt.isolation.common import IsolatedSession, IsolationBackend
 from softmaxwt.shells import ShellType
 
 NONO_PROFILE = "metta-cc"
 INSTALL_TIP = "Tip: run 'metta install nono' to install nono and the metta-cc profile."
+
+
+@dataclass
+class NonoSession(IsolatedSession):
+    session_id: str
+    name: str
+    command: list[str]
+
+    def description(self) -> str:
+        cmd = " ".join(self.command)
+        return f"nono: {cmd} ({self.status})"
+
+    def destroy(self) -> None:
+        if self.status == "running":
+            subprocess.run(["nono", "stop", self.session_id], check=True)
 
 
 @lru_cache(maxsize=1)
@@ -47,6 +65,20 @@ def _nono_base_args(root: Path, name: str) -> list[str]:
     ]
 
 
+def _list_nono_sessions() -> list[dict]:
+    """Run `nono ps --json` and return parsed JSON, or [] on failure."""
+    if not shutil.which("nono"):
+        return []
+    result = subprocess.run(
+        ["nono", "ps", "--json"],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        return []
+    return json.loads(result.stdout)
+
+
 class NonoBackend(IsolationBackend):
     def create(self, root: Path, worktree_path: Path, name: str) -> None:
         pass
@@ -62,5 +94,15 @@ class NonoBackend(IsolationBackend):
         else:
             os.execvp("nono", ["nono", "run", *_nono_base_args(root, name), "--", *shell.get_command()])
 
-    def destroy(self, root: Path, worktree_path: Path, name: str) -> None:
-        pass
+    def list_sessions(self, worktree_path: Path) -> list[NonoSession]:
+        workdir = str(worktree_path)
+        return [
+            NonoSession(
+                status=entry["status"],
+                session_id=entry["session_id"],
+                name=entry.get("name", ""),
+                command=entry.get("command", []),
+            )
+            for entry in _list_nono_sessions()
+            if entry.get("workdir") == workdir
+        ]

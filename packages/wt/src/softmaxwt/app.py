@@ -1,6 +1,6 @@
 import typer
 
-app = typer.Typer(help="CLI wrapper for devcontainers + git worktrees.", invoke_without_command=True)
+app = typer.Typer(help="CLI wrapper for sandboxed git worktrees.", invoke_without_command=True)
 
 
 @app.callback()

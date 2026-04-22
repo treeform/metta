@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 from typing import NoReturn
 
-from softmaxwt.isolation.common import IsolationBackend
+from softmaxwt.isolation.common import IsolatedSession, IsolationBackend
 from softmaxwt.shells import ShellType
 
 
@@ -15,5 +15,5 @@ class RawBackend(IsolationBackend):
         command = [*shell.get_command()]
         os.execvp(command[0], command)
 
-    def destroy(self, root: Path, worktree_path: Path, name: str) -> None:
-        pass
+    def list_sessions(self, worktree_path: Path) -> list[IsolatedSession]:
+        return []

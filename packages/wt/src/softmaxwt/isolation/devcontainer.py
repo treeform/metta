@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import NoReturn
 
 import typer
-from softmaxwt.isolation.common import IsolationBackend
+from softmaxwt.isolation.common import IsolatedSession, IsolationBackend
 from softmaxwt.shells import ShellType
 
 DEFAULT_CONFIG = ".devcontainer/minimal/devcontainer.json"
@@ -16,8 +16,19 @@ DEFAULT_CONFIG = ".devcontainer/minimal/devcontainer.json"
 @dataclass
 class DevContainer:
     container_id: str
-    status: str  # e.g. "running", "exited"
-    remote_workspace: str | None = None  # mount destination for the worktree
+    status: str
+    remote_workspace: str | None = None
+
+
+@dataclass
+class DevcontainerSession(IsolatedSession):
+    container_id: str
+
+    def description(self) -> str:
+        return f"devcontainer: {self.container_id[:12]} ({self.status})"
+
+    def destroy(self) -> None:
+        subprocess.run(["docker", "rm", "-f", self.container_id], check=True)
 
 
 def list_devcontainers() -> dict[str, DevContainer]:
@@ -49,7 +60,6 @@ def list_devcontainers() -> dict[str, DevContainer]:
         if not local_folder:
             continue
 
-        # Get the remote workspace path from docker inspect.
         remote_workspace = _inspect_remote_workspace(data["ID"], local_folder)
 
         status_str = data.get("State", data.get("Status", "unknown"))
@@ -128,13 +138,13 @@ class DevContainerBackend(IsolationBackend):
             ],
         )
 
-    def destroy(self, root: Path, worktree_path: Path, name: str) -> None:
+    def list_sessions(self, worktree_path: Path) -> list[DevcontainerSession]:
         container = list_devcontainers().get(str(worktree_path))
-        if container:
-            typer.echo(f"Removing container {container.container_id[:12]}...")
-            subprocess.run(
-                ["docker", "rm", "-f", container.container_id],
-                check=True,
+        if not container:
+            return []
+        return [
+            DevcontainerSession(
+                status=container.status,
+                container_id=container.container_id,
             )
-        else:
-            typer.echo(f"No container found for {worktree_path}")
+        ]

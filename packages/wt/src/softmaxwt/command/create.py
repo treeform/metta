@@ -4,8 +4,8 @@ import rich
 import typer
 
 from softmaxwt.app import app
+from softmaxwt.isolation.common import IsolationMode
 from softmaxwt.isolation.registry import get_isolation_backend
-from softmaxwt.profile import IsolationMode, write_profile
 from softmaxwt.shells import ShellType
 from softmaxwt.worktree import git_root
 
@@ -35,7 +35,6 @@ def create(
         typer.echo(f"Worktree already exists: {worktree_path}")
         raise typer.Exit(1)
 
-    # Create worktree with relative paths (required for devcontainer git mount).
     typer.echo(f"Creating worktree at {worktree_path} (branch: {branch})")
     subprocess.run(
         [
@@ -50,8 +49,6 @@ def create(
         check=True,
     )
 
-    # Write mode profile.
-    write_profile(worktree_path, isolation_mode)
     rich.print(f"Worktree created at [bold]{worktree_path}[/bold]")
 
     isolation_backend = get_isolation_backend(isolation_mode)
