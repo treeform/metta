@@ -140,7 +140,7 @@ class TaskGeneratorBase:
 
     def _apply_overrides(self, config: Any, overrides: dict[str, Any]) -> Any:
         """Apply overrides to a config using dot-separated keys."""
-        if not overrides:
+        if not overrides or not isinstance(config, Config):
             return config
         config.update(overrides)
         return config
@@ -272,11 +272,8 @@ class Span(Config):
     def __init__(self, range_min: float | int | None = None, range_max: float | int | None = None, **kwargs):
         """Initialize Span with positional arguments or keyword arguments."""
         if range_min is not None and range_max is not None:
-            # Called with positional arguments
-            super().__init__(range_min=range_min, range_max=range_max, **kwargs)
-        else:
-            # Called with keyword arguments (normal Pydantic behavior)
-            super().__init__(**kwargs)
+            kwargs = {**kwargs, "range_min": range_min, "range_max": range_max}
+        super().__init__(**kwargs)
 
     @field_validator("range_max")
     @classmethod
@@ -403,9 +400,6 @@ class StaticTransformSetGenerator(TaskGeneratorBase):
     def _generate_task(self, task_id: int, rng: random.Random) -> GeneratedTask:
         return GeneratedTask(config=list(self._config.transforms))
 
-    def _apply_overrides(self, config: Any, overrides: dict[str, Any]) -> Any:
-        return config  # Transform lists don't support overrides
-
 
 ################################################################################
 # PolicyPoolGenerator
@@ -440,9 +434,6 @@ class PolicyPoolGenerator(TaskGeneratorBase):
             return GeneratedTask(config="")
         idx = rng.randrange(len(self._pool))
         return GeneratedTask(config=self._pool[idx], bucket_values={"pool_rank": idx})
-
-    def _apply_overrides(self, config: Any, overrides: dict[str, Any]) -> Any:
-        return config  # URIs don't support overrides
 
 
 def _validate_open_task_generator(v: Any, handler):

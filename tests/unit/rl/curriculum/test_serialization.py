@@ -12,7 +12,9 @@ import mettagrid.builder.envs as eb
 from metta.rl.curriculum import (
     BucketedTaskGenerator,
     CurriculumEnvConfig,
+    PolicyPoolGenerator,
     SingleTaskGenerator,
+    StaticTransformSetGenerator,
     TaskGeneratorSet,
 )
 from metta.rl.curriculum.task_generator import Span
@@ -83,8 +85,9 @@ class TestCurriculumEnvConfigSerialization(unittest.TestCase):
 
         restored = CurriculumEnvConfig.model_validate(payload)
 
-        self.assertIsInstance(restored.task_generator, SingleTaskGenerator.Config)
-        self.assertEqual(restored.task_generator.mg_config.model_dump(), arena.model_dump())
+        task_generator = restored.task_generator
+        assert isinstance(task_generator, SingleTaskGenerator.Config)
+        self.assertEqual(task_generator.mg_config.model_dump(), arena.model_dump())
 
     def test_nested_configs_stay_bound_to_generator_classes(self):
         """Nested task-generator configs should create their owning generators directly."""
@@ -136,6 +139,20 @@ class TestCurriculumEnvConfigSerialization(unittest.TestCase):
 
         # Check they serialize to the same JSON
         self.assertEqual(original.model_dump_json(), restored.model_dump_json())
+
+    def test_overrides_ignore_transform_list_outputs(self):
+        generator = StaticTransformSetGenerator.Config(overrides={"unused.path": 1}).create()
+
+        task = generator.get_task(0)
+
+        self.assertEqual(task.config, [])
+
+    def test_overrides_ignore_policy_uri_outputs(self):
+        generator = PolicyPoolGenerator.Config(initial_uris=["file://policy-a"], overrides={"unused.path": 1}).create()
+
+        task = generator.get_task(0)
+
+        self.assertEqual(task.config, "file://policy-a")
 
 
 if __name__ == "__main__":
