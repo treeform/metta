@@ -2997,6 +2997,11 @@ export interface components {
        */
       error: string | null;
       /**
+       * Error Type
+       * @description Error classification if failed
+       */
+      error_type: string | null;
+      /**
        * Episode Id
        * @description Episode identifier, present if a game was recorded
        */

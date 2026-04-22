@@ -156,6 +156,10 @@ export function matchesRoute(
   return query ? `${base}?${query}` : base;
 }
 
+export function matchRoute(matchId: string) {
+  return `/observatory/tournament/matches/${encodeURIComponent(matchId)}`;
+}
+
 export function seasonTeamsRoute(
   seasonName: string,
   params?: { mode?: SeasonTabMode },

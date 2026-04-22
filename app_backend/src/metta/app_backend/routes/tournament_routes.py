@@ -201,6 +201,7 @@ class MatchResponse(BaseModel):
     assignments: list[int] = Field(description="Per-agent policy index assignment")
     players: list[MatchPlayerInfo] = Field(description="Participating policies and their results")
     error: str | None = Field(description="Error message if the match failed")
+    error_type: str | None = Field(description="Error classification if failed")
     episode_id: UUID | None = Field(description="Episode identifier, present if a game was recorded")
     job_id: UUID | None = Field(description="Job identifier, present if match has an associated job")
     episode: EpisodeResponse | None = Field(default=None, description="Full episode data, included in detail responses")
@@ -1248,6 +1249,7 @@ def create_tournament_router() -> APIRouter:
         season_name: str,
         episode_id: str | None,
         error: str | None,
+        error_type: str | None = None,
         *,
         episode: EpisodeResponse | None = None,
     ) -> MatchResponse:
@@ -1277,6 +1279,7 @@ def create_tournament_router() -> APIRouter:
             assignments=assignments,
             players=players,
             error=error if m.status == MatchStatus.failed else None,
+            error_type=error_type if m.status == MatchStatus.failed else None,
             episode_id=ep_id,
             job_id=m.job_id,
             episode=episode,
@@ -1296,7 +1299,7 @@ def create_tournament_router() -> APIRouter:
     ) -> list[MatchResponse]:
         name, season = await _resolve_season_or_404(session, season_name, user=user)
         query = (
-            select(Match, JobRequest.episode_id, JobRequest.error)
+            select(Match, JobRequest.episode_id, JobRequest.error, JobRequest.error_type)
             .outerjoin(Match.job)
             .join(Match.pool)
             .where(Pool.season_id == season.id)
@@ -1338,7 +1341,7 @@ def create_tournament_router() -> APIRouter:
         if not rows:
             return []
 
-        return [_match_response(m, name, episode_id, error) for m, episode_id, error in rows]
+        return [_match_response(m, name, episode_id, error, error_type) for m, episode_id, error, error_type in rows]
 
     @router.get("/matches/{match_id}")
     @timed_http_handler
@@ -1392,6 +1395,7 @@ def create_tournament_router() -> APIRouter:
         job = m.job
         episode_id_str = job.episode_id if job else None
         error = job.error if job else None
+        error_type = job.error_type if job else None
         season_name = m.pool.season.name if m.pool and m.pool.season else "unknown"
         season_obj = m.pool.season if m.pool else None
         if season_obj and not season_obj.public and not can_access_team_routes(user):
@@ -1404,7 +1408,7 @@ def create_tournament_router() -> APIRouter:
                 assignments: list[int] = job.job.get("assignments", [])
                 episode_resp = build_episode_response(episode, assignments, job.policy_versions)
 
-        return _match_response(m, season_name, episode_id_str, error, episode=episode_resp)
+        return _match_response(m, season_name, episode_id_str, error, error_type, episode=episode_resp)
 
     async def _load_match_and_verify_policy_ownership(
         session: AsyncSession,
@@ -2400,7 +2404,7 @@ def create_tournament_router() -> APIRouter:
         )
 
         query = (
-            select(Match, JobRequest.episode_id, JobRequest.error)
+            select(Match, JobRequest.episode_id, JobRequest.error, JobRequest.error_type)
             .outerjoin(Match.job)
             .join(Match.pool)
             .join(Pool.season)
@@ -2434,7 +2438,10 @@ def create_tournament_router() -> APIRouter:
         )
 
         rows = (await session.execute(query)).all()
-        return [_match_response(m, m.pool.season.name, episode_id, error) for m, episode_id, error in rows]
+        return [
+            _match_response(m, m.pool.season.name, episode_id, error, error_type)
+            for m, episode_id, error, error_type in rows
+        ]
 
     class PolicyVersionScore(BaseModel):
         version: int

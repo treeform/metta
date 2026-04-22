@@ -387,6 +387,31 @@ export class Repo {
     return response.json();
   }
 
+  private async apiCallText(endpoint: string): Promise<string> {
+    this.throwIfOutage(endpoint, "GET");
+    const startTime = performance.now();
+    let response: Response;
+    try {
+      response = await fetch(`${this.baseUrl}${endpoint}`, {
+        headers: this.getHeaders(),
+        cache: "no-store",
+      });
+    } catch (err: unknown) {
+      this.rethrowFetchError(endpoint, "GET", startTime, err);
+    }
+    this.logRequest(
+      endpoint,
+      "GET",
+      startTime,
+      response.status,
+      response.ok ? undefined : `${response.status}`,
+    );
+    if (!response.ok) {
+      await this.handleErrorResponse(response);
+    }
+    return response.text();
+  }
+
   private async apiCallDelete(endpoint: string): Promise<void> {
     this.throwIfOutage(endpoint, "DELETE");
     const startTime = performance.now();
@@ -868,6 +893,22 @@ export class Repo {
     const query = searchParams.toString();
     return this.apiCall<SeasonMatchSummary[]>(
       `/tournament/seasons/${encodePathSegment(seasonName)}/matches${query ? `?${query}` : ""}`,
+    );
+  }
+
+  async getMatch(matchId: string): Promise<SeasonMatchSummary> {
+    return this.apiCall<SeasonMatchSummary>(
+      `/tournament/matches/${encodeURIComponent(matchId)}`,
+    );
+  }
+
+  async getMatchArtifact(
+    matchId: string,
+    policyVersionId: string,
+    artifactType: "logs" | "error-info",
+  ): Promise<string> {
+    return this.apiCallText(
+      `/tournament/matches/${encodeURIComponent(matchId)}/${encodeURIComponent(policyVersionId)}/artifacts/${artifactType}`,
     );
   }
 

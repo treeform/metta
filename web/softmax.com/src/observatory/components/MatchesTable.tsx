@@ -12,6 +12,7 @@ import {
 import type { SeasonMatchSummary } from "@observatory/lib/api";
 import {
   episodeRoute,
+  matchRoute,
   policyVersionRoute,
   seasonRoute,
 } from "@observatory/lib/routes";
@@ -67,15 +68,28 @@ function CompactMatchRow({ match }: { match: SeasonMatchSummary }) {
           </span>
         </>
       )}
-      <span className="ml-auto shrink-0">
+      <span className="ml-auto flex shrink-0 items-center gap-2">
         {match.status === "completed" && match.episode_id ? (
-          <StyledLink
-            href={episodeRoute(match.episode_id)}
-            theme="muted"
-            className="text-xs"
-          >
-            Results
-          </StyledLink>
+          <>
+            <StyledLink
+              href={matchRoute(match.id)}
+              theme="muted"
+              className="text-xs"
+            >
+              Match
+            </StyledLink>
+            <StyledLink
+              href={episodeRoute(match.episode_id)}
+              theme="muted"
+              className="text-xs"
+            >
+              Results
+            </StyledLink>
+          </>
+        ) : match.status === "failed" ? (
+          <Link href={matchRoute(match.id)}>
+            <MatchStatusBadge status={match.status} />
+          </Link>
         ) : (
           <MatchStatusBadge status={match.status} />
         )}
@@ -135,6 +149,27 @@ export function MatchesTable({
                 >
                   Results
                 </Link>
+              ) : match.status === "failed" ? (
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <Link href={matchRoute(match.id)}>
+                      <MatchStatusBadge status={match.status} />
+                    </Link>
+                    {match.error_type && (
+                      <span className="bg-ink-terracotta/10 text-ink-terracotta rounded px-1.5 py-0.5 text-[10px] font-medium">
+                        {match.error_type}
+                      </span>
+                    )}
+                  </div>
+                  {match.error && (
+                    <p
+                      className="text-ink-terracotta max-w-48 truncate text-[11px]"
+                      title={match.error}
+                    >
+                      {match.error}
+                    </p>
+                  )}
+                </div>
               ) : (
                 <MatchStatusBadge status={match.status} />
               )}
