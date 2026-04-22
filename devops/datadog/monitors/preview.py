@@ -58,7 +58,7 @@ def load_production_monitors(client: DatadogMonitorsClient) -> list[dict]:
     diffing doesn't report false changes from API-only fields.
     """
     raw = client.list_monitors(monitor_tags="env:production,managed-by:code")
-    return [_normalize_api_monitor(m) for m in raw]
+    return [_normalize_api_monitor(m) for m in raw if m.get("type") != "synthetics alert"]
 
 
 def _normalize_api_monitor(monitor: dict) -> dict[str, Any]:
