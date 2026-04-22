@@ -1,17 +1,17 @@
 from __future__ import annotations
 
-from devops.datadog.monitors.monitor_model import Monitor, MonitorType
+from devops.datadog.monitors.monitor_model import MonitorSpec, MonitorType
 from devops.datadog.status_page import StatusPageMapping
 
 
-def _make_monitor(name: str = "Test Monitor", **overrides: object) -> Monitor:
+def _make_monitor(name: str = "Test Monitor", **overrides: object) -> MonitorSpec:
     defaults: dict = {
         "name": name,
         "type": MonitorType.QUERY_ALERT,
         "query": "avg:metric{*} > 1",
     }
     defaults.update(overrides)
-    return Monitor(**defaults)
+    return MonitorSpec(**defaults)
 
 
 def test_to_dict_injects_workflow_handle_into_message() -> None:

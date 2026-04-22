@@ -9,11 +9,6 @@ from uuid import uuid4
 import pytest
 
 import metta.app_backend.ec2_pricing as pricing_mod
-from devops.datadog.monitors import get_all_monitor_configs
-from devops.datadog.monitors.tournament import (
-    episode_length_spike_monitor,
-    job_daily_cost_monitor,
-)
 from metta.app_backend.clients.stats_client import StatsClient
 from metta.app_backend.ec2_pricing import get_instance_hourly_cost
 from metta.app_backend.job_runner.event_processor import _build_result_metadata
@@ -347,42 +342,6 @@ class TestEC2Pricing:
         with patch("metta.app_backend.ec2_pricing._fetch_spot_price", side_effect=Exception("API down")):
             result = get_instance_hourly_cost("m5.xlarge", capacity_type="spot")
         assert result == 0.065  # stale price, not fallback to on-demand
-
-
-# ── Datadog monitor ────────────────────────────────────────────────────
-
-
-class TestDatadogMonitor:
-    def test_monitor_in_all_monitors(self):
-        configs = get_all_monitor_configs()
-        names = [c["name"] for c in configs]
-        assert job_daily_cost_monitor().name in names
-
-    def test_monitor_structure(self):
-        m = job_daily_cost_monitor().to_dict()
-        assert m["type"] == "query alert"
-        assert m["thresholds"]["critical"] == 10000
-        assert m["thresholds"]["warning"] == 8000
-        assert m["options"]["renotify_interval"] == 60
-        assert "job.cost" in m["query"]
-        assert "service:observatory-backend" in m["query"]
-        assert ".as_count()" in m["query"]
-        assert "> 10000" in m["query"]
-        assert "last_1d" in m["query"]
-
-    def test_monitor_query_uses_sum_aggregation(self):
-        """Must use sum:sum: for a counter to get daily total, not avg or max."""
-        q = job_daily_cost_monitor().query
-        assert q.startswith("sum(last_1d):sum:job.cost")
-
-    def test_monitor_has_discord_webhook(self):
-        m = job_daily_cost_monitor().to_dict()
-        assert "@webhook-Discord" in m["message"]
-
-    def test_episode_length_spike_monitor_pages_oncall(self):
-        m = episode_length_spike_monitor().to_dict()
-        assert "@webhook-Discord" in m["message"]
-        assert "@oncall-on-call" in m["message"]
 
 
 # ── Episode-length histogram ──────────────────────────────────────────

@@ -5,13 +5,13 @@ from __future__ import annotations
 from devops.datadog.monitors.monitor_model import (
     WEBHOOK_ALERTS,
     WEBHOOK_DISCORD,
-    Monitor,
     MonitorOptions,
+    MonitorSpec,
     MonitorType,
 )
 
 
-def get_monitors() -> list[Monitor]:
+def get_monitors() -> list[MonitorSpec]:
     return [
         deployment_replicas_monitor(),
         crashloopbackoff_monitor(),
@@ -19,7 +19,7 @@ def get_monitors() -> list[Monitor]:
     ]
 
 
-def deployment_replicas_monitor() -> Monitor:
+def deployment_replicas_monitor() -> MonitorSpec:
     """Monitor for k8s deployment replica availability.
 
     Uses min(last_10m) instead of avg(last_5m) so we only alert if replicas have
@@ -30,7 +30,7 @@ def deployment_replicas_monitor() -> Monitor:
     """
     tags = ", ".join(["!env:preview", "!env:experimental", "kube_cluster_name:main"])
     group_by = ", ".join(["kube_cluster_name", "kube_namespace", "kube_deployment"])
-    return Monitor(
+    return MonitorSpec(
         name="[Kubernetes] Deployment Replicas Down",
         type=MonitorType.QUERY_ALERT,
         query=(
@@ -56,7 +56,7 @@ def deployment_replicas_monitor() -> Monitor:
     )
 
 
-def crashloopbackoff_monitor() -> Monitor:
+def crashloopbackoff_monitor() -> MonitorSpec:
     """Monitor for pods stuck in CrashLoopBackOff.
 
     Uses max(last_10m) so brief restarts don't trigger - only fires if a pod has
@@ -76,7 +76,7 @@ def crashloopbackoff_monitor() -> Monitor:
             "!pod_name:softmax-com-pr-*",
         ]
     )
-    return Monitor(
+    return MonitorSpec(
         name="[Kubernetes] CrashLoopBackOff Pod",
         type=MonitorType.QUERY_ALERT,
         query=(
@@ -106,13 +106,13 @@ def crashloopbackoff_monitor() -> Monitor:
     )
 
 
-def node_count_monitor() -> Monitor:
+def node_count_monitor() -> MonitorSpec:
     """Monitor for excessive node count (cost protection).
 
     Alerts if average node count over the last day exceeds 200, which usually
     indicates runaway orchestrator scaling.
     """
-    return Monitor(
+    return MonitorSpec(
         name="[Kubernetes] Too Many Nodes",
         type=MonitorType.QUERY_ALERT,
         query="avg(last_1d):avg:kubernetes_state.node.count{kube_cluster_name:main} > 200",

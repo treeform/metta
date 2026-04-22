@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from devops.datadog.monitor_diff import (
+from devops.datadog.monitors.diff import (
     MonitorDiff,
     changed_fields,
     diff_monitor_configs,

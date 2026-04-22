@@ -2,7 +2,7 @@
 
 ## Overview
 
-Monitor definitions live in the `monitors/` package as Pydantic `Monitor` models grouped by domain (`k8s.py`, `tournament.py`, `observatory.py`, `stable.py`). Each submodule exposes `get_monitors() -> list[Monitor]`. The CLI (`cli.py`) syncs them to Datadog via `monitors_client.py`. Production sync runs on every merge to main.
+Monitor definitions live in the `monitors/` package as Pydantic `MonitorSpec` models grouped by domain (`k8s.py`, `tournament.py`, `observatory.py`, `stable.py`). Each submodule exposes `get_monitors() -> list[MonitorSpec]`. The CLI (`cli.py`) syncs them to Datadog via `monitors_client.py`. Production sync runs on every merge to main.
 
 ## Preview System (Spec 0036)
 
@@ -70,8 +70,8 @@ The `workflows_client.py` uses raw HTTP to the v2 Workflows API (no SDK support)
 
 | File | Purpose |
 |------|---------|
-| `monitors/` | Monitor definitions (Pydantic models grouped by domain) |
-| `monitors/monitor_model.py` | `Monitor`, `MonitorOptions`, `MonitorType` models |
+| `monitors/` | MonitorSpec definitions (Pydantic models grouped by domain) |
+| `monitors/monitor_model.py` | `MonitorSpec`, `MonitorOptions`, `MonitorType` models |
 | `monitor_diff.py` | Diffing logic (added/changed/deleted/unchanged) |
 | `monitor_preview.py` | Preview transform, production monitor loading, PR comment |
 | `cli.py` | CLI commands for sync, preview, cleanup |

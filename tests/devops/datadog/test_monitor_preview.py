@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from devops.datadog.monitor_diff import MonitorDiff
-from devops.datadog.monitor_preview import (
+from devops.datadog.monitors.diff import MonitorDiff
+from devops.datadog.monitors.preview import (
     PREVIEW_COMMENT_MARKER,
     _find_synced,
     _normalize_api_monitor,

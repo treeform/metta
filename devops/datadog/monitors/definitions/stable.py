@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from devops.datadog.monitors.monitor_model import WEBHOOK_ALERTS, Monitor, MonitorOptions, MonitorType
+from devops.datadog.monitors.monitor_model import WEBHOOK_ALERTS, MonitorOptions, MonitorSpec, MonitorType
 from devops.stable.stable_check_metrics import (
     STABLE_CHECK_COMPLETED_AT_METRIC,
     STABLE_CHECK_EFFECTIVE_STATUS_SERVICE_CHECK,
@@ -13,14 +13,14 @@ STABLE_STALE_QUERY_LOOKBACK = f"last_{STABLE_STALE_HOURS}h"
 STABLE_FAILED_SERVICE_CHECK_LAST_COUNT = 1
 
 
-def get_monitors() -> list[Monitor]:
+def get_monitors() -> list[MonitorSpec]:
     return [
         stale_grouped_monitor(),
         failed_grouped_monitor(),
     ]
 
 
-def stale_grouped_monitor() -> Monitor:
+def stale_grouped_monitor() -> MonitorSpec:
     """Single grouped monitor for all active stable-check jobs.
 
     Fires one alert group per job tag when no completed_at metric has been
@@ -28,7 +28,7 @@ def stale_grouped_monitor() -> Monitor:
     internal_training_heavy (nightly-only jobs that are not expected to run
     continuously).
     """
-    return Monitor(
+    return MonitorSpec(
         name="[Stable] Stale CI Job (28h)",
         type=MonitorType.QUERY_ALERT,
         query=(
@@ -54,14 +54,14 @@ def stale_grouped_monitor() -> Monitor:
     )
 
 
-def failed_grouped_monitor() -> Monitor:
+def failed_grouped_monitor() -> MonitorSpec:
     """Single grouped service-check monitor for all active stable-check jobs.
 
     Fires one alert group per job tag when the latest effective status is
     CRITICAL. Filters to lifecycle:active (excludes quarantined/not_implemented
     jobs) and excludes internal_training_heavy jobs.
     """
-    return Monitor(
+    return MonitorSpec(
         name="[Stable] Latest Failed CI Job",
         type=MonitorType.SERVICE_CHECK,
         query=(

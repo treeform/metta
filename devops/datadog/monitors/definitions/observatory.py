@@ -2,23 +2,23 @@
 
 from __future__ import annotations
 
-from devops.datadog.monitors.monitor_model import WEBHOOK_ALERTS, Monitor, MonitorOptions, MonitorType
+from devops.datadog.monitors.monitor_model import WEBHOOK_ALERTS, MonitorOptions, MonitorSpec, MonitorType
 from devops.datadog.status_page import COMPONENT_API, STATUS_PAGE_ID, StatusPageMapping
 
 OBSERVATORY_API_METRIC_FILTER = "service:observatory-backend,env:production"
 OBSERVATORY_API_5XX_FILTER = f"{OBSERVATORY_API_METRIC_FILTER},http.status_code:5*"
 
 
-def get_monitors() -> list[Monitor]:
+def get_monitors() -> list[MonitorSpec]:
     return [
         api_5xx_density_monitor(),
         api_reachability_drop_monitor(),
     ]
 
 
-def api_5xx_density_monitor() -> Monitor:
+def api_5xx_density_monitor() -> MonitorSpec:
     """Monitor for sustained high 5xx density on observatory API traffic."""
-    return Monitor(
+    return MonitorSpec(
         name="[Observatory API] High 5xx Density",
         type=MonitorType.QUERY_ALERT,
         query=(
@@ -49,9 +49,9 @@ def api_5xx_density_monitor() -> Monitor:
     )
 
 
-def api_reachability_drop_monitor() -> Monitor:
+def api_reachability_drop_monitor() -> MonitorSpec:
     """Monitor for sudden drop in observatory API traffic (possible DNS/routing outage)."""
-    return Monitor(
+    return MonitorSpec(
         name="[Observatory API] Reachability Drop",
         type=MonitorType.QUERY_ALERT,
         query=f"sum(last_10m):sum:http.server.request.count{{{OBSERVATORY_API_METRIC_FILTER}}}.as_count() < 5",

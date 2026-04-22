@@ -24,7 +24,7 @@ class MonitorDiff:
     unchanged: list[dict]
 
 
-def _monitor_key(config: dict) -> str:
+def monitor_key(config: dict) -> str:
     """Extract the monitor_key value from a config's tags."""
     for tag in config.get("tags", []):
         if tag.startswith("monitor_key:"):
@@ -33,7 +33,7 @@ def _monitor_key(config: dict) -> str:
 
 
 def configs_by_key(configs: list[dict]) -> dict[str, dict]:
-    return {_monitor_key(c): c for c in configs}
+    return {monitor_key(c): c for c in configs}
 
 
 def is_meaningful_change(new_config: dict, old_config: dict) -> bool:

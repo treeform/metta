@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from devops.datadog.monitors.monitor_model import WEBHOOK_ALERTS, WEBHOOK_DISCORD, Monitor, MonitorOptions, MonitorType
+from devops.datadog.monitors.monitor_model import (
+    WEBHOOK_ALERTS,
+    WEBHOOK_DISCORD,
+    MonitorOptions,
+    MonitorSpec,
+    MonitorType,
+)
 from devops.datadog.status_page import (
     COMPONENT_EPISODE_RECORDING,
     COMPONENT_MATCH_PROCESSING,
@@ -19,7 +25,7 @@ TOURNAMENT_EPISODE_RECORDING_FAILURES_MONITOR_NAME = "[Tournament] Episode Recor
 LATEST_COMPAT_VERSION = get_compat_version()
 
 
-def get_monitors() -> list[Monitor]:
+def get_monitors() -> list[MonitorSpec]:
     return [
         job_queue_buildup_monitor(),
         job_failure_rate_monitor(),
@@ -35,13 +41,13 @@ def get_monitors() -> list[Monitor]:
     ]
 
 
-def job_queue_buildup_monitor() -> Monitor:
+def job_queue_buildup_monitor() -> MonitorSpec:
     """Monitor for job queue buildup approaching backpressure limit.
 
     Alerts when outstanding jobs (pending + dispatched + running) are building up,
     indicating the system can't process jobs fast enough. Backpressure kicks in at 300.
     """
-    return Monitor(
+    return MonitorSpec(
         name="[Tournament] Job Queue Buildup",
         type=MonitorType.QUERY_ALERT,
         query=f"avg(last_5m):sum:job.outstanding_count{{{TOURNAMENT_EPISODE_METRIC_FILTER}}} > 280",
@@ -62,14 +68,14 @@ def job_queue_buildup_monitor() -> Monitor:
     )
 
 
-def job_failure_rate_monitor() -> Monitor:
+def job_failure_rate_monitor() -> MonitorSpec:
     """Monitor for high job failure rate (infrastructure/lifecycle errors only).
 
     Alerts when the rate of job failures is elevated, indicating systematic issues
     with infrastructure (OOM, timeouts, pod issues, etc). Excludes policy errors
     (policy spawn/registration failures) which are user errors, not infra issues.
     """
-    return Monitor(
+    return MonitorSpec(
         name="[Tournament] High Job Failure Rate (Infrastructure)",
         type=MonitorType.QUERY_ALERT,
         query=(
@@ -93,9 +99,9 @@ def job_failure_rate_monitor() -> Monitor:
     )
 
 
-def job_config_error_monitor() -> Monitor:
+def job_config_error_monitor() -> MonitorSpec:
     """Monitor for config/validation errors indicating runner image is out of date."""
-    return Monitor(
+    return MonitorSpec(
         name="[Tournament] Config Validation Errors",
         type=MonitorType.QUERY_ALERT,
         query=(
@@ -121,9 +127,9 @@ def job_config_error_monitor() -> Monitor:
     )
 
 
-def job_total_failure_rate_monitor() -> Monitor:
+def job_total_failure_rate_monitor() -> MonitorSpec:
     """Monitor for total job failure rate (all error types)."""
-    return Monitor(
+    return MonitorSpec(
         name="[Tournament] High Job Failure Rate",
         type=MonitorType.QUERY_ALERT,
         query="sum(last_15m):sum:job.state_transition{to_status:failed,service:observatory-backend}.as_count() > 50",
@@ -144,9 +150,9 @@ def job_total_failure_rate_monitor() -> Monitor:
     )
 
 
-def dispatch_activity_drop_monitor() -> Monitor:
+def dispatch_activity_drop_monitor() -> MonitorSpec:
     """Monitor for no new job dispatch transitions over a sustained window."""
-    return Monitor(
+    return MonitorSpec(
         name="[Tournament] No Jobs Dispatched in 30m",
         type=MonitorType.QUERY_ALERT,
         query=(
@@ -175,9 +181,9 @@ def dispatch_activity_drop_monitor() -> Monitor:
     )
 
 
-def unscored_completed_matches_monitor() -> Monitor:
+def unscored_completed_matches_monitor() -> MonitorSpec:
     """Monitor for completed matches that remain unscored in commissioner sync."""
-    return Monitor(
+    return MonitorSpec(
         name="[Tournament] Completed Matches Waiting for Scores",
         type=MonitorType.QUERY_ALERT,
         query=(
@@ -205,9 +211,9 @@ def unscored_completed_matches_monitor() -> Monitor:
     )
 
 
-def latest_compat_runner_stale_monitor() -> Monitor:
+def latest_compat_runner_stale_monitor() -> MonitorSpec:
     """Monitor for lack of jobs reaching running on latest compat image."""
-    return Monitor(
+    return MonitorSpec(
         name=f"[Tournament] No Running Jobs on compat-v{LATEST_COMPAT_VERSION} in 6h",
         type=MonitorType.QUERY_ALERT,
         query=(
@@ -237,9 +243,9 @@ def latest_compat_runner_stale_monitor() -> Monitor:
     )
 
 
-def job_daily_cost_monitor() -> Monitor:
+def job_daily_cost_monitor() -> MonitorSpec:
     """Monitor for daily job compute cost exceeding budget."""
-    return Monitor(
+    return MonitorSpec(
         name="[Tournament] Daily Job Cost",
         type=MonitorType.QUERY_ALERT,
         query=f"sum(last_1d):sum:job.cost{{{TOURNAMENT_EPISODE_METRIC_FILTER}}}.as_count() > 10000",
@@ -262,9 +268,9 @@ def job_daily_cost_monitor() -> Monitor:
     )
 
 
-def episode_recording_failures_monitor() -> Monitor:
+def episode_recording_failures_monitor() -> MonitorSpec:
     """Monitor repeated episode recording failures in the event processor."""
-    return Monitor(
+    return MonitorSpec(
         name=TOURNAMENT_EPISODE_RECORDING_FAILURES_MONITOR_NAME,
         type=MonitorType.LOG_ALERT,
         query=(
@@ -288,9 +294,9 @@ def episode_recording_failures_monitor() -> Monitor:
     )
 
 
-def episode_length_spike_monitor() -> Monitor:
+def episode_length_spike_monitor() -> MonitorSpec:
     """Monitor for sustained episode-length spikes in episode jobs."""
-    return Monitor(
+    return MonitorSpec(
         name="[Tournament] Episode Length Spike",
         type=MonitorType.QUERY_ALERT,
         query="avg(last_10m):avg:episode.length{service:observatory-backend,env:production,job_type:episode} > 11000",
@@ -312,7 +318,7 @@ def episode_length_spike_monitor() -> Monitor:
     )
 
 
-def oldest_pending_job_monitor() -> Monitor:
+def oldest_pending_job_monitor() -> MonitorSpec:
     """Monitor for jobs stuck in pending state too long.
 
     Alerts when the oldest pending job has been waiting more than 15 minutes,
@@ -320,7 +326,7 @@ def oldest_pending_job_monitor() -> Monitor:
     outstanding_count monitors which couldn't distinguish burst scheduling
     from actual backlogs.
     """
-    return Monitor(
+    return MonitorSpec(
         name="[Tournament] Oldest Pending Job Age",
         type=MonitorType.QUERY_ALERT,
         query=f"max(last_5m):max:job.oldest_pending_age{{{TOURNAMENT_EPISODE_METRIC_FILTER}}} > 900",

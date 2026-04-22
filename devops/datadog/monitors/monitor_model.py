@@ -6,6 +6,12 @@ import re
 from enum import Enum
 from typing import Any
 
+from datadog_api_client.v1.model.monitor import Monitor
+from datadog_api_client.v1.model.monitor_options import (
+    MonitorOptions as DatadogMonitorOptions,
+)
+from datadog_api_client.v1.model.monitor_thresholds import MonitorThresholds
+from datadog_api_client.v1.model.monitor_type import MonitorType as DatadogMonitorType
 from pydantic import BaseModel, Field
 
 from devops.datadog.status_page import StatusPageMapping
@@ -37,7 +43,7 @@ class MonitorOptions(BaseModel):
     model_config = {"extra": "forbid"}
 
 
-class Monitor(BaseModel):
+class MonitorSpec(BaseModel):
     name: str
     type: MonitorType
     query: str
@@ -50,38 +56,49 @@ class Monitor(BaseModel):
 
     model_config = {"extra": "forbid"}
 
-    def to_dict(self, env: str = "production") -> dict[str, Any]:
-        """Convert to the dict format expected by monitors_client.
-
-        Injects standard tags (env, managed-by:code, team:infra, monitor_key)
-        so individual monitor definitions don't need to repeat them.
-        """
-        tags = list(self.tags)
-        # Strip any existing env: tags and inject the requested one
-        tags = [t for t in tags if not t.startswith("env:")]
+    def _resolved_tags(self, env: str) -> list[str]:
+        tags = [t for t in self.tags if not t.startswith("env:")]
         for tag in [f"env:{env}", "managed-by:code", "team:infra"]:
             if tag not in tags:
                 tags.insert(0, tag)
-        monitor_key = monitor_key_tag_for_name(self.name)
-        if monitor_key not in tags:
-            tags.append(monitor_key)
+        key = monitor_key_tag_for_name(self.name)
+        if key not in tags:
+            tags.append(key)
+        return tags
 
+    def _resolved_message(self) -> str:
         message = self.message
         if self.status_page:
             handle = self.status_page.workflow_handle()
             if handle not in message:
                 message = f"{message}\n\n{handle}".strip() if message else handle
+        return message
 
-        return {
-            "name": self.name,
-            "type": self.type.value,
-            "query": self.query,
-            "message": message,
-            "tags": tags,
-            "priority": self.priority,
-            "thresholds": dict(self.thresholds),
-            "options": self.options.model_dump(exclude_none=True),
-        }
+    def to_datadog_monitor(self, env: str = "production") -> Monitor:
+        thresholds = MonitorThresholds(**self.thresholds)
+        options = DatadogMonitorOptions(
+            thresholds=thresholds,
+            **self.options.model_dump(exclude_none=True),
+        )
+        return Monitor(
+            name=self.name,
+            type=DatadogMonitorType(self.type.value),
+            query=self.query,
+            message=self._resolved_message(),
+            tags=self._resolved_tags(env),
+            priority=self.priority,
+            options=options,
+        )
+
+    def to_dict(self, env: str = "production") -> dict[str, Any]:
+        d = self.to_datadog_monitor(env=env).to_dict()
+        # The SDK nests thresholds inside options; extract to top level to
+        # match the format that diff/preview/CLI code expects.
+        opts = d.get("options", {})
+        if "thresholds" in opts:
+            d.setdefault("thresholds", opts.pop("thresholds"))
+        d.setdefault("message", "")
+        return d
 
 
 def monitor_key_tag_for_name(monitor_name: str) -> str:

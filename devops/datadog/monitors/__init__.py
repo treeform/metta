@@ -3,14 +3,14 @@
 To sync monitors: uv run python -m devops.datadog.cli monitors sync
 To preview:       uv run python -m devops.datadog.cli monitors sync --dry-run
 
-Monitor definitions are grouped by domain in submodules (k8s, tournament,
-observatory, stable). Each submodule exposes get_monitors() -> list[Monitor].
+Monitor definitions are grouped by domain in submodules (devops.datadog.monitors.definitions.*). Each submodule exposes
+get_monitors() -> list[MonitorSpec].
 """
 
 from __future__ import annotations
 
-from devops.datadog.monitors import k8s, observatory, stable, tournament
-from devops.datadog.monitors.monitor_model import WEBHOOK_ALERTS, Monitor, monitor_key_tag_for_name
+from devops.datadog.monitors.definitions import k8s, observatory, stable, tournament
+from devops.datadog.monitors.monitor_model import MonitorSpec, monitor_key_tag_for_name
 
 _MONITOR_MODULES = [k8s, observatory, tournament, stable]
 
@@ -21,8 +21,7 @@ def get_all_monitor_configs(env: str = "production") -> list[dict]:
 
 
 __all__ = [
-    "Monitor",
-    "WEBHOOK_ALERTS",
+    "MonitorSpec",
     "get_all_monitor_configs",
     "monitor_key_tag_for_name",
 ]

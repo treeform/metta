@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from devops.datadog.monitor_diff import MonitorDiff, _monitor_key, changed_fields
+from devops.datadog.monitors.diff import MonitorDiff, changed_fields, monitor_key
 
 if TYPE_CHECKING:
-    from devops.datadog.monitors_client import DatadogMonitorsClient
+    from devops.datadog.monitors.client import DatadogMonitorsClient
 
 DATADOG_MONITOR_URL = "https://app.datadoghq.com/monitors/{monitor_id}"
 PREVIEW_COMMENT_MARKER = "<!-- datadog-preview-comment -->"
@@ -109,7 +109,7 @@ def format_preview_comment(
         lines.append("| Monitor | What Changed | Preview Link |")
         lines.append("|---------|-------------|-------------|")
         for config in diff.changed:
-            key = _monitor_key(config)
+            key = monitor_key(config)
             old = main_configs_by_key.get(key, {})
             fields = ", ".join(changed_fields(config, old))
             synced = _find_synced(synced_by_name, config["name"])

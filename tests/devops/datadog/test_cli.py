@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from devops.datadog.cli import (
     PruneMode,
-    _dry_run_prune_summary,
-    _managed_monitors_missing_from_code,
-    _should_delete_candidates,
+    dry_run_prune_summary,
+    managed_monitors_missing_from_code,
+    should_delete_candidates,
 )
 
 
@@ -17,7 +17,7 @@ def test_managed_monitors_missing_from_code_filters_and_sorts() -> None:
     ]
     expected_names = {"a-managed-expected"}
 
-    candidates = _managed_monitors_missing_from_code(monitors, expected_names)
+    candidates = managed_monitors_missing_from_code(monitors, expected_names)
 
     assert [candidate["id"] for candidate in candidates] == [11, 13]
     assert [candidate["name"] for candidate in candidates] == ["b-managed-extra", "c-managed-extra"]
@@ -32,25 +32,25 @@ def test_managed_monitors_excludes_synthetics_alert_type() -> None:
         {"id": 1, "name": "[Synthetics] Website", "tags": ["managed-by:code"], "type": "synthetics alert"},
         {"id": 2, "name": "real-orphan", "tags": ["managed-by:code"], "type": "query alert"},
     ]
-    candidates = _managed_monitors_missing_from_code(monitors, set())
+    candidates = managed_monitors_missing_from_code(monitors, set())
 
     assert [c["id"] for c in candidates] == [2]
 
 
 def test_should_delete_candidates_honors_prune_mode() -> None:
-    assert _should_delete_candidates(PruneMode.YES) is True
-    assert _should_delete_candidates(PruneMode.NO) is False
-    assert _should_delete_candidates(PruneMode.ASK) is None
+    assert should_delete_candidates(PruneMode.YES) is True
+    assert should_delete_candidates(PruneMode.NO) is False
+    assert should_delete_candidates(PruneMode.ASK) is None
 
 
 def test_dry_run_prune_summary_describes_mode() -> None:
-    assert _dry_run_prune_summary(PruneMode.YES, 3) == (
+    assert dry_run_prune_summary(PruneMode.YES, 3) == (
         "Dry-run prune behavior: would delete these candidates (prune=yes)."
     )
-    assert _dry_run_prune_summary(PruneMode.NO, 3) == (
+    assert dry_run_prune_summary(PruneMode.NO, 3) == (
         "Dry-run prune behavior: would not delete these candidates (prune=no)."
     )
-    assert _dry_run_prune_summary(PruneMode.ASK, 3) == (
+    assert dry_run_prune_summary(PruneMode.ASK, 3) == (
         "Dry-run prune behavior: would prompt before deleting these candidates (prune=ask)."
     )
-    assert _dry_run_prune_summary(PruneMode.ASK, 0) == ("Dry-run prune behavior: no candidates (prune=ask).")
+    assert dry_run_prune_summary(PruneMode.ASK, 0) == ("Dry-run prune behavior: no candidates (prune=ask).")

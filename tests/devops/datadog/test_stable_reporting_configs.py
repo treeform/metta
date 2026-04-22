@@ -3,14 +3,13 @@ from __future__ import annotations
 from collections import Counter
 
 from devops.datadog.monitors import get_all_monitor_configs
-from devops.datadog.monitors.k8s import crashloopbackoff_monitor
-from devops.datadog.monitors.monitor_model import WEBHOOK_ALERTS, WEBHOOK_DISCORD, WEBHOOK_ONCALL
-from devops.datadog.monitors.observatory import api_5xx_density_monitor, api_reachability_drop_monitor
-from devops.datadog.monitors.stable import (
+from devops.datadog.monitors.definitions.k8s import crashloopbackoff_monitor
+from devops.datadog.monitors.definitions.observatory import api_5xx_density_monitor, api_reachability_drop_monitor
+from devops.datadog.monitors.definitions.stable import (
     STABLE_FAILED_SERVICE_CHECK_LAST_COUNT,
     STABLE_STALE_QUERY_LOOKBACK,
 )
-from devops.datadog.monitors.tournament import (
+from devops.datadog.monitors.definitions.tournament import (
     LATEST_COMPAT_VERSION,
     TOURNAMENT_EPISODE_RECORDING_FAILURES_MONITOR_NAME,
     dispatch_activity_drop_monitor,
@@ -19,6 +18,7 @@ from devops.datadog.monitors.tournament import (
     oldest_pending_job_monitor,
     unscored_completed_matches_monitor,
 )
+from devops.datadog.monitors.monitor_model import WEBHOOK_ALERTS, WEBHOOK_DISCORD, WEBHOOK_ONCALL
 from devops.stable.stable_check_metrics import (
     STABLE_CHECK_COMPLETED_AT_METRIC,
     STABLE_CHECK_EFFECTIVE_STATUS_SERVICE_CHECK,
