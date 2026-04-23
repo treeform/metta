@@ -11,7 +11,7 @@ from cogames.games.cogs_vs_clips.missions.machina_1 import (
     make_cogsguard_mission,
     make_machina1_mission,
 )
-from mettagrid.config.mettagrid_config import MettaGridConfig
+from mettagrid.config.mettagrid_config import MettaGridConfig, TalkConfig
 
 GameFactory = Callable[[int, int], MettaGridConfig]
 
@@ -25,7 +25,9 @@ neutralize enemy junctions, and Scouts explore. No role succeeds alone.
 **Territory** — Friendly territory restores energy and HP; enemy territory drains both. \
 Hearts (crafted from mined resources) are spent to capture or disrupt junctions.
 
-**Scoring** — Every tick, your team earns reward proportional to the territory it holds.\
+**Scoring** — Every tick, your team earns reward proportional to the territory it holds.
+
+**Talk** — Agents can send short speech-bubble messages (up to 140 characters) to coordinate.\
 """
 
 
@@ -128,7 +130,9 @@ class GameEnvGenerator(BaseModel):
         return _get_game_spec(self.env_name).game_description
 
     def generate(self, seed: int) -> MettaGridConfig:
-        return _get_game_spec(self.env_name).factory(seed, self.num_agents)
+        env = _get_game_spec(self.env_name).factory(seed, self.num_agents)
+        env.game.talk = TalkConfig(enabled=True, max_length=140, cooldown_steps=50)
+        return env
 
 
 GAME_REGISTRY: dict[str, GameEnvGenerator] = {
