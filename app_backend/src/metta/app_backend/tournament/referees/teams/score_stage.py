@@ -94,7 +94,9 @@ class ScoreStageReferee(RefereeBase):
             policy_ids=output_policy_ids,
         )
         leaderboard = [(pv_id, placement_scores[pv_id][0], placement_scores[pv_id][1]) for pv_id in output_policy_ids]
-        return sorted(leaderboard, key=lambda row: row[1])
+        # Sort by placement score (lower=better), then by team appearances descending
+        # (more appearances = stronger signal), then by policy version id for determinism.
+        return sorted(leaderboard, key=lambda row: (row[1], -len(row[2]), row[0]))
 
     async def get_leaderboard_with_stats(self, pool_id: UUID) -> list[LeaderboardStatsRow]:
         leaderboard = await self._get_policy_placement_leaderboard(pool_id)
@@ -170,7 +172,12 @@ async def get_team_policy_placement_leaderboard_for_policy_ids(
         policy_ids=active_output_policy_ids,
     )
 
-    sorted_rows = sorted(placement_scores.items(), key=lambda item: item[1][0])
+    # Must match the sort key in _get_policy_placement_leaderboard: placement score
+    # ascending, team appearances descending, then policy version id for determinism.
+    sorted_rows = sorted(
+        placement_scores.items(),
+        key=lambda item: (item[1][0], -len(item[1][1]), item[0]),
+    )
     all_ranks = {
         policy_version_id: PolicyRankRow(
             rank=index + 1,
