@@ -1,0 +1,66 @@
+name: "Deploy Tournament Report CronJob"
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "app_backend/scripts/daily_tournament_report.py"
+      - "app_backend/src/metta/app_backend/database.py"
+      - "app_backend/src/metta/app_backend/config.py"
+      - "devops/charts/cronjob/**"
+      - ".github/workflows/deploy-tournament-report-cronjob.yml"
+  workflow_dispatch: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CI_APP_ID: ${{ secrets.CI_APP_ID }}
+  CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
+jobs:
+  build:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 20
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      image_tag: ${{ steps.build-image.outputs.tag }}
+
+    steps:
+      - id: ci-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.CI_APP_ID }}
+          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ steps.ci-token.outputs.token }}
+
+      - name: Build Docker image
+        id: build-image
+        uses: ./.github/actions/docker-build
+        with:
+          image_name: metta-cronjobs
+          dockerfile: ./devops/charts/cronjob/Dockerfile.tournament-report
+          suffix: "-tournament-report"
+          aws_role: ${{ vars.AWS_ROLE }}
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions/argocd-deploy
+
+      - uses: ./.github/actions/argocd-deploy
+        with:
+          app_name: tournament-report-cronjob
+          image_tag: ${{ needs.build.outputs.image_tag }}
+          argocd_auth_token: ${{ secrets.ARGOCD_AUTH_TOKEN }}

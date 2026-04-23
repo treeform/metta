@@ -1,0 +1,21 @@
+FROM python:3.12-slim
+
+# Install system dependencies (minimal)
+RUN apt-get update && apt-get install -y \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy everything (copying is cheap, reduces maintenance burden)
+WORKDIR /app
+COPY . .
+
+# Install only the lightweight runtime deps the report script needs.
+# Skip `pip install -e app_backend` to avoid cogames → mettagrid C++ build.
+RUN pip install sqlmodel psycopg[binary] pydantic-settings alembic \
+    google-api-python-client google-auth
+
+ENV PYTHONPATH="/app/app_backend/src:/app"
+
+# Reads TOURNAMENT_REPORT_DOC_ID and GOOGLE_CREDENTIALS_JSON from env at runtime.
+# Without those env vars, prints report to stdout only (visible in k8s logs).
+CMD ["python", "/app/app_backend/scripts/daily_tournament_report.py"]

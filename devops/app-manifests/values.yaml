@@ -147,6 +147,17 @@ apps:
           datadog:
             service: pr-similarity-cache-refresh
 
+  - name: tournament-report-cronjob
+    namespace: monitoring
+    source:
+      repoURL: git@github.com:Metta-AI/metta.git
+      path: devops/charts/cronjob
+      helm:
+        valuesObject:
+          schedule: "0 6 * * *"
+          datadog:
+            service: tournament-report
+
   - name: softmax-com
     namespace: softmax-com
     notify: true

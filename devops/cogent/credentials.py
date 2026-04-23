@@ -34,6 +34,8 @@ SECRET_IDS: dict[str, str] = {
     "SKYPILOT_API_TOKEN": "skypilot/api-token",
     "GOOGLE_TRAINBOARD_DOCS_SERVICE_ACCOUNT_JSON": "google/trainboard-docs-service-account-json",
     "GOOGLE_TRAINBOARD_DOC_ID": "google/trainboard-doc-id",
+    "TOURNAMENT_REPORT_DOC_ID": "google/tournament-report-doc-id",
+    "GOOGLE_CREDENTIALS_JSON": "google/tournament-report-service-account-json",
 }
 
 _cache: dict[str, str] = {}

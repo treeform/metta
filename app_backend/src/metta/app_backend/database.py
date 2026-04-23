@@ -26,8 +26,8 @@ _read_only_session_factory: async_sessionmaker[AsyncSession] | None = None
 _current_session: ContextVar[AsyncSession | None] = ContextVar("current_session", default=None)
 
 
-def get_sync_db_url() -> str:
-    url = _get_db_uri(read_only=False)
+def get_sync_db_url(read_only: bool = False) -> str:
+    url = _get_db_uri(read_only=read_only)
     if url.startswith("postgres://"):
         url = url.replace("postgres://", "postgresql+psycopg://", 1)
     elif url.startswith("postgresql://"):
