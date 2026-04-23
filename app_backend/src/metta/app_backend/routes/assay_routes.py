@@ -11,7 +11,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field as PydanticField
 from pydantic import field_validator
-from sqlalchemy import case, func
+from sqlalchemy import case, func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import SQLModel, col, select
@@ -483,4 +483,84 @@ def create_assay_router() -> APIRouter:
         completed, failed = counts.get(run_id, (0, 0))
         return AssayRunResponse.from_run(run, completed, failed)
 
+    @router.post("/runs/{run_id}/cancel", response_model=AssayRunResponse)
+    @timed_http_handler
+    async def cancel_assay_run(
+        run_id: UUID,
+        session: WriterDbSession,
+        user: AuthContext = USER_AUTH,
+    ) -> AssayRunResponse:
+        """Cancel a pending assay run.
+
+        Transitions the run to failed and bulk-fails all pending and
+        dispatched jobs. Best-effort deletes the k8s jobs for any that
+        were already dispatched.
+        """
+        run = await session.get(AssayRun, run_id)
+        if run is None or run.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Assay run not found")
+
+        counts = await _job_counts_bulk(session, [run_id])
+        await _materialize_terminal_status(session, [run], counts)
+        if run.status != AssayStatus.pending:
+            raise HTTPException(status_code=409, detail=f"Run is already {run.status.value}")
+
+        job_id_subq = (
+            select(AssayJob.job_id)
+            .where(
+                col(AssayJob.assay_run_id) == run_id,
+                col(AssayJob.job_id).is_not(None),
+            )
+            .scalar_subquery()
+        )
+
+        # Collect dispatched job IDs before marking them failed so we can
+        # best-effort delete the k8s resources afterwards.
+        dispatched_rows = (
+            await session.execute(
+                select(JobRequest.id)
+                .where(col(JobRequest.id).in_(job_id_subq))
+                .where(col(JobRequest.status) == JobStatus.dispatched)
+            )
+        ).all()
+        dispatched_job_ids = [row[0] for row in dispatched_rows]
+
+        result = await session.execute(
+            update(JobRequest)
+            .where(col(JobRequest.id).in_(job_id_subq))
+            .where(col(JobRequest.status).in_([JobStatus.pending, JobStatus.dispatched]))
+            .values(status=JobStatus.failed)
+        )
+        cancelled_count = result.rowcount
+
+        run.status = AssayStatus.failed
+        run.error = f"Cancelled by user ({cancelled_count} jobs cancelled)"
+        run.completed_at = datetime.now(UTC)
+        await session.commit()
+
+        if dispatched_job_ids:
+            asyncio.get_running_loop().run_in_executor(None, _delete_k8s_jobs_best_effort, dispatched_job_ids)
+
+        counts = await _job_counts_bulk(session, [run_id])
+        completed, failed = counts.get(run_id, (0, 0))
+        return AssayRunResponse.from_run(run, completed, failed)
+
     return router
+
+
+def _delete_k8s_jobs_best_effort(job_ids: list[UUID]) -> None:
+    try:
+        from metta.app_backend.job_runner.config import get_dispatch_config  # noqa: PLC0415
+        from metta.app_backend.job_runner.dispatcher import get_k8s_client  # noqa: PLC0415
+
+        batch_v1 = get_k8s_client()
+        cfg = get_dispatch_config()
+    except Exception:
+        logger.warning("Best-effort k8s job cleanup failed during cancel", exc_info=True)
+        return
+    for job_id in job_ids:
+        try:
+            job_name = f"job-{job_id.hex[:8]}"
+            batch_v1.delete_namespaced_job(name=job_name, namespace=cfg.JOB_NAMESPACE, propagation_policy="Background")
+        except Exception:
+            logger.warning("Failed to delete k8s job %s during cancel", job_id, exc_info=True)

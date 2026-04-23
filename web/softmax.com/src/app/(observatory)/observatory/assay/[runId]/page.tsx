@@ -13,6 +13,8 @@ import { getRepo } from "@observatory/lib/repo/server";
 import { ASSAY_STATUS_COLORS } from "@observatory/lib/assay";
 import { policyVersionRoute } from "@observatory/lib/routes";
 
+import { CancelAssayRunButton } from "./CancelAssayRunButton";
+
 export default async function AssayRunPage(props: {
   params: Promise<{ runId: string }>;
 }) {
@@ -21,6 +23,14 @@ export default async function AssayRunPage(props: {
   const repo = await getRepo();
 
   const run = await repo.getAssayRun(runId);
+
+  let isOwner = false;
+  try {
+    const whoami = await repo.whoami();
+    isOwner = whoami.owner_user_id === run.user_id;
+  } catch {
+    // Ownership check failed, default to not showing cancel button
+  }
 
   const status = run.status;
   const isPending = status === "pending";
@@ -138,6 +148,11 @@ export default async function AssayRunPage(props: {
             Assay run is still pending. Results will appear here once jobs
             complete.
           </div>
+          {isOwner && (
+            <div className="flex justify-center pb-4">
+              <CancelAssayRunButton runId={runId} />
+            </div>
+          )}
         </Card>
       )}
 

@@ -272,3 +272,54 @@ async def test_finalize_assay_run_404_for_other_user(test_client: TestClient, so
 async def test_finalize_nonexistent_run(test_client: TestClient, softmax_headers: dict[str, str]) -> None:
     response = test_client.post(f"/assay/runs/{uuid.uuid4()}/finalize", headers=softmax_headers)
     assert response.status_code == 404
+
+
+# --- Cancel ---
+
+
+@pytest.mark.asyncio
+async def test_cancel_assay_run(test_client: TestClient, softmax_headers: dict[str, str]) -> None:
+    pv_id = await _create_policy_version()
+    run_id = test_client.post(
+        "/assay/runs",
+        json={"policy_version_id": str(pv_id), "missions": [_MISSION]},
+        headers=softmax_headers,
+    ).json()["id"]
+    response = test_client.post(f"/assay/runs/{run_id}/cancel", headers=softmax_headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "failed"
+    assert "Cancelled by user" in body["error"]
+
+
+@pytest.mark.asyncio
+async def test_cancel_assay_run_409_already_failed(test_client: TestClient, softmax_headers: dict[str, str]) -> None:
+    pv_id = await _create_policy_version()
+    run_id = test_client.post(
+        "/assay/runs",
+        json={"policy_version_id": str(pv_id), "missions": [_MISSION]},
+        headers=softmax_headers,
+    ).json()["id"]
+    # Cancel once
+    test_client.post(f"/assay/runs/{run_id}/cancel", headers=softmax_headers)
+    # Cancel again — should 409
+    response = test_client.post(f"/assay/runs/{run_id}/cancel", headers=softmax_headers)
+    assert response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_cancel_assay_run_404_for_other_user(test_client: TestClient, softmax_headers: dict[str, str]) -> None:
+    pv_id = await _create_policy_version()
+    run_id = test_client.post(
+        "/assay/runs",
+        json={"policy_version_id": str(pv_id), "missions": [_MISSION]},
+        headers=softmax_headers,
+    ).json()["id"]
+    response = test_client.post(f"/assay/runs/{run_id}/cancel", headers=get_user_headers(_OTHER_USER))
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_cancel_nonexistent_run(test_client: TestClient, softmax_headers: dict[str, str]) -> None:
+    response = test_client.post(f"/assay/runs/{uuid.uuid4()}/cancel", headers=softmax_headers)
+    assert response.status_code == 404

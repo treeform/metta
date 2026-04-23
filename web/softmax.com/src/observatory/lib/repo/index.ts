@@ -1062,6 +1062,13 @@ export class Repo {
     );
   }
 
+  async cancelAssayRun(runId: string): Promise<AssayRunResponse> {
+    return this.apiCallWithBody<AssayRunResponse>(
+      `/assay/runs/${encodeURIComponent(runId)}/cancel`,
+      {},
+    );
+  }
+
   async submitAssayRun(
     policyVersionId: string,
     missionSet: string = "cvc_evals",

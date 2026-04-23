@@ -1418,6 +1418,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/assay/runs/{run_id}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Cancel Assay Run
+     * @description Cancel a pending assay run.
+     *
+     *     Transitions the run to failed and bulk-fails all pending and
+     *     dispatched jobs. Best-effort deletes the k8s jobs for any that
+     *     were already dispatched.
+     */
+    post: operations["cancel_assay_run_assay_runs__run_id__cancel_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/admin/bedrock-usage": {
     parameters: {
       query?: never;
@@ -7730,6 +7754,37 @@ export interface operations {
     };
   };
   finalize_assay_run_assay_runs__run_id__finalize_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssayRunResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  cancel_assay_run_assay_runs__run_id__cancel_post: {
     parameters: {
       query?: never;
       header?: never;
