@@ -191,7 +191,6 @@ def test_checkpointer_logs_checkpoint_uri_to_stats_reporter_wandb() -> None:
     )
     checkpointer._context = SimpleNamespace(
         latest_policy_uris={},
-        latest_saved_policy_epoch=None,
         agent_step=123,
         stats_reporter=SimpleNamespace(wandb_run=wandb_run),
     )
@@ -207,7 +206,6 @@ def test_checkpointer_logs_checkpoint_uri_to_stats_reporter_wandb() -> None:
         }
     ]
     assert checkpointer.context.latest_policy_uris == {"learner0": checkpoint_uri}
-    assert checkpointer.context.latest_saved_policy_epoch == 3
     assert wandb_run.logged == [
         (
             {

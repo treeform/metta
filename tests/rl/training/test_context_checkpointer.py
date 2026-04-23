@@ -76,7 +76,6 @@ def _make_context(*, total_agents: int, default_avg_reward: torch.Tensor):
         losses={},
         agent_step=0,
         epoch=0,
-        latest_saved_policy_epoch=0,
         timing_baseline={},
     )
     return context, stopwatch, curriculum
@@ -103,7 +102,6 @@ def test_context_checkpointer_restore_reinitializes_mismatched_avg_reward(caplog
     assert torch.equal(torch.isnan(context.state.avg_reward), torch.isnan(default_avg_reward))
     assert context.epoch == 200
     assert context.agent_step == 1_677_721_600
-    assert context.latest_saved_policy_epoch == 200
     assert stopwatch.loaded_state == ({"elapsed": 9.0}, True)
     assert curriculum.loaded_state == {"foo": "bar"}
     assert context.timing_baseline == {"agent_step": 1_677_721_600, "wall_time": 12.5}

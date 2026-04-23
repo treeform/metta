@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import torch
 
 from metta.rl.policy_assets import PolicyAssetConfig, PolicyAssetRegistry
-from metta.rl.training.evaluator import POLICY_NAME_MAX_LENGTH, Evaluator, EvaluatorConfig
+from metta.rl.training.evaluator import POLICY_NAME_MAX_LENGTH, Evaluator, EvaluatorConfig, _resolve_eval_policy_uri
 from metta.sim.simulation_config import SimulationConfig
 from mettagrid.config.mettagrid_config import MettaGridConfig
 from mettagrid.policy.policy import PolicySpec
@@ -156,3 +156,26 @@ def test_create_policy_version_disambiguates_normalized_run_names() -> None:
         )
         == "foo_bar"
     )
+
+
+def test_resolve_eval_policy_uri_requests_fresh_checkpoint_before_reading_latest_uri() -> None:
+    checkpoint_calls: list[tuple[str, int]] = []
+
+    context = SimpleNamespace(
+        policy_assets=_make_policy_assets(learner0=PolicyAssetConfig(run="eval-test")),
+        latest_policy_uris={"learner0": "file:///tmp/checkpoints/stale.zip"},
+    )
+
+    def _ensure_checkpoint_for_policy(policy_name: str, epoch: int) -> None:
+        checkpoint_calls.append(("trainer_state", epoch))
+        checkpoint_calls.append((policy_name, epoch))
+        context.latest_policy_uris["learner0"] = "file:///tmp/checkpoints/fresh.zip"
+
+    assert _resolve_eval_policy_uri(
+        context=context,
+        policy_name_override=None,
+        epoch=48,
+        evaluator_name="Evaluator",
+        ensure_checkpoint_for_policy=_ensure_checkpoint_for_policy,
+    ) == ("learner0", "file:///tmp/checkpoints/fresh.zip")
+    assert checkpoint_calls == [("trainer_state", 48), ("learner0", 48)]

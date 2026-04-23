@@ -182,7 +182,7 @@ class Trainer:
             run_name=self._run_name,
             curriculum=curriculum,
         )
-        self._context.policy_assets = policy_assets
+        self._context.trajectory_isolation = self._trajectory_isolation
 
         # Validate trajectory isolation references once all inputs exist.
         # This is cross-object validation: slice policy/loss names must exist in the policy registry / losses config.
@@ -221,13 +221,12 @@ class Trainer:
         try:
             while self._state.agent_step < self._cfg.total_timesteps:
                 self._train_epoch_callable()
+            self._distributed_helper.synchronize()
+            self._invoke_callback(TrainerCallback.TRAINING_COMPLETE)
 
         except Exception:
             self._invoke_callback(TrainerCallback.FAILURE)
             raise
-
-        self._distributed_helper.synchronize()
-        self._invoke_callback(TrainerCallback.TRAINING_COMPLETE)
 
     def _set_train_epoch_callable(self, fn: Callable[[], None]) -> None:
         self._train_epoch_callable = fn

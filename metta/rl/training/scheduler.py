@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 from typing import Any, Callable, Literal, Mapping, Optional, Sequence
 
 import numpy as np
@@ -260,6 +261,12 @@ class LossScheduler(TrainerComponent):
     def register(self, context) -> None:
         """Attach context and initialize gates for the very first rollout."""
         super().register(context)
+        for rule in self.config.rules:
+            if rule.target_path.startswith("training_env."):
+                raise ValueError(
+                    "Scheduler rules do not support training_env.* targets because the live training environment "
+                    "is already constructed before the scheduler runs."
+                )
 
         # Initialize rollout gates/hypers for epoch 0 before the first rollout
         self.apply(phase="rollout")
@@ -310,13 +317,18 @@ class LossScheduler(TrainerComponent):
                 if driver and hasattr(driver, "disable_supervisor"):
                     driver.disable_supervisor()
 
-        # 2) Apply unified rules (trainer + policy assets)
-        policy_asset_target = {"policy_assets": self.context.policy_assets.configs}
+        # 2) Apply unified rules against the supported config surface.
+        scheduler_root = SimpleNamespace(
+            trajectory_isolation=self.context.trajectory_isolation,
+            policy_assets=self.context.policy_assets.configs,
+        )
         for rule in self.config.rules:
-            if rule.target_path.startswith("policy_assets"):
-                rule.apply(obj=policy_asset_target, ctx=self.context)
-                continue
-            rule.apply(obj=self.context.config, ctx=self.context)
+            target = (
+                scheduler_root
+                if rule.target_path.startswith(("policy_assets", "trajectory_isolation"))
+                else self.context.config
+            )
+            rule.apply(obj=target, ctx=self.context)
 
         # Keep optimizer learning rate in sync with TrainerConfig if it changed.
         self._sync_optimizer_from_config()

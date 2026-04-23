@@ -41,11 +41,11 @@ class Checkpointer(TrainerComponent):
     ) -> None:
         super().__init__(epoch_interval=config.epoch_interval)
         self._master_only = True
-        self._config = config
         self._checkpoint_manager = checkpoint_manager
         self._distributed = distributed_helper
         self._policy_architecture: PolicyArchitecture | None = policy_architecture
         self._latest_policy_uri: Optional[str] = None
+        self._latest_saved_epoch: int | None = None
         self._policy_getter = policy_getter
         self._policy_name = policy_name
 
@@ -142,14 +142,17 @@ class Checkpointer(TrainerComponent):
             policy_spec_from_uri(normalized_uri)
 
     def on_epoch_end(self, epoch: int) -> None:
-        if not self._distributed.should_checkpoint():
-            return
-        self._save_policy(epoch)
+        self.ensure_checkpoint(epoch)
 
     def on_training_complete(self) -> None:
+        self.ensure_checkpoint(self.context.epoch)
+
+    def ensure_checkpoint(self, epoch: int) -> None:
         if not self._distributed.should_checkpoint():
             return
-        self._save_policy(self.context.epoch)
+        if self._latest_saved_epoch == epoch:
+            return
+        self._save_policy(epoch)
 
     def _save_policy(self, epoch: int) -> None:
         assert self._policy_getter is not None, "policy_getter is required after register()"
@@ -177,8 +180,8 @@ class Checkpointer(TrainerComponent):
             optimizer.train()
 
         self._latest_policy_uri = uri
+        self._latest_saved_epoch = epoch
         self.context.latest_policy_uris[self._policy_name] = uri
-        self.context.latest_saved_policy_epoch = epoch
 
         # Log latest checkpoint URI to wandb if available
         stats_reporter = getattr(self.context, "stats_reporter", None)

@@ -52,7 +52,6 @@ class TrainerState:
     training_env_window: Optional[TrainingEnvWindow] = None
     stopwatch_state: Optional[Dict[str, Any]] = None
     curriculum_state: Optional[Dict[str, Any]] = None
-    latest_saved_policy_epoch: int = 0
     loss_states: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -97,6 +96,7 @@ class ComponentContext:
         self.loss_run_gates: Dict[str, Dict[str, bool]] = {}
         self.loss_scheduler: Any | None = None
         self.current_slice_cfg: Any | None = None
+        self.trajectory_isolation: Any | None = None
 
         self.get_train_epoch_fn = get_train_epoch_fn
         self.set_train_epoch_fn = set_train_epoch_fn
@@ -148,14 +148,6 @@ class ComponentContext:
     @property
     def latest_policy_uris(self) -> Dict[str, Optional[str]]:
         return self.state.latest_policy_uris
-
-    @property
-    def latest_saved_policy_epoch(self) -> int:
-        return self.state.latest_saved_policy_epoch
-
-    @latest_saved_policy_epoch.setter
-    def latest_saved_policy_epoch(self, value: int) -> None:
-        self.state.latest_saved_policy_epoch = value
 
     # ------------------------------------------------------------------
     # Stats tracking

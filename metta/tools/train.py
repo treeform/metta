@@ -8,7 +8,7 @@ from collections import defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import torch
 from pydantic import Field
@@ -239,22 +239,6 @@ class TrainTool(Tool):
         if self.sandbox:
             self._apply_sandbox_config()
             logger.info("Running in sandbox mode (fast validation: 1M steps, epoch-1 checkpoints/evals)")
-
-        # Ensure we checkpoint whenever we evaluate by making checkpointer.epoch_interval
-        # a divisor of evaluator.epoch_interval
-        if (
-            self.evaluator.epoch_interval > 0
-            and self.checkpointer.epoch_interval > 0
-            and self.evaluator.epoch_interval % self.checkpointer.epoch_interval != 0
-        ):
-            logger.warning(
-                "evaluator.epoch_interval (%d) is not a multiple of checkpointer.epoch_interval (%d). "
-                "Adjusting checkpointer.epoch_interval to %d to ensure checkpoints occur during evaluations.",
-                self.evaluator.epoch_interval,
-                self.checkpointer.epoch_interval,
-                self.evaluator.epoch_interval,
-            )
-            self.checkpointer.epoch_interval = self.evaluator.epoch_interval
 
         if self.evaluator.evaluate_local:
             # suppress NCCL watchdog timeouts while ranks wait for master to complete evals
@@ -662,13 +646,20 @@ class TrainTool(Tool):
             )
 
         # Save trainer state before policy checkpoints so remote checkpoint bundles include the current context.
-        components.append(
-            ContextCheckpointer(
-                checkpoint_manager=checkpoint_manager,
-                distributed_helper=distributed_helper,
-                epoch_interval=self.checkpointer.epoch_interval,
-            )
+        context_checkpointer = ContextCheckpointer(
+            checkpoint_manager=checkpoint_manager,
+            distributed_helper=distributed_helper,
+            epoch_interval=self.checkpointer.epoch_interval,
         )
+        components.append(context_checkpointer)
+
+        policy_checkpointers: dict[str, Checkpointer] = {}
+
+        def ensure_checkpoint_for_policy(policy_name: str, epoch: int) -> None:
+            context_checkpointer.ensure_checkpoint(epoch)
+            policy_checkpointer = policy_checkpointers.get(policy_name)
+            if policy_checkpointer is not None:
+                policy_checkpointer.ensure_checkpoint(epoch)
 
         if distributed_helper.is_master():
             stats_config = self.stats_reporter.model_copy(update={"report_to_wandb": bool(wandb_run)})
@@ -688,16 +679,16 @@ class TrainTool(Tool):
                 if not asset.checkpoint:
                     continue
                 asset_checkpoint_manager = self._checkpoint_manager_for_asset(checkpoint_manager, asset)
-                components.append(
-                    Checkpointer(
-                        config=self.checkpointer,
-                        checkpoint_manager=asset_checkpoint_manager,
-                        distributed_helper=distributed_helper,
-                        policy_architecture=asset.architecture,
-                        policy_getter=lambda name=policy_name: policy_assets.get(name),
-                        policy_name=policy_name,
-                    )
+                checkpointer = Checkpointer(
+                    config=self.checkpointer,
+                    checkpoint_manager=asset_checkpoint_manager,
+                    distributed_helper=distributed_helper,
+                    policy_architecture=asset.architecture,
+                    policy_getter=lambda name=policy_name: policy_assets.get(name),
+                    policy_name=policy_name,
                 )
+                components.append(checkpointer)
+                policy_checkpointers[policy_name] = checkpointer
 
             self.evaluator = self.evaluator.model_copy(deep=True)
             components.append(
@@ -707,6 +698,7 @@ class TrainTool(Tool):
                     run_name=run_name,
                     stats_client=stats_client,
                     wandb_run=wandb_run,
+                    ensure_checkpoint_for_policy=ensure_checkpoint_for_policy,
                 )
             )
 
@@ -745,6 +737,7 @@ class TrainTool(Tool):
         run_name: str,
         stats_client: Optional[StatsClient],
         wandb_run: WandbRun | None,
+        ensure_checkpoint_for_policy: Callable[[str, int], None] | None = None,
     ) -> TrainerComponent:
         if self.evaluator.epoch_interval <= 0:
             return NoOpEvaluator()
@@ -759,6 +752,7 @@ class TrainTool(Tool):
                 device=device,
                 seed=self.system.seed,
                 wandb_run=wandb_run,
+                ensure_checkpoint_for_policy=ensure_checkpoint_for_policy,
             )
 
         return Evaluator(
@@ -768,6 +762,7 @@ class TrainTool(Tool):
             run_name=run_name,
             stats_client=stats_client,
             wandb_run=wandb_run,
+            ensure_checkpoint_for_policy=ensure_checkpoint_for_policy,
         )
 
     def _configure_torch_backends(self, *, device: torch.device) -> None:

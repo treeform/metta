@@ -6,7 +6,7 @@ import hashlib
 import logging
 import os
 import uuid
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import numpy as np
 import torch
@@ -97,6 +97,7 @@ def _resolve_eval_policy_uri(
     policy_name_override: str | None,
     epoch: int,
     evaluator_name: str,
+    ensure_checkpoint_for_policy: Callable[[str, int], None] | None = None,
 ) -> tuple[str, str] | None:
     trainable_policy_names = [
         name for name, cfg in context.policy_assets.configs.items() if cfg.trainable and cfg.optimizer is not None
@@ -127,6 +128,9 @@ def _resolve_eval_policy_uri(
             return None
         policy_name = trainable_policy_names[0]
 
+    if ensure_checkpoint_for_policy is not None:
+        ensure_checkpoint_for_policy(policy_name, epoch)
+
     policy_uri = context.latest_policy_uris[policy_name]
     if not policy_uri:
         logger.warning(
@@ -151,6 +155,7 @@ class Evaluator(TrainerComponent):
         run_name: str,
         stats_client: Optional[StatsClient] = None,
         wandb_run: Optional[WandbRun] = None,
+        ensure_checkpoint_for_policy: Callable[[str, int], None] | None = None,
     ):
         super().__init__()
         self._master_only = True
@@ -160,6 +165,7 @@ class Evaluator(TrainerComponent):
         self._run_name = run_name
         self._stats_client = stats_client
         self._wandb_run = wandb_run
+        self._ensure_checkpoint_for_policy = ensure_checkpoint_for_policy
         self._prev_epoch_for_evaluation: Optional[int] = None
 
         self._replay_dir = config.replay_dir or auto_replay_dir()
@@ -330,6 +336,7 @@ class Evaluator(TrainerComponent):
             policy_name_override=self._config.policy_name,
             epoch=epoch,
             evaluator_name="Evaluator",
+            ensure_checkpoint_for_policy=self._ensure_checkpoint_for_policy,
         )
         if resolved is None:
             return
@@ -360,6 +367,7 @@ class ExternalEvaluator(TrainerComponent):
         device: torch.device,
         seed: int,
         wandb_run: WandbRun | None = None,
+        ensure_checkpoint_for_policy: Callable[[str, int], None] | None = None,
     ) -> None:
         super().__init__(epoch_interval=config.epoch_interval)
         self._config = config
@@ -368,6 +376,7 @@ class ExternalEvaluator(TrainerComponent):
         self._device = device
         self._seed = seed
         self._wandb_run = wandb_run
+        self._ensure_checkpoint_for_policy = ensure_checkpoint_for_policy
         self._prev_epoch_for_evaluation: Optional[int] = None
         self._latest_payload: dict[str, float] | None = None
 
@@ -400,6 +409,7 @@ class ExternalEvaluator(TrainerComponent):
             policy_name_override=self._config.policy_name,
             epoch=epoch,
             evaluator_name="ExternalEvaluator",
+            ensure_checkpoint_for_policy=self._ensure_checkpoint_for_policy,
         )
         if resolved is None:
             return

@@ -49,6 +49,7 @@ class ContextCheckpointer(TrainerComponent):
         super().__init__(epoch_interval=epoch_interval)
         self._checkpoint_manager = checkpoint_manager
         self._distributed = distributed_helper
+        self._latest_saved_epoch: int | None = None
 
     # ------------------------------------------------------------------
     # Lifecycle helpers
@@ -93,7 +94,7 @@ class ContextCheckpointer(TrainerComponent):
         restored_epoch = int(payload.get("epoch", 0))
         context.agent_step = int(payload.get("agent_step", 0))
         context.epoch = restored_epoch
-        context.latest_saved_policy_epoch = restored_epoch
+        self._latest_saved_epoch = restored_epoch
 
         total_agents = int(context.experience.total_agents)
         device = context.experience.device
@@ -195,14 +196,16 @@ class ContextCheckpointer(TrainerComponent):
     # Callback entry-points
     # ------------------------------------------------------------------
     def on_epoch_end(self, epoch: int) -> None:  # type: ignore[override]
-        if not self._distributed.should_checkpoint():
-            return
-        self._save_state()
+        self.ensure_checkpoint(epoch)
 
     def on_training_complete(self) -> None:  # type: ignore[override]
+        self.ensure_checkpoint(self.context.epoch)
+
+    def ensure_checkpoint(self, epoch: int) -> None:
         if not self._distributed.should_checkpoint():
             return
-
+        if self._latest_saved_epoch == epoch:
+            return
         self._save_state()
 
     # ------------------------------------------------------------------
@@ -229,6 +232,7 @@ class ContextCheckpointer(TrainerComponent):
             curriculum_state=context.state.curriculum_state,
             loss_states=context.state.loss_states,
         )
+        self._latest_saved_epoch = context.epoch
 
         # Release references so we do not pin large GPU tensors between checkpoints
         context.state.loss_states = {}
