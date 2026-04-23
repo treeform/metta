@@ -163,27 +163,6 @@ def mock_dispatch_job(monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.fixture(autouse=True)
-def mock_episode_runner_registry(monkeypatch: pytest.MonkeyPatch):
-    """Keep /jobs/batch validation off the real GHCR registry in tests.
-
-    `_validate_episode_runner_images` asks GHCR which `compat-v{NN}` tags exist.
-    PRs that bump COMPAT_VERSION always hit a window before `compat-v{NEW}` is
-    published, so without this stub the v2 dispatch tests would fail on every
-    bump. Individual tests (e.g. test_job_routes.py) still override this patch
-    to exercise rejection paths.
-    """
-    from metta.common.compat_version import get_compat_version  # noqa: PLC0415
-
-    async def _list_compat_versions() -> list[str]:
-        return [get_compat_version()]
-
-    monkeypatch.setattr(
-        "metta.app_backend.routes.job_routes.list_available_episode_runner_compat_versions",
-        _list_compat_versions,
-    )
-
-
-@pytest.fixture(autouse=True)
 def mock_assay_dispatch(monkeypatch: pytest.MonkeyPatch):
     """Prevent real k8s dispatch from assay route job creation.
 
