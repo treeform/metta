@@ -16,6 +16,7 @@ Assumes any repo to publish is in packages/<repo>.
 """
 
 import argparse
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -33,6 +34,38 @@ def get_remote_url(package_name: str, *, use_https: bool = False) -> str:
     if use_https:
         return f"https://github.com/{METTA_GITHUB_ORGANIZATION}/{package_name}.git"
     return f"git@github.com:{METTA_GITHUB_ORGANIZATION}/{package_name}.git"
+
+
+def ensure_source_lfs_blobs_cached(source_path: Path) -> None:
+    """Populate the source repo's local LFS cache with all reachable blobs.
+
+    `git clone` only runs the LFS smudge filter for files in HEAD, so blobs
+    referenced solely by historical commits (e.g. files later deleted) are not
+    in the local cache on a fresh checkout. `git lfs fetch --all` pulls them
+    from upstream. Idempotent — a no-op if the cache is already complete.
+    """
+    print("Ensuring source LFS cache is complete (git lfs fetch --all origin)...")
+    subprocess.run(["git", "lfs", "fetch", "--all", "origin"], cwd=source_path, check=True)
+
+
+def copy_source_lfs_objects(source_path: Path, filtered_path: Path) -> None:
+    """Mirror the source repo's LFS object store into the filtered clone.
+
+    The filtered clone only has blobs smudged for its own HEAD; copying the full
+    source store ensures every blob referenced by history is available for the
+    child-repo push to upload. LFS objects are content-addressed, so overwriting
+    existing files is safe.
+    """
+    common_dir = Path(git.run_git_in_dir(source_path, "rev-parse", "--git-common-dir").strip())
+    if not common_dir.is_absolute():
+        common_dir = source_path / common_dir
+    src_lfs = common_dir / "lfs" / "objects"
+    if not src_lfs.is_dir():
+        print(f"No LFS object store at {src_lfs}; skipping LFS blob copy")
+        return
+    dst_lfs = filtered_path / ".git" / "lfs" / "objects"
+    print(f"Copying LFS blobs from {src_lfs} into filtered clone...")
+    shutil.copytree(src_lfs, dst_lfs, dirs_exist_ok=True)
 
 
 def transform_pyproject_for_external(filtered_path: Path) -> bool:
@@ -101,16 +134,22 @@ def sync_repo(
         print(f"Filter failed: {e}")
         sys.exit(1)
 
-    # Step 2: Transform pyproject.toml for external use
+    # Step 2: Make every historical LFS blob available to the filtered clone's
+    # pre-push hook. Fetch anything the source cache is missing from upstream,
+    # then mirror the full source store into the filtered clone.
+    ensure_source_lfs_blobs_cached(Path.cwd())
+    copy_source_lfs_objects(Path.cwd(), filtered_path)
+
+    # Step 3: Transform pyproject.toml for external use
     if transform_pyproject_for_external(filtered_path):
         print("Transformed pyproject.toml: replaced workspace sources with external sources")
 
-    # Step 3: Show what we got
+    # Step 4: Show what we got
     files = git.get_file_list(filtered_path)
     commits = git.get_commit_count(filtered_path)
     print(f"Result: {len(files)} files, {commits} commits")
 
-    # Step 4: Safety checks before push
+    # Step 5: Safety checks before push
     try:
         current_origin = git.run_git("remote", "get-url", "origin").strip()
         if current_origin and remote_url.rstrip("/").rstrip(".git") == current_origin.rstrip("/").rstrip(".git"):
@@ -121,7 +160,7 @@ def sync_repo(
     except Exception:
         pass  # No origin is fine
 
-    # Step 5: Find package-specific tags
+    # Step 6: Find package-specific tags
     tag_pattern = f"{package_name}-*"
     try:
         matching_tags = git.run_git_in_dir(filtered_path, "tag", "--list", tag_pattern).strip().splitlines()
@@ -137,7 +176,7 @@ def sync_repo(
     else:
         print(f"\nNo tags matching pattern '{tag_pattern}' found")
 
-    # Step 6: Push (with confirmations)
+    # Step 7: Push (with confirmations)
     print(f"\n{'DRY RUN: ' if dry_run else ''}Push to {remote_url} (branch: {target_branch})")
 
     if not dry_run and not skip_confirmation:
@@ -151,13 +190,14 @@ def sync_repo(
             print("Aborted")
             sys.exit(1)
 
-    # Step 7: Do the push
+    # Step 8: Do the push
     try:
         git.add_remote("production", remote_url, filtered_path)
 
-        # Allow pushing even when some historical LFS objects are missing locally.
-        # Files deleted from history (e.g. removed atlases) leave LFS pointers whose
-        # blobs the filtered clone may not have fetched; without this, pre-push fails.
+        # Safety net for the case where a blob is unreachable locally (e.g. GC'd
+        # from upstream LFS) but already present on the child remote from a
+        # previous push: the client skips the upload rather than failing, and
+        # the server accepts because it already has the object.
         git.run_git_in_dir(filtered_path, "config", "lfs.allowincompletepush", "true")
 
         # Push main branch. Use subprocess directly (not run_git_in_dir) because
