@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
+
 import { config } from "@observatory/config";
 
+import { SurfaceEmbed } from "../SurfaceEmbed";
 import { SurfaceNotConfigured, SurfacePageShell } from "../SurfacePageShell";
 
 export default function ChatpropPage() {
@@ -14,12 +17,11 @@ export default function ChatpropPage() {
 
   return (
     <SurfacePageShell>
-      <iframe
-        title="Chatprop"
-        src={config.chatpropUrl}
-        className="bg-background h-full w-full border-0"
-        referrerPolicy="no-referrer"
-      />
+      <SurfaceEmbed src={config.chatpropUrl} serviceName="Chatprop" />
     </SurfacePageShell>
   );
 }
+
+export const metadata: Metadata = {
+  title: "Chatprop | Softmax Dashboard",
+};

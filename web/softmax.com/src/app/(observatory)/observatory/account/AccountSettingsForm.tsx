@@ -123,7 +123,9 @@ export function AccountSettingsForm({
 
       <Card padding="md">
         <div className="space-y-5">
-          <h2 className="text-foreground text-2xl font-semibold">About You</h2>
+          <h2 className="text-foreground font-serif text-2xl font-semibold">
+            About You
+          </h2>
 
           <label className="block space-y-2">
             <span className="text-foreground text-sm font-medium">Name</span>
@@ -165,7 +167,7 @@ export function AccountSettingsForm({
 
       <Card padding="md">
         <div className="space-y-5">
-          <h2 className="text-foreground text-2xl font-semibold">
+          <h2 className="text-foreground font-serif text-2xl font-semibold">
             Communication Preferences
           </h2>
 
@@ -206,7 +208,7 @@ export function AccountSettingsForm({
       {(discordEnabled || discordUserId) && (
         <Card padding="md">
           <div className="space-y-4">
-            <h2 className="text-foreground text-2xl font-semibold">
+            <h2 className="text-foreground font-serif text-2xl font-semibold">
               Linked Accounts
             </h2>
 

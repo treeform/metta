@@ -6,7 +6,9 @@ import {
   Placement,
   useFloating,
   useHover,
+  useId,
   useInteractions,
+  useRole,
 } from "@floating-ui/react";
 import clsx from "clsx";
 import { FC, ReactNode, useState } from "react";
@@ -34,15 +36,25 @@ export const Tooltip: FC<{
   });
 
   const hover = useHover(context);
+  const role = useRole(context, { role: "tooltip" });
+  const id = useId();
 
-  const { getReferenceProps, getFloatingProps } = useInteractions([hover]);
+  const { getReferenceProps, getFloatingProps } = useInteractions([
+    hover,
+    role,
+  ]);
   return (
     <>
-      <span ref={refs.setReference} {...getReferenceProps()}>
+      <span
+        ref={refs.setReference}
+        {...getReferenceProps()}
+        aria-describedby={isOpen ? id : undefined}
+      >
         {children}
       </span>
       {isOpen && (
         <div
+          id={id}
           ref={refs.setFloating}
           {...getFloatingProps({
             style: floatingStyles,

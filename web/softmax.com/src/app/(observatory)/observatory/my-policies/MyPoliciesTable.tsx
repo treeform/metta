@@ -10,10 +10,11 @@ import {
   TH,
   TR,
 } from "@observatory/components/Table";
-import { formatVoRShort as formatVoR } from "@observatory/utils/formatVoR";
+import { formatVoRShort } from "@observatory/utils/formatVoR";
 import { formatDate, formatRelativeTime } from "@observatory/utils/datetime";
 import { buildPolicyDetailHref } from "@observatory/utils/buildPolicyDetailHref";
 import { formatPolicyVersion } from "@observatory/utils/format";
+import { SubmitPopover } from "@observatory/components/SubmitPopover";
 
 type PolicyEntry = {
   policy_version_id: string;
@@ -99,7 +100,7 @@ export function MyPoliciesTable({ policies }: { policies: PolicyEntry[] }) {
               Season
             </TH>
             <TH sorted={sortKey === "rank"} onSort={() => handleSort("rank")}>
-              Top Rank
+              Rank
             </TH>
             <TH sorted={sortKey === "vor"} onSort={() => handleSort("vor")}>
               VoR
@@ -138,23 +139,35 @@ export function MyPoliciesTable({ policies }: { policies: PolicyEntry[] }) {
                       </span>
                     </span>
                   ) : (
-                    <span className="text-foreground-muted">{"\u2014"}</span>
+                    <span className="text-foreground-muted font-serif text-xs italic">
+                      unranked
+                    </span>
                   )}
                 </TD>
                 <TD>
                   {policy.score != null ? (
                     <span className="font-medium">
-                      {formatVoR(policy.score)}
+                      {formatVoRShort(policy.score)}
                       {policy.rank != null && policy.totalRanked > 1 && (
-                        <span className="text-foreground-muted ml-1 text-xs font-normal">
+                        <span
+                          className="text-foreground-muted ml-1 text-xs font-normal"
+                          title={`Top ${Math.ceil((policy.rank / policy.totalRanked) * 100)}% of ranked policies`}
+                        >
                           P
                           {100 -
                             Math.ceil((policy.rank / policy.totalRanked) * 100)}
                         </span>
                       )}
                     </span>
+                  ) : policy.policy_name ? (
+                    <SubmitPopover
+                      policyName={policy.policy_name}
+                      seasonName={policy.seasonName}
+                    />
                   ) : (
-                    <span className="text-foreground-muted">{"\u2014"}</span>
+                    <span className="text-foreground-muted font-serif text-xs italic">
+                      pending
+                    </span>
                   )}
                 </TD>
                 <TD>
@@ -188,17 +201,33 @@ export function MyPoliciesTable({ policies }: { policies: PolicyEntry[] }) {
             </StyledLink>
             <div className="text-foreground-muted mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-sm">
               <span>{policy.seasonDisplayName}</span>
-              {policy.rank != null && (
+              {policy.rank != null ? (
                 <span className="text-foreground font-medium">
                   #{policy.rank}
+                  <span className="text-foreground-muted text-xs font-normal">
+                    /{policy.totalRanked}
+                  </span>
+                </span>
+              ) : (
+                <span className="text-foreground-muted font-serif text-xs italic">
+                  unranked
                 </span>
               )}
-              {policy.score != null && (
+              {policy.score != null ? (
                 <span>
                   VoR{" "}
                   <span className="text-foreground font-medium">
-                    {formatVoR(policy.score)}
+                    {formatVoRShort(policy.score)}
                   </span>
+                </span>
+              ) : policy.policy_name ? (
+                <SubmitPopover
+                  policyName={policy.policy_name}
+                  seasonName={policy.seasonName}
+                />
+              ) : (
+                <span className="text-foreground-muted font-serif text-xs italic">
+                  pending
                 </span>
               )}
               <span title={formatDate(policy.entered_at)}>

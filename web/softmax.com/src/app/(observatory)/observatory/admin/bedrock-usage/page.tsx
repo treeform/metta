@@ -228,7 +228,7 @@ export default function BedrockUsagePage() {
                     </TD>
                   </TR>
                   {expanded.has(group.email) &&
-                    group.models
+                    [...group.models]
                       .sort(
                         (a, b) =>
                           b.input_tokens +

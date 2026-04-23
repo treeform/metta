@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { config } from "@observatory/config";
 
 import { SurfaceEmbed } from "../SurfaceEmbed";
@@ -19,3 +21,7 @@ export default function TrainBoardPage() {
     </SurfacePageShell>
   );
 }
+
+export const metadata: Metadata = {
+  title: "Train Board | Softmax Dashboard",
+};

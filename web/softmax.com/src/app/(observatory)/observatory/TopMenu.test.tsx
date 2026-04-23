@@ -76,6 +76,9 @@ vi.mock("@floating-ui/react", () => ({
     getReferenceProps: () => ({}),
     getFloatingProps: () => ({}),
   }),
+  useRole: () => ({}),
+  useId: () => "test-tooltip-id",
+  useDismiss: () => ({}),
 }));
 
 vi.mock("@observatory/lib/debug/useDebugPanelVisible", () => ({

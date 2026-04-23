@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import clsx from "clsx";
 
 import { SoftmaxGuard } from "@observatory/components/SoftmaxGuard";
@@ -95,24 +96,24 @@ function stageStatusLabel(status: string): string {
 function stageStatusClasses(status: string): string {
   switch (status) {
     case "active":
-      return "bg-red-500/12 text-red-900 dark:bg-red-500/20 dark:text-red-100";
+      return "bg-ink-terracotta/12 text-ink-terracotta";
     case "complete":
-      return "bg-emerald-500/12 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100";
+      return "bg-ink-sage/12 text-ink-sage";
     case "pending":
     default:
-      return "bg-slate-500/12 text-slate-900 dark:bg-slate-500/20 dark:text-slate-100";
+      return "bg-foreground-muted/12 text-foreground-muted";
   }
 }
 
 function stageProgressFillClasses(status: string): string {
   switch (status) {
     case "active":
-      return "bg-gradient-to-r from-red-500 via-orange-400 to-amber-300";
+      return "bg-gradient-to-r from-ink-terracotta via-ink-gold to-ink-gold/60";
     case "complete":
-      return "bg-gradient-to-r from-emerald-500 to-sky-400";
+      return "bg-gradient-to-r from-ink-sage to-ink-navy";
     case "pending":
     default:
-      return "bg-gradient-to-r from-slate-400 to-slate-300 dark:from-slate-500 dark:to-slate-400";
+      return "bg-gradient-to-r from-foreground-muted/40 to-foreground-muted/25";
   }
 }
 
@@ -120,32 +121,28 @@ function stageToneClasses(tone: UniverseStageTone) {
   switch (tone) {
     case "playins":
       return {
-        badge:
-          "bg-amber-500/15 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100",
+        badge: "bg-ink-gold/15 text-ink-gold",
         border:
-          "border-amber-400/30 bg-gradient-to-b from-amber-500/16 to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] dark:border-amber-600/40 dark:from-amber-500/14",
+          "border-ink-gold/30 bg-gradient-to-b from-ink-gold/16 to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]",
       };
     case "sampling":
       return {
-        badge:
-          "bg-sky-500/15 text-sky-900 dark:bg-sky-500/20 dark:text-sky-100",
+        badge: "bg-ink-navy/15 text-ink-navy",
         border:
-          "border-sky-400/30 bg-gradient-to-b from-sky-500/16 to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] dark:border-sky-600/40 dark:from-sky-500/14",
+          "border-ink-navy/30 bg-gradient-to-b from-ink-navy/16 to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]",
       };
     case "playoffs":
       return {
-        badge:
-          "bg-emerald-500/15 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100",
+        badge: "bg-ink-sage/15 text-ink-sage",
         border:
-          "border-emerald-400/30 bg-gradient-to-b from-emerald-500/16 to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] dark:border-emerald-600/40 dark:from-emerald-500/14",
+          "border-ink-sage/30 bg-gradient-to-b from-ink-sage/16 to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]",
       };
     case "scoring":
     default:
       return {
-        badge:
-          "bg-slate-500/15 text-slate-900 dark:bg-slate-500/20 dark:text-slate-100",
+        badge: "bg-foreground-muted/15 text-foreground-muted",
         border:
-          "border-slate-400/30 bg-gradient-to-b from-slate-500/14 to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] dark:border-slate-600/40 dark:from-slate-500/12",
+          "border-foreground-muted/30 bg-gradient-to-b from-foreground-muted/14 to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]",
       };
   }
 }
@@ -153,11 +150,11 @@ function stageToneClasses(tone: UniverseStageTone) {
 function seasonStatusClasses(status: string) {
   switch (status) {
     case "in_progress":
-      return "border border-emerald-400/25 bg-emerald-500/14 text-emerald-900 dark:border-emerald-500/25 dark:bg-emerald-500/18 dark:text-emerald-100";
+      return "border border-ink-sage/25 bg-ink-sage/14 text-ink-sage";
     case "complete":
-      return "border border-ink-navy/20 bg-ink-navy/10 text-ink-navy dark:border-ink-navy/25 dark:bg-ink-navy/15 dark:text-slate-100";
+      return "border border-ink-navy/20 bg-ink-navy/10 text-ink-navy";
     default:
-      return "border border-slate-400/25 bg-slate-500/14 text-slate-900 dark:border-slate-500/25 dark:bg-slate-500/18 dark:text-slate-100";
+      return "border border-foreground-muted/25 bg-foreground-muted/14 text-foreground-muted";
   }
 }
 
@@ -485,13 +482,13 @@ export default async function UniversePage() {
             className="relative overflow-hidden rounded-[1.75rem] border-white/10 shadow-[0_28px_70px_-42px_rgba(15,23,42,0.8)] xl:col-start-1 xl:row-start-1 xl:h-full dark:bg-[radial-gradient(circle_at_top_left,rgba(59,130,246,0.16),transparent_30%),radial-gradient(circle_at_82%_18%,rgba(148,163,184,0.1),transparent_24%),linear-gradient(135deg,rgba(15,23,42,0.98),rgba(2,6,23,0.98))]"
             contentClassName="relative flex min-h-0 flex-col gap-4 p-4 xl:h-full"
           >
-            <div className="absolute top-0 right-0 h-36 w-36 rounded-full bg-sky-400/10 blur-3xl" />
-            <div className="absolute bottom-0 left-1/3 h-28 w-28 rounded-full bg-slate-300/10 blur-3xl dark:bg-slate-400/8" />
+            <div className="bg-ink-navy/10 absolute top-0 right-0 h-36 w-36 rounded-full blur-3xl" />
+            <div className="bg-foreground-muted/10 absolute bottom-0 left-1/3 h-28 w-28 rounded-full blur-3xl" />
             <div className="relative flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1 text-[11px] font-semibold tracking-[0.18em] text-red-900 uppercase dark:text-red-100">
+              <span className="border-ink-terracotta/30 bg-ink-terracotta/10 text-ink-terracotta inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold tracking-[0.18em] uppercase">
                 <span className="relative flex h-2.5 w-2.5">
-                  <span className="absolute inset-0 animate-ping rounded-full bg-red-500/65" />
-                  <span className="relative h-2.5 w-2.5 rounded-full bg-red-500" />
+                  <span className="bg-ink-terracotta/65 absolute inset-0 animate-ping rounded-full" />
+                  <span className="bg-ink-terracotta relative h-2.5 w-2.5 rounded-full" />
                 </span>
                 Most Recent Tournament
               </span>
@@ -500,7 +497,7 @@ export default async function UniversePage() {
                   mode: "tournament",
                 })}
                 theme="muted"
-                className="rounded-full border border-red-400/35 bg-red-500 px-3.5 py-1.5 text-xs font-semibold text-white no-underline shadow-[0_14px_34px_-24px_rgba(239,68,68,0.95)] transition-[background-color,transform,box-shadow] hover:-translate-y-px hover:bg-red-600 hover:text-white hover:shadow-[0_18px_40px_-24px_rgba(239,68,68,0.95)]"
+                className="border-ink-terracotta/35 bg-ink-terracotta rounded-full border px-3.5 py-1.5 text-xs font-semibold text-white no-underline shadow-[0_14px_34px_-24px_color-mix(in_srgb,var(--ink-terracotta)_95%,transparent)] transition-[background-color,transform,box-shadow] hover:-translate-y-px hover:text-white hover:shadow-[0_18px_40px_-24px_color-mix(in_srgb,var(--ink-terracotta)_95%,transparent)] hover:brightness-110"
               >
                 Live players
               </StyledLink>
@@ -518,7 +515,7 @@ export default async function UniversePage() {
                 {heroStats.map((stat) => (
                   <div
                     key={stat.label}
-                    className="flex min-h-[3.7rem] flex-col items-center justify-center gap-1 rounded-[1.05rem] border border-white/10 bg-white/55 px-2 py-2 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-sm dark:bg-slate-950/30"
+                    className="dark:bg-surface/30 flex min-h-[3.7rem] flex-col items-center justify-center gap-1 rounded-[1.05rem] border border-white/10 bg-white/55 px-2 py-2 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-sm"
                   >
                     <div className="text-foreground text-[1.2rem] leading-none font-semibold">
                       {stat.value}
@@ -625,10 +622,10 @@ export default async function UniversePage() {
             className="relative overflow-hidden rounded-[1.75rem] border-white/10 shadow-[0_28px_70px_-42px_rgba(15,23,42,0.8)] xl:col-start-2 xl:row-start-1 xl:h-full dark:bg-[radial-gradient(circle_at_top_right,rgba(56,189,248,0.16),transparent_28%),radial-gradient(circle_at_70%_18%,rgba(96,165,250,0.12),transparent_22%),linear-gradient(180deg,rgba(15,23,42,0.98),rgba(2,6,23,0.98))]"
             contentClassName="relative flex flex-col gap-4 p-4 xl:h-full"
           >
-            <div className="absolute top-0 left-1/2 h-32 w-32 -translate-x-1/2 rounded-full bg-sky-400/10 blur-3xl" />
+            <div className="bg-ink-navy/10 absolute top-0 left-1/2 h-32 w-32 -translate-x-1/2 rounded-full blur-3xl" />
             <div className="space-y-3">
               <div>
-                <div className="text-foreground text-2xl leading-tight font-bold">
+                <div className="text-foreground font-serif text-2xl leading-tight font-bold">
                   The Bracket
                 </div>
                 <p className="text-foreground-muted mt-1 text-xs">
@@ -636,7 +633,7 @@ export default async function UniversePage() {
                   field.
                 </p>
               </div>
-              <div className="rounded-[1.3rem] border border-white/8 bg-white/50 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] dark:bg-slate-950/22">
+              <div className="dark:bg-surface/22 rounded-[1.3rem] border border-white/8 bg-white/50 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
                 {chartSeries.length > 0 ? (
                   <PlayersStageScoreChart
                     stages={chartStages}
@@ -665,14 +662,14 @@ export default async function UniversePage() {
                           "w-[4.95rem] shrink-0 rounded-[1rem] border px-1.5 py-1.5 transition-transform",
                           tone.border,
                           card.status === "active"
-                            ? "border-red-500/40 shadow-[0_16px_30px_-22px_rgba(239,68,68,0.9)]"
+                            ? "border-ink-terracotta/40 shadow-[0_16px_30px_-22px_color-mix(in_srgb,var(--ink-terracotta)_90%,transparent)]"
                             : "",
                         )}
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span
                             className={clsx(
-                              "rounded-full px-1 py-0.5 text-[6.5px] font-semibold tracking-[0.1em] uppercase",
+                              "rounded-full px-1 py-0.5 text-[10px] font-semibold tracking-[0.1em] uppercase",
                               tone.badge,
                             )}
                           >
@@ -680,7 +677,7 @@ export default async function UniversePage() {
                           </span>
                           <span
                             className={clsx(
-                              "rounded-full px-1 py-0.5 text-[6.5px] font-semibold tracking-[0.1em] uppercase",
+                              "rounded-full px-1 py-0.5 text-[10px] font-semibold tracking-[0.1em] uppercase",
                               stageStatusClasses(card.status),
                             )}
                           >
@@ -692,10 +689,10 @@ export default async function UniversePage() {
                           </span>
                         </div>
                         <div className="mt-1 flex items-start justify-between gap-2">
-                          <h3 className="text-foreground text-[9.5px] leading-[0.9rem] font-semibold">
+                          <h3 className="text-foreground text-[11px] leading-[0.95rem] font-semibold">
                             {card.shortTitle}
                           </h3>
-                          <span className="text-foreground-muted rounded-full bg-white/40 px-1 py-0.5 text-[7.5px] font-medium dark:bg-white/[0.05]">
+                          <span className="text-foreground-muted rounded-full bg-white/40 px-1 py-0.5 text-[10px] font-medium dark:bg-white/[0.05]">
                             {card.index}
                           </span>
                         </div>
@@ -713,7 +710,7 @@ export default async function UniversePage() {
                             }}
                           />
                         </div>
-                        <div className="text-foreground-muted mt-1 space-y-0.5 text-[7.5px] leading-[0.75rem]">
+                        <div className="text-foreground-muted mt-1 space-y-0.5 text-[10px] leading-[0.85rem]">
                           <div className="bg-surface/75 rounded-md border border-white/6 px-1 py-0.5">
                             <span className="text-foreground font-semibold">
                               {formatOptionalCount(
@@ -766,3 +763,7 @@ export default async function UniversePage() {
     </SoftmaxGuard>
   );
 }
+
+export const metadata: Metadata = {
+  title: "Universe | Softmax Dashboard",
+};

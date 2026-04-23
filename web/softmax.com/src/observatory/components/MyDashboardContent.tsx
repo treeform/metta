@@ -5,6 +5,7 @@ import { QuickStatsBar } from "@observatory/components/QuickStatsBar";
 import { VoRGrowthChart } from "@observatory/components/VoRGrowthChart";
 import { deriveInsight } from "@observatory/lib/insights";
 import type {
+  FreeplayResultEntry,
   LeaderboardEntry,
   MyDashboardResponse,
   RecentMatchSummary,
@@ -54,14 +55,19 @@ export async function MyDashboardContent({
   dashboard: dashboardProp,
   leaderboard = [],
   enrichedMatches = [],
+  freeplayResults,
   liveSeasonNames,
   latestPolicyName,
+  heroBestVersion,
 }: {
   dashboard?: MyDashboardResponse;
   leaderboard?: LeaderboardEntry[];
   enrichedMatches?: SeasonMatchSummary[];
+  freeplayResults?: FreeplayResultEntry[];
   liveSeasonNames?: Set<string>;
   latestPolicyName?: string;
+  /** Backend-authoritative best version for the hero policy (from home summary). */
+  heroBestVersion?: { policyName: string; version: number } | null;
 } = {}) {
   const dashboard = dashboardProp ?? (await (await getRepo()).getMyDashboard());
   const communityStats = computeCommunityStats(leaderboard);
@@ -75,6 +81,7 @@ export async function MyDashboardContent({
   let insight = deriveInsight({
     policies: dashboard.policies,
     enrichedMatches,
+    freeplayResults,
   });
 
   const currentVersionRank = (() => {
@@ -116,8 +123,10 @@ export async function MyDashboardContent({
           policies={dashboard.policies}
           enrichedMatches={recentMatches}
           allMatches={enrichedMatches}
+          freeplayResults={freeplayResults}
           currentVersionRank={currentVersionRank}
           liveSeasonNames={liveSeasonNames}
+          heroBestVersion={heroBestVersion}
         />
         <Last24HoursCard matches={recentMatches} allMatches={enrichedMatches} />
       </div>

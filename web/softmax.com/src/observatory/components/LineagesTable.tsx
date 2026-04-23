@@ -13,11 +13,13 @@ import {
   TR,
 } from "@observatory/components/Table";
 import type {
+  FreeplayResultEntry,
   MyPolicySeason,
   MyPolicySummary,
   RecentMatchSummary,
   SeasonMatchSummary,
 } from "@observatory/lib/api";
+import { SubmitPopover } from "@observatory/components/SubmitPopover";
 import {
   policyOverviewRoute,
   policyRoute,
@@ -42,8 +44,31 @@ function findBestRankedSeason(
 
 function findBestVersion(
   policyName: string,
+  freeplayResults: FreeplayResultEntry[] | undefined,
   allMatches: SeasonMatchSummary[],
-): { version: number; avgScore: number } | null {
+): { version: number; score: number } | null {
+  // Use VoR from the freeplay leaderboard — the only reliable measure
+  // of competitive strength. Raw match scores vary by opponent/pool/map
+  // and are not comparable across versions.
+  if (freeplayResults && freeplayResults.length > 0) {
+    let best: { version: number; score: number } | null = null;
+    for (const r of freeplayResults) {
+      const entry = r.leaderboard;
+      if (
+        entry.policy.name === policyName &&
+        entry.policy.version != null &&
+        entry.matches > 0
+      ) {
+        if (best == null || entry.score > best.score) {
+          best = { version: entry.policy.version, score: entry.score };
+        }
+      }
+    }
+    if (best) return best;
+    // This policy has no freeplay entries — fall through to raw scores
+  }
+
+  // No freeplay data at all — fall back to raw match score averages.
   const versionScores = new Map<number, number[]>();
   for (const m of allMatches) {
     if (m.status !== "completed") continue;
@@ -59,11 +84,11 @@ function findBestVersion(
       }
     }
   }
-  let best: { version: number; avgScore: number } | null = null;
+  let best: { version: number; score: number } | null = null;
   for (const [version, scores] of versionScores) {
     const avg = scores.reduce((s, v) => s + v, 0) / scores.length;
-    if (best == null || avg > best.avgScore) {
-      best = { version, avgScore: avg };
+    if (best == null || avg > best.score) {
+      best = { version, score: avg };
     }
   }
   return best;
@@ -178,17 +203,23 @@ export function LineagesTable({
   policies,
   enrichedMatches,
   allMatches,
+  freeplayResults,
   currentVersionRank,
   liveSeasonNames,
+  heroBestVersion,
 }: {
   policies: MyPolicySummary[];
   enrichedMatches: RecentMatchSummary[];
   allMatches: SeasonMatchSummary[];
+  freeplayResults?: FreeplayResultEntry[];
   currentVersionRank?: { rank: number; total: number } | null;
   liveSeasonNames?: Set<string>;
+  /** Backend-authoritative best version for the hero policy. */
+  heroBestVersion?: { policyName: string; version: number } | null;
 }) {
   const [sortKey, setSortKey] = useState<SortKey>("matches");
   const [sortDesc, setSortDesc] = useState(true);
+  const [tableExpanded, setTableExpanded] = useState(false);
 
   if (policies.length === 0) return null;
 
@@ -208,32 +239,69 @@ export function LineagesTable({
 
   const rows = policies.map((p) => {
     const season = findBestRankedSeason(p.seasons);
-    const bestVersion = findBestVersion(p.policy_name, allMatches);
+    // Use backend-authoritative best version when available for this policy;
+    // otherwise fall back to client-side freeplay VoR computation.
+    const freeplayBest = findBestVersion(
+      p.policy_name,
+      freeplayResults,
+      allMatches,
+    );
+    const heroOverride =
+      heroBestVersion && heroBestVersion.policyName === p.policy_name
+        ? {
+            version: heroBestVersion.version,
+            score: freeplayBest?.score ?? 0,
+          }
+        : null;
+    const bestVersion = heroOverride ?? freeplayBest;
     const totalMatches = p.seasons.reduce((s, sz) => s + sz.match_count, 0);
     const recentScores = scoresByVersionId.get(p.latest_version_id) ?? [];
     const isBestCurrent =
-      bestVersion != null && bestVersion.version === p.latest_version;
+      freeplayBest != null && freeplayBest.version === p.latest_version;
     const isCurrent = p.policy_id === currentPolicyId;
 
-    // Compute per-version average scores, newest-first, for improvement streak
-    const versionScoreMap = new Map<number, number[]>();
-    for (const m of allMatches) {
-      if (m.status !== "completed") continue;
-      for (const pl of m.players) {
+    // Per-version scores for chips — prefer VoR from freeplay leaderboard
+    let versionAvgScores: number[] = [];
+    if (freeplayResults && freeplayResults.length > 0) {
+      const versionVoR: { version: number; score: number }[] = [];
+      for (const r of freeplayResults) {
+        const entry = r.leaderboard;
         if (
-          pl.policy.name === p.policy_name &&
-          pl.policy.version != null &&
-          pl.score != null
+          entry.policy.name === p.policy_name &&
+          entry.policy.version != null &&
+          entry.matches > 0
         ) {
-          const scores = versionScoreMap.get(pl.policy.version) ?? [];
-          scores.push(pl.score);
-          versionScoreMap.set(pl.policy.version, scores);
+          versionVoR.push({
+            version: entry.policy.version,
+            score: entry.score,
+          });
         }
       }
+      versionAvgScores = versionVoR
+        .sort((a, b) => b.version - a.version)
+        .map((v) => v.score);
     }
-    const versionAvgScores = [...versionScoreMap.entries()]
-      .sort(([a], [b]) => b - a) // newest version first
-      .map(([, scores]) => scores.reduce((s, v) => s + v, 0) / scores.length);
+    if (versionAvgScores.length === 0) {
+      // Fallback to raw match scores when no freeplay data
+      const versionScoreMap = new Map<number, number[]>();
+      for (const m of allMatches) {
+        if (m.status !== "completed") continue;
+        for (const pl of m.players) {
+          if (
+            pl.policy.name === p.policy_name &&
+            pl.policy.version != null &&
+            pl.score != null
+          ) {
+            const scores = versionScoreMap.get(pl.policy.version) ?? [];
+            scores.push(pl.score);
+            versionScoreMap.set(pl.policy.version, scores);
+          }
+        }
+      }
+      versionAvgScores = [...versionScoreMap.entries()]
+        .sort(([a], [b]) => b - a)
+        .map(([, scores]) => scores.reduce((s, v) => s + v, 0) / scores.length);
+    }
 
     const allChips = computeChips({
       recentScores,
@@ -241,15 +309,22 @@ export function LineagesTable({
       totalRanked: season?.total_ranked ?? 0,
       currentVersionScore: versionAvgScores[0] ?? null,
       previousVersionScore: versionAvgScores[1] ?? null,
-      scoreStddev: null,
       matchCount: season?.match_count ?? 0,
       bestVersionIsCurrent: isBestCurrent,
       versionCount: p.version_count,
       versionAvgScores,
     });
-    const chips = isCurrent
-      ? allChips
-      : allChips.filter((c) => c.type !== "improving");
+    // Hide misleading chips: "improving" and "new-best" only make sense
+    // when the current version IS the best version. A streak that hasn't
+    // recovered the peak, or "new best" while an older version is better,
+    // are both misleading.
+    const chips = allChips.filter((c) =>
+      c.type === "improving"
+        ? isCurrent && isBestCurrent
+        : c.type === "new-best"
+          ? isBestCurrent
+          : true,
+    );
     const playing = isPlaying(p.policy_name, allMatches);
     // Only show seasons that are currently live (in_progress)
     const liveSeasons = p.seasons.filter(
@@ -305,6 +380,11 @@ export function LineagesTable({
     }
   };
 
+  const MAX_COLLAPSED = 5;
+  const canCollapse = sorted.length > MAX_COLLAPSED;
+  const visibleRows =
+    canCollapse && !tableExpanded ? sorted.slice(0, MAX_COLLAPSED) : sorted;
+
   return (
     <div>
       <h2 className="text-foreground mb-3 text-lg font-semibold">Lineages</h2>
@@ -343,7 +423,7 @@ export function LineagesTable({
             </TH>
           </TableHeader>
           <TableBody>
-            {sorted.map(
+            {visibleRows.map(
               ({
                 policy: p,
                 season,
@@ -444,7 +524,7 @@ export function LineagesTable({
                         )}
                       </span>
                     ) : (
-                      <span className="text-foreground-muted">{"\u2014"}</span>
+                      <SubmitPopover policyName={p.policy_name} />
                     )}
                   </TD>
                 </TR>
@@ -453,6 +533,14 @@ export function LineagesTable({
           </TableBody>
         </Table>
       </div>
+      {canCollapse && (
+        <button
+          onClick={() => setTableExpanded((e) => !e)}
+          className="text-foreground-muted hover:text-foreground mt-2 cursor-pointer text-xs"
+        >
+          {tableExpanded ? "Show less" : `Show all ${sorted.length} policies`}
+        </button>
+      )}
     </div>
   );
 }

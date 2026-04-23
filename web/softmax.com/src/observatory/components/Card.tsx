@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { FC, PropsWithChildren, ReactNode } from "react";
 
 export const Card: FC<
@@ -5,7 +6,7 @@ export const Card: FC<
     title?: ReactNode;
     padding?: "sm" | "md";
   }>
-> = ({ children, title }) => {
+> = ({ children, title, padding }) => {
   return (
     <div>
       {title && (
@@ -13,7 +14,15 @@ export const Card: FC<
           {title}
         </h2>
       )}
-      <div>{children}</div>
+      <div
+        className={clsx(
+          padding === "sm" && "p-3",
+          padding === "md" && "p-5",
+          !padding && "p-4",
+        )}
+      >
+        {children}
+      </div>
     </div>
   );
 };

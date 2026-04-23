@@ -3,7 +3,6 @@ export type ChipType =
   | "rising"
   | "top10"
   | "regressed"
-  | "consistent"
   | "new-best"
   | "comeback";
 
@@ -23,7 +22,6 @@ export type Chip = {
  * @param totalRanked - Total ranked policies in the season
  * @param currentVersionScore - Average score for the current/latest version, or null
  * @param previousVersionScore - Average score for the previous version, or null
- * @param scoreStddev - Standard deviation of scores, or null
  * @param matchCount - Total number of completed matches
  */
 export function computeChips(params: {
@@ -32,7 +30,6 @@ export function computeChips(params: {
   totalRanked: number;
   currentVersionScore: number | null;
   previousVersionScore: number | null;
-  scoreStddev: number | null;
   matchCount: number;
   bestVersionIsCurrent?: boolean;
   versionCount?: number;
@@ -46,7 +43,6 @@ export function computeChips(params: {
     totalRanked,
     currentVersionScore,
     previousVersionScore,
-    scoreStddev,
     matchCount,
     bestVersionIsCurrent,
     versionCount,
@@ -98,12 +94,16 @@ export function computeChips(params: {
     chips.push({ type: "regressed", label: "Regressed", tone: "warning" });
   }
 
-  // New best: current > previous (and both exist)
+  // New best: current version beats ALL previous versions (historical best)
+  const bestPriorScore =
+    versionAvgScores && versionAvgScores.length >= 2
+      ? Math.max(...versionAvgScores.slice(1))
+      : previousVersionScore;
   if (
     currentVersionScore != null &&
-    previousVersionScore != null &&
-    currentVersionScore > previousVersionScore &&
-    currentVersionScore - previousVersionScore > 0.1
+    bestPriorScore != null &&
+    currentVersionScore > bestPriorScore &&
+    currentVersionScore - bestPriorScore > 0.1
   ) {
     chips.push({ type: "new-best", label: "New best", tone: "positive" });
   }
@@ -117,11 +117,6 @@ export function computeChips(params: {
     matchCount >= 5
   ) {
     chips.push({ type: "comeback", label: "Comeback", tone: "positive" });
-  }
-
-  // Consistent: low stddev with enough matches
-  if (scoreStddev != null && scoreStddev < 0.5 && matchCount >= 10) {
-    chips.push({ type: "consistent", label: "Consistent", tone: "neutral" });
   }
 
   // Return at most 2 chips, prioritized by array order

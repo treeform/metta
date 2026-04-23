@@ -84,6 +84,7 @@ export default async function PlayersPage({
     ? await repo.getSeasonPolicies(seasonName, { mine: true })
     : [];
   const myPolicyIds = myPolicies.map((p) => p.policy.id);
+  const myFirstPolicyName = myPolicies[0]?.policy.name;
   const existingPolicyVersionIds = new Set(policies.map((p) => p.policy.id));
   const selectedStage = stageContext.selectedStage;
   const selectedFlowStage = selectedStage
@@ -399,7 +400,7 @@ export default async function PlayersPage({
               </p>
               <CopyCodeBlock
                 label="Submit a new version from Claude Code"
-                code='cogames upload --policy "class=your.PolicyClass" --name "$USER.my-policy"'
+                code={`cogames upload --policy "class=your.PolicyClass" --name "${myFirstPolicyName ?? "$USER.my-policy"}" --season "${seasonName}"`}
               />
             </div>
           ) : (
@@ -408,7 +409,9 @@ export default async function PlayersPage({
                 <span className="font-semibold">Join the tournament</span> —
                 build a policy in Claude Code, then submit it:
               </p>
-              <CopyCodeBlock code='cogames upload --policy "class=your.PolicyClass" --name "$USER.my-policy"' />
+              <CopyCodeBlock
+                code={`cogames upload --policy "class=your.PolicyClass" --name "$USER.my-policy" --season "${seasonName}"`}
+              />
             </div>
           )}
           <PlayersSortableTable

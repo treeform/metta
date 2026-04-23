@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import {
   createLoader,
   parseAsInteger,
@@ -98,3 +99,7 @@ export default async function EpisodeJobsPage({
     </div>
   );
 }
+
+export const metadata: Metadata = {
+  title: "Episode Jobs | Softmax Dashboard",
+};

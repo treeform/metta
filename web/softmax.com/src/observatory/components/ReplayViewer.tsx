@@ -52,7 +52,7 @@ export const ReplayViewer: FC<ReplayViewerProps> = ({
       {label ? <SmallHeader>{label}</SmallHeader> : null}
       <div
         className="border-border w-full overflow-hidden rounded border bg-black"
-        style={{ minHeight: "480px", height, maxHeight: "80vh" }}
+        style={{ height: `min(${height}px, 80vh)`, minHeight: "240px" }}
       >
         <iframe
           src={normalized}

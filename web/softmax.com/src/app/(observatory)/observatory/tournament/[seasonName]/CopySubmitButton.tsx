@@ -1,15 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { buildSubmitCommand } from "@observatory/utils/buildSubmitCommand";
 
-const SUBMIT_COMMAND =
-  'cogames upload --policy "class=your.PolicyClass" --name "$USER.my-policy"';
-
-export function CopySubmitButton() {
+export function CopySubmitButton({
+  seasonName,
+  policyName,
+}: {
+  seasonName?: string;
+  policyName?: string;
+} = {}) {
   const [copied, setCopied] = useState(false);
+  const command = buildSubmitCommand(policyName, seasonName);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(SUBMIT_COMMAND);
+    await navigator.clipboard.writeText(command);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

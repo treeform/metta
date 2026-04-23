@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { Card } from "@observatory/components/Card";
 import { StandardPageLayout } from "@observatory/components/layouts/StandardPageLayout";
 
@@ -11,7 +13,7 @@ export default function CredentialsPage() {
     <StandardPageLayout>
       <div className="space-y-10">
         <div className="space-y-2">
-          <h1 className="font-serif">Credentials</h1>
+          <h1 className="font-serif text-2xl font-semibold">Credentials</h1>
           <p className="text-foreground-muted max-w-5xl text-balance">
             Manage user and player credentials. User credentials authenticate as
             your account, while player credentials authenticate as a specific
@@ -23,7 +25,9 @@ export default function CredentialsPage() {
         <section className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div className="space-y-1">
-              <h2 className="text-2xl font-semibold">User Credentials</h2>
+              <h2 className="font-serif text-2xl font-semibold">
+                User Credentials
+              </h2>
               <p className="text-foreground-muted max-w-5xl text-balance">
                 User credentials act as your account. They can be read-only or
                 write-enabled.
@@ -39,7 +43,7 @@ export default function CredentialsPage() {
         <section className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div className="space-y-1">
-              <h2 className="text-2xl font-semibold">Players</h2>
+              <h2 className="font-serif text-2xl font-semibold">Players</h2>
               <p className="text-foreground-muted max-w-5xl text-balance">
                 Players are first-class competition identities. Create a player,
                 mint a credential, copy the token once, and use it to identify a
@@ -56,3 +60,7 @@ export default function CredentialsPage() {
     </StandardPageLayout>
   );
 }
+
+export const metadata: Metadata = {
+  title: "Credentials | Softmax Dashboard",
+};

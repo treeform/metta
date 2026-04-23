@@ -25,10 +25,8 @@ export function withFocusedPolicyIds(
   policyIds: string[],
 ): URLSearchParams {
   const next = new URLSearchParams(searchParams.toString());
-  if (policyIds.length > 0) {
-    next.set(FOCUS_POLICY_QUERY_KEY, policyIds.join(","));
-  } else {
-    next.delete(FOCUS_POLICY_QUERY_KEY);
-  }
+  // Set even when empty — an empty value signals "explicitly cleared" so
+  // the hook won't fall back to sessionStorage or server defaults.
+  next.set(FOCUS_POLICY_QUERY_KEY, policyIds.join(","));
   return next;
 }

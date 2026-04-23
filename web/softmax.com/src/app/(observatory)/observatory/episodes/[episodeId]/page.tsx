@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Card } from "@observatory/components/Card";
@@ -54,12 +55,12 @@ export default async function EpisodeDetailPage(
           {formatRelativeTime(episode.created_at)}
         </span>
         {isSoftmaxTeamMember && episode.job_id && (
-          <a
+          <Link
             href={episodeJobsRoute({ jobId: episode.job_id })}
             className="text-ink-navy text-sm hover:underline"
           >
             Job: {episode.job_id.slice(0, 8)}
-          </a>
+          </Link>
         )}
       </div>
 
@@ -76,8 +77,8 @@ export default async function EpisodeDetailPage(
         </Card>
       )}
 
-      <div className="bg-surface border-border rounded-lg border shadow-sm">
-        <div className="space-y-6 p-5">
+      <Card padding="md">
+        <div className="space-y-6">
           <div>
             <SmallHeader>Tags</SmallHeader>
             {Object.keys(episode.tags).length === 0 ? (
@@ -102,7 +103,7 @@ export default async function EpisodeDetailPage(
             )}
           </div>
         </div>
-      </div>
+      </Card>
     </StandardPageLayout>
   );
 }

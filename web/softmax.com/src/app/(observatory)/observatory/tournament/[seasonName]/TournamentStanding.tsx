@@ -96,7 +96,10 @@ export async function TournamentStanding({
           {isComplete ? (
             <>This tournament is complete.</>
           ) : (
-            <CopySubmitButton />
+            <CopySubmitButton
+              seasonName={seasonName}
+              policyName={bestEntry.policy.name ?? undefined}
+            />
           )}
         </p>
       </div>
@@ -116,7 +119,8 @@ export async function TournamentStanding({
           <>This tournament is complete.</>
         ) : (
           <>
-            Submit a policy to join. <CopySubmitButton />
+            Submit a policy to join.{" "}
+            <CopySubmitButton seasonName={seasonName} />
           </>
         )}
       </p>

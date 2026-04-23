@@ -4,6 +4,7 @@ import "highcharts/esm/highcharts-more.js";
 
 import HighchartsReact from "highcharts-react-official";
 import Highcharts from "highcharts/esm/highcharts.js";
+import { useSearchParams } from "next/navigation";
 import { FC, useMemo, useState } from "react";
 
 import { getPolicyColor } from "./policyColor";
@@ -73,6 +74,16 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
 }) => {
   const [scoreMode, setScoreMode] = useState<ScoreMode>("percentile");
   const [hoveredPolicyId, setHoveredPolicyId] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+
+  // Highlight stages up to the selected stage from the URL param
+  const selectedStageKey = searchParams?.get("stage") ?? null;
+  const effectiveStages = useMemo(() => {
+    if (!selectedStageKey) return stages;
+    const idx = stages.findIndex((s) => s.key === selectedStageKey);
+    if (idx < 0) return stages;
+    return stages.map((s, i) => ({ ...s, selected: i <= idx }));
+  }, [stages, selectedStageKey]);
 
   const stageLabelByKey = useMemo(
     () => new Map(stages.map((stage) => [stage.key, stage.label] as const)),
@@ -176,6 +187,8 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
   const chartOptions = useMemo<Highcharts.Options>(() => {
     const chartSeries: Highcharts.SeriesOptionsType[] = [];
 
+    const totalStages = stages.length;
+
     series.forEach((policy, index) => {
       const isSelected = focusedPolicyIdSet.has(policy.policyId);
       const isFocused = hasFocusedPolicies && isSelected;
@@ -188,36 +201,76 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
       const strokeColor = isDimmed ? "var(--fg-muted)" : getPolicyColor(index);
       const lineSeriesId = `policy-${policy.policyId}`;
 
+      // Find the last stage this policy has data for
+      let lastDataIndex = -1;
+      for (let i = policy.points.length - 1; i >= 0; i--) {
+        if (policy.points[i].mean !== null) {
+          lastDataIndex = i;
+          break;
+        }
+      }
+      const wasEliminated =
+        lastDataIndex >= 0 && lastDataIndex < totalStages - 1;
+      // Count non-null data points — single-point policies need markers to be visible
+      const dataPointCount = policy.points.filter(
+        (p) => p.mean !== null,
+      ).length;
+
       chartSeries.push({
         type: "spline",
         id: lineSeriesId,
         name: policy.policyLabel,
-        data: policy.points.map((point, stageIndex) => ({
-          x: stageIndex,
-          y:
+        data: policy.points.map((point, stageIndex) => {
+          const y =
             scoreMode === "percentile"
               ? point.mean === null
                 ? null
                 : (normalizedByStage
                     .get(point.stageKey)
                     ?.values.get(policy.policyId) ?? null)
-              : point.mean,
-          custom: {
-            policyId: policy.policyId,
-            policyLabel: policy.policyLabel,
-            stageLabel: stageLabelByKey.get(point.stageKey) ?? point.stageKey,
-            rawMean: point.mean,
-            percentile:
-              point.mean === null
-                ? null
-                : (normalizedByStage
-                    .get(point.stageKey)
-                    ?.values.get(policy.policyId) ?? null),
-            p10: point.percentiles?.[10] ?? null,
-            p90: point.percentiles?.[90] ?? null,
-            matches: point.matches,
-          } satisfies ChartPointCustom,
-        })),
+              : point.mean;
+          const isLastPoint = stageIndex === lastDataIndex && wasEliminated;
+          return {
+            x: stageIndex,
+            y,
+            custom: {
+              policyId: policy.policyId,
+              policyLabel: policy.policyLabel,
+              stageLabel: stageLabelByKey.get(point.stageKey) ?? point.stageKey,
+              rawMean: point.mean,
+              percentile:
+                point.mean === null
+                  ? null
+                  : (normalizedByStage
+                      .get(point.stageKey)
+                      ?.values.get(policy.policyId) ?? null),
+              p10: point.percentiles?.[10] ?? null,
+              p90: point.percentiles?.[90] ?? null,
+              matches: point.matches,
+            } satisfies ChartPointCustom,
+            // Eliminated marker: × at the last data point
+            marker:
+              isLastPoint && (isHighlighted || isFocused)
+                ? {
+                    enabled: true,
+                    symbol: "diamond",
+                    radius: isFocused ? 6 : 4,
+                    fillColor: strokeColor,
+                    lineColor: strokeColor,
+                    lineWidth: 2,
+                  }
+                : dataPointCount === 1 &&
+                    point.mean !== null &&
+                    (isHighlighted || isFocused)
+                  ? {
+                      enabled: true,
+                      symbol: "circle",
+                      radius: isFocused ? 6 : 4,
+                      fillColor: strokeColor,
+                    }
+                  : undefined,
+          };
+        }),
         color: strokeColor,
         lineWidth: isFocused ? 4 : isHighlighted ? 3 : 1.5,
         opacity: isDimmed ? 0.18 : isHighlighted ? 1 : 0.72,
@@ -312,36 +365,38 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
         backgroundColor: "transparent",
         height: chartHeight,
         animation: false,
-        spacingTop: 14,
+        spacingTop: 4,
         spacingRight: 20,
         spacingBottom: 10,
         spacingLeft: 16,
         marginLeft: 72,
-        marginBottom: 52,
+        marginBottom: 80,
       },
       title: { text: undefined },
       credits: { enabled: false },
       legend: { enabled: false },
       xAxis: {
-        categories: stages.map((stage) => stage.label),
+        categories: effectiveStages.map((stage) => stage.label),
         lineColor: "var(--border-subtle)",
         tickColor: "var(--border-subtle)",
-        plotBands: stages
+        plotBands: effectiveStages
           .map((stage, i) =>
             stage.selected
               ? {
                   from: i - 0.5,
                   to: i + 0.5,
-                  color: "rgba(26, 56, 117, 0.06)",
+                  color: "color-mix(in srgb, var(--ink-navy) 6%, transparent)",
                 }
               : null,
           )
           .filter(Boolean) as Highcharts.XAxisPlotBandsOptions[],
         labels: {
-          y: 18,
+          rotation: -35,
+          y: 20,
           style: {
             color: "var(--fg-muted)",
-            fontSize: "12px",
+            fontSize: "11px",
+            fontFamily: "'Merriweather', serif",
           },
         },
       },
@@ -425,6 +480,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
     series,
     stageLabelByKey,
     stages,
+    effectiveStages,
     toggleFocusedPolicy,
     chartHeight,
     yAxisDigits,
@@ -436,7 +492,7 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
   }
 
   return (
-    <div className="border-border flex flex-col overflow-hidden border-t border-b">
+    <div className="border-border flex h-full flex-col overflow-hidden border-t border-b">
       <div className="border-border flex items-center justify-end gap-2 border-b px-3 py-2">
         <button
           type="button"
@@ -464,9 +520,9 @@ export const PlayersStageScoreChart: FC<PlayersStageScoreChartProps> = ({
         </button>
       </div>
       <div
-        className="w-full"
+        className="min-h-0 w-full flex-1"
         onMouseLeave={() => setHoveredPolicyId(null)}
-        style={{ height: chartHeight ?? 420 }}
+        style={{ minHeight: chartHeight ?? 320 }}
       >
         <HighchartsReact
           highcharts={Highcharts}

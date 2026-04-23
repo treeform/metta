@@ -47,10 +47,14 @@ export const LinkTabs: FC<LinkTabsProps> = ({
   }
 
   const hrefWithStage = (href: string): string => {
-    if (!selectedStage) return href;
     const [path, query = ""] = href.split("?");
     const nextParams = new URLSearchParams(query);
-    nextParams.set("stage", selectedStage);
+    if (selectedStage) nextParams.set("stage", selectedStage);
+    // Preserve focus_policy when navigating back to the players tab
+    const focusPolicy = searchParams?.get("focus_policy");
+    if (focusPolicy !== null && path.endsWith("/players")) {
+      nextParams.set("focus_policy", focusPolicy);
+    }
     const nextQuery = nextParams.toString();
     return nextQuery ? `${path}?${nextQuery}` : path;
   };

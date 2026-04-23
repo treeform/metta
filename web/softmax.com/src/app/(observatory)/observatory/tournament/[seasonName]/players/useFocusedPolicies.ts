@@ -1,13 +1,39 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import {
   FOCUS_POLICY_QUERY_KEY,
   parseFocusedPolicyIds,
   withFocusedPolicyIds,
 } from "./focusPolicyQuery";
+
+const SESSION_KEY_PREFIX = "focus_policy:";
+
+function readSessionFocusedIds(pathname: string): string[] {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY_PREFIX + pathname);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSessionFocusedIds(pathname: string, ids: string[]) {
+  try {
+    if (ids.length > 0) {
+      sessionStorage.setItem(
+        SESSION_KEY_PREFIX + pathname,
+        JSON.stringify(ids),
+      );
+    } else {
+      sessionStorage.removeItem(SESSION_KEY_PREFIX + pathname);
+    }
+  } catch {
+    // sessionStorage unavailable
+  }
+}
 
 type UseFocusedPoliciesArgs = {
   initialFocusedPolicyIds?: string[];
@@ -37,13 +63,25 @@ export function useFocusedPolicies({
   );
 
   const focusedPolicyIds = useMemo(() => {
-    const rawPolicyIds = parseFocusedPolicyIds(
-      searchParams.get(FOCUS_POLICY_QUERY_KEY),
-    );
+    const raw = searchParams.get(FOCUS_POLICY_QUERY_KEY);
+    // If the URL param exists (even empty), the user explicitly set focus state —
+    // respect it without falling back to storage or defaults.
+    if (raw !== null) {
+      return parseFocusedPolicyIds(raw).filter((id) =>
+        validPolicyIdSet.has(id),
+      );
+    }
+    // No URL param (fresh navigation): fall back to sessionStorage, then server defaults
+    const sessionIds = readSessionFocusedIds(pathname);
     const basePolicyIds =
-      rawPolicyIds.length > 0 ? rawPolicyIds : initialFocusedPolicyIds;
+      sessionIds.length > 0 ? sessionIds : initialFocusedPolicyIds;
     return basePolicyIds.filter((policyId) => validPolicyIdSet.has(policyId));
-  }, [initialFocusedPolicyIds, searchParams, validPolicyIdSet]);
+  }, [initialFocusedPolicyIds, pathname, searchParams, validPolicyIdSet]);
+
+  // Persist to sessionStorage so selections survive tab switches
+  useEffect(() => {
+    writeSessionFocusedIds(pathname, focusedPolicyIds);
+  }, [pathname, focusedPolicyIds]);
 
   const focusedPolicyIdSet = useMemo(
     () => new Set(focusedPolicyIds),

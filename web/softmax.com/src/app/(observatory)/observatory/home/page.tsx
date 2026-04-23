@@ -219,13 +219,22 @@ type HeaderStatus =
       prevVersion: number;
     };
 
+type HeroPolicy = {
+  policy_name: string | null;
+  policy_version: number | null;
+  policy_version_id: string;
+  /** Pre-computed from best_policy — avoids leaderboard re-derivation */
+  rank?: number;
+  seasonName?: string;
+};
+
 /** Renders inline status text for the h1 sentence (no wrapper element). */
 function HeaderStatusInline({
   status,
-  latestUploadedPolicy,
+  heroPolicy,
 }: {
   status: HeaderStatus | null;
-  latestUploadedPolicy: NonNullable<MyHomeSummary["latest_uploaded_policy"]>;
+  heroPolicy: HeroPolicy;
 }) {
   if (!status) return <>.</>;
 
@@ -269,7 +278,7 @@ function HeaderStatusInline({
         {" "}
         is new. Your previous best,{" "}
         <Link
-          href={buildPolicyDetailHref(latestUploadedPolicy.policy_name, {
+          href={buildPolicyDetailHref(heroPolicy.policy_name, {
             version: status.prevVersion,
           })}
           className="ink-link"
@@ -313,12 +322,50 @@ async function fetchSharedData(
     homeSummary.current_season_name ??
     null;
 
-  const [freeplayResults, recentMatches] = displaySeasonRef
-    ? await Promise.all([
-        repo.getFreeplayResults(displaySeasonRef, { all_versions: true }),
-        repo.getSeasonMatches(displaySeasonRef, { limit: 1000 }),
-      ])
-    : [[] as FreeplayResultEntry[], [] as SeasonMatchSummary[]];
+  // Fetch user match history (needed for userSeasonNames below)
+  const allUserVersions = await repo.getPolicyVersions({
+    mine: true,
+    limit: 2000,
+  });
+  const userVersionIds = allUserVersions.entries.map((v) => v.id);
+  const userSeasonNames = new Set<string>();
+  for (const p of dashboard.policies) {
+    for (const s of p.seasons) {
+      userSeasonNames.add(s.season_name);
+    }
+  }
+  if (displaySeasonRef) userSeasonNames.add(displaySeasonRef);
+
+  // Fetch freeplay results from ALL user seasons so VoR data covers every
+  // tournament type the user has entered (not just the display season).
+  const freeplaySeasons = [...userSeasonNames];
+  if (displaySeasonRef && !freeplaySeasons.includes(displaySeasonRef)) {
+    freeplaySeasons.push(displaySeasonRef);
+  }
+  const [freeplayArrays, recentMatches] = await Promise.all([
+    Promise.all(
+      freeplaySeasons.map((sn) =>
+        repo
+          .getFreeplayResults(sn, { all_versions: true })
+          .catch(() => [] as FreeplayResultEntry[]),
+      ),
+    ),
+    displaySeasonRef
+      ? repo.getSeasonMatches(displaySeasonRef, { limit: 50000 })
+      : ([] as SeasonMatchSummary[]),
+  ]);
+  // Merge freeplay results, keeping the best score per policy version ID
+  const bestByVersionId = new Map<string, FreeplayResultEntry>();
+  for (const arr of freeplayArrays) {
+    for (const r of arr) {
+      const vid = r.leaderboard.policy.id;
+      const existing = bestByVersionId.get(vid);
+      if (!existing || r.leaderboard.score > existing.leaderboard.score) {
+        bestByVersionId.set(vid, r);
+      }
+    }
+  }
+  const freeplayResults = [...bestByVersionId.values()];
 
   // Build leaderboard: best played version per lineage, sorted by score
   // Filter matches > 0 BEFORE inserting so lineages with only unplayed
@@ -328,11 +375,7 @@ async function fetchSharedData(
     const name = r.leaderboard.policy.name;
     if (!name || r.leaderboard.matches <= 0) continue;
     const existing = bestPlayedByLineage.get(name);
-    if (
-      !existing ||
-      (r.leaderboard.policy.version ?? 0) >
-        (existing.leaderboard.policy.version ?? 0)
-    ) {
+    if (!existing || r.leaderboard.score > existing.leaderboard.score) {
       bestPlayedByLineage.set(name, r);
     }
   }
@@ -343,25 +386,11 @@ async function fetchSharedData(
     ...r.leaderboard,
     rank: i + 1,
   }));
-
-  // Fetch user match history
-  const allUserVersions = await repo.getPolicyVersions({
-    mine: true,
-    limit: 200,
-  });
-  const userVersionIds = allUserVersions.entries.map((v) => v.id);
-  const userSeasonNames = new Set<string>();
-  for (const p of dashboard.policies) {
-    for (const s of p.seasons) {
-      userSeasonNames.add(s.season_name);
-    }
-  }
-  if (displaySeasonRef) userSeasonNames.add(displaySeasonRef);
   const userMatchArrays = await Promise.all(
     [...userSeasonNames].map((seasonName) =>
       userVersionIds.length > 0
         ? repo.getSeasonMatches(seasonName, {
-            limit: 2000,
+            limit: 50000,
             policy_version_ids: userVersionIds,
           })
         : ([] as SeasonMatchSummary[]),
@@ -391,23 +420,20 @@ type SharedData = Awaited<ReturnType<typeof fetchSharedData>>;
 
 /** Async: fetches enriched data then renders inline header status. */
 async function AsyncHeaderStatus({
+  heroPolicy,
   dashboard,
-  homeSummary,
   seasons,
   sharedDataPromise,
 }: {
+  heroPolicy: HeroPolicy;
   dashboard: MyDashboardResponse;
-  homeSummary: MyHomeSummary;
   seasons: SeasonSummary[];
   sharedDataPromise: Promise<SharedData>;
 }) {
-  const latestUploadedPolicy = homeSummary.latest_uploaded_policy;
-  if (!latestUploadedPolicy) return <>.</>;
-
   const { leaderboard, enrichedMatches } = await sharedDataPromise;
 
   let status = computeHeaderStatus({
-    latestUploadedPolicy,
+    heroPolicy,
     dashboard,
     seasons,
     leaderboard,
@@ -418,12 +444,7 @@ async function AsyncHeaderStatus({
     status = { type: "awaiting" };
   }
 
-  return (
-    <HeaderStatusInline
-      status={status}
-      latestUploadedPolicy={latestUploadedPolicy}
-    />
-  );
+  return <HeaderStatusInline status={status} heroPolicy={heroPolicy} />;
 }
 
 function DashboardSkeleton() {
@@ -448,21 +469,21 @@ function DashboardSkeleton() {
 }
 
 function computeHeaderStatus({
-  latestUploadedPolicy,
+  heroPolicy,
   dashboard,
   seasons,
   leaderboard,
   enrichedMatches,
 }: {
-  latestUploadedPolicy: NonNullable<MyHomeSummary["latest_uploaded_policy"]>;
+  heroPolicy: HeroPolicy;
   dashboard: MyDashboardResponse;
   seasons: SeasonSummary[];
   leaderboard: LeaderboardEntry[];
   enrichedMatches: SeasonMatchSummary[];
 }): HeaderStatus | null {
-  const policyName = latestUploadedPolicy.policy_name;
-  const policyVersion = latestUploadedPolicy.policy_version;
-  const latestVersionId = latestUploadedPolicy.policy_version_id;
+  const policyName = heroPolicy.policy_name;
+  const policyVersion = heroPolicy.policy_version;
+  const latestVersionId = heroPolicy.policy_version_id;
 
   const seasonByName = new Map(seasons.map((s) => [s.name, s]));
   const liveSeasonNames = new Set(
@@ -476,6 +497,21 @@ function computeHeaderStatus({
     const mode = seasonMode(season?.tournament_type ?? "freeplay");
     return seasonRoute(seasonName, { mode });
   };
+
+  // Short-circuit: if heroPolicy already carries rank from best_policy, use it
+  if (heroPolicy.rank != null && heroPolicy.seasonName && latestPolicy) {
+    for (const s of latestPolicy.seasons) {
+      if (s.retired || !liveSeasonNames.has(s.season_name)) continue;
+      return {
+        type: "ranked",
+        rank: heroPolicy.rank,
+        totalRanked: leaderboard.length || s.total_ranked,
+        seasonName: s.season_name,
+        poolName: s.pool_name,
+        seasonHref: findLiveSeasonHref(s.season_name),
+      };
+    }
+  }
 
   // Match by policy_version_id (more reliable than name+version)
   const versionMatches = enrichedMatches.filter((m) =>
@@ -564,6 +600,7 @@ async function EnrichedDashboard({
   seasons: SeasonSummary[];
   sharedDataPromise: Promise<SharedData>;
 }) {
+  const bestPolicy = homeSummary.best_policy;
   const latestUploadedPolicy = homeSummary.latest_uploaded_policy;
   const {
     repo,
@@ -603,13 +640,28 @@ async function EnrichedDashboard({
   }
   allMatches.sort((a, b) => a.created_at.localeCompare(b.created_at));
 
+  // Prefer best-ranked policy name so the lineages table highlights
+  // the competitively relevant policy, not just the latest upload.
+  const heroPolicyName =
+    bestPolicy?.policy_name ?? latestUploadedPolicy?.policy_name ?? undefined;
+
+  const heroBestVersion =
+    bestPolicy?.policy_name != null && bestPolicy.policy_version != null
+      ? {
+          policyName: bestPolicy.policy_name,
+          version: bestPolicy.policy_version,
+        }
+      : null;
+
   return (
     <MyDashboardContent
       dashboard={dashboard}
       leaderboard={leaderboard}
       enrichedMatches={allMatches}
+      freeplayResults={freeplayResults}
       liveSeasonNames={liveSeasonNames}
-      latestPolicyName={latestUploadedPolicy?.policy_name ?? undefined}
+      latestPolicyName={heroPolicyName}
+      heroBestVersion={heroBestVersion}
     />
   );
 }
@@ -633,6 +685,18 @@ export default async function HomePage() {
   if (dashboard.policies.length > 0) {
     const firstName = getFirstName(currentUser?.name ?? session.user?.name);
     const latestUploadedPolicy = homeSummary.latest_uploaded_policy;
+    // Prefer the best-ranked policy for the headline. A #1 rank
+    // is more newsworthy than a freshly uploaded policy awaiting matches.
+    const bestPolicy = homeSummary.best_policy;
+    const heroPolicy: HeroPolicy | null = bestPolicy
+      ? {
+          policy_name: bestPolicy.policy_name,
+          policy_version: bestPolicy.policy_version,
+          policy_version_id: bestPolicy.policy_version_id,
+          rank: bestPolicy.rank,
+          seasonName: bestPolicy.season_name,
+        }
+      : latestUploadedPolicy;
     const sharedDataPromise = fetchSharedData(dashboard, homeSummary, seasons);
 
     return (
@@ -640,24 +704,24 @@ export default async function HomePage() {
         <h1 className="text-foreground max-w-4xl font-serif text-[1.65rem] leading-[1.15] font-semibold md:text-[2.1rem]">
           Hi{" "}
           <span className="text-ink-navy dark:text-ink-navy">{firstName}</span>.{" "}
-          {latestUploadedPolicy ? (
+          {heroPolicy ? (
             <>
               Your current policy{" "}
               <Link
-                href={buildPolicyDetailHref(latestUploadedPolicy.policy_name, {
-                  version: latestUploadedPolicy.policy_version,
+                href={buildPolicyDetailHref(heroPolicy.policy_name, {
+                  version: heroPolicy.policy_version,
                 })}
                 className="ink-link"
               >
                 {formatPolicyName(
-                  latestUploadedPolicy.policy_name,
-                  latestUploadedPolicy.policy_version,
+                  heroPolicy.policy_name,
+                  heroPolicy.policy_version,
                 )}
               </Link>
               <Suspense fallback={<>.</>}>
                 <AsyncHeaderStatus
+                  heroPolicy={heroPolicy}
                   dashboard={dashboard}
-                  homeSummary={homeSummary}
                   seasons={seasons}
                   sharedDataPromise={sharedDataPromise}
                 />
@@ -720,8 +784,7 @@ export default async function HomePage() {
         };
       })()
     : null;
-  const starterUploadCommand =
-    'cogames upload --policy "class=cogames.policy.starter_agent.StarterPolicy" --name "$USER.my-first-policy"';
+  const starterUploadCommand = `cogames upload --policy "class=cogames.policy.starter_agent.StarterPolicy" --name "$USER.my-first-policy"${currentSeason ? ` --season "${currentSeason.name}"` : ""}`;
 
   const currentSeasonMatches = currentSeason
     ? await repo.getSeasonMatches(currentSeason.name, { limit: 24 })
@@ -956,76 +1019,43 @@ export default async function HomePage() {
               </InkSection>
 
               <InkSection numeral="II." title="How It Works">
-                <section className="p-0">
-                  <div className="mt-0 space-y-1">
-                    <div
-                      className="bg-surface rounded-xl p-4"
-                      style={{ boxShadow: "0 8px 18px rgba(0, 0, 0, 0.06)" }}
-                    >
-                      <div
-                        className="text-foreground"
-                        style={{
-                          font: "700 clamp(1.12rem, 2.2vw, 1.32rem)/1.02 'Merriweather Sans', sans-serif",
-                        }}
-                      >
-                        1. Players submit policies to a season.
-                      </div>
-                      <p className="text-foreground-muted m-0 mt-2 text-sm">
-                        Seasons have multiple stages. Policies that do well
-                        enough in each stage advance to the next one.
-                      </p>
-                    </div>
-
-                    <div className="text-foreground-muted flex items-center justify-center gap-2 py-0 text-sm font-medium">
-                      <span className="h-px flex-1 bg-current/20" />
-                      <span className="text-lg">↓</span>
-                      <span className="h-px flex-1 bg-current/20" />
-                    </div>
-
-                    <div
-                      className="bg-surface rounded-xl p-4"
-                      style={{ boxShadow: "0 8px 18px rgba(0, 0, 0, 0.06)" }}
-                    >
-                      <div
-                        className="text-foreground"
-                        style={{
-                          font: "700 clamp(1.12rem, 2.2vw, 1.32rem)/1.02 'Merriweather Sans', sans-serif",
-                        }}
-                      >
-                        2. Policies play matches with each other.
-                      </div>
-                      <p className="text-foreground-muted m-0 mt-2 text-sm">
-                        Policies are tested with different teammate combinations
-                        and opponents.
-                      </p>
-                    </div>
-
-                    <div className="text-foreground-muted flex items-center justify-center gap-2 py-0 text-sm font-medium">
-                      <span className="h-px flex-1 bg-current/20" />
-                      <span className="text-lg">↓</span>
-                      <span className="h-px flex-1 bg-current/20" />
-                    </div>
-
-                    <div
-                      className="bg-surface rounded-xl p-4"
-                      style={{ boxShadow: "0 8px 18px rgba(0, 0, 0, 0.06)" }}
-                    >
-                      <div
-                        className="text-foreground"
-                        style={{
-                          font: "700 clamp(1.12rem, 2.2vw, 1.32rem)/1.02 'Merriweather Sans', sans-serif",
-                        }}
-                      >
-                        3. Policies are ranked by team performance.
-                      </div>
-                      <p className="text-foreground-muted m-0 mt-2 text-sm">
-                        Policies are ranked by how much they improve their team
-                        performance compared to the average policy (Value over
-                        Replacement).
-                      </p>
-                    </div>
-                  </div>
-                </section>
+                <ol className="text-foreground-muted m-0 list-none space-y-2 p-0 text-sm leading-relaxed">
+                  <li className="flex gap-2.5">
+                    <span className="text-foreground font-serif font-bold">
+                      1.
+                    </span>
+                    <span>
+                      <span className="text-foreground font-semibold">
+                        Submit policies to a season.
+                      </span>{" "}
+                      Seasons have multiple stages — policies that do well
+                      advance.
+                    </span>
+                  </li>
+                  <li className="flex gap-2.5">
+                    <span className="text-foreground font-serif font-bold">
+                      2.
+                    </span>
+                    <span>
+                      <span className="text-foreground font-semibold">
+                        Policies play matches.
+                      </span>{" "}
+                      Tested with different teammate combinations and opponents.
+                    </span>
+                  </li>
+                  <li className="flex gap-2.5">
+                    <span className="text-foreground font-serif font-bold">
+                      3.
+                    </span>
+                    <span>
+                      <span className="text-foreground font-semibold">
+                        Ranked by policy&apos;s contribution to team.
+                      </span>{" "}
+                      Value over Replacement measures how much a policy improves
+                      its team compared to the average.
+                    </span>
+                  </li>
+                </ol>
               </InkSection>
             </div>
 

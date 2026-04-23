@@ -6,6 +6,8 @@ import {
   flip,
   FloatingPortal,
   offset,
+  shift,
+  size,
   useClick,
   useDismiss,
   useFloating,
@@ -25,7 +27,19 @@ export const Dropdown: FC<
     open: isOpen,
     onOpenChange: setIsOpen,
     placement: "bottom-start",
-    middleware: [offset(4), flip()],
+    middleware: [
+      offset(4),
+      flip(),
+      shift({ padding: 8 }),
+      size({
+        padding: 8,
+        apply({ availableWidth, elements }) {
+          Object.assign(elements.floating.style, {
+            maxWidth: `${availableWidth}px`,
+          });
+        },
+      }),
+    ],
   });
 
   const click = useClick(context);

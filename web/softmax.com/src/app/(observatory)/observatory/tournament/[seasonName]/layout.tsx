@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { FC, Suspense } from "react";
 
+import { auth } from "@/lib/auth";
 import { type LinkTab, LinkTabs } from "@observatory/components/LinkTabs";
 import { Spinner } from "@observatory/components/Spinner";
 import { GameDescription } from "@observatory/components/tournament/GameDescription";
@@ -198,8 +199,42 @@ export default async function SeasonPage({
     rank: number;
     name: string | null;
     version: number | null;
+    policyId?: string;
   };
   const stagePodiums: Record<string, PodiumEntry[]> = {};
+
+  // Fetch user's season policies (needed for standings)
+  const session = await auth();
+  const userId = session?.user?.id ?? null;
+  const mySeasonPolicies = userId
+    ? await repo.getSeasonPolicies(seasonName, { mine: true })
+    : [];
+  const myPolicyIds = new Set(mySeasonPolicies.map((p) => p.policy.id));
+
+  type UserStandingEntry = {
+    policyId: string;
+    name: string | null;
+    version: number | null;
+    rank: number;
+    totalRanked: number;
+    /** Short label for the furthest stage reached */
+    stageLabel: string;
+    stagePool: string;
+    stageIndex: number;
+    score: number | null;
+  };
+  let userStandings: UserStandingEntry[] = [];
+
+  // Build stage label lookup from stage flow
+  const stageFlowByPool = new Map(
+    (stageContext.progress?.stage_flow ?? []).map((s) => [s.input_pool, s]),
+  );
+  function shortStageLabel(pool: string): string {
+    const flow = stageFlowByPool.get(pool);
+    if (!flow) return pool;
+    const colonIdx = flow.name.indexOf(":");
+    return colonIdx > 0 ? flow.name.slice(colonIdx + 1).trim() : flow.name;
+  }
 
   // Per-stage top 3 from completed regular stages
   const completedRegularPools = stageContext.progress
@@ -216,18 +251,52 @@ export default async function SeasonPage({
       completedRegularPools.map((pool) =>
         repo
           .getSeasonStageLeaderboard(seasonName, "policy", pool)
-          .then((entries) => ({
-            pool,
-            top: entries.slice(0, 3).map((e, i) => ({
-              rank: i + 1,
-              name: e.policy.name,
-              version: e.policy.version,
-            })),
-          })),
+          .then((entries) => ({ pool, entries })),
       ),
     );
-    for (const { pool, top } of stageLeaderboards) {
-      stagePodiums[pool] = top;
+    for (const { pool, entries } of stageLeaderboards) {
+      stagePodiums[pool] = entries.slice(0, 5).map((e, i) => ({
+        rank: i + 1,
+        name: e.policy.name,
+        version: e.policy.version,
+        policyId: e.policy.id,
+      }));
+    }
+
+    // Track each user policy's furthest stage (highest stage index)
+    if (myPolicyIds.size > 0) {
+      const bestByPolicy = new Map<string, UserStandingEntry>();
+      for (const { pool, entries } of stageLeaderboards) {
+        const stageIndex = stageFlowByPool.get(pool)?.index ?? 0;
+        for (const e of entries) {
+          if (!myPolicyIds.has(e.policy.id)) continue;
+          const existing = bestByPolicy.get(e.policy.id);
+          const existingIndex = existing
+            ? (stageFlowByPool.get(
+                completedRegularPools.find(
+                  (p) => shortStageLabel(p) === existing.stageLabel,
+                ) ?? "",
+              )?.index ?? 0)
+            : -1;
+          if (!existing || stageIndex > existingIndex) {
+            bestByPolicy.set(e.policy.id, {
+              policyId: e.policy.id,
+              name: e.policy.name,
+              version: e.policy.version,
+              rank: e.rank,
+              totalRanked: entries.length,
+              stageLabel: shortStageLabel(pool),
+              stagePool: pool,
+              stageIndex,
+              score: e.score,
+            });
+          }
+        }
+      }
+      // Sort by furthest stage first (higher = better), then by rank within same stage
+      userStandings = [...bestByPolicy.values()].sort(
+        (a, b) => b.stageIndex - a.stageIndex || a.rank - b.rank,
+      );
     }
   }
 
@@ -238,13 +307,43 @@ export default async function SeasonPage({
       "score-policies",
       stageContext.scorePoliciesPool,
     )) as ScorePoliciesLeaderboardEntry[];
+
     stagePodiums[stageContext.scorePoliciesPool] = entries
-      .slice(0, 3)
+      .slice(0, 5)
       .map((e) => ({
         rank: e.rank,
         name: e.policy.name,
         version: e.policy.version,
+        policyId: e.policy.id,
       }));
+
+    // Override standings for policies that made it to score-policies
+    if (myPolicyIds.size > 0) {
+      const label = shortStageLabel(stageContext.scorePoliciesPool);
+      for (const e of entries) {
+        if (!myPolicyIds.has(e.policy.id)) continue;
+        const idx = userStandings.findIndex((s) => s.policyId === e.policy.id);
+        const scorePoliciesIndex =
+          (stageFlowByPool.get(stageContext.scorePoliciesPool)?.index ??
+            completedRegularPools.length) + 1;
+        const entry: UserStandingEntry = {
+          policyId: e.policy.id,
+          name: e.policy.name,
+          version: e.policy.version,
+          rank: e.rank,
+          totalRanked: entries.length,
+          stageLabel: label,
+          stagePool: stageContext.scorePoliciesPool,
+          stageIndex: scorePoliciesIndex,
+          score: e.placement_score,
+        };
+        if (idx >= 0) userStandings[idx] = entry;
+        else userStandings.push(entry);
+      }
+      userStandings.sort(
+        (a, b) => b.stageIndex - a.stageIndex || a.rank - b.rank,
+      );
+    }
   }
 
   return (
@@ -278,6 +377,7 @@ export default async function SeasonPage({
               started={stageContext.progress.started}
               stagePodiums={stagePodiums}
               scorePoliciesPool={stageContext.scorePoliciesPool ?? undefined}
+              userStandings={userStandings}
             />
           </Suspense>
           <Suspense fallback={<Spinner />}>

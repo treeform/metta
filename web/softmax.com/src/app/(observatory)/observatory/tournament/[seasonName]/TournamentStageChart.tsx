@@ -9,7 +9,7 @@ import {
   type PolicyStageSeries,
 } from "./players/PlayersStageScoreChart";
 import { getPlayerStages } from "@observatory/lib/tournament/api";
-import { stageFlowLabel, stageLabel } from "./stageSelection";
+import { stageLabel } from "./stageSelection";
 
 export async function TournamentStageChart({
   seasonName,
@@ -33,8 +33,8 @@ export async function TournamentStageChart({
     (progress.stage_flow ?? []).map((s) => [s.input_pool, s]),
   );
 
-  // Fetch leaderboards for all pools in parallel
-  const leaderboards = await Promise.all(
+  // Fetch leaderboards for all pools in parallel, drop empty stages
+  const allLeaderboards = await Promise.all(
     poolNames.map(async (poolName) => {
       const entries = await repo.getSeasonStageLeaderboard(
         seasonName,
@@ -44,15 +44,22 @@ export async function TournamentStageChart({
       return { poolName, entries };
     }),
   );
+  const leaderboards = allLeaderboards.filter((lb) => lb.entries.length > 0);
+  const activePoolNames = leaderboards.map((lb) => lb.poolName);
 
-  // Build stage labels
-  const stages = poolNames.map((poolName) => {
+  // Build short stage labels for the chart x-axis
+  const stages = activePoolNames.map((poolName) => {
     const flow = stageFlowByPool.get(poolName);
-    return {
-      key: poolName,
-      label: flow ? stageFlowLabel(flow) : stageLabel(poolName),
-      selected: false,
-    };
+    let label: string;
+    if (flow) {
+      const colonIdx = flow.name.indexOf(":");
+      const shortName =
+        colonIdx > 0 ? flow.name.slice(colonIdx + 1).trim() : flow.name;
+      label = `${flow.index}. ${shortName}`;
+    } else {
+      label = stageLabel(poolName);
+    }
+    return { key: poolName, label, selected: false };
   });
 
   // Collect all policies
@@ -94,7 +101,7 @@ export async function TournamentStageChart({
           : null,
         policyId,
       ),
-      points: poolNames.map((poolName) => {
+      points: activePoolNames.map((poolName) => {
         const entry = entryByPoolPolicy.get(poolName)?.get(policyId);
         if (!entry) {
           return {

@@ -1,8 +1,10 @@
-import { auth } from "@/lib/auth";
-import { getRepo } from "@observatory/lib/repo/server";
-import { formatVoR } from "@observatory/utils/formatVoR";
+import Link from "next/link";
 
+import { auth } from "@/lib/auth";
 import { CopyCodeBlock } from "@observatory/components/CopyCodeBlock";
+import { getRepo } from "@observatory/lib/repo/server";
+import { policyVersionRoute } from "@observatory/lib/routes";
+import { formatVoR } from "@observatory/utils/formatVoR";
 
 export async function FreeplayStanding({ seasonName }: { seasonName: string }) {
   const [repo, session] = await Promise.all([getRepo(), auth()]);
@@ -23,7 +25,9 @@ export async function FreeplayStanding({ seasonName }: { seasonName: string }) {
         <p className="text-foreground-muted text-sm">
           Submit a policy to join.
         </p>
-        <CopyCodeBlock code='cogames upload --policy "class=your.PolicyClass" --name "$USER.my-policy"' />
+        <CopyCodeBlock
+          code={`cogames upload --policy "class=your.PolicyClass" --name "$USER.my-policy" --season "${seasonName}"`}
+        />
       </div>
     );
   }
@@ -58,17 +62,20 @@ export async function FreeplayStanding({ seasonName }: { seasonName: string }) {
       <p className="text-foreground text-base font-semibold">
         {bestMyPolicy.leaderboard.policy.name && (
           <>
-            <span className="font-bold">
+            <Link
+              href={policyVersionRoute(bestMyPolicy.leaderboard.policy.id)}
+              className="ink-link font-bold"
+            >
               {bestMyPolicy.leaderboard.policy.name}
               {bestMyPolicy.leaderboard.policy.version != null &&
                 `:v${bestMyPolicy.leaderboard.policy.version}`}
-            </span>{" "}
+            </Link>{" "}
             &mdash;{" "}
           </>
         )}
         ranked #{myRank ?? "?"} of {results.length}.{" "}
         <span className="font-medium">
-          Score {formatVoR(bestMyPolicy.leaderboard.score)}
+          VoR {formatVoR(bestMyPolicy.leaderboard.score)}
         </span>
         {bestMyPolicy.leaderboard.matches > 0 && (
           <span className="text-foreground-muted font-normal">
@@ -79,10 +86,12 @@ export async function FreeplayStanding({ seasonName }: { seasonName: string }) {
       </p>
       {gapToNext && (
         <p className="text-foreground-muted text-sm">
-          {formatVoR(gapToNext.gap)} to reach #{gapToNext.rank}.
+          {formatVoR(gapToNext.gap)} VoR to reach #{gapToNext.rank}.
         </p>
       )}
-      <CopyCodeBlock code='cogames upload --policy "class=your.PolicyClass" --name "$USER.my-policy"' />
+      <CopyCodeBlock
+        code={`cogames upload --policy "class=your.PolicyClass" --name "${bestMyPolicy.leaderboard.policy.name ?? "$USER.my-policy"}" --season "${seasonName}"`}
+      />
     </div>
   );
 }

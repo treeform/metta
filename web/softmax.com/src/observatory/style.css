@@ -268,8 +268,7 @@ body {
   width: 4px;
 }
 .ink-scroll-y::-webkit-scrollbar-track {
-  background: #f8f6ef;
-  border-radius: 2px;
+  background: transparent;
 }
 .ink-scroll-y::-webkit-scrollbar-thumb {
   background: rgba(179, 110, 78, 0.25);
@@ -277,7 +276,22 @@ body {
 }
 .ink-scroll-y {
   scrollbar-width: thin;
-  scrollbar-color: rgba(179, 110, 78, 0.25) #f8f6ef;
+  scrollbar-color: rgba(179, 110, 78, 0.25) transparent;
+}
+.dark .ink-scroll-y::-webkit-scrollbar-thumb {
+  background: rgba(156, 163, 175, 0.3);
+}
+.dark .ink-scroll-y {
+  scrollbar-color: rgba(156, 163, 175, 0.3) transparent;
+}
+.dark .ink-scroll::-webkit-scrollbar-track {
+  background: var(--surface, #1a1a2e);
+}
+.dark .ink-scroll::-webkit-scrollbar-thumb {
+  background: rgba(156, 163, 175, 0.3);
+}
+.dark .ink-scroll {
+  scrollbar-color: rgba(156, 163, 175, 0.3) var(--surface, #1a1a2e);
 }
 
 /* react-select dark mode overrides */
