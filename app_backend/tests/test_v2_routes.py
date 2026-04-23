@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -19,7 +20,15 @@ from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2 import pipeline
 from metta.app_backend.v2.episode_requests import dispatch_episode_requests
-from metta.app_backend.v2.models import EpisodeRequest, League, LeaguePolicyMembership, PolicyPool, Round
+from metta.app_backend.v2.models import (
+    EpisodeRequest,
+    League,
+    LeaguePolicyMembership,
+    PolicyPool,
+    Round,
+    RoundResult,
+    RoundStatus,
+)
 from metta.app_backend.v2.pipeline import run_round_runner_once, run_submission_processor_once
 from metta.app_backend.v2.seed import seed as seed_v2
 from metta.common.compat_version import get_compat_version
@@ -504,6 +513,249 @@ def test_v2_league_submission_rejects_player_id_in_request_body(
         },
     )
     assert response.status_code == 422, response.text
+
+
+def test_v2_league_division_ladder_returns_member_counts(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+
+    second_division_response = test_client.post(
+        "/v2/divisions",
+        headers=softmax_headers,
+        json={"league_id": graph["league_id"], "name": "Beta", "level": 2},
+    )
+    assert second_division_response.status_code == 200, second_division_response.text
+    second_division_id = second_division_response.json()["id"]
+
+    empty = test_client.get(f"/v2/leagues/{graph['league_id']}/division-ladder", headers=softmax_headers)
+    assert empty.status_code == 200
+    empty_rows = empty.json()
+    assert [r["name"] for r in empty_rows] == ["Alpha", "Beta"]
+    assert [r["member_count"] for r in empty_rows] == [0, 0]
+
+    first_membership = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": graph["division_id"],
+            "policy_version_id": seeded_v2_dependencies["policy_version_id"],
+        },
+    )
+    assert first_membership.status_code == 200, first_membership.text
+
+    second_policy = asyncio.run(
+        _create_policy_version_for_existing_player("test-user", seeded_v2_dependencies["player_id"])
+    )
+    second_membership = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": second_division_id,
+            "policy_version_id": second_policy["policy_version_id"],
+        },
+    )
+    assert second_membership.status_code == 200, second_membership.text
+
+    response = test_client.get(f"/v2/leagues/{graph['league_id']}/division-ladder", headers=softmax_headers)
+    assert response.status_code == 200, response.text
+    rows = response.json()
+    by_name = {row["name"]: row for row in rows}
+    assert by_name["Alpha"]["member_count"] == 1
+    assert by_name["Beta"]["member_count"] == 1
+    assert rows[0]["level"] < rows[1]["level"]
+
+
+def test_v2_league_division_ladder_counts_distinct_players_regression(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    """Regression: division-ladder member_count must count distinct players,
+    not membership rows. A player with multiple active policy versions in the
+    same division would otherwise be counted multiple times."""
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+
+    first_membership = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": graph["division_id"],
+            "policy_version_id": seeded_v2_dependencies["policy_version_id"],
+        },
+    )
+    assert first_membership.status_code == 200, first_membership.text
+
+    second_policy = asyncio.run(
+        _create_policy_version_for_existing_player("test-user", seeded_v2_dependencies["player_id"])
+    )
+    second_membership = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": graph["division_id"],
+            "policy_version_id": second_policy["policy_version_id"],
+        },
+    )
+    assert second_membership.status_code == 200, second_membership.text
+
+    # Confirm the setup: two active memberships, same (league, division, player).
+    memberships_resp = test_client.get(
+        f"/v2/league-policy-memberships?division_id={graph['division_id']}&active_only=true",
+        headers=softmax_headers,
+    )
+    assert memberships_resp.status_code == 200
+    active = memberships_resp.json()
+    assert len(active) == 2
+    assert {m["player"]["id"] for m in active} == {seeded_v2_dependencies["player_id"]}
+
+    # Ladder should count the single unique player, not the two memberships.
+    response = test_client.get(f"/v2/leagues/{graph['league_id']}/division-ladder", headers=softmax_headers)
+    assert response.status_code == 200, response.text
+    rows = response.json()
+    by_name = {row["name"]: row for row in rows}
+    assert by_name["Alpha"]["member_count"] == 1
+
+
+def test_v2_division_leaderboard_group_by_player_with_recent_rounds(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+
+    rival = asyncio.run(_create_policy_version("test-user"))
+
+    membership_response = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": graph["division_id"],
+            "policy_version_id": seeded_v2_dependencies["policy_version_id"],
+        },
+    )
+    assert membership_response.status_code == 200, membership_response.text
+    membership_id = membership_response.json()["id"]
+
+    rival_membership_response = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": graph["division_id"],
+            "policy_version_id": rival["policy_version_id"],
+        },
+    )
+    assert rival_membership_response.status_code == 200, rival_membership_response.text
+
+    async def seed_rounds_and_results() -> None:
+        async with db_session() as session:
+            division_uuid = (
+                await session.execute(
+                    select(LeaguePolicyMembership.division_id).where(
+                        LeaguePolicyMembership.league_policy_membership_id == membership_id
+                    )
+                )
+            ).scalar_one()
+
+            now = datetime.now(UTC)
+            round_one = Round(
+                division_id=division_uuid,
+                round_number=1,
+                commissioner_key="manual",
+                status=RoundStatus.completed,
+                started_at=now - timedelta(minutes=10),
+                completed_at=now - timedelta(minutes=9),
+            )
+            round_two = Round(
+                division_id=division_uuid,
+                round_number=2,
+                commissioner_key="manual",
+                status=RoundStatus.completed,
+                started_at=now - timedelta(minutes=5),
+                completed_at=now - timedelta(minutes=4),
+            )
+            round_three = Round(
+                division_id=division_uuid,
+                round_number=3,
+                commissioner_key="manual",
+                status=RoundStatus.running,
+                started_at=now,
+            )
+            session.add_all([round_one, round_two, round_three])
+            await session.flush()
+
+            session.add_all(
+                [
+                    RoundResult(
+                        round_id=round_one.id,
+                        policy_version_id=UUID(seeded_v2_dependencies["policy_version_id"]),
+                        rank=1,
+                        score=58.0,
+                    ),
+                    RoundResult(
+                        round_id=round_one.id,
+                        policy_version_id=UUID(rival["policy_version_id"]),
+                        rank=2,
+                        score=30.0,
+                    ),
+                    RoundResult(
+                        round_id=round_two.id,
+                        policy_version_id=UUID(seeded_v2_dependencies["policy_version_id"]),
+                        rank=1,
+                        score=52.0,
+                    ),
+                    RoundResult(
+                        round_id=round_two.id,
+                        policy_version_id=UUID(rival["policy_version_id"]),
+                        rank=2,
+                        score=40.0,
+                    ),
+                ]
+            )
+            await session.commit()
+
+    asyncio.run(seed_rounds_and_results())
+
+    # Default (policy_version) grouping — one entry per policy_version, no recent rounds.
+    pv_response = test_client.get(
+        f"/v2/divisions/{graph['division_id']}/leaderboard",
+        headers=softmax_headers,
+    )
+    assert pv_response.status_code == 200, pv_response.text
+    pv_entries = pv_response.json()
+    assert len(pv_entries) == 2
+    assert all(e["policy_version_id"] is not None for e in pv_entries)
+    assert all(e["recent_rounds"] is None for e in pv_entries)
+
+    # Player grouping with recent rounds.
+    player_response = test_client.get(
+        f"/v2/divisions/{graph['division_id']}/leaderboard?group_by=player&include_recent_rounds=3",
+        headers=softmax_headers,
+    )
+    assert player_response.status_code == 200, player_response.text
+    entries = player_response.json()
+    assert len(entries) == 2
+    assert entries[0]["player_id"] == seeded_v2_dependencies["player_id"]
+    assert entries[0]["policy_version_id"] is None
+    assert entries[0]["avg_score"] == 55.0  # (58 + 52) / 2
+    assert entries[0]["rounds_played"] == 2
+    assert entries[0]["best_rank"] == 1
+
+    my_recent = entries[0]["recent_rounds"]
+    assert [r["round_number"] for r in my_recent] == [3, 2, 1]
+    live = next(r for r in my_recent if r["round_number"] == 3)
+    assert live["status"] == "running"
+    assert live["rank"] is None
+    completed_two = next(r for r in my_recent if r["round_number"] == 2)
+    assert completed_two["rank"] == 1
 
 
 def test_v2_create_round_rejects_unknown_mod(

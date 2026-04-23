@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -58,7 +59,7 @@ describe("V2Explorer", () => {
     vi.unstubAllGlobals();
   });
 
-  it("opts the shell and native selects into the warm v2 chrome", async () => {
+  it("renders the Softmax Universe shell and reveals the round creation form", async () => {
     const fetchMock = vi.fn((input: string | URL | Request) => {
       const url = typeof input === "string" ? input : input.toString();
       const body = FETCH_RESPONSES.get(url);
@@ -80,19 +81,38 @@ describe("V2Explorer", () => {
     if (!(shell instanceof HTMLElement)) {
       throw new Error("Expected the v2 shell root element.");
     }
-    expect(shell.style.colorScheme).toBe("light");
+    expect(shell.classList.contains("observatory-v2")).toBe(true);
+    expect(screen.getByText("Softmax Universe")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Divisions/ })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /Rounds/ }));
-    fireEvent.click(screen.getByTitle("Create Round"));
+    const aside = container.querySelector("aside");
+    if (!(aside instanceof HTMLElement)) {
+      throw new Error("Expected the v2 sidebar.");
+    }
+    const navLabels = within(aside)
+      .getAllByRole("button")
+      .map((button) =>
+        button.textContent?.replace(/\d+/g, "").replace(/\s+/g, " ").trim(),
+      )
+      .filter((label) => label && label !== "Refresh data");
+    expect(navLabels).toEqual([
+      "You",
+      "Leagues",
+      "XP Requests",
+      "Overview",
+      "Relationship Map",
+    ]);
+
+    // Rounds is no longer a top-level tab in the sidebar; reach it via the hash.
+    window.location.hash = "#tab=rounds";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Create round/ })).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Create round/ }));
 
     await waitFor(() =>
       expect(screen.getAllByRole("combobox").length).toBeGreaterThan(0),
     );
-    const className =
-      screen.getAllByRole("combobox")[0]?.getAttribute("class") ?? "";
-
-    expect(className).toContain("appearance-none");
-    expect(className).toContain("[color-scheme:light]");
-    expect(className).toContain("[background-image:url");
   });
 });

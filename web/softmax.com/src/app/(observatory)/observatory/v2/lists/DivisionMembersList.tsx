@@ -2,6 +2,7 @@
 
 import { TD } from "@observatory/components/Table";
 
+import { ChampionBadge } from "../components/primitives";
 import { ListPanel } from "../components/ListPanel";
 import { formatDate, StatusTag } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
@@ -32,13 +33,7 @@ export function DivisionMembersList() {
             </TD>
             <TD>{membership.league.name}</TD>
             <TD>{membership.division.name}</TD>
-            <TD>
-              {membership.is_champion && (
-                <span className="rounded-full bg-[rgba(143,91,63,0.14)] px-2 py-0.5 text-[10px] font-[var(--font-sans)] font-semibold tracking-[0.08em] text-[#8f5b3f] uppercase">
-                  Champion
-                </span>
-              )}
-            </TD>
+            <TD>{membership.is_champion && <ChampionBadge />}</TD>
             <TD>
               {formatDate(membership.start_time)} →{" "}
               {membership.end_time ? formatDate(membership.end_time) : "active"}

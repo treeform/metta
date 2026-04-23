@@ -1,10 +1,9 @@
 "use client";
 
 import clsx from "clsx";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
-import { Button } from "@observatory/components/Button";
-
+import { NavIcon, type NavIconName, PageTitle } from "./components/primitives";
 import { DivisionDetail } from "./details/DivisionDetail";
 import { EpisodeRequestDetail } from "./details/EpisodeRequestDetail";
 import { GameDetail } from "./details/GameDetail";
@@ -18,14 +17,11 @@ import { YouTab } from "./YouTab";
 import { DivisionMembersList } from "./lists/DivisionMembersList";
 import { DivisionsList } from "./lists/DivisionsList";
 import { EpisodeRequestsList } from "./lists/EpisodeRequestsList";
-import { GamesList } from "./lists/GamesList";
 import { LeaguesList } from "./lists/LeaguesList";
-import { ModsList } from "./lists/ModsList";
 import { RoundsList } from "./lists/RoundsList";
 import { SubmissionsList } from "./lists/SubmissionsList";
-import { OwnershipGraph } from "./OwnershipGraph";
+import { OverviewPage } from "./OverviewPage";
 import { RelationshipMap } from "./RelationshipMap";
-import { V2_SHELL_STYLE } from "./shared";
 import type { DetailView, TabKey, V2ExplorerData } from "./types";
 import {
   useV2Explorer,
@@ -35,33 +31,18 @@ import {
 import { useV2ExplorerData } from "./useV2ExplorerData";
 import { useV2ExplorerHashState } from "./useV2ExplorerHashState";
 
-const FONT_URL =
-  "https://fonts.googleapis.com/css2?family=Merriweather:ital,opsz,wght@0,18..144,300..900;1,18..144,300..900&family=Merriweather+Sans:ital,wght@0,300..800;1,300..800&display=swap";
-
 type TabConfig = {
   key: TabKey;
   label: string;
   titleLabel?: string;
-  icon?: string;
+  icon?: NavIconName;
   countKey?: keyof V2ExplorerData;
   inNav?: boolean;
   navPosition?: "top" | "bottom";
   component: () => ReactElement;
   subtitle: (data: V2ExplorerData | null) => string;
+  ownHeader?: boolean;
 };
-
-function OverviewTab() {
-  const { data, setActiveTab, setDetailView } = useV2Explorer();
-  return (
-    <OwnershipGraph
-      data={data}
-      onNavigate={(tab, detail) => {
-        setActiveTab(tab);
-        setDetailView(detail);
-      }}
-    />
-  );
-}
 
 function RelationshipMapTab() {
   const { data } = useV2Explorer();
@@ -72,88 +53,68 @@ const TABS: TabConfig[] = [
   {
     key: "you",
     label: "You",
-    icon: "☺",
+    icon: "you",
     inNav: true,
     navPosition: "top",
     component: YouTab,
     subtitle: () => "Your players, policies, submissions, and activity",
+    ownHeader: true,
   },
   {
     key: "overview",
     label: "Overview",
-    icon: "◉",
+    icon: "overview",
     inNav: true,
-    navPosition: "top",
-    component: OverviewTab,
-    subtitle: () =>
-      "Ownership hierarchy across games, leagues, divisions, and rounds",
-  },
-  {
-    key: "games",
-    label: "Games",
-    icon: "◆",
-    countKey: "games",
-    inNav: true,
-    navPosition: "top",
-    component: GamesList,
-    subtitle: (d) => `${d?.games.length ?? 0} active games`,
-  },
-  {
-    key: "mods",
-    label: "Mods",
-    icon: "⬢",
-    countKey: "mods",
-    inNav: true,
-    navPosition: "top",
-    component: ModsList,
-    subtitle: (d) => `${d?.mods.length ?? 0} game mods`,
+    navPosition: "bottom",
+    component: OverviewPage,
+    subtitle: () => "How games, mods, leagues, and divisions relate.",
   },
   {
     key: "leagues",
     label: "Leagues",
-    icon: "▥",
+    icon: "leagues",
     countKey: "leagues",
     inNav: true,
     navPosition: "top",
     component: LeaguesList,
-    subtitle: (d) => `${d?.leagues.length ?? 0} leagues`,
+    subtitle: () =>
+      "Competitions grouped by game. Each league has divisions and rounds.",
   },
   {
     key: "divisions",
     label: "Divisions",
-    icon: "⇅",
+    icon: "divisions",
     countKey: "divisions",
-    inNav: true,
-    navPosition: "top",
+    inNav: false,
     component: DivisionsList,
-    subtitle: (d) => `${d?.divisions.length ?? 0} divisions`,
+    subtitle: () =>
+      "Skill tiers within a league. Policies move between divisions based on performance.",
   },
   {
     key: "rounds",
     label: "Rounds",
-    icon: "⟳",
+    icon: "rounds",
     countKey: "rounds",
-    inNav: true,
-    navPosition: "top",
+    inNav: false,
     component: RoundsList,
-    subtitle: (d) => `${d?.rounds.length ?? 0} rounds`,
+    subtitle: () =>
+      "A round is a cohort of episodes run among the policies currently in a division.",
   },
   {
     key: "episode-requests",
     label: "XP Requests",
-    titleLabel: "Experience Requests",
-    icon: "✦",
+    titleLabel: "XP Requests",
+    icon: "xp",
     countKey: "episodeRequests",
     inNav: true,
     navPosition: "top",
     component: EpisodeRequestsList,
-    subtitle: (d) =>
-      `${d?.episodeRequests.length ?? 0} queued or completed requests`,
+    subtitle: () => "",
   },
   {
     key: "relationship-map",
     label: "Relationship Map",
-    icon: "⋈",
+    icon: "map",
     inNav: true,
     navPosition: "bottom",
     component: RelationshipMapTab,
@@ -189,13 +150,13 @@ type DetailConfig = {
 const DETAILS: DetailConfig[] = [
   {
     type: "game",
-    tab: "games",
+    tab: "leagues",
     component: (id) => <GameDetail gameId={id} />,
     title: (id, d) => d?.games.find((g) => g.id === id)?.name ?? "Game",
   },
   {
     type: "mod",
-    tab: "mods",
+    tab: "leagues",
     component: (id) => <ModDetail modId={id} />,
     title: (id, d) => d?.mods.find((m) => m.id === id)?.name ?? "Mod",
   },
@@ -207,7 +168,7 @@ const DETAILS: DetailConfig[] = [
   },
   {
     type: "division",
-    tab: "divisions",
+    tab: "leagues",
     component: (id) => <DivisionDetail divisionId={id} />,
     title: (id, d) => d?.divisions.find((x) => x.id === id)?.name ?? "Division",
   },
@@ -263,28 +224,18 @@ export function V2Explorer() {
     return Array.isArray(value) ? value.length : null;
   }
 
-  const pageTitle = detail
-    ? detail.title(detailView!.id, data)
-    : (activeTabConfig.titleLabel ?? activeTabConfig.label);
-
-  const pageSubtitle = detail ? "" : activeTabConfig.subtitle(data);
-
   function renderMain() {
     if (loading) {
       return (
-        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
-          <div className="text-sm text-[var(--text-muted)]">
-            Loading v2 explorer data...
-          </div>
+        <div className="card px-4 py-3 text-sm text-[var(--text-muted)]">
+          Loading v2 explorer data...
         </div>
       );
     }
     if (!data) {
       return (
-        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
-          <div className="text-sm text-[var(--text-muted)]">
-            The v2 explorer could not load any data.
-          </div>
+        <div className="card px-4 py-3 text-sm text-[var(--text-muted)]">
+          The v2 explorer could not load any data.
         </div>
       );
     }
@@ -306,6 +257,17 @@ export function V2Explorer() {
     );
   }
 
+  function renderPageHeader(): ReactNode {
+    if (detail) return null;
+    if (activeTabConfig.ownHeader) return null;
+    return (
+      <PageTitle
+        title={activeTabConfig.titleLabel ?? activeTabConfig.label}
+        subtitle={activeTabConfig.subtitle(data)}
+      />
+    );
+  }
+
   function renderNavGroup(position: "top" | "bottom") {
     return TABS.filter((tab) => tab.inNav && tab.navPosition === position).map(
       (tab) => {
@@ -321,21 +283,30 @@ export function V2Explorer() {
               resetExpandedRounds();
             }}
             className={clsx(
-              "flex w-full appearance-none items-center gap-2.5 border-0 bg-transparent px-5 py-2.5 text-left text-[12px] font-[var(--font-sans)] font-semibold shadow-none transition-colors duration-100 outline-none",
+              "navitem flex w-full items-center gap-2.5 rounded-[3px] px-3 py-1.5 text-left text-[12.5px] transition-colors",
               active
-                ? "border-r-2 border-[var(--accent-strong)] bg-[var(--surface-alt)] text-[var(--foreground)]"
-                : "text-[var(--text-muted)] hover:text-[var(--accent)]",
+                ? "navitem-active font-semibold text-[var(--fg)]"
+                : "text-[var(--fg-muted)]",
             )}
           >
-            <span className="w-5 text-center text-[16px]">{tab.icon}</span>
-            <span className="flex-1 text-left">{tab.label}</span>
+            <span
+              className={clsx(
+                "flex w-4 justify-center",
+                active
+                  ? "text-[var(--accent-strong)]"
+                  : "text-[var(--fg-subtle)]",
+              )}
+            >
+              {tab.icon ? <NavIcon name={tab.icon} /> : null}
+            </span>
+            <span className="flex-1">{tab.label}</span>
             {badge !== null ? (
               <span
                 className={clsx(
-                  "rounded-full px-[7px] py-px text-[10px] font-[var(--font-sans)] font-semibold tabular-nums",
+                  "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-semibold tabular-nums",
                   active
-                    ? "bg-[var(--accent-strong)] text-[var(--cta-foreground)]"
-                    : "bg-[var(--surface-alt)] text-[var(--fg-muted)]",
+                    ? "bg-[var(--accent-strong)] text-[#fdf8ea]"
+                    : "border border-[var(--border)] bg-[var(--surface-alt)] text-[var(--fg-muted)]",
                 )}
               >
                 {badge}
@@ -348,61 +319,41 @@ export function V2Explorer() {
   }
 
   return (
-    <div
-      style={V2_SHELL_STYLE}
-      className="flex h-[calc(100dvh-2.75rem-1px)] bg-[var(--bg)] font-[var(--font-sans)] text-[var(--foreground)]"
-    >
-      <style>{`@import url('${FONT_URL}');`}</style>
-      <nav className="flex w-[220px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
-        <div className="border-b border-[var(--border)] px-5 pt-5 pb-5">
-          <div className="text-[14px] font-[var(--font-sans)] font-semibold tracking-[-0.01em] text-[var(--accent-strong)]">
-            Observatory V2
+    <div className="observatory-v2 flex h-[calc(100dvh-2.75rem-1px)] bg-[var(--bg)] text-[var(--fg)]">
+      <aside className="flex w-[208px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg)]">
+        <div className="px-4 pt-5 pb-3">
+          <div className="text-[18px] leading-tight text-[var(--ink)]">
+            Softmax Universe
           </div>
         </div>
-
-        <div className="flex-1 overflow-y-auto py-2">
+        <div className="flex flex-1 flex-col gap-[2px] overflow-y-auto px-2 py-1">
           {renderNavGroup("top")}
         </div>
-
-        <div className="mt-auto border-t border-[var(--border)] pt-3">
+        <div className="mt-auto space-y-2 border-t border-[var(--border)] px-3 pt-4 pb-3">
           {renderNavGroup("bottom")}
-          <div className="px-3 pt-2 pb-3">
-            <Button
-              onClick={() => void refreshData()}
-              disabled={refreshing || loading}
-              theme="tertiary"
-              size="sm"
-              wide
-            >
-              {refreshing ? "Refreshing..." : "Refresh data"}
-            </Button>
-          </div>
+          <button
+            type="button"
+            onClick={() => void refreshData()}
+            disabled={refreshing || loading}
+            className="w-full rounded-[3px] border border-[var(--border)] py-1.5 text-[11.5px] text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] disabled:opacity-40"
+          >
+            {refreshing ? "Refreshing..." : "Refresh data"}
+          </button>
         </div>
-      </nav>
+      </aside>
 
-      <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--bg)] p-[30px]">
-        {!detail && (
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <div className="flex flex-wrap items-baseline gap-3">
-                <h1 className="text-[22px] leading-[30px] font-[var(--font-sans)] font-bold text-[var(--accent-strong)]">
-                  {pageTitle}
-                </h1>
-                <div className="text-[13px] font-[var(--font-serif)] text-[var(--text-muted)] italic">
-                  {pageSubtitle}
-                </div>
-              </div>
+      <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--bg)]">
+        <div className="mx-auto max-w-[1280px] space-y-6 px-8 py-8">
+          {renderPageHeader()}
+
+          {error ? (
+            <div className="rounded border border-[rgba(138,42,42,0.35)] bg-[rgba(138,42,42,0.08)] px-3 py-2 text-[13px] text-[var(--err)]">
+              {error}
             </div>
-          </div>
-        )}
+          ) : null}
 
-        {error ? (
-          <div className="mb-4 rounded border border-[rgba(179,110,78,0.35)] bg-[rgba(179,110,78,0.1)] px-3 py-2 text-[13px] font-[var(--font-sans)] text-[var(--breaking)]">
-            {error}
-          </div>
-        ) : null}
-
-        {renderMain()}
+          {renderMain()}
+        </div>
       </main>
     </div>
   );

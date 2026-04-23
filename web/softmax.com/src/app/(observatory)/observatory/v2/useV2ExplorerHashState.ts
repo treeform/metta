@@ -14,7 +14,12 @@ export function useV2ExplorerHashState() {
   } => {
     const hash = window.location.hash.replace(/^#/, "");
     const params = new URLSearchParams(hash);
-    const tab = (params.get("tab") ?? "overview") as TabKey;
+    const rawTab = params.get("tab") ?? "overview";
+    const tab = (
+      rawTab === "games" || rawTab === "mods" || rawTab === "divisions"
+        ? "leagues"
+        : rawTab
+    ) as TabKey;
     const detailStr = params.get("detail");
     let detail: DetailView | null = null;
     if (detailStr) {

@@ -11,19 +11,12 @@ import {
 import { Card } from "@observatory/components/Card";
 import { ReplayViewer } from "@observatory/components/ReplayViewer";
 import { SmallHeader } from "@observatory/components/SmallHeader";
-import {
-  Table,
-  TableBody,
-  TableHeader,
-  TD,
-  TH,
-  TR,
-} from "@observatory/components/Table";
 import { TagList } from "@observatory/components/TagList";
 import { EpisodeWithTags, JobRequest } from "@observatory/lib/repo";
 
 import { BreadcrumbItem } from "../components/Breadcrumbs";
 import { DetailHeader } from "../components/DetailHeader";
+import { EpisodeCard } from "../components/EpisodeCard";
 import { formatDate, formatOptional, ICONS, StatusTag } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
@@ -104,51 +97,11 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
     return { pool, round, division, league, game };
   }, [data, request]);
 
-  const policyLabels = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const pv of data.policyVersions) {
-      map.set(pv.policy_version_id, `${pv.policy_name}:v${pv.version}`);
-    }
-    return map;
-  }, [data.policyVersions]);
-
-  function policyLabel(pvId: string): string {
-    return policyLabels.get(pvId) ?? pvId.slice(0, 8);
-  }
-
   if (!request) {
     return (
       <div className="text-[var(--fg-muted)]">Episode request not found</div>
     );
   }
-
-  const scoreByPolicyVersionId = new Map(
-    request.scores.map((score) => [score.policy_version_id, score.score]),
-  );
-  const resultRows = request.policy_version_ids
-    .map((pvId, policyIndex) => ({
-      policyIndex,
-      policyVersionId: pvId,
-      score: scoreByPolicyVersionId.get(pvId) ?? null,
-      agentSlots: request.assignments.flatMap((assignment, agentIndex) =>
-        assignment === policyIndex ? [agentIndex] : [],
-      ),
-    }))
-    .sort((a, b) => {
-      if (a.score == null && b.score == null) {
-        return a.policyIndex - b.policyIndex;
-      }
-      if (a.score == null) {
-        return 1;
-      }
-      if (b.score == null) {
-        return -1;
-      }
-      if (b.score !== a.score) {
-        return b.score - a.score;
-      }
-      return a.policyIndex - b.policyIndex;
-    });
 
   const crumbs: BreadcrumbItem[] = [];
   if (context?.game) {
@@ -256,42 +209,7 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
         </div>
       </div>
 
-      <div>
-        <div className="mb-1 text-[11px] font-medium text-[var(--fg-muted)]">
-          Results
-        </div>
-        {resultRows.length > 0 ? (
-          <Table>
-            <TableHeader>
-              <TH>#</TH>
-              <TH>Policy</TH>
-              <TH>Agents</TH>
-              <TH>Score</TH>
-            </TableHeader>
-            <TableBody>
-              {resultRows.map((row, i) => (
-                <TR key={row.policyVersionId}>
-                  <TD className="font-bold">{i + 1}</TD>
-                  <TD>
-                    <div>{policyLabel(row.policyVersionId)}</div>
-                    <div className="font-mono text-[11px] text-[var(--fg-muted)]">
-                      {row.policyVersionId}
-                    </div>
-                  </TD>
-                  <TD className="font-mono text-[11px] text-[var(--fg-muted)]">
-                    [{row.agentSlots.join(", ")}]
-                  </TD>
-                  <TD>{row.score == null ? "—" : row.score.toFixed(4)}</TD>
-                </TR>
-              ))}
-            </TableBody>
-          </Table>
-        ) : (
-          <div className="text-[11px] text-[var(--fg-muted)]">
-            No results yet
-          </div>
-        )}
-      </div>
+      <EpisodeCard ep={request} interactive={false} />
 
       {episodeId &&
         (episode ? (

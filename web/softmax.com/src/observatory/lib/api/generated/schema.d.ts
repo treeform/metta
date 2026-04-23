@@ -1626,6 +1626,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v2/leagues/{league_id}/division-ladder": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get League Division Ladder */
+    get: operations["get_league_division_ladder_v2_leagues__league_id__division_ladder_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v2/league-submissions": {
     parameters: {
       query?: never;
@@ -2245,6 +2262,17 @@ export interface components {
      * @enum {string}
      */
     DiagnoseAxis: "stability" | "efficiency" | "control";
+    /** DivisionLadderEntryPublic */
+    DivisionLadderEntryPublic: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /** Level */
+      level: number;
+      /** Member Count */
+      member_count: number;
+    };
     /** DivisionPublic */
     DivisionPublic: {
       /** Name */
@@ -2830,13 +2858,10 @@ export interface components {
     };
     /** LeaderboardEntryPublic */
     LeaderboardEntryPublic: {
-      /**
-       * Policy Version Id
-       * Format: uuid
-       */
-      policy_version_id: string;
+      /** Policy Version Id */
+      policy_version_id?: string | null;
       /** Policy Label */
-      policy_label: string;
+      policy_label?: string | null;
       /** Player Id */
       player_id?: string | null;
       /** Player Name */
@@ -2847,6 +2872,24 @@ export interface components {
       rounds_played: number;
       /** Best Rank */
       best_rank: number;
+      /** Recent Rounds */
+      recent_rounds?:
+        | components["schemas"]["LeaderboardRecentRoundPublic"][]
+        | null;
+    };
+    /** LeaderboardRecentRoundPublic */
+    LeaderboardRecentRoundPublic: {
+      /** Id */
+      id: string;
+      /** Round Number */
+      round_number: number;
+      status: components["schemas"]["RoundStatus"];
+      /** Rank */
+      rank: number | null;
+      /** Started At */
+      started_at: string | null;
+      /** Completed At */
+      completed_at: string | null;
     };
     /** LeaguePolicyMembershipPublic */
     LeaguePolicyMembershipPublic: {
@@ -8213,6 +8256,37 @@ export interface operations {
       };
     };
   };
+  get_league_division_ladder_v2_leagues__league_id__division_ladder_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        league_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DivisionLadderEntryPublic"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   list_league_submissions_v2_league_submissions_get: {
     parameters: {
       query?: {
@@ -8736,7 +8810,10 @@ export interface operations {
   };
   get_division_leaderboard_v2_divisions__division_id__leaderboard_get: {
     parameters: {
-      query?: never;
+      query?: {
+        group_by?: "policy_version" | "player";
+        include_recent_rounds?: number;
+      };
       header?: never;
       path: {
         division_id: string;

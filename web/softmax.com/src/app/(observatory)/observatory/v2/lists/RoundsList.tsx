@@ -1,111 +1,172 @@
 "use client";
 
-import { Fragment } from "react";
+import clsx from "clsx";
+import { useMemo, useState } from "react";
+
+import type { RoundPublic } from "@observatory/lib/api";
 
 import {
-  Table,
-  TableBody,
-  TableHeader,
-  TD,
-  TH,
-  TR,
-} from "@observatory/components/Table";
-
-import {
-  EmptyTableRow,
-  formatDate,
-  ICONS,
-  IconLabel,
-  SectionHeader,
-  StatusTag,
-  toggleSetItem,
-} from "../shared";
-import {
-  CollapsibleSection,
-  CreateRoundForm,
-  RoundDetailInline,
-} from "../V2ExplorerRoundComponents";
+  Btn,
+  Chip,
+  DataTable,
+  type DataTableColumn,
+  StatusDot,
+  toneForStatus,
+} from "../components/primitives";
+import { formatDate } from "../shared";
+import { CreateRoundForm } from "../V2ExplorerRoundComponents";
 import { useV2Explorer } from "../V2ExplorerContext";
 
+type RoundFilter = "all" | "running" | "completed" | "failed";
+
+const FILTERS: { key: RoundFilter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "running", label: "Running" },
+  { key: "completed", label: "Completed" },
+  { key: "failed", label: "Failed" },
+];
+
+export function RoundsTable({
+  rounds,
+  onOpenRound,
+  hideBackend = false,
+  emptyMessage = "No rounds match this filter.",
+}: {
+  rounds: RoundPublic[];
+  onOpenRound: (round: RoundPublic) => void;
+  hideBackend?: boolean;
+  emptyMessage?: string;
+}) {
+  const cols: DataTableColumn<RoundPublic>[] = [
+    {
+      label: "Round",
+      w: "0.9fr",
+      render: (r) => (
+        <span className="text-[18px] text-[var(--ink)]">#{r.round_number}</span>
+      ),
+    },
+    {
+      label: "League",
+      w: "1fr",
+      render: (r) => (
+        <span className="text-[13px]">{r.division.league.name}</span>
+      ),
+    },
+    {
+      label: "Division",
+      w: "0.9fr",
+      render: (r) => <span className="text-[13px]">{r.division.name}</span>,
+    },
+  ];
+
+  if (!hideBackend) {
+    cols.push({
+      label: "Backend",
+      w: "0.8fr",
+      render: (r) => (
+        <span
+          className="text-[12px] text-[var(--fg-muted)]"
+          style={{ fontFamily: "var(--font-mono)" }}
+        >
+          {r.execution_backend}
+        </span>
+      ),
+    });
+  }
+
+  cols.push(
+    {
+      label: "Status",
+      w: "0.9fr",
+      render: (r) => (
+        <Chip tone={toneForStatus(r.status)}>
+          <StatusDot status={r.status} /> {r.status}
+        </Chip>
+      ),
+    },
+    {
+      label: "Created",
+      w: "1.2fr",
+      render: (r) => (
+        <span className="text-[12px] text-[var(--fg-muted)]">
+          {formatDate(r.created_at)}
+        </span>
+      ),
+    },
+    {
+      label: "",
+      w: "0.5fr",
+      align: "right",
+      render: () => <span className="link-ink text-[11.5px]">Open →</span>,
+    },
+  );
+
+  return (
+    <DataTable<RoundPublic>
+      cols={cols}
+      rows={rounds}
+      getKey={(r) => r.id}
+      onRowClick={onOpenRound}
+      emptyMessage={emptyMessage}
+    />
+  );
+}
+
 export function RoundsList() {
-  const {
-    data,
-    refreshData,
-    setDetailView,
-    expandedRoundIds,
-    setExpandedRoundIds,
-  } = useV2Explorer();
+  const { data, refreshData, setDetailView } = useV2Explorer();
+  const [filter, setFilter] = useState<RoundFilter>("all");
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const filtered = useMemo(() => {
+    if (filter === "all") return data.rounds;
+    return data.rounds.filter((r) => r.status === filter);
+  }, [data.rounds, filter]);
+
   return (
     <div className="space-y-4">
-      <CollapsibleSection label="Create Round">
-        <CreateRoundForm data={data} onDone={() => void refreshData()} />
-      </CollapsibleSection>
-      <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
-        <SectionHeader>Rounds</SectionHeader>
-        <Table theme="light">
-          <TableHeader>
-            <TH>Round</TH>
-            <TH>League</TH>
-            <TH>Division</TH>
-            <TH>Status</TH>
-            <TH>Date</TH>
-          </TableHeader>
-          <TableBody>
-            {data.rounds.length ? (
-              data.rounds.map((round) => (
-                <Fragment key={round.id}>
-                  <TR
-                    className="cursor-pointer hover:bg-[var(--surface-alt)]"
-                    onClick={() =>
-                      setExpandedRoundIds((prev) =>
-                        toggleSetItem(prev, round.id),
-                      )
-                    }
-                  >
-                    <TD>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-[var(--fg-muted)]">
-                          {expandedRoundIds.has(round.id) ? "▼" : "▶"}
-                        </span>
-                        <IconLabel icon={ICONS.round}>
-                          #{round.round_number}
-                        </IconLabel>
-                        <button
-                          type="button"
-                          className="ml-1 rounded bg-[var(--accent-strong)] px-2 py-0.5 text-[10px] font-medium text-white hover:brightness-110"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDetailView({ type: "round", id: round.id });
-                          }}
-                        >
-                          View
-                        </button>
-                      </div>
-                    </TD>
-                    <TD>{round.division.league.name}</TD>
-                    <TD>{round.division.name}</TD>
-                    <TD>
-                      <StatusTag status={round.status} />
-                    </TD>
-                    <TD className="text-[var(--fg-muted)]">
-                      {formatDate(round.created_at)}
-                    </TD>
-                  </TR>
-                  {expandedRoundIds.has(round.id) && (
-                    <TR key={`${round.id}-detail`}>
-                      <TD colSpan={5}>
-                        <RoundDetailInline roundId={round.id} />
-                      </TD>
-                    </TR>
-                  )}
-                </Fragment>
-              ))
-            ) : (
-              <EmptyTableRow colSpan={5} message="No rounds yet." />
-            )}
-          </TableBody>
-        </Table>
+      <div className="flex items-center justify-between">
+        <div className="flex gap-1 text-[11px]">
+          {FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setFilter(f.key)}
+              className={clsx(
+                "rounded-[3px] px-2.5 py-1 tracking-[0.04em]",
+                filter === f.key
+                  ? "bg-[var(--ink)] font-semibold text-[#fdf8ea]"
+                  : "text-[var(--fg-muted)] hover:bg-[var(--surface-alt)]",
+              )}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <Btn
+          tone="secondary"
+          size="sm"
+          onClick={() => setCreateOpen((v) => !v)}
+        >
+          {createOpen ? "× Cancel" : "+ Create round"}
+        </Btn>
       </div>
+
+      {createOpen ? (
+        <div className="card p-5">
+          <CreateRoundForm
+            data={data}
+            onDone={() => {
+              void refreshData();
+              setCreateOpen(false);
+            }}
+          />
+        </div>
+      ) : null}
+
+      <RoundsTable
+        rounds={filtered}
+        onOpenRound={(r) => setDetailView({ type: "round", id: r.id })}
+      />
     </div>
   );
 }

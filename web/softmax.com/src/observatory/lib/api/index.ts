@@ -276,6 +276,9 @@ export type PoolDetailPublic = Schemas["PoolDetailPublic"];
 export type RoundResultPublic = Schemas["RoundResultPublic"];
 export type RoundDetailPublic = Schemas["RoundDetailPublic"];
 export type LeaderboardEntryPublic = Schemas["LeaderboardEntryPublic"];
+export type LeaderboardRecentRoundPublic =
+  Schemas["LeaderboardRecentRoundPublic"];
+export type DivisionLadderEntryPublic = Schemas["DivisionLadderEntryPublic"];
 export type PlayerPublic = Schemas["PlayerPublic"];
 export type PolicyVersionPublic = Schemas["PolicyVersionPublic"];
 export type V2CreateGameRequest = Schemas["V2CreateGameRequest"];

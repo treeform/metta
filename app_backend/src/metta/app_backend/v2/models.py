@@ -837,11 +837,31 @@ class RoundDetailPublic(RoundPublic):
     results: list[RoundResultPublic]
 
 
+class LeaderboardRecentRoundPublic(BaseModel):
+    id: RoundId
+    round_number: int
+    status: RoundStatus
+    rank: int | None
+    started_at: datetime | None
+    completed_at: datetime | None
+
+
 class LeaderboardEntryPublic(BaseModel):
-    policy_version_id: UUID
-    policy_label: str
+    # policy_version fields are populated only when grouped by policy_version.
+    policy_version_id: UUID | None = None
+    policy_label: str | None = None
     player_id: PlayerId | None = None
     player_name: str | None = None
     avg_score: float
     rounds_played: int
     best_rank: int
+    # recent_rounds is populated when the leaderboard is fetched with
+    # include_recent_rounds > 0; otherwise None.
+    recent_rounds: list[LeaderboardRecentRoundPublic] | None = None
+
+
+class DivisionLadderEntryPublic(BaseModel):
+    id: DivisionId
+    name: str
+    level: int
+    member_count: int

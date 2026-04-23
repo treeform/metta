@@ -1,7 +1,5 @@
 "use client";
 
-import { Fragment } from "react";
-
 import {
   Table,
   TableBody,
@@ -13,6 +11,7 @@ import {
 
 import { DetailHeader } from "../components/DetailHeader";
 import { DivisionLeaderboard } from "../components/DivisionLeaderboard";
+import { RoundsTable } from "../lists/RoundsList";
 import {
   apiPatch,
   EmptyTableRow,
@@ -20,24 +19,15 @@ import {
   ICONS,
   IconLabel,
   SectionHeader,
-  StatusTag,
-  toggleSetItem,
 } from "../shared";
 import {
   CollapsibleSection,
   CreateRoundForm,
-  RoundDetailInline,
 } from "../V2ExplorerRoundComponents";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 export function DivisionDetail({ divisionId }: { divisionId: string }) {
-  const {
-    data,
-    refreshData,
-    setDetailView,
-    expandedRoundIds,
-    setExpandedRoundIds,
-  } = useV2Explorer();
+  const { data, refreshData, setDetailView } = useV2Explorer();
 
   const division = data.divisions.find((d) => d.id === divisionId);
   if (!division)
@@ -162,71 +152,14 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
             onDone={() => void refreshData()}
           />
         </CollapsibleSection>
-        <div>
-          <Table>
-            <TableHeader>
-              <TH>Round</TH>
-              <TH>Backend</TH>
-              <TH>Status</TH>
-              <TH>Date</TH>
-            </TableHeader>
-            <TableBody>
-              {divRounds.length === 0 ? (
-                <EmptyTableRow message="No rounds yet" colSpan={4} />
-              ) : (
-                divRounds.map((round) => (
-                  <Fragment key={round.id}>
-                    <TR
-                      className="cursor-pointer hover:bg-[var(--surface-alt)]"
-                      onClick={() =>
-                        setExpandedRoundIds((prev) =>
-                          toggleSetItem(prev, round.id),
-                        )
-                      }
-                    >
-                      <TD>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-[var(--fg-muted)]">
-                            {expandedRoundIds.has(round.id) ? "▼" : "▶"}
-                          </span>
-                          <IconLabel icon={ICONS.round}>
-                            #{round.round_number}
-                          </IconLabel>
-                          <button
-                            type="button"
-                            className="ml-1 rounded bg-[var(--accent-strong)] px-2 py-0.5 text-[10px] font-medium text-white hover:brightness-110"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setDetailView({ type: "round", id: round.id });
-                            }}
-                          >
-                            View
-                          </button>
-                        </div>
-                      </TD>
-                      <TD>
-                        <StatusTag status={round.execution_backend} />
-                      </TD>
-                      <TD>
-                        <StatusTag status={round.status} />
-                      </TD>
-                      <TD className="text-[var(--fg-muted)]">
-                        {formatDate(round.created_at)}
-                      </TD>
-                    </TR>
-                    {expandedRoundIds.has(round.id) && (
-                      <TR key={`${round.id}-detail`}>
-                        <TD colSpan={4}>
-                          <RoundDetailInline roundId={round.id} />
-                        </TD>
-                      </TR>
-                    )}
-                  </Fragment>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
+        <RoundsTable
+          rounds={divRounds}
+          onOpenRound={(round) =>
+            setDetailView({ type: "round", id: round.id })
+          }
+          hideBackend
+          emptyMessage="No rounds yet."
+        />
       </div>
     </div>
   );

@@ -20,6 +20,7 @@ import {
   SectionHeader,
   StatusTag,
 } from "../shared";
+import { ChampionBadge } from "../components/primitives";
 import type { V2ExplorerData } from "../types";
 import { useV2Explorer } from "../V2ExplorerContext";
 
@@ -120,7 +121,7 @@ export function PlayerDetail({ playerId }: { playerId: string }) {
                       type="button"
                       className="font-medium text-[var(--accent-strong)] hover:underline"
                       onClick={() => {
-                        setActiveTab("divisions");
+                        setActiveTab("leagues");
                         setDetailView({ type: "division", id: m.division.id });
                       }}
                     >
@@ -132,9 +133,7 @@ export function PlayerDetail({ playerId }: { playerId: string }) {
                   <TD>{m.policy_version.label}</TD>
                   <TD>
                     {m.is_champion ? (
-                      <span className="rounded-full bg-[rgba(143,91,63,0.14)] px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-[#8f5b3f] uppercase">
-                        Champion
-                      </span>
+                      <ChampionBadge />
                     ) : (
                       <span className="text-[var(--fg-muted)]">—</span>
                     )}

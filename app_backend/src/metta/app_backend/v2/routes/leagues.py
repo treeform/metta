@@ -4,8 +4,9 @@ from uuid import UUID
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 from fastapi import APIRouter, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import selectinload
-from sqlmodel import select
+from sqlmodel import col, select
 
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
@@ -16,10 +17,13 @@ from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.v2.api_types import V2CreateLeagueRequest, V2CreateLeagueSubmissionRequest
 from metta.app_backend.v2.league_policy_memberships import policy_version_has_active_league_policy_membership
 from metta.app_backend.v2.models import (
+    Division,
+    DivisionLadderEntryPublic,
     Game,
     GameId,
     League,
     LeagueId,
+    LeaguePolicyMembership,
     LeaguePublic,
     LeagueSubmission,
     LeagueSubmissionPublic,
@@ -103,6 +107,49 @@ async def get_league(league_id: LeagueId, _user: AuthContext = TEAM_AUTH) -> Lea
     async with db_session(read_only=True) as session:
         stmt = select(League).options(*_LEAGUE_EAGER).where(League.league_id == league_id)
         return await load_scalar_or_404(session, stmt, "League", league_id)
+
+
+@router.get("/leagues/{league_id}/division-ladder", response_model=list[DivisionLadderEntryPublic])
+@timed_http_handler
+async def get_league_division_ladder(
+    league_id: LeagueId,
+    _user: AuthContext = TEAM_AUTH,
+) -> list[DivisionLadderEntryPublic]:
+    async with db_session(read_only=True) as session:
+        league = (await session.execute(select(League.id).where(League.league_id == league_id))).scalar_one_or_none()
+        if league is None:
+            raise HTTPException(status_code=404, detail=f"League {league_id} not found")
+
+        # Count distinct players so a user with multiple active policy
+        # versions in the same division isn't counted multiple times.
+        count_subq = (
+            select(
+                LeaguePolicyMembership.division_id.label("division_id"),
+                func.count(func.distinct(LeaguePolicyMembership.player_id)).label("member_count"),
+            )
+            .where(LeaguePolicyMembership.league_id == league)
+            .where(LeaguePolicyMembership.is_active.is_(True))
+            .where(col(LeaguePolicyMembership.player_id).is_not(None))
+            .group_by(LeaguePolicyMembership.division_id)
+            .subquery()
+        )
+        rows = (
+            await session.execute(
+                select(Division, func.coalesce(count_subq.c.member_count, 0))
+                .outerjoin(count_subq, count_subq.c.division_id == Division.id)
+                .where(Division.league_id == league)
+                .order_by(Division.level.asc())
+            )
+        ).all()
+    return [
+        DivisionLadderEntryPublic(
+            id=division.division_id,
+            name=division.name,
+            level=division.level,
+            member_count=int(member_count),
+        )
+        for division, member_count in rows
+    ]
 
 
 @router.get("/league-submissions", response_model=list[LeagueSubmissionPublic])

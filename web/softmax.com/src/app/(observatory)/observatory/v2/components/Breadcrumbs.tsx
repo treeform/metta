@@ -25,7 +25,7 @@ export function GameBreadcrumb({
         {
           label: singleGame.name,
           icon: ICONS.game,
-          onClick: () => setActiveTab("games"),
+          onClick: () => setActiveTab("leagues"),
         },
         trailing,
       ]}

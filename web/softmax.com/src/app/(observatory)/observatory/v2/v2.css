@@ -1,0 +1,219 @@
+/* Observatory v2 redesign — structural additions.
+   Colors and fonts inherit from observatory/style.css; this file only adds
+   tokens the redesign needs (ink, amber, streak-soft, etc.) and the shared
+   component classes (card, chip, medal, arena-hero). */
+
+.observatory-v2 {
+  /* Extra tokens layered on top of observatory/style.css */
+  --ink: var(--cta);
+  --ink-deep: #0a1c42;
+
+  --ok: var(--ink-sage);
+  --warn: var(--ink-terracotta);
+  --err: var(--ink-terracotta);
+  --info: var(--accent-strong);
+
+  --amber: var(--ink-terracotta);
+  --amber-soft: rgba(179, 110, 78, 0.14);
+  --streak-soft: rgba(110, 128, 80, 0.14);
+
+  /* Aliases so components using var(--text-muted) / var(--foreground) keep
+     working inside this scope. */
+  --text-muted: var(--fg-muted);
+  --foreground: var(--fg);
+}
+
+.observatory-v2 .eyebrow {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+}
+
+.observatory-v2 .num {
+  font-family: var(--font-serif);
+  font-feature-settings: "tnum" 1;
+}
+
+.observatory-v2 .card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.observatory-v2 .card-ink {
+  background: var(--ink);
+  color: var(--cta-foreground);
+  border-radius: 6px;
+}
+
+.observatory-v2 .row:hover {
+  background: var(--surface-alt);
+}
+.observatory-v2 .row-mine {
+  background: var(--accent-soft);
+}
+
+.observatory-v2 .match {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.observatory-v2 .bar {
+  background: var(--surface-alt);
+}
+
+.observatory-v2 .link-ink {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+}
+.observatory-v2 .link-ink:hover {
+  color: var(--accent-strong);
+}
+
+/* Chips */
+.observatory-v2 .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 3px;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.observatory-v2 .chip-ok {
+  background: rgba(110, 128, 80, 0.14);
+  color: var(--ok);
+}
+.observatory-v2 .chip-warn {
+  background: rgba(179, 110, 78, 0.14);
+  color: var(--warn);
+}
+.observatory-v2 .chip-err {
+  background: rgba(179, 110, 78, 0.14);
+  color: var(--err);
+}
+.observatory-v2 .chip-info {
+  background: rgba(133, 158, 190, 0.18);
+  color: var(--accent-strong);
+}
+.observatory-v2 .chip-muted {
+  background: var(--surface-alt);
+  color: var(--fg-muted);
+}
+
+.observatory-v2 .ticker-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.observatory-v2 .pulse-dot {
+  animation: obs-v2-pulse 1.6s ease-in-out infinite;
+}
+@keyframes obs-v2-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.1;
+    transform: scale(2);
+  }
+}
+
+/* Medals */
+.observatory-v2 .medal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-family: var(--font-sans);
+  font-weight: 800;
+  line-height: 1;
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+}
+.observatory-v2 .medal-gold {
+  background: linear-gradient(180deg, #f4cf7a, #c28a2b);
+  color: #3b2505;
+  border-color: #a4731d;
+}
+.observatory-v2 .medal-silver {
+  background: linear-gradient(180deg, #e8e8e8, #b0b0b0);
+  color: #2a2a2a;
+  border-color: #8a8a8a;
+}
+.observatory-v2 .medal-bronze {
+  background: linear-gradient(180deg, #dfa778, #9c5a2d);
+  color: #3b1f0a;
+  border-color: #7e4c26;
+}
+.observatory-v2 .medal-plain {
+  background: var(--surface-alt);
+  color: var(--fg-muted);
+  font-weight: 600;
+}
+
+/* Arena hero — ink block using the observatory navy */
+.observatory-v2 .arena-hero {
+  background: linear-gradient(180deg, var(--cta) 0%, var(--ink-deep) 100%);
+  color: var(--cta-foreground);
+  box-shadow: inset 0 0 0 1px rgba(253, 248, 234, 0.12);
+}
+.observatory-v2 .arena-hero .eyebrow {
+  color: rgba(253, 248, 234, 0.6);
+}
+
+/* Standard champion badge */
+.observatory-v2 .champion-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(143, 91, 63, 0.14);
+  color: #8f5b3f;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.observatory-v2 .navitem:hover {
+  background: var(--surface-alt);
+}
+.observatory-v2 .navitem-active {
+  background: var(--surface-alt);
+}
+
+/* League-card division ladder tier colors. Reuse existing palette tokens so
+   dark mode and theme changes stay in sync. */
+.observatory-v2 .ladder-bronze {
+  color: var(--ink-terracotta);
+}
+.observatory-v2 .ladder-silver {
+  color: var(--fg-muted);
+}
+.observatory-v2 .ladder-gold {
+  color: var(--cta);
+}
+.observatory-v2 .ladder-neutral {
+  color: var(--fg-subtle);
+}
