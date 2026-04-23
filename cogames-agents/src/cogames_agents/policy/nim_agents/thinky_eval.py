@@ -5,10 +5,11 @@ from __future__ import annotations
 import time
 from typing import Dict, List, Tuple
 
+from cogsguard.evals.diagnostic_evals import DIAGNOSTIC_EVALS
+from cogsguard.missions.mission import CvCMission as Mission
+
 import cogames_agents.policy.nim_agents.agents as na
 from cogames.cli.utils import suppress_noisy_logs
-from cogames.games.cogs_vs_clips.evals.diagnostic_evals import DIAGNOSTIC_EVALS
-from cogames.games.cogs_vs_clips.missions.mission import CvCMission as Mission
 from mettagrid.policy.loader import initialize_or_load_policy
 from mettagrid.policy.policy import PolicySpec
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
@@ -95,9 +96,9 @@ def _load_all_missions() -> Dict[str, Mission]:
 
     missions: List[Mission] = []
     for mod_name in (
-        "cogames.games.cogs_vs_clips.evals.integrated_evals",
-        "cogames.games.cogs_vs_clips.evals.spanning_evals",
-        "cogames.games.cogs_vs_clips.missions",
+        "cogsguard.evals.integrated_evals",
+        "cogsguard.evals.spanning_evals",
+        "cogsguard.missions",
     ):
         try:
             mod = import_module(mod_name)

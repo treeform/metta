@@ -8,14 +8,14 @@ from __future__ import annotations
 
 from typing import Optional, Sequence
 
+from cogsguard.train.cvc_curriculum import (
+    DEFAULT_EVENT_PROFILE,
+    EventProfile,
+)
 from cortex.rl.feature_extractors import BoxCNNFeatureExtractorConfig
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import (
-    DEFAULT_EVENT_PROFILE,
-    EventProfile,
-)
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.curriculum.curriculum import CurriculumConfig

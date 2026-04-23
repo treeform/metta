@@ -11,7 +11,7 @@ CogsGuard is a territory-control game where a team of **Cogs** agents compete ag
 control **junctions** on an 88x88 procedurally generated map. The primary objective is maximizing the proportion of
 junctions held over time.
 
-**Source:** `packages/cogames/src/cogames/games/cogs_vs_clips/` (environment),
+**Source:** `packages/cogames/src/cogsguard/` (environment),
 `packages/cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/` (scripted agents).
 
 ### Objective Stat
@@ -434,11 +434,11 @@ efficiency (synergy bonus with multiple miners).
 
 ### Core Game Implementation
 
-- `packages/cogames/src/cogames/games/cogs_vs_clips/cog.py` - Agent configuration
-- `packages/cogames/src/cogames/games/cogs_vs_clips/stations.py` - Stations, junctions, gear, extractors
-- `packages/cogames/src/cogames/games/cogs_vs_clips/sites.py` - Map/arena definitions
-- `packages/cogames/src/cogames/games/cogs_vs_clips/missions.py` - Mission definitions
-- `packages/cogames/src/cogames/games/cogs_vs_clips/cogsguard_reward_variants.py` - Reward shaping
+- `packages/cogames/src/cogsguard/cog.py` - Agent configuration
+- `packages/cogames/src/cogsguard/stations.py` - Stations, junctions, gear, extractors
+- `packages/cogames/src/cogsguard/sites.py` - Map/arena definitions
+- `packages/cogames/src/cogsguard/missions.py` - Mission definitions
+- `packages/cogames/src/cogsguard/cogsguard_reward_variants.py` - Reward shaping
 
 ### Specifications
 

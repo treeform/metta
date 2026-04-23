@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import pytest
+from cogsguard.game.clips import clips_ship_map_names_in_map_config
 
 import metta.rl.curriculum as cc
-from cogames.games.cogs_vs_clips.game.clips import clips_ship_map_names_in_map_config
 from metta.app_backend.tournament.referees.envs import get_game
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from recipes.experiment import coggernaut

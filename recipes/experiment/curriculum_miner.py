@@ -9,13 +9,14 @@ from __future__ import annotations
 
 from typing import Optional
 
+from cogsguard.game.vibes import NoVibesVariant
+from cogsguard.missions.arena import make_arena_map_builder
+from cogsguard.missions.mission import CvCMission
+from cogsguard.train.cvc_curriculum import split_variants
+from cogsguard.train.reward_variants import apply_reward_variants
+
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.game.vibes import NoVibesVariant
-from cogames.games.cogs_vs_clips.missions.arena import make_arena_map_builder
-from cogames.games.cogs_vs_clips.missions.mission import CvCMission
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import split_variants
-from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
 from metta.rl.curriculum.curriculum import CurriculumAlgorithmConfig, CurriculumConfig
 from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
 from metta.rl.training import EvaluatorConfig, TrainingEnvironmentConfig

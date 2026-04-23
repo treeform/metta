@@ -52,16 +52,16 @@ Validated shared mechanics across Hunger and Cogs-vs-Clips:
 
 - Resource/inventory economy:
   - Hunger: `metta/games/hunger/variants/food.py`, `metta/games/hunger/variants/energy.py`
-  - CvC: `packages/cogames/src/cogames/cogs_vs_clips/cog.py`, `packages/cogames/src/cogames/cogs_vs_clips/hub.py`
+  - CvC: `packages/cogames/cogsguard/cog.py`, `packages/cogames/cogsguard/hub.py`
 - Timed event systems:
   - Hunger: `metta/games/hunger/variants/seasons.py`, `metta/games/hunger/variants/solar.py`
-  - CvC: `packages/cogames/src/cogames/cogs_vs_clips/clips.py`, `packages/cogames/src/cogames/cogs_vs_clips/weather.py`
+  - CvC: `packages/cogames/cogsguard/clips.py`, `packages/cogames/cogsguard/weather.py`
 - Query/tag graph and network mechanics:
   - Hunger: `metta/games/hunger/variants/seasons.py`
-  - CvC: `packages/cogames/src/cogames/cogs_vs_clips/team.py`, `packages/cogames/src/cogames/cogs_vs_clips/junction.py`
+  - CvC: `packages/cogames/cogsguard/team.py`, `packages/cogames/cogsguard/junction.py`
 - Map assembly and placement:
   - Hunger: `metta/games/hunger/game.py`
-  - CvC: `packages/cogames/src/cogames/cogs_vs_clips/sites.py`, `packages/cogames/src/cogames/cogs_vs_clips/terrain.py`
+  - CvC: `packages/cogames/cogsguard/sites.py`, `packages/cogames/cogsguard/terrain.py`
 
 Long-term API families:
 

@@ -8,11 +8,11 @@ from __future__ import annotations
 import random
 
 import pytest
+from cogsguard.game.clips import ClipsConfig, ClipsVariant, clips_ship_map_names_in_map_config
+from cogsguard.game.days import DayConfig, DaysVariant
+from cogsguard.game.multi_team import GEAR
 
 import metta.rl.curriculum as cc
-from cogames.games.cogs_vs_clips.game.clips import ClipsConfig, ClipsVariant, clips_ship_map_names_in_map_config
-from cogames.games.cogs_vs_clips.game.days import DayConfig, DaysVariant
-from cogames.games.cogs_vs_clips.game.multi_team import GEAR
 from cogames.play import ELEMENTS
 from metta.agent.policies.puffer_default import PufferDefaultConfig
 from metta.app_backend.tournament.referees.envs import get_game

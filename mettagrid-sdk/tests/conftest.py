@@ -17,9 +17,7 @@ from mettagrid.simulator import AgentObservation, ObservationToken, VisibleTalk
 
 @pytest.fixture
 def cogsguard_env_info() -> PolicyEnvInterface:
-    make_cogsguard_mission = pytest.importorskip(
-        "cogames.games.cogs_vs_clips.missions.machina_1"
-    ).make_cogsguard_mission
+    make_cogsguard_mission = pytest.importorskip("cogsguard.missions.machina_1").make_cogsguard_mission
     mission = make_cogsguard_mission(num_agents=4, max_steps=50)
     env_info = PolicyEnvInterface.from_mg_cfg(mission.make_env())
     if any(feature.name == "agent:frozen" for feature in env_info.obs_features):

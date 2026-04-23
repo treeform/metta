@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from typing import Optional, Sequence
 
+from cogsguard.train.cvc_curriculum import EventProfile
+
 import metta.rl.curriculum as cc
 import metta.tools as tools
 import recipes.experiment.cogsguard as cg
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile
 from metta.rl.curriculum.curriculum import CurriculumConfig
 from metta.rl.curriculum.learning_progress_algorithm import LearningProgressConfig
 from mettagrid.config.mettagrid_config import MettaGridConfig

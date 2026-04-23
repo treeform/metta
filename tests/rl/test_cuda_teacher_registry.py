@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import pytest
+from cogsguard.missions.machina_1 import MACHINA_1_MAP_BUILDER
 
-from cogames.games.cogs_vs_clips.missions.machina_1 import MACHINA_1_MAP_BUILDER
 from metta.rl.training.cuda_teacher import _CUDA_TEACHER_REGISTRY, _discover_cuda_teachers
 from metta.rl.training.cuda_teacher.cuda_dinky_policy import (
     DEFAULT_CINKY_MAP_H,

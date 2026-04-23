@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from typing import Iterable, Sequence
 
+from cogsguard.game.roles import ROLE_NAMES, assign_role_vibes, validate_role_name
+from cogsguard.train.cvc_curriculum import normalize_variant_names
+from cogsguard.train.reward_variants import apply_reward_variants
+
 import metta.rl.curriculum as cc
-from cogames.games.cogs_vs_clips.game.roles import ROLE_NAMES, assign_role_vibes, validate_role_name
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import normalize_variant_names
-from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
 from metta.rl.curriculum.curriculum import CurriculumConfig
 from mettagrid.config.mettagrid_config import MettaGridConfig
 

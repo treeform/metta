@@ -140,7 +140,7 @@ uv run cogames play --mission evals.diagnostic_chest_navigation1 -p baseline --c
 ```
 
 For the full, current mission catalog, see
-`packages/cogames/src/cogames/games/cogs_vs_clips/evals/README.md`.
+`packages/cogames/src/cogsguard/evals/README.md`.
 
 ### 3. UnclippingAgent
 
@@ -271,7 +271,7 @@ uv run cogames play --mission evals.diagnostic_memory_hard -p baseline --cogs 1 
 ```
 
 For the rest of the current diagnostic and CvC eval surfaces, see
-`packages/cogames/src/cogames/games/cogs_vs_clips/evals/README.md`.
+`packages/cogames/src/cogsguard/evals/README.md`.
 
 ### Comprehensive Evaluation
 

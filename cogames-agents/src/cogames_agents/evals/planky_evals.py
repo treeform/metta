@@ -10,12 +10,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict
 
+from cogsguard.game.clips import ClipsConfig, ClipsVariant
+from cogsguard.game.damage import DamageVariant
+from cogsguard.game.energy import EnergyVariant
+from cogsguard.missions.mission import CvCMission as Mission
 from pydantic import Field
 
-from cogames.games.cogs_vs_clips.game.clips import ClipsConfig, ClipsVariant
-from cogames.games.cogs_vs_clips.game.damage import DamageVariant
-from cogames.games.cogs_vs_clips.game.energy import EnergyVariant
-from cogames.games.cogs_vs_clips.missions.mission import CvCMission as Mission
 from mettagrid.config.mettagrid_config import MettaGridConfig
 from mettagrid.map_builder.map_builder import MapBuilderConfig
 from mettagrid.mapgen.mapgen import MapGen, MapGenConfig

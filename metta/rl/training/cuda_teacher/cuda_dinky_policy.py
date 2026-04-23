@@ -8,9 +8,9 @@ from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 import torch
+from cogsguard.missions.machina_1 import MACHINA_1_MAP_BUILDER
 from torch.utils.cpp_extension import load
 
-from cogames.games.cogs_vs_clips.missions.machina_1 import MACHINA_1_MAP_BUILDER
 from metta.rl.training.cuda_teacher import register_cuda_teacher
 from mettagrid.policy.policy import AgentPolicy, MultiAgentPolicy
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface

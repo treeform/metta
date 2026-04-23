@@ -24,14 +24,14 @@ from cogames_agents.evals.planky_evals import (
     PlankyScoutExplore,
     PlankyScramblerTarget,
 )
+from cogsguard.game import ForcedRoleVibesVariant
+from cogsguard.game.damage import DamageVariant
+from cogsguard.game.teams import TeamConfig, TeamVariant
+from cogsguard.game.vibes import VibesVariant
+from cogsguard.missions.arena import make_arena_map_builder
+from cogsguard.missions.mission import CvCMission
+from cogsguard.train.reward_variants import apply_reward_variants
 
-from cogames.games.cogs_vs_clips.game import ForcedRoleVibesVariant
-from cogames.games.cogs_vs_clips.game.damage import DamageVariant
-from cogames.games.cogs_vs_clips.game.teams import TeamConfig, TeamVariant
-from cogames.games.cogs_vs_clips.game.vibes import VibesVariant
-from cogames.games.cogs_vs_clips.missions.arena import make_arena_map_builder
-from cogames.games.cogs_vs_clips.missions.mission import CvCMission
-from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
 from mettagrid.policy.loader import discover_and_register_policies, initialize_or_load_policy
 from mettagrid.policy.policy import PolicySpec
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface

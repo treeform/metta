@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from typing import Literal, Optional, Sequence, cast
 
-import metta.rl.curriculum as cc
-import metta.tools as tools
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import (
+from cogsguard.train.cvc_curriculum import (
     EventProfile,
     resolve_event_profiles,
     split_variants,
 )
-from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants
+from cogsguard.train.reward_variants import apply_reward_variants
+
+import metta.rl.curriculum as cc
+import metta.tools as tools
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.curriculum import CurriculumConfig
 from metta.rl.loss.dreamer_v3 import DreamerV3AuxConfig

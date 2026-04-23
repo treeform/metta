@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Any, Optional, Sequence
 
+from cogsguard.train.cvc_curriculum import EventProfile
+
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.loss.muesli import MuesliConfig
 from metta.rl.training.teacher import TeacherConfig

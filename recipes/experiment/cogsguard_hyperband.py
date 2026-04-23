@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 from typing import Sequence
 
+from cogsguard.train.cvc_curriculum import normalize_variant_names
+
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import normalize_variant_names
 from metta.sweep.core import SweepParameters as SP
 from metta.sweep.core import make_hyperband_sweep
 from recipes.experiment import cogsguard

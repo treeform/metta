@@ -21,7 +21,7 @@ Tests go in `tests/metta/games/my_game/test_*.py`.
 ## Examples
 
 - **Simple**: `metta/games/territories/` — single arena, declarative resources and variants
-- **Complex**: `packages/cogames/src/cogames/games/cogs_vs_clips/` — multiple teams, territories, materialized queries,
+- **Complex**: `packages/cogames/src/cogsguard/` — multiple teams, territories, materialized queries,
   vibes
 
 ## Core Config Hierarchy

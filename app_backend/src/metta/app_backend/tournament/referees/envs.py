@@ -3,14 +3,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
-
-from cogames.games.cogs_vs_clips.game import NoClipsVariant
-from cogames.games.cogs_vs_clips.missions.four_score import FourScoreMission
-from cogames.games.cogs_vs_clips.missions.machina_1 import (
+from cogsguard.game import NoClipsVariant
+from cogsguard.missions.four_score import FourScoreMission
+from cogsguard.missions.machina_1 import (
     make_cogsguard_mission,
     make_machina1_mission,
 )
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from mettagrid.config.mettagrid_config import MettaGridConfig, TalkConfig
 
 GameFactory = Callable[[int, int], MettaGridConfig]

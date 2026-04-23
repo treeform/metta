@@ -723,8 +723,7 @@ def _resolve_game_recipe(target: str, action: str) -> str:
     if resolve_and_load_tool_maker(recipe) is not None:
         return recipe
     raise typer.BadParameter(
-        f"Unknown game '{game_name}'. Use a canonical game recipe name (for example 'hunger', 'cogsguard', "
-        "or 'cogs_vs_clips')."
+        f"Unknown game '{game_name}'. Use a canonical game recipe name (for example 'hunger', 'cogsguard')."
     )
 
 

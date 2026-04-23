@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from cogames.games.cogs_vs_clips.game.teams.four_score import FourScoreVariant
-from cogames.games.cogs_vs_clips.game.teams.team import TeamVariant
+from cogsguard.game.teams.four_score import FourScoreVariant
+from cogsguard.game.teams.team import TeamVariant
+
 from mettagrid.config.obs_config import ObsConfig
 from recipes.experiment import cogsguard_four_score
 

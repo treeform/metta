@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+from cogsguard.game.clips import ClipsConfig, ClipsVariant
+from cogsguard.game.days import DayConfig, DaysVariant
+from cogsguard.train.cvc_curriculum import EventProfile
 from cortex.cells import AxonCellConfig, mLSTMCellConfig, sLSTMCellConfig
 
-from cogames.games.cogs_vs_clips.game.clips import ClipsConfig, ClipsVariant
-from cogames.games.cogs_vs_clips.game.days import DayConfig, DaysVariant
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policies.memoroid import MemoroidPolicyConfig
 from recipes.experiment import cogsguard_memoroid

@@ -14,15 +14,15 @@ from __future__ import annotations
 
 from typing import Optional, Sequence
 
+from cogsguard.game.days import DayConfig, DaysVariant
+from cogsguard.game.heart import HeartVariant
+from cogsguard.game.teams.hub import TeamHubVariant
+from cogsguard.train.cvc_curriculum import EventProfile
 from cortex.config import RoutedAdapterConfig
 from pydantic import Field, model_validator
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.game.days import DayConfig, DaysVariant
-from cogames.games.cogs_vs_clips.game.heart import HeartVariant
-from cogames.games.cogs_vs_clips.game.teams.hub import TeamHubVariant
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import EventProfile
 from metta.agent.policies.cnn_shared_critic import CnnSharedCriticConfig
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.curriculum.curriculum import CurriculumConfig

@@ -5,10 +5,10 @@ from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
+from cogsguard.game.clips.ship import clips_ship_map_names_in_map_config
 from sqlmodel import col, func, select
 
 import metta.app_backend.tournament.settings as tournament_settings
-from cogames.games.cogs_vs_clips.game.clips.ship import clips_ship_map_names_in_map_config
 from metta.app_backend.database import db_session, get_db
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import (

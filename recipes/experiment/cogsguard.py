@@ -10,23 +10,17 @@ from pathlib import Path
 from typing import Literal, Optional, Sequence
 
 import torch
-from cortex import RoutedAdapterConfig
-from cortex.rl.feature_extractors import BoxCNNFeatureExtractorConfig
-
-import metta.rl.curriculum as cc
-import metta.tools as tools
-from cogames.core import CoGameMissionVariant
-from cogames.games.cogs_vs_clips.evals.cvc_evals import (
+from cogsguard.evals.cvc_evals import (
     CVC_EVAL_COGS,
     CVC_EVAL_MISSIONS,
 )
-from cogames.games.cogs_vs_clips.evals.diagnostic_evals import MAPS_DIR
-from cogames.games.cogs_vs_clips.game.heart import HeartVariant
-from cogames.games.cogs_vs_clips.game.teams.hub import TeamHubVariant
-from cogames.games.cogs_vs_clips.missions.arena import make_arena_map_builder
-from cogames.games.cogs_vs_clips.missions.machina_1 import make_machina1_map_builder
-from cogames.games.cogs_vs_clips.missions.mission import CvCMission
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import (
+from cogsguard.evals.diagnostic_evals import MAPS_DIR
+from cogsguard.game.heart import HeartVariant
+from cogsguard.game.teams.hub import TeamHubVariant
+from cogsguard.missions.arena import make_arena_map_builder
+from cogsguard.missions.machina_1 import make_machina1_map_builder
+from cogsguard.missions.mission import CvCMission
+from cogsguard.train.cvc_curriculum import (
     CVC_FIXED_MAPS,
     EventProfile,
     filter_compatible_variants,
@@ -34,10 +28,16 @@ from cogames.games.cogs_vs_clips.train.cvc_curriculum import (
     resolve_event_profiles,
     split_variants,
 )
-from cogames.games.cogs_vs_clips.train.reward_variants import (
+from cogsguard.train.reward_variants import (
     AVAILABLE_REWARD_VARIANTS,
     apply_reward_variants,
 )
+from cortex import RoutedAdapterConfig
+from cortex.rl.feature_extractors import BoxCNNFeatureExtractorConfig
+
+import metta.rl.curriculum as cc
+import metta.tools as tools
+from cogames.core import CoGameMissionVariant
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.curriculum.curriculum import (

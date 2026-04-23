@@ -267,7 +267,7 @@ def train(
     )
     tt.evaluator.simulations = [
         SimulationConfig(
-            suite="cogs_vs_clips",
+            suite="cogsguard",
             name=f"machina_1_open_world_{num_cogs}cogs",
             env=eval_env,
         )
@@ -288,7 +288,7 @@ def _make_play_sim(
         variants=variant_names or None,
     )
     return SimulationConfig(
-        suite="cogs_vs_clips",
+        suite="cogsguard",
         name=f"machina_1_open_world_{num_cogs}cogs",
         env=env_cfg,
     )

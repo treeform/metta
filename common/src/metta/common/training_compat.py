@@ -212,6 +212,32 @@ TRAINING_COMPAT_REGISTRY: dict[str, TrainingCompatRecord] = {
             ),
         },
     ),
+    "1.7": TrainingCompatRecord(
+        version="1.7",
+        git_commit="4cee7ba232cc8910d7b295ad2ff05ce4a7ea053c",
+        env_compat_version="0.26",
+        notes=(
+            "Bump env compat for cogsguard module rename: serialized discriminators now use "
+            "'cogsguard.*' instead of 'cogames.games.cogs_vs_clips.*'. No training behavior change. "
+            "SPS floors inherited from 1.6."
+        ),
+        targets={
+            "arena_basic_easy_shaped.train_100m": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_100m",
+                metric="overview/sps",
+                expected_min=15_000,
+                topology="1xGPU",
+                notes="Inherited single-GPU stable SPS floor.",
+            ),
+            "arena_basic_easy_shaped.train_2b": TrainingCompatTarget(
+                tool_path="recipes.prod.arena_basic_easy_shaped.train_2b",
+                metric="overview/sps",
+                expected_min=52_000,
+                topology="4xGPU",
+                notes="Inherited multi-GPU stable SPS floor.",
+            ),
+        },
+    ),
 }
 
 

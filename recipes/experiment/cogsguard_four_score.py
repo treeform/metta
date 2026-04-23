@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import Optional
 
+from cogsguard.game.teams.four_score import FourScoreVariant
+from cogsguard.game.teams.team import TeamVariant
+from cogsguard.missions.four_score import FourScoreMission
+
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.game.teams.four_score import FourScoreVariant
-from cogames.games.cogs_vs_clips.game.teams.team import TeamVariant
-from cogames.games.cogs_vs_clips.missions.four_score import FourScoreMission
 from metta.agent.policy import PolicyArchitecture
 from metta.rl.curriculum.curriculum import CurriculumAlgorithmConfig, CurriculumConfig, DiscreteRandomConfig
 from metta.rl.training.teacher import TeacherConfig

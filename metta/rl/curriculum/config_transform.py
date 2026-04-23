@@ -11,9 +11,9 @@ from __future__ import annotations
 import random
 from typing import Annotated, Any, ClassVar, Protocol, runtime_checkable
 
+from cogsguard.game.roles import assign_role_vibes, require_role_names_from_vibes
 from pydantic import ConfigDict, Field, SerializeAsAny, WrapValidator, model_serializer
 
-from cogames.games.cogs_vs_clips.game.roles import assign_role_vibes, require_role_names_from_vibes
 from mettagrid.base_config import Config
 from mettagrid.config.mettagrid_config import MettaGridConfig
 from mettagrid.util.module import load_symbol
@@ -95,7 +95,7 @@ class RewardVariantsTransform:
         self, config: MettaGridConfig, rng: random.Random, agent_indices: tuple[int, ...] | None = None
     ) -> MettaGridConfig:
         if self._config.variants:
-            from cogames.games.cogs_vs_clips.train.reward_variants import apply_reward_variants  # noqa: PLC0415
+            from cogsguard.train.reward_variants import apply_reward_variants  # noqa: PLC0415
 
             apply_reward_variants(config, variants=self._config.variants)
         return config
@@ -153,7 +153,7 @@ class RoleConditionalRewardTransform:
         self, config: MettaGridConfig, rng: random.Random, agent_indices: tuple[int, ...] | None = None
     ) -> MettaGridConfig:
         assert agent_indices is not None, "RoleConditionalRewardTransform requires agent_indices"
-        from cogames.games.cogs_vs_clips.train import reward_variants as cvc_reward_variants  # noqa: PLC0415
+        from cogsguard.train import reward_variants as cvc_reward_variants  # noqa: PLC0415
 
         role_names = require_role_names_from_vibes(config, [config.game.agents[i] for i in agent_indices])
         for agent_index, role_name in zip(agent_indices, role_names, strict=True):

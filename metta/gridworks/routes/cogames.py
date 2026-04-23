@@ -1,10 +1,10 @@
+from cogsguard.game import VARIANTS
+from cogsguard.train.cvc_curriculum import split_variants
 from fastapi import APIRouter, HTTPException
 
 from cogames.cli.mission import get_all_missions_list as _get_missions
 from cogames.core import CoGameMission
 from cogames.core import CoGameMissionVariant as MissionVariant
-from cogames.games.cogs_vs_clips.game import VARIANTS
-from cogames.games.cogs_vs_clips.train.cvc_curriculum import split_variants
 from metta.gridworks.common import ConfigWithExtraInfo, extend_config
 from mettagrid.mapgen.utils.storable_map import StorableMap, StorableMapDict
 

@@ -33,7 +33,7 @@ The main ongoing target is [cogsguard_four_score.py](../../../../recipes/experim
 
 Why Four Score:
 
-- it uses [FourScoreMission](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/missions/four_score.py), which
+- it uses [FourScoreMission](../../../../packages/cogames/src/cogsguard/missions/four_score.py), which
   is Machina1-style gameplay with four corner teams
 - it defaults to `32` agents, `4` teams, and `8` cogs per team
 - it is large enough that discovery, territorial expansion, economy, and role sequencing all matter
@@ -120,7 +120,7 @@ Transfer axes:
    - default Four Score reward
    - FourScore-compatible dense mining/economy shaping
    - later, CoGsGuard reward variants from
-     [reward_variants.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/train/reward_variants.py)
+     [reward_variants.py](../../../../packages/cogames/src/cogsguard/train/reward_variants.py)
 2. scale transfer
    - `cogs_per_team` changes such as `1`, `2`, `4`, `8`
    - team count changes where supported
@@ -131,7 +131,7 @@ Transfer axes:
    - fixed maps from the CoGsGuard recipe
 4. pressure transfer
    - event profiles from
-     [cvc_curriculum.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/train/cvc_curriculum.py)
+     [cvc_curriculum.py](../../../../packages/cogames/src/cogsguard/train/cvc_curriculum.py)
    - this is mostly for regular CoGsGuard, because Four Score currently uses no-clips four-corner gameplay
 
 Transfer metrics:
@@ -161,13 +161,13 @@ CoGsGuard suite.
 Current planning category surfaces:
 
 - category registration in
-  [benchmark.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/benchmark.py)
+  [benchmark.py](../../../../packages/cogames/src/cogsguard/evals/cognitive_substrate/benchmark.py)
 - mission export in
-  [`__init__.py`](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/__init__.py)
+  [`__init__.py`](../../../../packages/cogames/src/cogsguard/evals/cognitive_substrate/__init__.py)
 - current planning missions in
-  [planning.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/planning.py)
+  [planning.py](../../../../packages/cogames/src/cogsguard/evals/cognitive_substrate/planning.py)
 - mission defaults in
-  [common.py](../../../../packages/cogames/src/cogames/games/cogs_vs_clips/evals/cognitive_substrate/common.py)
+  [common.py](../../../../packages/cogames/src/cogsguard/evals/cognitive_substrate/common.py)
 
 ### Existing Planning Tasks
 

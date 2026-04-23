@@ -2,15 +2,15 @@ from __future__ import annotations
 
 from typing import Literal
 
+from cogsguard.evals.cognitive_substrate import (
+    CATEGORY_MISSIONS,
+    EVAL_MISSIONS,
+)
 from cortex.cells import AGaLiTeCellConfig, AxonCellConfig
 from cortex.rl.feature_extractors import TokenMLPFeatureExtractorConfig
 
 import metta.rl.curriculum as cc
 import metta.tools as tools
-from cogames.games.cogs_vs_clips.evals.cognitive_substrate import (
-    CATEGORY_MISSIONS,
-    EVAL_MISSIONS,
-)
 from metta.agent.policies.cognitive_substrate import CognitiveSubstratePolicyConfig
 from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policy import PolicyArchitecture

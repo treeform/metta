@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Iterable
 
-from cogames.games.cogs_vs_clips.missions.machina_1 import GEAR_COSTS
+from cogsguard.missions.machina_1 import GEAR_COSTS
 
 TRACE_RESOURCES = tuple(sorted({resource for costs in GEAR_COSTS.values() for resource in costs}))
 

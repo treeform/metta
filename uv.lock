@@ -944,7 +944,7 @@ dev = [
 [[package]]
 name = "cogsguard"
 version = "0.0.0"
-source = { git = "https://github.com/Metta-AI/cogame-cogsguard.git#798a2e7bbe1f786d23fffcada4e499fb59cc96b1" }
+source = { git = "https://github.com/Metta-AI/cogame-cogsguard.git#822945d6cbe89ef1cbc16c62afcab7856806031b" }
 dependencies = [
     { name = "cogames" },
     { name = "mettagrid" },
