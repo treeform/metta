@@ -3265,9 +3265,13 @@ version = "0.1.0"
 source = { editable = "common" }
 dependencies = [
     { name = "cogames" },
+    { name = "colorama" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic-settings" },
+    { name = "requests" },
     { name = "rich" },
     { name = "tenacity" },
     { name = "wandb" },
@@ -3286,9 +3290,13 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cogames", editable = "packages/cogames" },
+    { name = "colorama", specifier = ">=0.4.6" },
     { name = "opentelemetry-api", specifier = ">=1.22.0" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.22.0" },
     { name = "opentelemetry-sdk", specifier = ">=1.22.0" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2.9" },
+    { name = "pydantic-settings", specifier = ">=2.10.1" },
+    { name = "requests", specifier = ">=2.32" },
     { name = "rich", specifier = ">=14.1" },
     { name = "tenacity", specifier = ">=9.0.0" },
     { name = "wandb", specifier = ">=0.22.3" },

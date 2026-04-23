@@ -18,6 +18,10 @@ dependencies = [
   "opentelemetry-api>=1.22.0",
   "opentelemetry-sdk>=1.22.0",
   "opentelemetry-exporter-otlp-proto-http>=1.22.0",
+  "colorama>=0.4.6",
+  "pydantic-settings>=2.10.1",
+  "requests>=2.32",
+  "psycopg[binary]>=3.2.9",
 ]
 
 [project.scripts]
