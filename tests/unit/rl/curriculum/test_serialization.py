@@ -18,6 +18,7 @@ from metta.rl.curriculum import (
     TaskGeneratorSet,
 )
 from metta.rl.curriculum.task_generator import Span
+from mettagrid.config.reward_config import inventoryReward
 
 
 class TestCurriculumEnvConfigSerialization(unittest.TestCase):
@@ -44,7 +45,7 @@ class TestCurriculumEnvConfigSerialization(unittest.TestCase):
         # Add various bucket types
         arena_tasks.add_bucket("game.level_map.width", [10, 20, 30])
         arena_tasks.add_bucket("game.level_map.height", [10, 20, 30])
-        arena_tasks.add_bucket("game.agent.rewards.inventory.ore_red", [0, Span(0, 1.0)])
+        arena_tasks.add_bucket("game.agent.rewards.ore_red.weight", [0, Span(0, 1.0)])
 
         original = CurriculumEnvConfig(task_generator=arena_tasks)
         # Serialize and deserialize
@@ -53,6 +54,16 @@ class TestCurriculumEnvConfigSerialization(unittest.TestCase):
 
         # Check they serialize to the same JSON
         self.assertEqual(original.model_dump_json(), restored.model_dump_json())
+
+    def test_bucketed_reward_overrides_materialize_inventory_rewards(self):
+        arena = eb.make_arena(num_agents=4)
+        arena_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
+        arena_tasks.add_bucket("game.agent.rewards.heart.weight", [0.5])
+        arena_tasks.add_bucket("game.agent.rewards.heart.max", [2])
+
+        result = arena_tasks.create().get_task(0)
+
+        self.assertEqual(result.config.game.agent.rewards["heart"], inventoryReward("heart", weight=0.5, max=2))
 
     def test_task_generator_set(self):
         """Test `TaskGeneratorSet.Config` round-trip."""

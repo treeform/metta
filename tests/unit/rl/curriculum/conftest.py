@@ -46,8 +46,8 @@ def production_curriculum_config(arena_env):
 
     # Add reward buckets for all resources
     for item in arena_env.game.resource_names:
-        arena_tasks.add_bucket(f"game.agent.rewards.inventory.{item}", [0, Span(0, 1.0)])
-        arena_tasks.add_bucket(f"game.agent.rewards.inventory_max.{item}", [1, 2])
+        arena_tasks.add_bucket(f"game.agent.rewards.{item}.weight", [0, Span(0, 1.0)])
+        arena_tasks.add_bucket(f"game.agent.rewards.{item}.max", [1, 2])
 
     # Add map size buckets
     arena_tasks.add_bucket("game.map_builder.width", [10, 20, 30, 40, 50])
@@ -65,8 +65,8 @@ def production_navigation_curriculum(navigation_env):
     nav_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(navigation_env))
 
     dense_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(navigation_env))
-    dense_tasks.add_bucket("game.agent.rewards.inventory.heart", [0.1, 0.5, 1.0])
-    dense_tasks.add_bucket("game.agent.rewards.inventory_max.heart", [1, 2])
+    dense_tasks.add_bucket("game.agent.rewards.heart.weight", [0.1, 0.5, 1.0])
+    dense_tasks.add_bucket("game.agent.rewards.heart.max", [1, 2])
 
     maps = ["terrain_maps_nohearts"]
     for size in ["large", "medium", "small"]:

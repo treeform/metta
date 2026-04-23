@@ -12,7 +12,7 @@ class TestCurriculumCapacityAndEviction:
         # Create a curriculum with capacity initialization
         arena = make_arena(num_agents=4)
         sliced_config = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
-        sliced_config.add_bucket("game.agent.rewards.inventory.ore_red", [0.0, 1.0])
+        sliced_config.add_bucket("game.agent.rewards.ore_red.weight", [0.0, 1.0])
 
         config = sliced_config.to_curriculum()
         config.num_active_tasks = 5  # Small for testing
@@ -30,8 +30,8 @@ class TestCurriculumCapacityAndEviction:
         # Create a curriculum with algorithm-based eviction
         arena = make_arena(num_agents=4)
         sliced_config = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
-        sliced_config.add_bucket("game.agent.rewards.inventory.ore_red", [0.0, 0.5, 1.0])
-        sliced_config.add_bucket("game.agent.rewards.inventory.battery_red", [0.0, 0.5, 1.0])
+        sliced_config.add_bucket("game.agent.rewards.ore_red.weight", [0.0, 0.5, 1.0])
+        sliced_config.add_bucket("game.agent.rewards.battery_red.weight", [0.0, 0.5, 1.0])
 
         config = sliced_config.to_curriculum()
         config.num_active_tasks = 8  # Small for testing
@@ -104,7 +104,7 @@ class TestCurriculumCapacityAndEviction:
         """Test that curriculum behavior without algorithm doesn't evict tasks."""
         arena = make_arena(num_agents=4)
         sliced_config = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
-        sliced_config.add_bucket("game.agent.rewards.inventory.ore_red", [0.0, 1.0])
+        sliced_config.add_bucket("game.agent.rewards.ore_red.weight", [0.0, 1.0])
 
         config = sliced_config.to_curriculum()
         config.num_active_tasks = 5
@@ -130,7 +130,7 @@ class TestCurriculumCapacityAndEviction:
         """Test that tasks are only evicted after minimum presentations."""
         arena = make_arena(num_agents=4)
         sliced_config = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
-        sliced_config.add_bucket("game.agent.rewards.inventory.ore_red", [0.0, 1.0])
+        sliced_config.add_bucket("game.agent.rewards.ore_red.weight", [0.0, 1.0])
 
         config = sliced_config.to_curriculum()
         config.num_active_tasks = 3  # Very small for testing
@@ -166,6 +166,7 @@ class TestCurriculumCapacityAndEviction:
 
         # Check eviction criteria before forcing more get_task() calls
         algorithm = curriculum._algorithm
+        assert algorithm is not None
 
         # Task 0 should be evictable (meets min presentations + poor performance)
         task_0_evictable = algorithm.should_evict_task(all_task_ids[0], config.min_presentations_for_eviction)
@@ -209,7 +210,7 @@ class TestCurriculumCapacityAndEviction:
 
         arena = make_arena(num_agents=4)
         sliced_config = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_task(arena))
-        sliced_config.add_bucket("game.agent.rewards.inventory.ore_red", [0.0, 1.0])
+        sliced_config.add_bucket("game.agent.rewards.ore_red.weight", [0.0, 1.0])
 
         config = sliced_config.to_curriculum()
         config.num_active_tasks = 4
@@ -281,6 +282,7 @@ class TestCurriculumCapacityAndEviction:
 
         # Get learning progress scores to verify our setup
         algorithm = curriculum._algorithm
+        assert algorithm is not None
         scores = algorithm.score_tasks(initial_task_ids)
 
         # Verify that the algorithm can differentiate between different patterns

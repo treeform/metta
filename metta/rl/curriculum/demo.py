@@ -14,8 +14,8 @@ arena_tasks = cc.BucketedTaskGenerator.Config(child_generator_config=cc.single_t
 # arena_tasks.add_bucket("game.level_map.height", [10, 20, 30, 40, 50])
 
 for item in arena.game.resource_names:
-    arena_tasks.add_bucket(f"game.agent.rewards.inventory.{item}", [0, Span(0, 1.0)])
-    arena_tasks.add_bucket(f"game.agent.rewards.inventory_max.{item}", [1, 2])
+    arena_tasks.add_bucket(f"game.agent.rewards.{item}.weight", [0, Span(0, 1.0)])
+    arena_tasks.add_bucket(f"game.agent.rewards.{item}.max", [1, 2])
 
 # enable or disable attacks. we use cost instead of 'enabled'
 # to maintain action space consistency.
