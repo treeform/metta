@@ -12,6 +12,7 @@ from metta.setup.metta_cli import app
 pytestmark = pytest.mark.setup
 
 runner = CliRunner(mix_stderr=False)
+REPO_ROOT = Path("/tmp/repo")
 
 
 def _invoke_cli(
@@ -47,47 +48,95 @@ def _invoke_cli(
 
 
 @pytest.mark.parametrize(
-    ("argv", "resolved_recipe", "expected_args"),
+    ("argv", "resolved_recipe", "expected_cmd"),
     [
         (
             ["train", "cogsguard", "trainer.total_timesteps=12345"],
             "recipes.game.cogsguard.train",
-            ["recipes.game.cogsguard.train", "trainer.total_timesteps=12345"],
+            [
+                str(REPO_ROOT / "tools" / "run.py"),
+                "recipes.game.cogsguard.train",
+                "trainer.total_timesteps=12345",
+            ],
         ),
         (
             ["train", "game.cogsguard", "trainer.total_timesteps=12345"],
             "recipes.game.cogsguard.train",
-            ["recipes.game.cogsguard.train", "trainer.total_timesteps=12345"],
+            [
+                str(REPO_ROOT / "tools" / "run.py"),
+                "recipes.game.cogsguard.train",
+                "trainer.total_timesteps=12345",
+            ],
         ),
         (
             ["play", "game.cogsguard", "max_steps=123"],
             "recipes.game.cogsguard.play",
-            ["recipes.game.cogsguard.play", "max_steps=123"],
+            [str(REPO_ROOT / "tools" / "run.py"), "recipes.game.cogsguard.play", "max_steps=123"],
         ),
         (
             ["play", "overcogged", "max_steps=123"],
             "recipes.game.overcogged.play",
-            ["recipes.game.overcogged.play", "max_steps=123"],
+            [
+                "uv",
+                "run",
+                "--project",
+                str(REPO_ROOT),
+                "--extra",
+                "overcogged",
+                str(REPO_ROOT / "tools" / "run.py"),
+                "recipes.game.overcogged.play",
+                "max_steps=123",
+            ],
         ),
         (
             ["play", "hungercog", "max_steps=123"],
             "recipes.game.hungercog.play",
-            ["recipes.game.hungercog.play", "max_steps=123"],
+            [
+                "uv",
+                "run",
+                "--project",
+                str(REPO_ROOT),
+                "--extra",
+                "hungercog",
+                str(REPO_ROOT / "tools" / "run.py"),
+                "recipes.game.hungercog.play",
+                "max_steps=123",
+            ],
         ),
         (
             ["train", "hungercog", "trainer.total_timesteps=12345"],
             "recipes.game.hungercog.train",
-            ["recipes.game.hungercog.train", "trainer.total_timesteps=12345"],
+            [
+                "uv",
+                "run",
+                "--project",
+                str(REPO_ROOT),
+                "--extra",
+                "hungercog",
+                str(REPO_ROOT / "tools" / "run.py"),
+                "recipes.game.hungercog.train",
+                "trainer.total_timesteps=12345",
+            ],
         ),
         (
             ["play", "tribalcog", "max_steps=123"],
             "recipes.game.tribalcog.play",
-            ["recipes.game.tribalcog.play", "max_steps=123"],
+            [str(REPO_ROOT / "tools" / "run.py"), "recipes.game.tribalcog.play", "max_steps=123"],
         ),
         (
             ["play", "amongcogs", "max_steps=123"],
             "recipes.game.amongcogs.play",
-            ["recipes.game.amongcogs.play", "max_steps=123"],
+            [
+                "uv",
+                "run",
+                "--project",
+                str(REPO_ROOT),
+                "--extra",
+                "amongcogs",
+                str(REPO_ROOT / "tools" / "run.py"),
+                "recipes.game.amongcogs.play",
+                "max_steps=123",
+            ],
         ),
     ],
 )
@@ -96,14 +145,17 @@ def test_game_commands_route_to_expected_recipe(
     tmp_path: Path,
     argv: list[str],
     resolved_recipe: str,
-    expected_args: list[str],
+    expected_cmd: list[str],
 ) -> None:
+    tmp_path = REPO_ROOT
     result, calls = _invoke_cli(monkeypatch, tmp_path, argv, {resolved_recipe})
 
     assert result.exit_code == 0
     assert calls == [
         {
-            "cmd": [metta_cli.sys.executable, str(tmp_path / "tools" / "run.py"), *expected_args],
+            "cmd": [metta_cli.sys.executable, *expected_cmd]
+            if expected_cmd[0] == str(tmp_path / "tools" / "run.py")
+            else expected_cmd,
             "cwd": tmp_path,
             "check": True,
         }

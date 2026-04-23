@@ -194,7 +194,7 @@ wheels = [
 [[package]]
 name = "amongcogs"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/cogame-amongcogs.git#75c1d5f6e7c3e4bf848f0e9c86845f73b9741e54" }
+source = { git = "https://github.com/Metta-AI/cogame-amongcogs.git#0274fbd592c8dc279e6f00d28bc60ef72981ddec" }
 dependencies = [
     { name = "anthropic" },
     { name = "cogames" },

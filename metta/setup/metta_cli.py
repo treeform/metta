@@ -703,14 +703,40 @@ def cmd_report_env_details():
         info(f"Git Commit: {commit}")
 
 
-def _run_recipe(recipe: str, args: list[str]) -> None:
+_BRIDGED_STANDALONE_GAME_EXTRAS = frozenset(
+    {
+        "amongcogs",
+        "diplomacog",
+        "hungercog",
+        "overcogged",
+        "werecog",
+    }
+)
+
+
+def _standalone_bridge_extra(game: str) -> str | None:
+    game_name = game.removeprefix("game.")
+    if game_name in _BRIDGED_STANDALONE_GAME_EXTRAS:
+        return game_name
+    return None
+
+
+def _run_recipe(recipe: str, args: list[str], *, extra: str | None = None) -> None:
     repo_root = get_repo_root()
-    cmd = [
-        sys.executable,
-        str(repo_root / "tools" / "run.py"),
-        recipe,
-        *args,
-    ]
+    if extra is not None:
+        cmd = [
+            "uv",
+            "run",
+            "--project",
+            str(repo_root),
+            "--extra",
+            extra,
+            str(repo_root / "tools" / "run.py"),
+            recipe,
+            *args,
+        ]
+    else:
+        cmd = [sys.executable, str(repo_root / "tools" / "run.py"), recipe, *args]
     try:
         subprocess.run(cmd, cwd=repo_root, check=True)
     except subprocess.CalledProcessError as e:
@@ -743,7 +769,7 @@ def cmd_train(
 ):
     """Train a registered game via the recipe system."""
     recipe = _resolve_game_recipe(game, "train")
-    _run_recipe(recipe, list(ctx.args))
+    _run_recipe(recipe, list(ctx.args), extra=_standalone_bridge_extra(game))
 
 
 @app.command(
@@ -757,7 +783,7 @@ def cmd_play(
 ):
     """Play a registered game via the recipe system."""
     recipe = _resolve_game_recipe(game, "play")
-    _run_recipe(recipe, list(ctx.args))
+    _run_recipe(recipe, list(ctx.args), extra=_standalone_bridge_extra(game))
 
 
 @app.command(name="gridworks", help="Start the Gridworks web UI", context_settings={"allow_extra_args": True})
