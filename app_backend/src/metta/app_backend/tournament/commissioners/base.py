@@ -25,7 +25,7 @@ from sqlmodel import col, select
 # SQLModel Relationship() type annotations cause false positives on join()/selectinload()
 from metta.app_backend.clients.stats_client import StatsClient
 from metta.app_backend.database import db_session, get_db, with_db
-from metta.app_backend.episode_runner_images import build_episode_runner_compat_image
+from metta.app_backend.episode_runner_images import get_episode_runner_image_for_compat
 from metta.app_backend.models.episodes import Episode, EpisodePolicy, EpisodePolicyMetric
 from metta.app_backend.models.job_request import JobRequest, JobRequestCreate, JobStatus, JobType
 from metta.app_backend.models.policies import PolicyVersion
@@ -761,8 +761,8 @@ class CommissionerBase(ABC):
                 "episode_tags": tags,
             }
 
-            if env_config.compat_version is not None:
-                job_spec["episode_runner_image"] = build_episode_runner_compat_image(env_config.compat_version)
+            if episode_runner_image := get_episode_runner_image_for_compat(env_config.compat_version):
+                job_spec["episode_runner_image"] = episode_runner_image
 
             stats_client = StatsClient(settings.STATS_SERVER_URI, machine_token=settings.MACHINE_TOKEN)
             try:

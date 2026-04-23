@@ -4,6 +4,8 @@ import re
 import httpx
 from fastapi import HTTPException
 
+from metta.common.compat_version import get_compat_version
+
 COMPAT_IMAGE_TAG_PREFIX = "compat-v"
 COMPAT_IMAGE_TAG_PATTERN = re.compile(rf"^{COMPAT_IMAGE_TAG_PREFIX}(\d+\.\d+)$")
 DEFAULT_EPISODE_RUNNER_REGISTRY = "ghcr.io/metta-ai/episode-runner"
@@ -16,6 +18,15 @@ def get_episode_runner_registry() -> str:
 
 def build_episode_runner_compat_image(compat_version: str) -> str:
     return f"{get_episode_runner_registry()}:{COMPAT_IMAGE_TAG_PREFIX}{compat_version}"
+
+
+def get_episode_runner_image_for_compat(compat_version: str | None) -> str | None:
+    if compat_version is None:
+        return None
+    compat_version = compat_version.strip()
+    if not compat_version or compat_version == get_compat_version():
+        return None
+    return build_episode_runner_compat_image(compat_version)
 
 
 async def list_available_episode_runner_compat_versions() -> list[str]:

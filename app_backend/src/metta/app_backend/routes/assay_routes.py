@@ -215,7 +215,7 @@ async def _create_episode_jobs(run: AssayRun, missions: list[MissionSpec]) -> li
     Follows the same pattern as POST /jobs/batch — no HTTP round-trip to ourselves.
     Returns list of (job_id, mission_name).
     """
-    from metta.app_backend.episode_runner_images import build_episode_runner_compat_image  # noqa: PLC0415
+    from metta.app_backend.episode_runner_images import get_episode_runner_image_for_compat  # noqa: PLC0415
     from metta.app_backend.job_runner.dispatcher import dispatch_job  # noqa: PLC0415
 
     # Phase 1: create all JobRequest + JobPolicyVersion rows in one transaction
@@ -244,8 +244,8 @@ async def _create_episode_jobs(run: AssayRun, missions: list[MissionSpec]) -> li
                     "max_steps": spec.max_steps,
                     "episode_tags": {"assay_run_id": str(run.id), "mission_name": spec.mission_name},
                 }
-                if run.compat_version:
-                    job_spec["episode_runner_image"] = build_episode_runner_compat_image(run.compat_version)
+                if episode_runner_image := get_episode_runner_image_for_compat(run.compat_version):
+                    job_spec["episode_runner_image"] = episode_runner_image
                 db_job = JobRequest(
                     job_type=JobType.episode, job=job_spec, user_id=run.user_id, status=JobStatus.pending
                 )
