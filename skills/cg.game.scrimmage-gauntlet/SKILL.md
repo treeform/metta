@@ -12,6 +12,9 @@ description:
 Run a repeatable local gauntlet until the candidate meets the bar. The gauntlet should start fast, escalate to
 full-episode checks, and stop treating single-seed wins as success.
 
+Run the gauntlet in the repo that owns the game or policy. For standalone `cogame-*` games, the fork is the real
+validation surface; Metta should only own thin host-side checks.
+
 **Announce at start:** "I’m running the local scrimmage gauntlet now so we only promote players that actually clear the
 baseline bar."
 

@@ -1,27 +1,47 @@
 ---
 name: cg.game.new-game
 description:
-  Use when creating a new mettagrid game. Redirects to the cogame template repo which has the full design-first
-  workflow, engine docs, and build skills built in.
+  Use when creating a new mettagrid game. Redirects to the canonical standalone-game workflow: make a `cogame-*` fork
+  of `Metta-AI/cogame`, then build the game there with the full design-first workflow.
 ---
 
 # New Game
 
-New mettagrid games are built as standalone repos using the
-[cogame template](https://github.com/Metta-AI/cogame). Do not build new games inside the metta monorepo.
+New mettagrid games are built in standalone `cogame-*` repos that fork
+[Metta-AI/cogame](https://github.com/Metta-AI/cogame). Do not build new games inside the metta monorepo.
+
+## Carry Forward Recent Lessons
+
+Before you hand off to the fork workflow, make sure the design-first pass answers these questions:
+
+- Communication-first social games: if the game is really about accusation, negotiation, alliance, or hidden-role
+  deduction, decide up front whether it should use `talk` instead of overloading vibes or movement. Define speaking
+  windows, public vs private channels, evidence surfaces, and how meetings are timeboxed so discussion does not drag.
+- Canonical variants: use the existing shared variant tree/registry on current `main` instead of inventing a bespoke
+  variant framework or resolver.
+- Shared-surface discipline: keep game-specific behavior inside the game package. Only touch shared surfaces such as
+  `play.py`, global registries, CI, renderer core, or stats writers when the abstraction clearly serves multiple games.
+- Co-op clarity: for kitchen, hunger, or other resource-chain games, define which state is canonical and which UI is
+  summary only. Avoid duplicate queue/ticket style state unless one side is derived, and make held items, order
+  pressure, and role responsibilities readable by default.
+- Standalone intent: the default plan is a real `cogame-*` fork plus a thin Metta/Cogames integration PR, not a
+  monorepo-first implementation.
+- Shipping shape: expect semantic PR slices such as engine hooks, game core/variants, audits/recipes, and policy or talk
+  follow-ups instead of one giant base PR.
 
 ## Steps
 
-1. **Create your repo from the template:**
+1. **Create your repo as a fork of `Metta-AI/cogame`:**
 
    ```bash
-   gh repo create <your-org>/cogame-<name> --template Metta-AI/cogame --private
-   git clone git@github.com:<your-org>/cogame-<name>.git
+   gh repo fork Metta-AI/cogame --org <your-org> --fork-name cogame-<name> --clone
    cd cogame-<name>
    ```
 
-2. **Open Claude Code in the new repo.** The game-building skills ship with the template and are discovered
-   automatically:
+   Make it a real fork, not just a repo copied from the template. The point is to inherit future `cogame` updates
+   cleanly.
+
+2. **Open Claude Code in the new repo.** The game-building skills ship with the fork and are discovered automatically:
    - `cg.game.new-game` — design contract, engine capability check, variant planning
    - `cg.game.build-game` — scaffold, implement, test, asset integration
    - `cg.game.core-mechanics` — handler/event/mutation implementation patterns
@@ -30,7 +50,7 @@ New mettagrid games are built as standalone repos using the
 
 3. **Run `/cg.game.new-game` from inside the cloned repo** to start the design-first workflow.
 
-## What the template includes
+## What the fork includes
 
 - Game scaffolding (`src/`, `tests/`, CLI entrypoint)
 - All `cg.game.*` skills in `skills/`
@@ -38,8 +58,13 @@ New mettagrid games are built as standalone repos using the
 - CoGames framework docs (`docs/MAKING_A_COGAME.md`, `docs/TECHNICAL_MANUAL.md`)
 - `.claude/` and `.codex/` configured for skill discovery
 
-## Existing games in the monorepo
+## Host-Side Follow-Through
 
-Games already in `packages/cogames/src/cogames/games/` (territories, overcogged, hunger, etc.) stay where they are.
-Use `cg.game.build-player` from the metta repo for those — it still lives here. This redirect applies only to
-**new** game development.
+The standalone game repo owns the game. If Metta needs host-side support afterward, keep that PR thin:
+
+- add the optional-install/runtime-discovery entry in `cogames`
+- re-export the matching extra in `metta` so `metta install <game>` works
+- add a recipe bridge only when the standalone package cannot expose the surface directly yet
+
+Do not treat older in-tree game locations as the source of truth. Games such as Overcogged and Hunger have already moved
+to standalone `cogame-*` repos, and future game-design work should happen there rather than back in the monorepo.

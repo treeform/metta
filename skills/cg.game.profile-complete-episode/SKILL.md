@@ -12,6 +12,9 @@ description:
 Profile the same full episodes you audit. The goal is to attribute wasted time to concrete code paths or decision loops,
 not to guess from aggregate reward alone.
 
+Profile the owner repo, not stale host glue. For standalone `cogame-*` games, that means the fork is the primary
+profiling surface and Metta is only the install/recipe bridge unless proven otherwise.
+
 **Announce at start:** "I’m profiling a complete episode so we can tie timeouts and stalls to specific player code
 paths."
 

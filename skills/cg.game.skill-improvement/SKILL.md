@@ -27,21 +27,31 @@ the signal for skill improvement.
 
 Choose a game with known mechanics that stress-test different engine capabilities. Good candidates:
 
-| Game | What it stress-tests |
-|------|---------------------|
-| Bomberman | Directional propagation, timed objects, visual markers, object removal, spatial occlusion |
-| Snake | Growing body (linked objects), self-collision, boundary wrapping |
-| Sokoban | Push mechanics (move handler chains), win-state detection, undo |
-| Tag | Pursuit/evasion, team switching, role asymmetry |
-| Tower defense | Path-following (agent AI), build placement, wave spawning |
+| Game          | What it stress-tests                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| Bomberman     | Directional propagation, timed objects, visual markers, object removal, spatial occlusion |
+| Snake         | Growing body (linked objects), self-collision, boundary wrapping                          |
+| Sokoban       | Push mechanics (move handler chains), win-state detection, undo                           |
+| Tag           | Pursuit/evasion, team switching, role asymmetry                                           |
+| Tower defense | Path-following (agent AI), build placement, wave spawning                                 |
 
 The game should be simple enough to implement in one session but complex enough to surface skill gaps. Prefer games
 whose mechanics span multiple engine subsystems (events + spatial queries + object lifecycle).
 
-**Rotate games between runs.** Don't repeat the same test games — each run should exercise different mechanics. The table
-above is a starting point; any well-known game with clear mechanics works. Previous runs used Tag, Bomberman, Sokoban,
-and Pac-Man. Future runs should pick from the remaining candidates or introduce new ones (e.g., Tetris for gravity +
-rotation, a cooking game for cooperative resource chains, Capture the Flag for team coordination + spatial objectives).
+**Rotate games between runs.** Don't repeat the same test games — each run should exercise different mechanics. The
+table above is a starting point; any well-known game with clear mechanics works. Previous runs used Tag, Bomberman,
+Sokoban, and Pac-Man. Future runs should pick from the remaining candidates or introduce new ones (e.g., Tetris for
+gravity + rotation, a cooking game for cooperative resource chains, Capture the Flag for team coordination + spatial
+objectives).
+
+Recent logs also exposed a few game families that the skill suite should stress explicitly:
+
+| Game family                           | What the skills should catch early                                                                                                                              |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Social deduction (Among Us, Werewolf) | Whether the game should be `talk`-first, how meetings/discussion/vote cadence works, and what evidence is public vs private                                     |
+| Negotiation (Diplomacy)               | Whether named targets, bilateral/multilateral discussion, and summit throughput are first-class mechanics rather than flavor text                               |
+| Cooperative flow (Overcogged, Hunger) | Which state is canonical vs summary-only, how held items and role handoffs stay legible, and whether classic/basic variants stay on the shared registry path    |
+| Standalone split follow-through       | Whether the correct ship target is a real `cogame-*` fork of `Metta-AI/cogame` plus a thin Metta/Cogames integration instead of a monorepo-heavy implementation |
 
 ## Phase 2: Run the Implementer
 
@@ -52,9 +62,12 @@ Launch a sub-agent as the **implementer**. Give it:
    "can we build a sokoban puzzle?" Don't pre-specify engine primitives or implementation details, but don't be
    antagonistically vague either. A real user knows what game they want; they just don't know mettagrid internals.
 3. No access to this meta-skill or its improvement history.
-4. Pointers to reference games and engine config directories so it can self-serve during the capability check.
+4. Pointers to the `cogame-*` fork workflow, reference games, and engine config directories so it can self-serve during
+   the capability check.
 
 The implementer follows the skill's phases: design contract, engine capability check, variant decomposition, build loop.
+For new games, that means creating or updating the real `cogame-*` fork rather than treating the monorepo as the game
+implementation home.
 
 ### Interact, don't fire-and-forget
 
@@ -89,9 +102,9 @@ build works.
 Launch a second sub-agent as the **reviewer**. Give it:
 
 1. The implementer's game code and tests.
-2. Access to run the game interactively (`./tools/run.py <game>.play render=none`) and inspect simulation state.
-   If the environment can't build mettagrid, the reviewer should still verify imports, API correctness, and config
-   structure — but note that code-only review is insufficient for mechanics verification.
+2. Access to run the game interactively (`./tools/run.py <game>.play render=none`) and inspect simulation state. If the
+   environment can't build mettagrid, the reviewer should still verify imports, API correctness, and config structure —
+   but note that code-only review is insufficient for mechanics verification.
 3. A checklist of things to verify:
 
 ### Reviewer Checklist
@@ -114,8 +127,8 @@ incorrect or incomplete implementation.
 For each failure mode the reviewer found, determine:
 
 1. **Is it game-specific or general?** Only update skills for general issues. "Bomber needs `life=2` for explosion
-   markers" is game-specific. "Short-lived markers need `life=N+1` where N is the number of same-tick cleanup events"
-   is general.
+   markers" is game-specific. "Short-lived markers need `life=N+1` where N is the number of same-tick cleanup events" is
+   general.
 
 2. **Which skill phase failed?**
    - Design phase: mechanic wasn't flagged as needing special engine support.
@@ -123,6 +136,18 @@ For each failure mode the reviewer found, determine:
    - Implementation: correct primitive existed but wasn't used (e.g., used `isNear` instead of `RaycastQuery`).
    - Testing: bug existed but tests didn't catch it (e.g., no test for explosion marker objects).
    - Handoff: implementer claimed it worked without actually verifying (e.g., didn't run the game interactively).
+
+   Common recurring failures to promote when they show up again:
+   - Communication surface mismatch: the game should have used `talk`, but the skill let the implementation encode
+     speech as vibes, movement, or hidden counters.
+   - Variant-registry drift: the skill tolerated a bespoke variant framework or resolver instead of reusing the
+     canonical shared registry on current `main`.
+   - Shared-surface pollution: game-specific behavior leaked into `play.py`, global registries, CI, renderer core, or
+     stats writers without a real multi-game abstraction case.
+   - Canonical-state drift: the design kept duplicate source-of-truth and summary counters, or exposed raw inventory
+     noise instead of the real player-facing state.
+   - Standalone-integration drift: the skill assumed a monorepo-only build when the right plan was a real `cogame-*`
+     fork of `Metta-AI/cogame` plus a thin Metta/Cogames install bridge.
 
 3. **What's the minimal skill text change that prevents it?**
    - A new entry in the Engine Capability Check catalog.
@@ -152,12 +177,12 @@ Apply changes to the relevant skills (`cg.game.new-game`, `cg.game.build-game`, 
 For higher-confidence improvements, run 3+ games in parallel and only promote failures that appear in 2+ games. This
 avoids overfitting the skill to one game's quirks. A good spread covers different engine subsystems:
 
-| Subsystem | Good test game |
-|-----------|---------------|
-| Agent-agent interaction, tags | Tag, infection games |
-| Timed events, spatial queries, object lifecycle | Bomberman, tower defense |
-| Move handler chains, object displacement | Sokoban, push puzzles |
-| Cooperative flows, resource chains | Cooking games, assembly lines |
+| Subsystem                                       | Good test game                |
+| ----------------------------------------------- | ----------------------------- |
+| Agent-agent interaction, tags                   | Tag, infection games          |
+| Timed events, spatial queries, object lifecycle | Bomberman, tower defense      |
+| Move handler chains, object displacement        | Sokoban, push puzzles         |
+| Cooperative flows, resource chains              | Cooking games, assembly lines |
 
 ### Cross-game classification
 
@@ -167,6 +192,7 @@ After reviewing all games, build a failure matrix:
 - **1 game only → document but do not promote.** May be a game-specific quirk. Re-evaluate if a future run confirms it.
 
 In a 3-game run (Tag, Bomberman, Sokoban), the following failures appeared across all three:
+
 - No integration tests for the core mechanic (3/3)
 - Recipe broken or missing (3/3)
 - Game registration not discoverable (2/3)
@@ -175,18 +201,19 @@ In a 3-game run (Tag, Bomberman, Sokoban), the following failures appeared acros
   configuration was needed when it isn't. Corrected in the Pac-Man run.
 
 In the Pac-Man run (4th test game), after the above fixes were applied to the skill:
+
 - Integration tests present and passing (FIXED)
 - Game registration correct (FIXED)
 - Recipe exists but crashes (`policy_uri="random"` not a valid URI — need `"metta://policy/random"`) (1/1)
-- Observation config: the previous "no observation config" finding was WRONG — the default ObsConfig already exposes
-  all inventory resources and tags automatically. The real issue is ensuring game state lives in resources (which are
+- Observation config: the previous "no observation config" finding was WRONG — the default ObsConfig already exposes all
+  inventory resources and tags automatically. The real issue is ensuring game state lives in resources (which are
   automatically observable) rather than hidden engine state. The prior skill text incorrectly recommended a nonexistent
   `resource_channels` field. Corrected to document what ObsConfig actually does.
 - Recipe missing `train()` function (1/1)
 - Mechanics silently downgraded from rules.md without verification (1/1 — 4 dropped mechanics)
 - rules.md contained unimplementable conditions (episode termination) that the engine doesn't support (1/1)
-- Meta-skill process failure: implementer was fire-and-forget instead of interactive. Design questions were
-  pre-answered and mechanics were not verified incrementally. Future runs MUST iterate with the implementer agent.
+- Meta-skill process failure: implementer was fire-and-forget instead of interactive. Design questions were pre-answered
+  and mechanics were not verified incrementally. Future runs MUST iterate with the implementer agent.
 
 These became additional skill updates: correct policy URI, mandatory `train()`, episode termination engine limitation
 documentation, rules.md compliance verification step, and corrected ObsConfig guidance.
@@ -195,8 +222,8 @@ documentation, rules.md compliance verification step, and corrected ObsConfig gu
 
 - **The reviewer must actually play the game** — inspect `grid_objects()`, check object positions, verify spatial
   patterns. Reading the code is not sufficient. Code says what should happen; simulation shows what actually happens.
-- **The implementer must not have access to improvement history** — it uses the current skill version only. This
-  ensures the test is honest.
+- **The implementer must not have access to improvement history** — it uses the current skill version only. This ensures
+  the test is honest.
 - **Failure modes should be expressed as test-like assertions** where possible — "given a Bomberman design, the skill
   should recommend `RaycastQuery` during capability check" — so skill quality can be tracked over time.
 - **Run against multiple game archetypes** to avoid overfitting the skills to one game's quirks. Bomberman tests spatial
@@ -204,6 +231,10 @@ documentation, rules.md compliance verification step, and corrected ObsConfig gu
 - **Prefer catalog entries over warnings.** "Use `RaycastQuery` for directional propagation" (positive, in the
   capability catalog) is more useful than "Don't use `isNear` for directional mechanics" (negative, in a pitfalls
   section). Engineers reach for what they know exists, not what they're warned against.
+- **Prefer first-class communication primitives for social games.** If the fun comes from discussion, suspicion, or
+  negotiation, the skill should force that decision early instead of letting vibes or movement stand in for speech.
+- **Prefer canonical shared contracts over bespoke infrastructure.** Reuse existing variant registries, standalone-game
+  manifests, and thin host-integration patterns when they already exist.
 
 ## Integration
 

@@ -13,6 +13,9 @@ description:
 Mine local and remote agent logs before changing the player. Treat the logs as experiment memory: extract repeated
 findings, proved failures, benchmark targets, and scripts worth reusing.
 
+Treat the repo that owns the game as the source of truth. If the game moved to a standalone `cogame-*` fork, mine that
+repo's design and shipping threads first; use Metta logs mainly for thin host-integration history.
+
 **Announce at start:** "I’m mining Claude and Codex logs across the local machine and SSH hosts first so we reuse prior
 player-design work instead of repeating dead ends."
 
@@ -41,7 +44,8 @@ done
 ```
 
 2. Open the strongest hits, then bucket them into four outputs: mechanics truths, failure modes, benchmark targets, and
-   "do not repeat" experiments.
+   "do not repeat" experiments. Include fork-migration and optional-install threads when they changed where the real
+   game logic now lives.
 3. Pull forward the recurring findings into a scratch note before coding. For CogsGuard-style policies, explicitly look
    for role-conversion timing, align/scramble prereqs, target deconfliction, navigation timeout, idle reset, and
    resource-to-junction conversion efficiency.

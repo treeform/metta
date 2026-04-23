@@ -12,6 +12,9 @@ description:
 Do not optimize a player whose mechanics model is fuzzy. Build an explicit contract for how the mission, roles,
 resources, structures, and scoring are supposed to work, then verify it against code and observed behavior.
 
+Write the contract against the repo that owns the game. If the game lives in a standalone `cogame-*` fork, use that
+fork's code and docs as the source of truth rather than stale monorepo copies.
+
 **Announce at start:** "I’m mapping the mechanics contract first so the player logic matches how the game is actually
 supposed to work."
 
@@ -28,7 +31,11 @@ rg -n "GEAR_COSTS|aligned\\.junction|heart\\.gained|heart\\.lost|scramble|align|
 
 2. Write the mechanics contract in a scratch note. At minimum cover: role acquisition costs, align/scramble
    prerequisites, junction ownership semantics, heart/influence spending, intended phase changes, role-conversion
-   policy, target ownership rules, and stall recovery rules.
+   policy, target ownership rules, and stall recovery rules. For social or negotiation games, also cover the
+   communication channel (`talk` vs action/vibe overload), who can speak when, what is public vs private, evidence
+   persistence, nomination/vote semantics, and how meetings or summits are timeboxed. For co-op flow games, also cover
+   the canonical order/resource state, held-item visibility, handoff points, and which UI counters are derived summaries
+   versus source-of-truth game state.
 3. Translate the contract into concrete invariants. For CogsGuard this usually includes: no align/scramble without
    required gear and heart, no long-lived unreachable target chase, no idle loop that spans a large fraction of the
    episode, and no team-wide overcommitment to one role.
@@ -58,6 +65,8 @@ uv run python cogames-agents/scripts/run_cogsguard_rollout.py \
 | Mechanics contract   | How the mission is supposed to work                    |
 | Invariant list       | What must never happen if the player is correct        |
 | Phase model          | When roles or goals should change over the episode     |
+| Communication rules  | Who can speak, observe, accuse, negotiate, or vote     |
+| Canonical state      | Which counters are source of truth versus summary only |
 | Coordination rules   | How agents avoid collisions and target duplication     |
 | Stall recovery rules | How the player exits idle or unreachable-target states |
 

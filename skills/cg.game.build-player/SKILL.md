@@ -17,6 +17,9 @@ really about creating a new game or overhauling game mechanics/content, start wi
 `cg.game.build-game` instead. Use it once the game package already runs and the remaining risk is policy quality rather
 than game definition.
 
+Run this loop in the repo that owns the game or policy. If the game lives in a standalone `cogame-*` fork, do the player
+work there and treat Metta as thin host-integration glue only.
+
 **Announce at start:** "I’m running the full player-build loop: mine prior work, map mechanics, audit and profile full
 episodes, close the leaderboard gap, then clear the scrimmage gauntlet."
 

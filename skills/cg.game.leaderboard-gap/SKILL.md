@@ -12,6 +12,9 @@ description:
 Turn "it still loses" into a concrete gap table. Compare the candidate against the best local baselines and, when
 needed, against the current published leaderboard surface using the same mission, steps, seeds, and metrics.
 
+Measure the gap from the repo that owns the playable candidate. If the game lives in a standalone `cogame-*` fork, use
+that fork's policy and eval surfaces unless the question is specifically about thin Metta integration.
+
 **Announce at start:** "I’m measuring the gap to the best baselines so we know exactly what the player still needs to
 close."
 

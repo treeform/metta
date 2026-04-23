@@ -12,6 +12,9 @@ description:
 Audit complete episodes, not toy windows. The point is to find when the player stalls, wastes resource windows, violates
 prereqs, or loses coordination deep into the episode.
 
+Run the audit in the repo that owns the game and policy surface. If the game moved to a standalone `cogame-*` fork, do
+not treat Metta-side glue as the primary implementation surface.
+
 **Announce at start:** "I’m running full-episode audits so we can see complete failure windows instead of guessing from
 short rollouts."
 
