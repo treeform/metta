@@ -177,6 +177,33 @@ def mock_assay_dispatch(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("metta.app_backend.routes.assay_routes._create_episode_jobs", stub_create_episode_jobs)
 
 
+@pytest.fixture(autouse=True)
+def mock_list_available_episode_runner_compat_versions(monkeypatch: pytest.MonkeyPatch):
+    """Mock the GHCR tag listing so tests don't depend on image publication.
+
+    _validate_episode_runner_images (job_routes) and _validate_requested_compat_version
+    (tournament_routes) call list_available_episode_runner_compat_versions(), which
+    fetches the live tag list from GHCR. When COMPAT_VERSION is bumped, the image
+    for the new version does not exist yet (chicken-and-egg: CI can't publish it
+    until the PR merges). Default the allowed list to the repo's current compat
+    version so tests are hermetic. Tests that need specific versions override via
+    their own patch() context manager.
+    """
+    from unittest.mock import AsyncMock  # noqa: PLC0415
+
+    from metta.common.compat_version import get_compat_version  # noqa: PLC0415
+
+    async_mock = AsyncMock(return_value=[get_compat_version()])
+    monkeypatch.setattr(
+        "metta.app_backend.routes.job_routes.list_available_episode_runner_compat_versions",
+        async_mock,
+    )
+    monkeypatch.setattr(
+        "metta.app_backend.routes.tournament_routes.list_available_episode_runner_compat_versions",
+        async_mock,
+    )
+
+
 # Function-scoped fixtures using template database cloning for test isolation
 @pytest.fixture
 def db_context(template_db_uri: str) -> Iterator[str]:
