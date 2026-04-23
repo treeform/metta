@@ -28,7 +28,7 @@ dependencies = [
   "httpx>=0.28.1",
   "wandb>=0.22.3",
   "metta-common",
-  "cogames",
+  "cogames[cogsguard]",
   "gitta",
   "sqlmodel>=0.0.22",
   "greenlet>=3.0.0",
