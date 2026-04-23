@@ -18,6 +18,7 @@ import {
 import { matchesRoute, policyVersionRoute } from "@observatory/lib/routes";
 
 import { PercentileBar } from "../PercentileBar";
+import { PercentileSparkChart } from "@observatory/components/PercentileSparkChart";
 import { getPolicyColor } from "./policyColor";
 import { compareMissingLast, type ScoreSortDirection } from "./scoreSort";
 import { useFocusedPolicies } from "./useFocusedPolicies";
@@ -107,7 +108,6 @@ type PlayersSortableTableProps = {
   initialFocusedPolicyIds?: string[];
   firstHighlightedRowId?: string;
   seasonName: string;
-  hasTournamentProgress: boolean;
   showEnteredColumn: boolean;
   columns: PlayersTableStageColumn[];
   rows: PlayersTableRow[];
@@ -122,7 +122,6 @@ export function PlayersSortableTable({
   initialFocusedPolicyIds = [],
   firstHighlightedRowId,
   seasonName,
-  hasTournamentProgress,
   showEnteredColumn,
   columns,
   rows,
@@ -153,28 +152,23 @@ export function PlayersSortableTable({
   const totalColumns =
     3 + (showEnteredColumn ? 1 : 0) + columns.length + (isSoftmaxAdmin ? 1 : 0);
 
-  // Compute per-stage ranks from scores (descending)
-  const stageRanks = useMemo(() => {
-    const ranks: Record<
-      string,
-      Map<string, { rank: number; total: number }>
-    > = {};
+  // Min/max percentile values per pool (for sparkline normalization)
+  const poolPercentileRanges = useMemo(() => {
+    const ranges: Record<string, { min: number; max: number }> = {};
     for (const col of columns) {
-      const scored = rows
-        .filter(
-          (r) => r.stages[col.key]?.hasPool && r.stages[col.key]?.mean !== null,
-        )
-        .sort(
-          (a, b) =>
-            (b.stages[col.key]!.mean ?? 0) - (a.stages[col.key]!.mean ?? 0),
-        );
-      const map = new Map<string, { rank: number; total: number }>();
-      for (let i = 0; i < scored.length; i++) {
-        map.set(scored[i].policyId, { rank: i + 1, total: scored.length });
+      const allValues: number[] = [];
+      for (const row of rows) {
+        const p = row.stages[col.key]?.percentiles;
+        if (p) allValues.push(...Object.values(p));
       }
-      ranks[col.key] = map;
+      if (allValues.length > 0) {
+        ranges[col.key] = {
+          min: Math.min(...allValues),
+          max: Math.max(...allValues),
+        };
+      }
     }
-    return ranks;
+    return ranges;
   }, [columns, rows]);
 
   const onSort = (sortKey: SortKey) => {
@@ -426,16 +420,8 @@ export function PlayersSortableTable({
                     );
                   }
 
-                  const rankInfo = stageRanks[column.key]?.get(row.policyId);
-                  const p95 =
-                    stage.percentiles?.[95] ??
-                    stage.percentiles?.["95" as unknown as number];
-                  const scoreStr =
-                    p95 != null
-                      ? formatVoR(p95)
-                      : stage.mean !== null
-                        ? formatVoR(stage.mean)
-                        : null;
+                  const vorStr =
+                    stage.mean !== null ? formatVoR(stage.mean) : null;
 
                   return (
                     <TD
@@ -446,39 +432,27 @@ export function PlayersSortableTable({
                       )}
                     >
                       <div className="flex flex-col items-end gap-0.5">
-                        {scoreStr ? (
+                        {vorStr ? (
                           <span className="font-mono text-sm font-medium">
-                            {scoreStr}{" "}
-                            <span className="text-foreground-muted text-xs font-normal">
-                              p95
-                            </span>
+                            {vorStr}
                           </span>
                         ) : (
                           <span className="text-foreground-muted text-sm">
                             -
                           </span>
                         )}
-                        {stage.percentiles && (
-                          <PercentileBar percentiles={stage.percentiles} />
-                        )}
-                        {rankInfo && (
-                          <span className="text-foreground-muted text-xs">
-                            #{rankInfo.rank}{" "}
-                            <span className="text-foreground-subtle">
-                              of {rankInfo.total}
-                            </span>
-                          </span>
-                        )}
-                        {stage.pending > 0 && (
-                          <span className="text-ink-sage dark:text-ink-sage text-xs">
-                            {stage.pending} playing
-                          </span>
-                        )}
-                        {stage.failed > 0 && (
-                          <span className="text-ink-terracotta text-xs">
-                            {stage.failed} failed
-                          </span>
-                        )}
+                        {stage.percentiles &&
+                          poolPercentileRanges[column.key] && (
+                            <PercentileSparkChart
+                              percentiles={stage.percentiles}
+                              poolMin={poolPercentileRanges[column.key].min}
+                              poolMax={poolPercentileRanges[column.key].max}
+                            />
+                          )}
+                        <span className="text-foreground-muted text-xs">
+                          {stage.completed + stage.pending + stage.failed}{" "}
+                          matches
+                        </span>
                       </div>
                     </TD>
                   );

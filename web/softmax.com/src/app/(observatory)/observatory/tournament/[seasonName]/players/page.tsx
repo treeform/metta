@@ -413,7 +413,6 @@ export default async function PlayersPage({
           )}
           <PlayersSortableTable
             seasonName={seasonName}
-            hasTournamentProgress={Boolean(stageContext.progress)}
             showEnteredColumn={false}
             columns={stageColumns}
             rows={tableRows}

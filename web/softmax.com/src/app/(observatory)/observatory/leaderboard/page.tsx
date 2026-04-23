@@ -885,7 +885,6 @@ export default async function LeaderboardPage({
           <Card>
             <PlayersSortableTable
               seasonName={selectedSeasonRef}
-              hasTournamentProgress={Boolean(stageContext.progress)}
               showEnteredColumn={false}
               columns={chartStages}
               rows={tableRows}
