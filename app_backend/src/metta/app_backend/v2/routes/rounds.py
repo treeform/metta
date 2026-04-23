@@ -142,6 +142,7 @@ async def create_round(
         assignments=request.round_config.assignments,
         mock_scores=request.round_config.mock_scores,
         stages=request.round_config.stages,
+        entrant_policy_version_ids=request.round_config.entrant_policy_version_ids,
     )
 
     async with db_session() as session:

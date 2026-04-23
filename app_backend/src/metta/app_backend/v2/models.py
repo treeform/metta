@@ -516,6 +516,7 @@ class Round(SQLModel, table=True):
     __table_args__ = (
         Index("idx_rounds_division_id", "division_id"),
         Index("idx_rounds_status_created_at", "status", "created_at"),
+        UniqueConstraint("division_id", "round_number", name="rounds_division_id_round_number_key"),
     )
 
     id: UUID = Field(

@@ -4908,6 +4908,8 @@ export interface components {
       } | null;
       /** Stages */
       stages?: components["schemas"]["V2StageConfig"][] | null;
+      /** Entrant Policy Version Ids */
+      entrant_policy_version_ids?: string[] | null;
     };
     /** V2CreateRoundRequest */
     V2CreateRoundRequest: {

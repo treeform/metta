@@ -100,6 +100,7 @@ class V2CreateRoundConfig(_WriteRequestModel):
     assignments: list[int] | None = None
     mock_scores: dict[UUID, float] | None = None
     stages: list[V2StageConfig] | None = None
+    entrant_policy_version_ids: list[UUID] | None = None
 
 
 class V2CreateRoundRequest(_WriteRequestModel):

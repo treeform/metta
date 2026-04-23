@@ -15,6 +15,7 @@ from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.queries.player_queries import get_or_create_default_player
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.v2.api_types import V2CreateLeagueRequest, V2CreateLeagueSubmissionRequest
+from metta.app_backend.v2.commissioners import is_registered_commissioner
 from metta.app_backend.v2.league_policy_memberships import policy_version_has_active_league_policy_membership
 from metta.app_backend.v2.models import (
     Division,
@@ -81,6 +82,8 @@ async def create_league(request: V2CreateLeagueRequest, user: AuthContext = TEAM
     mod = await _get_mod(request.mod_id)
     if mod.game_id != game.id:
         raise HTTPException(status_code=400, detail="mod_id does not belong to the specified game")
+    if not is_registered_commissioner(request.commissioner_key):
+        raise HTTPException(status_code=400, detail=f"Unknown commissioner_key: {request.commissioner_key!r}")
     slug = resolve_slug(request.name, request.slug)
     async with db_session() as session:
         await ensure_slug_free(session, League, "League", slug)

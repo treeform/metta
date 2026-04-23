@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -35,16 +36,29 @@ from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.queries.episode_stats import compute_episode_stats
 from metta.app_backend.v2.commissioners import (
-    COMMISSIONER,
+    Commissioner,
+    DivisionChange,
+    DivisionSnapshot,
     EpisodeResult,
+    LeagueSnapshot,
+    MembershipSnapshot,
+    OnRoundCompletedContext,
     PoolConfig,
     PoolFinalization,
     RoundPolicyScore,
+    RoundResultSnapshot,
+    RoundSnapshot,
+    RoundSpec,
+    ScheduleContext,
     StoredEpisodeJobPayload,
+    V2RoundConfig,
+    get_commissioner,
+    is_registered_commissioner,
 )
 from metta.app_backend.v2.episode_requests import build_episode_job_spec, dispatch_episode_requests
 from metta.app_backend.v2.league_policy_memberships import (
     create_league_policy_membership,
+    move_membership_to_division,
     policy_version_has_active_league_policy_membership,
 )
 from metta.app_backend.v2.models import (
@@ -117,13 +131,10 @@ async def _process_submission(submission_id: UUID) -> None:
             .all()
         )
 
-        if league.commissioner_key == "manual":
+        config = league.commissioner_config or {}
+        if config.get("reject_submissions"):
             submission.status = LeagueSubmissionStatus.rejected
-            submission.notes = "league requires manual placement"
-            return
-        if league.commissioner_key != "auto":
-            submission.status = LeagueSubmissionStatus.rejected
-            submission.notes = f"unknown placement strategy for commissioner_key: {league.commissioner_key}"
+            submission.notes = "league is configured to reject submissions"
             return
 
         policy_version = (
@@ -144,14 +155,20 @@ async def _process_submission(submission_id: UUID) -> None:
             submission.notes = "league has no divisions"
             return
 
-        division = min(divisions, key=lambda d: d.level)
+        default_name = config.get("default_division_name")
+        division = None
+        if default_name:
+            division = next((d for d in divisions if d.name == default_name), None)
+        if division is None:
+            division = min(divisions, key=lambda d: d.level)
+
         await create_league_policy_membership(
             session=session,
             league=league,
             division=division,
             policy_version=policy_version,
             submission=submission,
-            notes=None,
+            is_champion=True,
         )
 
         logger.info("Placed submission %s into division %s", submission.submission_id, division.name)
@@ -356,8 +373,133 @@ async def _claim_pending_round_ids(limit: int = 10) -> list[UUID]:
         return [row[0] for row in rows.all()]
 
 
+async def _next_round_number(session: Any, division_id: UUID) -> int:
+    max_rn = (
+        await session.execute(
+            select(Round.round_number)
+            .where(Round.division_id == division_id)
+            .order_by(Round.round_number.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return (max_rn or 0) + 1
+
+
+@dataclass
+class PipelineWriteBatch:
+    """Accumulates round creation and division changes, then writes them atomically.
+
+    Assigns per-division round numbers without collision across a batch, and
+    groups graduation moves with follow-up round creation into a single write.
+    """
+
+    commissioner_key: str
+    rounds: list[RoundSpec] = field(default_factory=list)
+    graduation_changes: list[DivisionChange] = field(default_factory=list)
+
+    async def apply(self, session: Any) -> None:
+        """Write all accumulated changes into *session*.  Caller commits."""
+        for change in self.graduation_changes:
+            await move_membership_to_division(
+                session=session,
+                membership_id=change.membership_id,
+                to_division_id=change.to_division_id,
+                reason=change.reason,
+            )
+
+        next_numbers: dict[UUID, int] = {}
+        for spec in self.rounds:
+            div_id = spec.division_id
+            if div_id not in next_numbers:
+                next_numbers[div_id] = await _next_round_number(session, div_id)
+            session.add(
+                Round(
+                    division_id=div_id,
+                    round_number=next_numbers[div_id],
+                    commissioner_key=self.commissioner_key,
+                    execution_backend=spec.execution_backend,
+                    round_config=spec.round_config.model_dump(mode="json"),
+                )
+            )
+            next_numbers[div_id] += 1
+
+
+async def _schedule_commissioner_rounds() -> int:
+    batches: list[PipelineWriteBatch] = []
+
+    async with db_session(read_only=True) as session:
+        leagues = list((await session.execute(select(League))).scalars().all())
+        for league in leagues:
+            try:
+                commissioner = get_commissioner(league.commissioner_key)
+            except ValueError:
+                logger.warning("League %s has unknown commissioner_key: %s", league.id, league.commissioner_key)
+                continue
+
+            divisions = list(
+                (
+                    await session.execute(
+                        select(Division).where(Division.league_id == league.id).order_by(Division.level)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            if not divisions:
+                continue
+
+            active_memberships = list(
+                (
+                    await session.execute(
+                        select(LeaguePolicyMembership)
+                        .where(LeaguePolicyMembership.league_id == league.id)
+                        .where(LeaguePolicyMembership.is_active.is_(True))
+                    )
+                )
+                .scalars()
+                .all()
+            )
+
+            recent_rounds = list(
+                (
+                    await session.execute(
+                        select(Round)
+                        .join(Division, Division.id == Round.division_id)
+                        .where(Division.league_id == league.id)
+                        .order_by(Round.created_at.desc())
+                        .limit(50)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+
+            ctx = ScheduleContext(
+                league=LeagueSnapshot.from_orm(league),
+                divisions=[DivisionSnapshot.from_orm(d) for d in divisions],
+                active_memberships=[MembershipSnapshot.from_orm(m) for m in active_memberships],
+                recent_rounds=[RoundSnapshot.from_orm(r) for r in recent_rounds],
+            )
+
+            division_ids = {d.id for d in divisions}
+            specs = [s for s in commissioner.schedule_rounds(ctx) if s.division_id in division_ids]
+            if specs:
+                batches.append(PipelineWriteBatch(commissioner_key=league.commissioner_key, rounds=specs))
+
+    total = sum(len(b.rounds) for b in batches)
+    if total == 0:
+        return 0
+
+    async with db_session() as session:
+        for batch in batches:
+            await batch.apply(session)
+
+    return total
+
+
 async def run_round_runner_once(limit: int = 10) -> int:
     submissions_processed = await run_submission_processor_once(limit=limit)
+    await _schedule_commissioner_rounds()
 
     claimed_ids = await _claim_pending_round_ids(limit=limit)
     async with db_session(read_only=True) as session:
@@ -410,6 +552,13 @@ async def _execute_round(round_id: UUID) -> None:
         if round_row.status in {RoundStatus.completed, RoundStatus.failed, RoundStatus.cancelled}:
             return
 
+        league_id = league.id
+        division_id = division.id
+        if not is_registered_commissioner(league.commissioner_key):
+            _mark_round_failed(round_row, f"unknown commissioner_key: {league.commissioner_key!r}")
+            return
+        commissioner = get_commissioner(league.commissioner_key)
+
         existing_pools = list(
             (
                 await session.execute(
@@ -420,11 +569,11 @@ async def _execute_round(round_id: UUID) -> None:
             .all()
         )
 
-        champions = list(
+        league_memberships = list(
             (
                 await session.execute(
                     select(LeaguePolicyMembership)
-                    .where(LeaguePolicyMembership.division_id == division.id)
+                    .where(LeaguePolicyMembership.league_id == league.id)
                     .where(LeaguePolicyMembership.is_active.is_(True))
                     .where(LeaguePolicyMembership.is_champion.is_(True))
                     .order_by(LeaguePolicyMembership.start_time)
@@ -435,11 +584,11 @@ async def _execute_round(round_id: UUID) -> None:
         )
 
         if not existing_pools:
-            pool_plans = COMMISSIONER.plan_pools(
+            pool_plans = commissioner.plan_pools(
                 round_row=round_row,
                 league=league,
                 division=division,
-                champions=champions,
+                league_memberships=league_memberships,
             )
             if not pool_plans:
                 _mark_round_failed(round_row, "commissioner planned no pools")
@@ -475,6 +624,7 @@ async def _execute_round(round_id: UUID) -> None:
         all_pool_entries: dict[UUID, list[PolicyPoolEntry]] = {}
         prev_pool_entries: list[PolicyPoolEntry] | None = None
         execution_backend = round_row.execution_backend
+        parsed_round_config = V2RoundConfig.model_validate(round_row.round_config)
 
         for pool_id in [pool.id for pool in existing_pools]:
             pool = (await session.execute(select(PolicyPool).where(PolicyPool.id == pool_id))).scalar_one()
@@ -493,8 +643,11 @@ async def _execute_round(round_id: UUID) -> None:
                 session=session,
                 execution_backend=execution_backend,
                 pool=pool,
-                champions=champions,
+                league_memberships=league_memberships,
+                division=division,
                 prev_pool_entries=prev_pool_entries,
+                commissioner=commissioner,
+                round_config=parsed_round_config,
             )
             pool = (await session.execute(select(PolicyPool).where(PolicyPool.id == pool.id))).scalar_one()
 
@@ -525,7 +678,7 @@ async def _execute_round(round_id: UUID) -> None:
             fresh_entries = await _load_pool_entries(session, pool.id)
             all_pool_entries[pool.id] = fresh_entries
 
-        finalization = COMMISSIONER.finalize_round(
+        finalization = commissioner.finalize_round(
             round_row=round_row,
             pools=existing_pools,
             all_pool_entries=all_pool_entries,
@@ -542,10 +695,87 @@ async def _execute_round(round_id: UUID) -> None:
                 )
             )
 
+        round_result_snapshots = [
+            RoundResultSnapshot(
+                round_id=round_id,
+                policy_version_id=r.policy_version_id,
+                rank=r.rank,
+                score=r.score,
+            )
+            for r in finalization.results
+        ]
+
         round_row.round_display = finalization.round_display
         round_row.status = RoundStatus.completed
         round_row.completed_at = datetime.now(UTC)
-        await session.commit()
+        await session.flush()
+
+        # --- on_round_completed (same transaction — flush makes results visible) ---
+
+        league = (await session.execute(select(League).where(League.id == league_id))).scalar_one()
+        division = (await session.execute(select(Division).where(Division.id == division_id))).scalar_one()
+
+        all_divisions = list(
+            (await session.execute(select(Division).where(Division.league_id == league.id).order_by(Division.level)))
+            .scalars()
+            .all()
+        )
+
+        division_memberships = list(
+            (
+                await session.execute(
+                    select(LeaguePolicyMembership)
+                    .where(LeaguePolicyMembership.division_id == division.id)
+                    .where(LeaguePolicyMembership.is_active.is_(True))
+                    .order_by(LeaguePolicyMembership.start_time)
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        recent_round_ids = list(
+            (
+                await session.execute(
+                    select(Round.id)
+                    .where(Round.division_id == division.id)
+                    .where(Round.status == RoundStatus.completed)
+                    .order_by(Round.created_at.desc())
+                    .limit(50)
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        recent_results: list[RoundResult] = []
+        if recent_round_ids:
+            recent_results = list(
+                (await session.execute(select(RoundResult).where(RoundResult.round_id.in_(recent_round_ids))))
+                .scalars()
+                .all()
+            )
+
+        ctx = OnRoundCompletedContext(
+            league=LeagueSnapshot.from_orm(league),
+            division=DivisionSnapshot.from_orm(division),
+            all_divisions=[DivisionSnapshot.from_orm(d) for d in all_divisions],
+            round_config=parsed_round_config,
+            round_results=round_result_snapshots,
+            division_memberships=[MembershipSnapshot.from_orm(m) for m in division_memberships],
+            recent_results=[RoundResultSnapshot.from_orm(r) for r in recent_results],
+            commissioner_config=league.commissioner_config,
+        )
+
+        result = commissioner.on_round_completed(ctx)
+
+        valid_division_ids = {d.id for d in all_divisions}
+        batch = PipelineWriteBatch(
+            commissioner_key=league.commissioner_key,
+            rounds=[s for s in result.follow_up_rounds if s.division_id in valid_division_ids],
+            graduation_changes=result.graduation_changes,
+        )
+        await batch.apply(session)
 
 
 async def _execute_pool(
@@ -553,16 +783,21 @@ async def _execute_pool(
     session: Any,
     execution_backend: RoundExecutionBackend,
     pool: PolicyPool,
-    champions: list[LeaguePolicyMembership],
+    league_memberships: list[LeaguePolicyMembership],
+    division: Division,
     prev_pool_entries: list[PolicyPoolEntry] | None,
+    commissioner: Commissioner,
+    round_config: V2RoundConfig | None = None,
 ) -> None:
     existing_entries = await _load_pool_entries(session, pool.id)
 
     if not existing_entries:
-        entry_plans = COMMISSIONER.populate_pool(
+        entry_plans = commissioner.populate_pool(
             pool=pool,
             prev_pool_entries=prev_pool_entries,
-            champions=champions,
+            league_memberships=league_memberships,
+            division=division,
+            round_config=round_config,
         )
         if not entry_plans:
             _mark_pool_failed(pool, f"Pool {pool.id} populate_pool produced no entries")
@@ -588,7 +823,7 @@ async def _execute_pool(
         env_config = await session.get(MettagridEnvConfig, pool.env_config_id)
         assert env_config is not None, f"Pool {pool.id} references unknown env_config {pool.env_config_id}"
 
-        plans = COMMISSIONER.plan_episode_requests(
+        plans = commissioner.plan_episode_requests(
             pool=pool,
             entries=existing_entries,
             env_config=env_config,
@@ -699,6 +934,7 @@ async def _execute_pool(
         pool=pool,
         entries=fresh_entries,
         ep_requests=fresh_ep_requests,
+        commissioner=commissioner,
     )
 
 
@@ -708,6 +944,7 @@ async def _sync_pool_completion(
     pool: PolicyPool,
     entries: list[PolicyPoolEntry],
     ep_requests: list[EpisodeRequest],
+    commissioner: Commissioner,
 ) -> None:
     all_completed = True
     episode_results: list[EpisodeResult] = []
@@ -758,7 +995,7 @@ async def _sync_pool_completion(
     if not all_completed:
         return
 
-    finalization = COMMISSIONER.finalize_pool(
+    finalization = commissioner.finalize_pool(
         pool=pool,
         entries=entries,
         episode_results=episode_results,

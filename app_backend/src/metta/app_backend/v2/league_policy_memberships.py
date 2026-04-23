@@ -130,3 +130,32 @@ async def create_league_policy_membership(
             submission_in_session.league_policy_membership_id = membership.id
 
     return membership
+
+
+async def move_membership_to_division(
+    *,
+    session: AsyncSession,
+    membership_id: UUID,
+    to_division_id: UUID,
+    reason: str,
+) -> LeaguePolicyMembership:
+    membership = await session.get(LeaguePolicyMembership, membership_id)
+    assert membership is not None, f"LeaguePolicyMembership {membership_id} not found"
+
+    target_division = await session.get(Division, to_division_id)
+    assert target_division is not None, f"Division {to_division_id} not found"
+
+    league = await session.get(League, membership.league_id)
+    assert league is not None, f"League {membership.league_id} not found"
+
+    policy_version = await session.get(PolicyVersion, membership.policy_version_id)
+    assert policy_version is not None, f"PolicyVersion {membership.policy_version_id} not found"
+
+    return await create_league_policy_membership(
+        session=session,
+        league=league,
+        division=target_division,
+        policy_version=policy_version,
+        is_champion=membership.is_champion,
+        notes=reason,
+    )
