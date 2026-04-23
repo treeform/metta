@@ -6,7 +6,7 @@ import pytest
 
 from metta.games.games import make_game
 from metta.rl.curriculum import Curriculum
-from recipes.game import amongcog, cogs_vs_clips, cogsguard, diplomacog, tribal_village, werecog
+from recipes.game import amongcog, cogsguard, diplomacog, tribal_village, werecog
 
 
 def test_diplomacog_play_forwards_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -113,58 +113,52 @@ def _patch_tournament_game(
     num_agents: int = 8,
 ) -> None:
     monkeypatch.setattr(
-        cogs_vs_clips,
+        cogsguard,
         "_resolve_tournament_game",
         lambda name: _FakeTournamentGame(num_agents) if name == game_name else None,
     )
 
 
-def test_cogs_vs_clips_namespace_falls_back_for_train(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cogsguard_train_builds_env_from_tournament_registry(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_tournament_game(monkeypatch)
 
-    tool = cogs_vs_clips.train(env_name="cogsguard_8agents", max_steps=321)
+    tool = cogsguard.train(env_name="cogsguard_8agents", max_steps=321)
     env_cfg = Curriculum(tool.training_env.curriculum).get_task().config
 
     assert env_cfg.game.max_steps == 321
     assert tool.evaluator.simulations[0].suite == "cogsguard_8agents"
 
 
-def test_cogs_vs_clips_namespace_falls_back_for_play(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cogsguard_play_builds_env_from_tournament_registry(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_tournament_game(monkeypatch)
 
-    tool = cogs_vs_clips.play(env_name="cogsguard_8agents", max_steps=222)
+    tool = cogsguard.play(env_name="cogsguard_8agents", max_steps=222)
     assert tool.sim.suite == "cogsguard_8agents"
     assert tool.max_steps == 222
 
 
-def test_cogs_vs_clips_rejects_variant_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cogsguard_rejects_variant_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_tournament_game(monkeypatch)
 
     with pytest.raises(ValueError, match="does not support variants overrides"):
-        cogs_vs_clips.train(env_name="cogsguard_8agents", variants=["no_clips"])
+        cogsguard.train(env_name="cogsguard_8agents", variants=["no_clips"])
 
 
-def test_cogs_vs_clips_rejects_mismatched_cogs(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cogsguard_rejects_mismatched_cogs(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_tournament_game(monkeypatch)
 
     with pytest.raises(ValueError, match="fixed num_agents=8"):
-        cogs_vs_clips.train(env_name="cogsguard_8agents", cogs=4)
+        cogsguard.train(env_name="cogsguard_8agents", cogs=4)
 
 
 def test_cogsguard_recipe_defaults_to_canonical_env_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    captured: dict[str, object] = {}
-    sentinel = object()
+    _patch_tournament_game(monkeypatch)
 
-    def fake_train(**kwargs):
-        captured.update(kwargs)
-        return sentinel
+    tool = cogsguard.train(max_steps=123)
+    env_cfg = Curriculum(tool.training_env.curriculum).get_task().config
 
-    monkeypatch.setattr(cogs_vs_clips, "train", fake_train)
-
-    result = cogsguard.train(max_steps=123)
-    assert result is sentinel
-    assert captured["env_name"] == "cogsguard_8agents"
-    assert captured["max_steps"] == 123
+    assert env_cfg.game.max_steps == 123
+    assert tool.evaluator.simulations[0].suite == "cogsguard_8agents"
 
 
 def test_werecog_play_forwards_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:

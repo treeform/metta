@@ -50,16 +50,6 @@ def _invoke_cli(
             ["cogsguard.train", "trainer.total_timesteps=12345"],
         ),
         (
-            ["train", "cogs_vs_clips", "env_name=cogsguard_8agents", "trainer.total_timesteps=12345"],
-            "cogs_vs_clips.train",
-            ["cogs_vs_clips.train", "env_name=cogsguard_8agents", "trainer.total_timesteps=12345"],
-        ),
-        (
-            ["play", "cogs_vs_clips", "env_name=cogsguard_8agents", "max_steps=123"],
-            "cogs_vs_clips.play",
-            ["cogs_vs_clips.play", "env_name=cogsguard_8agents", "max_steps=123"],
-        ),
-        (
             ["play", "game.cogsguard", "max_steps=123"],
             "cogsguard.play",
             ["cogsguard.play", "max_steps=123"],

@@ -45,17 +45,6 @@ def test_short_cogsguard_train_tool_path_prefers_canonical_namespace() -> None:
         recipe_registry.clear()
 
 
-def test_short_cogs_vs_clips_train_tool_path_prefers_canonical_namespace() -> None:
-    recipe_registry.clear()
-    try:
-        maker = resolve_and_load_tool_maker("cogs_vs_clips.train")
-        assert maker is not None
-        assert maker.__module__ == "recipes.game.cogs_vs_clips"
-        assert maker.__name__ == "train"
-    finally:
-        recipe_registry.clear()
-
-
 def test_short_tribal_village_play_tool_path_prefers_canonical_namespace() -> None:
     recipe_registry.clear()
     try:
