@@ -114,8 +114,8 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
                       <button
                         className={`rounded-full px-2 py-0.5 text-[10px] font-[var(--font-sans)] font-semibold tracking-[0.08em] uppercase transition-colors duration-100 ${
                           p.is_champion
-                            ? "bg-[rgba(143,91,63,0.14)] text-[#8f5b3f]"
-                            : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:bg-[rgba(143,91,63,0.1)] hover:text-[#8f5b3f]"
+                            ? "bg-[var(--amber-soft)] text-[var(--exclusive)]"
+                            : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:bg-[var(--amber-soft)] hover:text-[var(--exclusive)]"
                         }`}
                         onClick={() => {
                           void apiPatch(

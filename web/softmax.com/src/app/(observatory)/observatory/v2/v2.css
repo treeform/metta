@@ -17,10 +17,14 @@
   --amber-soft: rgba(179, 110, 78, 0.14);
   --streak-soft: rgba(110, 128, 80, 0.14);
 
-  /* Aliases so components using var(--text-muted) / var(--foreground) keep
-     working inside this scope. */
   --text-muted: var(--fg-muted);
   --foreground: var(--fg);
+}
+
+.dark .observatory-v2 {
+  --ink-deep: #6b82b8;
+  --amber-soft: rgba(179, 110, 78, 0.22);
+  --streak-soft: rgba(163, 184, 140, 0.22);
 }
 
 .observatory-v2 .eyebrow {
@@ -187,13 +191,36 @@
   padding: 0 8px;
   border-radius: 999px;
   background: rgba(143, 91, 63, 0.14);
-  color: #8f5b3f;
+  color: var(--exclusive);
   font-family: var(--font-sans);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+.dark .observatory-v2 .chip-ok {
+  background: rgba(163, 184, 140, 0.18);
+}
+.dark .observatory-v2 .chip-warn {
+  background: rgba(179, 110, 78, 0.2);
+}
+.dark .observatory-v2 .chip-err {
+  background: rgba(179, 110, 78, 0.2);
+}
+.dark .observatory-v2 .chip-info {
+  background: rgba(186, 203, 245, 0.14);
+}
+.dark .observatory-v2 .champion-badge {
+  background: rgba(196, 137, 106, 0.2);
+  color: var(--exclusive);
+}
+.dark .observatory-v2 .arena-hero {
+  box-shadow: inset 0 0 0 1px rgba(186, 203, 245, 0.15);
+}
+.dark .observatory-v2 .arena-hero .eyebrow {
+  color: rgba(186, 203, 245, 0.6);
 }
 
 .observatory-v2 .navitem:hover {

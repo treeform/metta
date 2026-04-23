@@ -20,10 +20,10 @@ import type { V2ExplorerData } from "./types";
 import { useV2Explorer } from "./V2ExplorerContext";
 
 const baseSelectClassName =
-  "border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] font-[inherit] box-border w-full rounded border px-2.5 py-1.5 text-[12px] focus:border-[var(--accent-strong)] focus:outline-none [color-scheme:light] [&_optgroup]:bg-[var(--surface)] [&_option]:bg-[var(--surface)] [&_option]:text-[var(--foreground)]";
+  "border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] font-[inherit] box-border w-full rounded border px-2.5 py-1.5 text-[12px] focus:border-[var(--accent-strong)] focus:outline-none [color-scheme:inherit] [&_optgroup]:bg-[var(--surface)] [&_option]:bg-[var(--surface)] [&_option]:text-[var(--foreground)]";
 const selectClassName = `${baseSelectClassName} appearance-none pr-8 [background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23555555' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")] [background-position:right_0.75rem_center] [background-repeat:no-repeat] [background-size:0.625rem]`;
 const stageInputClassName =
-  "border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] font-[inherit] box-border w-full min-w-0 rounded border px-2.5 py-1.5 text-[12px] focus:border-[var(--accent-strong)] focus:outline-none [color-scheme:light]";
+  "border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] font-[inherit] box-border w-full min-w-0 rounded border px-2.5 py-1.5 text-[12px] focus:border-[var(--accent-strong)] focus:outline-none [color-scheme:inherit]";
 
 export function CollapsibleSection({
   label,

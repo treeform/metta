@@ -305,7 +305,7 @@ export function V2Explorer() {
                 className={clsx(
                   "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-semibold tabular-nums",
                   active
-                    ? "bg-[var(--accent-strong)] text-[#fdf8ea]"
+                    ? "bg-[var(--accent-strong)] text-[var(--cta-foreground)]"
                     : "border border-[var(--border)] bg-[var(--surface-alt)] text-[var(--fg-muted)]",
                 )}
               >

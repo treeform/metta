@@ -134,7 +134,7 @@ export function RoundsList() {
               className={clsx(
                 "rounded-[3px] px-2.5 py-1 tracking-[0.04em]",
                 filter === f.key
-                  ? "bg-[var(--ink)] font-semibold text-[#fdf8ea]"
+                  ? "bg-[var(--ink)] font-semibold text-[var(--cta-foreground)]"
                   : "text-[var(--fg-muted)] hover:bg-[var(--surface-alt)]",
               )}
             >

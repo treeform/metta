@@ -333,7 +333,7 @@ function Stages({
                 className={clsx(
                   "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold",
                   active
-                    ? "bg-[var(--ink)] text-[#fdf8ea]"
+                    ? "bg-[var(--ink)] text-[var(--cta-foreground)]"
                     : "bg-[var(--surface-alt)] text-[var(--fg-muted)]",
                 )}
               >

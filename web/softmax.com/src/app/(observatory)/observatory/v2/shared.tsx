@@ -1,46 +1,19 @@
 "use client";
 
 import clsx from "clsx";
-import { CSSProperties, ReactNode } from "react";
+import { ReactNode } from "react";
 
 import { TD, TR } from "@observatory/components/Table";
 
-export const V2_SHELL_STYLE = {
-  "--bg": "#fffdf4",
-  "--surface": "#fffaf0",
-  "--surface-alt": "#f6f1e7",
-  "--fg": "#000000",
-  "--fg-muted": "#555555",
-  "--fg-subtle": "#999999",
-  "--border": "#e4dac8",
-  "--border-strong": "#d8c2a1",
-  "--border-subtle": "#ede3d2",
-  "--accent": "#859ebe",
-  "--accent-strong": "#0e2758",
-  "--accent-soft": "rgba(133, 158, 190, 0.14)",
-  "--cta": "#0e2758",
-  "--cta-hover": "#859ebe",
-  "--cta-foreground": "#fffdf4",
-  "--foreground": "#000000",
-  "--text-muted": "#999999",
-  "--streak": "#6e8050",
-  "--breaking": "#b36e4e",
-  "--exclusive": "#8f5b3f",
-  "--font-serif": "'Merriweather', Georgia, serif",
-  "--font-sans":
-    "'Merriweather Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-  colorScheme: "light",
-} as CSSProperties;
-
 export const TAG_COLORS: Record<string, string> = {
-  pending: "bg-[rgba(217,119,6,0.1)] text-[#8f5b3f]",
-  running: "bg-[rgba(133,158,190,0.16)] text-[#0e2758]",
-  completed: "bg-[rgba(110,128,80,0.14)] text-[#6e8050]",
-  placed: "bg-[rgba(110,128,80,0.14)] text-[#6e8050]",
-  rejected: "bg-[rgba(179,110,78,0.14)] text-[#b36e4e]",
-  failed: "bg-[rgba(179,110,78,0.14)] text-[#b36e4e]",
-  active: "bg-[rgba(14,39,88,0.08)] text-[#0e2758]",
-  claimed: "bg-[rgba(133,158,190,0.16)] text-[#0e2758]",
+  pending: "bg-[var(--amber-soft)] text-[var(--warn)]",
+  running: "chip-info",
+  completed: "bg-[var(--streak-soft)] text-[var(--ok)]",
+  placed: "bg-[var(--streak-soft)] text-[var(--ok)]",
+  rejected: "bg-[var(--amber-soft)] text-[var(--err)]",
+  failed: "bg-[var(--amber-soft)] text-[var(--err)]",
+  active: "chip-info",
+  claimed: "chip-info",
 };
 
 export function titleize(value: string): string {

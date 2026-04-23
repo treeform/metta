@@ -103,7 +103,8 @@ export function Eyebrow({
     <div
       className={clsx(
         "eyebrow",
-        tone === "lo" && "text-[rgba(253,248,234,0.7)]",
+        tone === "lo" &&
+          "text-[color-mix(in_srgb,var(--cta-foreground)_70%,transparent)]",
         tone === "accent" && "text-[var(--accent-strong)]",
         className,
       )}
@@ -135,20 +136,20 @@ export function Chip({
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  running: "#c28a2b",
-  completed: "#6e8050",
-  pending: "#c28a2b",
-  placed: "#6e8050",
-  failed: "#b36e4e",
-  rejected: "#b36e4e",
-  active: "#0e2758",
-  queued: "#8a8a8a",
-  claimed: "#2f5a7a",
-  cancelled: "#8a8a8a",
+  running: "var(--ink-gold)",
+  completed: "var(--ink-sage)",
+  pending: "var(--ink-gold)",
+  placed: "var(--ink-sage)",
+  failed: "var(--ink-terracotta)",
+  rejected: "var(--ink-terracotta)",
+  active: "var(--accent-strong)",
+  queued: "var(--fg-muted)",
+  claimed: "var(--accent)",
+  cancelled: "var(--fg-muted)",
 };
 
 export function StatusDot({ status }: { status: string }) {
-  const color = STATUS_COLORS[status] ?? "#8a8a8a";
+  const color = STATUS_COLORS[status] ?? "var(--fg-muted)";
   const pulse = status === "running" || status === "pending";
   return (
     <span
@@ -198,9 +199,9 @@ const BTN_TONES: Record<BtnTone, string> = {
   ghost:
     "bg-transparent text-[var(--fg-muted)] hover:text-[var(--ink)] border border-transparent",
   invert:
-    "bg-[#fdf8ea] text-[var(--ink)] hover:bg-white border border-[#fdf8ea]",
+    "bg-[var(--cta-foreground)] text-[var(--ink)] hover:opacity-90 border border-[var(--cta-foreground)]",
   invertOutline:
-    "bg-transparent text-[#fdf8ea] hover:bg-[rgba(253,248,234,0.12)] border border-[rgba(253,248,234,0.45)]",
+    "bg-transparent text-[var(--cta-foreground)] hover:bg-[rgba(255,255,255,0.12)] border border-[rgba(255,255,255,0.35)]",
 };
 
 const BTN_SIZES = {
