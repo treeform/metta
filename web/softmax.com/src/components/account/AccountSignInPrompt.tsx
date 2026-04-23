@@ -12,7 +12,7 @@ export function AccountSignInPrompt() {
   const redirectTarget =
     typeof window !== "undefined" && window.top
       ? window.top.location.href
-      : "/alignmentleague";
+      : "/observatory";
 
   const handleGithubSignIn = () => {
     void signIn(GITHUB_PROVIDER_ID, { callbackUrl: redirectTarget });
