@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
+from metta.common.tool import tool_path as tool_path_module
 from metta.common.tool.recipe_registry import recipe_registry
 from metta.common.tool.tool_path import resolve_and_load_tool_maker
 
@@ -51,6 +54,49 @@ def test_short_tribal_village_play_tool_path_prefers_canonical_namespace() -> No
         maker = resolve_and_load_tool_maker("tribal_village.play")
         assert maker is not None
         assert maker.__module__ == "recipes.game.tribal_village"
+        assert maker.__name__ == "play"
+    finally:
+        recipe_registry.clear()
+
+
+def test_hyphenated_tribal_village_short_name_resolves_to_canonical_namespace() -> None:
+    recipe_registry.clear()
+    try:
+        recipe = recipe_registry.get("tribal-village")
+        assert recipe is not None
+        assert recipe.module_name == "recipes.game.tribal_village"
+    finally:
+        recipe_registry.clear()
+
+
+def test_hyphenated_tribal_village_play_tool_path_prefers_canonical_namespace() -> None:
+    recipe_registry.clear()
+    try:
+        maker = resolve_and_load_tool_maker("tribal-village.play")
+        assert maker is not None
+        assert maker.__module__ == "recipes.game.tribal_village"
+        assert maker.__name__ == "play"
+    finally:
+        recipe_registry.clear()
+
+
+def test_short_overcogged_play_tool_path_prefers_canonical_namespace_over_package_export(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recipe_registry.clear()
+    try:
+        monkeypatch.setattr(
+            tool_path_module,
+            "importlib",
+            SimpleNamespace(
+                import_module=lambda name: SimpleNamespace(play=lambda: "direct-package-play")
+                if name == "overcogged"
+                else None
+            ),
+        )
+        maker = resolve_and_load_tool_maker("overcogged.play")
+        assert maker is not None
+        assert maker.__module__ == "recipes.game.overcogged"
         assert maker.__name__ == "play"
     finally:
         recipe_registry.clear()

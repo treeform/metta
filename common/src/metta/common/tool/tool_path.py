@@ -60,12 +60,22 @@ def resolve_and_load_tool_maker(tool_path: str) -> Callable[[], Tool] | None:
         Tool maker callable, or None if not found
     """
 
-    # Phase 1: Try direct import
     if "." in tool_path:
-        module_path, symbol = tool_path.rsplit(".", 1)
+        module_path, tool_name = tool_path.rsplit(".", 1)
+
+        # Short names should resolve through canonical recipe namespaces first so
+        # installed standalone packages do not bypass metta-owned bridges.
+        if not module_path.startswith("recipes.") and "." not in module_path:
+            recipe = recipe_registry.get(module_path)
+            if recipe:
+                maker = recipe.get_tool_maker(tool_name)
+                if maker is not None:
+                    return maker
+
+        # Phase 1: Try direct import
         try:
             module = importlib.import_module(module_path)
-            maker = getattr(module, symbol, None)
+            maker = getattr(module, tool_name, None)
         except (ImportError, AttributeError):
             maker = None
         if callable(maker):
@@ -73,7 +83,6 @@ def resolve_and_load_tool_maker(tool_path: str) -> Callable[[], Tool] | None:
 
     # Phase 2: Try recipe lookup
     if "." in tool_path:
-        module_path, tool_name = tool_path.rsplit(".", 1)
         recipe = recipe_registry.get(module_path)
         if recipe:
             return recipe.get_tool_maker(tool_name)

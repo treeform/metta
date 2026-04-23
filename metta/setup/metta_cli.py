@@ -24,7 +24,7 @@ from rich.table import Table
 
 import gitta as git
 from devops.datadog.cli import app as datadog_app
-from metta.common.tool.tool_path import resolve_and_load_tool_maker
+from metta.common.tool.recipe_registry import recipe_registry
 from metta.common.util.cli import enforce_nix_environment
 from metta.common.util.fs import get_repo_root
 from metta.common.util.log_config import init_logging
@@ -719,11 +719,16 @@ def _run_recipe(recipe: str, args: list[str]) -> None:
 
 def _resolve_game_recipe(target: str, action: str) -> str:
     game_name = target.removeprefix("game.")
-    recipe = f"{game_name}.{action}"
-    if resolve_and_load_tool_maker(recipe) is not None:
-        return recipe
+    recipe = recipe_registry.get(game_name)
+    if (
+        recipe is not None
+        and recipe.module_name.startswith("recipes.game.")
+        and recipe.get_tool_maker(action) is not None
+    ):
+        return f"{recipe.module_name}.{action}"
     raise typer.BadParameter(
-        f"Unknown game '{game_name}'. Use a canonical game recipe name (for example 'hunger', 'cogsguard')."
+        f"Unknown game '{game_name}'. Use a canonical game recipe name (for example 'hungercog', 'cogsguard', "
+        "or 'cogs_vs_clips')."
     )
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -21,18 +22,28 @@ def _invoke_cli(
 ) -> tuple[object, list[dict[str, object]]]:
     calls: list[dict[str, object]] = []
     resolved = resolved_recipes or set()
+    resolved_modules = {path.rsplit(".", 1)[0] for path in resolved}
 
     def fake_run(cmd, cwd, check):
         calls.append({"cmd": cmd, "cwd": cwd, "check": check})
         return None
 
+    def fake_get(name: str):
+        normalized = name.replace("-", "_")
+        for module_name in resolved_modules:
+            if module_name.rsplit(".", 1)[-1] != normalized:
+                continue
+            return SimpleNamespace(
+                module_name=module_name,
+                get_tool_maker=lambda tool_name, module_name=module_name: object()
+                if f"{module_name}.{tool_name}" in resolved
+                else None,
+            )
+        return None
+
     monkeypatch.setattr(metta_cli, "get_repo_root", lambda: tmp_path)
     monkeypatch.setattr(metta_cli.subprocess, "run", fake_run)
-    monkeypatch.setattr(
-        metta_cli,
-        "resolve_and_load_tool_maker",
-        lambda path: object() if path in resolved else None,
-    )
+    monkeypatch.setattr(metta_cli.recipe_registry, "get", fake_get)
     return runner.invoke(app, argv), calls
 
 
@@ -41,43 +52,48 @@ def _invoke_cli(
     [
         (
             ["train", "cogsguard", "trainer.total_timesteps=12345"],
-            "cogsguard.train",
-            ["cogsguard.train", "trainer.total_timesteps=12345"],
+            "recipes.game.cogsguard.train",
+            ["recipes.game.cogsguard.train", "trainer.total_timesteps=12345"],
         ),
         (
             ["train", "game.cogsguard", "trainer.total_timesteps=12345"],
-            "cogsguard.train",
-            ["cogsguard.train", "trainer.total_timesteps=12345"],
+            "recipes.game.cogsguard.train",
+            ["recipes.game.cogsguard.train", "trainer.total_timesteps=12345"],
         ),
         (
             ["play", "game.cogsguard", "max_steps=123"],
-            "cogsguard.play",
-            ["cogsguard.play", "max_steps=123"],
+            "recipes.game.cogsguard.play",
+            ["recipes.game.cogsguard.play", "max_steps=123"],
         ),
         (
             ["play", "overcogged", "max_steps=123"],
-            "overcogged.play",
-            ["overcogged.play", "max_steps=123"],
+            "recipes.game.overcogged.play",
+            ["recipes.game.overcogged.play", "max_steps=123"],
         ),
         (
             ["play", "hungercog", "max_steps=123"],
-            "hungercog.play",
-            ["hungercog.play", "max_steps=123"],
+            "recipes.game.hungercog.play",
+            ["recipes.game.hungercog.play", "max_steps=123"],
         ),
         (
             ["train", "hungercog", "trainer.total_timesteps=12345"],
-            "hungercog.train",
-            ["hungercog.train", "trainer.total_timesteps=12345"],
+            "recipes.game.hungercog.train",
+            ["recipes.game.hungercog.train", "trainer.total_timesteps=12345"],
         ),
         (
             ["play", "tribal_village", "max_steps=123"],
-            "tribal_village.play",
-            ["tribal_village.play", "max_steps=123"],
+            "recipes.game.tribal_village.play",
+            ["recipes.game.tribal_village.play", "max_steps=123"],
+        ),
+        (
+            ["play", "tribal-village", "max_steps=123"],
+            "recipes.game.tribal_village.play",
+            ["recipes.game.tribal_village.play", "max_steps=123"],
         ),
         (
             ["play", "amongcog", "max_steps=123"],
-            "amongcog.play",
-            ["amongcog.play", "max_steps=123"],
+            "recipes.game.amongcog.play",
+            ["recipes.game.amongcog.play", "max_steps=123"],
         ),
     ],
 )

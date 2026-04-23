@@ -15,6 +15,13 @@ RECIPE_SEARCH_PREFIXES: tuple[str, ...] = (
 )
 
 
+def _short_name_candidates(module_path: str) -> tuple[str, ...]:
+    normalized = module_path.replace("-", "_")
+    if normalized == module_path:
+        return (module_path,)
+    return (module_path, normalized)
+
+
 class RecipeRegistry:
     """Singleton registry for discovered recipes.
 
@@ -46,23 +53,25 @@ class RecipeRegistry:
         # Fast path for short names: check cached canonical namespaces first, then try
         # direct loads in prefix order before falling back to a full registry scan.
         if not module_path.startswith("recipes."):
-            for prefix in RECIPE_SEARCH_PREFIXES:
-                full_path = f"{prefix}.{module_path}"
-                if recipe := self.path_to_recipe.get(full_path):
+            for short_name in _short_name_candidates(module_path):
+                for prefix in RECIPE_SEARCH_PREFIXES:
+                    full_path = f"{prefix}.{short_name}"
+                    if recipe := self.path_to_recipe.get(full_path):
+                        return recipe
+                    recipe = Recipe.load(full_path)
+                    if recipe is None or not recipe.get_explicit_tool_makers():
+                        continue
+                    self.path_to_recipe[full_path] = recipe
                     return recipe
-                recipe = Recipe.load(full_path)
-                if recipe is None or not recipe.get_explicit_tool_makers():
-                    continue
-                self.path_to_recipe[full_path] = recipe
-                return recipe
 
         self._ensure_discovered()
 
         # Try with configured recipe prefixes if it's a short name.
         if not module_path.startswith("recipes."):
-            for prefix in RECIPE_SEARCH_PREFIXES:
-                if recipe := self.path_to_recipe.get(f"{prefix}.{module_path}"):
-                    return recipe
+            for short_name in _short_name_candidates(module_path):
+                for prefix in RECIPE_SEARCH_PREFIXES:
+                    if recipe := self.path_to_recipe.get(f"{prefix}.{short_name}"):
+                        return recipe
 
         # Try to load directly as a fallback for recipes outside recipes package
         # This supports test fixtures and external recipe packages
