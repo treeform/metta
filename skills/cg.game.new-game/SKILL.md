@@ -1,8 +1,9 @@
 ---
 name: cg.game.new-game
-description:
-  Use when creating a new mettagrid game. Redirects to the canonical standalone-game workflow: make a `cogame-*` fork
-  of `Metta-AI/cogame`, then build the game there with the full design-first workflow.
+description: >-
+  Use when creating a new mettagrid game. Redirects to the canonical
+  standalone-game workflow: make a `cogame-*` fork of `Metta-AI/cogame`,
+  then build the game there with the full design-first workflow.
 ---
 
 # New Game
