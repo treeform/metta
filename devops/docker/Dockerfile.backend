@@ -66,4 +66,17 @@ COPY . /workspace/metta
 RUN --mount=type=cache,id=backend-uv-cache,target=/root/.cache/uv \
     uv sync --frozen --package metta-app-backend --no-dev
 
+# Smoke-check: every command the k8s charts invoke on this image must import
+# cleanly. Catches missing runtime deps (e.g. an import rename that forgets to
+# land the matching pyproject.toml extra) at build time, before deploy. Keep
+# this list in sync with devops/charts/{observatory-backend,orchestrator}/
+# templates/*.yaml command: lines. We import rather than call entry points so
+# the check stays hermetic (no OTEL exporters, no DB).
+RUN uv run --no-sync python -c "\
+import metta.app_backend.server; \
+import metta.app_backend.tournament.cli; \
+import metta.app_backend.job_runner.event_processor; \
+import metta.app_backend.job_runner.watcher; \
+import metta.app_backend.v2.round_runner"
+
 CMD ["/bin/bash"]
