@@ -727,7 +727,7 @@ def _resolve_game_recipe(target: str, action: str) -> str:
     ):
         return f"{recipe.module_name}.{action}"
     raise typer.BadParameter(
-        f"Unknown game '{game_name}'. Use a canonical game recipe name (for example 'hungercog', 'cogsguard', "
+        f"Unknown game '{game_name}'. Use a canonical game recipe name (for example 'tribalcog', 'cogsguard', "
         "or 'cogs_vs_clips')."
     )
 

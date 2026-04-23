@@ -1,4 +1,4 @@
-"""Canonical Tribal Village recipe bridge."""
+"""Canonical TribalCog recipe bridge."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ DEFAULT_PROFILE_STEPS = 512
 
 
 def play() -> Tool:
-    class TribalVillagePlayTool(Tool):
-        # Mirror the standalone package's play recipe so `metta play tribal_village`
+    class TribalCogPlayTool(Tool):
+        # Mirror the standalone package's play recipe so `metta play tribalcog`
         # works before the optional extra has been installed into the current env.
         render: Literal["gui", "ansi", "none"] = "none"
         steps: int = DEFAULT_ANSI_STEPS
@@ -37,9 +37,9 @@ def play() -> Tool:
         def invoke(self, args: dict[str, str]) -> int:
             del args
             if self.policy_uri is not None:
-                raise ValueError("tribal-village external play does not support policy_uri overrides")
+                raise ValueError("tribalcog external play does not support policy_uri overrides")
             if self.num_agents is not None or self.cogs is not None:
-                raise ValueError("tribal-village external play uses the standalone game's fixed agent count")
+                raise ValueError("tribalcog external play uses the standalone game's fixed agent count")
 
             repo_root = get_repo_root()
             cli_render = "ansi" if self.render == "none" else self.render
@@ -49,8 +49,8 @@ def play() -> Tool:
                 "--project",
                 str(repo_root),
                 "--extra",
-                "tribal-village",
-                "tribal-village",
+                "tribalcog",
+                "tribalcog",
                 "play",
                 "--render",
                 cli_render,
@@ -93,4 +93,4 @@ def play() -> Tool:
             subprocess.run(cmd, **run_kwargs)
             return 0
 
-    return TribalVillagePlayTool()
+    return TribalCogPlayTool()

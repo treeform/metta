@@ -29,9 +29,8 @@ def _invoke_cli(
         return None
 
     def fake_get(name: str):
-        normalized = name.replace("-", "_")
         for module_name in resolved_modules:
-            if module_name.rsplit(".", 1)[-1] != normalized:
+            if module_name.rsplit(".", 1)[-1] != name:
                 continue
             return SimpleNamespace(
                 module_name=module_name,
@@ -81,14 +80,9 @@ def _invoke_cli(
             ["recipes.game.hungercog.train", "trainer.total_timesteps=12345"],
         ),
         (
-            ["play", "tribal_village", "max_steps=123"],
-            "recipes.game.tribal_village.play",
-            ["recipes.game.tribal_village.play", "max_steps=123"],
-        ),
-        (
-            ["play", "tribal-village", "max_steps=123"],
-            "recipes.game.tribal_village.play",
-            ["recipes.game.tribal_village.play", "max_steps=123"],
+            ["play", "tribalcog", "max_steps=123"],
+            "recipes.game.tribalcog.play",
+            ["recipes.game.tribalcog.play", "max_steps=123"],
         ),
         (
             ["play", "amongcog", "max_steps=123"],

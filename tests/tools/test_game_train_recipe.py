@@ -7,7 +7,7 @@ import pytest
 from cogames.standalone_games import STANDALONE_GAMES
 from metta.games.games import make_game
 from metta.rl.curriculum import Curriculum
-from recipes.game import amongcog, cogsguard, diplomacog, hungercog, overcogged, tribal_village, werecog
+from recipes.game import amongcog, cogsguard, diplomacog, hungercog, overcogged, tribalcog, werecog
 
 
 def test_diplomacog_play_forwards_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -33,7 +33,7 @@ def test_diplomacog_play_forwards_to_standalone_recipe(monkeypatch: pytest.Monke
     }
 
 
-def test_tribal_village_play_delegates_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_tribalcog_play_delegates_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, object] = {}
 
     def fake_run(cmd, cwd, check, stdout=None):
@@ -43,11 +43,11 @@ def test_tribal_village_play_delegates_to_standalone_recipe(monkeypatch: pytest.
         captured["stdout"] = stdout
         return SimpleNamespace(returncode=0)
 
-    tmp_path = Path("/tmp/metta-tribal-village")
-    monkeypatch.setattr(tribal_village, "get_repo_root", lambda: tmp_path)
-    monkeypatch.setattr(tribal_village.subprocess, "run", fake_run)
+    tmp_path = Path("/tmp/metta-tribalcog")
+    monkeypatch.setattr(tribalcog, "get_repo_root", lambda: tmp_path)
+    monkeypatch.setattr(tribalcog.subprocess, "run", fake_run)
 
-    tool = tribal_village.play()
+    tool = tribalcog.play()
     tool.max_steps = 77
     tool.steps = 5
 
@@ -59,8 +59,8 @@ def test_tribal_village_play_delegates_to_standalone_recipe(monkeypatch: pytest.
             "--project",
             str(tmp_path),
             "--extra",
-            "tribal-village",
-            "tribal-village",
+            "tribalcog",
+            "tribalcog",
             "play",
             "--render",
             "ansi",
@@ -256,6 +256,5 @@ def test_overcogged_play_forwards_to_standalone_recipe(monkeypatch: pytest.Monke
 
 def test_each_standalone_game_has_a_canonical_metta_play_bridge() -> None:
     for game_name in STANDALONE_GAMES:
-        recipe_module_name = game_name.replace("-", "_")
-        recipe_module = __import__(f"recipes.game.{recipe_module_name}", fromlist=["play"])
+        recipe_module = __import__(f"recipes.game.{game_name}", fromlist=["play"])
         assert callable(getattr(recipe_module, "play", None)), game_name

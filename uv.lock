@@ -837,8 +837,8 @@ test = [
     { name = "ruff" },
     { name = "torch" },
 ]
-tribal-village = [
-    { name = "tribal-village" },
+tribalcog = [
+    { name = "tribalcog" },
 ]
 werecog = [
     { name = "werecog" },
@@ -876,12 +876,12 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'test'" },
     { name = "softmax-cli", editable = "packages/softmax-cli" },
     { name = "torch", marker = "extra == 'neural'" },
-    { name = "tribal-village", marker = "extra == 'tribal-village'", git = "https://github.com/Metta-AI/cogame-tribal_village.git" },
+    { name = "tribalcog", marker = "extra == 'tribalcog'", git = "https://github.com/Metta-AI/cogame-tribal.git" },
     { name = "typer", specifier = ">=0.19.2" },
     { name = "uvicorn", specifier = ">=0.34.0" },
     { name = "werecog", marker = "extra == 'werecog'", git = "https://github.com/Metta-AI/cogame-werecog.git" },
 ]
-provides-extras = ["diplomacog", "hungercog", "overcogged", "tribal-village", "amongcog", "werecog", "cogsguard", "neural", "test"]
+provides-extras = ["diplomacog", "hungercog", "overcogged", "tribalcog", "amongcog", "werecog", "cogsguard", "neural", "test"]
 
 [[package]]
 name = "cogames-agents"
@@ -2876,8 +2876,8 @@ public-envs = [
     { name = "overcooked-ai" },
     { name = "shimmy", extra = ["meltingpot"] },
 ]
-tribal-village = [
-    { name = "cogames", extra = ["tribal-village"] },
+tribalcog = [
+    { name = "cogames", extra = ["tribalcog"] },
 ]
 werecog = [
     { name = "cogames", extra = ["werecog"] },
@@ -2959,7 +2959,7 @@ requires-dist = [
     { name = "cogames", extras = ["hungercog"], marker = "extra == 'hungercog'", editable = "packages/cogames" },
     { name = "cogames", extras = ["cogsguard", "neural"], editable = "packages/cogames" },
     { name = "cogames", extras = ["overcogged"], marker = "extra == 'overcogged'", editable = "packages/cogames" },
-    { name = "cogames", extras = ["tribal-village"], marker = "extra == 'tribal-village'", editable = "packages/cogames" },
+    { name = "cogames", extras = ["tribalcog"], marker = "extra == 'tribalcog'", editable = "packages/cogames" },
     { name = "cogames", extras = ["werecog"], marker = "extra == 'werecog'", editable = "packages/cogames" },
     { name = "cogames-agents", editable = "cogames-agents" },
     { name = "cogames-rl-researcher", editable = "cogames-rl-researcher" },
@@ -3032,7 +3032,7 @@ requires-dist = [
     { name = "wandb", specifier = ">=0.23.0" },
     { name = "wandb-core", specifier = ">=0.17.0b11" },
 ]
-provides-extras = ["diplomacog", "hungercog", "overcogged", "tribal-village", "amongcog", "werecog", "cogsguard", "mamba", "public-envs"]
+provides-extras = ["diplomacog", "hungercog", "overcogged", "tribalcog", "amongcog", "werecog", "cogsguard", "mamba", "public-envs"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -6026,9 +6026,9 @@ wheels = [
 ]
 
 [[package]]
-name = "tribal-village"
+name = "tribalcog"
 version = "0.1.2"
-source = { git = "https://github.com/Metta-AI/cogame-tribal_village.git#506671d9eb79fcccb2293e9dc546ad6be7c4324b" }
+source = { git = "https://github.com/Metta-AI/cogame-tribal.git#506671d9eb79fcccb2293e9dc546ad6be7c4324b" }
 dependencies = [
     { name = "gymnasium" },
     { name = "numpy" },

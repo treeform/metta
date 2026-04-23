@@ -48,33 +48,23 @@ def test_short_cogsguard_train_tool_path_prefers_canonical_namespace() -> None:
         recipe_registry.clear()
 
 
-def test_short_tribal_village_play_tool_path_prefers_canonical_namespace() -> None:
+def test_short_tribalcog_recipe_resolves_to_canonical_namespace() -> None:
     recipe_registry.clear()
     try:
-        maker = resolve_and_load_tool_maker("tribal_village.play")
-        assert maker is not None
-        assert maker.__module__ == "recipes.game.tribal_village"
-        assert maker.__name__ == "play"
-    finally:
-        recipe_registry.clear()
-
-
-def test_hyphenated_tribal_village_short_name_resolves_to_canonical_namespace() -> None:
-    recipe_registry.clear()
-    try:
-        recipe = recipe_registry.get("tribal-village")
+        recipe = recipe_registry.get("tribalcog")
         assert recipe is not None
-        assert recipe.module_name == "recipes.game.tribal_village"
+        assert recipe.module_name == "recipes.game.tribalcog"
+        assert recipe.short_name == "tribalcog"
     finally:
         recipe_registry.clear()
 
 
-def test_hyphenated_tribal_village_play_tool_path_prefers_canonical_namespace() -> None:
+def test_short_tribalcog_play_tool_path_prefers_canonical_namespace() -> None:
     recipe_registry.clear()
     try:
-        maker = resolve_and_load_tool_maker("tribal-village.play")
+        maker = resolve_and_load_tool_maker("tribalcog.play")
         assert maker is not None
-        assert maker.__module__ == "recipes.game.tribal_village"
+        assert maker.__module__ == "recipes.game.tribalcog"
         assert maker.__name__ == "play"
     finally:
         recipe_registry.clear()
