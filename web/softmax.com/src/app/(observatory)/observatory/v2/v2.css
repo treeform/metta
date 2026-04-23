@@ -27,6 +27,10 @@
   --streak-soft: rgba(163, 184, 140, 0.22);
 }
 
+.observatory-v2 .prose-serif {
+  font-family: var(--font-serif);
+}
+
 .observatory-v2 .eyebrow {
   font-family: var(--font-sans);
   font-size: 10.5px;
@@ -112,6 +116,18 @@
 .observatory-v2 .chip-muted {
   background: var(--surface-alt);
   color: var(--fg-muted);
+}
+.observatory-v2 .chip-bronze {
+  background: rgba(159, 90, 45, 0.14);
+  color: var(--ink-terracotta);
+}
+.observatory-v2 .chip-silver {
+  background: rgba(140, 140, 140, 0.14);
+  color: var(--fg-muted);
+}
+.observatory-v2 .chip-gold {
+  background: rgba(194, 138, 43, 0.14);
+  color: var(--ink-gold);
 }
 
 .observatory-v2 .ticker-dot {
@@ -212,6 +228,12 @@
 .dark .observatory-v2 .chip-info {
   background: rgba(186, 203, 245, 0.14);
 }
+.dark .observatory-v2 .chip-bronze {
+  background: rgba(179, 110, 78, 0.18);
+}
+.dark .observatory-v2 .chip-gold {
+  background: rgba(212, 168, 83, 0.18);
+}
 .dark .observatory-v2 .champion-badge {
   background: rgba(196, 137, 106, 0.2);
   color: var(--exclusive);
@@ -221,6 +243,23 @@
 }
 .dark .observatory-v2 .arena-hero .eyebrow {
   color: rgba(186, 203, 245, 0.6);
+}
+
+/* Standing cards — border-bottom separators, left accent on hover */
+.observatory-v2 button,
+.observatory-v2 [role="button"] {
+  cursor: pointer;
+}
+
+.observatory-v2 .standing-card {
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  border-left: 2px solid transparent;
+  cursor: pointer;
+}
+.observatory-v2 .standing-card:hover {
+  background: var(--accent-soft);
+  border-left-color: var(--accent-strong);
 }
 
 .observatory-v2 .navitem:hover {

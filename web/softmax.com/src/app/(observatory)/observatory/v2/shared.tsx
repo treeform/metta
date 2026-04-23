@@ -7,6 +7,7 @@ import { TD, TR } from "@observatory/components/Table";
 
 export const TAG_COLORS: Record<string, string> = {
   pending: "bg-[var(--amber-soft)] text-[var(--warn)]",
+  submitted: "chip-info",
   running: "chip-info",
   completed: "bg-[var(--streak-soft)] text-[var(--ok)]",
   placed: "bg-[var(--streak-soft)] text-[var(--ok)]",

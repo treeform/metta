@@ -82,7 +82,7 @@ describe("V2Explorer", () => {
       throw new Error("Expected the v2 shell root element.");
     }
     expect(shell.classList.contains("observatory-v2")).toBe(true);
-    expect(screen.getByText("Softmax Universe")).toBeTruthy();
+    expect(screen.getByText("Observatory")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Divisions/ })).toBeNull();
 
     const aside = container.querySelector("aside");

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { DetailView, TabKey } from "./types";
 
 export function useV2ExplorerHashState() {
-  const [activeTab, setActiveTab] = useState<TabKey>("overview");
+  const [activeTab, setActiveTab] = useState<TabKey>("you");
   const [detailView, setDetailView] = useState<DetailView | null>(null);
 
   const parseHash = useCallback((): {
@@ -14,12 +14,7 @@ export function useV2ExplorerHashState() {
   } => {
     const hash = window.location.hash.replace(/^#/, "");
     const params = new URLSearchParams(hash);
-    const rawTab = params.get("tab") ?? "overview";
-    const tab = (
-      rawTab === "games" || rawTab === "mods" || rawTab === "divisions"
-        ? "leagues"
-        : rawTab
-    ) as TabKey;
+    const tab = (params.get("tab") ?? "you") as TabKey;
     const detailStr = params.get("detail");
     let detail: DetailView | null = null;
     if (detailStr) {

@@ -114,7 +114,15 @@ export function Eyebrow({
   );
 }
 
-export type ChipTone = "ok" | "warn" | "err" | "info" | "muted";
+export type ChipTone =
+  | "ok"
+  | "warn"
+  | "err"
+  | "info"
+  | "muted"
+  | "bronze"
+  | "silver"
+  | "gold";
 
 export function Chip({
   children,
@@ -131,6 +139,9 @@ export function Chip({
     err: "chip-err",
     info: "chip-info",
     muted: "chip-muted",
+    bronze: "chip-bronze",
+    silver: "chip-silver",
+    gold: "chip-gold",
   }[tone];
   return <span className={clsx("chip", cls, className)}>{children}</span>;
 }
@@ -235,7 +246,7 @@ export function Btn({
       onClick={onClick}
       disabled={disabled}
       className={clsx(
-        "inline-flex items-center justify-center gap-2 rounded-[3px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+        "inline-flex items-center justify-center gap-2 rounded-[3px] font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] focus-visible:ring-offset-1 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40",
         BTN_SIZES[size],
         BTN_TONES[tone],
         className,

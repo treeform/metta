@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
+  LeaderboardEntryPublic,
   LeaguePublic,
   LeaguePolicyMembershipPublic,
   LeagueSubmissionPublic,
@@ -11,23 +12,20 @@ import type {
   V2PolicyVersionRow,
 } from "@observatory/lib/api";
 
-import {
-  Btn,
-  Chip,
-  Eyebrow,
-  StatusDot,
-  toneForStatus,
-} from "./components/primitives";
+import { formatRelativeTime } from "@observatory/utils/datetime";
+
+import { Btn, Chip, Eyebrow } from "./components/primitives";
 import {
   InPlacementsCard,
   RankedCard,
   SubmitCard,
 } from "./components/LeagueCards";
-import { useDivisionLeaderboard } from "./hooks/useDivisionLeaderboard";
 import { useLeagueLadders } from "./hooks/useLeagueLadders";
 import type { MyOverview } from "./hooks/useMyOverview";
 import { useMyOverview } from "./hooks/useMyOverview";
-import { apiPost, formatDate } from "./shared";
+import type { Highlight } from "./hooks/useNewsFeed";
+import { useNewsFeed } from "./hooks/useNewsFeed";
+import { apiPost } from "./shared";
 import { useV2Explorer } from "./V2ExplorerContext";
 
 export function YouTab() {
@@ -63,158 +61,21 @@ export function YouTab() {
   };
 
   return (
-    <div className="space-y-8">
-      <YouHeader
-        players={players}
-        selectedPlayer={selectedPlayer}
-        memberships={myState.data?.memberships ?? []}
-        submissions={myState.data?.submissions ?? []}
-        onSelectPlayer={setSelectedPlayerId}
-        onPlayerCreated={(p) => {
-          setSelectedPlayerId(p.id);
-          myState.refresh();
-          void refreshData();
-        }}
-      />
-      <OverviewBody
-        my={myState.data}
-        loading={myState.loading}
-        error={myState.error}
-        selectedPlayer={selectedPlayer}
-        leagues={explorerData.leagues}
-        onSubmitted={onSubmitted}
-        onPlayerCreated={(p) => {
-          setSelectedPlayerId(p.id);
-          myState.refresh();
-          void refreshData();
-        }}
-      />
-    </div>
-  );
-}
-
-function YouHeader({
-  players,
-  selectedPlayer,
-  memberships,
-  submissions,
-  onSelectPlayer,
-  onPlayerCreated,
-}: {
-  players: PlayerResponse[];
-  selectedPlayer: PlayerResponse | null;
-  memberships: LeaguePolicyMembershipPublic[];
-  submissions: LeagueSubmissionPublic[];
-  onSelectPlayer: (id: string) => void;
-  onPlayerCreated: (p: PlayerResponse) => void;
-}) {
-  return (
-    <div className="flex items-end justify-between gap-4 border-b border-[var(--border)] pb-3">
-      <div>
-        <h1 className="text-[32px] leading-none font-[var(--font-serif)] text-[var(--ink)]">
-          You
-        </h1>
-        <WelcomeSubtitle
-          selectedPlayer={selectedPlayer}
-          memberships={memberships}
-          submissions={submissions}
-        />
-      </div>
-      {players.length > 0 ? (
-        <PlayerSelector
-          players={players}
-          selectedPlayer={selectedPlayer}
-          onSelectPlayer={onSelectPlayer}
-          onPlayerCreated={onPlayerCreated}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-function WelcomeSubtitle({
-  selectedPlayer,
-  memberships,
-  submissions,
-}: {
-  selectedPlayer: PlayerResponse | null;
-  memberships: LeaguePolicyMembershipPublic[];
-  submissions: LeagueSubmissionPublic[];
-}) {
-  const primaryMembership = useMemo(() => {
-    if (!selectedPlayer) return null;
-    const mine = memberships.filter(
-      (m) => m.is_active && m.player?.id === selectedPlayer.id,
-    );
-    return mine.find((m) => m.is_champion) ?? mine[0] ?? null;
-  }, [selectedPlayer, memberships]);
-
-  const primaryPlacing = useMemo(() => {
-    if (!selectedPlayer) return null;
-    return (
-      submissions.find(
-        (s) =>
-          s.player?.id === selectedPlayer.id &&
-          (s.status === "pending" || s.status === "processing"),
-      ) ?? null
-    );
-  }, [selectedPlayer, submissions]);
-
-  const leaderboard = useDivisionLeaderboard(
-    primaryMembership?.division.id ?? null,
-    { groupBy: "player" },
-  );
-  const rank = useMemo(() => {
-    if (!primaryMembership || !selectedPlayer) return null;
-    const idx = (leaderboard.data ?? []).findIndex(
-      (e) => e.player_id === selectedPlayer.id,
-    );
-    return idx >= 0 ? idx + 1 : null;
-  }, [leaderboard.data, primaryMembership, selectedPlayer]);
-
-  const baseClass = "mt-1 text-[13px] text-[var(--text-muted)] italic";
-
-  if (!selectedPlayer) {
-    return <p className={baseClass}>Welcome.</p>;
-  }
-
-  if (primaryMembership) {
-    const policyName = primaryMembership.policy_version.policy.name;
-    const leagueName = primaryMembership.league.name;
-    const divisionName = primaryMembership.division.name;
-    return (
-      <p className={baseClass}>
-        Welcome, {selectedPlayer.name}. Your{" "}
-        <span className="text-[var(--ink)]">{policyName}</span> policy is{" "}
-        {rank != null ? (
-          <>
-            ranked <span className="text-[var(--ink)]">#{rank}</span> in{" "}
-          </>
-        ) : (
-          "competing in "
-        )}
-        <span className="text-[var(--ink)]">{leagueName}</span>&rsquo;s{" "}
-        <span className="text-[var(--ink)]">{divisionName}</span> division.
-      </p>
-    );
-  }
-
-  if (primaryPlacing) {
-    const policyName = primaryPlacing.policy_version.policy.name;
-    const leagueName = primaryPlacing.league.name;
-    return (
-      <p className={baseClass}>
-        Welcome, {selectedPlayer.name}. Your{" "}
-        <span className="text-[var(--ink)]">{policyName}</span> policy is in
-        placements for <span className="text-[var(--ink)]">{leagueName}</span>.
-      </p>
-    );
-  }
-
-  return (
-    <p className={baseClass}>
-      Welcome, {selectedPlayer.name}. Submit a policy to enter a league.
-    </p>
+    <OverviewBody
+      my={myState.data}
+      loading={myState.loading}
+      error={myState.error}
+      players={players}
+      selectedPlayer={selectedPlayer}
+      onSelectPlayer={setSelectedPlayerId}
+      leagues={explorerData.leagues}
+      onSubmitted={onSubmitted}
+      onPlayerCreated={(p) => {
+        setSelectedPlayerId(p.id);
+        myState.refresh();
+        void refreshData();
+      }}
+    />
   );
 }
 
@@ -275,7 +136,7 @@ function PlayerSelector({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-2 rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--ink)] hover:bg-[var(--surface-alt)]"
+        className="inline-flex items-center gap-2 rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--ink)] hover:bg-[var(--surface-alt)] focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] focus-visible:outline-none"
       >
         <span className="eyebrow text-[10px] text-[var(--fg-muted)]">
           Player
@@ -370,7 +231,9 @@ function OverviewBody({
   my,
   loading,
   error,
+  players,
   selectedPlayer,
+  onSelectPlayer,
   leagues,
   onSubmitted,
   onPlayerCreated,
@@ -378,14 +241,16 @@ function OverviewBody({
   my: MyOverview | null;
   loading: boolean;
   error: Error | null;
+  players: PlayerResponse[];
   selectedPlayer: PlayerResponse | null;
+  onSelectPlayer: (id: string) => void;
   leagues: LeaguePublic[];
   onSubmitted: () => void;
   onPlayerCreated: (p: PlayerResponse) => void;
 }) {
   if (loading) {
     return (
-      <div className="card px-4 py-3 text-sm text-[var(--text-muted)]">
+      <div className="px-6 py-5 text-sm text-[var(--text-muted)] italic">
         Loading…
       </div>
     );
@@ -399,7 +264,7 @@ function OverviewBody({
   }
   if (!my) {
     return (
-      <div className="card px-4 py-3 text-sm text-[var(--text-muted)]">
+      <div className="px-6 py-5 text-sm text-[var(--text-muted)] italic">
         No data.
       </div>
     );
@@ -411,39 +276,35 @@ function OverviewBody({
 
   if (!selectedPlayer) {
     return (
-      <div className="card px-4 py-3 text-sm text-[var(--text-muted)]">
+      <div className="px-6 py-5 text-sm text-[var(--text-muted)] italic">
         Select a player from the top-right dropdown.
       </div>
     );
   }
 
   return (
-    <div className="space-y-8">
-      <div className="grid grid-cols-12 gap-8">
-        <div className="col-span-7">
-          <ActivityFeed
-            submissions={my.submissions.filter(
-              (s) => s.player?.id === selectedPlayer.id,
-            )}
-          />
-        </div>
-        <div className="col-span-5">
-          <LeagueCardsPanel
-            player={selectedPlayer}
-            leagues={leagues}
-            memberships={my.memberships}
-            submissions={my.submissions}
-            policies={my.policyVersions}
-            onSubmitted={onSubmitted}
-          />
-        </div>
+    <div className="grid min-h-full grid-cols-1 gap-0 md:grid-cols-[1fr_280px]">
+      <div className="min-h-full bg-[var(--bg)] md:border-r md:border-[var(--border)]">
+        <NewsFeed currentPlayerId={selectedPlayer.id} />
       </div>
-      <PolicyRack
-        player={selectedPlayer}
-        policyVersions={my.policyVersions}
-        leagues={leagues}
-        onSubmitted={onSubmitted}
-      />
+      <div className="min-h-full space-y-4 bg-[var(--surface)] px-4 pt-4 md:pt-5">
+        {players.length > 1 && (
+          <PlayerSelector
+            players={players}
+            selectedPlayer={selectedPlayer}
+            onSelectPlayer={onSelectPlayer}
+            onPlayerCreated={onPlayerCreated}
+          />
+        )}
+        <LeagueCardsPanel
+          player={selectedPlayer}
+          leagues={leagues}
+          memberships={my.memberships}
+          submissions={my.submissions}
+          policies={my.policyVersions}
+          onSubmitted={onSubmitted}
+        />
+      </div>
     </div>
   );
 }
@@ -475,7 +336,7 @@ function NoPlayerPrompt({
   };
 
   return (
-    <section className="card flex flex-col items-center gap-4 px-6 py-12 text-center">
+    <section className="flex flex-col items-center gap-4 px-6 py-8 text-center">
       <Eyebrow tone="accent">Welcome</Eyebrow>
       <h2 className="text-[28px] text-[var(--ink)]">
         What should we call you?
@@ -585,15 +446,28 @@ function LeagueCardsPanel({
 
   return (
     <section>
-      <div className="mb-3">
-        <h2 className="text-[22px] text-[var(--ink)]">Your standings</h2>
+      <div className="mb-3 border-b border-[var(--border-strong)] pb-1.5">
+        <h3 className="eyebrow text-[var(--ink)]">Your Standings</h3>
       </div>
       {entries.length === 0 ? (
-        <div className="card px-5 py-8 text-center text-[13px] text-[var(--text-muted)] italic">
+        <div className="rounded-[4px] border border-dashed border-[var(--border)] px-4 py-6 text-center text-[12px] text-[var(--text-muted)] italic">
           No leagues yet.
         </div>
+      ) : laddersState.loading ? (
+        <div className="flex flex-col gap-2">
+          {entries.map((entry) => (
+            <div
+              key={entry.league.id}
+              className="standing-card animate-pulse px-3 py-4"
+            >
+              <div className="h-3 w-2/3 rounded bg-[var(--surface-alt)]" />
+              <div className="mt-2 h-4 w-1/2 rounded bg-[var(--surface-alt)]" />
+              <div className="mt-2 h-3 w-1/3 rounded bg-[var(--surface-alt)]" />
+            </div>
+          ))}
+        </div>
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
           {entries.map((entry) => {
             const ladder = laddersState.data?.[entry.league.id];
             if (entry.variant === "ranked" && entry.membership) {
@@ -635,421 +509,556 @@ function LeagueCardsPanel({
   );
 }
 
-type ActivityItem = {
-  key: string;
-  time: string;
-  type: "Submission";
-  status: string;
-  title: string;
-  detail: string;
-};
-
-function ActivityFeed({
-  submissions,
-}: {
-  submissions: LeagueSubmissionPublic[];
-}) {
-  const { setActiveTab, setDetailView } = useV2Explorer();
-
-  const items = useMemo<ActivityItem[]>(() => {
-    return submissions
-      .slice()
-      .sort(
-        (a, b) =>
-          new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-      )
-      .slice(0, 20)
-      .map<ActivityItem>((s) => ({
-        key: `s:${s.id}`,
-        time: formatDate(s.created_at),
-        type: "Submission",
-        status: s.status,
-        title: `${s.policy_version.label} · ${s.league.name}`,
-        detail:
-          s.status === "placed"
-            ? "Placed into a division after cold-start match"
-            : s.status === "pending"
-              ? "Awaiting cold-start match to determine division"
-              : s.status === "processing"
-                ? "Cold-start match running"
-                : s.status === "rejected"
-                  ? "Submission rejected"
-                  : s.status === "withdrawn"
-                    ? "Submission withdrawn"
-                    : `Status: ${s.status}`,
-      }));
-  }, [submissions]);
-
+function IconCrown() {
   return (
-    <section>
-      <div className="mb-3">
-        <h2 className="text-[22px] text-[var(--ink)]">Recent activity</h2>
-      </div>
-      {items.length === 0 ? (
-        <div className="card px-5 py-8 text-center text-[13px] text-[var(--text-muted)] italic">
-          No activity yet.
-        </div>
-      ) : (
-        <ol className="relative ml-[6px] border-l border-[var(--border)]">
-          {items.map((a) => {
-            const sub = submissions.find((s) => `s:${s.id}` === a.key);
-            return (
-              <li key={a.key} className="relative py-3 pl-5">
-                <span className="absolute top-5 -left-[7px] flex h-[13px] w-[13px] items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)]">
-                  <StatusDot status={a.status} />
-                </span>
-                <div className="mb-0.5 flex items-baseline gap-3">
-                  <span className="eyebrow w-[128px] shrink-0 text-[var(--fg-muted)]">
-                    {a.time}
-                  </span>
-                  <Eyebrow tone="accent">{a.type}</Eyebrow>
-                  <Chip tone={toneForStatus(a.status)}>{a.status}</Chip>
-                </div>
-                <div className="text-[15px] leading-tight font-semibold text-[var(--ink)]">
-                  {a.title}
-                </div>
-                <div className="mt-0.5 max-w-[540px] text-[13px] text-[var(--text-muted)] italic">
-                  {a.detail}
-                </div>
-                <div className="mt-1.5 flex items-center gap-3 text-[11.5px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!sub) return;
-                      setActiveTab("leagues");
-                      setDetailView({ type: "league", id: sub.league.id });
-                    }}
-                    className="link-ink"
-                  >
-                    View league →
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </section>
+    <svg
+      width={14}
+      height={14}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M2 12l1.5-7L6 8l2-5 2 5 2.5-3L14 12z" />
+      <path d="M2 12h12" />
+    </svg>
   );
 }
 
-function PolicyRack({
-  player,
-  policyVersions,
-  leagues,
-  onSubmitted,
+function IconTrend() {
+  return (
+    <svg
+      width={14}
+      height={14}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M2 12l4-4 3 2 5-6" />
+      <path d="M10 4h4v4" />
+    </svg>
+  );
+}
+
+function IconBolt() {
+  return (
+    <svg
+      width={14}
+      height={14}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M9 1L3 9h5l-1 6 6-8H8z" />
+    </svg>
+  );
+}
+
+function IconFlag() {
+  return (
+    <svg
+      width={14}
+      height={14}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 2v12" />
+      <path d="M3 2h8l-2 3 2 3H3" />
+    </svg>
+  );
+}
+
+function IconGraduate() {
+  return (
+    <svg
+      width={14}
+      height={14}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M8 1l6 3-6 3-6-3z" />
+      <path d="M14 4v5" />
+      <path d="M4 5.5v4c0 1.5 1.8 2.5 4 2.5s4-1 4-2.5v-4" />
+    </svg>
+  );
+}
+
+const KIND_META: Record<
+  Highlight["kind"],
+  { icon: typeof IconCrown; verb: string; tone: string }
+> = {
+  round_completed: {
+    icon: IconFlag,
+    verb: "round completed",
+    tone: "var(--accent-strong)",
+  },
+  crowned: { icon: IconCrown, verb: "claimed #1", tone: "var(--ink-gold)" },
+  climber: { icon: IconTrend, verb: "peaked higher", tone: "var(--ink-sage)" },
+  surge: { icon: IconBolt, verb: "surging up", tone: "var(--ink-terracotta)" },
+  graduated: { icon: IconGraduate, verb: "promoted", tone: "var(--ink-sage)" },
+};
+
+function MiniLeaderboard({
+  entries,
+  highlightPvId,
 }: {
-  player: PlayerResponse;
-  policyVersions: V2PolicyVersionRow[];
-  leagues: LeaguePublic[];
-  onSubmitted: () => void;
+  entries: LeaderboardEntryPublic[];
+  highlightPvId?: string;
 }) {
   const { setDetailView } = useV2Explorer();
-  const [query, setQuery] = useState("");
-  const [selectedPolicy, setSelectedPolicy] =
-    useState<V2PolicyVersionRow | null>(null);
-  const [selectedLeagueId, setSelectedLeagueId] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
-  const sorted = useMemo(
-    () =>
-      policyVersions
-        .filter((p) => p.player_id === player.id || p.player_id == null)
-        .slice()
-        .sort(
-          (a, b) =>
-            new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-        ),
-    [policyVersions, player.id],
+  if (entries.length === 0) return null;
+  const top = entries.slice(0, 5);
+  return (
+    <div className="mt-3 overflow-hidden rounded-[3px] border border-[var(--border)]">
+      <table className="w-full text-[11px]">
+        <thead>
+          <tr className="bg-[var(--surface-alt)] text-left text-[10px] font-semibold tracking-wide text-[var(--fg-muted)] uppercase">
+            <th className="w-8 px-2.5 py-1.5">#</th>
+            <th className="px-2.5 py-1.5">Policy</th>
+            <th className="px-2.5 py-1.5 text-right">Avg Score</th>
+            <th className="px-2.5 py-1.5 text-right">Rounds</th>
+          </tr>
+        </thead>
+        <tbody>
+          {top.map((e, i) => {
+            const isHighlighted = e.policy_version_id === highlightPvId;
+            return (
+              <tr
+                key={e.policy_version_id}
+                className={clsx(
+                  "border-t border-[var(--border)]",
+                  isHighlighted && "bg-[var(--accent-soft)]",
+                )}
+              >
+                <td className="px-2.5 py-1.5 font-mono text-[var(--fg-muted)]">
+                  {i + 1}
+                </td>
+                <td className="px-2.5 py-1.5">
+                  {e.player_id ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDetailView({ type: "player", id: e.player_id! })
+                      }
+                      className="cursor-pointer font-semibold text-[var(--ink)] hover:underline"
+                    >
+                      {e.player_name ?? e.policy_label}
+                    </button>
+                  ) : (
+                    <span className="text-[var(--fg)]">{e.policy_label}</span>
+                  )}
+                </td>
+                <td className="px-2.5 py-1.5 text-right font-mono font-semibold">
+                  {e.avg_score.toFixed(1)}
+                </td>
+                <td className="px-2.5 py-1.5 text-right font-mono text-[var(--fg-muted)]">
+                  {e.rounds_played}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {entries.length > 5 && (
+        <div className="border-t border-[var(--border)] bg-[var(--surface-alt)] px-2.5 py-1 text-[10px] text-[var(--fg-subtle)]">
+          +{entries.length - 5} more{" "}
+          {entries.length - 5 === 1 ? "policy" : "policies"}
+        </div>
+      )}
+    </div>
   );
-  const filtered = useMemo(() => {
-    const trimmed = query.trim().toLowerCase();
-    if (!trimmed) return sorted;
-    return sorted.filter((p) =>
-      [p.policy_name, `v${p.version}`, p.player_name ?? ""]
-        .join(" ")
-        .toLowerCase()
-        .includes(trimmed),
-    );
-  }, [query, sorted]);
-  const sortedLeagues = useMemo(
-    () => leagues.slice().sort((a, b) => a.name.localeCompare(b.name)),
-    [leagues],
-  );
+}
 
-  const selectedLeague = useMemo(
-    () =>
-      sortedLeagues.find((league) => league.id === selectedLeagueId) ?? null,
-    [sortedLeagues, selectedLeagueId],
-  );
-  const selectedPolicyUnbound = selectedPolicy && !selectedPolicy.player_id;
-  const canSubmit = !!selectedPolicy && !!selectedLeague && !submitting;
-
-  const closeModal = () => {
-    setSelectedPolicy(null);
-    setSelectedLeagueId("");
-    setSubmitError(null);
-  };
-
-  const handleSubmit = async () => {
-    if (!selectedPolicy || !selectedLeague) return;
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
-      await apiPost("/v2/league-submissions", {
-        league_id: selectedLeague.id,
-        policy_version_id: selectedPolicy.policy_version_id,
-      });
-      setSuccessMessage(
-        `Submitted ${selectedPolicy.policy_name}:v${selectedPolicy.version} to ${selectedLeague.name}.`,
-      );
-      closeModal();
-      onSubmitted();
-    } catch (err: unknown) {
-      setSubmitError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSubmitting(false);
-    }
-  };
+function ScoreBar({
+  score,
+  fieldScores,
+}: {
+  score: number;
+  fieldScores: number[];
+}) {
+  if (fieldScores.length < 2) return null;
+  const min = Math.min(...fieldScores);
+  const max = Math.max(...fieldScores);
+  const range = max - min || 1;
+  const pct = Math.max(0, Math.min(100, ((score - min) / range) * 100));
+  const median = [...fieldScores].sort((a, b) => a - b)[
+    Math.floor(fieldScores.length / 2)
+  ];
+  const medianPct = ((median - min) / range) * 100;
 
   return (
-    <section>
-      <div className="mb-3 flex items-end justify-between">
-        <div>
-          <h3 className="text-[16px] text-[var(--ink)]">Policy Uploads</h3>
-          <p className="mt-1 text-[12px] text-[var(--fg-muted)] italic">
-            Search {player.name}&apos;s checkpoints, then submit one into a
-            league.
-          </p>
-        </div>
-        <div className="flex flex-col items-end gap-1 text-right">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search policies..."
-            className="w-[220px] rounded-[3px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[12px] text-[var(--fg)] focus:border-[var(--accent-strong)] focus:outline-none"
-          />
+    <div className="mt-3">
+      <div className="mb-1 flex items-baseline justify-between text-[10px] text-[var(--fg-muted)]">
+        <span className="font-mono">{min.toFixed(1)}</span>
+        <span className="font-mono font-semibold text-[var(--ink)]">
+          {score.toFixed(1)}
+        </span>
+        <span className="font-mono">{max.toFixed(1)}</span>
+      </div>
+      <div className="relative h-2 w-full rounded-full bg-[var(--surface-alt)]">
+        <div
+          className="absolute top-0 left-0 h-full rounded-full bg-[var(--accent-strong)]"
+          style={{ width: `${pct}%` }}
+        />
+        <div
+          className="absolute top-0 h-full w-px bg-[var(--fg-subtle)]"
+          style={{ left: `${medianPct}%` }}
+          title={`Field median: ${median.toFixed(1)}`}
+        />
+      </div>
+      <div className="mt-0.5 text-[9px] text-[var(--fg-subtle)]">
+        Field distribution · median {median.toFixed(1)}
+      </div>
+    </div>
+  );
+}
+
+function RankBadge({ rank, total }: { rank: number; total: number }) {
+  const color =
+    rank === 1
+      ? "text-[var(--ink-gold)]"
+      : rank === 2
+        ? "text-[var(--fg-muted)]"
+        : rank === 3
+          ? "text-[var(--ink-terracotta)]"
+          : "text-[var(--fg-subtle)]";
+  return (
+    <span className="font-mono text-[11px]">
+      <span className={clsx("font-semibold", color)}>#{rank}</span>
+      <span className="text-[var(--fg-muted)]"> of {total}</span>
+    </span>
+  );
+}
+
+function FeedPost({
+  h,
+  isMine,
+  leaderboard,
+}: {
+  h: Highlight;
+  isMine: boolean;
+  leaderboard: LeaderboardEntryPublic[];
+}) {
+  const meta = KIND_META[h.kind];
+  const Icon = meta.icon;
+  const { setActiveTab, setDetailView } = useV2Explorer();
+  const policyName = h.policyLabel.replace(/:v\d+$/, "");
+
+  const goDivision = () => {
+    setActiveTab("divisions");
+    setDetailView({ type: "division", id: h.divisionId });
+  };
+
+  const goPost = () => goDivision();
+
+  const onCardClick = (e: React.MouseEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.closest("button, a, input, textarea")) return;
+    goPost();
+  };
+
+  const fieldScores = leaderboard.map((e) => e.avg_score);
+
+  if (h.kind === "round_completed") {
+    return (
+      <article
+        onClick={onCardClick}
+        className="cursor-pointer rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 transition-colors hover:border-[var(--border-strong)]"
+      >
+        <div className="flex items-center gap-2">
+          <span style={{ color: meta.tone }}>
+            <Icon />
+          </span>
+          <button
+            type="button"
+            onClick={goDivision}
+            className="prose-serif text-[13px] font-semibold text-[var(--ink)] hover:underline"
+          >
+            {h.divisionName} Division
+          </button>
           <span className="text-[12px] text-[var(--fg-muted)]">
-            {sorted.length} total
+            Round #{h.rank} completed
+          </span>
+          <span className="ml-auto text-[11px] text-[var(--fg-subtle)]">
+            {formatRelativeTime(h.date)}
           </span>
         </div>
-      </div>
-      {successMessage ? (
-        <div className="mb-3 rounded border border-[rgba(110,128,80,0.28)] bg-[rgba(110,128,80,0.08)] px-3 py-2 text-[12px] text-[var(--streak)]">
-          {successMessage}
-        </div>
-      ) : null}
-      <div className="card divide-y divide-[var(--border)]">
-        {filtered.length === 0 ? (
-          <div className="px-4 py-6 text-center text-[13px] text-[var(--text-muted)] italic">
-            {sorted.length === 0
-              ? "No policies yet. Upload via the CLI."
-              : "No policies match that search."}
-          </div>
-        ) : (
-          <div className="max-h-[360px] divide-y divide-[var(--border)] overflow-y-auto">
-            {filtered.map((p) => (
-              <div
-                key={p.policy_version_id}
-                className="row flex items-center gap-3 px-4 py-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <div
-                    className="truncate text-[11.5px] text-[var(--fg)]"
-                    style={{ fontFamily: "var(--font-mono)" }}
-                  >
-                    {p.policy_name}
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-2 text-[11px] text-[var(--fg-muted)]">
-                    <span className="font-semibold text-[var(--accent-strong)]">
-                      v{p.version}
-                    </span>
-                    <span>·</span>
-                    <span>{formatDate(p.created_at)}</span>
-                  </div>
-                </div>
-                <div className="shrink-0 text-right">
-                  <div className="flex items-center gap-2">
-                    {p.player_id && p.player_name ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDetailView({ type: "player", id: p.player_id! })
-                        }
-                      >
-                        <Chip tone="info">{p.player_name}</Chip>
-                      </button>
-                    ) : (
-                      <Chip tone="muted">unbound</Chip>
-                    )}
-                    <Btn
-                      tone="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setSuccessMessage(null);
-                        setSelectedLeagueId("");
-                        setSubmitError(null);
-                        setSelectedPolicy(p);
-                      }}
-                    >
-                      Submit
-                    </Btn>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+        <p className="prose-serif mt-1.5 text-[13px] leading-relaxed text-[var(--fg)]">
+          Round #{h.rank} has finished in {h.divisionName} with{" "}
+          {h.totalPolicies} {h.totalPolicies === 1 ? "policy" : "policies"}{" "}
+          competing.
+          {h.delta > 1
+            ? ` ${h.delta} rounds completed so far this season.`
+            : ""}
+        </p>
+        <MiniLeaderboard entries={leaderboard} />
+      </article>
+    );
+  }
 
-      {selectedPolicy ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(10,28,66,0.34)] p-4 backdrop-blur-[2px]"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) closeModal();
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="card max-h-[calc(100vh-2rem)] w-[560px] max-w-[calc(100vw-2rem)] overflow-hidden"
+  let body: string;
+  switch (h.kind) {
+    case "crowned":
+      body = `${policyName} has taken the #1 spot in ${h.divisionName} across a field of ${h.totalPolicies}.`;
+      break;
+    case "climber":
+      body = `${policyName} peaked ${h.delta} places above its current rank of #${h.rank} in ${h.divisionName}.`;
+      break;
+    case "surge":
+      body = `${policyName} entered ${h.divisionName} and surged to #${h.rank} of ${h.totalPolicies} within its first ${h.rank === 1 ? "round" : "few rounds"}.`;
+      break;
+    case "graduated":
+      body = `${policyName} has been promoted in ${h.divisionName}.`;
+      break;
+  }
+
+  return (
+    <article
+      onClick={onCardClick}
+      className={clsx(
+        "cursor-pointer rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 transition-colors hover:border-[var(--border-strong)]",
+        isMine && "border-l-2 border-l-[var(--accent-strong)]",
+      )}
+    >
+      <div className="flex items-center gap-2">
+        <span style={{ color: meta.tone }}>
+          <Icon />
+        </span>
+        {h.playerId ? (
+          <button
+            type="button"
+            onClick={() => setDetailView({ type: "player", id: h.playerId! })}
+            className="prose-serif text-[13px] font-semibold text-[var(--ink)] hover:underline"
           >
-            <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4">
-              <div>
-                <Eyebrow>Submit Policy</Eyebrow>
-                <h2 className="mt-1 text-[24px] leading-tight text-[var(--ink)]">
-                  Choose a league
-                </h2>
-                <p className="mt-1 text-[13px] text-[var(--text-muted)] italic">
-                  Submit this checkpoint and we&apos;ll place it into the right
-                  division after its cold-start match.
-                </p>
-              </div>
-              <Btn tone="ghost" size="sm" onClick={closeModal}>
-                Close
-              </Btn>
-            </div>
+            {h.playerName}
+          </button>
+        ) : (
+          <span className="prose-serif text-[13px] font-semibold text-[var(--ink)]">
+            {h.playerName}
+          </span>
+        )}
+        <span className="text-[12px] text-[var(--fg-muted)]">{meta.verb}</span>
+        {isMine && (
+          <span className="eyebrow text-[9px] text-[var(--accent-strong)]">
+            You
+          </span>
+        )}
+        <span className="ml-auto text-[11px] text-[var(--fg-subtle)]">
+          {formatRelativeTime(h.date)}
+        </span>
+      </div>
+      <p className="prose-serif mt-1.5 text-[13px] leading-relaxed text-[var(--fg)]">
+        {body}
+      </p>
 
-            <div className="space-y-5 px-5 py-5">
-              <div className="rounded-[4px] border border-[var(--border)] bg-[var(--surface-alt)] px-4 py-3">
-                <div className="space-y-2">
-                  <div>
-                    <Eyebrow>Policy</Eyebrow>
-                    <div
-                      className="mt-1 text-[13px] text-[var(--ink)]"
-                      style={{ fontFamily: "var(--font-mono)" }}
-                    >
-                      {selectedPolicy.policy_name}:v{selectedPolicy.version}
-                    </div>
-                  </div>
-                  <div>
-                    <Eyebrow>Player Association</Eyebrow>
-                    <div className="mt-1 flex items-center gap-2">
-                      <Chip tone="info">{player.name}</Chip>
-                    </div>
-                    <div className="mt-1 text-[11.5px] text-[var(--fg-muted)] italic">
-                      {selectedPolicyUnbound
-                        ? `This policy is unbound. It will be associated with ${player.name} on submit.`
-                        : `This policy is bound to ${player.name}.`}
-                    </div>
-                  </div>
-                </div>
-              </div>
+      <div className="mt-2 flex items-center gap-4">
+        {h.rank > 0 && h.totalPolicies > 0 && (
+          <RankBadge rank={h.rank} total={h.totalPolicies} />
+        )}
+        {h.avgScore != null && (
+          <span className="font-mono text-[11px]">
+            avg{" "}
+            <span className="font-semibold text-[var(--ink)]">
+              {h.avgScore.toFixed(1)}
+            </span>
+          </span>
+        )}
+        {h.roundsPlayed != null && (
+          <span className="font-mono text-[11px] text-[var(--fg-muted)]">
+            {h.roundsPlayed} {h.roundsPlayed === 1 ? "round" : "rounds"}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={goDivision}
+          className="text-[11px] text-[var(--accent-strong)] hover:underline"
+        >
+          {h.divisionName} →
+        </button>
+      </div>
 
-              <div>
-                <div className="mb-2">
-                  <Eyebrow>League</Eyebrow>
-                  <div className="mt-1 text-[16px] text-[var(--ink)]">
-                    Where should it compete?
-                  </div>
-                </div>
-                {leagues.length === 0 ? (
-                  <div className="rounded-[4px] border border-[var(--border)] px-4 py-4 text-[13px] text-[var(--text-muted)] italic">
-                    No leagues available.
-                  </div>
-                ) : (
-                  <div className="max-h-[280px] space-y-2 overflow-y-auto">
-                    {sortedLeagues.map((league) => {
-                      const active = league.id === selectedLeagueId;
-                      return (
-                        <label
-                          key={league.id}
-                          className={clsx(
-                            "block cursor-pointer rounded-[4px] border px-4 py-3 transition-colors",
-                            active
-                              ? "border-[var(--accent-strong)] bg-[var(--accent-soft)]"
-                              : "border-[var(--border)] hover:border-[var(--border-strong)]",
-                          )}
-                        >
-                          <div className="flex items-center gap-3">
-                            <input
-                              type="radio"
-                              name="league-submit"
-                              className="accent-[var(--accent-strong)]"
-                              checked={active}
-                              onChange={() => setSelectedLeagueId(league.id)}
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="text-[15px] text-[var(--ink)]">
-                                {league.name}
-                              </div>
-                              <div className="text-[11.5px] text-[var(--fg-muted)]">
-                                {league.game.name} · {league.mod.name}
-                              </div>
-                            </div>
-                          </div>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+      {h.avgScore != null && fieldScores.length >= 2 && (
+        <ScoreBar score={h.avgScore} fieldScores={fieldScores} />
+      )}
+    </article>
+  );
+}
 
-              {submitError ? (
-                <div className="rounded border border-[rgba(138,42,42,0.35)] bg-[rgba(138,42,42,0.08)] px-3 py-2 text-[12px] text-[var(--err)]">
-                  {submitError}
-                </div>
-              ) : null}
-            </div>
+type FeedSort = "recent" | "engagement";
+type FeedScope = "all" | "friends" | "mine";
 
-            <div className="flex items-center justify-between gap-4 border-t border-[var(--border)] bg-[var(--surface-alt)] px-5 py-4">
-              <div className="text-[11.5px] text-[var(--fg-muted)]">
-                {selectedLeague ? (
-                  <span>
-                    Submit to{" "}
-                    <span className="text-[var(--ink)]">
-                      {selectedLeague.name}
-                    </span>
-                  </span>
-                ) : (
-                  <span>Select a league to continue.</span>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <Btn
-                  tone="ghost"
-                  size="sm"
-                  onClick={closeModal}
-                  disabled={submitting}
-                >
-                  Cancel
-                </Btn>
-                <Btn
-                  tone="primary"
-                  size="sm"
-                  onClick={() => void handleSubmit()}
-                  disabled={!canSubmit}
-                >
-                  {submitting ? "Submitting…" : "Submit policy"}
-                </Btn>
-              </div>
-            </div>
-          </div>
+function FeedDropdown({
+  value,
+  onChange,
+  options,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const selected = options.find((o) => o.value === value);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node))
+        setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={clsx(
+          "flex items-center gap-2 rounded-[3px] border px-3 py-1.5 text-[12px] font-[var(--font-sans)] font-semibold transition-colors",
+          open
+            ? "border-[var(--accent-strong)] bg-[var(--surface)] text-[var(--fg)]"
+            : "border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] hover:border-[var(--border-strong)]",
+        )}
+      >
+        <span>{selected?.label}</span>
+        <svg
+          width={8}
+          height={5}
+          viewBox="0 0 8 5"
+          className="text-[var(--fg-subtle)]"
+        >
+          <path d="M0 0l4 5 4-5z" fill="currentColor" />
+        </svg>
+      </button>
+      {open && (
+        <div className="absolute left-0 z-30 mt-1 min-w-[160px] overflow-hidden rounded-[4px] border border-[var(--border)] bg-[var(--surface)] shadow-lg">
+          {options.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              onClick={() => {
+                onChange(o.value);
+                setOpen(false);
+              }}
+              className={clsx(
+                "flex w-full items-center gap-2 px-3 py-2 text-left text-[12px] font-[var(--font-sans)] transition-colors hover:bg-[var(--surface-alt)]",
+                o.value === value
+                  ? "font-semibold text-[var(--fg)]"
+                  : "text-[var(--fg-muted)]",
+              )}
+            >
+              <span className="w-3 text-[10px] text-[var(--accent-strong)]">
+                {o.value === value ? "✓" : ""}
+              </span>
+              <span>{o.label}</span>
+            </button>
+          ))}
         </div>
-      ) : null}
+      )}
+    </div>
+  );
+}
+
+function NewsFeed({ currentPlayerId }: { currentPlayerId: string }) {
+  const { data } = useV2Explorer();
+  const { highlights, leaderboards, loading } = useNewsFeed(data);
+
+  const activeLeagueCount = data.leagues.length;
+
+  const [scope, setScope] = useState<FeedScope>("all");
+  const [sort, setSort] = useState<FeedSort>("recent");
+
+  const filtered = useMemo(() => {
+    let items = highlights;
+    if (scope === "mine")
+      items = items.filter((h) => h.playerId === currentPlayerId);
+    // TODO: "Friends" currently just filters for any highlight with a playerId,
+    // which is nearly all of them. Replace with a real friend/follow graph once
+    // the backend supports it.
+    if (scope === "friends") items = items.filter((h) => h.playerId != null);
+    if (sort === "engagement") {
+      items = [...items].sort(
+        (a, b) => (b.commentCount ?? 0) - (a.commentCount ?? 0),
+      );
+    }
+    return items;
+  }, [highlights, scope, sort, currentPlayerId]);
+
+  return (
+    <section className="px-5 py-4 md:px-6 md:py-5">
+      <div className="mb-0">
+        <div className="mb-6 border-b border-[var(--border)] pb-4">
+          <h1 className="text-[32px] leading-tight text-[var(--ink)]">
+            News Feed
+          </h1>
+          <p className="prose-serif mt-1 text-[13px] leading-relaxed text-[var(--fg-muted)] italic">
+            Highlights from {activeLeagueCount} active{" "}
+            {activeLeagueCount === 1 ? "league" : "leagues"} — crownings,
+            surges, promotions, and round results as they happen. Follow other
+            players to see when their policies make waves.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <FeedDropdown
+            value={scope}
+            onChange={(v) => setScope(v as FeedScope)}
+            options={[
+              { value: "all", label: "Global" },
+              { value: "friends", label: "Friends" },
+              { value: "mine", label: "Me" },
+            ]}
+          />
+          <span className="ml-auto" />
+          <FeedDropdown
+            value={sort}
+            onChange={(v) => setSort(v as FeedSort)}
+            options={[
+              { value: "recent", label: "Most Recent" },
+              { value: "engagement", label: "Most Engagement" },
+            ]}
+          />
+        </div>
+      </div>
+      {loading ? (
+        <div className="pt-4 text-[13px] text-[var(--text-muted)] italic">
+          Loading…
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="border-y border-dashed border-[var(--border)] py-8 text-center text-[13px] text-[var(--text-muted)] italic">
+          {highlights.length === 0
+            ? "No league highlights yet. News will appear after rounds complete."
+            : "No highlights match your filters."}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3 pt-2">
+          {filtered.map((h) => (
+            <FeedPost
+              key={h.id}
+              h={h}
+              isMine={h.playerId === currentPlayerId}
+              leaderboard={leaderboards[h.divisionId] ?? []}
+            />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

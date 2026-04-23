@@ -5,14 +5,25 @@ import type { MouseEvent, ReactNode } from "react";
 import { useMemo, useState } from "react";
 
 import type {
-  DivisionLadderEntryPublic,
-  LeaderboardRecentRoundPublic,
   LeaguePolicyMembershipPublic,
   LeaguePublic,
   LeagueSubmissionPublic,
   PlayerResponse,
   V2PolicyVersionRow,
 } from "@observatory/lib/api";
+
+import type { DivisionLadderEntryPublic } from "../hooks/useLeagueLadders";
+
+// TODO: Local type stand-in. Once the v2 backend models are in the OpenAPI
+// spec, import from @observatory/lib/api and delete this.
+export type LeaderboardRecentRoundPublic = {
+  id: string;
+  round_number: number;
+  rank: number | null;
+  status: string;
+  completed_at: string | null;
+  started_at: string | null;
+};
 
 import { useDivisionLeaderboard } from "../hooks/useDivisionLeaderboard";
 import { apiPost, formatDate } from "../shared";
@@ -23,6 +34,14 @@ export type LeagueCardVariant = "ranked" | "placing" | "not_entered";
 
 function leagueEyebrow(league: LeaguePublic) {
   return `${league.game.name} · ${league.name}`;
+}
+
+function divisionChipTone(name: string): "bronze" | "silver" | "gold" | "info" {
+  const lower = name.toLowerCase();
+  if (lower.includes("bronze")) return "bronze";
+  if (lower.includes("silver")) return "silver";
+  if (lower.includes("gold")) return "gold";
+  return "info";
 }
 
 function ladderTierClass(index: number, total: number) {
@@ -64,7 +83,7 @@ function LeagueEyebrowLink({ league }: { league: LeaguePublic }) {
         stop(e);
         goLeague(league.id);
       }}
-      className="eyebrow text-left text-[var(--accent-strong)] hover:underline"
+      className="eyebrow text-left text-[var(--accent-strong)] hover:underline focus-visible:underline focus-visible:outline-none"
     >
       {leagueEyebrow(league)}
     </button>
@@ -92,7 +111,7 @@ function DivisionLadder({
         const tier = ladderTierClass(idx, ladder.length);
         const active = highlightDivisionId === d.id;
         return (
-          <span key={d.id} className="inline-flex items-center gap-2">
+          <span key={d.id} className="inline-flex items-center gap-1">
             <button
               type="button"
               onClick={(e) => {
@@ -100,16 +119,15 @@ function DivisionLadder({
                 goDivision(d.id);
               }}
               className={clsx(
-                "inline-flex flex-col rounded-[3px] px-1 py-0.5 text-left leading-tight hover:bg-[var(--accent-soft)]",
+                "inline-flex items-center gap-1.5 rounded-[3px] px-1 py-0.5 text-left leading-tight hover:bg-[var(--accent-soft)] focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] focus-visible:outline-none",
                 active && "font-semibold",
               )}
             >
               <span className={clsx("eyebrow text-[10px]", tier)}>
-                {d.name} Division
+                {d.name}
               </span>
-              <span className="text-[12px] text-[var(--ink)]">
-                {d.member_count.toLocaleString()} player
-                {d.member_count === 1 ? "" : "s"}
+              <span className="text-[11px] text-[var(--fg-muted)]">
+                {d.member_count}p
               </span>
             </button>
             {idx < ladder.length - 1 ? (
@@ -139,7 +157,7 @@ function CardShell({
         type="button"
         onClick={onClick}
         className={clsx(
-          "relative flex flex-col gap-4 p-5 text-left transition-colors hover:border-[var(--border-strong)]",
+          "standing-card relative flex flex-col gap-2 p-3 text-left transition-all focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] focus-visible:outline-none",
           className,
         )}
         style={style}
@@ -150,7 +168,10 @@ function CardShell({
   }
   return (
     <div
-      className={clsx("relative flex flex-col gap-4 p-5", className)}
+      className={clsx(
+        "standing-card relative flex flex-col gap-2 p-3",
+        className,
+      )}
       style={style}
     >
       {children}
@@ -171,10 +192,10 @@ export function InPlacementsCard({
   const { goLeague } = useNavigate();
   const championName = submission.policy_version.policy.name;
   return (
-    <CardShell className="card" onClick={() => goLeague(league.id)}>
+    <CardShell className="" onClick={() => goLeague(league.id)}>
       <LeagueEyebrowLink league={league} />
       <div className="flex items-baseline justify-between gap-3">
-        <div className="text-[28px] leading-none font-semibold text-[var(--ink)]">
+        <div className="text-[16px] leading-none font-semibold text-[var(--ink)]">
           {championName}
         </div>
         <div className="flex items-center gap-2 text-[13px] text-[var(--fg-muted)] italic">
@@ -185,9 +206,7 @@ export function InPlacementsCard({
       <div className="text-[11px] text-[var(--fg-subtle)]">
         Submitted {formatDate(submission.created_at)}
       </div>
-      <div className="mt-auto border-t border-[var(--border)] pt-3">
-        <DivisionLadder ladder={ladder} />
-      </div>
+      <DivisionLadder ladder={ladder} />
     </CardShell>
   );
 }
@@ -306,7 +325,7 @@ function RoundsStrip({
               stop(e);
               goRound(r.id);
             }}
-            className="group flex flex-col items-center leading-tight hover:text-[var(--ink)]"
+            className="group flex flex-col items-center leading-tight hover:text-[var(--ink)] focus-visible:text-[var(--ink)] focus-visible:underline focus-visible:outline-none"
           >
             <span className="text-[var(--ink)] group-hover:underline">
               Round #{r.round_number}
@@ -356,37 +375,46 @@ export function RankedCard({
   const totalRanked = entries.length;
 
   return (
-    <CardShell
-      onClick={() => goDivision(membership.division.id)}
-      className="card"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <LeagueEyebrowLink league={league} />
-        <button
-          type="button"
-          onClick={(e) => {
-            stop(e);
-            goDivision(membership.division.id);
-          }}
-          className="inline-flex"
-        >
-          <Chip tone="info">{membership.division.name}</Chip>
-        </button>
-      </div>
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <span className="text-[28px] leading-none font-semibold text-[var(--ink)]">
-          {championName}
-        </span>
-        <div className="text-right font-mono text-[18px] text-[var(--ink)]">
+    <CardShell onClick={() => goDivision(membership.division.id)} className="">
+      <LeagueEyebrowLink league={league} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-[16px] leading-none font-semibold text-[var(--ink)]">
+            {championName}
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              stop(e);
+              goDivision(membership.division.id);
+            }}
+            className="inline-flex rounded-[3px] focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] focus-visible:outline-none"
+          >
+            <Chip tone={divisionChipTone(membership.division.name)}>
+              {membership.division.name}
+            </Chip>
+          </button>
+        </div>
+        <div className="font-mono text-[13px] text-[var(--ink)]">
           {rank != null
             ? `# ${rank} / ${totalRanked}`
             : leaderboard.loading
               ? "—"
-              : "Unranked"}
+              : totalRanked > 0
+                ? "Awaiting first round"
+                : "No rounds yet"}
         </div>
       </div>
       <RoundsStrip
-        rounds={myEntry?.recent_rounds ?? []}
+        // TODO: LeaderboardEntryPublic doesn't include recent_rounds in the
+        // generated types yet. Remove this cast once the v2 schema is updated.
+        rounds={
+          (
+            myEntry as unknown as {
+              recent_rounds?: LeaderboardRecentRoundPublic[];
+            }
+          )?.recent_rounds ?? []
+        }
         totalRanked={totalRanked}
       />
     </CardShell>
@@ -451,11 +479,7 @@ export function SubmitCard({
   };
 
   return (
-    <CardShell
-      onClick={() => goLeague(league.id)}
-      className="rounded-[6px] border border-[var(--border)]"
-      style={{ background: "var(--surface-alt)" }}
-    >
+    <CardShell onClick={() => goLeague(league.id)} className="">
       <LeagueEyebrowLink league={league} />
       <div className="text-[15px] text-[var(--ink)]">
         Create a policy and submit it below.
@@ -499,9 +523,7 @@ export function SubmitCard({
       {error ? (
         <div className="text-[11px] text-[var(--err)]">{error}</div>
       ) : null}
-      <div className="mt-auto border-t border-[var(--border)] pt-3">
-        <DivisionLadder ladder={ladder} />
-      </div>
+      <DivisionLadder ladder={ladder} />
     </CardShell>
   );
 }

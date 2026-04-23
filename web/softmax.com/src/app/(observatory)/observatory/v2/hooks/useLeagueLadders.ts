@@ -1,9 +1,15 @@
 "use client";
 
-import type { DivisionLadderEntryPublic } from "@observatory/lib/api";
-
 import { apiGet } from "../shared";
 import { useAsync } from "./useAsync";
+
+// TODO: Local type stand-in. Once the v2 backend models are in the OpenAPI
+// spec, import from @observatory/lib/api and delete this.
+export type DivisionLadderEntryPublic = {
+  id: string;
+  name: string;
+  member_count: number;
+};
 
 export type LeagueLadders = Record<string, DivisionLadderEntryPublic[]>;
 

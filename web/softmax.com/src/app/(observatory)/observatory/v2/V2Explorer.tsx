@@ -30,6 +30,7 @@ import {
 } from "./V2ExplorerContext";
 import { useV2ExplorerData } from "./useV2ExplorerData";
 import { useV2ExplorerHashState } from "./useV2ExplorerHashState";
+import "./v2.css";
 
 type TabConfig = {
   key: TabKey;
@@ -320,10 +321,10 @@ export function V2Explorer() {
 
   return (
     <div className="observatory-v2 flex h-[calc(100dvh-2.75rem-1px)] bg-[var(--bg)] text-[var(--fg)]">
-      <aside className="flex w-[208px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg)]">
+      <aside className="flex w-[208px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
         <div className="px-4 pt-5 pb-3">
           <div className="text-[18px] leading-tight text-[var(--ink)]">
-            Softmax Universe
+            Observatory
           </div>
         </div>
         <div className="flex flex-1 flex-col gap-[2px] overflow-y-auto px-2 py-1">
@@ -343,7 +344,13 @@ export function V2Explorer() {
       </aside>
 
       <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--bg)]">
-        <div className="mx-auto max-w-[1280px] space-y-6 px-8 py-8">
+        <div
+          className={clsx(
+            activeTabConfig.ownHeader && !detail
+              ? ""
+              : "mx-auto max-w-[1280px] space-y-6 px-8 py-8",
+          )}
+        >
           {renderPageHeader()}
 
           {error ? (
