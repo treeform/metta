@@ -16,6 +16,7 @@ Assumes any repo to publish is in packages/<repo>.
 """
 
 import argparse
+import subprocess
 import sys
 from pathlib import Path
 
@@ -154,26 +155,28 @@ def sync_repo(
     try:
         git.add_remote("production", remote_url, filtered_path)
 
-        # Push main branch
-        push_cmd = ["push", "--force", "production", f"HEAD:{target_branch}"]
+        # Allow pushing even when some historical LFS objects are missing locally.
+        # Files deleted from history (e.g. removed atlases) leave LFS pointers whose
+        # blobs the filtered clone may not have fetched; without this, pre-push fails.
+        git.run_git_in_dir(filtered_path, "config", "lfs.allowincompletepush", "true")
+
+        # Push main branch. Use subprocess directly (not run_git_in_dir) because
+        # LFS uploads and pack transfer can exceed gitta's default 30s timeout.
+        push_cmd = ["git", "push", "--force", "production", f"HEAD:{target_branch}"]
         if dry_run:
-            push_cmd.insert(2, "--dry-run")
+            push_cmd.insert(3, "--dry-run")
 
         print(f"\nPushing to {target_branch} branch...")
-        output = git.run_git_in_dir(filtered_path, *push_cmd)
-        if output:
-            print(output)
+        subprocess.run(push_cmd, cwd=filtered_path, check=True)
 
         # Push package-specific tags
         if matching_tags:
-            tag_push_cmd = ["push", "--force", "production"] + matching_tags
+            tag_push_cmd = ["git", "push", "--force", "production"] + matching_tags
             if dry_run:
-                tag_push_cmd.insert(2, "--dry-run")
+                tag_push_cmd.insert(3, "--dry-run")
 
             print(f"\nPushing {len(matching_tags)} package-specific tags...")
-            output = git.run_git_in_dir(filtered_path, *tag_push_cmd)
-            if output:
-                print(output)
+            subprocess.run(tag_push_cmd, cwd=filtered_path, check=True)
 
         print(f"\n{'Dry run' if dry_run else 'Push'} completed!")
         print(f"Filtered repo at: {filtered_path}")
