@@ -1,0 +1,20 @@
+replicaCount: 1
+
+image:
+  registry: 751442549699.dkr.ecr.us-east-1.amazonaws.com
+  name: maze-navigator
+  tag: "" # will be set by CI/CD pipeline
+
+host: maze.softmax-research.net
+
+containerPort: 8000
+
+adminTokenSecret: maze-navigator-admin
+
+resources:
+  requests:
+    memory: "128Mi"
+    cpu: "100m"
+    ephemeral-storage: "1Gi"
+  limits:
+    memory: "512Mi"

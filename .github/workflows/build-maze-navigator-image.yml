@@ -1,0 +1,63 @@
+name: "Build and Deploy Maze Navigator"
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "tools/maze-navigator/**"
+      - ".github/workflows/build-maze-navigator-image.yml"
+  workflow_dispatch: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CI_APP_ID: ${{ secrets.CI_APP_ID }}
+  CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
+jobs:
+  build:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 20
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      image_tag: ${{ steps.build-image.outputs.tag }}
+
+    steps:
+      - id: ci-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.CI_APP_ID }}
+          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ steps.ci-token.outputs.token }}
+
+      - name: Build Docker image
+        id: build-image
+        uses: ./.github/actions/docker-build
+        with:
+          image_name: maze-navigator
+          dockerfile: tools/maze-navigator/Dockerfile
+          context: .
+          aws_role: ${{ vars.AWS_ROLE }}
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions/argocd-deploy
+
+      - uses: ./.github/actions/argocd-deploy
+        with:
+          app_name: maze-navigator
+          image_tag: ${{ needs.build.outputs.image_tag }}
+          argocd_auth_token: ${{ secrets.ARGOCD_AUTH_TOKEN }}

@@ -58,6 +58,34 @@ resource "aws_ecr_lifecycle_policy" "cronjobs" {
   })
 }
 
+resource "aws_ecr_repository" "maze_navigator" {
+  name                 = "maze-navigator"
+  image_tag_mutability = "MUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}
+
+resource "aws_ecr_lifecycle_policy" "maze_navigator" {
+  repository = aws_ecr_repository.maze_navigator.name
+
+  policy = jsonencode({
+    rules = [{
+      rulePriority = 1
+      description  = "Keep last 10 images"
+      selection = {
+        tagStatus   = "any"
+        countType   = "imageCountMoreThan"
+        countNumber = 10
+      }
+      action = {
+        type = "expire"
+      }
+    }]
+  })
+}
+
 # Replicate to other regions
 data "aws_caller_identity" "current" {}
 

@@ -184,6 +184,7 @@ members = [
   "packages/cogamer",
   "packages/cogamer-api",
   "packages/metta-cli-lint",
+  "tools/maze-navigator",
 ]
 
 [tool.uv.sources]

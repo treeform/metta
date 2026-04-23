@@ -1,0 +1,106 @@
+[
+  {
+    "constraints": [
+      "The first digit is odd",
+      "The product of all digits is 324",
+      "The first and last digits sum to 7",
+      "The third and fourth digits sum to 6",
+      "The sum of the first, third, and fifth digits is 6"
+    ],
+    "answer": "133326"
+  },
+  {
+    "constraints": [
+      "The sum of the first, third, and fifth digits is 9",
+      "The difference between the third and fourth digits is 4",
+      "The code is divisible by 37",
+      "The first and last digits sum to 3",
+      "The last digit is odd"
+    ],
+    "answer": "217301"
+  },
+  {
+    "constraints": [
+      "The difference between the second and third digits is 2",
+      "The first and last digits sum to 4",
+      "The product of all digits is 11907",
+      "The third and fourth digits sum to 14",
+      "The first digit is less than the last digit"
+    ],
+    "answer": "197793"
+  },
+  {
+    "constraints": [
+      "The code is less than 550000",
+      "The digits sum to 39",
+      "The product of all digits is 48600",
+      "The sum of the first, third, and fifth digits is 22",
+      "The difference between the third and fourth digits is 4"
+    ],
+    "answer": "539589"
+  },
+  {
+    "constraints": [
+      "The code is less than 300000",
+      "The first and last digits sum to 11",
+      "The difference between the fifth and sixth digits is 9",
+      "The sum of the second, fourth, and sixth digits is 19",
+      "The digits sum to 26",
+      "The third and fourth digits sum to 9"
+    ],
+    "answer": "265409"
+  },
+  {
+    "constraints": [
+      "The third and fourth digits sum to 4",
+      "The difference between the second and third digits is 7",
+      "The last digit is odd",
+      "The product of all digits is 1728",
+      "The code is divisible by 13",
+      "The sum of the first, third, and fifth digits is 11"
+    ],
+    "answer": "681343"
+  },
+  {
+    "constraints": [
+      "The first and last digits sum to 11",
+      "The third and fourth digits sum to 14",
+      "The code is divisible by 7",
+      "The product of all digits is 41472",
+      "The digits sum to 39",
+      "The sum of the first, third, and fifth digits is 16"
+    ],
+    "answer": "266889"
+  },
+  {
+    "constraints": [
+      "The sum of the second, fourth, and sixth digits is 22",
+      "The product of all digits is 69120",
+      "The difference between the third and fourth digits is 3",
+      "The last digit is odd",
+      "The third and fourth digits sum to 13",
+      "The fifth digit is 3"
+    ],
+    "answer": "888539"
+  },
+  {
+    "constraints": [
+      "The code is greater than 950000",
+      "The digits sum to 48",
+      "The difference between the fifth and sixth digits is 4",
+      "The sum of the first, third, and fifth digits is 27",
+      "The third and fourth digits sum to 18"
+    ],
+    "answer": "979995"
+  },
+  {
+    "constraints": [
+      "The first digit is odd",
+      "The code is divisible by 31",
+      "The second digit is 9",
+      "The third and fourth digits sum to 6",
+      "The product of all digits is 25515"
+    ],
+    "answer": "991597"
+  }
+]
