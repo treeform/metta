@@ -16,6 +16,7 @@ Assumes any repo to publish is in packages/<repo>.
 """
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -65,7 +66,21 @@ def copy_source_lfs_objects(source_path: Path, filtered_path: Path) -> None:
         return
     dst_lfs = filtered_path / ".git" / "lfs" / "objects"
     print(f"Copying LFS blobs from {src_lfs} into filtered clone...")
-    shutil.copytree(src_lfs, dst_lfs, dirs_exist_ok=True)
+    copied_count = 0
+    skipped_count = 0
+    for src_file in src_lfs.rglob("*"):
+        if not src_file.is_file():
+            continue
+
+        dst_file = dst_lfs / src_file.relative_to(src_lfs)
+        if dst_file.exists() and src_file.samefile(dst_file):
+            skipped_count += 1
+            continue
+
+        dst_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_file, dst_file)
+        copied_count += 1
+    print(f"Copied {copied_count} LFS blobs ({skipped_count} already present)")
 
 
 def transform_pyproject_for_external(filtered_path: Path) -> bool:
@@ -202,12 +217,13 @@ def sync_repo(
 
         # Push main branch. Use subprocess directly (not run_git_in_dir) because
         # LFS uploads and pack transfer can exceed gitta's default 30s timeout.
+        push_env = os.environ | {"GIT_LFS_SKIP_PUSH": "1"} if dry_run else None
         push_cmd = ["git", "push", "--force", "production", f"HEAD:{target_branch}"]
         if dry_run:
             push_cmd.insert(3, "--dry-run")
 
         print(f"\nPushing to {target_branch} branch...")
-        subprocess.run(push_cmd, cwd=filtered_path, check=True)
+        subprocess.run(push_cmd, cwd=filtered_path, check=True, env=push_env)
 
         # Push package-specific tags
         if matching_tags:
@@ -216,7 +232,7 @@ def sync_repo(
                 tag_push_cmd.insert(3, "--dry-run")
 
             print(f"\nPushing {len(matching_tags)} package-specific tags...")
-            subprocess.run(tag_push_cmd, cwd=filtered_path, check=True)
+            subprocess.run(tag_push_cmd, cwd=filtered_path, check=True, env=push_env)
 
         print(f"\n{'Dry run' if dry_run else 'Push'} completed!")
         print(f"Filtered repo at: {filtered_path}")
