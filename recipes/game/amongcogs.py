@@ -1,4 +1,4 @@
-"""Canonical AmongCog recipe bridge."""
+"""Canonical AmongCogs recipe bridge."""
 
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ def play(
     variants: Sequence[str] | str | None = None,
     autostart: bool = True,
 ) -> tools.PlayTool:
-    amongcog_play = import_module("amongcog.recipe").play
-    return amongcog_play(
+    amongcogs_play = import_module("amongcogs.recipe").play
+    return amongcogs_play(
         policy_uri=policy_uri,
         num_agents=num_agents,
         cogs=cogs,

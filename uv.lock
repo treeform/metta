@@ -192,9 +192,9 @@ wheels = [
 ]
 
 [[package]]
-name = "amongcog"
+name = "amongcogs"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/cogame-amongcog.git#75c1d5f6e7c3e4bf848f0e9c86845f73b9741e54" }
+source = { git = "https://github.com/Metta-AI/cogame-amongcogs.git#75c1d5f6e7c3e4bf848f0e9c86845f73b9741e54" }
 dependencies = [
     { name = "anthropic" },
     { name = "cogames" },
@@ -807,8 +807,8 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-amongcog = [
-    { name = "amongcog" },
+amongcogs = [
+    { name = "amongcogs" },
 ]
 diplomacog = [
     { name = "diplomacog" },
@@ -846,7 +846,7 @@ werecog = [
 
 [package.metadata]
 requires-dist = [
-    { name = "amongcog", marker = "extra == 'amongcog'", git = "https://github.com/Metta-AI/cogame-amongcog.git" },
+    { name = "amongcogs", marker = "extra == 'amongcogs'", git = "https://github.com/Metta-AI/cogame-amongcogs.git" },
     { name = "anthropic", extras = ["bedrock"], specifier = ">=0.64.0" },
     { name = "cogames", extras = ["neural"], marker = "extra == 'test'", editable = "packages/cogames" },
     { name = "cogsguard", marker = "extra == 'cogsguard'", git = "https://github.com/Metta-AI/cogame-cogsguard.git" },
@@ -881,7 +881,7 @@ requires-dist = [
     { name = "uvicorn", specifier = ">=0.34.0" },
     { name = "werecog", marker = "extra == 'werecog'", git = "https://github.com/Metta-AI/cogame-werecog.git" },
 ]
-provides-extras = ["diplomacog", "hungercog", "overcogged", "tribalcog", "amongcog", "werecog", "cogsguard", "neural", "test"]
+provides-extras = ["diplomacog", "hungercog", "overcogged", "tribalcog", "amongcogs", "werecog", "cogsguard", "neural", "test"]
 
 [[package]]
 name = "cogames-agents"
@@ -2854,8 +2854,8 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-amongcog = [
-    { name = "cogames", extra = ["amongcog"] },
+amongcogs = [
+    { name = "cogames", extra = ["amongcogs"] },
 ]
 diplomacog = [
     { name = "cogames", extra = ["diplomacog"] },
@@ -2953,7 +2953,7 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.38.32" },
     { name = "cogamer", editable = "packages/cogamer" },
     { name = "cogamer-api", editable = "packages/cogamer-api" },
-    { name = "cogames", extras = ["amongcog"], marker = "extra == 'amongcog'", editable = "packages/cogames" },
+    { name = "cogames", extras = ["amongcogs"], marker = "extra == 'amongcogs'", editable = "packages/cogames" },
     { name = "cogames", extras = ["cogsguard"], marker = "extra == 'cogsguard'", editable = "packages/cogames" },
     { name = "cogames", extras = ["diplomacog"], marker = "extra == 'diplomacog'", editable = "packages/cogames" },
     { name = "cogames", extras = ["hungercog"], marker = "extra == 'hungercog'", editable = "packages/cogames" },
@@ -3032,7 +3032,7 @@ requires-dist = [
     { name = "wandb", specifier = ">=0.23.0" },
     { name = "wandb-core", specifier = ">=0.17.0b11" },
 ]
-provides-extras = ["diplomacog", "hungercog", "overcogged", "tribalcog", "amongcog", "werecog", "cogsguard", "mamba", "public-envs"]
+provides-extras = ["diplomacog", "hungercog", "overcogged", "tribalcog", "amongcogs", "werecog", "cogsguard", "mamba", "public-envs"]
 
 [package.metadata.requires-dev]
 dev = [

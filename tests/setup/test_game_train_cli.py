@@ -85,9 +85,9 @@ def _invoke_cli(
             ["recipes.game.tribalcog.play", "max_steps=123"],
         ),
         (
-            ["play", "amongcog", "max_steps=123"],
-            "recipes.game.amongcog.play",
-            ["recipes.game.amongcog.play", "max_steps=123"],
+            ["play", "amongcogs", "max_steps=123"],
+            "recipes.game.amongcogs.play",
+            ["recipes.game.amongcogs.play", "max_steps=123"],
         ),
     ],
 )

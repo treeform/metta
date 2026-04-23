@@ -7,7 +7,7 @@ import pytest
 from cogames.standalone_games import STANDALONE_GAMES
 from metta.games.games import make_game
 from metta.rl.curriculum import Curriculum
-from recipes.game import amongcog, cogsguard, diplomacog, hungercog, overcogged, tribalcog, werecog
+from recipes.game import amongcogs, cogsguard, diplomacog, hungercog, overcogged, tribalcog, werecog
 
 
 def test_diplomacog_play_forwards_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -76,17 +76,17 @@ def test_tribalcog_play_delegates_to_standalone_recipe(monkeypatch: pytest.Monke
     }
 
 
-def test_amongcog_play_forwards_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_amongcogs_play_forwards_to_standalone_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, object] = {}
     sentinel = object()
 
     def fake_import_module(name: str):
-        assert name == "amongcog.recipe"
+        assert name == "amongcogs.recipe"
         return SimpleNamespace(play=lambda **kwargs: captured.update(kwargs) or sentinel)
 
-    monkeypatch.setattr(amongcog, "import_module", fake_import_module)
+    monkeypatch.setattr(amongcogs, "import_module", fake_import_module)
 
-    result = amongcog.play(num_agents=10, max_steps=222)
+    result = amongcogs.play(num_agents=10, max_steps=222)
 
     assert result is sentinel
     assert captured == {
