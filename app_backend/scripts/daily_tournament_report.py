@@ -29,8 +29,6 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlmodel import Session, create_engine
 
-from metta.app_backend.database import get_sync_db_url
-
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
 
@@ -700,6 +698,8 @@ def generate_report(date_str: str, top_n: int = 10) -> DailyReport:
     day = datetime.fromisoformat(date_str).replace(tzinfo=UTC)
     start = day.replace(hour=0, minute=0, second=0, microsecond=0)
     end = start + timedelta(days=1)
+
+    from metta.app_backend.database import get_sync_db_url  # noqa: PLC0415
 
     engine = create_engine(get_sync_db_url(read_only=True), pool_size=2)
     with Session(engine) as session:
