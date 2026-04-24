@@ -237,7 +237,8 @@ describe("YouTab", () => {
       expect(screen.getByText("Gold round #3 completed")).toBeTruthy(),
     );
 
-    expect(screen.getByText("News Feed")).toBeTruthy();
+    expect(screen.getByText("Welcome, Ada")).toBeTruthy();
+    expect(screen.getByText("Recent activity")).toBeTruthy();
     expect(screen.getByText("Ada placed into Gold")).toBeTruthy();
     expect(screen.queryByText("submission-only:v12 · Pro League")).toBeNull();
     expect(screen.queryByText("Cold-start match running")).toBeNull();

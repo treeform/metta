@@ -120,7 +120,7 @@ function OverviewBody({
   return (
     <div className="grid min-h-full grid-cols-1 gap-0 md:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-h-full bg-[var(--bg)] md:border-r md:border-[var(--border)]">
-        <NewsFeed currentPlayerId={selectedPlayer.id} events={activityEvents} />
+        <RecentActivity player={selectedPlayer} events={activityEvents} />
       </div>
       <div className="min-h-full space-y-4 bg-[var(--surface)] px-4 pt-4 md:pt-5">
         <LeagueCardsPanel
@@ -440,10 +440,15 @@ function IconAlert() {
   );
 }
 
-const EVENT_META: Record<
-  CompetitionEventPublic["event_type"],
-  { icon: typeof IconFlag; label: string; tone: string }
-> = {
+type EventMeta = { icon: typeof IconFlag; label: string; tone: string };
+
+const UNKNOWN_EVENT_META: EventMeta = {
+  icon: IconFlag,
+  label: "Activity",
+  tone: "var(--fg-muted)",
+};
+
+const EVENT_META: Record<string, EventMeta> = {
   round_completed: {
     icon: IconFlag,
     label: "Round result",
@@ -488,7 +493,7 @@ function FeedPost({
   event: CompetitionEventPublic;
   isMine: boolean;
 }) {
-  const meta = EVENT_META[event.event_type];
+  const meta = EVENT_META[event.event_type] ?? UNKNOWN_EVENT_META;
   const Icon = meta.icon;
   const { setActiveTab, setDetailView } = useV2Explorer();
   const rankingShifts = roundCompletedPayload(event)?.ranking_shifts ?? [];
@@ -629,11 +634,11 @@ function FeedPost({
   );
 }
 
-function NewsFeed({
-  currentPlayerId,
+function RecentActivity({
+  player,
   events,
 }: {
-  currentPlayerId: string;
+  player: PlayerResponse;
   events: CompetitionEventPublic[];
 }) {
   const activeLeagueCount = new Set(
@@ -646,11 +651,11 @@ function NewsFeed({
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="text-[32px] leading-tight text-[var(--ink)]">
-              News Feed
+              Welcome, {player.name}
             </h1>
             <p className="prose-serif mt-1 text-[13px] leading-relaxed text-[var(--fg-muted)] italic">
-              Real competition events for this player — placements, round
-              completions, and policy issues across {activeLeagueCount}{" "}
+              Recent activity for this player: placements, round completions,
+              and policy issues across {activeLeagueCount}{" "}
               {activeLeagueCount === 1 ? "league" : "leagues"}.
             </p>
           </div>
@@ -661,10 +666,13 @@ function NewsFeed({
           </div>
         </div>
       </div>
+      <div className="mb-3">
+        <Eyebrow tone="accent">Recent activity</Eyebrow>
+      </div>
       {events.length === 0 ? (
         <div className="border-y border-dashed border-[var(--border)] py-8 text-center text-[13px] text-[var(--text-muted)] italic">
-          No competition events yet. News appears after placements or completed
-          rounds.
+          No competition events yet. Activity appears after placements or
+          completed rounds.
         </div>
       ) : (
         <div className="flex flex-col gap-3 pt-2">
@@ -672,7 +680,7 @@ function NewsFeed({
             <FeedPost
               key={event.id}
               event={event}
-              isMine={event.player?.id === currentPlayerId}
+              isMine={event.player?.id === player.id}
             />
           ))}
         </div>
