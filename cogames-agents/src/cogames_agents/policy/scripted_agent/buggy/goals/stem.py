@@ -20,11 +20,7 @@ class SelectRoleGoal(Goal):
 
     name = "SelectRole"
 
-    def __init__(self, role_goal_lists: dict | None = None) -> None:
-        """
-        Args:
-            role_goal_lists: Deprecated, ignored. Roles are now vibe-driven.
-        """
+    def __init__(self) -> None:
         self._selected = False
 
     def is_satisfied(self, ctx: PlankyContext) -> bool:

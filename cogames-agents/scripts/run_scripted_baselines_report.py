@@ -1174,13 +1174,6 @@ def main() -> int:
         default=True,
         help="Return non-zero if locked technical sprint gates fail",
     )
-    # Backward-compatible alias for prior simplified CLI naming.
-    parser.add_argument(
-        "--enforce-pass",
-        action=argparse.BooleanOptionalAction,
-        dest="enforce_gates",
-        help=argparse.SUPPRESS,
-    )
     args = parser.parse_args()
 
     seeds = _parse_seeds(args.seeds)
