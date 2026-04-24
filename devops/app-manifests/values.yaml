@@ -170,6 +170,9 @@ apps:
             enabled: true
             env: production
 
+  - name: maze-navigator
+    namespace: maze-navigator
+
   # legacy chart with redirect ingress from old observatory.softmax-research.net
   - name: observatory
     namespace: observatory
