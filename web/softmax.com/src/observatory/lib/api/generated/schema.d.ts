@@ -1720,6 +1720,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v2/competition-events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Events */
+    get: operations["list_events_v2_competition_events_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v2/league-policy-memberships": {
     parameters: {
       query?: never;
@@ -2164,6 +2181,45 @@ export interface components {
       episodes_created: number;
       /** Duckdb S3 Uri */
       duckdb_s3_uri: string;
+    };
+    /**
+     * CompetitionEventAudience
+     * @enum {string}
+     */
+    CompetitionEventAudience: "public" | "player" | "user";
+    /** CompetitionEventPublic */
+    CompetitionEventPublic: {
+      /** Id */
+      id: string;
+      /** Event Type */
+      event_type: string;
+      audience: components["schemas"]["CompetitionEventAudience"];
+      /** User Id */
+      user_id?: string | null;
+      player?: components["schemas"]["PlayerPublic"] | null;
+      policy_version?: components["schemas"]["PolicyVersionPublic"] | null;
+      league?: components["schemas"]["LeaguePublic"] | null;
+      division?: components["schemas"]["DivisionPublic"] | null;
+      /** Round Id */
+      round_id?: string | null;
+      /** League Policy Membership Id */
+      league_policy_membership_id?: string | null;
+      /** Submission Id */
+      submission_id?: string | null;
+      /** Headline */
+      headline: string;
+      /** Summary */
+      summary: string;
+      /** Payload */
+      payload:
+        | components["schemas"]["RoundCompletedEventPayload"]
+        | components["schemas"]["LeaguePolicyMembershipPlacedEventPayload"]
+        | components["schemas"]["PolicyErrorEventPayload"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
     };
     /**
      * CompleteBulkUploadRequest
@@ -2915,6 +2971,32 @@ export interface components {
       /** Completed At */
       completed_at: string | null;
     };
+    /** LeaguePolicyMembershipPlacedEventPayload */
+    LeaguePolicyMembershipPlacedEventPayload: {
+      /** League Id */
+      league_id: string;
+      /** League Name */
+      league_name: string;
+      /** Division Id */
+      division_id: string;
+      /** Division Name */
+      division_name: string;
+      /** League Policy Membership Id */
+      league_policy_membership_id: string;
+      /** Submission Id */
+      submission_id?: string | null;
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /** Policy Label */
+      policy_label: string;
+      /** Player Id */
+      player_id: string;
+      /** Player Name */
+      player_name: string;
+    };
     /** LeaguePolicyMembershipPublic */
     LeaguePolicyMembershipPublic: {
       /**
@@ -3450,6 +3532,24 @@ export interface components {
        */
       is_system_policy: boolean;
     };
+    /** PolicyErrorEventPayload */
+    PolicyErrorEventPayload: {
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /** Policy Label */
+      policy_label: string;
+      /** Player Id */
+      player_id?: string | null;
+      /** Player Name */
+      player_name?: string | null;
+      /** Message */
+      message: string;
+      /** Error Code */
+      error_code?: string | null;
+    };
     /** PolicyPoolEntryPublic */
     PolicyPoolEntryPublic: {
       /**
@@ -3983,6 +4083,42 @@ export interface components {
        * @description Compatibility version for the rolled season
        */
       compat_version: string;
+    };
+    /** RoundCompletedEventPayload */
+    RoundCompletedEventPayload: {
+      /** League Id */
+      league_id: string;
+      /** League Name */
+      league_name: string;
+      /** Division Id */
+      division_id: string;
+      /** Division Name */
+      division_name: string;
+      /** Round Id */
+      round_id: string;
+      /** Round Number */
+      round_number: number;
+      /** Result Count */
+      result_count: number;
+      /** Ranking Shifts */
+      ranking_shifts: components["schemas"]["RoundCompletedRankingShift"][];
+    };
+    /** RoundCompletedRankingShift */
+    RoundCompletedRankingShift: {
+      /** Player Id */
+      player_id: string;
+      /** Player Name */
+      player_name?: string | null;
+      /** Previous Rank */
+      previous_rank?: number | null;
+      /** Current Rank */
+      current_rank: number;
+      /** Rank Delta */
+      rank_delta?: number | null;
+      /** Avg Score */
+      avg_score: number;
+      /** Rounds Played */
+      rounds_played: number;
     };
     /** RoundDetailPublic */
     RoundDetailPublic: {
@@ -8492,6 +8628,45 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DivisionPublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_events_v2_competition_events_get: {
+    parameters: {
+      query?: {
+        league_id?: string | null;
+        division_id?: string | null;
+        round_id?: string | null;
+        event_type?: string | null;
+        audience?: components["schemas"]["CompetitionEventAudience"] | null;
+        player_id?: string | null;
+        user_id?: string | null;
+        policy_version_id?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CompetitionEventPublic"][];
         };
       };
       /** @description Validation Error */

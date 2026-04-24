@@ -116,6 +116,12 @@ class RoundResultId(PrefixedId):
     column_name = "round_result_id"
 
 
+class CompetitionEventId(PrefixedId):
+    prefix = "event_"
+    domain_name = "competition_event_id"
+    column_name = "competition_event_id"
+
+
 class LeagueSubmissionStatus(str, Enum):
     pending = "pending"
     processing = "processing"
@@ -152,6 +158,17 @@ class EpisodeRequestStatus(str, Enum):
     completed = "completed"
     failed = "failed"
     cancelled = "cancelled"
+
+
+class CompetitionEventAudience(str, Enum):
+    public = "public"
+    player = "player"
+    user = "user"
+
+
+COMPETITION_EVENT_ROUND_COMPLETED = "round_completed"
+COMPETITION_EVENT_LEAGUE_POLICY_MEMBERSHIP_PLACED = "league_policy_membership_placed"
+COMPETITION_EVENT_POLICY_ERROR = "policy_error"
 
 
 # SQLModel multi-model pattern: _XxxBase holds the shared content fields
@@ -821,6 +838,167 @@ class RoundResultPublic(BaseModel):
     result_metadata: dict[str, Any] | None = None
     policy_version: PolicyVersionPublic
     player: PlayerPublic | None
+    created_at: datetime
+
+
+class RoundCompletedRankingShift(BaseModel):
+    player_id: PlayerId
+    player_name: str | None = None
+    previous_rank: int | None = None
+    current_rank: int
+    rank_delta: int | None = None
+    avg_score: float
+    rounds_played: int
+
+
+class RoundCompletedEventPayload(BaseModel):
+    league_id: LeagueId
+    league_name: str
+    division_id: DivisionId
+    division_name: str
+    round_id: RoundId
+    round_number: int
+    result_count: int
+    ranking_shifts: list[RoundCompletedRankingShift]
+
+
+class LeaguePolicyMembershipPlacedEventPayload(BaseModel):
+    league_id: LeagueId
+    league_name: str
+    division_id: DivisionId
+    division_name: str
+    league_policy_membership_id: LeaguePolicyMembershipId
+    submission_id: SubmissionId | None = None
+    policy_version_id: UUID
+    policy_label: str
+    player_id: PlayerId
+    player_name: str
+
+
+class PolicyErrorEventPayload(BaseModel):
+    policy_version_id: UUID
+    policy_label: str
+    player_id: PlayerId | None = None
+    player_name: str | None = None
+    message: str
+    error_code: str | None = None
+
+
+class CompetitionEvent(SQLModel, table=True):
+    __tablename__ = "competition_events"  # type: ignore[assignment]
+    __table_args__ = (
+        Index("idx_competition_events_audience_created_at", "audience", "created_at"),
+        Index("idx_competition_events_user_created_at", "user_id", "created_at"),
+        Index("idx_competition_events_player_created_at", "player_id", "created_at"),
+        Index("idx_competition_events_league_created_at", "league_id", "created_at"),
+        Index("idx_competition_events_division_created_at", "division_id", "created_at"),
+        Index("idx_competition_events_policy_version_id", "policy_version_id"),
+        Index("idx_competition_events_round_id", "round_id"),
+        Index("idx_competition_events_type_created_at", "event_type", "created_at"),
+        UniqueConstraint("round_id", "event_type", name="competition_events_round_id_event_type_key"),
+        UniqueConstraint(
+            "league_policy_membership_id",
+            "event_type",
+            name="competition_events_membership_id_event_type_key",
+        ),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    competition_event_id: CompetitionEventId = generated_prefixed_id_field(CompetitionEventId)
+    event_type: str = Field(nullable=False)
+    audience: CompetitionEventAudience = Field(
+        nullable=False,
+        sa_type=SQLEnum(CompetitionEventAudience, name="competition_event_audience"),
+    )
+    user_id: str | None = None
+    player_id: PlayerId | None = Field(
+        default=None,
+        sa_column=Column(
+            PrefixedIdType(PlayerId),
+            ForeignKey("players.player_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    policy_version_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("policy_versions.id", ondelete="SET NULL"), nullable=True),
+    )
+    league_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("leagues.id", ondelete="SET NULL"), nullable=True),
+    )
+    division_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("divisions.id", ondelete="SET NULL"), nullable=True),
+    )
+    round_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("rounds.id", ondelete="SET NULL"), nullable=True),
+    )
+    league_policy_membership_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("league_policy_memberships.id", ondelete="SET NULL"), nullable=True),
+    )
+    submission_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("league_submissions.id", ondelete="SET NULL"), nullable=True),
+    )
+    headline: str
+    summary: str
+    payload: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSONB, nullable=False))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+    player: Player | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    policy_version: PolicyVersion | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    league: League | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    division: Division | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    round: Round | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    league_policy_membership: LeaguePolicyMembership | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    submission: LeagueSubmission | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+
+    @property
+    def round_public_id(self) -> RoundId | None:
+        return None if self.round is None else self.round.round_id
+
+    @property
+    def league_policy_membership_public_id(self) -> LeaguePolicyMembershipId | None:
+        membership = self.league_policy_membership
+        return None if membership is None else membership.league_policy_membership_id
+
+    @property
+    def submission_public_id(self) -> SubmissionId | None:
+        submission = self.submission
+        return None if submission is None else submission.submission_id
+
+
+class CompetitionEventPublic(BaseModel):
+    model_config = {"from_attributes": True, "populate_by_name": True}
+    id: CompetitionEventId = PydanticField(validation_alias="competition_event_id")
+    event_type: str
+    audience: CompetitionEventAudience
+    user_id: str | None = None
+    player: PlayerPublic | None = None
+    policy_version: PolicyVersionPublic | None = None
+    league: LeaguePublic | None = None
+    division: DivisionPublic | None = None
+    round_id: RoundId | None = PydanticField(default=None, validation_alias="round_public_id")
+    league_policy_membership_id: LeaguePolicyMembershipId | None = PydanticField(
+        default=None,
+        validation_alias="league_policy_membership_public_id",
+    )
+    submission_id: SubmissionId | None = PydanticField(default=None, validation_alias="submission_public_id")
+    headline: str
+    summary: str
+    payload: RoundCompletedEventPayload | LeaguePolicyMembershipPlacedEventPayload | PolicyErrorEventPayload
     created_at: datetime
 
 

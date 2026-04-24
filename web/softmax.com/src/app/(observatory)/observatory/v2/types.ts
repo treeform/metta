@@ -6,6 +6,7 @@ import type {
   LeagueSubmissionPublic,
   ModEnvConfigPublic,
   ModPublic,
+  CompetitionEventPublic,
   PolicyPoolPublic,
   RoundPublic,
   V2EnvConfigRow,
@@ -48,6 +49,7 @@ export type V2ExplorerData = {
   divisions: DivisionPublic[];
   submissions: LeagueSubmissionPublic[];
   leaguePolicyMemberships: LeaguePolicyMembershipPublic[];
+  events: CompetitionEventPublic[];
   rounds: RoundPublic[];
   pools: PolicyPoolPublic[];
   episodeRequests: V2EpisodeRequestRow[];

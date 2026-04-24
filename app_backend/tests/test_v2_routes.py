@@ -21,6 +21,7 @@ from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2 import pipeline
 from metta.app_backend.v2.episode_requests import dispatch_episode_requests
 from metta.app_backend.v2.models import (
+    CompetitionEvent,
     EpisodeRequest,
     League,
     LeaguePolicyMembership,
@@ -235,6 +236,7 @@ def test_v2_routes_require_softmax_team_member(
     tables = response.json()["tables"]
     table_names = {table["name"] for table in tables}
     assert "games" in table_names
+    assert "competition_events" in table_names
     assert "players" in table_names
     assert all(table["row_count"] is None for table in tables)
 
@@ -1173,6 +1175,106 @@ def test_v2_mock_round_runner_is_deterministic_and_persists_round_detail(
         return (result["policy_version"]["id"], result["rank"], result["score"])
 
     assert [result_tuple(r) for r in second_round["results"]] == [result_tuple(r) for r in first_round["results"]]
+
+
+def test_v2_round_completion_records_rank_shift_event(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    rival = asyncio.run(_create_policy_version("test-user"))
+
+    for policy_version_id in [seeded_v2_dependencies["policy_version_id"], rival["policy_version_id"]]:
+        membership_response = test_client.post(
+            "/v2/league-policy-memberships",
+            headers=softmax_headers,
+            json={
+                "league_id": graph["league_id"],
+                "division_id": graph["division_id"],
+                "policy_version_id": policy_version_id,
+            },
+        )
+        assert membership_response.status_code == 200, membership_response.text
+
+    placement_events = test_client.get(
+        f"/v2/competition-events?division_id={graph['division_id']}&event_type=league_policy_membership_placed",
+        headers=softmax_headers,
+    )
+    assert placement_events.status_code == 200, placement_events.text
+    placements = placement_events.json()
+    assert len(placements) == 2
+    assert {event["audience"] for event in placements} == {"player"}
+    assert {event["player"]["id"] for event in placements} == {
+        seeded_v2_dependencies["player_id"],
+        rival["player_id"],
+    }
+
+    def create_scored_round(my_score: float, rival_score: float) -> str:
+        round_response = test_client.post(
+            "/v2/rounds",
+            headers=softmax_headers,
+            json={
+                "division_id": graph["division_id"],
+                "execution_backend": "mock",
+                "round_config": {
+                    "mod_id": graph["mod_id"],
+                    "seed": 17,
+                    "assignments": [0, 1, 0, 1],
+                    "mock_scores": {
+                        seeded_v2_dependencies["policy_version_id"]: my_score,
+                        rival["policy_version_id"]: rival_score,
+                    },
+                },
+            },
+        )
+        assert round_response.status_code == 200, round_response.text
+        return round_response.json()["id"]
+
+    first_round_id = create_scored_round(100.0, 0.0)
+    asyncio.run(run_round_runner_once())
+
+    first_events = test_client.get(
+        f"/v2/competition-events?division_id={graph['division_id']}&event_type=round_completed",
+        headers=softmax_headers,
+    )
+    assert first_events.status_code == 200, first_events.text
+    first_event = first_events.json()[0]
+    assert first_event["id"].startswith("event_")
+    assert first_event["event_type"] == "round_completed"
+    assert first_event["audience"] == "public"
+    assert first_event["round_id"] == first_round_id
+    assert first_event["payload"]["result_count"] == 2
+    assert {shift["previous_rank"] for shift in first_event["payload"]["ranking_shifts"]} == {None}
+
+    second_round_id = create_scored_round(0.0, 300.0)
+    asyncio.run(run_round_runner_once())
+
+    response = test_client.get(
+        f"/v2/competition-events?division_id={graph['division_id']}&event_type=round_completed",
+        headers=softmax_headers,
+    )
+    assert response.status_code == 200, response.text
+    events = response.json()
+    assert [event["round_id"] for event in events] == [second_round_id, first_round_id]
+
+    latest = events[0]
+    shifts_by_player = {shift["player_id"]: shift for shift in latest["payload"]["ranking_shifts"]}
+    assert shifts_by_player[rival["player_id"]]["previous_rank"] == 2
+    assert shifts_by_player[rival["player_id"]]["current_rank"] == 1
+    assert shifts_by_player[rival["player_id"]]["rank_delta"] == 1
+    assert shifts_by_player[seeded_v2_dependencies["player_id"]]["previous_rank"] == 1
+    assert shifts_by_player[seeded_v2_dependencies["player_id"]]["current_rank"] == 2
+    assert shifts_by_player[seeded_v2_dependencies["player_id"]]["rank_delta"] == -1
+
+    async def verify_events_persisted() -> None:
+        async with db_session(read_only=True) as session:
+            stored = (
+                (await session.execute(select(CompetitionEvent).order_by(CompetitionEvent.created_at))).scalars().all()
+            )
+            assert len(stored) == 4
+
+    asyncio.run(verify_events_persisted())
 
 
 def test_v2_mock_round_runner_recovers_after_recording_episode_before_completion_status(

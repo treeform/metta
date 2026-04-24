@@ -56,6 +56,7 @@ from metta.app_backend.v2.commissioners import (
     is_registered_commissioner,
 )
 from metta.app_backend.v2.episode_requests import build_episode_job_spec, dispatch_episode_requests
+from metta.app_backend.v2.events import load_division_player_rankings, record_round_completed_event
 from metta.app_backend.v2.league_policy_memberships import (
     create_league_policy_membership,
     move_membership_to_division,
@@ -162,6 +163,8 @@ async def _process_submission(submission_id: UUID) -> None:
         if division is None:
             division = min(divisions, key=lambda d: d.level)
 
+        submission_public_id = submission.submission_id
+        division_name = division.name
         await create_league_policy_membership(
             session=session,
             league=league,
@@ -171,7 +174,7 @@ async def _process_submission(submission_id: UUID) -> None:
             is_champion=True,
         )
 
-        logger.info("Placed submission %s into division %s", submission.submission_id, division.name)
+        logger.info("Placed submission %s into division %s", submission_public_id, division_name)
 
 
 async def run_submission_processor_once(limit: int = 10) -> int:
@@ -683,6 +686,7 @@ async def _execute_round(round_id: UUID) -> None:
             pools=existing_pools,
             all_pool_entries=all_pool_entries,
         )
+        before_rankings = await load_division_player_rankings(session, division_id=division_id)
 
         for result in finalization.results:
             session.add(
@@ -714,6 +718,14 @@ async def _execute_round(round_id: UUID) -> None:
 
         league = (await session.execute(select(League).where(League.id == league_id))).scalar_one()
         division = (await session.execute(select(Division).where(Division.id == division_id))).scalar_one()
+        await record_round_completed_event(
+            session,
+            round_row=round_row,
+            league=league,
+            division=division,
+            before_rankings=before_rankings,
+            result_count=len(finalization.results),
+        )
 
         all_divisions = list(
             (await session.execute(select(Division).where(Division.league_id == league.id).order_by(Division.level)))

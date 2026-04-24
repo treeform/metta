@@ -11,6 +11,7 @@ from sqlmodel import select
 
 from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.policies import PolicyVersion
+from metta.app_backend.v2.events import record_league_policy_membership_placed_event
 from metta.app_backend.v2.models import (
     Division,
     League,
@@ -128,6 +129,15 @@ async def create_league_policy_membership(
         if submission_in_session is not None:
             submission_in_session.status = LeagueSubmissionStatus.placed
             submission_in_session.league_policy_membership_id = membership.id
+
+    await record_league_policy_membership_placed_event(
+        session,
+        league=league,
+        division=division,
+        membership=membership,
+        policy_version=policy_version,
+        submission=submission,
+    )
 
     return membership
 

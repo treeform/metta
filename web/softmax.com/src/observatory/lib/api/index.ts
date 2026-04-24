@@ -268,6 +268,7 @@ export type DivisionPublic = Schemas["DivisionPublic"];
 export type LeagueSubmissionPublic = Schemas["LeagueSubmissionPublic"];
 export type LeaguePolicyMembershipPublic =
   Schemas["LeaguePolicyMembershipPublic"];
+export type CompetitionEventPublic = Schemas["CompetitionEventPublic"];
 export type V2EpisodeRequestRow = Schemas["V2EpisodeRequestRow"];
 export type RoundPublic = Schemas["RoundPublic"];
 export type PolicyPoolPublic = Schemas["PolicyPoolPublic"];

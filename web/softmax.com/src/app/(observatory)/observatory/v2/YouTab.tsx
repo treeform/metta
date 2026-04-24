@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
-  LeaderboardEntryPublic,
+  CompetitionEventPublic,
   LeaguePublic,
   LeaguePolicyMembershipPublic,
   LeagueSubmissionPublic,
@@ -23,10 +23,10 @@ import {
 import { useLeagueLadders } from "./hooks/useLeagueLadders";
 import type { MyOverview } from "./hooks/useMyOverview";
 import { useMyOverview } from "./hooks/useMyOverview";
-import type { Highlight } from "./hooks/useNewsFeed";
-import { useNewsFeed } from "./hooks/useNewsFeed";
 import { apiPost } from "./shared";
 import { useV2Explorer } from "./V2ExplorerContext";
+
+const ACTIVITY_LIMIT = 20;
 
 export function YouTab() {
   const { data: explorerData, refreshData } = useV2Explorer();
@@ -69,6 +69,7 @@ export function YouTab() {
       selectedPlayer={selectedPlayer}
       onSelectPlayer={setSelectedPlayerId}
       leagues={explorerData.leagues}
+      publicEvents={explorerData.events}
       onSubmitted={onSubmitted}
       onPlayerCreated={(p) => {
         setSelectedPlayerId(p.id);
@@ -235,6 +236,7 @@ function OverviewBody({
   selectedPlayer,
   onSelectPlayer,
   leagues,
+  publicEvents,
   onSubmitted,
   onPlayerCreated,
 }: {
@@ -245,6 +247,7 @@ function OverviewBody({
   selectedPlayer: PlayerResponse | null;
   onSelectPlayer: (id: string) => void;
   leagues: LeaguePublic[];
+  publicEvents: CompetitionEventPublic[];
   onSubmitted: () => void;
   onPlayerCreated: (p: PlayerResponse) => void;
 }) {
@@ -282,10 +285,16 @@ function OverviewBody({
     );
   }
 
+  const activityEvents = buildActivityEvents(
+    my,
+    selectedPlayer.id,
+    publicEvents,
+  );
+
   return (
     <div className="grid min-h-full grid-cols-1 gap-0 md:grid-cols-[1fr_280px]">
       <div className="min-h-full bg-[var(--bg)] md:border-r md:border-[var(--border)]">
-        <NewsFeed currentPlayerId={selectedPlayer.id} />
+        <NewsFeed currentPlayerId={selectedPlayer.id} events={activityEvents} />
       </div>
       <div className="min-h-full space-y-4 bg-[var(--surface)] px-4 pt-4 md:pt-5">
         {players.length > 1 && (
@@ -307,6 +316,54 @@ function OverviewBody({
       </div>
     </div>
   );
+}
+
+function buildActivityEvents(
+  my: MyOverview,
+  selectedPlayerId: string,
+  publicEvents: CompetitionEventPublic[],
+): CompetitionEventPublic[] {
+  const activeMemberships = my.memberships.filter(
+    (membership) =>
+      membership.is_active && membership.player?.id === selectedPlayerId,
+  );
+  const activeDivisionIds = new Set(
+    activeMemberships.map((membership) => membership.division.id),
+  );
+  const relevantLeagueIds = new Set(
+    activeMemberships.map((membership) => membership.league.id),
+  );
+  for (const submission of my.submissions) {
+    if (submission.player?.id !== selectedPlayerId) continue;
+    if (submission.status !== "pending" && submission.status !== "processing") {
+      continue;
+    }
+    relevantLeagueIds.add(submission.league.id);
+  }
+
+  const eventsById = new Map<string, CompetitionEventPublic>();
+  for (const event of my.events) {
+    if (event.player?.id === selectedPlayerId) {
+      eventsById.set(event.id, event);
+    }
+  }
+  for (const event of publicEvents) {
+    const divisionId = event.division?.id;
+    const leagueId = event.league?.id;
+    if (
+      (divisionId != null && activeDivisionIds.has(divisionId)) ||
+      (leagueId != null && relevantLeagueIds.has(leagueId))
+    ) {
+      eventsById.set(event.id, event);
+    }
+  }
+
+  return Array.from(eventsById.values())
+    .sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+    )
+    .slice(0, ACTIVITY_LIMIT);
 }
 
 function NoPlayerPrompt({
@@ -509,59 +566,6 @@ function LeagueCardsPanel({
   );
 }
 
-function IconCrown() {
-  return (
-    <svg
-      width={14}
-      height={14}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.4}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M2 12l1.5-7L6 8l2-5 2 5 2.5-3L14 12z" />
-      <path d="M2 12h12" />
-    </svg>
-  );
-}
-
-function IconTrend() {
-  return (
-    <svg
-      width={14}
-      height={14}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.4}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M2 12l4-4 3 2 5-6" />
-      <path d="M10 4h4v4" />
-    </svg>
-  );
-}
-
-function IconBolt() {
-  return (
-    <svg
-      width={14}
-      height={14}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.4}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M9 1L3 9h5l-1 6 6-8H8z" />
-    </svg>
-  );
-}
-
 function IconFlag() {
   return (
     <svg
@@ -580,7 +584,7 @@ function IconFlag() {
   );
 }
 
-function IconGraduate() {
+function IconPlace() {
   return (
     <svg
       width={14}
@@ -599,240 +603,119 @@ function IconGraduate() {
   );
 }
 
-const KIND_META: Record<
-  Highlight["kind"],
-  { icon: typeof IconCrown; verb: string; tone: string }
+function IconAlert() {
+  return (
+    <svg
+      width={14}
+      height={14}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M8 2l6 11H2z" />
+      <path d="M8 6v3.5" />
+      <path d="M8 12h.01" />
+    </svg>
+  );
+}
+
+const EVENT_META: Record<
+  CompetitionEventPublic["event_type"],
+  { icon: typeof IconFlag; label: string; tone: string }
 > = {
   round_completed: {
     icon: IconFlag,
-    verb: "round completed",
+    label: "Round result",
     tone: "var(--accent-strong)",
   },
-  crowned: { icon: IconCrown, verb: "claimed #1", tone: "var(--ink-gold)" },
-  climber: { icon: IconTrend, verb: "peaked higher", tone: "var(--ink-sage)" },
-  surge: { icon: IconBolt, verb: "surging up", tone: "var(--ink-terracotta)" },
-  graduated: { icon: IconGraduate, verb: "promoted", tone: "var(--ink-sage)" },
+  league_policy_membership_placed: {
+    icon: IconPlace,
+    label: "Placement",
+    tone: "var(--ink-sage)",
+  },
+  policy_error: {
+    icon: IconAlert,
+    label: "Policy issue",
+    tone: "var(--err)",
+  },
 };
 
-function MiniLeaderboard({
-  entries,
-  highlightPvId,
-}: {
-  entries: LeaderboardEntryPublic[];
-  highlightPvId?: string;
-}) {
-  const { setDetailView } = useV2Explorer();
-  if (entries.length === 0) return null;
-  const top = entries.slice(0, 5);
-  return (
-    <div className="mt-3 overflow-hidden rounded-[3px] border border-[var(--border)]">
-      <table className="w-full text-[11px]">
-        <thead>
-          <tr className="bg-[var(--surface-alt)] text-left text-[10px] font-semibold tracking-wide text-[var(--fg-muted)] uppercase">
-            <th className="w-8 px-2.5 py-1.5">#</th>
-            <th className="px-2.5 py-1.5">Policy</th>
-            <th className="px-2.5 py-1.5 text-right">Avg Score</th>
-            <th className="px-2.5 py-1.5 text-right">Rounds</th>
-          </tr>
-        </thead>
-        <tbody>
-          {top.map((e, i) => {
-            const isHighlighted = e.policy_version_id === highlightPvId;
-            return (
-              <tr
-                key={e.policy_version_id}
-                className={clsx(
-                  "border-t border-[var(--border)]",
-                  isHighlighted && "bg-[var(--accent-soft)]",
-                )}
-              >
-                <td className="px-2.5 py-1.5 font-mono text-[var(--fg-muted)]">
-                  {i + 1}
-                </td>
-                <td className="px-2.5 py-1.5">
-                  {e.player_id ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDetailView({ type: "player", id: e.player_id! })
-                      }
-                      className="cursor-pointer font-semibold text-[var(--ink)] hover:underline"
-                    >
-                      {e.player_name ?? e.policy_label}
-                    </button>
-                  ) : (
-                    <span className="text-[var(--fg)]">{e.policy_label}</span>
-                  )}
-                </td>
-                <td className="px-2.5 py-1.5 text-right font-mono font-semibold">
-                  {e.avg_score.toFixed(1)}
-                </td>
-                <td className="px-2.5 py-1.5 text-right font-mono text-[var(--fg-muted)]">
-                  {e.rounds_played}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {entries.length > 5 && (
-        <div className="border-t border-[var(--border)] bg-[var(--surface-alt)] px-2.5 py-1 text-[10px] text-[var(--fg-subtle)]">
-          +{entries.length - 5} more{" "}
-          {entries.length - 5 === 1 ? "policy" : "policies"}
-        </div>
-      )}
-    </div>
-  );
+type RoundCompletedPayload = Extract<
+  CompetitionEventPublic["payload"],
+  { ranking_shifts: unknown[] }
+>;
+type RankingShift = RoundCompletedPayload["ranking_shifts"][number];
+
+function roundCompletedPayload(
+  event: CompetitionEventPublic,
+): RoundCompletedPayload | null {
+  return "ranking_shifts" in event.payload ? event.payload : null;
 }
 
-function ScoreBar({
-  score,
-  fieldScores,
-}: {
-  score: number;
-  fieldScores: number[];
-}) {
-  if (fieldScores.length < 2) return null;
-  const min = Math.min(...fieldScores);
-  const max = Math.max(...fieldScores);
-  const range = max - min || 1;
-  const pct = Math.max(0, Math.min(100, ((score - min) / range) * 100));
-  const median = [...fieldScores].sort((a, b) => a - b)[
-    Math.floor(fieldScores.length / 2)
-  ];
-  const medianPct = ((median - min) / range) * 100;
-
-  return (
-    <div className="mt-3">
-      <div className="mb-1 flex items-baseline justify-between text-[10px] text-[var(--fg-muted)]">
-        <span className="font-mono">{min.toFixed(1)}</span>
-        <span className="font-mono font-semibold text-[var(--ink)]">
-          {score.toFixed(1)}
-        </span>
-        <span className="font-mono">{max.toFixed(1)}</span>
-      </div>
-      <div className="relative h-2 w-full rounded-full bg-[var(--surface-alt)]">
-        <div
-          className="absolute top-0 left-0 h-full rounded-full bg-[var(--accent-strong)]"
-          style={{ width: `${pct}%` }}
-        />
-        <div
-          className="absolute top-0 h-full w-px bg-[var(--fg-subtle)]"
-          style={{ left: `${medianPct}%` }}
-          title={`Field median: ${median.toFixed(1)}`}
-        />
-      </div>
-      <div className="mt-0.5 text-[9px] text-[var(--fg-subtle)]">
-        Field distribution · median {median.toFixed(1)}
-      </div>
-    </div>
-  );
-}
-
-function RankBadge({ rank, total }: { rank: number; total: number }) {
-  const color =
-    rank === 1
-      ? "text-[var(--ink-gold)]"
-      : rank === 2
-        ? "text-[var(--fg-muted)]"
-        : rank === 3
-          ? "text-[var(--ink-terracotta)]"
-          : "text-[var(--fg-subtle)]";
-  return (
-    <span className="font-mono text-[11px]">
-      <span className={clsx("font-semibold", color)}>#{rank}</span>
-      <span className="text-[var(--fg-muted)]"> of {total}</span>
-    </span>
-  );
+function shiftLabel(shift: RankingShift): string {
+  if (shift.previous_rank == null) return `entered at #${shift.current_rank}`;
+  const delta = shift.rank_delta ?? 0;
+  if (delta > 0) return `moved up ${delta} to #${shift.current_rank}`;
+  if (delta < 0) return `dropped ${Math.abs(delta)} to #${shift.current_rank}`;
+  return `held #${shift.current_rank}`;
 }
 
 function FeedPost({
-  h,
+  event,
   isMine,
-  leaderboard,
 }: {
-  h: Highlight;
+  event: CompetitionEventPublic;
   isMine: boolean;
-  leaderboard: LeaderboardEntryPublic[];
 }) {
-  const meta = KIND_META[h.kind];
+  const meta = EVENT_META[event.event_type];
   const Icon = meta.icon;
   const { setActiveTab, setDetailView } = useV2Explorer();
-  const policyName = h.policyLabel.replace(/:v\d+$/, "");
+  const rankingShifts = roundCompletedPayload(event)?.ranking_shifts ?? [];
+  const visibleShifts = rankingShifts.slice(0, 4);
 
-  const goDivision = () => {
-    setActiveTab("divisions");
-    setDetailView({ type: "division", id: h.divisionId });
+  const openPlayer = () => {
+    if (!event.player) return;
+    setDetailView({ type: "player", id: event.player.id });
+  };
+  const openDivision = () => {
+    if (!event.division) return;
+    setActiveTab("leagues");
+    setDetailView({ type: "division", id: event.division.id });
+  };
+  const openLeague = () => {
+    if (!event.league) return;
+    setActiveTab("leagues");
+    setDetailView({ type: "league", id: event.league.id });
   };
 
-  const goPost = () => goDivision();
-
-  const onCardClick = (e: React.MouseEvent) => {
-    const target = e.target as HTMLElement;
-    if (target.closest("button, a, input, textarea")) return;
-    goPost();
-  };
-
-  const fieldScores = leaderboard.map((e) => e.avg_score);
-
-  if (h.kind === "round_completed") {
-    return (
-      <article
-        onClick={onCardClick}
-        className="cursor-pointer rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 transition-colors hover:border-[var(--border-strong)]"
-      >
-        <div className="flex items-center gap-2">
-          <span style={{ color: meta.tone }}>
-            <Icon />
-          </span>
-          <button
-            type="button"
-            onClick={goDivision}
-            className="prose-serif text-[13px] font-semibold text-[var(--ink)] hover:underline"
-          >
-            {h.divisionName} Division
-          </button>
-          <span className="text-[12px] text-[var(--fg-muted)]">
-            Round #{h.rank} completed
-          </span>
-          <span className="ml-auto text-[11px] text-[var(--fg-subtle)]">
-            {formatRelativeTime(h.date)}
-          </span>
-        </div>
-        <p className="prose-serif mt-1.5 text-[13px] leading-relaxed text-[var(--fg)]">
-          Round #{h.rank} has finished in {h.divisionName} with{" "}
-          {h.totalPolicies} {h.totalPolicies === 1 ? "policy" : "policies"}{" "}
-          competing.
-          {h.delta > 1
-            ? ` ${h.delta} rounds completed so far this season.`
-            : ""}
-        </p>
-        <MiniLeaderboard entries={leaderboard} />
-      </article>
-    );
-  }
-
-  let body: string;
-  switch (h.kind) {
-    case "crowned":
-      body = `${policyName} has taken the #1 spot in ${h.divisionName} across a field of ${h.totalPolicies}.`;
-      break;
-    case "climber":
-      body = `${policyName} peaked ${h.delta} places above its current rank of #${h.rank} in ${h.divisionName}.`;
-      break;
-    case "surge":
-      body = `${policyName} entered ${h.divisionName} and surged to #${h.rank} of ${h.totalPolicies} within its first ${h.rank === 1 ? "round" : "few rounds"}.`;
-      break;
-    case "graduated":
-      body = `${policyName} has been promoted in ${h.divisionName}.`;
-      break;
-  }
+  const action =
+    event.round_id != null
+      ? {
+          label: "View round →",
+          onClick: () => {
+            setActiveTab("rounds");
+            setDetailView({ type: "round", id: event.round_id! });
+          },
+        }
+      : event.division != null
+        ? {
+            label: "View division →",
+            onClick: openDivision,
+          }
+        : event.league != null
+          ? {
+              label: "View league →",
+              onClick: openLeague,
+            }
+          : null;
 
   return (
     <article
-      onClick={onCardClick}
       className={clsx(
-        "cursor-pointer rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 transition-colors hover:border-[var(--border-strong)]",
+        "rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5",
         isMine && "border-l-2 border-l-[var(--accent-strong)]",
       )}
     >
@@ -840,221 +723,134 @@ function FeedPost({
         <span style={{ color: meta.tone }}>
           <Icon />
         </span>
-        {h.playerId ? (
+        {event.player ? (
           <button
             type="button"
-            onClick={() => setDetailView({ type: "player", id: h.playerId! })}
+            onClick={openPlayer}
             className="prose-serif text-[13px] font-semibold text-[var(--ink)] hover:underline"
           >
-            {h.playerName}
+            {event.player.name}
+          </button>
+        ) : event.division ? (
+          <button
+            type="button"
+            onClick={openDivision}
+            className="prose-serif text-[13px] font-semibold text-[var(--ink)] hover:underline"
+          >
+            {event.division.name}
+          </button>
+        ) : event.league ? (
+          <button
+            type="button"
+            onClick={openLeague}
+            className="prose-serif text-[13px] font-semibold text-[var(--ink)] hover:underline"
+          >
+            {event.league.name}
           </button>
         ) : (
           <span className="prose-serif text-[13px] font-semibold text-[var(--ink)]">
-            {h.playerName}
+            Competition
           </span>
         )}
-        <span className="text-[12px] text-[var(--fg-muted)]">{meta.verb}</span>
-        {isMine && (
+        <span className="text-[12px] text-[var(--fg-muted)]">{meta.label}</span>
+        {isMine ? (
           <span className="eyebrow text-[9px] text-[var(--accent-strong)]">
             You
           </span>
-        )}
+        ) : null}
         <span className="ml-auto text-[11px] text-[var(--fg-subtle)]">
-          {formatRelativeTime(h.date)}
+          {formatRelativeTime(event.created_at)}
         </span>
       </div>
-      <p className="prose-serif mt-1.5 text-[13px] leading-relaxed text-[var(--fg)]">
-        {body}
-      </p>
-
-      <div className="mt-2 flex items-center gap-4">
-        {h.rank > 0 && h.totalPolicies > 0 && (
-          <RankBadge rank={h.rank} total={h.totalPolicies} />
-        )}
-        {h.avgScore != null && (
-          <span className="font-mono text-[11px]">
-            avg{" "}
-            <span className="font-semibold text-[var(--ink)]">
-              {h.avgScore.toFixed(1)}
-            </span>
-          </span>
-        )}
-        {h.roundsPlayed != null && (
-          <span className="font-mono text-[11px] text-[var(--fg-muted)]">
-            {h.roundsPlayed} {h.roundsPlayed === 1 ? "round" : "rounds"}
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={goDivision}
-          className="text-[11px] text-[var(--accent-strong)] hover:underline"
-        >
-          {h.divisionName} →
-        </button>
+      <div className="mt-1.5">
+        <div className="prose-serif text-[13px] font-semibold text-[var(--ink)]">
+          {event.headline}
+        </div>
+        <p className="prose-serif mt-1 text-[13px] leading-relaxed text-[var(--fg)]">
+          {event.summary}
+        </p>
       </div>
-
-      {h.avgScore != null && fieldScores.length >= 2 && (
-        <ScoreBar score={h.avgScore} fieldScores={fieldScores} />
-      )}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {event.league ? <Chip tone="info">{event.league.name}</Chip> : null}
+        {event.policy_version ? (
+          <span className="font-mono text-[11px] text-[var(--fg-muted)]">
+            {event.policy_version.label}
+          </span>
+        ) : null}
+        {action ? (
+          <button
+            type="button"
+            onClick={action.onClick}
+            className="text-[11px] text-[var(--accent-strong)] hover:underline"
+          >
+            {action.label}
+          </button>
+        ) : null}
+      </div>
+      {visibleShifts.length > 0 ? (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {visibleShifts.map((shift) => (
+            <span
+              key={shift.player_id}
+              className="rounded-[3px] border border-[var(--border)] bg-[var(--surface-alt)] px-2 py-1 text-[11px] text-[var(--fg-muted)]"
+            >
+              <span className="text-[var(--ink)]">
+                {shift.player_name ?? shift.player_id}
+              </span>{" "}
+              {shiftLabel(shift)}
+            </span>
+          ))}
+          {rankingShifts.length > visibleShifts.length ? (
+            <span className="px-1 py-1 text-[11px] text-[var(--fg-subtle)]">
+              +{rankingShifts.length - visibleShifts.length}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
     </article>
   );
 }
 
-type FeedSort = "recent" | "engagement";
-type FeedScope = "all" | "friends" | "mine";
-
-function FeedDropdown({
-  value,
-  onChange,
-  options,
+function NewsFeed({
+  currentPlayerId,
+  events,
 }: {
-  value: string;
-  onChange: (v: string) => void;
-  options: { value: string; label: string }[];
+  currentPlayerId: string;
+  events: CompetitionEventPublic[];
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const selected = options.find((o) => o.value === value);
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node))
-        setOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={clsx(
-          "flex items-center gap-2 rounded-[3px] border px-3 py-1.5 text-[12px] font-[var(--font-sans)] font-semibold transition-colors",
-          open
-            ? "border-[var(--accent-strong)] bg-[var(--surface)] text-[var(--fg)]"
-            : "border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] hover:border-[var(--border-strong)]",
-        )}
-      >
-        <span>{selected?.label}</span>
-        <svg
-          width={8}
-          height={5}
-          viewBox="0 0 8 5"
-          className="text-[var(--fg-subtle)]"
-        >
-          <path d="M0 0l4 5 4-5z" fill="currentColor" />
-        </svg>
-      </button>
-      {open && (
-        <div className="absolute left-0 z-30 mt-1 min-w-[160px] overflow-hidden rounded-[4px] border border-[var(--border)] bg-[var(--surface)] shadow-lg">
-          {options.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              onClick={() => {
-                onChange(o.value);
-                setOpen(false);
-              }}
-              className={clsx(
-                "flex w-full items-center gap-2 px-3 py-2 text-left text-[12px] font-[var(--font-sans)] transition-colors hover:bg-[var(--surface-alt)]",
-                o.value === value
-                  ? "font-semibold text-[var(--fg)]"
-                  : "text-[var(--fg-muted)]",
-              )}
-            >
-              <span className="w-3 text-[10px] text-[var(--accent-strong)]">
-                {o.value === value ? "✓" : ""}
-              </span>
-              <span>{o.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function NewsFeed({ currentPlayerId }: { currentPlayerId: string }) {
-  const { data } = useV2Explorer();
-  const { highlights, leaderboards, loading } = useNewsFeed(data);
-
-  const activeLeagueCount = data.leagues.length;
-
-  const [scope, setScope] = useState<FeedScope>("all");
-  const [sort, setSort] = useState<FeedSort>("recent");
-
-  const filtered = useMemo(() => {
-    let items = highlights;
-    if (scope === "mine")
-      items = items.filter((h) => h.playerId === currentPlayerId);
-    // TODO: "Friends" currently just filters for any highlight with a playerId,
-    // which is nearly all of them. Replace with a real friend/follow graph once
-    // the backend supports it.
-    if (scope === "friends") items = items.filter((h) => h.playerId != null);
-    if (sort === "engagement") {
-      items = [...items].sort(
-        (a, b) => (b.commentCount ?? 0) - (a.commentCount ?? 0),
-      );
-    }
-    return items;
-  }, [highlights, scope, sort, currentPlayerId]);
+  const activeLeagueCount = new Set(
+    events.flatMap((event) => (event.league?.id ? [event.league.id] : [])),
+  ).size;
 
   return (
     <section className="px-5 py-4 md:px-6 md:py-5">
-      <div className="mb-0">
-        <div className="mb-6 border-b border-[var(--border)] pb-4">
+      <div className="mb-6 border-b border-[var(--border)] pb-4">
+        <div className="flex items-baseline justify-between gap-3">
           <h1 className="text-[32px] leading-tight text-[var(--ink)]">
             News Feed
           </h1>
-          <p className="prose-serif mt-1 text-[13px] leading-relaxed text-[var(--fg-muted)] italic">
-            Highlights from {activeLeagueCount} active{" "}
-            {activeLeagueCount === 1 ? "league" : "leagues"} — crownings,
-            surges, promotions, and round results as they happen. Follow other
-            players to see when their policies make waves.
-          </p>
+          <span className="text-[11px] text-[var(--fg-subtle)]">
+            {events.length} recent
+          </span>
         </div>
-        <div className="flex items-center gap-2">
-          <FeedDropdown
-            value={scope}
-            onChange={(v) => setScope(v as FeedScope)}
-            options={[
-              { value: "all", label: "Global" },
-              { value: "friends", label: "Friends" },
-              { value: "mine", label: "Me" },
-            ]}
-          />
-          <span className="ml-auto" />
-          <FeedDropdown
-            value={sort}
-            onChange={(v) => setSort(v as FeedSort)}
-            options={[
-              { value: "recent", label: "Most Recent" },
-              { value: "engagement", label: "Most Engagement" },
-            ]}
-          />
-        </div>
+        <p className="prose-serif mt-1 text-[13px] leading-relaxed text-[var(--fg-muted)] italic">
+          Real competition events for this player — placements, round
+          completions, and policy issues across {activeLeagueCount}{" "}
+          {activeLeagueCount === 1 ? "league" : "leagues"}.
+        </p>
       </div>
-      {loading ? (
-        <div className="pt-4 text-[13px] text-[var(--text-muted)] italic">
-          Loading…
-        </div>
-      ) : filtered.length === 0 ? (
+      {events.length === 0 ? (
         <div className="border-y border-dashed border-[var(--border)] py-8 text-center text-[13px] text-[var(--text-muted)] italic">
-          {highlights.length === 0
-            ? "No league highlights yet. News will appear after rounds complete."
-            : "No highlights match your filters."}
+          No competition events yet. News appears after placements or completed
+          rounds.
         </div>
       ) : (
         <div className="flex flex-col gap-3 pt-2">
-          {filtered.map((h) => (
+          {events.map((event) => (
             <FeedPost
-              key={h.id}
-              h={h}
-              isMine={h.playerId === currentPlayerId}
-              leaderboard={leaderboards[h.divisionId] ?? []}
+              key={event.id}
+              event={event}
+              isMine={event.player?.id === currentPlayerId}
             />
           ))}
         </div>

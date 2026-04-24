@@ -1,6 +1,7 @@
 "use client";
 
 import type {
+  CompetitionEventPublic,
   LeaguePolicyMembershipPublic,
   LeagueSubmissionPublic,
   PlayerResponse,
@@ -15,6 +16,7 @@ export type MyOverview = {
   policyVersions: V2PolicyVersionRow[];
   submissions: LeagueSubmissionPublic[];
   memberships: LeaguePolicyMembershipPublic[];
+  events: CompetitionEventPublic[];
 };
 
 function buildQuery(params: Record<string, string>): string {
@@ -36,18 +38,27 @@ export function useMyOverview() {
         apiGet<LeaguePolicyMembershipPublic[]>(
           `/v2/league-policy-memberships${buildQuery({ player_id: pid })}`,
         ),
+        apiGet<CompetitionEventPublic[]>(
+          `/v2/competition-events${buildQuery({
+            audience: "player",
+            player_id: pid,
+            limit: "50",
+          })}`,
+        ),
       ]),
     ]);
 
     const submissions: LeagueSubmissionPublic[] = [];
     const memberships: LeaguePolicyMembershipPublic[] = [];
+    const events: CompetitionEventPublic[] = [];
     for (let i = 0; i < playerIds.length; i++) {
-      submissions.push(...(perPlayer[i * 2] as LeagueSubmissionPublic[]));
+      submissions.push(...(perPlayer[i * 3] as LeagueSubmissionPublic[]));
       memberships.push(
-        ...(perPlayer[i * 2 + 1] as LeaguePolicyMembershipPublic[]),
+        ...(perPlayer[i * 3 + 1] as LeaguePolicyMembershipPublic[]),
       );
+      events.push(...(perPlayer[i * 3 + 2] as CompetitionEventPublic[]));
     }
 
-    return { players, policyVersions, submissions, memberships };
+    return { players, policyVersions, submissions, memberships, events };
   }, []);
 }

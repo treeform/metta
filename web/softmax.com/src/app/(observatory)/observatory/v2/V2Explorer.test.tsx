@@ -47,6 +47,7 @@ const FETCH_RESPONSES = new Map<string, unknown>([
   ["/api/observatory/v2/divisions", []],
   ["/api/observatory/v2/league-submissions", []],
   ["/api/observatory/v2/league-policy-memberships", []],
+  ["/api/observatory/v2/competition-events?audience=public&limit=50", []],
   ["/api/observatory/v2/rounds", []],
   ["/api/observatory/v2/pools", []],
   ["/api/observatory/v2/episode-requests", []],
@@ -75,7 +76,7 @@ describe("V2Explorer", () => {
 
     const { container } = render(<V2Explorer />);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(13));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(14));
 
     const shell = container.firstElementChild;
     if (!(shell instanceof HTMLElement)) {

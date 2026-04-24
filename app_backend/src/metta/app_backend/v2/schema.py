@@ -13,6 +13,7 @@ SCHEMA_TABLE_NAMES = [
     "divisions",
     "league_submissions",
     "league_policy_memberships",
+    "competition_events",
     "rounds",
     "round_results",
     "policy_pools",
