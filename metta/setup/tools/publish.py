@@ -78,6 +78,10 @@ def _tag_prefix_for_package(package: str, /) -> str:
     return f"{package}-v"
 
 
+def _tag_name_for_package(*, package: str, version: str) -> str:
+    return f"{_tag_prefix_for_package(package)}{version}"
+
+
 def _get_latest_version_for_package(package: str, /) -> Optional[str]:
     tag_prefix = _tag_prefix_for_package(package)
     tags = [
@@ -183,7 +187,7 @@ def _get_next_version(*, package: str, version_override: Optional[str]) -> str:
     return next_version
 
 
-def _pin_dependency_versions(*, package: str, pins: dict[str, str], dry_run: bool) -> None:
+def _pin_dependency_versions(*, package: str, pins: dict[str, str], dry_run: bool) -> str | None:
     pyproject_path = Path(get_repo_root()) / "packages" / package / "pyproject.toml"
     assert pyproject_path.exists()
 
@@ -201,7 +205,7 @@ def _pin_dependency_versions(*, package: str, pins: dict[str, str], dry_run: boo
 
     if not changed_pins:
         info(f"Dependencies in {package}/pyproject.toml are already pinned to the requested versions")
-        return
+        return None
 
     pin_summary = ", ".join(f"{dep} to {ver}" for dep, ver in changed_pins)
     first_dep, first_ver = changed_pins[0]
@@ -212,8 +216,7 @@ def _pin_dependency_versions(*, package: str, pins: dict[str, str], dry_run: boo
     if dry_run:
         info(f"Would pin {pin_summary} in {package}/pyproject.toml")
         info(f"Would commit changes in new branch {new_branch_name}")
-        info("Would put up PR with auto-merge via Graphite.")
-        return
+        return new_branch_name
 
     if not _is_staging_area_clean():
         error(f"Staging area is not clean. Can't safely write and commit changes to {package}/pyproject.toml")
@@ -230,11 +233,22 @@ def _pin_dependency_versions(*, package: str, pins: dict[str, str], dry_run: boo
     pyproject_path.write_text(content)
     gitta.run_git("add", str(pyproject_path))
 
-    info(f"Creating Graphite branch {new_branch_name} with auto-merge...")
+    info(f"Creating Graphite branch {new_branch_name}...")
     subprocess.run(
         ["gt", "create", new_branch_name, "-m", new_commit_msg, "--no-interactive", "--no-verify"],
         check=True,
     )
+    success(f"Created Graphite branch {new_branch_name}.")
+
+    return new_branch_name
+
+
+def _submit_pin_branch_for_auto_merge(*, branch_name: str, dry_run: bool) -> None:
+    if dry_run:
+        info(f"Would submit {branch_name} with auto-merge via Graphite.")
+        return
+
+    info(f"Submitting {branch_name} with auto-merge via Graphite...")
     subprocess.run(
         ["gt", "submit", "--no-interactive", "--publish", "--merge-when-ready"],
         check=True,
@@ -243,15 +257,28 @@ def _pin_dependency_versions(*, package: str, pins: dict[str, str], dry_run: boo
 
 
 def _create_and_push_tag_to_monorepo(*, package: str, version: str, remote: str, dry_run: bool) -> None:
-    tag_prefix = _tag_prefix_for_package(package)
-    tag = f"{tag_prefix}{version}"
+    tag = _create_tag_in_monorepo(package=package, version=version, dry_run=dry_run)
+    _push_tag_to_monorepo(tag=tag, remote=remote, dry_run=dry_run)
+
+
+def _create_tag_in_monorepo(*, package: str, version: str, dry_run: bool) -> str:
+    tag = _tag_name_for_package(package=package, version=version)
 
     if dry_run:
-        info(f"Would create and push tag {tag} to remote {remote}")
-        return
+        info(f"Would create tag {tag}")
+        return tag
 
     info(f"Tagging {package} {version}...")
     gitta.run_git("tag", "-a", tag, "-m", f"Release {package} {version}")
+
+    return tag
+
+
+def _push_tag_to_monorepo(*, tag: str, remote: str, dry_run: bool) -> None:
+    if dry_run:
+        info(f"Would push tag {tag} to remote {remote}")
+        return
+
     gitta.run_git("push", remote, tag)
     success(f"Pushed tag {tag} to remote '{remote}'")
 
@@ -330,6 +357,7 @@ def _publish(
     softmax_version_to_pin: Optional[str],
     dry_run: bool,
     skip_git_checks: bool,
+    require_main_branch: bool = True,
 ) -> str | None:
     if not _is_working_tree_clean():
         if skip_git_checks:
@@ -340,7 +368,7 @@ def _publish(
                 "(use --force to override)."
             )
             raise typer.Exit(1)
-    if not _is_on_main_branch():
+    if require_main_branch and not _is_on_main_branch():
         if skip_git_checks:
             warning("Not on the main branch. Bypassing this check due to the --force flag.")
         else:
@@ -381,38 +409,21 @@ def _publish(
         assert next_version is not None
         assert next_tag is not None
 
-        # For cogames, optionally publish mettagrid first and pin the mettagrid dependency.
+        mettagrid_version_to_publish: str | None = None
+        softmax_version_to_publish: str | None = None
+
+        # For cogames, optionally publish mettagrid after first pinning the planned version.
         if package == Package.COGAMES and mettagrid_version_to_pin is None:
             if typer.confirm(
                 "Also publish mettagrid first (and update cogames' mettagrid pin)?",
                 default=True,
             ):
-                starting_branch = gitta.get_current_branch()
-                print()
-                print()
-                header("Publishing mettagrid first...")
-                mettagrid_version = _publish(
+                mettagrid_version_to_publish = _get_next_version(
                     package=Package.METTAGRID,
                     version_override=None,
-                    remote=remote,
-                    push_git_history_to_child_repo=push_git_history_to_child_repo,
-                    create_and_push_tag_to_monorepo=create_and_push_tag_to_monorepo,
-                    mettagrid_version_to_pin=None,
-                    softmax_version_to_pin=None,
-                    dry_run=dry_run,
-                    skip_git_checks=skip_git_checks,
                 )
-                assert mettagrid_version is not None
-                header(f"Published mettagrid with version {mettagrid_version}.")
-
-                if not dry_run and gitta.get_current_branch() != starting_branch:
-                    info(f"Checking out {starting_branch} before pinning cogames' mettagrid dependency.")
-                    gitta.run_git("checkout", starting_branch)
-
-                print()
-                print()
-                header(f"Resuming with publishing {package}...")
-                mettagrid_version_to_pin = mettagrid_version
+                mettagrid_version_to_pin = mettagrid_version_to_publish
+                info(f"Will publish mettagrid {mettagrid_version_to_publish} after updating cogames' dependency pins.")
             else:
                 compat = get_compat_version()
                 mettagrid_latest = _get_latest_version_for_compat(Package.METTAGRID, compat)
@@ -427,32 +438,12 @@ def _publish(
                 "Also publish softmax-cli first (and update cogames' softmax-cli pin)?",
                 default=True,
             ):
-                starting_branch = gitta.get_current_branch()
-                print()
-                print()
-                header("Publishing softmax-cli first...")
-                softmax_version = _publish(
+                softmax_version_to_publish = _get_next_version(
                     package=Package.SOFTMAX,
                     version_override=None,
-                    remote=remote,
-                    push_git_history_to_child_repo=push_git_history_to_child_repo,
-                    create_and_push_tag_to_monorepo=create_and_push_tag_to_monorepo,
-                    mettagrid_version_to_pin=None,
-                    softmax_version_to_pin=None,
-                    dry_run=dry_run,
-                    skip_git_checks=skip_git_checks,
                 )
-                assert softmax_version is not None
-                header(f"Published softmax-cli with version {softmax_version}.")
-
-                if not dry_run and gitta.get_current_branch() != starting_branch:
-                    info(f"Checking out {starting_branch} before pinning cogames' softmax-cli dependency.")
-                    gitta.run_git("checkout", starting_branch)
-
-                print()
-                print()
-                header(f"Resuming with publishing {package_name}...")
-                softmax_version_to_pin = softmax_version
+                softmax_version_to_pin = softmax_version_to_publish
+                info(f"Will publish softmax-cli {softmax_version_to_publish} after updating cogames' dependency pins.")
             else:
                 softmax_latest = _get_latest_version_for_package(Package.SOFTMAX)
                 if softmax_latest:
@@ -466,10 +457,59 @@ def _publish(
             pins["mettagrid"] = mettagrid_version_to_pin
         if softmax_version_to_pin is not None:
             pins["softmax-cli"] = softmax_version_to_pin
+        pin_branch_name: str | None = None
         if pins:
-            _pin_dependency_versions(package=package.value, pins=pins, dry_run=dry_run)
+            pin_branch_name = _pin_dependency_versions(package=package.value, pins=pins, dry_run=dry_run)
 
-        _create_and_push_tag_to_monorepo(package=package, version=next_version, remote=remote, dry_run=dry_run)
+        if mettagrid_version_to_publish is not None:
+            print()
+            print()
+            header("Publishing mettagrid first...")
+            mettagrid_version = _publish(
+                package=Package.METTAGRID,
+                version_override=mettagrid_version_to_publish,
+                remote=remote,
+                push_git_history_to_child_repo=push_git_history_to_child_repo,
+                create_and_push_tag_to_monorepo=create_and_push_tag_to_monorepo,
+                mettagrid_version_to_pin=None,
+                softmax_version_to_pin=None,
+                dry_run=dry_run,
+                skip_git_checks=skip_git_checks,
+                require_main_branch=False,
+            )
+            assert mettagrid_version == mettagrid_version_to_publish
+            header(f"Published mettagrid with version {mettagrid_version}.")
+
+        if softmax_version_to_publish is not None:
+            print()
+            print()
+            header("Publishing softmax-cli first...")
+            softmax_version = _publish(
+                package=Package.SOFTMAX,
+                version_override=softmax_version_to_publish,
+                remote=remote,
+                push_git_history_to_child_repo=push_git_history_to_child_repo,
+                create_and_push_tag_to_monorepo=create_and_push_tag_to_monorepo,
+                mettagrid_version_to_pin=None,
+                softmax_version_to_pin=None,
+                dry_run=dry_run,
+                skip_git_checks=skip_git_checks,
+                require_main_branch=False,
+            )
+            assert softmax_version == softmax_version_to_publish
+            header(f"Published softmax-cli with version {softmax_version}.")
+
+        if pin_branch_name is not None:
+            _submit_pin_branch_for_auto_merge(branch_name=pin_branch_name, dry_run=dry_run)
+
+        child_history_pushed = False
+        if package == Package.COGAMES and push_git_history_to_child_repo:
+            tag = _create_tag_in_monorepo(package=package, version=next_version, dry_run=dry_run)
+            _push_git_history_to_child_repo(package=package_name, dry_run=dry_run)
+            child_history_pushed = True
+            _push_tag_to_monorepo(tag=tag, remote=remote, dry_run=dry_run)
+        else:
+            _create_and_push_tag_to_monorepo(package=package, version=next_version, remote=remote, dry_run=dry_run)
 
         try:
             _post_to_discord(
@@ -481,8 +521,10 @@ def _publish(
             )
         except Exception as exc:
             warning(f"Failed to post to Discord: {exc}")
+    else:
+        child_history_pushed = False
 
-    if push_git_history_to_child_repo:
+    if push_git_history_to_child_repo and not child_history_pushed:
         _push_git_history_to_child_repo(package=package_name, dry_run=dry_run)
 
     if dry_run:

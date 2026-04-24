@@ -41,6 +41,19 @@ def test_cogames_pyproject_matches_standalone_game_manifest() -> None:
     assert actual_standalone_sources == expected_standalone_sources
 
 
+def test_cogames_test_extra_excludes_standalone_games() -> None:
+    pyproject = _load_pyproject(REPO_ROOT / "packages" / "cogames" / "pyproject.toml")
+    optional_dependencies = pyproject["project"]["optional-dependencies"]
+    standalone_names = set(STANDALONE_GAMES) | {install.package_name for install in STANDALONE_GAMES.values()}
+
+    test_dependencies = optional_dependencies["test"]
+    standalone_test_dependencies = [
+        dependency for dependency in test_dependencies if any(name in dependency for name in standalone_names)
+    ]
+
+    assert standalone_test_dependencies == []
+
+
 def test_metta_reexports_each_standalone_game_via_cogames_extra() -> None:
     pyproject = _load_pyproject(REPO_ROOT / "pyproject.toml")
     optional_dependencies = pyproject["project"]["optional-dependencies"]

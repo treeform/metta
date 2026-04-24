@@ -89,6 +89,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
       # Without this, we get "ERROR: Could not install packages due to an OSError:
       #  [Errno 28] No space left on device" when trying to install cogames' dependencies.
       #  See https://github.com/Metta-AI/metta/actions/runs/20327783664/job/58396495857
@@ -108,20 +109,20 @@ jobs:
           PIP_DEFAULT_TIMEOUT: "300"
         run: |
           # Pre-install CPU-only torch so pip won't pull GPU torch + nvidia deps.
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install --system torch --index-url https://download.pytorch.org/whl/cpu
           # The JSON API may confirm mettagrid availability before the Simple
-          # API (used by pip for resolution) has propagated. Retry to ride out
+          # API (used by package resolution) has propagated. Retry to ride out
           # CDN lag.
           for ATTEMPT in $(seq 1 10); do
-            echo "Attempt $ATTEMPT/10: pip install .[test]"
-            if pip install ".[test]"; then break; fi
+            echo "Attempt $ATTEMPT/10: uv pip install .[test,cogsguard]"
+            if uv pip install --system ".[test,cogsguard]"; then break; fi
             if [ "$ATTEMPT" -eq 10 ]; then echo "Failed after 10 attempts"; exit 1; fi
             echo "Retrying in 30s..."
             sleep 30
           done
       - name: Run tests
         run: |
-          pytest tests/ -v --ignore=tests/docsync
+          python -m pytest tests/ -v --ignore=tests/docsync
 
   publish:
     name: Publish to PyPI
