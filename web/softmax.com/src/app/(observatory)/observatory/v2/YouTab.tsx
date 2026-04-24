@@ -14,7 +14,7 @@ import type {
 
 import { formatRelativeTime } from "@observatory/utils/datetime";
 
-import { Btn, Chip, Eyebrow } from "./components/primitives";
+import { Btn, Chip, Eyebrow, PageTitle } from "./components/primitives";
 import {
   InPlacementsCard,
   RankedCard,
@@ -116,21 +116,38 @@ function OverviewBody({
     selectedPlayer.id,
     publicEvents,
   );
+  const activeLeagueCount = new Set(
+    activityEvents.flatMap((event) =>
+      event.league?.id ? [event.league.id] : [],
+    ),
+  ).size;
 
   return (
-    <div className="grid min-h-full grid-cols-1 gap-0 md:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="min-h-full bg-[var(--bg)] md:border-r md:border-[var(--border)]">
-        <RecentActivity player={selectedPlayer} events={activityEvents} />
-      </div>
-      <div className="min-h-full space-y-4 bg-[var(--surface)] px-4 pt-4 md:pt-5">
-        <LeagueCardsPanel
-          player={selectedPlayer}
-          leagues={leagues}
-          memberships={my.memberships}
-          submissions={my.submissions}
-          policies={my.policyVersions}
-          onSubmitted={onSubmitted}
-        />
+    <div className="mx-auto max-w-[1280px] space-y-6 px-8 py-8">
+      <PageTitle
+        title={`Welcome, ${selectedPlayer.name}`}
+        subtitle={
+          <>
+            Recent activity for this player: placements, round completions, and
+            policy issues across {activeLeagueCount}{" "}
+            {activeLeagueCount === 1 ? "league" : "leagues"}.
+          </>
+        }
+      />
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0">
+          <RecentActivity player={selectedPlayer} events={activityEvents} />
+        </div>
+        <div className="min-w-0">
+          <LeagueCardsPanel
+            player={selectedPlayer}
+            leagues={leagues}
+            memberships={my.memberships}
+            submissions={my.submissions}
+            policies={my.policyVersions}
+            onSubmitted={onSubmitted}
+          />
+        </div>
       </div>
     </div>
   );
@@ -641,31 +658,8 @@ function RecentActivity({
   player: PlayerResponse;
   events: CompetitionEventPublic[];
 }) {
-  const activeLeagueCount = new Set(
-    events.flatMap((event) => (event.league?.id ? [event.league.id] : [])),
-  ).size;
-
   return (
-    <section className="px-5 py-4 md:px-6 md:py-5">
-      <div className="mb-6 border-b border-[var(--border)] pb-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-[32px] leading-tight text-[var(--ink)]">
-              Welcome, {player.name}
-            </h1>
-            <p className="prose-serif mt-1 text-[13px] leading-relaxed text-[var(--fg-muted)] italic">
-              Recent activity for this player: placements, round completions,
-              and policy issues across {activeLeagueCount}{" "}
-              {activeLeagueCount === 1 ? "league" : "leagues"}.
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center">
-            <span className="text-[11px] text-[var(--fg-subtle)]">
-              {events.length} recent
-            </span>
-          </div>
-        </div>
-      </div>
+    <section>
       <div className="mb-3">
         <Eyebrow tone="accent">Recent activity</Eyebrow>
       </div>
