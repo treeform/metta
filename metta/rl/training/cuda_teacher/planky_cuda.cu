@@ -318,7 +318,10 @@ void planky_set_config(
     int feat_team_heart_p1, int feat_team_heart_p2,
     int feat_team_influence_p1, int feat_team_influence_p2,
     // Entity
-    int feat_remaining_uses, int feat_aoe_mask, int feat_clipped,
+    int feat_remaining_uses,
+    int feat_territory_here, int feat_territory_north, int feat_territory_south,
+    int feat_territory_west, int feat_territory_east,
+    int feat_clipped,
     // Position
     int feat_lp_east, int feat_lp_west, int feat_lp_north, int feat_lp_south,
     // Tags
@@ -374,7 +377,12 @@ void planky_set_config(
     cfg.feat_team_influence_p1 = feat_team_influence_p1;
     cfg.feat_team_influence_p2 = feat_team_influence_p2;
     cfg.feat_remaining_uses = feat_remaining_uses;
-    cfg.feat_aoe_mask = feat_aoe_mask; cfg.feat_clipped = feat_clipped;
+    cfg.feat_territory_here = feat_territory_here;
+    cfg.feat_territory_north = feat_territory_north;
+    cfg.feat_territory_south = feat_territory_south;
+    cfg.feat_territory_west = feat_territory_west;
+    cfg.feat_territory_east = feat_territory_east;
+    cfg.feat_clipped = feat_clipped;
     cfg.feat_lp_east = feat_lp_east; cfg.feat_lp_west = feat_lp_west;
     cfg.feat_lp_north = feat_lp_north; cfg.feat_lp_south = feat_lp_south;
 

@@ -166,6 +166,157 @@ __device__ void dinky_update_position(DinkyAgentState* state, const DinkySelfFea
     }
 }
 
+__device__ __forceinline__ uint8_t dinky_pack_obs_location(int rel_x, int rel_y, int halfW, int halfH) {
+    return (uint8_t)(((rel_y + halfH) << 4) | (rel_x + halfW));
+}
+
+__device__ __forceinline__ int dinky_find_local_token_value(
+    const uint8_t* obs,
+    int num_tokens,
+    uint8_t target_loc,
+    int target_feat
+) {
+    if (target_feat < 0) return -1;
+    for (int t = 0; t < num_tokens; t++) {
+        uint8_t loc_packed = obs[t * 3];
+        uint8_t feat_id = obs[t * 3 + 1];
+        uint8_t value = obs[t * 3 + 2];
+        if (loc_packed == 0xFF && feat_id == 0xFF && value == 0xFF) break;
+        if (loc_packed == target_loc && feat_id == (uint8_t)target_feat) return (int)value;
+    }
+    return -1;
+}
+
+__device__ __forceinline__ int dinky_neighbor_territory_label(
+    const uint8_t* obs,
+    int num_tokens,
+    int halfW,
+    int halfH,
+    int rel_x,
+    int rel_y,
+    int current_label,
+    int neighbor_x,
+    int neighbor_y,
+    int forward_feat,
+    int reverse_feat
+) {
+    int forward_transition = dinky_find_local_token_value(
+        obs, num_tokens, dinky_pack_obs_location(rel_x, rel_y, halfW, halfH), forward_feat
+    );
+    if (forward_transition >= 0) {
+        int from_label = forward_transition / 3;
+        int to_label = forward_transition % 3;
+        if (from_label == current_label) return to_label;
+    }
+
+    int reverse_transition = dinky_find_local_token_value(
+        obs, num_tokens, dinky_pack_obs_location(neighbor_x, neighbor_y, halfW, halfH), reverse_feat
+    );
+    if (reverse_transition >= 0) {
+        int from_label = reverse_transition / 3;
+        int to_label = reverse_transition % 3;
+        if (to_label == current_label) return from_label;
+    }
+
+    return current_label;
+}
+
+__device__ void dinky_reconstruct_territory(
+    const uint8_t* obs,
+    int num_tokens,
+    DinkyAgentState* state,
+    int territory_here
+) {
+    if (territory_here < 0) return;
+
+    int halfW = d_dinky_cfg.obs_half_w;
+    int halfH = d_dinky_cfg.obs_half_h;
+    int obsW = halfW * 2 + 1;
+    int obsH = halfH * 2 + 1;
+    int obsArea = obsW * obsH;
+    if (obsArea > CUDA_TEACHER_MAX_OBS_CELLS) return;
+
+    int8_t labels[CUDA_TEACHER_MAX_OBS_CELLS];
+    int16_t queue[CUDA_TEACHER_MAX_OBS_CELLS];
+    for (int i = 0; i < obsArea; i++) labels[i] = -1;
+
+    int center_idx = halfH * obsW + halfW;
+    labels[center_idx] = (int8_t)territory_here;
+    int qhead = 0;
+    int qtail = 0;
+    queue[qtail++] = (int16_t)center_idx;
+
+    const int dx[4] = {0, 0, -1, 1};
+    const int dy[4] = {-1, 1, 0, 0};
+    const int feat_ids[4] = {
+        d_dinky_cfg.feat_territory_north,
+        d_dinky_cfg.feat_territory_south,
+        d_dinky_cfg.feat_territory_west,
+        d_dinky_cfg.feat_territory_east,
+    };
+    const int reverse_feat_ids[4] = {
+        d_dinky_cfg.feat_territory_south,
+        d_dinky_cfg.feat_territory_north,
+        d_dinky_cfg.feat_territory_east,
+        d_dinky_cfg.feat_territory_west,
+    };
+
+    while (qhead < qtail) {
+        int idx = queue[qhead++];
+        int rel_y = idx / obsW - halfH;
+        int rel_x = idx % obsW - halfW;
+        int current_label = labels[idx];
+
+        for (int dir = 0; dir < 4; dir++) {
+            int neighbor_x = rel_x + dx[dir];
+            int neighbor_y = rel_y + dy[dir];
+            if (!within_obs_shape(neighbor_y, neighbor_x, halfH, halfW)) continue;
+            int neighbor_idx = (neighbor_y + halfH) * obsW + (neighbor_x + halfW);
+            if (labels[neighbor_idx] != -1) continue;
+            labels[neighbor_idx] = (int8_t)dinky_neighbor_territory_label(
+                obs,
+                num_tokens,
+                halfW,
+                halfH,
+                rel_x,
+                rel_y,
+                current_label,
+                neighbor_x,
+                neighbor_y,
+                feat_ids[dir],
+                reverse_feat_ids[dir]
+            );
+            queue[qtail++] = (int16_t)neighbor_idx;
+        }
+    }
+
+    int pmx = dinky_to_mx(state->pos_x, state->map_w);
+    int pmy = dinky_to_my(state->pos_y, state->map_h);
+    for (int rel_y = -halfH; rel_y <= halfH; rel_y++) {
+        for (int rel_x = -halfW; rel_x <= halfW; rel_x++) {
+            if (!within_obs_shape(rel_y, rel_x, halfH, halfW)) continue;
+            int idx = (rel_y + halfH) * obsW + (rel_x + halfW);
+            if (labels[idx] < 0) continue;
+
+            int mx = pmx + rel_x;
+            int my = pmy + rel_y;
+            if (!dinky_in_map(mx, my, state->map_w, state->map_h)) continue;
+
+            DinkyCellCompact* cell = &state->map[my * state->map_w + mx];
+            bool first_cell_token_this_step = (cell->flags & 16) == 0;
+            if (first_cell_token_this_step) {
+                uint8_t prev_flags = cell->flags & (DINKY_FLAG_PREV_PRESENT | DINKY_FLAG_PREV_TROUBLED);
+                cell->tag = -1;
+                cell->flags = 1 | 16 | prev_flags;
+                cell->jflags = 0;
+            } else {
+                cell->flags |= (1 | 16);
+            }
+            cell->territory = labels[idx];
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Full observation parse — updates map, self features, junction tracking
 // ---------------------------------------------------------------------------
@@ -180,6 +331,7 @@ __device__ void dinky_parse_observations(
     int halfH = d_dinky_cfg.obs_half_h;
     int pmx = dinky_to_mx(state->pos_x, state->map_w);
     int pmy = dinky_to_my(state->pos_y, state->map_h);
+    int territory_here = -1;
 
     for (int dx = -halfW; dx <= halfW; dx++) {
         for (int dy = -halfH; dy <= halfH; dy++) {
@@ -213,7 +365,11 @@ __device__ void dinky_parse_observations(
         if (loc_packed == 0xFF && feat_id == 0xFF && value == 0xFF) break;
 
         if (loc_packed == 0xFE) {
-            dinky_parse_self(sf, feat_id, value);
+            if (feat_id == d_dinky_cfg.feat_territory_here) {
+                territory_here = (int)value;
+            } else {
+                dinky_parse_self(sf, feat_id, value);
+            }
             continue;
         }
         if (loc_packed == 0xFF) continue;
@@ -237,7 +393,7 @@ __device__ void dinky_parse_observations(
             uint8_t prev_flags = cell->flags & (DINKY_FLAG_PREV_PRESENT | DINKY_FLAG_PREV_TROUBLED);
             cell->tag = -1;
             cell->flags = 1 | 16 | prev_flags;  // has_data + written
-            cell->aoe_mask = -1;
+            cell->territory = -1;
             cell->jflags = 0;
         }
 
@@ -249,9 +405,6 @@ __device__ void dinky_parse_observations(
             }
         } else if (feat_id == d_dinky_cfg.feat_group) {
             cell->flags |= (1 | 2 | 16);  // has_data + group + written
-        } else if (feat_id == d_dinky_cfg.feat_aoe_mask) {
-            cell->aoe_mask = (int8_t)value;
-            cell->flags |= 16;
         } else if (feat_id == d_dinky_cfg.feat_collective) {
             // collective: 0=clips, 1=cogs
             if (value == 1) cell->jflags |= DINKY_JFLAG_COGS;
@@ -306,6 +459,7 @@ __device__ void dinky_parse_observations(
         dinky_set_seen(state, mx, my);
     }
 
+    dinky_reconstruct_territory(obs, num_tokens, state, territory_here);
     dinky_reconstruct_self(sf);
 }
 
@@ -334,7 +488,7 @@ __device__ void dinky_clear_visible_stale(DinkyAgentState* state) {
                 // Not written this step — empty
                 cell->tag = -1;
                 cell->flags = 1 | (cell->flags & (DINKY_FLAG_PREV_PRESENT | DINKY_FLAG_PREV_TROUBLED));  // has_data, no group
-                cell->aoe_mask = -1;
+                cell->territory = -1;
                 cell->jflags = 0;
             }
             if (!prev_present) {

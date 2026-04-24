@@ -185,7 +185,11 @@ class CudaDinkyPolicy(MultiAgentPolicy):
             _get_feat(feat, "team:silicon:p1"),
             # Cell features
             _get_feat(feat, "remaining_uses"),
-            _get_feat(feat, "aoe_mask"),
+            _get_feat(feat, "territory:here"),
+            _get_feat(feat, "territory:north"),
+            _get_feat(feat, "territory:south"),
+            _get_feat(feat, "territory:west"),
+            _get_feat(feat, "territory:east"),
             _get_feat(feat, "clipped"),
             _get_feat(feat, "collective"),
             # Position
@@ -246,7 +250,7 @@ class CudaDinkyPolicy(MultiAgentPolicy):
             map_w = self._map_w
             map_h = self._map_h
             seen_stride = (map_h * map_w + 31) // 32
-            # DinkyCellCompact = 4 bytes: tag (int8) + flags (uint8) + aoe_mask (int8) + jflags (uint8)
+            # DinkyCellCompact = 4 bytes: tag (int8) + flags (uint8) + territory label (int8) + jflags (uint8)
             self._map = torch.zeros(
                 N * map_h * map_w * 4,
                 dtype=torch.uint8,

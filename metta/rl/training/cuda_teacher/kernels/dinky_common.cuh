@@ -59,7 +59,7 @@ struct DinkyCellCompact {
                       // bit 4: written_this_step
                       // bits 5-6: unused
                       // bit 7: previous_visible_clips_junction
-    int8_t aoe_mask;  // -1=unknown, 0=neutral, 1=friendly, 2=hostile
+    int8_t territory;  // Reconstructed territory labels: -1=unknown, 0=neutral, 1=friendly, 2=hostile
     uint8_t jflags;   // bit 0: is_cogs, bit 1: is_clips, bit 2: is_clipped
                       // bit 3: visible aligner, bit 4: visible scrambler
                       // bit 5: visible miner, bit 6: visible scout
@@ -187,7 +187,10 @@ struct DinkyEnvConfig {
     int16_t feat_team_silicon, feat_team_silicon_p1;
 
     // Cell features
-    int16_t feat_remaining_uses, feat_aoe_mask, feat_clipped, feat_collective;
+    int16_t feat_remaining_uses;
+    int16_t feat_territory_here, feat_territory_north, feat_territory_south;
+    int16_t feat_territory_west, feat_territory_east;
+    int16_t feat_clipped, feat_collective;
 
     // Position
     int16_t feat_lp_east, feat_lp_west, feat_lp_north, feat_lp_south;
@@ -247,12 +250,12 @@ __device__ __forceinline__ void dinky_set_seen(DinkyAgentState* s, int mx, int m
     s->seen[bit / 32] |= (1u << (bit % 32));
 }
 
-// Danger level from aoe_mask (matches dinky dangerLevel)
+// Danger level from reconstructed territory labels (matches dinky dangerLevel)
 __device__ __forceinline__ int dinky_danger(const DinkyAgentState* s, int mx, int my) {
     if (!dinky_in_map(mx, my, s->map_w, s->map_h)) return 1;
-    int8_t aoe = s->map[my * s->map_w + mx].aoe_mask;
-    if (aoe == 1) return 0;  // friendly
-    if (aoe == 2) return 2;  // hostile
+    int8_t territory = s->map[my * s->map_w + mx].territory;
+    if (territory == 1) return 0;  // friendly
+    if (territory == 2) return 2;  // hostile
     return 1;                // neutral/unknown
 }
 

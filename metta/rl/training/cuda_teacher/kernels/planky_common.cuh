@@ -98,7 +98,8 @@ struct PlankyEnvConfig {
     int16_t feat_team_influence_p1, feat_team_influence_p2;
     // Entity features
     int16_t feat_remaining_uses;
-    int16_t feat_aoe_mask;
+    int16_t feat_territory_here, feat_territory_north, feat_territory_south;
+    int16_t feat_territory_west, feat_territory_east;
     int16_t feat_clipped;
     // Position features
     int16_t feat_lp_east, feat_lp_west, feat_lp_north, feat_lp_south;

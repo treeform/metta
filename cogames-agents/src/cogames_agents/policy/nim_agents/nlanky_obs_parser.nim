@@ -60,7 +60,7 @@ proc resolveObjectName(parser: ObsParser, tagIds: seq[int]): string =
         return tag
   "unknown"
 
-proc deriveAlignment(objName: string, aoeMask: int, tagNames: seq[string], tagIds: seq[int]): Alignment =
+proc deriveAlignment(objName: string, territory: int, tagNames: seq[string], tagIds: seq[int]): Alignment =
   for tid in tagIds:
     if tid >= 0 and tid < tagNames.len:
       let tag = tagNames[tid]
@@ -75,9 +75,9 @@ proc deriveAlignment(objName: string, aoeMask: int, tagNames: seq[string], tagId
     return alCogs
   if "clips" in objName:
     return alClips
-  if aoeMask == 1:
+  if territory == 1:
     return alCogs
-  if aoeMask == 2:
+  if territory == 2:
     return alClips
   alNone
 
@@ -124,6 +124,7 @@ proc parse*(
   s.teamHeart = cfg.getInventory(visible, cfg.features.invTeamHeart)
   s.teamInfluence = cfg.getInventory(visible, cfg.features.invTeamInfluence)
 
+  let territoryByLocation = cfg.reconstructTerritory(visible)
   var ents = initTable[Location, Entity]()
 
   for relLoc, feats in visible:
@@ -132,7 +133,6 @@ proc parse*(
       continue
 
     var tagIds: seq[int] = @[]
-    var aoeMask = 0
     var invByName = initTable[string, int]()
 
     for fv in feats:
@@ -156,11 +156,6 @@ proc parse*(
           else:
             invByName[suffix] = invByName.getOrDefault(suffix, 0) + fv.value
 
-    if cfg.features.aoeMask != 0:
-      # Guard optional aoe_mask explicitly so missing configs never read feature id 0.
-      aoeMask = featureValueAt(feats, cfg.features.aoeMask)
-      if aoeMask == -1:
-        aoeMask = 0
     if tagIds.len == 0:
       continue
 
@@ -175,7 +170,8 @@ proc parse*(
         invAmount += v
 
     let absPos = Location(x: s.position.x + relLoc.x, y: s.position.y + relLoc.y)
-    let alignment = deriveAlignment(objName, aoeMask, parser.tagNames, tagIds)
+    let territory = territoryByLocation.getOrDefault(relLoc, 0)
+    let alignment = deriveAlignment(objName, territory, parser.tagNames, tagIds)
 
     let entityVibeId = cfg.getVibe(visible, relLoc)
     let entityVibe = parser.getVibeName(entityVibeId)

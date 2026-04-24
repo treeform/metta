@@ -100,7 +100,7 @@ __global__ void dinky_step_kernel(
             for (int x = 0; x < map_w; x++) {
                 state->map[y * map_w + x].tag = -1;
                 state->map[y * map_w + x].flags = 0;
-                state->map[y * map_w + x].aoe_mask = -1;
+                state->map[y * map_w + x].territory = -1;
                 state->map[y * map_w + x].jflags = 0;
             }
         for (int j = 0; j < seen_stride; j++)
@@ -225,7 +225,10 @@ void dinky_set_config(
     int feat_team_germanium, int feat_team_germanium_p1,
     int feat_team_silicon, int feat_team_silicon_p1,
     // Cell features
-    int feat_remaining_uses, int feat_aoe_mask, int feat_clipped, int feat_collective,
+    int feat_remaining_uses,
+    int feat_territory_here, int feat_territory_north, int feat_territory_south,
+    int feat_territory_west, int feat_territory_east,
+    int feat_clipped, int feat_collective,
     // Position
     int feat_lp_east, int feat_lp_west, int feat_lp_north, int feat_lp_south,
     // Tags
@@ -263,7 +266,11 @@ void dinky_set_config(
     cfg.feat_team_germanium = feat_team_germanium; cfg.feat_team_germanium_p1 = feat_team_germanium_p1;
     cfg.feat_team_silicon = feat_team_silicon; cfg.feat_team_silicon_p1 = feat_team_silicon_p1;
     cfg.feat_remaining_uses = feat_remaining_uses;
-    cfg.feat_aoe_mask = feat_aoe_mask;
+    cfg.feat_territory_here = feat_territory_here;
+    cfg.feat_territory_north = feat_territory_north;
+    cfg.feat_territory_south = feat_territory_south;
+    cfg.feat_territory_west = feat_territory_west;
+    cfg.feat_territory_east = feat_territory_east;
     cfg.feat_clipped = feat_clipped;
     cfg.feat_collective = feat_collective;
     cfg.feat_lp_east = feat_lp_east; cfg.feat_lp_west = feat_lp_west;
@@ -338,7 +345,7 @@ __global__ void dinky_init_states_kernel(
         for (int x = 0; x < map_w; x++) {
             s->map[y * map_w + x].tag = -1;
             s->map[y * map_w + x].flags = 0;
-            s->map[y * map_w + x].aoe_mask = -1;
+            s->map[y * map_w + x].territory = -1;
             s->map[y * map_w + x].jflags = 0;
         }
     for (int j = 0; j < seen_stride; j++)

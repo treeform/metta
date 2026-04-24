@@ -81,14 +81,14 @@ proc getTagNames(cfg: Config, features: seq[FeatureValue]): HashSet[string] =
       if feature.value >= 0 and feature.value < cfg.config.tags.len:
         result.incl(cfg.config.tags[feature.value])
 
-proc getAlignment(tagNames: HashSet[string], aoeMask: int): int =
+proc getAlignment(tagNames: HashSet[string], territory: int): int =
   if "team:cogs" in tagNames:
     return 1
   if "team:clips" in tagNames:
     return -1
-  if aoeMask == 1:
+  if territory == 1:
     return 1
-  if aoeMask == 2:
+  if territory == 2:
     return -1
   return 0
 
@@ -101,14 +101,15 @@ proc isResourceExtractor(tagName: string): bool =
   return false
 
 proc updateDiscoveries(agent: CogsguardAlignAllAgent, visible: Table[Location, seq[FeatureValue]]) =
+  let territoryByLocation = agent.cfg.reconstructTerritory(visible)
   for location, features in visible:
     let tagNames = getTagNames(agent.cfg, features)
     if tagNames.len == 0:
       continue
 
     let absoluteLoc = Location(x: location.x + agent.location.x, y: location.y + agent.location.y)
-    let aoeMask = featureValueAt(features, agent.cfg.features.aoeMask)
-    let alignment = getAlignment(tagNames, aoeMask)
+    let territory = territoryByLocation.getOrDefault(location, 0)
+    let alignment = getAlignment(tagNames, territory)
 
     for tagName in tagNames.items:
       for stationName in StationTags.items:

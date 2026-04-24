@@ -117,16 +117,16 @@ __device__ void planky_reconstruct_self_inventory(PlankySelfFeatures* sf) {
 }
 
 // ---------------------------------------------------------------------------
-// Derive alignment from clipped and aoe_mask features
-// Matches Nim deriveAlignment: team tags > clipped > aoe_mask
+// Derive alignment from clipped and territory labels
+// Matches Nim deriveAlignment: team tags > clipped > territory
 // ---------------------------------------------------------------------------
 
-__device__ __forceinline__ int8_t planky_derive_alignment(int clipped, int aoe_mask) {
+__device__ __forceinline__ int8_t planky_derive_alignment(int clipped, int territory) {
     // Note: team:cogs/team:clips tags are handled via tag matching in
     // the entity update code. This function handles the fallback signals.
     if (clipped > 0) return 2;        // clips
-    if (aoe_mask == 1) return 1;      // cogs
-    if (aoe_mask == 2) return 2;      // clips
+    if (territory == 1) return 1;     // cogs
+    if (territory == 2) return 2;     // clips
     return 0;                          // none
 }
 
@@ -141,14 +141,6 @@ __device__ void planky_update_entity_feature(PlankyAgentState* s, int mx, int my
 
     if (feat_id == d_planky_cfg.feat_remaining_uses) {
         sc->remaining_uses = (int8_t)value;
-        return;
-    }
-    if (feat_id == d_planky_cfg.feat_aoe_mask) {
-        // Junctions don't derive alignment from aoe_mask (matches Nim: territory
-        // influence shouldn't imply ownership for neutral junctions).
-        if (sc->alignment == 0 && s->map[my * s->map_w + mx].tag != d_planky_cfg.tag_junction) {
-            sc->alignment = planky_derive_alignment(0, value);
-        }
         return;
     }
     if (feat_id == d_planky_cfg.feat_clipped) {
@@ -176,6 +168,145 @@ __device__ void planky_update_entity_feature(PlankyAgentState* s, int mx, int my
     }
 }
 
+__device__ __forceinline__ uint8_t planky_pack_obs_location(int rel_x, int rel_y, int halfW, int halfH) {
+    return (uint8_t)(((rel_y + halfH) << 4) | (rel_x + halfW));
+}
+
+__device__ __forceinline__ int planky_find_local_token_value(
+    const uint8_t* obs,
+    int num_tokens,
+    uint8_t target_loc,
+    int target_feat
+) {
+    if (target_feat < 0) return -1;
+    for (int t = 0; t < num_tokens; t++) {
+        uint8_t loc_packed = obs[t * 3];
+        uint8_t feat_id = obs[t * 3 + 1];
+        uint8_t value = obs[t * 3 + 2];
+        if (loc_packed == 0xFF && feat_id == 0xFF && value == 0xFF) break;
+        if (loc_packed == target_loc && feat_id == (uint8_t)target_feat) return (int)value;
+    }
+    return -1;
+}
+
+__device__ __forceinline__ int planky_neighbor_territory_label(
+    const uint8_t* obs,
+    int num_tokens,
+    int halfW,
+    int halfH,
+    int rel_x,
+    int rel_y,
+    int current_label,
+    int neighbor_x,
+    int neighbor_y,
+    int forward_feat,
+    int reverse_feat
+) {
+    int forward_transition = planky_find_local_token_value(
+        obs, num_tokens, planky_pack_obs_location(rel_x, rel_y, halfW, halfH), forward_feat
+    );
+    if (forward_transition >= 0) {
+        int from_label = forward_transition / 3;
+        int to_label = forward_transition % 3;
+        if (from_label == current_label) return to_label;
+    }
+
+    int reverse_transition = planky_find_local_token_value(
+        obs, num_tokens, planky_pack_obs_location(neighbor_x, neighbor_y, halfW, halfH), reverse_feat
+    );
+    if (reverse_transition >= 0) {
+        int from_label = reverse_transition / 3;
+        int to_label = reverse_transition % 3;
+        if (to_label == current_label) return from_label;
+    }
+
+    return current_label;
+}
+
+__device__ void planky_apply_territory_alignment(
+    const uint8_t* obs,
+    int num_tokens,
+    PlankyAgentState* state,
+    int territory_here
+) {
+    if (territory_here < 0) return;
+
+    int halfW = d_planky_cfg.obs_half_w;
+    int halfH = d_planky_cfg.obs_half_h;
+    int obsW = halfW * 2 + 1;
+    int obsH = halfH * 2 + 1;
+    int obsArea = obsW * obsH;
+    if (obsArea > CUDA_TEACHER_MAX_OBS_CELLS) return;
+
+    int8_t labels[CUDA_TEACHER_MAX_OBS_CELLS];
+    int16_t queue[CUDA_TEACHER_MAX_OBS_CELLS];
+    for (int i = 0; i < obsArea; i++) labels[i] = -1;
+
+    int center_idx = halfH * obsW + halfW;
+    labels[center_idx] = (int8_t)territory_here;
+    int qhead = 0;
+    int qtail = 0;
+    queue[qtail++] = (int16_t)center_idx;
+
+    const int dx[4] = {0, 0, -1, 1};
+    const int dy[4] = {-1, 1, 0, 0};
+    const int feat_ids[4] = {
+        d_planky_cfg.feat_territory_north,
+        d_planky_cfg.feat_territory_south,
+        d_planky_cfg.feat_territory_west,
+        d_planky_cfg.feat_territory_east,
+    };
+    const int reverse_feat_ids[4] = {
+        d_planky_cfg.feat_territory_south,
+        d_planky_cfg.feat_territory_north,
+        d_planky_cfg.feat_territory_east,
+        d_planky_cfg.feat_territory_west,
+    };
+
+    while (qhead < qtail) {
+        int idx = queue[qhead++];
+        int rel_y = idx / obsW - halfH;
+        int rel_x = idx % obsW - halfW;
+        int current_label = labels[idx];
+
+        for (int dir = 0; dir < 4; dir++) {
+            int neighbor_x = rel_x + dx[dir];
+            int neighbor_y = rel_y + dy[dir];
+            if (!within_obs_shape(neighbor_y, neighbor_x, halfH, halfW)) continue;
+            int neighbor_idx = (neighbor_y + halfH) * obsW + (neighbor_x + halfW);
+            if (labels[neighbor_idx] != -1) continue;
+            labels[neighbor_idx] = (int8_t)planky_neighbor_territory_label(
+                obs,
+                num_tokens,
+                halfW,
+                halfH,
+                rel_x,
+                rel_y,
+                current_label,
+                neighbor_x,
+                neighbor_y,
+                feat_ids[dir],
+                reverse_feat_ids[dir]
+            );
+            queue[qtail++] = (int16_t)neighbor_idx;
+        }
+    }
+
+    int pmx = to_mx(state->pos_x, state->map_w);
+    int pmy = to_my(state->pos_y, state->map_h);
+    for (int i = 0; i < state->num_specials; i++) {
+        PlankySpecialCell* sc = &state->specials[i];
+        if (sc->alignment != 0 || sc->tag == d_planky_cfg.tag_junction) continue;
+
+        int rel_x = sc->mx - pmx;
+        int rel_y = sc->my - pmy;
+        if (!within_obs_shape(rel_y, rel_x, halfH, halfW)) continue;
+        int idx = (rel_y + halfH) * obsW + (rel_x + halfW);
+        if (labels[idx] < 0) continue;
+        sc->alignment = planky_derive_alignment(0, labels[idx]);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Full observation parse (writes to map + self features)
 // ---------------------------------------------------------------------------
@@ -187,6 +318,7 @@ __device__ void planky_parse_observations(
     PlankySelfFeatures* sf
 ) {
     planky_init_self_features(sf);
+    int territory_here = -1;
 
     int halfW = d_planky_cfg.obs_half_w;
     int halfH = d_planky_cfg.obs_half_h;
@@ -213,6 +345,10 @@ __device__ void planky_parse_observations(
 
         // Center cell is self inventory/vibe only — skip map writes (matches Nim).
         if (rel_x == 0 && rel_y == 0) {
+            if (loc_packed == 0xFE && feat_id == d_planky_cfg.feat_territory_here) {
+                territory_here = (int)value;
+                continue;
+            }
             planky_parse_self_feature(sf, feat_id, value);
             continue;
         }
@@ -247,7 +383,7 @@ __device__ void planky_parse_observations(
                         sc->tag = tag_val;
                         // Reset inventory tracking for this step
                         sc->inventory_amount = -1;
-                        // Junctions: clear any aoe_mask-derived alignment (matches Nim:
+                        // Junctions: clear any territory-derived alignment (matches Nim:
                         // territory influence doesn't imply ownership for junctions).
                         // Team tag alignment is preserved.
                         if (tag_val == d_planky_cfg.tag_junction && !sc->team_tag_alignment) {
@@ -276,6 +412,7 @@ __device__ void planky_parse_observations(
         planky_set_seen(state, mx, my);
     }
 
+    planky_apply_territory_alignment(obs, num_tokens, state, territory_here);
     // Reconstruct full inventory values
     planky_reconstruct_self_inventory(sf);
 }

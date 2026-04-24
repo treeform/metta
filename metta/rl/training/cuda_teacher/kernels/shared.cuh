@@ -14,6 +14,7 @@
 #define ASTAR_MAX_OPEN 512
 #define ASTAR_MAX_ITERATIONS 1000
 #define BFS_MAX_STACK 2048
+#define CUDA_TEACHER_MAX_OBS_CELLS 1024
 
 // ---------------------------------------------------------------------------
 // CellCompact: per-cell map data (shared structure)

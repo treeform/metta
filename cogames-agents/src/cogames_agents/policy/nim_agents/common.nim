@@ -120,7 +120,11 @@ type
     lpNorth*: int
     lpSouth*: int
     lastActionMove*: int
-    aoeMask*: int
+    territoryHere*: int
+    territoryNorth*: int
+    territorySouth*: int
+    territoryWest*: int
+    territoryEast*: int
     agentId*: int
     invEnergy*: int
     invCarbon*: int
@@ -241,6 +245,82 @@ proc withinObservationShape*(
       (abs(rowOffset) == rowRadius or abs(colOffset) == colRadius)
 
   rowSq * colRadiusSq + colSq * rowRadiusSq <= rowRadiusSq * colRadiusSq
+
+proc getFeature*(
+  cfg: Config,
+  visible: Table[Location, seq[FeatureValue]],
+  featureId: int,
+  location: Location = Location(x: 0, y: 0)
+): int {.raises: [].}
+
+proc neighborTerritoryLabel(
+  cfg: Config,
+  visible: Table[Location, seq[FeatureValue]],
+  currentLoc: Location,
+  currentLabel: int,
+  neighborLoc: Location,
+  forwardFeatureId: int,
+  reverseFeatureId: int
+): int {.raises: [].} =
+  let forwardTransition = cfg.getFeature(visible, forwardFeatureId, currentLoc)
+  if forwardTransition != -1:
+    let fromLabel = forwardTransition div 3
+    let toLabel = forwardTransition mod 3
+    if fromLabel == currentLabel:
+      return toLabel
+
+  let reverseTransition = cfg.getFeature(visible, reverseFeatureId, neighborLoc)
+  if reverseTransition != -1:
+    let fromLabel = reverseTransition div 3
+    let toLabel = reverseTransition mod 3
+    if toLabel == currentLabel:
+      return fromLabel
+
+  currentLabel
+
+proc reconstructTerritory*(
+  cfg: Config,
+  visible: Table[Location, seq[FeatureValue]]
+): Table[Location, int] {.raises: [].} =
+  let territoryHere = cfg.getFeature(visible, cfg.features.territoryHere)
+  if territoryHere == -1:
+    return
+
+  let
+    center = Location(x: 0, y: 0)
+    rowRadius = cfg.obsHalfHeight()
+    colRadius = cfg.obsHalfWidth()
+    deltas = [
+      (Location(x: 0, y: -1), cfg.features.territoryNorth, cfg.features.territorySouth),
+      (Location(x: 0, y: 1), cfg.features.territorySouth, cfg.features.territoryNorth),
+      (Location(x: -1, y: 0), cfg.features.territoryWest, cfg.features.territoryEast),
+      (Location(x: 1, y: 0), cfg.features.territoryEast, cfg.features.territoryWest),
+    ]
+
+  result[center] = territoryHere
+  var queue = @[center]
+  var queueIndex = 0
+
+  while queueIndex < queue.len:
+    let currentLoc = queue[queueIndex]
+    inc queueIndex
+    let currentLabel = result.getOrDefault(currentLoc, territoryHere)
+    for (delta, forwardFeatureId, reverseFeatureId) in deltas:
+      let neighborLoc = Location(x: currentLoc.x + delta.x, y: currentLoc.y + delta.y)
+      if result.hasKey(neighborLoc):
+        continue
+      if not withinObservationShape(neighborLoc.y, neighborLoc.x, rowRadius, colRadius):
+        continue
+      result[neighborLoc] = neighborTerritoryLabel(
+        cfg,
+        visible,
+        currentLoc,
+        currentLabel,
+        neighborLoc,
+        forwardFeatureId,
+        reverseFeatureId,
+      )
+      queue.add(neighborLoc)
 
 proc parseVisible*(
   cfg: Config,
@@ -644,8 +724,16 @@ proc parseConfig*(environmentConfig: string): Config {.raises: [].} =
         result.features.lpSouth = feature.id
       of "last_action_move":
         result.features.lastActionMove = feature.id
-      of "aoe_mask":
-        result.features.aoeMask = feature.id
+      of "territory:here":
+        result.features.territoryHere = feature.id
+      of "territory:north":
+        result.features.territoryNorth = feature.id
+      of "territory:south":
+        result.features.territorySouth = feature.id
+      of "territory:west":
+        result.features.territoryWest = feature.id
+      of "territory:east":
+        result.features.territoryEast = feature.id
       of "agent_id":
         result.features.agentId = feature.id
       of "inv:energy":
@@ -940,7 +1028,7 @@ proc getFeature*(
   visible: Table[Location,
   seq[FeatureValue]], featureId: int,
   location: Location = Location(x: 0, y: 0)
-): int =
+): int {.raises: [].} =
   ## Get the feature of the visible map.
   for featureValue in visible.getOrDefault(location, @[]):
     if featureValue.featureId == featureId:

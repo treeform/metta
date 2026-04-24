@@ -252,7 +252,11 @@ class CudaPlankyPolicy:
             _get_feat(feat, "team:influence:p2"),
             # Entity
             _get_feat(feat, "remaining_uses"),
-            _get_feat(feat, "aoe_mask"),
+            _get_feat(feat, "territory:here"),
+            _get_feat(feat, "territory:north"),
+            _get_feat(feat, "territory:south"),
+            _get_feat(feat, "territory:west"),
+            _get_feat(feat, "territory:east"),
             _get_feat(feat, "clipped"),
             # Position
             _get_feat(feat, "lp:east"),
