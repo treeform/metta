@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { FormEvent, useState } from "react";
 
 import { Button } from "@observatory/components/Button";
@@ -11,9 +12,15 @@ import { apiPost, SectionHeader } from "../shared";
 export function SubmitPolicyForm({
   leagueId,
   onDone,
+  title = "Submit Policy",
+  variant = "panel",
+  instanceId = "league-submit",
 }: {
   leagueId: string;
   onDone: () => void;
+  title?: string;
+  variant?: "panel" | "inline";
+  instanceId?: string;
 }) {
   const [selectedVersion, setSelectedVersion] =
     useState<PolicyVersionRow | null>(null);
@@ -43,18 +50,26 @@ export function SubmitPolicyForm({
   }
 
   return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5">
-      <SectionHeader>Submit Policy</SectionHeader>
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+    <div
+      className={clsx(
+        variant === "panel" &&
+          "rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5",
+      )}
+    >
+      <SectionHeader>{title}</SectionHeader>
+      <form
+        onSubmit={(e) => void handleSubmit(e)}
+        className={clsx(variant === "panel" ? "space-y-3" : "space-y-2")}
+      >
         <PolicyVersionPickerModal
-          instanceId="league-submit"
+          instanceId={instanceId}
           value={selectedVersion}
           onChange={setSelectedVersion}
           placeholder="Search policies..."
         />
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={!selectedVersion || submitting}>
-            {submitting ? "Submitting..." : "Submit"}
+            {submitting ? "Submitting..." : "Submit to League"}
           </Button>
           {formError && (
             <span className="text-[12px] font-[var(--font-sans)] text-[var(--breaking)]">

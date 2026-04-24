@@ -18,7 +18,7 @@ type GameGroup = {
 };
 
 export function LeaguesList() {
-  const { data, setDetailView } = useV2Explorer();
+  const { data, refreshData, setDetailView } = useV2Explorer();
 
   const divisionsByLeague = useMemo(() => {
     const map = new Map<string, DivisionPublic[]>();
@@ -86,7 +86,7 @@ export function LeaguesList() {
               {group.leagues.length === 1 ? "" : "s"}
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
             {group.leagues.map((l) => (
               <LeagueCard
                 key={l.id}
@@ -94,6 +94,7 @@ export function LeaguesList() {
                 divisions={divisionsByLeague.get(l.id) ?? []}
                 onOpenLeague={() => setDetailView({ type: "league", id: l.id })}
                 onOpenDivision={(id) => setDetailView({ type: "division", id })}
+                onSubmitted={() => void refreshData()}
               />
             ))}
           </div>

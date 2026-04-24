@@ -11,7 +11,7 @@ import { formatDate } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 export function GameDetail({ gameId }: { gameId: string }) {
-  const { data, setDetailView } = useV2Explorer();
+  const { data, refreshData, setDetailView } = useV2Explorer();
   const game = data.games.find((g) => g.id === gameId);
 
   const leagues = useMemo(
@@ -56,7 +56,7 @@ export function GameDetail({ gameId }: { gameId: string }) {
             No leagues for this game.
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
             {leagues.map((l) => (
               <LeagueCard
                 key={l.id}
@@ -64,6 +64,7 @@ export function GameDetail({ gameId }: { gameId: string }) {
                 divisions={divisionsByLeague.get(l.id) ?? []}
                 onOpenLeague={() => setDetailView({ type: "league", id: l.id })}
                 onOpenDivision={(id) => setDetailView({ type: "division", id })}
+                onSubmitted={() => void refreshData()}
               />
             ))}
           </div>
