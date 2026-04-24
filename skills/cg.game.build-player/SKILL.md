@@ -15,7 +15,8 @@ starts with prior-art mining and ends with a local gauntlet that is strong enoug
 This is the player/policy branch of the `cg.game` suite. Use it after the mission rules are stable. If the work is
 really about creating a new game or overhauling game mechanics/content, start with `cg.game.new-game` or
 `cg.game.build-game` instead. Use it once the game package already runs and the remaining risk is policy quality rather
-than game definition.
+than game definition. If the work is mostly migrating an existing player to a changed compat surface, use
+`cg.game.upgrade-player` instead.
 
 Run this loop in the repo that owns the game or policy. If the game lives in a standalone `cogame-*` fork, do the player
 work there and treat Metta as thin host-integration glue only.

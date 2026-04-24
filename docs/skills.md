@@ -34,6 +34,8 @@ Top-level `cg.game.` entrypoints:
 - `cg.game.new-game` for defining a new mettagrid game's rules contract, engine fit, and variant plan
 - `cg.game.build-game` for turning a known contract into a playable package, assets, tests, and variant tree
 - `cg.game.build-player` for policy work on a stable game through audit, profiling, gap analysis, and scrimmages
+- `cg.game.upgrade-game` for migrating an existing game contract and thin host integrations to a new compat surface
+- `cg.game.upgrade-player` for migrating existing players or policies to a new compat surface without keeping old shims
 
 - Prefer the shared prefixes above; only use `n.` for clearly personal skills.
 - If a skill touches multiple domains, pick the most central intent.

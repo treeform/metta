@@ -10,6 +10,7 @@ description: >-
 
 New mettagrid games are built in standalone `cogame-*` repos that fork
 [Metta-AI/cogame](https://github.com/Metta-AI/cogame). Do not build new games inside the metta monorepo.
+If the game already exists and just needs a compat migration, use `cg.game.upgrade-game` instead.
 
 ## Carry Forward Recent Lessons
 

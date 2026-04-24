@@ -1,0 +1,4 @@
+interface:
+  display_name: "Upgrade Game"
+  short_description: "Upgrade a CoGames game and host code for new compat"
+  default_prompt: "Upgrade this game and its host integrations to the latest compat version and remove old compat paths."

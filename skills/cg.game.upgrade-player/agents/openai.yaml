@@ -1,0 +1,4 @@
+interface:
+  display_name: "Upgrade Player"
+  short_description: "Upgrade a CoGames player or policy to a new compat surface"
+  default_prompt: "Upgrade this player or policy to the latest game compat version and remove old compat paths."
