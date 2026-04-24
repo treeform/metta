@@ -154,3 +154,59 @@ describe("Repo error handling", () => {
     expect(redirect).toHaveBeenCalledWith("/observatory/home");
   });
 });
+
+describe("Repo match queries", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("chunks, deduplicates, and slices large policy version filters", async () => {
+    const policyVersionIds = Array.from(
+      { length: 201 },
+      (_, index) =>
+        `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    );
+    const responses = [
+      [
+        { id: "older", created_at: "2026-04-24T00:00:00.000Z" },
+        { id: "middle", created_at: "2026-04-24T00:01:00.000Z" },
+      ],
+      [
+        { id: "newest", created_at: "2026-04-24T00:02:00.000Z" },
+        { id: "middle", created_at: "2026-04-24T00:01:00.000Z" },
+      ],
+      [{ id: "oldest", created_at: "2026-04-23T23:59:00.000Z" }],
+    ];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(input.toString());
+      const ids = url.searchParams.getAll("policy_version_ids");
+      expect(ids.length).toBeGreaterThan(0);
+      expect(ids.length).toBeLessThanOrEqual(100);
+      expect(url.toString().length).toBeLessThan(8000);
+      return new Response(
+        JSON.stringify(
+          responses.shift()!.map((match) => ({
+            ...match,
+            players: [],
+            season_name: "arena",
+            pool_name: "main",
+            status: "completed",
+          })),
+        ),
+        { status: 200, statusText: "OK" },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const repo = new Repo("https://example.invalid");
+    const matches = await repo.getSeasonMatches("arena", {
+      limit: 2,
+      offset: 1,
+      policy_version_ids: policyVersionIds,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(matches.map((match) => match.id)).toEqual(["middle", "older"]);
+  });
+});

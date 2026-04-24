@@ -184,6 +184,7 @@ export type RequestLogEntry = {
 export type OnRequestCallback = (entry: RequestLogEntry) => void;
 
 let nextRequestId = 0;
+const MAX_MATCH_POLICY_VERSION_IDS_PER_REQUEST = 100;
 const TRANSIENT_OUTAGE_MESSAGE =
   "Observatory is temporarily unreachable — please try again in a moment.";
 const BAD_GATEWAY_FALLBACK_MESSAGE =
@@ -875,6 +876,46 @@ export class Repo {
       policy_version_ids?: string[];
     },
   ): Promise<SeasonMatchSummary[]> {
+    const policyVersionIds = params?.policy_version_ids;
+    if (
+      policyVersionIds &&
+      policyVersionIds.length > MAX_MATCH_POLICY_VERSION_IDS_PER_REQUEST
+    ) {
+      const requestedLimit = params.limit ?? 50;
+      const requestedOffset = params.offset ?? 0;
+      const requests: Promise<SeasonMatchSummary[]>[] = [];
+      for (
+        let start = 0;
+        start < policyVersionIds.length;
+        start += MAX_MATCH_POLICY_VERSION_IDS_PER_REQUEST
+      ) {
+        requests.push(
+          this.getSeasonMatches(seasonName, {
+            ...params,
+            limit: requestedLimit + requestedOffset,
+            offset: 0,
+            policy_version_ids: policyVersionIds.slice(
+              start,
+              start + MAX_MATCH_POLICY_VERSION_IDS_PER_REQUEST,
+            ),
+          }),
+        );
+      }
+
+      const matches = [
+        ...new Map(
+          (await Promise.all(requests))
+            .flat()
+            .map((match) => [match.id, match] as const),
+        ).values(),
+      ].sort(
+        (left, right) =>
+          right.created_at.localeCompare(left.created_at) ||
+          right.id.localeCompare(left.id),
+      );
+      return matches.slice(requestedOffset, requestedOffset + requestedLimit);
+    }
+
     const searchParams = new URLSearchParams();
     if (params?.limit !== undefined)
       searchParams.append("limit", params.limit.toString());
