@@ -878,7 +878,7 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'test'" },
     { name = "softmax-cli", editable = "packages/softmax-cli" },
     { name = "torch", marker = "extra == 'neural'" },
-    { name = "tribalcog", marker = "extra == 'tribalcog'", git = "https://github.com/Metta-AI/cogame-tribal.git" },
+    { name = "tribalcog", marker = "extra == 'tribalcog'", git = "https://github.com/Metta-AI/cogame-tribal.git?rev=7aa556bc9e0d733f30e5e5043d229c4a5ca03ad5" },
     { name = "typer", specifier = ">=0.19.2" },
     { name = "uvicorn", specifier = ">=0.34.0" },
     { name = "werecog", marker = "extra == 'werecog'", git = "https://github.com/Metta-AI/cogame-werecog.git" },
@@ -6019,7 +6019,7 @@ wheels = [
 [[package]]
 name = "tribalcog"
 version = "0.1.2"
-source = { git = "https://github.com/Metta-AI/cogame-tribal.git#506671d9eb79fcccb2293e9dc546ad6be7c4324b" }
+source = { git = "https://github.com/Metta-AI/cogame-tribal.git?rev=7aa556bc9e0d733f30e5e5043d229c4a5ca03ad5#7aa556bc9e0d733f30e5e5043d229c4a5ca03ad5" }
 dependencies = [
     { name = "gymnasium" },
     { name = "numpy" },
