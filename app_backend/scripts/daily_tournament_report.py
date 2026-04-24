@@ -21,8 +21,6 @@ import argparse
 import json
 import logging
 import os
-import subprocess
-import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -38,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 SECRETS_REGION = "us-east-1"
 SECRET_IDS = {
+    "STATS_DB_URI": "observatory/readonly-db-uri",
     "TOURNAMENT_REPORT_DOC_ID": "google/tournament-report-doc-id",
     "GOOGLE_CREDENTIALS_JSON": "google/tournament-report-service-account-json",
 }
@@ -720,27 +719,16 @@ def generate_report(date_str: str, top_n: int = 10) -> DailyReport:
 
 
 def _fetch_secret(secret_id: str) -> str:
-    result = subprocess.run(
-        [
-            "aws",
-            "secretsmanager",
-            "get-secret-value",
-            "--secret-id",
-            secret_id,
-            "--query",
-            "SecretString",
-            "--output",
-            "text",
-            "--region",
-            SECRETS_REGION,
-        ],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        print(f"warning: failed to fetch secret {secret_id}: {result.stderr.strip()}", file=sys.stderr)
+    import boto3  # noqa: PLC0415
+    from botocore.exceptions import BotoCoreError, ClientError  # noqa: PLC0415
+
+    try:
+        client = boto3.client("secretsmanager", region_name=SECRETS_REGION)
+        response = client.get_secret_value(SecretId=secret_id)
+    except (BotoCoreError, ClientError) as e:
+        logger.warning("failed to fetch secret %s: %s", secret_id, e)
         return ""
-    return result.stdout.strip()
+    return response["SecretString"]
 
 
 def _ensure_secrets() -> None:
@@ -777,6 +765,8 @@ def main() -> None:
     parser.add_argument("--json", dest="as_json", action="store_true", help="Output raw JSON instead of formatted text")
     args = parser.parse_args()
 
+    _ensure_secrets()
+
     report = generate_report(args.date, top_n=args.top_n)
 
     if args.as_json:
@@ -788,9 +778,6 @@ def main() -> None:
 
     if args.dry_run:
         return
-
-    if not args.doc_id:
-        _ensure_secrets()
 
     doc_id = args.doc_id or os.environ.get("TOURNAMENT_REPORT_DOC_ID", "")
     if not doc_id:
