@@ -26,7 +26,8 @@ def test_cogames_pyproject_matches_standalone_game_manifest() -> None:
         if name not in COGAMES_NON_STANDALONE_EXTRAS
     }
     expected_standalone_sources = {
-        install.package_name: install.source.model_dump(mode="python") for install in STANDALONE_GAMES.values()
+        install.package_name: install.source.model_dump(mode="python", exclude_none=True)
+        for install in STANDALONE_GAMES.values()
     }
 
     assert actual_standalone_extras == expected_standalone_extras
