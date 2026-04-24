@@ -11,7 +11,7 @@ COPY . .
 
 # Install only the lightweight runtime deps the report script needs.
 # Skip `pip install -e app_backend` to avoid cogames → mettagrid C++ build.
-RUN pip install sqlmodel psycopg[binary] pydantic-settings alembic \
+RUN pip install sqlmodel psycopg[binary] pydantic-settings alembic fastapi \
     google-api-python-client google-auth
 
 ENV PYTHONPATH="/app/app_backend/src:/app"
