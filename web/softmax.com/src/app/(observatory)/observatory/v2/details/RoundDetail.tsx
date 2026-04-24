@@ -19,7 +19,6 @@ import {
   StatusDot,
   toneForStatus,
 } from "../components/primitives";
-import { useMyOverview } from "../hooks/useMyOverview";
 import { apiGet, formatDate } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
@@ -28,7 +27,7 @@ type RankedResult = RoundResultPublic & {
 };
 
 export function RoundDetail({ roundId }: { roundId: string }) {
-  const { data, setActiveTab, setDetailView } = useV2Explorer();
+  const { data, myOverview, setActiveTab, setDetailView } = useV2Explorer();
   const [detail, setDetail] = useState<RoundDetailPublic | null>(null);
   const [poolDetails, setPoolDetails] = useState<
     Record<string, PoolDetailPublic>
@@ -39,7 +38,6 @@ export function RoundDetail({ roundId }: { roundId: string }) {
   const [loading, setLoading] = useState(true);
   const [selectedPoolId, setSelectedPoolId] = useState<string | null>(null);
 
-  const myOverview = useMyOverview();
   const mineIds = useMemo(() => {
     const s = new Set<string>();
     for (const p of myOverview.data?.players ?? []) s.add(p.id);

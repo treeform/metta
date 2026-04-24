@@ -2,7 +2,12 @@
 
 import clsx from "clsx";
 import type { ReactElement, ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 
+import type { PlayerResponse } from "@observatory/lib/api";
+
+import { PlayerSelector } from "./components/PlayerSelector";
 import { NavIcon, type NavIconName, PageTitle } from "./components/primitives";
 import { DivisionDetail } from "./details/DivisionDetail";
 import { EpisodeRequestDetail } from "./details/EpisodeRequestDetail";
@@ -13,6 +18,7 @@ import { PlayerDetail, resolvePlayerName } from "./details/PlayerDetail";
 import { PoolDetail } from "./details/PoolDetail";
 import { RoundDetail } from "./details/RoundDetail";
 import { useExpandableRows } from "./hooks/useExpandableRows";
+import { useMyOverview } from "./hooks/useMyOverview";
 import { YouTab } from "./YouTab";
 import { DivisionMembersList } from "./lists/DivisionMembersList";
 import { DivisionsList } from "./lists/DivisionsList";
@@ -31,6 +37,10 @@ import {
 import { useV2ExplorerData } from "./useV2ExplorerData";
 import { useV2ExplorerHashState } from "./useV2ExplorerHashState";
 import "./v2.css";
+
+const SELECTED_PLAYER_STORAGE_KEY = "observatory:v2:selected-player-id";
+const PLAYER_SELECTOR_PORTAL_ID = "observatory-v2-player-selector-slot";
+const EMPTY_PLAYERS: PlayerResponse[] = [];
 
 type TabConfig = {
   key: TabKey;
@@ -209,15 +219,59 @@ export function V2Explorer() {
   const { activeTab, setActiveTab, detailView, setDetailView } =
     useV2ExplorerHashState();
   const { data, loading, refreshing, error, refreshData } = useV2ExplorerData();
+  const myState = useMyOverview();
   const {
     expandedIds: expandedRoundIds,
     setExpandedIds: setExpandedRoundIds,
     reset: resetExpandedRounds,
   } = useExpandableRows<string>();
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : window.localStorage.getItem(SELECTED_PLAYER_STORAGE_KEY),
+  );
+  const [playerSelectorPortalTarget, setPlayerSelectorPortalTarget] =
+    useState<HTMLElement | null>(null);
 
   const detail = detailView ? DETAILS_BY_TYPE[detailView.type] : null;
   const activeTabConfig = TABS_BY_KEY[activeTab];
   const effectiveTab = detail ? detail.tab : activeTab;
+  const players = myState.data?.players ?? EMPTY_PLAYERS;
+  const selectedPlayer = useMemo(
+    () => players.find((p) => p.id === selectedPlayerId) ?? null,
+    [players, selectedPlayerId],
+  );
+
+  useEffect(() => {
+    if (!myState.data) return;
+    if (players.length === 0) {
+      setSelectedPlayerId(null);
+      return;
+    }
+    if (selectedPlayerId && players.some((p) => p.id === selectedPlayerId)) {
+      return;
+    }
+    const preferred = players.find((p) => p.is_default) ?? players[0];
+    setSelectedPlayerId(preferred.id);
+  }, [myState.data, players, selectedPlayerId]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (selectedPlayerId) {
+      window.localStorage.setItem(
+        SELECTED_PLAYER_STORAGE_KEY,
+        selectedPlayerId,
+      );
+    } else {
+      window.localStorage.removeItem(SELECTED_PLAYER_STORAGE_KEY);
+    }
+  }, [selectedPlayerId]);
+
+  useEffect(() => {
+    setPlayerSelectorPortalTarget(
+      document.getElementById(PLAYER_SELECTOR_PORTAL_ID),
+    );
+  }, []);
 
   function navBadge(countKey: keyof V2ExplorerData | undefined): number | null {
     if (!countKey || !data) return null;
@@ -243,6 +297,10 @@ export function V2Explorer() {
 
     const contextValue: V2ExplorerContextValue = {
       data,
+      myOverview: myState,
+      selectedPlayer,
+      selectedPlayerId,
+      setSelectedPlayerId,
       refreshData,
       setActiveTab,
       setDetailView,
@@ -255,6 +313,44 @@ export function V2Explorer() {
       <V2ExplorerProvider value={contextValue}>
         {detail ? detail.component(detailView!.id) : <TabComponent />}
       </V2ExplorerProvider>
+    );
+  }
+
+  function onPlayerCreated(player: PlayerResponse) {
+    setSelectedPlayerId(player.id);
+    myState.refresh();
+    void refreshData();
+  }
+
+  function renderPlayerControl(): ReactNode {
+    if (myState.loading) {
+      return (
+        <span className="text-[12px] text-[var(--fg-muted)] italic">
+          Loading player...
+        </span>
+      );
+    }
+    if (myState.error) {
+      return (
+        <span className="text-[12px] text-[var(--err)]">
+          Player unavailable
+        </span>
+      );
+    }
+    if (players.length === 0) {
+      return (
+        <span className="text-[12px] text-[var(--fg-muted)] italic">
+          No player
+        </span>
+      );
+    }
+    return (
+      <PlayerSelector
+        players={players}
+        selectedPlayer={selectedPlayer}
+        onSelectPlayer={setSelectedPlayerId}
+        onPlayerCreated={onPlayerCreated}
+      />
     );
   }
 
@@ -321,6 +417,12 @@ export function V2Explorer() {
 
   return (
     <div className="observatory-v2 flex h-[calc(100dvh-2.75rem-1px)] bg-[var(--bg)] text-[var(--fg)]">
+      {playerSelectorPortalTarget
+        ? createPortal(
+            <div className="observatory-v2">{renderPlayerControl()}</div>,
+            playerSelectorPortalTarget,
+          )
+        : null}
       <aside className="flex w-[208px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
         <div className="px-4 pt-5 pb-3">
           <div className="text-[18px] leading-tight text-[var(--ink)]">

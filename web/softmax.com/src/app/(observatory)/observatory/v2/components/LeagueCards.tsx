@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import type { MouseEvent, ReactNode } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { useMemo, useState } from "react";
 
 import type {
@@ -152,10 +152,19 @@ function CardShell({
   children: ReactNode;
 }) {
   if (onClick) {
+    const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+      if (e.target !== e.currentTarget) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        onClick();
+      }
+    };
     return (
-      <button
-        type="button"
+      <div
+        role="button"
+        tabIndex={0}
         onClick={onClick}
+        onKeyDown={onKeyDown}
         className={clsx(
           "standing-card relative flex flex-col gap-2 p-3 text-left transition-all focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] focus-visible:outline-none",
           className,
@@ -163,7 +172,7 @@ function CardShell({
         style={style}
       >
         {children}
-      </button>
+      </div>
     );
   }
   return (

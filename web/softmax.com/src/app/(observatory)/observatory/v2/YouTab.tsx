@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type {
   CompetitionEventPublic,
@@ -22,39 +22,19 @@ import {
 } from "./components/LeagueCards";
 import { useLeagueLadders } from "./hooks/useLeagueLadders";
 import type { MyOverview } from "./hooks/useMyOverview";
-import { useMyOverview } from "./hooks/useMyOverview";
 import { apiPost } from "./shared";
 import { useV2Explorer } from "./V2ExplorerContext";
 
 const ACTIVITY_LIMIT = 20;
 
 export function YouTab() {
-  const { data: explorerData, refreshData } = useV2Explorer();
-  const myState = useMyOverview();
-
-  const players = myState.data?.players ?? [];
-  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (players.length === 0) {
-      setSelectedPlayerId(null);
-      return;
-    }
-    if (
-      selectedPlayerId != null &&
-      players.some((p) => p.id === selectedPlayerId)
-    ) {
-      return;
-    }
-    const preferred = players.find((p) => p.is_default) ?? players[0] ?? null;
-    setSelectedPlayerId(preferred?.id ?? null);
-  }, [players, selectedPlayerId]);
-
-  const selectedPlayer = useMemo(
-    () => players.find((p) => p.id === selectedPlayerId) ?? null,
-    [players, selectedPlayerId],
-  );
-
+  const {
+    data: explorerData,
+    refreshData,
+    myOverview: myState,
+    selectedPlayer,
+    setSelectedPlayerId,
+  } = useV2Explorer();
   const onSubmitted = () => {
     void refreshData();
     myState.refresh();
@@ -65,9 +45,7 @@ export function YouTab() {
       my={myState.data}
       loading={myState.loading}
       error={myState.error}
-      players={players}
       selectedPlayer={selectedPlayer}
-      onSelectPlayer={setSelectedPlayerId}
       leagues={explorerData.leagues}
       publicEvents={explorerData.events}
       onSubmitted={onSubmitted}
@@ -80,161 +58,11 @@ export function YouTab() {
   );
 }
 
-function PlayerSelector({
-  players,
-  selectedPlayer,
-  onSelectPlayer,
-  onPlayerCreated,
-}: {
-  players: PlayerResponse[];
-  selectedPlayer: PlayerResponse | null;
-  onSelectPlayer: (id: string) => void;
-  onPlayerCreated: (p: PlayerResponse) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDocClick = (event: MouseEvent) => {
-      if (!rootRef.current) return;
-      if (!rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-        setAdding(false);
-        setError(null);
-      }
-    };
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, [open]);
-
-  const handleCreate = async () => {
-    const trimmed = newName.trim();
-    if (!trimmed) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const created = await apiPost<PlayerResponse>("/players", {
-        name: trimmed,
-      });
-      onPlayerCreated(created);
-      setNewName("");
-      setAdding(false);
-      setOpen(false);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="relative" ref={rootRef}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-2 rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--ink)] hover:bg-[var(--surface-alt)] focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] focus-visible:outline-none"
-      >
-        <span className="eyebrow text-[10px] text-[var(--fg-muted)]">
-          Player
-        </span>
-        <span className="font-semibold">
-          {selectedPlayer ? selectedPlayer.name : "Select player"}
-        </span>
-        <span className="text-[var(--fg-subtle)]">▾</span>
-      </button>
-      {open ? (
-        <div className="absolute top-[calc(100%+6px)] right-0 z-30 min-w-[220px] overflow-hidden rounded-[4px] border border-[var(--border)] bg-[var(--surface)] shadow-lg">
-          {players.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => {
-                onSelectPlayer(p.id);
-                setOpen(false);
-              }}
-              className={clsx(
-                "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[13px] hover:bg-[var(--surface-alt)]",
-                selectedPlayer?.id === p.id &&
-                  "bg-[var(--accent-soft)] text-[var(--ink)]",
-              )}
-            >
-              <span className="font-semibold">{p.name}</span>
-              {p.is_default ? <Chip tone="info">Default</Chip> : null}
-            </button>
-          ))}
-          <div className="border-t border-[var(--border)]">
-            {adding ? (
-              <div className="flex flex-col gap-2 p-3">
-                <input
-                  autoFocus
-                  value={newName}
-                  disabled={saving}
-                  placeholder="Player name"
-                  onChange={(e) => setNewName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void handleCreate();
-                    if (e.key === "Escape") {
-                      setAdding(false);
-                      setNewName("");
-                      setError(null);
-                    }
-                  }}
-                  className="rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-[13px] focus:border-[var(--accent-strong)] focus:outline-none"
-                />
-                {error ? (
-                  <span className="text-[11px] text-[var(--err)]">{error}</span>
-                ) : null}
-                <div className="flex justify-end gap-2">
-                  <Btn
-                    tone="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setAdding(false);
-                      setNewName("");
-                      setError(null);
-                    }}
-                    disabled={saving}
-                  >
-                    Cancel
-                  </Btn>
-                  <Btn
-                    tone="primary"
-                    size="sm"
-                    onClick={() => void handleCreate()}
-                    disabled={saving || !newName.trim()}
-                  >
-                    {saving ? "Saving…" : "Add"}
-                  </Btn>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setAdding(true)}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] font-semibold text-[var(--accent-strong)] hover:bg-[var(--surface-alt)]"
-              >
-                + Add Player
-              </button>
-            )}
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 function OverviewBody({
   my,
   loading,
   error,
-  players,
   selectedPlayer,
-  onSelectPlayer,
   leagues,
   publicEvents,
   onSubmitted,
@@ -243,9 +71,7 @@ function OverviewBody({
   my: MyOverview | null;
   loading: boolean;
   error: Error | null;
-  players: PlayerResponse[];
   selectedPlayer: PlayerResponse | null;
-  onSelectPlayer: (id: string) => void;
   leagues: LeaguePublic[];
   publicEvents: CompetitionEventPublic[];
   onSubmitted: () => void;
@@ -292,19 +118,11 @@ function OverviewBody({
   );
 
   return (
-    <div className="grid min-h-full grid-cols-1 gap-0 md:grid-cols-[1fr_280px]">
+    <div className="grid min-h-full grid-cols-1 gap-0 md:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-h-full bg-[var(--bg)] md:border-r md:border-[var(--border)]">
         <NewsFeed currentPlayerId={selectedPlayer.id} events={activityEvents} />
       </div>
       <div className="min-h-full space-y-4 bg-[var(--surface)] px-4 pt-4 md:pt-5">
-        {players.length > 1 && (
-          <PlayerSelector
-            players={players}
-            selectedPlayer={selectedPlayer}
-            onSelectPlayer={onSelectPlayer}
-            onPlayerCreated={onPlayerCreated}
-          />
-        )}
         <LeagueCardsPanel
           player={selectedPlayer}
           leagues={leagues}
@@ -825,19 +643,23 @@ function NewsFeed({
   return (
     <section className="px-5 py-4 md:px-6 md:py-5">
       <div className="mb-6 border-b border-[var(--border)] pb-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <h1 className="text-[32px] leading-tight text-[var(--ink)]">
-            News Feed
-          </h1>
-          <span className="text-[11px] text-[var(--fg-subtle)]">
-            {events.length} recent
-          </span>
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-[32px] leading-tight text-[var(--ink)]">
+              News Feed
+            </h1>
+            <p className="prose-serif mt-1 text-[13px] leading-relaxed text-[var(--fg-muted)] italic">
+              Real competition events for this player — placements, round
+              completions, and policy issues across {activeLeagueCount}{" "}
+              {activeLeagueCount === 1 ? "league" : "leagues"}.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center">
+            <span className="text-[11px] text-[var(--fg-subtle)]">
+              {events.length} recent
+            </span>
+          </div>
         </div>
-        <p className="prose-serif mt-1 text-[13px] leading-relaxed text-[var(--fg-muted)] italic">
-          Real competition events for this player — placements, round
-          completions, and policy issues across {activeLeagueCount}{" "}
-          {activeLeagueCount === 1 ? "league" : "leagues"}.
-        </p>
       </div>
       {events.length === 0 ? (
         <div className="border-y border-dashed border-[var(--border)] py-8 text-center text-[13px] text-[var(--text-muted)] italic">

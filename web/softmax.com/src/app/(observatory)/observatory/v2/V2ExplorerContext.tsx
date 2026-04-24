@@ -8,10 +8,24 @@ import {
   useContext,
 } from "react";
 
+import type { PlayerResponse } from "@observatory/lib/api";
+
+import type { MyOverview } from "./hooks/useMyOverview";
 import type { DetailView, TabKey, V2ExplorerData } from "./types";
+
+export type MyOverviewState = {
+  data: MyOverview | null;
+  loading: boolean;
+  error: Error | null;
+  refresh: () => void;
+};
 
 export type V2ExplorerContextValue = {
   data: V2ExplorerData;
+  myOverview: MyOverviewState;
+  selectedPlayer: PlayerResponse | null;
+  selectedPlayerId: string | null;
+  setSelectedPlayerId: Dispatch<SetStateAction<string | null>>;
   refreshData: () => Promise<void>;
   setActiveTab: (tab: TabKey) => void;
   setDetailView: (detail: DetailView | null) => void;

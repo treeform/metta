@@ -9,15 +9,12 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { V2ExplorerProvider } from "./V2ExplorerContext";
+import type { PlayerResponse } from "@observatory/lib/api";
+
+import { type MyOverviewState, V2ExplorerProvider } from "./V2ExplorerContext";
 import type { V2ExplorerData } from "./types";
 import { YouTab } from "./YouTab";
 import { useLeagueLadders } from "./hooks/useLeagueLadders";
-import { useMyOverview } from "./hooks/useMyOverview";
-
-vi.mock("./hooks/useMyOverview", () => ({
-  useMyOverview: vi.fn(),
-}));
 
 vi.mock("./hooks/useLeagueLadders", () => ({
   useLeagueLadders: vi.fn(),
@@ -33,17 +30,16 @@ describe("YouTab", () => {
     const refreshData = vi.fn(async () => {});
     const setActiveTab = vi.fn();
     const setDetailView = vi.fn();
+    const selectedPlayer = {
+      id: "player_ada",
+      name: "Ada",
+      is_default: true,
+      created_at: "2026-04-23T10:00:00Z",
+    } as unknown as PlayerResponse;
 
-    vi.mocked(useMyOverview).mockReturnValue({
+    const myOverview = {
       data: {
-        players: [
-          {
-            id: "player_ada",
-            name: "Ada",
-            is_default: true,
-            created_at: "2026-04-23T10:00:00Z",
-          },
-        ],
+        players: [selectedPlayer],
         policyVersions: [],
         submissions: [
           {
@@ -124,7 +120,7 @@ describe("YouTab", () => {
       loading: false,
       error: null,
       refresh: vi.fn(),
-    } as unknown as ReturnType<typeof useMyOverview>);
+    } as unknown as MyOverviewState;
 
     vi.mocked(useLeagueLadders).mockReturnValue({
       data: {
@@ -222,6 +218,10 @@ describe("YouTab", () => {
       <V2ExplorerProvider
         value={{
           data,
+          myOverview,
+          selectedPlayer,
+          selectedPlayerId: selectedPlayer.id,
+          setSelectedPlayerId: vi.fn(),
           refreshData,
           setActiveTab,
           setDetailView,

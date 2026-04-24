@@ -1,5 +1,6 @@
 "use client";
 
+import type { KeyboardEvent } from "react";
 import { useMemo } from "react";
 
 import type { V2EpisodeRequestRow } from "@observatory/lib/api";
@@ -132,13 +133,25 @@ export function EpisodeCard({
     return <div className="match w-full p-4">{body}</div>;
   }
 
+  const inspectEpisode = () =>
+    setDetailView({ type: "episode-request", id: ep.id });
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      inspectEpisode();
+    }
+  };
+
   return (
-    <button
-      type="button"
-      onClick={() => setDetailView({ type: "episode-request", id: ep.id })}
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={inspectEpisode}
+      onKeyDown={onKeyDown}
       className="match w-full p-4 text-left transition-colors hover:border-[var(--border-strong)]"
     >
       {body}
-    </button>
+    </div>
   );
 }

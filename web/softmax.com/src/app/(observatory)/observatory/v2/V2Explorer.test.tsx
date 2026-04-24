@@ -14,6 +14,7 @@ import { V2Explorer } from "./V2Explorer";
 
 const FETCH_RESPONSES = new Map<string, unknown>([
   ["/api/observatory/v2/schema?include_counts=true", { tables: [] }],
+  ["/api/observatory/players", []],
   [
     "/api/observatory/v2/env-configs?limit=200",
     [
@@ -27,6 +28,7 @@ const FETCH_RESPONSES = new Map<string, unknown>([
     ],
   ],
   ["/api/observatory/v2/policy-versions?limit=200", []],
+  ["/api/observatory/v2/policy-versions?limit=200&mine=true", []],
   [
     "/api/observatory/v2/games",
     [
@@ -53,14 +55,35 @@ const FETCH_RESPONSES = new Map<string, unknown>([
   ["/api/observatory/v2/episode-requests", []],
 ]);
 
+function stubLocalStorage() {
+  const values = new Map<string, string>();
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: vi.fn((key: string) => values.get(key) ?? null),
+      setItem: vi.fn((key: string, value: string) => {
+        values.set(key, value);
+      }),
+      removeItem: vi.fn((key: string) => {
+        values.delete(key);
+      }),
+      clear: vi.fn(() => {
+        values.clear();
+      }),
+    },
+  });
+}
+
 describe("V2Explorer", () => {
   afterEach(() => {
     cleanup();
+    window.localStorage.clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
   it("renders the Softmax Universe shell and reveals the round creation form", async () => {
+    stubLocalStorage();
     const fetchMock = vi.fn((input: string | URL | Request) => {
       const url = typeof input === "string" ? input : input.toString();
       const body = FETCH_RESPONSES.get(url);
@@ -76,7 +99,7 @@ describe("V2Explorer", () => {
 
     const { container } = render(<V2Explorer />);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(14));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
 
     const shell = container.firstElementChild;
     if (!(shell instanceof HTMLElement)) {

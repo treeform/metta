@@ -847,6 +847,10 @@ const DesktopTopNav: FC<{
       className="flex shrink-0 items-center gap-1.5"
       data-testid="desktop-top-nav-controls"
     >
+      <div
+        id="observatory-v2-player-selector-slot"
+        className="flex items-center"
+      />
       <UtilityTooltip label="Help">
         <HelpMenuButton
           apiBaseUrl={apiBaseUrl}
