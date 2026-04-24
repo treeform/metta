@@ -8,7 +8,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
-from metta.app_backend.auth import AuthContext
+from metta.app_backend.auth import AuthContext, can_access_team_routes
 from metta.app_backend.database import db_session
 from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.policies import PolicyVersion
@@ -56,7 +56,6 @@ router = APIRouter(tags=["v2"])
 _get_game = make_public_id_getter(Game, Game.game_id, "Game")
 _get_mod = make_public_id_getter(Mod, Mod.mod_id, "Mod")
 _get_league = make_public_id_getter(League, League.league_id, "League")
-_get_policy_version = make_public_id_getter(PolicyVersion, PolicyVersion.id, "Policy version")
 
 
 async def _load_submission(session, submission_id: UUID) -> LeagueSubmission:
@@ -184,20 +183,26 @@ async def create_league_submission(
     user: AuthContext = TEAM_AUTH,
 ) -> LeagueSubmission:
     league = await _get_league(request.league_id)
-    policy_version = await _get_policy_version(request.policy_version_id)
 
     async with db_session() as session:
+        pv_stmt = (
+            select(PolicyVersion)
+            .options(selectinload(PolicyVersion.policy))
+            .where(PolicyVersion.id == request.policy_version_id)
+        )
+        policy_version = await load_scalar_or_404(session, pv_stmt, "Policy version", request.policy_version_id)
+        if policy_version.policy.user_id != user.id and not can_access_team_routes(user):
+            raise HTTPException(status_code=403, detail="Cannot submit another user's policy version")
         if await policy_version_has_active_league_policy_membership(session, league.id, policy_version.id):
             raise HTTPException(
                 status_code=409,
                 detail=f"policy version {policy_version.id} already has an active membership in this league",
             )
         if policy_version.player_id is None:
-            default_player = await get_or_create_default_player(session, user)
-            pv_stmt = select(PolicyVersion).where(PolicyVersion.id == policy_version.id)
-            pv_row = (await session.execute(pv_stmt)).scalar_one()
-            pv_row.player_id = default_player.player_id
-            session.add(pv_row)
+            policy_owner = AuthContext(id=policy_version.policy.user_id, email="")
+            default_player = await get_or_create_default_player(session, policy_owner)
+            policy_version.player_id = default_player.player_id
+            session.add(policy_version)
         submission = LeagueSubmission(
             league_id=league.id,
             policy_version_id=policy_version.id,

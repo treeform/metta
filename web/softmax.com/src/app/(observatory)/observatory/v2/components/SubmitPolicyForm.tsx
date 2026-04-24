@@ -1,8 +1,9 @@
 "use client";
 
 import clsx from "clsx";
-import { FormEvent, useState } from "react";
+import { FormEvent, use, useState } from "react";
 
+import { AppContext } from "@observatory-app/AppContext";
 import { Button } from "@observatory/components/Button";
 import { PolicyVersionPickerModal } from "@observatory/components/PolicyVersionPickerModal";
 import type { PolicyVersionRow } from "@observatory/lib/api";
@@ -22,8 +23,11 @@ export function SubmitPolicyForm({
   variant?: "panel" | "inline";
   instanceId?: string;
 }) {
+  const { isSoftmaxTeamMember } = use(AppContext);
   const [selectedVersion, setSelectedVersion] =
     useState<PolicyVersionRow | null>(null);
+  const [includeOtherUserPolicies, setIncludeOtherUserPolicies] =
+    useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -66,7 +70,24 @@ export function SubmitPolicyForm({
           value={selectedVersion}
           onChange={setSelectedVersion}
           placeholder="Search policies..."
+          mineOnly={!includeOtherUserPolicies}
         />
+        {isSoftmaxTeamMember ? (
+          <label className="flex items-center gap-2 text-[12px] text-[var(--fg-muted)]">
+            <input
+              type="checkbox"
+              checked={includeOtherUserPolicies}
+              onChange={(event) => {
+                setIncludeOtherUserPolicies(event.target.checked);
+                setSelectedVersion(null);
+                setFormError(null);
+                setSuccess(null);
+              }}
+              className="h-3.5 w-3.5 accent-[var(--accent-strong)]"
+            />
+            <span>Search policies uploaded by other users</span>
+          </label>
+        ) : null}
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={!selectedVersion || submitting}>
             {submitting ? "Submitting..." : "Submit to League"}

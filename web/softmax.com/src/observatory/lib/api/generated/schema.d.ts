@@ -5778,6 +5778,7 @@ export interface operations {
     parameters: {
       query?: {
         q?: string;
+        mine?: boolean;
         limit?: number;
         offset?: number;
         latest_per_policy?: boolean;

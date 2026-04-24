@@ -457,6 +457,47 @@ async def test_search_policy_versions_prioritizes_exact_matches(
 
 
 @pytest.mark.asyncio
+async def test_search_policy_versions_mine_filters_to_authenticated_user(
+    test_client: TestClient, regular_headers: dict[str, str]
+) -> None:
+    async with db_session() as session:
+        own_policy = Policy(
+            name="mine-only-policy",
+            user_id="regular@example.com",
+            created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+        )
+        other_policy = Policy(
+            name="mine-only-policy-other",
+            user_id="other-user@example.com",
+            created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        )
+        session.add(own_policy)
+        session.add(other_policy)
+        await session.flush()
+        session.add(PolicyVersion(policy_id=own_policy.id, version=1))
+        session.add(PolicyVersion(policy_id=other_policy.id, version=1))
+        await session.flush()
+
+    response = test_client.get(
+        "/stats/policy-search",
+        params={"q": "mine-only-policy", "mine": "true", "limit": 10},
+        headers=regular_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert [(entry["name"], entry["user_id"]) for entry in body["entries"]] == [
+        ("mine-only-policy", "regular@example.com"),
+    ]
+
+
+def test_search_policy_versions_all_users_requires_softmax(
+    test_client: TestClient, regular_headers: dict[str, str]
+) -> None:
+    response = test_client.get("/stats/policy-search", headers=regular_headers)
+    assert response.status_code == 403
+
+
+@pytest.mark.asyncio
 async def test_search_policy_versions_parses_explicit_version_suffix(
     test_client: TestClient, softmax_headers: dict[str, str]
 ) -> None:

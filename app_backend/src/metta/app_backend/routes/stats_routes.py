@@ -719,16 +719,22 @@ def create_stats_router() -> APIRouter:
     async def search_policy_versions(
         user: AuthContext | None = OWNER_OPTIONAL_AUTH,
         q: str = Query(default=""),
+        mine: bool = Query(default=False),
         limit: int = Query(default=20, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
         latest_per_policy: bool = Query(default=False),
     ) -> PolicyVersionsResponse:
+        if mine and not user:
+            raise HTTPException(status_code=401, detail="Authentication required for mine=true")
         name_query, version = _parse_policy_search_query(q)
         include_internal = can_access_team_routes(user)
+        if not mine and not include_internal:
+            raise HTTPException(status_code=403, detail="Searching other users' policies requires Softmax access")
         filter_visibility = not include_internal
         versions, total_count = await policy_queries.get_policy_versions(
             name_fuzzy=name_query or None,
             version=version,
+            user_id=user.id if mine and user else None,
             limit=limit,
             offset=offset,
             visible_to_user_id=user.id if user else None,

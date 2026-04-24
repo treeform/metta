@@ -650,12 +650,14 @@ export class Repo {
 
   async searchPolicyVersions(params?: {
     q?: string;
+    mine?: boolean;
     limit?: number;
     offset?: number;
     latest_per_policy?: boolean;
   }): Promise<PolicyVersionsResponse> {
     const searchParams = new URLSearchParams();
     if (params?.q !== undefined) searchParams.append("q", params.q);
+    if (params?.mine) searchParams.append("mine", "true");
     if (params?.limit !== undefined)
       searchParams.append("limit", params.limit.toString());
     if (params?.offset !== undefined)
@@ -673,10 +675,11 @@ export class Repo {
 
   async getVersionsForPolicy(
     policyId: string,
-    params?: { limit?: number; offset?: number },
+    params?: { limit?: number; offset?: number; mine?: boolean },
   ): Promise<PolicyVersionsResponse> {
     const searchParams = new URLSearchParams();
     searchParams.append("policy_id", policyId);
+    if (params?.mine) searchParams.append("mine", "true");
     if (params?.limit !== undefined)
       searchParams.append("limit", params.limit.toString());
     if (params?.offset !== undefined)

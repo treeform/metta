@@ -223,6 +223,14 @@ async def _get_policy_version_player_id(policy_version_id: str) -> str | None:
         return None if pv.player_id is None else str(pv.player_id)
 
 
+async def _get_player_owner_user_id(player_id: str) -> str:
+    async with db_session(read_only=True) as session:
+        player = (
+            await session.execute(select(Player).where(Player.player_id == PlayerId.validate(player_id)))
+        ).scalar_one()
+        return player.owner_user_id
+
+
 def test_v2_routes_require_softmax_team_member(
     test_client: TestClient,
     softmax_headers: dict[str, str],
@@ -434,7 +442,8 @@ def test_v2_league_submission_auto_binds_unbound_policy_to_default_player(
     seeded_v2_dependencies: dict[str, str],
 ) -> None:
     graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
-    policy_version = asyncio.run(_create_policy_version_without_player("debug_user_id"))
+    policy_owner_user_id = "policy-owner-user"
+    policy_version = asyncio.run(_create_policy_version_without_player(policy_owner_user_id))
 
     submission_response = test_client.post(
         "/v2/league-submissions",
@@ -448,9 +457,10 @@ def test_v2_league_submission_auto_binds_unbound_policy_to_default_player(
 
     bound = asyncio.run(_get_policy_version_player_id(policy_version["policy_version_id"]))
     assert bound is not None and bound.startswith(PlayerId.prefix)
+    assert asyncio.run(_get_player_owner_user_id(bound)) == policy_owner_user_id
 
     # Subsequent submission reuses the same default player (single active default per user).
-    second_policy_version = asyncio.run(_create_policy_version_without_player("debug_user_id"))
+    second_policy_version = asyncio.run(_create_policy_version_without_player(policy_owner_user_id))
     second_league = test_client.post(
         "/v2/leagues",
         headers=softmax_headers,

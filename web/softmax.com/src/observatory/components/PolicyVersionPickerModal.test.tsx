@@ -110,6 +110,7 @@ describe("PolicyVersionPickerModal", () => {
       q: "",
       limit: 20,
       latest_per_policy: true,
+      mine: true,
     });
     expect(screen.getByText("recent:v1")).toBeTruthy();
 
@@ -126,6 +127,7 @@ describe("PolicyVersionPickerModal", () => {
       q: "needle:v3",
       limit: 20,
       latest_per_policy: false,
+      mine: true,
     });
 
     fireEvent.click(screen.getByText("needle:v3"));
@@ -176,7 +178,54 @@ describe("PolicyVersionPickerModal", () => {
 
     expect(getVersionsForPolicy).toHaveBeenCalledWith("policy-pv-latest", {
       limit: 50,
+      mine: true,
     });
     expect(screen.getByText("needle:v2")).toBeTruthy();
+  });
+
+  it("can search across users when own-policy scoping is disabled", async () => {
+    const latest = makePolicyVersion("pv-latest", "needle", 3);
+    const searchPolicyVersions = vi
+      .fn()
+      .mockResolvedValue({ entries: [latest], total_count: 1 });
+    const getVersionsForPolicy = vi.fn();
+
+    render(
+      <AppContext.Provider
+        value={{
+          repo: {
+            searchPolicyVersions,
+            getVersionsForPolicy,
+          } as never,
+          apiBaseUrl: "https://api.example.com",
+          isSoftmaxTeamMember: true,
+          isActuallySoftmaxTeamMember: true,
+          isSoftmaxAdmin: false,
+          isActuallySoftmaxAdmin: false,
+          actAsExternal: false,
+          toggleActAsExternal: vi.fn(),
+        }}
+      >
+        <PolicyVersionPickerModal
+          instanceId="policy-picker"
+          value={null}
+          onChange={vi.fn()}
+          mineOnly={false}
+        />
+      </AppContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /search policies/i }));
+
+    await act(async () => {
+      vi.advanceTimersByTime(250);
+      await Promise.resolve();
+    });
+
+    expect(searchPolicyVersions).toHaveBeenLastCalledWith({
+      q: "",
+      limit: 20,
+      latest_per_policy: true,
+    });
   });
 });

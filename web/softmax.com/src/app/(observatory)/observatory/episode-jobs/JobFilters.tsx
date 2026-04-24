@@ -74,6 +74,7 @@ const PolicySelect: FC<{ defaultPolicyVersionId?: string }> = ({
         <PolicyVersionPickerModal
           instanceId="policy-select"
           value={selected}
+          mineOnly={false}
           onChange={(policyVersion) => {
             setSelected(policyVersion);
             setPolicyVersionId(policyVersion?.id ?? null);

@@ -29,7 +29,14 @@ export const PolicyVersionPickerModal: FC<{
   value: PolicyVersionRow | null;
   onChange: (value: PolicyVersionRow | null) => void;
   placeholder?: string;
-}> = ({ instanceId, value, onChange, placeholder = "Search policies..." }) => {
+  mineOnly?: boolean;
+}> = ({
+  instanceId,
+  value,
+  onChange,
+  placeholder = "Search policies...",
+  mineOnly = true,
+}) => {
   const { repo } = use(AppContext);
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -76,7 +83,10 @@ export const PolicyVersionPickerModal: FC<{
     });
 
     repo
-      .getVersionsForPolicy(policyId, { limit: 50 })
+      .getVersionsForPolicy(policyId, {
+        limit: 50,
+        ...(mineOnly ? { mine: true } : {}),
+      })
       .then((response) => {
         setVersionsByPolicyId((current) => ({
           ...current,
@@ -138,6 +148,7 @@ export const PolicyVersionPickerModal: FC<{
           q: query,
           limit: SEARCH_LIMIT,
           latest_per_policy: showingLatestPerPolicy,
+          ...(mineOnly ? { mine: true } : {}),
         })
         .then((response) => {
           if (ignore) return;
@@ -161,7 +172,14 @@ export const PolicyVersionPickerModal: FC<{
       ignore = true;
       clearTimeout(timeoutId);
     };
-  }, [isOpen, query, repo, showingLatestPerPolicy]);
+  }, [isOpen, mineOnly, query, repo, showingLatestPerPolicy]);
+
+  useEffect(() => {
+    setResults([]);
+    setExpandedPolicyId(null);
+    setVersionsByPolicyId({});
+    setVersionErrorsByPolicyId({});
+  }, [mineOnly]);
 
   return (
     <>
