@@ -7,7 +7,7 @@ module "standard_service_account_irsa" {
 
   oidc_providers = {
     main = {
-      provider_arn               = module.eks.oidc_provider_arn
+      provider_arn = module.eks.oidc_provider_arn
       namespace_service_accounts = [
         "monitoring:standard-service-account",
       ]
@@ -38,6 +38,9 @@ resource "aws_iam_policy" "standard_service_account" {
           "arn:aws:secretsmanager:us-east-1:751442549699:secret:asana/bugs-project-gid-*",
           "arn:aws:secretsmanager:us-east-1:751442549699:secret:wandb/api-key-*",
           "arn:aws:secretsmanager:us-east-1:751442549699:secret:GEMINI-API-KEY*",
+          "arn:aws:secretsmanager:us-east-1:751442549699:secret:observatory/readonly-db-uri-*",
+          "arn:aws:secretsmanager:us-east-1:751442549699:secret:google/tournament-report-doc-id-*",
+          "arn:aws:secretsmanager:us-east-1:751442549699:secret:google/tournament-report-service-account-json-*",
         ]
       },
       {
