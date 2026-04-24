@@ -849,7 +849,7 @@ requires-dist = [
     { name = "amongcogs", marker = "extra == 'amongcogs'", git = "https://github.com/Metta-AI/cogame-amongcogs.git" },
     { name = "anthropic", extras = ["bedrock"], specifier = ">=0.64.0" },
     { name = "cogames", extras = ["neural"], marker = "extra == 'test'", editable = "packages/cogames" },
-    { name = "cogsguard", marker = "extra == 'cogsguard'", git = "https://github.com/Metta-AI/cogame-cogsguard.git" },
+    { name = "cogsguard", marker = "extra == 'cogsguard'", git = "https://github.com/Metta-AI/cogame-cogsguard.git?rev=e088553fdb5753404327a12ba8412412999fa558" },
     { name = "diplomacog", marker = "extra == 'diplomacog'", git = "https://github.com/Metta-AI/cogame-diplomacog.git" },
     { name = "einops", marker = "extra == 'neural'", specifier = ">=0.8.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
@@ -944,7 +944,7 @@ dev = [
 [[package]]
 name = "cogsguard"
 version = "0.0.0"
-source = { git = "https://github.com/Metta-AI/cogame-cogsguard.git#822945d6cbe89ef1cbc16c62afcab7856806031b" }
+source = { git = "https://github.com/Metta-AI/cogame-cogsguard.git?rev=e088553fdb5753404327a12ba8412412999fa558#e088553fdb5753404327a12ba8412412999fa558" }
 dependencies = [
     { name = "cogames" },
     { name = "mettagrid" },
