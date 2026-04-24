@@ -488,7 +488,7 @@ ActionProbs                                   # Sample/evaluate actions
 
 ## 8. Cortex: Neural Memory and Recurrent Backbones
 
-**Location:** `packages/cortex/` | **Type:** PyTorch + Triton kernels
+**Location:** `Metta-AI/cortex` | **Type:** PyTorch + Triton kernels
 
 Modular library for composable recurrent neural network stacks:
 
@@ -995,7 +995,6 @@ symlink)
 | ---------------------------- | --------------------------- |
 | `release-mettagrid.yml`      | mettagrid PyPI release      |
 | `release-cogames.yml`        | cogames PyPI release        |
-| `release-cortexcore.yml`     | cortex PyPI release         |
 | `release-pufferlib-core.yml` | pufferlib-core PyPI release |
 | `stable-release.yml`         | Stable release coordination |
 

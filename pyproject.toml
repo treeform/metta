@@ -160,6 +160,7 @@ required-version = ">=0.11.4"
 cache-keys = [{ file = "pyproject.toml" }]
 default-groups = ["interactive", "dev"]
 exclude-newer = "1 week"
+exclude-newer-package = { cortexcore = "2099-01-01T00:00:00Z" }
 
 [tool.uv.workspace]
 members = [
@@ -170,7 +171,6 @@ members = [
   "cogames-agents",
   "cogames-rl-researcher",
   "packages/cogames",
-  "packages/cortex",
   "packages/gitta",
   "external-envs/popgym",
   "mettagrid-sdk",
@@ -191,7 +191,6 @@ members = [
 cogames-agents = { workspace = true }
 cogames-rl-researcher = { workspace = true }
 cogames = { workspace = true }
-cortexcore = { workspace = true }
 gitta = { workspace = true }
 mettagrid-sdk = { workspace = true }
 metta-agent = { workspace = true }

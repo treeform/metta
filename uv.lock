@@ -9,8 +9,11 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-04-15T05:17:44.686035Z"
+exclude-newer = "2026-04-17T20:20:33.984547Z"
 exclude-newer-span = "P1W"
+
+[options.exclude-newer-package]
+cortexcore = "2099-01-01T00:00:00Z"
 
 [manifest]
 members = [
@@ -19,7 +22,6 @@ members = [
     "cogames",
     "cogames-agents",
     "cogames-rl-researcher",
-    "cortexcore",
     "gitta",
     "maze-navigator",
     "metta",
@@ -810,6 +812,9 @@ dependencies = [
 amongcogs = [
     { name = "amongcogs" },
 ]
+cogsguard = [
+    { name = "cogsguard" },
+]
 diplomacog = [
     { name = "diplomacog" },
 ]
@@ -821,9 +826,6 @@ neural = [
     { name = "mettagrid", extra = ["train"] },
     { name = "pufferlib-core" },
     { name = "torch" },
-]
-cogsguard = [
-    { name = "cogsguard" },
 ]
 overcogged = [
     { name = "overcogged" },
@@ -1020,7 +1022,7 @@ wheels = [
 [[package]]
 name = "cortexcore"
 version = "0.1.9"
-source = { editable = "packages/cortex" }
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "einops" },
     { name = "ninja" },
@@ -1030,30 +1032,9 @@ dependencies = [
     { name = "transformers" },
     { name = "triton", marker = "sys_platform == 'linux'" },
 ]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-cov" },
-    { name = "pytest-xdist" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "einops" },
-    { name = "ninja", specifier = ">=1.11.1" },
-    { name = "pydantic", specifier = ">=2.11.5" },
-    { name = "tensordict" },
-    { name = "torch" },
-    { name = "transformers", specifier = ">=4.57.0" },
-    { name = "triton", marker = "sys_platform == 'linux'", specifier = ">=2.0.0" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=8.3.3" },
-    { name = "pytest-cov", specifier = ">=6.1.1" },
-    { name = "pytest-xdist", specifier = ">=3.8.0" },
+sdist = { url = "https://files.pythonhosted.org/packages/a3/51/b54ca408f33f818ff8655befdd378aef53bfab40fd7b2858662309007d42/cortexcore-0.1.9.tar.gz", hash = "sha256:a7c3f5066813b9d5096d8dffa7d3b711b7e047df3e5f31e512ee3f03880702dc", size = 262115, upload-time = "2026-04-22T17:47:59.552Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/61/48/ddb0661e684ed50a07399b0887f71d1ec0d673d2f98e994e3436c508e1cc/cortexcore-0.1.9-py3-none-any.whl", hash = "sha256:9a57725147462ed8d461b4f1db3f451545053fbe1f32abe0ab718fc4548a67ca", size = 270707, upload-time = "2026-04-22T17:47:57.422Z" },
 ]
 
 [[package]]
@@ -2857,11 +2838,11 @@ dependencies = [
 amongcogs = [
     { name = "cogames", extra = ["amongcogs"] },
 ]
-diplomacog = [
-    { name = "cogames", extra = ["diplomacog"] },
-]
 cogsguard = [
     { name = "cogames", extra = ["cogsguard"] },
+]
+diplomacog = [
+    { name = "cogames", extra = ["diplomacog"] },
 ]
 hungercog = [
     { name = "cogames", extra = ["hungercog"] },
@@ -2957,14 +2938,14 @@ requires-dist = [
     { name = "cogames", extras = ["cogsguard"], marker = "extra == 'cogsguard'", editable = "packages/cogames" },
     { name = "cogames", extras = ["diplomacog"], marker = "extra == 'diplomacog'", editable = "packages/cogames" },
     { name = "cogames", extras = ["hungercog"], marker = "extra == 'hungercog'", editable = "packages/cogames" },
-    { name = "cogames", extras = ["cogsguard", "neural"], editable = "packages/cogames" },
+    { name = "cogames", extras = ["neural", "cogsguard"], editable = "packages/cogames" },
     { name = "cogames", extras = ["overcogged"], marker = "extra == 'overcogged'", editable = "packages/cogames" },
     { name = "cogames", extras = ["tribalcog"], marker = "extra == 'tribalcog'", editable = "packages/cogames" },
     { name = "cogames", extras = ["werecog"], marker = "extra == 'werecog'", editable = "packages/cogames" },
     { name = "cogames-agents", editable = "cogames-agents" },
     { name = "cogames-rl-researcher", editable = "cogames-rl-researcher" },
     { name = "colorama", specifier = ">=0.4.6" },
-    { name = "cortexcore", editable = "packages/cortex" },
+    { name = "cortexcore" },
     { name = "cpplint", specifier = ">=2.0.2" },
     { name = "datadog-api-client", specifier = ">=2.44.0" },
     { name = "dm-meltingpot", marker = "python_full_version < '3.12' and extra == 'public-envs'" },
@@ -3097,6 +3078,7 @@ name = "metta-agent"
 version = "0.1.0"
 source = { editable = "agent" }
 dependencies = [
+    { name = "cortexcore" },
     { name = "einops" },
     { name = "pufferlib-core" },
 ]
@@ -3118,6 +3100,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cortexcore", specifier = "==0.1.9" },
     { name = "einops", specifier = ">=0.7.0" },
     { name = "mamba-ssm", marker = "extra == 'mamba'" },
     { name = "pufferlib-core", editable = "packages/pufferlib-core" },

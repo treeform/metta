@@ -3,7 +3,7 @@
 Last updated: Feb. 19, 2025
 
 Guide for coding agents making changes to RL algorithms, agent architectures, losses, or training configs. Read this
-before touching anything in `metta/rl/`, `agent/src/metta/agent/`, `packages/cortex/`, or `recipes/`.
+before touching anything in `metta/rl/`, `agent/src/metta/agent/`, standalone cortex, or `recipes/`.
 
 ## Core Principle
 
@@ -47,7 +47,7 @@ Each layer has a distinct responsibility:
 | New loss functions       | `metta/rl/loss/`                                                          | Add a new file with `LossConfig` + `Loss` subclass |
 | New policy architectures | `agent/src/metta/agent/policies/`                                         | Add a new `PolicyArchitecture` config              |
 | New components           | `agent/src/metta/agent/components/`                                       | Add a new `ComponentConfig` + `nn.Module`          |
-| New cortex cells/blocks  | `packages/cortex/src/cortex/cells/`, `packages/cortex/src/cortex/blocks/` | Register via `@register_cell` / `@register_block`  |
+| New cortex cells/blocks  | `Metta-AI/cortex/src/cortex/cells/`, `Metta-AI/cortex/src/cortex/blocks/` | Register via `@register_cell` / `@register_block`  |
 | New recipes              | `recipes/experiment/`                                                     | Python module returning tool instances             |
 | Config tweaks            | Recipe files or CLI overrides                                             | Modify hyperparameters                             |
 
@@ -375,7 +375,7 @@ CortexTDConfig(
 ### Pattern DSL
 
 The auto-builder accepts compact token patterns. Tokens can be comma-separated (`"A,M,S"`) or space-separated
-(`"A M S"`) or concatenated (`"AMS"`). Available tokens (defined in `packages/cortex/src/cortex/tokens.py`):
+(`"A M S"`) or concatenated (`"AMS"`). Available tokens are defined in standalone cortex:
 
 | Token | Cell                                    | Block type  |
 | ----- | --------------------------------------- | ----------- |
@@ -398,7 +398,7 @@ Example: `"Ag,A,S"` creates a 3-block Column with AGaLiTe, Axon, sLSTM experts.
 ### Adding a new cortex cell
 
 ```python
-# packages/cortex/src/cortex/cells/my_cell.py
+# Metta-AI/cortex/src/cortex/cells/my_cell.py
 from cortex import MemoryCell, CellConfig, register_cell
 
 class MyCellConfig(CellConfig):
@@ -1154,7 +1154,7 @@ agent/src/metta/agent/
   policies/                 # Policy architecture configs (add new files here)
   components/               # Component configs and modules (add new files here)
 
-packages/cortex/src/cortex/
+Metta-AI/cortex/src/cortex/
   cells/                    # Memory cells (add new files here)
   blocks/                   # Block wrappers (add new files here)
   stacks/                   # Stack builders

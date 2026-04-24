@@ -26,8 +26,6 @@ root_packages =
     cogames_agents
     mettagrid
     packages.mettagrid.tests
-    cortex
-    packages.cortex.tests
     softmax
     softmax_common
 include_external_packages = True
@@ -165,18 +163,6 @@ ignore_imports =
     # Tech debt - remove as violations are fixed:
     metta.common.** -> metta.rl.**
 
-
-[importlinter:contract:cortex-independence]
-name = cortex and package-local tests cannot import from metta
-type = forbidden
-source_modules =
-    cortex
-    packages.cortex.tests
-forbidden_modules =
-    metta
-    cogames
-    gitta
-    tribal_village
 
 [importlinter:contract:softmax-independence]
 name = softmax cannot import from internal packages

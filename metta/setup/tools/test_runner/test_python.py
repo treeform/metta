@@ -71,7 +71,6 @@ PACKAGES: tuple[Package, ...] = (
     Package(name="cogames-agents", target=Path("cogames-agents/tests")),
     Package(name="gitta", target=Path("packages/gitta/tests")),
     Package(name="mettagrid", target=Path("packages/mettagrid/tests")),
-    Package(name="cortex", target=Path("packages/cortex/tests")),
 )
 
 

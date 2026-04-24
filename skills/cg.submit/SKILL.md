@@ -88,8 +88,6 @@ uv run cogames create-bundle \
   -p "./train_dir/<run>/checkpoints/<checkpoint-dir>" \
   -o /tmp/<name>.zip \
   -f agent \
-  -f packages/cortex/pyproject.toml \
-  -f packages/cortex/src \
   --setup-script cogames-agents/trained_setup_script.py
 
 uv run cogames upload \

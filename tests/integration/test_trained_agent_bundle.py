@@ -24,8 +24,6 @@ from mettagrid.runner.types import EpisodeSpec
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SETUP_SCRIPT = Path("cogames-agents/trained_setup_script.py")
 AGENT_DIR = Path("agent")
-CORTEX_PYPROJECT = Path("packages/cortex/pyproject.toml")
-CORTEX_SRC = Path("packages/cortex/src")
 
 
 @pytest.fixture
@@ -58,10 +56,6 @@ def _create_bundle_workdir(tmp_path: Path) -> Path:
     workdir = tmp_path / "workdir"
     workdir.mkdir()
     shutil.copytree(REPO_ROOT / AGENT_DIR, workdir / AGENT_DIR, symlinks=True)
-    cortex_dest = workdir / CORTEX_PYPROJECT
-    cortex_dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(REPO_ROOT / CORTEX_PYPROJECT, cortex_dest)
-    shutil.copytree(REPO_ROOT / CORTEX_SRC, workdir / CORTEX_SRC)
     setup_dest = workdir / SETUP_SCRIPT
     setup_dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(REPO_ROOT / SETUP_SCRIPT, setup_dest)
@@ -78,7 +72,7 @@ def _create_bundle_zip(output: Path, checkpoint_dir: Path) -> Path:
             ctx=ctx,
             policy=checkpoint_dir.as_uri(),
             output=output,
-            include_files=[str(AGENT_DIR), str(CORTEX_PYPROJECT), str(CORTEX_SRC)],
+            include_files=[str(AGENT_DIR)],
             setup_script=str(SETUP_SCRIPT),
         )
     finally:
@@ -110,7 +104,7 @@ def _create_fixed_assignment_bundle_zip(workdir: Path, checkpoint_dirs: list[Pat
         init_kwargs={},
     )
 
-    include_paths = [manifest_path, SETUP_SCRIPT, CORTEX_PYPROJECT, CORTEX_SRC, AGENT_DIR, *bundled_paths]
+    include_paths = [manifest_path, SETUP_SCRIPT, AGENT_DIR, *bundled_paths]
     validated = [p for p in include_paths if (workdir / p).exists()]
 
     old_cwd = os.getcwd()
