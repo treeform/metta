@@ -2,10 +2,11 @@
 
 import clsx from "clsx";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { PlayerResponse } from "@observatory/lib/api";
+import { AppContext } from "@observatory-app/AppContext";
 
 import { PlayerSelector } from "./components/PlayerSelector";
 import { NavIcon, type NavIconName, PageTitle } from "./components/primitives";
@@ -216,6 +217,7 @@ const DETAILS_BY_TYPE: Record<DetailView["type"], DetailConfig> =
   );
 
 export function V2Explorer() {
+  const { isSoftmaxTeamMember } = use(AppContext);
   const { activeTab, setActiveTab, detailView, setDetailView } =
     useV2ExplorerHashState();
   const { data, loading, refreshing, error, refreshData } = useV2ExplorerData();
@@ -424,25 +426,25 @@ export function V2Explorer() {
           )
         : null}
       <aside className="flex w-[208px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
-        <div className="px-4 pt-5 pb-3">
-          <div className="text-[18px] leading-tight text-[var(--ink)]">
-            Observatory
-          </div>
-        </div>
-        <div className="flex flex-1 flex-col gap-[2px] overflow-y-auto px-2 py-1">
+        <div className="flex flex-1 flex-col gap-[2px] overflow-y-auto px-2 py-2">
           {renderNavGroup("top")}
         </div>
-        <div className="mt-auto space-y-2 border-t border-[var(--border)] px-3 pt-4 pb-3">
-          {renderNavGroup("bottom")}
-          <button
-            type="button"
-            onClick={() => void refreshData()}
-            disabled={refreshing || loading}
-            className="w-full rounded-[3px] border border-[var(--border)] py-1.5 text-[11.5px] text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] disabled:opacity-40"
-          >
-            {refreshing ? "Refreshing..." : "Refresh data"}
-          </button>
-        </div>
+        {isSoftmaxTeamMember ? (
+          <div className="mt-auto space-y-2 border-t border-[var(--border)] px-3 pt-3 pb-3">
+            <div className="px-3 text-[11px] font-semibold text-[var(--fg-subtle)]">
+              Admin
+            </div>
+            {renderNavGroup("bottom")}
+            <button
+              type="button"
+              onClick={() => void refreshData()}
+              disabled={refreshing || loading}
+              className="w-full rounded-[3px] border border-[var(--border)] py-1.5 text-[11.5px] text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] disabled:opacity-40"
+            >
+              {refreshing ? "Refreshing..." : "Refresh data"}
+            </button>
+          </div>
+        ) : null}
       </aside>
 
       <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--bg)]">

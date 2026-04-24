@@ -10,6 +10,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { AppContext } from "@observatory-app/AppContext";
+
 import { V2Explorer } from "./V2Explorer";
 
 const FETCH_RESPONSES = new Map<string, unknown>([
@@ -74,9 +76,45 @@ function stubLocalStorage() {
   });
 }
 
+function stubFetch() {
+  const fetchMock = vi.fn((input: string | URL | Request) => {
+    const url = typeof input === "string" ? input : input.toString();
+    const body = FETCH_RESPONSES.get(url);
+    if (body === undefined) {
+      throw new Error(`Unexpected fetch: ${url}`);
+    }
+    return Promise.resolve({
+      ok: true,
+      json: async () => body,
+    });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function renderExplorer(isSoftmaxTeamMember = true) {
+  return render(
+    <AppContext.Provider
+      value={{
+        repo: {} as never,
+        apiBaseUrl: "https://api.example.com",
+        isSoftmaxTeamMember,
+        isActuallySoftmaxTeamMember: isSoftmaxTeamMember,
+        isSoftmaxAdmin: false,
+        isActuallySoftmaxAdmin: false,
+        actAsExternal: false,
+        toggleActAsExternal: vi.fn(),
+      }}
+    >
+      <V2Explorer />
+    </AppContext.Provider>,
+  );
+}
+
 describe("V2Explorer", () => {
   afterEach(() => {
     cleanup();
+    window.location.hash = "";
     window.localStorage.clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -84,20 +122,9 @@ describe("V2Explorer", () => {
 
   it("renders the Softmax Universe shell and reveals the round creation form", async () => {
     stubLocalStorage();
-    const fetchMock = vi.fn((input: string | URL | Request) => {
-      const url = typeof input === "string" ? input : input.toString();
-      const body = FETCH_RESPONSES.get(url);
-      if (body === undefined) {
-        throw new Error(`Unexpected fetch: ${url}`);
-      }
-      return Promise.resolve({
-        ok: true,
-        json: async () => body,
-      });
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubFetch();
 
-    const { container } = render(<V2Explorer />);
+    const { container } = renderExplorer();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
 
@@ -106,13 +133,14 @@ describe("V2Explorer", () => {
       throw new Error("Expected the v2 shell root element.");
     }
     expect(shell.classList.contains("observatory-v2")).toBe(true);
-    expect(screen.getByText("Observatory")).toBeTruthy();
+    expect(screen.queryByText("Observatory")).toBeNull();
     expect(screen.queryByRole("button", { name: /Divisions/ })).toBeNull();
 
     const aside = container.querySelector("aside");
     if (!(aside instanceof HTMLElement)) {
       throw new Error("Expected the v2 sidebar.");
     }
+    expect(within(aside).getByText("Admin")).toBeTruthy();
     const navLabels = within(aside)
       .getAllByRole("button")
       .map((button) =>
@@ -138,5 +166,30 @@ describe("V2Explorer", () => {
     await waitFor(() =>
       expect(screen.getAllByRole("combobox").length).toBeGreaterThan(0),
     );
+  });
+
+  it("hides the admin nav group for external users", async () => {
+    stubLocalStorage();
+    const fetchMock = stubFetch();
+
+    const { container } = renderExplorer(false);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+
+    const aside = container.querySelector("aside");
+    if (!(aside instanceof HTMLElement)) {
+      throw new Error("Expected the v2 sidebar.");
+    }
+
+    expect(within(aside).queryByText("Admin")).toBeNull();
+    expect(
+      within(aside).queryByRole("button", { name: /Overview/ }),
+    ).toBeNull();
+    expect(
+      within(aside).queryByRole("button", { name: /Relationship Map/ }),
+    ).toBeNull();
+    expect(
+      within(aside).queryByRole("button", { name: /Refresh data/ }),
+    ).toBeNull();
   });
 });
