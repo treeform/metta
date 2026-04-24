@@ -1,8 +1,8 @@
 ---
 name: cb.deep-clean
 description:
-  Use when dispatching or running a meaningful behavior-preserving cleanup for one modulo bucket of top-level metta
-  folders, with a bias toward net LOC reduction, less indirection, no legacy shims, and focused verification.
+  Use when dispatching or running a meaningful behavior-preserving cleanup for one modulo bucket of metta folders, with
+  a bias toward net LOC reduction, less indirection, no legacy shims, and focused verification.
 args: <idx> <total> [--audit-only]
 ---
 
@@ -10,30 +10,43 @@ args: <idx> <total> [--audit-only]
 
 ## Overview
 
-Run one deep-clean pass over a deterministic modulo bucket of top-level folders. "idx 0 of 10" means bucket `0` out of
-`10` disjoint buckets. The default outcome is a small, behavior-preserving cleanup PR; use `--audit-only` only when the
-user explicitly wants findings without edits.
+Run one deep-clean pass over a deterministic modulo bucket of folders. "idx 0 of 10" means bucket `0` out of `10`
+disjoint buckets. The default outcome is a small, behavior-preserving cleanup PR; use `--audit-only` only when the user
+explicitly wants findings without edits.
 
 **Announce at start:** "I’m running cb.deep-clean for bucket `<idx>` of `<total>`: I’ll scan that folder bucket, remove
 real cruft, and verify the result."
 
 ## Bucket Selection
 
-Use one script to select targets:
+List top-level folders plus package subfolders, then choose by modulo:
 
 ```bash
-skills/cb.deep-clean/scripts/select_targets.sh <idx> <total>
+IDX=<idx>
+TOTAL=<total>
+TARGETS=($(
+  ls -d */ packages/*/ 2>/dev/null |
+    sed 's#/$##' |
+    grep -Ev '^(packages|proto|external|node_modules|outputs|train_dir|wandb)$' |
+    sort -u |
+    awk -v idx="$IDX" -v total="$TOTAL" '((NR - 1) % total) == idx'
+))
+printf '%s\n' "${TARGETS[@]}"
 ```
 
-Examples:
+For launch planning, inspect all buckets with the same list:
 
 ```bash
-skills/cb.deep-clean/scripts/select_targets.sh 0 10
-skills/cb.deep-clean/scripts/select_targets.sh --list 10
+TOTAL=<total>
+ls -d */ packages/*/ 2>/dev/null |
+  sed 's#/$##' |
+  grep -Ev '^(packages|proto|external|node_modules|outputs|train_dir|wandb)$' |
+  sort -u |
+  awk -v total="$TOTAL" '{ print ((NR - 1) % total) "\t" $0 }'
 ```
 
-Selection is deterministic: tracked, non-hidden top-level folders are sorted and assigned by `ordinal % total == idx`.
-Excluded surfaces: `proto`, generated outputs, `node_modules`, `train_dir`, `wandb`, and vendored `external`.
+Selection is deterministic as long as agents use the same checkout. If a selected folder is clearly generated or
+irrelevant local output, skip it and say so in the final response.
 
 ## Start
 
@@ -47,12 +60,20 @@ Excluded surfaces: `proto`, generated outputs, `node_modules`, `train_dir`, `wan
 ## Find Candidates
 
 ```bash
-TARGETS=$(skills/cb.deep-clean/scripts/select_targets.sh <idx> <total>)
-rg -n "shim|compat|backward|legacy|alias|fallback|dict\.get\(|getattr\([^,]+,[^,]+,[^)]+\)|except Exception|except:\s*$|\bis None\b|hasattr\(|callable\(" $TARGETS
-rg -n -g '*.py' "^def [A-Za-z_]\w*\(|^class [A-Za-z_]\w*\(" $TARGETS
-ruff check --select SIM $TARGETS || true
+IDX=<idx>
+TOTAL=<total>
+TARGETS=($(
+  ls -d */ packages/*/ 2>/dev/null |
+    sed 's#/$##' |
+    grep -Ev '^(packages|proto|external|node_modules|outputs|train_dir|wandb)$' |
+    sort -u |
+    awk -v idx="$IDX" -v total="$TOTAL" '((NR - 1) % total) == idx'
+))
+rg -n "shim|compat|backward|legacy|alias|fallback|dict\.get\(|getattr\([^,]+,[^,]+,[^)]+\)|except Exception|except:\s*$|\bis None\b|hasattr\(|callable\(" "${TARGETS[@]}" || true
+rg -n -g '*.py' "^def [A-Za-z_]\w*\(|^class [A-Za-z_]\w*\(" "${TARGETS[@]}" || true
+ruff check --select SIM "${TARGETS[@]}" || true
 if command -v vulture >/dev/null 2>&1; then
-  vulture $TARGETS --min-confidence 95 --exclude "*test*.py,*migrations*"
+  vulture "${TARGETS[@]}" --min-confidence 95 --exclude "*test*.py,*migrations*"
 fi
 ```
 
