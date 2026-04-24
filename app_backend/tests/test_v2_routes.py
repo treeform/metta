@@ -68,6 +68,9 @@ async def seeded_v2_dependencies(stats_repo: str) -> dict[str, str]:  # type: ig
 
         return {
             "player_id": str(player_public_id),
+            "player_name": player.name,
+            "policy_id": str(policy.id),
+            "policy_name": policy.name,
             "env_config_id": str(env_config.id),
             "policy_version_id": str(policy_version.id),
         }
@@ -365,6 +368,26 @@ def test_v2_league_policy_membership_and_episode_request_flow(
     assert all(r["id"].startswith("ereq_") for r in episode_requests)
     assert all(r["status"] == "submitted" for r in episode_requests)
     assert all(r["assignments"] == [0, 0, 0, 0] for r in episode_requests)
+    expected_participant = {
+        "position": 0,
+        "policy_version_id": seeded_v2_dependencies["policy_version_id"],
+        "policy_id": seeded_v2_dependencies["policy_id"],
+        "policy_name": seeded_v2_dependencies["policy_name"],
+        "version": 1,
+        "player_id": seeded_v2_dependencies["player_id"],
+        "player_name": seeded_v2_dependencies["player_name"],
+    }
+    assert all(r["participants"] == [expected_participant] for r in episode_requests)
+    assert all(r["policy_version_ids"] == [seeded_v2_dependencies["policy_version_id"]] for r in episode_requests)
+
+    listed_response = test_client.get("/v2/episode-requests", headers=softmax_headers)
+    assert listed_response.status_code == 200, listed_response.text
+    listed_by_id = {row["id"]: row for row in listed_response.json()}
+    assert listed_by_id[episode_requests[0]["id"]]["participants"] == [expected_participant]
+
+    detail_response = test_client.get(f"/v2/episode-requests/{episode_requests[0]['id']}", headers=softmax_headers)
+    assert detail_response.status_code == 200, detail_response.text
+    assert detail_response.json()["participants"] == [expected_participant]
 
     async def verify_dispatched_jobs() -> None:
         async with db_session(read_only=True) as session:

@@ -20,13 +20,7 @@ export function EpisodeCard({
   showCreated?: boolean;
   interactive?: boolean;
 }) {
-  const { data, setDetailView } = useV2Explorer();
-
-  const policyVersionsById = useMemo(() => {
-    const map = new Map<string, (typeof data.policyVersions)[number]>();
-    for (const pv of data.policyVersions) map.set(pv.policy_version_id, pv);
-    return map;
-  }, [data.policyVersions]);
+  const { setDetailView } = useV2Explorer();
 
   const agentCountsByIndex = useMemo(() => {
     const counts = new Map<number, number>();
@@ -42,15 +36,15 @@ export function EpisodeCard({
     return map;
   }, [ep.scores]);
 
-  const rows = ep.policy_version_ids
-    .map((pvId, policyIdx) => {
-      const pv = policyVersionsById.get(pvId);
+  const rows = ep.participants
+    .map((participant) => {
+      const pvId = participant.policy_version_id;
       return {
         pvId,
-        label: pv ? `${pv.policy_name}:v${pv.version}` : pvId.slice(0, 12),
-        playerId: pv?.player_id ?? null,
-        playerName: pv?.player_name ?? null,
-        agents: agentCountsByIndex.get(policyIdx) ?? 0,
+        label: `${participant.policy_name}:v${participant.version}`,
+        playerId: participant.player_id,
+        playerName: participant.player_name,
+        agents: agentCountsByIndex.get(participant.position) ?? 0,
         score: scoreByPv.get(pvId) ?? null,
       };
     })

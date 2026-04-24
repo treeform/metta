@@ -5101,6 +5101,29 @@ export interface components {
        */
       created_at: string;
     };
+    /** V2EpisodeRequestParticipant */
+    V2EpisodeRequestParticipant: {
+      /** Position */
+      position: number;
+      /**
+       * Policy Version Id
+       * Format: uuid
+       */
+      policy_version_id: string;
+      /**
+       * Policy Id
+       * Format: uuid
+       */
+      policy_id: string;
+      /** Policy Name */
+      policy_name: string;
+      /** Version */
+      version: number;
+      /** Player Id */
+      player_id?: string | null;
+      /** Player Name */
+      player_name?: string | null;
+    };
     /** V2EpisodeRequestRow */
     V2EpisodeRequestRow: {
       /** Id */
@@ -5129,6 +5152,8 @@ export interface components {
       status: components["schemas"]["EpisodeRequestStatus"];
       /** Policy Version Ids */
       policy_version_ids: string[];
+      /** Participants */
+      participants: components["schemas"]["V2EpisodeRequestParticipant"][];
       /** Job Id */
       job_id?: string | null;
       /** Episode Id */

@@ -156,6 +156,34 @@ class V2EnvConfigDetail(V2EnvConfigRow):
         )
 
 
+class V2EpisodeRequestParticipant(BaseModel):
+    position: int
+    policy_version_id: UUID
+    policy_id: UUID
+    policy_name: str
+    version: int
+    player_id: PlayerId | None = None
+    player_name: str | None = None
+
+    @classmethod
+    def from_models(
+        cls,
+        position: int,
+        policy_version: PolicyVersion,
+        policy: Policy,
+        player: Player | None,
+    ) -> "V2EpisodeRequestParticipant":
+        return cls(
+            position=position,
+            policy_version_id=policy_version.id,
+            policy_id=policy.id,
+            policy_name=policy.name,
+            version=policy_version.version,
+            player_id=policy_version.player_id,
+            player_name=None if player is None else player.name,
+        )
+
+
 class V2EpisodeRequestRow(BaseModel):
     id: EpisodeRequestId
     requester_user_id: str
@@ -169,6 +197,7 @@ class V2EpisodeRequestRow(BaseModel):
     max_steps: int | None = None
     status: EpisodeRequestStatus
     policy_version_ids: list[UUID]
+    participants: list[V2EpisodeRequestParticipant]
     job_id: UUID | None = None
     episode_id: UUID | None = None
     scores: list[EpisodeRequestScore]
@@ -182,6 +211,7 @@ class V2EpisodeRequestRow(BaseModel):
         env_config: MettagridEnvConfig,
         pool: PolicyPool | None,
         runtime: EpisodeRequestRuntime | None,
+        participants: list[V2EpisodeRequestParticipant],
     ) -> "V2EpisodeRequestRow":
         return cls(
             id=ep_request.episode_request_id,
@@ -195,7 +225,8 @@ class V2EpisodeRequestRow(BaseModel):
             assignments=ep_request.assignments,
             max_steps=ep_request.max_steps,
             status=EpisodeRequestStatus.pending if runtime is None else runtime.status,
-            policy_version_ids=[] if runtime is None else runtime.policy_version_ids,
+            policy_version_ids=[participant.policy_version_id for participant in participants],
+            participants=participants,
             job_id=None if runtime is None else runtime.job_id,
             episode_id=None if runtime is None else runtime.episode_id,
             scores=[] if runtime is None else runtime.scores,
