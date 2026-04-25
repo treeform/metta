@@ -45,7 +45,7 @@ spec:
             - containerPort: {{ .Values.containerPort }}
           volumeMounts:
             - name: data
-              mountPath: /app/data
+              mountPath: /app/state
           livenessProbe:
             httpGet:
               path: /health

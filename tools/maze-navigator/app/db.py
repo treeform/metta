@@ -4,7 +4,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-_DEFAULT_PATH = Path("data/maze.db")
+_DEFAULT_PATH = Path("state/maze.db")
 _db_path: Path = _DEFAULT_PATH
 
 

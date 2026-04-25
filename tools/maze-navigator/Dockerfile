@@ -8,7 +8,7 @@ COPY tools/maze-navigator/ .
 
 RUN uv sync --no-dev
 
-VOLUME /app/data
+VOLUME /app/state
 
 EXPOSE 8000
 
