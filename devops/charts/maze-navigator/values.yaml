@@ -11,6 +11,10 @@ containerPort: 8000
 
 adminTokenSecret: maze-navigator-admin
 
+datadog:
+  enabled: true
+  env: experimental
+
 resources:
   requests:
     memory: "128Mi"
