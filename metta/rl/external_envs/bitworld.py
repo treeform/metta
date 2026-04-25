@@ -46,13 +46,9 @@ BITWORLD_ACTION_NAMES = tuple(
 )
 
 
-def _resolve_repo_path(repo_path: str | Path) -> Path:
-    return Path(repo_path).expanduser().resolve()
-
-
 @lru_cache(maxsize=None)
 def _load_bitworld_module(repo_path: str) -> ModuleType:
-    module_path = _resolve_repo_path(repo_path) / "tools" / "pufferlib" / "bitworld_pufferlib.py"
+    module_path = Path(repo_path) / "tools" / "pufferlib" / "bitworld_pufferlib.py"
     module_name = f"metta_bitworld_pufferlib_{hashlib.sha1(str(module_path).encode()).hexdigest()[:12]}"
     spec = importlib.util.spec_from_file_location(module_name, module_path)
     if spec is None or spec.loader is None:
@@ -94,7 +90,7 @@ class BitWorldPufferEnv(PufferEnv):
         if observation_scale <= 0:
             raise ValueError(f"observation_scale must be > 0, got {observation_scale}")
 
-        self._repo_path = _resolve_repo_path(repo_path)
+        self._repo_path = Path(repo_path).expanduser().resolve()
         self._bitworld = _load_bitworld_module(str(self._repo_path))
         self._spec = self._bitworld.get_env_spec(env_name)
         self._num_envs = int(num_envs)

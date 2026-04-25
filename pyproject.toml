@@ -98,6 +98,7 @@ tribalcog = ["cogames[tribalcog]"]
 amongcogs = ["cogames[amongcogs]"]
 werecog = ["cogames[werecog]"]
 cogsguard = ["cogames[cogsguard]"]
+bitworld = ["cogames[bitworld]"]
 mamba = ["mamba-ssm"]
 public-envs = ["shimmy[meltingpot]", "dm-meltingpot; python_version < '3.12'", "overcooked-ai"]
 

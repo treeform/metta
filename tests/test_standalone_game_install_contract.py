@@ -7,8 +7,12 @@ from typing import Any
 from cogames.standalone_games import STANDALONE_GAMES
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-COGAMES_NON_STANDALONE_EXTRAS = {"neural", "test"}
-METTA_NON_STANDALONE_EXTRAS = {"mamba", "public-envs"}
+BITWORLD_SOURCE = {
+    "git": "https://github.com/Metta-AI/bitworld.git",
+    "rev": "bbfb288b5892864d2e237c7da6b2c3018ee11ae0",
+}
+COGAMES_NON_STANDALONE_EXTRAS = {"bitworld", "neural", "test"}
+METTA_NON_STANDALONE_EXTRAS = {"bitworld", "mamba", "public-envs"}
 
 
 def _load_pyproject(path: Path) -> dict[str, Any]:
@@ -70,3 +74,15 @@ def test_metta_reexports_each_standalone_game_via_cogames_extra() -> None:
     for install in STANDALONE_GAMES.values():
         assert install.package_name not in direct_dependencies
         assert install.package_name not in uv_sources
+
+
+def test_bitworld_extra_installs_external_env_package() -> None:
+    cogames_pyproject = _load_pyproject(REPO_ROOT / "packages" / "cogames" / "pyproject.toml")
+    cogames_optional_dependencies = cogames_pyproject["project"]["optional-dependencies"]
+    cogames_uv_sources = cogames_pyproject["tool"]["uv"]["sources"]
+    metta_pyproject = _load_pyproject(REPO_ROOT / "pyproject.toml")
+    metta_optional_dependencies = metta_pyproject["project"]["optional-dependencies"]
+
+    assert cogames_optional_dependencies["bitworld"] == ["bitworld"]
+    assert cogames_uv_sources["bitworld"] == BITWORLD_SOURCE
+    assert metta_optional_dependencies["bitworld"] == ["cogames[bitworld]"]
