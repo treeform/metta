@@ -28,6 +28,7 @@ class AptPackageConfig(BaseModel):
 
     name: str
     version: str | None = None
+    skip_if_binary: str | None = None
 
 
 class PackageSpec(BaseModel):

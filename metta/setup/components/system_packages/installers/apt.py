@@ -40,15 +40,26 @@ class AptInstaller(PackageInstaller[AptPackageConfig]):
 
     def check_installed(self, packages: list[AptPackageConfig]) -> bool:
         installed = self._get_installed_packages()
-        package_names = [p.name for p in packages]
-        to_install = [pkg for pkg in package_names if pkg not in installed]
-        return len(to_install) == 0
+        for p in packages:
+            if p.name in installed:
+                continue
+            if p.skip_if_binary and shutil.which(p.skip_if_binary):
+                continue
+            return False
+        return True
 
     def install(self, packages: list[AptPackageConfig]) -> None:
         self._ensure_updated()
 
         installed = self._get_installed_packages()
-        to_install = [p.name for p in packages if p.name not in installed]
+        to_install = []
+        for p in packages:
+            if p.name in installed:
+                continue
+            if p.skip_if_binary and shutil.which(p.skip_if_binary):
+                info(f"Skipping {p.name}: {p.skip_if_binary} already on PATH")
+                continue
+            to_install.append(p.name)
         if not to_install:
             return
 
