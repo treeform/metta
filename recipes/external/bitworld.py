@@ -39,7 +39,7 @@ def train(
     total_timesteps: int = DEFAULT_TOTAL_TIMESTEPS,
     episode_steps: int | None = None,
     frame_stack: int = 4,
-    fps: float = 0.0,
+    fps: int = 0,
     action_repeat: int | None = None,
     learning_rate: float = 0.001,
     policy_architecture: PolicyArchitecture | str | None = None,

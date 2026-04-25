@@ -79,7 +79,7 @@ class BitWorldPufferEnv(PufferEnv):
         num_envs: int,
         max_episode_steps: int | None = None,
         frame_stack: int = 4,
-        fps: float = 0.0,
+        fps: int = 0,
         action_repeat: int | None = None,
         observation_scale: float = 15.0,
         buf: dict[str, Any] | None = None,
@@ -100,7 +100,7 @@ class BitWorldPufferEnv(PufferEnv):
         self._num_envs = int(num_envs)
         self._max_episode_steps = int(max_episode_steps or self._spec.default_episode_steps)
         self._frame_stack = int(frame_stack)
-        self._fps = float(fps)
+        self._fps = int(fps)
         default_action_repeat = int(self._bitworld.DEFAULT_ACTION_REPEAT)
         self._action_repeat = int(action_repeat or default_action_repeat)
         self._observation_scale = float(observation_scale)
@@ -205,7 +205,7 @@ def make_bitworld_puffer_env(
     num_envs: int,
     max_episode_steps: int | None = None,
     frame_stack: int = 4,
-    fps: float = 0.0,
+    fps: int = 0,
     action_repeat: int | None = None,
     observation_scale: float = 15.0,
     buf: dict[str, Any] | None = None,
