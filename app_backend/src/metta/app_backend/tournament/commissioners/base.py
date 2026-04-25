@@ -357,6 +357,7 @@ class CommissionerBase(ABC):
         env_config = MettagridEnvConfig(
             config_hash=config_hash,
             config=config_data,
+            game_engine=referee.game_engine,
             name=referee.env_name,
             compat_version=compat_version,
             git_commit=settings.GIT_COMMIT,
@@ -753,10 +754,11 @@ class CommissionerBase(ABC):
                 tags["scheduler_git_ref"] = git_ref
 
             env_config = self._require_pool_env_config(pool)
-            job_spec = {
+            job_spec: dict[str, Any] = {
                 "policy_uris": [f"metta://policy/{pv_ids[pp_id]}" for pp_id in request.pool_player_ids],
                 "assignments": request.assignments,
                 "env": env_config.generate_with_map_seed(request.map_seed),
+                "game_engine": env_config.game_engine,
                 "seed": request.seed,
                 "episode_tags": tags,
             }

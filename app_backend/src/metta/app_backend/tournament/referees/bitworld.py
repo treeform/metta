@@ -1,0 +1,122 @@
+"""BitWorld game referees for tournament play."""
+
+from __future__ import annotations
+
+import itertools
+
+from metta.app_backend.models.tournament import PoolPlayer
+from metta.app_backend.tournament.referees.base import (
+    EpisodeTags,
+    MatchCountEntry,
+    MatchCounts,
+    MatchRequest,
+    RefereeBase,
+)
+from mettagrid.config.mettagrid_config import (
+    ActionsConfig,
+    GameConfig,
+    MettaGridConfig,
+    MoveActionConfig,
+)
+from mettagrid.map_builder.random_map import RandomMapBuilder
+
+MAX_FAILED_ATTEMPTS = 3
+
+
+def _make_bitworld_carrier_config(
+    game_name: str,
+    num_players: int,
+    max_ticks: int = 10000,
+    seed: int = 0,
+) -> MettaGridConfig:
+    """Build a MettaGridConfig that carries BitWorld parameters.
+
+    The actual game config lives under env.game.extra_fields or is extracted
+    from the serialized JSONB by the BitWorld runner. We use MettaGridConfig
+    as a carrier so the existing DB schema (MettagridEnvConfig.config JSONB)
+    and serialization pipeline work unchanged.
+    """
+    return MettaGridConfig(
+        label=f"bitworld_{game_name}",
+        game=GameConfig(
+            num_agents=num_players,
+            max_steps=max_ticks,
+            map_builder=RandomMapBuilder.Config(
+                agents=num_players,
+                width=64,
+                height=64,
+                seed=seed,
+            ),
+            actions=ActionsConfig(move=MoveActionConfig()),
+        ),
+    )
+
+
+class BitWorldSelfPlayReferee(RefereeBase):
+    """Referee for BitWorld games where each player slot is a separate policy."""
+
+    game_name: str = "among_them"
+    game_engine: str = "bitworld"
+    _num_agents: int = 5
+    _env_name: str = "bitworld_among_them_5p"
+    description: str = "Among Them (5 players, 5 policies)"
+    matches_per_matchup: int = 2
+    max_ticks: int = 10000
+
+    @property
+    def num_agents(self) -> int:
+        return self._num_agents
+
+    @property
+    def env_name(self) -> str:
+        return self._env_name
+
+    def make_env(self, seed: int) -> MettaGridConfig:
+        return _make_bitworld_carrier_config(
+            game_name=self.game_name,
+            num_players=self._num_agents,
+            max_ticks=self.max_ticks,
+            seed=seed,
+        )
+
+    def get_matches_to_schedule(
+        self,
+        players: list[PoolPlayer],
+        match_counts: MatchCounts,
+        limit: int = 0,
+    ) -> list[MatchRequest]:
+        if len(players) < self._num_agents:
+            return []
+
+        assignments = tuple(range(self._num_agents))
+        requests: list[MatchRequest] = []
+        zero_counts = MatchCountEntry.zero()
+
+        for combo in itertools.combinations(players, self._num_agents):
+            player_ids = tuple(p.id for p in combo)
+            key = (player_ids, assignments)
+            counts = match_counts.get(key, zero_counts)
+
+            if counts.failed >= MAX_FAILED_ATTEMPTS:
+                continue
+            if counts.in_progress > 0:
+                continue
+
+            seed = 42
+            needed = self.matches_per_matchup - counts.completed
+            tags = EpisodeTags(match_type="ffa", game=self._env_name)
+
+            for match_i in range(needed):
+                requests.append(
+                    MatchRequest(
+                        pool_player_ids=list(player_ids),
+                        assignments=list(assignments),
+                        map_seed=seed + counts.completed + match_i,
+                        seed=seed,
+                        episode_tags=tags,
+                    )
+                )
+                if limit > 0 and len(requests) >= limit:
+                    return requests
+
+        return requests

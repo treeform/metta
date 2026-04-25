@@ -51,6 +51,7 @@ class MettagridEnvConfig(SQLModel, table=True):
     )
     config_hash: str = Field(index=True)
     config: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
+    game_engine: str = Field(default="mettagrid", sa_column_kwargs={"server_default": text("'mettagrid'")})
     name: str | None = Field(default=None)
     compat_version: str | None = Field(default=None)
     git_commit: str | None = Field(default=None)

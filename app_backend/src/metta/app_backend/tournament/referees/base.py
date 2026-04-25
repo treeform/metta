@@ -175,6 +175,7 @@ class RefereeBase(ABC):
     env_name: str = ""
     num_agents: int | None = None
     game: GameEnvGenerator | None = None
+    game_engine: str = "mettagrid"
     scorer: Scorer = WeightedScorer()
 
     @abstractmethod

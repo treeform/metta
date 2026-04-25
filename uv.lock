@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-04-17T20:20:33.984547Z"
+exclude-newer = "2026-04-17T23:22:58.911026Z"
 exclude-newer-span = "P1W"
 
 [options.exclude-newer-package]
@@ -945,7 +945,7 @@ dev = [
 
 [[package]]
 name = "cogsguard"
-version = "0.0.0"
+version = "0.0.0.post1.dev8"
 source = { git = "https://github.com/Metta-AI/cogame-cogsguard.git?rev=e088553fdb5753404327a12ba8412412999fa558#e088553fdb5753404327a12ba8412412999fa558" }
 dependencies = [
     { name = "cogames" },
@@ -3382,6 +3382,7 @@ dependencies = [
     { name = "scipy" },
     { name = "scipy-stubs" },
     { name = "typer" },
+    { name = "websocket-client" },
     { name = "websockets" },
 ]
 
@@ -3423,6 +3424,7 @@ requires-dist = [
     { name = "scipy", specifier = ">=1.15.3" },
     { name = "scipy-stubs", specifier = ">=1.17.0.0" },
     { name = "typer", specifier = ">=0.15.0" },
+    { name = "websocket-client", specifier = ">=1.6.0" },
     { name = "websockets", specifier = ">=13.0" },
 ]
 provides-extras = ["train"]
