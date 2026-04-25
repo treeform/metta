@@ -179,8 +179,8 @@ def _preview_sync(
 
     main_by_key = configs_by_key(main_configs)
     comment = format_preview_comment(diff, synced_monitors, main_by_key, prod_by_name)
-    summary_path = Path("/tmp/monitor-preview-summary.json")
-    summary_path.write_text(json.dumps({"comment": comment}))
+    summary_path = Path("/tmp/monitor-preview-summary.md")
+    summary_path.write_text(comment)
     typer.echo(f"Wrote preview summary to {summary_path}")
 
 

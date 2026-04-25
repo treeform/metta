@@ -3,7 +3,7 @@ name: "Sync Datadog Monitors"
 # Syncs monitor definitions to Datadog on every merge to main.
 # On PRs that change monitor definitions, creates muted preview monitors
 # and posts a PR comment with the diff.
-# See devops/datadog/monitors.py and docs/specs/0036-preview-datadog-monitors.md.
+# See devops/datadog/monitors and docs/specs/0036-preview-datadog-monitors.md.
 #
 # Uses on.pull_request (not pull_request_target) so the workflow runs from the
 # PR branch — avoids cross-branch compatibility issues when monitor code is
@@ -30,125 +30,87 @@ jobs:
     name: "Sync"
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
+
     steps:
       - uses: actions/checkout@v6
 
-      - name: Detect context
-        id: context
+      - name: Detect changed paths
+        id: changes
+        uses: dorny/paths-filter@v4.0.1
+        with:
+          filters: |
+            monitors:
+              - 'devops/datadog/monitors/**'
+
+      - name: Decide on execution mode
+        id: mode
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "mode=preview" >> "$GITHUB_OUTPUT"
+          MONITORS_CHANGED="${{ steps.changes.outputs.monitors }}"
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+              echo "::error::workflow_dispatch production sync is only allowed from the main branch"
+              exit 1
+            fi
+            MODE=production
+          elif [ "${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}" = "true" ]; then
+            if [ "$MONITORS_CHANGED" = "true" ]; then
+              MODE=production
+            else
+              MODE=skip
+            fi
+          elif [ "${{ github.event_name == 'pull_request' && github.event.pull_request.number != null }}" = "true" ]; then
             echo "pr_number=${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            echo "mode=production" >> "$GITHUB_OUTPUT"
+            if [ "$MONITORS_CHANGED" = "true" ]; then
+              MODE=preview
+            else
+              MODE=cleanup
+            fi
           else
-            echo "::error::Manual dispatch from non-main branch is not allowed. Use a PR to trigger preview mode."
-            exit 1
+            echo "::warning::No execution mode detected; skipping workflow."
+            MODE=skip
           fi
 
-      - name: Check if monitor files changed in PR
-        if: steps.context.outputs.mode == 'preview'
-        id: changed
-        run: |
-          # `gh pr diff --name-only` fails with HTTP 406 on very large PRs.
-          if ! DIFF=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ steps.context.outputs.pr_number }}/files" --jq '.[].filename' 2>&1); then
-            echo "::error::gh api pull files failed: $DIFF"
-            exit 1
-          fi
-          if echo "$DIFF" | grep -qE "^devops/datadog/monitors(\.py$|/)"; then
-            echo "monitors_changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "monitors_changed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::PR does not change monitor definitions — skipping preview sync."
-          fi
-        env:
-          GH_TOKEN: ${{ github.token }}
+          echo "Selected mode: $MODE (event=${{ github.event_name }}"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
 
       - name: Setup Environment
-        if: steps.context.outputs.mode == 'production' ||
-          steps.changed.outputs.monitors_changed == 'true'
+        if: steps.mode.outputs.mode == 'production' || steps.mode.outputs.mode ==
+          'preview'
         uses: ./.github/actions/setup-environment
         with:
           install-mode: "runtime"
 
       - name: Configure AWS credentials
-        if: steps.context.outputs.mode == 'production' ||
-          steps.changed.outputs.monitors_changed == 'true'
+        if: steps.mode.outputs.mode == 'production' || steps.mode.outputs.mode ==
+          'preview'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_ROLE }}
           aws-region: us-east-1
 
       - name: Sync Datadog monitors
-        if: steps.context.outputs.mode == 'production' ||
-          steps.changed.outputs.monitors_changed == 'true'
+        if: steps.mode.outputs.mode == 'production'
+        run: uv run python -m devops.datadog.cli monitors sync --prune yes
+
+      - name: Sync Datadog preview monitors
+        if: steps.mode.outputs.mode == 'preview'
         run: |
-          if [ "${{ steps.context.outputs.mode }}" = "production" ]; then
-            uv run python -m devops.datadog.cli monitors sync --prune yes
-          else
-            uv run python -m devops.datadog.cli monitors sync \
-              --preview --pr "${{ steps.context.outputs.pr_number }}"
-          fi
+          uv run python -m devops.datadog.cli monitors sync \
+            --preview --pr "${{ steps.mode.outputs.pr_number }}"
 
-      - name: Remove stale PR comment
-        if: steps.context.outputs.mode == 'preview' &&
-          steps.changed.outputs.monitors_changed == 'false'
-        uses: actions/github-script@v7
+      - name: Upsert preview PR comment
+        if: steps.mode.outputs.mode == 'preview'
+        uses: marocchino/sticky-pull-request-comment@v3.0.4
         with:
-          script: |
-            const marker = '<!-- datadog-preview-comment -->';
-            const prNumber = ${{ steps.context.outputs.pr_number }};
-            const comments = await github.paginate(
-              github.rest.issues.listComments,
-              { owner: context.repo.owner, repo: context.repo.repo, issue_number: prNumber, per_page: 100 }
-            );
-            const existing = comments.find(c =>
-              c.user.type === 'Bot' && c.body.includes(marker)
-            );
-            if (existing) {
-              await github.rest.issues.deleteComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existing.id,
-              });
-              core.info('Deleted stale preview comment.');
-            }
+          header: datadog-preview-comment
+          number: ${{ steps.mode.outputs.pr_number }}
+          path: /tmp/monitor-preview-summary.md
 
-      - name: Post PR comment
-        if: steps.changed.outputs.monitors_changed == 'true'
-        uses: actions/github-script@v7
+      - name: Delete preview PR comment
+        if: steps.mode.outputs.mode == 'cleanup'
+        uses: marocchino/sticky-pull-request-comment@v3.0.4
         with:
-          script: |
-            const fs = require('fs');
-            const summaryPath = '/tmp/monitor-preview-summary.json';
-            if (!fs.existsSync(summaryPath)) {
-              core.info('No preview summary found — skipping comment.');
-              return;
-            }
-            const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
-            const marker = '<!-- datadog-preview-comment -->';
-            const body = summary.comment;
-
-            const prNumber = ${{ steps.context.outputs.pr_number }};
-            const comments = await github.paginate(
-              github.rest.issues.listComments,
-              { owner: context.repo.owner, repo: context.repo.repo, issue_number: prNumber, per_page: 100 }
-            );
-            const existing = comments.find(c =>
-              c.user.type === 'Bot' && c.body.includes(marker)
-            );
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existing.id,
-                body,
-              });
-            } else {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: prNumber,
-                body,
-              });
-            }
+          header: datadog-preview-comment
+          number: ${{ steps.mode.outputs.pr_number }}
+          delete: true
