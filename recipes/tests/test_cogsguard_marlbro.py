@@ -264,22 +264,6 @@ def test_marlbro_accepts_cli_style_semantic_heart_variants() -> None:
     assert {obj.inventory.initial["heart"] for obj in train_env.game.objects.values() if obj.name == "hub"} == {120}
 
 
-def test_marlbro_legacy_benchmark_train_restores_old_surface() -> None:
-    tool = marlbro.legacy_benchmark_train()
-    envs = []
-
-    cc.visit_task_generator_mg_configs(tool.training_env.curriculum.task_generator, envs.append)
-
-    assert envs
-    train_env = envs[0]
-    assert {agent.inventory.limits["heart"].base for agent in train_env.game.agents} == {3}
-    assert not clips_ship_map_names_in_map_config(train_env.game.map_builder)
-    assert {obj.inventory.initial["heart"] for obj in train_env.game.objects.values() if obj.name == "hub"} == {120}
-    assert train_env.game.events["day"].mutations[0].deltas == {"solar": 0}
-    assert train_env.game.events["night"].mutations[0].deltas == {"solar": 0}
-    assert train_env.game.actions.change_vibe.enabled is False
-
-
 def test_marlbro_four_score_train_uses_even_odd_two_policy_split() -> None:
     tool = marlbro.four_score_train()
 
