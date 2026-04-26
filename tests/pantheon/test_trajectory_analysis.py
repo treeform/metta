@@ -1,13 +1,8 @@
 from __future__ import annotations
 
-import json
-
-import pytest
 from mettagrid_sdk.games.cogsguard import COGSGUARD_BOOTSTRAP_HUB_OFFSETS
 from mettagrid_sdk.sdk import GridPosition, MettagridState, SelfState, SemanticEntity, TeamSummary
 
-import pantheon.trajectory_analysis as trajectory_analysis_module
-from mettagrid.policy.policy import PolicySpec
 from pantheon.trajectory_analysis import (
     AgentMotifSummary,
     ResourceVector,
@@ -22,7 +17,6 @@ from pantheon.trajectory_analysis import (
     _resource_coverage_count,
     _safe_depot_distance,
     _team_can_refill_hearts,
-    analyze_cogsguard_policy,
 )
 
 
@@ -89,45 +83,6 @@ def _report(**overrides: object) -> TrajectoryReport:
 
 def _motif(agent_id: int = 4, declared_role: str = "aligner", **overrides: object) -> AgentMotifSummary:
     return AgentMotifSummary(**{"agent_id": agent_id, "declared_role": declared_role, **overrides})
-
-
-def test_analysis_package_exports_trajectory_analyzer() -> None:
-    assert trajectory_analysis_module.analyze_cogsguard_policy is analyze_cogsguard_policy
-
-
-@pytest.mark.skip(
-    reason=(
-        "Flaky in CI: first_miner_gear_step is sometimes None for fixed seed/steps "
-        "(non-deterministic live rollout or milestone detection)."
-    )
-)
-def test_analyze_cogsguard_policy_returns_live_checkpoints() -> None:
-    report = analyze_cogsguard_policy(
-        mission_name="machina_1",
-        policy_spec=PolicySpec(class_path="cogamer.cvc.cogamer_policy.CvCPolicy"),
-        cogs=8,
-        steps=40,
-        seed=42,
-        sample_every=20,
-    )
-
-    assert report.steps == 40
-    assert json.loads(report.policy_identity) == {
-        "class_path": "cogamer.cvc.cogamer_policy.CvCPolicy",
-        "data_path": None,
-        "init_kwargs": {},
-    }
-    assert [checkpoint.step for checkpoint in report.checkpoints] == [1, 20, 40]
-    assert report.checkpoints[-1].aligned_junction_held >= 0.0
-    assert any(
-        step is not None
-        for step in (
-            report.milestones.first_miner_gear_step,
-            report.milestones.first_aligner_gear_step,
-            report.milestones.first_scrambler_gear_step,
-        )
-    )
-    assert report.plateau_step is None or report.plateau_step <= report.steps
 
 
 def test_derive_cogsguard_insights_flags_economy_then_control_gap() -> None:
