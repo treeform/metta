@@ -1,7 +1,5 @@
 """Tournament and episode job monitors."""
 
-from __future__ import annotations
-
 from devops.datadog.monitors.monitor_model import (
     WEBHOOK_ALERTS,
     WEBHOOK_DISCORD,
@@ -252,7 +250,7 @@ def job_daily_cost_monitor() -> MonitorSpec:
         message=(
             "${{value}} spent on job compute in the last 24 hours (limit: $10,000).\n\n"
             "Check:\n"
-            "- Running evals: https://observatory.softmax-research.net/episode-jobs?status=running\n"
+            "- Running evals: https://softmax.com/observatory/episode-jobs?status=running\n"
             "- Node count: `kubectl get nodes | wc -l`\n"
             "- Consider pausing tournaments if spend is unexpected\n\n"
             f"{WEBHOOK_DISCORD}"

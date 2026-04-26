@@ -68,7 +68,7 @@ def api_reachability_drop_monitor() -> MonitorSpec:
         priority=2,
         thresholds={"critical": 5},
         options=MonitorOptions(
-            notify_no_data=False,
+            notify_no_data=True,
             renotify_interval=30,
             include_tags=False,
             require_full_window=True,

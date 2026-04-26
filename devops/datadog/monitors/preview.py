@@ -110,9 +110,7 @@ def format_preview_comment(
         lines.append("| Monitor | What Changed | Preview Link |")
         lines.append("|---------|--------------|--------------|")
         for changed in diff.changed:
-            fields = "\n\n".join(
-                [f"**{field.field}**: {field.old_value} -> {field.new_value}" for field in changed.changed_fields]
-            )
+            fields = ", ".join([f"{field.field}" for field in changed.changed_fields])
             synced = _find_synced(synced_by_name, changed.new_config["name"])
             link = _monitor_link(synced)
             lines.append(f"| {changed.new_config['name']} | {fields} | {link} |")

@@ -15,6 +15,7 @@ def get_monitors() -> list[MonitorSpec]:
     return [
         deployment_replicas_monitor(),
         crashloopbackoff_monitor(),
+        oomkilled_monitor(),
         node_count_monitor(),
     ]
 
@@ -72,8 +73,6 @@ def crashloopbackoff_monitor() -> MonitorSpec:
             "!env:preview",
             "!pod_name:skypilot-monitor*",
             "!pod_name:pr-similarity-cache-*",
-            "!pod_name:observatory-pr-*",
-            "!pod_name:softmax-com-pr-*",
         ]
     )
     return MonitorSpec(
@@ -94,13 +93,60 @@ def crashloopbackoff_monitor() -> MonitorSpec:
             "{{/is_recovery}}\n\n"
             f"{WEBHOOK_ALERTS}"
         ),
-        priority=2,
+        priority=3,
         thresholds={"critical": 1},
         options=MonitorOptions(
             notify_no_data=False,
             notify_audit=True,
             include_tags=False,
             new_group_delay=60,
+            evaluation_delay=60,
+            require_full_window=False,
+        ),
+    )
+
+
+def oomkilled_monitor() -> MonitorSpec:
+    """Monitor for containers getting OOMKilled.
+
+    Catches resource misconfigurations that don't necessarily trigger
+    CrashLoopBackOff (e.g., a pod OOM-killed once or twice before stabilizing).
+
+    Uses sum over 10 minutes grouped by pod to avoid noise from one-off kills
+    during deployments. Excludes the same namespaces/envs as CrashLoopBackOff.
+    """
+    monitor_tags = ", ".join(
+        [
+            "!env:experimental",
+            "!kube_namespace:monitoring",
+            "!env:preview",
+        ]
+    )
+    return MonitorSpec(
+        name="[Kubernetes] OOMKilled Container",
+        type=MonitorType.QUERY_ALERT,
+        query=(
+            "sum(last_10m):default_zero("
+            "sum:kubernetes_state.container.status_report.count.terminated{"
+            "reason:oomkilled, " + monitor_tags + "} by {kube_cluster_name,kube_namespace,pod_name}"
+            ") >= 3"
+        ),
+        message=(
+            "{{#is_alert}}\n"
+            "{{pod_name.name}} in {{kube_namespace.name}} has been OOMKilled {{value}} times in 10 minutes.\n\n"
+            "Check container memory limits vs actual usage:\n"
+            "- `kubectl describe pod {{pod_name.name}} -n {{kube_namespace.name}}`\n"
+            "- `kubectl top pod {{pod_name.name}} -n {{kube_namespace.name}}`\n\n"
+            "{{/is_alert}}\n\n"
+            f"{WEBHOOK_ALERTS}"
+        ),
+        priority=3,
+        thresholds={"critical": 3, "warning": 1},
+        options=MonitorOptions(
+            notify_no_data=False,
+            include_tags=False,
+            new_group_delay=300,
+            evaluation_delay=60,
             require_full_window=False,
         ),
     )
@@ -109,20 +155,15 @@ def crashloopbackoff_monitor() -> MonitorSpec:
 def node_count_monitor() -> MonitorSpec:
     """Monitor for excessive node count (cost protection).
 
-    Alerts if average node count over the last day exceeds 200, which usually
-    indicates runaway orchestrator scaling.
+    Alerts if average node count is too high, which usually indicates runaway deployments scaling.
     """
     return MonitorSpec(
         name="[Kubernetes] Too Many Nodes",
         type=MonitorType.QUERY_ALERT,
-        query="avg(last_1d):avg:kubernetes_state.node.count{kube_cluster_name:main} > 200",
-        message=(
-            "{{value}} nodes running. Investigate with `kubectl get nodes`, etc.\n\n"
-            "Hint: likely caused by orchestrator; check running evals in observatory.\n\n"
-            f"{WEBHOOK_DISCORD}"
-        ),
+        query="avg(last_1d):avg:kubernetes_state.node.count{kube_cluster_name:main} > 50",
+        message=(f"{{{{value}}}} nodes running. Investigate with `kubectl get nodes`, etc.\n\n{WEBHOOK_DISCORD}"),
         priority=2,
-        thresholds={"critical": 200},
+        thresholds={"critical": 50, "warning": 20},
         options=MonitorOptions(
             notify_no_data=False,
             include_tags=False,
