@@ -16,6 +16,16 @@ def test_release_softmax_workflow_builds_softmax_cli_package() -> None:
     assert "python -m build --outdir dist packages/softmax-cli" in release_workflow
 
 
+def test_release_softmax_smoke_is_not_coupled_to_cogames_release() -> None:
+    repo_root = get_repo_root()
+    release_workflow = (repo_root / ".github/workflows/release-softmax.yml").read_text()
+    test_job = release_workflow.split("  test:", 1)[1].split("  publish:", 1)[0]
+
+    assert "pip install packages/softmax-cli" in test_job
+    assert "packages/cogames" not in test_job
+    assert "softmax cogames --help" not in test_job
+
+
 def test_release_cogames_smoke_installs_cogsguard_extra_with_tests() -> None:
     repo_root = get_repo_root()
     release_workflow = (repo_root / ".github/workflows/release-cogames.yml").read_text()
