@@ -9,7 +9,6 @@ from cogames.standalone_games import STANDALONE_GAMES
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BITWORLD_SOURCE = {
     "git": "https://github.com/Metta-AI/bitworld.git",
-    "rev": "bbfb288b5892864d2e237c7da6b2c3018ee11ae0",
 }
 COGAMES_NON_STANDALONE_EXTRAS = {"bitworld", "neural", "test"}
 METTA_NON_STANDALONE_EXTRAS = {"bitworld", "mamba", "public-envs"}
