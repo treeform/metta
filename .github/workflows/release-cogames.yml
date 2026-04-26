@@ -323,10 +323,16 @@ jobs:
           echo "=== Testing cogames version ==="
           cogames version
 
-          # Smoke test 2: Check missions list works (verifies mettagrid dependency)
+          # Smoke test 2: Check runtime imports work for base-package dependencies.
+          # Game-specific CLI commands default to cogsguard, which is a Git-sourced
+          # optional dependency and is covered by the source smoke test above.
           echo ""
-          echo "=== Testing cogames missions ==="
-          cogames missions
+          echo "=== Testing cogames runtime imports ==="
+          python - <<'PY'
+          import cogames
+          import mettagrid
+          import softmax
+          PY
 
           echo ""
           echo "✓ cogames smoke tests passed!"
