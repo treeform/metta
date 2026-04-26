@@ -10,6 +10,7 @@ import metta.tools as tools
 from metta.rl.training import EvaluatorConfig, TrainingEnvironmentConfig
 from metta.sim.simulation_config import SimulationConfig
 from mettagrid.config.mettagrid_config import MettaGridConfig
+from recipes.game.common import parse_variants
 
 DEFAULT_ENV_NAME = "cogsguard_8agents"
 
@@ -28,12 +29,6 @@ def _tournament_game_registry() -> dict[str, _TournamentGame]:
 
 def _resolve_tournament_game(name: str) -> _TournamentGame | None:
     return _tournament_game_registry().get(name)
-
-
-def _parse_variants(variants: Sequence[str] | None) -> list[str]:
-    if isinstance(variants, str):
-        return [value.strip() for value in variants.split(",") if value.strip()]
-    return list(variants) if variants else []
 
 
 def _build_env(
@@ -71,14 +66,14 @@ def play(
     num_agents: int | None = None,
     cogs: int | None = None,
     max_steps: int | None = None,
-    variants: Sequence[str] | None = None,
+    variants: Sequence[str] | str | None = None,
 ) -> tools.PlayTool:
     env = _build_env(
         env_name,
         num_agents=num_agents,
         cogs=cogs,
         max_steps=max_steps,
-        variants=_parse_variants(variants),
+        variants=parse_variants(variants),
     )
     sim = SimulationConfig(suite=env_name, name="basic", env=env)
     steps = max_steps if max_steps is not None else env.game.max_steps
@@ -90,14 +85,14 @@ def train(
     num_agents: int | None = None,
     cogs: int | None = None,
     max_steps: int | None = None,
-    variants: Sequence[str] | None = None,
+    variants: Sequence[str] | str | None = None,
 ) -> tools.TrainTool:
     env = _build_env(
         env_name,
         num_agents=num_agents,
         cogs=cogs,
         max_steps=max_steps,
-        variants=_parse_variants(variants),
+        variants=parse_variants(variants),
     )
     curriculum = cc.env_curriculum(env)
     eval_sims = [SimulationConfig(suite=env_name, name="basic", env=env.model_copy(deep=True))]

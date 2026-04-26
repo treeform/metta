@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, overload
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -14,37 +14,6 @@ def parse_variants(variants: Sequence[str] | str | None) -> list[str]:
     if isinstance(variants, str):
         return [value.strip() for value in variants.split(",") if value.strip()]
     return list(variants) if variants else []
-
-
-@overload
-def resolve_num_agents(
-    *,
-    num_agents: int | None,
-    cogs: int | None,
-    default: int,
-) -> int: ...
-
-
-@overload
-def resolve_num_agents(
-    *,
-    num_agents: int | None,
-    cogs: int | None,
-    default: None = None,
-) -> int | None: ...
-
-
-def resolve_num_agents(
-    *,
-    num_agents: int | None,
-    cogs: int | None,
-    default: int | None = None,
-) -> int | None:
-    if cogs is not None:
-        return cogs
-    if num_agents is not None:
-        return num_agents
-    return default
 
 
 class ProductionGateCheck(BaseModel):
