@@ -128,7 +128,7 @@ def test_aggregate_agent_metrics():
     ]
     assignments = [0, 0, 1]  # First two are ours, third is opponent
 
-    metrics = aggregate_agent_metrics(agent_stats, 3, policy_index=0, assignments=assignments)
+    metrics = aggregate_agent_metrics(agent_stats, policy_index=0, assignments=assignments)
 
     assert metrics["a"] == 25.0  # 10+15
     assert metrics["b"] == 45.0  # 20+25

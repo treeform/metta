@@ -4,7 +4,6 @@
 Usage:
     python generate.py [--policy NAME:VERSION] [--limit N] [--output PATH] [--season SEASON]
     python generate.py --local-results DIR [--policy-name NAME] [--limit N] [--output PATH]
-    python generate.py --demo [--output PATH]
 """
 
 from __future__ import annotations
@@ -286,20 +285,7 @@ def parse_policy_arg(api: TournamentAPI, season: str, policy_arg: str) -> Policy
     sys.exit(1)
 
 
-def parse_team_composition(assignments_str: str, policy_index: int) -> str:
-    """Parse team composition from assignments string like '[0, 0, 0, 0, 1, 1, 1, 1]'."""
-    try:
-        assignments = ast.literal_eval(assignments_str)
-        my_count = sum(1 for a in assignments if a == policy_index)
-        opponent_count = len(assignments) - my_count
-        return f"{my_count}v{opponent_count}"
-    except Exception:
-        return "?v?"
-
-
-def aggregate_agent_metrics(
-    agent_stats: list[dict], num_agents: int, policy_index: int, assignments: list[int]
-) -> dict:
+def aggregate_agent_metrics(agent_stats: list[dict], policy_index: int, assignments: list[int]) -> dict:
     """Aggregate metrics for agents belonging to our policy."""
     if not agent_stats:
         return {}
@@ -643,7 +629,7 @@ def result_to_episode_data(
     # Extract metrics from stats.agent
     stats = result_dict.get("stats", {})
     agent_stats = stats.get("agent", [])
-    metrics = aggregate_agent_metrics(agent_stats, len(assignments), policy_index, assignments)
+    metrics = aggregate_agent_metrics(agent_stats, policy_index, assignments)
 
     # Extract team stats with namespace prefix
     team_stats = stats.get("team", {})
@@ -882,16 +868,6 @@ def load_local_results(results_dir: Path, policy_name: str, limit: int) -> Dashb
     )
 
 
-def load_demo_data() -> dict:
-    """Load static demo data from demo_dashboard.json.
-
-    Returns the pre-computed data dict directly (no DashboardData round-trip needed).
-    """
-    demo_path = Path(__file__).parent / "demo_dashboard.json"
-    with open(demo_path) as f:
-        return json.load(f)
-
-
 def main():
     parser = argparse.ArgumentParser(description="Generate tournament policy dashboard")
     parser.add_argument("--policy", help="Policy to analyze (name:version or name)")
@@ -900,38 +876,13 @@ def main():
     parser.add_argument("--season", default=DEFAULT_SEASON, help="Tournament season")
     parser.add_argument("--local-results", help="Directory of episode result JSON files (local mode)")
     parser.add_argument("--policy-name", help="Policy name for local mode (default: directory name)")
-    parser.add_argument(
-        "--demo",
-        action="store_true",
-        help="Generate dashboard with sample data to demonstrate features",
-    )
     parser.add_argument("--claude", action="store_true", help="Include Claude AI analysis (adds 10-30s)")
     parser.add_argument("--claude-model", default="sonnet", help="Model for analysis (default: sonnet)")
     args = parser.parse_args()
 
     console.print("[bold blue]CoGames Policy Dashboard Generator[/bold blue]\n")
 
-    if args.demo:
-        # Demo mode - load static demo data
-        console.print("[bold magenta]Demo mode:[/bold magenta] Loading demo data...\n")
-        demo_dict = load_demo_data()
-        policy = demo_dict["policy"]
-        console.print(f"[green]Loaded {len(demo_dict['episodes'])} demo episodes[/green]")
-        console.print(f"  Policy: {policy['name']}:v{policy['version']}")
-
-        # Generate dashboard
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        output_path = args.output or f"cg_dashboard_demo_{timestamp}.html"
-        output_path = Path(output_path)
-
-        console.print("\n[bold]Generating dashboard...[/bold]")
-        generate_dashboard_from_dict(demo_dict, output_path)
-
-        console.print(f"\n[bold green]Dashboard saved to:[/bold green] {output_path}")
-        console.print("[dim]Opening in browser...[/dim]")
-        webbrowser.open(f"file://{output_path.absolute()}")
-
-    elif args.local_results:
+    if args.local_results:
         # Local mode - no auth needed
         results_dir = Path(args.local_results)
         if not results_dir.is_dir():
