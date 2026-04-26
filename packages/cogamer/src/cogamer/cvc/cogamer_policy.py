@@ -22,18 +22,13 @@ from pathlib import Path
 from typing import Any
 
 from cogamer.cvc.game_state import GameState
+from cogamer.cvc.llm_executor import LLMExecutor
+from cogamer.cvc.proglet import Program
 from cogamer.cvc.programs import all_programs
 from mettagrid.policy.policy import MultiAgentPolicy, StatefulAgentPolicy, StatefulPolicyImpl
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.simulator import Action
 from mettagrid.simulator.interface import AgentObservation
-
-try:
-    from cogamer.cvc.llm_executor import LLMExecutor
-    from cogamer.cvc.proglet import Program
-except ImportError:
-    LLMExecutor = None  # type: ignore[assignment,misc]
-    Program = None  # type: ignore[assignment,misc]
 
 _LLM_INTERVAL = 500
 _LOG_INTERVAL = 500
@@ -237,8 +232,6 @@ class CvCPolicy(MultiAgentPolicy):
         atexit.register(self._write_learnings)
 
     def _init_llm(self) -> None:
-        if LLMExecutor is None:
-            return
         api_key = os.environ.get("COGORA_ANTHROPIC_KEY") or os.environ.get("ANTHROPIC_API_KEY")
         if not api_key:
             return
