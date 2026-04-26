@@ -703,24 +703,6 @@ def cmd_report_env_details():
         info(f"Git Commit: {commit}")
 
 
-_BRIDGED_STANDALONE_GAME_EXTRAS = frozenset(
-    {
-        "amongcogs",
-        "diplomacog",
-        "hungercog",
-        "overcogged",
-        "werecog",
-    }
-)
-
-
-def _standalone_bridge_extra(game: str) -> str | None:
-    game_name = game.removeprefix("game.")
-    if game_name in _BRIDGED_STANDALONE_GAME_EXTRAS:
-        return game_name
-    return None
-
-
 def _run_recipe(recipe: str, args: list[str], *, extra: str | None = None) -> None:
     repo_root = get_repo_root()
     if extra is not None:
@@ -743,7 +725,14 @@ def _run_recipe(recipe: str, args: list[str], *, extra: str | None = None) -> No
         raise typer.Exit(e.returncode) from e
 
 
-def _resolve_game_recipe(target: str, action: str) -> str:
+def _recipe_optional_extra(recipe) -> str | None:
+    extra = getattr(recipe.module, "OPTIONAL_EXTRA", None)
+    if extra is not None and not isinstance(extra, str):
+        raise TypeError(f"{recipe.module_name}.OPTIONAL_EXTRA must be a string")
+    return extra
+
+
+def _resolve_game_recipe(target: str, action: str) -> tuple[str, str | None]:
     game_name = target.removeprefix("game.")
     recipe = recipe_registry.get(game_name)
     if (
@@ -751,7 +740,7 @@ def _resolve_game_recipe(target: str, action: str) -> str:
         and recipe.module_name.startswith("recipes.game.")
         and recipe.get_tool_maker(action) is not None
     ):
-        return f"{recipe.module_name}.{action}"
+        return f"{recipe.module_name}.{action}", _recipe_optional_extra(recipe)
     raise typer.BadParameter(
         f"Unknown game '{game_name}'. Use a canonical game recipe name (for example 'tribalcog', 'cogsguard', "
         "or 'cogs_vs_clips')."
@@ -768,8 +757,8 @@ def cmd_train(
     ctx: typer.Context,
 ):
     """Train a registered game via the recipe system."""
-    recipe = _resolve_game_recipe(game, "train")
-    _run_recipe(recipe, list(ctx.args), extra=_standalone_bridge_extra(game))
+    recipe, extra = _resolve_game_recipe(game, "train")
+    _run_recipe(recipe, list(ctx.args), extra=extra)
 
 
 @app.command(
@@ -782,8 +771,22 @@ def cmd_play(
     ctx: typer.Context,
 ):
     """Play a registered game via the recipe system."""
-    recipe = _resolve_game_recipe(game, "play")
-    _run_recipe(recipe, list(ctx.args), extra=_standalone_bridge_extra(game))
+    recipe, extra = _resolve_game_recipe(game, "play")
+    _run_recipe(recipe, list(ctx.args), extra=extra)
+
+
+@app.command(
+    name="watch",
+    help="Watch a registered game (e.g. metta watch bitworld)",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+)
+def cmd_watch(
+    game: Annotated[str, typer.Argument(help="Game to watch (e.g. bitworld)")],
+    ctx: typer.Context,
+):
+    """Watch a registered game via the recipe system."""
+    recipe, extra = _resolve_game_recipe(game, "watch")
+    _run_recipe(recipe, list(ctx.args), extra=extra)
 
 
 @app.command(name="gridworks", help="Start the Gridworks web UI", context_settings={"allow_extra_args": True})

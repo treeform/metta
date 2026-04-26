@@ -20,10 +20,12 @@ def _invoke_cli(
     tmp_path: Path,
     argv: list[str],
     resolved_recipes: set[str] | None = None,
+    recipe_optional_extras: dict[str, str] | None = None,
 ) -> tuple[object, list[dict[str, object]]]:
     calls: list[dict[str, object]] = []
     resolved = resolved_recipes or set()
     resolved_modules = {path.rsplit(".", 1)[0] for path in resolved}
+    optional_extras = recipe_optional_extras or {}
 
     def fake_run(cmd, cwd, check):
         calls.append({"cmd": cmd, "cwd": cwd, "check": check})
@@ -33,8 +35,12 @@ def _invoke_cli(
         for module_name in resolved_modules:
             if module_name.rsplit(".", 1)[-1] != name:
                 continue
+            module = SimpleNamespace()
+            if module_name in optional_extras:
+                module.OPTIONAL_EXTRA = optional_extras[module_name]
             return SimpleNamespace(
                 module_name=module_name,
+                module=module,
                 get_tool_maker=lambda tool_name, module_name=module_name: object()
                 if f"{module_name}.{tool_name}" in resolved
                 else None,
@@ -48,11 +54,12 @@ def _invoke_cli(
 
 
 @pytest.mark.parametrize(
-    ("argv", "resolved_recipe", "expected_cmd"),
+    ("argv", "resolved_recipe", "optional_extra", "expected_cmd"),
     [
         (
             ["train", "cogsguard", "trainer.total_timesteps=12345"],
             "recipes.game.cogsguard.train",
+            None,
             [
                 str(REPO_ROOT / "tools" / "run.py"),
                 "recipes.game.cogsguard.train",
@@ -62,6 +69,7 @@ def _invoke_cli(
         (
             ["train", "game.cogsguard", "trainer.total_timesteps=12345"],
             "recipes.game.cogsguard.train",
+            None,
             [
                 str(REPO_ROOT / "tools" / "run.py"),
                 "recipes.game.cogsguard.train",
@@ -71,11 +79,13 @@ def _invoke_cli(
         (
             ["play", "game.cogsguard", "max_steps=123"],
             "recipes.game.cogsguard.play",
+            None,
             [str(REPO_ROOT / "tools" / "run.py"), "recipes.game.cogsguard.play", "max_steps=123"],
         ),
         (
             ["play", "overcogged", "max_steps=123"],
             "recipes.game.overcogged.play",
+            "overcogged",
             [
                 "uv",
                 "run",
@@ -91,6 +101,7 @@ def _invoke_cli(
         (
             ["play", "hungercog", "max_steps=123"],
             "recipes.game.hungercog.play",
+            "hungercog",
             [
                 "uv",
                 "run",
@@ -106,6 +117,7 @@ def _invoke_cli(
         (
             ["train", "hungercog", "trainer.total_timesteps=12345"],
             "recipes.game.hungercog.train",
+            "hungercog",
             [
                 "uv",
                 "run",
@@ -121,11 +133,13 @@ def _invoke_cli(
         (
             ["play", "tribalcog", "max_steps=123"],
             "recipes.game.tribalcog.play",
+            None,
             [str(REPO_ROOT / "tools" / "run.py"), "recipes.game.tribalcog.play", "max_steps=123"],
         ),
         (
             ["play", "amongcogs", "max_steps=123"],
             "recipes.game.amongcogs.play",
+            "amongcogs",
             [
                 "uv",
                 "run",
@@ -138,6 +152,54 @@ def _invoke_cli(
                 "max_steps=123",
             ],
         ),
+        (
+            ["train", "amongthem", "trainer.total_timesteps=12345"],
+            "recipes.game.amongthem.train",
+            "bitworld",
+            [
+                "uv",
+                "run",
+                "--project",
+                str(REPO_ROOT),
+                "--extra",
+                "bitworld",
+                str(REPO_ROOT / "tools" / "run.py"),
+                "recipes.game.amongthem.train",
+                "trainer.total_timesteps=12345",
+            ],
+        ),
+        (
+            ["play", "amongthem", "duration=1"],
+            "recipes.game.amongthem.play",
+            "bitworld",
+            [
+                "uv",
+                "run",
+                "--project",
+                str(REPO_ROOT),
+                "--extra",
+                "bitworld",
+                str(REPO_ROOT / "tools" / "run.py"),
+                "recipes.game.amongthem.play",
+                "duration=1",
+            ],
+        ),
+        (
+            ["watch", "bitworld", "duration=1"],
+            "recipes.game.bitworld.watch",
+            "bitworld",
+            [
+                "uv",
+                "run",
+                "--project",
+                str(REPO_ROOT),
+                "--extra",
+                "bitworld",
+                str(REPO_ROOT / "tools" / "run.py"),
+                "recipes.game.bitworld.watch",
+                "duration=1",
+            ],
+        ),
     ],
 )
 def test_game_commands_route_to_expected_recipe(
@@ -145,10 +207,13 @@ def test_game_commands_route_to_expected_recipe(
     tmp_path: Path,
     argv: list[str],
     resolved_recipe: str,
+    optional_extra: str | None,
     expected_cmd: list[str],
 ) -> None:
     tmp_path = REPO_ROOT
-    result, calls = _invoke_cli(monkeypatch, tmp_path, argv, {resolved_recipe})
+    resolved_module = resolved_recipe.rsplit(".", 1)[0]
+    optional_extras = {resolved_module: optional_extra} if optional_extra is not None else {}
+    result, calls = _invoke_cli(monkeypatch, tmp_path, argv, {resolved_recipe}, optional_extras)
 
     assert result.exit_code == 0
     assert calls == [
@@ -168,6 +233,7 @@ def test_game_commands_route_to_expected_recipe(
         (["train", "not_a_real_game"], "Unknown game 'not_a_real_game'"),
         (["train", "cogsguard_8agents"], "Unknown game 'cogsguard_8agents'"),
         (["play", "cogsguard_8agents"], "Unknown game 'cogsguard_8agents'"),
+        (["watch", "cogsguard_8agents"], "Unknown game 'cogsguard_8agents'"),
     ],
 )
 def test_unknown_game_commands_fail_fast(

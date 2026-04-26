@@ -9,6 +9,8 @@ from metta.tools.play import PlayTool
 from metta.tools.train import TrainTool
 from mettagrid.renderer.renderer import RenderMode
 
+OPTIONAL_EXTRA = "hungercog"
+
 
 def play(
     policy_uri: str | None = None,

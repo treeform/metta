@@ -7,6 +7,8 @@ from importlib import import_module
 
 import metta.tools as tools
 
+OPTIONAL_EXTRA = "amongcogs"
+
 
 def play(
     policy_uri: str | None = None,

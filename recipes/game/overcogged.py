@@ -8,6 +8,8 @@ from collections.abc import Sequence
 from metta.tools.play import PlayTool
 from mettagrid.renderer.renderer import RenderMode
 
+OPTIONAL_EXTRA = "overcogged"
+
 
 def play(
     policy_uri: str | None = None,

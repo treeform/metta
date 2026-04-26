@@ -7,6 +7,8 @@ from collections.abc import Sequence
 
 from metta.tools.play import PlayTool
 
+OPTIONAL_EXTRA = "diplomacog"
+
 
 def play(
     policy_uri: str | None = None,

@@ -35,7 +35,7 @@ from metta.common.util.text_styles import bold, cyan, green, red, yellow
 
 logger = logging.getLogger(__name__)
 
-_KNOWN_TOOLS = {"train", "evaluate", "play", "replay", "sweep"}
+_KNOWN_TOOLS = {"train", "evaluate", "play", "watch", "replay", "sweep"}
 
 # Lazy torch initialization flag - only initialize when actually running a tool
 _torch_initialized = False
