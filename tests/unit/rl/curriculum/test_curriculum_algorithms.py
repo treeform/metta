@@ -437,15 +437,14 @@ class TestBidirectionalLearningProgressBehavior:
             algorithm.update_task_performance(task_ids[0], 0.1 + (i % 8) * 0.1)  # Improving pattern
             algorithm.update_task_performance(task_ids[1], 0.5)  # Consistent pattern
 
-        # Get bidirectional-specific stats
-        stats = algorithm.get_stats()
+        stats = algorithm.stats()
 
         # Bidirectional scorer should provide these specific stats
-        expected_keys = ["num_tracked_tasks", "mean_task_success_rate"]
+        expected_keys = ["lp/num_tracked_tasks", "lp/mean_task_success_rate"]
         for key in expected_keys:
             assert key in stats, f"Missing stat key: {key}"
 
-        assert stats["num_tracked_tasks"] > 0, "Should track some tasks"
+        assert stats["lp/num_tracked_tasks"] > 0, "Should track some tasks"
 
     def test_progress_smoothing_affects_bidirectional_scores(self):
         """Ensure progress_smoothing still influences bidirectional task scores."""

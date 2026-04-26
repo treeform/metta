@@ -459,13 +459,6 @@ class LearningProgressAlgorithm:
         # Invalidate stats cache
         self._stats_cache.invalidate()
 
-    def get_stats(self) -> dict[str, float]:
-        """Get learning progress statistics (compatibility method for tests)."""
-        if self.config.use_bidirectional:
-            return self._get_bidirectional_detailed_stats()
-        else:
-            return self._get_basic_detailed_stats()
-
     def update_task_with_bucket_values(self, task_id: int, score: float, bucket_values: dict[str, Any]) -> None:
         """Update task performance including bucket values for analysis."""
         # First update performance
