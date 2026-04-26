@@ -126,6 +126,5 @@ def node_count_monitor() -> MonitorSpec:
         options=MonitorOptions(
             notify_no_data=False,
             include_tags=False,
-            new_host_delay=300,
         ),
     )

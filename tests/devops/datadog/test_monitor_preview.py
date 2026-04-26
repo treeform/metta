@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from devops.datadog.monitors.diff import MonitorDiff
+from devops.datadog.monitors.diff import MonitorChanged, MonitorChangedField, MonitorDiff
 from devops.datadog.monitors.preview import (
     PREVIEW_COMMENT_MARKER,
     _find_synced,
     _normalize_api_monitor,
     format_preview_comment,
+    get_preview_scope_tags,
     make_preview_config,
-    preview_scope_tags,
 )
 
 
@@ -82,8 +82,8 @@ def test_make_preview_config_does_not_mutate_original() -> None:
 
 
 def test_preview_scope_tags_format() -> None:
-    assert preview_scope_tags(42) == "env:preview,pr:42"
-    assert preview_scope_tags(1) == "env:preview,pr:1"
+    assert get_preview_scope_tags(42) == "env:preview,pr:42"
+    assert get_preview_scope_tags(1) == "env:preview,pr:1"
 
 
 def test_find_synced_exact_suffix_match() -> None:
@@ -104,7 +104,7 @@ def test_find_synced_exact_suffix_match() -> None:
 
 def test_format_preview_comment_includes_marker() -> None:
     diff = MonitorDiff(added=[], changed=[], deleted=[], unchanged=[])
-    comment = format_preview_comment(diff, [], {}, {})
+    comment = format_preview_comment(diff, [])
     assert PREVIEW_COMMENT_MARKER in comment
 
 
@@ -112,7 +112,7 @@ def test_format_preview_comment_shows_added() -> None:
     config = _make_config("New Monitor")
     diff = MonitorDiff(added=[config], changed=[], deleted=[], unchanged=[])
     synced = [{"name": "[Preview PR#1] New Monitor", "id": 12345}]
-    comment = format_preview_comment(diff, synced, {})
+    comment = format_preview_comment(diff, synced)
     assert "### Added (1)" in comment
     assert "New Monitor" in comment
     assert "12345" in comment
@@ -121,22 +121,22 @@ def test_format_preview_comment_shows_added() -> None:
 def test_format_preview_comment_shows_changed() -> None:
     old = _make_config("Monitor A", query="old")
     new = _make_config("Monitor A", query="new")
-    diff = MonitorDiff(added=[], changed=[new], deleted=[], unchanged=[])
-    synced = [{"name": "[Preview PR#1] Monitor A", "id": 99}]
-    comment = format_preview_comment(
-        diff,
-        synced,
-        {"monitor_key:monitor_a": old},
+    changed = MonitorChanged(
+        old_config=old,
+        new_config=new,
+        changed_fields=[MonitorChangedField(field="query", old_value="old", new_value="new")],
     )
+    diff = MonitorDiff(added=[], changed=[changed], deleted=[], unchanged=[])
+    synced = [{"name": "[Preview PR#1] Monitor A", "id": 99}]
+    comment = format_preview_comment(diff, synced)
     assert "### Changed (1)" in comment
     assert "query" in comment
 
 
 def test_format_preview_comment_shows_deleted_with_production_link() -> None:
-    config = _make_config("Old Monitor")
+    config = _make_config("Old Monitor", id=77777)
     diff = MonitorDiff(added=[], changed=[], deleted=[config], unchanged=[])
-    prod_monitors = {"Old Monitor": {"name": "Old Monitor", "id": 77777}}
-    comment = format_preview_comment(diff, [], {}, prod_monitors)
+    comment = format_preview_comment(diff, [])
     assert "### Would Be Deleted (1)" in comment
     assert "Old Monitor" in comment
     assert "Production Link" in comment
@@ -146,7 +146,7 @@ def test_format_preview_comment_shows_deleted_with_production_link() -> None:
 def test_format_preview_comment_shows_deleted_without_production_link() -> None:
     config = _make_config("Old Monitor")
     diff = MonitorDiff(added=[], changed=[], deleted=[config], unchanged=[])
-    comment = format_preview_comment(diff, [], {}, {})
+    comment = format_preview_comment(diff, [])
     assert "### Would Be Deleted (1)" in comment
     assert "Old Monitor" in comment
     assert "pending sync" in comment
@@ -155,7 +155,7 @@ def test_format_preview_comment_shows_deleted_without_production_link() -> None:
 def test_format_preview_comment_shows_unchanged_count() -> None:
     configs = [_make_config(f"Monitor {i}") for i in range(5)]
     diff = MonitorDiff(added=[], changed=[], deleted=[], unchanged=configs)
-    comment = format_preview_comment(diff, [], {}, {})
+    comment = format_preview_comment(diff, [])
     assert "5 monitors" in comment
 
 
@@ -167,7 +167,13 @@ def test_normalize_api_monitor_strips_extra_fields() -> None:
         "message": "alert",
         "tags": ["env:production", "managed-by:code"],
         "priority": 2,
-        "options": {"notify_no_data": False, "thresholds": {"critical": 1}, "silenced": {}},
+        "options": {
+            "notify_no_data": False,
+            "thresholds": {"critical": 1},
+            "silenced": {},
+            "groupby_simple_monitor": True,
+            "new_host_delay": 300,
+        },
         # API-only fields that should be stripped
         "id": 12345,
         "created": "2026-01-01T00:00:00Z",
@@ -177,7 +183,7 @@ def test_normalize_api_monitor_strips_extra_fields() -> None:
         "multi": False,
     }
     normalized = _normalize_api_monitor(api_response)
-    assert "id" not in normalized
+    assert normalized["id"] == 12345
     assert "created" not in normalized
     assert "modified" not in normalized
     assert "creator" not in normalized
@@ -186,6 +192,8 @@ def test_normalize_api_monitor_strips_extra_fields() -> None:
     assert normalized["thresholds"] == {"critical": 1}
     assert "silenced" not in normalized["options"]
     assert "thresholds" not in normalized["options"]
+    assert "groupby_simple_monitor" not in normalized["options"]
+    assert "new_host_delay" not in normalized["options"]
 
 
 def test_normalize_api_monitor_extracts_thresholds_from_options() -> None:

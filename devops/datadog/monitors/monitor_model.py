@@ -35,11 +35,11 @@ class MonitorOptions(BaseModel):
     notify_no_data: bool = False
     renotify_interval: int | None = None
     evaluation_delay: int | None = None
-    include_tags: bool | None = None
+    include_tags: bool = True
     new_group_delay: int | None = None
     new_host_delay: int | None = None
     require_full_window: bool | None = None
-    notify_audit: bool | None = None
+    notify_audit: bool = False
     no_data_timeframe: int | None = None
     silenced: dict[str, int] | None = None
 

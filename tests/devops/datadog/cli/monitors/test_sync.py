@@ -208,8 +208,7 @@ class TestPreviewSync:
 
         assert result.exit_code == 0
         assert "1 added" in result.output
-        assert "Would sync 1 preview monitors" in result.output
-        assert "[Preview PR#42]" in result.output
+        assert "New Monitor" in result.output
         monitors_api.create_monitor.assert_not_called()
 
     def test_creates_preview_monitors(self, monitor_configs: MagicMock, monitors_api: MagicMock) -> None:

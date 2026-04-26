@@ -44,7 +44,10 @@ def test_diff_identifies_changed_monitors() -> None:
     main = [_make_config("A", query="avg:metric{*} > 1")]
     diff = diff_monitor_configs(branch, main)
     assert len(diff.changed) == 1
-    assert diff.changed[0]["name"] == "A"
+    changed = diff.changed[0]
+    assert changed.new_config["name"] == "A"
+    assert changed.old_config["query"] == "avg:metric{*} > 1"
+    assert changed.new_config["query"] == "avg:metric{*} > 5"
     assert len(diff.unchanged) == 0
 
 
@@ -58,9 +61,9 @@ def test_diff_identifies_unchanged_monitors() -> None:
 
 
 def test_cosmetic_changes_ignored() -> None:
-    branch = _make_config("A", message="new message", priority=3)
+    branch = _make_config("A", priority=3)
     branch["tags"] = ["monitor_key:a", "extra:tag"]
-    main = _make_config("A", message="old message", priority=2)
+    main = _make_config("A", priority=2)
     diff = diff_monitor_configs([branch], [main])
     assert len(diff.unchanged) == 1
     assert len(diff.changed) == 0
@@ -93,10 +96,11 @@ def test_is_meaningful_change_ignores_name_diff() -> None:
     assert not is_meaningful_change(a, b)
 
 
-def test_is_meaningful_change_ignores_message_diff() -> None:
-    a = _make_config("A")
-    b = {**a, "message": "different"}
-    assert not is_meaningful_change(a, b)
+def test_is_meaningful_change_detects_message_diff() -> None:
+    assert is_meaningful_change(
+        _make_config("A", message="new"),
+        _make_config("A", message="old"),
+    )
 
 
 def test_is_meaningful_change_ignores_tag_diff() -> None:
@@ -115,10 +119,10 @@ def test_changed_fields_returns_field_names() -> None:
     a = _make_config("A", query="old", thresholds={"critical": 1})
     b = _make_config("A", query="new", thresholds={"critical": 5})
     fields = changed_fields(a, b)
-    assert "query" in fields
-    assert "thresholds" in fields
-    assert "name" not in fields
-    assert "message" not in fields
+    field_names = [f.field for f in fields]
+    assert "query" in field_names
+    assert "thresholds" in field_names
+    assert "name" not in field_names
 
 
 def test_diff_empty_lists() -> None:
@@ -131,6 +135,12 @@ def test_diff_all_new() -> None:
     diff = diff_monitor_configs(branch, [])
     assert len(diff.added) == 2
     assert len(diff.deleted) == 0
+
+
+def test_is_meaningful_change_detects_option_removed() -> None:
+    old = _make_config("A", options={"notify_no_data": False, "renotify_interval": 60})
+    new = _make_config("A", options={"notify_no_data": False})
+    assert is_meaningful_change(new, old)
 
 
 def test_diff_all_deleted() -> None:

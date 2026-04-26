@@ -1,15 +1,15 @@
 """Preview monitor transform and utilities.
 
-Handles transforming production monitor configs into muted preview copies
-scoped to a specific PR, loading production monitors for diffing, and
-formatting PR comments.
+Handles transforming production monitor configs into muted preview copies scoped to a specific PR, loading production
+monitors for diffing, and formatting PR comments.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from devops.datadog.monitors.diff import MonitorDiff, changed_fields, monitor_key
+from devops.datadog.monitors.diff import MonitorDiff
+from devops.datadog.monitors.monitor_model import MonitorOptions
 
 if TYPE_CHECKING:
     from devops.datadog.monitors.client import DatadogMonitorsClient
@@ -39,7 +39,7 @@ def make_preview_config(config: dict, *, pr_number: int) -> dict:
     return preview
 
 
-def preview_scope_tags(pr_number: int) -> str:
+def get_preview_scope_tags(pr_number: int) -> str:
     """Return comma-separated tag filter for scoping API calls to a PR's previews."""
     return f"env:preview,pr:{pr_number}"
 
@@ -47,7 +47,9 @@ def preview_scope_tags(pr_number: int) -> str:
 # Fields present in code-defined configs (from get_all_monitor_configs).
 # The Datadog API returns many extra fields (id, created, modified, creator,
 # overall_state, etc.) that must be stripped before diffing.
-_CONFIG_FIELDS = frozenset({"name", "type", "query", "message", "tags", "priority", "thresholds", "options"})
+_CONFIG_FIELDS = frozenset({"id", "name", "type", "query", "message", "tags", "priority", "thresholds", "options"})
+_KNOWN_OPTION_KEYS = frozenset(MonitorOptions.model_fields.keys())
+_DEPRECATED_OPTION_KEYS = frozenset({"silenced", "new_host_delay"})
 
 
 def load_production_monitors(client: DatadogMonitorsClient) -> list[dict]:
@@ -69,21 +71,20 @@ def _normalize_api_monitor(monitor: dict) -> dict[str, Any]:
         opts = dict(normalized["options"])
         if "thresholds" in opts and "thresholds" not in normalized:
             normalized["thresholds"] = opts.pop("thresholds")
-        # Strip API-only option fields
-        opts.pop("silenced", None)
-        normalized["options"] = {k: v for k, v in opts.items() if v is not None}
+        normalized["options"] = {
+            k: v
+            for k, v in opts.items()
+            if k in _KNOWN_OPTION_KEYS and k not in _DEPRECATED_OPTION_KEYS and v is not None
+        }
     return normalized
 
 
 def format_preview_comment(
     diff: MonitorDiff,
     synced_monitors: list[dict],
-    main_configs_by_key: dict[str, dict],
-    production_monitors_by_name: dict[str, dict] | None = None,
 ) -> str:
     """Build a markdown PR comment summarizing the monitor diff."""
     synced_by_name = {m["name"]: m for m in synced_monitors}
-    prod_by_name = production_monitors_by_name or {}
 
     total_affected = len(diff.added) + len(diff.changed) + len(diff.deleted)
     lines = [
@@ -97,7 +98,7 @@ def format_preview_comment(
     if diff.added:
         lines.append(f"### Added ({len(diff.added)})")
         lines.append("| Monitor | Preview Link |")
-        lines.append("|---------|-------------|")
+        lines.append("|---------|--------------|")
         for config in diff.added:
             synced = _find_synced(synced_by_name, config["name"])
             link = _monitor_link(synced)
@@ -107,23 +108,22 @@ def format_preview_comment(
     if diff.changed:
         lines.append(f"### Changed ({len(diff.changed)})")
         lines.append("| Monitor | What Changed | Preview Link |")
-        lines.append("|---------|-------------|-------------|")
-        for config in diff.changed:
-            key = monitor_key(config)
-            old = main_configs_by_key.get(key, {})
-            fields = ", ".join(changed_fields(config, old))
-            synced = _find_synced(synced_by_name, config["name"])
+        lines.append("|---------|--------------|--------------|")
+        for changed in diff.changed:
+            fields = "\n\n".join(
+                [f"**{field.field}**: {field.old_value} -> {field.new_value}" for field in changed.changed_fields]
+            )
+            synced = _find_synced(synced_by_name, changed.new_config["name"])
             link = _monitor_link(synced)
-            lines.append(f"| {config['name']} | {fields} | {link} |")
+            lines.append(f"| {changed.new_config['name']} | {fields} | {link} |")
         lines.append("")
 
     if diff.deleted:
         lines.append(f"### Would Be Deleted ({len(diff.deleted)})")
         lines.append("| Monitor | Production Link |")
-        lines.append("|---------|----------------|")
+        lines.append("|---------|-----------------|")
         for config in diff.deleted:
-            prod = prod_by_name.get(config["name"])
-            link = _monitor_link(prod)
+            link = _monitor_link(config)
             lines.append(f"| {config['name']} | {link} |")
         lines.append("")
 

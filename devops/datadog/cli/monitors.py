@@ -5,19 +5,22 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import cast
 
 import typer
+from rich.console import Console
+from rich.table import Table
 
 from devops.datadog.cli.shared import PRUNE_OPTION, PruneMode, dry_run_prune_summary, should_delete_candidates
 from devops.datadog.github_client import GitHubClient
 from devops.datadog.monitors import get_all_monitor_configs
 from devops.datadog.monitors.client import DatadogMonitorsClient
-from devops.datadog.monitors.diff import configs_by_key, diff_monitor_configs
+from devops.datadog.monitors.diff import diff_monitor_configs
 from devops.datadog.monitors.preview import (
     format_preview_comment,
+    get_preview_scope_tags,
     load_production_monitors,
     make_preview_config,
-    preview_scope_tags,
 )
 
 monitors_app = typer.Typer(
@@ -139,12 +142,11 @@ def _preview_sync(
     pr_number: int,
     dry_run: bool,
 ) -> None:
+    # Compare configs in code against monitors in Datadog.
     branch_configs = get_all_monitor_configs()
     main_configs = load_production_monitors(client)
 
     diff = diff_monitor_configs(branch_configs, main_configs)
-
-    preview_configs = [make_preview_config(config, pr_number=pr_number) for config in diff.added + diff.changed]
 
     typer.echo(
         f"Preview diff: {len(diff.added)} added, {len(diff.changed)} changed, "
@@ -152,18 +154,57 @@ def _preview_sync(
     )
 
     if dry_run:
-        typer.echo(f"\nWould sync {len(preview_configs)} preview monitors:\n")
-        typer.echo(json.dumps(preview_configs, indent=2))
+        console = Console()
+
+        if diff.added:
+            typer.echo("Added:")
+            table = Table()
+            table.add_column("Monitor")
+            for config in diff.added:
+                table.add_row(config["name"])
+            console.print(table)
+
+        if diff.changed:
+            typer.echo("Changed:")
+            table = Table()
+            table.add_column("Monitor")
+            table.add_column("What Changed")
+            for changed in diff.changed:
+                table.add_row(
+                    changed.new_config["name"],
+                    "\n\n".join(
+                        [
+                            f"[bold]{field.field}[/bold]: "
+                            f"[red]{field.old_value}[/red] -> [green]{field.new_value}[/green]"
+                            for field in changed.changed_fields
+                        ]
+                    ),
+                )
+            console.print(table)
+
+        if diff.deleted:
+            typer.echo("Deleted:")
+            table = Table()
+            table.add_column("Monitor")
+            for config in diff.deleted:
+                table.add_row(config["name"])
+            console.print(table)
+
         return
 
-    synced_monitors = []
+    # Sync up all additions and changes; then delete any stale previews.
+    preview_configs = [
+        make_preview_config(config, pr_number=pr_number) for config in diff.added + [c.new_config for c in diff.changed]
+    ]
+    synced_monitors: list[dict] = []
+
     for config in preview_configs:
         result = client.sync_monitor(config)
         synced_monitors.append(result)
         typer.echo(f"Synced preview: {result['name']} (id={result['id']})")
 
-    scope_tags = preview_scope_tags(pr_number)
-    live_previews = client.list_monitors(monitor_tags=scope_tags)
+    preview_scope_tags = get_preview_scope_tags(pr_number)
+    live_previews = client.list_monitors(monitor_tags=preview_scope_tags)
     expected_names = {c["name"] for c in preview_configs}
     stale = [m for m in live_previews if m["name"] not in expected_names]
     for monitor in stale:
@@ -172,15 +213,11 @@ def _preview_sync(
 
     typer.echo(f"\nSynced {len(synced_monitors)} preview monitors for PR #{pr_number}")
 
-    prod_by_name: dict[str, dict] = {}
-    if diff.deleted:
-        live_prod = client.list_monitors(monitor_tags="env:production,managed-by:code")
-        prod_by_name = {m["name"]: m for m in live_prod}
-
-    main_by_key = configs_by_key(main_configs)
-    comment = format_preview_comment(diff, synced_monitors, main_by_key, prod_by_name)
+    # Post a PR comment summarizing the diff.
+    comment = format_preview_comment(diff, synced_monitors)
     summary_path = Path("/tmp/monitor-preview-summary.md")
     summary_path.write_text(comment)
+
     typer.echo(f"Wrote preview summary to {summary_path}")
 
 
@@ -194,7 +231,7 @@ def preview_cleanup(
 ) -> None:
     """Delete all preview monitors for a specific PR."""
     client = DatadogMonitorsClient()
-    monitors = client.list_monitors(monitor_tags=preview_scope_tags(pr))
+    monitors = client.list_monitors(monitor_tags=get_preview_scope_tags(pr))
     if not monitors:
         typer.echo(f"No preview monitors found for PR #{pr}.")
         return
@@ -223,7 +260,7 @@ def preview_cleanup_orphaned() -> None:
 
     monitors_by_pr: dict[int, list[dict]] = {}
     for monitor in monitors:
-        pr_tag = next((t for t in monitor.get("tags", []) if t.startswith("pr:")), None)
+        pr_tag = next((t for t in cast(list[str], monitor.get("tags", [])) if t.startswith("pr:")), None)
         if not pr_tag:
             continue
         pr_num = int(pr_tag.split(":")[1])

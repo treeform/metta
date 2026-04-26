@@ -2,15 +2,17 @@
 
 ## Overview
 
-Monitor definitions live in the `monitors/` package as Pydantic `MonitorSpec` models grouped by domain (`k8s.py`, `tournament.py`, `observatory.py`, `stable.py`). Each submodule exposes `get_monitors() -> list[MonitorSpec]`. The CLI (`cli.py`) syncs them to Datadog via `monitors_client.py`. Production sync runs on every merge to main.
+Monitor definitions live in the `monitors/definitions` package as Pydantic `MonitorSpec` models grouped by domain (`k8s.py`, `tournament.py`, etc.).
+
+Each submodule exposes `get_monitors() -> list[MonitorSpec]`. The CLI (`cli/monitors.py`) syncs them to Datadog via `monitors/client.py`. Production sync runs on every merge to main.
 
 ## Preview System (Spec 0036)
 
-PRs that change files under `monitors/` automatically get preview monitors created in Datadog:
+PRs that change files under `monitors/definitions/` automatically get preview monitors created in Datadog:
 
 - **Trigger:** `pull_request` in `sync-datadog-monitors.yml` — runs from the PR branch so monitor code changes (refactors, multi-file splits) don't cause cross-branch compatibility issues
-- **Diffing:** `monitor_diff.py` compares branch configs against live production monitors fetched from Datadog API (tagged `env:production,managed-by:code`). Only monitors with meaningful changes (query, thresholds, options) get previews. Cosmetic changes (name, message, tags, priority) are ignored.
-- **Preview transform:** `monitor_preview.py` creates muted copies with `[Preview PR#N]` prefix, `draft_status: "draft"`, no priority (None), `env:preview` + `pr:N` tags
+- **Diffing:** `monitors/diff.py` compares branch configs against live production monitors fetched from Datadog API. Only monitors with meaningful changes get previews. Cosmetic changes are ignored.
+- **Preview transform:** `monitors/preview.py` creates muted copies with `[Preview PR#N]` prefix, `draft_status: "draft"`, no priority (None), `env:preview` + `pr:N` tags
 - **PR comment:** Posted/updated with added/changed/deleted summary and Datadog links
 - **Cleanup:** On PR close via workflow + daily janitor (`cleanup-datadog-previews.yml`)
 
@@ -72,10 +74,10 @@ The `workflows_client.py` uses raw HTTP to the v2 Workflows API (no SDK support)
 |------|---------|
 | `monitors/` | MonitorSpec definitions (Pydantic models grouped by domain) |
 | `monitors/monitor_model.py` | `MonitorSpec`, `MonitorOptions`, `MonitorType` models |
-| `monitor_diff.py` | Diffing logic (added/changed/deleted/unchanged) |
-| `monitor_preview.py` | Preview transform, production monitor loading, PR comment |
-| `cli.py` | CLI commands for sync, preview, cleanup |
-| `monitors_client.py` | Datadog API client (list, create, update, delete) |
+| `monitors/diff.py` | Diffing logic (added/changed/deleted/unchanged) |
+| `monitors/preview.py` | Preview transform, production monitor loading, PR comment |
+| `cli/*.py` | CLI commands for sync, preview, cleanup |
+| `monitors/client.py` | Datadog API client (list, create, update, delete) |
 | `synthetics/` | Synthetic test definitions (`SyntheticTest`, `StatusPageMapping` models) |
 | `synthetics_client.py` | Datadog Synthetics API client |
 | `statuspages_client.py` | Datadog Status Pages API client (raw HTTP, v2) |
