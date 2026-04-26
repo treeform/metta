@@ -38,10 +38,7 @@ def show_replay(
 
     url = selected["url"]
     separator = "&" if "?" in url else "?"
-    if autoplay:
-        url = f"{url}{separator}play=true"
-    else:
-        url = f"{url}{separator}play=false"
+    url = f"{url}{separator}play={'true' if autoplay else 'false'}"
 
     print(f"Loading MettaScope viewer for {run_name} at step {selected['step']:,}...")
     print(f"\nDirect link: {url}")
@@ -82,25 +79,21 @@ def fetch_replay_urls_for_run(run) -> list[dict]:
     recent_files = replay_files[-max_files:]
 
     for file in recent_files:
-        try:
-            # Download and read the HTML file
-            with file.download(replace=True, root="/tmp") as f:
-                content = f.read()
-            match = re.search(r'<a[^>]+href="([^"]+)"', content)
-            if match:
-                href = match.group(1)
-                if href:
-                    step = get_step_from_filename(file)
-                    replay_urls.append(
-                        {
-                            "step": step,
-                            "url": href,
-                            "filename": file.name,
-                            "label": f"Step {step:,}",
-                        }
-                    )
-        except Exception:
-            pass
+        with file.download(replace=True, root="/tmp") as f:
+            content = f.read()
+        match = re.search(r'<a[^>]+href="([^"]+)"', content)
+        if match:
+            href = match.group(1)
+            if href:
+                step = get_step_from_filename(file)
+                replay_urls.append(
+                    {
+                        "step": step,
+                        "url": href,
+                        "filename": file.name,
+                        "label": f"Step {step:,}",
+                    }
+                )
 
     return replay_urls
 
