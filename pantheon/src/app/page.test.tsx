@@ -83,32 +83,6 @@ describe('PantheonPage', () => {
     expect(screen.getByText('closing discipline')).toBeTruthy()
   })
 
-  it('derives summary and fallback copy for legacy Pantheon responses', async () => {
-    vi.mocked(fetchPantheonStories).mockResolvedValue({
-      generated_at: '2026-03-06T00:00:00Z',
-      stories: [
-        {
-          story_id: 'legacy-story',
-          hall: 'fame',
-          title: 'Legacy Story',
-          motif: 'legacy motif',
-          summary: 'legacy summary',
-          policy: ' policy-a ',
-          created_at: '2026-03-06T00:00:00Z',
-          replay_url: 'https://example.com/replay',
-          learning_targets: ['rotation discipline'],
-        },
-      ],
-    })
-
-    render(<PantheonPage />)
-
-    expect(await screen.findByText('Pantheon Trajectory Bank')).toBeTruthy()
-    expect(screen.getByText('Legacy Story')).toBeTruthy()
-    expect(screen.getByText('Policies Covered').closest('article')?.textContent).toContain('1')
-    expect(screen.getByText('Replay-linked').closest('article')?.textContent).toContain('1')
-  })
-
   it('hides KPI cards when Pantheon fetch fails', async () => {
     vi.mocked(fetchPantheonStories).mockRejectedValue(new Error('401: Failed to authenticate'))
 

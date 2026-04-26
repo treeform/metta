@@ -19,33 +19,6 @@ const PANTHEON_HALL_DESCRIPTIONS: Record<(typeof PANTHEON_HALLS)[number], string
 }
 const EMPTY_STORIES: PantheonStory[] = []
 
-function pantheonSummaryFromStories(stories: PantheonStory[]): NonNullable<PantheonStoriesResponse['summary']> {
-  const hall_counts = { fame: 0, same: 0, lame: 0 }
-  const policies = new Set<string>()
-  const learningTargets = new Set<string>()
-  let replayLinkedCount = 0
-  let trajectoryStoryCount = 0
-
-  for (const story of stories) {
-    hall_counts[story.hall] += 1
-    if (story.replay_url?.trim()) replayLinkedCount += 1
-    if (story.trajectory || story.beats?.length || story.evidence?.length) trajectoryStoryCount += 1
-    if (story.policy.trim()) policies.add(story.policy.trim())
-    for (const target of story.learning_targets ?? []) {
-      if (target.trim()) learningTargets.add(target.trim())
-    }
-  }
-
-  return {
-    story_count: stories.length,
-    hall_counts,
-    policy_count: policies.size,
-    replay_linked_count: replayLinkedCount,
-    trajectory_story_count: trajectoryStoryCount,
-    learning_target_count: learningTargets.size,
-  }
-}
-
 function pantheonStoriesByHall(stories: PantheonStory[]): Record<(typeof PANTHEON_HALLS)[number], PantheonStory[]> {
   return PANTHEON_HALLS.reduce(
     (groups, hall) => {
@@ -234,9 +207,9 @@ export default function PantheonPage() {
   }, [])
 
   const stories = response?.stories ?? EMPTY_STORIES
-  const summary = response ? (response.summary ?? pantheonSummaryFromStories(stories)) : null
+  const summary = response?.summary ?? null
   const storiesByHall = useMemo(() => pantheonStoriesByHall(stories), [stories])
-  const surfaceTitle = response?.title?.trim() || 'Pantheon Trajectory Bank'
+  const surfaceTitle = response?.title ?? 'Pantheon Trajectory Bank'
   const heroBadges = summary
     ? [
         `${summary.hall_counts.fame} fame motifs`,

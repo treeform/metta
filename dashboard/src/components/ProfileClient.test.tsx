@@ -827,56 +827,6 @@ describe('ProfileClient', () => {
     expect(window.location.search).toContain(`policyVersionId=${response.policy.id}`)
   })
 
-  it('derives Pantheon summary details from legacy responses without summary metadata', async () => {
-    const response: ProfileResponse = {
-      policy: { id: 'policy-pantheon-legacy', name: 'glanky', version: 13, rank: 1, score: 3.2, matches: 19 },
-      episodes: [],
-      season: 'beta-cvc',
-      generated_at: '2026-03-05T00:11:00Z',
-      derived: {
-        kpis: {},
-        failures: {},
-        opponent_metrics: {},
-      },
-      selection: {
-        sampled_episode_count: 0,
-      },
-    }
-
-    vi.mocked(api.fetchProfileData).mockResolvedValueOnce(response)
-    vi.mocked(api.fetchProfileRolePercentiles).mockResolvedValueOnce({
-      pool_id: 'pool-1',
-      pool_name: 'default',
-      roles: {},
-      rows: [],
-    })
-    vi.mocked(api.fetchDiagnoseRuns).mockResolvedValue({ runs: [] })
-    vi.mocked(api.fetchPantheonStories).mockResolvedValue({
-      generated_at: '2026-03-05T00:11:30Z',
-      stories: [
-        {
-          story_id: 'legacy-story',
-          hall: 'fame',
-          title: 'Legacy Story',
-          motif: 'Legacy motif',
-          summary: 'Legacy summary.',
-          policy: ' policy-a ',
-          created_at: '2026-03-05T00:11:10Z',
-          replay_url: 'https://example.com/replay',
-          learning_targets: ['rotation discipline'],
-        },
-      ],
-    })
-
-    window.history.replaceState({}, '', '/?policyVersionId=policy-pantheon-legacy&tab=pantheon')
-    render(<ProfileClient />)
-
-    expect(await screen.findByText('Legacy Story')).toBeTruthy()
-    expect(screen.getByText('Pantheon Trajectory Bank')).toBeTruthy()
-    expect(screen.getByText('Policies Covered').closest('article')?.textContent).toContain('1')
-    expect(screen.getByText('Replay-linked').closest('article')?.textContent).toContain('1')
-  })
-
   it('hides Pantheon KPI cards when the Pantheon fetch fails', async () => {
     const response: ProfileResponse = {
       policy: { id: 'policy-pantheon-error', name: 'glanky', version: 14, rank: 1, score: 3.3, matches: 20 },

@@ -168,33 +168,6 @@ const INITIAL_PROFILE_LOAD_STAGES: Record<ProfileLoadStageKey, ProfileLoadStage>
   },
 }
 
-function pantheonSummaryFromStories(stories: PantheonStory[]): NonNullable<PantheonStoriesResponse['summary']> {
-  const hall_counts = { fame: 0, same: 0, lame: 0 }
-  const policies = new Set<string>()
-  const learningTargets = new Set<string>()
-  let replayLinkedCount = 0
-  let trajectoryStoryCount = 0
-
-  for (const story of stories) {
-    hall_counts[story.hall] += 1
-    if (story.replay_url?.trim()) replayLinkedCount += 1
-    if (story.trajectory || story.beats?.length || story.evidence?.length) trajectoryStoryCount += 1
-    if (story.policy.trim()) policies.add(story.policy.trim())
-    for (const target of story.learning_targets ?? []) {
-      if (target.trim()) learningTargets.add(target.trim())
-    }
-  }
-
-  return {
-    story_count: stories.length,
-    hall_counts,
-    policy_count: policies.size,
-    replay_linked_count: replayLinkedCount,
-    trajectory_story_count: trajectoryStoryCount,
-    learning_target_count: learningTargets.size,
-  }
-}
-
 const PROFILE_FEEDBACK_ISSUE_URL = 'https://github.com/Metta-AI/metta/issues/new'
 const MAX_PROFILE_CACHE_ENTRIES = 6
 const MAX_PERSISTED_PROFILE_CACHE_ENTRIES = 2
@@ -1594,9 +1567,7 @@ export function ProfileClient() {
   }, [])
 
   const pantheonStories = useMemo(() => pantheonResponse?.stories ?? [], [pantheonResponse])
-  const pantheonSummary = pantheonResponse
-    ? (pantheonResponse.summary ?? pantheonSummaryFromStories(pantheonStories))
-    : null
+  const pantheonSummary = pantheonResponse?.summary ?? null
 
   const episodes = useMemo(() => (Array.isArray(data?.episodes) ? data.episodes : []), [data])
   const completedEpisodes = useMemo(() => episodes.filter((episode) => episode.status === 'completed'), [episodes])

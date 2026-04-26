@@ -640,9 +640,9 @@ export type PantheonStory = {
 
 export type PantheonStoriesResponse = {
   generated_at: string
-  title?: string
-  description?: string
-  summary?: {
+  title: string
+  description: string
+  summary: {
     story_count: number
     hall_counts: {
       fame: number
