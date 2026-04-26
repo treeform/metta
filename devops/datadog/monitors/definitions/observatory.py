@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from devops.datadog.monitors.monitor_model import WEBHOOK_ALERTS, MonitorOptions, MonitorSpec, MonitorType
+from devops.datadog.monitors.monitor_model import MonitorOptions, MonitorSpec, MonitorType
 from devops.datadog.status_page import COMPONENT_API, STATUS_PAGE_ID, StatusPageMapping
 
 OBSERVATORY_API_METRIC_FILTER = "service:observatory-backend,env:production"
@@ -32,8 +32,7 @@ def api_5xx_density_monitor() -> MonitorSpec:
             "This usually means user-visible API failures and can include DNS/routing fallout.\n\n"
             "Check:\n"
             "- Stable Runner V2 dashboard (Episode + Job Runtime Health)\n"
-            "- observatory-backend logs for 5xx spikes\n\n"
-            f"{WEBHOOK_ALERTS}"
+            "- observatory-backend logs for 5xx spikes"
         ),
         tags=["service:observatory-backend"],
         priority=2,
@@ -61,8 +60,7 @@ def api_reachability_drop_monitor() -> MonitorSpec:
             "Check:\n"
             "- DNS resolution for api.observatory.softmax-research.net\n"
             "- Ingress / load balancer health\n"
-            "- Recent deploys or network changes\n\n"
-            f"{WEBHOOK_ALERTS}"
+            "- Recent deploys or network changes"
         ),
         tags=["service:observatory-backend"],
         priority=2,

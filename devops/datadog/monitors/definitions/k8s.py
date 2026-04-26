@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from devops.datadog.monitors.monitor_model import (
-    WEBHOOK_ALERTS,
-    WEBHOOK_DISCORD,
     MonitorOptions,
     MonitorSpec,
     MonitorType,
@@ -41,9 +39,7 @@ def deployment_replicas_monitor() -> MonitorSpec:
             " >= 1"
         ),
         message=(
-            "Deployment {{kube_namespace.name}}/{{kube_deployment.name}} has had "
-            "unavailable replicas for 10+ minutes.\n\n"
-            f"{WEBHOOK_DISCORD}"
+            "Deployment {{kube_namespace.name}}/{{kube_deployment.name}} has had unavailable replicas for 10+ minutes."
         ),
         priority=3,
         thresholds={"critical": 1},
@@ -90,8 +86,7 @@ def crashloopbackoff_monitor() -> MonitorSpec:
             "{{/is_alert}}\n"
             "{{#is_recovery}}\n"
             "{{pod_name.name}} recovered\n"
-            "{{/is_recovery}}\n\n"
-            f"{WEBHOOK_ALERTS}"
+            "{{/is_recovery}}"
         ),
         priority=3,
         thresholds={"critical": 1},
@@ -137,8 +132,7 @@ def oomkilled_monitor() -> MonitorSpec:
             "Check container memory limits vs actual usage:\n"
             "- `kubectl describe pod {{pod_name.name}} -n {{kube_namespace.name}}`\n"
             "- `kubectl top pod {{pod_name.name}} -n {{kube_namespace.name}}`\n\n"
-            "{{/is_alert}}\n\n"
-            f"{WEBHOOK_ALERTS}"
+            "{{/is_alert}}"
         ),
         priority=3,
         thresholds={"critical": 3, "warning": 1},
@@ -161,7 +155,7 @@ def node_count_monitor() -> MonitorSpec:
         name="[Kubernetes] Too Many Nodes",
         type=MonitorType.QUERY_ALERT,
         query="avg(last_1d):avg:kubernetes_state.node.count{kube_cluster_name:main} > 50",
-        message=(f"{{{{value}}}} nodes running. Investigate with `kubectl get nodes`, etc.\n\n{WEBHOOK_DISCORD}"),
+        message="{{value}} nodes running. Investigate with `kubectl get nodes`, etc.",
         priority=2,
         thresholds={"critical": 50, "warning": 20},
         options=MonitorOptions(

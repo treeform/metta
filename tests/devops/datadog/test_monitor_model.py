@@ -17,7 +17,7 @@ def _make_monitor(name: str = "Test Monitor", **overrides: object) -> MonitorSpe
 def test_to_dict_injects_workflow_handle_into_message() -> None:
     mapping = StatusPageMapping(page_id="p1", component_id="c1")
     monitor = _make_monitor(
-        message="Something is broken\n\n@webhook-Discord",
+        message="Something is broken",
         status_page=mapping,
     )
     d = monitor.to_dict()
@@ -46,13 +46,12 @@ def test_to_dict_does_not_duplicate_handle() -> None:
     assert d["message"].count("@workflow-monitor-status-page-automation") == 1
 
 
-def test_to_dict_preserves_existing_webhooks_with_handle() -> None:
+def test_to_dict_preserves_existing_message_with_handle() -> None:
     mapping = StatusPageMapping(page_id="p1", component_id="c1")
     monitor = _make_monitor(
-        message="alert\n\n@webhook-Discord @oncall-on-call",
+        message="alert",
         status_page=mapping,
     )
     d = monitor.to_dict()
-    assert "@webhook-Discord" in d["message"]
-    assert "@oncall-on-call" in d["message"]
+    assert d["message"].startswith("alert")
     assert "@workflow-monitor-status-page-automation" in d["message"]

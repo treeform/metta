@@ -18,7 +18,6 @@ from devops.datadog.monitors.definitions.tournament import (
     oldest_pending_job_monitor,
     unscored_completed_matches_monitor,
 )
-from devops.datadog.monitors.monitor_model import WEBHOOK_ALERTS, WEBHOOK_DISCORD, WEBHOOK_ONCALL
 from devops.stable.stable_check_metrics import (
     STABLE_CHECK_COMPLETED_AT_METRIC,
     STABLE_CHECK_EFFECTIVE_STATUS_SERVICE_CHECK,
@@ -35,7 +34,6 @@ def test_episode_recording_failures_monitor_config() -> None:
     assert '.last("5m") > 3' in config["query"]
     assert config["priority"] == 2
     assert config["thresholds"]["critical"] == 3
-    assert WEBHOOK_ALERTS in config["message"]
 
 
 def test_observatory_api_monitors_config() -> None:
@@ -45,7 +43,6 @@ def test_observatory_api_monitors_config() -> None:
     assert "http.status_code:5*" in error_density["query"]
     assert "service:observatory-backend,env:production" in error_density["query"]
     assert error_density["thresholds"]["critical"] == 5
-    assert WEBHOOK_ALERTS in error_density["message"]
 
     reachability = api_reachability_drop_monitor().to_dict()
     assert reachability["type"] == "query alert"
@@ -53,7 +50,6 @@ def test_observatory_api_monitors_config() -> None:
     assert "service:observatory-backend,env:production" in reachability["query"]
     assert "< 5" in reachability["query"]
     assert reachability["thresholds"]["critical"] == 5
-    assert WEBHOOK_ALERTS in reachability["message"]
 
 
 def test_k8s_crashloopbackoff_monitor_pages_on_call() -> None:
@@ -62,8 +58,6 @@ def test_k8s_crashloopbackoff_monitor_pages_on_call() -> None:
     assert "reason:crashloopbackoff" in config["query"]
     assert "!env:experimental" in config["query"]
     assert "!kube_namespace:monitoring" in config["query"]
-    assert WEBHOOK_DISCORD in config["message"]
-    assert WEBHOOK_ONCALL in config["message"]
 
 
 def test_tournament_progress_monitors_config() -> None:
@@ -72,20 +66,17 @@ def test_tournament_progress_monitors_config() -> None:
     assert "to_status:dispatched" in dispatch_drop["query"]
     assert "service:observatory-backend,env:production,job_type:episode" in dispatch_drop["query"]
     assert dispatch_drop["thresholds"]["critical"] == 1
-    assert WEBHOOK_ALERTS in dispatch_drop["message"]
 
     unscored = unscored_completed_matches_monitor().to_dict()
     assert unscored["type"] == "query alert"
     assert "tournament.unscored_completed_matches" in unscored["query"]
     assert unscored["thresholds"]["critical"] == 80
-    assert WEBHOOK_ALERTS in unscored["message"]
 
     compat = latest_compat_runner_stale_monitor().to_dict()
     assert compat["type"] == "query alert"
     assert "to_status:running" in compat["query"]
     assert f"compat_version:{LATEST_COMPAT_VERSION}" in compat["query"]
     assert compat["thresholds"]["critical"] == 1
-    assert WEBHOOK_ALERTS in compat["message"]
 
 
 def test_oldest_pending_job_monitor_config() -> None:
@@ -96,7 +87,6 @@ def test_oldest_pending_job_monitor_config() -> None:
     assert "service:observatory-backend,env:production,job_type:episode" in config["query"]
     assert config["thresholds"]["critical"] == 900
     assert config["thresholds"]["warning"] == 600
-    assert WEBHOOK_ALERTS in config["message"]
 
 
 def test_monitor_names_are_unique() -> None:
@@ -130,7 +120,6 @@ def test_stable_grouped_monitors() -> None:
         assert "env:production" in config["tags"]
         assert "scope:testing" in config["tags"]
         assert "managed-by:code" in config["tags"]
-        assert WEBHOOK_ALERTS in config["message"]
 
     stale_monitor = next(config for config in stable_configs if "Stale" in config["name"])
     assert stale_monitor["name"] == "[Stable] Stale CI Job (28h)"

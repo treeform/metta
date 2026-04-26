@@ -16,14 +16,6 @@ from pydantic import BaseModel, Field
 
 from devops.datadog.status_page import StatusPageMapping
 
-# Shared webhook constants — single source of truth for all monitor submodules.
-WEBHOOK_ONCALL = "@oncall-on-call"
-WEBHOOK_DISCORD = (
-    "{{#is_alert}}\n@webhook-Discord-alert\n{{/is_alert}}\n"
-    "{{#is_recovery}}\n@webhook-Discord-alert-recovery\n{{/is_recovery}}"
-)
-WEBHOOK_ALERTS = f"{WEBHOOK_DISCORD} {WEBHOOK_ONCALL}"
-
 
 class MonitorType(str, Enum):
     QUERY_ALERT = "query alert"

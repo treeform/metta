@@ -1,8 +1,6 @@
 """Tournament and episode job monitors."""
 
 from devops.datadog.monitors.monitor_model import (
-    WEBHOOK_ALERTS,
-    WEBHOOK_DISCORD,
     MonitorOptions,
     MonitorSpec,
     MonitorType,
@@ -51,8 +49,7 @@ def job_queue_buildup_monitor() -> MonitorSpec:
         query=f"avg(last_5m):sum:job.outstanding_count{{{TOURNAMENT_EPISODE_METRIC_FILTER}}} > 280",
         message=(
             "{{value}} outstanding jobs (limit: 300). Jobs may be processing slowly or failing.\n\n"
-            "Check: https://observatory.softmax-research.net/episode-jobs\n\n"
-            f"{WEBHOOK_DISCORD}"
+            "Check: https://softmax.com/observatory/episode-jobs"
         ),
         tags=["service:tournament"],
         priority=3,
@@ -83,8 +80,7 @@ def job_failure_rate_monitor() -> MonitorSpec:
         ),
         message=(
             "{{value}} infrastructure job failures in the last 15 minutes (excludes policy and config errors).\n\n"
-            "Check error types in Datadog or: https://observatory.softmax-research.net/episode-jobs?status=failed\n\n"
-            f"{WEBHOOK_ALERTS}"
+            "Check error types in Datadog or: https://softmax.com/observatory/episode-jobs?status=failed"
         ),
         tags=["service:tournament"],
         priority=2,
@@ -111,8 +107,7 @@ def job_config_error_monitor() -> MonitorSpec:
             "{{value}} config validation errors in the last 15 minutes.\n\n"
             "This usually means the episode-runner image is out of date and doesn't "
             "recognize new config fields. Rebuild and redeploy the runner image.\n\n"
-            "Check: https://observatory.softmax-research.net/episode-jobs?status=failed\n\n"
-            f"{WEBHOOK_DISCORD}"
+            "Check: https://softmax.com/observatory/episode-jobs?status=failed"
         ),
         tags=["service:tournament"],
         priority=3,
@@ -134,8 +129,7 @@ def job_total_failure_rate_monitor() -> MonitorSpec:
         message=(
             "{{value}} total job failures in the last 15 minutes (all error types).\n\n"
             "Check specific monitors for breakdown by error type (infra, config).\n\n"
-            "Check: https://observatory.softmax-research.net/episode-jobs?status=failed\n\n"
-            f"{WEBHOOK_ALERTS}"
+            "Check: https://softmax.com/observatory/episode-jobs?status=failed"
         ),
         tags=["service:tournament"],
         priority=3,
@@ -163,8 +157,7 @@ def dispatch_activity_drop_monitor() -> MonitorSpec:
             "Check:\n"
             "- Tournament commissioner logs\n"
             "- Active tournaments and queue state\n"
-            "- https://observatory.softmax-research.net/tournaments\n\n"
-            f"{WEBHOOK_ALERTS}"
+            "- https://observatory.softmax-research.net/tournaments"
         ),
         tags=["service:tournament"],
         priority=2,
@@ -193,8 +186,7 @@ def unscored_completed_matches_monitor() -> MonitorSpec:
             "Check:\n"
             "- commissioner _sync_match_scores logs\n"
             "- episode metrics ingestion health\n"
-            "- observatory DB lag\n\n"
-            f"{WEBHOOK_ALERTS}"
+            "- observatory DB lag"
         ),
         tags=["service:tournament"],
         priority=2,
@@ -226,8 +218,7 @@ def latest_compat_runner_stale_monitor() -> MonitorSpec:
             "Check:\n"
             "- episode-runner image tags in registry\n"
             "- season compat_version settings\n"
-            "- config validation failures in episode jobs\n\n"
-            f"{WEBHOOK_ALERTS}"
+            "- config validation failures in episode jobs"
         ),
         tags=["service:tournament"],
         priority=2,
@@ -252,8 +243,7 @@ def job_daily_cost_monitor() -> MonitorSpec:
             "Check:\n"
             "- Running evals: https://softmax.com/observatory/episode-jobs?status=running\n"
             "- Node count: `kubectl get nodes | wc -l`\n"
-            "- Consider pausing tournaments if spend is unexpected\n\n"
-            f"{WEBHOOK_DISCORD}"
+            "- Consider pausing tournaments if spend is unexpected"
         ),
         tags=["service:tournament"],
         priority=2,
@@ -277,8 +267,7 @@ def episode_recording_failures_monitor() -> MonitorSpec:
         ),
         message=(
             "k8s-event-processor failed to record episodes more than 3 times in 5 minutes.\n\n"
-            'Check logs: service:k8s-event-processor "Failed to record episode for job"\n\n'
-            f"{WEBHOOK_ALERTS}"
+            'Check logs: service:k8s-event-processor "Failed to record episode for job"'
         ),
         tags=["service:tournament"],
         priority=2,
@@ -301,8 +290,7 @@ def episode_length_spike_monitor() -> MonitorSpec:
         message=(
             "Average episode length is {{value}} steps over the last 10 minutes.\n\n"
             "Normal baseline is ~8k-10k steps. A sustained spike can indicate environment or rollout regressions.\n\n"
-            "Check: https://observatory.softmax-research.net/episode-jobs\n\n"
-            f"{WEBHOOK_ALERTS}"
+            "Check: https://softmax.com/observatory/episode-jobs"
         ),
         tags=["service:tournament"],
         priority=3,
@@ -335,8 +323,7 @@ def oldest_pending_job_monitor() -> MonitorSpec:
             "Check:\n"
             "- K8s node availability / autoscaling\n"
             "- Job dispatcher health\n"
-            "- https://observatory.softmax-research.net/episode-jobs?status=pending\n\n"
-            f"{WEBHOOK_ALERTS}"
+            "- https://softmax.com/observatory/episode-jobs?status=pending"
         ),
         tags=["service:tournament"],
         priority=2,

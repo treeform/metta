@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from devops.datadog.monitors.monitor_model import WEBHOOK_ALERTS, MonitorOptions, MonitorSpec, MonitorType
+from devops.datadog.monitors.monitor_model import MonitorOptions, MonitorSpec, MonitorType
 from devops.stable.stable_check_metrics import (
     STABLE_CHECK_COMPLETED_AT_METRIC,
     STABLE_CHECK_EFFECTIVE_STATUS_SERVICE_CHECK,
@@ -39,8 +39,7 @@ def stale_grouped_monitor() -> MonitorSpec:
         # {{{{job.name}}}} → Datadog template variable {{job.name}} after f-string escaping
         message=(
             f"No stable run reported for `{{{{job.name}}}}` in the last {STABLE_STALE_HOURS} hours.\n\n"
-            f"Note: new jobs won't alert until their first completed run emits a metric.\n\n"
-            f"{WEBHOOK_ALERTS}"
+            f"Note: new jobs won't alert until their first completed run emits a metric."
         ),
         tags=["service:stable-runner", "scope:testing"],
         priority=3,
@@ -70,7 +69,7 @@ def failed_grouped_monitor() -> MonitorSpec:
             f".last({STABLE_FAILED_SERVICE_CHECK_LAST_COUNT}).count_by_status()"
         ),
         # {{{{job.name}}}} → Datadog template variable {{job.name}} after f-string escaping
-        message=f"Latest stable run for `{{{{job.name}}}}` is failed.\n\n{WEBHOOK_ALERTS}",
+        message="Latest stable run for `{{job.name}}` is failed.",
         tags=["service:stable-runner", "scope:testing"],
         priority=2,
         thresholds={"critical": 1},
