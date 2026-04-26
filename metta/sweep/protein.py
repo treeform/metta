@@ -210,11 +210,6 @@ class Hyperparameters:
         return idx
 
 
-def pareto_points(observations, eps=1e-6):
-    # Backwards-compatible wrapper defaults to maximize
-    return pareto_points_oriented(observations, direction=1, eps=eps)
-
-
 def pareto_points_oriented(observations, direction=1, eps=1e-6):
     """Compute Pareto front on (score, cost) with goal encoded by `direction`.
     direction = +1 for maximize, -1 for minimize."""
