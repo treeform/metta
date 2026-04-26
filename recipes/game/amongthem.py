@@ -1,0 +1,319 @@
+"""Canonical Among Them recipe bridge for BitWorld."""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import time
+import webbrowser
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+
+from metta.agent.policy import PolicyArchitecture
+from metta.common.tool import Tool
+from metta.rl.external_envs.bitworld import (
+    BITWORLD_AMONG_THEM_AGENT_COUNT,
+    DEFAULT_BITWORLD_REPO_PATH,
+    resolve_bitworld_repo_path,
+)
+from metta.rl.training.teacher import TeacherConfig
+from metta.tools.train import TrainTool
+from recipes.external import bitworld as bitworld_external
+
+DEFAULT_AI_CLIENT = "nottoodumb"
+DEFAULT_HOST = "localhost"
+PROCESS_POLL_SECONDS = 0.1
+STARTUP_TIMEOUT_SECONDS = 8.0
+SERVER_START_ATTEMPTS = 5
+STOP_TIMEOUT_SECONDS = 2.0
+OPTIONAL_EXTRA = "bitworld"
+
+
+def _binary_path(root: Path, source_relative: str) -> Path:
+    suffix = ".exe" if os.name == "nt" else ""
+    return root / Path(source_relative).with_suffix(suffix)
+
+
+def _choose_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_socket:
+        server_socket.bind(("127.0.0.1", 0))
+        return int(server_socket.getsockname()[1])
+
+
+def _wait_for_port(host: str, port: int) -> None:
+    if _port_accepts_connections(host, port):
+        return
+    raise RuntimeError(f"BitWorld server did not accept connections on {host}:{port}")
+
+
+def _port_accepts_connections(host: str, port: int, process: subprocess.Popen | None = None) -> bool:
+    addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    deadline = time.monotonic() + STARTUP_TIMEOUT_SECONDS
+    while time.monotonic() < deadline:
+        if process is not None and process.poll() is not None:
+            return False
+        for family, socket_type, proto, _canonname, sockaddr in addresses:
+            with socket.socket(family, socket_type, proto) as probe:
+                probe.settimeout(PROCESS_POLL_SECONDS)
+                if probe.connect_ex(sockaddr) == 0:
+                    return True
+        time.sleep(PROCESS_POLL_SECONDS)
+    return False
+
+
+@lru_cache(maxsize=None)
+def _sync_nim_dependencies(root: Path) -> None:
+    lockfile = root / "nimby.lock"
+    if lockfile.exists():
+        subprocess.run(["nimby", "-g", "sync", lockfile.name], cwd=root, check=True)
+
+
+def _compile_nim_target(root: Path, source_relative: str) -> Path:
+    _sync_nim_dependencies(root)
+    subprocess.run(["nim", "c", source_relative], cwd=root, check=True)
+    return _binary_path(root, source_relative)
+
+
+def _normalize_player_source(player_name: str) -> str:
+    source = Path(player_name)
+    if source.suffix != ".nim":
+        source = source.with_suffix(".nim")
+    if len(source.parts) == 1:
+        source = Path("among_them") / "players" / source
+    return source.as_posix()
+
+
+def _start_process(processes: list[subprocess.Popen], executable: Path, cwd: Path, args: list[str]) -> None:
+    processes.append(subprocess.Popen([str(executable), *args], cwd=cwd))
+
+
+def _server_args(host: str, port: int, seed: int, min_players: int, save_replay_path: str | None) -> list[str]:
+    args = [
+        f"--address:{host}",
+        f"--port:{port}",
+        f"--config:{_server_config(seed, min_players)}",
+    ]
+    if save_replay_path is not None:
+        args.append(f"--save-replay:{save_replay_path}")
+    return args
+
+
+def _start_server(
+    processes: list[subprocess.Popen],
+    server_binary: Path,
+    cwd: Path,
+    *,
+    host: str,
+    requested_port: int,
+    seed: int,
+    min_players: int,
+    save_replay_path: str | None,
+) -> int:
+    attempts = 1 if requested_port else SERVER_START_ATTEMPTS
+    for _attempt in range(attempts):
+        port = requested_port or _choose_port()
+        _start_process(processes, server_binary, cwd, _server_args(host, port, seed, min_players, save_replay_path))
+        process = processes[-1]
+        if _port_accepts_connections(host, port, process):
+            return port
+        _stop_processes([process])
+        processes.remove(process)
+    raise RuntimeError(f"BitWorld server did not accept connections after {attempts} startup attempts")
+
+
+def _stop_processes(processes: list[subprocess.Popen]) -> None:
+    for process in reversed(processes):
+        if process.poll() is None:
+            process.terminate()
+
+    deadline = time.monotonic() + STOP_TIMEOUT_SECONDS
+    while any(process.poll() is None for process in processes) and time.monotonic() < deadline:
+        time.sleep(PROCESS_POLL_SECONDS)
+
+    for process in reversed(processes):
+        if process.poll() is None:
+            process.kill()
+        process.wait()
+
+
+def _wait_for_processes(processes: list[subprocess.Popen], duration: float | None) -> int:
+    deadline = None if duration is None else time.monotonic() + duration
+    while True:
+        for process in processes:
+            return_code = process.poll()
+            if return_code is not None:
+                return int(return_code)
+        if deadline is not None and time.monotonic() >= deadline:
+            return 0
+        time.sleep(PROCESS_POLL_SECONDS)
+
+
+def _server_config(seed: int, min_players: int) -> str:
+    return json.dumps({"seed": seed, "minPlayers": min_players}, separators=(",", ":"))
+
+
+class AmongThemPlayTool(Tool):
+    repo_path: str | None = Field(
+        default=DEFAULT_BITWORLD_REPO_PATH,
+        description="BitWorld checkout path, or package://bitworld to use the installed optional dependency.",
+    )
+    host: str = DEFAULT_HOST
+    port: int = 0
+    seed: int = 0
+    ai_clients: int = BITWORLD_AMONG_THEM_AGENT_COUNT - 1
+    ai_client: str = DEFAULT_AI_CLIENT
+    ai_gui: bool = False
+    launch_client: bool = True
+    screen_only: bool = False
+    compile_sources: bool = True
+    duration: float | None = None
+    save_replay_path: str | None = None
+
+    def invoke(self, args: dict[str, str]) -> int:
+        del args
+        root = resolve_bitworld_repo_path(self.repo_path)
+        player_source = _normalize_player_source(self.ai_client)
+        server_binary = _binary_path(root, "among_them/among_them")
+        player_binary = _binary_path(root, player_source)
+        client_binary = _binary_path(root, "client/client")
+
+        if self.compile_sources:
+            server_binary = _compile_nim_target(root, "among_them/among_them.nim")
+            player_binary = _compile_nim_target(root, player_source)
+            if self.launch_client:
+                client_binary = _compile_nim_target(root, "client/client.nim")
+
+        processes: list[subprocess.Popen] = []
+        try:
+            min_players = self.ai_clients + int(self.launch_client)
+            port = _start_server(
+                processes,
+                server_binary,
+                root / "among_them",
+                host=self.host,
+                requested_port=self.port,
+                seed=self.seed,
+                min_players=min_players,
+                save_replay_path=self.save_replay_path,
+            )
+
+            player_args = [f"--address:{self.host}", f"--port:{port}"]
+            if self.ai_gui:
+                player_args.append("--gui")
+            for player_index in range(self.ai_clients):
+                _start_process(
+                    processes,
+                    player_binary,
+                    root / "among_them" / "players",
+                    [*player_args, f"--name:ai{player_index + 1}"],
+                )
+
+            if self.launch_client:
+                client_args = [f"--address:{self.host}", f"--port:{port}", "--title:Among Them"]
+                if self.screen_only:
+                    client_args.append("--screen-only")
+                _start_process(processes, client_binary, root / "client", client_args)
+
+            return _wait_for_processes(processes, self.duration)
+        finally:
+            _stop_processes(processes)
+
+
+class AmongThemWatchTool(Tool):
+    repo_path: str | None = Field(
+        default=DEFAULT_BITWORLD_REPO_PATH,
+        description="BitWorld checkout path, or package://bitworld to use the installed optional dependency.",
+    )
+    host: str = DEFAULT_HOST
+    browser_host: str = DEFAULT_HOST
+    port: int = 0
+    seed: int = 0
+    ai_clients: int = BITWORLD_AMONG_THEM_AGENT_COUNT
+    ai_client: str = DEFAULT_AI_CLIENT
+    ai_gui: bool = False
+    open_browser: bool = True
+    compile_sources: bool = True
+    duration: float | None = None
+    save_replay_path: str | None = None
+
+    def invoke(self, args: dict[str, str]) -> int:
+        del args
+        root = resolve_bitworld_repo_path(self.repo_path)
+        player_source = _normalize_player_source(self.ai_client)
+        server_binary = _binary_path(root, "among_them/among_them")
+        player_binary = _binary_path(root, player_source)
+
+        if self.compile_sources:
+            server_binary = _compile_nim_target(root, "among_them/among_them.nim")
+            player_binary = _compile_nim_target(root, player_source)
+
+        processes: list[subprocess.Popen] = []
+        try:
+            port = _start_server(
+                processes,
+                server_binary,
+                root / "among_them",
+                host=self.host,
+                requested_port=self.port,
+                seed=self.seed,
+                min_players=self.ai_clients,
+                save_replay_path=self.save_replay_path,
+            )
+
+            player_args = [f"--address:{self.host}", f"--port:{port}"]
+            if self.ai_gui:
+                player_args.append("--gui")
+            for player_index in range(self.ai_clients):
+                _start_process(
+                    processes,
+                    player_binary,
+                    root / "among_them" / "players",
+                    [*player_args, f"--name:ai{player_index + 1}"],
+                )
+
+            observer_url = (
+                f"{(root / 'global_client' / 'index.html').as_uri()}?address=ws://{self.browser_host}:{port}/global"
+            )
+            if self.open_browser:
+                webbrowser.open(observer_url)
+
+            return _wait_for_processes(processes, self.duration)
+        finally:
+            _stop_processes(processes)
+
+
+def play() -> AmongThemPlayTool:
+    return AmongThemPlayTool()
+
+
+def watch() -> AmongThemWatchTool:
+    return AmongThemWatchTool()
+
+
+def train(
+    *,
+    bitworld_repo_path: str | None = DEFAULT_BITWORLD_REPO_PATH,
+    num_envs: int = bitworld_external.DEFAULT_NUM_ENVS,
+    total_timesteps: int = bitworld_external.DEFAULT_TOTAL_TIMESTEPS,
+    episode_steps: int | None = None,
+    frame_stack: int = 4,
+    action_repeat: int | None = None,
+    learning_rate: float = 0.001,
+    policy_architecture: PolicyArchitecture | str | None = None,
+    teacher: TeacherConfig | None = None,
+) -> TrainTool:
+    return bitworld_external.train(
+        bitworld_repo_path=bitworld_repo_path,
+        num_envs=num_envs,
+        total_timesteps=total_timesteps,
+        episode_steps=episode_steps,
+        frame_stack=frame_stack,
+        action_repeat=action_repeat,
+        learning_rate=learning_rate,
+        policy_architecture=policy_architecture,
+        teacher=teacher,
+    )
