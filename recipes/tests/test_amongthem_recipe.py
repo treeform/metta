@@ -74,6 +74,10 @@ def test_amongthem_train_delegates_to_native_bitworld_recipe(monkeypatch: pytest
     assert captured["num_envs"] == 2
     assert captured["total_timesteps"] == 128
     assert captured["episode_steps"] == 2
+    assert captured["observation_mode"] == "state"
+    assert captured["imposter_count"] == 0
+    assert captured["button_calls"] == 0
+    assert captured["state_grid"] is False
 
 
 def test_amongthem_play_launches_server_ai_and_native_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

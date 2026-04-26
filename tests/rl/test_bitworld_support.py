@@ -236,6 +236,7 @@ import numpy as np
 SCREEN_WIDTH = 2
 SCREEN_HEIGHT = 2
 FRAME_PIXELS = SCREEN_WIDTH * SCREEN_HEIGHT
+STATE_FEATURES = 6
 ACTION_MASKS = np.asarray(
     [
         0,
@@ -300,8 +301,13 @@ class BitWorldVecEnv:
         frame_stack: int = 4,
         action_repeat: int = DEFAULT_ACTION_REPEAT,
         base_seed: int = 73,
+        observation_mode: str = "pixels",
+        imposter_count: int | None = None,
+        button_calls: int | None = None,
+        state_grid: bool = True,
     ) -> None:
-        del action_repeat
+        del action_repeat, imposter_count, button_calls, state_grid
+        assert observation_mode in {"pixels", "state"}
         self.spec = spec
         self.num_envs = num_envs
         self.agents_per_env = spec.server_players
@@ -309,7 +315,9 @@ class BitWorldVecEnv:
         self.max_episode_steps = max_episode_steps
         self.frame_stack = frame_stack
         self.base_seed = base_seed
-        self._obs = np.zeros((self.total_agents, frame_stack * FRAME_PIXELS), dtype=np.uint8)
+        self.observation_mode = observation_mode
+        self.feature_count = STATE_FEATURES if observation_mode == "state" else FRAME_PIXELS
+        self._obs = np.zeros((self.total_agents, frame_stack * self.feature_count), dtype=np.uint8)
         self._steps = np.zeros(num_envs, dtype=np.int32)
         self._returns = np.zeros((num_envs, self.agents_per_env), dtype=np.float32)
         self.closed = False
@@ -399,14 +407,14 @@ def test_inspect_external_env_supports_bitworld_among_them(tmp_path: Path) -> No
         ExternalEnvironmentConfig(
             api="native_puffer",
             factory_path=BITWORLD_FACTORY_PATH,
-            kwargs={"repo_path": str(repo_path), "frame_stack": 2},
+            kwargs={"repo_path": str(repo_path), "frame_stack": 2, "observation_mode": "state"},
         )
     )
 
     assert env_info.num_agents == 5
     assert isinstance(env_info.single_observation_space, gym_spaces.Box)
     assert env_info.single_observation_space.shape is not None
-    assert tuple(env_info.single_observation_space.shape) == (2, 2, 2)
+    assert tuple(env_info.single_observation_space.shape) == (12,)
     assert isinstance(env_info.single_action_space, gym_spaces.Discrete)
     assert int(env_info.single_action_space.n) == 27
     assert env_info.policy_env_info.observation_kind == "box"
@@ -428,6 +436,10 @@ def test_bitworld_recipe_configures_native_external_training(tmp_path: Path) -> 
     assert tool.training_env.external.api == "native_puffer"
     assert tool.training_env.external.factory_path == BITWORLD_FACTORY_PATH
     assert tool.training_env.external.kwargs["repo_path"] == str(repo_path)
+    assert tool.training_env.external.kwargs["observation_mode"] == "state"
+    assert tool.training_env.external.kwargs["imposter_count"] == 0
+    assert tool.training_env.external.kwargs["button_calls"] == 0
+    assert tool.training_env.external.kwargs["state_grid"] is False
     assert tool.training_env.external.action_names[:4] == ("noop", "a", "b", "up")
     assert tool.training_env.num_workers == 1
     assert tool.training_env.async_factor == 1

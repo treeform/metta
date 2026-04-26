@@ -526,7 +526,7 @@ wheels = [
 [[package]]
 name = "bitworld"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/bitworld.git#4d05dd4c37d4646445ef274bfe73383422264144" }
+source = { git = "https://github.com/Metta-AI/bitworld.git#8549d070d5c2fd87a558ebec720116e2de671d93" }
 
 [[package]]
 name = "black"

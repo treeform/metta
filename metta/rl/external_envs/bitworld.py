@@ -60,6 +60,10 @@ class BitWorldPufferEnv(PufferEnv):
         max_episode_steps: int | None = None,
         frame_stack: int = 4,
         action_repeat: int | None = None,
+        observation_mode: str = "pixels",
+        imposter_count: int | None = None,
+        button_calls: int | None = None,
+        state_grid: bool = True,
         buf: dict[str, Any] | None = None,
         seed: int = 0,
     ) -> None:
@@ -82,6 +86,10 @@ class BitWorldPufferEnv(PufferEnv):
             )
         self._max_episode_steps = int(max_episode_steps or self._spec.default_episode_steps)
         self._frame_stack = int(frame_stack)
+        self._observation_mode = str(observation_mode)
+        self._imposter_count = imposter_count
+        self._button_calls = button_calls
+        self._state_grid = bool(state_grid)
         default_action_repeat = int(self._bitworld.DEFAULT_ACTION_REPEAT)
         self._action_repeat = int(action_repeat or default_action_repeat)
         self._seed = int(seed)
@@ -90,10 +98,16 @@ class BitWorldPufferEnv(PufferEnv):
         self._vecenv = None
 
         self.num_agents = self._num_envs * self._agents_per_env
+        if self._observation_mode == "state":
+            observation_shape = (int(self._bitworld.STATE_FEATURES) * self._frame_stack,)
+            observation_high = 255
+        else:
+            observation_shape = (self._frame_stack, self._screen_height, self._screen_width)
+            observation_high = 15
         self.single_observation_space = _BOX(
             low=0,
-            high=15,
-            shape=(self._frame_stack, self._screen_height, self._screen_width),
+            high=observation_high,
+            shape=observation_shape,
             dtype=np.uint8,
         )
         action_count = int(len(self._bitworld.ACTION_MASKS))
@@ -116,6 +130,10 @@ class BitWorldPufferEnv(PufferEnv):
             frame_stack=self._frame_stack,
             action_repeat=self._action_repeat,
             base_seed=self._seed,
+            observation_mode=self._observation_mode,
+            imposter_count=self._imposter_count,
+            button_calls=self._button_calls,
+            state_grid=self._state_grid,
         )
 
     def _ensure_vecenv(self) -> None:
@@ -123,12 +141,15 @@ class BitWorldPufferEnv(PufferEnv):
             self._replace_vecenv(self._seed)
 
     def _copy_observations(self, raw_observations: np.ndarray) -> None:
-        shaped = np.asarray(raw_observations, dtype=np.uint8).reshape(
-            self.num_agents,
-            self._frame_stack,
-            self._screen_height,
-            self._screen_width,
-        )
+        if self._observation_mode == "state":
+            shaped = np.asarray(raw_observations, dtype=np.uint8).reshape(self.num_agents, -1)
+        else:
+            shaped = np.asarray(raw_observations, dtype=np.uint8).reshape(
+                self.num_agents,
+                self._frame_stack,
+                self._screen_height,
+                self._screen_width,
+            )
         self.observations[:] = shaped
 
     def reset(self, seed: int | None = None):
@@ -189,6 +210,10 @@ def make_bitworld_puffer_env(
     max_episode_steps: int | None = None,
     frame_stack: int = 4,
     action_repeat: int | None = None,
+    observation_mode: str = "pixels",
+    imposter_count: int | None = None,
+    button_calls: int | None = None,
+    state_grid: bool = True,
     buf: dict[str, Any] | None = None,
     seed: int = 0,
 ) -> BitWorldPufferEnv:
@@ -198,6 +223,10 @@ def make_bitworld_puffer_env(
         max_episode_steps=max_episode_steps,
         frame_stack=frame_stack,
         action_repeat=action_repeat,
+        observation_mode=observation_mode,
+        imposter_count=imposter_count,
+        button_calls=button_calls,
+        state_grid=state_grid,
         buf=buf,
         seed=seed,
     )
