@@ -176,13 +176,13 @@ class ActionProbs(nn.Module):
 
         raise ValueError(f"Expected 1D or 2D action tensor, got shape {tuple(action.shape)}")
 
-    def _mask_logits_if_needed(self, logits: torch.Tensor) -> torch.Tensor:
-        """Sanitize logits and mask past the first 21 actions (keep full action_dim for checkpoint compatibility)."""
+    def _mask_logits_if_needed(self, logits: torch.Tensor, valid_action_count: int) -> torch.Tensor:
+        """Sanitize logits and mask padded actions beyond the environment action space."""
         mask_value = -1e9
         logits = torch.nan_to_num(logits, nan=mask_value, posinf=mask_value, neginf=mask_value)
-        if logits.size(-1) > 21:
+        if logits.size(-1) > valid_action_count:
             logits = logits.clone()
-            logits[..., 21:] = mask_value
+            logits[..., valid_action_count:] = mask_value
         return logits
 
     def forward(self, td: TensorDict, action: Optional[torch.Tensor] = None) -> TensorDict:
@@ -193,7 +193,7 @@ class ActionProbs(nn.Module):
         logits = td[self.config.in_key]
 
         self._ensure_initialized()
-        logits = self._mask_logits_if_needed(logits)
+        logits = self._mask_logits_if_needed(logits, self.num_actions)
         action_logit_index, selected_log_probs, _, full_log_probs = sample_actions(logits)
 
         td[self.config.actions_key] = action_logit_index.to(dtype=torch.int32)
@@ -202,7 +202,7 @@ class ActionProbs(nn.Module):
 
         if self.config.vibe_in_key and self.num_vibe_actions > 0:
             vibe_logits = td[self.config.vibe_in_key]
-            vibe_logits = self._mask_logits_if_needed(vibe_logits)
+            vibe_logits = self._mask_logits_if_needed(vibe_logits, self.num_vibe_actions)
             vibe_actions, vibe_log_probs, _, vibe_full_log_probs = sample_actions(vibe_logits)
             td[self.config.vibe_actions_key] = vibe_actions.to(dtype=torch.int32)
             td[self.config.vibe_act_log_prob_key] = vibe_log_probs
@@ -222,7 +222,7 @@ class ActionProbs(nn.Module):
             if td.batch_dims > 1:
                 td = td.reshape(td.batch_size.numel())
         self._ensure_initialized()
-        logits = self._mask_logits_if_needed(logits)
+        logits = self._mask_logits_if_needed(logits, self.num_actions)
         action_logit_index = self._select_action_indices(
             action=action,
             column=self.config.action_column,
@@ -238,7 +238,7 @@ class ActionProbs(nn.Module):
 
         if self.config.vibe_in_key and self.num_vibe_actions > 0:
             vibe_logits = td[self.config.vibe_in_key]
-            vibe_logits = self._mask_logits_if_needed(vibe_logits)
+            vibe_logits = self._mask_logits_if_needed(vibe_logits, self.num_vibe_actions)
             vibe_action_index = self._select_action_indices(
                 action=action,
                 column=self.config.vibe_action_column,

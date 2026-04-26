@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+from types import SimpleNamespace
 
 import gymnasium as gym
 import numpy as np
@@ -12,6 +13,7 @@ from metta.agent.policies.default import DefaultPolicyConfig
 from metta.agent.policies.default_future_latent import DefaultFutureLatentConfig
 from metta.rl.external import ExternalEnvironmentConfig, inspect_external_env
 from metta.rl.training import TrainingEnvironmentConfig, VectorizedTrainingEnvironment
+from metta.rl.training.evaluator import EvaluatorConfig, ExternalEvaluator
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 
 
@@ -180,6 +182,59 @@ def test_inspect_external_env_supports_native_cartpole() -> None:
     assert tuple(env_info.single_observation_space.shape) == (4,)
     assert int(env_info.single_action_space.n) == 2
     assert env_info.policy_env_info.observation_kind == "box"
+
+
+def test_external_evaluator_supports_multi_agent_native_puffer(monkeypatch) -> None:
+    env_config = ExternalEnvironmentConfig(api="native_puffer", factory_path="tests.fake.make_env")
+    env_info = PolicyEnvInterface.from_spaces(
+        observation_space=torchrl_box(shape=(2,)),
+        action_space=torchrl_discrete(3),
+        num_agents=5,
+    )
+
+    def reset(seed: int | None = None):
+        assert seed == 7
+        return np.zeros((5, 2), dtype=np.float32), []
+
+    def step(actions: np.ndarray):
+        assert actions.shape == (5,)
+        observations = np.ones((5, 2), dtype=np.float32)
+        rewards = np.asarray([1, 2, 3, 4, 5], dtype=np.float32)
+        terminals = np.ones(5, dtype=bool)
+        truncations = np.zeros(5, dtype=bool)
+        return observations, rewards, terminals, truncations, []
+
+    def fake_compute_actions(
+        _self: ExternalEvaluator,
+        _policy: object,
+        *,
+        observations: np.ndarray,
+        dones: np.ndarray,
+        truncateds: np.ndarray,
+        t_in_row: int,
+    ) -> np.ndarray:
+        assert observations.shape == (5, 2)
+        assert dones.shape == (5,)
+        assert truncateds.shape == (5,)
+        assert t_in_row == 0
+        return np.zeros(5, dtype=np.int64)
+
+    env = SimpleNamespace(reset=reset, step=step, close=lambda: None)
+    policy = SimpleNamespace(reset=lambda: None, reset_memory=lambda: None)
+    monkeypatch.setattr("metta.rl.training.evaluator.make_external_env", lambda _cfg: env)
+    monkeypatch.setattr(ExternalEvaluator, "_compute_actions", fake_compute_actions)
+    evaluator = ExternalEvaluator(
+        config=EvaluatorConfig(epoch_interval=1),
+        env_config=env_config,
+        policy_env_info=env_info,
+        device=torch.device("cpu"),
+        seed=0,
+    )
+
+    episode_return, episode_length = evaluator._run_episode(policy, episode_seed=7)  # type: ignore[arg-type]
+
+    assert episode_return == 3.0
+    assert episode_length == 1
 
 
 def test_inspect_external_env_uses_box_adapter_defaults() -> None:

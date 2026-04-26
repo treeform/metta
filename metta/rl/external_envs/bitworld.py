@@ -33,7 +33,7 @@ def resolve_bitworld_repo_path(repo_path: str | Path | None = DEFAULT_BITWORLD_R
 
 @lru_cache(maxsize=None)
 def _load_bitworld_module(repo_path: str) -> ModuleType:
-    module_path = resolve_bitworld_repo_path(repo_path) / "tools" / "pufferlib" / "bitworld_pufferlib.py"
+    module_path = resolve_bitworld_repo_path(repo_path) / "pufferlib" / "bitworld_pufferlib.py"
     module_name = f"metta_bitworld_pufferlib_{hashlib.sha1(str(module_path).encode()).hexdigest()[:12]}"
     spec = importlib.util.spec_from_file_location(module_name, module_path)
     if spec is None or spec.loader is None:

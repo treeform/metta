@@ -223,7 +223,7 @@ def _bitworld_policy_env_info() -> PolicyEnvInterface:
 
 def _write_fake_bitworld_repo(tmp_path: Path) -> Path:
     repo_path = tmp_path / "bitworld"
-    module_dir = repo_path / "tools" / "pufferlib"
+    module_dir = repo_path / "pufferlib"
     module_dir.mkdir(parents=True)
     (module_dir / "bitworld_pufferlib.py").write_text(
         """
@@ -309,7 +309,6 @@ class BitWorldVecEnv:
         self.max_episode_steps = max_episode_steps
         self.frame_stack = frame_stack
         self.base_seed = base_seed
-        self.action_count = len(ACTION_MASKS)
         self._obs = np.zeros((self.total_agents, frame_stack * FRAME_PIXELS), dtype=np.uint8)
         self._steps = np.zeros(num_envs, dtype=np.int32)
         self._returns = np.zeros((num_envs, self.agents_per_env), dtype=np.float32)
@@ -433,5 +432,5 @@ def test_bitworld_recipe_configures_native_external_training(tmp_path: Path) -> 
     assert tool.training_env.num_workers == 1
     assert tool.training_env.async_factor == 1
     assert tool.training_env.forward_pass_minibatch_target_size == 10
-    assert tool.trainer.batch_size == 640
+    assert tool.trainer.batch_size == 320
     assert tool.trainer.minibatch_size == 320

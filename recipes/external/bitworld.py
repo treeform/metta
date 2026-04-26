@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Optional
-
 from cortex.cells import sLSTMCellConfig
 from cortex.rl.feature_extractors import BoxCNNFeatureExtractorConfig
 
@@ -24,10 +22,13 @@ from recipes.experiment._external_recipe_utils import (
 )
 from recipes.experiment.architectures import get_architecture
 
-DEFAULT_NUM_ENVS = 8
-DEFAULT_TOTAL_TIMESTEPS = 50_000
-DEFAULT_BPTT_HORIZON = 64
-DEFAULT_MINIBATCH_SIZE = 512
+DEFAULT_NUM_ENVS = 64
+DEFAULT_TOTAL_TIMESTEPS = 10_000_000
+DEFAULT_BPTT_HORIZON = 32
+DEFAULT_MINIBATCH_SIZE = 2_560
+DEFAULT_UPDATE_EPOCHS = 1
+DEFAULT_FRAME_STACK = 4
+DEFAULT_ACTION_REPEAT = 4
 
 
 def train(
@@ -36,11 +37,14 @@ def train(
     num_envs: int = DEFAULT_NUM_ENVS,
     total_timesteps: int = DEFAULT_TOTAL_TIMESTEPS,
     episode_steps: int | None = None,
-    frame_stack: int = 4,
-    action_repeat: int | None = None,
+    frame_stack: int = DEFAULT_FRAME_STACK,
+    action_repeat: int | None = DEFAULT_ACTION_REPEAT,
+    bptt_horizon: int = DEFAULT_BPTT_HORIZON,
+    minibatch_size: int = DEFAULT_MINIBATCH_SIZE,
+    update_epochs: int = DEFAULT_UPDATE_EPOCHS,
     learning_rate: float = 0.001,
     policy_architecture: PolicyArchitecture | str | None = None,
-    teacher: Optional[TeacherConfig] = None,
+    teacher: TeacherConfig | None = None,
 ):
     env_kwargs = {
         "repo_path": bitworld_repo_path,
@@ -67,17 +71,17 @@ def train(
     )
 
     total_agents = num_envs * BITWORLD_AMONG_THEM_AGENT_COUNT
-    batch_size = total_agents * DEFAULT_BPTT_HORIZON
+    batch_size = total_agents * bptt_horizon
     trainer_cfg = TrainerConfig(
         total_timesteps=total_timesteps,
         batch_size=batch_size,
         minibatch_size=aligned_external_minibatch_size(
             batch_size=batch_size,
-            requested_minibatch_size=DEFAULT_MINIBATCH_SIZE,
-            bptt_horizon=DEFAULT_BPTT_HORIZON,
+            requested_minibatch_size=minibatch_size,
+            bptt_horizon=bptt_horizon,
         ),
-        bptt_horizon=DEFAULT_BPTT_HORIZON,
-        update_epochs=2,
+        bptt_horizon=bptt_horizon,
+        update_epochs=update_epochs,
     )
     trainer_cfg.optimizer.learning_rate = learning_rate
 

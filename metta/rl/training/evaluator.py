@@ -460,12 +460,12 @@ class ExternalEvaluator(TrainerComponent):
 
             if self._env_config.api == "native_puffer":
                 observations, _infos = env.reset(seed=episode_seed)
-                dones = np.zeros(1, dtype=np.float32)
-                truncateds = np.zeros(1, dtype=np.float32)
+                dones = np.zeros(observations.shape[:1], dtype=np.float32)
+                truncateds = np.zeros(observations.shape[:1], dtype=np.float32)
                 episode_return = 0.0
                 episode_length = 0
 
-                while not (bool(dones[0]) or bool(truncateds[0])):
+                while not (dones.any() or truncateds.any()):
                     action = self._compute_actions(
                         policy,
                         observations=observations,
@@ -474,7 +474,7 @@ class ExternalEvaluator(TrainerComponent):
                         t_in_row=episode_length,
                     )
                     observations, rewards, terminals, truncations, _infos = env.step(action)
-                    episode_return += float(rewards[0])
+                    episode_return += float(np.mean(rewards))
                     episode_length += 1
                     dones = terminals.astype(np.float32, copy=False)
                     truncateds = truncations.astype(np.float32, copy=False)
