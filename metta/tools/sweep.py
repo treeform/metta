@@ -11,11 +11,11 @@ from typing import Any, Literal, Optional
 
 from pydantic import Field
 
-from cogweb.cogweb_client import CogwebClient
 from metta.adaptive import AdaptiveConfig, AdaptiveController
 from metta.adaptive.dispatcher import LocalDispatcher, SkypilotDispatcher
 from metta.adaptive.stores import WandbStore
 from metta.adaptive.utils import make_monitor_table
+from metta.app_backend.sweep_client import SweepClient
 from metta.common.tool import Tool
 from metta.common.util.constants import PROD_STATS_SERVER_URI
 from metta.common.util.log_config import init_logging
@@ -24,6 +24,7 @@ from metta.sweep.parameter_config import CategoricalParameterConfig, ParameterCo
 from metta.sweep.protein_config import ProteinConfig, ProteinSettings
 from metta.sweep.schedulers.async_capped import AsyncCappedOptimizingScheduler, AsyncCappedSchedulerConfig
 from metta.tools.utils.auto_config import auto_wandb_config
+from softmax.token_storage import TokenKind, load_token
 
 logger = logging.getLogger(__name__)
 
@@ -261,12 +262,12 @@ class SweepTool(Tool):
         sweep_config_hash = self._compute_sweep_config_hash(parameters, base_overrides)
         logger.info("[SweepTool] Sweep config hash: %s", sweep_config_hash)
 
-        # Check for resumption using cogweb
+        # Check for resumption using the sweep server.
         resume = False
         if self.sweep_server_uri:
             try:
-                cogweb_client = CogwebClient.get_client(base_url=self.sweep_server_uri)
-                sweep_client = cogweb_client.sweep_client()
+                auth_token = load_token(token_kind=TokenKind.OBSERVATORY, server=self.sweep_server_uri)
+                sweep_client = SweepClient(self.sweep_server_uri, auth_token)
                 sweep_info = sweep_client.get_sweep(self.sweep_name)
 
                 if not sweep_info.exists:
@@ -277,7 +278,7 @@ class SweepTool(Tool):
                     logger.info(f"[SweepTool] Resuming existing sweep: {self.sweep_name}")
                     resume = True
             except Exception as e:
-                logger.warning(f"[SweepTool] Could not check sweep status via cogweb: {e}")
+                logger.warning(f"[SweepTool] Could not check sweep status via sweep server: {e}")
                 resume = False
 
         # Create components
