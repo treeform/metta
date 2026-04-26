@@ -5,22 +5,27 @@ from pathlib import Path
 
 import gymnasium as gym
 import numpy as np
+import pytest
 from gymnasium import spaces as gym_spaces
 
-from metta.rl.bitworld import (
+from metta.rl.bitworld import BitWorldRandomActionPolicy, BitWorldRandomDpadPolicy
+from metta.rl.external import ExternalEnvironmentConfig, inspect_external_env, make_external_env
+from metta.rl.external_envs.bitworld import BITWORLD_FACTORY_PATH, make_bitworld_puffer_env
+from mettagrid.bitworld import (
     BITWORLD_ACTION_COUNT,
+    BITWORLD_ACTION_MASKS,
+    BITWORLD_ACTION_NAMES,
     BUTTON_TO_MASK,
     PACKED_FRAME_SHAPE,
-    BitworldRandomButtonMaskPolicy,
-    BitworldRandomDpadPolicy,
+    bitworld_action_index,
+    bitworld_action_mask,
     bitworld_action_name,
     bitworld_action_names,
     decode_buttons,
+    dpad_action_indices,
     dpad_action_masks,
     encode_buttons,
 )
-from metta.rl.external import ExternalEnvironmentConfig, inspect_external_env, make_external_env
-from metta.rl.external_envs.bitworld import BITWORLD_FACTORY_PATH, make_bitworld_puffer_env
 from mettagrid.policy.loader import resolve_policy_class_path
 from mettagrid.policy.noop import NoopPolicy
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
@@ -47,8 +52,9 @@ class FakeBitworldEnv(gym.Env):
             raise ValueError(f"Invalid Bitworld action {action}")
         self._step += 1
         terminated = self._step >= self.max_steps
-        reward = float(action & BUTTON_TO_MASK["a"] != 0)
-        return self._frame(action), reward, terminated, False, {"action_mask": action}
+        action_mask = bitworld_action_mask(action)
+        reward = float(action_mask & BUTTON_TO_MASK["a"] != 0)
+        return self._frame(action_mask), reward, terminated, False, {"action_mask": action_mask}
 
     def _frame(self, action: int) -> np.ndarray:
         frame = self._rng.integers(0, 16, size=PACKED_FRAME_SHAPE, dtype=np.uint8)
@@ -70,20 +76,30 @@ def test_bitworld_action_mapping_matches_protocol_constants() -> None:
         "a": 1 << 5,
         "b": 1 << 6,
     }
-    assert BITWORLD_ACTION_COUNT == 128
-    assert encode_buttons(["up", "right", "attack"]) == 41
+    assert BITWORLD_ACTION_COUNT == 27
+    assert BITWORLD_ACTION_MASKS.tolist()[:6] == [0, 32, 64, 1, 33, 65]
+    assert encode_buttons(["up", "right", "a"]) == 41
     assert decode_buttons(41) == ("up", "right", "a")
     assert bitworld_action_name(0) == "noop"
-    assert bitworld_action_name(41) == "up+right+a"
+    assert bitworld_action_name(13) == "right+a"
+    assert bitworld_action_mask(13) == encode_buttons(["right", "a"])
+    assert bitworld_action_index(encode_buttons(["right", "a"])) == 13
+    with pytest.raises(ValueError, match="BitWorld action index"):
+        bitworld_action_name(-1)
 
     names = bitworld_action_names()
     assert len(names) == BITWORLD_ACTION_COUNT
     assert names[0] == "noop"
-    assert names[BUTTON_TO_MASK["a"]] == "a"
+    assert names == list(BITWORLD_ACTION_NAMES)
+    assert names[1] == "a"
 
 
 def test_fake_bitworld_env_reset_step_shapes_and_determinism() -> None:
-    action_trace = [0, encode_buttons(["right"]), encode_buttons(["a"])]
+    action_trace = [
+        bitworld_action_index(0),
+        bitworld_action_index(encode_buttons(["right"])),
+        bitworld_action_index(encode_buttons(["a"])),
+    ]
     env_a = FakeBitworldEnv()
     env_b = FakeBitworldEnv()
 
@@ -116,7 +132,7 @@ def test_external_env_inspection_accepts_packed_bitworld_box() -> None:
     assert env_info.single_action_space.n == BITWORLD_ACTION_COUNT
     assert env_info.policy_env_info.observation_kind == "box"
     assert env_info.policy_env_info.action_names[0] == "noop"
-    assert env_info.policy_env_info.action_names[BUTTON_TO_MASK["a"]] == "a"
+    assert env_info.policy_env_info.action_names[bitworld_action_index(BUTTON_TO_MASK["a"])] == "a"
 
 
 def test_external_bitworld_env_reset_and_step_through_adapter() -> None:
@@ -132,7 +148,7 @@ def test_external_bitworld_env_reset_and_step_through_adapter() -> None:
     assert obs.dtype == np.uint8
     assert info == {"seed": 7}
 
-    next_obs, reward, terminated, truncated, step_info = env.step(encode_buttons(["a"]))
+    next_obs, reward, terminated, truncated, step_info = env.step(bitworld_action_index(encode_buttons(["a"])))
     assert next_obs.shape == PACKED_FRAME_SHAPE
     assert next_obs[0] == BUTTON_TO_MASK["a"]
     assert reward == 1.0
@@ -151,12 +167,13 @@ def test_bitworld_policies_emit_valid_discrete_action_masks() -> None:
     assert np.array_equal(noop_actions, np.zeros(64, dtype=np.int32))
 
     mask_actions = np.full(64, -1, dtype=np.int32)
-    BitworldRandomButtonMaskPolicy(env_info, seed=7).step_batch(raw_observations, mask_actions)
+    BitWorldRandomActionPolicy(env_info, seed=7).step_batch(raw_observations, mask_actions)
     assert np.all((0 <= mask_actions) & (mask_actions < BITWORLD_ACTION_COUNT))
 
     dpad_actions = np.full(64, -1, dtype=np.int32)
-    BitworldRandomDpadPolicy(env_info, seed=7).step_batch(raw_observations, dpad_actions)
-    assert set(dpad_actions.tolist()) <= set(dpad_action_masks().tolist())
+    BitWorldRandomDpadPolicy(env_info, seed=7).step_batch(raw_observations, dpad_actions)
+    assert set(dpad_actions.tolist()) <= set(dpad_action_indices().tolist())
+    assert dpad_action_masks().tolist() == [0, 1, 2, 4, 8]
 
 
 def test_bitworld_random_policies_are_deterministic_for_same_seed() -> None:
@@ -165,22 +182,20 @@ def test_bitworld_random_policies_are_deterministic_for_same_seed() -> None:
 
     first = np.full(32, -1, dtype=np.int32)
     second = np.full(32, -1, dtype=np.int32)
-    BitworldRandomButtonMaskPolicy(env_info, seed=9).step_batch(raw_observations, first)
-    BitworldRandomButtonMaskPolicy(env_info, seed=9).step_batch(raw_observations, second)
+    BitWorldRandomActionPolicy(env_info, seed=9).step_batch(raw_observations, first)
+    BitWorldRandomActionPolicy(env_info, seed=9).step_batch(raw_observations, second)
     assert np.array_equal(first, second)
 
     first_dpad = np.full(32, -1, dtype=np.int32)
     second_dpad = np.full(32, -1, dtype=np.int32)
-    BitworldRandomDpadPolicy(env_info, seed=9).step_batch(raw_observations, first_dpad)
-    BitworldRandomDpadPolicy(env_info, seed=9).step_batch(raw_observations, second_dpad)
+    BitWorldRandomDpadPolicy(env_info, seed=9).step_batch(raw_observations, first_dpad)
+    BitWorldRandomDpadPolicy(env_info, seed=9).step_batch(raw_observations, second_dpad)
     assert np.array_equal(first_dpad, second_dpad)
 
 
 def test_bitworld_policy_shorthands_resolve() -> None:
-    assert (
-        resolve_policy_class_path("bitworld_random_button_mask") == "metta.rl.bitworld.BitworldRandomButtonMaskPolicy"
-    )
-    assert resolve_policy_class_path("bitworld_random_dpad") == "metta.rl.bitworld.BitworldRandomDpadPolicy"
+    assert resolve_policy_class_path("bitworld_random_action") == "metta.rl.bitworld.BitWorldRandomActionPolicy"
+    assert resolve_policy_class_path("bitworld_random_dpad") == "metta.rl.bitworld.BitWorldRandomDpadPolicy"
 
 
 def test_bitworld_policy_env_interface_json_round_trip_preserves_box_metadata() -> None:
@@ -221,7 +236,38 @@ import numpy as np
 SCREEN_WIDTH = 2
 SCREEN_HEIGHT = 2
 FRAME_PIXELS = SCREEN_WIDTH * SCREEN_HEIGHT
-ACTION_MASKS = np.arange(36, dtype=np.uint8)
+ACTION_MASKS = np.asarray(
+    [
+        0,
+        32,
+        64,
+        1,
+        33,
+        65,
+        2,
+        34,
+        66,
+        4,
+        36,
+        68,
+        8,
+        40,
+        72,
+        5,
+        37,
+        69,
+        9,
+        41,
+        73,
+        6,
+        38,
+        70,
+        10,
+        42,
+        74,
+    ],
+    dtype=np.uint8,
+)
 DEFAULT_ACTION_REPEAT = 4
 
 
@@ -229,6 +275,7 @@ DEFAULT_ACTION_REPEAT = 4
 class EnvironmentSpec:
     name: str
     metric_name: str = "score"
+    server_players: int = 1
     default_episode_steps: int = 3
 
 
@@ -240,7 +287,8 @@ class EpisodeStats:
 
 
 def get_env_spec(name: str) -> EnvironmentSpec:
-    return EnvironmentSpec(name=name)
+    assert name == "among_them"
+    return EnvironmentSpec(name=name, metric_name="task_progress", server_players=5)
 
 
 class BitWorldVecEnv:
@@ -250,28 +298,28 @@ class BitWorldVecEnv:
         num_envs: int,
         max_episode_steps: int,
         frame_stack: int = 4,
-        fps: int = 0,
         action_repeat: int = DEFAULT_ACTION_REPEAT,
         base_seed: int = 73,
-        base_port: int | None = None,
     ) -> None:
-        del fps, action_repeat, base_port
+        del action_repeat
         self.spec = spec
         self.num_envs = num_envs
-        self.total_agents = num_envs
+        self.agents_per_env = spec.server_players
+        self.total_agents = num_envs * self.agents_per_env
         self.max_episode_steps = max_episode_steps
         self.frame_stack = frame_stack
         self.base_seed = base_seed
         self.action_count = len(ACTION_MASKS)
-        self._obs = np.zeros((num_envs, frame_stack * FRAME_PIXELS), dtype=np.uint8)
+        self._obs = np.zeros((self.total_agents, frame_stack * FRAME_PIXELS), dtype=np.uint8)
         self._steps = np.zeros(num_envs, dtype=np.int32)
-        self._returns = np.zeros(num_envs, dtype=np.float32)
+        self._returns = np.zeros((num_envs, self.agents_per_env), dtype=np.float32)
         self.closed = False
 
     def _fill_obs(self) -> None:
         base = np.arange(self._obs.shape[1], dtype=np.uint8)
-        for env_id in range(self.num_envs):
-            self._obs[env_id] = base + self._steps[env_id]
+        for agent_id in range(self.total_agents):
+            env_id = agent_id // self.agents_per_env
+            self._obs[agent_id] = base + self._steps[env_id] + agent_id
 
     def reset(self):
         self._steps[:] = 0
@@ -280,22 +328,27 @@ class BitWorldVecEnv:
         return self._obs
 
     def step_discrete(self, action_indices: np.ndarray):
+        action_indices = np.asarray(action_indices, dtype=np.int64)
         rewards = action_indices.astype(np.float32)
         self._steps += 1
-        self._returns += rewards
+        self._returns += rewards.reshape(self.num_envs, self.agents_per_env)
         self._fill_obs()
-        terminals = self._steps >= self.max_episode_steps
+        env_terminals = self._steps >= self.max_episode_steps
+        terminals = np.repeat(env_terminals, self.agents_per_env)
         completed = []
-        for env_id in np.flatnonzero(terminals):
-            completed.append(
-                EpisodeStats(
-                    score=float(action_indices[env_id]),
-                    length=int(self._steps[env_id]),
-                    episode_return=float(self._returns[env_id]),
+        for env_id in np.flatnonzero(env_terminals):
+            start = env_id * self.agents_per_env
+            for agent_offset in range(self.agents_per_env):
+                agent_id = start + agent_offset
+                completed.append(
+                    EpisodeStats(
+                        score=float(action_indices[agent_id]),
+                        length=int(self._steps[env_id]),
+                        episode_return=float(self._returns[env_id, agent_offset]),
+                    )
                 )
-            )
             self._steps[env_id] = 0
-            self._returns[env_id] = 0.0
+            self._returns[env_id, :] = 0.0
         return self._obs, rewards, terminals.astype(np.float32), completed
 
     def close(self) -> None:
@@ -306,59 +359,57 @@ class BitWorldVecEnv:
     return repo_path
 
 
-def test_bitworld_puffer_env_wraps_external_checkout(tmp_path: Path) -> None:
+def test_bitworld_among_them_factory_uses_native_puffer_interface(tmp_path: Path) -> None:
     repo_path = _write_fake_bitworld_repo(tmp_path)
 
     with closing(
         make_bitworld_puffer_env(
             repo_path=str(repo_path),
-            env_name="bubble_eats",
-            num_envs=2,
+            num_envs=1,
             max_episode_steps=2,
             frame_stack=2,
             seed=11,
         )
     ) as env:
-        observations, infos = env.reset(seed=13)
+        assert env.num_agents == 5
+        env.reset(seed=13)
+        _observations, rewards, terminals, truncations, infos = env.step(np.asarray([0, 1, 2, 3, 4], dtype=np.int64))
 
-        assert infos == []
-        assert observations.shape == (2, 2, 2, 2)
-        assert observations.dtype == np.float32
-        assert observations[0, 0, 0, 1] == np.float32(1.0 / 15.0)
-
-        _observations, rewards, terminals, truncations, infos = env.step(np.asarray([1, 2], dtype=np.int64))
-        assert rewards.tolist() == [1.0, 2.0]
-        assert terminals.tolist() == [False, False]
-        assert truncations.tolist() == [False, False]
+        assert rewards.tolist() == [0.0, 1.0, 2.0, 3.0, 4.0]
+        assert terminals.tolist() == [False, False, False, False, False]
+        assert truncations.tolist() == [False, False, False, False, False]
         assert infos == []
 
-        _observations, rewards, terminals, truncations, infos = env.step(np.asarray([2, 1], dtype=np.int64))
-        assert rewards.tolist() == [2.0, 1.0]
-        assert terminals.tolist() == [True, True]
-        assert truncations.tolist() == [False, False]
+        _observations, rewards, terminals, truncations, infos = env.step(np.asarray([5, 6, 7, 8, 9], dtype=np.int64))
+        assert rewards.tolist() == [5.0, 6.0, 7.0, 8.0, 9.0]
+        assert terminals.tolist() == [True, True, True, True, True]
+        assert truncations.tolist() == [False, False, False, False, False]
         assert infos == [
-            {"episode_return": 3.0, "episode_length": 2, "score": 2.0},
-            {"episode_return": 3.0, "episode_length": 2, "score": 1.0},
+            {"episode_return": 5.0, "episode_length": 2, "score": 5.0, "task_progress": 5.0},
+            {"episode_return": 7.0, "episode_length": 2, "score": 6.0, "task_progress": 6.0},
+            {"episode_return": 9.0, "episode_length": 2, "score": 7.0, "task_progress": 7.0},
+            {"episode_return": 11.0, "episode_length": 2, "score": 8.0, "task_progress": 8.0},
+            {"episode_return": 13.0, "episode_length": 2, "score": 9.0, "task_progress": 9.0},
         ]
 
 
-def test_inspect_external_env_supports_bitworld_factory(tmp_path: Path) -> None:
+def test_inspect_external_env_supports_bitworld_among_them(tmp_path: Path) -> None:
     repo_path = _write_fake_bitworld_repo(tmp_path)
 
     env_info = inspect_external_env(
         ExternalEnvironmentConfig(
             api="native_puffer",
             factory_path=BITWORLD_FACTORY_PATH,
-            kwargs={"repo_path": str(repo_path), "env_name": "bubble_eats", "frame_stack": 2},
+            kwargs={"repo_path": str(repo_path), "frame_stack": 2},
         )
     )
 
-    assert env_info.num_agents == 1
+    assert env_info.num_agents == 5
     assert isinstance(env_info.single_observation_space, gym_spaces.Box)
     assert env_info.single_observation_space.shape is not None
     assert tuple(env_info.single_observation_space.shape) == (2, 2, 2)
     assert isinstance(env_info.single_action_space, gym_spaces.Discrete)
-    assert int(env_info.single_action_space.n) == 36
+    assert int(env_info.single_action_space.n) == 27
     assert env_info.policy_env_info.observation_kind == "box"
 
 
@@ -378,10 +429,9 @@ def test_bitworld_recipe_configures_native_external_training(tmp_path: Path) -> 
     assert tool.training_env.external.api == "native_puffer"
     assert tool.training_env.external.factory_path == BITWORLD_FACTORY_PATH
     assert tool.training_env.external.kwargs["repo_path"] == str(repo_path)
-    assert tool.training_env.external.kwargs["env_name"] == "bubble_eats"
-    assert tool.training_env.external.action_names[:4] == ("noop", "a", "b", "select")
+    assert tool.training_env.external.action_names[:4] == ("noop", "a", "b", "up")
     assert tool.training_env.num_workers == 1
     assert tool.training_env.async_factor == 1
-    assert tool.training_env.forward_pass_minibatch_target_size == 2
-    assert tool.trainer.batch_size == 128
-    assert tool.trainer.minibatch_size == 128
+    assert tool.training_env.forward_pass_minibatch_target_size == 10
+    assert tool.trainer.batch_size == 640
+    assert tool.trainer.minibatch_size == 320

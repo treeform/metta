@@ -187,6 +187,25 @@ class Policy(MultiAgentPolicy, nn.Module):
         """Save network weights to file using torch.save."""
         torch.save(self.state_dict(), policy_data_path)
 
+    def step_batch(self, raw_observations: np.ndarray, raw_actions: np.ndarray) -> None:
+        batch_size = int(raw_observations.shape[0])
+        device = self.device
+        td = TensorDict(
+            {
+                "env_obs": torch.as_tensor(raw_observations, device=device),
+                "dones": torch.zeros(batch_size, dtype=torch.float32, device=device),
+                "truncateds": torch.zeros(batch_size, dtype=torch.float32, device=device),
+                "agent_slot_ids": torch.arange(batch_size, dtype=torch.long, device=device).unsqueeze(1),
+                "row_id": torch.arange(batch_size, dtype=torch.long, device=device),
+                "t_in_row": torch.zeros(batch_size, dtype=torch.long, device=device),
+            },
+            batch_size=[batch_size],
+        )
+        ensure_sequence_metadata(td, batch_size=batch_size, time_steps=1)
+        with torch.no_grad():
+            self.forward(td)
+        raw_actions[...] = td["actions"].detach().to(device="cpu", dtype=torch.long).numpy()
+
     def agent_policy(self, agent_id: int) -> AgentPolicy:
         """Return an AgentPolicy adapter for the specified agent index."""
         return StatefulAgentPolicy(self._stateful_impl, self._policy_env_info, agent_id)

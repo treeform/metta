@@ -21,6 +21,21 @@ def validate_teacher_for_external(teacher: TeacherConfig) -> TeacherConfig:
     return teacher
 
 
+def aligned_external_minibatch_size(
+    *,
+    batch_size: int,
+    requested_minibatch_size: int,
+    bptt_horizon: int,
+) -> int:
+    batch_segments = batch_size // bptt_horizon
+    requested_segments = max(1, min(requested_minibatch_size, batch_size) // bptt_horizon)
+    return next(
+        divisor * bptt_horizon
+        for divisor in range(min(batch_segments, requested_segments), 0, -1)
+        if batch_segments % divisor == 0
+    )
+
+
 def _aligned_external_batch_sizes(
     *,
     env_cfg: ExternalEnvironmentConfig,
@@ -35,10 +50,11 @@ def _aligned_external_batch_sizes(
         async_factor=training_env_cfg.async_factor,
     )
     batch_size = num_envs * external_info.num_agents * trainer_cfg.bptt_horizon
-    minibatch_size = min(trainer_cfg.minibatch_size, batch_size)
-    if minibatch_size % trainer_cfg.bptt_horizon != 0:
-        minibatch_size = (minibatch_size // trainer_cfg.bptt_horizon) * trainer_cfg.bptt_horizon
-    minibatch_size = max(trainer_cfg.bptt_horizon, minibatch_size)
+    minibatch_size = aligned_external_minibatch_size(
+        batch_size=batch_size,
+        requested_minibatch_size=trainer_cfg.minibatch_size,
+        bptt_horizon=trainer_cfg.bptt_horizon,
+    )
     return batch_size, minibatch_size
 
 
