@@ -871,8 +871,7 @@ def _run_sweep(args: argparse.Namespace) -> int:
 
         print({"phase": "sweep_start", "run": sweep_run, "env_count": len(env_ids)}, flush=True)
 
-        completed = 0
-        for env_id in env_ids:
+        for completed_before, env_id in enumerate(env_ids):
             reason = _unsupported_reason(env_id)
             if reason is not None:
                 result = PopgymSweepResult(status="unsupported", env_id=env_id, reason=reason)
@@ -880,7 +879,7 @@ def _run_sweep(args: argparse.Namespace) -> int:
                 output_path = per_env_dir / f"{_sanitize_env_id(env_id)}.json"
                 log_path = log_dir / f"{_sanitize_env_id(env_id)}.log"
                 print(
-                    {"phase": "env_start", "env_id": env_id, "completed": completed, "total": len(env_ids)},
+                    {"phase": "env_start", "env_id": env_id, "completed": completed_before, "total": len(env_ids)},
                     flush=True,
                 )
                 with log_path.open("w") as log_handle:
@@ -911,7 +910,7 @@ def _run_sweep(args: argparse.Namespace) -> int:
             counts[result.status] += 1
             results.append(result)
             _append_jsonl(results_path, result)
-            completed += 1
+            completed = completed_before + 1
 
             if wandb_run is not None:
                 wandb_run.log(
