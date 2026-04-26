@@ -105,111 +105,77 @@ starting from 01. For example, 'run=av.abes.experience.01.26.0x' will become:
         print(f"Command: {' '.join(cmd)}")
         print(f"{'=' * 80}\n")
 
-        # Execute the command and capture output
-        try:
-            process = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
+        process = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+
+        job_submitted = False
+        job_id = None
+        start_time = time.time()
+        timeout_exceeded = False
+
+        def read_output(proc=process):
+            nonlocal job_submitted, job_id
+            for line in proc.stdout:
+                print(line, end="")
+
+                if "Submitted sky.jobs.launch request:" in line:
+                    job_submitted = True
+
+                if "Job ID:" in line:
+                    job_submitted = True
+                    job_id = line.split("Job ID:")[1].strip()
+
+        reader_thread = threading.Thread(target=read_output, daemon=True)
+        reader_thread.start()
+
+        while process.poll() is None:
+            elapsed = time.time() - start_time
+            if elapsed > args.timeout_seconds:
+                timeout_exceeded = True
+                print(
+                    f"\n⏱️  Timeout exceeded ({args.timeout_seconds}s) for run {run_num}",
+                    file=sys.stderr,
+                )
+                print("Terminating process...", file=sys.stderr)
+                process.terminate()
+                time.sleep(2)
+                if process.poll() is None:
+                    process.kill()
+                break
+            time.sleep(0.1)
+
+        reader_thread.join(timeout=1.0)
+
+        return_code = process.returncode
+
+        if timeout_exceeded:
+            print(
+                f"\n❌ Run {run_num} timed out after {args.timeout_seconds} seconds",
+                file=sys.stderr,
             )
-
-            # Track if we've seen successful submission
-            job_submitted = False
-            job_id = None
-            request_id = None
-            start_time = time.time()
-            timeout_exceeded = False
-
-            # Read output line by line and print in real-time
-            # Use a thread-safe approach to handle timeout
-            output_lock = threading.Lock()
-
-            def read_output(proc=process, lock=output_lock):
-                nonlocal job_submitted, job_id, request_id
-                try:
-                    for line in proc.stdout:
-                        with lock:
-                            print(line, end="")
-
-                            # Check for successful submission indicators
-                            if "Submitted sky.jobs.launch request:" in line:
-                                job_submitted = True
-                                # Extract request ID if possible
-                                try:
-                                    request_id = line.split("Submitted sky.jobs.launch request:")[1].strip()
-                                except IndexError:
-                                    pass
-
-                            if "Job ID:" in line:
-                                job_submitted = True
-                                # Extract job ID if possible
-                                try:
-                                    job_id = line.split("Job ID:")[1].strip()
-                                except IndexError:
-                                    pass
-                except Exception:
-                    pass  # Process may have been terminated
-
-            # Start reading output in a separate thread
-            reader_thread = threading.Thread(target=read_output, daemon=True)
-            reader_thread.start()
-
-            # Monitor for timeout
-            while process.poll() is None:
-                elapsed = time.time() - start_time
-                if elapsed > args.timeout_seconds:
-                    timeout_exceeded = True
-                    print(
-                        f"\n⏱️  Timeout exceeded ({args.timeout_seconds}s) for run {run_num}",
-                        file=sys.stderr,
-                    )
-                    print("Terminating process...", file=sys.stderr)
-                    try:
-                        process.terminate()
-                        # Give it a moment to terminate gracefully
-                        time.sleep(2)
-                        if process.poll() is None:
-                            process.kill()
-                    except Exception as e:
-                        print(f"Error terminating process: {e}", file=sys.stderr)
-                    break
-                time.sleep(0.1)  # Small sleep to avoid busy-waiting
-
-            # Wait for reader thread to finish (with a small timeout)
-            reader_thread.join(timeout=1.0)
-
-            # Get final return code
-            return_code = process.returncode
-
-            if timeout_exceeded:
-                print(
-                    f"\n❌ Run {run_num} timed out after {args.timeout_seconds} seconds",
-                    file=sys.stderr,
-                )
-                sys.exit(1)
-
-            if return_code != 0:
-                print(f"\n❌ Run {run_num} failed with exit code {return_code}", file=sys.stderr)
-                sys.exit(1)
-
-            if not job_submitted:
-                print(
-                    f"\n⚠️  Warning: Run {run_num} completed but didn't detect job submission confirmation",
-                    file=sys.stderr,
-                )
-                print("Proceeding anyway, but you may want to verify the job was submitted.", file=sys.stderr)
-
-            elapsed_time = time.time() - start_time
-            print(f"\n✅ Run {run_num} launched successfully", end="")
-            if job_id:
-                print(f" (Job ID: {job_id})", end="")
-            print(f" (took {elapsed_time:.1f}s)")
-
-        except Exception as e:
-            print(f"\n❌ Run {run_num} failed with error: {e}", file=sys.stderr)
             sys.exit(1)
+
+        if return_code != 0:
+            print(f"\n❌ Run {run_num} failed with exit code {return_code}", file=sys.stderr)
+            sys.exit(1)
+
+        if not job_submitted:
+            print(
+                f"\n⚠️  Warning: Run {run_num} completed but didn't detect job submission confirmation",
+                file=sys.stderr,
+            )
+            print("Proceeding anyway, but you may want to verify the job was submitted.", file=sys.stderr)
+
+        elapsed_time = time.time() - start_time
+        print(f"\n✅ Run {run_num} launched successfully", end="")
+        if job_id:
+            print(f" (Job ID: {job_id})", end="")
+        print(f" (took {elapsed_time:.1f}s)")
 
         # Small delay after successful submission before next run (except for the last one)
         if run_num < args.start_from + args.num_runs - 1:

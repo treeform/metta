@@ -78,36 +78,31 @@ def launch_training(
         "output": [],
     }
 
-    try:
-        process = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            cwd=get_repo_root(),
-        )
+    process = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        cwd=get_repo_root(),
+    )
 
-        for line in process.stdout or []:
-            result["output"].append(line.strip())
-            print(line, end="")
-            if "Job ID:" in line or "sky-" in line:
-                parts = line.split()
-                for part in parts:
-                    if part.startswith("sky-") and "-" in part[4:]:
-                        result["job_id"] = part
+    for line in process.stdout:
+        result["output"].append(line.strip())
+        print(line, end="")
+        if "Job ID:" in line or "sky-" in line:
+            parts = line.split()
+            for part in parts:
+                if part.startswith("sky-") and "-" in part[4:]:
+                    result["job_id"] = part
 
-        process.wait()
-        result["success"] = process.returncode == 0
+    process.wait()
+    result["success"] = process.returncode == 0
 
-        if result["success"]:
-            print("\n✓ Job launched successfully!")
-            if result["job_id"]:
-                print(f"Job ID: {result['job_id']}")
-        else:
-            print(f"\n✗ Launch failed with return code: {process.returncode}")
-
-    except Exception as e:
-        print(f"\n✗ Error launching job: {str(e)}")
-        result["output"].append(f"Error: {str(e)}")
+    if result["success"]:
+        print("\n✓ Job launched successfully!")
+        if result["job_id"]:
+            print(f"Job ID: {result['job_id']}")
+    else:
+        print(f"\n✗ Launch failed with return code: {process.returncode}")
 
     return result
