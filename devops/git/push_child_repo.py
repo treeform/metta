@@ -106,6 +106,7 @@ def transform_pyproject_for_external(filtered_path: Path) -> bool:
             f"Unknown workspace dependencies: {unknown_deps}. Add them to PUBLIC_PACKAGES if they should be synced."
         )
 
+    pre_amend_head = git.run_git_in_dir(filtered_path, "rev-parse", "HEAD").strip()
     for dep_name in workspace_deps:
         sources[dep_name] = tomlkit.inline_table()
         sources[dep_name]["git"] = get_remote_url(dep_name, use_https=True)
@@ -118,7 +119,20 @@ def transform_pyproject_for_external(filtered_path: Path) -> bool:
         "--amend",
         "--no-edit",
     )
+    post_amend_head = git.run_git_in_dir(filtered_path, "rev-parse", "HEAD").strip()
+    retarget_tags(filtered_path, old_ref=pre_amend_head, new_ref=post_amend_head)
     return True
+
+
+def retarget_tags(filtered_path: Path, *, old_ref: str, new_ref: str) -> None:
+    """Move tags from a pre-transform commit to the amended external-package commit."""
+    tags = [
+        tag.strip()
+        for tag in git.run_git_in_dir(filtered_path, "tag", "--points-at", old_ref).splitlines()
+        if tag.strip()
+    ]
+    for tag in tags:
+        git.run_git_in_dir(filtered_path, "tag", "--force", tag, new_ref)
 
 
 def sync_repo(

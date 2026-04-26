@@ -42,3 +42,22 @@ def test_copy_source_lfs_objects_copies_missing_file(tmp_path, monkeypatch):
     push_child_repo.copy_source_lfs_objects(source_path, filtered_path)
 
     assert filtered_object.read_text() == "blob"
+
+
+def test_retarget_tags_moves_tags_from_pre_transform_commit(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_run_git_in_dir(path: Path, *args: str) -> str:
+        calls.append((path, args))
+        if args == ("tag", "--points-at", "old-head"):
+            return "cogames-v0.26.4\n"
+        return ""
+
+    monkeypatch.setattr(push_child_repo.git, "run_git_in_dir", fake_run_git_in_dir)
+
+    push_child_repo.retarget_tags(tmp_path, old_ref="old-head", new_ref="new-head")
+
+    assert calls == [
+        (tmp_path, ("tag", "--points-at", "old-head")),
+        (tmp_path, ("tag", "--force", "cogames-v0.26.4", "new-head")),
+    ]
