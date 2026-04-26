@@ -1,3 +1,6 @@
+import ast
+import tomllib
+
 import pytest
 
 from metta.common.util.fs import get_repo_root
@@ -29,6 +32,7 @@ def test_release_softmax_smoke_is_not_coupled_to_cogames_release() -> None:
 def test_release_cogames_smoke_installs_cogsguard_extra_with_tests() -> None:
     repo_root = get_repo_root()
     release_workflow = (repo_root / ".github/workflows/release-cogames.yml").read_text()
+    cogames_pyproject = tomllib.loads((repo_root / "packages/cogames/pyproject.toml").read_text())
     install_step = release_workflow.split("- name: Install cogames with test dependencies", 1)[1].split(
         "- name: Run tests",
         1,
@@ -38,9 +42,42 @@ def test_release_cogames_smoke_installs_cogsguard_extra_with_tests() -> None:
         1,
     )[0]
 
-    assert 'uv pip install --system ".[test,cogsguard]"' in install_step
+    assert "--index-url https://download.pytorch.org/whl/cpu" in install_step
+    assert "--extra-index-url https://pypi.org/simple" in install_step
+    for package in ("mettagrid", "softmax-cli", "pufferlib-core"):
+        assert f"--no-sources-package {package}" in install_step
+    assert '".[test,cogsguard]"' in install_step
+    assert "pufferlib-core" in cogames_pyproject["project"]["optional-dependencies"]["neural"]
+    assert "wait-for-pufferlib-core" not in release_workflow
     assert "python -m pytest tests/ -v --ignore=tests/docsync" in test_step
     assert "standalone_game" not in release_workflow
+
+
+def test_pufferlib_runtime_version_uses_distribution_metadata() -> None:
+    repo_root = get_repo_root()
+    pyproject = tomllib.loads((repo_root / "packages/pufferlib-core/pyproject.toml").read_text())
+    init_tree = ast.parse((repo_root / "packages/pufferlib-core/src/pufferlib/__init__.py").read_text())
+    release_workflow = (repo_root / ".github/workflows/release-pufferlib-core.yml").read_text()
+
+    project_version = pyproject["project"]["version"]
+    assert pyproject["tool"]["setuptools_scm"]["fallback_version"] == project_version
+
+    version_assignments = [
+        node
+        for node in init_tree.body
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "__version__"
+    ]
+    assert len(version_assignments) == 1
+    version_call = version_assignments[0].value
+    assert isinstance(version_call, ast.Call)
+    assert isinstance(version_call.func, ast.Attribute)
+    assert isinstance(version_call.func.value, ast.Name)
+    assert version_call.func.value.id == "metadata"
+    assert version_call.func.attr == "version"
+    assert [arg.value for arg in version_call.args if isinstance(arg, ast.Constant)] == ["pufferlib-core"]
+    assert "Verify runtime version matches package metadata" in release_workflow
+    assert 'importlib.metadata.version("pufferlib-core")' in release_workflow
+    assert "pufferlib.__version__ == metadata_version" in release_workflow
 
 
 def test_pin_dependency_versions_skips_noop_pins(tmp_path, monkeypatch) -> None:

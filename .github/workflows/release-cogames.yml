@@ -114,8 +114,16 @@ jobs:
           # API (used by package resolution) has propagated. Retry to ride out
           # CDN lag.
           for ATTEMPT in $(seq 1 10); do
-            echo "Attempt $ATTEMPT/10: uv pip install .[test,cogsguard]"
-            if uv pip install --system ".[test,cogsguard]"; then break; fi
+            echo "Attempt $ATTEMPT/10: uv pip install .[test,cogsguard] with published mettagrid/softmax-cli and CPU torch"
+            if uv pip install --system \
+              --index-url https://download.pytorch.org/whl/cpu \
+              --extra-index-url https://pypi.org/simple \
+              --no-sources-package mettagrid \
+              --no-sources-package softmax-cli \
+              --no-sources-package pufferlib-core \
+              ".[test,cogsguard]"; then
+              break
+            fi
             if [ "$ATTEMPT" -eq 10 ]; then echo "Failed after 10 attempts"; exit 1; fi
             echo "Retrying in 30s..."
             sleep 30

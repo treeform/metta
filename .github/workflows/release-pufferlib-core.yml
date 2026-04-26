@@ -151,8 +151,23 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install torch==2.9.0
+          python -m pip install gymnasium numpy psutil nvidia-ml-py rich rich-argparse setuptools pyro-ppl
           WHEEL=$(ls dist/pufferlib_core-*-${{ matrix.python-tag }}-${{ matrix.python-tag }}-manylinux_2_34_x86_64.whl)
           python -m pip install --force-reinstall --no-deps "$WHEEL"
+
+      - name: Verify runtime version matches package metadata
+        run: |
+          python - <<'PY'
+          import importlib.metadata
+
+          import pufferlib
+
+          metadata_version = importlib.metadata.version("pufferlib-core")
+          assert pufferlib.__version__ == metadata_version, (
+              f"pufferlib.__version__={pufferlib.__version__!r} "
+              f"does not match pufferlib-core metadata version {metadata_version!r}"
+          )
+          PY
 
       - name: Verify CUDA kernel registration
         run: |

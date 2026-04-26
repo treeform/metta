@@ -4645,7 +4645,7 @@ dependencies = [
 
 [[package]]
 name = "pufferlib-core"
-version = "3.0.21"
+version = "3.0.23"
 source = { editable = "packages/pufferlib-core" }
 dependencies = [
     { name = "gymnasium" },
