@@ -1,8 +1,5 @@
-import logging
 import os
 from pathlib import Path
-
-logger = logging.getLogger(__name__)
 
 
 def record_heartbeat() -> None:
@@ -11,9 +8,5 @@ def record_heartbeat() -> None:
     if not heartbeat_file_path:
         return  # No heartbeat file configured
 
-    try:
-        Path(heartbeat_file_path).parent.mkdir(parents=True, exist_ok=True)
-        Path(heartbeat_file_path).touch()
-    except Exception as e:
-        logger.error(f"Failed to record heartbeat at {heartbeat_file_path}: {e}", exc_info=True)
-        raise
+    Path(heartbeat_file_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(heartbeat_file_path).touch()

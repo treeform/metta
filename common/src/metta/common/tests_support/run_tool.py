@@ -42,10 +42,7 @@ def _restore_logger_state(logger: logging.Logger, state: _LoggerState) -> None:
     for handler in current_handlers:
         if handler not in state.handlers:
             logger.removeHandler(handler)
-            try:
-                handler.close()
-            except Exception:  # pragma: no cover - best effort cleanup
-                pass
+            handler.close()
 
     for handler in state.handlers:
         if handler not in logger.handlers:

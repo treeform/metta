@@ -49,15 +49,10 @@ def log_to_wandb_summary(data: dict[str, Any]) -> None:
     if wandb.run is None:
         raise RuntimeError("No active wandb run. Use WandbContext to initialize a run.")
 
-    try:
-        # Simply update the summary with all key-value pairs
-        for key, value in data.items():
-            wandb.run.summary[key] = value
+    for key, value in data.items():
+        wandb.run.summary[key] = value
 
-        logger.info(f"✅ Added {len(data)} items to wandb summary")
-
-    except Exception as e:
-        raise RuntimeError(f"Failed to log to wandb summary: {e}") from e
+    logger.info(f"✅ Added {len(data)} items to wandb summary")
 
 
 @wandb_retry
