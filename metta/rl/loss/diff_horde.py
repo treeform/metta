@@ -4,7 +4,7 @@ from typing import Any, Optional
 
 import numpy as np
 import torch
-from cortex.rl.diff_horde import (
+from glp.ppo.diff_horde import (
     diff_horde_delta_lambda,
     diff_horde_update_phi_bar_agents_,
     gather_action_values,

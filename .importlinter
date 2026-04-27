@@ -26,6 +26,8 @@ root_packages =
     cogames_agents
     mettagrid
     packages.mettagrid.tests
+    glp
+    packages.glp.tests
     softmax
     softmax_common
 include_external_packages = True
@@ -163,6 +165,21 @@ ignore_imports =
     # Tech debt - remove as violations are fixed:
     metta.common.** -> metta.rl.**
 
+
+[importlinter:contract:glp-independence]
+name = glp cannot import from metta, cogames, mettagrid, or cortex
+type = forbidden
+source_modules =
+    glp
+    packages.glp.tests
+forbidden_modules =
+    metta
+    cogames
+    cogames_agents
+    mettagrid
+    cortex
+    gitta
+    tribal_village
 
 [importlinter:contract:softmax-independence]
 name = softmax cannot import from internal packages

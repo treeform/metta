@@ -1,11 +1,15 @@
 """Unit tests for the new loss infrastructure."""
 
 from types import SimpleNamespace
-from typing import Optional
+from typing import Optional, cast
 
 import numpy as np
 import pytest
 import torch
+from glp.core.loss import Loss as PortableLoss
+from glp.core.loss import LossConfig as PortableLossConfig
+from glp.core.loss import LossScalars, LossTrainInput
+from glp.ema import EMALoss as PortableEMALoss
 from tensordict import TensorDict
 from torchrl.data import Composite, UnboundedDiscrete
 
@@ -18,7 +22,7 @@ from metta.rl.loss.action_supervised import ActionSupervisedConfig
 from metta.rl.loss.cmpo import CMPOConfig
 from metta.rl.loss.eer_cloner import EERClonerConfig
 from metta.rl.loss.ema import EMAConfig
-from metta.rl.loss.loss import Loss
+from metta.rl.loss.loss import Loss, LossStepResult
 from metta.rl.loss.stable_latent import StableLatentStateConfig
 from metta.rl.training.trajectory_isolation import TrajectoryIsolationSliceConfig
 from mettagrid.config.id_map import ObservationFeatureSpec
@@ -67,6 +71,16 @@ class DummyPolicy(Policy):
         torch.nn.utils.clip_grad_norm_(self.parameters(), max_norm=1.0, error_if_nonfinite=False)
 
 
+class DummyEMAPolicy(DummyPolicy):
+    def forward(self, td: TensorDict, action: torch.Tensor | None = None) -> TensorDict:  # noqa: D401
+        td = td.clone(False)
+        td["EMA_pred_output_2"] = self._linear(td["obs"].to(dtype=torch.float32))
+        return td
+
+    def get_agent_experience_spec(self) -> Composite:  # noqa: D401
+        return Composite(obs=UnboundedDiscrete(shape=torch.Size([1]), dtype=torch.float32))
+
+
 class DummyLoss(Loss):
     """Loss subclass exposing the base-class helpers for testing."""
 
@@ -79,6 +93,107 @@ class DummyLoss(Loss):
 
     def policy_output_keys(self, policy_td: Optional[TensorDict] = None) -> set[str]:
         return {"values"}
+
+
+class StructuredDummyLoss(DummyLoss):
+    def run_train(
+        self,
+        shared_loss_data: TensorDict,
+        context,
+        mb_idx: int,
+    ) -> LossStepResult:
+        return LossStepResult(
+            loss=torch.tensor(1.5, dtype=torch.float32),
+            shared_td=shared_loss_data,
+            metrics={"structured_loss": 1.5},
+            stop_update_epoch=True,
+        )
+
+
+class PortableDummyConfig(PortableLossConfig):
+    scale: float = 1.0
+
+
+class CapturingPortableLoss(PortableLoss):
+    __slots__ = ("last_step", "epoch_calls", "train_phase_end_calls", "running_mean")
+
+    def __init__(self) -> None:
+        super().__init__(device=torch.device("cpu"), cfg=PortableDummyConfig())
+        self.last_step: LossTrainInput | None = None
+        self.epoch_calls = 0
+        self.train_phase_end_calls = 0
+        self.running_mean = torch.ones(1, device=self.device)
+        self.register_state_attr("running_mean")
+
+    def run_train(self, step: LossTrainInput, context) -> LossStepResult:
+        self.last_step = step
+        step.shared_td["portable_token"] = torch.tensor(5.0, dtype=torch.float32)
+        return LossStepResult(
+            loss=torch.tensor(2.5, dtype=torch.float32),
+            shared_td=step.shared_td,
+            metrics={"portable_metric": float(step.scalars.agent_step)},
+            stop_update_epoch=True,
+        )
+
+    def run_rollout_preprocess(self, td: TensorDict, context) -> None:
+        td["portable_pre"] = torch.tensor(1, dtype=torch.int64)
+
+    def run_rollout_postprocess(self, td: TensorDict, context) -> None:
+        td["portable_post"] = torch.tensor(1, dtype=torch.int64)
+
+    def on_epoch_start(self, context=None) -> None:
+        self.epoch_calls += 1
+
+    def on_train_phase_end(self, context=None) -> None:
+        self.train_phase_end_calls += 1
+
+
+class PortableBridgeLoss(DummyLoss):
+    __slots__ = ("portable_delegate",)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.portable_delegate = self.attach_portable_loss(CapturingPortableLoss())
+
+
+def _portable_bridge_context(*, epoch: int = 7, agent_step: int = 11) -> SimpleNamespace:
+    return SimpleNamespace(epoch=epoch, agent_step=agent_step, current_slice_cfg=None, loss_run_gates={})
+
+
+def _portable_bridge_shared_td() -> TensorDict:
+    sampled_mb = TensorDict({"returns": torch.ones(1, 2, dtype=torch.float32)}, batch_size=[1, 2])
+    policy_td = TensorDict({"values": torch.zeros(1, 2, dtype=torch.float32)}, batch_size=[1, 2])
+    return TensorDict(
+        {
+            "sampled_mb": sampled_mb,
+            "policy_td": policy_td,
+            "indices": torch.tensor([[1, 2]], dtype=torch.int64),
+            "advantages": torch.tensor([[0.25, 0.75]], dtype=torch.float32),
+        },
+        batch_size=[],
+    )
+
+
+def _ema_bridge_context(policy) -> SimpleNamespace:
+    return SimpleNamespace(
+        epoch=0,
+        agent_step=0,
+        loss_run_gates={},
+        current_slice_cfg=TrajectoryIsolationSliceConfig(name="default", env_ratio=1.0, policies=["learner0"]),
+        policy_assets={"learner0": policy},
+    )
+
+
+def _ema_bridge_shared_td(policy: DummyEMAPolicy) -> TensorDict:
+    flat_policy_td = TensorDict({"obs": torch.tensor([[1.0], [2.0]], dtype=torch.float32)}, batch_size=[2])
+    flat_policy_td = policy(flat_policy_td)
+    return TensorDict(
+        {
+            "sampled_mb": TensorDict({}, batch_size=[1, 2]),
+            "policy_td": flat_policy_td.reshape(1, 2),
+        },
+        batch_size=[],
+    )
 
 
 def test_loss_stats_average_values() -> None:
@@ -101,27 +216,147 @@ def test_zero_loss_tracker_clears_values() -> None:
     assert all(len(values) == 0 for values in loss.loss_tracker.values())
 
 
+def test_train_normalizes_structured_loss_step_result() -> None:
+    loss = StructuredDummyLoss()
+    shared = TensorDict({}, batch_size=[])
+
+    value, out_td, stop = loss.train(shared, SimpleNamespace(loss_run_gates={}), 0)
+
+    assert value.item() == pytest.approx(1.5)
+    assert out_td is shared
+    assert stop is True
+    assert loss.loss_tracker["structured_loss"][-1] == pytest.approx(1.5)
+
+
+def test_portable_bridge_builds_loss_train_input_and_merges_shared_td() -> None:
+    loss = PortableBridgeLoss()
+    shared = _portable_bridge_shared_td()
+    context = _portable_bridge_context(epoch=7, agent_step=11)
+
+    value, out_td, stop = loss.train(shared, context, 3)
+
+    step = loss.portable_delegate.last_step
+    assert step is not None
+    assert step.train_td is shared["policy_td"]
+    assert step.minibatch_td is shared["sampled_mb"]
+    assert step.indices is shared["indices"]
+    assert "sampled_mb" not in step.shared_td.keys()
+    assert "policy_td" not in step.shared_td.keys()
+    assert "indices" not in step.shared_td.keys()
+    assert torch.equal(step.shared_td["advantages"], shared["advantages"])
+    assert step.scalars == LossScalars(epoch=7, agent_step=11, mb_idx=3)
+    assert value.item() == pytest.approx(2.5)
+    assert stop is True
+    assert torch.equal(out_td["indices"], shared["indices"])
+    assert torch.equal(out_td["advantages"], shared["advantages"])
+    assert out_td["portable_token"].item() == pytest.approx(5.0)
+    assert loss.loss_tracker["portable_metric"][-1] == pytest.approx(11.0)
+    assert loss.portable_delegate.policy is loss.policy
+
+
+def test_portable_bridge_delegates_hooks_and_replay_attachment() -> None:
+    loss = PortableBridgeLoss()
+    replay = SimpleNamespace(update=lambda indices, data: None)
+    td = TensorDict({}, batch_size=[])
+    context = _portable_bridge_context(epoch=2, agent_step=4)
+
+    loss.attach_replay_buffer(replay)
+    loss.on_epoch_start(context)
+    loss.run_rollout_preprocess(td, context)
+    loss.run_rollout_postprocess(td, context)
+    loss.on_train_phase_end(context)
+
+    assert loss.portable_delegate.replay is replay
+    assert loss.portable_delegate.epoch_calls == 1
+    assert loss.portable_delegate.train_phase_end_calls == 1
+    assert td["portable_pre"].item() == 1
+    assert td["portable_post"].item() == 1
+
+
+def test_portable_bridge_round_trips_portable_state_dict() -> None:
+    loss = PortableBridgeLoss()
+    loss.portable_delegate.running_mean.fill_(42.0)
+
+    state = loss.state_dict()
+
+    assert "_portable_loss_state" in state
+    restored = PortableBridgeLoss()
+    restored.load_state_dict(state)
+    assert torch.equal(restored.portable_delegate.running_mean, torch.tensor([42.0]))
+
+
 def test_ema_target_clone_uses_wrapped_policy_module(monkeypatch: pytest.MonkeyPatch) -> None:
     def fake_ddp_init(self, *args, **kwargs):  # type: ignore[no-untyped-def]
         object.__setattr__(self, "module", kwargs["module"])
 
     monkeypatch.setattr(DistributedDataParallel, "__init__", fake_ddp_init)
-    source_policy = DummyPolicy()
+    source_policy = DummyEMAPolicy()
+    with torch.no_grad():
+        source_policy._linear.weight.fill_(2.0)
     wrapped_policy = DistributedPolicy(source_policy, torch.device("cpu"))
     loss = EMAConfig().create(source_policy, SimpleNamespace(), SimpleNamespace(), torch.device("cpu"), "ema")
-    loss.attach_context(
-        SimpleNamespace(
-            current_slice_cfg=TrajectoryIsolationSliceConfig(name="default", env_ratio=1.0, policies=["learner0"]),
-            policy_assets={"learner0": wrapped_policy},
-        )
-    )
+    context = _ema_bridge_context(wrapped_policy)
 
-    loss._ensure_target_model()
+    value, _, stop = loss.train(_ema_bridge_shared_td(source_policy), context, 0)
 
-    assert isinstance(loss.target_model, DummyPolicy)
-    assert loss.target_model is not source_policy
-    for source_param, cloned_param in zip(source_policy.parameters(), loss.target_model.parameters(), strict=True):
+    portable_loss = cast(PortableEMALoss, loss._portable_loss)
+    assert value.item() == pytest.approx(0.0)
+    assert stop is False
+    assert portable_loss.policy is source_policy
+    assert isinstance(portable_loss.target_model, DummyEMAPolicy)
+    assert portable_loss.target_model is not source_policy
+    assert loss.loss_tracker["EMA_mse_loss"][-1] == pytest.approx(0.0)
+    for source_param, cloned_param in zip(
+        source_policy.parameters(),
+        portable_loss.target_model.parameters(),
+        strict=True,
+    ):
         assert torch.allclose(source_param, cloned_param)
+
+
+def test_ema_adapter_round_trips_portable_target_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_ddp_init(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        object.__setattr__(self, "module", kwargs["module"])
+
+    monkeypatch.setattr(DistributedDataParallel, "__init__", fake_ddp_init)
+    source_policy = DummyEMAPolicy()
+    with torch.no_grad():
+        source_policy._linear.weight.fill_(2.0)
+    wrapped_policy = DistributedPolicy(source_policy, torch.device("cpu"))
+
+    loss = EMAConfig(decay=0.5).create(source_policy, SimpleNamespace(), SimpleNamespace(), torch.device("cpu"), "ema")
+    context = _ema_bridge_context(wrapped_policy)
+    loss.train(_ema_bridge_shared_td(source_policy), context, 0)
+
+    with torch.no_grad():
+        source_policy._linear.weight.fill_(4.0)
+
+    loss.train(_ema_bridge_shared_td(source_policy), context, 1)
+    portable_loss = cast(PortableEMALoss, loss._portable_loss)
+    state = loss.state_dict()
+
+    restored_source = DummyEMAPolicy()
+    restored_wrapped = DistributedPolicy(restored_source, torch.device("cpu"))
+    restored = EMAConfig(decay=0.5).create(
+        restored_source,
+        SimpleNamespace(),
+        SimpleNamespace(),
+        torch.device("cpu"),
+        "ema",
+    )
+    restored.attach_context(_ema_bridge_context(restored_wrapped))
+    restored.load_state_dict(state, strict=False)
+
+    restored_portable_loss = cast(PortableEMALoss, restored._portable_loss)
+    assert "_portable_loss_state" in state
+    assert portable_loss.target_model is not None
+    assert restored_portable_loss.target_model is not None
+    for source_param, restored_param in zip(
+        portable_loss.target_model.parameters(),
+        restored_portable_loss.target_model.parameters(),
+        strict=True,
+    ):
+        assert torch.allclose(source_param, restored_param)
 
 
 @pytest.fixture

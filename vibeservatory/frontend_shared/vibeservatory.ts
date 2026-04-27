@@ -4,7 +4,8 @@ export const DEFAULT_VIBESERVATORY_PROXY_BASE_URL = '/api/vibeservatory'
 export const LOCAL_VIBESERVATORY_BACKEND_URL = 'http://127.0.0.1:8010'
 export const HOSTED_VIBESERVATORY_BACKEND_URL = 'https://api.vibeservatory.softmax-research.net'
 
-const DEFAULT_AUTH_COOKIE_NAME = process.env.NEXT_PUBLIC_OBSERVATORY_AUTH_COOKIE_NAME?.trim() || 'observatory_auth_token'
+const DEFAULT_AUTH_COOKIE_NAME =
+  process.env.NEXT_PUBLIC_OBSERVATORY_AUTH_COOKIE_NAME?.trim() || 'observatory_auth_token'
 const VIBESERVATORY_AUTH_TOKEN_SESSION_STORAGE_KEY = 'vibeservatory-auth-token'
 
 export type RequestBody = string | FormData | undefined

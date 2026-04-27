@@ -9,7 +9,6 @@ export function bardoWorldStateUrl({
   worldStateUrl?: string
 } = {}): string {
   return (
-    worldStateUrl ||
-    (nodeEnv === 'production' ? HOSTED_BARDO_WORLD_STATE_URL : LOCAL_BARDO_WORLD_STATE_URL)
+    worldStateUrl || (nodeEnv === 'production' ? HOSTED_BARDO_WORLD_STATE_URL : LOCAL_BARDO_WORLD_STATE_URL)
   ).replace(/\/$/, '')
 }

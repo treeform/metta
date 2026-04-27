@@ -10,7 +10,6 @@ from torch import Tensor
 
 from metta.rl.advantage import compute_advantage, episode_boundary_mask, zero_advantages_on_episode_boundaries
 from metta.rl.loss.loss import Loss
-from metta.rl.loss.ppo_actor import PPOActor
 from metta.rl.training import ComponentContext, Experience, TrainingEnvironment
 from metta.rl.training.trajectory_isolation import TrajectoryIsolator
 from metta.rl.utils import add_dummy_loss_for_unused_params, ensure_sequence_metadata, forward_policy_for_training
@@ -352,8 +351,6 @@ class CoreTrainingLoop:
         )
         # Cache environment indices to avoid reallocating per rollout batch
         self._env_index_cache = experience._range_tensor.to(device=device)
-        self._reward_centering_beta_by_agent = torch.empty((0,), device=device, dtype=torch.float32)
-        self._reward_centering_enabled_by_agent = torch.empty((0,), device=device, dtype=torch.bool)
         self.trajectory_isolator = trajectory_isolator
         self._rollout_transfer_stream: torch.cuda.Stream | None = (
             torch.cuda.Stream(device=device) if device.type == "cuda" else None
@@ -377,26 +374,6 @@ class CoreTrainingLoop:
                 raise RuntimeError(
                     f"Trajectory isolation slice '{runtime_slice.name}' has no assigned rows for this epoch."
                 )
-
-    def _prepare_reward_centering_betas(self) -> None:
-        runtime_slices = self.trajectory_isolator.slice_plan
-        betas = torch.empty((self.experience.total_agents,), device=self.device, dtype=torch.float32)
-        enabled = torch.empty((self.experience.total_agents,), device=self.device, dtype=torch.bool)
-        assigned = torch.zeros((self.experience.total_agents,), device=self.device, dtype=torch.bool)
-        for runtime_slice in runtime_slices:
-            slice_mask = runtime_slice.env_mask
-            if slice_mask.device != self.device:
-                slice_mask = slice_mask.to(device=self.device, dtype=torch.bool)
-            if not bool(slice_mask.any()):
-                continue
-            reward_centering_cfg = runtime_slice.cfg.advantage.reward_centering
-            betas[slice_mask] = float(reward_centering_cfg.beta)
-            enabled[slice_mask] = bool(getattr(reward_centering_cfg, "enabled", True))
-            assigned |= slice_mask
-
-        assert bool(assigned.all()), "Reward-centering beta not assigned for all agents."
-        self._reward_centering_beta_by_agent = betas
-        self._reward_centering_enabled_by_agent = enabled
 
     def rollout_phase(
         self,
@@ -426,7 +403,6 @@ class CoreTrainingLoop:
         for loss in self.losses.values():
             loss.on_rollout_start(context)
         self.trajectory_isolator.on_rollout_start()
-        self._prepare_reward_centering_betas()
         requested_env_info_keys = _collect_requested_env_info_keys(losses=self.losses, context=context)
         missing_env_info_scalar_default = _resolve_missing_env_info_scalar_default(losses=self.losses, context=context)
         stats_step_info_keys = tuple(getattr(env, "step_info_keys", ()))
@@ -480,12 +456,6 @@ class CoreTrainingLoop:
                 agent_ids = self._env_index_cache[training_env_id]
                 td["agent_slot_ids"] = agent_ids.unsqueeze(1)
 
-                avg_reward = context.state.avg_reward
-                baseline = avg_reward[agent_ids]
-                reward_centering_enabled = self._reward_centering_enabled_by_agent[agent_ids]
-                if not bool(reward_centering_enabled.all()):
-                    baseline = torch.where(reward_centering_enabled, baseline, torch.zeros_like(baseline))
-
                 # CRITICAL FIX for MPS: Convert dtype BEFORE moving to device, and use blocking transfer
                 # MPS has two bugs:
                 # 1. bool->float32 conversion during .to(device=mps, dtype=float32) produces NaN
@@ -523,13 +493,7 @@ class CoreTrainingLoop:
 
                 td["env_obs"] = env_obs
                 td["rewards"] = rewards
-                rewards_f32 = td["rewards"].to(dtype=torch.float32)
-                # Default behavior: initialize each agent's baseline from its first observed reward.
-                uninitialized = torch.isnan(baseline)
-                init_mask = torch.logical_and(uninitialized, reward_centering_enabled)
-                if bool(init_mask.any()):
-                    baseline = torch.where(init_mask, rewards_f32, baseline)
-                td["reward_baseline"] = baseline
+                td["reward_baseline"] = torch.zeros_like(td["rewards"], dtype=torch.float32)
                 td["dones"] = dones
                 td["truncateds"] = truncateds
                 td["teacher_actions"] = teacher_actions
@@ -588,20 +552,7 @@ class CoreTrainingLoop:
                         self.trajectory_isolator.apply_rollout_policy_batch(batch)
                     self.trajectory_isolator.finalize_rollout_slices()
                     self.trajectory_isolator.writeback_rollout_tds(rollout_td=td)
-                # Some rollout postprocessors mutate rewards in-place (e.g. intrinsic shaping).
-                # Keep baseline init and EMA updates aligned to the finalized rewards.
-                rewards_f32 = td["rewards"].to(dtype=torch.float32)
-                if bool(init_mask.any()):
-                    baseline = torch.where(init_mask, rewards_f32, baseline)
-                    td["reward_baseline"] = baseline
                 self.experience.store(data_td=td, env_id=training_env_id)
-
-            avg_reward = context.state.avg_reward
-            betas = self._reward_centering_beta_by_agent[agent_ids]
-            with torch.no_grad():
-                updated = baseline + betas * (rewards_f32 - baseline)
-                avg_reward[agent_ids] = torch.where(reward_centering_enabled, updated, baseline)
-            context.state.avg_reward = avg_reward
 
             assert "actions" in td, "No loss performed inference - at least one loss must generate actions"
             td_actions: Tensor = td["actions"]
@@ -727,17 +678,14 @@ class CoreTrainingLoop:
                     slice_advantage_cfg = runtime_slice.cfg.advantage
 
                     values_for_adv = base_values[row_indices]
-                    centered_rewards = (
-                        self.experience.buffer["rewards"][row_indices]
-                        - self.experience.buffer["reward_baseline"][row_indices]
-                    )
+                    rewards = self.experience.buffer["rewards"][row_indices]
                     dones = self.experience.buffer["dones"][row_indices]
                     truncateds = self.experience.buffer["truncateds"][row_indices]
                     episode_boundaries = episode_boundary_mask(dones, truncateds)
 
                     advantages = compute_advantage(
                         values_for_adv,
-                        centered_rewards,
+                        rewards,
                         episode_boundaries.to(dtype=values_for_adv.dtype),
                         torch.ones_like(values_for_adv),
                         torch.zeros_like(values_for_adv, device=self.device),
@@ -848,7 +796,8 @@ class CoreTrainingLoop:
                         ppo_log_prob_keys = tuple(
                             self.losses[loss_key].cfg.log_prob_key
                             for loss_key in runtime_slice.cfg.losses
-                            if isinstance(self.losses[loss_key], PPOActor)
+                            if hasattr(self.losses[loss_key].cfg, "log_prob_key")
+                            and hasattr(self.losses[loss_key].cfg, "entropy_key")
                         )
                         for log_prob_keys in (ppo_log_prob_keys, ("act_log_prob",)):
                             combined_logratio = None

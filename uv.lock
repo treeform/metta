@@ -23,6 +23,7 @@ members = [
     "cogames-agents",
     "cogames-rl-researcher",
     "gitta",
+    "glp",
     "maze-navigator",
     "metta",
     "metta-agent",
@@ -2506,6 +2507,25 @@ wheels = [
 ]
 
 [[package]]
+name = "glp"
+version = "0.1.0"
+source = { editable = "packages/glp" }
+dependencies = [
+    { name = "einops" },
+    { name = "pydantic" },
+    { name = "tensordict" },
+    { name = "torch" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "einops" },
+    { name = "pydantic", specifier = ">=2.11.5" },
+    { name = "tensordict" },
+    { name = "torch" },
+]
+
+[[package]]
 name = "lxml"
 version = "6.0.2"
 source = { registry = "https://pypi.org/simple" }
@@ -2793,6 +2813,7 @@ dependencies = [
     { name = "httpx" },
     { name = "imageio" },
     { name = "jmespath" },
+    { name = "glp" },
     { name = "matplotlib" },
     { name = "metta-agent" },
     { name = "metta-app-backend" },
@@ -2973,6 +2994,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "imageio", specifier = ">=2.37.0" },
     { name = "jmespath", specifier = ">=1.0.1" },
+    { name = "glp", editable = "packages/glp" },
     { name = "mamba-ssm", marker = "extra == 'mamba'" },
     { name = "matplotlib", specifier = ">=3.10.3" },
     { name = "metta-agent", editable = "agent" },

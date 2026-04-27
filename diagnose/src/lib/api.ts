@@ -14,8 +14,8 @@ const HOSTED_BACKEND_BASE_URL = 'https://api.vibeservatory.softmax-research.net'
 export const VIBESERVATORY_API_BASE_URL = DEFAULT_BASE_URL
 const DIAGNOSE_REQUEST_BASE_URL =
   typeof window === 'undefined'
-    ? trimToNull(process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL) ??
-      (process.env.NODE_ENV === 'production' ? HOSTED_BACKEND_BASE_URL : LOCAL_BACKEND_BASE_URL)
+    ? (trimToNull(process.env.NEXT_PUBLIC_PROFILE_API_BASE_URL) ??
+      (process.env.NODE_ENV === 'production' ? HOSTED_BACKEND_BASE_URL : LOCAL_BACKEND_BASE_URL))
     : VIBESERVATORY_API_BASE_URL
 
 function diagnoseNetworkErrorMessage(browserHostname?: string | null): string {

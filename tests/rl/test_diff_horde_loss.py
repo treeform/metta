@@ -6,7 +6,11 @@ from tensordict import TensorDict
 
 from metta.rl.loss.diff_horde import DiffHordeLossConfig
 from metta.rl.loss.ppo_critic import PPOCriticConfig
-from metta.rl.training.trajectory_isolation import TrajectoryIsolationSliceConfig
+from metta.rl.training.trajectory_isolation import (
+    AdvantageConfig,
+    RewardCenteringConfig,
+    TrajectoryIsolationSliceConfig,
+)
 
 try:
     from gymnasium import spaces as gym_spaces
@@ -259,81 +263,70 @@ def test_diff_horde_rollout_can_center_cumulants_with_ema() -> None:
     assert int(loss.cumulant_rms_updates.item()) == 1
 
 
-def test_ppo_critic_rollout_resyncs_baseline_from_context_state() -> None:
+def test_ppo_critic_wrapper_refreshes_portable_config_from_current_slice() -> None:
     policy = _ToyPolicy()
     registry = _PolicyRegistry(policy)
     env = SimpleNamespace(single_action_space=gym_spaces.Discrete(4))
-    cfg = PPOCriticConfig()
+    cfg = PPOCriticConfig(critic_update="mse", rho_clip=2.0)
     loss = cfg.create(registry, SimpleNamespace(), env, torch.device("cpu"), "ppo_critic")
-    context = _make_context(registry)
-
-    first_td = TensorDict(
-        {
-            "learner0": TensorDict(
-                {
-                    "agent_slot_ids": torch.tensor([[0]], dtype=torch.long),
-                    "rewards": torch.tensor([2.0], dtype=torch.float32),
-                    "reward_baseline": torch.tensor([99.0], dtype=torch.float32),
-                },
-                batch_size=[1],
-            )
-        },
-        batch_size=[1],
-    )
-    loss.rollout_postprocess(first_td, context)
-    torch.testing.assert_close(
-        first_td["learner0"]["reward_baseline"],
-        torch.tensor([2.0], dtype=torch.float32),
-    )
-    assert float(loss.reward_phi_bar_agentF[0, 0].item()) > 0.0
-    assert bool(torch.isnan(context.state.avg_reward).all())
-
-    # Simulate rollout gating elsewhere that updates canonical trainer state but skips PPOCritic.
-    context.state.avg_reward[0] = 5.0
-
-    second_td = TensorDict(
-        {
-            "learner0": TensorDict(
-                {
-                    "agent_slot_ids": torch.tensor([[0]], dtype=torch.long),
-                    "rewards": torch.tensor([1.0], dtype=torch.float32),
-                    "reward_baseline": torch.tensor([0.0], dtype=torch.float32),
-                },
-                batch_size=[1],
-            )
-        },
-        batch_size=[1],
-    )
-    loss.rollout_postprocess(second_td, context)
-
-    torch.testing.assert_close(
-        second_td["learner0"]["reward_baseline"],
-        torch.tensor([5.0], dtype=torch.float32),
-    )
-
-
-def test_ppo_critic_reinitializes_mismatched_reward_baseline_shape() -> None:
-    policy = _ToyPolicy()
-    registry = _PolicyRegistry(policy)
-    env = SimpleNamespace(single_action_space=gym_spaces.Discrete(4))
-    cfg = PPOCriticConfig()
-    loss = cfg.create(registry, SimpleNamespace(), env, torch.device("cpu"), "ppo_critic")
-    context = SimpleNamespace(
+    first_context = SimpleNamespace(
         current_slice_cfg=TrajectoryIsolationSliceConfig(
-            name="default",
+            name="slice_a",
             env_ratio=1.0,
             policies=["learner0"],
             primary_policy="learner0",
+            advantage=AdvantageConfig(
+                gamma=0.7,
+                gae_lambda=0.8,
+                vtrace_rho_clip=0.9,
+                vtrace_c_clip=0.6,
+                reward_centering=RewardCenteringConfig(enabled=False, beta=0.25),
+            ),
         ),
-        experience=SimpleNamespace(total_agents=6),
-        state=SimpleNamespace(avg_reward=torch.arange(6, dtype=torch.float32)),
+        experience=SimpleNamespace(total_agents=2),
+        state=SimpleNamespace(avg_reward=torch.full((2,), torch.nan, dtype=torch.float32)),
         policy_assets=registry,
+        epoch=0,
+        agent_step=0,
     )
-    loss.reward_phi_bar_agentF = torch.zeros((8, 1), dtype=torch.float32)
-
-    loss.on_rollout_start(context)
-
-    torch.testing.assert_close(
-        loss.reward_phi_bar_agentF,
-        torch.arange(6, dtype=torch.float32).reshape(-1, 1),
+    second_context = SimpleNamespace(
+        current_slice_cfg=TrajectoryIsolationSliceConfig(
+            name="slice_b",
+            env_ratio=1.0,
+            policies=["learner0"],
+            primary_policy="learner0",
+            advantage=AdvantageConfig(
+                gamma=0.3,
+                gae_lambda=0.4,
+                vtrace_rho_clip=1.1,
+                vtrace_c_clip=1.2,
+                reward_centering=RewardCenteringConfig(enabled=True, beta=0.75),
+            ),
+        ),
+        experience=SimpleNamespace(total_agents=2),
+        state=SimpleNamespace(avg_reward=torch.full((2,), torch.nan, dtype=torch.float32)),
+        policy_assets=registry,
+        epoch=0,
+        agent_step=0,
     )
+
+    loss.on_rollout_start(first_context)
+    assert loss._portable_loss is not None
+    portable_cfg = loss._portable_loss.cfg
+    assert portable_cfg.critic_update == "mse"
+    assert portable_cfg.rho_clip == pytest.approx(2.0)
+    assert portable_cfg.gamma == pytest.approx(0.7)
+    assert portable_cfg.gae_lambda == pytest.approx(0.8)
+    assert portable_cfg.vtrace_rho_clip == pytest.approx(0.9)
+    assert portable_cfg.vtrace_c_clip == pytest.approx(0.6)
+    assert portable_cfg.reward_centering_enabled is False
+    assert portable_cfg.reward_centering_beta == pytest.approx(0.25)
+
+    loss.on_rollout_start(second_context)
+    portable_cfg = loss._portable_loss.cfg
+    assert portable_cfg.gamma == pytest.approx(0.3)
+    assert portable_cfg.gae_lambda == pytest.approx(0.4)
+    assert portable_cfg.vtrace_rho_clip == pytest.approx(1.1)
+    assert portable_cfg.vtrace_c_clip == pytest.approx(1.2)
+    assert portable_cfg.reward_centering_enabled is True
+    assert portable_cfg.reward_centering_beta == pytest.approx(0.75)

@@ -80,6 +80,7 @@ dependencies = [
   "wandb>=0.23.0",
   "alembic>=1.17.0",
   "datadog-api-client>=2.44.0",
+  "glp",
   "softmax-wt",
   "metta-cli-lint",
 ]
@@ -182,6 +183,7 @@ members = [
   "packages/wt",
   "packages/cogamer",
   "packages/cogamer-api",
+  "packages/glp",
   "packages/metta-cli-lint",
   "tools/maze-navigator",
 ]
@@ -204,4 +206,5 @@ metta-chatprop = { workspace = true }
 softmax-wt = { workspace = true }
 cogamer = { workspace = true }
 cogamer-api = { workspace = true }
+glp = { workspace = true }
 metta-cli-lint = { workspace = true }

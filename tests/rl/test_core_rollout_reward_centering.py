@@ -107,7 +107,7 @@ class _FakeEnvInfoLoss:
         return None
 
 
-def test_rollout_phase_updates_avg_reward_without_ppo_critic_loss() -> None:
+def test_rollout_phase_keeps_default_reward_baseline_without_ppo_critic_loss() -> None:
     experience = _FakeExperience()
     trajectory_isolator = _FakeTrajectoryIsolator()
     env = _FakeEnv()
@@ -130,15 +130,15 @@ def test_rollout_phase_updates_avg_reward_without_ppo_critic_loss() -> None:
     assert experience.stored_td is not None
     assert torch.allclose(
         experience.stored_td["reward_baseline"],
-        torch.tensor([10.0, 20.0], dtype=torch.float32),
+        torch.tensor([0.0, 0.0], dtype=torch.float32),
     )
     assert torch.allclose(
         context.state.avg_reward,
-        torch.tensor([5.5, 11.5], dtype=torch.float32),
+        torch.tensor([10.0, 20.0], dtype=torch.float32),
     )
 
 
-def test_rollout_phase_initializes_reward_baseline_from_first_observation() -> None:
+def test_rollout_phase_does_not_center_reward_baseline_without_ppo_critic_loss() -> None:
     experience = _FakeExperience()
     trajectory_isolator = _FakeTrajectoryIsolator()
     env = _FakeEnv()
@@ -161,15 +161,12 @@ def test_rollout_phase_initializes_reward_baseline_from_first_observation() -> N
     assert experience.stored_td is not None
     torch.testing.assert_close(
         experience.stored_td["reward_baseline"],
-        torch.tensor([1.0, 3.0], dtype=torch.float32),
+        torch.tensor([0.0, 0.0], dtype=torch.float32),
     )
-    torch.testing.assert_close(
-        context.state.avg_reward,
-        torch.tensor([1.0, 3.0], dtype=torch.float32),
-    )
+    assert bool(torch.isnan(context.state.avg_reward).all())
 
 
-def test_rollout_phase_uses_finalized_rewards_for_baseline_and_ema() -> None:
+def test_rollout_phase_reward_postprocess_does_not_change_default_baseline() -> None:
     experience = _FakeExperience()
     trajectory_isolator = _FakeTrajectoryIsolator(reward_delta=10.0)
     env = _FakeEnv()
@@ -190,15 +187,11 @@ def test_rollout_phase_uses_finalized_rewards_for_baseline_and_ema() -> None:
     loop.rollout_phase(env, context)
 
     assert experience.stored_td is not None
-    # Baseline init should match finalized (post-processed) rewards, not raw env rewards.
     torch.testing.assert_close(
         experience.stored_td["reward_baseline"],
-        torch.tensor([11.0, 13.0], dtype=torch.float32),
+        torch.tensor([0.0, 0.0], dtype=torch.float32),
     )
-    torch.testing.assert_close(
-        context.state.avg_reward,
-        torch.tensor([11.0, 13.0], dtype=torch.float32),
-    )
+    assert bool(torch.isnan(context.state.avg_reward).all())
 
 
 def test_rollout_phase_reads_stats_step_info_keys_from_env() -> None:

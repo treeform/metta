@@ -114,9 +114,7 @@ async function profileRequest<T>(path: string, options: RequestOptions = {}): Pr
       })
     } catch (error) {
       if (!isNetworkLikeError(error)) throw error
-      throw new Error(
-        profileNetworkErrorMessage(typeof window === 'undefined' ? null : window.location.hostname)
-      )
+      throw new Error(profileNetworkErrorMessage(typeof window === 'undefined' ? null : window.location.hostname))
     }
   }
 
