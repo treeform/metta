@@ -56,6 +56,69 @@ type TabConfig = {
   ownHeader?: boolean;
 };
 
+function LoadingSkeleton() {
+  const pulse = "animate-pulse rounded bg-[var(--surface-alt)]";
+  return (
+    <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-6 px-8 py-8 md:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+      {/* Left: The Moment */}
+      <div className="max-w-[620px] min-w-0">
+        <div className={`${pulse} mb-1 h-9 w-56`} />
+        <div className={`${pulse} mb-6 h-4 w-24`} />
+        <div className="rounded-2xl border border-[var(--border)] p-4">
+          <div className="mb-4 flex items-center gap-3">
+            <div className={`${pulse} h-10 w-10 !rounded-full`} />
+            <div className={`${pulse} h-4 w-28`} />
+            <div className="ml-auto">
+              <div className={`${pulse} h-3 w-14`} />
+            </div>
+          </div>
+          <div style={{ padding: "16px 28px" }}>
+            <div className={`${pulse} mb-3 h-3 w-full`} />
+            <div className={`${pulse} mb-3 h-4 w-full`} />
+            <div className={`${pulse} h-4 w-full`} />
+          </div>
+          <div className="mt-4 flex items-center justify-between border-t border-[var(--border)] pt-3">
+            <div className={`${pulse} h-3 w-32`} />
+            <div className="flex gap-2">
+              <div className={`${pulse} h-5 w-5 !rounded-full`} />
+              <div className={`${pulse} h-5 w-5 !rounded-full`} />
+              <div className={`${pulse} h-5 w-5 !rounded-full`} />
+              <div className={`${pulse} h-5 w-5 !rounded-full`} />
+            </div>
+          </div>
+        </div>
+      </div>
+      {/* Right: Your Standings */}
+      <div className="min-h-[calc(100dvh-2.75rem-1px-4rem)] min-w-0 border-l border-[var(--border)] pl-6">
+        <div className="mb-3 border-b border-[var(--border-strong)] pb-1.5">
+          <div className={`${pulse} h-3 w-28`} />
+        </div>
+        <div className="flex flex-col gap-14">
+          <div className="p-3">
+            <div className={`${pulse} mb-2 h-3 w-36`} />
+            <div className="mb-2 flex items-center gap-2">
+              <div className={`${pulse} h-5 w-16`} />
+              <div className={`${pulse} h-5 w-14 !rounded-sm`} />
+              <div className="ml-auto">
+                <div className={`${pulse} h-4 w-12`} />
+              </div>
+            </div>
+            <div className={`${pulse} h-3 w-full`} />
+          </div>
+          <div className="p-3">
+            <div className={`${pulse} mb-2 h-3 w-40`} />
+            <div className="mb-2 flex items-center gap-2">
+              <div className={`${pulse} h-5 w-20`} />
+              <div className={`${pulse} h-5 w-14 !rounded-sm`} />
+            </div>
+            <div className={`${pulse} h-3 w-3/4`} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function RelationshipMapTab() {
   const { data } = useV2Explorer();
   return <RelationshipMap schema={data.schema} />;
@@ -283,11 +346,7 @@ export function V2Explorer() {
 
   function renderMain() {
     if (loading) {
-      return (
-        <div className="card px-4 py-3 text-sm text-[var(--text-muted)]">
-          Loading v2 explorer data...
-        </div>
-      );
+      return <LoadingSkeleton />;
     }
     if (!data) {
       return (

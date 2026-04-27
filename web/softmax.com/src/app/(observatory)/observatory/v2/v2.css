@@ -253,7 +253,6 @@
 
 .observatory-v2 .standing-card {
   background: transparent;
-  border-bottom: 1px solid var(--border);
   border-left: 2px solid transparent;
   cursor: pointer;
 }

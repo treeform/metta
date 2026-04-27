@@ -1,10 +1,8 @@
 "use client";
 
-import clsx from "clsx";
 import { useMemo, useState } from "react";
 
 import type {
-  CompetitionEventPublic,
   LeaguePublic,
   LeaguePolicyMembershipPublic,
   LeagueSubmissionPublic,
@@ -12,20 +10,17 @@ import type {
   V2PolicyVersionRow,
 } from "@observatory/lib/api";
 
-import { formatRelativeTime } from "@observatory/utils/datetime";
-
-import { Btn, Chip, Eyebrow, PageTitle } from "./components/primitives";
+import { Btn, Eyebrow } from "./components/primitives";
 import {
   InPlacementsCard,
   RankedCard,
   SubmitCard,
 } from "./components/LeagueCards";
+import { TheMoment } from "./components/TheMoment";
 import { useLeagueLadders } from "./hooks/useLeagueLadders";
 import type { MyOverview } from "./hooks/useMyOverview";
 import { apiPost } from "./shared";
 import { useV2Explorer } from "./V2ExplorerContext";
-
-const ACTIVITY_LIMIT = 20;
 
 export function YouTab() {
   const {
@@ -47,7 +42,6 @@ export function YouTab() {
       error={myState.error}
       selectedPlayer={selectedPlayer}
       leagues={explorerData.leagues}
-      publicEvents={explorerData.events}
       onSubmitted={onSubmitted}
       onPlayerCreated={(p) => {
         setSelectedPlayerId(p.id);
@@ -64,7 +58,6 @@ function OverviewBody({
   error,
   selectedPlayer,
   leagues,
-  publicEvents,
   onSubmitted,
   onPlayerCreated,
 }: {
@@ -73,14 +66,13 @@ function OverviewBody({
   error: Error | null;
   selectedPlayer: PlayerResponse | null;
   leagues: LeaguePublic[];
-  publicEvents: CompetitionEventPublic[];
   onSubmitted: () => void;
   onPlayerCreated: (p: PlayerResponse) => void;
 }) {
   if (loading) {
     return (
-      <div className="px-6 py-5 text-sm text-[var(--text-muted)] italic">
-        Loading…
+      <div className="flex items-center justify-center py-12 text-sm text-[var(--text-muted)]">
+        Loading...
       </div>
     );
   }
@@ -111,94 +103,23 @@ function OverviewBody({
     );
   }
 
-  const activityEvents = buildActivityEvents(
-    my,
-    selectedPlayer.id,
-    publicEvents,
-  );
-  const activeLeagueCount = new Set(
-    activityEvents.flatMap((event) =>
-      event.league?.id ? [event.league.id] : [],
-    ),
-  ).size;
-
   return (
-    <div className="mx-auto max-w-[1280px] space-y-6 px-8 py-8">
-      <PageTitle
-        title={`Welcome, ${selectedPlayer.name}`}
-        subtitle={
-          <>
-            Recent activity for this player: placements, round completions, and
-            policy issues across {activeLeagueCount}{" "}
-            {activeLeagueCount === 1 ? "league" : "leagues"}.
-          </>
-        }
-      />
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="min-w-0">
-          <RecentActivity player={selectedPlayer} events={activityEvents} />
-        </div>
-        <div className="min-w-0">
-          <LeagueCardsPanel
-            player={selectedPlayer}
-            leagues={leagues}
-            memberships={my.memberships}
-            submissions={my.submissions}
-            policies={my.policyVersions}
-            onSubmitted={onSubmitted}
-          />
-        </div>
+    <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-6 px-8 py-8 md:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="max-w-[620px] min-w-0">
+        <TheMoment player={selectedPlayer} memberships={my.memberships} />
+      </div>
+      <div className="min-h-[calc(100dvh-2.75rem-1px-4rem)] min-w-0 border-l border-[var(--border)] pl-6">
+        <LeagueCardsPanel
+          player={selectedPlayer}
+          leagues={leagues}
+          memberships={my.memberships}
+          submissions={my.submissions}
+          policies={my.policyVersions}
+          onSubmitted={onSubmitted}
+        />
       </div>
     </div>
   );
-}
-
-function buildActivityEvents(
-  my: MyOverview,
-  selectedPlayerId: string,
-  publicEvents: CompetitionEventPublic[],
-): CompetitionEventPublic[] {
-  const activeMemberships = my.memberships.filter(
-    (membership) =>
-      membership.is_active && membership.player?.id === selectedPlayerId,
-  );
-  const activeDivisionIds = new Set(
-    activeMemberships.map((membership) => membership.division.id),
-  );
-  const relevantLeagueIds = new Set(
-    activeMemberships.map((membership) => membership.league.id),
-  );
-  for (const submission of my.submissions) {
-    if (submission.player?.id !== selectedPlayerId) continue;
-    if (submission.status !== "pending" && submission.status !== "processing") {
-      continue;
-    }
-    relevantLeagueIds.add(submission.league.id);
-  }
-
-  const eventsById = new Map<string, CompetitionEventPublic>();
-  for (const event of my.events) {
-    if (event.player?.id === selectedPlayerId) {
-      eventsById.set(event.id, event);
-    }
-  }
-  for (const event of publicEvents) {
-    const divisionId = event.division?.id;
-    const leagueId = event.league?.id;
-    if (
-      (divisionId != null && activeDivisionIds.has(divisionId)) ||
-      (leagueId != null && relevantLeagueIds.has(leagueId))
-    ) {
-      eventsById.set(event.id, event);
-    }
-  }
-
-  return Array.from(eventsById.values())
-    .sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    )
-    .slice(0, ACTIVITY_LIMIT);
 }
 
 function NoPlayerPrompt({
@@ -359,7 +280,7 @@ function LeagueCardsPanel({
           ))}
         </div>
       ) : (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-14">
           {entries.map((entry) => {
             const ladder = laddersState.data?.[entry.league.id];
             if (entry.variant === "ranked" && entry.membership) {
@@ -395,288 +316,6 @@ function LeagueCardsPanel({
               />
             );
           })}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function IconFlag() {
-  return (
-    <svg
-      width={14}
-      height={14}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.4}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M3 2v12" />
-      <path d="M3 2h8l-2 3 2 3H3" />
-    </svg>
-  );
-}
-
-function IconPlace() {
-  return (
-    <svg
-      width={14}
-      height={14}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.4}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M8 1l6 3-6 3-6-3z" />
-      <path d="M14 4v5" />
-      <path d="M4 5.5v4c0 1.5 1.8 2.5 4 2.5s4-1 4-2.5v-4" />
-    </svg>
-  );
-}
-
-function IconAlert() {
-  return (
-    <svg
-      width={14}
-      height={14}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.4}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M8 2l6 11H2z" />
-      <path d="M8 6v3.5" />
-      <path d="M8 12h.01" />
-    </svg>
-  );
-}
-
-type EventMeta = { icon: typeof IconFlag; label: string; tone: string };
-
-const UNKNOWN_EVENT_META: EventMeta = {
-  icon: IconFlag,
-  label: "Activity",
-  tone: "var(--fg-muted)",
-};
-
-const EVENT_META: Record<string, EventMeta> = {
-  round_completed: {
-    icon: IconFlag,
-    label: "Round result",
-    tone: "var(--accent-strong)",
-  },
-  league_policy_membership_placed: {
-    icon: IconPlace,
-    label: "Placement",
-    tone: "var(--ink-sage)",
-  },
-  policy_error: {
-    icon: IconAlert,
-    label: "Policy issue",
-    tone: "var(--err)",
-  },
-};
-
-type RoundCompletedPayload = Extract<
-  CompetitionEventPublic["payload"],
-  { ranking_shifts: unknown[] }
->;
-type RankingShift = RoundCompletedPayload["ranking_shifts"][number];
-
-function roundCompletedPayload(
-  event: CompetitionEventPublic,
-): RoundCompletedPayload | null {
-  return "ranking_shifts" in event.payload ? event.payload : null;
-}
-
-function shiftLabel(shift: RankingShift): string {
-  if (shift.previous_rank == null) return `entered at #${shift.current_rank}`;
-  const delta = shift.rank_delta ?? 0;
-  if (delta > 0) return `moved up ${delta} to #${shift.current_rank}`;
-  if (delta < 0) return `dropped ${Math.abs(delta)} to #${shift.current_rank}`;
-  return `held #${shift.current_rank}`;
-}
-
-function FeedPost({
-  event,
-  isMine,
-}: {
-  event: CompetitionEventPublic;
-  isMine: boolean;
-}) {
-  const meta = EVENT_META[event.event_type] ?? UNKNOWN_EVENT_META;
-  const Icon = meta.icon;
-  const { setActiveTab, setDetailView } = useV2Explorer();
-  const rankingShifts = roundCompletedPayload(event)?.ranking_shifts ?? [];
-  const visibleShifts = rankingShifts.slice(0, 4);
-
-  const openPlayer = () => {
-    if (!event.player) return;
-    setDetailView({ type: "player", id: event.player.id });
-  };
-  const openDivision = () => {
-    if (!event.division) return;
-    setActiveTab("leagues");
-    setDetailView({ type: "division", id: event.division.id });
-  };
-  const openLeague = () => {
-    if (!event.league) return;
-    setActiveTab("leagues");
-    setDetailView({ type: "league", id: event.league.id });
-  };
-
-  const action =
-    event.round_id != null
-      ? {
-          label: "View round →",
-          onClick: () => {
-            setActiveTab("rounds");
-            setDetailView({ type: "round", id: event.round_id! });
-          },
-        }
-      : event.division != null
-        ? {
-            label: "View division →",
-            onClick: openDivision,
-          }
-        : event.league != null
-          ? {
-              label: "View league →",
-              onClick: openLeague,
-            }
-          : null;
-
-  return (
-    <article
-      className={clsx(
-        "rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5",
-        isMine && "border-l-2 border-l-[var(--accent-strong)]",
-      )}
-    >
-      <div className="flex items-center gap-2">
-        <span style={{ color: meta.tone }}>
-          <Icon />
-        </span>
-        {event.player ? (
-          <button
-            type="button"
-            onClick={openPlayer}
-            className="prose-serif text-[13px] font-semibold text-[var(--ink)] hover:underline"
-          >
-            {event.player.name}
-          </button>
-        ) : event.division ? (
-          <button
-            type="button"
-            onClick={openDivision}
-            className="prose-serif text-[13px] font-semibold text-[var(--ink)] hover:underline"
-          >
-            {event.division.name}
-          </button>
-        ) : event.league ? (
-          <button
-            type="button"
-            onClick={openLeague}
-            className="prose-serif text-[13px] font-semibold text-[var(--ink)] hover:underline"
-          >
-            {event.league.name}
-          </button>
-        ) : (
-          <span className="prose-serif text-[13px] font-semibold text-[var(--ink)]">
-            Competition
-          </span>
-        )}
-        <span className="text-[12px] text-[var(--fg-muted)]">{meta.label}</span>
-        {isMine ? (
-          <span className="eyebrow text-[9px] text-[var(--accent-strong)]">
-            You
-          </span>
-        ) : null}
-        <span className="ml-auto text-[11px] text-[var(--fg-subtle)]">
-          {formatRelativeTime(event.created_at)}
-        </span>
-      </div>
-      <div className="mt-1.5">
-        <div className="prose-serif text-[13px] font-semibold text-[var(--ink)]">
-          {event.headline}
-        </div>
-        <p className="prose-serif mt-1 text-[13px] leading-relaxed text-[var(--fg)]">
-          {event.summary}
-        </p>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {event.league ? <Chip tone="info">{event.league.name}</Chip> : null}
-        {event.policy_version ? (
-          <span className="font-mono text-[11px] text-[var(--fg-muted)]">
-            {event.policy_version.label}
-          </span>
-        ) : null}
-        {action ? (
-          <button
-            type="button"
-            onClick={action.onClick}
-            className="text-[11px] text-[var(--accent-strong)] hover:underline"
-          >
-            {action.label}
-          </button>
-        ) : null}
-      </div>
-      {visibleShifts.length > 0 ? (
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {visibleShifts.map((shift) => (
-            <span
-              key={shift.player_id}
-              className="rounded-[3px] border border-[var(--border)] bg-[var(--surface-alt)] px-2 py-1 text-[11px] text-[var(--fg-muted)]"
-            >
-              <span className="text-[var(--ink)]">
-                {shift.player_name ?? shift.player_id}
-              </span>{" "}
-              {shiftLabel(shift)}
-            </span>
-          ))}
-          {rankingShifts.length > visibleShifts.length ? (
-            <span className="px-1 py-1 text-[11px] text-[var(--fg-subtle)]">
-              +{rankingShifts.length - visibleShifts.length}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-    </article>
-  );
-}
-
-function RecentActivity({
-  player,
-  events,
-}: {
-  player: PlayerResponse;
-  events: CompetitionEventPublic[];
-}) {
-  return (
-    <section>
-      <div className="mb-3">
-        <Eyebrow tone="accent">Recent activity</Eyebrow>
-      </div>
-      {events.length === 0 ? (
-        <div className="border-y border-dashed border-[var(--border)] py-8 text-center text-[13px] text-[var(--text-muted)] italic">
-          No competition events yet. Activity appears after placements or
-          completed rounds.
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3 pt-2">
-          {events.map((event) => (
-            <FeedPost
-              key={event.id}
-              event={event}
-              isMine={event.player?.id === player.id}
-            />
-          ))}
         </div>
       )}
     </section>
