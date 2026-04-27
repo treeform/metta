@@ -1959,11 +1959,11 @@ def test_v2_dispatch_round_runner_creates_jobs_and_aggregates_completed_episodes
                 job = await session.get(JobRequest, job_id)
                 assert job is not None
                 job.status = JobStatus.completed
+                rewards = [1.0 + job_index, 5.0 + job_index, 1.0 + job_index, 5.0 + job_index]
                 episode = Episode(
                     data_uri=f"s3://episodes/{job_id}.json",
                     attributes={
-                        "rewards": [1.0 + job_index, 5.0 + job_index, 1.0 + job_index, 5.0 + job_index],
-                        "stats": {"agent": [{}, {}, {}, {}], "game": {}, "steps": 10},
+                        "stats": {"agent": [{"reward": reward} for reward in rewards], "game": {}, "steps": 10},
                     },
                 )
                 session.add(episode)

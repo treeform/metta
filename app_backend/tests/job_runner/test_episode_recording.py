@@ -106,13 +106,16 @@ def test_record_job_episode_uses_persisted_job_policy_versions(engine) -> None:
         episode = session.get(Episode, episode_id)
     assert episode is not None
     assert episode.attributes is not None
-    assert episode.attributes["rewards"] == [1.0, 2.0]
+    assert "rewards" not in episode.attributes
     assert episode.attributes["steps"] == 5
     assert "stats" in episode.attributes
-    assert episode.attributes["stats"]["agent"] == [{}, {}]
+    assert episode.attributes["stats"]["agent"] == [
+        {"reward": 1.0, "action_timeout": 0.0},
+        {"reward": 2.0, "action_timeout": 0.0},
+    ]
 
 
-def test_record_job_episode_uses_canonical_agent_metrics_once(engine) -> None:
+def test_record_job_episode_normalizes_top_level_agent_metrics_once(engine) -> None:
     job_id, _policy_version_ids = _create_job_with_policy_versions(
         engine,
         policy_uris=["metta://policy/a", "metta://policy/b"],
@@ -158,6 +161,12 @@ def test_record_job_episode_uses_canonical_agent_metrics_once(engine) -> None:
         (1, "action_timeout"): 4.0,
         (1, "action.move.success"): 11.0,
     }
+    assert episode.attributes is not None
+    assert "rewards" not in episode.attributes
+    assert episode.attributes["stats"]["agent"] == [
+        {"reward": 1.0, "action_timeout": 3.0, "action.move.success": 7.0},
+        {"reward": 2.0, "action_timeout": 4.0, "action.move.success": 11.0},
+    ]
 
 
 def test_record_job_episode_fails_on_incomplete_job_policy_versions(engine) -> None:

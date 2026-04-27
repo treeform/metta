@@ -19,7 +19,20 @@ from mettagrid.runner.types import EpisodeJobSummary, PureSingleEpisodeResult
 from mettagrid.util.file import http_url
 
 logger = logging.getLogger(__name__)
-_CANONICAL_AGENT_METRICS = {"reward", "action_timeout"}
+
+
+def _stats_with_top_level_agent_metrics(results: PureSingleEpisodeResult) -> dict[str, Any]:
+    return {
+        "game": dict(results.stats["game"]),
+        "agent": [
+            {
+                **agent_stats,
+                "reward": float(results.rewards[agent_id]),
+                "action_timeout": float(results.action_timeouts[agent_id]),
+            }
+            for agent_id, agent_stats in enumerate(results.stats["agent"])
+        ],
+    }
 
 
 def record_job_episode(
@@ -39,17 +52,13 @@ def record_job_episode(
     episode_id = uuid.uuid4()
 
     agent_metrics: list[tuple[int, str, float]] = []
+    stats = _stats_with_top_level_agent_metrics(results)
     for agent_id, _assignment in enumerate(job.assignments):
-        agent_metrics.append((agent_id, "reward", results.rewards[agent_id]))
-        agent_metrics.append((agent_id, "action_timeout", float(results.action_timeouts[agent_id])))
-        for metric_name, metric_value in results.stats["agent"][agent_id].items():
-            if metric_name in _CANONICAL_AGENT_METRICS:
-                continue
+        for metric_name, metric_value in stats["agent"][agent_id].items():
             agent_metrics.append((agent_id, metric_name, metric_value))
 
     attributes = {
-        "rewards": list(results.rewards),
-        "stats": dict(results.stats),
+        "stats": stats,
         "steps": results.steps,
     }
 

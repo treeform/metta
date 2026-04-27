@@ -117,14 +117,13 @@ def compute_episode_stats(
     attributes = parsed if isinstance(parsed, dict) else {}
     stats = attributes.get("stats", {})
     agent_stats_list: list[dict[str, float]] = stats.get("agent", [])
-    rewards_list: list[float] = attributes.get("rewards", [])
     game_stats: dict[str, float] = stats.get("game", {})
     steps: int | None = attributes.get("steps") or stats.get("steps")
 
     policy_agents: dict[int, list[tuple[int, dict[str, float], float]]] = defaultdict(list)
     for agent_id, agent_metrics in enumerate(agent_stats_list):
         policy_idx = assignments[agent_id] if agent_id < len(assignments) else -1
-        reward = rewards_list[agent_id] if agent_id < len(rewards_list) else 0.0
+        reward = agent_metrics["reward"]
         policy_agents[policy_idx].append((agent_id, agent_metrics, reward))
 
     policy_results: list[PolicyResult] = []

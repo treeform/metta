@@ -23,8 +23,10 @@ def _make_job_policy_version(position: int) -> MagicMock:
 def test_missing_policy_returns_sentinel_uuid():
     episode = _make_episode(
         {
-            "rewards": [1.0, 2.0],
-            "stats": {"agent": [{"hp": 10.0}, {"hp": 20.0}], "game": {"length": 5.0}},
+            "stats": {
+                "agent": [{"reward": 1.0, "hp": 10.0}, {"reward": 2.0, "hp": 20.0}],
+                "game": {"length": 5.0},
+            },
         }
     )
     assignments = [0, 1]
@@ -39,8 +41,7 @@ def test_missing_policy_returns_sentinel_uuid():
 def test_present_policy_has_uuid():
     episode = _make_episode(
         {
-            "rewards": [1.0],
-            "stats": {"agent": [{"hp": 10.0}], "game": {}},
+            "stats": {"agent": [{"reward": 1.0, "hp": 10.0}], "game": {}},
         }
     )
     assignments = [0]
@@ -50,3 +51,4 @@ def test_present_policy_has_uuid():
 
     assert len(policy_results) == 1
     assert policy_results[0].policy.id == jpv0.policy_version.id
+    assert policy_results[0].agents[0].reward == 1.0
