@@ -526,7 +526,7 @@ wheels = [
 [[package]]
 name = "bitworld"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/bitworld.git#55faef03c49ba521813a0eae950c1daf8fd791b7" }
+source = { git = "https://github.com/Metta-AI/bitworld.git?rev=55faef03c49ba521813a0eae950c1daf8fd791b7#55faef03c49ba521813a0eae950c1daf8fd791b7" }
 
 [[package]]
 name = "black"
@@ -858,7 +858,7 @@ werecog = [
 requires-dist = [
     { name = "amongcogs", marker = "extra == 'amongcogs'", git = "https://github.com/Metta-AI/cogame-amongcogs.git" },
     { name = "anthropic", extras = ["bedrock"], specifier = ">=0.64.0" },
-    { name = "bitworld", marker = "extra == 'bitworld'", git = "https://github.com/Metta-AI/bitworld.git" },
+    { name = "bitworld", marker = "extra == 'bitworld'", git = "https://github.com/Metta-AI/bitworld.git?rev=55faef03c49ba521813a0eae950c1daf8fd791b7" },
     { name = "cogames", extras = ["neural"], marker = "extra == 'test'", editable = "packages/cogames" },
     { name = "cogsguard", marker = "extra == 'cogsguard'", git = "https://github.com/Metta-AI/cogame-cogsguard.git?rev=e088553fdb5753404327a12ba8412412999fa558" },
     { name = "diplomacog", marker = "extra == 'diplomacog'", git = "https://github.com/Metta-AI/cogame-diplomacog.git" },

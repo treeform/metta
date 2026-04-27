@@ -48,7 +48,9 @@ def test_release_cogames_smoke_installs_cogsguard_extra_with_tests() -> None:
         assert f"--no-sources-package {package}" in install_step
     assert '".[test,cogsguard]"' in install_step
     assert "pufferlib-core" in cogames_pyproject["project"]["optional-dependencies"]["neural"]
+    assert "bitworld" in cogames_pyproject["project"]["optional-dependencies"]
     assert "wait-for-pufferlib-core" not in release_workflow
+    assert "wait-for-bitworld" not in release_workflow
     assert "python -m pytest tests/ -v --ignore=tests/docsync" in test_step
     assert "standalone_game" not in release_workflow
 
