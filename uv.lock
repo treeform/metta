@@ -34,7 +34,6 @@ members = [
     "metta-pr-similarity-mcp",
     "metta-replay-analysis",
     "mettagrid",
-    "mettagrid-sdk",
     "pufferlib-core",
     "softmax-cli",
     "softmax-common",
@@ -2802,7 +2801,6 @@ dependencies = [
     { name = "metta-common" },
     { name = "metta-popgym" },
     { name = "metta-replay-analysis" },
-    { name = "mettagrid-sdk" },
     { name = "ninja" },
     { name = "numpy" },
     { name = "omegaconf" },
@@ -2984,7 +2982,6 @@ requires-dist = [
     { name = "metta-common", editable = "common" },
     { name = "metta-popgym", editable = "external-envs/popgym" },
     { name = "metta-replay-analysis", editable = "replay_analysis" },
-    { name = "mettagrid-sdk", editable = "mettagrid-sdk" },
     { name = "ninja", specifier = ">=1.11.1" },
     { name = "numpy", specifier = "==2.3.3" },
     { name = "omegaconf", specifier = ">=2.3.0" },
@@ -3456,21 +3453,6 @@ testing = [
     { name = "pytest", specifier = ">=8.3.3" },
     { name = "pytest-benchmark", specifier = ">=5.1.0" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
-]
-
-[[package]]
-name = "mettagrid-sdk"
-version = "0.1.0"
-source = { editable = "mettagrid-sdk" }
-dependencies = [
-    { name = "mettagrid" },
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "mettagrid", editable = "packages/mettagrid" },
-    { name = "pydantic", specifier = ">=2.12.2" },
 ]
 
 [[package]]

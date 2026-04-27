@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from mettagrid_sdk.games.cogsguard import COGSGUARD_BOOTSTRAP_HUB_OFFSETS
-from mettagrid_sdk.sdk import GridPosition, MettagridState, SelfState, SemanticEntity, TeamSummary
-
+from cogames.sdk.cogsguard import COGSGUARD_BOOTSTRAP_HUB_OFFSETS
+from mettagrid.sdk.agent import GridPosition, MettagridState, SelfState, SemanticEntity, TeamSummary
 from pantheon.trajectory_analysis import (
     AgentMotifSummary,
     ResourceVector,

@@ -35,7 +35,6 @@ dependencies = [
   "httpx>=0.28.1",
   "imageio>=2.37.0",
   "jmespath>=1.0.1",
-  "mettagrid-sdk",
   "matplotlib>=3.10.3",
   "metta-agent",
   "metta-app-backend",
@@ -174,7 +173,6 @@ members = [
   "packages/cogames",
   "packages/gitta",
   "external-envs/popgym",
-  "mettagrid-sdk",
   "packages/mettagrid",
   "packages/pufferlib-core",
   "packages/softmax-cli",
@@ -193,7 +191,6 @@ cogames-agents = { workspace = true }
 cogames-rl-researcher = { workspace = true }
 cogames = { workspace = true }
 gitta = { workspace = true }
-mettagrid-sdk = { workspace = true }
 metta-agent = { workspace = true }
 metta-app-backend = { workspace = true }
 metta-common = { workspace = true }

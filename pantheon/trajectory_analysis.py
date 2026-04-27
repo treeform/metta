@@ -5,11 +5,11 @@ import json
 from collections import Counter
 from dataclasses import dataclass, field
 
-from mettagrid_sdk.games.cogsguard import CogsguardSemanticSurface
 from pydantic import BaseModel, Field
 
 from cogames.cli.mission import get_mission
 from cogames.cli.policy import parse_policy_spec
+from cogames.sdk.cogsguard import CogsguardSemanticSurface
 from mettagrid.policy.loader import initialize_or_load_policy
 from mettagrid.policy.policy import PolicySpec
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
