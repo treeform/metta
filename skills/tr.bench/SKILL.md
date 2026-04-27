@@ -1,9 +1,9 @@
 ---
 name: tr.bench
 description:
-  Benchmark general training throughput on the sandbox using training_perf_benchmark.py.
-  Use when asked to measure SPS, run a perf benchmark, compare against a baseline JSON,
-  or check scaling efficiency. Not for teacher-specific benchmarks (use /tr.bench-teacher).
+  Benchmark general training throughput on the sandbox using training_perf_benchmark.py. Use when asked to measure SPS,
+  run a perf benchmark, compare against a baseline JSON, or check scaling efficiency. Not for teacher-specific
+  benchmarks (use /tr.bench-teacher).
 disable-model-invocation: false
 ---
 
@@ -13,12 +13,12 @@ Runs `scripts/training_perf_benchmark.py` on rl-sandbox-4.
 
 ## Presets
 
-| Preset | Timesteps | Purpose |
-|--------|-----------|---------|
-| `smoke` | ~500k | Quick sanity check, ~2 min |
-| `quick` | ~2M | Fast iteration, ~5 min |
-| `standard` | ~10M | Standard benchmark, ~15 min |
-| `prod_single` | ~50M | Production single-GPU, ~45 min |
+| Preset        | Timesteps | Purpose                        |
+| ------------- | --------- | ------------------------------ |
+| `smoke`       | ~500k     | Quick sanity check, ~2 min     |
+| `quick`       | ~2M       | Fast iteration, ~5 min         |
+| `standard`    | ~10M      | Standard benchmark, ~15 min    |
+| `prod_single` | ~50M      | Production single-GPU, ~45 min |
 
 ## Step-by-step
 
@@ -46,6 +46,7 @@ ssh -i ~/.sky/generated/ssh-keys/rl-sandbox-4.key -o StrictHostKeyChecking=no ub
 ```
 
 With a custom recipe instead of preset:
+
 ```bash
    .venv/bin/python scripts/training_perf_benchmark.py \
      --recipe recipes.experiment.cogsguard \
@@ -56,6 +57,7 @@ With a custom recipe instead of preset:
 ```
 
 Comparing against a baseline:
+
 ```bash
    .venv/bin/python scripts/training_perf_benchmark.py \
      --preset standard \
@@ -64,6 +66,7 @@ Comparing against a baseline:
 ```
 
 Scaling efficiency (multi-GPU vs single-GPU baseline):
+
 ```bash
    .venv/bin/python scripts/training_perf_benchmark.py \
      --preset standard \
@@ -86,16 +89,18 @@ if 'gpu' in d and d['gpu']:
 
 ### 4. Flags
 
-| Flag | Purpose |
-|------|---------|
-| `--gpu-stats` | Print GPU utilization + memory summary |
+| Flag               | Purpose                                                     |
+| ------------------ | ----------------------------------------------------------- |
+| `--gpu-stats`      | Print GPU utilization + memory summary                      |
 | `--torch-profiler` | Capture Chrome trace (use with `--render-trace` to open it) |
-| `--bf16` | Enable BF16 autocast on training phase |
-| `--num-gpus N` | Record GPU count for scaling efficiency calculation |
-| `--phase LABEL` | Tag this run for phase comparison tracking |
+| `--bf16`           | Enable BF16 autocast on training phase                      |
+| `--num-gpus N`     | Record GPU count for scaling efficiency calculation         |
+| `--phase LABEL`    | Tag this run for phase comparison tracking                  |
 
 ## Notes
 
 - Run in background (`run_in_background=true`) — standard bench takes ~15 min
 - Always `unset CUDA_VISIBLE_DEVICES` on sandbox
 - Sandbox IP: `98.80.15.48`. SSH key: `~/.sky/generated/ssh-keys/rl-sandbox-4.key`
+- Compare against an explicit baseline and report variance/median when multiple runs are available; single-run numbers
+  are smoke checks, not final evidence.

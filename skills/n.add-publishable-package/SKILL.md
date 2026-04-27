@@ -6,177 +6,51 @@ description:
   to PyPI.
 ---
 
-# Add a Publishable Package
+# Add Publishable Package
 
-Walk the user through every step. Many steps require manual action in GitHub/PyPI UIs -- prompt the user to complete
-those and confirm before continuing.
+Add a package to the existing PyPI publish system. Keep UI-only steps explicit for the user to perform.
 
-For a detailed explanation of how the publish flow works end-to-end (orchestration, CI wait gates, dependency pinning),
-see `metta/setup/tools/PUBLISHING.md`.
+Read `metta/setup/tools/PUBLISHING.md` first; it is the source of truth for orchestration, wait gates, dependency
+pinning, and episode-runner image behavior.
 
-## Prerequisites
+## Prerequisite
 
-The package must already exist under `packages/{package}/` with source code and a basic `pyproject.toml`.
+The package already exists under `packages/{package}/` with code and a basic `pyproject.toml`.
 
-## Step 1: pyproject.toml -- setuptools_scm
+## Workflow
 
-Add dynamic versioning so the version is derived from git tags at build time.
+1. Update `packages/{package}/pyproject.toml` to use `setuptools_scm==8.1.0`, `dynamic = ["version"]`, and a
+   `[tool.setuptools_scm]` tag regex matching `{package}-v*`. Copy the current pattern from `packages/cogames/` or
+   `packages/softmax-cli/`.
+2. Add `.github/workflows/release-{package}.yml`. Start from `release-cogames.yml` for pure Python or
+   `release-mettagrid.yml` for compiled wheels.
+3. Ask the user to create GitHub environments `{package}-pypi` and `{package}-testpypi`.
+4. Ask the user to configure PyPI and TestPyPI trusted publishers for repo `Metta-AI/metta`, workflow
+   `release-{package}.yml`, and the matching environment names.
+5. Register the package in `metta/setup/tools/publish.py`: `Package`, `_RELEASE_WORKFLOW_URL_FOR_PACKAGE`, and
+   dependency orchestration if needed.
+6. If a standalone child repo is needed, ask the user to create `github.com/Metta-AI/{package}` and wire
+   `devops/git/push_child_repo.py`.
+7. Verify with dry runs and TestPyPI dispatch.
 
-**build-system requires** -- add `setuptools_scm==8.1.0`:
-
-```toml
-[build-system]
-requires = ["setuptools==80.9.0", "wheel==0.45.1", "setuptools_scm==8.1.0"]
-build-backend = "setuptools.build_meta"
-```
-
-**Remove static version**, add dynamic:
-
-```toml
-[project]
-name = "{package}"
-dynamic = ["version"]
-```
-
-**Add setuptools_scm config** (replace `{package}` with the actual name, using hyphens):
-
-```toml
-[tool.setuptools_scm]
-tag_regex = "^{package}-v(?P<version>\\d+\\.\\d+\\.\\d+(?:\\.\\d+)?)$"
-version_scheme = "no-guess-dev"
-local_scheme = "no-local-version"
-root = "../.."
-fallback_version = "0.0.0"
-git_describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "{package}-v*"]
-```
-
-**Verify**: `uvx --from build pyproject-build packages/{package}` should produce a wheel with version `0.0.post1.devN`.
-
-## Step 2: GitHub Actions Release Workflow
-
-Create `.github/workflows/release-{package}.yml`. Use `release-cogames.yml` as a template for pure-Python packages, or
-`release-mettagrid.yml` for packages needing compiled artifacts.
-
-Key requirements:
-
-- **Trigger**: `push.tags: {package}-v*` plus `workflow_dispatch` with `publish` and `target` inputs
-- **Permissions**: `contents: read`, `id-token: write`, `deployments: write`
-- **Build job**: `pip install --upgrade pip build twine setuptools_scm==8.1.0`, then `python -m build`, `twine check`
-- **Publish job**: Uses `pypa/gh-action-pypi-publish@release/v1` with OIDC (no API tokens)
-- **Environment**: `{package}-{pypi|testpypi}` (matches GitHub environment names from step 3)
-- **Runner**: `blacksmith-2vcpu-ubuntu-2404` (or appropriate for the build)
-
-Optional enhancements (see `release-cogames.yml` for examples):
-
-- Deployment records via `actions/github-script`
-- Wait-for-dependency job that polls PyPI until a dependency is available
-- Smoke test job that installs from PyPI and runs basic checks
-
-## Step 3: GitHub Environments (Manual -- Prompt User)
-
-**Ask the user to create two GitHub environments** in the repo settings:
-
-1. Go to https://github.com/Metta-AI/metta/settings/environments
-2. Create environment `{package}-pypi`
-3. Create environment `{package}-testpypi`
-
-No secrets are needed -- authentication uses OIDC trusted publishers configured in step 4.
-
-## Step 4: PyPI Trusted Publisher (Manual -- Prompt User)
-
-**Ask the user to configure trusted publishers on both PyPI and TestPyPI.**
-
-### PyPI (https://pypi.org)
-
-If the project doesn't exist yet, use "pending publisher":
-
-1. Go to https://pypi.org/manage/account/publishing/
-2. Add a pending publisher:
-   - PyPI project name: `{package}`
-   - Owner: `Metta-AI`
-   - Repository: `metta`
-   - Workflow name: `release-{package}.yml`
-   - Environment name: `{package}-pypi`
-
-If the project already exists:
-
-1. Go to https://pypi.org/manage/project/{package}/settings/publishing/
-2. Add a new publisher with the same fields
-
-### TestPyPI (https://test.pypi.org)
-
-Same process but on test.pypi.org:
-
-1. Go to https://test.pypi.org/manage/account/publishing/
-2. Add pending publisher with environment name: `{package}-testpypi`
-
-### Verify
-
-Run the workflow manually targeting testpypi:
-
-```
-gh workflow run release-{package}.yml -f publish=yes -f target=testpypi
-```
-
-## Step 5: Register in publish.py
-
-Add the package to `metta/setup/tools/publish.py` so `metta publish {package}` works.
-
-1. **Add to Package enum**:
-
-```python
-class Package(StrEnum):
-    ...
-    YOUR_PACKAGE = "{package}"
-```
-
-2. **Add to workflow URL map**:
-
-```python
-_RELEASE_WORKFLOW_URL_FOR_PACKAGE = {
-    ...
-    Package.YOUR_PACKAGE: "https://github.com/Metta-AI/metta/actions/workflows/release-{package}.yml",
-}
-```
-
-3. **Add orchestration logic** (if the package depends on other published packages):
-   - Add a block in `_publish()` that offers to publish dependencies first
-   - Add `{dep}_version_to_pin` parameters if dependency pinning is needed
-   - Pattern: check `if package == Package.YOUR_PACKAGE and {dep}_version_to_pin is None`
-
-## Step 6: Child Repository (Optional -- Prompt User)
-
-If the package needs a standalone public repo at `github.com/Metta-AI/{package}`:
-
-1. **Ask user to create** the repo on GitHub (empty, no README)
-2. The `devops/git/push_child_repo.py` script handles syncing:
-   - Filters monorepo git history to `packages/{package}/`
-   - Makes the package directory the repo root
-   - Force-pushes main branch and matching tags
-3. Runs automatically during `metta publish` when `push_git_history_to_child_repo=True`
-
-## Step 7: Test End-to-End
+## Commands
 
 ```bash
-# Dry run the full publish flow
+uvx --from build pyproject-build packages/{package}
 metta publish {package} --dry-run
-
-# If it has dependencies, verify the orchestration order
 metta publish {package} --dry-run --force
+gh workflow run release-{package}.yml -f publish=yes -f target=testpypi
 ```
 
 ## Checklist
 
-- [ ] `pyproject.toml` has `setuptools_scm` in build requires and `dynamic = ["version"]`
-- [ ] `[tool.setuptools_scm]` section with correct tag_regex for the package name
-- [ ] `.github/workflows/release-{package}.yml` created with correct tag trigger
-- [ ] Workflow installs `setuptools_scm==8.1.0` in the build step
-- [ ] GitHub environments `{package}-pypi` and `{package}-testpypi` created
-- [ ] PyPI trusted publisher configured for `{package}-pypi` environment
-- [ ] TestPyPI trusted publisher configured for `{package}-testpypi` environment
-- [ ] Package added to `Package` enum in `publish.py`
-- [ ] Package added to `_RELEASE_WORKFLOW_URL_FOR_PACKAGE`
-- [ ] Orchestration logic added if package has publishable dependencies
-- [ ] Child repo created and `push_child_repo.py` tested (if needed)
-- [ ] `metta publish {package} --dry-run` works
-- [ ] Manual workflow dispatch to testpypi succeeds
+- `pyproject.toml` builds a versioned wheel from tags.
+- Release workflow has tag trigger `{package}-v*`, OIDC permissions, and the correct PyPI environments.
+- GitHub environments and PyPI trusted publishers exist.
+- `publish.py` can dispatch the workflow through `metta publish {package}`.
+- Dependency publishing and child repo sync are wired only when the package actually needs them.
+
+## Integration
+
+- **References:** `metta/setup/tools/PUBLISHING.md`, `metta/setup/tools/publish.py`
+- **Pairs with:** `sk.make-skill`, `n.monitor-infra`

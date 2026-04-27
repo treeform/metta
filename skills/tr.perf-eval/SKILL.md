@@ -98,6 +98,8 @@ uv run sky exec <cluster> -d --gpus L4:4 -- \
   - config mismatch
   - concurrent workload on the same sandbox during the run
   - suspicious magnitude for a non-perf PR
+- Treat single-seed or single-run results as provisional. If the result is near the decision threshold, rerun with
+  additional seeds/runs before making a final claim.
 
 When invalid, mark the result non-comparable and rerun after fixing freshness or parity.
 
@@ -108,6 +110,8 @@ When invalid, mark the result non-comparable and rerun after fixing freshness or
 - Concurrent sessions on the same sandbox contaminate SPS; treat sandbox exclusivity as mandatory.
 - Some runs lack rich epoch logging in `script.log`; `trainer_state.pt` checkpoint timing is the reliable fallback.
 - Command-shape drift causes confusion; keep one canonical training entrypoint for publishable comparisons.
+- Benchmark reruns after bug fixes should keep seeds, checkpoints, and runtime settings fixed; publish commands,
+  artifacts, and a go/no-go conclusion.
 
 ## Step 7: Publish To PR
 
@@ -136,7 +140,8 @@ Translate the same freshness and parity checks through `./devops/mettabox/cli.py
 
 - Sandbox busy check: `uv run sky queue <cluster> --all-users --skip-finished`
 - Repo status: `uv run sky exec <cluster> -- env -C /workspace/metta git status --short --branch`
-- Detached launch: `uv run sky exec <cluster> -d --gpus L4:4 -- env -C /workspace/metta NUM_GPUS=4 MASTER_PORT=... ./devops/run.sh ...`
+- Detached launch:
+  `uv run sky exec <cluster> -d --gpus L4:4 -- env -C /workspace/metta NUM_GPUS=4 MASTER_PORT=... ./devops/run.sh ...`
 - Log follow-up: `uv run sky logs <cluster> <job_id>`
 - Set `CUDA_VISIBLE_DEVICES` explicitly for publishable sandbox runs when GPU visibility needs to be deterministic.
 

@@ -10,6 +10,9 @@ description: Run tests progressively - first failed tests from context, then pyt
 Run tests in progressive order, starting with the fastest feedback loop and expanding to full CI. Stops at the first
 failure to fix issues incrementally.
 
+On failure, isolate the first actionable root cause before broad reruns, then report pass/fail status and any follow-up
+risks.
+
 **Core principle:** Failed Tests → pytest → metta ci
 
 **Announce at start:** "I'm using t.run-tests to validate changes progressively."

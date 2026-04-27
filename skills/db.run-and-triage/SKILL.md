@@ -12,6 +12,8 @@ description:
 - Run the provided command(s) as-is; add a reasonable timeout if it is a recipe run.
 - For recipe runs, prefer `uv run ./tools/run.py <recipe>.<mode> <args...>`.
 - Capture stdout/stderr and any error output.
+- Separate noisy warnings/logging from the first actionable failure; only consolidate warning paths after a focused
+  repro proves they obscure real breakage.
 - Summarize failures and likely root cause; propose fixes.
 - If a recipe run fails, point to relevant files/lines and suggest next steps.
 - Re-run only if requested.

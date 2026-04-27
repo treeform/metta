@@ -9,8 +9,10 @@ description:
 
 ## Workflow
 
-- Run the requested test command (or `metta pytest --changed` if none is provided).
+- Run the requested test command (or `metta pytest --changed` if none is provided) to reproduce the failure in a focused
+  way.
 - Read failure output and identify the first actionable frame.
 - Inspect relevant code paths and determine root cause.
 - Implement the smallest sensible fix; avoid unrelated refactors.
-- Re-run the same target only if requested and report results.
+- Re-run the original failing target after the fix; broaden only when the touched surface warrants it.
+- Report pass/fail status plus any follow-up risks.

@@ -34,6 +34,9 @@ fi
 **If removal fails** (e.g., uncommitted changes): run `git worktree remove --force "$WORKTREE_PATH"` only if you are
 certain no work will be lost.
 
+If worktree path or branch metadata looks wrong, inspect `git worktree list --porcelain`, current branch, and remotes
+before removing anything so sibling worktrees are not disturbed.
+
 ## Bulk Cleanup
 
 To remove all worktrees under `.worktrees/` (e.g., after fixing a full stack):

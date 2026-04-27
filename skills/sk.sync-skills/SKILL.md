@@ -25,10 +25,11 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 SKILLS_DIR="${1:-$REPO_ROOT/skills}"
 ```
 
-Verify the directory exists and contains skill subdirectories (dirs with `SKILL.md` inside). In metta, `./scripts/skills-sync.sh`
-without an argument should sync repo-local `skills/` so Claude Code and Codex match the repo-local wiring.
-If you intentionally want the merged metta+cogents catalog instead, build it first with `./scripts/setup-cogents.sh` and then pass
-`$REPO_ROOT/.local/skills-catalog` explicitly. Any skill directory with a `.private` file is skipped.
+Verify the directory exists and contains skill subdirectories (dirs with `SKILL.md` inside). In metta,
+`./scripts/skills-sync.sh` without an argument should sync repo-local `skills/` so Claude Code and Codex match the
+repo-local wiring. If you intentionally want the merged metta+cogents catalog instead, build it first with
+`./scripts/setup-cogents.sh` and then pass `$REPO_ROOT/.local/skills-catalog` explicitly. Any skill directory with a
+`.private` file is skipped.
 
 ## Step 2: Sync Symlinks
 
@@ -77,4 +78,4 @@ Note: Restart Claude Code sessions for new skills to appear in /slash commands.
 ## Integration
 
 **Called by:** `sk.make-skill` (after creating a new skill), `sk.learn-skills` (after importing) **Pairs with:**
-`sk.make-skill`, `sk.update-skill`
+`sk.make-skill`

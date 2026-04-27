@@ -14,6 +14,7 @@ description:
 - List changed files and review `git diff $base` (limit to focus paths if provided).
 - Report prioritized findings (bugs, regressions, risks, unintended changes) with file/line refs.
 - Call out simplification or cleanup opportunities and note missing tests.
+- State assumptions and unknowns explicitly, and tie any next steps to concrete findings.
 
 ## Common Request Language
 
