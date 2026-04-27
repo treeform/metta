@@ -61,7 +61,7 @@ from metta.app_backend.queries.episode_stats import (
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import exclude_from_public_docs, public_api
 from metta.app_backend.tournament import registry as tournament_registry
-from metta.app_backend.tournament.commissioners.base import CommissionerBase
+from metta.app_backend.tournament.commissioners.base import CommissionerBase, PoolDescription
 from metta.app_backend.tournament.commissioners.beta_test import BetaTestCommissioner
 from metta.app_backend.tournament.commissioners.factory import build_commissioner
 from metta.app_backend.tournament.commissioners.teams.base import TeamCommissionerBase
@@ -315,7 +315,12 @@ class PoolInfo(BaseModel):
     id: UUID | None = Field(default=None, description="Database identifier of the pool")
     name: str = Field(description="Name of the pool")
     description: str = Field(description="Human-readable description of the pool")
-    config_id: UUID | None = Field(default=None, description="Identifier of the pool's environment configuration")
+
+
+class PoolConfigInfo(BaseModel):
+    pool_name: str = Field(description="Name of the pool")
+    game_engine: str = Field(description="Episode runner game engine for this pool")
+    config: dict[str, Any] = Field(description="Environment configuration")
 
 
 class SeasonVersionInfo(BaseModel):
@@ -357,6 +362,15 @@ def _extract_game_description(commissioner: CommissionerBase, season_version: in
         if referee.game is not None and referee.game.game_description:
             return referee.game.game_description
     return ""
+
+
+def _pool_summary(pool_desc: PoolDescription, db_pools: dict[str, Pool]) -> PoolInfo:
+    db_pool = db_pools.get(pool_desc.name)
+    return PoolInfo(
+        id=db_pool.id if db_pool is not None else None,
+        name=pool_desc.name,
+        description=pool_desc.description,
+    )
 
 
 class SeasonSummary(BaseModel):
@@ -431,15 +445,7 @@ class SeasonSummary(BaseModel):
             public=season.public,
             tournament_type=season.tournament_type,
             auto_roll_hour_utc=auto_roll_hour_utc,
-            pools=[
-                PoolInfo(
-                    id=db_pools[p.name].id if p.name in db_pools else None,
-                    name=p.name,
-                    description=p.description,
-                    config_id=db_pools[p.name].env_config_id if p.name in db_pools else None,
-                )
-                for p in desc.pools
-            ],
+            pools=[_pool_summary(p, db_pools) for p in desc.pools],
         )
 
 
@@ -464,6 +470,7 @@ class SeasonDetail(SeasonSummary):
     ) -> "SeasonDetail":
         commissioner = await build_commissioner(season_name, season_id=season.id)
         desc = commissioner.description_for_version(season.version)
+        db_pools = pools_by_name or {}
         entrant_count, active_entrant_count, match_count = counts
         tournament_type = season.tournament_type
         status = season.implied_status
@@ -473,7 +480,6 @@ class SeasonDetail(SeasonSummary):
             progress = await commissioner.get_progress()
             status = _infer_team_season_status(season, progress)
             stage_count = len(progress.stage_flow)
-        db_pools = pools_by_name or {}
         return cls(
             id=season.id,
             name=season_name,
@@ -485,15 +491,7 @@ class SeasonDetail(SeasonSummary):
             leaderboard_pool=commissioner.leaderboard_pool,
             is_default=season_name == DEFAULT_FREEPLAY_SEASON,
             compat_version=season.compat_version,
-            pools=[
-                PoolInfo(
-                    id=db_pools[p.name].id if p.name in db_pools else None,
-                    name=p.name,
-                    description=p.description,
-                    config_id=db_pools[p.name].env_config_id if p.name in db_pools else None,
-                )
-                for p in desc.pools
-            ],
+            pools=[_pool_summary(p, db_pools) for p in desc.pools],
             public=season.public,
             status=status,
             display_name=commissioner.display_name,
@@ -518,11 +516,6 @@ def _infer_team_season_status(
     if progress.phase == "complete":
         return "complete"
     return "in_progress"
-
-
-async def _get_pools_by_name(session: AsyncSession, season_id: UUID) -> dict[str, Pool]:
-    pools = (await session.execute(select(Pool).where(Pool.season_id == season_id))).scalars().all()
-    return {p.name: p for p in pools if p.name}
 
 
 async def _resolve_season_or_404(
@@ -554,6 +547,11 @@ async def _resolve_canonical_season_by_id_or_404(
     if season.name not in tournament_registry.SEASONS:
         raise HTTPException(status_code=404, detail="Season not found")
     return season.name, season
+
+
+async def _get_pools_by_name(session: AsyncSession, season_id: UUID) -> dict[str, Pool]:
+    pools = (await session.execute(select(Pool).where(Pool.season_id == season_id))).scalars().all()
+    return {p.name: p for p in pools if p.name}
 
 
 async def _load_policy_version_summaries(
@@ -799,12 +797,11 @@ def create_tournament_router() -> APIRouter:
                 .where(Pool.season_id == season.id)
             )
         ).scalar_one()
-        pools_by_name = await _get_pools_by_name(session, season.id)
         return await SeasonDetail.from_commissioner(
             season,
             name,
             (int(entrant_count), int(active_entrant_count), int(match_count)),
-            pools_by_name,
+            await _get_pools_by_name(session, season.id),
         )
 
     @router.get("/seasons/{season_name}/pools/{pool_name}/config")
@@ -814,7 +811,7 @@ def create_tournament_router() -> APIRouter:
         pool_name: str,
         user: AuthContext | None = OPTIONAL_AUTH,
         session: AsyncSession = Depends(get_session),
-    ) -> JSONResponse:
+    ) -> PoolConfigInfo:
         _, season = await _resolve_season_or_404(session, season_name, user=user)
         pool = (
             await session.execute(
@@ -826,7 +823,11 @@ def create_tournament_router() -> APIRouter:
         ).scalar_one_or_none()
         if not pool or not pool.env_config:
             raise HTTPException(status_code=404, detail="Pool config not found")
-        return JSONResponse(content=pool.env_config.config)
+        return PoolConfigInfo(
+            pool_name=pool_name,
+            game_engine=pool.env_config.game_engine,
+            config=pool.env_config.config,
+        )
 
     @router.get("/configs/{config_id}")
     @timed_http_handler
@@ -890,8 +891,11 @@ def create_tournament_router() -> APIRouter:
             overrides={"compat_version": compat_version},
             team_tournament_config=initial_season_fields.get("team_tournament_config"),
         )
-        pools_by_name = await _get_pools_by_name(session, new_season.id)
-        return await SeasonSummary.from_commissioner(new_season, name, pools_by_name)
+        return await SeasonSummary.from_commissioner(
+            new_season,
+            name,
+            await _get_pools_by_name(session, new_season.id),
+        )
 
     @router.post("/seasons/{season_id}/update-current-season-compat-version")
     @exclude_from_public_docs
@@ -909,8 +913,11 @@ def create_tournament_router() -> APIRouter:
         season.compat_version = compat_version
         await session.commit()
         await session.refresh(season)
-        pools_by_name = await _get_pools_by_name(session, season.id)
-        return await SeasonSummary.from_commissioner(season, name, pools_by_name)
+        return await SeasonSummary.from_commissioner(
+            season,
+            name,
+            await _get_pools_by_name(session, season.id),
+        )
 
     @router.get("/seasons/{season_id}/current-season-visibility")
     @exclude_from_public_docs

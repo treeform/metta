@@ -2053,6 +2053,26 @@ export interface components {
       /** Total Count */
       total_count: number;
     };
+    /** PoolConfigInfo */
+    PoolConfigInfo: {
+      /**
+       * Pool Name
+       * @description Name of the pool
+       */
+      pool_name: string;
+      /**
+       * Game Engine
+       * @description Episode runner game engine for this pool
+       */
+      game_engine: string;
+      /**
+       * Config
+       * @description Environment configuration
+       */
+      config: {
+        [key: string]: unknown;
+      };
+    };
     /** PoolInfo */
     PoolInfo: {
       /**
@@ -2070,11 +2090,6 @@ export interface components {
        * @description Human-readable description of the pool
        */
       description: string;
-      /**
-       * Config Id
-       * @description Identifier of the pool's environment configuration
-       */
-      config_id?: string | null;
     };
     /** PoolMembership */
     PoolMembership: {
@@ -3201,7 +3216,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": unknown;
+          "application/json": components["schemas"]["PoolConfigInfo"];
         };
       };
       /** @description Validation Error */
