@@ -33,6 +33,7 @@ def test_process_training_stats_ignores_non_numeric_rollout_stats() -> None:
         raw_stats={
             "card": ["HA", "SK"],
             "agent/score": [1.0, 3.0],
+            "game/task_progress": [0.0, 4.0],
         },
         losses_stats={},
         experience=SimpleNamespace(stats=lambda: {"rewards": 0.5}),
@@ -41,6 +42,7 @@ def test_process_training_stats_ignores_non_numeric_rollout_stats() -> None:
     assert "card" not in processed["mean_stats"]
     assert processed["mean_stats"]["agent/score"] == 2.0
     assert processed["environment_stats"]["env_agent/score"] == 2.0
+    assert processed["environment_stats"]["env_game/task_progress"] == 2.0
     assert processed["overview"]["reward"] == 0.5
 
 

@@ -16,8 +16,8 @@ from pydantic import Field
 from metta.agent.policy import PolicyArchitecture
 from metta.common.tool import Tool
 from metta.rl.external_envs.bitworld import (
-    BITWORLD_AMONG_THEM_AGENT_COUNT,
     DEFAULT_BITWORLD_REPO_PATH,
+    bitworld_server_players,
     resolve_bitworld_repo_path,
 )
 from metta.rl.training.teacher import TeacherConfig
@@ -164,7 +164,7 @@ class AmongThemPlayTool(Tool):
     host: str = DEFAULT_HOST
     port: int = 0
     seed: int = 0
-    ai_clients: int = BITWORLD_AMONG_THEM_AGENT_COUNT - 1
+    ai_clients: int | None = None
     ai_client: str = DEFAULT_AI_CLIENT
     ai_gui: bool = False
     launch_client: bool = True
@@ -189,7 +189,10 @@ class AmongThemPlayTool(Tool):
 
         processes: list[subprocess.Popen] = []
         try:
-            min_players = self.ai_clients + int(self.launch_client)
+            ai_clients = self.ai_clients
+            if ai_clients is None:
+                ai_clients = max(bitworld_server_players(root) - int(self.launch_client), 0)
+            min_players = ai_clients + int(self.launch_client)
             port = _start_server(
                 processes,
                 server_binary,
@@ -204,7 +207,7 @@ class AmongThemPlayTool(Tool):
             player_args = [f"--address:{self.host}", f"--port:{port}"]
             if self.ai_gui:
                 player_args.append("--gui")
-            for player_index in range(self.ai_clients):
+            for player_index in range(ai_clients):
                 _start_process(
                     processes,
                     player_binary,
@@ -232,7 +235,7 @@ class AmongThemWatchTool(Tool):
     browser_host: str = DEFAULT_HOST
     port: int = 0
     seed: int = 0
-    ai_clients: int = BITWORLD_AMONG_THEM_AGENT_COUNT
+    ai_clients: int | None = None
     ai_client: str = DEFAULT_AI_CLIENT
     ai_gui: bool = False
     open_browser: bool = True
@@ -253,6 +256,9 @@ class AmongThemWatchTool(Tool):
 
         processes: list[subprocess.Popen] = []
         try:
+            ai_clients = self.ai_clients
+            if ai_clients is None:
+                ai_clients = bitworld_server_players(root)
             port = _start_server(
                 processes,
                 server_binary,
@@ -260,14 +266,14 @@ class AmongThemWatchTool(Tool):
                 host=self.host,
                 requested_port=self.port,
                 seed=self.seed,
-                min_players=self.ai_clients,
+                min_players=ai_clients,
                 save_replay_path=self.save_replay_path,
             )
 
             player_args = [f"--address:{self.host}", f"--port:{port}"]
             if self.ai_gui:
                 player_args.append("--gui")
-            for player_index in range(self.ai_clients):
+            for player_index in range(ai_clients):
                 _start_process(
                     processes,
                     player_binary,
@@ -299,15 +305,8 @@ def train(
     bitworld_repo_path: str | None = DEFAULT_BITWORLD_REPO_PATH,
     num_envs: int = bitworld_external.DEFAULT_NUM_ENVS,
     total_timesteps: int = bitworld_external.DEFAULT_TOTAL_TIMESTEPS,
-    episode_steps: int | None = None,
-    frame_stack: int = bitworld_external.DEFAULT_FRAME_STACK,
-    action_repeat: int | None = bitworld_external.DEFAULT_ACTION_REPEAT,
-    observation_mode: str = bitworld_external.DEFAULT_OBSERVATION_MODE,
-    imposter_count: int | None = bitworld_external.DEFAULT_IMPOSTER_COUNT,
-    button_calls: int | None = bitworld_external.DEFAULT_BUTTON_CALLS,
-    state_grid: bool = bitworld_external.DEFAULT_STATE_GRID,
     bptt_horizon: int = bitworld_external.DEFAULT_BPTT_HORIZON,
-    minibatch_size: int = bitworld_external.DEFAULT_MINIBATCH_SIZE,
+    minibatch_size: int | None = bitworld_external.DEFAULT_MINIBATCH_SIZE,
     update_epochs: int = bitworld_external.DEFAULT_UPDATE_EPOCHS,
     learning_rate: float = 0.001,
     policy_architecture: PolicyArchitecture | str | None = None,
@@ -317,13 +316,6 @@ def train(
         bitworld_repo_path=bitworld_repo_path,
         num_envs=num_envs,
         total_timesteps=total_timesteps,
-        episode_steps=episode_steps,
-        frame_stack=frame_stack,
-        action_repeat=action_repeat,
-        observation_mode=observation_mode,
-        imposter_count=imposter_count,
-        button_calls=button_calls,
-        state_grid=state_grid,
         bptt_horizon=bptt_horizon,
         minibatch_size=minibatch_size,
         update_epochs=update_epochs,

@@ -231,6 +231,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from gymnasium import spaces
 import numpy as np
 
 SCREEN_WIDTH = 2
@@ -269,15 +270,12 @@ ACTION_MASKS = np.asarray(
     ],
     dtype=np.uint8,
 )
-DEFAULT_ACTION_REPEAT = 4
-
-
 @dataclass(frozen=True)
 class EnvironmentSpec:
     name: str
     metric_name: str = "score"
     server_players: int = 1
-    default_episode_steps: int = 3
+    default_episode_steps: int = 2
 
 
 @dataclass
@@ -285,6 +283,22 @@ class EpisodeStats:
     score: float
     length: int
     episode_return: float
+    tasks_completed: float
+
+    def info(self, metric_name: str) -> dict[str, dict[str, float]]:
+        game = {
+            "score": float(self.score),
+            "tasks_completed": float(self.tasks_completed),
+        }
+        if metric_name != "score":
+            game[metric_name] = float(self.score)
+        return {
+            "game": game,
+            "episode": {
+                "length": float(self.length),
+                "return": float(self.episode_return),
+            },
+        }
 
 
 def get_env_spec(name: str) -> EnvironmentSpec:
@@ -297,27 +311,19 @@ class BitWorldVecEnv:
         self,
         spec: EnvironmentSpec,
         num_envs: int,
-        max_episode_steps: int,
-        frame_stack: int = 4,
-        action_repeat: int = DEFAULT_ACTION_REPEAT,
         base_seed: int = 73,
-        observation_mode: str = "pixels",
-        imposter_count: int | None = None,
-        button_calls: int | None = None,
-        state_grid: bool = True,
     ) -> None:
-        del action_repeat, imposter_count, button_calls, state_grid
-        assert observation_mode in {"pixels", "state"}
         self.spec = spec
         self.num_envs = num_envs
         self.agents_per_env = spec.server_players
         self.total_agents = num_envs * self.agents_per_env
-        self.max_episode_steps = max_episode_steps
-        self.frame_stack = frame_stack
+        self.max_episode_steps = spec.default_episode_steps
         self.base_seed = base_seed
-        self.observation_mode = observation_mode
-        self.feature_count = STATE_FEATURES if observation_mode == "state" else FRAME_PIXELS
-        self._obs = np.zeros((self.total_agents, frame_stack * self.feature_count), dtype=np.uint8)
+        self.feature_count = STATE_FEATURES
+        self.single_observation_space = spaces.Box(low=0, high=255, shape=(self.feature_count,), dtype=np.uint8)
+        self.single_action_space = spaces.Discrete(len(ACTION_MASKS))
+        self.num_agents = self.total_agents
+        self._obs = np.zeros((self.total_agents, self.feature_count), dtype=np.uint8)
         self._steps = np.zeros(num_envs, dtype=np.int32)
         self._returns = np.zeros((num_envs, self.agents_per_env), dtype=np.float32)
         self.closed = False
@@ -352,6 +358,7 @@ class BitWorldVecEnv:
                         score=float(action_indices[agent_id]),
                         length=int(self._steps[env_id]),
                         episode_return=float(self._returns[env_id, agent_offset]),
+                        tasks_completed=float(action_indices[agent_id] > 0),
                     )
                 )
             self._steps[env_id] = 0
@@ -373,8 +380,6 @@ def test_bitworld_among_them_factory_uses_native_puffer_interface(tmp_path: Path
         make_bitworld_puffer_env(
             repo_path=str(repo_path),
             num_envs=1,
-            max_episode_steps=2,
-            frame_stack=2,
             seed=11,
         )
     ) as env:
@@ -392,11 +397,26 @@ def test_bitworld_among_them_factory_uses_native_puffer_interface(tmp_path: Path
         assert terminals.tolist() == [True, True, True, True, True]
         assert truncations.tolist() == [False, False, False, False, False]
         assert infos == [
-            {"episode_return": 5.0, "episode_length": 2, "score": 5.0, "task_progress": 5.0},
-            {"episode_return": 7.0, "episode_length": 2, "score": 6.0, "task_progress": 6.0},
-            {"episode_return": 9.0, "episode_length": 2, "score": 7.0, "task_progress": 7.0},
-            {"episode_return": 11.0, "episode_length": 2, "score": 8.0, "task_progress": 8.0},
-            {"episode_return": 13.0, "episode_length": 2, "score": 9.0, "task_progress": 9.0},
+            {
+                "game": {"score": 5.0, "tasks_completed": 1.0, "task_progress": 5.0},
+                "episode": {"length": 2.0, "return": 5.0},
+            },
+            {
+                "game": {"score": 6.0, "tasks_completed": 1.0, "task_progress": 6.0},
+                "episode": {"length": 2.0, "return": 7.0},
+            },
+            {
+                "game": {"score": 7.0, "tasks_completed": 1.0, "task_progress": 7.0},
+                "episode": {"length": 2.0, "return": 9.0},
+            },
+            {
+                "game": {"score": 8.0, "tasks_completed": 1.0, "task_progress": 8.0},
+                "episode": {"length": 2.0, "return": 11.0},
+            },
+            {
+                "game": {"score": 9.0, "tasks_completed": 1.0, "task_progress": 9.0},
+                "episode": {"length": 2.0, "return": 13.0},
+            },
         ]
 
 
@@ -407,14 +427,14 @@ def test_inspect_external_env_supports_bitworld_among_them(tmp_path: Path) -> No
         ExternalEnvironmentConfig(
             api="native_puffer",
             factory_path=BITWORLD_FACTORY_PATH,
-            kwargs={"repo_path": str(repo_path), "frame_stack": 2, "observation_mode": "state"},
+            kwargs={"repo_path": str(repo_path)},
         )
     )
 
     assert env_info.num_agents == 5
     assert isinstance(env_info.single_observation_space, gym_spaces.Box)
     assert env_info.single_observation_space.shape is not None
-    assert tuple(env_info.single_observation_space.shape) == (12,)
+    assert tuple(env_info.single_observation_space.shape) == (6,)
     assert isinstance(env_info.single_action_space, gym_spaces.Discrete)
     assert int(env_info.single_action_space.n) == 27
     assert env_info.policy_env_info.observation_kind == "box"
@@ -427,22 +447,28 @@ def test_bitworld_recipe_configures_native_external_training(tmp_path: Path) -> 
         bitworld_repo_path=str(repo_path),
         num_envs=2,
         total_timesteps=128,
-        episode_steps=2,
-        frame_stack=2,
     )
 
     assert tool.training_env.source == "external"
     assert tool.training_env.external is not None
     assert tool.training_env.external.api == "native_puffer"
     assert tool.training_env.external.factory_path == BITWORLD_FACTORY_PATH
-    assert tool.training_env.external.kwargs["repo_path"] == str(repo_path)
-    assert tool.training_env.external.kwargs["observation_mode"] == "state"
-    assert tool.training_env.external.kwargs["imposter_count"] == 0
-    assert tool.training_env.external.kwargs["button_calls"] == 0
-    assert tool.training_env.external.kwargs["state_grid"] is False
+    assert tool.training_env.external.kwargs == {"repo_path": str(repo_path)}
     assert tool.training_env.external.action_names[:4] == ("noop", "a", "b", "up")
     assert tool.training_env.num_workers == 1
     assert tool.training_env.async_factor == 1
     assert tool.training_env.forward_pass_minibatch_target_size == 10
     assert tool.trainer.batch_size == 320
     assert tool.trainer.minibatch_size == 320
+    assert tool.stats_reporter.progress_metric == "env_game/task_progress"
+    assert tool.stats_reporter.progress_metric_label == "task_progress"
+
+    tool = bitworld.train(
+        bitworld_repo_path=str(repo_path),
+        num_envs=2,
+        total_timesteps=128,
+        minibatch_size=0,
+    )
+
+    assert tool.trainer.batch_size == 320
+    assert tool.trainer.minibatch_size == bitworld.DEFAULT_BPTT_HORIZON

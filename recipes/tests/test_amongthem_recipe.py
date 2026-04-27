@@ -47,6 +47,7 @@ def _capture_launches(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(amongthem, "_port_accepts_connections", lambda _host, _port, _process=None: True)
     monkeypatch.setattr(amongthem, "_compile_nim_target", fake_compile)
     monkeypatch.setattr(amongthem, "_start_process", fake_start)
+    monkeypatch.setattr(amongthem, "bitworld_server_players", lambda _repo_path: 5)
     return compiled, launches
 
 
@@ -67,17 +68,14 @@ def test_amongthem_train_delegates_to_native_bitworld_recipe(monkeypatch: pytest
 
     monkeypatch.setattr(amongthem.bitworld_external, "train", fake_train)
 
-    tool = amongthem.train(bitworld_repo_path="/tmp/bitworld", num_envs=2, total_timesteps=128, episode_steps=2)
+    tool = amongthem.train(bitworld_repo_path="/tmp/bitworld", num_envs=2, total_timesteps=128)
 
     assert tool is sentinel
     assert captured["bitworld_repo_path"] == "/tmp/bitworld"
     assert captured["num_envs"] == 2
     assert captured["total_timesteps"] == 128
-    assert captured["episode_steps"] == 2
-    assert captured["observation_mode"] == "state"
-    assert captured["imposter_count"] == 0
-    assert captured["button_calls"] == 0
-    assert captured["state_grid"] is False
+    assert "episode_steps" not in captured
+    assert "observation_mode" not in captured
 
 
 def test_amongthem_play_launches_server_ai_and_native_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

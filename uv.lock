@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-04-17T23:22:58.911026Z"
+exclude-newer = "2026-04-19T23:50:34.824854492Z"
 exclude-newer-span = "P1W"
 
 [options.exclude-newer-package]
@@ -526,7 +526,7 @@ wheels = [
 [[package]]
 name = "bitworld"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/bitworld.git#8549d070d5c2fd87a558ebec720116e2de671d93" }
+source = { git = "https://github.com/Metta-AI/bitworld.git#55faef03c49ba521813a0eae950c1daf8fd791b7" }
 
 [[package]]
 name = "black"
