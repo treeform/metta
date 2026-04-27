@@ -39,9 +39,6 @@ class Policy:
     def __str__(self) -> str:
         return f"{self.name}({self.score})"
 
-    def __hash__(self) -> int:
-        return hash((self.name, self.score))
-
 
 @dataclass(frozen=True)
 class AdditiveTeam:
@@ -56,14 +53,6 @@ class AdditiveTeam:
 
     def __str__(self) -> str:
         return " + ".join(str(p) for p in self.policies)
-
-    def __hash__(self) -> int:
-        return hash(self.policies)
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, AdditiveTeam):
-            return False
-        return self.policies == other.policies
 
 
 @dataclass(frozen=True)
@@ -82,8 +71,8 @@ class AdditiveEnv:
 
 def create_policies(
     n: int,
+    rng: random.Random,
     max_score: int = 10,
-    rng: random.Random | None = None,
 ) -> list[Policy]:
     """Create n policies with random integer scores.
 
@@ -95,9 +84,6 @@ def create_policies(
     Returns:
         List of policies with scores from 0 to max_score.
     """
-    if rng is None:
-        rng = random.Random()
-
     policies = []
     for i in range(n):
         score = rng.randint(0, max_score)
@@ -124,12 +110,9 @@ def create_teams(
     policies: list[Policy],
     team_size: int,
     n_teams: int,
-    rng: random.Random | None = None,
+    rng: random.Random,
 ) -> list[AdditiveTeam]:
     """Create n_teams by sampling from policies."""
-    if rng is None:
-        rng = random.Random()
-
     teams = []
     for _ in range(n_teams):
         members = tuple(rng.sample(policies, team_size))

@@ -31,7 +31,6 @@ class Team(Protocol):
 
     def __str__(self) -> str: ...
     def __hash__(self) -> int: ...
-    def __eq__(self, other: object) -> bool: ...
 
 
 class Env(Protocol):
@@ -85,20 +84,6 @@ class AdvantageExaggeration:
         return scores
 
 
-# Legacy enum for backwards compatibility
-class EnvNormalization(Enum):
-    """Methods for normalizing scores within an environment (DEPRECATED)."""
-
-    RAW = "raw"  # No normalization
-    DIVIDE_BY_MAX = "divide_by_max"  # Linear, keeps relative differences
-    MIN_MAX = "min_max"  # Subtract min, divide by range
-    RANK = "rank"  # Rank-based (0 to 1)
-    RANK_SQUARED = "rank_squared"  # rank^2, rewards beating others
-    SOFTMAX = "softmax"  # Exponential emphasis on top scores
-    SOFTMAX_RANK = "softmax_rank"  # Softmax applied to ranks
-    PROPORTIONAL = "proportional"  # Divide by sum, so total weight = 1
-
-
 class TeamAggregation(Enum):
     """Methods for combining (team, env) scores into a single team score."""
 
@@ -142,13 +127,9 @@ class TournamentConfig:
     3. env_balancing: Normalize so environments have equal impact (max_1 or total_1)
     """
 
-    # New three-stage normalization
     scale_invariance: ScaleInvariance = ScaleInvariance.DIVIDE_BY_MAX
     advantage_exaggeration: AdvantageExaggeration | None = None
     env_balancing: EnvBalancing = EnvBalancing.MAX_1
-
-    # Legacy field for backwards compatibility
-    env_normalization: EnvNormalization | None = None
 
     team_aggregation: TeamAggregation = TeamAggregation.MEAN
     policy_aggregation: PolicyAggregation = PolicyAggregation.SUM
@@ -174,14 +155,6 @@ class TournamentResult:
             self.policy_scores.items(),
             key=lambda x: x[1],
             reverse=True,
-        )
-        return sorted_policies[:n]
-
-    def bottom_policies(self, n: int = 10) -> list[tuple[Hashable, float]]:
-        """Get the bottom N policies by score."""
-        sorted_policies = sorted(
-            self.policy_scores.items(),
-            key=lambda x: x[1],
         )
         return sorted_policies[:n]
 
@@ -232,130 +205,11 @@ def normalize_scores_three_stage(
             arr = arr / max_val
     elif env_balancing == EnvBalancing.TOTAL_1:
         total = arr.sum()
-        if total > 0:
-            arr = arr / total
-        else:
-            # If all scores are 0, give uniform weight
-            arr = np.ones(len(arr)) / len(arr)
+        arr = arr / total if total > 0 else np.ones(len(arr)) / len(arr)
     else:
         raise ValueError(f"Unknown env_balancing method: {env_balancing}")
 
     return list(arr)
-
-
-def normalize_scores(
-    scores: list[float],
-    method: EnvNormalization,
-) -> list[float]:
-    """Normalize a list of scores using the specified method (LEGACY)."""
-    if not scores:
-        return []
-
-    arr = np.array(scores, dtype=float)
-
-    if method == EnvNormalization.RAW:
-        return list(arr)
-
-    elif method == EnvNormalization.DIVIDE_BY_MAX:
-        max_val = arr.max()
-        if max_val == 0:
-            return list(arr)
-        return list(arr / max_val)
-
-    elif method == EnvNormalization.MIN_MAX:
-        min_val, max_val = arr.min(), arr.max()
-        if max_val == min_val:
-            return [0.5] * len(arr)
-        return list((arr - min_val) / (max_val - min_val))
-
-    elif method == EnvNormalization.RANK:
-        # Rank from 0 to 1, where 1 is best
-        order = arr.argsort().argsort()  # Rank (0 = lowest)
-        return list(order / (len(arr) - 1) if len(arr) > 1 else [0.5])
-
-    elif method == EnvNormalization.RANK_SQUARED:
-        order = arr.argsort().argsort()
-        ranks = order / (len(arr) - 1) if len(arr) > 1 else np.array([0.5])
-        return list(ranks**2)
-
-    elif method == EnvNormalization.SOFTMAX:
-        # Shift for numerical stability, then apply softmax
-        shifted = arr - arr.max()
-        # Scale factor to prevent extreme values
-        scale = max(1.0, arr.std()) if arr.std() > 0 else 1.0
-        exp_scores = np.exp(shifted / scale)
-        return list(exp_scores / exp_scores.sum())
-
-    elif method == EnvNormalization.SOFTMAX_RANK:
-        # First convert to ranks (0 to n-1), then apply softmax
-        order = arr.argsort().argsort().astype(float)  # Rank (0 = lowest)
-        # Apply softmax to ranks
-        exp_ranks = np.exp(order)
-        return list(exp_ranks / exp_ranks.sum())
-
-    elif method == EnvNormalization.PROPORTIONAL:
-        # Divide by sum so total weight = 1
-        total = arr.sum()
-        if total == 0:
-            # If all scores are 0, give uniform weight
-            return [1.0 / len(arr)] * len(arr)
-        return list(arr / total)
-
-    raise ValueError(f"Unknown normalization method: {method}")
-
-
-def aggregate_team_scores(
-    normalized_scores: dict[Team, dict[Env, float]],
-    method: TeamAggregation,
-) -> dict[Team, float]:
-    """Aggregate per-environment scores into a single score per team."""
-    team_scores: dict[Team, float] = {}
-
-    for team, env_scores in normalized_scores.items():
-        values = list(env_scores.values())
-        arr = np.array(values)
-
-        if method == TeamAggregation.MEAN:
-            team_scores[team] = float(arr.mean())
-        elif method == TeamAggregation.MEDIAN:
-            team_scores[team] = float(np.median(arr))
-        elif method == TeamAggregation.MIN:
-            team_scores[team] = float(arr.min())
-        else:
-            raise ValueError(f"Unknown team aggregation method: {method}")
-
-    return team_scores
-
-
-def aggregate_policy_scores(
-    team_scores: dict[Team, float],
-    method: PolicyAggregation,
-) -> dict[Hashable, float]:
-    """Aggregate team scores to get per-policy scores."""
-    # Collect all scores for each policy
-    policy_team_scores: dict[Hashable, list[float]] = defaultdict(list)
-    for team, score in team_scores.items():
-        for member in team.members:
-            policy_team_scores[member].append(score)
-
-    # Aggregate
-    policy_scores: dict[Hashable, float] = {}
-    for policy, scores in policy_team_scores.items():
-        arr = np.array(scores)
-        if method == PolicyAggregation.SUM:
-            policy_scores[policy] = float(arr.sum())
-        elif method == PolicyAggregation.MEAN:
-            policy_scores[policy] = float(arr.mean())
-        elif method == PolicyAggregation.MEDIAN:
-            policy_scores[policy] = float(np.median(arr))
-        elif method == PolicyAggregation.MAX:
-            policy_scores[policy] = float(arr.max())
-        elif method == PolicyAggregation.PERCENTILE_75:
-            policy_scores[policy] = float(np.percentile(arr, 75))
-        else:
-            raise ValueError(f"Unknown policy aggregation method: {method}")
-
-    return policy_scores
 
 
 # =============================================================================
@@ -403,16 +257,12 @@ def run_tournament(
         # Get scores for all team instances (with duplicates)
         env_scores = [raw_scores[team][env] for team in teams]
 
-        # Use legacy normalization if specified, otherwise use three-stage
-        if config.env_normalization is not None:
-            normalized = normalize_scores(env_scores, config.env_normalization)
-        else:
-            normalized = normalize_scores_three_stage(
-                env_scores,
-                config.scale_invariance,
-                config.advantage_exaggeration,
-                config.env_balancing,
-            )
+        normalized = normalize_scores_three_stage(
+            env_scores,
+            config.scale_invariance,
+            config.advantage_exaggeration,
+            config.env_balancing,
+        )
 
         # Store normalized scores by index
         for idx, norm_score in enumerate(normalized):
@@ -500,11 +350,7 @@ class MultiGenResult:
 
     def weight_history(self, policy: Hashable) -> list[float]:
         """Get the weight history for a policy across generations."""
-        return [g.policy_weights.get(policy, 0.0) for g in self.generations]
-
-    def score_history(self, policy: Hashable) -> list[float]:
-        """Get the score history for a policy across generations."""
-        return [g.result.policy_scores.get(policy, 0.0) for g in self.generations]
+        return [g.policy_weights[policy] for g in self.generations]
 
 
 def create_clone_teams(
@@ -533,7 +379,7 @@ def sample_teams_weighted(
     team_size: int,
     n_teams: int,
     team_factory: callable,
-    rng: np.random.Generator | None = None,
+    rng: np.random.Generator,
     allow_duplicate_policies: bool = False,
     allow_duplicate_teams: bool = True,
 ) -> list[Team]:
@@ -552,11 +398,8 @@ def sample_teams_weighted(
     Returns:
         List of sampled teams.
     """
-    if rng is None:
-        rng = np.random.default_rng()
-
     # Normalize weights for given policies
-    policy_weights = np.array([weights.get(p, 0.0) for p in policies])
+    policy_weights = np.array([weights[p] for p in policies])
     if policy_weights.sum() == 0:
         policy_weights = np.ones(len(policies))
     policy_weights = policy_weights / policy_weights.sum()
@@ -600,7 +443,7 @@ def evolve_teams(
     n_teams: int,
     n_mutations: int,
     team_factory: callable,
-    rng: np.random.Generator | None = None,
+    rng: np.random.Generator,
 ) -> list[Team]:
     """Create new teams by evolving previous teams.
 
@@ -620,17 +463,14 @@ def evolve_teams(
     Returns:
         List of evolved teams.
     """
-    if rng is None:
-        rng = np.random.default_rng()
-
     # Build team weights from scores
     teams_list = list(prev_teams)
-    team_weights = np.array([max(team_scores.get(t, 0.0), 1e-10) for t in teams_list])
+    team_weights = np.array([max(team_scores[t], 1e-10) for t in teams_list])
     team_weights = team_weights / team_weights.sum()
 
     # Normalize policy weights
     policy_list = list(policies)
-    policy_weight_arr = np.array([policy_weights.get(p, 0.0) for p in policy_list])
+    policy_weight_arr = np.array([policy_weights[p] for p in policy_list])
     if policy_weight_arr.sum() == 0:
         policy_weight_arr = np.ones(len(policy_list))
     policy_weight_arr = policy_weight_arr / policy_weight_arr.sum()
@@ -655,7 +495,7 @@ def evolve_teams(
 
             if available_policies:
                 # Build weights for available policies
-                available_weights = np.array([policy_weights.get(p, 0.0) for p in available_policies])
+                available_weights = np.array([policy_weights[p] for p in available_policies])
                 if available_weights.sum() == 0:
                     available_weights = np.ones(len(available_policies))
                 available_weights = available_weights / available_weights.sum()
@@ -686,6 +526,7 @@ def run_multi_generation_tournament(
     team_size: int,
     n_teams: int,
     n_generations: int,
+    rng: np.random.Generator,
     min_weight: float = 0.01,
     team_creation_mode: TeamCreationMode = TeamCreationMode.SAMPLE,
     initial_team_mode: InitialTeamMode = InitialTeamMode.RANDOM,
@@ -693,7 +534,6 @@ def run_multi_generation_tournament(
     team_decay: float = 1.0,
     allow_duplicate_policies: bool = False,
     allow_duplicate_teams: bool = True,
-    rng: np.random.Generator | None = None,
 ) -> MultiGenResult:
     """Run a multi-generation tournament with weighted resampling.
 
@@ -720,9 +560,6 @@ def run_multi_generation_tournament(
     Returns:
         MultiGenResult with all generation results and final weights.
     """
-    if rng is None:
-        rng = np.random.default_rng()
-
     # Initialize with uniform weights
     weights = {p: 1.0 / len(policies) for p in policies}
 
@@ -846,40 +683,6 @@ def print_generation_summary(
     for i, (policy, weight) in enumerate(sorted_weights[:top_n], 1):
         final_score = multi_result.final_result.policy_scores.get(policy, 0.0)
         print(f"  #{i}: {policy!s:20s} weight={weight:.4f} score={final_score:.4f}")
-
-
-# =============================================================================
-# Utility functions
-# =============================================================================
-
-
-def rank_correlation(
-    scores1: dict[Hashable, float],
-    scores2: dict[Hashable, float],
-) -> float:
-    """Compute Spearman rank correlation between two score dictionaries.
-
-    Only considers policies present in both dictionaries.
-    """
-    common_policies = set(scores1.keys()) & set(scores2.keys())
-    if len(common_policies) < 2:
-        return 0.0
-
-    policies = sorted(common_policies, key=str)
-    vals1 = [scores1[p] for p in policies]
-    vals2 = [scores2[p] for p in policies]
-
-    # Convert to ranks
-    def to_ranks(vals: list[float]) -> np.ndarray:
-        return np.argsort(np.argsort(vals))
-
-    ranks1 = to_ranks(vals1)
-    ranks2 = to_ranks(vals2)
-
-    # Spearman correlation
-    n = len(policies)
-    d_squared = sum((r1 - r2) ** 2 for r1, r2 in zip(ranks1, ranks2, strict=True))
-    return 1 - (6 * d_squared) / (n * (n**2 - 1))
 
 
 def print_policy_rankings(

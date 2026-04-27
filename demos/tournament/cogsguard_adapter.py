@@ -59,9 +59,6 @@ class Policy:
     def __str__(self) -> str:
         return f"{self.name}(m={self.mining},s={self.scrambling},a={self.aligning})"
 
-    def __hash__(self) -> int:
-        return hash((self.name, self.mining, self.scrambling, self.aligning))
-
 
 # Type alias for an assignment: maps each policy index to a Skill
 Assignment = tuple[Skill, ...]
@@ -140,9 +137,6 @@ class CogsTeam:
         names = "+".join(p.name for p in self.policies)
         return f"[{names}]"
 
-    def __hash__(self) -> int:
-        return hash(self.policies)
-
 
 @dataclass(frozen=True)
 class CogsEnv:
@@ -187,7 +181,7 @@ class CogsEnv:
 
 def create_policies(
     n: int,
-    rng: random.Random | None = None,
+    rng: random.Random,
     max_skill: int = 9,
     max_total_skill: int | None = None,
 ) -> list[Policy]:
@@ -200,9 +194,6 @@ def create_policies(
         max_total_skill: Maximum sum of all skills. If provided, policies are
             resampled until their total is at or below this value.
     """
-    if rng is None:
-        rng = random.Random()
-
     policies = []
     for i in range(n):
         while True:
@@ -223,11 +214,8 @@ def create_policies(
     return policies
 
 
-def create_envs(n: int, rng: random.Random | None = None) -> list[CogsEnv]:
+def create_envs(n: int, rng: random.Random) -> list[CogsEnv]:
     """Create n environments with random requirements (1-4)."""
-    if rng is None:
-        rng = random.Random()
-
     envs = []
     for i in range(n):
         env = CogsEnv(
@@ -244,12 +232,9 @@ def create_teams(
     policies: list[Policy],
     team_size: int,
     n_teams: int,
-    rng: random.Random | None = None,
+    rng: random.Random,
 ) -> list[CogsTeam]:
     """Create n_teams by sampling from policies."""
-    if rng is None:
-        rng = random.Random()
-
     teams = []
     for _ in range(n_teams):
         members = tuple(rng.sample(policies, team_size))

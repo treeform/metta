@@ -34,14 +34,6 @@ class PokerHand:
         cards_str = " ".join(str(c) for c in self.cards)
         return f"{cards_str} ({self.hand_value.rank.name})"
 
-    def __hash__(self) -> int:
-        return hash(self.cards)
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, PokerHand):
-            return False
-        return self.cards == other.cards
-
 
 @dataclass(frozen=True)
 class StandardPokerEnv:
@@ -82,17 +74,14 @@ def create_deck() -> list[Card]:
 def sample_hands(
     deck: list[Card],
     n_hands: int,
+    rng: random.Random,
     hand_size: int = 5,
-    rng: random.Random | None = None,
 ) -> list[PokerHand]:
     """Sample n_hands random poker hands from the deck.
 
     Each hand is sampled by drawing hand_size cards without replacement
     from the deck, but different hands can share cards.
     """
-    if rng is None:
-        rng = random.Random()
-
     hands = []
     for _ in range(n_hands):
         cards = tuple(rng.sample(deck, hand_size))
