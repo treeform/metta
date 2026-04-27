@@ -58,6 +58,14 @@ uv run sky exec "$CLUSTER" -d --gpus L4:4 -- \
 
 Use indexed overrides like `variants.0=... variants.1=...`; quoted JSON lists can be mangled by `sky exec`.
 
+Operational caveats:
+
+- Prefer separate `sky exec` commands; `bash -lc 'a && b && c'` is brittle here.
+- Always pass `--gpus L4:4` on dry-run and launch tasks. Without a task GPU reservation, editable CUDA builds like
+  `pufferlib-core` can fail while inferring arch flags.
+- On SkyPilot distributed runs, `config.json` may show `evaluator.evaluate_local=false`. Sandbox training does not
+  validate isolated checkpoint loading; use a separate local smoke or explicit eval command for that path.
+
 ## Verify
 
 ```bash

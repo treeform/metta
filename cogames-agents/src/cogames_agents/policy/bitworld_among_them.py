@@ -4,42 +4,17 @@ from __future__ import annotations
 
 import numpy as np
 
+from mettagrid.bitworld import (
+    BITWORLD_ACTION_COUNT,
+    BITWORLD_ACTION_NAMES,
+    SCREEN_HEIGHT,
+    SCREEN_WIDTH,
+    bitworld_action_index,
+    encode_buttons,
+)
 from mettagrid.policy.policy import AgentPolicy, MultiAgentPolicy
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.simulator import Action, AgentObservation
-
-SCREEN_WIDTH = 128
-SCREEN_HEIGHT = 128
-BUTTON_NAMES: tuple[str, ...] = ("up", "down", "left", "right", "select", "a", "b")
-BUTTON_TO_MASK: dict[str, int] = {button: 1 << idx for idx, button in enumerate(BUTTON_NAMES)}
-DIRECTION_BUTTONS: tuple[tuple[str, ...], ...] = (
-    (),
-    ("up",),
-    ("down",),
-    ("left",),
-    ("right",),
-    ("up", "left"),
-    ("up", "right"),
-    ("down", "left"),
-    ("down", "right"),
-)
-ACTION_BUTTONS: tuple[str | None, ...] = (None, "a", "b")
-
-
-def encode_buttons(buttons: tuple[str, ...]) -> int:
-    mask = 0
-    for button in buttons:
-        mask |= BUTTON_TO_MASK[button]
-    return mask
-
-
-BITWORLD_ACTION_MASKS: tuple[int, ...] = tuple(
-    encode_buttons(direction if button is None else (*direction, button))
-    for direction in DIRECTION_BUTTONS
-    for button in ACTION_BUTTONS
-)
-BITWORLD_ACTION_COUNT = len(BITWORLD_ACTION_MASKS)
-ACTION_INDEX_BY_MASK = {mask: index for index, mask in enumerate(BITWORLD_ACTION_MASKS)}
 
 TASK_RADAR_COLOR = 8
 CENTER_X = SCREEN_WIDTH // 2
@@ -50,16 +25,21 @@ ACTION_PERIOD = 24
 ACTION_WINDOW = 3
 SCOUT_PATTERN_TICKS = 36
 
-NOOP_ACTION = ACTION_INDEX_BY_MASK[0]
-A_ACTION = ACTION_INDEX_BY_MASK[BUTTON_TO_MASK["a"]]
-LEFT_ACTION = ACTION_INDEX_BY_MASK[BUTTON_TO_MASK["left"]]
-RIGHT_ACTION = ACTION_INDEX_BY_MASK[BUTTON_TO_MASK["right"]]
-UP_ACTION = ACTION_INDEX_BY_MASK[BUTTON_TO_MASK["up"]]
-DOWN_ACTION = ACTION_INDEX_BY_MASK[BUTTON_TO_MASK["down"]]
-LEFT_A_ACTION = ACTION_INDEX_BY_MASK[encode_buttons(("left", "a"))]
-RIGHT_A_ACTION = ACTION_INDEX_BY_MASK[encode_buttons(("right", "a"))]
-UP_A_ACTION = ACTION_INDEX_BY_MASK[encode_buttons(("up", "a"))]
-DOWN_A_ACTION = ACTION_INDEX_BY_MASK[encode_buttons(("down", "a"))]
+
+def _action_index(*buttons: str) -> int:
+    return bitworld_action_index(encode_buttons(buttons))
+
+
+NOOP_ACTION = _action_index()
+A_ACTION = _action_index("a")
+LEFT_ACTION = _action_index("left")
+RIGHT_ACTION = _action_index("right")
+UP_ACTION = _action_index("up")
+DOWN_ACTION = _action_index("down")
+LEFT_A_ACTION = _action_index("left", "a")
+RIGHT_A_ACTION = _action_index("right", "a")
+UP_A_ACTION = _action_index("up", "a")
+DOWN_A_ACTION = _action_index("down", "a")
 
 
 class _BitWorldAmongThemScoutAgentPolicy(AgentPolicy):
@@ -85,10 +65,9 @@ class BitWorldAmongThemScoutPolicy(MultiAgentPolicy):
 
     def __init__(self, policy_env_info: PolicyEnvInterface, device: str = "cpu", *, seed: int = 0):
         super().__init__(policy_env_info, device=device)
-        if len(policy_env_info.action_names) != BITWORLD_ACTION_COUNT:
+        if tuple(policy_env_info.action_names) != BITWORLD_ACTION_NAMES:
             raise ValueError(
-                f"BitWorld Among Them scout requires {BITWORLD_ACTION_COUNT} action names, "
-                f"got {len(policy_env_info.action_names)}"
+                f"BitWorld Among Them scout requires the {BITWORLD_ACTION_COUNT}-action BitWorld action space"
             )
         self._seed = int(seed)
         self._ticks = np.zeros(0, dtype=np.int64)
@@ -174,13 +153,17 @@ class BitWorldAmongThemScoutPolicy(MultiAgentPolicy):
         return int(np.count_nonzero(center == TASK_RADAR_COLOR)) >= 4
 
     def _with_action_button(self, action: int) -> int:
-        return {
-            NOOP_ACTION: A_ACTION,
-            LEFT_ACTION: LEFT_A_ACTION,
-            RIGHT_ACTION: RIGHT_A_ACTION,
-            UP_ACTION: UP_A_ACTION,
-            DOWN_ACTION: DOWN_A_ACTION,
-        }.get(action, action)
+        if action == NOOP_ACTION:
+            return A_ACTION
+        if action == LEFT_ACTION:
+            return LEFT_A_ACTION
+        if action == RIGHT_ACTION:
+            return RIGHT_A_ACTION
+        if action == UP_ACTION:
+            return UP_A_ACTION
+        if action == DOWN_ACTION:
+            return DOWN_A_ACTION
+        return action
 
 
 __all__ = ["BitWorldAmongThemScoutPolicy"]
