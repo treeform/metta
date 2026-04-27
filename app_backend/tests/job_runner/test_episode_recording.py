@@ -9,7 +9,7 @@ from metta.app_backend.job_runner.episode_recording import (
     finalize_successful_episode_job,
     record_job_episode,
 )
-from metta.app_backend.models.episodes import Episode, EpisodeJob, EpisodePolicy
+from metta.app_backend.models.episodes import Episode, EpisodeAgentMetric, EpisodeJob, EpisodePolicy
 from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest, JobStatus, JobType
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from mettagrid.runner.types import PureSingleEpisodeResult
@@ -110,6 +110,54 @@ def test_record_job_episode_uses_persisted_job_policy_versions(engine) -> None:
     assert episode.attributes["steps"] == 5
     assert "stats" in episode.attributes
     assert episode.attributes["stats"]["agent"] == [{}, {}]
+
+
+def test_record_job_episode_uses_canonical_agent_metrics_once(engine) -> None:
+    job_id, _policy_version_ids = _create_job_with_policy_versions(
+        engine,
+        policy_uris=["metta://policy/a", "metta://policy/b"],
+        stored_positions=[0, 1],
+    )
+    job = EpisodeJobSummary.model_validate(
+        {
+            "policy_uris": ["metta://policy/a", "metta://policy/b"],
+            "assignments": [0, 1],
+        }
+    )
+    results = PureSingleEpisodeResult(
+        rewards=[1.0, 2.0],
+        action_timeouts=[3, 4],
+        stats={
+            "game": {},
+            "agent": [
+                {"reward": 100.0, "action_timeout": 100.0, "action.move.success": 7.0},
+                {"reward": 200.0, "action_timeout": 200.0, "action.move.success": 11.0},
+            ],
+        },
+        steps=5,
+    )
+
+    with patch("metta.app_backend.job_runner.episode_recording.get_job_metrics") as mock_metrics:
+        mock_metrics.return_value = MagicMock()
+        episode_id = record_job_episode(job_id, job, results, engine)
+
+    with Session(engine) as session:
+        episode = session.get(Episode, episode_id)
+        assert episode is not None
+        assert episode.internal_id is not None
+        rows = session.exec(
+            select(EpisodeAgentMetric).where(EpisodeAgentMetric.episode_internal_id == episode.internal_id)
+        ).all()
+
+    stored_metrics = {(row.agent_id, row.metric_name): row.value for row in rows}
+    assert stored_metrics == {
+        (0, "reward"): 1.0,
+        (0, "action_timeout"): 3.0,
+        (0, "action.move.success"): 7.0,
+        (1, "reward"): 2.0,
+        (1, "action_timeout"): 4.0,
+        (1, "action.move.success"): 11.0,
+    }
 
 
 def test_record_job_episode_fails_on_incomplete_job_policy_versions(engine) -> None:

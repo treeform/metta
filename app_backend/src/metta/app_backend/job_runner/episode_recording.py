@@ -19,6 +19,7 @@ from mettagrid.runner.types import EpisodeJobSummary, PureSingleEpisodeResult
 from mettagrid.util.file import http_url
 
 logger = logging.getLogger(__name__)
+_CANONICAL_AGENT_METRICS = {"reward", "action_timeout"}
 
 
 def record_job_episode(
@@ -42,6 +43,8 @@ def record_job_episode(
         agent_metrics.append((agent_id, "reward", results.rewards[agent_id]))
         agent_metrics.append((agent_id, "action_timeout", float(results.action_timeouts[agent_id])))
         for metric_name, metric_value in results.stats["agent"][agent_id].items():
+            if metric_name in _CANONICAL_AGENT_METRICS:
+                continue
             agent_metrics.append((agent_id, metric_name, metric_value))
 
     attributes = {
