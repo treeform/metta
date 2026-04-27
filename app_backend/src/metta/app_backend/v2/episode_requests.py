@@ -126,7 +126,7 @@ def build_episode_job_spec(
         "game_engine": env_config.game_engine,
     }
     if max_steps is not None:
-        job_spec["max_steps"] = max_steps
+        job_spec["env"]["game"]["max_steps"] = max_steps
     if episode_runner_image := get_episode_runner_image_for_compat(env_config.compat_version):
         job_spec["episode_runner_image"] = episode_runner_image
     return job_spec

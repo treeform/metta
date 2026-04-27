@@ -251,12 +251,13 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
     assert env_config.config["game"]["num_agents"] == 5
 
 
-def test_v2_episode_job_spec_carries_game_engine() -> None:
+@pytest.mark.parametrize("game_engine", ["mettagrid", "bitworld"])
+def test_v2_episode_job_spec_applies_max_steps_to_env_game(game_engine: str) -> None:
     env_config = MettagridEnvConfig(
-        config_hash="bitworld",
+        config_hash=f"{game_engine}-max-steps",
         config={"game": {"num_agents": 5}},
-        game_engine="bitworld",
-        name="bitworld_among_them_5p",
+        game_engine=game_engine,
+        name=f"{game_engine}_test_env",
         compat_version=get_compat_version(),
         num_agents=5,
     )
@@ -267,9 +268,12 @@ def test_v2_episode_job_spec_carries_game_engine() -> None:
         seed=11,
         assignments=[0, 0, 0, 0, 0],
         episode_tags={"league": "among-them-internal"},
+        max_steps=30,
     )
 
-    assert job_spec["game_engine"] == "bitworld"
+    assert job_spec["game_engine"] == game_engine
+    assert job_spec["env"]["game"]["max_steps"] == 30
+    assert "max_steps" not in job_spec
 
 
 async def _get_policy_version_player_id(policy_version_id: str) -> str | None:
@@ -464,7 +468,8 @@ def test_v2_league_policy_membership_and_episode_request_flow(
                 assert job is not None
                 assert job.status == JobStatus.dispatched
                 assert job.job["assignments"] == [0, 0, 0, 0]
-                assert job.job["max_steps"] == 500
+                assert job.job["env"]["game"]["max_steps"] == 500
+                assert "max_steps" not in job.job
 
     asyncio.run(verify_dispatched_jobs())
 
