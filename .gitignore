@@ -1,4 +1,4 @@
-profiles/
+/profiles/
 eval_plots/
 /external/
 notebooks/**/resources
