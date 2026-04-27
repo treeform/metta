@@ -24,18 +24,10 @@ def _resolve_cache_paths(repo_root: Path) -> tuple[Path, Path]:
 @register_module
 class PrSimilaritySetup(SetupModule):
     name = "pr-similarity"
-    description = "Configure PR similarity MCP server (Codex & Claude)"
+    description = "Configure PR similarity MCP server (Claude & Cursor)"
 
     def dependencies(self) -> list[str]:
         return ["uv", "aws"]
-
-    def get_configuration_options(self) -> dict[str, tuple[Any, str]]:
-        return {
-            "codex_cleanup_migrated": (
-                False,
-                "Whether the one-time Codex PR similarity MCP cleanup has already run.",
-            )
-        }
 
     def check_installed(self) -> bool:
         meta_path, vectors_path = _resolve_cache_paths(self.repo_root)
@@ -46,7 +38,6 @@ class PrSimilaritySetup(SetupModule):
 
         self._ensure_cache(force)
         self._configure_claude(api_key=api_key, force=force)
-        self._run_codex_cleanup_migration()
         self._configure_cursor(api_key=api_key)
 
     def _ensure_cache(self, force: bool) -> None:
@@ -130,25 +121,6 @@ class PrSimilaritySetup(SetupModule):
             info("Configured Claude MCP server 'metta-pr-similarity'.")
         except Exception as error:  # pragma: no cover - external dependency
             warning(f"Failed to configure Claude MCP server: {error}")
-
-    def _run_codex_cleanup_migration(self) -> None:
-        if self.get_setting("codex_cleanup_migrated", False):
-            debug("Codex PR similarity MCP cleanup already ran. Skipping.")
-            return
-
-        codex_executable = shutil.which("codex")
-        if not codex_executable:
-            debug("Codex CLI not found on PATH. Skipping PR similarity Codex MCP cleanup.")
-            return
-
-        for name in ("metta-pr-similarity", "metta-pr-similarity-mcp"):
-            self.run_command(
-                [codex_executable, "mcp", "remove", name],
-                check=False,
-                capture_output=False,
-            )
-        self.set_setting("codex_cleanup_migrated", True)
-        info("Removed legacy Codex PR similarity MCP registrations.")
 
     def _configure_cursor(self, *, api_key: Optional[str]) -> None:
         if not api_key:

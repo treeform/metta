@@ -1085,7 +1085,6 @@ Based on git history analysis as of January 2026:
 
 | Item                    | Evidence                   | Notes                                            |
 | ----------------------- | -------------------------- | ------------------------------------------------ |
-| `_load_legacy_cache()`  | In pr_similarity.py        | Cache migration still in codebase                |
 | Old policy URI format   | Warning in play.py         | "Using policy from deprecated-format policy uri" |
 | logit_kickstarter       | TODO comment               | "we should do this without reshaping"            |
 | Hydra/OmegaConf configs | Being replaced by Pydantic | Transition ongoing                               |

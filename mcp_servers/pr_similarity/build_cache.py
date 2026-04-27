@@ -225,59 +225,26 @@ def load_existing_cache(path: Path) -> Tuple[Dict[int, EmbeddingRecord], Dict[st
         vectors = payload["vectors"]
         vector_by_pr = {int(pr): vectors[index].tolist() for index, pr in enumerate(pr_numbers)}
 
-        metadata = {
-            "model": data.get("model", DEFAULT_MODEL),
-            "task_type": data.get("task_type", TASK_TYPE),
-        }
+        metadata = {"model": data["model"], "task_type": data["task_type"]}
 
         entries: Dict[int, EmbeddingRecord] = {}
-        for item in data.get("entries", []):
+        for item in data["entries"]:
             pr_number = int(item["pr_number"])
-            vector = vector_by_pr.get(pr_number)
-            if vector is None:
-                continue
             record = EmbeddingRecord(
                 pr_number=pr_number,
-                vector=vector,
-                title=item.get("title", ""),
-                description=item.get("description", ""),
-                author=item.get("author", ""),
-                additions=int(item.get("additions", 0)),
-                deletions=int(item.get("deletions", 0)),
-                files_changed=int(item.get("files_changed", 0)),
-                commit_sha=item.get("commit_sha", ""),
-                authored_at=item.get("authored_at", ""),
+                vector=vector_by_pr[pr_number],
+                title=str(item["title"]),
+                description=str(item["description"]),
+                author=str(item["author"]),
+                additions=int(item["additions"]),
+                deletions=int(item["deletions"]),
+                files_changed=int(item["files_changed"]),
+                commit_sha=str(item["commit_sha"]),
+                authored_at=str(item["authored_at"]),
                 merged_at=_require_merged_at(item),
             )
             entries[pr_number] = record
 
-        return entries, metadata
-
-    if path.exists():
-        with path.open("r", encoding="utf-8") as handle:
-            data = json.load(handle)
-
-        metadata = {
-            "model": data.get("model", DEFAULT_MODEL),
-            "task_type": data.get("task_type", TASK_TYPE),
-        }
-
-        entries: Dict[int, EmbeddingRecord] = {}
-        for item in data.get("entries", []):
-            record = EmbeddingRecord(
-                pr_number=int(item["pr_number"]),
-                vector=list(item["vector"]),
-                title=item.get("title", ""),
-                description=item.get("description", ""),
-                author=item.get("author", ""),
-                additions=int(item.get("additions", 0)),
-                deletions=int(item.get("deletions", 0)),
-                files_changed=int(item.get("files_changed", 0)),
-                commit_sha=item.get("commit_sha", ""),
-                authored_at=item.get("authored_at", ""),
-                merged_at=_require_merged_at(item),
-            )
-            entries[record.pr_number] = record
         return entries, metadata
 
     return {}, {"model": DEFAULT_MODEL, "task_type": TASK_TYPE}
@@ -380,7 +347,7 @@ def download_cache_from_s3(
 ) -> bool:
     """Download PR embedding cache from S3 if it doesn't exist locally.
 
-    Returns True if cache was downloaded or already exists, False if download failed.
+    Returns True if cache was downloaded or already exists, False if S3 reports a client error.
     """
     meta_path, vectors_path = resolve_cache_paths(cache_path)
 
@@ -401,9 +368,6 @@ def download_cache_from_s3(
         else:
             print(f"Error downloading cache from S3: {e}")
         return False
-    except Exception as e:
-        print(f"Unable to download PR similarity cache: {e}")
-        return False
 
 
 def upload_cache_to_s3(cache_path: Path, bucket: str = "softmax-public", prefix: str = "pr-cache/") -> None:
@@ -413,13 +377,10 @@ def upload_cache_to_s3(cache_path: Path, bucket: str = "softmax-public", prefix:
     if not meta_path.exists() or not vectors_path.exists():
         raise FileNotFoundError(f"Cache files not found: {meta_path} or {vectors_path}")
 
-    try:
-        s3 = boto3.client("s3")
-        s3.upload_file(str(meta_path), bucket, prefix + meta_path.name)
-        s3.upload_file(str(vectors_path), bucket, prefix + vectors_path.name)
-        print(f"Uploaded cache to s3://{bucket}/{prefix}")
-    except Exception as e:
-        raise RuntimeError(f"Failed to upload cache to S3: {e}") from e
+    s3 = boto3.client("s3")
+    s3.upload_file(str(meta_path), bucket, prefix + meta_path.name)
+    s3.upload_file(str(vectors_path), bucket, prefix + vectors_path.name)
+    print(f"Uploaded cache to s3://{bucket}/{prefix}")
 
 
 def _get_api_key() -> str:
@@ -428,14 +389,8 @@ def _get_api_key() -> str:
     if api_key:
         return api_key
 
-    # Try AWS Secrets Manager
-    try:
-        client = boto3.client("secretsmanager", region_name="us-east-1")
-        return client.get_secret_value(SecretId="GEMINI-API-KEY")["SecretString"].strip()
-    except Exception as e:
-        raise EnvironmentError(
-            f"Set {API_KEY_ENV} environment variable or ensure AWS Secrets Manager access to 'GEMINI-API-KEY': {e}"
-        ) from e
+    client = boto3.client("secretsmanager", region_name="us-east-1")
+    return client.get_secret_value(SecretId="GEMINI-API-KEY")["SecretString"].strip()
 
 
 def main() -> None:

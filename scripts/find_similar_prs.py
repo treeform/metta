@@ -101,7 +101,7 @@ def main() -> None:
         cache_path=args.cache_path,
         model_override=args.model,
         api_key=api_key,
-        min_authored_at=min_date,
+        min_merged_at=min_date,
     )
     model_name = args.model or metadata.model or "<unknown>"
 

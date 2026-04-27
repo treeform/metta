@@ -93,13 +93,10 @@ def build_context() -> ServerContext:
     task_type = PR_SIMILARITY.TASK_FALLBACK
 
     if meta_path.exists() and vectors_path.exists():
-        try:
-            metadata, records = load_cache(cache_path)
-            del records
-            default_model = metadata.model
-            task_type = metadata.task_type
-        except Exception as error:
-            logging.getLogger(__name__).warning("Failed to read cache metadata: %s", error)
+        metadata, records = load_cache(cache_path)
+        del records
+        default_model = metadata.model
+        task_type = metadata.task_type
     else:
         raise FileNotFoundError(f"Embedding cache not found: {meta_path} / {vectors_path}")
 
@@ -214,9 +211,7 @@ def build_server(context: ServerContext) -> Server:
         model_override = arguments.get("model")
         api_key_override = arguments.get("api_key")
         min_merged_at_arg = arguments.get("min_merged_at")
-        if min_merged_at_arg is None:
-            min_merged_at_arg = arguments.get("min_authored_at")  # legacy name
-        min_authored_at = None
+        min_merged_at = None
         min_merged_at_text: str | None = None
         if min_merged_at_arg is not None:
             min_merged_at_text = str(min_merged_at_arg).strip()
@@ -232,7 +227,7 @@ def build_server(context: ServerContext) -> Server:
                     ]
                 if parsed_min.tzinfo is None:
                     parsed_min = parsed_min.replace(tzinfo=timezone.utc)
-                min_authored_at = parsed_min
+                min_merged_at = parsed_min
         api_key_candidate = None
         if api_key_override is not None:
             api_key_candidate = str(api_key_override).strip()
@@ -253,7 +248,7 @@ def build_server(context: ServerContext) -> Server:
                 cache_path=context.cache_path,
                 model_override=model_override,
                 api_key=api_key,
-                min_authored_at=min_authored_at,
+                min_merged_at=min_merged_at,
             )
         except Exception as error:  # pragma: no cover - surface error to caller
             logging.getLogger(__name__).exception("Failed to compute similar PRs")

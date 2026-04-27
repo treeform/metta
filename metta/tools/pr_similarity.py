@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Sequence, Tuple, cast
+from typing import Iterable, List, Sequence, Tuple, cast
 
 import numpy as np
 from google import genai
@@ -39,16 +39,6 @@ class EmbeddingRecord:
     merged_at: str
 
 
-def _require_merged_at(entry: Dict[str, Any]) -> str:
-    merged_at = entry.get("merged_at")
-    if not merged_at:
-        raise ValueError(
-            "Embedding cache entry is missing 'merged_at'. Rebuild the cache with "
-            "`python mcp_servers/pr_similarity/build_cache.py`.",
-        )
-    return str(merged_at)
-
-
 def _parse_iso_datetime(value: str | None) -> datetime | None:
     if not value:
         return None
@@ -61,7 +51,7 @@ def _parse_iso_datetime(value: str | None) -> datetime | None:
     return timestamp
 
 
-def _coerce_min_authored_at(value: datetime | str | None) -> datetime | None:
+def _coerce_min_merged_at(value: datetime | str | None) -> datetime | None:
     if value is None:
         return None
     if isinstance(value, datetime):
@@ -70,7 +60,7 @@ def _coerce_min_authored_at(value: datetime | str | None) -> datetime | None:
         try:
             result = datetime.fromisoformat(value)
         except ValueError as error:
-            raise ValueError("min_authored_at must be a valid ISO 8601 timestamp.") from error
+            raise ValueError("min_merged_at must be a valid ISO 8601 timestamp.") from error
     if result.tzinfo is None:
         result = result.replace(tzinfo=timezone.utc)
     return result
@@ -90,45 +80,6 @@ def resolve_cache_paths(path: Path) -> Tuple[Path, Path]:
     return meta_path, vectors_path
 
 
-def _load_legacy_cache(path: Path) -> Tuple[CacheMetadata, List[EmbeddingRecord]]:
-    with path.open("r", encoding="utf-8") as handle:
-        data = json.load(handle)
-
-    metadata = CacheMetadata(
-        model=data.get("model"),
-        task_type=data.get("task_type", TASK_FALLBACK),
-    )
-
-    entries: List[EmbeddingRecord] = []
-    for item in data.get("entries", []):
-        vector_data = item.get("vector")
-        if vector_data is None:
-            raise ValueError(
-                "Legacy embedding cache is missing inline vector data. "
-                "Make sure both JSON and NPZ files from the new format are present.",
-            )
-        entries.append(
-            EmbeddingRecord(
-                pr_number=int(item["pr_number"]),
-                title=item.get("title", ""),
-                description=item.get("description", ""),
-                author=item.get("author", ""),
-                additions=int(item.get("additions", 0)),
-                deletions=int(item.get("deletions", 0)),
-                files_changed=int(item.get("files_changed", 0)),
-                commit_sha=item.get("commit_sha", ""),
-                authored_at=item.get("authored_at", ""),
-                vector=list(vector_data),
-                merged_at=_require_merged_at(item),
-            ),
-        )
-
-    if not entries:
-        raise ValueError(f"No embedding entries found in cache {path}")
-
-    return metadata, entries
-
-
 def load_cache(path: Path) -> Tuple[CacheMetadata, List[EmbeddingRecord]]:
     meta_path, vectors_path = resolve_cache_paths(path)
     if meta_path.exists() and vectors_path.exists():
@@ -136,8 +87,8 @@ def load_cache(path: Path) -> Tuple[CacheMetadata, List[EmbeddingRecord]]:
             data = json.load(handle)
 
         metadata = CacheMetadata(
-            model=data.get("model"),
-            task_type=data.get("task_type", TASK_FALLBACK),
+            model=data["model"],
+            task_type=data["task_type"],
         )
 
         payload = np.load(vectors_path)
@@ -146,24 +97,21 @@ def load_cache(path: Path) -> Tuple[CacheMetadata, List[EmbeddingRecord]]:
         vector_by_pr = {int(pr): vectors[index].tolist() for index, pr in enumerate(pr_numbers)}
 
         entries: List[EmbeddingRecord] = []
-        for item in data.get("entries", []):
+        for item in data["entries"]:
             pr_number = int(item["pr_number"])
-            vector = vector_by_pr.get(pr_number)
-            if vector is None:
-                continue
             entries.append(
                 EmbeddingRecord(
                     pr_number=pr_number,
-                    title=item.get("title", ""),
-                    description=item.get("description", ""),
-                    author=item.get("author", ""),
-                    additions=int(item.get("additions", 0)),
-                    deletions=int(item.get("deletions", 0)),
-                    files_changed=int(item.get("files_changed", 0)),
-                    commit_sha=item.get("commit_sha", ""),
-                    authored_at=item.get("authored_at", ""),
-                    vector=vector,
-                    merged_at=_require_merged_at(item),
+                    title=item["title"],
+                    description=item["description"],
+                    author=item["author"],
+                    additions=int(item["additions"]),
+                    deletions=int(item["deletions"]),
+                    files_changed=int(item["files_changed"]),
+                    commit_sha=item["commit_sha"],
+                    authored_at=item["authored_at"],
+                    vector=vector_by_pr[pr_number],
+                    merged_at=item["merged_at"],
                 ),
             )
 
@@ -171,9 +119,6 @@ def load_cache(path: Path) -> Tuple[CacheMetadata, List[EmbeddingRecord]]:
             raise ValueError(f"No embedding entries found in cache {vectors_path}")
 
         return metadata, entries
-
-    if meta_path.exists():
-        return _load_legacy_cache(meta_path)
 
     raise FileNotFoundError(f"Embedding cache not found: {meta_path} / {vectors_path}")
 
@@ -233,13 +178,13 @@ def find_similar_prs(
     model_override: str | None = None,
     api_key: str | None = None,
     client: genai.Client | None = None,
-    min_authored_at: datetime | str | None = None,
+    min_merged_at: datetime | str | None = None,
 ) -> Tuple[CacheMetadata, List[Tuple[float, EmbeddingRecord]]]:
     if top_k <= 0:
         raise ValueError("top_k must be greater than zero.")
 
     metadata, records = load_cache(cache_path)
-    min_date = _coerce_min_authored_at(min_authored_at)
+    min_date = _coerce_min_merged_at(min_merged_at)
     if min_date is not None:
         filtered_records: List[EmbeddingRecord] = []
         for record in records:
