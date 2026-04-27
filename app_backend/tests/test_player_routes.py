@@ -423,6 +423,48 @@ def test_patch_player_rejects_empty_name(
     assert response.status_code == 400, response.text
 
 
+def test_set_default_player_updates_default(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    alpha = _create_player(test_client, regular_headers, "alpha")
+    test_client.get("/players", headers=regular_headers)
+    beta = _create_player(test_client, regular_headers, "beta")
+
+    response = test_client.post(
+        f"/players/{beta['id']}/default",
+        headers=regular_headers,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == beta["id"]
+    assert response.json()["is_default"] is True
+
+    players = test_client.get("/players", headers=regular_headers).json()
+    assert [(player["id"], player["is_default"]) for player in players] == [
+        (beta["id"], True),
+        (alpha["id"], False),
+    ]
+
+
+def test_set_default_player_rejects_non_owner(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    from metta.app_backend.auth import AuthContext  # noqa: PLC0415
+    from metta.app_backend.test_support.client_adapter import get_user_headers  # noqa: PLC0415
+
+    player = _create_player(test_client, regular_headers, "alpha")
+    other_headers = get_user_headers(
+        AuthContext(id="other@example.com", email="other@example.com", is_softmax_team_member=False)
+    )
+
+    response = test_client.post(
+        f"/players/{player['id']}/default",
+        headers=other_headers,
+    )
+    assert response.status_code == 404
+
+
 def test_patch_player_rejects_non_owner(
     test_client: TestClient,
     regular_headers: dict[str, str],

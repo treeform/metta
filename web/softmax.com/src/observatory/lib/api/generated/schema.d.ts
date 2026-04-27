@@ -1267,6 +1267,23 @@ export interface paths {
     patch: operations["rename_player_players__player_id__patch"];
     trace?: never;
   };
+  "/players/{player_id}/default": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Set Default Player */
+    post: operations["set_default_player_players__player_id__default_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/players/{player_id}/credentials": {
     parameters: {
       query?: never;
@@ -7634,6 +7651,37 @@ export interface operations {
         "application/json": components["schemas"]["PlayerRenameRequest"];
       };
     };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlayerResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  set_default_player_players__player_id__default_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        player_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {

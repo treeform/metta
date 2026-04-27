@@ -492,7 +492,7 @@ export function SubmitCard({
     <CardShell onClick={() => goLeague(league.id)} className="">
       <LeagueEyebrowLink league={league} />
       <div className="text-[15px] text-[var(--ink)]">
-        Upload a policy first to submit.
+        Upload a policy first to submit
       </div>
       {ownPolicies.length === 0 ? (
         <div className="text-[12px] text-[var(--fg-muted)] italic">

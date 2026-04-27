@@ -53,7 +53,6 @@ type TabConfig = {
   navPosition?: "top" | "bottom";
   component: () => ReactElement;
   subtitle: (data: V2ExplorerData | null) => string;
-  ownHeader?: boolean;
 };
 
 function LoadingSkeleton() {
@@ -133,7 +132,6 @@ const TABS: TabConfig[] = [
     navPosition: "top",
     component: YouTab,
     subtitle: () => "Your players, policies, submissions, and activity",
-    ownHeader: true,
   },
   {
     key: "overview",
@@ -411,13 +409,17 @@ export function V2Explorer() {
         selectedPlayer={selectedPlayer}
         onSelectPlayer={setSelectedPlayerId}
         onPlayerCreated={onPlayerCreated}
+        onDefaultChanged={(player) => {
+          setSelectedPlayerId(player.id);
+          myState.refresh();
+          void refreshData();
+        }}
       />
     );
   }
 
   function renderPageHeader(): ReactNode {
     if (detail) return null;
-    if (activeTabConfig.ownHeader) return null;
     return (
       <PageTitle
         title={activeTabConfig.titleLabel ?? activeTabConfig.label}
@@ -507,13 +509,7 @@ export function V2Explorer() {
       </aside>
 
       <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--bg)]">
-        <div
-          className={clsx(
-            activeTabConfig.ownHeader && !detail
-              ? ""
-              : "mx-auto max-w-[1280px] space-y-6 px-8 py-8",
-          )}
-        >
+        <div className="mx-auto max-w-[1280px] space-y-6 px-8 py-8">
           {renderPageHeader()}
 
           {error ? (

@@ -257,8 +257,8 @@
   cursor: pointer;
 }
 .observatory-v2 .standing-card:hover {
-  background: color-mix(in srgb, var(--surface-alt) 72%, var(--bg));
-  border-left-color: var(--border-strong);
+  background: color-mix(in srgb, var(--surface-alt) 46%, var(--bg));
+  border-left-color: color-mix(in srgb, var(--border-strong) 65%, transparent);
 }
 
 .observatory-v2 .navitem:hover {

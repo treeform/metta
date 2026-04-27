@@ -4,7 +4,13 @@ import { globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  globalIgnores(["dist", ".next", "next-env.d.ts", "node_modules"]),
+  globalIgnores([
+    "dist",
+    ".next",
+    "next-env.d.ts",
+    "node_modules",
+    "src/generated",
+  ]),
   {
     name: "eslint",
     files: ["**/*.ts"],

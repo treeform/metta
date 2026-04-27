@@ -208,6 +208,44 @@ def create_players_router() -> APIRouter:
             await session.refresh(player)
         return PlayerResponse.from_model(player)
 
+    @router.post("/players/{player_id}/default")
+    @timed_http_handler
+    async def set_default_player(
+        player_id: PlayerId,
+        user: AuthContext = DIRECT_USER_AUTH,
+    ) -> PlayerResponse:
+        async with db_session() as session:
+            player = (
+                await session.execute(
+                    select(Player)
+                    .where(Player.player_id == player_id)
+                    .where(Player.owner_user_id == user.id)
+                    .where(col(Player.disabled_at).is_(None))
+                )
+            ).scalar_one_or_none()
+            if player is None:
+                raise HTTPException(status_code=404, detail=f"Player {player_id} not found")
+
+            current_defaults = (
+                (
+                    await session.execute(
+                        select(Player).where(Player.owner_user_id == user.id).where(col(Player.is_default).is_(True))
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for current_default in current_defaults:
+                current_default.is_default = False
+                session.add(current_default)
+            await session.flush()
+
+            player.is_default = True
+            session.add(player)
+            await session.commit()
+            await session.refresh(player)
+        return PlayerResponse.from_model(player)
+
     @router.get("/players/{player_id}/credentials")
     @timed_http_handler
     async def list_player_credentials(
