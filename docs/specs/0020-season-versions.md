@@ -87,7 +87,7 @@ Location: `app_backend/tournament/scripts/roll_season.py`
 - `GET /seasons/{name}/versions` lists all versions
 - `cogames leaderboard beta-cogsguard` shows canonical
 - `cogames leaderboard beta-cogsguard:v2` shows version 2
-- `cogames seasons beta-cogsguard --versions` lists versions
+- `cogames season versions beta-cogsguard` lists versions
 
 ### Migration
 

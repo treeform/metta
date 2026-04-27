@@ -333,9 +333,9 @@ and resource-sharing mechanics.
 ### CLI Commands
 
 ```bash
-cogames list-missions          # Show available missions
-cogames play <mission>         # Interactive play
-cogames evaluate <mission>     # Run evaluation suite
+cogames missions               # Show available missions
+cogames play -m <mission>      # Interactive play
+cogames run -m <mission>       # Run evaluation suite
 cogames submit <policy>        # Submit to leaderboard
 cogames leaderboard            # View rankings
 ```
@@ -1135,9 +1135,9 @@ metta pytest tests/   # Run tests
 metta lint            # Run linters
 
 # CoGames CLI
-cogames list-missions
-cogames play <mission>
-cogames evaluate <mission>
+cogames missions
+cogames play -m <mission>
+cogames run -m <mission>
 cogames submit <policy>
 
 # SkyPilot

@@ -56,6 +56,6 @@ Run these steps from repo root:
 ## Operational Rules
 
 - Execute commands directly; do not ask for permission unless blocked by missing credentials.
-- If login/auth fails, run `uv run cogames login` and continue.
+- If login/auth fails, run `uv run cogames auth login` and continue.
 - If a command fails, fix and retry; do not silently skip required steps.
 - Keep everything explicit and reproducible in the final report.

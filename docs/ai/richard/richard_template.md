@@ -226,10 +226,10 @@ Notes:
 
 ### /cogames-train
 
-- Intent: Run a quick `cogames train` for a specified mission/variants.
-- Typical ask: "Give me a full cogames train command with more missions."
+- Intent: Run a quick `cogames tutorial train` for a specified mission/variants.
+- Typical ask: "Give me a full cogames tutorial train command with more missions."
 - Template:
-  - Run `uv run cogames train --mission <mission> --variant <v1> ...`.
+  - Run `uv run cogames tutorial train --mission <mission> --variant <v1> ...`.
   - Report key metrics and issues.
 
 ### /cogames-play

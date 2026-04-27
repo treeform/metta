@@ -57,11 +57,11 @@ Auto-generated from typer CLI.
 
 | Command               | Description                         |
 | --------------------- | ----------------------------------- |
-| `cogames login`       | Authenticate with tournament server |
+| `cogames auth login`  | Authenticate with tournament server |
 | `cogames upload`      | Upload a policy to the server       |
 | `cogames submit`      | Submit a policy to a tournament     |
 | `cogames submissions` | View your tournament submissions    |
-| `cogames seasons`     | List available tournament seasons   |
+| `cogames season list` | List available tournament seasons   |
 | `cogames leaderboard` | View tournament leaderboard         |
 
 ## Installing from Source

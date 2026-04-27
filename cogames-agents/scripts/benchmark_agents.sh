@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# benchmark_agents.sh — Run each registered scripted agent through cogames eval
+# benchmark_agents.sh — Run each registered scripted agent through cogames run
 # on machina1/cogsguard_arena maps and collect results.
 #
 # Usage:

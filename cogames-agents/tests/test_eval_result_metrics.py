@@ -192,7 +192,7 @@ def test_compare_agents_runs_as_standalone_script_without_install() -> None:
     result = _run_script_without_site("compare_agents.py", "--help")
 
     assert result.returncode == 0, result.stderr
-    assert "Compare cogames eval results." in result.stdout
+    assert "Compare cogames run results." in result.stdout
 
 
 def test_regression_check_runs_as_standalone_script_without_install() -> None:

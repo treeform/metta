@@ -42,7 +42,7 @@ On this branch, MPS requests use multiprocessing on macOS (CUDA and MPS are allo
 counts:
 
 ```bash
-cogames train -m training_facility_1 --device mps --num-workers 4 --parallel-envs 64
+cogames tutorial train -m training_facility_1 --device mps --num-workers 4 --parallel-envs 64
 ```
 
 If this crashes or hangs, try:
@@ -55,11 +55,11 @@ If this crashes or hangs, try:
 Commands (same params, 50k steps):
 
 ```bash
-/usr/bin/time -p cogames train -m cogsguard_arena.basic \
+/usr/bin/time -p cogames tutorial train -m cogsguard_arena.basic \
   --device mps --num-workers 2 --parallel-envs 8 --vector-batch-size 8 \
   --batch-size 256 --minibatch-size 256 --steps 50000
 
-/usr/bin/time -p cogames train -m cogsguard_arena.basic \
+/usr/bin/time -p cogames tutorial train -m cogsguard_arena.basic \
   --device cpu --num-workers 2 --parallel-envs 8 --vector-batch-size 8 \
   --batch-size 256 --minibatch-size 256 --steps 50000
 ```

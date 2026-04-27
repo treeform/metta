@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Post-process cogames eval JSON output with derived observability metrics.
+"""Post-process cogames run JSON output with derived observability metrics.
 
-This script wraps ``cogames eval --format json`` output and computes metrics
+This script wraps ``cogames run --format json`` output and computes metrics
 that the core eval pipeline does not provide, including:
 
 - Per-policy reward variance, std-dev, min, max, and confidence intervals
@@ -11,10 +11,10 @@ that the core eval pipeline does not provide, including:
 Usage:
 
   # Pipe eval output directly:
-  cogames eval -m arena -p role --format json | python enrich_eval_output.py
+  cogames run -m arena -p role --format json | python enrich_eval_output.py
 
   # Or from a saved file:
-  cogames eval -m arena -p role --format json > eval.json
+  cogames run -m arena -p role --format json > eval.json
   python enrich_eval_output.py --input eval.json
 
   # Save enriched output:

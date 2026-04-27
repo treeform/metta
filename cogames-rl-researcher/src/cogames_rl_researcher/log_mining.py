@@ -37,7 +37,7 @@ AUTH_MARKERS = (
     "token",
     "unauthorized",
     "forbidden",
-    "run: cogames login",
+    "run: cogames auth login",
 )
 COGAMES_COMMAND_PATTERN = re.compile(r"(cogames(?:\s+[^\n\r]+)?)")
 

@@ -435,7 +435,7 @@ NODE
 
 ### How authentication works in `cogames` CLI
 
-Auth works by user typing in `cogames login`, which opens a browser window to the `softmax.com` service at `/cli-login`, which helps mint a machine token to use in the `softmax.com` database, and that the CLI stores.
+Auth works by user typing in `cogames auth login`, which opens a browser window to the `softmax.com` service at `/cli-login`, which helps mint a machine token to use in the `softmax.com` database, and that the CLI stores.
 
 Then the `cogames` CLI makes requests to the observatory API directly at `https://api.observatory.softmax-research.net` by setting the `X-Auth-Token` header. The observatory service then calls `/api/validate` in the `softmax.com` service which validates the token.
 
@@ -460,7 +460,7 @@ If the token was minted by a local login server, local Observatory must validate
 Common flow:
 
 ```bash
-uv run cogames login \
+uv run cogames auth login \
   --login-server https://<your-ngrok-domain>/api \
   --force
 ```
@@ -468,7 +468,7 @@ uv run cogames login \
 Manual/agent-friendly flow:
 
 ```bash
-uv run cogames login \
+uv run cogames auth login \
   --login-server https://<your-ngrok-domain>/api \
   --force \
   --no-browser

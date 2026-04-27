@@ -209,10 +209,10 @@ class TournamentAPI:
 
 
 def get_auth_token() -> str:
-    """Get authentication token from cogames login."""
+    """Get authentication token from cogames auth login."""
     token = load_token(token_kind=TokenKind.COGAMES, server=LOGIN_SERVER)
     if not token:
-        console.print("[red]Not logged in. Run 'cogames login' first.[/red]")
+        console.print("[red]Not logged in. Run 'cogames auth login' first.[/red]")
         sys.exit(1)
     return token
 

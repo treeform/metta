@@ -42,7 +42,7 @@ uv run python cogames-agents/scripts/compare_agents.py "$(ls -dt "$OUTDIR"/* | h
 4. If the user cares about the live tournament surface, pull the current leaderboard after confirming the active season.
 
 ```bash
-uv run cogames seasons
+uv run cogames season list
 uv run cogames leaderboard --season <season>
 ```
 

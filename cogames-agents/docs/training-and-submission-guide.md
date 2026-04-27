@@ -102,13 +102,13 @@ approach produced the best results in prior experiments.
 
 ```bash
 # BC training with smart-gear teacher
-uv run cogames train -m cogsguard_arena.basic \
+uv run cogames tutorial train -m cogsguard_arena.basic \
   --steps 5000000000 \
   --batch-size 2097152 \
   -p lstm
 
 # Smaller local test
-uv run cogames train -m cogsguard_arena.basic \
+uv run cogames tutorial train -m cogsguard_arena.basic \
   --steps 1000000 \
   --batch-size 4096 \
   --device cpu
@@ -366,7 +366,7 @@ The `cogames` CLI handles the full upload-submit-leaderboard flow.
 
 ```bash
 # Authenticate (one-time)
-uv run cogames login
+uv run cogames auth login
 ```
 
 ### Upload a Policy
@@ -408,7 +408,7 @@ uv run cogames submit my-policy:v3 --season beta-cogsguard
 uv run cogames submissions
 
 # View available seasons
-uv run cogames seasons
+uv run cogames season list
 
 # View leaderboard
 uv run cogames leaderboard --season beta-cogsguard
@@ -461,7 +461,7 @@ python tools/run.py recipes.experiment.cogsguard.train \
 ### Recipe: Quick Local Validation
 
 ```bash
-uv run cogames train -m cogsguard_arena.basic --steps 100000 --batch-size 4096 --device cpu
+uv run cogames tutorial train -m cogsguard_arena.basic --steps 100000 --batch-size 4096 --device cpu
 ```
 
 ### Tuning Parameters

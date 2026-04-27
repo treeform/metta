@@ -10,7 +10,7 @@
 ### Authentication
 
 ```bash
-cogames login
+cogames auth login
 ```
 
 - Opens browser-based authentication flow against `https://softmax.com/api`
@@ -187,10 +187,10 @@ Returns: rank, policy name:version, score, and match count.
 ### View Available Seasons
 
 ```bash
-cogames seasons
+cogames season list
 
 # JSON
-cogames seasons --json
+cogames season list --json
 ```
 
 Returns: season name, description, and pool names.
@@ -321,10 +321,10 @@ The tournament system tracks:
 
 ```bash
 # 1. Authenticate (one-time)
-cogames login
+cogames auth login
 
 # 2. Train a policy (on mettabox or locally)
-cogames train -m cogsguard_arena.basic --steps 5000000000 --batch-size 2097152 -p lstm
+cogames tutorial train -m cogsguard_arena.basic --steps 5000000000 --batch-size 2097152 -p lstm
 
 # 3. Evaluate locally before uploading
 cogames scrimmage -m cogsguard_arena.basic -p ./train_dir/my-run -e 50
@@ -414,7 +414,7 @@ Error: 401 Unauthorized
 Re-authenticate:
 
 ```bash
-cogames login --force
+cogames auth login --force
 ```
 
 ### No Matches Appearing

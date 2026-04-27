@@ -1,22 +1,21 @@
-# CoGames Eval Command Internals
+# CoGames Run Command Internals
 
-Analysis of the `cogames eval` (aka `cogames scrimmage`) command implementation in the metta codebase. This document
+Analysis of the `cogames run` and `cogames scrimmage` command implementation in the metta codebase. This document
 covers the eval pipeline architecture, metrics collection, output formats, and identifies observability gaps relevant to
 leaderboard optimization.
 
-## 1. Eval Command Implementation and Flags
+## 1. Run Command Implementation and Flags
 
 ### Entry Point
 
-The eval command is defined in `packages/cogames/src/cogames/main.py` (lines 1150-1331). It is registered under three
+The evaluation command is defined in `packages/cogames/src/cogames/main.py` (lines 1150-1331). It is registered under two
 names:
 
-- `cogames scrimmage` -- primary name (single-policy evaluation)
-- `cogames eval` -- hidden alias
-- `cogames evaluate` -- hidden alias
+- `cogames run` -- multi-policy evaluation
+- `cogames scrimmage` -- single-policy evaluation
 
-The `scrimmage` variant enforces exactly one `--policy` with no proportion split. The `eval`/`evaluate` aliases accept
-multiple policies and are equivalent to `cogames run` for multi-policy evaluation.
+The `scrimmage` variant enforces exactly one `--policy` with no proportion split. `cogames run` accepts multiple
+policies for multi-policy evaluation.
 
 The CLI framework is **Typer** with Rich console output.
 
@@ -25,7 +24,6 @@ The CLI framework is **Typer** with Rich console output.
 | Flag                  | Short | Default      | Description                                                                     |
 | --------------------- | ----- | ------------ | ------------------------------------------------------------------------------- |
 | `--mission`           | `-m`  | required     | Missions to evaluate (supports wildcards)                                       |
-| `--mission-set`       | `-S`  |              | Predefined set: `integrated_evals`, `spanning_evals`, `diagnostic_evals`, `all` |
 | `--cogs`              | `-c`  | from mission | Number of agents                                                                |
 | `--variant`           | `-v`  |              | Mission variant (repeatable)                                                    |
 | `--policy`            | `-p`  | required     | Policy spec (repeatable, supports proportions)                                  |
@@ -34,7 +32,7 @@ The CLI framework is **Typer** with Rich console output.
 | `--seed`              |       | 42           | RNG seed                                                                        |
 | `--map-seed`          |       | same as seed | MapGen seed for procedural maps                                                 |
 | `--action-timeout-ms` |       | 250          | Max ms per action before noop                                                   |
-| `--format`            | `-f`  | (tables)     | Output format: `yaml` or `json`                                                 |
+| `--format`            |       | (tables)     | Output format: `yaml` or `json`                                                 |
 | `--save-replay-dir`   |       |              | Directory to save replay files                                                  |
 
 ### Policy Spec Format
@@ -174,7 +172,7 @@ evaluation.
 
 Wandb integration exists only in:
 
-- The **training pipeline** (`cogames train`) -- logs training curves, losses, and periodic eval metrics during
+- The **training pipeline** (`cogames tutorial train`) -- logs training curves, losses, and periodic eval metrics during
   training.
 
 This is a significant observability gap. Eval results are ephemeral unless captured via `--format json` to a file.
@@ -200,7 +198,7 @@ This is a significant observability gap. Eval results are ephemeral unless captu
 1. **Post-process JSON output** -- parse `--format json` output and compute derived metrics (variance, composite scores,
    win rates).
 
-2. **Wrapper script** -- invoke `cogames eval --format json`, capture output, enrich with additional analysis,
+2. **Wrapper script** -- invoke `cogames run --format json`, capture output, enrich with additional analysis,
    optionally log to wandb.
 
 3. **Leverage existing trace modules** -- our `role_trace`, `rollout_trace`, and `prereq_trace` modules already capture

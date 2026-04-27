@@ -13,7 +13,7 @@ Submit a scripted or trained policy to a CoGames tournament after proving it loa
 
 1. Detect the policy from args, branch, or repo contents. Use `uv run cogames policies` when unsure.
 2. Choose submission name `<git-user>.<policy>` and season, defaulting to the active season from
-   `uv run cogames seasons`.
+   `uv run cogames season list`.
 3. Run a headless play check and fix failures before upload.
 4. Upload from the Metta repo root so include paths and setup scripts resolve.
 5. Fetch the latest policy version id and report Observatory links.

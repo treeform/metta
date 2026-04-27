@@ -19,7 +19,7 @@ ranking #1.
 cogames play --mission CogsGuard
 
 # Train a policy via BC or PPO
-cogames train --mission CogsGuard
+cogames tutorial train --mission CogsGuard
 
 # Run a scrimmage between agents
 cogames scrimmage --mission CogsGuard

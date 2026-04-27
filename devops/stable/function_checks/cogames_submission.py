@@ -46,7 +46,7 @@ def _ensure_cogames_auth_token(login_server: str = OBSERVATORY_AUTH_SERVER_URL) 
         return
 
     raise AssertionError(
-        "Missing STABLE_RELEASE_SERVICE_TOKEN and no saved cogames login token. "
+        "Missing STABLE_RELEASE_SERVICE_TOKEN and no saved CoGames auth token. "
         "Set STABLE_RELEASE_SERVICE_TOKEN in the environment for submission checks."
     )
 

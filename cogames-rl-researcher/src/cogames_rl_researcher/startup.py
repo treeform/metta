@@ -313,7 +313,7 @@ def _looks_like_auth_failure(text: str) -> bool:
         "token",
         "unauthorized",
         "forbidden",
-        "run: cogames login",
+        "run: cogames auth login",
     ]
     return any(marker in lowered for marker in auth_markers)
 
@@ -580,8 +580,8 @@ def _execute_steps(
                     return_code=1,
                     steps_dir=steps_dir,
                     stderr_text=(
-                        "No saved CoGames login token found for non-interactive mode. "
-                        "Run `cogames login` manually or pass --allow-interactive-login.\n"
+                        "No saved CoGames auth token found for non-interactive mode. "
+                        "Run `cogames auth login` manually or pass --allow-interactive-login.\n"
                     ),
                 )
                 step_results.append(result)

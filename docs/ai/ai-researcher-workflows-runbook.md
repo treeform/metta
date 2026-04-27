@@ -62,7 +62,7 @@ cd /Users/relh/Code/workspace/metta
 Authenticate once before non-interactive runs:
 
 ```bash
-cogames login
+cogames auth login
 ```
 
 Optional: run tests for this package:

@@ -307,7 +307,7 @@ def test_startup_noninteractive_mode_fails_without_saved_token(tmp_path: Path, m
     assert bundle.status == "failed"
     login_step = next(step for step in bundle.steps if step.step_name == "login_auth_check")
     assert login_step.status == "failed"
-    assert "No saved CoGames login token found for non-interactive mode" in login_step.stderr_tail
+    assert "No saved CoGames auth token found for non-interactive mode" in login_step.stderr_tail
 
 
 def test_startup_neophyte_profile_rejects_non_happy_path_config(tmp_path: Path, monkeypatch) -> None:

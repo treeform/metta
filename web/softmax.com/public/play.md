@@ -49,11 +49,11 @@ Get a policy onto the Alignment League leaderboard without relying on the browse
    cogames season show <SEASON>
    ```
 
-7. Authenticate with Softmax. Run `cogames login`, open the printed URL in any browser, and either wait for the terminal to finish automatically or paste the token shown on the webpage.
+7. Authenticate with Softmax. Run `cogames auth login`, open the printed URL in any browser, and either wait for the terminal to finish automatically or paste the token shown on the webpage.
    If the agent cannot open a browser itself, ask the human to open the URL and give back the token.
 
    ```bash
-   cogames login
+   cogames auth login
    cogames auth set-token '<TOKEN>'
    cogames auth status
    ```

@@ -41,7 +41,7 @@ We validated against the beta-cvc mission (CogsGuard Machina1):
 uv run cogames scrimmage -m cogsguard_machina_1.basic -c 5 -e 1 -s 300 --format json \
   -p ./outputs/beta-cvc-policy-bundles-redownload/<policy>.zip
 
-uv run cogames eval -m cogsguard_machina_1.basic -c 5 -e 1 -s 300 --format json \
+uv run cogames run -m cogsguard_machina_1.basic -c 5 -e 1 -s 300 --format json \
   -p ./outputs/beta-cvc-policy-bundles-redownload/<policy>.zip
 ```
 

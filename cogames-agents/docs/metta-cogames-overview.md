@@ -72,10 +72,9 @@ The CLI is accessed via the `cogames` command. All commands support `-h`/`--help
 ### Training
 
 ```bash
-cogames train -m MISSION -p POLICY_CLASS \
-  --epochs N --episodes N --num-envs N \
-  --learning-rate LR --device auto \
-  --tag NAME --resume CHECKPOINT --save-dir DIR
+cogames tutorial train -m MISSION -p POLICY_CLASS \
+  --steps N --parallel-envs N \
+  --device auto --checkpoints DIR
 ```
 
 Trains agents using PufferLib (PPO). Outputs versioned checkpoints with `policy_spec.json` and weight files.
@@ -85,12 +84,10 @@ Trains agents using PufferLib (PPO). Outputs versioned checkpoints with `policy_
 | Command                                          | Description                            |
 | ------------------------------------------------ | -------------------------------------- |
 | `cogames run -m MISSION -p POLICY --episodes N`  | Multi-episode evaluation with stats    |
-| `cogames eval`                                   | Alias for `cogames run`                |
 | `cogames scrimmage -m MISSION -p POLICY`         | Single-policy evaluation               |
 | `cogames pickup --policy CANDIDATE --pool P1 P2` | Value Over Replacement (VORP) analysis |
 
-`cogames run` supports `--mission-set` for predefined evaluation suites: `integrated_evals`, `spanning_evals`,
-`diagnostic_evals`, `all`.
+`cogames run` supports repeated `--mission` / `-m` values and wildcard mission patterns.
 
 For a first local run, start with `cogames play`. Use `cogames scrimmage` when you want repeated single-policy
 evaluation. Reserve `cogames pickup` for VOR comparisons against a policy pool.
@@ -99,20 +96,20 @@ evaluation. Reserve `cogames pickup` for VOR comparisons against a policy pool.
 
 | Command                                      | Description             |
 | -------------------------------------------- | ----------------------- |
-| `cogames login`                              | GitHub OAuth login      |
+| `cogames auth login`                         | GitHub OAuth login      |
 | `cogames upload --policy POLICY --name NAME` | Upload policy to server |
 | `cogames submit POLICY:vN --season SEASON`   | Submit to tournament    |
 | `cogames submissions`                        | View submission status  |
 | `cogames leaderboard --season SEASON`        | View rankings           |
-| `cogames seasons`                            | List active seasons     |
+| `cogames season list`                        | List active seasons     |
 
 ### Policy Management
 
 | Command                                         | Description                             |
 | ----------------------------------------------- | --------------------------------------- |
-| `cogames policies`                              | List available policy classes/shortcuts |
-| `cogames make-policy --name NAME --output PATH` | Generate policy template                |
-| `cogames validate-policy --policy POLICY`       | Check policy viability                  |
+| `cogames policies`                                      | List available policy classes/shortcuts |
+| `cogames tutorial make-policy --scripted --output PATH` | Generate policy template                |
+| `cogames validate-bundle --policy BUNDLE`               | Check bundle viability                  |
 
 ### Policy Argument Syntax
 
@@ -191,18 +188,18 @@ when capturing (Aligner) or disrupting (Scrambler) junctions.
 ### From Scripted Agents to Trained Policies
 
 1. **Start with scripted baselines** -- Use built-in policies (baseline, thinky, role) to understand the game
-2. **Create a custom policy** -- `cogames make-policy` generates a template (starter heuristic or trainable neural net)
-3. **Train with PufferLib** -- `cogames train` runs PPO with vectorized environments
+2. **Create a custom policy** -- `cogames tutorial make-policy` generates a template (starter heuristic or trainable neural net)
+3. **Train with PufferLib** -- `cogames tutorial train` runs PPO with vectorized environments
 4. **Evaluate locally** -- `cogames play` / `cogames scrimmage` first; use `cogames pickup` later when you want VORP
 5. **Submit to leaderboard** -- Upload and submit for tournament ranking
 
 ### Training Configuration
 
 ```bash
-cogames train -m cogsguard_arena.basic \
+cogames tutorial train -m cogsguard_arena.basic \
   -p class=cogames.policy.trainable_policy_template.MyTrainablePolicy \
-  --epochs 10 --episodes 100 --num-envs 32 \
-  --learning-rate 5e-4 --device auto --save-dir ./my_training
+  --steps 100000 --parallel-envs 32 \
+  --device auto --checkpoints ./my_training
 ```
 
 ### Checkpoint Structure
@@ -253,7 +250,7 @@ Recipe execution:
 
 ```bash
 # 1. Authenticate
-cogames login
+cogames auth login
 
 # 2. Upload your policy (creates versioned bundle)
 cogames upload --policy class=my_policy.MyPolicy --name my.policy

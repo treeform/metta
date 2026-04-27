@@ -34,7 +34,7 @@ different seasons can coexist on different game versions.
 ## Non-Goals
 
 - Automatic compat version bumps based on code changes
-- Gating local commands (`cogames play`, `cogames evaluate`)
+- Gating local commands (`cogames play`, `cogames run`)
 
 ## Design
 

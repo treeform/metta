@@ -967,7 +967,7 @@ export default async function HomePage() {
                           <p className="text-foreground m-0 text-sm">
                             2. Login with CLI
                           </p>
-                          <PromptCopyCard text="cogames login" />
+                          <PromptCopyCard text="cogames auth login" />
                         </div>
 
                         <div className="space-y-1.5">

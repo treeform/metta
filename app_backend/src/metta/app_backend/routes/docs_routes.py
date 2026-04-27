@@ -173,7 +173,7 @@ def create_docs_router(app, public_tags: set[str], internal_description: str | N
                 "BearerAuth": {
                     "type": "http",
                     "scheme": "bearer",
-                    "description": "Run `cogames login` to authenticate",
+                    "description": "Run `cogames auth login` to authenticate",
                 },
             }
             _inject_operation_security(_full_schema, app)

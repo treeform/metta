@@ -1,10 +1,10 @@
-# Alo CLI Commands (eval, diagnose, pickup, scrimmage)
+# Alo CLI Commands (run, diagnose, pickup, scrimmage)
 
 > **Status:** Draft **Author:** Richard **Created:** 2026-01-13
 
 ## Summary
 
-Define the four Cogames CLI commands and track progress on the Alo stack integration. The stack delivers eval, diagnose,
+Define the four Cogames CLI commands and track progress on the Alo stack integration. The stack delivers run, diagnose,
 and pickup but does not yet implement scrimmage.
 
 ## Problem
@@ -20,7 +20,7 @@ missing scrimmage command, set pickup defaults, and add tests for all four comma
 ## Goals
 
 - [ ] All four commands appear in `cogames --help` and run end-to-end.
-- [ ] `eval/evaluate` uses Alo rollouts and assignment validation.
+- [ ] `run` uses Alo rollouts and assignment validation.
 - [ ] `diagnose` uses the Alo single-episode runner.
 - [ ] `pickup` defaults to a pool of `thinky` and `ladybug` when no pool is provided.
 - [ ] `scrimmage` runs a single policy controlling all agents (no pool agents).
@@ -40,7 +40,7 @@ missing scrimmage command, set pickup defaults, and add tests for all four comma
 
 ### Command behavior
 
-1. `cogames eval` / `cogames evaluate`
+1. `cogames run`
 
 - Evaluate one or more policies across missions or mission sets.
 - Uses Alo rollouts and assignment validation.
@@ -91,7 +91,7 @@ rollouts and judging. This spec does not rename anything yet, but the intended p
 
 ### Progress assessment
 
-- `eval/evaluate`: implemented via Alo rollouts. Done.
+- `run`: implemented via Alo rollouts. Done.
 - `diagnose`: implemented via Alo runner. Done.
 - `pickup`: implemented. Done (but needs default pool behavior confirmed).
 - `scrimmage`: not implemented.

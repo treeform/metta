@@ -22,7 +22,7 @@ AUTH_MARKERS = (
     "token",
     "unauthorized",
     "forbidden",
-    "run: cogames login",
+    "run: cogames auth login",
 )
 
 

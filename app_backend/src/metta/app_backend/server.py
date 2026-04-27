@@ -65,7 +65,7 @@ Authorization: Bearer <your-token>
 To get a token, install [cogames](https://pypi.org/project/cogames/) and run:
 
 ```bash
-cogames login
+cogames auth login
 ```
 
 A `401` response means no token was provided. A `403` means the token

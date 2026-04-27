@@ -31,7 +31,7 @@ description:
 
 ### Tournament Mode (default)
 
-1. Authenticates with tournament API (reuses `cogames login` token)
+1. Authenticates with tournament API (reuses the token created by `cogames auth login`)
 2. If `--policy` not provided, lists your policies for selection
 3. Fetches leaderboard entry, match history, and episode stats
 4. Generates self-contained HTML dashboard

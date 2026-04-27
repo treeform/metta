@@ -127,7 +127,7 @@ Let's fix that.
 Run:
 
 ```bash
-source .venv/bin/activate && cogames login
+source .venv/bin/activate && cogames auth login
 ```
 
 **CRITICAL**: This step requires the human to open a URL in their browser. After running the login command, tell the player clearly:

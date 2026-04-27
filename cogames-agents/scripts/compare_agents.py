@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""compare_agents.py — Parse cogames eval JSON output and generate a comparison table.
+"""compare_agents.py — Parse cogames run JSON output and generate a comparison table.
 
 Usage:
     python scripts/compare_agents.py RESULTS_DIR [--format {table,csv,json}]
@@ -113,7 +113,7 @@ def print_json_output(agents: dict[str, dict[str, float | None]]) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Compare cogames eval results.")
+    parser = argparse.ArgumentParser(description="Compare cogames run results.")
     parser.add_argument("results_dir", type=Path, help="Directory with agent JSON results")
     parser.add_argument(
         "--format",
