@@ -45,7 +45,6 @@ DEFAULT_CACHE_PATH = PR_SIMILARITY.DEFAULT_CACHE_PATH
 DEFAULT_TOP_K = PR_SIMILARITY.DEFAULT_TOP_K
 find_similar_prs = PR_SIMILARITY.find_similar_prs
 load_cache = PR_SIMILARITY.load_cache
-require_api_key = PR_SIMILARITY.require_api_key
 
 if TYPE_CHECKING:
     EmbeddingRecord = EmbeddingRecordType
@@ -61,8 +60,6 @@ RESOURCE_URI = "pr-similarity://cache-info"
 class ServerContext:
     cache_path: Path
     api_key: str | None
-    default_model: str | None
-    task_type: str
 
 
 def determine_cache_path() -> Path:
@@ -81,30 +78,13 @@ def summarize_description(description: str, limit: int = 240) -> str:
 
 def build_context() -> ServerContext:
     cache_path = determine_cache_path()
-    from metta.tools.pr_similarity import resolve_cache_paths  # noqa: PLC0415
-
-    meta_path, vectors_path = resolve_cache_paths(cache_path)
-    try:
-        api_key = require_api_key(API_KEY_ENV)
-    except EnvironmentError as error:
-        logging.getLogger(__name__).warning("%s", error)
-        api_key = None
-    default_model: str | None = None
-    task_type = PR_SIMILARITY.TASK_FALLBACK
-
-    if meta_path.exists() and vectors_path.exists():
-        metadata, records = load_cache(cache_path)
-        del records
-        default_model = metadata.model
-        task_type = metadata.task_type
-    else:
-        raise FileNotFoundError(f"Embedding cache not found: {meta_path} / {vectors_path}")
+    api_key = os.getenv(API_KEY_ENV)
+    if not api_key:
+        logging.getLogger(__name__).warning("Set %s before running this command.", API_KEY_ENV)
 
     return ServerContext(
         cache_path=cache_path,
         api_key=api_key,
-        default_model=default_model,
-        task_type=task_type,
     )
 
 
@@ -281,10 +261,7 @@ def build_server(context: ServerContext) -> Server:
             types.Resource(
                 uri=cast(Any, RESOURCE_URI),
                 name="PR Similarity Cache Info",
-                description=(
-                    "Metadata about the PR embedding cache used for similarity search "
-                    f"(default model: {context.default_model or 'unspecified'})."
-                ),
+                description="Metadata about the PR embedding cache used for similarity search.",
                 mimeType="application/json",
             ),
         ]
@@ -317,10 +294,8 @@ async def main() -> None:
 
     context = build_context()
     logger.info(
-        "PR similarity context ready (cache=%s, default_model=%s, task_type=%s)",
+        "PR similarity context ready (cache=%s)",
         context.cache_path,
-        context.default_model,
-        context.task_type,
     )
     server = build_server(context)
 
