@@ -5,7 +5,6 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import selectinload
 from sqlmodel import select
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false, reportAssignmentType=false
@@ -15,11 +14,10 @@ from metta.app_backend.auth import AuthContext
 from metta.app_backend.clients.stats_client import StatsClient
 from metta.app_backend.database import db_session
 from metta.app_backend.episode_runner_images import get_episode_runner_image_for_compat
-from metta.app_backend.models.episodes import Episode, EpisodeJob
+from metta.app_backend.models.episodes import Episode, EpisodeJob, EpisodePolicy, EpisodePolicyMetric
 from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest, JobRequestCreate, JobStatus, JobType
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
-from metta.app_backend.queries.episode_stats import compute_episode_stats
 from metta.app_backend.tournament.settings import settings
 from metta.app_backend.v2.models import (
     POSTGRES_INT32_MAX,
@@ -329,21 +327,6 @@ async def create_user_episode_requests(
     return episode_requests
 
 
-def _build_episode_request_scores(
-    episode: Episode,
-    assignments: list[int],
-    job_policy_versions: list[JobPolicyVersion],
-) -> list[EpisodeRequestScore]:
-    _game_stats, policy_results, _steps = compute_episode_stats(episode, assignments, job_policy_versions)
-    return [
-        EpisodeRequestScore(
-            policy_version_id=policy_result.policy.id,
-            score=policy_result.avg_reward,
-        )
-        for policy_result in policy_results
-    ]
-
-
 async def resolve_episode_request_runtimes(
     request_ids: list[UUID],
 ) -> dict[UUID, EpisodeRequestRuntime]:
@@ -370,24 +353,11 @@ async def resolve_episode_request_runtimes(
         job_request_ids = [r.job_request_id for r in ep_requests if r.job_request_id is not None]
         job_by_id: dict[UUID, JobRequest] = {}
         if job_request_ids:
-            jobs = (
-                (
-                    await session.execute(
-                        select(JobRequest)
-                        .options(
-                            selectinload(JobRequest.policy_versions)
-                            .selectinload(JobPolicyVersion.policy_version)
-                            .selectinload(PolicyVersion.policy)
-                        )
-                        .where(JobRequest.id.in_(job_request_ids))
-                    )
-                )
-                .scalars()
-                .all()
-            )
+            jobs = (await session.execute(select(JobRequest).where(JobRequest.id.in_(job_request_ids)))).scalars().all()
             job_by_id = {j.id: j for j in jobs}
 
         episode_rows: list[Any] = []
+        score_rows: list[Any] = []
         if job_request_ids:
             episode_rows = (
                 await session.execute(
@@ -396,8 +366,40 @@ async def resolve_episode_request_runtimes(
                     .where(EpisodeJob.job_id.in_(job_request_ids))
                 )
             ).all()
+            score_rows = (
+                await session.execute(
+                    select(
+                        EpisodeJob.job_id,
+                        JobPolicyVersion.position,
+                        EpisodePolicy.policy_version_id,
+                        EpisodePolicyMetric.value,
+                        EpisodePolicy.num_agents,
+                    )
+                    .join(Episode, Episode.id == EpisodeJob.episode_id)
+                    .join(EpisodePolicy, EpisodePolicy.episode_id == Episode.id)
+                    .join(
+                        JobPolicyVersion,
+                        (JobPolicyVersion.job_id == EpisodeJob.job_id)
+                        & (JobPolicyVersion.policy_version_id == EpisodePolicy.policy_version_id),
+                    )
+                    .join(PolicyVersion, PolicyVersion.id == EpisodePolicy.policy_version_id)
+                    .join(
+                        EpisodePolicyMetric,
+                        (EpisodePolicyMetric.episode_internal_id == Episode.internal_id)
+                        & (EpisodePolicyMetric.pv_internal_id == PolicyVersion.internal_id)
+                        & (EpisodePolicyMetric.metric_name == "reward"),
+                    )
+                    .where(EpisodeJob.job_id.in_(job_request_ids))
+                    .order_by(EpisodeJob.job_id, JobPolicyVersion.position)
+                )
+            ).all()
 
     episode_by_job_id = {job_id: episode for job_id, episode in episode_rows}
+    scores_by_job_id: dict[UUID, list[EpisodeRequestScore]] = {}
+    for job_id, _position, policy_version_id, reward_sum, num_agents in score_rows:
+        scores_by_job_id.setdefault(job_id, []).append(
+            EpisodeRequestScore(policy_version_id=policy_version_id, score=reward_sum / num_agents)
+        )
     policy_version_ids_by_request: dict[UUID, list[UUID]] = {}
     for policy_link in policy_links:
         policy_version_ids_by_request.setdefault(policy_link.episode_request_id, []).append(
@@ -414,7 +416,7 @@ async def resolve_episode_request_runtimes(
                 episode_id = episode.id
             job = job_by_id.get(ep_request.job_request_id)
             if episode is not None and job is not None and job.status == JobStatus.completed:
-                scores = _build_episode_request_scores(episode, ep_request.assignments, job.policy_versions)
+                scores = scores_by_job_id.get(ep_request.job_request_id, [])
 
         runtime_by_request[ep_request.id] = EpisodeRequestRuntime(
             policy_version_ids=policy_version_ids_by_request.get(ep_request.id, []),

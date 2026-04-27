@@ -13,17 +13,23 @@ from sqlmodel import select
 # SQLModel relationship/query typing produces false positives in join()/order_by()/in_() assertions.
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner import episode_recording as episode_recording_module
-from metta.app_backend.models.episodes import Episode, EpisodeJob
-from metta.app_backend.models.job_request import JobRequest, JobStatus
+from metta.app_backend.models.episodes import Episode, EpisodeJob, EpisodePolicy, EpisodePolicyMetric
+from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest, JobStatus, JobType
 from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2 import pipeline
-from metta.app_backend.v2.episode_requests import build_episode_job_spec, dispatch_episode_requests
+from metta.app_backend.v2.episode_requests import (
+    build_episode_job_spec,
+    dispatch_episode_requests,
+    resolve_episode_request_runtimes,
+)
 from metta.app_backend.v2.models import (
     CompetitionEvent,
     Division,
     EpisodeRequest,
+    EpisodeRequestPolicy,
+    EpisodeRequestStatus,
     Game,
     League,
     LeaguePolicyMembership,
@@ -1300,6 +1306,95 @@ def test_v2_round_runner_explicit_entrants_include_active_non_champions(
         first_policy_version_id,
         second_policy_version_id,
     ]
+
+
+def test_v2_episode_request_runtime_scores_use_persisted_metrics_for_legacy_attributes(
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    async def setup_completed_episode_request() -> tuple[UUID, UUID]:
+        async with db_session() as session:
+            policy_version_id = UUID(seeded_v2_dependencies["policy_version_id"])
+            policy_version = await session.get(PolicyVersion, policy_version_id)
+            assert policy_version is not None
+            await session.refresh(policy_version, attribute_names=["internal_id"])
+            assert policy_version.internal_id is not None
+
+            game = Game(
+                name=f"Runtime Game {uuid4().hex}",
+                slug=f"runtime-game-{uuid4().hex}",
+                owner_user_id="debug_user_id",
+            )
+            session.add(game)
+            await session.flush()
+
+            mod = Mod(
+                game_id=game.id,
+                name=f"Runtime Mod {uuid4().hex}",
+                slug=f"runtime-mod-{uuid4().hex}",
+                owner_user_id="debug_user_id",
+            )
+            session.add(mod)
+            await session.flush()
+
+            job = JobRequest(
+                job_type=JobType.episode,
+                job={"policy_uris": ["metta://policy/a"], "assignments": [0, 0]},
+                status=JobStatus.completed,
+                user_id="debug_user_id",
+            )
+            session.add(job)
+            await session.flush()
+
+            ep_request = EpisodeRequest(
+                mod_id=mod.id,
+                env_config_id=UUID(seeded_v2_dependencies["env_config_id"]),
+                requester_user_id="debug_user_id",
+                assignments=[0, 0],
+                job_request_id=job.id,
+            )
+            session.add(ep_request)
+            await session.flush()
+
+            session.add(
+                EpisodeRequestPolicy(
+                    episode_request_id=ep_request.id,
+                    position=0,
+                    policy_version_id=policy_version_id,
+                )
+            )
+            session.add(JobPolicyVersion(job_id=job.id, position=0, policy_version_id=policy_version_id))
+
+            episode = Episode(
+                data_uri=f"s3://episodes/{job.id}.json",
+                attributes={
+                    "rewards": [1.0, 3.0],
+                    "stats": {"agent": [{}, {}], "game": {}, "steps": 10},
+                },
+            )
+            session.add(episode)
+            await session.flush()
+            await session.refresh(episode, attribute_names=["internal_id"])
+            assert episode.internal_id is not None
+
+            session.add(EpisodeJob(episode_id=episode.id, job_id=job.id))
+            session.add(EpisodePolicy(episode_id=episode.id, policy_version_id=policy_version_id, num_agents=2))
+            session.add(
+                EpisodePolicyMetric(
+                    episode_internal_id=episode.internal_id,
+                    pv_internal_id=policy_version.internal_id,
+                    metric_name="reward",
+                    value=4.0,
+                )
+            )
+            await session.commit()
+            return ep_request.id, policy_version_id
+
+    ep_request_id, policy_version_id = asyncio.run(setup_completed_episode_request())
+
+    runtime = asyncio.run(resolve_episode_request_runtimes([ep_request_id]))[ep_request_id]
+
+    assert runtime.status == EpisodeRequestStatus.completed
+    assert [score.model_dump() for score in runtime.scores] == [{"policy_version_id": policy_version_id, "score": 2.0}]
 
 
 def test_v2_submission_processor_places_submission_in_division(
