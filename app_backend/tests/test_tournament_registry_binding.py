@@ -8,10 +8,12 @@ from metta.app_backend.models.tournament import Season
 from metta.app_backend.routes import tournament_routes
 from metta.app_backend.test_support.tournament import StubCommissioner, make_season
 from metta.app_backend.tournament import registry as tournament_registry
+from metta.app_backend.tournament.commissioners.among_them import AmongThemCommissioner
 from metta.app_backend.tournament.commissioners.base import CommissionerBase
 from metta.app_backend.tournament.commissioners.factory import build_commissioner
 from metta.app_backend.tournament.commissioners.teams.beta import BetaTeamsCommissioner
 from metta.app_backend.tournament.referees.base import RefereeBase
+from metta.common.compat_version import get_compat_version
 
 
 class _DynamicCommissioner(StubCommissioner):
@@ -20,6 +22,10 @@ class _DynamicCommissioner(StubCommissioner):
     referees = cast(dict[str, RefereeBase], {"dynamic-pool": object()})
     leaderboard_pool = "dynamic-pool"
     entry_pool = "dynamic-pool"
+
+
+def test_among_them_seeds_current_compat_version() -> None:
+    assert AmongThemCommissioner.initial_compat_version == get_compat_version()
 
 
 @pytest.mark.asyncio

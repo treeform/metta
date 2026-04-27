@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 from gymnasium import spaces as gym_spaces
 
-from metta.rl.bitworld import BitWorldRandomActionPolicy, BitWorldRandomDpadPolicy
 from metta.rl.external import ExternalEnvironmentConfig, inspect_external_env, make_external_env
 from metta.rl.external_envs.bitworld import BITWORLD_FACTORY_PATH, make_bitworld_puffer_env
 from mettagrid.bitworld import (
@@ -26,6 +25,7 @@ from mettagrid.bitworld import (
     dpad_action_masks,
     encode_buttons,
 )
+from mettagrid.policy.bitworld import BitWorldRandomActionPolicy, BitWorldRandomDpadPolicy
 from mettagrid.policy.loader import resolve_policy_class_path
 from mettagrid.policy.noop import NoopPolicy
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
@@ -194,8 +194,8 @@ def test_bitworld_random_policies_are_deterministic_for_same_seed() -> None:
 
 
 def test_bitworld_policy_shorthands_resolve() -> None:
-    assert resolve_policy_class_path("bitworld_random_action") == "metta.rl.bitworld.BitWorldRandomActionPolicy"
-    assert resolve_policy_class_path("bitworld_random_dpad") == "metta.rl.bitworld.BitWorldRandomDpadPolicy"
+    assert resolve_policy_class_path("bitworld_random_action") == "mettagrid.policy.bitworld.BitWorldRandomActionPolicy"
+    assert resolve_policy_class_path("bitworld_random_dpad") == "mettagrid.policy.bitworld.BitWorldRandomDpadPolicy"
 
 
 def test_bitworld_policy_env_interface_json_round_trip_preserves_box_metadata() -> None:
