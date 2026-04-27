@@ -9,11 +9,12 @@ from cogames.standalone_games import STANDALONE_GAMES
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BITWORLD_SOURCE = {
     "git": "https://github.com/Metta-AI/bitworld.git",
-    "rev": "55faef03c49ba521813a0eae950c1daf8fd791b7",
+    "rev": "63191512d486fa56c86e7b53893884b67e746fe7",
 }
 COGAMES_NON_STANDALONE_EXTRAS = {"bitworld", "neural", "test"}
 METTA_NON_STANDALONE_EXTRAS = {"bitworld", "mamba", "public-envs"}
-BITWORLD_MUMMY_REF = "3bcb1e3f7aec9530fe03404eb7468cdfdb14fedb"
+BITWORLD_MUMMY_SOURCE = "https://github.com/guzba/mummy.git"
+BITWORLD_MUMMY_REF = "31ea34f2f6f8aa880ac65bc136373dc06568fcd9"
 
 
 def _load_pyproject(path: Path) -> dict[str, Any]:
@@ -110,7 +111,7 @@ def test_episode_runner_dockerfiles_build_locked_bitworld_ref() -> None:
         dockerfile = path.read_text(encoding="utf-8")
         assert f"ARG BITWORLD_REF={bitworld_ref}" in dockerfile
         assert f"ARG MUMMY_REF={BITWORLD_MUMMY_REF}" in dockerfile
-        assert "git clone https://github.com/treeform/mummy.git /tmp/mummy" in dockerfile
+        assert f"git clone {BITWORLD_MUMMY_SOURCE} /tmp/mummy" in dockerfile
         assert "cd /tmp/mummy && git checkout ${MUMMY_REF} && \\\n    nimble install -y && \\" in dockerfile
         assert nim_dependencies in dockerfile
         assert "cp among_them/*.png among_them/*.aseprite /opt/bitworld/among_them/" in dockerfile
