@@ -55,6 +55,15 @@ def test_release_cogames_smoke_installs_cogsguard_extra_with_tests() -> None:
     assert "standalone_game" not in release_workflow
 
 
+def test_episode_runner_docker_installs_cogames_neural_from_wheel() -> None:
+    repo_root = get_repo_root()
+    dockerfile = (repo_root / "packages/cogames/Dockerfile.episode_runner").read_text()
+
+    assert '"${COGAMES_WHEEL}[neural]"' in dockerfile
+    assert '"cogames[neural]==${COGAMES_VERSION}"' in dockerfile
+    assert "--find-links /ctx" in dockerfile
+
+
 def test_pufferlib_runtime_version_uses_distribution_metadata() -> None:
     repo_root = get_repo_root()
     pyproject = tomllib.loads((repo_root / "packages/pufferlib-core/pyproject.toml").read_text())

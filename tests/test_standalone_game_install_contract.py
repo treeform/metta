@@ -13,10 +13,19 @@ BITWORLD_SOURCE = {
 }
 COGAMES_NON_STANDALONE_EXTRAS = {"bitworld", "neural", "test"}
 METTA_NON_STANDALONE_EXTRAS = {"bitworld", "mamba", "public-envs"}
+BITWORLD_MUMMY_REF = "3bcb1e3f7aec9530fe03404eb7468cdfdb14fedb"
 
 
 def _load_pyproject(path: Path) -> dict[str, Any]:
     return tomllib.loads(path.read_text(encoding="utf-8"))
+
+
+def _locked_bitworld_ref() -> str:
+    lockfile = _load_pyproject(REPO_ROOT / "uv.lock")
+    for package in lockfile["package"]:
+        if package["name"] == "bitworld":
+            return package["source"]["git"].rsplit("#", 1)[1]
+    raise AssertionError("uv.lock is missing the bitworld package")
 
 
 def test_cogames_pyproject_matches_standalone_game_manifest() -> None:
@@ -88,3 +97,24 @@ def test_bitworld_extra_installs_external_env_package() -> None:
     assert cogames_optional_dependencies["bitworld"] == ["bitworld"]
     assert cogames_uv_sources["bitworld"] == BITWORLD_SOURCE
     assert metta_optional_dependencies["bitworld"] == ["cogames[bitworld]"]
+
+
+def test_episode_runner_dockerfiles_build_locked_bitworld_ref() -> None:
+    bitworld_ref = _locked_bitworld_ref()
+    nim_dependencies = "nimble install -y pixie jsony zippy webby crunchy"
+
+    for path in [
+        REPO_ROOT / "packages" / "cogames" / "Dockerfile.episode_runner",
+        REPO_ROOT / "metta" / "setup" / "tools" / "dev" / "Dockerfile.episode_runner.local",
+    ]:
+        dockerfile = path.read_text(encoding="utf-8")
+        assert f"ARG BITWORLD_REF={bitworld_ref}" in dockerfile
+        assert f"ARG MUMMY_REF={BITWORLD_MUMMY_REF}" in dockerfile
+        assert "git clone https://github.com/treeform/mummy.git /tmp/mummy" in dockerfile
+        assert "cd /tmp/mummy && git checkout ${MUMMY_REF} && \\\n    nimble install -y && \\" in dockerfile
+        assert nim_dependencies in dockerfile
+        assert "cp among_them/*.png among_them/*.aseprite /opt/bitworld/among_them/" in dockerfile
+
+        if path.name == "Dockerfile.episode_runner":
+            assert "COGAMES_WHEEL=$(ls /ctx/cogames-*.whl)" in dockerfile
+            assert "--find-links /ctx" in dockerfile
