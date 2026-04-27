@@ -51,13 +51,13 @@ def parse_game_version_args(argv: list[str]) -> tuple[str | None, list[str]]:
     idx = 0
     while idx < len(argv):
         arg = argv[idx]
-        if arg in {"--game-version", "--game_version"}:
+        if arg == "--game-version":
             if idx + 1 >= len(argv):
                 raise ValueError("--game-version requires a value")
             version = argv[idx + 1]
             idx += 2
             continue
-        if arg.startswith("--game-version=") or arg.startswith("--game_version="):
+        if arg.startswith("--game-version="):
             version = arg.split("=", 1)[1]
             idx += 1
             continue
@@ -85,17 +85,13 @@ def ensure_game_version_worktree(repo_root: Path | str, version_name: str, commi
     worktree_root.mkdir(parents=True, exist_ok=True)
     worktree_path = worktree_root / f"{safe_name}-{commit[:12]}"
     if worktree_path.exists():
-        try:
-            result = subprocess.run(
-                ["git", "-C", str(worktree_path), "rev-parse", "HEAD"],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-        except Exception:
-            head = None
-        else:
-            head = result.stdout.strip()
+        result = subprocess.run(
+            ["git", "-C", str(worktree_path), "rev-parse", "HEAD"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        head = result.stdout.strip() if result.returncode == 0 else None
         if head == commit:
             return worktree_path
         if head is None:

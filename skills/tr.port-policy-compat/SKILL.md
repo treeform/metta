@@ -25,8 +25,8 @@ source, and verify the port on the target compat."
 ```bash
 OLD=0.25
 NEW=0.26
-./tools/run.py --compat_version "$OLD" recipes.experiment.export_env_interface.export output_path=/tmp/pei-old.json
-./tools/run.py --compat_version "$NEW" recipes.experiment.export_env_interface.export output_path=/tmp/pei-new.json
+./tools/run.py --compat-version "$OLD" recipes.experiment.export_env_interface.export output_path=/tmp/pei-old.json
+./tools/run.py --compat-version "$NEW" recipes.experiment.export_env_interface.export output_path=/tmp/pei-new.json
 python - <<'PY'
 import json
 for path in ("/tmp/pei-old.json", "/tmp/pei-new.json"):

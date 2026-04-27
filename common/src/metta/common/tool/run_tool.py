@@ -416,7 +416,6 @@ constructor/function vs configuration overrides based on introspection.
     )
     parser.add_argument(
         "--game-version",
-        "--game_version",
         dest="game_version",
         help=(
             "Run the tool using a different game version (git commit or alias). "
@@ -425,7 +424,6 @@ constructor/function vs configuration overrides based on introspection.
     )
     parser.add_argument(
         "--compat-version",
-        "--compat_version",
         dest="compat_version",
         help=(
             "Run the tool with published cogames/mettagrid packages for a compat release "

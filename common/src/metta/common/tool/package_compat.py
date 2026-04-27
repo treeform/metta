@@ -61,13 +61,13 @@ def parse_package_compat_args(argv: list[str]) -> tuple[str | None, list[str]]:
     idx = 0
     while idx < len(argv):
         arg = argv[idx]
-        if arg in {"--compat-version", "--compat_version"}:
+        if arg == "--compat-version":
             if idx + 1 >= len(argv):
                 raise ValueError("--compat-version requires a value")
             compat_version = argv[idx + 1]
             idx += 2
             continue
-        if arg.startswith("--compat-version=") or arg.startswith("--compat_version="):
+        if arg.startswith("--compat-version="):
             compat_version = arg.split("=", 1)[1]
             idx += 1
             continue
