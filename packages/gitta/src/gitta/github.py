@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
-import time
 from contextlib import contextmanager
-from functools import wraps
 from typing import Any, Dict, Generator, Optional
 
 import httpx
@@ -28,31 +26,6 @@ def _get_json(client: httpx.Client, path: str, *, params: dict[str, Any], error_
         logger.error(error_msg, exc_info=True)
         raise GitError(error_msg) from e
     return response.json()
-
-
-def _memoize(max_age=60):
-    """Simple memoization decorator with time-based expiry."""
-
-    def decorator(func):
-        cache = {}
-        cache_time = {}
-
-        @wraps(func)
-        async def wrapper(*args, **kwargs):
-            key = str(args) + str(kwargs)
-            current_time = time.time()
-
-            if key in cache and current_time - cache_time[key] < max_age:
-                return cache[key]
-
-            result = await func(*args, **kwargs)
-            cache[key] = result
-            cache_time[key] = current_time
-            return result
-
-        return wrapper
-
-    return decorator
 
 
 @contextmanager
@@ -125,9 +98,8 @@ def get_matched_pr(commit_hash: str, repo: str) -> tuple[int, str] | None:
         repo: Repository in format "owner/repo"
     """
     cache_key = (commit_hash, repo)
-    is_mocked = httpx.get.__module__.startswith("unittest.mock")
 
-    if not is_mocked and cache_key in _MATCHED_PR_CACHE:
+    if cache_key in _MATCHED_PR_CACHE:
         return _MATCHED_PR_CACHE[cache_key]
 
     url = f"https://api.github.com/repos/{repo}/commits/{commit_hash}/pulls"
@@ -157,28 +129,9 @@ def get_matched_pr(commit_hash: str, repo: str) -> tuple[int, str] | None:
             pr = pulls[0]
             result = (int(pr["number"]), pr["title"])
 
-    if not is_mocked:
-        _MATCHED_PR_CACHE[cache_key] = result
+    _MATCHED_PR_CACHE[cache_key] = result
 
     return result
-
-
-@_memoize(max_age=60 * 5)
-async def get_latest_commit(repo: str, branch: str = "main") -> str:
-    """
-    Get the latest commit SHA for a branch.
-
-    Args:
-        repo: Repository in format "owner/repo"
-        branch: Branch name (default: "main")
-    """
-    async with httpx.AsyncClient() as client:
-        response = await client.get(
-            f"https://api.github.com/repos/{repo}/commits/{branch}",
-            headers={"Accept": "application/vnd.github.v3+json"},
-        )
-        response.raise_for_status()
-        return response.json()["sha"]
 
 
 def post_commit_status(
@@ -216,7 +169,6 @@ def post_commit_status(
     if not github_token:
         raise ValueError("GitHub token not found - set GITHUB_TOKEN env var or run `gh auth login`")
 
-    # Build request.
     data = {
         "state": state,
         "context": context,
@@ -227,7 +179,6 @@ def post_commit_status(
     if target_url:
         data["target_url"] = target_url
 
-    # Make request.
     try:
         with github_client(repo, token=github_token, accept="application/vnd.github.v3+json") as client:
             response = client.post(f"/statuses/{commit_sha}", json=data)
@@ -277,7 +228,6 @@ def create_pr(
     if not github_token:
         raise ValueError("GitHub token not found - set GITHUB_TOKEN env var or run `gh auth login`")
 
-    # Build request.
     data = {
         "title": title,
         "body": body,
@@ -286,7 +236,6 @@ def create_pr(
         "draft": draft,
     }
 
-    # Make request.
     try:
         with github_client(repo, token=github_token, accept="application/vnd.github.v3+json") as client:
             response = client.post("/pulls", json=data)
@@ -294,7 +243,7 @@ def create_pr(
             return response.json()
     except httpx.HTTPError as e:
         error_msg = f"Failed to create PR: {e}"
-        if hasattr(e, "response") and e.response is not None:
+        if isinstance(e, httpx.HTTPStatusError):
             error_msg += f" - {e.response.text}"
         logging.error(error_msg)
         raise GitError(error_msg) from e

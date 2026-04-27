@@ -10,6 +10,8 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from gitta.github import _clear_matched_pr_cache
+
 
 @pytest.fixture(autouse=True)
 def mock_github_api():
@@ -47,11 +49,9 @@ def mock_github_api():
         }
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def clear_pr_cache():
     """Clear the PR cache before and after each test."""
-    from gitta.github import _clear_matched_pr_cache  # noqa: PLC0415
-
     _clear_matched_pr_cache()
     yield
     _clear_matched_pr_cache()

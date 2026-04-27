@@ -22,11 +22,8 @@ from .filter import filter_repo
 # Git operations
 from .git import (
     add_remote,
-    diff,
-    fetch,
     find_root,
     get_all_remotes,
-    get_branch_commit,
     get_commit_count,
     get_commit_message,
     get_current_branch,
@@ -34,7 +31,6 @@ from .git import (
     get_file_list,
     get_remote_url,
     get_uncommitted_files_and_statuses,
-    git_log_since,
     has_uncommitted_changes,
     https_remote_url,
     is_commit_pushed,
@@ -48,7 +44,6 @@ if TYPE_CHECKING:
     from .github import (
         create_pr,
         get_commits,
-        get_latest_commit,
         get_matched_pr,
         get_workflow_run_jobs,
         get_workflow_runs,
@@ -63,7 +58,6 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     # GitHub API functionality
     "create_pr": ("gitta.github", "create_pr"),
     "get_commits": ("gitta.github", "get_commits"),
-    "get_latest_commit": ("gitta.github", "get_latest_commit"),
     "get_matched_pr": ("gitta.github", "get_matched_pr"),
     "get_workflow_run_jobs": ("gitta.github", "get_workflow_run_jobs"),
     "get_workflow_runs": ("gitta.github", "get_workflow_runs"),
@@ -104,7 +98,6 @@ __all__ = [
     # Git operations
     "get_current_branch",
     "get_current_commit",
-    "get_branch_commit",
     "get_commit_message",
     "has_uncommitted_changes",
     "get_uncommitted_files_and_statuses",
@@ -118,15 +111,11 @@ __all__ = [
     "get_commit_count",
     "add_remote",
     "find_root",
-    "fetch",
     "ref_exists",
-    "diff",
-    "git_log_since",
     "validate_commit_state",
     # GitHub API
     "run_gh",
     "get_matched_pr",
-    "get_latest_commit",
     "post_commit_status",
     "create_pr",
     "github_client",

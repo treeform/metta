@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import logging
 import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Dict, Optional
 
 from .core import GitError, NotAGitRepoError, run_git, run_git_in_dir
-
-logger = logging.getLogger(__name__)
 
 _MISSING_REVISION_ERRORS = (
     "Not a valid object name",
@@ -41,19 +38,6 @@ def get_current_branch() -> str:
 def get_current_commit() -> str:
     """Get the current git commit hash."""
     return run_git("rev-parse", "HEAD")
-
-
-def get_branch_commit(branch: str) -> str:
-    """Get the commit hash for a given branch or remote ref."""
-    # only fetch when branch looks like a remote-tracking ref:
-    if branch.startswith("origin/"):
-        try:
-            run_git("fetch", "--quiet")
-        except GitError:
-            # network issues are non-fatal
-            pass
-
-    return run_git("rev-parse", "--verify", branch).strip()
 
 
 @lru_cache(maxsize=256)
@@ -238,36 +222,17 @@ def get_commit_count(repo_path: Path | None = None) -> int:
 
 def add_remote(name: str, url: str, repo_path: Path | None = None):
     """Add a remote repository."""
-    try:
-        _run_repo_git(repo_path, "remote", "remove", name)
-    except GitError:
-        pass
     _run_repo_git(repo_path, "remote", "add", name, url)
 
 
 def find_root(start: Path) -> Optional[Path]:
     """Return the repository root that contains start, or None if not in a repo."""
     try:
-        # Ensure we have a directory for cwd
-        if start.is_file():
-            cwd = start.parent
-        else:
-            cwd = start
-
-        # Use git's own logic to find the repository root
+        cwd = start.parent if start.is_file() else start
         root = run_git_in_dir(cwd, "rev-parse", "--show-toplevel")
         return Path(root)
     except (GitError, NotAGitRepoError):
         return None
-
-
-def fetch(repo_root: Path) -> None:
-    """Best effort git fetch. No exception if it fails."""
-    try:
-        run_git_in_dir(repo_root, "fetch")
-    except GitError:
-        # Network issues are non-fatal for fetch
-        pass
 
 
 # Manual cache for ref_exists - only store successful lookups
@@ -286,36 +251,6 @@ def ref_exists(repo_root: Path, ref: str) -> bool:
         return True
     except GitError:
         return False
-
-
-def diff(repo_root: Path, base_ref: str) -> str:
-    """Unified diff of working tree vs base_ref. Empty string if no changes or failure."""
-    try:
-        return run_git_in_dir(repo_root, "diff", base_ref)
-    except GitError:
-        return ""
-
-
-def git_log_since(ref: str, max_count: int = 20, oneline: bool = True) -> str:
-    """Return git log output from `ref` (exclusive) to HEAD.
-
-    Falls back to the most recent `max_count` commits if `ref` cannot be resolved.
-    """
-
-    try:
-        args = ["log", f"{ref}..HEAD"]
-        if oneline:
-            args.append("--oneline")
-        return run_git(*args)
-    except GitError:
-        try:
-            fallback_args = ["log"]
-            if oneline:
-                fallback_args.append("--oneline")
-            fallback_args.append(f"-{max_count}")
-            return run_git(*fallback_args)
-        except GitError:
-            return "Unable to retrieve git log"
 
 
 def validate_commit_state(

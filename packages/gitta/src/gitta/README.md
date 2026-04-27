@@ -34,7 +34,7 @@ branch = gitta.get_current_branch()
 commit = gitta.get_current_commit()
 
 # Check for changes
-has_changes, status = gitta.has_unstaged_changes()
+has_changes, status = gitta.has_uncommitted_changes()
 ```
 
 ### GitHub Token

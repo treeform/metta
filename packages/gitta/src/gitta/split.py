@@ -6,7 +6,6 @@ import argparse
 import json
 import os
 import re
-import sys
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime
@@ -220,54 +219,47 @@ Return a JSON response with this exact structure:
             raise ValueError("Anthropic response did not include a text block")
         content = cast(str, text_block.text)
 
-        # Try to extract JSON from the response
-        try:
-            # Look for JSON in code blocks first
-            json_match = re.search(r"```json\n(.*?)\n```", content, re.DOTALL)
+        # Look for JSON in code blocks first
+        json_match = re.search(r"```json\n(.*?)\n```", content, re.DOTALL)
+        if json_match:
+            json_str = json_match.group(1)
+        else:
+            # Try to find raw JSON
+            json_match = re.search(r"\{.*\}", content, re.DOTALL)
             if json_match:
-                json_str = json_match.group(1)
+                json_str = json_match.group(0)
             else:
-                # Try to find raw JSON
-                json_match = re.search(r"\{.*\}", content, re.DOTALL)
-                if json_match:
-                    json_str = json_match.group(0)
-                else:
-                    raise ValueError("No JSON found in response")
+                raise ValueError("No JSON found in response")
 
-            decision_data = json.loads(json_str)
+        decision_data = json.loads(json_str)
 
-            # Validate all required fields are present
-            required_fields = [
-                "group1_files",
-                "group2_files",
-                "group1_description",
-                "group2_description",
-                "group1_title",
-                "group2_title",
-            ]
-            missing_fields = [field for field in required_fields if field not in decision_data]
-            if missing_fields:
-                raise ValueError(f"AI response missing required fields: {', '.join(missing_fields)}")
+        # Validate all required fields are present
+        required_fields = [
+            "group1_files",
+            "group2_files",
+            "group1_description",
+            "group2_description",
+            "group1_title",
+            "group2_title",
+        ]
+        missing_fields = [field for field in required_fields if field not in decision_data]
+        if missing_fields:
+            raise ValueError(f"AI response missing required fields: {', '.join(missing_fields)}")
 
-            # Validate that file lists are actually lists
-            if not isinstance(decision_data["group1_files"], list):
-                raise ValueError("group1_files must be a list")
-            if not isinstance(decision_data["group2_files"], list):
-                raise ValueError("group2_files must be a list")
+        # Validate that file lists are actually lists
+        if not isinstance(decision_data["group1_files"], list):
+            raise ValueError("group1_files must be a list")
+        if not isinstance(decision_data["group2_files"], list):
+            raise ValueError("group2_files must be a list")
 
-            return SplitDecision(
-                group1_files=decision_data["group1_files"],
-                group2_files=decision_data["group2_files"],
-                group1_description=decision_data["group1_description"],
-                group2_description=decision_data["group2_description"],
-                group1_title=decision_data["group1_title"],
-                group2_title=decision_data["group2_title"],
-            )
-
-        except Exception as e:
-            print(f"Failed to parse AI response: {e}")
-            print(f"Response content: {content}")
-            raise
+        return SplitDecision(
+            group1_files=decision_data["group1_files"],
+            group2_files=decision_data["group2_files"],
+            group1_description=decision_data["group1_description"],
+            group2_description=decision_data["group2_description"],
+            group1_title=decision_data["group1_title"],
+            group2_title=decision_data["group2_title"],
+        )
 
     def create_patch_file(self, files: list[FileDiff], selected_files: list[str]) -> str:
         patch = "\n".join(file.raw_diff for file in files if file.filename in selected_files)
@@ -365,15 +357,11 @@ Return a JSON response with this exact structure:
         # Get base branch name without origin/
         base_branch_name = self.base_branch.replace("origin/", "")
 
-        try:
-            pr_data = create_pr(
-                repo=repo, title=title, body=body, head=branch, base=base_branch_name, token=self.github_token
-            )
-            print(f"Created PR: {pr_data['html_url']}")
-            return pr_data["html_url"]
-        except Exception as e:
-            print(f"Failed to create PR: {e}")
-            return None
+        pr_data = create_pr(
+            repo=repo, title=title, body=body, head=branch, base=base_branch_name, token=self.github_token
+        )
+        print(f"Created PR: {pr_data['html_url']}")
+        return pr_data["html_url"]
 
     def split(self) -> None:
         print("🔄 Starting PR split process...")
@@ -458,29 +446,33 @@ Return a JSON response with this exact structure:
         branch1_name = self.generate_unique_branch_name(f"{current_branch}-part1")
         branch2_name = self.generate_unique_branch_name(f"{current_branch}-part2")
 
-        print(f"\n🌿 Creating branch: {branch1_name}")
-        self.apply_patch_to_new_branch(patch1, branch1_name)
-        self.commit_changes(split_decision.group1_title)
+        try:
+            print(f"\n🌿 Creating branch: {branch1_name}")
+            self.apply_patch_to_new_branch(patch1, branch1_name)
+            self.commit_changes(split_decision.group1_title)
 
-        print(f"🌿 Creating branch: {branch2_name}")
-        self.apply_patch_to_new_branch(patch2, branch2_name)
-        self.commit_changes(split_decision.group2_title)
+            print(f"🌿 Creating branch: {branch2_name}")
+            self.apply_patch_to_new_branch(patch2, branch2_name)
+            self.commit_changes(split_decision.group2_title)
 
-        # Push branches
-        print("\n📤 Pushing branches...")
-        run_git("push", "origin", branch1_name)
-        run_git("push", "origin", branch2_name)
+            # Push branches
+            print("\n📤 Pushing branches...")
+            run_git("push", "origin", branch1_name)
+            run_git("push", "origin", branch2_name)
 
-        # Create PRs
-        print("\n🔧 Creating pull requests...")
-        pr1_body = f"{split_decision.group1_description}\n\nThis PR is part 1 of a split from `{self.current_branch}`"
-        pr2_body = f"{split_decision.group2_description}\n\nThis PR is part 2 of a split from `{self.current_branch}`"
+            # Create PRs
+            print("\n🔧 Creating pull requests...")
+            pr1_body = (
+                f"{split_decision.group1_description}\n\nThis PR is part 1 of a split from `{self.current_branch}`"
+            )
+            pr2_body = (
+                f"{split_decision.group2_description}\n\nThis PR is part 2 of a split from `{self.current_branch}`"
+            )
 
-        self.create_github_pr(branch1_name, split_decision.group1_title, pr1_body)
-        self.create_github_pr(branch2_name, split_decision.group2_title, pr2_body)
-
-        # Return to original branch
-        run_git("checkout", current_branch)
+            self.create_github_pr(branch1_name, split_decision.group1_title, pr1_body)
+            self.create_github_pr(branch2_name, split_decision.group2_title, pr2_body)
+        finally:
+            run_git("checkout", current_branch)
 
         print("\n✨ PR split complete!")
 
@@ -584,17 +576,13 @@ Environment variables:
         print("⚠️  Warning: GitHub token not provided, will skip PR creation")
         print("   Set GITHUB_TOKEN environment variable or use --github-token to enable")
 
-    try:
-        split_pr(
-            anthropic_api_key=args.anthropic_key,
-            github_token=args.github_token,
-            model=args.model,
-            skip_hooks=args.skip_hooks,
-            commit_timeout=args.commit_timeout,
-        )
-    except Exception as e:
-        print(f"\n❌ Error: {e}")
-        sys.exit(1)
+    split_pr(
+        anthropic_api_key=args.anthropic_key,
+        github_token=args.github_token,
+        model=args.model,
+        skip_hooks=args.skip_hooks,
+        commit_timeout=args.commit_timeout,
+    )
 
 
 if __name__ == "__main__":
