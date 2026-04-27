@@ -7,6 +7,7 @@
     "dev": "PANTHEON_BASE_PATH=/pantheon NEXT_PUBLIC_PANTHEON_BASE_PATH=/pantheon next dev --webpack -p 5176",
     "build": "next build",
     "start": "PANTHEON_BASE_PATH=/pantheon NEXT_PUBLIC_PANTHEON_BASE_PATH=/pantheon next start -p 5176",
+    "typegen": "next typegen",
     "type-check": "tsc --noEmit",
     "lint:eslint": "eslint .",
     "test": "vitest run"
