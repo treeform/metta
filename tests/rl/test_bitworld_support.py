@@ -6,10 +6,18 @@ from pathlib import Path
 import gymnasium as gym
 import numpy as np
 import pytest
+import torch
 from gymnasium import spaces as gym_spaces
+from tensordict import TensorDict
 
+from metta.agent.policies.bitworld import BitWorldPufferConfig
 from metta.rl.external import ExternalEnvironmentConfig, inspect_external_env, make_external_env
-from metta.rl.external_envs.bitworld import BITWORLD_FACTORY_PATH, make_bitworld_puffer_env
+from metta.rl.external_envs.bitworld import (
+    BITWORLD_FACTORY_PATH,
+    make_bitworld_puffer_env,
+)
+from metta.rl.loss.ppo_actor import PPOActorConfig
+from metta.rl.loss.ppo_critic import PPOCriticConfig
 from mettagrid.bitworld import (
     BITWORLD_ACTION_COUNT,
     BITWORLD_ACTION_MASKS,
@@ -129,6 +137,7 @@ def test_external_env_inspection_accepts_packed_bitworld_box() -> None:
     assert env_info.num_agents == 1
     assert env_info.single_observation_space.shape == PACKED_FRAME_SHAPE
     assert env_info.single_observation_space.dtype == np.uint8
+    assert isinstance(env_info.single_action_space, gym_spaces.Discrete)
     assert env_info.single_action_space.n == BITWORLD_ACTION_COUNT
     assert env_info.policy_env_info.observation_kind == "box"
     assert env_info.policy_env_info.action_names[0] == "noop"
@@ -231,13 +240,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from gymnasium import spaces
 import numpy as np
+from gymnasium import spaces
 
 SCREEN_WIDTH = 2
 SCREEN_HEIGHT = 2
 FRAME_PIXELS = SCREEN_WIDTH * SCREEN_HEIGHT
-STATE_FEATURES = 6
+STATE_FEATURES = 3
+OBSERVATION_MODES = {"pixels", "state"}
 ACTION_MASKS = np.asarray(
     [
         0,
@@ -270,12 +280,24 @@ ACTION_MASKS = np.asarray(
     ],
     dtype=np.uint8,
 )
+DEFAULT_ACTION_REPEAT = 4
+AMONG_THEM_MAX_PLAYERS = 16
+
+
 @dataclass(frozen=True)
 class EnvironmentSpec:
     name: str
     metric_name: str = "score"
     server_players: int = 1
-    default_episode_steps: int = 2
+    default_episode_steps: int = 3
+    frame_stack: int = 4
+    action_repeat: int = DEFAULT_ACTION_REPEAT
+    observation_mode: str = "pixels"
+    default_total_timesteps: int = 50_000
+    learning_rate: float = 0.001
+    horizon: int = 64
+    minibatch_size: int = 512
+    hidden_size: int = 256
 
 
 @dataclass
@@ -303,7 +325,34 @@ class EpisodeStats:
 
 def get_env_spec(name: str) -> EnvironmentSpec:
     assert name == "among_them"
-    return EnvironmentSpec(name=name, metric_name="task_progress", server_players=5)
+    return EnvironmentSpec(
+        name=name,
+        metric_name="task_progress",
+        server_players=5,
+        frame_stack=1,
+        action_repeat=1,
+        observation_mode="state",
+    )
+
+
+def with_server_players(name: str, players: int | None) -> EnvironmentSpec:
+    spec = get_env_spec(name)
+    if players is None:
+        return spec
+    return EnvironmentSpec(
+        name=spec.name,
+        metric_name=spec.metric_name,
+        server_players=players,
+        default_episode_steps=spec.default_episode_steps,
+        frame_stack=spec.frame_stack,
+        action_repeat=spec.action_repeat,
+        observation_mode=spec.observation_mode,
+        default_total_timesteps=spec.default_total_timesteps,
+        learning_rate=spec.learning_rate,
+        horizon=spec.horizon,
+        minibatch_size=spec.minibatch_size,
+        hidden_size=spec.hidden_size,
+    )
 
 
 class BitWorldVecEnv:
@@ -311,19 +360,31 @@ class BitWorldVecEnv:
         self,
         spec: EnvironmentSpec,
         num_envs: int,
+        max_episode_steps: int,
+        frame_stack: int = 4,
+        action_repeat: int = DEFAULT_ACTION_REPEAT,
         base_seed: int = 73,
+        observation_mode: str = "pixels",
     ) -> None:
+        del action_repeat
+        if observation_mode not in OBSERVATION_MODES:
+            raise ValueError(f"unknown observation_mode {observation_mode!r}")
         self.spec = spec
         self.num_envs = num_envs
         self.agents_per_env = spec.server_players
         self.total_agents = num_envs * self.agents_per_env
-        self.max_episode_steps = spec.default_episode_steps
+        self.max_episode_steps = max_episode_steps
+        self.frame_stack = frame_stack
+        self.observation_mode = observation_mode
         self.base_seed = base_seed
-        self.feature_count = STATE_FEATURES
-        self.single_observation_space = spaces.Box(low=0, high=255, shape=(self.feature_count,), dtype=np.uint8)
-        self.single_action_space = spaces.Discrete(len(ACTION_MASKS))
-        self.num_agents = self.total_agents
-        self._obs = np.zeros((self.total_agents, self.feature_count), dtype=np.uint8)
+        obs_features = FRAME_PIXELS if observation_mode == "pixels" else STATE_FEATURES
+        self.single_observation_space = spaces.Box(
+            low=0,
+            high=15 if observation_mode == "pixels" else 255,
+            shape=(frame_stack * obs_features,),
+            dtype=np.uint8,
+        )
+        self._obs = np.zeros((self.total_agents, frame_stack * obs_features), dtype=np.uint8)
         self._steps = np.zeros(num_envs, dtype=np.int32)
         self._returns = np.zeros((num_envs, self.agents_per_env), dtype=np.float32)
         self.closed = False
@@ -380,6 +441,9 @@ def test_bitworld_among_them_factory_uses_native_puffer_interface(tmp_path: Path
         make_bitworld_puffer_env(
             repo_path=str(repo_path),
             num_envs=1,
+            max_episode_steps=2,
+            frame_stack=2,
+            observation_mode="pixels",
             seed=11,
         )
     ) as env:
@@ -391,6 +455,10 @@ def test_bitworld_among_them_factory_uses_native_puffer_interface(tmp_path: Path
         assert terminals.tolist() == [False, False, False, False, False]
         assert truncations.tolist() == [False, False, False, False, False]
         assert infos == []
+        assert env.policy_env_info.observation_kind == "palette_screen"
+        assert env.policy_env_info.observation_shape == (2, 2, 2)
+        assert env.policy_env_info.observation_dtype == "uint8"
+        assert len(env.policy_env_info.action_names) == 27
 
         _observations, rewards, terminals, truncations, infos = env.step(np.asarray([5, 6, 7, 8, 9], dtype=np.int64))
         assert rewards.tolist() == [5.0, 6.0, 7.0, 8.0, 9.0]
@@ -420,6 +488,57 @@ def test_bitworld_among_them_factory_uses_native_puffer_interface(tmp_path: Path
         ]
 
 
+def test_bitworld_among_them_factory_supports_state_observations(tmp_path: Path) -> None:
+    repo_path = _write_fake_bitworld_repo(tmp_path)
+
+    with closing(
+        make_bitworld_puffer_env(
+            repo_path=str(repo_path),
+            num_envs=1,
+            frame_stack=2,
+            observation_mode="state",
+            seed=11,
+        )
+    ) as env:
+        assert env.num_agents == 5
+        observations, _info = env.reset(seed=13)
+        assert observations.shape == (5, 6)
+        assert observations.dtype == np.uint8
+        assert env.single_observation_space.shape == (6,)
+        assert env.policy_env_info.observation_kind == "box"
+        assert env.policy_env_info.observation_shape == (6,)
+        assert env.policy_env_info.observation_dtype == "uint8"
+        assert env.policy_env_info.observation_low == 0
+        assert env.policy_env_info.observation_high == 255
+
+        observations, rewards, terminals, truncations, infos = env.step(np.asarray([0, 1, 2, 3, 4], dtype=np.int64))
+        assert observations.shape == (5, 6)
+        assert rewards.tolist() == [0.0, 1.0, 2.0, 3.0, 4.0]
+        assert terminals.tolist() == [False, False, False, False, False]
+        assert truncations.tolist() == [False, False, False, False, False]
+        assert infos == []
+
+
+def test_bitworld_among_them_factory_supports_player_count(tmp_path: Path) -> None:
+    repo_path = _write_fake_bitworld_repo(tmp_path)
+
+    with closing(
+        make_bitworld_puffer_env(
+            repo_path=str(repo_path),
+            num_envs=1,
+            max_episode_steps=2,
+            frame_stack=2,
+            observation_mode="pixels",
+            server_players=16,
+            seed=11,
+        )
+    ) as env:
+        assert env.num_agents == 16
+        observations, _info = env.reset(seed=13)
+        assert observations.shape == (16, 2, 2, 2)
+        assert env.policy_env_info.num_agents == 16
+
+
 def test_inspect_external_env_supports_bitworld_among_them(tmp_path: Path) -> None:
     repo_path = _write_fake_bitworld_repo(tmp_path)
 
@@ -427,7 +546,32 @@ def test_inspect_external_env_supports_bitworld_among_them(tmp_path: Path) -> No
         ExternalEnvironmentConfig(
             api="native_puffer",
             factory_path=BITWORLD_FACTORY_PATH,
-            kwargs={"repo_path": str(repo_path)},
+            kwargs={
+                "repo_path": str(repo_path),
+                "frame_stack": 2,
+                "observation_mode": "pixels",
+            },
+        )
+    )
+
+    assert env_info.num_agents == 5
+    assert isinstance(env_info.single_observation_space, gym_spaces.Box)
+    assert env_info.single_observation_space.shape is not None
+    assert tuple(env_info.single_observation_space.shape) == (2, 2, 2)
+    assert isinstance(env_info.single_action_space, gym_spaces.Discrete)
+    assert int(env_info.single_action_space.n) == 27
+    assert env_info.policy_env_info.observation_kind == "palette_screen"
+    assert env_info.policy_env_info.observation_shape == (2, 2, 2)
+
+
+def test_inspect_external_env_supports_bitworld_state_observations(tmp_path: Path) -> None:
+    repo_path = _write_fake_bitworld_repo(tmp_path)
+
+    env_info = inspect_external_env(
+        ExternalEnvironmentConfig(
+            api="native_puffer",
+            factory_path=BITWORLD_FACTORY_PATH,
+            kwargs={"repo_path": str(repo_path), "frame_stack": 2, "observation_mode": "state"},
         )
     )
 
@@ -438,6 +582,8 @@ def test_inspect_external_env_supports_bitworld_among_them(tmp_path: Path) -> No
     assert isinstance(env_info.single_action_space, gym_spaces.Discrete)
     assert int(env_info.single_action_space.n) == 27
     assert env_info.policy_env_info.observation_kind == "box"
+    assert env_info.policy_env_info.observation_shape == (6,)
+    assert env_info.policy_env_info.observation_high == 255
 
 
 def test_bitworld_recipe_configures_native_external_training(tmp_path: Path) -> None:
@@ -447,28 +593,109 @@ def test_bitworld_recipe_configures_native_external_training(tmp_path: Path) -> 
         bitworld_repo_path=str(repo_path),
         num_envs=2,
         total_timesteps=128,
+        episode_steps=2,
+        players=16,
+        bptt_horizon=4,
     )
 
     assert tool.training_env.source == "external"
     assert tool.training_env.external is not None
     assert tool.training_env.external.api == "native_puffer"
     assert tool.training_env.external.factory_path == BITWORLD_FACTORY_PATH
-    assert tool.training_env.external.kwargs == {"repo_path": str(repo_path)}
+    assert tool.training_env.external.kwargs["repo_path"] == str(repo_path)
+    assert tool.training_env.external.kwargs["max_episode_steps"] == 2
+    assert tool.training_env.external.kwargs["frame_stack"] == bitworld.DEFAULT_STATE_FRAME_STACK
+    assert tool.training_env.external.kwargs["action_repeat"] == bitworld.DEFAULT_ACTION_REPEAT
+    assert tool.training_env.external.kwargs["observation_mode"] == bitworld.DEFAULT_OBSERVATION_MODE
+    assert tool.training_env.external.kwargs["server_players"] == 16
     assert tool.training_env.external.action_names[:4] == ("noop", "a", "b", "up")
     assert tool.training_env.num_workers == 1
     assert tool.training_env.async_factor == 1
-    assert tool.training_env.forward_pass_minibatch_target_size == 10
-    assert tool.trainer.batch_size == 320
-    assert tool.trainer.minibatch_size == 320
+    assert tool.training_env.forward_pass_minibatch_target_size == 32
+    assert tool.trainer.batch_size == 128
+    assert tool.trainer.minibatch_size == 128
     assert tool.stats_reporter.progress_metric == "env_game/task_progress"
     assert tool.stats_reporter.progress_metric_label == "task_progress"
+    assert tool.trainer.optimizer.type == "adam"
+    assert tool.trainer.optimizer.learning_rate == 0.001
+    assert tool.trainer.optimizer.weight_decay == 0.0
+    assert tool.trainer.advantage.reward_centering.enabled is False
+    assert tool.trajectory_isolation.slices[0].advantage.gamma == 0.99
+    assert tool.trajectory_isolation.slices[0].advantage.reward_centering.enabled is False
+    actor_loss = tool.trainer.losses.losses["ppo_actor"]
+    critic_loss = tool.trainer.losses.losses["ppo_critic"]
+    assert isinstance(actor_loss, PPOActorConfig)
+    assert isinstance(critic_loss, PPOCriticConfig)
+    assert actor_loss.clip_coef == pytest.approx(0.2)
+    assert actor_loss.ent_coef == pytest.approx(0.01)
+    assert critic_loss.critic_update == "mse"
+    assert critic_loss.vf_coef == pytest.approx(2.0)
+    assert critic_loss.vf_clip_coef == pytest.approx(0.2)
+    architecture = tool.policy_assets["learner0"].architecture
+    assert isinstance(architecture, BitWorldPufferConfig)
+
+
+def test_bitworld_recipe_keeps_pixel_training_available(tmp_path: Path) -> None:
+    repo_path = _write_fake_bitworld_repo(tmp_path)
 
     tool = bitworld.train(
         bitworld_repo_path=str(repo_path),
         num_envs=2,
         total_timesteps=128,
-        minibatch_size=0,
+        episode_steps=2,
+        observation_mode="pixels",
+        bptt_horizon=4,
     )
 
-    assert tool.trainer.batch_size == 320
-    assert tool.trainer.minibatch_size == bitworld.DEFAULT_BPTT_HORIZON
+    assert tool.training_env.external is not None
+    assert tool.training_env.external.kwargs["observation_mode"] == "pixels"
+    assert tool.training_env.external.kwargs["frame_stack"] == bitworld.DEFAULT_PIXEL_FRAME_STACK
+    assert tool.trainer.batch_size == 40
+    assert tool.trainer.minibatch_size == 40
+    architecture = tool.policy_assets["learner0"].architecture
+    assert isinstance(architecture, BitWorldPufferConfig)
+    assert architecture.hidden_size == 256
+
+
+def test_bitworld_puffer_policy_supports_state_and_pixels(tmp_path: Path) -> None:
+    repo_path = _write_fake_bitworld_repo(tmp_path)
+    config = BitWorldPufferConfig(hidden_size=32)
+    pixel_env_info = PolicyEnvInterface.from_spaces(
+        observation_space=gym_spaces.Box(low=0, high=15, shape=(2, 128, 128), dtype=np.uint8),
+        action_space=gym_spaces.Discrete(27),
+        num_agents=5,
+        action_names=bitworld_action_names(),
+        observation_kind="palette_screen",
+    )
+
+    env_infos = [
+        inspect_external_env(
+            ExternalEnvironmentConfig(
+                api="native_puffer",
+                factory_path=BITWORLD_FACTORY_PATH,
+                kwargs={"repo_path": str(repo_path), "frame_stack": 2, "observation_mode": "state"},
+            )
+        ).policy_env_info,
+        pixel_env_info,
+    ]
+
+    for env_info in env_infos:
+        policy = config.make_policy(env_info)
+        policy.initialize_to_environment(env_info, torch.device("cpu"))
+
+        batch_size = 3
+        obs = torch.randint(0, 16, (batch_size, *env_info.observation_shape), dtype=torch.uint8)
+        td = TensorDict(
+            {
+                "env_obs": obs,
+                "batch": torch.full((batch_size,), batch_size, dtype=torch.long),
+                "bptt": torch.ones((batch_size,), dtype=torch.long),
+            },
+            batch_size=[batch_size],
+        )
+
+        policy(td)
+        assert td["logits"].shape == (batch_size, int(env_info.action_space.n))
+        assert td["values"].shape == (batch_size,)
+        assert td["h_values"].shape == (batch_size,)
+        assert td["actions"].shape == (batch_size,)

@@ -11,12 +11,19 @@ from typing import Any
 
 import numpy as np
 
-from mettagrid.bitworld import BITWORLD_ACTION_COUNT
+import pufferlib.spaces as spaces
+from mettagrid.bitworld import BITWORLD_ACTION_COUNT, BITWORLD_ACTION_NAMES
+from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from pufferlib.pufferlib import PufferEnv
+
+_BOX = spaces.Box[0]
+_DISCRETE = spaces.Discrete[0]
 
 DEFAULT_BITWORLD_REPO_PATH = "package://bitworld"
 BITWORLD_ENV_NAME = "among_them"
 BITWORLD_FACTORY_PATH = "metta.rl.external_envs.bitworld.make_bitworld_puffer_env"
+BITWORLD_AMONG_THEM_AGENT_COUNT = 5
+BITWORLD_OBSERVATION_MODES = ("pixels", "state")
 
 
 def resolve_bitworld_repo_path(repo_path: str | Path | None = DEFAULT_BITWORLD_REPO_PATH) -> Path:
@@ -62,31 +69,80 @@ class BitWorldPufferEnv(PufferEnv):
         *,
         repo_path: str | Path | None = DEFAULT_BITWORLD_REPO_PATH,
         num_envs: int,
+        max_episode_steps: int | None = None,
+        frame_stack: int = 4,
+        action_repeat: int | None = None,
+        observation_mode: str = "pixels",
+        server_players: int = BITWORLD_AMONG_THEM_AGENT_COUNT,
         buf: dict[str, Any] | None = None,
         seed: int = 0,
     ) -> None:
         if num_envs < 1:
             raise ValueError(f"num_envs must be >= 1, got {num_envs}")
+        if frame_stack < 1:
+            raise ValueError(f"frame_stack must be >= 1, got {frame_stack}")
+        if action_repeat is not None and action_repeat < 1:
+            raise ValueError(f"action_repeat must be >= 1, got {action_repeat}")
+        if observation_mode not in BITWORLD_OBSERVATION_MODES:
+            raise ValueError(f"observation_mode must be one of {BITWORLD_OBSERVATION_MODES}, got {observation_mode!r}")
 
         self._repo_path = resolve_bitworld_repo_path(repo_path)
         self._bitworld = _load_bitworld_module(str(self._repo_path))
-        self._spec = self._bitworld.get_env_spec(BITWORLD_ENV_NAME)
+        self._spec = self._bitworld.with_server_players(BITWORLD_ENV_NAME, int(server_players))
         self._num_envs = int(num_envs)
+        self._agents_per_env = int(self._spec.server_players)
+        max_players = int(self._bitworld.AMONG_THEM_MAX_PLAYERS)
+        if not 1 <= self._agents_per_env <= max_players:
+            raise ValueError(f"BitWorld {BITWORLD_ENV_NAME} players must be between 1 and {max_players}")
+        self._max_episode_steps = int(max_episode_steps or self._spec.default_episode_steps)
+        self._frame_stack = int(frame_stack)
+        default_action_repeat = int(self._bitworld.DEFAULT_ACTION_REPEAT)
+        self._action_repeat = int(action_repeat or default_action_repeat)
+        self._observation_mode = observation_mode
         self._seed = int(seed)
-        self._vecenv = None
-        self._replace_vecenv(self._seed)
-        assert self._vecenv is not None
+        self._screen_height = int(self._bitworld.SCREEN_HEIGHT)
+        self._screen_width = int(self._bitworld.SCREEN_WIDTH)
+        if self._observation_mode == "pixels":
+            self._observation_shape = (self._frame_stack, self._screen_height, self._screen_width)
+            self._observation_high = 15
+            observation_kind = "palette_screen"
+            egocentric_shape = (self._screen_height, self._screen_width)
+        else:
+            self._observation_shape = (self._frame_stack * int(self._bitworld.STATE_FEATURES),)
+            self._observation_high = 255
+            observation_kind = "box"
+            egocentric_shape = (1, self._observation_shape[0])
 
-        self.num_agents = int(self._vecenv.num_agents)
-        self.single_observation_space = self._vecenv.single_observation_space
-        self.single_action_space = self._vecenv.single_action_space
-        action_count = int(self.single_action_space.n)
+        self._vecenv = None
+        self.num_agents = self._num_envs * self._agents_per_env
+        self.single_observation_space = _BOX(
+            low=0,
+            high=self._observation_high,
+            shape=self._observation_shape,
+            dtype=np.uint8,
+        )
+        action_count = int(len(self._bitworld.ACTION_MASKS))
         if action_count != BITWORLD_ACTION_COUNT:
             raise ValueError(
                 f"BitWorld action count mismatch: Metta expects {BITWORLD_ACTION_COUNT}, "
                 f"BitWorld exposes {action_count}"
             )
+        self.single_action_space = _DISCRETE(action_count)
+        self._policy_env_info = PolicyEnvInterface(
+            action_names=list(BITWORLD_ACTION_NAMES),
+            num_agents=self.num_agents,
+            observation_shape=self._observation_shape,
+            egocentric_shape=egocentric_shape,
+            observation_kind=observation_kind,
+            observation_dtype="uint8",
+            observation_low=0,
+            observation_high=self._observation_high,
+        )
         super().__init__(buf=buf)
+
+    @property
+    def policy_env_info(self) -> PolicyEnvInterface:
+        return self._policy_env_info
 
     def _replace_vecenv(self, seed: int) -> None:
         if self._vecenv is not None:
@@ -95,17 +151,41 @@ class BitWorldPufferEnv(PufferEnv):
         self._vecenv = self._bitworld.BitWorldVecEnv(
             spec=self._spec,
             num_envs=self._num_envs,
+            max_episode_steps=self._max_episode_steps,
+            frame_stack=self._frame_stack,
+            action_repeat=self._action_repeat,
             base_seed=self._seed,
+            observation_mode=self._observation_mode,
         )
+        self._validate_native_observation_space()
+
+    def _validate_native_observation_space(self) -> None:
+        assert self._vecenv is not None
+        native_space = self._vecenv.single_observation_space
+        native_shape = tuple(int(dim) for dim in native_space.shape)
+        native_dtype = np.dtype(native_space.dtype)
+        native_high = int(np.asarray(native_space.high).max())
+
+        if native_dtype != np.dtype(np.uint8):
+            raise ValueError(f"BitWorld native observations must be uint8, got {native_dtype}")
+
+        expected_size = int(np.prod(self._observation_shape))
+        native_size = int(np.prod(native_shape))
+        if native_size != expected_size:
+            raise ValueError(f"BitWorld observation size mismatch: expected {expected_size}, got {native_size}")
+        if native_high != self._observation_high:
+            raise ValueError(
+                f"BitWorld {self._observation_mode} observation high mismatch: "
+                f"expected {self._observation_high}, got {native_high}"
+            )
 
     def _ensure_vecenv(self) -> None:
         if self._vecenv is None:
             self._replace_vecenv(self._seed)
 
     def _copy_observations(self, raw_observations: np.ndarray) -> None:
-        self.observations[:] = np.asarray(raw_observations, dtype=self.observations.dtype).reshape(
-            self.observations.shape
-        )
+        shaped = np.asarray(raw_observations, dtype=np.uint8).reshape(self.num_agents, *self._observation_shape)
+        self.observations[:] = shaped
 
     def reset(self, seed: int | None = None):
         if seed is not None and int(seed) != self._seed:
@@ -153,20 +233,32 @@ def make_bitworld_puffer_env(
     *,
     repo_path: str | Path | None = DEFAULT_BITWORLD_REPO_PATH,
     num_envs: int,
+    max_episode_steps: int | None = None,
+    frame_stack: int = 4,
+    action_repeat: int | None = None,
+    observation_mode: str = "pixels",
+    server_players: int = BITWORLD_AMONG_THEM_AGENT_COUNT,
     buf: dict[str, Any] | None = None,
     seed: int = 0,
 ) -> BitWorldPufferEnv:
     return BitWorldPufferEnv(
         repo_path=repo_path,
         num_envs=num_envs,
+        max_episode_steps=max_episode_steps,
+        frame_stack=frame_stack,
+        action_repeat=action_repeat,
+        observation_mode=observation_mode,
+        server_players=server_players,
         buf=buf,
         seed=seed,
     )
 
 
 __all__ = [
+    "BITWORLD_AMONG_THEM_AGENT_COUNT",
     "BITWORLD_ENV_NAME",
     "BITWORLD_FACTORY_PATH",
+    "BITWORLD_OBSERVATION_MODES",
     "BitWorldPufferEnv",
     "DEFAULT_BITWORLD_REPO_PATH",
     "bitworld_env_spec",

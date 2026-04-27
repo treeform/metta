@@ -3,9 +3,10 @@ from __future__ import annotations
 import logging
 from contextlib import closing
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 import gymnasium as gym
+import gymnasium.spaces.utils as space_utils
 import numpy as np
 from pydantic import Field, model_validator
 
@@ -16,6 +17,7 @@ import pufferlib.vector
 from mettagrid.base_config import Config
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.util.module import load_symbol
+from pufferlib.pufferlib import PufferEnv
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +72,7 @@ class CanonicalBoxObservationAdapter:
         if not isinstance(space, gym.spaces.Box):
             raise TypeError(f"canonical_box adapter requires Box observations, got {type(space).__name__}")
         shape = tuple(int(dim) for dim in space.shape)
-        dtype = np.float32 if np.issubdtype(space.dtype, np.floating) else space.dtype
+        dtype: Any = np.float32 if np.issubdtype(space.dtype, np.floating) else np.dtype(space.dtype).type
         if len(shape) == 1:
             return gym.spaces.Box(self._scalar_low(space), self._scalar_high(space), shape=shape, dtype=dtype)
         if len(shape) == 2:
@@ -116,7 +118,7 @@ class FlattenObservationAdapter:
 
     def adapt_space(self, space: gym.Space[Any], *, agent: str | None = None) -> gym.Space[Any]:
         self._spaces[agent] = space
-        flat_space = gym.spaces.utils.flatten_space(space)
+        flat_space = space_utils.flatten_space(space)
         if not isinstance(flat_space, gym.spaces.Box):
             raise TypeError(f"Flattened observation space must be Box, got {type(flat_space).__name__}")
         return gym.spaces.Box(
@@ -130,7 +132,7 @@ class FlattenObservationAdapter:
         space = self._spaces.get(agent)
         if space is None:
             raise RuntimeError("FlattenObservationAdapter.adapt_space must be called before adapt_observation")
-        return np.asarray(gym.spaces.utils.flatten(space, observation), dtype=np.float32)
+        return np.asarray(space_utils.flatten(space, observation), dtype=np.float32)
 
 
 class StackDictObservationAdapter:
@@ -149,7 +151,7 @@ class StackDictObservationAdapter:
             raise TypeError(f"stack_dict adapter requires Dict observations, got {type(space).__name__}")
         height, width = self._spatial_shape(space)
         channels = sum(self._channel_count(space.spaces[key]) for key in self.keys)
-        return gym.spaces.Box(low=-np.inf, high=np.inf, shape=(channels, height, width), dtype=self.dtype)
+        return gym.spaces.Box(low=-np.inf, high=np.inf, shape=(channels, height, width), dtype=self.dtype.type)
 
     def adapt_observation(self, observation: Any, *, agent: str | None = None) -> np.ndarray:
         del agent
@@ -197,7 +199,7 @@ class StackDictObservationAdapter:
 
     def _as_planes(self, value: Any, *, height: int, width: int) -> np.ndarray:
         if np.isscalar(value):
-            return np.full((1, height, width), float(value), dtype=self.dtype)
+            return np.full((1, height, width), float(cast(Any, value)), dtype=self.dtype)
         arr = np.asarray(value)
         if arr.ndim == 0:
             return np.full((1, height, width), float(arr.item()), dtype=self.dtype)
@@ -295,7 +297,7 @@ def _load_observation_adapter(cfg: ExternalEnvironmentConfig, space: gym.Space[A
         adapter_cls = load_symbol(adapter_name)
     if not callable(adapter_cls):
         raise TypeError(f"Observation adapter {adapter_name!r} is not callable")
-    return adapter_cls(**cfg.observation_adapter_kwargs)
+    return cast(ObservationAdapter, adapter_cls(**cfg.observation_adapter_kwargs))
 
 
 def _build_raw_env(cfg: ExternalEnvironmentConfig) -> Any:
@@ -334,7 +336,7 @@ def make_external_env(cfg: ExternalEnvironmentConfig) -> Any:
         if not callable(factory):
             raise TypeError(f"Loaded native external env factory {cfg.factory_path!r} is not callable")
         env = factory(num_envs=1, buf=None, seed=0, **cfg.kwargs)
-        if not isinstance(env, pufferlib.PufferEnv):
+        if not isinstance(env, PufferEnv):
             raise TypeError(
                 f"native_puffer external env factories must return a pufferlib.PufferEnv, got {type(env).__name__}"
             )
@@ -373,12 +375,17 @@ def inspect_external_env(cfg: ExternalEnvironmentConfig) -> ExternalEnvInfo:
                 f"got {type(observation_space).__name__}"
             )
 
-        policy_env_info = PolicyEnvInterface.from_spaces(
-            observation_space=observation_space,
-            action_space=action_space,
-            num_agents=num_agents,
-            action_names=list(cfg.action_names) if cfg.action_names else None,
-        )
+        if hasattr(env, "policy_env_info"):
+            policy_env_info = env.policy_env_info
+            if not isinstance(policy_env_info, PolicyEnvInterface):
+                raise TypeError(f"env.policy_env_info must be PolicyEnvInterface, got {type(policy_env_info).__name__}")
+        else:
+            policy_env_info = PolicyEnvInterface.from_spaces(
+                observation_space=observation_space,
+                action_space=action_space,
+                num_agents=num_agents,
+                action_names=list(cfg.action_names) if cfg.action_names else None,
+            )
         return ExternalEnvInfo(
             num_agents=num_agents,
             single_observation_space=observation_space,
@@ -393,9 +400,10 @@ def make_external_env_func(
     seed: int | None = 0,
 ):
     env = _build_adapted_env(cfg)
+    resolved_seed = 0 if seed is None else seed
     if cfg.api == "gymnasium":
-        return pufferlib.emulation.GymnasiumPufferEnv(env=env, buf=buf, seed=seed)
-    return pufferlib.emulation.PettingZooPufferEnv(env=env, buf=buf, seed=seed)
+        return pufferlib.emulation.GymnasiumPufferEnv(env=env, buf=buf, seed=resolved_seed)
+    return pufferlib.emulation.PettingZooPufferEnv(env=env, buf=buf, seed=resolved_seed)
 
 
 def make_external_vecenv(

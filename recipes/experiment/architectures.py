@@ -6,6 +6,8 @@ helpers to fetch a fresh PolicyArchitecture by short name.
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 from metta.agent.policy import PolicyArchitecture
 from mettagrid.util.module import load_symbol
 
@@ -27,6 +29,7 @@ _ARCHITECTURE_SPECS: dict[str, str] = {
     "puffer": "metta.agent.policies.puffer.PufferPolicyConfig",
     "cortex": "metta.agent.policies.cortex.CortexBaseConfig",
     "fabric": "metta.agent.policies.fabric.FabricPolicyConfig",
+    "bitworld_puffer": "metta.agent.policies.bitworld.BitWorldPufferConfig",
     # Alternative stacks
     "agalite": "metta.agent.policies.agalite.AGaLiTeConfig",
     "mamba": "metta.agent.policies.mamba_sliding.MambaSlidingConfig",
@@ -45,6 +48,7 @@ def architecture_names() -> list[str]:
 def get_architecture(name: str) -> PolicyArchitecture:
     """Return a PolicyArchitecture from a short name or dotted spec string."""
     if name in _ARCHITECTURE_SPECS:
-        return load_symbol(_ARCHITECTURE_SPECS[name])().model_copy(deep=True)
+        config_class = cast(type[Any], load_symbol(_ARCHITECTURE_SPECS[name]))
+        return cast(PolicyArchitecture, config_class().model_copy(deep=True))
     # Allow fully qualified specs to keep advanced usage flexible.
     return PolicyArchitecture.from_spec(name)
