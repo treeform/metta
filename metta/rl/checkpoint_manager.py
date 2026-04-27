@@ -10,6 +10,7 @@ from safetensors.torch import save_file as save_safetensors_file
 
 from metta.rl.system_config import SystemConfig
 from metta.tools.utils.auto_config import PolicyStorageDecision, auto_policy_storage_decision
+from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.policy.submission import POLICY_SPEC_FILENAME, SubmissionPolicySpec, write_submission_policy_spec
 from mettagrid.util.file import local_copy, write_file
 from mettagrid.util.uri_resolvers.schemes import resolve_uri
@@ -25,6 +26,7 @@ def write_checkpoint_bundle(
     *,
     architecture_spec: str,
     state_dict: dict,
+    policy_env_interface: PolicyEnvInterface | None = None,
 ) -> None:
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
     weights: dict = {}
@@ -50,6 +52,7 @@ def write_checkpoint_bundle(
         class_path="metta.agent.policy.CheckpointPolicy",
         data_path="weights.safetensors",
         init_kwargs={"architecture_spec": architecture_spec, "device": "cpu"},
+        policy_env_interface=policy_env_interface,
     )
     write_submission_policy_spec(checkpoint_dir / POLICY_SPEC_FILENAME, spec)
 
@@ -119,12 +122,14 @@ class CheckpointManager:
         architecture,
         epoch: int,
         optimizer_state: dict[str, Any] | None = None,
+        policy_env_interface: PolicyEnvInterface | None = None,
     ) -> str:
         checkpoint_dir = (self.checkpoint_dir / f"{self.run_name}:v{epoch}").expanduser().resolve()
         write_checkpoint_bundle(
             checkpoint_dir,
             architecture_spec=architecture.to_spec(),
             state_dict=state_dict,
+            policy_env_interface=policy_env_interface,
         )
         if optimizer_state is not None:
             checkpoint_dir.mkdir(parents=True, exist_ok=True)

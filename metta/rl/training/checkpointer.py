@@ -173,6 +173,7 @@ class Checkpointer(TrainerComponent):
             architecture=self._policy_architecture,
             epoch=epoch,
             optimizer_state=optimizer_state,
+            policy_env_interface=policy.policy_env_info,
         )
 
         if is_schedulefree:

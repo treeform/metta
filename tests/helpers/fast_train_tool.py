@@ -84,6 +84,7 @@ class FastCheckpointTrainTool(TrainTool):
             architecture=architecture,
             epoch=epoch,
             optimizer_state=optimizer.state_dict(),
+            policy_env_interface=policy.policy_env_info,
         )
 
         return 0

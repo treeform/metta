@@ -17,6 +17,7 @@ from metta.agent.mocks import MockAgent, MockArchitecture
 from metta.rl.checkpoint_manager import write_checkpoint_bundle
 from mettagrid.base_config import Config
 from mettagrid.config.mettagrid_config import MettaGridConfig
+from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.policy.submission import POLICY_SPEC_FILENAME
 from mettagrid.runner.episode_runner import run_episode_isolated
 from mettagrid.runner.types import EpisodeSpec
@@ -35,6 +36,7 @@ def checkpoint_dir(tmp_path: Path) -> Path:
         checkpoint,
         architecture_spec=architecture.to_spec(),
         state_dict=policy.state_dict(),
+        policy_env_interface=PolicyEnvInterface.from_mg_cfg(MettaGridConfig()),
     )
     return checkpoint
 
@@ -48,6 +50,7 @@ def second_checkpoint_dir(tmp_path: Path) -> Path:
         checkpoint,
         architecture_spec=architecture.to_spec(),
         state_dict=policy.state_dict(),
+        policy_env_interface=PolicyEnvInterface.from_mg_cfg(MettaGridConfig()),
     )
     return checkpoint
 
@@ -127,6 +130,11 @@ def test_trained_agent_bundle_structure(tmp_path: Path, checkpoint_dir: Path):
         spec_data = json.loads(zf.read(POLICY_SPEC_FILENAME))
         assert spec_data["class_path"] == "metta.agent.policy.CheckpointPolicy"
         assert spec_data["setup_script"] == str(SETUP_SCRIPT)
+        default_obs = MettaGridConfig().game.obs
+        assert tuple(spec_data["policy_env_interface"]["observation_shape"]) == (
+            default_obs.num_tokens,
+            default_obs.token_dim,
+        )
 
         agent_files = [n for n in names if n.startswith("agent/")]
         assert len(agent_files) > 0, "agent/ directory missing from bundle"

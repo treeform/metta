@@ -19,13 +19,14 @@ class _SavingCheckpointManager(_FakeCheckpointManager):
         self.uri = uri
         self.saved_payloads: list[dict[str, object]] = []
 
-    def save_policy_checkpoint(self, *, state_dict, architecture, epoch, optimizer_state):
+    def save_policy_checkpoint(self, *, state_dict, architecture, epoch, optimizer_state, policy_env_interface):
         self.saved_payloads.append(
             {
                 "state_dict": state_dict,
                 "architecture": architecture,
                 "epoch": epoch,
                 "optimizer_state": optimizer_state,
+                "policy_env_interface": policy_env_interface,
             }
         )
         return self.uri
@@ -58,6 +59,8 @@ class _FakeDistributed:
 
 
 class _FakePolicy:
+    policy_env_info = SimpleNamespace(name="policy_env_info")
+
     def state_dict(self):
         return {"weights": 1}
 
@@ -203,6 +206,7 @@ def test_checkpointer_logs_checkpoint_uri_to_stats_reporter_wandb() -> None:
             "architecture": checkpointer.policy_architecture,
             "epoch": 3,
             "optimizer_state": None,
+            "policy_env_interface": _FakePolicy.policy_env_info,
         }
     ]
     assert checkpointer.context.latest_policy_uris == {"learner0": checkpoint_uri}
