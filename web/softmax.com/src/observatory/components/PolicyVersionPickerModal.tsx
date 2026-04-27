@@ -24,23 +24,34 @@ function formatPolicyVersionBadge(version: number): string {
   return `v${version}`;
 }
 
+type PlayerPolicyScope = {
+  playerId: string;
+  includeUnbound?: boolean;
+};
+
 export const PolicyVersionPickerModal: FC<{
   instanceId: string;
   value: PolicyVersionRow | null;
   onChange: (value: PolicyVersionRow | null) => void;
   placeholder?: string;
   mineOnly?: boolean;
+  playerScope?: PlayerPolicyScope;
+  allowInternalCrossUserSearch?: boolean;
 }> = ({
   instanceId,
   value,
   onChange,
   placeholder = "Search policies...",
   mineOnly = true,
+  playerScope,
+  allowInternalCrossUserSearch = false,
 }) => {
-  const { repo } = use(AppContext);
+  const { repo, isSoftmaxTeamMember } = use(AppContext);
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PolicyVersionRow[]>([]);
+  const [includeOtherUserPolicies, setIncludeOtherUserPolicies] =
+    useState(false);
   const [expandedPolicyId, setExpandedPolicyId] = useState<string | null>(null);
   const [versionsByPolicyId, setVersionsByPolicyId] = useState<
     Record<string, PolicyVersionRow[]>
@@ -55,6 +66,17 @@ export const PolicyVersionPickerModal: FC<{
   const [error, setError] = useState<string | null>(null);
   const trimmedQuery = query.trim();
   const showingLatestPerPolicy = !POLICY_SEARCH_VERSION_RE.test(trimmedQuery);
+  const searchAcrossUsers =
+    allowInternalCrossUserSearch &&
+    isSoftmaxTeamMember &&
+    includeOtherUserPolicies;
+  const scopedMineOnly = mineOnly && !searchAcrossUsers;
+  const scopedPlayerId =
+    scopedMineOnly && playerScope ? playerScope.playerId : undefined;
+  const includeUnboundPlayer =
+    scopedMineOnly && playerScope
+      ? (playerScope.includeUnbound ?? false)
+      : false;
 
   const close = () => {
     setIsOpen(false);
@@ -85,7 +107,9 @@ export const PolicyVersionPickerModal: FC<{
     repo
       .getVersionsForPolicy(policyId, {
         limit: 50,
-        ...(mineOnly ? { mine: true } : {}),
+        ...(scopedMineOnly ? { mine: true } : {}),
+        ...(scopedPlayerId ? { player_id: scopedPlayerId } : {}),
+        ...(includeUnboundPlayer ? { include_unbound_player: true } : {}),
       })
       .then((response) => {
         setVersionsByPolicyId((current) => ({
@@ -148,7 +172,9 @@ export const PolicyVersionPickerModal: FC<{
           q: query,
           limit: SEARCH_LIMIT,
           latest_per_policy: showingLatestPerPolicy,
-          ...(mineOnly ? { mine: true } : {}),
+          ...(scopedMineOnly ? { mine: true } : {}),
+          ...(scopedPlayerId ? { player_id: scopedPlayerId } : {}),
+          ...(includeUnboundPlayer ? { include_unbound_player: true } : {}),
         })
         .then((response) => {
           if (ignore) return;
@@ -172,14 +198,22 @@ export const PolicyVersionPickerModal: FC<{
       ignore = true;
       clearTimeout(timeoutId);
     };
-  }, [isOpen, mineOnly, query, repo, showingLatestPerPolicy]);
+  }, [
+    includeUnboundPlayer,
+    isOpen,
+    query,
+    repo,
+    scopedMineOnly,
+    scopedPlayerId,
+    showingLatestPerPolicy,
+  ]);
 
   useEffect(() => {
     setResults([]);
     setExpandedPolicyId(null);
     setVersionsByPolicyId({});
     setVersionErrorsByPolicyId({});
-  }, [mineOnly]);
+  }, [includeUnboundPlayer, scopedMineOnly, scopedPlayerId]);
 
   return (
     <>
@@ -265,6 +299,26 @@ export const PolicyVersionPickerModal: FC<{
                   policy-name:v12
                 </code>
               </div>
+              {allowInternalCrossUserSearch && isSoftmaxTeamMember ? (
+                <label className="border-border bg-surface mt-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px]">
+                  <input
+                    type="checkbox"
+                    checked={includeOtherUserPolicies}
+                    onChange={(event) => {
+                      setIncludeOtherUserPolicies(event.target.checked);
+                      setError(null);
+                      setExpandedPolicyId(null);
+                    }}
+                    className="h-3.5 w-3.5 accent-[var(--accent-strong)]"
+                  />
+                  <span className="text-foreground-muted">
+                    <span className="text-foreground mr-2 font-semibold">
+                      Internal only
+                    </span>
+                    Search policies uploaded by other users
+                  </span>
+                </label>
+              ) : null}
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">

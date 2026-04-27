@@ -11,6 +11,7 @@ from sqlmodel import select
 
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
+from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import Pool, PoolPlayer, Season
 from metta.app_backend.queries import episode_queries, policy_queries
@@ -495,6 +496,88 @@ def test_search_policy_versions_all_users_requires_softmax(
 ) -> None:
     response = test_client.get("/stats/policy-search", headers=regular_headers)
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_policy_version_search_filters_to_player_or_unbound(
+    test_client: TestClient, regular_headers: dict[str, str]
+) -> None:
+    owner_user_id = "regular@example.com"
+
+    async with db_session() as session:
+        selected_player = Player(owner_user_id=owner_user_id, name="selected")
+        other_player = Player(owner_user_id=owner_user_id, name="other")
+        session.add(selected_player)
+        session.add(other_player)
+        await session.flush()
+        selected_player_id = PlayerId.validate(f"{PlayerId.prefix}{selected_player.id}")
+        other_player_id = PlayerId.validate(f"{PlayerId.prefix}{other_player.id}")
+
+        policy = Policy(name="player-scope-policy", user_id=owner_user_id)
+        other_policy = Policy(name="player-scope-other", user_id=owner_user_id)
+        session.add(policy)
+        session.add(other_policy)
+        await session.flush()
+
+        selected_version = PolicyVersion(
+            policy_id=policy.id,
+            version=1,
+            player_id=selected_player_id,
+            created_at=datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+        )
+        other_player_version = PolicyVersion(
+            policy_id=policy.id,
+            version=2,
+            player_id=other_player_id,
+            created_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        )
+        unbound_version = PolicyVersion(
+            policy_id=policy.id,
+            version=3,
+            created_at=datetime(2026, 3, 3, 12, 0, tzinfo=UTC),
+        )
+        other_policy_version = PolicyVersion(
+            policy_id=other_policy.id,
+            version=1,
+            player_id=other_player_id,
+            created_at=datetime(2026, 3, 4, 12, 0, tzinfo=UTC),
+        )
+        session.add_all([selected_version, other_player_version, unbound_version, other_policy_version])
+        await session.flush()
+        policy_id = policy.id
+
+    response = test_client.get(
+        "/stats/policy-search",
+        params={
+            "q": "player-scope",
+            "mine": "true",
+            "player_id": selected_player_id,
+            "include_unbound_player": "true",
+            "latest_per_policy": "true",
+            "limit": 10,
+        },
+        headers=regular_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert [(entry["name"], entry["version"]) for entry in body["entries"]] == [
+        ("player-scope-policy", 3),
+    ]
+
+    versions_response = test_client.get(
+        "/stats/policy-versions",
+        params={
+            "policy_id": str(policy_id),
+            "mine": "true",
+            "player_id": selected_player_id,
+            "include_unbound_player": "true",
+            "limit": 10,
+        },
+        headers=regular_headers,
+    )
+    assert versions_response.status_code == 200
+    versions_body = versions_response.json()
+    assert [entry["version"] for entry in versions_body["entries"]] == [3, 1]
 
 
 @pytest.mark.asyncio

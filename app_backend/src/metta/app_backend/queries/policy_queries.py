@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import case, func, union
+from sqlalchemy import case, func, or_, union
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
@@ -69,6 +69,8 @@ def _apply_policy_version_filters(
     policy_version_ids: list[UUID] | None,
     policy_id: UUID | None,
     user_id: str | None,
+    player_id: PlayerId | None,
+    include_unbound_player: bool,
     visible_to_user_id: str | None,
     filter_visibility: bool,
 ) -> Any:
@@ -89,6 +91,12 @@ def _apply_policy_version_filters(
 
     if user_id is not None:
         query = query.where(Policy.user_id == user_id)
+
+    if player_id is not None:
+        player_filter = PolicyVersion.player_id == player_id
+        if include_unbound_player:
+            player_filter = or_(player_filter, col(PolicyVersion.player_id).is_(None))
+        query = query.where(player_filter)
 
     if filter_visibility:
         visible_pv_ids = _visible_pv_ids_subquery(visible_to_user_id)
@@ -311,6 +319,8 @@ async def get_policy_versions(
     visible_to_user_id: str | None = None,
     filter_visibility: bool = False,
     latest_per_policy: bool = False,
+    player_id: PlayerId | None = None,
+    include_unbound_player: bool = False,
 ) -> tuple[list[PolicyVersion], int]:
     session = get_db()
 
@@ -330,6 +340,8 @@ async def get_policy_versions(
             policy_version_ids=policy_version_ids,
             policy_id=policy_id,
             user_id=user_id,
+            player_id=player_id,
+            include_unbound_player=include_unbound_player,
             visible_to_user_id=visible_to_user_id,
             filter_visibility=filter_visibility,
         ).subquery()
@@ -390,6 +402,8 @@ async def get_policy_versions(
         policy_version_ids=policy_version_ids,
         policy_id=policy_id,
         user_id=user_id,
+        player_id=player_id,
+        include_unbound_player=include_unbound_player,
         visible_to_user_id=visible_to_user_id,
         filter_visibility=filter_visibility,
     )
@@ -401,6 +415,8 @@ async def get_policy_versions(
         policy_version_ids=policy_version_ids,
         policy_id=policy_id,
         user_id=user_id,
+        player_id=player_id,
+        include_unbound_player=include_unbound_player,
         visible_to_user_id=visible_to_user_id,
         filter_visibility=filter_visibility,
     )

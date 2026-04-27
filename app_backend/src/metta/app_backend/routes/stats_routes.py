@@ -688,6 +688,8 @@ def create_stats_router() -> APIRouter:
         version: Optional[int] = None,
         policy_version_ids: Optional[list[str]] = Query(default=None),
         policy_id: Optional[uuid.UUID] = None,
+        player_id: PlayerId | None = None,
+        include_unbound_player: bool = Query(default=False),
         mine: bool = Query(default=False),
         limit: int = 50,
         offset: int = 0,
@@ -704,6 +706,8 @@ def create_stats_router() -> APIRouter:
             policy_version_ids=pv_uuids,
             policy_id=policy_id,
             user_id=user.id if mine and user else None,
+            player_id=player_id,
+            include_unbound_player=include_unbound_player,
             limit=limit,
             offset=offset,
             visible_to_user_id=user.id if user else None,
@@ -723,6 +727,8 @@ def create_stats_router() -> APIRouter:
         limit: int = Query(default=20, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
         latest_per_policy: bool = Query(default=False),
+        player_id: PlayerId | None = None,
+        include_unbound_player: bool = Query(default=False),
     ) -> PolicyVersionsResponse:
         if mine and not user:
             raise HTTPException(status_code=401, detail="Authentication required for mine=true")
@@ -735,6 +741,8 @@ def create_stats_router() -> APIRouter:
             name_fuzzy=name_query or None,
             version=version,
             user_id=user.id if mine and user else None,
+            player_id=player_id,
+            include_unbound_player=include_unbound_player,
             limit=limit,
             offset=offset,
             visible_to_user_id=user.id if user else None,

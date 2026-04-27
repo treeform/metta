@@ -42,7 +42,7 @@ from metta.common.compat_version import get_compat_version
 @pytest_asyncio.fixture
 async def seeded_v2_dependencies(stats_repo: str) -> dict[str, str]:
     async with db_session() as session:
-        player = Player(owner_user_id="test-user", name=f"v2-player-{uuid4().hex[:8]}")
+        player = Player(owner_user_id="debug_user_id", name=f"v2-player-{uuid4().hex[:8]}", is_default=True)
         session.add(player)
         await session.flush()
         player_public_id = PlayerId.validate(f"{PlayerId.prefix}{player.id}")
@@ -57,7 +57,7 @@ async def seeded_v2_dependencies(stats_repo: str) -> dict[str, str]:
         session.add(env_config)
         await session.flush()
 
-        policy = Policy(name=f"v2-policy-{uuid4().hex[:8]}", user_id="test-user")
+        policy = Policy(name=f"v2-policy-{uuid4().hex[:8]}", user_id="debug_user_id")
         session.add(policy)
         await session.flush()
 

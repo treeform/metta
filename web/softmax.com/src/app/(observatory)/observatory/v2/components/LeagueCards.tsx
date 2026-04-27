@@ -470,6 +470,7 @@ export function SubmitCard({
       await apiPost("/v2/league-submissions", {
         league_id: league.id,
         policy_version_id: selectedId,
+        player_id: player.id,
       });
       const choice = ownPolicies.find(
         (p) => p.policy_version_id === selectedId,

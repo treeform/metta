@@ -5017,6 +5017,8 @@ export interface components {
        * Format: uuid
        */
       policy_version_id: string;
+      /** Player Id */
+      player_id?: string | null;
       /** Preferences */
       preferences?: {
         [key: string]: unknown;
@@ -5789,6 +5791,8 @@ export interface operations {
         version?: number | null;
         policy_version_ids?: string[] | null;
         policy_id?: string | null;
+        player_id?: string | null;
+        include_unbound_player?: boolean;
         mine?: boolean;
         limit?: number;
         offset?: number;
@@ -5827,6 +5831,8 @@ export interface operations {
         limit?: number;
         offset?: number;
         latest_per_policy?: boolean;
+        player_id?: string | null;
+        include_unbound_player?: boolean;
       };
       header?: never;
       path?: never;

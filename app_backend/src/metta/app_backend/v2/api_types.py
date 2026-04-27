@@ -78,6 +78,7 @@ class V2CreateDivisionRequest(_WriteRequestModel):
 class V2CreateLeagueSubmissionRequest(_WriteRequestModel):
     league_id: LeagueId
     policy_version_id: UUID
+    player_id: PlayerId | None = None
     preferences: dict[str, Any] | None = None
     notes: str | None = None
 

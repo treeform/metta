@@ -3089,6 +3089,8 @@ export interface operations {
         version?: number | null;
         policy_version_ids?: string[] | null;
         policy_id?: string | null;
+        player_id?: string | null;
+        include_unbound_player?: boolean;
         mine?: boolean;
         limit?: number;
         offset?: number;

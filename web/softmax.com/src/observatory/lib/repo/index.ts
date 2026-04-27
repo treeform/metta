@@ -629,6 +629,8 @@ export class Repo {
     name_exact?: string;
     name_fuzzy?: string;
     mine?: boolean;
+    player_id?: string;
+    include_unbound_player?: boolean;
     limit?: number;
     offset?: number;
   }): Promise<PolicyVersionsResponse> {
@@ -638,6 +640,9 @@ export class Repo {
     if (params?.name_fuzzy)
       searchParams.append("name_fuzzy", params.name_fuzzy);
     if (params?.mine) searchParams.append("mine", "true");
+    if (params?.player_id) searchParams.append("player_id", params.player_id);
+    if (params?.include_unbound_player)
+      searchParams.append("include_unbound_player", "true");
     if (params?.limit !== undefined)
       searchParams.append("limit", params.limit.toString());
     if (params?.offset !== undefined)
@@ -651,6 +656,8 @@ export class Repo {
   async searchPolicyVersions(params?: {
     q?: string;
     mine?: boolean;
+    player_id?: string;
+    include_unbound_player?: boolean;
     limit?: number;
     offset?: number;
     latest_per_policy?: boolean;
@@ -658,6 +665,9 @@ export class Repo {
     const searchParams = new URLSearchParams();
     if (params?.q !== undefined) searchParams.append("q", params.q);
     if (params?.mine) searchParams.append("mine", "true");
+    if (params?.player_id) searchParams.append("player_id", params.player_id);
+    if (params?.include_unbound_player)
+      searchParams.append("include_unbound_player", "true");
     if (params?.limit !== undefined)
       searchParams.append("limit", params.limit.toString());
     if (params?.offset !== undefined)
@@ -675,11 +685,20 @@ export class Repo {
 
   async getVersionsForPolicy(
     policyId: string,
-    params?: { limit?: number; offset?: number; mine?: boolean },
+    params?: {
+      limit?: number;
+      offset?: number;
+      mine?: boolean;
+      player_id?: string;
+      include_unbound_player?: boolean;
+    },
   ): Promise<PolicyVersionsResponse> {
     const searchParams = new URLSearchParams();
     searchParams.append("policy_id", policyId);
     if (params?.mine) searchParams.append("mine", "true");
+    if (params?.player_id) searchParams.append("player_id", params.player_id);
+    if (params?.include_unbound_player)
+      searchParams.append("include_unbound_player", "true");
     if (params?.limit !== undefined)
       searchParams.append("limit", params.limit.toString());
     if (params?.offset !== undefined)

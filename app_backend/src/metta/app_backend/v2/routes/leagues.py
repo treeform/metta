@@ -3,14 +3,14 @@ from __future__ import annotations
 from uuid import UUID
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
-from metta.app_backend.auth import AuthContext, can_access_team_routes
+from metta.app_backend.auth import AuthContext, require_auth
 from metta.app_backend.database import db_session
-from metta.app_backend.models.players import PlayerId
+from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.queries.player_queries import get_or_create_default_player
 from metta.app_backend.route_logger import timed_http_handler
@@ -51,6 +51,8 @@ _SUBMISSION_EAGER = (
     selectinload(LeagueSubmission.league_policy_membership),
 )
 
+PLAYER_OR_USER_AUTH = Depends(require_auth(allow_player=True))
+
 router = APIRouter(tags=["v2"])
 
 _get_game = make_public_id_getter(Game, Game.game_id, "Game")
@@ -61,6 +63,37 @@ _get_league = make_public_id_getter(League, League.league_id, "League")
 async def _load_submission(session, submission_id: UUID) -> LeagueSubmission:
     stmt = select(LeagueSubmission).options(*_SUBMISSION_EAGER).where(LeagueSubmission.id == submission_id)
     return await load_scalar_or_404(session, stmt, "Submission", submission_id)
+
+
+async def _submission_player_id(
+    session,
+    *,
+    user: AuthContext,
+    policy_owner_user_id: str,
+    requested_player_id: PlayerId | None,
+) -> PlayerId:
+    if policy_owner_user_id != user.id:
+        if not user.is_softmax_team_member:
+            raise HTTPException(status_code=403, detail="Cannot submit another user's policy version")
+        policy_owner = AuthContext(id=policy_owner_user_id, email="", subject_id=policy_owner_user_id)
+        return (await get_or_create_default_player(session, policy_owner)).player_id
+
+    if user.is_player:
+        authenticated_player_id = PlayerId.validate(user.subject_id)
+        if requested_player_id is not None and requested_player_id != authenticated_player_id:
+            raise HTTPException(status_code=403, detail="player_id does not match authenticated player")
+        return authenticated_player_id
+
+    if requested_player_id is not None:
+        player_stmt = (
+            select(Player)
+            .where(Player.player_id == requested_player_id)
+            .where(Player.owner_user_id == user.id)
+            .where(col(Player.disabled_at).is_(None))
+        )
+        return (await load_scalar_or_404(session, player_stmt, "Player", requested_player_id)).player_id
+
+    return (await get_or_create_default_player(session, user)).player_id
 
 
 @router.get("/leagues", response_model=list[LeaguePublic])
@@ -180,7 +213,7 @@ async def list_league_submissions(
 @timed_http_handler
 async def create_league_submission(
     request: V2CreateLeagueSubmissionRequest,
-    user: AuthContext = TEAM_AUTH,
+    user: AuthContext = PLAYER_OR_USER_AUTH,
 ) -> LeagueSubmission:
     league = await _get_league(request.league_id)
 
@@ -191,18 +224,25 @@ async def create_league_submission(
             .where(PolicyVersion.id == request.policy_version_id)
         )
         policy_version = await load_scalar_or_404(session, pv_stmt, "Policy version", request.policy_version_id)
-        if policy_version.policy.user_id != user.id and not can_access_team_routes(user):
-            raise HTTPException(status_code=403, detail="Cannot submit another user's policy version")
         if await policy_version_has_active_league_policy_membership(session, league.id, policy_version.id):
             raise HTTPException(
                 status_code=409,
                 detail=f"policy version {policy_version.id} already has an active membership in this league",
             )
+        expected_player_id = await _submission_player_id(
+            session,
+            user=user,
+            policy_owner_user_id=policy_version.policy.user_id,
+            requested_player_id=request.player_id,
+        )
         if policy_version.player_id is None:
-            policy_owner = AuthContext(id=policy_version.policy.user_id, email="")
-            default_player = await get_or_create_default_player(session, policy_owner)
-            policy_version.player_id = default_player.player_id
+            policy_version.player_id = expected_player_id
             session.add(policy_version)
+        elif policy_version.player_id != expected_player_id:
+            raise HTTPException(
+                status_code=409,
+                detail=(f"policy version {policy_version.id} is already assigned to player {policy_version.player_id}"),
+            )
         submission = LeagueSubmission(
             league_id=league.id,
             policy_version_id=policy_version.id,
