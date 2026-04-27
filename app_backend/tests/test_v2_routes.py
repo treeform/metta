@@ -19,12 +19,16 @@ from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2 import pipeline
-from metta.app_backend.v2.episode_requests import dispatch_episode_requests
+from metta.app_backend.v2.episode_requests import build_episode_job_spec, dispatch_episode_requests
 from metta.app_backend.v2.models import (
     CompetitionEvent,
+    Division,
     EpisodeRequest,
+    Game,
     League,
     LeaguePolicyMembership,
+    Mod,
+    ModEnvConfig,
     PolicyPool,
     Round,
     RoundResult,
@@ -216,6 +220,56 @@ async def test_v2_seed_reconciles_existing_league_metadata(stats_repo: str) -> N
         league = (await session.execute(select(League).where(League.slug == "one-score"))).scalar_one()
         assert league.commissioner_key == "auto"
         assert league.description == "8-agent OneScore league with multi-stage elimination rounds."
+
+
+@pytest.mark.asyncio
+async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> None:  # type: ignore[unused-arg]
+    await seed_v2()
+
+    async with db_session(read_only=True) as session:
+        game = (await session.execute(select(Game).where(Game.slug == "among-them"))).scalar_one()
+        mod = (await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "among-them"))).scalar_one()
+        league = (await session.execute(select(League).where(League.slug == "among-them-internal"))).scalar_one()
+        divisions = (await session.execute(select(Division).where(Division.league_id == league.id))).scalars().all()
+        env_config = (
+            await session.execute(
+                select(MettagridEnvConfig)
+                .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
+                .where(ModEnvConfig.mod_id == mod.id)
+            )
+        ).scalar_one()
+
+    assert game.name == "Among Them"
+    assert mod.name == "Among Them"
+    assert league.game_id == game.id
+    assert league.mod_id == mod.id
+    assert league.commissioner_key == "manual"
+    assert {division.name for division in divisions} == {"Practice"}
+    assert env_config.name == "bitworld_among_them_5p"
+    assert env_config.game_engine == "bitworld"
+    assert env_config.num_agents == 5
+    assert env_config.config["game"]["num_agents"] == 5
+
+
+def test_v2_episode_job_spec_carries_game_engine() -> None:
+    env_config = MettagridEnvConfig(
+        config_hash="bitworld",
+        config={"game": {"num_agents": 5}},
+        game_engine="bitworld",
+        name="bitworld_among_them_5p",
+        compat_version=get_compat_version(),
+        num_agents=5,
+    )
+
+    job_spec = build_episode_job_spec(
+        env_config=env_config,
+        policy_version_ids=[uuid4()],
+        seed=11,
+        assignments=[0, 0, 0, 0, 0],
+        episode_tags={"league": "among-them-internal"},
+    )
+
+    assert job_spec["game_engine"] == "bitworld"
 
 
 async def _get_policy_version_player_id(policy_version_id: str) -> str | None:

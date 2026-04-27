@@ -123,6 +123,7 @@ def build_episode_job_spec(
         "assignments": assignments,
         "seed": seed,
         "episode_tags": episode_tags,
+        "game_engine": env_config.game_engine,
     }
     if max_steps is not None:
         job_spec["max_steps"] = max_steps

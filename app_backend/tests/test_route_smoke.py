@@ -537,7 +537,7 @@ class TestTournamentRouteSmoke:
             assert "entry_pool" in seasons[0]
             assert "leaderboard_pool" in seasons[0]
             assert seasons[0]["tournament_type"] in {"freeplay", "team"}
-            assert "status" not in seasons[0]
+            assert seasons[0]["status"] in {"not_started", "in_progress", "complete"}
             assert "entrant_count" not in seasons[0]
 
     @pytest.mark.asyncio
