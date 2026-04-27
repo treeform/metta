@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-04-19T23:50:34.824854492Z"
+exclude-newer = "2026-04-20T20:58:42.701569181Z"
 exclude-newer-span = "P1W"
 
 [options.exclude-newer-package]
@@ -196,7 +196,7 @@ wheels = [
 [[package]]
 name = "amongcogs"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/cogame-amongcogs.git#0274fbd592c8dc279e6f00d28bc60ef72981ddec" }
+source = { git = "https://github.com/Metta-AI/cogame-amongcogs.git#4075db84f78db4a48eb49e2062c80bd5c96dc64a" }
 dependencies = [
     { name = "anthropic" },
     { name = "cogames" },
@@ -1525,6 +1525,25 @@ dev = [
 ]
 
 [[package]]
+name = "glp"
+version = "0.1.0"
+source = { editable = "packages/glp" }
+dependencies = [
+    { name = "einops" },
+    { name = "pydantic" },
+    { name = "tensordict" },
+    { name = "torch" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "einops" },
+    { name = "pydantic", specifier = ">=2.11.5" },
+    { name = "tensordict" },
+    { name = "torch" },
+]
+
+[[package]]
 name = "google-api-core"
 version = "2.26.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2507,25 +2526,6 @@ wheels = [
 ]
 
 [[package]]
-name = "glp"
-version = "0.1.0"
-source = { editable = "packages/glp" }
-dependencies = [
-    { name = "einops" },
-    { name = "pydantic" },
-    { name = "tensordict" },
-    { name = "torch" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "einops" },
-    { name = "pydantic", specifier = ">=2.11.5" },
-    { name = "tensordict" },
-    { name = "torch" },
-]
-
-[[package]]
 name = "lxml"
 version = "6.0.2"
 source = { registry = "https://pypi.org/simple" }
@@ -2804,6 +2804,7 @@ dependencies = [
     { name = "einops" },
     { name = "fastapi" },
     { name = "gitta" },
+    { name = "glp" },
     { name = "google-api-python-client" },
     { name = "google-auth" },
     { name = "google-auth-oauthlib" },
@@ -2813,7 +2814,6 @@ dependencies = [
     { name = "httpx" },
     { name = "imageio" },
     { name = "jmespath" },
-    { name = "glp" },
     { name = "matplotlib" },
     { name = "metta-agent" },
     { name = "metta-app-backend" },
@@ -2985,6 +2985,7 @@ requires-dist = [
     { name = "einops", specifier = ">=0.8.1" },
     { name = "fastapi", specifier = ">=0.115.5" },
     { name = "gitta", editable = "packages/gitta" },
+    { name = "glp", editable = "packages/glp" },
     { name = "google-api-python-client", specifier = ">=2.0.0" },
     { name = "google-auth", specifier = ">=2.0.0" },
     { name = "google-auth-oauthlib", specifier = ">=1.0.0" },
@@ -2994,7 +2995,6 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "imageio", specifier = ">=2.37.0" },
     { name = "jmespath", specifier = ">=1.0.1" },
-    { name = "glp", editable = "packages/glp" },
     { name = "mamba-ssm", marker = "extra == 'mamba'" },
     { name = "matplotlib", specifier = ">=3.10.3" },
     { name = "metta-agent", editable = "agent" },
