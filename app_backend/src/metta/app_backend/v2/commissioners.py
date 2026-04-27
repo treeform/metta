@@ -12,6 +12,8 @@ from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2.episode_requests import ValidatedEnvConfig, validate_assignments
 from metta.app_backend.v2.models import (
+    POSTGRES_INT32_MAX,
+    POSTGRES_INT32_MIN,
     Division,
     League,
     LeaguePolicyMembership,
@@ -54,7 +56,7 @@ class PoolEntryPlan(BaseModel):
 
 class EpisodeRequestPlan(BaseModel):
     job_index: int = Field(ge=0)
-    seed: int
+    seed: int = Field(ge=POSTGRES_INT32_MIN, le=POSTGRES_INT32_MAX)
     assignments: list[int]
     episode_tags: dict[str, str] = Field(default_factory=dict)
 
@@ -109,7 +111,7 @@ class V2StageConfig(BaseModel):
 class V2RoundConfig(BaseModel):
     mod_id: ModId
     env_config_id: UUID
-    seed: int = 0
+    seed: int = Field(default=0, ge=POSTGRES_INT32_MIN, le=POSTGRES_INT32_MAX)
     assignments: list[int] | None = None
     mock_scores: dict[UUID, float] | None = None
     stages: list[V2StageConfig] | None = None
@@ -119,7 +121,7 @@ class V2RoundConfig(BaseModel):
 class PoolConfig(BaseModel):
     mod_id: ModId
     env_config_id: UUID
-    seed: int = 0
+    seed: int = Field(default=0, ge=POSTGRES_INT32_MIN, le=POSTGRES_INT32_MAX)
     num_episodes: int = Field(default=1, gt=0)
     top_k: int | None = Field(default=None, gt=0)
     assignments: list[int] | None = None

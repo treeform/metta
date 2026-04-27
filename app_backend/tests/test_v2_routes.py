@@ -995,6 +995,28 @@ def test_v2_create_round_rejects_unknown_mod(
     assert "not found" in round_response.json()["detail"]
 
 
+def test_v2_create_round_rejects_seed_outside_database_range(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+
+    round_response = test_client.post(
+        "/v2/rounds",
+        headers=softmax_headers,
+        json={
+            "division_id": graph["division_id"],
+            "execution_backend": "mock",
+            "round_config": {
+                "mod_id": graph["mod_id"],
+                "seed": 2**31,
+            },
+        },
+    )
+    assert round_response.status_code == 422
+
+
 def test_v2_create_round_rejects_mod_without_env_config_for_compat(
     test_client: TestClient,
     softmax_headers: dict[str, str],

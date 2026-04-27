@@ -15,6 +15,9 @@ from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 
+POSTGRES_INT32_MIN = -(2**31)
+POSTGRES_INT32_MAX = 2**31 - 1
+
 # ---------------------------------------------------------------------------
 # Public wrappers for external models. Reused as nested sub-models in all v2
 # Public classes. Each has `from_attributes=True` so FastAPI can auto-marshal

@@ -12,6 +12,8 @@ from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2.commissioners import V2StageConfig
 from metta.app_backend.v2.episode_requests import EpisodeRequestRuntime, EpisodeRequestScore
 from metta.app_backend.v2.models import (
+    POSTGRES_INT32_MAX,
+    POSTGRES_INT32_MIN,
     DivisionId,
     EpisodeRequest,
     EpisodeRequestId,
@@ -97,7 +99,7 @@ class V2UpdateLeaguePolicyMembershipRequest(_WriteRequestModel):
 
 class V2CreateRoundConfig(_WriteRequestModel):
     mod_id: ModId
-    seed: int = 0
+    seed: int = Field(default=0, ge=POSTGRES_INT32_MIN, le=POSTGRES_INT32_MAX)
     assignments: list[int] | None = None
     mock_scores: dict[UUID, float] | None = None
     stages: list[V2StageConfig] | None = None

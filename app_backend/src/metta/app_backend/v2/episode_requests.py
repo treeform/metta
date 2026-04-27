@@ -22,6 +22,8 @@ from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.queries.episode_stats import compute_episode_stats
 from metta.app_backend.tournament.settings import settings
 from metta.app_backend.v2.models import (
+    POSTGRES_INT32_MAX,
+    POSTGRES_INT32_MIN,
     EpisodeRequest,
     EpisodeRequestPolicy,
     EpisodeRequestStatus,
@@ -36,7 +38,7 @@ class V2CreateEpisodeRequestRequest(BaseModel):
     mod_id: ModId
     policy_version_ids: list[UUID]
     assignments: list[int] | None = None
-    requested_seed: int | None = None
+    requested_seed: int | None = Field(default=None, ge=POSTGRES_INT32_MIN, le=POSTGRES_INT32_MAX)
     num_episodes: int = Field(default=1, gt=0)
     max_steps: int | None = Field(default=None, gt=0)
     notes: str | None = None
