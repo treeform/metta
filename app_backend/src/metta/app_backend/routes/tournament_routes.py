@@ -315,6 +315,7 @@ class PoolInfo(BaseModel):
     id: UUID | None = Field(default=None, description="Database identifier of the pool")
     name: str = Field(description="Name of the pool")
     description: str = Field(description="Human-readable description of the pool")
+    config_id: UUID | None = Field(default=None, description="Identifier of the pool's environment configuration")
 
 
 class PoolConfigInfo(BaseModel):
@@ -370,6 +371,7 @@ def _pool_summary(pool_desc: PoolDescription, db_pools: dict[str, Pool]) -> Pool
         id=db_pool.id if db_pool is not None else None,
         name=pool_desc.name,
         description=pool_desc.description,
+        config_id=db_pool.env_config_id if db_pool is not None else None,
     )
 
 

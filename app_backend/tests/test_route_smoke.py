@@ -24,6 +24,7 @@ from metta.app_backend.models.tournament import (
     Match,
     MatchPlayer,
     MatchStatus,
+    MettagridEnvConfig,
     Pool,
     PoolPlayer,
     Season,
@@ -589,6 +590,24 @@ class TestTournamentRouteSmoke:
         assert isinstance(season["match_count"], int)
         assert isinstance(season["stage_count"], int)
         assert "pools" in season
+        assert "config_id" in season["pools"][0]
+
+    @pytest.mark.asyncio
+    async def test_get_season_includes_pool_config_id(self, test_client: TestClient, softmax_headers: dict):
+        async with db_session() as session:
+            season = Season(name="test-season", canonical=True)
+            env_config = MettagridEnvConfig(config_hash="hash", config={"game": {"map_builder": {"seed": 0}}})
+            session.add(season)
+            session.add(env_config)
+            await session.flush()
+
+            session.add(Pool(season_id=season.id, name="qualifying", env_config_id=env_config.id))
+            await session.flush()
+
+        r = test_client.get("/tournament/seasons/test-season", headers=softmax_headers)
+        assert r.status_code == 200
+        pools = {pool["name"]: pool for pool in r.json()["pools"]}
+        assert pools["qualifying"]["config_id"] == str(env_config.id)
 
     @pytest.mark.asyncio
     async def test_get_matches(self, test_client: TestClient, softmax_headers: dict, seed_season: dict):

@@ -2090,6 +2090,11 @@ export interface components {
        * @description Human-readable description of the pool
        */
       description: string;
+      /**
+       * Config Id
+       * @description Identifier of the pool's environment configuration
+       */
+      config_id?: string | null;
     };
     /** PoolMembership */
     PoolMembership: {
