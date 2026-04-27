@@ -435,13 +435,22 @@ class Commissioner(ABC):
         round_config: V2RoundConfig | None = None,
     ) -> list[PoolEntryPlan]:
         if prev_pool_entries is None:
-            champions = [m for m in league_memberships if m.division_id == division.id]
-
             if round_config and round_config.entrant_policy_version_ids:
-                allowed = set(round_config.entrant_policy_version_ids)
-                champions = [m for m in champions if m.policy_version_id in allowed]
+                entrant_order = {pvid: i for i, pvid in enumerate(round_config.entrant_policy_version_ids)}
+                source_memberships = sorted(
+                    [
+                        m
+                        for m in league_memberships
+                        if m.division_id == division.id and m.policy_version_id in entrant_order
+                    ],
+                    key=lambda m: entrant_order[m.policy_version_id],
+                )
+            else:
+                source_memberships = [m for m in league_memberships if m.division_id == division.id and m.is_champion]
 
-            source_entries = [(champion.policy_version_id, champion.player_id, champion.id) for champion in champions]
+            source_entries = [
+                (membership.policy_version_id, membership.player_id, membership.id) for membership in source_memberships
+            ]
         else:
             metadata_by_entry = _metadata_by_entry(prev_pool_entries)
             ranked_entries = sorted(

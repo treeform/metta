@@ -1234,6 +1234,74 @@ def test_v2_round_runner_only_uses_active_champions(
     assert pool_entries[0]["policy_version"]["id"] == seeded_v2_dependencies["policy_version_id"]
 
 
+def test_v2_round_runner_explicit_entrants_include_active_non_champions(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    first_policy_version_id = seeded_v2_dependencies["policy_version_id"]
+    second_policy = asyncio.run(
+        _create_policy_version_for_existing_player("debug_user_id", seeded_v2_dependencies["player_id"])
+    )
+    second_policy_version_id = second_policy["policy_version_id"]
+
+    first_membership = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": graph["division_id"],
+            "policy_version_id": first_policy_version_id,
+            "is_champion": True,
+        },
+    )
+    assert first_membership.status_code == 200, first_membership.text
+
+    second_membership = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": graph["division_id"],
+            "policy_version_id": second_policy_version_id,
+            "is_champion": True,
+        },
+    )
+    assert second_membership.status_code == 200, second_membership.text
+
+    round_response = test_client.post(
+        "/v2/rounds",
+        headers=softmax_headers,
+        json={
+            "division_id": graph["division_id"],
+            "execution_backend": "mock",
+            "round_config": {
+                "mod_id": graph["mod_id"],
+                "seed": 17,
+                "entrant_policy_version_ids": [first_policy_version_id, second_policy_version_id],
+            },
+        },
+    )
+    assert round_response.status_code == 200, round_response.text
+    round_id = round_response.json()["id"]
+
+    asyncio.run(run_round_runner_once())
+
+    detail_response = test_client.get(f"/v2/rounds/{round_id}", headers=softmax_headers)
+    assert detail_response.status_code == 200, detail_response.text
+    round_detail = detail_response.json()
+    assert round_detail["status"] == "completed"
+
+    pool_response = test_client.get(f"/v2/pools/{round_detail['pools'][0]['id']}", headers=softmax_headers)
+    assert pool_response.status_code == 200, pool_response.text
+    pool_entries = pool_response.json()["entries"]
+    assert [entry["policy_version"]["id"] for entry in pool_entries] == [
+        first_policy_version_id,
+        second_policy_version_id,
+    ]
+
+
 def test_v2_submission_processor_places_submission_in_division(
     test_client: TestClient,
     softmax_headers: dict[str, str],

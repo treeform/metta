@@ -578,7 +578,6 @@ async def _execute_round(round_id: UUID) -> None:
                     select(LeaguePolicyMembership)
                     .where(LeaguePolicyMembership.league_id == league.id)
                     .where(LeaguePolicyMembership.is_active.is_(True))
-                    .where(LeaguePolicyMembership.is_champion.is_(True))
                     .order_by(LeaguePolicyMembership.start_time)
                 )
             )
