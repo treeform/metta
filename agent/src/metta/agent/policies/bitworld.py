@@ -32,9 +32,9 @@ class BitWorldPufferPolicy(Policy):
         self.obs_scale = max(1.0, self.obs_high - self.obs_low)
 
         hidden_size = int(self.config.hidden_size)
-        if policy_env_info.observation_kind == "palette_screen":
+        if policy_env_info.observation_kind == "pixels":
             if len(self.obs_shape) != 3:
-                raise ValueError(f"BitWorld palette_screen observations must have shape [C,H,W], got {self.obs_shape}")
+                raise ValueError(f"BitWorld pixel observations must have shape [C,H,W], got {self.obs_shape}")
             frame_stack, height, width = self.obs_shape
             self.encoder = nn.Sequential(
                 nn.Conv2d(frame_stack, 32, kernel_size=8, stride=4),
@@ -53,7 +53,7 @@ class BitWorldPufferPolicy(Policy):
             encoded_size = math.prod(self.obs_shape)
         else:
             raise ValueError(
-                "BitWorldPufferPolicy supports only palette_screen and box observations, "
+                "BitWorldPufferPolicy supports only pixels and box observations, "
                 f"got {policy_env_info.observation_kind!r}"
             )
 

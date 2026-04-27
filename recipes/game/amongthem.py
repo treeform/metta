@@ -16,7 +16,7 @@ from pydantic import Field
 from metta.agent.policy import PolicyArchitecture
 from metta.common.tool import Tool
 from metta.rl.external_envs.bitworld import (
-    BITWORLD_AMONG_THEM_AGENT_COUNT,
+    DEFAULT_BITWORLD_CONFIG_PATH,
     DEFAULT_BITWORLD_REPO_PATH,
     bitworld_server_players,
     resolve_bitworld_repo_path,
@@ -303,34 +303,41 @@ def watch() -> AmongThemWatchTool:
 
 def train(
     *,
-    bitworld_repo_path: str | None = DEFAULT_BITWORLD_REPO_PATH,
+    bitworld_repo_path: str = DEFAULT_BITWORLD_REPO_PATH,
+    config_path: str = DEFAULT_BITWORLD_CONFIG_PATH,
     num_envs: int = bitworld_external.DEFAULT_NUM_ENVS,
     total_timesteps: int = bitworld_external.DEFAULT_TOTAL_TIMESTEPS,
-    episode_steps: int | None = None,
-    frame_stack: int | None = None,
-    action_repeat: int | None = bitworld_external.DEFAULT_ACTION_REPEAT,
-    observation_mode: str = bitworld_external.DEFAULT_OBSERVATION_MODE,
-    players: int = BITWORLD_AMONG_THEM_AGENT_COUNT,
-    bptt_horizon: int = bitworld_external.DEFAULT_BPTT_HORIZON,
-    minibatch_size: int | None = bitworld_external.DEFAULT_MINIBATCH_SIZE,
     update_epochs: int = bitworld_external.DEFAULT_UPDATE_EPOCHS,
-    learning_rate: float = 0.001,
     policy_architecture: PolicyArchitecture | str | None = None,
     teacher: TeacherConfig | None = None,
 ) -> TrainTool:
     return bitworld_external.train(
         bitworld_repo_path=bitworld_repo_path,
+        config_path=config_path,
         num_envs=num_envs,
         total_timesteps=total_timesteps,
-        episode_steps=episode_steps,
-        frame_stack=frame_stack,
-        action_repeat=action_repeat,
-        observation_mode=observation_mode,
-        players=players,
-        bptt_horizon=bptt_horizon,
-        minibatch_size=minibatch_size,
         update_epochs=update_epochs,
-        learning_rate=learning_rate,
+        policy_architecture=policy_architecture,
+        teacher=teacher,
+    )
+
+
+def pufferlib_train(
+    *,
+    bitworld_repo_path: str = DEFAULT_BITWORLD_REPO_PATH,
+    config_path: str = DEFAULT_BITWORLD_CONFIG_PATH,
+    num_envs: int = bitworld_external.DEFAULT_NUM_ENVS,
+    total_timesteps: int = bitworld_external.DEFAULT_TOTAL_TIMESTEPS,
+    update_epochs: int = bitworld_external.DEFAULT_UPDATE_EPOCHS,
+    policy_architecture: PolicyArchitecture | str | None = None,
+    teacher: TeacherConfig | None = None,
+) -> TrainTool:
+    return bitworld_external.pufferlib_train(
+        bitworld_repo_path=bitworld_repo_path,
+        config_path=config_path,
+        num_envs=num_envs,
+        total_timesteps=total_timesteps,
+        update_epochs=update_epochs,
         policy_architecture=policy_architecture,
         teacher=teacher,
     )

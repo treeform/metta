@@ -47,7 +47,6 @@ def _capture_launches(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(amongthem, "_port_accepts_connections", lambda _host, _port, _process=None: True)
     monkeypatch.setattr(amongthem, "_compile_nim_target", fake_compile)
     monkeypatch.setattr(amongthem, "_start_process", fake_start)
-    monkeypatch.setattr(amongthem, "bitworld_server_players", lambda _repo_path: 5)
     return compiled, launches
 
 
@@ -56,6 +55,46 @@ def _server_config_from_launch(launch: tuple[Path, Path, list[str]]) -> dict[str
         if arg.startswith("--config:"):
             return json.loads(arg.removeprefix("--config:"))
     raise AssertionError("server launch did not include --config")
+
+
+def _write_game_config(repo_path: Path, min_players: int = 5) -> None:
+    config_path = repo_path / "among_them" / "config.json"
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    config_path.write_text(json.dumps({"gameId": "among_them", "minPlayers": min_players}), encoding="utf-8")
+
+
+def _write_fake_bitworld_pufferlib(repo_path: Path) -> None:
+    module_path = repo_path / "pufferlib" / "bitworld_pufferlib.py"
+    module_path.parent.mkdir(parents=True, exist_ok=True)
+    module_path.write_text(
+        """
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+SCREEN_WIDTH = 2
+SCREEN_HEIGHT = 2
+STATE_FEATURES = 3
+ACTION_MASKS = np.arange(27, dtype=np.uint8)
+DEFAULT_ACTION_REPEAT = 1
+AMONG_THEM_MAX_PLAYERS = 16
+
+
+@dataclass(frozen=True)
+class EnvironmentSpec:
+    name: str
+    metric_name: str = "task_progress"
+    server_players: int = 5
+    default_episode_steps: int = 512
+
+
+def with_server_players(name: str, players: int) -> EnvironmentSpec:
+    return EnvironmentSpec(name=name, server_players=players)
+""",
+        encoding="utf-8",
+    )
 
 
 def test_amongthem_train_delegates_to_native_bitworld_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -68,18 +107,89 @@ def test_amongthem_train_delegates_to_native_bitworld_recipe(monkeypatch: pytest
 
     monkeypatch.setattr(amongthem.bitworld_external, "train", fake_train)
 
-    tool = amongthem.train(bitworld_repo_path="/tmp/bitworld", num_envs=2, total_timesteps=128)
+    tool = amongthem.train(
+        bitworld_repo_path="/tmp/bitworld",
+        config_path="among_them/test.json",
+        num_envs=2,
+        total_timesteps=128,
+    )
 
     assert tool is sentinel
     assert captured["bitworld_repo_path"] == "/tmp/bitworld"
+    assert captured["config_path"] == "among_them/test.json"
     assert captured["num_envs"] == 2
     assert captured["total_timesteps"] == 128
-    assert "episode_steps" not in captured
-    assert "observation_mode" not in captured
+
+
+def test_amongthem_train_uses_game_config_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, object] = {}
+    sentinel = object()
+
+    def fake_train(**kwargs: object) -> object:
+        captured.update(kwargs)
+        return sentinel
+
+    monkeypatch.setattr(amongthem.bitworld_external, "train", fake_train)
+
+    tool = amongthem.train(
+        bitworld_repo_path="/tmp/bitworld",
+        config_path="among_them/p16.json",
+    )
+
+    assert tool is sentinel
+    assert captured["config_path"] == "among_them/p16.json"
+    assert "players" not in captured
+    assert "hidden_size" not in captured
+
+
+def test_amongthem_train_builds_native_training_defaults_from_game_config(tmp_path: Path) -> None:
+    _write_game_config(tmp_path)
+    _write_fake_bitworld_pufferlib(tmp_path)
+
+    tool = amongthem.train(
+        bitworld_repo_path=str(tmp_path),
+        num_envs=1,
+        total_timesteps=128,
+    )
+
+    assert tool.training_env.external is not None
+    assert tool.training_env.external.kwargs["repo_path"] == str(tmp_path)
+    assert tool.training_env.external.kwargs["config_path"] == amongthem.DEFAULT_BITWORLD_CONFIG_PATH
+    assert tool.training_env.external.kwargs["max_episode_steps"] == amongthem.bitworld_external.DEFAULT_EPISODE_STEPS
+    assert tool.training_env.external.kwargs["frame_stack"] == amongthem.bitworld_external.DEFAULT_FRAME_STACK
+    assert tool.training_env.external.kwargs["action_repeat"] == amongthem.bitworld_external.DEFAULT_ACTION_REPEAT
+    assert tool.training_env.external.kwargs["observation_mode"] == amongthem.bitworld_external.DEFAULT_OBSERVATION_MODE
+    assert "server_players" not in tool.training_env.external.kwargs
+    assert tool.trainer.total_timesteps == 128
+    assert tool.trainer.batch_size == 640
+
+
+def test_amongthem_pufferlib_train_delegates_to_pufferlib_recipe(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, object] = {}
+    sentinel = object()
+
+    def fake_pufferlib_train(**kwargs: object) -> object:
+        captured.update(kwargs)
+        return sentinel
+
+    monkeypatch.setattr(amongthem.bitworld_external, "pufferlib_train", fake_pufferlib_train)
+
+    tool = amongthem.pufferlib_train(
+        bitworld_repo_path="/tmp/bitworld",
+        config_path="among_them/p16.json",
+    )
+
+    assert tool is sentinel
+    assert captured["bitworld_repo_path"] == "/tmp/bitworld"
+    assert captured["config_path"] == "among_them/p16.json"
+    assert "players" not in captured
+    assert "hidden_size" not in captured
+    assert "horizon" not in captured
 
 
 def test_amongthem_play_launches_server_ai_and_native_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     compiled, launches = _capture_launches(monkeypatch)
+    _write_game_config(tmp_path)
 
     tool = amongthem.play()
     tool.repo_path = str(tmp_path)
@@ -118,6 +228,7 @@ def test_amongthem_play_retries_auto_port_when_server_exits_before_listening(
 
 def test_amongthem_precompiled_binaries_use_platform_suffix(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _compiled, launches = _capture_launches(monkeypatch)
+    _write_game_config(tmp_path)
 
     def fake_binary_path(root: Path, source_relative: str) -> Path:
         return root / Path(source_relative).with_suffix(".exe")
@@ -150,6 +261,7 @@ def test_amongthem_watch_launches_five_ai_clients_and_global_observer(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     compiled, launches = _capture_launches(monkeypatch)
+    _write_game_config(tmp_path)
     opened_urls: list[str] = []
     monkeypatch.setattr(amongthem.webbrowser, "open", lambda url: opened_urls.append(url))
 

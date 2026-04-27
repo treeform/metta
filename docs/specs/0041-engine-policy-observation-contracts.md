@@ -30,20 +30,20 @@ The useful shared abstraction is the model-facing observation kind. The efficien
 - `token`: MettaGrid sparse token observations.
 - `box`: dense continuous or discrete tensors.
 - `bitmask`: structured bitmask observations.
-- `palette_screen`: BitWorld-like palette-index screens.
+- `pixels`: BitWorld-like palette-index screens.
 
 The implementation keeps low-level formats where they are already needed:
 
 - MettaGrid websocket serving parses and serializes `TRIPLET_V1` locally in the policy server transport.
 - BitWorld runner websocket frames are packed 4-bit palette bytes and are unpacked locally by the BitWorld runner.
-- BitWorld native Puffer training reads the native vecenv state directly and exposes either `palette_screen` or `box`
+- BitWorld native Puffer training reads the native vecenv state directly and exposes either `pixels` or `box`
   depending on its configured observation mode.
 - MettaGrid training reads the existing C++ observation buffer directly and keeps its `token` policy interface.
 
 ## Goals
 
 - [x] Keep `PolicyEnvInterface` singular and policy-facing.
-- [x] Add `palette_screen` as the shared BitWorld-style policy observation kind.
+- [x] Add `pixels` as the shared BitWorld-style policy observation kind.
 - [x] Avoid a generic observation codec registry until multiple transports need the same abstraction.
 - [x] Keep direct training on native buffers rather than websocket observations.
 - [x] Let BitWorld native Puffer envs expose a single policy-facing `policy_env_info`.
@@ -64,7 +64,7 @@ features, tags, action names, optional vibe actions, move cost, and talk metadat
 MettaGrid populates `PolicyEnvInterface` from its existing config metadata. External environments can either expose
 `policy_env_info` directly or let Metta derive a generic `box` policy interface from their Gymnasium spaces.
 
-BitWorld native Puffer envs expose `policy_env_info` directly. Pixel observations use `palette_screen` with BitWorld
+BitWorld native Puffer envs expose `policy_env_info` directly. Pixel observations use `pixels` with BitWorld
 dimensions, frame stack, dtype, bounds, and action names. Compact render-state observations use a flat `box` contract
 without forcing a websocket payload shape into the training API. Among Them state training defaults to one state frame,
 while pixel training can keep the frame stack used by BitWorld's screen policy.
@@ -76,7 +76,7 @@ Transport-specific formats stay local:
 
 ## Future Work
 
-MettaGrid can later add an optional `palette_screen` producer from semantic object IDs or rendered sprites. That should
+MettaGrid can later add an optional `pixels` producer from semantic object IDs or rendered sprites. That should
 be an additional observation kind for policies to opt into, not a replacement for the current token path.
 
 Action metadata may eventually need a similar distinction between engine controls and policy action spaces, but the
