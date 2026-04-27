@@ -10,6 +10,7 @@ import torch
 from metta.rl.training import Experience
 from mettagrid.profiling.stopwatch import Stopwatch
 from mettagrid.util.dict_utils import unroll_nested_dict
+from pufferlib.stats import environment_stats_from_rollout_stats
 
 logger = logging.getLogger(__name__)
 _PER_AGENT_INFO_ROWS_KEY = "_per_agent_infos"
@@ -183,9 +184,7 @@ def process_training_stats(
     experience_stats = experience.stats()
 
     # Calculate environment statistics
-    environment_stats = {
-        f"env_{k.split('/')[0]}/{'/'.join(k.split('/')[1:])}": v for k, v in mean_stats.items() if "/" in k
-    }
+    environment_stats = environment_stats_from_rollout_stats(mean_stats)
 
     # Filter movement metrics to only keep core values
     environment_stats = filter_movement_metrics(environment_stats)

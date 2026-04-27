@@ -33,9 +33,9 @@ import os
 import random
 import shutil
 import sys
+import threading
 import time
 from collections import defaultdict, deque
-import threading
 from threading import Thread
 
 import numpy as np
@@ -48,6 +48,7 @@ import pufferlib
 import pufferlib.pytorch
 import pufferlib.sweep
 import pufferlib.vector
+from pufferlib.stats import environment_stat_key, environment_stats_from_rollout_stats
 
 try:
     from pufferlib import _C  # noqa: F401 — registers torch.ops.pufferlib.* kernels
@@ -546,10 +547,10 @@ class PuffeRL:
             "uptime": time.time() - self.start_time,
             "epoch": int(dist_sum(self.epoch, device)),
             "learning_rate": self.optimizer.param_groups[0]["lr"],
-            **{f"environment/{k}": v for k, v in self.stats.items()},
+            **environment_stats_from_rollout_stats(self.stats),
             **{f"losses/{k}": v for k, v in self.losses.items()},
             **{f"performance/{k}": v["elapsed"] for k, v in self.profile},
-            # **{f'environment/{k}': dist_mean(v, device) for k, v in self.stats.items()},
+            # **{environment_stat_key(k): dist_mean(v, device) for k, v in self.stats.items() if "/" in k},
             # **{f'losses/{k}': dist_mean(v, device) for k, v in self.losses.items()},
             # **{f'performance/{k}': dist_sum(v['elapsed'], device) for k, v in self.profile},
         }
@@ -1115,7 +1116,7 @@ def sweep(args=None, env_name=None):
 
     sweep = sweep_cls(args["sweep"])
     points_per_run = args["sweep"]["downsample"]
-    target_key = f"environment/{args['sweep']['metric']}"
+    target_key = environment_stat_key(args["sweep"]["metric"])
     for i in range(args["max_runs"]):
         seed = time.time_ns() & 0xFFFFFFFF
         random.seed(seed)

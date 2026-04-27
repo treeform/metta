@@ -9,7 +9,7 @@ import sys
 
 # Import individual modules with delayed loading to avoid circular imports
 def _import_modules():
-    from . import pufferlib, spaces
+    from . import pufferlib, spaces, stats
 
     # Temporarily add pufferlib to the current module namespace to resolve imports
     current_module = sys.modules[__name__]
@@ -20,6 +20,8 @@ def _import_modules():
     current_module.APIUsageError = pufferlib.APIUsageError
     current_module.InvalidAgentError = pufferlib.InvalidAgentError
     current_module.EnvironmentSetupError = pufferlib.EnvironmentSetupError
+    current_module.environment_stat_key = stats.environment_stat_key
+    current_module.environment_stats_from_rollout_stats = stats.environment_stats_from_rollout_stats
 
     from . import emulation, vector
 
@@ -39,11 +41,11 @@ def _import_modules():
     current_module.models = models
     pytorch_modules = [pytorch, models]
 
-    return spaces, pufferlib, emulation, vector, pytorch_modules
+    return spaces, pufferlib, stats, emulation, vector, pytorch_modules
 
 
 # Perform the imports
-spaces, pufferlib, emulation, vector, pytorch_modules = _import_modules()
+spaces, pufferlib, stats, emulation, vector, pytorch_modules = _import_modules()
 
 
 def __getattr__(name: str):
@@ -58,6 +60,7 @@ def __getattr__(name: str):
 __version__ = metadata.version("pufferlib-core")
 __all__ = [
     "spaces",
+    "stats",
     "emulation",
     "vector",
     "pufferlib",
@@ -70,4 +73,6 @@ __all__ = [
     "APIUsageError",
     "InvalidAgentError",
     "EnvironmentSetupError",
+    "environment_stat_key",
+    "environment_stats_from_rollout_stats",
 ]

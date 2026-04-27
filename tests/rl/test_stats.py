@@ -32,6 +32,7 @@ def test_process_training_stats_ignores_non_numeric_rollout_stats() -> None:
     processed = process_training_stats(
         raw_stats={
             "card": ["HA", "SK"],
+            "episode_return": [1.0, 5.0],
             "agent/score": [1.0, 3.0],
             "game/task_progress": [0.0, 4.0],
         },
@@ -40,6 +41,7 @@ def test_process_training_stats_ignores_non_numeric_rollout_stats() -> None:
     )
 
     assert "card" not in processed["mean_stats"]
+    assert processed["environment_stats"]["environment/episode_return"] == 3.0
     assert processed["mean_stats"]["agent/score"] == 2.0
     assert processed["environment_stats"]["env_agent/score"] == 2.0
     assert processed["environment_stats"]["env_game/task_progress"] == 2.0
