@@ -58,7 +58,7 @@ export function RoundDetail({ roundId }: { roundId: string }) {
           setPoolDetails((prev) => ({ ...prev, [pool.id]: pd }));
         });
         void apiGet<V2EpisodeRequestRow[]>(
-          `/v2/episode-requests?pool_id=${pool.id}`,
+          `/v2/episode-requests?pool_id=${pool.id}&limit=1000`,
         ).then((eps) => {
           setPoolEpisodes((prev) => ({ ...prev, [pool.id]: eps }));
         });

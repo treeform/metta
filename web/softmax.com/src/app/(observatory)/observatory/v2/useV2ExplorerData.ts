@@ -53,8 +53,8 @@ async function loadExplorerData(): Promise<V2ExplorerData> {
       "/v2/competition-events?audience=public&limit=50",
     ),
     apiGet<RoundListPublic>("/v2/rounds?limit=200"),
-    apiGet<PolicyPoolPublic[]>("/v2/pools"),
-    apiGet<V2EpisodeRequestRow[]>("/v2/episode-requests"),
+    apiGet<PolicyPoolPublic[]>("/v2/pools?limit=200"),
+    apiGet<V2EpisodeRequestRow[]>("/v2/episode-requests?limit=200"),
   ]);
 
   return {

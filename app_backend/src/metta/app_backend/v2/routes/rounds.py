@@ -241,13 +241,15 @@ async def get_round(round_id: RoundId, _user: AuthContext = TEAM_AUTH) -> RoundD
 @timed_http_handler
 async def list_pools(
     round_id: RoundId | None = None,
+    limit: int = Query(default=200, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
     _user: AuthContext = TEAM_AUTH,
 ) -> list[PolicyPool]:
     async with db_session(read_only=True) as session:
         stmt = select(PolicyPool).options(*_POOL_EAGER).order_by(PolicyPool.created_at.desc())
         if round_id is not None:
             stmt = stmt.join(Round, Round.id == PolicyPool.round_id).where(Round.round_id == round_id)
-        pools = (await session.execute(stmt)).scalars().all()
+        pools = (await session.execute(stmt.offset(offset).limit(limit))).scalars().all()
     return list(pools)
 
 

@@ -513,6 +513,10 @@ def test_v2_league_policy_membership_and_episode_request_flow(
     listed_by_id = {row["id"]: row for row in listed_response.json()}
     assert listed_by_id[episode_requests[0]["id"]]["participants"] == [expected_participant]
 
+    limited_response = test_client.get("/v2/episode-requests?limit=2", headers=softmax_headers)
+    assert limited_response.status_code == 200, limited_response.text
+    assert len(limited_response.json()) == 2
+
     detail_response = test_client.get(f"/v2/episode-requests/{episode_requests[0]['id']}", headers=softmax_headers)
     assert detail_response.status_code == 200, detail_response.text
     assert detail_response.json()["participants"] == [expected_participant]

@@ -56,8 +56,8 @@ const FETCH_RESPONSES = new Map<string, unknown>([
     "/api/observatory/v2/rounds?limit=200",
     { entries: [], total_count: 0, limit: 200, offset: 0 },
   ],
-  ["/api/observatory/v2/pools", []],
-  ["/api/observatory/v2/episode-requests", []],
+  ["/api/observatory/v2/pools?limit=200", []],
+  ["/api/observatory/v2/episode-requests?limit=200", []],
 ]);
 
 function stubLocalStorage() {

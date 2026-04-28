@@ -3,7 +3,7 @@ from __future__ import annotations
 from uuid import UUID
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from sqlmodel import select
 
 from metta.app_backend.auth import AuthContext
@@ -83,6 +83,8 @@ async def list_episode_requests(
     mod_id: ModId | None = None,
     player_id: PlayerId | None = None,
     pool_id: PoolId | None = None,
+    limit: int = Query(default=200, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
     _user: AuthContext = TEAM_AUTH,
 ) -> list[V2EpisodeRequestRow]:
     async with db_session(read_only=True) as session:
@@ -99,7 +101,7 @@ async def list_episode_requests(
             )
         if pool_id is not None:
             stmt = stmt.where(PolicyPool.pool_id == pool_id)
-        rows = (await session.execute(stmt)).all()
+        rows = (await session.execute(stmt.offset(offset).limit(limit))).all()
         request_ids = [ep_request.id for ep_request, _, _, _ in rows]
         participants_by_request = await _load_episode_request_participants(session, request_ids)
     runtime_by_request = await resolve_episode_request_runtimes([ep_request.id for ep_request, _, _, _ in rows])

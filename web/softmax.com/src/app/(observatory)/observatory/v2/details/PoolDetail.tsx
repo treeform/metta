@@ -28,7 +28,7 @@ export function PoolDetail({ poolId }: { poolId: string }) {
       setLoading(false);
     });
     void apiGet<V2EpisodeRequestRow[]>(
-      `/v2/episode-requests?pool_id=${poolId}`,
+      `/v2/episode-requests?pool_id=${poolId}&limit=1000`,
     ).then(setEpisodes);
   }, [poolId]);
 

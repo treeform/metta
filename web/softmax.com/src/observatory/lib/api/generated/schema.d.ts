@@ -8910,6 +8910,8 @@ export interface operations {
         mod_id?: string | null;
         player_id?: string | null;
         pool_id?: string | null;
+        limit?: number;
+        offset?: number;
       };
       header?: never;
       path?: never;
@@ -9104,6 +9106,8 @@ export interface operations {
     parameters: {
       query?: {
         round_id?: string | null;
+        limit?: number;
+        offset?: number;
       };
       header?: never;
       path?: never;
