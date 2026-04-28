@@ -372,7 +372,6 @@ export function RankedCard({
 }) {
   const { goDivision } = useNavigate();
   const leaderboard = useDivisionLeaderboard(membership.division.id, {
-    groupBy: "player",
     includeRecentRounds: 3,
   });
   const championName = membership.policy_version.policy.name;

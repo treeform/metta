@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
 from uuid import UUID
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
@@ -13,7 +12,7 @@ from sqlmodel import select
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
 from metta.app_backend.models.players import Player, PlayerId
-from metta.app_backend.models.policies import Policy, PolicyVersion
+from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.v2.api_types import V2CreateRoundRequest
@@ -72,15 +71,15 @@ _ROUND_RESULT_EAGER = (
     selectinload(RoundResult.policy_version).selectinload(PolicyVersion.player),
 )
 
+DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW = 20
+
 
 @dataclass
 class _LeaderboardAgg:
-    policy_version: PolicyVersion
-    policy: Policy
-    player: Player | None
-    player_id: PlayerId | None
+    player_id: PlayerId
+    player_name: str | None
+    policy_version_ids: set[UUID]
     scores: list[float]
-    best_rank: int
 
 
 @router.get("/rounds", response_model=RoundListPublic)
@@ -282,23 +281,25 @@ async def get_pool(pool_id: PoolId, _user: AuthContext = TEAM_AUTH) -> PoolDetai
 @timed_http_handler
 async def get_division_leaderboard(
     division_id: DivisionId,
-    group_by: Literal["policy_version", "player"] = "policy_version",
     include_recent_rounds: int = 0,
     _user: AuthContext = TEAM_AUTH,
 ) -> list[LeaderboardEntryPublic]:
     division = await _get_division(division_id)
     async with db_session(read_only=True) as session:
-        completed_round_ids = (
+        completed_rounds = list(
             (
                 await session.execute(
-                    select(Round.id)
+                    select(Round)
                     .where(Round.division_id == division.id)
                     .where(Round.status == RoundStatus.completed)
+                    .order_by(Round.round_number.desc())
+                    .limit(DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW)
                 )
             )
             .scalars()
             .all()
         )
+        completed_round_ids = [round_row.id for round_row in completed_rounds]
 
         recent_rounds: list[Round] = []
         if include_recent_rounds > 0:
@@ -318,45 +319,40 @@ async def get_division_leaderboard(
         if not completed_round_ids and not recent_rounds:
             return []
 
-        # Join round results to policy_version/policy/player so we can aggregate
-        # at either grouping level in a single query.
         scored_round_ids = list({*completed_round_ids, *{r.id for r in recent_rounds}})
         result_rows = []
         if scored_round_ids:
             result_rows = (
                 await session.execute(
-                    select(RoundResult, PolicyVersion, Policy, Player)
+                    select(RoundResult, PolicyVersion, Player)
                     .join(PolicyVersion, PolicyVersion.id == RoundResult.policy_version_id)
-                    .join(Policy, Policy.id == PolicyVersion.policy_id)
                     .outerjoin(Player, Player.player_id == PolicyVersion.player_id)
                     .where(RoundResult.round_id.in_(scored_round_ids))
                 )
             ).all()
 
-    # Aggregate on completed rounds only (running/pending rounds shouldn't
-    # count toward avg_score / rounds_played).
     completed_set = set(completed_round_ids)
-    agg_by_pv: dict[UUID, _LeaderboardAgg] = {}
-    for result, policy_version, policy, player in result_rows:
+    aggs: dict[PlayerId, _LeaderboardAgg] = {}
+    for result, policy_version, player in result_rows:
         if result.round_id not in completed_set:
             continue
-        pvid = policy_version.id
-        if pvid not in agg_by_pv:
-            agg_by_pv[pvid] = _LeaderboardAgg(
-                policy_version=policy_version,
-                policy=policy,
-                player=player,
-                player_id=policy_version.player_id,
+        player_id = policy_version.player_id
+        if player_id is None:
+            continue
+        if player_id not in aggs:
+            aggs[player_id] = _LeaderboardAgg(
+                player_id=player_id,
+                player_name=None if player is None else player.name,
+                policy_version_ids=set(),
                 scores=[],
-                best_rank=result.rank,
             )
-        agg_by_pv[pvid].scores.append(result.score)
-        agg_by_pv[pvid].best_rank = min(agg_by_pv[pvid].best_rank, result.rank)
+        aggs[player_id].policy_version_ids.add(policy_version.id)
+        aggs[player_id].scores.append(result.score)
 
     # Index per-round ranks so we can attach recent_rounds to each entry.
     # Keyed by (round_id, policy_version_id) → rank.
     ranks_by_round_and_pv: dict[tuple[UUID, UUID], int] = {}
-    for result, policy_version, _policy, _player in result_rows:
+    for result, policy_version, _player in result_rows:
         ranks_by_round_and_pv[(result.round_id, policy_version.id)] = result.rank
 
     def build_recent_rounds(policy_version_ids: set[UUID]) -> list[LeaderboardRecentRoundPublic] | None:
@@ -381,40 +377,21 @@ async def get_division_leaderboard(
             )
         return out
 
-    if group_by == "policy_version":
-        entries = [
-            LeaderboardEntryPublic(
-                policy_version_id=a.policy_version.id,
-                policy_label=f"{a.policy.name}:v{a.policy_version.version}",
-                player_id=a.player_id,
-                player_name=None if a.player is None else a.player.name,
-                avg_score=sum(a.scores) / len(a.scores),
-                rounds_played=len(a.scores),
-                best_rank=a.best_rank,
-                recent_rounds=build_recent_rounds({a.policy_version.id}),
-            )
-            for a in agg_by_pv.values()
-        ]
-    else:
-        # Group by player: collapse a player's multiple policy_versions into
-        # one entry. Entries without a player_id are excluded.
-        by_player: dict[PlayerId, list[_LeaderboardAgg]] = {}
-        for a in agg_by_pv.values():
-            if a.player_id is None:
-                continue
-            by_player.setdefault(a.player_id, []).append(a)
-        entries = []
-        for player_id, group in by_player.items():
-            flat_scores = [s for a in group for s in a.scores]
-            entries.append(
-                LeaderboardEntryPublic(
-                    player_id=player_id,
-                    player_name=next((a.player.name for a in group if a.player is not None), None),
-                    avg_score=sum(flat_scores) / len(flat_scores) if flat_scores else 0.0,
-                    rounds_played=len(flat_scores),
-                    best_rank=min(a.best_rank for a in group),
-                    recent_rounds=build_recent_rounds({a.policy_version.id for a in group}),
-                )
-            )
-    entries.sort(key=lambda e: (-e.avg_score, e.best_rank))
+    entries = [
+        LeaderboardEntryPublic(
+            player_id=agg.player_id,
+            player_name=agg.player_name,
+            avg_score=sum(agg.scores) / len(agg.scores),
+            rounds_played=len(agg.scores),
+            recent_rounds=build_recent_rounds(agg.policy_version_ids),
+        )
+        for agg in aggs.values()
+    ]
+    entries.sort(
+        key=lambda entry: (
+            -entry.avg_score,
+            entry.player_name or "",
+            str(entry.player_id),
+        )
+    )
     return entries

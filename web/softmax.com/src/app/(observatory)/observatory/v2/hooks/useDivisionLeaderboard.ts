@@ -8,15 +8,13 @@ import { useAsync } from "./useAsync";
 export function useDivisionLeaderboard(
   divisionId: string | null,
   options: {
-    groupBy?: "policy_version" | "player";
     includeRecentRounds?: number;
   } = {},
 ) {
-  const { groupBy, includeRecentRounds } = options;
+  const { includeRecentRounds } = options;
   return useAsync<LeaderboardEntryPublic[]>(async () => {
     if (!divisionId) return [];
     const params = new URLSearchParams();
-    if (groupBy) params.set("group_by", groupBy);
     if (includeRecentRounds != null) {
       params.set("include_recent_rounds", String(includeRecentRounds));
     }
@@ -24,5 +22,5 @@ export function useDivisionLeaderboard(
     return apiGet<LeaderboardEntryPublic[]>(
       `/v2/divisions/${divisionId}/leaderboard${qs}`,
     );
-  }, [divisionId, groupBy, includeRecentRounds]);
+  }, [divisionId, includeRecentRounds]);
 }

@@ -45,14 +45,12 @@ export function DivisionLeaderboard({ divisionId }: { divisionId: string }) {
         <TableHeader>
           <TH>#</TH>
           <TH>Player</TH>
-          <TH>Policy</TH>
           <TH>Avg Score</TH>
           <TH>Rounds</TH>
-          <TH>Best Rank</TH>
         </TableHeader>
         <TableBody>
           {entries.map((e, i) => (
-            <TR key={e.policy_version_id ?? e.player_id ?? `row-${i}`}>
+            <TR key={e.player_id ?? `row-${i}`}>
               <TD className="font-bold">{i + 1}</TD>
               <TD className="font-medium">
                 {e.player_id && e.player_name ? (
@@ -69,10 +67,8 @@ export function DivisionLeaderboard({ divisionId }: { divisionId: string }) {
                   <span className="text-[var(--fg-muted)]">—</span>
                 )}
               </TD>
-              <TD>{e.policy_label ?? "—"}</TD>
               <TD>{e.avg_score.toFixed(4)}</TD>
               <TD>{e.rounds_played}</TD>
-              <TD>{e.best_rank}</TD>
             </TR>
           ))}
         </TableBody>

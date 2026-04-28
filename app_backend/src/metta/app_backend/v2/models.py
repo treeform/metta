@@ -1044,14 +1044,10 @@ class LeaderboardRecentRoundPublic(BaseModel):
 
 
 class LeaderboardEntryPublic(BaseModel):
-    # policy_version fields are populated only when grouped by policy_version.
-    policy_version_id: UUID | None = None
-    policy_label: str | None = None
-    player_id: PlayerId | None = None
+    player_id: PlayerId
     player_name: str | None = None
     avg_score: float
     rounds_played: int
-    best_rank: int
     # recent_rounds is populated when the leaderboard is fetched with
     # include_recent_rounds > 0; otherwise None.
     recent_rounds: list[LeaderboardRecentRoundPublic] | None = None

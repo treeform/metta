@@ -2969,20 +2969,14 @@ export interface components {
     };
     /** LeaderboardEntryPublic */
     LeaderboardEntryPublic: {
-      /** Policy Version Id */
-      policy_version_id?: string | null;
-      /** Policy Label */
-      policy_label?: string | null;
       /** Player Id */
-      player_id?: string | null;
+      player_id: string;
       /** Player Name */
       player_name?: string | null;
       /** Avg Score */
       avg_score: number;
       /** Rounds Played */
       rounds_played: number;
-      /** Best Rank */
-      best_rank: number;
       /** Recent Rounds */
       recent_rounds?:
         | components["schemas"]["LeaderboardRecentRoundPublic"][]
@@ -9171,7 +9165,6 @@ export interface operations {
   get_division_leaderboard_v2_divisions__division_id__leaderboard_get: {
     parameters: {
       query?: {
-        group_by?: "policy_version" | "player";
         include_recent_rounds?: number;
       };
       header?: never;

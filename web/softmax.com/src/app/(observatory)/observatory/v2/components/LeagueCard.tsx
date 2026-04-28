@@ -22,12 +22,7 @@ function tierClass(index: number, total: number) {
 }
 
 function leaderboardName(entry: LeaderboardEntryPublic) {
-  return (
-    entry.player_name ??
-    entry.policy_label ??
-    entry.player_id?.slice(0, 8) ??
-    "Unranked"
-  );
+  return entry.player_name ?? entry.player_id?.slice(0, 8) ?? "Unranked";
 }
 
 export function DivisionLadderCard({
@@ -41,9 +36,7 @@ export function DivisionLadderCard({
   total: number;
   onOpenDivision: (id: string) => void;
 }) {
-  const leaderboard = useDivisionLeaderboard(division.id, {
-    groupBy: "player",
-  });
+  const leaderboard = useDivisionLeaderboard(division.id);
   const entries = leaderboard.data?.slice(0, 3) ?? [];
 
   return (
@@ -86,7 +79,7 @@ export function DivisionLadderCard({
           <ol className="space-y-1">
             {entries.map((entry, entryIndex) => (
               <li
-                key={entry.player_id ?? entry.policy_version_id ?? entryIndex}
+                key={entry.player_id ?? entryIndex}
                 className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2 text-[12px]"
               >
                 <span className="font-mono text-[11px] text-[var(--fg-muted)]">

@@ -191,17 +191,17 @@ function LeaderboardTable({
     <div style={{ marginTop: 12, padding: "16px 28px" }}>
       <div style={lbHeader}>
         <span style={{ ...lbRank, fontSize: 11 }}>#</span>
-        <span style={{ ...lbName, fontSize: 11 }}>Policy</span>
+        <span style={{ ...lbName, fontSize: 11 }}>Player</span>
         <span style={{ ...lbScore, fontSize: 11 }}>Score</span>
       </div>
       {visible.map((entry, i) => {
         const rank = expanded ? i + 1 : windowStart + i + 1;
         const isMine = entry.player_id === playerId;
-        const policyName = entry.policy_label?.replace(/:v\d+$/, "") ?? "—";
-        const versionMatch = entry.policy_label?.match(/:v(\d+)$/);
+        const playerName =
+          entry.player_name ?? entry.player_id?.slice(0, 8) ?? "—";
         return (
           <div
-            key={entry.policy_version_id ?? `row-${rank}`}
+            key={entry.player_id ?? `row-${rank}`}
             style={{
               ...lbRow,
               fontWeight: isMine ? 700 : undefined,
@@ -214,20 +214,8 @@ function LeaderboardTable({
             <span style={lbRank}>{rank}</span>
             <span style={lbName}>
               <span style={{ fontFamily: "var(--font-serif)" }}>
-                {policyName}
+                {playerName}
               </span>
-              {versionMatch && (
-                <span
-                  style={{
-                    fontSize: 12,
-                    color: "var(--fg-muted)",
-                    fontWeight: 400,
-                    marginLeft: 4,
-                  }}
-                >
-                  v{versionMatch[1]}
-                </span>
-              )}
             </span>
             <span style={lbScore}>
               {entry.recent_rounds?.[0]?.id ? (

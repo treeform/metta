@@ -920,7 +920,7 @@ def test_v2_league_division_ladder_counts_distinct_players_regression(
     assert by_name["Alpha"]["member_count"] == 1
 
 
-def test_v2_division_leaderboard_group_by_player_with_recent_rounds(
+def test_v2_division_leaderboard_uses_player_window_with_recent_rounds(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
@@ -928,6 +928,9 @@ def test_v2_division_leaderboard_group_by_player_with_recent_rounds(
     graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
 
     rival = asyncio.run(_create_policy_version("debug_user_id"))
+    replacement = asyncio.run(
+        _create_policy_version_for_existing_player("debug_user_id", seeded_v2_dependencies["player_id"])
+    )
 
     membership_response = test_client.post(
         "/v2/league-policy-memberships",
@@ -963,96 +966,97 @@ def test_v2_division_leaderboard_group_by_player_with_recent_rounds(
             ).scalar_one()
 
             now = datetime.now(UTC)
-            round_one = Round(
+            completed_rounds = [
+                Round(
+                    division_id=division_uuid,
+                    round_number=round_number,
+                    commissioner_key="manual",
+                    status=RoundStatus.completed,
+                    started_at=now - timedelta(minutes=30 - round_number),
+                    completed_at=now - timedelta(minutes=29 - round_number),
+                )
+                for round_number in range(1, 22)
+            ]
+            running_round = Round(
                 division_id=division_uuid,
-                round_number=1,
-                commissioner_key="manual",
-                status=RoundStatus.completed,
-                started_at=now - timedelta(minutes=10),
-                completed_at=now - timedelta(minutes=9),
-            )
-            round_two = Round(
-                division_id=division_uuid,
-                round_number=2,
-                commissioner_key="manual",
-                status=RoundStatus.completed,
-                started_at=now - timedelta(minutes=5),
-                completed_at=now - timedelta(minutes=4),
-            )
-            round_three = Round(
-                division_id=division_uuid,
-                round_number=3,
+                round_number=22,
                 commissioner_key="manual",
                 status=RoundStatus.running,
                 started_at=now,
             )
-            session.add_all([round_one, round_two, round_three])
+            session.add_all([*completed_rounds, running_round])
             await session.flush()
 
-            session.add_all(
-                [
-                    RoundResult(
-                        round_id=round_one.id,
-                        policy_version_id=UUID(seeded_v2_dependencies["policy_version_id"]),
-                        rank=1,
-                        score=58.0,
-                    ),
-                    RoundResult(
-                        round_id=round_one.id,
-                        policy_version_id=UUID(rival["policy_version_id"]),
-                        rank=2,
-                        score=30.0,
-                    ),
-                    RoundResult(
-                        round_id=round_two.id,
-                        policy_version_id=UUID(seeded_v2_dependencies["policy_version_id"]),
-                        rank=1,
-                        score=52.0,
-                    ),
-                    RoundResult(
-                        round_id=round_two.id,
-                        policy_version_id=UUID(rival["policy_version_id"]),
-                        rank=2,
-                        score=40.0,
-                    ),
-                ]
-            )
+            round_results = []
+            for round_row in completed_rounds:
+                if round_row.round_number == 1:
+                    player_policy_version_id = UUID(seeded_v2_dependencies["policy_version_id"])
+                    player_rank = 1
+                    player_score = 1000.0
+                    rival_rank = 2
+                    rival_score = 0.0
+                elif round_row.round_number == 21:
+                    player_policy_version_id = UUID(replacement["policy_version_id"])
+                    player_rank = 1
+                    player_score = 30.0
+                    rival_rank = 2
+                    rival_score = 20.0
+                else:
+                    player_policy_version_id = UUID(seeded_v2_dependencies["policy_version_id"])
+                    player_rank = 2
+                    player_score = 10.0
+                    rival_rank = 1
+                    rival_score = 20.0
+                round_results.extend(
+                    [
+                        RoundResult(
+                            round_id=round_row.id,
+                            policy_version_id=player_policy_version_id,
+                            rank=player_rank,
+                            score=player_score,
+                        ),
+                        RoundResult(
+                            round_id=round_row.id,
+                            policy_version_id=UUID(rival["policy_version_id"]),
+                            rank=rival_rank,
+                            score=rival_score,
+                        ),
+                    ]
+                )
+            session.add_all(round_results)
             await session.commit()
 
     asyncio.run(seed_rounds_and_results())
 
-    # Default (policy_version) grouping — one entry per policy_version, no recent rounds.
-    pv_response = test_client.get(
+    response = test_client.get(
         f"/v2/divisions/{graph['division_id']}/leaderboard",
         headers=softmax_headers,
     )
-    assert pv_response.status_code == 200, pv_response.text
-    pv_entries = pv_response.json()
-    assert len(pv_entries) == 2
-    assert all(e["policy_version_id"] is not None for e in pv_entries)
-    assert all(e["recent_rounds"] is None for e in pv_entries)
+    assert response.status_code == 200, response.text
+    entries = response.json()
+    assert [entry["player_id"] for entry in entries] == [rival["player_id"], seeded_v2_dependencies["player_id"]]
+    assert entries[0]["avg_score"] == 20.0
+    assert entries[1]["avg_score"] == 11.0
+    assert entries[1]["rounds_played"] == 20
+    assert "policy_version_id" not in entries[1]
+    assert "best_rank" not in entries[1]
+    assert all(e["recent_rounds"] is None for e in entries)
 
-    # Player grouping with recent rounds.
-    player_response = test_client.get(
-        f"/v2/divisions/{graph['division_id']}/leaderboard?group_by=player&include_recent_rounds=3",
+    recent_response = test_client.get(
+        f"/v2/divisions/{graph['division_id']}/leaderboard?include_recent_rounds=3",
         headers=softmax_headers,
     )
-    assert player_response.status_code == 200, player_response.text
-    entries = player_response.json()
-    assert len(entries) == 2
-    assert entries[0]["player_id"] == seeded_v2_dependencies["player_id"]
-    assert entries[0]["policy_version_id"] is None
-    assert entries[0]["avg_score"] == 55.0  # (58 + 52) / 2
-    assert entries[0]["rounds_played"] == 2
-    assert entries[0]["best_rank"] == 1
-
-    my_recent = entries[0]["recent_rounds"]
-    assert [r["round_number"] for r in my_recent] == [3, 2, 1]
-    live = next(r for r in my_recent if r["round_number"] == 3)
+    assert recent_response.status_code == 200, recent_response.text
+    recent_entries = recent_response.json()
+    my_recent = next(e for e in recent_entries if e["player_id"] == seeded_v2_dependencies["player_id"])[
+        "recent_rounds"
+    ]
+    assert [r["round_number"] for r in my_recent] == [22, 21, 20]
+    live = next(r for r in my_recent if r["round_number"] == 22)
     assert live["status"] == "running"
     assert live["rank"] is None
-    completed_two = next(r for r in my_recent if r["round_number"] == 2)
-    assert completed_two["rank"] == 1
+    completed_twenty_one = next(r for r in my_recent if r["round_number"] == 21)
+    assert completed_twenty_one["rank"] == 1
 
 
 def test_v2_create_round_rejects_unknown_mod(
