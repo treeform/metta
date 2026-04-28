@@ -299,7 +299,7 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
     assert league.commissioner_config == {
         "default_mod_id": str(mod.mod_id),
         "default_env_config_id": str(env_config.id),
-        "default_execution_backend": "dispatch",
+        "default_execution_backend": "mock",
         "minimum_champions": 8,
         "schedule_interval_minutes": 10,
         "stages": [
@@ -1076,6 +1076,82 @@ def test_v2_create_round_rejects_unknown_mod(
     )
     assert round_response.status_code == 404
     assert "not found" in round_response.json()["detail"]
+
+
+def test_v2_create_round_uses_league_defaults_when_config_omitted(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("metta.app_backend.v2.commissioners.settings.LOCAL_DEV", True)
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+
+    async def set_league_defaults() -> None:
+        async with db_session() as session:
+            league = (await session.execute(select(League).where(League.league_id == graph["league_id"]))).scalar_one()
+            league.commissioner_config = {
+                "default_mod_id": graph["mod_id"],
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "mock",
+                "minimum_champions": 8,
+                "stages": [
+                    {"label": "Play-ins", "num_episodes": 1, "top_k": 8},
+                    {"label": "Final", "num_episodes": 5},
+                ],
+            }
+            await session.commit()
+
+    asyncio.run(set_league_defaults())
+
+    round_response = test_client.post(
+        "/v2/rounds",
+        headers=softmax_headers,
+        json={"division_id": graph["division_id"]},
+    )
+
+    assert round_response.status_code == 200, round_response.text
+    created_round = round_response.json()
+    assert created_round["execution_backend"] == "mock"
+    assert created_round["round_config"]["mod_id"] == graph["mod_id"]
+    assert created_round["round_config"]["env_config_id"] == seeded_v2_dependencies["env_config_id"]
+    assert created_round["round_config"]["stages"] == [
+        {"label": "Play-ins", "num_episodes": 1, "min_episodes_per_entrant": None, "top_k": 8},
+        {"label": "Final", "num_episodes": 5, "min_episodes_per_entrant": None, "top_k": None},
+    ]
+
+
+def test_v2_create_round_resolves_mock_default_to_dispatch_outside_local_dev(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("metta.app_backend.v2.commissioners.settings.LOCAL_DEV", False)
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+
+    async def set_league_defaults() -> None:
+        async with db_session() as session:
+            league = (await session.execute(select(League).where(League.league_id == graph["league_id"]))).scalar_one()
+            league.commissioner_config = {
+                "default_mod_id": graph["mod_id"],
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "mock",
+                "minimum_champions": 8,
+                "stages": [{"label": "Final", "num_episodes": 5}],
+            }
+            await session.commit()
+
+    asyncio.run(set_league_defaults())
+
+    round_response = test_client.post(
+        "/v2/rounds",
+        headers=softmax_headers,
+        json={"division_id": graph["division_id"]},
+    )
+
+    assert round_response.status_code == 200, round_response.text
+    assert round_response.json()["execution_backend"] == "dispatch"
 
 
 def test_v2_create_round_rejects_seed_outside_database_range(

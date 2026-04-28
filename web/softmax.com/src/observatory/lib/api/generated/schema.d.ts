@@ -5094,7 +5094,7 @@ export interface components {
     /** V2CreateRoundConfig */
     V2CreateRoundConfig: {
       /** Mod Id */
-      mod_id: string;
+      mod_id?: string | null;
       /**
        * Seed
        * @default 0
@@ -5115,9 +5115,8 @@ export interface components {
     V2CreateRoundRequest: {
       /** Division Id */
       division_id: string;
-      /** @default dispatch */
-      execution_backend: components["schemas"]["RoundExecutionBackend"];
-      round_config: components["schemas"]["V2CreateRoundConfig"];
+      execution_backend?: components["schemas"]["RoundExecutionBackend"] | null;
+      round_config?: components["schemas"]["V2CreateRoundConfig"];
     };
     /** V2EnvConfigDetail */
     V2EnvConfigDetail: {

@@ -17,7 +17,7 @@ from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.v2.api_types import V2CreateRoundRequest
-from metta.app_backend.v2.commissioners import V2RoundConfig
+from metta.app_backend.v2.commissioners import RoundSchedulingConfig, V2RoundConfig
 from metta.app_backend.v2.models import (
     Division,
     DivisionId,
@@ -127,35 +127,51 @@ async def create_round(
     compat_version = get_compat_version()
     async with db_session(read_only=True) as session:
         league = (await session.execute(select(League).where(League.id == division.league_id))).scalar_one()
-        mod = (await session.execute(select(Mod).where(Mod.mod_id == request.round_config.mod_id))).scalar_one_or_none()
+        league_mod = (await session.execute(select(Mod).where(Mod.id == league.mod_id))).scalar_one()
+        league_config = RoundSchedulingConfig.model_validate(league.commissioner_config or {})
+        mod_id = request.round_config.mod_id or league_config.default_mod_id or league_mod.mod_id
+        mod = (await session.execute(select(Mod).where(Mod.mod_id == mod_id))).scalar_one_or_none()
         if mod is None:
-            raise HTTPException(status_code=404, detail=f"Mod {request.round_config.mod_id} not found")
+            raise HTTPException(status_code=404, detail=f"Mod {mod_id} not found")
         if mod.game_id != league.game_id:
             raise HTTPException(
                 status_code=400,
-                detail=f"Mod {request.round_config.mod_id} does not belong to league {league.league_id}",
+                detail=f"Mod {mod_id} does not belong to league {league.league_id}",
             )
-        env_config = (
-            await session.execute(
-                select(MettagridEnvConfig)
-                .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
-                .where(ModEnvConfig.mod_id == mod.id)
-                .where(MettagridEnvConfig.compat_version == compat_version)
-            )
-        ).scalar_one_or_none()
+        env_config = None
+        if request.round_config.mod_id is None and league_config.default_env_config_id is not None:
+            env_config = (
+                await session.execute(
+                    select(MettagridEnvConfig)
+                    .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
+                    .where(ModEnvConfig.mod_id == mod.id)
+                    .where(MettagridEnvConfig.id == league_config.default_env_config_id)
+                )
+            ).scalar_one_or_none()
+        if env_config is None:
+            env_config = (
+                await session.execute(
+                    select(MettagridEnvConfig)
+                    .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
+                    .where(ModEnvConfig.mod_id == mod.id)
+                    .where(MettagridEnvConfig.compat_version == compat_version)
+                )
+            ).scalar_one_or_none()
         if env_config is None:
             raise HTTPException(
                 status_code=404,
-                detail=(f"Mod {request.round_config.mod_id} has no env_config for compat_version {compat_version}"),
+                detail=(f"Mod {mod_id} has no env_config for compat_version {compat_version}"),
             )
+        execution_backend = request.execution_backend or league_config.effective_execution_backend()
+        stages = request.round_config.stages if request.round_config.stages is not None else league_config.stages
 
     round_config = V2RoundConfig(
-        mod_id=request.round_config.mod_id,
+        mod_id=mod.mod_id,
         env_config_id=env_config.id,
         seed=request.round_config.seed,
         assignments=request.round_config.assignments,
         mock_scores=request.round_config.mock_scores,
-        stages=request.round_config.stages,
+        stages=stages,
         entrant_policy_version_ids=request.round_config.entrant_policy_version_ids,
     )
 
@@ -174,7 +190,7 @@ async def create_round(
             division_id=division.id,
             round_number=next_round_number,
             commissioner_key=league.commissioner_key,
-            execution_backend=request.execution_backend,
+            execution_backend=execution_backend,
             round_config=round_config.model_dump(mode="json"),
         )
         session.add(round_row)

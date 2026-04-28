@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from math import ceil
 from uuid import UUID, uuid4
 
+import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
 from sqlmodel import select
@@ -331,7 +332,9 @@ def test_auto_scheduler_waits_for_enough_champions_then_runs_top_eight_final(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr("metta.app_backend.v2.commissioners.settings.LOCAL_DEV", True)
     graph = _create_league_with_divisions(
         test_client,
         softmax_headers,

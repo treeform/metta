@@ -98,7 +98,7 @@ class V2UpdateLeaguePolicyMembershipRequest(_WriteRequestModel):
 
 
 class V2CreateRoundConfig(_WriteRequestModel):
-    mod_id: ModId
+    mod_id: ModId | None = None
     seed: int = Field(default=0, ge=POSTGRES_INT32_MIN, le=POSTGRES_INT32_MAX)
     assignments: list[int] | None = None
     mock_scores: dict[UUID, float] | None = None
@@ -108,8 +108,8 @@ class V2CreateRoundConfig(_WriteRequestModel):
 
 class V2CreateRoundRequest(_WriteRequestModel):
     division_id: DivisionId
-    execution_backend: RoundExecutionBackend = RoundExecutionBackend.dispatch
-    round_config: V2CreateRoundConfig
+    execution_backend: RoundExecutionBackend | None = None
+    round_config: V2CreateRoundConfig = Field(default_factory=V2CreateRoundConfig)
 
 
 # ---------------------------------------------------------------------------

@@ -24,6 +24,40 @@ const baseSelectClassName =
 const selectClassName = `${baseSelectClassName} appearance-none pr-8 [background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23555555' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")] [background-position:right_0.75rem_center] [background-repeat:no-repeat] [background-size:0.625rem]`;
 const stageInputClassName =
   "border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] font-[inherit] box-border w-full min-w-0 rounded border px-2.5 py-1.5 text-[12px] focus:border-[var(--accent-strong)] focus:outline-none [color-scheme:inherit]";
+type ExecutionBackendInput = "league-default" | "dispatch" | "mock";
+type League = V2ExplorerData["leagues"][number];
+
+function leagueDefaultExecutionBackend(
+  league: League | null,
+  devMode: boolean,
+) {
+  const value = league?.commissioner_config?.default_execution_backend;
+  if (value === "mock" && !devMode) return "dispatch";
+  return value === "mock" || value === "dispatch" ? value : "dispatch";
+}
+
+function leagueDefaultStagesSummary(league: League | null) {
+  const stages = league?.commissioner_config?.stages;
+  if (!Array.isArray(stages) || stages.length === 0) return null;
+  return stages
+    .map((stage, index) => {
+      const row =
+        typeof stage === "object" && stage !== null
+          ? (stage as Record<string, unknown>)
+          : {};
+      const label =
+        typeof row.label === "string" && row.label.trim()
+          ? row.label
+          : `Stage ${index + 1}`;
+      const episodes =
+        typeof row.num_episodes === "number"
+          ? `${row.num_episodes} ep${row.num_episodes === 1 ? "" : "s"}`
+          : "1 ep";
+      const topK = typeof row.top_k === "number" ? `, top ${row.top_k}` : "";
+      return `${label} (${episodes}${topK})`;
+    })
+    .join(" -> ");
+}
 
 export function CollapsibleSection({
   label,
@@ -199,9 +233,8 @@ export function CreateRoundForm({
   const [roundLeagueId, setRoundLeagueId] = useState(leagueId ?? "");
   const [roundDivisionId, setRoundDivisionId] = useState(divisionId ?? "");
   const devMode = isDevMode();
-  const [executionBackend, setExecutionBackend] = useState(
-    devMode ? "mock" : "dispatch",
-  );
+  const [executionBackend, setExecutionBackend] =
+    useState<ExecutionBackendInput>("league-default");
   const [stages, setStages] = useState<StageInput[]>([]);
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -211,6 +244,13 @@ export function CreateRoundForm({
   );
 
   const selectedLeague = leagues.find((league) => league.id === roundLeagueId);
+  const defaultExecutionBackend = leagueDefaultExecutionBackend(
+    selectedLeague ?? null,
+    devMode,
+  );
+  const defaultStagesSummary = leagueDefaultStagesSummary(
+    selectedLeague ?? null,
+  );
   const selectedModEnvConfigs = selectedLeague
     ? modEnvConfigs.filter((entry) => entry.mod.id === selectedLeague.mod.id)
     : [];
@@ -243,9 +283,7 @@ export function CreateRoundForm({
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
     if (!roundDivisionId || !selectedLeague) return;
-    const roundConfig: Record<string, unknown> = {
-      mod_id: selectedLeague.mod.id,
-    };
+    const roundConfig: Record<string, unknown> = {};
     if (stages.length > 0) {
       const stagesPayload = buildStagesPayload(stages);
       if (typeof stagesPayload === "string") {
@@ -257,11 +295,14 @@ export function CreateRoundForm({
     setCreating(true);
     setFormError(null);
     try {
-      await apiPost("/v2/rounds", {
+      const payload: Record<string, unknown> = {
         division_id: roundDivisionId,
-        execution_backend: executionBackend,
         round_config: roundConfig,
-      });
+      };
+      if (executionBackend !== "league-default") {
+        payload.execution_backend = executionBackend;
+      }
+      await apiPost("/v2/rounds", payload);
       onDone();
     } catch (error) {
       setFormError(error instanceof Error ? error.message : String(error));
@@ -319,8 +360,13 @@ export function CreateRoundForm({
         <select
           className={selectClassName}
           value={executionBackend}
-          onChange={(event) => setExecutionBackend(event.target.value)}
+          onChange={(event) =>
+            setExecutionBackend(event.target.value as ExecutionBackendInput)
+          }
         >
+          <option value="league-default">
+            League default ({defaultExecutionBackend})
+          </option>
           <option value="dispatch">Dispatch</option>
           {devMode && <option value="mock">Mock</option>}
         </select>
@@ -331,7 +377,9 @@ export function CreateRoundForm({
       >
         {stages.length === 0 ? (
           <div className="text-[12px] text-[var(--fg-muted)]">
-            Default: one arena round.
+            {defaultStagesSummary
+              ? `League default: ${defaultStagesSummary}.`
+              : "League default: one arena round."}
           </div>
         ) : (
           <div className="space-y-2">

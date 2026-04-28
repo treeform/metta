@@ -136,7 +136,7 @@ SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
                 commissioner_key="auto",
                 commissioner_config={
                     "default_env_config_name": BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME,
-                    "default_execution_backend": "dispatch",
+                    "default_execution_backend": "mock",
                     "minimum_champions": 8,
                     "schedule_interval_minutes": 10,
                     "stages": [

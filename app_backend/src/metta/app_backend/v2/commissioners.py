@@ -10,6 +10,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
+from metta.app_backend.config import settings
 from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2.episode_requests import ValidatedEnvConfig, validate_assignments
@@ -24,6 +25,7 @@ from metta.app_backend.v2.models import (
     PolicyPool,
     PolicyPoolEntry,
     Round,
+    RoundExecutionBackend,
     RoundResult,
 )
 
@@ -141,6 +143,12 @@ class RoundSchedulingConfig(BaseModel):
     default_execution_backend: str = "mock"
     minimum_champions: int = Field(default=2, gt=0)
     stages: list[V2StageConfig] | None = None
+
+    def effective_execution_backend(self) -> RoundExecutionBackend:
+        backend = RoundExecutionBackend(self.default_execution_backend)
+        if backend == RoundExecutionBackend.mock and not settings.LOCAL_DEV:
+            return RoundExecutionBackend.dispatch
+        return backend
 
 
 DEFAULT_STAGES = [V2StageConfig(label="Round", num_episodes=1)]
@@ -914,7 +922,7 @@ class RandomSchedulingMixin:
                         seed=config.default_seed,
                         stages=config.stages,
                     ),
-                    execution_backend=config.default_execution_backend,
+                    execution_backend=config.effective_execution_backend(),
                     notes="auto-scheduled by RandomSchedulingMixin",
                 )
             )
@@ -974,7 +982,7 @@ class TopKWinnerSchedulingMixin(LinearDivisionMixin):
 
         default_mod_id = config.get("default_mod_id")
         default_env_config_id = config.get("default_env_config_id")
-        default_execution_backend = config.get("default_execution_backend", "mock")
+        default_execution_backend = RoundSchedulingConfig.model_validate(config).effective_execution_backend()
 
         if not default_mod_id or not default_env_config_id:
             return OnRoundCompletedResult()
