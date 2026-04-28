@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CI_APP_ID: ${{ secrets.CI_APP_ID }}
+  CI_APP_CLIENT_ID: ${{ secrets.CI_APP_CLIENT_ID }}
   CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
 
 jobs:
@@ -35,7 +35,7 @@ jobs:
       - id: ci-token
         uses: actions/create-github-app-token@v3.1.1
         with:
-          app-id: ${{ env.CI_APP_ID }}
+          client-id: ${{ env.CI_APP_CLIENT_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v6
         with:
@@ -70,7 +70,7 @@ jobs:
       - id: ci-token
         uses: actions/create-github-app-token@v3.1.1
         with:
-          app-id: ${{ env.CI_APP_ID }}
+          client-id: ${{ env.CI_APP_CLIENT_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
 
       - uses: actions/checkout@v6

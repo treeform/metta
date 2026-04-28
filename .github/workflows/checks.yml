@@ -64,7 +64,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CI_APP_ID: ${{ secrets.CI_APP_ID }}
+  CI_APP_CLIENT_ID: ${{ secrets.CI_APP_CLIENT_ID }}
   CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
 
 jobs:
@@ -72,6 +72,8 @@ jobs:
   setup-checks:
     name: "Set up for source code checks"
     runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      pull-requests: read # required for dorny/paths-filter
     outputs:
       skip: ${{ steps.graphite_ci.outputs.skip || 'false' }}
       app_backend_changed: ${{ steps.filter.outputs.app_backend_files || 'false' }}
@@ -85,7 +87,7 @@ jobs:
       - id: ci-token
         uses: actions/create-github-app-token@v3.1.1
         with:
-          app-id: ${{ env.CI_APP_ID }}
+          client-id: ${{ env.CI_APP_CLIENT_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v6
         with:
@@ -186,7 +188,7 @@ jobs:
       - id: ci-token
         uses: actions/create-github-app-token@v3.1.1
         with:
-          app-id: ${{ env.CI_APP_ID }}
+          client-id: ${{ env.CI_APP_CLIENT_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v6
         with:
@@ -217,7 +219,7 @@ jobs:
       - id: ci-token
         uses: actions/create-github-app-token@v3.1.1
         with:
-          app-id: ${{ env.CI_APP_ID }}
+          client-id: ${{ env.CI_APP_CLIENT_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v6
         with:
@@ -248,7 +250,7 @@ jobs:
       - id: ci-token
         uses: actions/create-github-app-token@v3.1.1
         with:
-          app-id: ${{ env.CI_APP_ID }}
+          client-id: ${{ env.CI_APP_CLIENT_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v6
         with:
@@ -294,7 +296,7 @@ jobs:
       - id: ci-token
         uses: actions/create-github-app-token@v3.1.1
         with:
-          app-id: ${{ env.CI_APP_ID }}
+          client-id: ${{ env.CI_APP_CLIENT_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v6
         with:
@@ -324,7 +326,7 @@ jobs:
       - id: ci-token
         uses: actions/create-github-app-token@v3.1.1
         with:
-          app-id: ${{ env.CI_APP_ID }}
+          client-id: ${{ env.CI_APP_CLIENT_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v6
         with:
@@ -349,7 +351,7 @@ jobs:
       - id: ci-token
         uses: actions/create-github-app-token@v3.1.1
         with:
-          app-id: ${{ env.CI_APP_ID }}
+          client-id: ${{ env.CI_APP_CLIENT_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v6
         with:
@@ -377,7 +379,7 @@ jobs:
       - id: ci-token
         uses: actions/create-github-app-token@v3.1.1
         with:
-          app-id: ${{ env.CI_APP_ID }}
+          client-id: ${{ env.CI_APP_CLIENT_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v6
         with:
@@ -484,7 +486,7 @@ jobs:
       - id: ci-token
         uses: actions/create-github-app-token@v3.1.1
         with:
-          app-id: ${{ env.CI_APP_ID }}
+          client-id: ${{ env.CI_APP_CLIENT_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v6
         with:
