@@ -376,6 +376,12 @@ def _build_assignments(*, num_entries: int, num_agents: int, offset: int = 0) ->
     return [(idx + offset) % num_entries for idx in assignments[:num_agents]]
 
 
+def _assignment_offset(*, job_index: int, num_entries: int, num_agents: int) -> int:
+    if num_entries <= num_agents:
+        return job_index
+    return job_index * num_agents
+
+
 def _pool_episode_count(*, config: PoolConfig, num_entries: int, num_agents: int) -> int:
     if config.min_episodes_per_entrant is None:
         return config.num_episodes
@@ -623,7 +629,11 @@ class Commissioner(ABC):
                 assignments = _build_assignments(
                     num_entries=len(entries),
                     num_agents=validated_env.game.num_agents,
-                    offset=job_index * min(len(entries), validated_env.game.num_agents),
+                    offset=_assignment_offset(
+                        job_index=job_index,
+                        num_entries=len(entries),
+                        num_agents=validated_env.game.num_agents,
+                    ),
                 )
             plans.append(
                 EpisodeRequestPlan(

@@ -35,6 +35,8 @@ from metta.app_backend.v2.commissioners import (
     TopKWinnerSchedulingMixin,
     V2RoundConfig,
     WinStreakGraduationMixin,
+    _assignment_offset,
+    _build_assignments,
     register_commissioner,
 )
 from metta.app_backend.v2.models import (
@@ -458,6 +460,41 @@ def test_auto_scheduler_waits_for_enough_champions_then_runs_top_eight_final(
 # ---------------------------------------------------------------------------
 
 _FAKE_MOD_ID = f"mod_{uuid4()}"
+
+
+def test_assignment_offset_rotates_equal_size_pools_across_agent_slots() -> None:
+    assignments = [
+        _build_assignments(
+            num_entries=8,
+            num_agents=8,
+            offset=_assignment_offset(job_index=job_index, num_entries=8, num_agents=8),
+        )
+        for job_index in range(3)
+    ]
+
+    assert assignments == [
+        [0, 1, 2, 3, 4, 5, 6, 7],
+        [1, 2, 3, 4, 5, 6, 7, 0],
+        [2, 3, 4, 5, 6, 7, 0, 1],
+    ]
+
+
+def test_assignment_offset_keeps_wide_pool_coverage_stride() -> None:
+    assignments = [
+        _build_assignments(
+            num_entries=10,
+            num_agents=8,
+            offset=_assignment_offset(job_index=job_index, num_entries=10, num_agents=8),
+        )
+        for job_index in range(4)
+    ]
+
+    assert assignments == [
+        [0, 1, 2, 3, 4, 5, 6, 7],
+        [8, 9, 0, 1, 2, 3, 4, 5],
+        [6, 7, 8, 9, 0, 1, 2, 3],
+        [4, 5, 6, 7, 8, 9, 0, 1],
+    ]
 
 
 def _make_league_snapshot(**kwargs) -> LeagueSnapshot:
