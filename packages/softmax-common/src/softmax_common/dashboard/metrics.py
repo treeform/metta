@@ -36,15 +36,14 @@ class GitHubJobStatus(BaseModel):
 
 
 def _get_job_statuses_by_name(response: dict[str, Any]) -> dict[str, GitHubJobStatus]:
-    jobs: list[dict[str, Any]] = (response or {}).get("jobs", []) if response else []
     statuses: dict[str, GitHubJobStatus] = {}
-    for job in jobs:
-        name = str(job.get("name") or "").strip()
+    for job in response["jobs"]:
+        name = str(job["name"] or "").strip()
         if not name:
             continue
         statuses[name.lower()] = GitHubJobStatus(
-            status=str(job.get("status") or "").lower(),
-            conclusion=str(job.get("conclusion") or "").lower(),
+            status=str(job["status"]).lower(),
+            conclusion=str(job["conclusion"]).lower(),
         )
     return statuses
 
@@ -53,21 +52,17 @@ def _get_num_commits_with_phrase(phrase: str, lookback_days: int = 7, branch: st
     since = (datetime.now(timezone.utc) - timedelta(days=lookback_days)).isoformat()
     repo = f"{METTA_GITHUB_ORGANIZATION}/{METTA_GITHUB_REPO}"
 
-    try:
-        commits = get_commits(
-            repo=repo,
-            branch=branch,
-            since=since,
-            per_page=100,
-            Authorization=_get_github_auth_header(),
-        )
-    except Exception as e:
-        logger.error(f"Failed to get commits: {e}", exc_info=True)
-        return 0
+    commits = get_commits(
+        repo=repo,
+        branch=branch,
+        since=since,
+        per_page=100,
+        Authorization=_get_github_auth_header(),
+    )
 
     count = 0
     for commit in commits:
-        message = commit.get("commit", {}).get("message") or ""
+        message = commit["commit"]["message"]
         if phrase.lower() in message.lower():
             count += 1
 
@@ -87,19 +82,15 @@ def get_num_revert_commits() -> int:
 def get_latest_workflow_run(branch: str, workflow_filename: str) -> dict[str, Any] | None:
     repo = f"{METTA_GITHUB_ORGANIZATION}/{METTA_GITHUB_REPO}"
 
-    try:
-        runs = get_workflow_runs(
-            repo=repo,
-            workflow_filename=workflow_filename,
-            branch=branch,
-            status="completed",
-            per_page=1,
-            Authorization=_get_github_auth_header(),
-        )
-        return runs[0] if runs else None
-    except Exception as e:
-        logger.error(f"Failed to get workflow runs: {e}", exc_info=True)
-        return None
+    runs = get_workflow_runs(
+        repo=repo,
+        workflow_filename=workflow_filename,
+        branch=branch,
+        status="completed",
+        per_page=1,
+        Authorization=_get_github_auth_header(),
+    )
+    return runs[0] if runs else None
 
 
 @system_health_metric(metric_key="ci.tests_passing_on_main")
@@ -108,34 +99,23 @@ def get_latest_unit_tests_failed() -> int | None:
     if not run:
         return None
 
-    run_id = run.get("id")
-    if not run_id:
-        logger.error(f"Failed to get run ID: {run}", exc_info=True)
-        return None
+    run_id = run["id"]
 
     repo = f"{METTA_GITHUB_ORGANIZATION}/{METTA_GITHUB_REPO}"
 
-    try:
-        jobs = get_workflow_run_jobs(
-            repo=repo,
-            run_id=run_id,
-            per_page=100,
-            Authorization=_get_github_auth_header(),
-        )
-    except Exception as e:
-        logger.error(f"Failed to get jobs: {e}", exc_info=True)
-        return None
+    jobs = get_workflow_run_jobs(
+        repo=repo,
+        run_id=run_id,
+        per_page=100,
+        Authorization=_get_github_auth_header(),
+    )
 
     job_statuses = _get_job_statuses_by_name({"jobs": jobs})
-    unit_tests_all_packages = job_statuses.get("unit tests - all packages")
-    tests = job_statuses.get("tests")
-    if not unit_tests_all_packages or not tests:
-        logger.error(f"No unit tests all packages or tests job statuses found: {job_statuses}")
-        return 1
+    tests = job_statuses["tests"]
 
     # Cancelled tests can be identified by "Unit Tests - All Packages" job being cancelled and then "Tests" failing
-    canceled = unit_tests_all_packages.status == "cancelled" and tests.conclusion == "failure"
-    if canceled:
+    unit_tests_all_packages = job_statuses.get("unit tests - all packages")
+    if unit_tests_all_packages and unit_tests_all_packages.status == "cancelled" and tests.conclusion == "failure":
         return None
     return int(
         all(

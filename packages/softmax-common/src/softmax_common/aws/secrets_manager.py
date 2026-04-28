@@ -20,16 +20,13 @@ def get_secretsmanager_secret(secret_name: str, require_exists: bool = True) -> 
     client = boto3.client("secretsmanager", region_name=METTA_AWS_REGION)
     try:
         resp = client.get_secret_value(SecretId=secret_name)
-    except Exception as e:
+    except Exception:
         if not require_exists:
             return None
-        raise e
+        raise
 
     if "SecretString" in resp and resp["SecretString"] is not None:
-        try:
-            return resp["SecretString"]
-        except Exception as exc:
-            raise ValueError("SecretString is not valid JSON") from exc
+        return resp["SecretString"]
 
     raise ValueError("Expected SecretString with JSON content")
 
