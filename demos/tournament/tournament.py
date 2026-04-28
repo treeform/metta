@@ -235,9 +235,9 @@ def run_tournament(
         but policy_scores account for team multiplicity.
     """
     # Count team occurrences to handle duplicates
-    team_counts: dict[Team, int] = {}
+    team_counts: defaultdict[Team, int] = defaultdict(int)
     for team in teams:
-        team_counts[team] = team_counts.get(team, 0) + 1
+        team_counts[team] += 1
 
     unique_teams = list(team_counts.keys())
 
@@ -743,7 +743,7 @@ def print_team_scores(
 
     for i, (team, score) in enumerate(sorted_teams, 1):
         if has_counts:
-            count = result.team_counts.get(team, 1)
+            count = result.team_counts[team]
             print(f"#{i:3d}: {team!s:40s} -> {score:.4f} (x{count})")
         else:
             print(f"#{i:3d}: {team!s:40s} -> {score:.4f}")

@@ -173,10 +173,7 @@ def evaluate_hand(cards: list[Card]) -> HandValue:
 
 def _is_straight(ranks: list[Rank]) -> bool:
     """Check if sorted ranks form a straight (excluding wheel)."""
-    for i in range(len(ranks) - 1):
-        if ranks[i] - ranks[i + 1] != 1:
-            return False
-    return True
+    return all(ranks[i] - ranks[i + 1] == 1 for i in range(len(ranks) - 1))
 
 
 def _get_rank_with_count(rank_counts: Counter, count: int) -> int:
@@ -203,10 +200,7 @@ def hand_to_numeric_score(hand_value: HandValue) -> float:
 def parse_hand(hand_str: str) -> list[Card]:
     """Parse a hand from a string like '2c 3d 4h 5s 6c' or '2c3d4h5s6c'."""
     hand_str = hand_str.strip()
-    if " " in hand_str:
-        card_strs = hand_str.split()
-    else:
-        card_strs = [hand_str[i : i + 2] for i in range(0, len(hand_str), 2)]
+    card_strs = hand_str.split() if " " in hand_str else [hand_str[i : i + 2] for i in range(0, len(hand_str), 2)]
     return [Card.from_str(s) for s in card_strs]
 
 

@@ -47,15 +47,6 @@ class Policy:
     scrambling: int
     aligning: int
 
-    def get_skill(self, skill: Skill) -> int:
-        """Get the value for a specific skill."""
-        if skill == Skill.MINING:
-            return self.mining
-        elif skill == Skill.SCRAMBLING:
-            return self.scrambling
-        else:
-            return self.aligning
-
     def __str__(self) -> str:
         return f"{self.name}(m={self.mining},s={self.scrambling},a={self.aligning})"
 
