@@ -11,7 +11,7 @@ from sqlmodel import col, select
 
 from metta.app_backend.database import db_session
 from metta.app_backend.models.tournament import MettagridEnvConfig
-from metta.app_backend.tournament.referees.bitworld import BitWorldSelfPlayReferee
+from metta.app_backend.tournament.referees.bitworld import make_bitworld_carrier_config
 from metta.app_backend.tournament.referees.envs import _GAME_SPECS as METTAGRID_GAME_SPECS
 from metta.app_backend.v2.models import (
     Division,
@@ -21,6 +21,7 @@ from metta.app_backend.v2.models import (
     ModEnvConfig,
 )
 from metta.common.compat_version import get_compat_version
+from mettagrid.bitworld import BitWorldServerConfig
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 
@@ -65,8 +66,19 @@ class GameSeedSpec(SeedBase):
     leagues: tuple[LeagueSeedSpec, ...]
 
 
-BITWORLD_AMONG_THEM_PRACTICE_REFEREE = BitWorldSelfPlayReferee(num_agents=8)
-BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME = BITWORLD_AMONG_THEM_PRACTICE_REFEREE.env_name
+BITWORLD_AMONG_THEM_GAME_NAME = "among_them"
+BITWORLD_AMONG_THEM_GAME_ENGINE = "bitworld"
+BITWORLD_AMONG_THEM_PLAYER_COUNT = 8
+BITWORLD_AMONG_THEM_IMPOSTER_COUNT = 2
+BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME = (
+    f"bitworld_{BITWORLD_AMONG_THEM_GAME_NAME}_{BITWORLD_AMONG_THEM_PLAYER_COUNT}p_"
+    f"{BITWORLD_AMONG_THEM_IMPOSTER_COUNT}imposters"
+)
+BITWORLD_AMONG_THEM_PRACTICE_ENV_CONFIG = make_bitworld_carrier_config(
+    game_name=BITWORLD_AMONG_THEM_GAME_NAME,
+    num_players=BITWORLD_AMONG_THEM_PLAYER_COUNT,
+    bitworld=BitWorldServerConfig(imposter_count=BITWORLD_AMONG_THEM_IMPOSTER_COUNT),
+)
 
 SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
     GameSeedSpec(
@@ -123,7 +135,7 @@ SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
             ModSeedSpec(
                 slug="among-them",
                 name="Among Them",
-                description="8-player BitWorld Among Them self-play.",
+                description="8-player, 2-imposter BitWorld Among Them self-play.",
                 env_configs=(BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME,),
             ),
         ),
@@ -169,9 +181,9 @@ def _env_config_payload(spec_name: str) -> tuple[dict[str, Any], str, int]:
 
     if spec_name == BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME:
         return (
-            BITWORLD_AMONG_THEM_PRACTICE_REFEREE.make_env(0).model_dump(mode="json"),
-            BITWORLD_AMONG_THEM_PRACTICE_REFEREE.game_engine,
-            BITWORLD_AMONG_THEM_PRACTICE_REFEREE.num_agents,
+            BITWORLD_AMONG_THEM_PRACTICE_ENV_CONFIG.model_dump(mode="json"),
+            BITWORLD_AMONG_THEM_GAME_ENGINE,
+            BITWORLD_AMONG_THEM_PLAYER_COUNT,
         )
 
     raise KeyError(f"Unknown v2 seed env config {spec_name!r}")

@@ -292,7 +292,7 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
 
     assert game.name == "Among Them"
     assert mod.name == "Among Them"
-    assert mod.description == "8-player BitWorld Among Them self-play."
+    assert mod.description == "8-player, 2-imposter BitWorld Among Them self-play."
     assert league.game_id == game.id
     assert league.mod_id == mod.id
     assert league.commissioner_key == "auto"
@@ -315,10 +315,11 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
         }
     }
     assert {division.name for division in divisions} == {"Practice"}
-    assert env_config.name == "bitworld_among_them_8p"
+    assert env_config.name == "bitworld_among_them_8p_2imposters"
     assert env_config.game_engine == "bitworld"
     assert env_config.num_agents == 8
     assert env_config.config["game"]["num_agents"] == 8
+    assert env_config.config["game"]["bitworld"] == {"imposterCount": 2}
 
 
 @pytest.mark.parametrize("game_engine", ["mettagrid", "bitworld"])

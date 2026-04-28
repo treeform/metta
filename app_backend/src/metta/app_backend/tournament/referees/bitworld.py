@@ -12,6 +12,7 @@ from metta.app_backend.tournament.referees.base import (
     MatchRequest,
     RefereeBase,
 )
+from mettagrid.bitworld import BitWorldServerConfig
 from mettagrid.config.mettagrid_config import (
     ActionsConfig,
     GameConfig,
@@ -23,18 +24,17 @@ from mettagrid.map_builder.random_map import RandomMapBuilder
 MAX_FAILED_ATTEMPTS = 3
 
 
-def _make_bitworld_carrier_config(
+def make_bitworld_carrier_config(
     game_name: str,
     num_players: int,
     max_ticks: int = 10000,
     seed: int = 0,
+    bitworld: BitWorldServerConfig | None = None,
 ) -> MettaGridConfig:
     """Build a MettaGridConfig that carries BitWorld parameters.
 
-    The actual game config lives under env.game.extra_fields or is extracted
-    from the serialized JSONB by the BitWorld runner. We use MettaGridConfig
-    as a carrier so the existing DB schema (MettagridEnvConfig.config JSONB)
-    and serialization pipeline work unchanged.
+    We use MettaGridConfig as a carrier so the existing DB schema
+    (MettagridEnvConfig.config JSONB) and serialization pipeline work unchanged.
     """
     return MettaGridConfig(
         label=f"bitworld_{game_name}",
@@ -48,6 +48,7 @@ def _make_bitworld_carrier_config(
                 seed=seed,
             ),
             actions=ActionsConfig(move=MoveActionConfig()),
+            bitworld=bitworld,
         ),
     )
 
@@ -78,7 +79,7 @@ class BitWorldSelfPlayReferee(RefereeBase):
         return self._env_name
 
     def make_env(self, seed: int) -> MettaGridConfig:
-        return _make_bitworld_carrier_config(
+        return make_bitworld_carrier_config(
             game_name=self.game_name,
             num_players=self._num_agents,
             max_ticks=self.max_ticks,
