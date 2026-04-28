@@ -41,6 +41,7 @@ jobs:
       skip: ${{ steps.graphite_ci.outputs.skip || 'false' }}
       has_relevant_changes: ${{ steps.filter.outputs.source_files || 'false' }}
       app_backend_has_changes: ${{ steps.filter.outputs.app_backend_files || 'false' }}
+      app_backend_bazel_has_changes: ${{ steps.filter.outputs.app_backend_bazel_inputs || 'false' }}
       cogames_docs_changed: ${{ steps.filter.outputs.cogames_docs || 'false' }}
       compat_sources_changed: ${{ steps.filter.outputs.compat_sources || 'false' }}
       compat_version_changed: ${{ steps.filter.outputs.compat_version || 'false' }}
@@ -99,6 +100,18 @@ jobs:
               - '.bazelversion'
             app_backend_files:
               - 'app_backend/**'
+            app_backend_bazel_inputs:
+              - 'app_backend/**'
+              - 'flake.nix'
+              - 'flake.lock'
+              - 'nix/**'
+              - 'bazel/**'
+              - 'MODULE.bazel'
+              - 'MODULE.bazel.lock'
+              - '.bazelrc'
+              - '.bazelversion'
+              - 'uv.lock'
+              - '.github/workflows/checks.yml'
             cogames_docs:
               - 'packages/cogames/**/*.py'
               - 'packages/cogames/**/*.ipynb'
@@ -330,6 +343,65 @@ jobs:
       - name: Run Nim tests
         run: metta ci nim-tests
 
+  bazel-app-backend:
+    name: "Tests - app_backend (Bazel)"
+    needs: setup-checks
+    if: |
+      needs.setup-checks.outputs.skip == 'false' &&
+      needs.setup-checks.outputs.run_test == 'true' &&
+      needs.setup-checks.outputs.app_backend_bazel_has_changes == 'true'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 30
+    steps:
+      - id: ci-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.CI_APP_ID }}
+          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ steps.ci-token.outputs.token }}
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Cache Nix store
+        uses: nix-community/cache-nix-action@v7
+        with:
+          # Nix closure is a pure function of flake.lock + uv.lock +
+          # app_backend/pyproject.toml, so key on just those. Cache saves once
+          # per lockfile bump and hits directly on every subsequent run — no
+          # prefix-match fallback (cache-nix-action v7 has a bug where prefix
+          # restore tries to download using the prefix string as the key, and
+          # fails). GitHub evicts LRU on overflow; no manual purge needed.
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'uv.lock', 'app_backend/pyproject.toml') }}
+          gc-max-store-size-linux: 8G
+
+      - name: Cache Bazel
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/bazel-disk
+            ~/.cache/bazel-repo
+          # Include run_id + run_attempt so every run (and every rerun)
+          # produces a fresh key and actually saves (actions/cache skips save
+          # on primary-key hit). Fall back through file-hash prefix to the
+          # broadest prefix so we pick up the most recent compatible state.
+          key: bazel-app-backend-${{ runner.os }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', '.bazelrc', 'nix/**/*.bzl', 'app_backend/**/BUILD.bazel') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            bazel-app-backend-${{ runner.os }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', '.bazelrc', 'nix/**/*.bzl', 'app_backend/**/BUILD.bazel') }}-
+            bazel-app-backend-${{ runner.os }}-
+
+      - name: Pre-build app_backend pyenv (registers GC root)
+        # Bazel's @app_backend_pyenv repo rule does `nix build --no-link`, which
+        # skips the GC root. Without a root, cache-nix-action's pre-save GC
+        # evicts the uv2nix closure and the next run rebuilds it. Materialize
+        # an out-link here so the closure survives into the saved cache.
+        run: nix build .#app-backend-pyenv --out-link "$RUNNER_TEMP/app-backend-pyenv"
+
+      - name: Run Bazel tests for app_backend
+        run: nix develop .#bazel-app-backend --command bazel test //app_backend/...
+
   cogames-docsync:
     name: "CoGames Docs Sync"
     needs: setup-checks
@@ -392,6 +464,7 @@ jobs:
         type-check,
         cogames-docsync,
         episode-runner-compat,
+        bazel-app-backend,
       ]
     if: always()
     runs-on: blacksmith-2vcpu-ubuntu-2404

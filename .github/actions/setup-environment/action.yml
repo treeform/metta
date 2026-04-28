@@ -117,25 +117,28 @@ runs:
         esac
         BAZEL_URL="https://github.com/bazelbuild/bazel/releases/download/${BAZEL_VERSION}/bazel-${BAZEL_VERSION}-linux-${BAZEL_ARCH}"
 
+        # Download to a temp path: the repo root contains a bazel/ directory,
+        # so `curl -o bazel` would fail with "Is a directory".
+        BAZEL_TMP="${RUNNER_TEMP:-/tmp}/bazel-binary"
         for i in 1 2 3 4 5; do
           echo "Attempt $i to download bazel..."
-          curl -fL "$BAZEL_URL" -o bazel || { sleep 10; continue; }
+          curl -fL "$BAZEL_URL" -o "$BAZEL_TMP" || { sleep 10; continue; }
           # Validate it's actually an ELF binary, not an HTML error page
-          if file bazel | grep -q "ELF"; then
+          if file "$BAZEL_TMP" | grep -q "ELF"; then
             break
           fi
           echo "Downloaded file is not a valid binary:"
-          file bazel
-          rm -f bazel
+          file "$BAZEL_TMP"
+          rm -f "$BAZEL_TMP"
           sleep 10
         done
 
-        file bazel | grep -q "ELF" || { echo "Failed to download valid bazel binary"; exit 1; }
-        chmod +x bazel
+        file "$BAZEL_TMP" | grep -q "ELF" || { echo "Failed to download valid bazel binary"; exit 1; }
+        chmod +x "$BAZEL_TMP"
         if command -v sudo &> /dev/null; then
-          sudo mv bazel /usr/local/bin/bazel
+          sudo mv "$BAZEL_TMP" /usr/local/bin/bazel
         else
-          mv bazel /usr/local/bin/bazel
+          mv "$BAZEL_TMP" /usr/local/bin/bazel
         fi
 
     - name: Verify Bazel installation

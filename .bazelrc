@@ -1,0 +1,101 @@
+# Bazel configuration for metta monorepo
+# Adapted from packages/mettagrid/.bazelrc
+
+# Common C++ build flags
+build --cxxopt=-std=c++20
+build --host_cxxopt=-std=c++20
+
+# Use the current Python from environment
+build --action_env=PYTHON_BIN_PATH
+build --action_env=PYTHON_LIB_PATH
+build --python_path=python
+
+# Prod build mode
+build:opt --compilation_mode=opt
+build:opt --copt=-O3
+build:opt --copt=-DNDEBUG
+build:opt --strip=always
+
+# Debug build mode
+build:dbg --compilation_mode=dbg
+build:dbg --strip=never
+build:dbg --copt=-g
+build:dbg --copt=-O0
+build:dbg --spawn_strategy=local
+build:dbg --strategy=CppCompile=local
+build:dbg --apple_generate_dsym
+build:dbg --copt=-fstack-protector-strong
+
+# Test configuration
+test --test_output=errors
+test --test_summary=detailed
+
+# Coverage configuration
+coverage --combined_report=lcov
+
+# Platform-specific settings for macOS
+build:macos --copt=-fvisibility=hidden
+build:macos --cxxopt=-stdlib=libc++
+build:macos --linkopt=-stdlib=libc++
+build:macos --macos_minimum_os=11.0
+build:macos --copt=-mmacosx-version-min=11.0
+build:macos --linkopt=-mmacosx-version-min=11.0
+build:macos --host_copt=-mmacosx-version-min=11.0
+build:macos --host_linkopt=-mmacosx-version-min=11.0
+
+# Platform-specific settings for Linux
+build:linux --copt=-fvisibility=hidden
+
+# Detect and use platform config automatically
+build --enable_platform_specific_config
+
+# Silence some warnings in external dependencies
+build --per_file_copt=external/.*@-w
+
+# Enable colors in output
+common --color=yes
+
+# Show progress messages
+common --show_progress_rate_limit=0.5
+
+# Local disk cache configuration
+build --disk_cache=~/.cache/bazel-disk
+build --repository_cache=~/.cache/bazel-repo
+
+# Build execution optimization
+build --jobs=auto
+build --local_test_jobs=auto
+
+# Allow empty globs in generated BUILD files (rules_nixpkgs_python generates
+# symlink-based packages where some platform-specific dirs may not exist)
+build --noincompatible_disallow_empty_glob
+
+# ── NixOS ────────────────────────────────────────────────────────────────────
+# rules_python's hermetic Python needs system_python bootstrap on NixOS
+# (downloaded binaries have wrong /lib64/ld-linux interpreter).
+# LD_LIBRARY_PATH is needed so the hermetic Python and nix-provided native
+# extensions (numpy, torch .so files) can find libstdc++ at runtime.
+build --@rules_python//python/config_settings:bootstrap_impl=system_python
+build --action_env=LD_LIBRARY_PATH
+test --test_env=LD_LIBRARY_PATH
+test --test_env=PATH
+
+# nix-ld env forwarding: any subprocess Bazel spawns that touches /lib64/ld
+# goes through nix-ld, which panics on NixOS without these. Needed for
+# repository rules (shell out to `nix build`), build actions, and test
+# execution. Linux-only: macOS has no nix-ld, and forwarding unset vars
+# via --action_env crashes Bazel 9 with an NPE on startup.
+common --repo_env=HOME
+build:linux --repo_env=NIX_LD
+build:linux --repo_env=NIX_LD_LIBRARY_PATH
+build:linux --action_env=NIX_LD
+build:linux --action_env=NIX_LD_LIBRARY_PATH
+test:linux --test_env=NIX_LD
+test:linux --test_env=NIX_LD_LIBRARY_PATH
+
+# ── CI configuration ────────────────────────────────────────────────────────
+build:ci --repo_env=PYTHON_BIN_PATH=/usr/bin/python3
+build:ci --python_path=/usr/bin/python3
+build:ci --experimental_repository_downloader_retries=5
+build:ci --http_timeout_scaling=2.0
+build:ci --experimental_scale_timeouts=2.0

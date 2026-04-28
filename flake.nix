@@ -4,9 +4,27 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+
+    # uv2nix + siblings, for producing Python envs directly from uv.lock.
+    # Currently used to build the app_backend Python closure as an experiment.
+    pyproject-nix = {
+      url = "github:pyproject-nix/pyproject.nix";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
+    uv2nix = {
+      url = "github:pyproject-nix/uv2nix";
+      inputs.pyproject-nix.follows = "pyproject-nix";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
+    pyproject-build-systems = {
+      url = "github:pyproject-nix/build-system-pkgs";
+      inputs.pyproject-nix.follows = "pyproject-nix";
+      inputs.uv2nix.follows = "uv2nix";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
   };
 
-  outputs = { self, nixpkgs, nixpkgs-unstable, ... }:
+  outputs = { self, nixpkgs, nixpkgs-unstable, pyproject-nix, uv2nix, pyproject-build-systems, ... }:
     let
       supportedSystems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
@@ -77,6 +95,30 @@
           # Dynamic linker path for patchelf'ing binaries that nimby downloads.
           nixDynamicLinker = pkgs.lib.fileContents "${pkgs.stdenv.cc}/nix-support/dynamic-linker";
 
+          # Pin uv to a version that satisfies root pyproject.toml's required-version.
+          # Pinned nixpkgs-unstable currently ships uv 0.11.3; pyproject requires >=0.11.4.
+          uvLinuxRelease = {
+            x86_64-linux  = { triple = "x86_64-unknown-linux-gnu";  hash = "sha256-Evmhkrsy1wRwqiLL0qGT0TI6P1j2rF+eOGaqynYMmMY="; };
+            aarch64-linux = { triple = "aarch64-unknown-linux-gnu"; hash = "sha256-9aqRu6C5jYWk5SYuKEf5qyJzx1T2N03/YrN+8Yxlouc="; };
+          };
+          uvLatest =
+            if isLinux
+            then let info = uvLinuxRelease.${system}; in pkgs.stdenv.mkDerivation {
+              pname = "uv";
+              version = "0.11.4";
+              src = pkgs.fetchurl {
+                url = "https://github.com/astral-sh/uv/releases/download/0.11.4/uv-${info.triple}.tar.gz";
+                hash = info.hash;
+              };
+              nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+              buildInputs = [ pkgs.stdenv.cc.cc.lib pkgs.zlib ];
+              installPhase = ''
+                mkdir -p $out/bin
+                install -m755 uv uvx $out/bin/
+              '';
+            }
+            else unstable.uv;
+
           linuxPackages = with pkgs; [
             unstable.emscripten
             xorg.libX11
@@ -94,7 +136,7 @@
 
             buildInputs = with pkgs; [
               mettaPython
-              unstable.uv
+              uvLatest
               bazel
               stdenv.cc.cc.lib
               nodejs_22
@@ -126,6 +168,12 @@
 
               # Set LD_LIBRARY_PATH for bazel to run properly during uv sync
               export LD_LIBRARY_PATH="${pkgs.stdenv.cc.cc.lib}/lib:''${LD_LIBRARY_PATH:-}"
+            '' + pkgs.lib.optionalString isLinux ''
+              # Configure nix-ld so Bazel's extracted (unpatched) helper binaries
+              # can find a dynamic linker. Without this, `bazel` (in workspace
+              # mode) crashes on daemonize with a nix-ld panic.
+              export NIX_LD="${nixDynamicLinker}"
+              export NIX_LD_LIBRARY_PATH="''${LD_LIBRARY_PATH:-}"
             '' + pkgs.lib.optionalString isLinux ''
               # Provide X/GL shared libraries for mettascope.
               export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.xorg.libX11 pkgs.xorg.libXext pkgs.xorg.libXcursor pkgs.libGL pkgs.openal pkgs.openssl pkgs.curl pkgs.udev pkgs.libevdev pkgs.zlib]}:$LD_LIBRARY_PATH"
@@ -198,6 +246,119 @@
               echo "# -------------------------------------------"
             '';
           };
+
+          # Minimal devshell for running the app_backend Bazel targets.
+          # No uv sync, no nim, no node — just the pinned bazel, a matching
+          # Python, and the env forwarding Bazel needs. Used by CI and for
+          # local repro:
+          #   nix develop .#bazel-app-backend --command bazel test //app_backend/...
+          bazel-app-backend = pkgs.mkShell {
+            name = "metta-bazel-app-backend";
+            buildInputs = [ bazel mettaPython ];
+            shellHook = ''
+              export LD_LIBRARY_PATH="${pkgs.stdenv.cc.cc.lib}/lib:''${LD_LIBRARY_PATH:-}"
+            '' + pkgs.lib.optionalString isLinux ''
+              # Bazel spawns unpatched helper binaries; on NixOS they need
+              # nix-ld to resolve /lib64/ld-linux. No-op on non-NixOS Linux.
+              export NIX_LD="${nixDynamicLinker}"
+              export NIX_LD_LIBRARY_PATH="''${LD_LIBRARY_PATH:-}"
+            '';
+          };
         });
+
+      # ────────────────────────────────────────────────────────────────────────
+      # Experimental: a Python env for app_backend built entirely via uv2nix.
+      # Produced via: nix build .#app-backend-pyenv
+      # Part of the Bazel + uv2nix experiment; not used by the devshell.
+      # ────────────────────────────────────────────────────────────────────────
+      packages = forAllSystems (system:
+        let
+          pkgs = import nixpkgs-unstable {
+            inherit system;
+            config.allowUnfree = true;
+          };
+          inherit (pkgs) lib;
+          python = pkgs.python312;
+
+          workspace = uv2nix.lib.workspace.loadWorkspace { workspaceRoot = ./.; };
+
+          overlay = workspace.mkPyprojectOverlay {
+            sourcePreference = "wheel";
+          };
+
+          # mettagrid's uv workspace entry uses a custom build-backend (bazel_build)
+          # that uv2nix can't invoke inside a Nix sandbox. Substitute the PyPI
+          # wheel at the pinned version that cogames already consumes; symbol
+          # surface is verified to cover every `from mettagrid.*` import in
+          # app_backend (config.mettagrid_config, runner.types,
+          # runner.episode_runner, util.uri_resolvers.{base,schemes}, util.file).
+          mettagridWheel = {
+            x86_64-linux = {
+              name = "mettagrid-0.26.7-cp312-cp312-manylinux_2_34_x86_64.whl";
+              url = "https://files.pythonhosted.org/packages/b9/c2/76cbfa8d54f13c3c14ce8a30789f8ef07ece159e5397f50f19c8c621cf52/mettagrid-0.26.7-cp312-cp312-manylinux_2_34_x86_64.whl";
+              hash = "sha256-9Q8UfeP1o2GAewzAuT1xG0UIxCkTH1ktDOxKyjwq1Z0=";
+            };
+            aarch64-linux = {
+              name = "mettagrid-0.26.7-cp312-cp312-manylinux_2_34_aarch64.whl";
+              url = "https://files.pythonhosted.org/packages/57/24/6a3a0f6693c08b144c6e1afeb889a7e87eb3a607865cd3f4acc88231dcab/mettagrid-0.26.7-cp312-cp312-manylinux_2_34_aarch64.whl";
+              hash = "sha256-qK8+0EXsLHm/tAC3MLfs9Kmxm06Mo344Ta0EWqdJcsA=";
+            };
+            aarch64-darwin = {
+              name = "mettagrid-0.26.7-cp312-cp312-macosx_11_0_arm64.whl";
+              url = "https://files.pythonhosted.org/packages/8e/7e/120f4998fef15b7b1489f3256b393d2a8035080fe3e9573adcf602967973/mettagrid-0.26.7-cp312-cp312-macosx_11_0_arm64.whl";
+              hash = "sha256-WhI2j7SX8YW9N2+achJ9IlwQfs/lgOCa+uSN2G9BgQE=";
+            };
+          }.${system};
+
+          mettagridWheelOverride = final: prev: {
+            mettagrid = prev.mettagrid.overrideAttrs (_old: {
+              src = pkgs.fetchurl {
+                url = mettagridWheel.url;
+                hash = mettagridWheel.hash;
+              };
+              # The wheel is the build product — skip unpack / configure / build
+              # and just drop it into dist/ for pyprojectInstallPhase to pick up.
+              dontUnpack = true;
+              dontConfigure = true;
+              dontUsePyprojectConfigure = true;
+              dontUsePyprojectBuild = true;
+              buildPhase = ''
+                runHook preBuild
+                mkdir -p dist
+                # Strip the nix-store hash prefix so the filename matches PEP 427.
+                cp $src dist/${mettagridWheel.name}
+                runHook postBuild
+              '';
+            });
+          };
+
+          # cogsguard (github.com/Metta-AI/cogame-cogsguard) declares
+          # setuptools.build_meta as its build backend but forgets to list
+          # setuptools in [build-system] requires. pip/uv tolerate that;
+          # uv2nix's sandbox does not. Inject setuptools as a build dep.
+          # Remove once cogame-cogsguard's pyproject is fixed upstream.
+          cogsguardBuildDepsOverride = final: prev: {
+            cogsguard = prev.cogsguard.overrideAttrs (old: {
+              nativeBuildInputs = (old.nativeBuildInputs or []) ++ final.resolveBuildSystem {
+                setuptools = [];
+              };
+            });
+          };
+
+          pythonSet =
+            (pkgs.callPackage pyproject-nix.build.packages { inherit python; })
+              .overrideScope (lib.composeManyExtensions [
+                pyproject-build-systems.overlays.wheel
+                overlay
+                mettagridWheelOverride
+                cogsguardBuildDepsOverride
+              ]);
+        in
+        {
+          app-backend-pyenv = pythonSet.mkVirtualEnv "app-backend-env" {
+            metta-app-backend = [];
+          };
+        }
+      );
     };
 }

@@ -1,0 +1,4 @@
+# Nix expressions used by rules_nixpkgs
+exports_files([
+    "nixpkgs.nix",
+])

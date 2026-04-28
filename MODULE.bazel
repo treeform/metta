@@ -1,0 +1,81 @@
+# Root MODULE.bazel for metta monorepo
+#
+# Shared Bazel + Nix foundation. Registers core Bazel deps, a hermetic CC
+# toolchain from Nix (fixes libstdc++ on NixOS), and a Python toolchain. The
+# actual Python-package source (hand-curated via rules_nixpkgs_python, uv2nix,
+# pip.parse, …) is added by downstream branches on top of this.
+module(name = "metta", version = "0.1.0")
+
+# ── Core Bazel deps ──────────────────────────────────────────────────────────
+bazel_dep(name = "platforms", version = "1.0.0")
+bazel_dep(name = "bazel_skylib", version = "1.8.2")
+
+# ── C++ ──────────────────────────────────────────────────────────────────────
+bazel_dep(name = "rules_cc", version = "0.2.17")
+bazel_dep(name = "pybind11_bazel", version = "3.0.0")
+bazel_dep(name = "googletest", version = "1.17.0.bcr.2")
+bazel_dep(name = "google_benchmark", version = "1.9.4")
+bazel_dep(name = "abseil-cpp", version = "20250814.1")
+
+# ── Python toolchain ─────────────────────────────────────────────────────────
+bazel_dep(name = "rules_python", version = "1.7.0")
+
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.defaults(
+    python_version = "3.12",
+    python_version_env = "METTAGRID_BAZEL_PYTHON_VERSION",
+)
+python.toolchain(
+    python_version = "3.12",
+)
+
+# On NixOS the hermetic Python binary can't run (wrong dynamic linker).
+# Register the Nix-provided Python as a higher-priority local toolchain.
+local_python = use_extension("//nix:local_python_toolchain.bzl", "local_python")
+use_repo(local_python, "local_python_runtime", "local_python_toolchains")
+register_toolchains("@local_python_toolchains//:all")
+
+# ── Nix integration (CC toolchain + Python packages) ─────────────────────────
+bazel_dep(name = "rules_nixpkgs_core", version = "0.13.0")
+
+bazel_dep(name = "rules_nixpkgs_cc")
+archive_override(
+    module_name = "rules_nixpkgs_cc",
+    urls = ["https://github.com/tweag/rules_nixpkgs/releases/download/v0.13.0/rules_nixpkgs-0.13.0.tar.gz"],
+    strip_prefix = "rules_nixpkgs-0.13.0/toolchains/cc",
+)
+
+bazel_dep(name = "rules_nixpkgs_python")
+archive_override(
+    module_name = "rules_nixpkgs_python",
+    urls = ["https://github.com/tweag/rules_nixpkgs/releases/download/v0.13.0/rules_nixpkgs-0.13.0.tar.gz"],
+    strip_prefix = "rules_nixpkgs-0.13.0/toolchains/python",
+    patches = ["//bazel/patches:rules_nixpkgs_python_pyinfo.patch"],
+    patch_strip = 1,
+)
+
+# Wire up Nix-provided CC toolchain and Python packages
+non_module_deps = use_extension("//:non_module_deps.bzl", "non_module_deps")
+
+use_repo(non_module_deps, "nixpkgs")
+
+# CC toolchain from Nix (provides libstdc++ etc.)
+use_repo(non_module_deps, "nixpkgs_config_cc")
+use_repo(non_module_deps, "nixpkgs_config_cc_info")
+use_repo(non_module_deps, "nixpkgs_config_cc_toolchains")
+register_toolchains("@nixpkgs_config_cc_toolchains//:all")
+
+# ── app_backend Python env via uv2nix (experiment) ───────────────────────────
+# Exposes the flake's `.#app-backend-pyenv` venv as @app_backend_pyenv.
+# Depend on @app_backend_pyenv//:pyenv to pick up app_backend's full transitive
+# Python closure (fastapi, psycopg, mettagrid, cogames, metta-common, …).
+app_backend_pyenv = use_extension("//nix:app_backend_pyenv.bzl", "app_backend_pyenv")
+use_repo(app_backend_pyenv, "app_backend_pyenv")
+
+# ── Compile commands (IDE support) ───────────────────────────────────────────
+bazel_dep(name = "hedron_compile_commands", version = "")
+git_override(
+    module_name = "hedron_compile_commands",
+    remote = "https://github.com/hedronvision/bazel-compile-commands-extractor.git",
+    commit = "abb61a688167623088f8768cc9264798df6a9d10",
+)

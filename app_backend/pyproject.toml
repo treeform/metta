@@ -29,7 +29,6 @@ dependencies = [
   "wandb>=0.22.3",
   "metta-common",
   "cogames[cogsguard]",
-  "gitta",
   "sqlmodel>=0.0.22",
   "greenlet>=3.0.0",
   "kopf>=1.37.0",
@@ -53,7 +52,7 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["src"]
 namespaces = true
-include = ["metta.app_backend"]
+include = ["metta.app_backend", "metta.app_backend.*"]
 
 [tool.setuptools.package-data]
 "metta.app_backend" = ["py.typed"]

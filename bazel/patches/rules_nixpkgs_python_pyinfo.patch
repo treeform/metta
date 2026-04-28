@@ -1,0 +1,16 @@
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -11,3 +11,4 @@
+    path = "../../core",
+ )
+ bazel_dep(name = "bazel_skylib", version = "1.0.3")
++bazel_dep(name = "rules_python", version = "1.7.0")
+diff --git a/python_package.bzl b/python_package.bzl
+--- a/python_package.bzl
++++ b/python_package.bzl
+@@ -1,3 +1,5 @@
++load("@rules_python//python:py_info.bzl", "PyInfo")
++
+ def _python_package_impl(ctx):
+     transitive_imports = []
+     transitive_runfiles = []
