@@ -107,6 +107,8 @@ async def create_league_policy_membership_route(
             status_code=400,
             detail=f"Policy version {policy_version.id} must have a player_id to enter league play",
         )
+    if not policy_version.s3_path:
+        raise HTTPException(status_code=400, detail=f"Policy version {policy_version.id} has no s3_path")
 
     async with db_session() as session:
         membership = await create_league_policy_membership(

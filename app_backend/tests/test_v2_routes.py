@@ -214,6 +214,26 @@ async def _create_policy_version_for_existing_player(owner_user_id: str, player_
         }
 
 
+async def _create_policy_version_without_s3_for_existing_player(owner_user_id: str, player_id: str) -> dict[str, str]:
+    async with db_session() as session:
+        policy = Policy(name=f"v2-policy-{uuid4().hex[:8]}", user_id=owner_user_id)
+        session.add(policy)
+        await session.flush()
+
+        policy_version = PolicyVersion(
+            policy_id=policy.id,
+            version=1,
+            player_id=PlayerId.validate(player_id),
+        )
+        session.add(policy_version)
+        await session.commit()
+
+        return {
+            "player_id": player_id,
+            "policy_version_id": str(policy_version.id),
+        }
+
+
 async def _create_policy_version_without_player(owner_user_id: str) -> dict[str, str]:
     async with db_session() as session:
         policy = Policy(name=f"v2-policy-{uuid4().hex[:8]}", user_id=owner_user_id)
@@ -566,6 +586,40 @@ def test_v2_write_routes_reject_client_workflow_fields(
         },
     )
     assert round_response.status_code == 422
+
+
+def test_v2_league_entry_rejects_policy_without_s3_path(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    policy_version = asyncio.run(
+        _create_policy_version_without_s3_for_existing_player("debug_user_id", seeded_v2_dependencies["player_id"])
+    )
+
+    submission_response = test_client.post(
+        "/v2/league-submissions",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "policy_version_id": policy_version["policy_version_id"],
+        },
+    )
+    assert submission_response.status_code == 400, submission_response.text
+    assert "has no s3_path" in submission_response.json()["detail"]
+
+    membership_response = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": graph["division_id"],
+            "policy_version_id": policy_version["policy_version_id"],
+        },
+    )
+    assert membership_response.status_code == 400, membership_response.text
+    assert "has no s3_path" in membership_response.json()["detail"]
 
 
 def test_v2_league_submission_auto_binds_unbound_policy_to_default_player(
@@ -1865,6 +1919,60 @@ def test_v2_multi_stage_round_only_advances_non_eliminated_entries(
     final_pool = test_client.get(f"/v2/pools/{round_detail['pools'][1]['id']}", headers=softmax_headers)
     assert final_pool.status_code == 200, final_pool.text
     assert len(final_pool.json()["entries"]) == 4
+
+
+def test_v2_dispatch_round_fails_before_submit_for_policy_without_s3_path(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    policy_version = asyncio.run(
+        _create_policy_version_without_s3_for_existing_player("debug_user_id", seeded_v2_dependencies["player_id"])
+    )
+
+    async def create_legacy_membership() -> None:
+        async with db_session() as session:
+            league = (await session.execute(select(League).where(League.league_id == graph["league_id"]))).scalar_one()
+            division = (
+                await session.execute(select(Division).where(Division.division_id == graph["division_id"]))
+            ).scalar_one()
+            session.add(
+                LeaguePolicyMembership(
+                    league_id=league.id,
+                    division_id=division.id,
+                    policy_version_id=UUID(policy_version["policy_version_id"]),
+                    player_id=PlayerId.validate(seeded_v2_dependencies["player_id"]),
+                    is_champion=True,
+                )
+            )
+            await session.commit()
+
+    asyncio.run(create_legacy_membership())
+
+    round_response = test_client.post(
+        "/v2/rounds",
+        headers=softmax_headers,
+        json={
+            "division_id": graph["division_id"],
+            "execution_backend": "dispatch",
+            "round_config": {
+                "mod_id": graph["mod_id"],
+                "seed": 23,
+            },
+        },
+    )
+    assert round_response.status_code == 200, round_response.text
+    round_id = round_response.json()["id"]
+
+    asyncio.run(run_round_runner_once())
+
+    detail_response = test_client.get(f"/v2/rounds/{round_id}", headers=softmax_headers)
+    assert detail_response.status_code == 200, detail_response.text
+    round_detail = detail_response.json()
+    assert round_detail["status"] == "failed"
+    assert "Dispatch requires policy artifacts" in round_detail["error"]
+    assert policy_version["policy_version_id"] in round_detail["error"]
 
 
 def test_v2_dispatch_round_runner_reuses_persisted_episode_requests(

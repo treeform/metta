@@ -25,14 +25,14 @@ from uuid import UUID
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import selectinload
-from sqlmodel import select
+from sqlmodel import col, select
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 from metta.app_backend.database import db_session, get_sync_db_url
 from metta.app_backend.job_runner.episode_recording import finalize_successful_episode_job
 from metta.app_backend.models.episodes import Episode, EpisodeJob
 from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest, JobStatus, JobType
-from metta.app_backend.models.policies import PolicyVersion
+from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.queries.episode_stats import compute_episode_stats
 from metta.app_backend.v2.commissioners import (
@@ -349,6 +349,19 @@ async def _load_pool_episode_requests(session: Any, pool_id: UUID) -> list[Episo
         .scalars()
         .all()
     )
+
+
+async def _missing_policy_artifact_labels(session: Any, policy_version_ids: list[UUID]) -> list[str]:
+    rows = (
+        await session.execute(
+            select(PolicyVersion, Policy)
+            .join(Policy, Policy.id == PolicyVersion.policy_id)
+            .where(PolicyVersion.id.in_(policy_version_ids))
+            .where(col(PolicyVersion.s3_path).is_(None))
+            .order_by(Policy.name, PolicyVersion.version)
+        )
+    ).all()
+    return [f"{policy.name}:v{policy_version.version} ({policy_version.id})" for policy_version, policy in rows]
 
 
 async def _claim_pending_round_ids(limit: int = 10) -> list[UUID]:
@@ -827,6 +840,14 @@ async def _execute_pool(
         pool.status = PoolStatus.running
         pool.started_at = datetime.now(UTC)
         await session.flush()
+
+    if execution_backend != RoundExecutionBackend.mock:
+        missing_artifacts = await _missing_policy_artifact_labels(
+            session, [entry.policy_version_id for entry in existing_entries]
+        )
+        if missing_artifacts:
+            _mark_pool_failed(pool, f"Dispatch requires policy artifacts: {', '.join(missing_artifacts)}")
+            return
 
     existing_ep_requests = await _load_pool_episode_requests(session, pool.id)
 

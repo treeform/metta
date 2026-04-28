@@ -140,10 +140,10 @@ async def _resolve_policy_uris(policy_uris: list[str]) -> list[tuple[int, UUID, 
     resolved: list[tuple[int, UUID, str, str]] = []
     for i, uri in enumerate(policy_uris):
         if not uri.startswith("metta://"):
-            raise ValueError(f"Only metta:// policy URIs are supported, got: {uri}")
+            raise HTTPException(status_code=400, detail=f"Only metta:// policy URIs are supported, got: {uri}")
         pv = await _resolve_metta_policy_uri(uri)
         if not pv.s3_path:
-            raise ValueError(f"Policy version {pv.id} has no s3_path")
+            raise HTTPException(status_code=400, detail=f"Policy version {pv.id} has no s3_path")
         s3_key = urlparse(pv.s3_path).path.lstrip("/")
         resolved.append((i, pv.id, s3_key, _format_policy_version_name(pv.policy.name, pv.version)))
     return resolved
@@ -164,14 +164,14 @@ async def _resolve_metta_policy_uri(uri: str) -> PolicyVersion:
     if pv_id is not None:
         pv = await policy_queries.get_policy_version_with_name(pv_id)
         if pv is None:
-            raise ValueError(f"Policy version {identifier} not found")
+            raise HTTPException(status_code=400, detail=f"Policy version {identifier} not found")
         return pv
 
     name, version = parse_policy_identifier(identifier)
     versions, _ = await policy_queries.get_policy_versions(name_exact=name, version=version, limit=1)
     if not versions:
         version_str = f":v{version}" if version is not None else ""
-        raise ValueError(f"No policy found with name '{name}{version_str}'")
+        raise HTTPException(status_code=400, detail=f"No policy found with name '{name}{version_str}'")
     return versions[0]
 
 

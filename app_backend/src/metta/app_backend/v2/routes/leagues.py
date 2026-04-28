@@ -224,6 +224,8 @@ async def create_league_submission(
             .where(PolicyVersion.id == request.policy_version_id)
         )
         policy_version = await load_scalar_or_404(session, pv_stmt, "Policy version", request.policy_version_id)
+        if not policy_version.s3_path:
+            raise HTTPException(status_code=400, detail=f"Policy version {policy_version.id} has no s3_path")
         if await policy_version_has_active_league_policy_membership(session, league.id, policy_version.id):
             raise HTTPException(
                 status_code=409,
