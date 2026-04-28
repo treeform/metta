@@ -185,6 +185,23 @@ def _invoke_cli(
             ],
         ),
         (
+            ["replay", "amongthem", "replay_path=match.bitreplay", "duration=1"],
+            "recipes.game.amongthem.replay",
+            "bitworld",
+            [
+                "uv",
+                "run",
+                "--project",
+                str(REPO_ROOT),
+                "--extra",
+                "bitworld",
+                str(REPO_ROOT / "tools" / "run.py"),
+                "recipes.game.amongthem.replay",
+                "replay_path=match.bitreplay",
+                "duration=1",
+            ],
+        ),
+        (
             ["watch", "bitworld", "duration=1"],
             "recipes.game.bitworld.watch",
             "bitworld",
@@ -234,6 +251,7 @@ def test_game_commands_route_to_expected_recipe(
         (["train", "cogsguard_8agents"], "Unknown game 'cogsguard_8agents'"),
         (["play", "cogsguard_8agents"], "Unknown game 'cogsguard_8agents'"),
         (["watch", "cogsguard_8agents"], "Unknown game 'cogsguard_8agents'"),
+        (["replay", "cogsguard_8agents"], "Unknown game 'cogsguard_8agents'"),
     ],
 )
 def test_unknown_game_commands_fail_fast(

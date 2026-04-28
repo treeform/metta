@@ -9,7 +9,7 @@ from cogames.standalone_games import STANDALONE_GAMES
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BITWORLD_SOURCE = {
     "git": "https://github.com/Metta-AI/bitworld.git",
-    "rev": "63191512d486fa56c86e7b53893884b67e746fe7",
+    "rev": "7203d529a895e8eabc1eefdc3d2c4252eb2ac6ea",
 }
 COGAMES_NON_STANDALONE_EXTRAS = {"bitworld", "neural", "test"}
 METTA_NON_STANDALONE_EXTRAS = {"bitworld", "mamba", "public-envs"}
@@ -115,6 +115,10 @@ def test_episode_runner_dockerfiles_build_locked_bitworld_ref() -> None:
         assert "cd /tmp/mummy && git checkout ${MUMMY_REF} && \\\n    nimble install -y && \\" in dockerfile
         assert nim_dependencies in dockerfile
         assert "cp among_them/*.png among_them/*.aseprite /opt/bitworld/among_them/" in dockerfile
+        assert "mkdir -p /opt/bitworld/among_them /opt/bitworld/clients/data" in dockerfile
+        assert (
+            "cp clients/data/pallete.png clients/data/letters.png clients/data/numbers.png /opt/bitworld/clients/data/"
+        ) in dockerfile
 
         if path.name == "Dockerfile.episode_runner":
             assert "COGAMES_WHEEL=$(ls /ctx/cogames-*.whl)" in dockerfile

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.resources
 import importlib.util
 import sys
 from functools import lru_cache
@@ -21,6 +22,7 @@ _DISCRETE = spaces.Discrete[0]
 
 METTA_REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_BITWORLD_REPO_PATH = "../bitworld"
+BITWORLD_PACKAGE_URI = "package://bitworld"
 DEFAULT_BITWORLD_CONFIG_PATH = "among_them/config.json"
 BITWORLD_ENV_NAME = "among_them"
 BITWORLD_FACTORY_PATH = "metta.rl.external_envs.bitworld.make_bitworld_puffer_env"
@@ -36,6 +38,12 @@ class BitWorldGameConfig(BaseModel):
 
 
 def resolve_bitworld_repo_path(repo_path: str | Path | None = DEFAULT_BITWORLD_REPO_PATH) -> Path:
+    if repo_path in (BITWORLD_PACKAGE_URI, Path(BITWORLD_PACKAGE_URI)):
+        root = importlib.resources.files("bitworld")
+        if not isinstance(root, Path):
+            raise FileNotFoundError("BitWorld package is not installed as a filesystem package.")
+        return root
+
     resolved_repo_path = Path(DEFAULT_BITWORLD_REPO_PATH if repo_path is None else repo_path).expanduser()
     if resolved_repo_path.is_absolute():
         return resolved_repo_path.resolve()
@@ -304,6 +312,7 @@ __all__ = [
     "BITWORLD_ENV_NAME",
     "BITWORLD_FACTORY_PATH",
     "BITWORLD_OBSERVATION_MODES",
+    "BITWORLD_PACKAGE_URI",
     "BitWorldGameConfig",
     "BitWorldPufferEnv",
     "DEFAULT_BITWORLD_CONFIG_PATH",

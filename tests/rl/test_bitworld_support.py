@@ -11,6 +11,7 @@ import torch
 from gymnasium import spaces as gym_spaces
 from tensordict import TensorDict
 
+import metta.rl.external_envs.bitworld as bitworld_envs
 from metta.agent.policies.bitworld import BitWorldPufferConfig
 from metta.rl.external import ExternalEnvironmentConfig, inspect_external_env, make_external_env
 from metta.rl.external_envs.bitworld import (
@@ -230,6 +231,16 @@ def _bitworld_policy_env_info() -> PolicyEnvInterface:
         num_agents=1,
         action_names=bitworld_action_names(),
     )
+
+
+def test_resolve_bitworld_repo_path_supports_installed_package(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(bitworld_envs.importlib.resources, "files", lambda name: tmp_path)
+
+    assert bitworld_envs.resolve_bitworld_repo_path(bitworld_envs.BITWORLD_PACKAGE_URI) == tmp_path
+    assert bitworld_envs.resolve_bitworld_repo_path(Path(bitworld_envs.BITWORLD_PACKAGE_URI)) == tmp_path
 
 
 def _write_fake_game_config(

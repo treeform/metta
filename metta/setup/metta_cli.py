@@ -789,6 +789,20 @@ def cmd_watch(
     _run_recipe(recipe, list(ctx.args), extra=extra)
 
 
+@app.command(
+    name="replay",
+    help="Replay a registered game recording (e.g. metta replay amongthem replay_path=match.bitreplay)",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+)
+def cmd_replay(
+    game: Annotated[str, typer.Argument(help="Game replay tool to run (e.g. amongthem)")],
+    ctx: typer.Context,
+):
+    """Replay a registered game via the recipe system."""
+    recipe, extra = _resolve_game_recipe(game, "replay")
+    _run_recipe(recipe, list(ctx.args), extra=extra)
+
+
 @app.command(name="gridworks", help="Start the Gridworks web UI", context_settings={"allow_extra_args": True})
 def cmd_gridworks(ctx: typer.Context):
     cmd = ["./web/gridworks/start.py", *ctx.args]

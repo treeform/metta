@@ -13,6 +13,8 @@ from pathlib import Path
 
 from pydantic import Field
 
+from cogames.cli.base import console
+from cogames.cli.bitworld import start_client_server
 from metta.agent.policy import PolicyArchitecture
 from metta.common.tool import Tool
 from metta.rl.external_envs.bitworld import (
@@ -27,6 +29,7 @@ from recipes.external import bitworld as bitworld_external
 
 DEFAULT_AI_CLIENT = "nottoodumb"
 DEFAULT_HOST = "localhost"
+BITWORLD_CLIENT_SOURCE = "clients/player_client.nim"
 PROCESS_POLL_SECONDS = 0.1
 STARTUP_TIMEOUT_SECONDS = 8.0
 SERVER_START_ATTEMPTS = 5
@@ -43,12 +46,6 @@ def _choose_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_socket:
         server_socket.bind(("127.0.0.1", 0))
         return int(server_socket.getsockname()[1])
-
-
-def _wait_for_port(host: str, port: int) -> None:
-    if _port_accepts_connections(host, port):
-        return
-    raise RuntimeError(f"BitWorld server did not accept connections on {host}:{port}")
 
 
 def _port_accepts_connections(host: str, port: int, process: subprocess.Popen | None = None) -> bool:
@@ -92,17 +89,6 @@ def _start_process(processes: list[subprocess.Popen], executable: Path, cwd: Pat
     processes.append(subprocess.Popen([str(executable), *args], cwd=cwd))
 
 
-def _server_args(host: str, port: int, seed: int, min_players: int, save_replay_path: str | None) -> list[str]:
-    args = [
-        f"--address:{host}",
-        f"--port:{port}",
-        f"--config:{_server_config(seed, min_players)}",
-    ]
-    if save_replay_path is not None:
-        args.append(f"--save-replay:{save_replay_path}")
-    return args
-
-
 def _start_server(
     processes: list[subprocess.Popen],
     server_binary: Path,
@@ -113,11 +99,17 @@ def _start_server(
     seed: int,
     min_players: int,
     save_replay_path: str | None,
+    load_replay_path: str | None = None,
 ) -> int:
     attempts = 1 if requested_port else SERVER_START_ATTEMPTS
     for _attempt in range(attempts):
         port = requested_port or _choose_port()
-        _start_process(processes, server_binary, cwd, _server_args(host, port, seed, min_players, save_replay_path))
+        args = [f"--address:{host}", f"--port:{port}", f"--config:{_server_config(seed, min_players)}"]
+        if save_replay_path is not None:
+            args.append(f"--save-replay:{save_replay_path}")
+        if load_replay_path is not None:
+            args.append(f"--load-replay:{load_replay_path}")
+        _start_process(processes, server_binary, cwd, args)
         process = processes[-1]
         if _port_accepts_connections(host, port, process):
             return port
@@ -180,13 +172,13 @@ class AmongThemPlayTool(Tool):
         player_source = _normalize_player_source(self.ai_client)
         server_binary = _binary_path(root, "among_them/among_them")
         player_binary = _binary_path(root, player_source)
-        client_binary = _binary_path(root, "client/client")
+        client_binary = _binary_path(root, BITWORLD_CLIENT_SOURCE)
 
         if self.compile_sources:
             server_binary = _compile_nim_target(root, "among_them/among_them.nim")
             player_binary = _compile_nim_target(root, player_source)
             if self.launch_client:
-                client_binary = _compile_nim_target(root, "client/client.nim")
+                client_binary = _compile_nim_target(root, BITWORLD_CLIENT_SOURCE)
 
         processes: list[subprocess.Popen] = []
         try:
@@ -220,7 +212,7 @@ class AmongThemPlayTool(Tool):
                 client_args = [f"--address:{self.host}", f"--port:{port}", "--title:Among Them"]
                 if self.screen_only:
                     client_args.append("--screen-only")
-                _start_process(processes, client_binary, root / "client", client_args)
+                _start_process(processes, client_binary, root / "clients", client_args)
 
             return _wait_for_processes(processes, self.duration)
         finally:
@@ -282,13 +274,65 @@ class AmongThemWatchTool(Tool):
                     [*player_args, f"--name:ai{player_index + 1}"],
                 )
 
-            observer_url = (
-                f"{(root / 'global_client' / 'index.html').as_uri()}?address=ws://{self.browser_host}:{port}/global"
-            )
-            if self.open_browser:
-                webbrowser.open(observer_url)
+            client_server = start_client_server(root)
+            try:
+                observer_url = client_server.global_client_url(self.browser_host, port)
+                console.print(f"[cyan]Launching BitWorld global viewer: {observer_url}[/cyan]")
+                if self.open_browser:
+                    webbrowser.open(observer_url)
 
-            return _wait_for_processes(processes, self.duration)
+                return _wait_for_processes(processes, self.duration)
+            finally:
+                client_server.stop()
+        finally:
+            _stop_processes(processes)
+
+
+class AmongThemReplayTool(Tool):
+    repo_path: str | None = Field(
+        default=DEFAULT_BITWORLD_REPO_PATH,
+        description="BitWorld checkout path, or package://bitworld to use the installed optional dependency.",
+    )
+    replay_path: str
+    host: str = DEFAULT_HOST
+    browser_host: str = DEFAULT_HOST
+    port: int = 0
+    compile_sources: bool = True
+    open_browser: bool = True
+    duration: float | None = None
+
+    def invoke(self, args: dict[str, str]) -> int:
+        del args
+        root = resolve_bitworld_repo_path(self.repo_path)
+        server_binary = _binary_path(root, "among_them/among_them")
+
+        if self.compile_sources:
+            server_binary = _compile_nim_target(root, "among_them/among_them.nim")
+
+        processes: list[subprocess.Popen] = []
+        try:
+            port = _start_server(
+                processes,
+                server_binary,
+                root / "among_them",
+                host=self.host,
+                requested_port=self.port,
+                seed=0,
+                min_players=1,
+                save_replay_path=None,
+                load_replay_path=str(Path(self.replay_path).expanduser().resolve()),
+            )
+
+            client_server = start_client_server(root)
+            try:
+                observer_url = client_server.global_client_url(self.browser_host, port)
+                console.print(f"[cyan]Launching BitWorld replay viewer: {observer_url}[/cyan]")
+                if self.open_browser:
+                    webbrowser.open(observer_url)
+
+                return _wait_for_processes(processes, self.duration)
+            finally:
+                client_server.stop()
         finally:
             _stop_processes(processes)
 
@@ -299,6 +343,10 @@ def play() -> AmongThemPlayTool:
 
 def watch() -> AmongThemWatchTool:
     return AmongThemWatchTool()
+
+
+def replay(*, replay_path: str) -> AmongThemReplayTool:
+    return AmongThemReplayTool(replay_path=replay_path)
 
 
 def train(
