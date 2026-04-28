@@ -2,14 +2,13 @@
 
 import clsx from "clsx";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import type {
   LeaguePolicyMembershipPublic,
   LeaguePublic,
   LeagueSubmissionPublic,
   PlayerResponse,
-  V2PolicyVersionRow,
 } from "@observatory/lib/api";
 
 import type { DivisionLadderEntryPublic } from "../hooks/useLeagueLadders";
@@ -26,9 +25,10 @@ export type LeaderboardRecentRoundPublic = {
 };
 
 import { useDivisionLeaderboard } from "../hooks/useDivisionLeaderboard";
-import { apiPost, formatDate } from "../shared";
+import { formatDate } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
-import { Btn, Chip } from "./primitives";
+import { Chip } from "./primitives";
+import { SubmitPolicyForm } from "./SubmitPolicyForm";
 
 export type LeagueCardVariant = "ranked" | "placing" | "not_entered";
 
@@ -431,107 +431,25 @@ export function RankedCard({
 
 export function SubmitCard({
   league,
-  player,
-  policies,
   ladder,
   onSubmitted,
 }: {
   league: LeaguePublic;
-  player: PlayerResponse;
-  policies: V2PolicyVersionRow[];
   ladder: DivisionLadderEntryPublic[] | undefined;
   onSubmitted: () => void;
 }) {
-  const { goLeague } = useNavigate();
-  const ownPolicies = useMemo(
-    () =>
-      policies
-        .filter((p) => p.player_id === player.id || p.player_id == null)
-        .slice()
-        .sort(
-          (a, b) =>
-            new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-        ),
-    [policies, player.id],
-  );
-  const [selectedId, setSelectedId] = useState<string>(
-    ownPolicies[0]?.policy_version_id ?? "",
-  );
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
-  const handleSubmit = async () => {
-    if (!selectedId) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      await apiPost("/v2/league-submissions", {
-        league_id: league.id,
-        policy_version_id: selectedId,
-        player_id: player.id,
-      });
-      const choice = ownPolicies.find(
-        (p) => p.policy_version_id === selectedId,
-      );
-      setSuccessMessage(
-        choice
-          ? `Submitted ${choice.policy_name}:v${choice.version}`
-          : "Submitted.",
-      );
-      onSubmitted();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
-    <CardShell onClick={() => goLeague(league.id)} className="">
+    <CardShell className="">
       <LeagueEyebrowLink league={league} />
-      <div className="text-[15px] text-[var(--ink)]">
-        Upload a policy first to submit
+      <div onClick={stop}>
+        <SubmitPolicyForm
+          leagueId={league.id}
+          onDone={onSubmitted}
+          title="Submit to League"
+          variant="inline"
+          instanceId={`you-submit-${league.id}`}
+        />
       </div>
-      {ownPolicies.length === 0 ? (
-        <div className="text-[12px] text-[var(--fg-muted)] italic">
-          No policies yet for {player.name}. Upload one via the CLI.
-        </div>
-      ) : (
-        <div className="flex items-center gap-2" onClick={stop}>
-          <select
-            value={selectedId}
-            onChange={(e) => {
-              setSelectedId(e.target.value);
-              setError(null);
-              setSuccessMessage(null);
-            }}
-            disabled={submitting}
-            className="min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-[13px] text-[var(--ink)] focus:border-[var(--accent-strong)] focus:outline-none"
-            style={{ fontFamily: "var(--font-mono)" }}
-          >
-            {ownPolicies.map((p) => (
-              <option key={p.policy_version_id} value={p.policy_version_id}>
-                {p.policy_name}:v{p.version}
-              </option>
-            ))}
-          </select>
-          <Btn
-            tone="primary"
-            size="sm"
-            onClick={() => void handleSubmit()}
-            disabled={submitting || !selectedId}
-          >
-            {submitting ? "Submitting…" : "Submit"}
-          </Btn>
-        </div>
-      )}
-      {successMessage ? (
-        <div className="text-[11px] text-[var(--streak)]">{successMessage}</div>
-      ) : null}
-      {error ? (
-        <div className="text-[11px] text-[var(--err)]">{error}</div>
-      ) : null}
       <DivisionLadder ladder={ladder} />
     </CardShell>
   );

@@ -138,7 +138,7 @@ SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
                     "default_env_config_name": BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME,
                     "default_execution_backend": "mock",
                     "minimum_champions": 8,
-                    "schedule_interval_minutes": 10,
+                    "schedule_interval_minutes": 30,
                     "stages": [
                         {"label": "Play-ins", "num_episodes": 1, "min_episodes_per_entrant": 3, "top_k": 8},
                         {"label": "Final", "num_episodes": 5},

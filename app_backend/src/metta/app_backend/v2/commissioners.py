@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from math import ceil
 from typing import Any
 from uuid import UUID
@@ -320,11 +320,34 @@ def _plural_word(count: int, singular: str) -> str:
 
 
 def _leaderboard_rules_description() -> str:
-    return (
-        "Division standings aggregate completed round leaderboards. Avg Score is the mean of a policy version's "
-        "completed-round scores; Rounds counts scored round appearances; Best Rank is its best single-round finish. "
-        "Rows sort by Avg Score descending, then Best Rank ascending."
-    )
+    return "Division rankings track average player performance across the last 20 rounds."
+
+
+def _duration_text(minutes: int) -> str:
+    if minutes == 30:
+        return "half hour"
+    return f"{_count_text(minutes)} {_plural_word(minutes, 'minute')}"
+
+
+def _join_text(items: list[str]) -> str:
+    if len(items) == 1:
+        return items[0]
+    if len(items) == 2:
+        return f"{items[0]} and {items[1]}"
+    return f"{', '.join(items[:-1])}, and {items[-1]}"
+
+
+def _schedule_slot_description(config: RoundSchedulingConfig) -> str:
+    if 60 % config.schedule_interval_minutes == 0:
+        slots = [f":{minute:02d}" for minute in range(0, 60, config.schedule_interval_minutes)]
+        return f" at {_join_text(slots)}"
+    return ""
+
+
+def _current_schedule_slot(now: datetime, config: RoundSchedulingConfig) -> datetime:
+    minute_index = int(now.timestamp() // 60)
+    slot_index = minute_index - (minute_index % config.schedule_interval_minutes)
+    return datetime.fromtimestamp(slot_index * 60, UTC)
 
 
 def _round_structure_description(stages: list[V2StageConfig] | None) -> str:
@@ -869,20 +892,11 @@ class RandomSchedulingMixin:
             next_round = f"Add {needed} more champion {_plural_word(needed, 'entrant')} before scheduling can continue."
         elif active_round is not None:
             next_round = f"The next round waits for round #{active_round.round_number} to finish."
-        else:
-            latest_round = max(ctx.recent_rounds, key=lambda r: r.created_at, default=None)
-            if latest_round is not None:
-                next_at = latest_round.created_at + timedelta(minutes=config.schedule_interval_minutes)
-                if datetime.now(UTC) < next_at:
-                    next_round = (
-                        f"The next round can start around {next_at.strftime('%b %d, %I:%M %p UTC')} "
-                        "if conditions still hold."
-                    )
 
         return DivisionCommissionerDescriptionPublic(
             round_schedule=(
-                f"Rounds start every {_count_text(config.schedule_interval_minutes)} "
-                f"{_plural_word(config.schedule_interval_minutes, 'minute')} if there are at least "
+                f"Rounds start every {_duration_text(config.schedule_interval_minutes)}"
+                f"{_schedule_slot_description(config)} if there are at least "
                 f"{_count_text(config.minimum_champions)} champions in the division."
             ),
             next_round=next_round,
@@ -895,6 +909,8 @@ class RandomSchedulingMixin:
         if config.default_mod_id is None or config.default_env_config_id is None:
             return []
 
+        now = datetime.now(UTC)
+        current_slot = _current_schedule_slot(now, config)
         specs: list[RoundSpec] = []
         for division in ctx.divisions:
             division_rounds = [r for r in ctx.recent_rounds if r.division_id == division.id]
@@ -904,9 +920,7 @@ class RandomSchedulingMixin:
                 continue
 
             latest_round = max(division_rounds, key=lambda r: r.created_at, default=None)
-            if latest_round is not None and datetime.now(UTC) < latest_round.created_at + timedelta(
-                minutes=config.schedule_interval_minutes
-            ):
+            if latest_round is not None and latest_round.created_at >= current_slot:
                 continue
 
             division_champions = [m for m in ctx.active_memberships if m.division_id == division.id and m.is_champion]

@@ -132,6 +132,26 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
 
         <DivisionLeaderboard divisionId={division.id} />
 
+        <CollapsibleSection label="Create Round">
+          <CreateRoundForm
+            data={data}
+            leagueId={division.league.id}
+            divisionId={division.id}
+            onDone={() => {
+              setRoundPage(0);
+              reloadRounds();
+              void refreshData();
+            }}
+          />
+        </CollapsibleSection>
+        <RoundsTable
+          rounds={divRounds}
+          onOpenRound={(round) =>
+            setDetailView({ type: "round", id: round.id })
+          }
+          hideBackend
+          emptyMessage={roundsLoading ? "Loading rounds..." : "No rounds yet."}
+        />
         <div className="flex items-center justify-between">
           <SectionHeader>Rounds ({totalRounds})</SectionHeader>
           <div className="flex items-center gap-2 text-[11px] text-[var(--fg-muted)]">
@@ -158,26 +178,6 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
             </button>
           </div>
         </div>
-        <CollapsibleSection label="Create Round">
-          <CreateRoundForm
-            data={data}
-            leagueId={division.league.id}
-            divisionId={division.id}
-            onDone={() => {
-              setRoundPage(0);
-              reloadRounds();
-              void refreshData();
-            }}
-          />
-        </CollapsibleSection>
-        <RoundsTable
-          rounds={divRounds}
-          onOpenRound={(round) =>
-            setDetailView({ type: "round", id: round.id })
-          }
-          hideBackend
-          emptyMessage={roundsLoading ? "Loading rounds..." : "No rounds yet."}
-        />
 
         <div>
           <SectionHeader>

@@ -301,7 +301,7 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
         "default_env_config_id": str(env_config.id),
         "default_execution_backend": "mock",
         "minimum_champions": 8,
-        "schedule_interval_minutes": 10,
+        "schedule_interval_minutes": 30,
         "stages": [
             {"label": "Play-ins", "num_episodes": 1, "min_episodes_per_entrant": 3, "top_k": 8},
             {"label": "Final", "num_episodes": 5},

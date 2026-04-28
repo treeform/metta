@@ -331,7 +331,17 @@ describe("YouTab", () => {
     expect(
       within(uploadedPolicies).queryByText("turing-policy-1:v1"),
     ).toBeNull();
-    expect(screen.getByText("Upload a policy first to submit")).toBeTruthy();
+    expect(screen.queryByText("Upload a policy first to submit")).toBeNull();
+    expect(
+      within(standingsRail as HTMLElement).getByRole("button", {
+        name: /Search policies\.\.\.Browse/,
+      }),
+    ).toBeTruthy();
+    const submitLeagueButton = within(standingsRail as HTMLElement).getByRole(
+      "button",
+      { name: "Submit to League" },
+    ) as HTMLButtonElement;
+    expect(submitLeagueButton.disabled).toBe(true);
     expect(
       screen.queryByText("Create a policy and submit it below"),
     ).toBeNull();

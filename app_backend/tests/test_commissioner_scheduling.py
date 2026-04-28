@@ -2,13 +2,14 @@
 
 import asyncio
 from collections import Counter
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from math import ceil
 from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
+from freezegun import freeze_time
 from sqlmodel import select
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false
@@ -19,6 +20,7 @@ from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2.commissioners import (
     Commissioner,
     DivisionChange,
+    DivisionDescriptionContext,
     DivisionSnapshot,
     LeagueSnapshot,
     MembershipSnapshot,
@@ -674,7 +676,7 @@ class TestRandomSchedulingMixin:
         specs = c.schedule_rounds(ctx)
         assert len(specs) == 0
 
-    def test_skips_until_schedule_interval_minutes_has_elapsed(self) -> None:
+    def test_skips_until_next_schedule_slot(self) -> None:
         class C(RandomSchedulingMixin):
             pass
 
@@ -692,7 +694,7 @@ class TestRandomSchedulingMixin:
             round_number=1,
             status="completed",
             round_config={},
-            created_at=datetime.now(UTC) - timedelta(minutes=9),
+            created_at=datetime(2026, 4, 28, 10, 0, 5, tzinfo=UTC),
         )
 
         ctx = ScheduleContext(
@@ -709,7 +711,14 @@ class TestRandomSchedulingMixin:
             recent_rounds=[recent_round],
         )
 
-        assert c.schedule_rounds(ctx) == []
+        with freeze_time(datetime(2026, 4, 28, 10, 9, 59, tzinfo=UTC)):
+            assert c.schedule_rounds(ctx) == []
+
+        with freeze_time(datetime(2026, 4, 28, 10, 10, tzinfo=UTC)):
+            specs = c.schedule_rounds(ctx)
+
+        assert len(specs) == 1
+        assert specs[0].division_id == bronze.id
 
     def test_skips_division_with_fewer_than_2_members(self) -> None:
         class C(RandomSchedulingMixin):
@@ -789,6 +798,90 @@ class TestRandomSchedulingMixin:
             {"label": "Play-ins", "num_episodes": 1, "min_episodes_per_entrant": None, "top_k": 8},
             {"label": "Final", "num_episodes": 5, "min_episodes_per_entrant": None, "top_k": None},
         ]
+
+    def test_schedules_on_half_hour_clock_slots(self) -> None:
+        class C(RandomSchedulingMixin):
+            pass
+
+        c = C()
+        league_id = uuid4()
+        env_config_id = uuid4()
+        bronze = _make_division_snapshot("Bronze", 1, league_id=league_id)
+        memberships = [
+            _make_membership_snapshot(bronze.id, uuid4(), league_id=league_id),
+            _make_membership_snapshot(bronze.id, uuid4(), league_id=league_id),
+        ]
+        recent_round = RoundSnapshot(
+            id=uuid4(),
+            division_id=bronze.id,
+            round_number=1,
+            status="completed",
+            round_config={},
+            created_at=datetime(2026, 4, 28, 10, 0, 5, tzinfo=UTC),
+        )
+        ctx = ScheduleContext(
+            league=_make_league_snapshot(
+                id=league_id,
+                commissioner_config={
+                    "default_mod_id": _FAKE_MOD_ID,
+                    "default_env_config_id": str(env_config_id),
+                    "schedule_interval_minutes": 30,
+                },
+            ),
+            divisions=[bronze],
+            active_memberships=memberships,
+            recent_rounds=[recent_round],
+        )
+
+        with freeze_time(datetime(2026, 4, 28, 10, 29, 59, tzinfo=UTC)):
+            assert c.schedule_rounds(ctx) == []
+
+        with freeze_time(datetime(2026, 4, 28, 10, 30, tzinfo=UTC)):
+            specs = c.schedule_rounds(ctx)
+
+        assert len(specs) == 1
+        assert specs[0].division_id == bronze.id
+
+    def test_describe_division_uses_backend_schedule_and_leaderboard_copy(self) -> None:
+        class C(RandomSchedulingMixin):
+            pass
+
+        c = C()
+        league_id = uuid4()
+        bronze = _make_division_snapshot("Bronze", 1, league_id=league_id)
+        memberships = [
+            _make_membership_snapshot(bronze.id, uuid4(), league_id=league_id, is_champion=True) for _ in range(8)
+        ]
+        ctx = DivisionDescriptionContext(
+            league=_make_league_snapshot(
+                id=league_id,
+                commissioner_config={
+                    "minimum_champions": 8,
+                    "schedule_interval_minutes": 30,
+                    "stages": [
+                        {"label": "Play-ins", "num_episodes": 1, "min_episodes_per_entrant": 3, "top_k": 8},
+                        {"label": "Final", "num_episodes": 5},
+                    ],
+                },
+            ),
+            division=bronze,
+            active_memberships=memberships,
+            recent_rounds=[],
+        )
+
+        description = c.describe_division(ctx)
+
+        assert description.round_schedule == (
+            "Rounds start every half hour at :00 and :30 if there are at least eight champions in the division."
+        )
+        assert description.next_round is None
+        assert description.round_structure == (
+            "Rounds have two phases: Play-ins: at least 3 appearances per entrant, then top 8 advance; "
+            "Final: 5 episodes."
+        )
+        assert description.leaderboard_rules == (
+            "Division rankings track average player performance across the last 20 rounds."
+        )
 
     def test_skips_when_champions_are_below_minimum(self) -> None:
         class C(RandomSchedulingMixin):

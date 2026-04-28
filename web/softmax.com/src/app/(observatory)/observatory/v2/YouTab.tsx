@@ -135,7 +135,6 @@ function OverviewBody({
           leagues={leagues}
           memberships={my.memberships}
           submissions={my.submissions}
-          policies={my.policyVersions}
           onSubmitted={onSubmitted}
         />
         <YourPlayersPanel
@@ -490,14 +489,12 @@ function LeagueCardsPanel({
   leagues,
   memberships,
   submissions,
-  policies,
   onSubmitted,
 }: {
   player: PlayerResponse;
   leagues: LeaguePublic[];
   memberships: LeaguePolicyMembershipPublic[];
   submissions: LeagueSubmissionPublic[];
-  policies: V2PolicyVersionRow[];
   onSubmitted: () => void;
 }) {
   const entries = useMemo<LeagueCardEntry[]>(() => {
@@ -601,8 +598,6 @@ function LeagueCardsPanel({
               <SubmitCard
                 key={entry.league.id}
                 league={entry.league}
-                player={player}
-                policies={policies}
                 ladder={ladder}
                 onSubmitted={onSubmitted}
               />
