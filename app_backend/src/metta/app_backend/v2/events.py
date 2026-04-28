@@ -60,7 +60,7 @@ async def record_round_completed_event(
     league: League,
     division: Division,
     before_rankings: list[DivisionLeaderboardSnapshot],
-    result_count: int,
+    player_count: int,
 ) -> None:
     after_rankings = await load_division_leaderboard_snapshot(
         session,
@@ -74,10 +74,10 @@ async def record_round_completed_event(
         division_name=division.name,
         round_id=RoundId.validate(f"{RoundId.prefix}{round_row.id}"),
         round_number=round_row.round_number,
-        result_count=result_count,
+        result_count=player_count,
         ranking_shifts=shifts,
     )
-    summary = f"{result_count} {_noun(result_count, 'policy', 'policies')} scored; {_rank_shift_summary(shifts)}."
+    summary = f"{player_count} {_noun(player_count, 'player', 'players')} scored; {_rank_shift_summary(shifts)}."
     session.add(
         CompetitionEvent(
             event_type=COMPETITION_EVENT_ROUND_COMPLETED,

@@ -11,7 +11,7 @@ import type {
 } from "@observatory/lib/api";
 
 import { Eyebrow } from "./components/primitives";
-import { formatDate } from "./shared";
+import { formatCompetitionEventSummary, formatDate } from "./shared";
 import { useV2Explorer } from "./V2ExplorerContext";
 
 type LeagueNode = {
@@ -132,7 +132,7 @@ function NewsFeed({
                       {event.headline}
                     </div>
                     <div className="mt-1 text-[12.5px] text-[var(--fg-muted)]">
-                      {event.summary}
+                      {formatCompetitionEventSummary(event)}
                     </div>
                   </div>
                   <div className="shrink-0 text-right text-[11px] text-[var(--fg-subtle)]">

@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { ReactNode } from "react";
 
 import { TD, TR } from "@observatory/components/Table";
+import type { CompetitionEventPublic } from "@observatory/lib/api";
 
 export const TAG_COLORS: Record<string, string> = {
   pending: "bg-[var(--amber-soft)] text-[var(--warn)]",
@@ -162,6 +163,52 @@ export const ICONS: Record<string, string> = {
 export function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
   return new Date(value).toLocaleString();
+}
+
+type RoundCompletedPayload = Extract<
+  CompetitionEventPublic["payload"],
+  { ranking_shifts: unknown[] }
+>;
+
+function roundCompletedPayload(
+  event: CompetitionEventPublic,
+): RoundCompletedPayload | null {
+  return "ranking_shifts" in event.payload ? event.payload : null;
+}
+
+function noun(count: number, singular: string, plural: string): string {
+  return count === 1 ? singular : plural;
+}
+
+function rankShiftSummary(
+  shifts: RoundCompletedPayload["ranking_shifts"],
+): string {
+  if (shifts.length === 0) return "division rankings were unchanged";
+
+  const newCount = shifts.filter((shift) => shift.previous_rank == null).length;
+  const improvedCount = shifts.filter(
+    (shift) => shift.rank_delta != null && shift.rank_delta > 0,
+  ).length;
+  const droppedCount = shifts.filter(
+    (shift) => shift.rank_delta != null && shift.rank_delta < 0,
+  ).length;
+  const parts: string[] = [];
+  if (newCount > 0) {
+    parts.push(
+      `${newCount} new ${noun(newCount, "ranked player", "ranked players")}`,
+    );
+  }
+  if (improvedCount > 0) parts.push(`${improvedCount} moved up`);
+  if (droppedCount > 0) parts.push(`${droppedCount} moved down`);
+  return parts.join(", ");
+}
+
+export function formatCompetitionEventSummary(
+  event: CompetitionEventPublic,
+): string {
+  const payload = roundCompletedPayload(event);
+  if (payload === null) return event.summary;
+  return `${payload.result_count} ${noun(payload.result_count, "player", "players")} scored; ${rankShiftSummary(payload.ranking_shifts)}.`;
 }
 
 export function formatOptional(

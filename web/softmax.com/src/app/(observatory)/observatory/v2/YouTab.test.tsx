@@ -346,6 +346,10 @@ describe("YouTab", () => {
       screen.queryByText("Create a policy and submit it below"),
     ).toBeNull();
     expect(screen.getByText("Ada placed into Gold")).toBeTruthy();
+    expect(
+      screen.getByText("2 players scored; division rankings were unchanged."),
+    ).toBeTruthy();
+    expect(screen.queryByText("2 policies scored; 1 moved up.")).toBeNull();
     expect(screen.queryByText("submission-only:v12 · Pro League")).toBeNull();
     expect(screen.queryByText("Cold-start match running")).toBeNull();
     expect(screen.queryByText("Silver round #8 completed")).toBeNull();

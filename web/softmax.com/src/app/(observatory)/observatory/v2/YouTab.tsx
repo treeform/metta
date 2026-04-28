@@ -23,7 +23,7 @@ import {
 } from "./components/LeagueCards";
 import { useLeagueLadders } from "./hooks/useLeagueLadders";
 import type { MyOverview } from "./hooks/useMyOverview";
-import { apiPost } from "./shared";
+import { apiPost, formatCompetitionEventSummary } from "./shared";
 import { useV2Explorer } from "./V2ExplorerContext";
 
 const ACTIVITY_LIMIT = 20;
@@ -815,7 +815,7 @@ function FeedPost({
           {event.headline}
         </div>
         <p className="prose-serif mt-1 text-[13px] leading-relaxed text-[var(--fg)]">
-          {event.summary}
+          {formatCompetitionEventSummary(event)}
         </p>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">

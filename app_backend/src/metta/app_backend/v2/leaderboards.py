@@ -37,6 +37,36 @@ class _LeaderboardAgg(BaseModel):
     scores: list[float] = Field(default_factory=list)
 
 
+class PlayerRoundResult(BaseModel):
+    player_id: PlayerId
+    player_name: str | None = None
+    policy_version_id: UUID
+    round_id: UUID
+    score: float
+    rank: int
+
+
+def _aggregate_player_round_results(
+    result_rows: list[tuple[RoundResult, PolicyVersion, Player | None]],
+) -> list[PlayerRoundResult]:
+    player_rounds: dict[tuple[PlayerId, UUID], PlayerRoundResult] = {}
+    for result, policy_version, player in result_rows:
+        assert policy_version.player_id is not None, f"PolicyVersion {policy_version.id} is missing player_id"
+        player_id = policy_version.player_id
+        key = (player_id, result.round_id)
+        current = player_rounds.get(key)
+        if current is None or (result.score, -result.rank) > (current.score, -current.rank):
+            player_rounds[key] = PlayerRoundResult(
+                player_id=player_id,
+                player_name=None if player is None else player.name,
+                policy_version_id=policy_version.id,
+                round_id=result.round_id,
+                score=result.score,
+                rank=result.rank,
+            )
+    return list(player_rounds.values())
+
+
 def compare_division_leaderboard_snapshots(
     before: list[DivisionLeaderboardSnapshot],
     after: list[DivisionLeaderboardSnapshot],
@@ -112,39 +142,35 @@ async def load_division_leaderboard_snapshot(
         ).all()
 
     completed_set = set(completed_round_ids)
+    player_round_results = _aggregate_player_round_results(result_rows)
     aggs: dict[PlayerId, _LeaderboardAgg] = {}
-    for result, policy_version, player in result_rows:
-        if result.round_id not in completed_set:
+    for player_round in player_round_results:
+        if player_round.round_id not in completed_set:
             continue
-        player_id = policy_version.player_id
-        if player_id is None:
-            continue
-        if player_id not in aggs:
-            aggs[player_id] = _LeaderboardAgg(
-                player_id=player_id,
-                player_name=None if player is None else player.name,
+        if player_round.player_id not in aggs:
+            aggs[player_round.player_id] = _LeaderboardAgg(
+                player_id=player_round.player_id,
+                player_name=player_round.player_name,
             )
-        aggs[player_id].policy_version_ids.add(policy_version.id)
-        aggs[player_id].scores.append(result.score)
+        aggs[player_round.player_id].policy_version_ids.add(player_round.policy_version_id)
+        aggs[player_round.player_id].scores.append(player_round.score)
 
-    ranks_by_round_and_pv: dict[tuple[UUID, UUID], int] = {}
-    for result, policy_version, _player in result_rows:
-        ranks_by_round_and_pv[(result.round_id, policy_version.id)] = result.rank
+    ranks_by_round_and_player = {
+        (player_round.round_id, player_round.player_id): player_round.rank for player_round in player_round_results
+    }
 
-    def build_recent_rounds(policy_version_ids: set[UUID]) -> list[LeaderboardRecentRoundPublic] | None:
+    def build_recent_rounds(player_id: PlayerId) -> list[LeaderboardRecentRoundPublic] | None:
         if not recent_rounds:
             return None
         out: list[LeaderboardRecentRoundPublic] = []
         for r in recent_rounds:
-            ranks = [
-                ranks_by_round_and_pv[(r.id, pv)] for pv in policy_version_ids if (r.id, pv) in ranks_by_round_and_pv
-            ]
+            rank = ranks_by_round_and_player.get((r.id, player_id))
             out.append(
                 LeaderboardRecentRoundPublic(
                     id=r.round_id,
                     round_number=r.round_number,
                     status=r.status,
-                    rank=min(ranks) if ranks else None,
+                    rank=rank,
                     started_at=r.started_at,
                     completed_at=r.completed_at,
                 )
@@ -167,7 +193,7 @@ async def load_division_leaderboard_snapshot(
             avg_score=sum(agg.scores) / len(agg.scores),
             rounds_played=len(agg.scores),
             policy_version_ids=agg.policy_version_ids,
-            recent_rounds=build_recent_rounds(agg.policy_version_ids),
+            recent_rounds=build_recent_rounds(agg.player_id),
         )
         for rank, agg in enumerate(ranked_aggs, start=1)
     ]

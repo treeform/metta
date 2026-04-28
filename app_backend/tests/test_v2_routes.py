@@ -1089,6 +1089,71 @@ def test_v2_division_leaderboard_uses_player_window_with_recent_rounds(
     assert completed_twenty_one["rank"] == 1
 
 
+def test_v2_division_leaderboard_collapses_same_player_policy_versions_per_round(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+
+    replacement = asyncio.run(
+        _create_policy_version_for_existing_player("debug_user_id", seeded_v2_dependencies["player_id"])
+    )
+    rival = asyncio.run(_create_policy_version("debug_user_id"))
+
+    async def seed_round_and_results() -> None:
+        async with db_session() as session:
+            division_uuid = (
+                await session.execute(select(Division.id).where(Division.division_id == graph["division_id"]))
+            ).scalar_one()
+            round_row = Round(
+                division_id=division_uuid,
+                round_number=1,
+                commissioner_key="manual",
+                status=RoundStatus.completed,
+                started_at=datetime.now(UTC) - timedelta(minutes=1),
+                completed_at=datetime.now(UTC),
+            )
+            session.add(round_row)
+            await session.flush()
+            session.add_all(
+                [
+                    RoundResult(
+                        round_id=round_row.id,
+                        policy_version_id=UUID(seeded_v2_dependencies["policy_version_id"]),
+                        rank=3,
+                        score=5.0,
+                    ),
+                    RoundResult(
+                        round_id=round_row.id,
+                        policy_version_id=UUID(replacement["policy_version_id"]),
+                        rank=1,
+                        score=30.0,
+                    ),
+                    RoundResult(
+                        round_id=round_row.id,
+                        policy_version_id=UUID(rival["policy_version_id"]),
+                        rank=2,
+                        score=20.0,
+                    ),
+                ]
+            )
+            await session.commit()
+
+    asyncio.run(seed_round_and_results())
+
+    response = test_client.get(
+        f"/v2/divisions/{graph['division_id']}/leaderboard?include_recent_rounds=1",
+        headers=softmax_headers,
+    )
+    assert response.status_code == 200, response.text
+    entries = response.json()
+    assert [entry["player_id"] for entry in entries] == [seeded_v2_dependencies["player_id"], rival["player_id"]]
+    assert entries[0]["avg_score"] == 30.0
+    assert entries[0]["rounds_played"] == 1
+    assert entries[0]["recent_rounds"][0]["rank"] == 1
+
+
 def test_v2_create_round_rejects_unknown_mod(
     test_client: TestClient,
     softmax_headers: dict[str, str],
@@ -1494,6 +1559,15 @@ def test_v2_round_runner_explicit_entrants_include_active_non_champions(
         second_policy_version_id,
     ]
 
+    event_response = test_client.get(
+        f"/v2/competition-events?round_id={round_id}&event_type=round_completed",
+        headers=softmax_headers,
+    )
+    assert event_response.status_code == 200, event_response.text
+    event = event_response.json()[0]
+    assert event["payload"]["result_count"] == 1
+    assert event["summary"] == "1 player scored; 1 new ranked player."
+
 
 def test_v2_episode_request_runtime_scores_use_persisted_metrics_for_legacy_attributes(
     seeded_v2_dependencies: dict[str, str],
@@ -1830,6 +1904,7 @@ def test_v2_round_completion_records_rank_shift_event(
     assert first_event["audience"] == "public"
     assert first_event["round_id"] == first_round_id
     assert first_event["payload"]["result_count"] == 2
+    assert first_event["summary"] == "2 players scored; 2 new ranked players."
     assert {shift["previous_rank"] for shift in first_event["payload"]["ranking_shifts"]} == {None}
 
     second_round_id = create_scored_round(0.0, 300.0)

@@ -735,13 +735,19 @@ async def _execute_round(round_id: UUID) -> None:
 
         league = (await session.execute(select(League).where(League.id == league_id))).scalar_one()
         division = (await session.execute(select(Division).where(Division.id == division_id))).scalar_one()
+        scoring_player_ids = set()
+        for result in finalization.results:
+            assert result.player_id is not None, (
+                f"Round result for policy {result.policy_version_id} is missing player_id"
+            )
+            scoring_player_ids.add(result.player_id)
         await record_round_completed_event(
             session,
             round_row=round_row,
             league=league,
             division=division,
             before_rankings=before_rankings,
-            result_count=len(finalization.results),
+            player_count=len(scoring_player_ids),
         )
 
         all_divisions = list(

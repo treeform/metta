@@ -320,7 +320,7 @@ def _plural_word(count: int, singular: str) -> str:
 
 
 def _leaderboard_rules_description() -> str:
-    return "Division rankings track average player performance across the last 20 rounds."
+    return "Division rankings track each player's best score per round across the last 20 rounds."
 
 
 def _duration_text(minutes: int) -> str:
