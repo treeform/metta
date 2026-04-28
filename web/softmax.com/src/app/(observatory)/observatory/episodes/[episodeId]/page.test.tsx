@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { JobRequest } from "@observatory/lib/repo";
 
 const getRepo = vi.fn();
 const notFound = vi.fn();
@@ -30,8 +32,20 @@ vi.mock("@observatory/components/layouts/StandardPageLayout", () => ({
 }));
 
 vi.mock("@observatory/components/ReplayViewer", () => ({
-  ReplayViewer: ({ replayUrl }: { replayUrl: string | null }) => (
-    <div>{replayUrl}</div>
+  ReplayViewer: ({
+    replayUrl,
+    viewer,
+    downloadUrl,
+  }: {
+    replayUrl: string | null;
+    viewer?: "mettascope" | "bitworld";
+    downloadUrl?: string | null;
+  }) => (
+    <div>
+      <span>{replayUrl}</span>
+      <span data-testid="replay-viewer">{viewer ?? "mettascope"}</span>
+      <span data-testid="replay-download">{downloadUrl ?? ""}</span>
+    </div>
   ),
 }));
 
@@ -62,7 +76,25 @@ vi.mock("./PoliciesAndAgents", () => ({
   ),
 }));
 
-function buildRepo(isSoftmaxTeamMember: boolean) {
+function buildRepo(isSoftmaxTeamMember: boolean, gameEngine = "mettagrid") {
+  const jobRequest: JobRequest = {
+    id: "job_123",
+    job_type: "episode",
+    status: "completed",
+    user_id: "user_123",
+    user: null,
+    created_at: "2026-04-10T12:00:00Z",
+    dispatched_at: "2026-04-10T12:00:01Z",
+    running_at: "2026-04-10T12:00:02Z",
+    completed_at: "2026-04-10T12:00:03Z",
+    worker: "episode-worker",
+    job: { game_engine: gameEngine },
+    result: null,
+    error: null,
+    error_type: null,
+    policy_versions: [],
+  };
+
   return {
     queryEpisodes: vi.fn().mockResolvedValue({
       episodes: [
@@ -82,11 +114,15 @@ function buildRepo(isSoftmaxTeamMember: boolean) {
     whoami: vi.fn().mockResolvedValue({
       is_softmax_team_member: isSoftmaxTeamMember,
     }),
-    getJobs: vi.fn().mockResolvedValue([{ id: "job_123" }]),
+    getJobs: vi.fn().mockResolvedValue([jobRequest]),
   };
 }
 
 describe("/observatory/episodes/[episodeId]", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
   });
@@ -132,5 +168,27 @@ describe("/observatory/episodes/[episodeId]", () => {
     expect(screen.getByTestId("jobs-table")).toBeTruthy();
     expect(screen.getByTestId("policies-and-agents")).toBeTruthy();
     expect(screen.getByText(/Job: job_123/i)).toBeTruthy();
+    expect(screen.getByTestId("replay-viewer").textContent).toBe("mettascope");
+    expect(screen.getByTestId("replay-download").textContent).toBe("");
+  });
+
+  it("uses the BitWorld artifact endpoint for BitWorld episode jobs", async () => {
+    const repo = buildRepo(true, "bitworld");
+    getRepo.mockResolvedValue(repo);
+
+    const { default: EpisodeDetailPage } = await import("./page");
+
+    render(
+      await EpisodeDetailPage({
+        params: Promise.resolve({
+          episodeId: "264adc64-5265-435b-b54f-ea4777769e70",
+        }),
+      } as PageProps<"/observatory/episodes/[episodeId]">),
+    );
+
+    expect(screen.getByTestId("replay-viewer").textContent).toBe("bitworld");
+    expect(screen.getByTestId("replay-download").textContent).toBe(
+      "/api/observatory/jobs/job_123/artifacts/replay",
+    );
   });
 });

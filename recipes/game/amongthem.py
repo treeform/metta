@@ -14,7 +14,7 @@ from pathlib import Path
 from pydantic import Field
 
 from cogames.cli.base import console
-from cogames.cli.bitworld import start_client_server
+from cogames.cli.bitworld import DEFAULT_BROWSER_ADDRESS, global_client_url
 from metta.agent.policy import PolicyArchitecture
 from metta.common.tool import Tool
 from metta.rl.external_envs.bitworld import (
@@ -225,7 +225,7 @@ class AmongThemWatchTool(Tool):
         description="BitWorld checkout path, or package://bitworld to use the installed optional dependency.",
     )
     host: str = DEFAULT_HOST
-    browser_host: str = DEFAULT_HOST
+    browser_host: str = DEFAULT_BROWSER_ADDRESS
     port: int = 0
     seed: int = 0
     ai_clients: int | None = None
@@ -274,16 +274,12 @@ class AmongThemWatchTool(Tool):
                     [*player_args, f"--name:ai{player_index + 1}"],
                 )
 
-            client_server = start_client_server(root)
-            try:
-                observer_url = client_server.global_client_url(self.browser_host, port)
-                console.print(f"[cyan]Launching BitWorld global viewer: {observer_url}[/cyan]")
-                if self.open_browser:
-                    webbrowser.open(observer_url)
+            observer_url = global_client_url(self.browser_host, port)
+            console.print(f"[cyan]Launching BitWorld global viewer: {observer_url}[/cyan]")
+            if self.open_browser:
+                webbrowser.open(observer_url)
 
-                return _wait_for_processes(processes, self.duration)
-            finally:
-                client_server.stop()
+            return _wait_for_processes(processes, self.duration)
         finally:
             _stop_processes(processes)
 
@@ -295,7 +291,7 @@ class AmongThemReplayTool(Tool):
     )
     replay_path: str
     host: str = DEFAULT_HOST
-    browser_host: str = DEFAULT_HOST
+    browser_host: str = DEFAULT_BROWSER_ADDRESS
     port: int = 0
     compile_sources: bool = True
     open_browser: bool = True
@@ -323,16 +319,12 @@ class AmongThemReplayTool(Tool):
                 load_replay_path=str(Path(self.replay_path).expanduser().resolve()),
             )
 
-            client_server = start_client_server(root)
-            try:
-                observer_url = client_server.global_client_url(self.browser_host, port)
-                console.print(f"[cyan]Launching BitWorld replay viewer: {observer_url}[/cyan]")
-                if self.open_browser:
-                    webbrowser.open(observer_url)
+            observer_url = global_client_url(self.browser_host, port)
+            console.print(f"[cyan]Launching BitWorld replay viewer: {observer_url}[/cyan]")
+            if self.open_browser:
+                webbrowser.open(observer_url)
 
-                return _wait_for_processes(processes, self.duration)
-            finally:
-                client_server.stop()
+            return _wait_for_processes(processes, self.duration)
         finally:
             _stop_processes(processes)
 

@@ -213,7 +213,15 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
 
       {episodeId &&
         (episode ? (
-          <ReplayViewer replayUrl={episode.replay_url} />
+          <ReplayViewer
+            replayUrl={episode.replay_url}
+            viewer={
+              request.mod_name === "Among Them" ? "bitworld" : "mettascope"
+            }
+            downloadUrl={
+              jobId ? `/api/observatory/jobs/${jobId}/artifacts/replay` : null
+            }
+          />
         ) : episodeLoading ? (
           <div className="text-[11px] text-[var(--fg-muted)]">
             Loading episode…

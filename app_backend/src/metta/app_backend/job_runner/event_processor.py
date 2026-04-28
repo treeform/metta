@@ -42,7 +42,6 @@ from metta.app_backend.job_runner.shared import (
     capture_pod_logs,
     copy_replay_to_public,
     get_s3_client,
-    replay_public_uri,
 )
 from metta.app_backend.job_runner.tournament_cluster import get_tournament_clients, new_tournament_clients
 from metta.app_backend.models.job_request import JobRequest, JobRequestUpdate, JobStatus, JobType
@@ -738,13 +737,13 @@ def _handle_pod_succeeded(
             dispatched_at=job_request.dispatched_at,
             running_at=job_request.running_at,
         )
-        _fire_and_forget(copy_replay_to_public, ctx.job_id)
+        replay_uri = copy_replay_to_public(ctx.job_id)
         finalize_successful_episode_job(
             ctx.job_id,
             results,
             engine=_get_db_engine(),
             result_data=result_data,
-            replay_uri=replay_public_uri(ctx.job_id),
+            replay_uri=replay_uri,
         )
         logger.info(f"Job {ctx.job_id} completed (pod {ctx.pod_name})")
     except Exception as e:

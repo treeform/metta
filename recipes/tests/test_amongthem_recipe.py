@@ -25,17 +25,6 @@ class _FakeProcess:
         return int(self.returncode or 0)
 
 
-class _FakeClientServer:
-    def __init__(self) -> None:
-        self.stopped = False
-
-    def global_client_url(self, browser_host: str, game_port: int) -> str:
-        return f"http://127.0.0.1:9000/global_client.html?address=ws://{browser_host}:{game_port}/global"
-
-    def stop(self) -> None:
-        self.stopped = True
-
-
 def _capture_launches(monkeypatch: pytest.MonkeyPatch):
     compiled: list[str] = []
     launches: list[tuple[Path, Path, list[str]]] = []
@@ -265,7 +254,6 @@ def test_amongthem_precompiled_binaries_use_platform_suffix(monkeypatch: pytest.
     watch_tool.compile_sources = False
     watch_tool.open_browser = False
     watch_tool.duration = 0.0
-    monkeypatch.setattr(amongthem, "start_client_server", lambda _root: _FakeClientServer())
 
     assert watch_tool.invoke({}) == 0
     assert launches[0][0] == tmp_path / "among_them" / "among_them.exe"
@@ -278,9 +266,7 @@ def test_amongthem_watch_launches_five_ai_clients_and_global_observer(
     compiled, launches = _capture_launches(monkeypatch)
     _write_game_config(tmp_path)
     opened_urls: list[str] = []
-    client_server = _FakeClientServer()
     monkeypatch.setattr(amongthem.webbrowser, "open", lambda url: opened_urls.append(url))
-    monkeypatch.setattr(amongthem, "start_client_server", lambda _root: client_server)
 
     tool = amongthem.watch()
     tool.repo_path = str(tmp_path)
@@ -291,8 +277,7 @@ def test_amongthem_watch_launches_five_ai_clients_and_global_observer(
     assert len(launches) == 6
     assert _server_config_from_launch(launches[0]) == {"seed": 0, "minPlayers": 5}
     assert launches[5][2][-1] == "--name:ai5"
-    assert opened_urls == ["http://127.0.0.1:9000/global_client.html?address=ws://localhost:4567/global"]
-    assert client_server.stopped
+    assert opened_urls == ["http://127.0.0.1:4567/client/global.html"]
 
 
 def test_amongthem_replay_launches_replay_server_and_global_observer(
@@ -300,9 +285,7 @@ def test_amongthem_replay_launches_replay_server_and_global_observer(
 ) -> None:
     compiled, launches = _capture_launches(monkeypatch)
     opened_urls: list[str] = []
-    client_server = _FakeClientServer()
     monkeypatch.setattr(amongthem.webbrowser, "open", lambda url: opened_urls.append(url))
-    monkeypatch.setattr(amongthem, "start_client_server", lambda _root: client_server)
     replay_path = tmp_path / "match.bitreplay"
 
     tool = amongthem.replay(replay_path=str(replay_path))
@@ -316,5 +299,4 @@ def test_amongthem_replay_launches_replay_server_and_global_observer(
     assert launches[0][1] == tmp_path / "among_them"
     assert f"--load-replay:{replay_path}" in launches[0][2]
     assert f"--save-replay:{replay_path}" not in launches[0][2]
-    assert opened_urls == ["http://127.0.0.1:9000/global_client.html?address=ws://localhost:4567/global"]
-    assert client_server.stopped
+    assert opened_urls == ["http://127.0.0.1:4567/client/global.html"]

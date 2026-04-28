@@ -30,10 +30,6 @@ def get_s3_client() -> BaseClient:
     return _s3_client
 
 
-def replay_public_uri(job_id: UUID) -> str:
-    return f"s3://{SOFTMAX_S3_BUCKET}/replays/{job_id}.json.z"
-
-
 def copy_replay_to_public(job_id: UUID) -> str | None:
     cfg = get_dispatch_config()
     if not cfg.EVAL_S3_BUCKET:

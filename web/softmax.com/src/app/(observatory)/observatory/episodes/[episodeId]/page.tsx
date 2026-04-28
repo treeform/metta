@@ -37,6 +37,12 @@ export default async function EpisodeDetailPage(
     isSoftmaxTeamMember && episode.job_id
       ? await repo.getJobs({ job_id: episode.job_id, limit: 1 })
       : [];
+  const replayViewer =
+    jobs[0]?.job.game_engine === "bitworld" ? "bitworld" : "mettascope";
+  const replayDownloadUrl =
+    replayViewer === "bitworld" && episode.job_id
+      ? `/api/observatory/jobs/${episode.job_id}/artifacts/replay`
+      : null;
 
   return (
     <StandardPageLayout>
@@ -64,7 +70,11 @@ export default async function EpisodeDetailPage(
         )}
       </div>
 
-      <ReplayViewer replayUrl={episode.replay_url} />
+      <ReplayViewer
+        replayUrl={episode.replay_url}
+        viewer={replayViewer}
+        downloadUrl={replayDownloadUrl}
+      />
 
       <GameStats attributes={episode.attributes} />
       {isSoftmaxTeamMember ? (

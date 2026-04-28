@@ -202,6 +202,22 @@ def _invoke_cli(
             ],
         ),
         (
+            ["watch", "amongthem", "duration=1"],
+            "recipes.game.amongthem.watch",
+            "bitworld",
+            [
+                "uv",
+                "run",
+                "--project",
+                str(REPO_ROOT),
+                "--extra",
+                "bitworld",
+                str(REPO_ROOT / "tools" / "run.py"),
+                "recipes.game.amongthem.watch",
+                "duration=1",
+            ],
+        ),
+        (
             ["watch", "bitworld", "duration=1"],
             "recipes.game.bitworld.watch",
             "bitworld",

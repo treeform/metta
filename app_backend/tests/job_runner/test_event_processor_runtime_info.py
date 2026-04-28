@@ -164,3 +164,78 @@ def test_succeeded_event_marks_failed_when_episode_recording_fails() -> None:
     assert updates[0]["error_type"] == "result_error"
     assert updates[0]["error"] == "Episode recording failed: boom"
     assert updates[0]["result"] == {"runner_image": RUNNER_IMAGE}
+
+
+def test_succeeded_event_records_replay_uri_after_copy() -> None:
+    job_id = uuid4()
+    replay_uri = f"s3://softmax-public/replays/{job_id}.json.z"
+    job = JobRequest(
+        id=job_id,
+        job={"policy_uris": ["metta://policy/a"], "assignments": [0], "env": {"game": {"num_agents": 1}}},
+        status=JobStatus.running,
+        job_type=JobType.episode,
+        user_id="test-user",
+    )
+    results = PureSingleEpisodeResult(
+        rewards=[1.0],
+        action_timeouts=[0],
+        stats={"game": {}, "agent": [{}]},
+        steps=3,
+    )
+
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+
+    with (
+        patch("metta.app_backend.job_runner.event_processor._fetch_job_if_actionable", return_value=job),
+        patch("metta.app_backend.job_runner.event_processor._read_results_with_retry", return_value=(results, None)),
+        patch(
+            "metta.app_backend.job_runner.event_processor._build_result_metadata",
+            return_value={"runner_image": RUNNER_IMAGE},
+        ),
+        patch("metta.app_backend.job_runner.event_processor.copy_replay_to_public", return_value=replay_uri),
+        patch("metta.app_backend.job_runner.event_processor.finalize_successful_episode_job") as finalize,
+        patch("metta.app_backend.job_runner.event_processor.capture_pod_logs"),
+        patch("metta.app_backend.job_runner.event_processor._delete_k8s_job"),
+    ):
+        _process_event(core_v1, batch_v1, _succeeded_event(job_id))
+
+    finalize.assert_called_once()
+    assert finalize.call_args.kwargs["replay_uri"] == replay_uri
+
+
+def test_succeeded_event_leaves_replay_uri_empty_when_copy_missing() -> None:
+    job_id = uuid4()
+    job = JobRequest(
+        id=job_id,
+        job={"policy_uris": ["metta://policy/a"], "assignments": [0], "env": {"game": {"num_agents": 1}}},
+        status=JobStatus.running,
+        job_type=JobType.episode,
+        user_id="test-user",
+    )
+    results = PureSingleEpisodeResult(
+        rewards=[1.0],
+        action_timeouts=[0],
+        stats={"game": {}, "agent": [{}]},
+        steps=3,
+    )
+
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+
+    with (
+        patch("metta.app_backend.job_runner.event_processor._fetch_job_if_actionable", return_value=job),
+        patch("metta.app_backend.job_runner.event_processor._read_results_with_retry", return_value=(results, None)),
+        patch(
+            "metta.app_backend.job_runner.event_processor._build_result_metadata",
+            return_value={"runner_image": RUNNER_IMAGE},
+        ),
+        patch("metta.app_backend.job_runner.event_processor.copy_replay_to_public", return_value=None),
+        patch("metta.app_backend.job_runner.event_processor.finalize_successful_episode_job") as finalize,
+        patch("metta.app_backend.job_runner.event_processor.capture_pod_logs"),
+        patch("metta.app_backend.job_runner.event_processor._delete_k8s_job"),
+    ):
+        _process_event(core_v1, batch_v1, _succeeded_event(job_id))
+
+    finalize.assert_called_once()
+    assert finalize.call_args.kwargs["replay_uri"] is None
