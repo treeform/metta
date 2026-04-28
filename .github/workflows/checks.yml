@@ -162,11 +162,10 @@ jobs:
       - name: Setup Environment
         uses: ./.github/actions/setup-environment
         with:
-          install-mode: "minimal"
+          uv-sync-args: "--package metta-cli-lint"
+          bazel: "false"
+          nim: "false"
           pnpm: "true"
-
-      - name: Install lint dependencies
-        run: uv sync --package metta-cli-lint
 
       - name: Run linting and formatting
         run: uv run python -m metta.setup.tools.lint --skip-project-checks
@@ -193,7 +192,6 @@ jobs:
       - name: Setup Environment
         uses: ./.github/actions/setup-environment
         with:
-          install-mode: "testing"
           pnpm: "true"
 
       - name: Run project checks
@@ -267,19 +265,13 @@ jobs:
         with:
           token: ${{ steps.ci-token.outputs.token }}
 
-      # Copy-pasted from setup-environment action, but without uv
-      - uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup Environment
+        uses: ./.github/actions/setup-environment
         with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install pnpm dependencies
-        run: pnpm install
-        shell: bash
+          uv: "false"
+          bazel: "false"
+          nim: "false"
+          pnpm: "true"
 
       - name: Run JavaScript tests
         run: pnpm exec turbo test
@@ -304,8 +296,6 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-environment
-        with:
-          install-mode: "runtime"
 
       - name: Run recipe smoke test
         run: metta ci recipe-tests
@@ -331,8 +321,6 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-environment
-        with:
-          install-mode: "testing"
 
       - name: Run C++ tests
         run: metta ci cpp-tests
@@ -374,7 +362,8 @@ jobs:
           # prefix-match fallback (cache-nix-action v7 has a bug where prefix
           # restore tries to download using the prefix string as the key, and
           # fails). GitHub evicts LRU on overflow; no manual purge needed.
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'uv.lock', 'app_backend/pyproject.toml') }}
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'uv.lock',
+            'app_backend/pyproject.toml') }}
           gc-max-store-size-linux: 8G
 
       - name: Cache Bazel
@@ -387,7 +376,10 @@ jobs:
           # produces a fresh key and actually saves (actions/cache skips save
           # on primary-key hit). Fall back through file-hash prefix to the
           # broadest prefix so we pick up the most recent compatible state.
-          key: bazel-app-backend-${{ runner.os }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', '.bazelrc', 'nix/**/*.bzl', 'app_backend/**/BUILD.bazel') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: bazel-app-backend-${{ runner.os }}-${{ hashFiles('.bazelversion',
+            'MODULE.bazel', 'MODULE.bazel.lock', '.bazelrc', 'nix/**/*.bzl',
+            'app_backend/**/BUILD.bazel') }}-${{ github.run_id }}-${{
+            github.run_attempt }}
           restore-keys: |
             bazel-app-backend-${{ runner.os }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', '.bazelrc', 'nix/**/*.bzl', 'app_backend/**/BUILD.bazel') }}-
             bazel-app-backend-${{ runner.os }}-
@@ -415,9 +407,6 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-environment
-        with:
-          install-mode: "testing"
-          pnpm: "true"
 
       - name: Check cogames docs sync
         run: metta ci cogames-docsync

@@ -42,9 +42,10 @@ runs:
     - name: Setup Environment
       uses: ./.github/actions/setup-environment
       with:
-        install-mode: minimal
-        extra-dependencies: |
-          PyGithub>=2.1.1
+        uv-sync: "false"
+        bazel: "false"
+        nim: "false"
+        pnpm: "false"
 
     - name: Cleanup cancelled runs
       id: cleanup

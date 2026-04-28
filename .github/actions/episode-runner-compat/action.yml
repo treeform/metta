@@ -18,8 +18,6 @@ runs:
   steps:
     - name: Setup Environment
       uses: ./.github/actions/setup-environment
-      with:
-        install-mode: "testing"
 
     - name: Resolve episode-runner image
       id: image

@@ -31,8 +31,6 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-environment
-        with:
-          install-mode: "testing"
 
       - name: Cache nimby dependencies
         uses: actions/cache@v4

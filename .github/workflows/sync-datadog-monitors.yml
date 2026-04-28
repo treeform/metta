@@ -78,8 +78,6 @@ jobs:
         if: steps.mode.outputs.mode == 'production' || steps.mode.outputs.mode ==
           'preview'
         uses: ./.github/actions/setup-environment
-        with:
-          install-mode: "runtime"
 
       - name: Configure AWS credentials
         if: steps.mode.outputs.mode == 'production' || steps.mode.outputs.mode ==

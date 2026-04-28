@@ -42,7 +42,9 @@ runs:
     - name: Setup Environment
       uses: ./.github/actions/setup-environment
       with:
-        install-mode: minimal
+        uv-sync: "false"
+        bazel: "false"
+        nim: "false"
 
     - name: Assign and request reviews for PR
       shell: bash
