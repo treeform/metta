@@ -6,6 +6,11 @@ name: "Test and Benchmark"
 #   metta ci cpp-tests, metta ci cpp-benchmarks, metta ci nim-tests, metta ci recipe-tests, metta ci cogames-docsync
 # Local development can run all stages with: metta ci
 
+# Job dependency graph is:
+# setup-checks -> {lint, type-check, python-tests, ...} in parallel -> tests-summary
+# `setup-checks` decides which jobs to run based on the file changes.
+# `tests-summary` aggregates the results of all jobs and sets the overall status for GitHub branch protection rule.
+
 on:
   pull_request:
     types: [opened, synchronize]
@@ -13,20 +18,50 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      run_test:
-        description: "Run tests"
+      force_lint:
+        description: "Force lint job"
         type: boolean
-        default: true
+        default: false
+      force_type_check:
+        description: "Force type-check job"
+        type: boolean
+        default: false
+      force_python_tests:
+        description: "Force Python tests"
+        type: boolean
+        default: false
+      force_js_tests:
+        description: "Force JavaScript tests"
+        type: boolean
+        default: false
+      force_recipe_tests:
+        description: "Force recipe tests"
+        type: boolean
+        default: false
+      force_cpp_tests:
+        description: "Force C++ tests"
+        type: boolean
+        default: false
+      force_nim_tests:
+        description: "Force Nim tests"
+        type: boolean
+        default: false
+      force_bazel_app_backend:
+        description: "Force Bazel app_backend tests"
+        type: boolean
+        default: false
+      force_episode_runner_compat:
+        description: "Force episode-runner compat check"
+        type: boolean
+        default: false
+      force_cogames_docsync:
+        description: "Force CoGames docs sync"
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
-
-# Set default permissions
-permissions:
-  contents: read
-  checks: write
-  pull-requests: write
 
 env:
   CI_APP_ID: ${{ secrets.CI_APP_ID }}
@@ -39,17 +74,16 @@ jobs:
     runs-on: blacksmith-2vcpu-ubuntu-2404
     outputs:
       skip: ${{ steps.graphite_ci.outputs.skip || 'false' }}
-      has_relevant_changes: ${{ steps.filter.outputs.source_files || 'false' }}
-      app_backend_has_changes: ${{ steps.filter.outputs.app_backend_files || 'false' }}
-      app_backend_bazel_has_changes: ${{ steps.filter.outputs.app_backend_bazel_inputs || 'false' }}
+      app_backend_changed: ${{ steps.filter.outputs.app_backend_files || 'false' }}
+      app_backend_bazel_changed: ${{ steps.filter.outputs.app_backend_bazel_inputs || 'false' }}
       cogames_docs_changed: ${{ steps.filter.outputs.cogames_docs || 'false' }}
       compat_sources_changed: ${{ steps.filter.outputs.compat_sources || 'false' }}
       compat_version_changed: ${{ steps.filter.outputs.compat_version || 'false' }}
+      mettagrid_changed: ${{ steps.filter.outputs.mettagrid || 'false' }}
       run_test: ${{ steps.determine_tasks.outputs.run_test || 'false' }}
-      is_external: ${{ steps.detect-pr.outputs.is_external || 'true' }}
     steps:
       - id: ci-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3.1.1
         with:
           app-id: ${{ env.CI_APP_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
@@ -57,13 +91,8 @@ jobs:
         with:
           token: ${{ steps.ci-token.outputs.token }}
 
-      - name: Detect PR context
-        id: detect-pr
-        uses: ./.github/actions/detect-external-pr
-
       - name: Graphite CI Optimizer
         id: graphite_ci
-        if: steps.detect-pr.outputs.is_external != 'true'
         uses: withgraphite/graphite-ci-action@main
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -72,7 +101,7 @@ jobs:
       - name: Check for file changes
         if: steps.graphite_ci.outputs.skip != 'true'
         id: filter
-        uses: dorny/paths-filter@v3.0.2
+        uses: dorny/paths-filter@v4.0.1
         with:
           filters: |
             source_files:
@@ -116,6 +145,8 @@ jobs:
               - 'packages/cogames/**/*.py'
               - 'packages/cogames/**/*.ipynb'
               - 'packages/cogames/**/*.md'
+            mettagrid:
+              - 'packages/mettagrid/**'
             compat_sources:
               - 'packages/cogames/**'
               - 'packages/mettagrid/**'
@@ -129,7 +160,7 @@ jobs:
           # Default behavior based on event type and file changes
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             # Use workflow dispatch inputs for manual runs
-            RUN_TEST="${{ github.event.inputs.run_test }}"
+            RUN_TEST="true"
           elif [[ "${{ steps.filter.outputs.source_files }}" == "false" ]]; then
             # Skip everything when no relevant files changed (PRs, merge queue, pushes)
             RUN_TEST="false"
@@ -147,11 +178,13 @@ jobs:
   lint:
     name: "Lint"
     needs: setup-checks
-    if: needs.setup-checks.outputs.skip == 'false'
+    if: |
+      needs.setup-checks.outputs.skip == 'false' ||
+      inputs.force_lint
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - id: ci-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3.1.1
         with:
           app-id: ${{ env.CI_APP_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
@@ -176,12 +209,13 @@ jobs:
     name: "Type Check"
     needs: setup-checks
     if: |
-      needs.setup-checks.outputs.skip == 'false' &&
-      needs.setup-checks.outputs.run_test == 'true'
+      (needs.setup-checks.outputs.skip == 'false' &&
+       needs.setup-checks.outputs.run_test == 'true') ||
+      inputs.force_type_check
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - id: ci-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3.1.1
         with:
           app-id: ${{ env.CI_APP_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
@@ -201,8 +235,9 @@ jobs:
     name: "Tests - Python"
     needs: setup-checks
     if: |
-      needs.setup-checks.outputs.skip == 'false' &&
-      needs.setup-checks.outputs.run_test == 'true'
+      (needs.setup-checks.outputs.skip == 'false' &&
+       needs.setup-checks.outputs.run_test == 'true') ||
+      inputs.force_python_tests
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 30
     env:
@@ -211,7 +246,7 @@ jobs:
       EPISODE_RUNNER_USE_ISOLATED_VENVS: "0"
     steps:
       - id: ci-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3.1.1
         with:
           app-id: ${{ env.CI_APP_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
@@ -225,7 +260,6 @@ jobs:
           pnpm: "true"
 
       - name: Configure Datadog
-        if: needs.setup-checks.outputs.is_external != 'true'
         uses: datadog/test-visibility-github-action@v2
         with:
           languages: python
@@ -234,7 +268,7 @@ jobs:
           python-tracer-version: "4.6.7"
 
       - name: Pre-pull Docker images for tests
-        if: needs.setup-checks.outputs.app_backend_has_changes == 'true'
+        if: needs.setup-checks.outputs.app_backend_changed == 'true'
         run: docker pull postgres:17
 
       - name: Run Python tests
@@ -242,7 +276,7 @@ jobs:
         run: |
           set -eo pipefail
           ARGS=()
-          if [[ "${{ needs.setup-checks.outputs.app_backend_has_changes }}" != "true" ]]; then
+          if [[ "${{ needs.setup-checks.outputs.app_backend_changed }}" != "true" ]]; then
             ARGS+=(--skip-package app_backend)
           fi
           metta ci python-tests "${ARGS[@]}"
@@ -252,12 +286,13 @@ jobs:
     name: "Tests - JavaScript"
     needs: setup-checks
     if: |
-      needs.setup-checks.outputs.skip == 'false' &&
-      needs.setup-checks.outputs.run_test == 'true'
+      (needs.setup-checks.outputs.skip == 'false' &&
+       needs.setup-checks.outputs.run_test == 'true') ||
+      inputs.force_js_tests
     timeout-minutes: 10
     steps:
       - id: ci-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3.1.1
         with:
           app-id: ${{ env.CI_APP_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
@@ -280,13 +315,14 @@ jobs:
     name: "Tests - Recipes (Smoke)"
     needs: setup-checks
     if: |
-      needs.setup-checks.outputs.skip == 'false' &&
-      needs.setup-checks.outputs.run_test == 'true'
+      (needs.setup-checks.outputs.skip == 'false' &&
+       needs.setup-checks.outputs.run_test == 'true') ||
+      inputs.force_recipe_tests
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 10
     steps:
       - id: ci-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3.1.1
         with:
           app-id: ${{ env.CI_APP_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
@@ -301,23 +337,23 @@ jobs:
         run: metta ci recipe-tests
 
   cpp-tests:
-    name: "Tests - C++ and Nim"
+    name: "Tests - C++"
     needs: setup-checks
     if: |
-      needs.setup-checks.outputs.skip == 'false' &&
-      needs.setup-checks.outputs.run_test == 'true'
+      (needs.setup-checks.outputs.skip == 'false' &&
+       needs.setup-checks.outputs.mettagrid_changed == 'true') ||
+      inputs.force_cpp_tests
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 10
     steps:
       - id: ci-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3.1.1
         with:
           app-id: ${{ env.CI_APP_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v6
         with:
           token: ${{ steps.ci-token.outputs.token }}
-          lfs: true
 
       - name: Setup Environment
         uses: ./.github/actions/setup-environment
@@ -328,6 +364,28 @@ jobs:
       - name: Run C++ benchmarks
         run: metta ci cpp-benchmarks
 
+  nim-tests:
+    name: "Tests - Nim"
+    needs: setup-checks
+    if: |
+      (needs.setup-checks.outputs.skip == 'false' &&
+       needs.setup-checks.outputs.mettagrid_changed == 'true') ||
+      inputs.force_nim_tests
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - id: ci-token
+        uses: actions/create-github-app-token@v3.1.1
+        with:
+          app-id: ${{ env.CI_APP_ID }}
+          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ steps.ci-token.outputs.token }}
+          lfs: true
+      - name: Setup Environment
+        uses: ./.github/actions/setup-environment
+
       - name: Run Nim tests
         run: metta ci nim-tests
 
@@ -337,7 +395,7 @@ jobs:
     if: |
       needs.setup-checks.outputs.skip == 'false' &&
       needs.setup-checks.outputs.run_test == 'true' &&
-      needs.setup-checks.outputs.app_backend_bazel_has_changes == 'true'
+      needs.setup-checks.outputs.app_backend_bazel_changed == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 30
     steps:
@@ -398,7 +456,7 @@ jobs:
     name: "CoGames Docs Sync"
     needs: setup-checks
     # TODO(yatharth): re-enable once docsync notebooks are fixed — currently always times out at 10min
-    if: false
+    if: inputs.force_cogames_docsync
     runs-on: blacksmith-2vcpu-ubuntu-2404
     # Since we're running arbitrary code in the notebooks, it's good to have a timeout.
     timeout-minutes: 10
@@ -417,16 +475,14 @@ jobs:
     # Run for compat-related source changes regardless of COMPAT_VERSION edits.
     # The action itself skips when the corresponding compat image is not in GHCR yet.
     if: |
-      needs.setup-checks.outputs.skip == 'false' &&
-      needs.setup-checks.outputs.compat_sources_changed == 'true'
+      (needs.setup-checks.outputs.skip == 'false' &&
+       needs.setup-checks.outputs.compat_sources_changed == 'true') ||
+      inputs.force_episode_runner_compat
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 15
-    permissions:
-      contents: read
-      packages: read
     steps:
       - id: ci-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3.1.1
         with:
           app-id: ${{ env.CI_APP_ID }}
           private-key: ${{ env.CI_APP_PRIVATE_KEY }}
@@ -448,6 +504,7 @@ jobs:
         python-tests,
         js-tests,
         cpp-tests,
+        nim-tests,
         recipe-tests,
         lint,
         type-check,
