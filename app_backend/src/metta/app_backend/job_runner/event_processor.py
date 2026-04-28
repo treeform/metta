@@ -796,6 +796,17 @@ def _handle_pod_failed(
         dispatched_at=job_request.dispatched_at,
         running_at=job_request.running_at,
     )
+
+    # Attach per-policy failure attribution when the runner identified the culprit.
+    if runner_error and runner_error.failed_policy_index is not None:
+        if fail_result is None:
+            fail_result = {}
+        fail_result["failed_policy_index"] = runner_error.failed_policy_index
+        if runner_error.failed_policy_uri:
+            fail_result["failed_policy_uri"] = runner_error.failed_policy_uri
+        if runner_error.failed_policy_name:
+            fail_result["failed_policy_name"] = runner_error.failed_policy_name
+
     _update_job_status(
         ctx.job_id,
         JobStatus.failed,
@@ -803,7 +814,15 @@ def _handle_pod_failed(
         error_type=error_type,
         result=fail_result or None,
     )
-    logger.info(f"Job {ctx.job_id} failed (pod {ctx.pod_name}, error_source={error_source}): {error}")
+
+    failed_policy_label = ""
+    if runner_error and runner_error.failed_policy_name:
+        failed_policy_label = f", failed_policy={runner_error.failed_policy_name}"
+    elif runner_error and runner_error.failed_policy_index is not None:
+        failed_policy_label = f", failed_policy_index={runner_error.failed_policy_index}"
+    logger.info(
+        f"Job {ctx.job_id} failed (pod {ctx.pod_name}, error_source={error_source}{failed_policy_label}): {error}"
+    )
 
     if ctx.job_name:
         _delete_k8s_job(batch_v1, ctx.job_name)
