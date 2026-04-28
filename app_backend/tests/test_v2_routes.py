@@ -346,6 +346,32 @@ def test_v2_episode_job_spec_applies_max_steps_to_env_game(game_engine: str) -> 
     assert "max_steps" not in job_spec
 
 
+def test_v2_episode_job_spec_omits_unassigned_policy_uris() -> None:
+    policy_version_ids = [uuid4(), uuid4(), uuid4(), uuid4()]
+    env_config = MettagridEnvConfig(
+        config_hash="compact-policy-uris",
+        config={"game": {"num_agents": 4}},
+        game_engine="bitworld",
+        name="compact_policy_uris",
+        compat_version=get_compat_version(),
+        num_agents=4,
+    )
+
+    job_spec = build_episode_job_spec(
+        env_config=env_config,
+        policy_version_ids=policy_version_ids,
+        seed=11,
+        assignments=[1, 3, 1, 3],
+        episode_tags={},
+    )
+
+    assert job_spec["policy_uris"] == [
+        f"metta://policy/{policy_version_ids[1]}",
+        f"metta://policy/{policy_version_ids[3]}",
+    ]
+    assert job_spec["assignments"] == [0, 1, 0, 1]
+
+
 async def _get_policy_version_player_id(policy_version_id: str) -> str | None:
     async with db_session(read_only=True) as session:
         pv = (

@@ -108,6 +108,19 @@ def validate_assignments(
     return assignments
 
 
+def compact_assigned_policy_versions(
+    *,
+    policy_version_ids: list[UUID],
+    assignments: list[int],
+) -> tuple[list[UUID], list[int]]:
+    active_positions = sorted(set(assignments))
+    assert active_positions, "assignments must reference at least one policy"
+    position_remap = {position: compact_position for compact_position, position in enumerate(active_positions)}
+    return [policy_version_ids[position] for position in active_positions], [
+        position_remap[assignment] for assignment in assignments
+    ]
+
+
 def build_episode_job_spec(
     *,
     env_config: MettagridEnvConfig,
@@ -117,10 +130,14 @@ def build_episode_job_spec(
     episode_tags: dict[str, str],
     max_steps: int | None = None,
 ) -> dict[str, Any]:
+    active_policy_version_ids, compact_assignments = compact_assigned_policy_versions(
+        policy_version_ids=policy_version_ids,
+        assignments=assignments,
+    )
     job_spec: dict[str, Any] = {
         "env": copy.deepcopy(env_config.config),
-        "policy_uris": [f"metta://policy/{pv_id}" for pv_id in policy_version_ids],
-        "assignments": assignments,
+        "policy_uris": [f"metta://policy/{pv_id}" for pv_id in active_policy_version_ids],
+        "assignments": compact_assignments,
         "seed": seed,
         "episode_tags": episode_tags,
         "game_engine": env_config.game_engine,

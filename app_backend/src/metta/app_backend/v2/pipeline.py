@@ -55,7 +55,11 @@ from metta.app_backend.v2.commissioners import (
     get_commissioner,
     is_registered_commissioner,
 )
-from metta.app_backend.v2.episode_requests import build_episode_job_spec, dispatch_episode_requests
+from metta.app_backend.v2.episode_requests import (
+    build_episode_job_spec,
+    compact_assigned_policy_versions,
+    dispatch_episode_requests,
+)
 from metta.app_backend.v2.events import record_round_completed_event
 from metta.app_backend.v2.leaderboards import load_division_leaderboard_snapshot
 from metta.app_backend.v2.league_policy_memberships import (
@@ -910,13 +914,17 @@ async def _execute_pool(
             dispatched_at = datetime.now(UTC)
             for ep_request in pending_mock_requests:
                 assert ep_request.seed is not None, f"EpisodeRequest {ep_request.id} is missing seed"
+                active_policy_version_ids, compact_assignments = compact_assigned_policy_versions(
+                    policy_version_ids=policy_version_ids,
+                    assignments=ep_request.assignments,
+                )
                 job_request = JobRequest(
                     job_type=JobType.episode,
                     job=build_episode_job_spec(
                         env_config=env_config,
-                        policy_version_ids=policy_version_ids,
+                        policy_version_ids=active_policy_version_ids,
                         seed=ep_request.seed,
-                        assignments=ep_request.assignments,
+                        assignments=compact_assignments,
                         episode_tags=ep_request.episode_tags,
                         max_steps=ep_request.max_steps,
                     ),
@@ -926,7 +934,7 @@ async def _execute_pool(
                 )
                 session.add(job_request)
                 await session.flush()
-                for position, policy_version_id in enumerate(policy_version_ids):
+                for position, policy_version_id in enumerate(active_policy_version_ids):
                     session.add(
                         JobPolicyVersion(
                             job_id=job_request.id,

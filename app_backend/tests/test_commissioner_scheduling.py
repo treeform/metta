@@ -435,6 +435,10 @@ def test_auto_scheduler_waits_for_enough_champions_then_runs_top_eight_final(
     assert set(appearances) == set(policy_version_ids)
     assert min(appearances.values()) >= 3
     assert max(appearances.values()) - min(appearances.values()) <= 1
+    for request in play_in_requests:
+        active_positions = set(request["assignments"])
+        assert len(request["participants"]) == len(active_positions)
+        assert {participant["position"] for participant in request["participants"]} == active_positions
 
     final_pool = test_client.get(f"/v2/pools/{round_detail['pools'][1]['id']}", headers=softmax_headers)
     assert final_pool.status_code == 200, final_pool.text

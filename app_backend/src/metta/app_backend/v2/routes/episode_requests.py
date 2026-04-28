@@ -53,6 +53,12 @@ async def _load_episode_request_participants(
     if not request_ids:
         return {}
 
+    assignment_rows = (
+        await session.execute(
+            select(EpisodeRequest.id, EpisodeRequest.assignments).where(EpisodeRequest.id.in_(request_ids))
+        )
+    ).all()
+    active_positions_by_request = {request_id: set(assignments) for request_id, assignments in assignment_rows}
     rows = (
         await session.execute(
             select(EpisodeRequestPolicy, PolicyVersion, Policy, Player)
@@ -66,6 +72,8 @@ async def _load_episode_request_participants(
 
     participants_by_request: dict[UUID, list[V2EpisodeRequestParticipant]] = {}
     for policy_link, policy_version, policy, player in rows:
+        if policy_link.position not in active_positions_by_request[policy_link.episode_request_id]:
+            continue
         participants_by_request.setdefault(policy_link.episode_request_id, []).append(
             V2EpisodeRequestParticipant.from_models(
                 policy_link.position,
