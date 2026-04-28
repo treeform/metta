@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import {
   Table,
   TableBody,
@@ -8,12 +10,14 @@ import {
   TH,
   TR,
 } from "@observatory/components/Table";
+import type { RoundListPublic } from "@observatory/lib/api";
 
 import { DetailHeader } from "../components/DetailHeader";
 import { DivisionLeaderboard } from "../components/DivisionLeaderboard";
 import { RoundsTable } from "../lists/RoundsList";
 import {
   apiPatch,
+  apiGet,
   EmptyTableRow,
   formatDate,
   ICONS,
@@ -26,18 +30,54 @@ import {
 } from "../V2ExplorerRoundComponents";
 import { useV2Explorer } from "../V2ExplorerContext";
 
+const DIVISION_ROUNDS_PAGE_SIZE = 10;
+
 export function DivisionDetail({ divisionId }: { divisionId: string }) {
   const { data, refreshData, selectedPlayer, setDetailView } = useV2Explorer();
+  const [roundPage, setRoundPage] = useState(0);
+  const [roundsPage, setRoundsPage] = useState<RoundListPublic | null>(null);
+  const [roundsLoading, setRoundsLoading] = useState(true);
+  const [roundsRefreshKey, setRoundsRefreshKey] = useState(0);
 
   const division = data.divisions.find((d) => d.id === divisionId);
+  const league = division
+    ? data.leagues.find((l) => l.id === division.league.id)
+    : undefined;
+
+  useEffect(() => {
+    setRoundPage(0);
+  }, [divisionId]);
+
+  useEffect(() => {
+    if (!division) return;
+    let cancelled = false;
+    setRoundsLoading(true);
+    void apiGet<RoundListPublic>(
+      `/v2/rounds?division_id=${division.id}&limit=${DIVISION_ROUNDS_PAGE_SIZE}&offset=${roundPage * DIVISION_ROUNDS_PAGE_SIZE}`,
+    ).then((page) => {
+      if (cancelled) return;
+      setRoundsPage(page);
+      setRoundsLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [division, roundPage, roundsRefreshKey]);
+
   if (!division)
     return <div className="text-[var(--fg-muted)]">Division not found</div>;
 
-  const league = data.leagues.find((l) => l.id === division.league.id);
   const divPlacements = data.leaguePolicyMemberships.filter(
     (p) => p.division.id === division.id && p.is_active,
   );
-  const divRounds = data.rounds.filter((r) => r.division.id === division.id);
+  const divRounds = roundsPage?.entries ?? [];
+  const totalRounds = roundsPage?.total_count ?? 0;
+  const totalRoundPages = Math.max(
+    1,
+    Math.ceil(totalRounds / DIVISION_ROUNDS_PAGE_SIZE),
+  );
+  const commissionerDescription = division.commissioner_description;
+  const reloadRounds = () => setRoundsRefreshKey((key) => key + 1);
 
   return (
     <div className="space-y-6">
@@ -69,17 +109,65 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
       />
 
       <div className="space-y-6">
+        {commissionerDescription ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            <section className="rounded border border-[var(--border)] px-4 py-3">
+              <SectionHeader>Round Schedule</SectionHeader>
+              <div className="mt-2 space-y-2 text-[13px] text-[var(--text-muted)]">
+                <p>{commissionerDescription.round_schedule}</p>
+                {commissionerDescription.next_round ? (
+                  <p>{commissionerDescription.next_round}</p>
+                ) : null}
+                <p>{commissionerDescription.round_structure}</p>
+              </div>
+            </section>
+            <section className="rounded border border-[var(--border)] px-4 py-3">
+              <SectionHeader>Leaderboard Rules</SectionHeader>
+              <p className="mt-2 text-[13px] text-[var(--text-muted)]">
+                {commissionerDescription.leaderboard_rules}
+              </p>
+            </section>
+          </div>
+        ) : null}
+
         <DivisionLeaderboard divisionId={division.id} />
 
         <div className="flex items-center justify-between">
-          <SectionHeader>Rounds ({divRounds.length})</SectionHeader>
+          <SectionHeader>Rounds ({totalRounds})</SectionHeader>
+          <div className="flex items-center gap-2 text-[11px] text-[var(--fg-muted)]">
+            <button
+              type="button"
+              className="rounded-[3px] border border-[var(--border)] px-2 py-1 disabled:opacity-40"
+              onClick={() => setRoundPage((page) => Math.max(0, page - 1))}
+              disabled={roundPage === 0 || roundsLoading}
+            >
+              Prev
+            </button>
+            <span>
+              Page {roundPage + 1} of {totalRoundPages}
+            </span>
+            <button
+              type="button"
+              className="rounded-[3px] border border-[var(--border)] px-2 py-1 disabled:opacity-40"
+              onClick={() =>
+                setRoundPage((page) => Math.min(totalRoundPages - 1, page + 1))
+              }
+              disabled={roundPage >= totalRoundPages - 1 || roundsLoading}
+            >
+              Next
+            </button>
+          </div>
         </div>
         <CollapsibleSection label="Create Round">
           <CreateRoundForm
             data={data}
             leagueId={division.league.id}
             divisionId={division.id}
-            onDone={() => void refreshData()}
+            onDone={() => {
+              setRoundPage(0);
+              reloadRounds();
+              void refreshData();
+            }}
           />
         </CollapsibleSection>
         <RoundsTable
@@ -88,7 +176,7 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
             setDetailView({ type: "round", id: round.id })
           }
           hideBackend
-          emptyMessage="No rounds yet."
+          emptyMessage={roundsLoading ? "Loading rounds..." : "No rounds yet."}
         />
 
         <div>

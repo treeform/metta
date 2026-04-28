@@ -2359,6 +2359,17 @@ export interface components {
      * @enum {string}
      */
     DiagnoseAxis: "stability" | "efficiency" | "control";
+    /** DivisionCommissionerDescriptionPublic */
+    DivisionCommissionerDescriptionPublic: {
+      /** Round Schedule */
+      round_schedule: string;
+      /** Next Round */
+      next_round?: string | null;
+      /** Round Structure */
+      round_structure: string;
+      /** Leaderboard Rules */
+      leaderboard_rules: string;
+    };
     /** DivisionLadderEntryPublic */
     DivisionLadderEntryPublic: {
       /** Id */
@@ -2396,6 +2407,9 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      commissioner_description?:
+        | components["schemas"]["DivisionCommissionerDescriptionPublic"]
+        | null;
     };
     /** EnvConfigPublic */
     EnvConfigPublic: {
@@ -4197,6 +4211,17 @@ export interface components {
      * @enum {string}
      */
     RoundExecutionBackend: "dispatch" | "mock";
+    /** RoundListPublic */
+    RoundListPublic: {
+      /** Entries */
+      entries: components["schemas"]["RoundPublic"][];
+      /** Total Count */
+      total_count: number;
+      /** Limit */
+      limit: number;
+      /** Offset */
+      offset: number;
+    };
     /** RoundPublic */
     RoundPublic: {
       /** Id */
@@ -5283,6 +5308,8 @@ export interface components {
        * @default 1
        */
       num_episodes: number;
+      /** Min Episodes Per Entrant */
+      min_episodes_per_entrant?: number | null;
       /** Top K */
       top_k?: number | null;
     };
@@ -8987,6 +9014,8 @@ export interface operations {
         league_id?: string | null;
         division_id?: string | null;
         status?: components["schemas"]["RoundStatus"] | null;
+        limit?: number;
+        offset?: number;
       };
       header?: never;
       path?: never;
@@ -9000,7 +9029,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["RoundPublic"][];
+          "application/json": components["schemas"]["RoundListPublic"];
         };
       };
       /** @description Validation Error */

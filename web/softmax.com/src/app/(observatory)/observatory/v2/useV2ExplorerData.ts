@@ -12,6 +12,7 @@ import type {
   ModPublic,
   CompetitionEventPublic,
   PolicyPoolPublic,
+  RoundListPublic,
   RoundPublic,
   V2EnvConfigRow,
   V2EpisodeRequestRow,
@@ -51,7 +52,7 @@ async function loadExplorerData(): Promise<V2ExplorerData> {
     apiGet<CompetitionEventPublic[]>(
       "/v2/competition-events?audience=public&limit=50",
     ),
-    apiGet<RoundPublic[]>("/v2/rounds"),
+    apiGet<RoundListPublic>("/v2/rounds?limit=200"),
     apiGet<PolicyPoolPublic[]>("/v2/pools"),
     apiGet<V2EpisodeRequestRow[]>("/v2/episode-requests"),
   ]);
@@ -68,7 +69,7 @@ async function loadExplorerData(): Promise<V2ExplorerData> {
     submissions,
     leaguePolicyMemberships,
     events,
-    rounds,
+    rounds: rounds.entries,
     pools,
     episodeRequests,
   };

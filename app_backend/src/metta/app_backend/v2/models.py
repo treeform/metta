@@ -367,11 +367,19 @@ class Division(_DivisionBase, table=True):
     league: League = Relationship(sa_relationship_kwargs={"lazy": "raise"})
 
 
+class DivisionCommissionerDescriptionPublic(BaseModel):
+    round_schedule: str
+    next_round: str | None = None
+    round_structure: str
+    leaderboard_rules: str
+
+
 class DivisionPublic(_DivisionBase):
     model_config = {"from_attributes": True, "populate_by_name": True}  # type: ignore[misc]
     id: DivisionId = PydanticField(validation_alias="division_id")
     league: LeaguePublic
     created_at: datetime
+    commissioner_description: DivisionCommissionerDescriptionPublic | None = None
 
 
 class _LeagueSubmissionBase(SQLModel):
@@ -589,6 +597,13 @@ class RoundPublic(BaseModel):
     completed_at: datetime | None = None
     division: DivisionPublic
     created_at: datetime
+
+
+class RoundListPublic(BaseModel):
+    entries: list[RoundPublic]
+    total_count: int
+    limit: int
+    offset: int
 
 
 class PolicyPool(SQLModel, table=True):

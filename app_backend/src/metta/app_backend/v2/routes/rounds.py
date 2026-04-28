@@ -5,7 +5,8 @@ from typing import Literal
 from uuid import UUID
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
+from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
 
@@ -35,6 +36,7 @@ from metta.app_backend.v2.models import (
     Round,
     RoundDetailPublic,
     RoundId,
+    RoundListPublic,
     RoundPublic,
     RoundResult,
     RoundResultPublic,
@@ -81,26 +83,38 @@ class _LeaderboardAgg:
     best_rank: int
 
 
-@router.get("/rounds", response_model=list[RoundPublic])
+@router.get("/rounds", response_model=RoundListPublic)
 @timed_http_handler
 async def list_rounds(
     league_id: LeagueId | None = None,
     division_id: DivisionId | None = None,
     status: RoundStatus | None = None,
+    limit: int = Query(default=25, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     _user: AuthContext = TEAM_AUTH,
-) -> list[Round]:
+) -> RoundListPublic:
     async with db_session(read_only=True) as session:
-        stmt = select(Round).options(*_ROUND_EAGER).order_by(Round.created_at.desc())
+        stmt = select(Round).options(*_ROUND_EAGER)
+        count_stmt = select(func.count()).select_from(Round)
         if league_id is not None or division_id is not None:
             stmt = stmt.join(Division, Division.id == Round.division_id)
+            count_stmt = count_stmt.join(Division, Division.id == Round.division_id)
             if division_id is not None:
                 stmt = stmt.where(Division.division_id == division_id)
+                count_stmt = count_stmt.where(Division.division_id == division_id)
             if league_id is not None:
                 stmt = stmt.join(League, League.id == Division.league_id).where(League.league_id == league_id)
+                count_stmt = count_stmt.join(League, League.id == Division.league_id).where(
+                    League.league_id == league_id
+                )
         if status is not None:
             stmt = stmt.where(Round.status == status)
-        rounds = (await session.execute(stmt)).scalars().all()
-    return list(rounds)
+            count_stmt = count_stmt.where(Round.status == status)
+        total_count = (await session.execute(count_stmt)).scalar_one()
+        rounds = (
+            (await session.execute(stmt.order_by(Round.created_at.desc()).offset(offset).limit(limit))).scalars().all()
+        )
+    return RoundListPublic(entries=list(rounds), total_count=total_count, limit=limit, offset=offset)
 
 
 @router.post("/rounds", response_model=RoundPublic)

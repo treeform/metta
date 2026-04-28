@@ -239,14 +239,18 @@ async def test_v2_seed_reconciles_existing_league_metadata(stats_repo: str) -> N
         league = (await session.execute(select(League).where(League.slug == "one-score"))).scalar_one()
         league.commissioner_key = "multi_stage"
         league.description = "stale description"
+        mod = (await session.execute(select(Mod).where(Mod.slug == "one-score"))).scalar_one()
+        mod.description = "stale mod description"
         await session.commit()
 
     await seed_v2()
 
     async with db_session(read_only=True) as session:
         league = (await session.execute(select(League).where(League.slug == "one-score"))).scalar_one()
+        mod = (await session.execute(select(Mod).where(Mod.slug == "one-score"))).scalar_one()
         assert league.commissioner_key == "auto"
         assert league.description == "8-agent OneScore league with multi-stage elimination rounds."
+        assert mod.description == "8-agent CogsGuard arena on a fixed map. The format used by the main tournament."
 
 
 @pytest.mark.asyncio
@@ -268,14 +272,33 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
 
     assert game.name == "Among Them"
     assert mod.name == "Among Them"
+    assert mod.description == "8-player BitWorld Among Them self-play."
     assert league.game_id == game.id
     assert league.mod_id == mod.id
-    assert league.commissioner_key == "manual"
+    assert league.commissioner_key == "auto"
+    assert league.commissioner_config == {
+        "default_mod_id": str(mod.mod_id),
+        "default_env_config_id": str(env_config.id),
+        "default_execution_backend": "dispatch",
+        "minimum_champions": 8,
+        "schedule_interval_minutes": 10,
+        "stages": [
+            {"label": "Play-ins", "num_episodes": 1, "min_episodes_per_entrant": 3, "top_k": 8},
+            {"label": "Final", "num_episodes": 5},
+        ],
+    }
+    assert league.rules == {
+        "division_leaderboard": {
+            "score": "mean_round_score",
+            "rounds": "completed_round_appearances",
+            "tiebreaker": "best_single_round_rank",
+        }
+    }
     assert {division.name for division in divisions} == {"Practice"}
-    assert env_config.name == "bitworld_among_them_5p"
+    assert env_config.name == "bitworld_among_them_8p"
     assert env_config.game_engine == "bitworld"
-    assert env_config.num_agents == 5
-    assert env_config.config["game"]["num_agents"] == 5
+    assert env_config.num_agents == 8
+    assert env_config.config["game"]["num_agents"] == 8
 
 
 @pytest.mark.parametrize("game_engine", ["mettagrid", "bitworld"])

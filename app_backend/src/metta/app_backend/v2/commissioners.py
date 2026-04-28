@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections import defaultdict
+from datetime import UTC, datetime, timedelta
+from math import ceil
 from typing import Any
 from uuid import UUID
 
@@ -15,6 +17,7 @@ from metta.app_backend.v2.models import (
     POSTGRES_INT32_MAX,
     POSTGRES_INT32_MIN,
     Division,
+    DivisionCommissionerDescriptionPublic,
     League,
     LeaguePolicyMembership,
     ModId,
@@ -105,6 +108,7 @@ class StoredEpisodeJobPayload(BaseModel):
 class V2StageConfig(BaseModel):
     label: str = "Round"
     num_episodes: int = Field(default=1, gt=0)
+    min_episodes_per_entrant: int | None = Field(default=None, gt=0)
     top_k: int | None = Field(default=None, gt=0)
 
 
@@ -123,9 +127,20 @@ class PoolConfig(BaseModel):
     env_config_id: UUID
     seed: int = Field(default=0, ge=POSTGRES_INT32_MIN, le=POSTGRES_INT32_MAX)
     num_episodes: int = Field(default=1, gt=0)
+    min_episodes_per_entrant: int | None = Field(default=None, gt=0)
     top_k: int | None = Field(default=None, gt=0)
     assignments: list[int] | None = None
     mock_scores: dict[UUID, float] | None = None
+
+
+class RoundSchedulingConfig(BaseModel):
+    schedule_interval_minutes: int = Field(default=10, gt=0)
+    default_mod_id: ModId | None = None
+    default_env_config_id: UUID | None = None
+    default_seed: int = 0
+    default_execution_backend: str = "mock"
+    minimum_champions: int = Field(default=2, gt=0)
+    stages: list[V2StageConfig] | None = None
 
 
 DEFAULT_STAGES = [V2StageConfig(label="Round", num_episodes=1)]
@@ -193,6 +208,8 @@ class RoundSnapshot(BaseModel):
     round_number: int
     status: str
     round_config: dict[str, Any]
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    completed_at: datetime | None = None
 
     @staticmethod
     def from_orm(r: Round) -> RoundSnapshot:
@@ -202,6 +219,8 @@ class RoundSnapshot(BaseModel):
             round_number=r.round_number,
             status=r.status,
             round_config=r.round_config,
+            created_at=r.created_at,
+            completed_at=r.completed_at,
         )
 
 
@@ -258,18 +277,78 @@ class OnRoundCompletedResult(BaseModel):
     follow_up_rounds: list[RoundSpec] = Field(default_factory=list)
 
 
+class DivisionDescriptionContext(BaseModel):
+    league: LeagueSnapshot
+    division: DivisionSnapshot
+    active_memberships: list[MembershipSnapshot]
+    recent_rounds: list[RoundSnapshot]
+
+
 # ---------------------------------------------------------------------------
 # Helpers (unchanged)
 # ---------------------------------------------------------------------------
 
 
-def _build_assignments(*, num_entries: int, num_agents: int) -> list[int]:
+_SMALL_NUMBER_WORDS = {
+    1: "one",
+    2: "two",
+    3: "three",
+    4: "four",
+    5: "five",
+    6: "six",
+    7: "seven",
+    8: "eight",
+    9: "nine",
+    10: "ten",
+}
+
+
+def _count_text(count: int) -> str:
+    return _SMALL_NUMBER_WORDS.get(count, str(count))
+
+
+def _plural_word(count: int, singular: str) -> str:
+    return singular if count == 1 else f"{singular}s"
+
+
+def _leaderboard_rules_description() -> str:
+    return (
+        "Division standings aggregate completed round leaderboards. Avg Score is the mean of a policy version's "
+        "completed-round scores; Rounds counts scored round appearances; Best Rank is its best single-round finish. "
+        "Rows sort by Avg Score descending, then Best Rank ascending."
+    )
+
+
+def _round_structure_description(stages: list[V2StageConfig] | None) -> str:
+    stages = stages or DEFAULT_STAGES
+    phase_count = "one phase" if len(stages) == 1 else f"{_count_text(len(stages))} phases"
+    phases = []
+    for stage in stages:
+        if stage.min_episodes_per_entrant is not None:
+            episodes = f"at least {stage.min_episodes_per_entrant} appearances per entrant"
+        else:
+            episodes = f"{stage.num_episodes} {_plural_word(stage.num_episodes, 'episode')}"
+        advance = f", then top {stage.top_k} advance" if stage.top_k is not None else ""
+        phases.append(f"{stage.label}: {episodes}{advance}")
+    return f"Rounds have {phase_count}: {'; '.join(phases)}."
+
+
+def _build_assignments(*, num_entries: int, num_agents: int, offset: int = 0) -> list[int]:
     if num_entries <= 0:
         raise ValueError("pool must have at least one entry")
+    offset %= num_entries
+    if num_entries > num_agents:
+        return [(offset + i) % num_entries for i in range(num_agents)]
     if num_entries == num_agents:
-        return list(range(num_entries))
+        return [(offset + i) % num_entries for i in range(num_entries)]
     assignments = list(range(num_entries)) * (num_agents // num_entries + 1)
-    return assignments[:num_agents]
+    return [(idx + offset) % num_entries for idx in assignments[:num_agents]]
+
+
+def _pool_episode_count(*, config: PoolConfig, num_entries: int, num_agents: int) -> int:
+    if config.min_episodes_per_entrant is None:
+        return config.num_episodes
+    return max(config.num_episodes, ceil(num_entries * config.min_episodes_per_entrant / num_agents))
 
 
 def _score_lists_by_policy(episode_results: list[EpisodeResult]) -> dict[UUID, list[float]]:
@@ -392,6 +471,13 @@ class Commissioner(ABC):
     def schedule_rounds(self, ctx: ScheduleContext) -> list[RoundSpec]:
         return []
 
+    def describe_division(self, ctx: DivisionDescriptionContext) -> DivisionCommissionerDescriptionPublic:
+        return DivisionCommissionerDescriptionPublic(
+            round_schedule="Rounds are created manually.",
+            round_structure=_round_structure_description(DEFAULT_STAGES),
+            leaderboard_rules=_leaderboard_rules_description(),
+        )
+
     @abstractmethod
     def on_round_completed(self, ctx: OnRoundCompletedContext) -> OnRoundCompletedResult: ...
 
@@ -417,6 +503,7 @@ class Commissioner(ABC):
                     env_config_id=config.env_config_id,
                     seed=config.seed,
                     num_episodes=stage.num_episodes,
+                    min_episodes_per_entrant=stage.min_episodes_per_entrant,
                     top_k=stage.top_k,
                     assignments=config.assignments if stage.top_k is None else None,
                     mock_scores=config.mock_scores,
@@ -487,24 +574,35 @@ class Commissioner(ABC):
         config = PoolConfig.model_validate(pool.config)
         validated_env = ValidatedEnvConfig.model_validate(env_config.config)
 
-        if config.assignments is not None:
-            assignments = validate_assignments(
-                policy_version_ids=[e.policy_version_id for e in entries],
-                assignments=config.assignments,
-                num_agents=validated_env.game.num_agents,
-            )
-        else:
-            assignments = _build_assignments(num_entries=len(entries), num_agents=validated_env.game.num_agents)
+        num_episodes = _pool_episode_count(
+            config=config,
+            num_entries=len(entries),
+            num_agents=validated_env.game.num_agents,
+        )
 
-        return [
-            EpisodeRequestPlan(
-                job_index=job_index,
-                seed=config.seed + (pool.pool_index or 0) * 1000 + job_index,
-                assignments=assignments,
-                episode_tags={"pool_id": str(pool.id)},
+        plans: list[EpisodeRequestPlan] = []
+        for job_index in range(num_episodes):
+            if config.assignments is not None:
+                assignments = validate_assignments(
+                    policy_version_ids=[e.policy_version_id for e in entries],
+                    assignments=config.assignments,
+                    num_agents=validated_env.game.num_agents,
+                )
+            else:
+                assignments = _build_assignments(
+                    num_entries=len(entries),
+                    num_agents=validated_env.game.num_agents,
+                    offset=job_index * min(len(entries), validated_env.game.num_agents),
+                )
+            plans.append(
+                EpisodeRequestPlan(
+                    job_index=job_index,
+                    seed=config.seed + (pool.pool_index or 0) * 1000 + job_index,
+                    assignments=assignments,
+                    episode_tags={"pool_id": str(pool.id)},
+                )
             )
-            for job_index in range(config.num_episodes)
-        ]
+        return plans
 
     def finalize_pool(
         self,
@@ -535,6 +633,8 @@ class Commissioner(ABC):
             pool_entries = all_pool_entries.get(pool.id, [])
             config = PoolConfig.model_validate(pool.config)
             summary = f"{len(pool_entries)} entrants"
+            if config.min_episodes_per_entrant:
+                summary += f", at least {config.min_episodes_per_entrant} appearances each"
             if config.top_k:
                 summary += f" → top {config.top_k} advance"
             phases.append(
@@ -740,7 +840,9 @@ class RandomSchedulingMixin:
     Reads from ``commissioner_config``::
 
         {
-            "schedule_interval_rounds": 1,  # create a new round every N completed rounds
+            "schedule_interval_minutes": 10,
+            "minimum_champions": 2,
+            "stages": [{"label": "Round", "num_episodes": 1}],
         }
 
     Requires that all divisions share the same mod. Reads the mod_id and
@@ -749,47 +851,70 @@ class RandomSchedulingMixin:
     ``commissioner_config["default_env_config_id"]``.
     """
 
+    def describe_division(self, ctx: DivisionDescriptionContext) -> DivisionCommissionerDescriptionPublic:
+        config = RoundSchedulingConfig.model_validate(ctx.league.commissioner_config or {})
+        active_round = next((r for r in ctx.recent_rounds if r.status in ("pending", "claimed", "running")), None)
+        champion_count = sum(1 for m in ctx.active_memberships if m.is_champion)
+        next_round = None
+        if champion_count < config.minimum_champions:
+            needed = config.minimum_champions - champion_count
+            next_round = f"Add {needed} more champion {_plural_word(needed, 'entrant')} before scheduling can continue."
+        elif active_round is not None:
+            next_round = f"The next round waits for round #{active_round.round_number} to finish."
+        else:
+            latest_round = max(ctx.recent_rounds, key=lambda r: r.created_at, default=None)
+            if latest_round is not None:
+                next_at = latest_round.created_at + timedelta(minutes=config.schedule_interval_minutes)
+                if datetime.now(UTC) < next_at:
+                    next_round = (
+                        f"The next round can start around {next_at.strftime('%b %d, %I:%M %p UTC')} "
+                        "if conditions still hold."
+                    )
+
+        return DivisionCommissionerDescriptionPublic(
+            round_schedule=(
+                f"Rounds start every {_count_text(config.schedule_interval_minutes)} "
+                f"{_plural_word(config.schedule_interval_minutes, 'minute')} if there are at least "
+                f"{_count_text(config.minimum_champions)} champions in the division."
+            ),
+            next_round=next_round,
+            round_structure=_round_structure_description(config.stages),
+            leaderboard_rules=_leaderboard_rules_description(),
+        )
+
     def schedule_rounds(self, ctx: ScheduleContext) -> list[RoundSpec]:
-        config = ctx.league.commissioner_config or {}
-        interval = config.get("schedule_interval_rounds", 1)
-
-        default_mod_id = config.get("default_mod_id")
-        default_env_config_id = config.get("default_env_config_id")
-        default_seed = config.get("default_seed", 0)
-        default_execution_backend = config.get("default_execution_backend", "mock")
-
-        if not default_mod_id or not default_env_config_id:
+        config = RoundSchedulingConfig.model_validate(ctx.league.commissioner_config or {})
+        if config.default_mod_id is None or config.default_env_config_id is None:
             return []
 
         specs: list[RoundSpec] = []
         for division in ctx.divisions:
             division_rounds = [r for r in ctx.recent_rounds if r.division_id == division.id]
-            completed = [r for r in division_rounds if r.status == "completed"]
             pending_or_running = [r for r in division_rounds if r.status in ("pending", "claimed", "running")]
 
             if pending_or_running:
                 continue
 
-            if len(completed) > 0 and len(completed) % interval != 0:
+            latest_round = max(division_rounds, key=lambda r: r.created_at, default=None)
+            if latest_round is not None and datetime.now(UTC) < latest_round.created_at + timedelta(
+                minutes=config.schedule_interval_minutes
+            ):
                 continue
 
-            division_members = [m for m in ctx.active_memberships if m.division_id == division.id]
-            if len(division_members) < 2:
+            division_champions = [m for m in ctx.active_memberships if m.division_id == division.id and m.is_champion]
+            if len(division_champions) < config.minimum_champions:
                 continue
 
             specs.append(
                 RoundSpec(
                     division_id=division.id,
                     round_config=V2RoundConfig(
-                        mod_id=default_mod_id,
-                        env_config_id=(
-                            UUID(default_env_config_id)
-                            if isinstance(default_env_config_id, str)
-                            else default_env_config_id
-                        ),
-                        seed=default_seed,
+                        mod_id=config.default_mod_id,
+                        env_config_id=config.default_env_config_id,
+                        seed=config.default_seed,
+                        stages=config.stages,
                     ),
-                    execution_backend=default_execution_backend,
+                    execution_backend=config.default_execution_backend,
                     notes="auto-scheduled by RandomSchedulingMixin",
                 )
             )
@@ -880,8 +1005,8 @@ class TopKWinnerSchedulingMixin(LinearDivisionMixin):
 # ---------------------------------------------------------------------------
 
 
-class AutoCommissioner(NoOpRoundCompletedMixin, Commissioner):
-    """Default: no scheduling, no graduation."""
+class AutoCommissioner(RandomSchedulingMixin, NoOpRoundCompletedMixin, Commissioner):
+    """Default automation: schedule configured rounds, no graduation."""
 
     pass
 

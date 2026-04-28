@@ -1,6 +1,9 @@
 """Tests for commissioner scheduling, graduation, and round-completion hooks."""
 
 import asyncio
+from collections import Counter
+from datetime import UTC, datetime, timedelta
+from math import ceil
 from uuid import UUID, uuid4
 
 import pytest_asyncio
@@ -49,10 +52,10 @@ async def seeded_v2_dependencies(stats_repo: str) -> dict[str, str]:
 
         env_config = MettagridEnvConfig(
             config_hash=f"hash-{uuid4().hex}",
-            config={"game": {"num_agents": 4, "map_builder": {"seed": 0}}},
+            config={"game": {"num_agents": 8, "map_builder": {"seed": 0}}},
             name=f"v2-env-{uuid4().hex[:8]}",
             compat_version=get_compat_version(),
-            num_agents=4,
+            num_agents=8,
         )
         session.add(env_config)
         await session.flush()
@@ -320,6 +323,128 @@ def test_entrant_policy_version_ids_filters_pool_entries(
 
 
 # ---------------------------------------------------------------------------
+# Auto round scheduling
+# ---------------------------------------------------------------------------
+
+
+def test_auto_scheduler_waits_for_enough_champions_then_runs_top_eight_final(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_league_with_divisions(
+        test_client,
+        softmax_headers,
+        seeded_v2_dependencies["env_config_id"],
+        commissioner_key="auto",
+        division_names=[("Practice", 1)],
+    )
+    graph_mod_id = graph["mod_id"]
+
+    async def set_scheduler_config() -> None:
+        async with db_session() as session:
+            league = (await session.execute(select(League).where(League.league_id == graph["league_id"]))).scalar_one()
+            league.commissioner_config = {
+                "default_mod_id": graph_mod_id,
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "mock",
+                "minimum_champions": 8,
+                "stages": [
+                    {"label": "Play-ins", "num_episodes": 1, "min_episodes_per_entrant": 3, "top_k": 8},
+                    {"label": "Final", "num_episodes": 5},
+                ],
+            }
+
+    asyncio.run(set_scheduler_config())
+
+    policy_version_ids = [seeded_v2_dependencies["policy_version_id"]]
+    for owner_index in range(8):
+        policy_version_ids.append(asyncio.run(_create_policy_version(f"user-{owner_index}"))["policy_version_id"])
+
+    for policy_version_id in policy_version_ids[:7]:
+        membership = test_client.post(
+            "/v2/league-policy-memberships",
+            headers=softmax_headers,
+            json={
+                "league_id": graph["league_id"],
+                "division_id": graph["Practice"],
+                "policy_version_id": policy_version_id,
+                "is_champion": True,
+            },
+        )
+        assert membership.status_code == 200, membership.text
+
+    asyncio.run(run_round_runner_once())
+    rounds = test_client.get(f"/v2/rounds?division_id={graph['Practice']}", headers=softmax_headers)
+    assert rounds.status_code == 200, rounds.text
+    assert rounds.json()["entries"] == []
+    assert rounds.json()["total_count"] == 0
+
+    for policy_version_id in policy_version_ids[7:]:
+        membership = test_client.post(
+            "/v2/league-policy-memberships",
+            headers=softmax_headers,
+            json={
+                "league_id": graph["league_id"],
+                "division_id": graph["Practice"],
+                "policy_version_id": policy_version_id,
+                "is_champion": True,
+            },
+        )
+        assert membership.status_code == 200, membership.text
+
+    asyncio.run(run_round_runner_once())
+
+    rounds = test_client.get(f"/v2/rounds?division_id={graph['Practice']}", headers=softmax_headers)
+    assert rounds.status_code == 200, rounds.text
+    round_entries = rounds.json()["entries"]
+    assert len(round_entries) == 1
+
+    detail = test_client.get(f"/v2/rounds/{round_entries[0]['id']}", headers=softmax_headers)
+    assert detail.status_code == 200, detail.text
+    round_detail = detail.json()
+    assert round_detail["status"] == "completed"
+    assert len(round_detail["pools"]) == 2
+    assert len(round_detail["results"]) == 8
+    assert round_detail["pools"][0]["config"]["top_k"] == 8
+    assert round_detail["pools"][0]["config"]["min_episodes_per_entrant"] == 3
+    assert round_detail["pools"][1]["config"]["num_episodes"] == 5
+
+    play_in_pool = test_client.get(f"/v2/pools/{round_detail['pools'][0]['id']}", headers=softmax_headers)
+    assert play_in_pool.status_code == 200, play_in_pool.text
+    assert len(play_in_pool.json()["entries"]) == 9
+    assert sum(bool(entry["metadata"]["eliminated"]) for entry in play_in_pool.json()["entries"]) == 1
+
+    play_in_episode_requests = test_client.get(
+        f"/v2/episode-requests?pool_id={round_detail['pools'][0]['id']}",
+        headers=softmax_headers,
+    )
+    assert play_in_episode_requests.status_code == 200, play_in_episode_requests.text
+    play_in_requests = play_in_episode_requests.json()
+    assert len(play_in_requests) == ceil(
+        len(policy_version_ids)
+        * round_detail["pools"][0]["config"]["min_episodes_per_entrant"]
+        / len(play_in_requests[0]["assignments"])
+    )
+    appearances = Counter(pvid for request in play_in_requests for pvid in request["policy_version_ids"])
+    assert set(appearances) == set(policy_version_ids)
+    assert min(appearances.values()) >= 3
+    assert max(appearances.values()) - min(appearances.values()) <= 1
+
+    final_pool = test_client.get(f"/v2/pools/{round_detail['pools'][1]['id']}", headers=softmax_headers)
+    assert final_pool.status_code == 200, final_pool.text
+    assert len(final_pool.json()["entries"]) == 8
+
+    final_episode_requests = test_client.get(
+        f"/v2/episode-requests?pool_id={round_detail['pools'][1]['id']}",
+        headers=softmax_headers,
+    )
+    assert final_episode_requests.status_code == 200, final_episode_requests.text
+    assert len(final_episode_requests.json()) == 5
+    assert {len(request["assignments"]) for request in final_episode_requests.json()} == {8}
+
+
+# ---------------------------------------------------------------------------
 # Pure unit tests for commissioner mixins (no DB needed)
 # ---------------------------------------------------------------------------
 
@@ -546,6 +671,43 @@ class TestRandomSchedulingMixin:
         specs = c.schedule_rounds(ctx)
         assert len(specs) == 0
 
+    def test_skips_until_schedule_interval_minutes_has_elapsed(self) -> None:
+        class C(RandomSchedulingMixin):
+            pass
+
+        c = C()
+        league_id = uuid4()
+        env_config_id = uuid4()
+        bronze = _make_division_snapshot("Bronze", 1, league_id=league_id)
+        memberships = [
+            _make_membership_snapshot(bronze.id, uuid4(), league_id=league_id),
+            _make_membership_snapshot(bronze.id, uuid4(), league_id=league_id),
+        ]
+        recent_round = RoundSnapshot(
+            id=uuid4(),
+            division_id=bronze.id,
+            round_number=1,
+            status="completed",
+            round_config={},
+            created_at=datetime.now(UTC) - timedelta(minutes=9),
+        )
+
+        ctx = ScheduleContext(
+            league=_make_league_snapshot(
+                id=league_id,
+                commissioner_config={
+                    "default_mod_id": _FAKE_MOD_ID,
+                    "default_env_config_id": str(env_config_id),
+                    "schedule_interval_minutes": 10,
+                },
+            ),
+            divisions=[bronze],
+            active_memberships=memberships,
+            recent_rounds=[recent_round],
+        )
+
+        assert c.schedule_rounds(ctx) == []
+
     def test_skips_division_with_fewer_than_2_members(self) -> None:
         class C(RandomSchedulingMixin):
             pass
@@ -583,6 +745,75 @@ class TestRandomSchedulingMixin:
             active_memberships=[],
             recent_rounds=[],
         )
+        assert c.schedule_rounds(ctx) == []
+
+    def test_uses_champion_minimum_and_configured_stages(self) -> None:
+        class C(RandomSchedulingMixin):
+            pass
+
+        c = C()
+        league_id = uuid4()
+        env_config_id = uuid4()
+        bronze = _make_division_snapshot("Bronze", 1, league_id=league_id)
+        champion_ids = [uuid4() for _ in range(8)]
+        memberships = [
+            _make_membership_snapshot(bronze.id, pv, league_id=league_id, is_champion=True) for pv in champion_ids
+        ]
+        memberships.append(_make_membership_snapshot(bronze.id, uuid4(), league_id=league_id, is_champion=False))
+
+        ctx = ScheduleContext(
+            league=_make_league_snapshot(
+                id=league_id,
+                commissioner_config={
+                    "default_mod_id": _FAKE_MOD_ID,
+                    "default_env_config_id": str(env_config_id),
+                    "minimum_champions": 8,
+                    "stages": [
+                        {"label": "Play-ins", "num_episodes": 1, "top_k": 8},
+                        {"label": "Final", "num_episodes": 5},
+                    ],
+                },
+            ),
+            divisions=[bronze],
+            active_memberships=memberships,
+            recent_rounds=[],
+        )
+
+        specs = c.schedule_rounds(ctx)
+
+        assert len(specs) == 1
+        assert [stage.model_dump() for stage in specs[0].round_config.stages or []] == [
+            {"label": "Play-ins", "num_episodes": 1, "min_episodes_per_entrant": None, "top_k": 8},
+            {"label": "Final", "num_episodes": 5, "min_episodes_per_entrant": None, "top_k": None},
+        ]
+
+    def test_skips_when_champions_are_below_minimum(self) -> None:
+        class C(RandomSchedulingMixin):
+            pass
+
+        c = C()
+        league_id = uuid4()
+        env_config_id = uuid4()
+        bronze = _make_division_snapshot("Bronze", 1, league_id=league_id)
+        memberships = [
+            _make_membership_snapshot(bronze.id, uuid4(), league_id=league_id, is_champion=True) for _ in range(7)
+        ]
+        memberships.append(_make_membership_snapshot(bronze.id, uuid4(), league_id=league_id, is_champion=False))
+
+        ctx = ScheduleContext(
+            league=_make_league_snapshot(
+                id=league_id,
+                commissioner_config={
+                    "default_mod_id": _FAKE_MOD_ID,
+                    "default_env_config_id": str(env_config_id),
+                    "minimum_champions": 8,
+                },
+            ),
+            divisions=[bronze],
+            active_memberships=memberships,
+            recent_rounds=[],
+        )
+
         assert c.schedule_rounds(ctx) == []
 
 

@@ -54,6 +54,7 @@ class LeagueSeedSpec(SeedBase):
     commissioner_key: str = Field(min_length=1)
     divisions: tuple[DivisionSeedSpec, ...]
     commissioner_config: dict[str, Any] | None = None
+    rules: dict[str, Any] | None = None
 
 
 class GameSeedSpec(SeedBase):
@@ -64,8 +65,8 @@ class GameSeedSpec(SeedBase):
     leagues: tuple[LeagueSeedSpec, ...]
 
 
-BITWORLD_AMONG_THEM_REFEREE = BitWorldSelfPlayReferee()
-BITWORLD_AMONG_THEM_ENV_NAME = BITWORLD_AMONG_THEM_REFEREE.env_name
+BITWORLD_AMONG_THEM_PRACTICE_REFEREE = BitWorldSelfPlayReferee(num_agents=8)
+BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME = BITWORLD_AMONG_THEM_PRACTICE_REFEREE.env_name
 
 SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
     GameSeedSpec(
@@ -122,17 +123,34 @@ SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
             ModSeedSpec(
                 slug="among-them",
                 name="Among Them",
-                description="5-player BitWorld Among Them self-play.",
-                env_configs=(BITWORLD_AMONG_THEM_ENV_NAME,),
+                description="8-player BitWorld Among Them self-play.",
+                env_configs=(BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME,),
             ),
         ),
         leagues=(
             LeagueSeedSpec(
                 slug="among-them-internal",
                 name="Among Them Internal",
-                description="Internal Among Them league for validating BitWorld tournament flow.",
+                description="Internal Among Them practice league with auto-scheduled champion rounds.",
                 mod_slug="among-them",
-                commissioner_key="manual",
+                commissioner_key="auto",
+                commissioner_config={
+                    "default_env_config_name": BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME,
+                    "default_execution_backend": "dispatch",
+                    "minimum_champions": 8,
+                    "schedule_interval_minutes": 10,
+                    "stages": [
+                        {"label": "Play-ins", "num_episodes": 1, "min_episodes_per_entrant": 3, "top_k": 8},
+                        {"label": "Final", "num_episodes": 5},
+                    ],
+                },
+                rules={
+                    "division_leaderboard": {
+                        "score": "mean_round_score",
+                        "rounds": "completed_round_appearances",
+                        "tiebreaker": "best_single_round_rank",
+                    }
+                },
                 divisions=(DivisionSeedSpec(name="Practice", level=1, description="Internal practice division"),),
             ),
         ),
@@ -149,11 +167,11 @@ def _env_config_payload(spec_name: str) -> tuple[dict[str, Any], str, int]:
         spec = METTAGRID_GAME_SPECS[spec_name]
         return spec.factory(0, spec.num_agents).model_dump(mode="json"), "mettagrid", spec.num_agents
 
-    if spec_name == BITWORLD_AMONG_THEM_ENV_NAME:
+    if spec_name == BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME:
         return (
-            BITWORLD_AMONG_THEM_REFEREE.make_env(0).model_dump(mode="json"),
-            BITWORLD_AMONG_THEM_REFEREE.game_engine,
-            BITWORLD_AMONG_THEM_REFEREE.num_agents,
+            BITWORLD_AMONG_THEM_PRACTICE_REFEREE.make_env(0).model_dump(mode="json"),
+            BITWORLD_AMONG_THEM_PRACTICE_REFEREE.game_engine,
+            BITWORLD_AMONG_THEM_PRACTICE_REFEREE.num_agents,
         )
 
     raise KeyError(f"Unknown v2 seed env config {spec_name!r}")
@@ -246,6 +264,10 @@ async def _ensure_mods_and_env_configs(
             ).scalar_one_or_none()
 
             if existing_mod:
+                if existing_mod.name != mod_spec.name:
+                    existing_mod.name = mod_spec.name
+                if existing_mod.description != mod_spec.description:
+                    existing_mod.description = mod_spec.description
                 mod_id = existing_mod.id
             else:
                 mod = Mod(
@@ -280,15 +302,44 @@ async def _ensure_mods_and_env_configs(
     return mod_ids
 
 
-async def _ensure_leagues(game_spec: GameSeedSpec, game_id: UUID, mod_ids: dict[str, UUID]) -> None:
+def _resolve_league_commissioner_config(
+    league_spec: LeagueSeedSpec,
+    *,
+    mod: Mod,
+    env_config_ids: dict[str, UUID],
+) -> dict[str, Any] | None:
+    if league_spec.commissioner_config is None:
+        return None
+
+    config = dict(league_spec.commissioner_config)
+    default_env_config_name = config.pop("default_env_config_name", None)
+    if default_env_config_name is not None:
+        config["default_mod_id"] = str(mod.mod_id)
+        config["default_env_config_id"] = str(env_config_ids[default_env_config_name])
+    return config
+
+
+async def _ensure_leagues(
+    game_spec: GameSeedSpec,
+    game_id: UUID,
+    mod_ids: dict[str, UUID],
+    env_config_ids: dict[str, UUID],
+) -> None:
     async with db_session() as session:
         for league_spec in game_spec.leagues:
             existing = (
                 await session.execute(select(League).where(League.slug == league_spec.slug))
             ).scalar_one_or_none()
+            expected_mod_id = mod_ids[league_spec.mod_slug]
+            mod = await session.get(Mod, expected_mod_id)
+            assert mod is not None, f"Seed mod {league_spec.mod_slug!r} was not created"
+            commissioner_config = _resolve_league_commissioner_config(
+                league_spec,
+                mod=mod,
+                env_config_ids=env_config_ids,
+            )
 
             if existing:
-                expected_mod_id = mod_ids[league_spec.mod_slug]
                 if existing.game_id != game_id:
                     existing.game_id = game_id
                 if existing.mod_id != expected_mod_id:
@@ -299,18 +350,21 @@ async def _ensure_leagues(game_spec: GameSeedSpec, game_id: UUID, mod_ids: dict[
                     existing.description = league_spec.description
                 if existing.commissioner_key != league_spec.commissioner_key:
                     existing.commissioner_key = league_spec.commissioner_key
-                if existing.commissioner_config != league_spec.commissioner_config:
-                    existing.commissioner_config = league_spec.commissioner_config
+                if existing.commissioner_config != commissioner_config:
+                    existing.commissioner_config = commissioner_config
+                if existing.rules != league_spec.rules:
+                    existing.rules = league_spec.rules
                 league_id = existing.id
             else:
                 league = League(
                     game_id=game_id,
-                    mod_id=mod_ids[league_spec.mod_slug],
+                    mod_id=expected_mod_id,
                     name=league_spec.name,
                     slug=league_spec.slug,
                     description=league_spec.description,
                     commissioner_key=league_spec.commissioner_key,
-                    commissioner_config=league_spec.commissioner_config,
+                    commissioner_config=commissioner_config,
+                    rules=league_spec.rules,
                 )
                 session.add(league)
                 await session.flush()
@@ -343,5 +397,5 @@ async def seed() -> None:
     for game_spec in SEED_GAME_SPECS:
         game_id = await _ensure_game(game_spec)
         mod_ids = await _ensure_mods_and_env_configs(game_spec, game_id, env_config_ids)
-        await _ensure_leagues(game_spec, game_id, mod_ids)
+        await _ensure_leagues(game_spec, game_id, mod_ids, env_config_ids)
     logger.info("v2 seed sync complete")

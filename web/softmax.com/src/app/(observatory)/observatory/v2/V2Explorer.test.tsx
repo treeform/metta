@@ -52,7 +52,10 @@ const FETCH_RESPONSES = new Map<string, unknown>([
   ["/api/observatory/v2/league-submissions", []],
   ["/api/observatory/v2/league-policy-memberships", []],
   ["/api/observatory/v2/competition-events?audience=public&limit=50", []],
-  ["/api/observatory/v2/rounds", []],
+  [
+    "/api/observatory/v2/rounds?limit=200",
+    { entries: [], total_count: 0, limit: 200, offset: 0 },
+  ],
   ["/api/observatory/v2/pools", []],
   ["/api/observatory/v2/episode-requests", []],
 ]);

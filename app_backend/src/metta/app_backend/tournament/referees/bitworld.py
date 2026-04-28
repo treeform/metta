@@ -63,6 +63,12 @@ class BitWorldSelfPlayReferee(RefereeBase):
     matches_per_matchup: int = 2
     max_ticks: int = 10000
 
+    def __init__(self, *, num_agents: int = 5) -> None:
+        assert num_agents > 0, "BitWorldSelfPlayReferee requires at least one agent"
+        self._num_agents = num_agents
+        self._env_name = f"bitworld_{self.game_name}_{num_agents}p"
+        self.description = f"Among Them ({num_agents} players, {num_agents} policies)"
+
     @property
     def num_agents(self) -> int:
         return self._num_agents
