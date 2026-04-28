@@ -144,7 +144,7 @@ def test_curriculum_with_multiple_tasks_runs_both():
 def test_multiprocessing_vecenv_preserves_native_info_dicts():
     env_cfg = MettaGridConfig.EmptyRoom(num_agents=2)
     curriculum = Curriculum(CurriculumEnvConfig(task_generator=SingleTaskGenerator.Config(mg_config=env_cfg)))
-    vecenv = make_vecenv(curriculum, "multiprocessing", num_envs=4, batch_size=4, num_workers=4)
+    vecenv = make_vecenv(curriculum, "multiprocessing", num_envs=2, batch_size=2, num_workers=2)
 
     try:
         vecenv.async_reset(seed=0)
