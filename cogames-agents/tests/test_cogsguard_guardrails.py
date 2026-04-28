@@ -12,14 +12,14 @@ from mettagrid.policy.loader import discover_and_register_policies
 from mettagrid.policy.policy import PolicySpec
 from mettagrid.runner.rollout import run_episode_local
 
-# Official Week-1 acceptance matrix for scripted teammate reliability checks.
-ACCEPTANCE_MISSIONS: tuple[tuple[type, int], ...] = (
-    (PlankyMinerGear, 100),
-    (PlankyScoutExplore, 120),
-    (PlankyScramblerTarget, 140),
-    (PlankyMultiRole, 120),
+# CI smoke coverage for scripted teammate reliability checks. The full stable
+# acceptance matrix belongs in the stable-check jobs, not every Python CI run.
+ACCEPTANCE_CASES: tuple[tuple[type, int, int], ...] = (
+    (PlankyMinerGear, 100, 11),
+    (PlankyScoutExplore, 120, 23),
+    (PlankyScramblerTarget, 140, 42),
+    (PlankyMultiRole, 120, 42),
 )
-ACCEPTANCE_SEEDS: tuple[int, ...] = (11, 23, 42)
 MAX_MOVE_FAIL_RATE = 0.25
 MAX_NOOP_RATE = 0.40
 
@@ -46,8 +46,7 @@ def _run_role_episode(mission_cls: type, *, max_steps: int, seed: int) -> tuple[
     return int(results.steps), agent_stats
 
 
-@pytest.mark.parametrize(("mission_cls", "max_steps"), ACCEPTANCE_MISSIONS)
-@pytest.mark.parametrize("seed", ACCEPTANCE_SEEDS)
+@pytest.mark.parametrize(("mission_cls", "max_steps", "seed"), ACCEPTANCE_CASES)
 def test_role_guardrails_hold_on_week1_acceptance_matrix(
     mission_cls: type,
     max_steps: int,

@@ -1,14 +1,21 @@
 """Tests for recipe discovery without __init__.py files."""
 
+import pytest
+
+from metta.common.tool.recipe import Recipe
 from metta.common.tool.recipe_registry import recipe_registry
 
 
-def test_recipe_discovery_without_init():
-    """Test that recipes are discovered even in subdirectories without __init__.py."""
-    recipe_registry.clear()  # Start fresh
+@pytest.fixture(scope="module")
+def discovered_recipes() -> list[Recipe]:
+    recipe_registry.clear()
     recipe_registry.discover_all()
+    return recipe_registry.get_all()
 
-    recipes = {r.module_name for r in recipe_registry.get_all()}
+
+def test_recipe_discovery_without_init(discovered_recipes: list[Recipe]) -> None:
+    """Test that recipes are discovered even in subdirectories without __init__.py."""
+    recipes = {r.module_name for r in discovered_recipes}
 
     # Should find recipes in subdirectories without __init__.py
     # Should find top-level recipes
@@ -23,11 +30,9 @@ def test_recipe_discovery_without_init():
     )
 
 
-def test_recipe_registry_get_normalizes_paths():
+def test_recipe_registry_get_normalizes_paths(discovered_recipes: list[Recipe]) -> None:
     """Test that RecipeRegistry.get() handles both short and full paths."""
-
-    recipe_registry.clear()
-    recipe_registry.discover_all()
+    assert discovered_recipes
 
     # Should work with full path
     recipe_full = recipe_registry.get("recipes.experiment.episode_runner")
@@ -41,11 +46,9 @@ def test_recipe_registry_get_normalizes_paths():
     assert recipe_full.module_name == recipe_short.module_name
 
 
-def test_recipe_short_name():
+def test_recipe_short_name(discovered_recipes: list[Recipe]) -> None:
     """Test Recipe.short_name property."""
-
-    recipe_registry.clear()
-    recipe_registry.discover_all()
+    assert discovered_recipes
 
     recipe = recipe_registry.get("episode_runner")
     assert recipe is not None

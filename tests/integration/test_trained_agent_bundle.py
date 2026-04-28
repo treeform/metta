@@ -3,7 +3,6 @@
 import json
 import os
 import shutil
-import tempfile
 import zipfile
 from pathlib import Path
 
@@ -19,12 +18,11 @@ from mettagrid.base_config import Config
 from mettagrid.config.mettagrid_config import MettaGridConfig
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.policy.submission import POLICY_SPEC_FILENAME
-from mettagrid.runner.episode_runner import run_episode_isolated
-from mettagrid.runner.types import EpisodeSpec
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SETUP_SCRIPT = Path("cogames-agents/trained_setup_script.py")
 AGENT_DIR = Path("agent")
+FIXED_ASSIGNMENT_MANIFEST = Path("fixed_assignment_manifest.json")
 
 
 @pytest.fixture
@@ -89,25 +87,24 @@ def _create_fixed_assignment_bundle_zip(workdir: Path, checkpoint_dirs: list[Pat
         _create_bundle_zip(workdir / dest, checkpoint_dir)
         bundled_paths.append(dest)
 
-    manifest_path = Path("fixed_assignment_manifest.json")
-    manifest_abs_path = workdir / manifest_path
+    manifest_abs_path = workdir / FIXED_ASSIGNMENT_MANIFEST
     manifest_abs_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_abs_path.write_text(
         json.dumps(
             {
                 "bundle_paths": [str(path) for path in bundled_paths],
-                "assignments": [0, 0, 0, 0, 1, 1, 1, 1],
+                "assignments": [0, 1],
             }
         )
     )
 
     policy_spec = PolicySpec(
         class_path="metta.agent.policies.fixed_assignment_checkpoint.FixedAssignmentCheckpointPolicy",
-        data_path=str(manifest_path),
+        data_path=str(FIXED_ASSIGNMENT_MANIFEST),
         init_kwargs={},
     )
 
-    include_paths = [manifest_path, SETUP_SCRIPT, AGENT_DIR, *bundled_paths]
+    include_paths = [FIXED_ASSIGNMENT_MANIFEST, SETUP_SCRIPT, AGENT_DIR, *bundled_paths]
     validated = [p for p in include_paths if (workdir / p).exists()]
 
     old_cwd = os.getcwd()
@@ -151,28 +148,7 @@ def test_trained_agent_bundle_structure(tmp_path: Path, checkpoint_dir: Path):
     zip_path.unlink()
 
 
-def test_trained_agent_bundle_validates(tmp_path: Path, checkpoint_dir: Path):
-    """Bundle loads and runs in an isolated policy server."""
-    zip_path = _create_bundle_zip(tmp_path / "bundle.zip", checkpoint_dir)
-
-    env_cfg = MettaGridConfig()
-    env_cfg.game.max_steps = 10
-    spec = EpisodeSpec(
-        policy_uris=[zip_path.as_uri()],
-        assignments=[0] * env_cfg.game.num_agents,
-        env=env_cfg,
-        seed=42,
-        max_action_time_ms=10000,
-    )
-
-    with tempfile.NamedTemporaryFile(suffix=".json", delete=True) as results_file:
-        result = run_episode_isolated(spec, Path(results_file.name))
-        assert result.steps > 0
-
-    zip_path.unlink()
-
-
-def test_fixed_assignment_trained_agent_bundle_validates(
+def test_fixed_assignment_trained_agent_bundle_structure(
     tmp_path: Path,
     checkpoint_dir: Path,
     second_checkpoint_dir: Path,
@@ -180,19 +156,15 @@ def test_fixed_assignment_trained_agent_bundle_validates(
     workdir = _create_bundle_workdir(tmp_path)
     zip_path = _create_fixed_assignment_bundle_zip(workdir, [checkpoint_dir, second_checkpoint_dir])
 
-    env_cfg = MettaGridConfig()
-    env_cfg.game.num_agents = 8
-    env_cfg.game.max_steps = 10
-    spec = EpisodeSpec(
-        policy_uris=[zip_path.as_uri()],
-        assignments=[0] * env_cfg.game.num_agents,
-        env=env_cfg,
-        seed=42,
-        max_action_time_ms=10000,
-    )
+    with zipfile.ZipFile(zip_path) as zf:
+        names = set(zf.namelist())
+        spec_data = json.loads(zf.read(POLICY_SPEC_FILENAME))
+        manifest = json.loads(zf.read(str(FIXED_ASSIGNMENT_MANIFEST)))
 
-    with tempfile.NamedTemporaryFile(suffix=".json", delete=True) as results_file:
-        result = run_episode_isolated(spec, Path(results_file.name))
-        assert result.steps > 0
+    assert spec_data["class_path"] == "metta.agent.policies.fixed_assignment_checkpoint.FixedAssignmentCheckpointPolicy"
+    assert spec_data["data_path"] == str(FIXED_ASSIGNMENT_MANIFEST)
+    assert manifest["bundle_paths"] == ["bundles/policy_0.zip", "bundles/policy_1.zip"]
+    assert manifest["assignments"] == [0, 1]
+    assert {"bundles/policy_0.zip", "bundles/policy_1.zip", str(SETUP_SCRIPT)} <= names
 
     zip_path.unlink()

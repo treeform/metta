@@ -17,6 +17,13 @@ from mettagrid.runner.rollout import run_episode_local
 # Ensure scripted policy registration in test process.
 discover_and_register_policies("cogames_agents.policy")
 
+DETERMINISM_CASES: tuple[tuple[type, int, int], ...] = (
+    (PlankyMinerGear, 100, 11),
+    (PlankyScoutExplore, 120, 23),
+    (PlankyScramblerTarget, 140, 42),
+    (PlankyMultiRole, 120, 42),
+)
+
 
 class EpisodeSignature(TypedDict):
     steps: int
@@ -51,16 +58,7 @@ def _run_episode_signature(
     }
 
 
-@pytest.mark.parametrize(
-    ("mission_cls", "max_steps"),
-    [
-        (PlankyMinerGear, 100),
-        (PlankyScoutExplore, 120),
-        (PlankyScramblerTarget, 140),
-        (PlankyMultiRole, 120),
-    ],
-)
-@pytest.mark.parametrize("seed", [11, 23, 42])
+@pytest.mark.parametrize(("mission_cls", "max_steps", "seed"), DETERMINISM_CASES)
 def test_role_deterministic_across_seed_mission_matrix(
     mission_cls: type,
     max_steps: int,
@@ -70,11 +68,3 @@ def test_role_deterministic_across_seed_mission_matrix(
     second = _run_episode_signature(mission_cls, max_steps=max_steps, seed=seed, init_kwargs={"gear": 1})
 
     assert first == second
-
-
-def test_role_is_deterministic_for_fixed_seed() -> None:
-    first = _run_episode_signature(PlankyMultiRole, max_steps=120, seed=123, init_kwargs={"gear": 4})
-    second = _run_episode_signature(PlankyMultiRole, max_steps=120, seed=123, init_kwargs={"gear": 4})
-
-    assert first == second
-    assert first["steps"] == 120

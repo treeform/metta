@@ -26,6 +26,7 @@ def _load_report_module():
     return module
 
 
+@cache
 def _gap_filler_role_switch_metrics(*, seed: int = 42, max_steps: int = 240):
     report = _load_report_module()
     mission = PlankyMultiRole()

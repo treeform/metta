@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import subprocess
-import sys
-
 import pytest
 
 from devops.stable.function_checks import softmaxdotcom as health_recipe
 from devops.stable.stable_check_context import StableCheckContext
+from devops.stable.stable_check_registry import discover_stable_checks
 
 
 class _FakeResponse:
@@ -109,17 +107,6 @@ def test_alignmentleague_healthcheck_fails_when_seasons_empty(monkeypatch: pytes
 
 
 def test_stable_discovery_includes_alignmentleague_health_check() -> None:
-    probe = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            (
-                "from devops.stable.stable_check_registry import discover_stable_checks; "
-                "print([config.name for config in discover_stable_checks()])"
-            ),
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    assert "softmaxdotcom.healthcheck" in probe.stdout
+    names = {config.name for config in discover_stable_checks()}
+
+    assert "softmaxdotcom.healthcheck" in names
