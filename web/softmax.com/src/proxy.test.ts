@@ -93,4 +93,28 @@ describe("observatory proxy auth gate", () => {
       "https://softmax.com/sign-in?redirect_url=%2Fobservatory%2Fhome%3Ftab%3Doverview",
     );
   });
+
+  it("protects the private play.md prompt while leaving public play.md static", async () => {
+    auth.mockImplementation(
+      (handler: (request: NextRequest) => Promise<Response>) => {
+        return (request: NextRequest) =>
+          handler(Object.assign(request, { auth: null }));
+      },
+    );
+    const { config, default: proxy } = await import("./proxy");
+
+    expect(config.matcher).toContain("/private_play.md");
+    expect(config.matcher).not.toContain("/play.md");
+
+    const response = await proxy(
+      new NextRequest("https://softmax.com/private_play.md"),
+      {} as never,
+    );
+    expect(response).toBeInstanceOf(Response);
+
+    expect(response!.status).toBe(307);
+    expect(response!.headers.get("location")).toBe(
+      "https://softmax.com/sign-in?redirect_url=%2Fprivate_play.md",
+    );
+  });
 });
