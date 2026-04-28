@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from uuid import UUID
-
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func
@@ -11,17 +8,16 @@ from sqlmodel import select
 
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
-from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.v2.api_types import V2CreateRoundRequest
 from metta.app_backend.v2.commissioners import RoundSchedulingConfig, V2RoundConfig
+from metta.app_backend.v2.leaderboards import load_division_leaderboard_snapshot
 from metta.app_backend.v2.models import (
     Division,
     DivisionId,
     LeaderboardEntryPublic,
-    LeaderboardRecentRoundPublic,
     League,
     LeagueId,
     Mod,
@@ -70,16 +66,6 @@ _ROUND_RESULT_EAGER = (
     selectinload(RoundResult.policy_version).selectinload(PolicyVersion.policy),
     selectinload(RoundResult.policy_version).selectinload(PolicyVersion.player),
 )
-
-DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW = 20
-
-
-@dataclass
-class _LeaderboardAgg:
-    player_id: PlayerId
-    player_name: str | None
-    policy_version_ids: set[UUID]
-    scores: list[float]
 
 
 @router.get("/rounds", response_model=RoundListPublic)
@@ -288,112 +274,18 @@ async def get_division_leaderboard(
 ) -> list[LeaderboardEntryPublic]:
     division = await _get_division(division_id)
     async with db_session(read_only=True) as session:
-        completed_rounds = list(
-            (
-                await session.execute(
-                    select(Round)
-                    .where(Round.division_id == division.id)
-                    .where(Round.status == RoundStatus.completed)
-                    .order_by(Round.round_number.desc())
-                    .limit(DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW)
-                )
-            )
-            .scalars()
-            .all()
+        snapshots = await load_division_leaderboard_snapshot(
+            session,
+            division_id=division.id,
+            include_recent_rounds=include_recent_rounds,
         )
-        completed_round_ids = [round_row.id for round_row in completed_rounds]
-
-        recent_rounds: list[Round] = []
-        if include_recent_rounds > 0:
-            recent_rounds = list(
-                (
-                    await session.execute(
-                        select(Round)
-                        .where(Round.division_id == division.id)
-                        .order_by(Round.round_number.desc())
-                        .limit(include_recent_rounds)
-                    )
-                )
-                .scalars()
-                .all()
-            )
-
-        if not completed_round_ids and not recent_rounds:
-            return []
-
-        scored_round_ids = list({*completed_round_ids, *{r.id for r in recent_rounds}})
-        result_rows = []
-        if scored_round_ids:
-            result_rows = (
-                await session.execute(
-                    select(RoundResult, PolicyVersion, Player)
-                    .join(PolicyVersion, PolicyVersion.id == RoundResult.policy_version_id)
-                    .outerjoin(Player, Player.player_id == PolicyVersion.player_id)
-                    .where(RoundResult.round_id.in_(scored_round_ids))
-                )
-            ).all()
-
-    completed_set = set(completed_round_ids)
-    aggs: dict[PlayerId, _LeaderboardAgg] = {}
-    for result, policy_version, player in result_rows:
-        if result.round_id not in completed_set:
-            continue
-        player_id = policy_version.player_id
-        if player_id is None:
-            continue
-        if player_id not in aggs:
-            aggs[player_id] = _LeaderboardAgg(
-                player_id=player_id,
-                player_name=None if player is None else player.name,
-                policy_version_ids=set(),
-                scores=[],
-            )
-        aggs[player_id].policy_version_ids.add(policy_version.id)
-        aggs[player_id].scores.append(result.score)
-
-    # Index per-round ranks so we can attach recent_rounds to each entry.
-    # Keyed by (round_id, policy_version_id) → rank.
-    ranks_by_round_and_pv: dict[tuple[UUID, UUID], int] = {}
-    for result, policy_version, _player in result_rows:
-        ranks_by_round_and_pv[(result.round_id, policy_version.id)] = result.rank
-
-    def build_recent_rounds(policy_version_ids: set[UUID]) -> list[LeaderboardRecentRoundPublic] | None:
-        if not recent_rounds:
-            return None
-        out: list[LeaderboardRecentRoundPublic] = []
-        for r in recent_rounds:
-            # If multiple of the player's policy_versions appeared in the same
-            # round, take the best (lowest) rank.
-            ranks = [
-                ranks_by_round_and_pv[(r.id, pv)] for pv in policy_version_ids if (r.id, pv) in ranks_by_round_and_pv
-            ]
-            out.append(
-                LeaderboardRecentRoundPublic(
-                    id=r.round_id,
-                    round_number=r.round_number,
-                    status=r.status,
-                    rank=min(ranks) if ranks else None,
-                    started_at=r.started_at,
-                    completed_at=r.completed_at,
-                )
-            )
-        return out
-
-    entries = [
+    return [
         LeaderboardEntryPublic(
-            player_id=agg.player_id,
-            player_name=agg.player_name,
-            avg_score=sum(agg.scores) / len(agg.scores),
-            rounds_played=len(agg.scores),
-            recent_rounds=build_recent_rounds(agg.policy_version_ids),
+            player_id=snapshot.player_id,
+            player_name=snapshot.player_name,
+            avg_score=snapshot.avg_score,
+            rounds_played=snapshot.rounds_played,
+            recent_rounds=snapshot.recent_rounds,
         )
-        for agg in aggs.values()
+        for snapshot in snapshots
     ]
-    entries.sort(
-        key=lambda entry: (
-            -entry.avg_score,
-            entry.player_name or "",
-            str(entry.player_id),
-        )
-    )
-    return entries

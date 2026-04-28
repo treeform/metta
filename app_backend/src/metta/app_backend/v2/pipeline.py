@@ -56,7 +56,8 @@ from metta.app_backend.v2.commissioners import (
     is_registered_commissioner,
 )
 from metta.app_backend.v2.episode_requests import build_episode_job_spec, dispatch_episode_requests
-from metta.app_backend.v2.events import load_division_player_rankings, record_round_completed_event
+from metta.app_backend.v2.events import record_round_completed_event
+from metta.app_backend.v2.leaderboards import load_division_leaderboard_snapshot
 from metta.app_backend.v2.league_policy_memberships import (
     create_league_policy_membership,
     move_membership_to_division,
@@ -698,7 +699,7 @@ async def _execute_round(round_id: UUID) -> None:
             pools=existing_pools,
             all_pool_entries=all_pool_entries,
         )
-        before_rankings = await load_division_player_rankings(session, division_id=division_id)
+        before_rankings = await load_division_leaderboard_snapshot(session, division_id=division_id)
 
         for result in finalization.results:
             session.add(
