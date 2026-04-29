@@ -724,6 +724,65 @@ def test_v2_league_policy_membership_and_episode_request_flow(
     asyncio.run(verify_dispatched_jobs())
 
 
+def test_v2_player_auth_submits_and_scopes_episode_requests(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(
+        test_client,
+        softmax_headers,
+        seeded_v2_dependencies["env_config_id"],
+        league_public=True,
+    )
+    other_policy = asyncio.run(_create_policy_version("debug_user_id"))
+    player_headers = _login_player_headers(test_client, softmax_headers, seeded_v2_dependencies["player_id"])
+
+    own_response = test_client.post(
+        "/v2/episode-requests",
+        headers=player_headers,
+        json={
+            "mod_id": graph["mod_id"],
+            "policy_version_ids": [seeded_v2_dependencies["policy_version_id"]],
+            "requested_seed": 42,
+        },
+    )
+    assert own_response.status_code == 200, own_response.text
+    own_episode_request_id = own_response.json()[0]["id"]
+
+    mismatched_response = test_client.post(
+        "/v2/episode-requests",
+        headers=player_headers,
+        json={
+            "mod_id": graph["mod_id"],
+            "policy_version_ids": [other_policy["policy_version_id"]],
+            "requested_seed": 43,
+        },
+    )
+    assert mismatched_response.status_code == 403, mismatched_response.text
+
+    other_response = test_client.post(
+        "/v2/episode-requests",
+        headers=softmax_headers,
+        json={
+            "mod_id": graph["mod_id"],
+            "policy_version_ids": [other_policy["policy_version_id"]],
+            "requested_seed": 44,
+        },
+    )
+    assert other_response.status_code == 200, other_response.text
+    other_episode_request_id = other_response.json()[0]["id"]
+
+    listed_response = test_client.get("/v2/episode-requests", headers=player_headers)
+    assert listed_response.status_code == 200, listed_response.text
+    listed_ids = {episode_request["id"] for episode_request in listed_response.json()}
+    assert own_episode_request_id in listed_ids
+    assert other_episode_request_id not in listed_ids
+
+    other_detail = test_client.get(f"/v2/episode-requests/{other_episode_request_id}", headers=player_headers)
+    assert other_detail.status_code == 404, other_detail.text
+
+
 def test_v2_write_routes_reject_client_workflow_fields(
     test_client: TestClient,
     softmax_headers: dict[str, str],

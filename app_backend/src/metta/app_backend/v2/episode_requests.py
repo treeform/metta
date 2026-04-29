@@ -10,12 +10,13 @@ from sqlmodel import select
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false, reportAssignmentType=false
 # SQLModel query fields are typed as plain Python values, which causes false positives
 # on join()/where()/order_by()/in_() expressions in query-heavy modules.
-from metta.app_backend.auth import AuthContext
+from metta.app_backend.auth import AuthContext, can_access_team_routes
 from metta.app_backend.clients.stats_client import StatsClient
 from metta.app_backend.database import db_session
 from metta.app_backend.episode_runner_images import get_episode_runner_image_for_compat
 from metta.app_backend.models.episodes import Episode, EpisodeJob, EpisodePolicy, EpisodePolicyMetric
 from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest, JobRequestCreate, JobStatus, JobType
+from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.tournament.settings import settings
@@ -301,6 +302,20 @@ async def create_user_episode_requests(
             )
 
         ordered_policies = [policy_by_id[policy_version_id] for policy_version_id in request.policy_version_ids]
+        if not can_access_team_routes(user):
+            if user.is_player:
+                assert user.subject_id is not None, "player principals must carry subject_id"
+                player_id = PlayerId.validate(user.subject_id)
+                for policy_version, _ in ordered_policies:
+                    if policy_version.player_id != player_id:
+                        raise HTTPException(
+                            status_code=403,
+                            detail=f"Policy version {policy_version.id} is not assigned to authenticated player",
+                        )
+            else:
+                for policy_version, policy in ordered_policies:
+                    if policy.user_id != user.id:
+                        raise HTTPException(status_code=403, detail=f"Policy version {policy_version.id} is not yours")
         for policy_version, _ in ordered_policies:
             if not policy_version.s3_path:
                 raise HTTPException(status_code=400, detail=f"Policy version {policy_version.id} has no s3_path")
