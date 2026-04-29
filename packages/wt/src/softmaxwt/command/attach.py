@@ -10,15 +10,6 @@ from softmaxwt.shells import ShellType
 from softmaxwt.worktree import complete_worktree_name, git_root
 
 
-def _infer_worktree_name() -> str | None:
-    """If cwd is inside .worktrees/<name>, return <name>."""
-    cwd = Path.cwd()
-    for parent in [cwd, *cwd.parents]:
-        if parent.parent.name == ".worktrees":
-            return parent.name
-    return None
-
-
 @app.command()
 def attach(
     name: Optional[str] = typer.Argument(
@@ -41,7 +32,11 @@ def attach(
 ):
     """Attach to a worktree session."""
     if name is None:
-        name = _infer_worktree_name()
+        cwd = Path.cwd()
+        name = next(
+            (parent.name for parent in (cwd, *cwd.parents) if parent.parent.name == ".worktrees"),
+            None,
+        )
         if name is None:
             typer.echo("Not inside a worktree — please specify a name.")
             raise typer.Exit(1)
