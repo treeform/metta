@@ -11,6 +11,7 @@ from sqlmodel import select
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportOptionalMemberAccess=false
 # SQLModel relationship/query typing produces false positives in join()/order_by()/in_() assertions.
+from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner import episode_recording as episode_recording_module
 from metta.app_backend.models.episodes import Episode, EpisodeJob, EpisodePolicy, EpisodePolicyMetric
@@ -18,6 +19,7 @@ from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest, J
 from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
+from metta.app_backend.test_support.client_adapter import get_user_headers
 from metta.app_backend.v2 import pipeline
 from metta.app_backend.v2.episode_requests import (
     build_episode_job_spec,
@@ -91,12 +93,13 @@ def _create_core_graph(
     test_client: TestClient,
     headers: dict[str, str],
     env_config_id: str,
+    name_suffix: str = "",
     league_public: bool = False,
 ) -> dict[str, str]:
     game = test_client.post(
         "/v2/games",
         headers=headers,
-        json={"name": "Arena Prime", "description": "Core game"},
+        json={"name": f"Arena Prime{name_suffix}", "description": "Core game"},
     )
     assert game.status_code == 200, game.text
     game_id = game.json()["id"]
@@ -104,7 +107,7 @@ def _create_core_graph(
     mod = test_client.post(
         "/v2/mods",
         headers=headers,
-        json={"game_id": game_id, "name": "Standard Rules"},
+        json={"game_id": game_id, "name": f"Standard Rules{name_suffix}"},
     )
     assert mod.status_code == 200, mod.text
     mod_id = mod.json()["id"]
@@ -125,7 +128,7 @@ def _create_core_graph(
         json={
             "game_id": game_id,
             "mod_id": mod_id,
-            "name": "Arena League",
+            "name": f"Arena League{name_suffix}",
             "commissioner_key": "manual",
         },
     )
@@ -137,7 +140,7 @@ def _create_core_graph(
     division = test_client.post(
         "/v2/divisions",
         headers=headers,
-        json={"league_id": league_id, "name": "Alpha", "level": 1},
+        json={"league_id": league_id, "name": f"Alpha{name_suffix}", "level": 1},
     )
     assert division.status_code == 200, division.text
     division_id = division.json()["id"]
@@ -150,13 +153,6 @@ def _create_core_graph(
     }
 
 
-async def _set_league_public(league_id: str, public: bool) -> None:
-    async with db_session() as session:
-        league = (await session.execute(select(League).where(League.league_id == league_id))).scalar_one()
-        league.public = public
-        await session.commit()
-
-
 def _player_headers(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
@@ -165,6 +161,13 @@ def _login_player_headers(test_client: TestClient, softmax_headers: dict[str, st
     login_response = test_client.post(f"/players/{player_id}/login", headers=softmax_headers)
     assert login_response.status_code == 200, login_response.text
     return _player_headers(login_response.json()["token"])
+
+
+async def _set_league_public(league_id: str, public: bool) -> None:
+    async with db_session() as session:
+        league = (await session.execute(select(League).where(League.league_id == league_id))).scalar_one()
+        league.public = public
+        await session.commit()
 
 
 async def _create_player(owner_user_id: str) -> dict[str, str]:
@@ -310,6 +313,7 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
     assert mod.description == "8-player, 2-imposter BitWorld Among Them self-play."
     assert league.game_id == game.id
     assert league.mod_id == mod.id
+    assert league.public is True
     assert league.commissioner_key == "auto"
     assert league.commissioner_config == {
         "default_mod_id": str(mod.mod_id),
@@ -335,6 +339,143 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
     assert env_config.num_agents == 8
     assert env_config.config["game"]["num_agents"] == 8
     assert env_config.config["game"]["bitworld"] == {"imposterCount": 2}
+
+
+def test_v2_external_users_only_see_public_league_uploads(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    public_graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"], " Public")
+    private_graph = _create_core_graph(
+        test_client, softmax_headers, seeded_v2_dependencies["env_config_id"], " Private"
+    )
+    asyncio.run(_set_league_public(public_graph["league_id"], True))
+    duplicate_public_league = test_client.post(
+        "/v2/leagues",
+        headers=softmax_headers,
+        json={
+            "game_id": public_graph["game_id"],
+            "mod_id": public_graph["mod_id"],
+            "name": "Arena League Public Duplicate",
+            "commissioner_key": "manual",
+        },
+    )
+    assert duplicate_public_league.status_code == 200, duplicate_public_league.text
+    asyncio.run(_set_league_public(duplicate_public_league.json()["id"], True))
+
+    private_policy = asyncio.run(_create_policy_version("debug_user_id"))
+
+    public_submission = test_client.post(
+        "/v2/league-submissions",
+        headers=softmax_headers,
+        json={
+            "league_id": public_graph["league_id"],
+            "policy_version_id": seeded_v2_dependencies["policy_version_id"],
+        },
+    )
+    assert public_submission.status_code == 200, public_submission.text
+
+    private_submission = test_client.post(
+        "/v2/league-submissions",
+        headers=softmax_headers,
+        json={
+            "league_id": private_graph["league_id"],
+            "policy_version_id": private_policy["policy_version_id"],
+            "player_id": private_policy["player_id"],
+        },
+    )
+    assert private_submission.status_code == 200, private_submission.text
+
+    public_membership = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": public_graph["league_id"],
+            "division_id": public_graph["division_id"],
+            "policy_version_id": seeded_v2_dependencies["policy_version_id"],
+        },
+    )
+    assert public_membership.status_code == 200, public_membership.text
+
+    private_membership = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": private_graph["league_id"],
+            "division_id": private_graph["division_id"],
+            "policy_version_id": private_policy["policy_version_id"],
+        },
+    )
+    assert private_membership.status_code == 200, private_membership.text
+
+    external_headers = get_user_headers(
+        AuthContext(id="debug_user_id", email="external@example.com", is_softmax_team_member=False)
+    )
+    hidden_policy = asyncio.run(_create_policy_version("debug_user_id"))
+    hidden_submission = test_client.post(
+        "/v2/league-submissions",
+        headers=external_headers,
+        json={
+            "league_id": private_graph["league_id"],
+            "policy_version_id": hidden_policy["policy_version_id"],
+            "player_id": hidden_policy["player_id"],
+        },
+    )
+    assert hidden_submission.status_code == 404, hidden_submission.text
+
+    leagues_response = test_client.get("/v2/leagues", headers=external_headers)
+    assert leagues_response.status_code == 200, leagues_response.text
+    assert {league["id"] for league in leagues_response.json()} == {
+        public_graph["league_id"],
+        duplicate_public_league.json()["id"],
+    }
+
+    games_response = test_client.get("/v2/games", headers=external_headers)
+    assert games_response.status_code == 200, games_response.text
+    assert {game["id"] for game in games_response.json()} == {public_graph["game_id"]}
+
+    mods_response = test_client.get("/v2/mods", headers=external_headers)
+    assert mods_response.status_code == 200, mods_response.text
+    assert {mod["id"] for mod in mods_response.json()} == {public_graph["mod_id"]}
+
+    game_response = test_client.get(f"/v2/games/{public_graph['game_id']}", headers=external_headers)
+    assert game_response.status_code == 200, game_response.text
+    assert game_response.json()["id"] == public_graph["game_id"]
+
+    mod_response = test_client.get(f"/v2/mods/{public_graph['mod_id']}", headers=external_headers)
+    assert mod_response.status_code == 200, mod_response.text
+    assert mod_response.json()["id"] == public_graph["mod_id"]
+
+    env_config_response = test_client.get(
+        f"/v2/env-configs/{seeded_v2_dependencies['env_config_id']}",
+        headers=external_headers,
+    )
+    assert env_config_response.status_code == 200, env_config_response.text
+    assert env_config_response.json()["id"] == seeded_v2_dependencies["env_config_id"]
+
+    divisions_response = test_client.get("/v2/divisions", headers=external_headers)
+    assert divisions_response.status_code == 200, divisions_response.text
+    assert {division["id"] for division in divisions_response.json()} == {public_graph["division_id"]}
+
+    submissions_response = test_client.get("/v2/league-submissions", headers=external_headers)
+    assert submissions_response.status_code == 200, submissions_response.text
+    assert {submission["league"]["id"] for submission in submissions_response.json()} == {public_graph["league_id"]}
+
+    memberships_response = test_client.get("/v2/league-policy-memberships", headers=external_headers)
+    assert memberships_response.status_code == 200, memberships_response.text
+    assert {membership["league"]["id"] for membership in memberships_response.json()} == {public_graph["league_id"]}
+
+    for path in (
+        "/v2/env-configs",
+        "/v2/mod-env-configs",
+        "/v2/competition-events?audience=public&limit=50",
+        "/v2/rounds?limit=200",
+        "/v2/pools?limit=200",
+        "/v2/episode-requests?limit=200",
+    ):
+        response = test_client.get(path, headers=external_headers)
+        assert response.status_code == 200, response.text
 
 
 @pytest.mark.parametrize("game_engine", ["mettagrid", "bitworld"])
