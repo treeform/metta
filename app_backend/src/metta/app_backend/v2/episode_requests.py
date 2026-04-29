@@ -163,7 +163,9 @@ def _resolve_episode_request_status(
     return rollup_episode_request_status(job_status)
 
 
-async def _load_pending_episode_request_specs(request_ids: list[UUID]) -> list[tuple[UUID, dict[str, Any]]]:
+async def _load_pending_episode_request_specs(
+    request_ids: list[UUID],
+) -> list[tuple[UUID, dict[str, Any]]]:
     async with db_session(read_only=True) as session:
         request_rows = (
             await session.execute(
@@ -216,14 +218,25 @@ async def _load_pending_episode_request_specs(request_ids: list[UUID]) -> list[t
     return pending_specs
 
 
-async def submit_episode_jobs(job_specs: list[dict[str, Any]]) -> list[UUID]:
-    if not job_specs:
+def episode_request_idempotency_key(request_id: UUID) -> str:
+    return f"v2:episode-request:{request_id}"
+
+
+async def submit_episode_jobs(request_specs: list[tuple[UUID, dict[str, Any]]]) -> list[UUID]:
+    if not request_specs:
         return []
     stats_client = StatsClient(settings.STATS_SERVER_URI, machine_token=settings.MACHINE_TOKEN)
     try:
         return await asyncio.to_thread(
             stats_client.create_jobs,
-            [JobRequestCreate(job_type=JobType.episode, job=spec) for spec in job_specs],
+            [
+                JobRequestCreate(
+                    job_type=JobType.episode,
+                    job=spec,
+                    idempotency_key=episode_request_idempotency_key(request_id),
+                )
+                for request_id, spec in request_specs
+            ],
         )
     finally:
         stats_client.close()
@@ -234,7 +247,7 @@ async def dispatch_episode_requests(request_ids: list[UUID]) -> None:
     if not request_specs:
         return
 
-    job_ids = await submit_episode_jobs([job_spec for _, job_spec in request_specs])
+    job_ids = await submit_episode_jobs(request_specs)
 
     async with db_session() as session:
         ep_requests = (

@@ -903,8 +903,6 @@ async def _execute_pool(
 
         await session.commit()
         if execution_backend != RoundExecutionBackend.mock:
-            # TODO: When /jobs/batch supports idempotency keys, use episode_request_id
-            # so a crash after remote job creation cannot duplicate jobs.
             await dispatch_episode_requests([ep_request.id for ep_request in existing_ep_requests])
             return
 
@@ -969,8 +967,6 @@ async def _execute_pool(
         ]
         if pending_dispatch_request_ids:
             await session.commit()
-            # TODO: When /jobs/batch supports idempotency keys, use episode_request_id
-            # so a crash after remote job creation cannot duplicate jobs.
             await dispatch_episode_requests(pending_dispatch_request_ids)
     session.expire_all()
     fresh_ep_requests = await _load_pool_episode_requests(session, pool_internal_id)

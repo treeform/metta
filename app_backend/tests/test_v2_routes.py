@@ -22,6 +22,7 @@ from metta.app_backend.v2 import pipeline
 from metta.app_backend.v2.episode_requests import (
     build_episode_job_spec,
     dispatch_episode_requests,
+    episode_request_idempotency_key,
     resolve_episode_request_runtimes,
 )
 from metta.app_backend.v2.models import (
@@ -387,6 +388,29 @@ def test_v2_episode_job_spec_omits_unassigned_policy_uris() -> None:
     assert job_spec["assignments"] == [0, 1, 0, 1]
 
 
+def test_v2_episode_job_spec_keeps_idempotency_out_of_runner_payload() -> None:
+    episode_request_id = uuid4()
+    env_config = MettagridEnvConfig(
+        config_hash="idempotency-runner-payload",
+        config={"game": {"num_agents": 1}},
+        game_engine="mettagrid",
+        name="idempotency_runner_payload",
+        compat_version=get_compat_version(),
+        num_agents=1,
+    )
+
+    job_spec = build_episode_job_spec(
+        env_config=env_config,
+        policy_version_ids=[uuid4()],
+        seed=11,
+        assignments=[0],
+        episode_tags={"episode_request_id": str(episode_request_id)},
+    )
+
+    assert job_spec["episode_tags"]["episode_request_id"] == str(episode_request_id)
+    assert "idempotency_key" not in job_spec
+
+
 async def _get_policy_version_player_id(policy_version_id: str) -> str | None:
     async with db_session(read_only=True) as session:
         pv = (
@@ -719,6 +743,9 @@ def test_v2_league_policy_membership_and_episode_request_flow(
                 assert job.status == JobStatus.dispatched
                 assert job.job["assignments"] == [0, 0, 0, 0]
                 assert job.job["env"]["game"]["max_steps"] == 500
+                assert job.job["episode_tags"] == {}
+                assert job.idempotency_key == episode_request_idempotency_key(req.id)
+                assert "idempotency_key" not in job.job
                 assert "max_steps" not in job.job
 
     asyncio.run(verify_dispatched_jobs())
@@ -2756,6 +2783,9 @@ def test_v2_dispatch_round_runner_reuses_persisted_episode_requests(
             job = await session.get(JobRequest, job_id)
             assert job is not None
             assert job.status == JobStatus.dispatched
+            assert job.idempotency_key == episode_request_idempotency_key(second_requests[0].id)
+            assert "idempotency_key" not in job.job
+            assert "episode_request_id" not in job.job["episode_tags"]
 
     asyncio.run(verify_dispatched_job(second_requests[0].job_request_id))
 
