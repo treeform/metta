@@ -2,6 +2,8 @@ import json
 from unittest.mock import MagicMock
 from uuid import uuid4
 
+from kubernetes.client.rest import ApiException  # type: ignore[attr-defined]
+
 from metta.app_backend.job_runner import dispatcher
 from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.models.job_request import JobRequest, JobType
@@ -57,6 +59,27 @@ def test_create_episode_job_presigns_runner_artifacts(monkeypatch, mock_k8s_clie
     put_body = json.loads(s3_client.put_object.call_args.kwargs["Body"].decode("utf-8"))
     assert put_body["policy_uris"] == ["presigned://get/observatory-private/cogames/submissions/policy.zip"]
     assert put_body["policy_names"] == ["alpha:v7"]
+
+
+def test_create_episode_job_treats_existing_k8s_job_as_dispatched(monkeypatch, mock_k8s_client):
+    monkeypatch.setenv("POLICY_S3_BUCKET", "observatory-private")
+    monkeypatch.setenv("EVAL_S3_BUCKET", "observatory-private")
+    get_dispatch_config.cache_clear()
+
+    s3_client = MagicMock()
+    monkeypatch.setattr(dispatcher.boto3, "client", lambda *args, **kwargs: s3_client)
+    monkeypatch.setattr(
+        dispatcher,
+        "presign_operation",
+        lambda operation, bucket, key, expiration, presign_client: f"presigned://{operation}/{bucket}/{key}",
+    )
+    mock_k8s_client.create_namespaced_job.side_effect = ApiException(status=409, reason="AlreadyExists")
+
+    job = _make_job_request()
+
+    assert dispatcher.create_episode_job(job, policy_s3_keys={0: "cogames/submissions/policy.zip"}) == (
+        f"job-{job.id.hex[:8]}"
+    )
 
 
 def test_build_presign_s3_client_uses_web_identity_for_current_role(monkeypatch, tmp_path):

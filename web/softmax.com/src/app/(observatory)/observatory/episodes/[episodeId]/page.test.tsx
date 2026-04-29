@@ -89,6 +89,7 @@ function buildRepo(isSoftmaxTeamMember: boolean, gameEngine = "mettagrid") {
     completed_at: "2026-04-10T12:00:03Z",
     worker: "episode-worker",
     job: { game_engine: gameEngine },
+    idempotency_key: null,
     result: null,
     error: null,
     error_type: null,

@@ -2856,6 +2856,8 @@ export interface components {
       job: {
         [key: string]: unknown;
       };
+      /** Idempotency Key */
+      idempotency_key: string | null;
       status: components["schemas"]["JobStatus"];
       /**
        * Created At

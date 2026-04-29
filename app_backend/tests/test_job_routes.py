@@ -1,12 +1,16 @@
+import asyncio
 from unittest.mock import AsyncMock, patch
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from pydantic import ValidationError
 
 from metta.app_backend.clients.stats_client import StatsClient
+from metta.app_backend.database import db_session
 from metta.app_backend.episode_runner_images import build_episode_runner_compat_image
-from metta.app_backend.models.job_request import JobRequestCreate, JobRequestUpdate, JobStatus, JobType
+from metta.app_backend.models.job_request import JobRequest, JobRequestCreate, JobRequestUpdate, JobStatus, JobType
+from metta.app_backend.routes import job_routes
 
 
 class TestEpisodeJobRoutes:
@@ -74,6 +78,186 @@ class TestEpisodeJobRoutes:
                     "seed": 42,
                 },
             )
+
+    def test_create_jobs_reuses_idempotency_key(self, stats_client: StatsClient):
+        idempotency_key = f"test-job-{uuid4()}"
+        job = JobRequestCreate(
+            job_type=JobType.episode,
+            idempotency_key=idempotency_key,
+            job={
+                "assignments": [0],
+                "env": {"game": {"num_agents": 1}},
+                "seed": 42,
+            },
+        )
+
+        first_job_ids = stats_client.create_jobs([job])
+        second_job_ids = stats_client.create_jobs([job.model_copy(deep=True)])
+
+        assert second_job_ids == first_job_ids
+        stored_job = stats_client.get_job(first_job_ids[0])
+        assert stored_job.idempotency_key == idempotency_key
+        assert "idempotency_key" not in stored_job.job
+
+    def test_create_jobs_rejects_duplicate_idempotency_key_in_same_batch(self, stats_client: StatsClient):
+        idempotency_key = f"test-job-{uuid4()}"
+        job = JobRequestCreate(
+            job_type=JobType.episode,
+            idempotency_key=idempotency_key,
+            job={
+                "assignments": [0],
+                "env": {"game": {"num_agents": 1}},
+                "seed": 42,
+            },
+        )
+
+        with pytest.raises(httpx.HTTPStatusError) as exc_info:
+            stats_client.create_jobs([job, job.model_copy(deep=True)])
+
+        assert exc_info.value.response.status_code == 400
+        assert "unique within a batch" in exc_info.value.response.json()["detail"]
+
+    def test_create_jobs_records_transition_for_each_dispatched_job(
+        self, stats_client: StatsClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        transitions = []
+
+        class Metrics:
+            def record_transition(self, *args, **kwargs):
+                transitions.append((args, kwargs))
+
+        monkeypatch.setattr(job_routes, "get_job_metrics", Metrics)
+
+        job = JobRequestCreate(
+            job_type=JobType.episode,
+            job={
+                "assignments": [0],
+                "env": {"game": {"num_agents": 1}},
+                "seed": 42,
+            },
+        )
+
+        job_ids = stats_client.create_jobs([job, job.model_copy(deep=True)])
+
+        assert len(job_ids) == 2
+        assert len(transitions) == 2
+        assert {kwargs["job"].id for _, kwargs in transitions} == set(job_ids)
+        assert all(kwargs["from_status"] == JobStatus.pending for _, kwargs in transitions)
+        assert all(kwargs["to_status"] == JobStatus.dispatched for _, kwargs in transitions)
+
+    def test_create_jobs_dispatches_pending_idempotency_retry(
+        self, stats_client: StatsClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        idempotency_key = f"test-job-{uuid4()}"
+        job = JobRequestCreate(
+            job_type=JobType.episode,
+            idempotency_key=idempotency_key,
+            job={
+                "assignments": [0],
+                "env": {"game": {"num_agents": 1}},
+                "seed": 42,
+            },
+        )
+
+        async def create_pending_job() -> UUID:
+            async with db_session() as session:
+                db_job = JobRequest(
+                    job_type=JobType.episode,
+                    idempotency_key=job.idempotency_key,
+                    job=job.job,
+                    user_id="test-user",
+                )
+                session.add(db_job)
+                await session.commit()
+                return db_job.id
+
+        pending_job_id = asyncio.run(create_pending_job())
+        dispatch_calls: list[UUID] = []
+        dispatch_statuses: list[JobStatus] = []
+        transitions = []
+
+        def record_dispatch(
+            db_job: JobRequest,
+            policy_s3_keys: dict | None = None,
+            policy_version_ids: dict | None = None,
+        ):
+            async def stored_status() -> JobStatus:
+                async with db_session(read_only=True) as session:
+                    stored = await session.get(JobRequest, db_job.id)
+                    assert stored is not None
+                    return stored.status
+
+            dispatch_statuses.append(asyncio.run(stored_status()))
+            dispatch_calls.append(db_job.id)
+            return f"mock-k8s-job-{db_job.id.hex[:8]}"
+
+        class Metrics:
+            def record_transition(self, *args, **kwargs):
+                transitions.append((args, kwargs))
+
+        monkeypatch.setattr(job_routes, "dispatch_job", record_dispatch)
+        monkeypatch.setattr(job_routes, "get_job_metrics", Metrics)
+
+        job_ids = stats_client.create_jobs([job])
+
+        assert job_ids == [pending_job_id]
+        assert dispatch_calls == [pending_job_id]
+        assert dispatch_statuses == [JobStatus.pending]
+        assert stats_client.get_job(pending_job_id).status == JobStatus.dispatched
+        assert len(transitions) == 1
+        assert transitions[0][1]["from_status"] == JobStatus.pending
+        assert transitions[0][1]["to_status"] == JobStatus.dispatched
+
+        dispatch_calls.clear()
+        assert stats_client.create_jobs([job]) == [pending_job_id]
+        assert dispatch_calls == []
+        assert len(transitions) == 1
+
+    def test_create_jobs_reuses_concurrently_reserved_idempotency_key(
+        self, stats_client: StatsClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        idempotency_key = f"test-job-{uuid4()}"
+        job = JobRequestCreate(
+            job_type=JobType.episode,
+            idempotency_key=idempotency_key,
+            job={
+                "assignments": [0],
+                "env": {"game": {"num_agents": 1}},
+                "seed": 42,
+            },
+        )
+        competing_ids: list[UUID] = []
+
+        async def reserve_idempotency_key(_jobs: list[JobRequestCreate]) -> None:
+            async with db_session() as session:
+                db_job = JobRequest(
+                    job_type=JobType.episode,
+                    idempotency_key=job.idempotency_key,
+                    job=job.job,
+                    user_id="competing-user",
+                )
+                session.add(db_job)
+                await session.commit()
+                competing_ids.append(db_job.id)
+
+        dispatch_calls: list[UUID] = []
+
+        def record_dispatch(
+            db_job: JobRequest,
+            policy_s3_keys: dict | None = None,
+            policy_version_ids: dict | None = None,
+        ):
+            dispatch_calls.append(db_job.id)
+            return f"mock-k8s-job-{db_job.id.hex[:8]}"
+
+        monkeypatch.setattr(job_routes, "_validate_episode_runner_images", reserve_idempotency_key)
+        monkeypatch.setattr(job_routes, "dispatch_job", record_dispatch)
+
+        job_ids = stats_client.create_jobs([job])
+
+        assert job_ids == competing_ids
+        assert dispatch_calls == competing_ids
+        assert stats_client.get_job(competing_ids[0]).status == JobStatus.dispatched
 
     def test_create_jobs_accepts_known_episode_runner_image(self, stats_client: StatsClient):
         with patch(

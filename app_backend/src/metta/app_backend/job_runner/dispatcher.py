@@ -10,6 +10,7 @@ from botocore import UNSIGNED
 from botocore.config import Config as BotoConfig
 from botocore.exceptions import ClientError
 from kubernetes import client
+from kubernetes.client.rest import ApiException  # type: ignore[attr-defined]
 from kubernetes.config.kube_config import load_kube_config
 
 from metta.app_backend.job_runner.config import (
@@ -290,7 +291,13 @@ def create_episode_job(
         ),
     )
 
-    batch_v1.create_namespaced_job(namespace=cfg.JOB_NAMESPACE, body=k8s_job)
+    try:
+        batch_v1.create_namespaced_job(namespace=cfg.JOB_NAMESPACE, body=k8s_job)
+    except ApiException as e:
+        if e.status != 409:
+            raise
+        logger.info("K8s Job %s already exists for job %s", job_name, job.id)
+        return job_name
     logger.info(f"Created k8s Job {job_name} for job {job.id}")
     return job_name
 

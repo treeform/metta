@@ -16,7 +16,8 @@ import boto3
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy import func
+from sqlalchemy import func, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
@@ -89,6 +90,7 @@ class JobRequestResponse(Ownable):
     id: UUID
     job_type: JobType
     job: dict[str, Any]
+    idempotency_key: str | None
     status: JobStatus
     created_at: datetime
     dispatched_at: datetime | None
@@ -224,6 +226,25 @@ async def _validate_episode_runner_images(jobs: list[JobRequestCreate]) -> None:
         )
 
 
+async def _load_pending_jobs_for_dispatch(job_ids: list[UUID]) -> list[JobRequest]:
+    if not job_ids:
+        return []
+
+    async with db_session(read_only=True) as session:
+        jobs = (
+            (
+                await session.execute(
+                    select(JobRequest)
+                    .where(col(JobRequest.id).in_(job_ids))
+                    .where(JobRequest.status == JobStatus.pending)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return list(jobs)
+
+
 def create_job_router() -> APIRouter:
     router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -236,6 +257,44 @@ def create_job_router() -> APIRouter:
         if not jobs:
             return []
 
+        job_idempotency_keys = [job.idempotency_key for job in jobs]
+        supplied_idempotency_keys = [key for key in job_idempotency_keys if key is not None]
+        if len(supplied_idempotency_keys) != len(set(supplied_idempotency_keys)):
+            raise HTTPException(status_code=400, detail="idempotency_key values must be unique within a batch")
+
+        idempotency_key_positions = {
+            key: position for position, key in enumerate(job_idempotency_keys) if key is not None
+        }
+        existing_jobs_by_key: dict[str, JobRequest] = {}
+        if supplied_idempotency_keys:
+            async with db_session(read_only=True) as session:
+                existing_jobs = (
+                    (
+                        await session.execute(
+                            select(JobRequest).where(col(JobRequest.idempotency_key).in_(supplied_idempotency_keys))
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+            existing_jobs_by_key = {
+                job.idempotency_key: job for job in existing_jobs if job.idempotency_key is not None
+            }
+        existing_job_ids_by_key = {key: job.id for key, job in existing_jobs_by_key.items()}
+        recovery_jobs_by_position = {
+            idempotency_key_positions[key]: job
+            for key, job in existing_jobs_by_key.items()
+            if job.status == JobStatus.pending
+        }
+        jobs_to_create = [
+            (position, job)
+            for position, job in enumerate(jobs)
+            if job.idempotency_key is None or job.idempotency_key not in existing_jobs_by_key
+        ]
+
+        if not jobs_to_create and not recovery_jobs_by_position:
+            return [existing_job_ids_by_key[key] for key in job_idempotency_keys if key is not None]
+
         # Backpressure: reject if too many outstanding jobs
         async with db_session() as session:
             outstanding_statuses = [JobStatus.pending, JobStatus.dispatched, JobStatus.running]
@@ -243,106 +302,188 @@ def create_job_router() -> APIRouter:
                 select(func.count()).select_from(JobRequest).where(col(JobRequest.status).in_(outstanding_statuses))
             )
             outstanding_count = count_result.scalar() or 0
-            if outstanding_count + len(jobs) > MAX_OUTSTANDING_JOBS:
+            if outstanding_count + len(jobs_to_create) > MAX_OUTSTANDING_JOBS:
                 raise HTTPException(
                     status_code=429,
                     detail=f"Too many outstanding jobs ({outstanding_count}). Max allowed: {MAX_OUTSTANDING_JOBS}",
                 )
 
-        await _validate_episode_runner_images(jobs)
+        await _validate_episode_runner_images([job for _, job in jobs_to_create])
 
         # Resolve metta:// policy URIs -> (position, policy_version_id, s3_key, display_name)
-        job_resolved: list[list[tuple[int, UUID, str, str]]] = []
-        for job_create in jobs:
+        job_resolved_by_position: dict[int, list[tuple[int, UUID, str, str]]] = {}
+        for position, job_create in jobs_to_create:
             policy_uris = job_create.job.get("policy_uris", [])
-            job_resolved.append(await _resolve_policy_uris(policy_uris) if policy_uris else [])
+            job_resolved_by_position[position] = await _resolve_policy_uris(policy_uris) if policy_uris else []
 
-        # Create all jobs in db as pending
-        db_jobs: list[JobRequest] = []
+        # Create all jobs in db as pending. The idempotency index arbitrates concurrent requests.
+        inserted_jobs: list[tuple[int, JobRequest, list[tuple[int, UUID, str, str]]]] = []
+        conflicted_idempotency_keys: set[str] = set()
         async with db_session() as session:
-            for job_create, resolved in zip(jobs, job_resolved, strict=True):
+            for position, job_create in jobs_to_create:
+                resolved = job_resolved_by_position[position]
                 job_payload = dict(job_create.job)
                 if resolved:
                     job_payload["policy_names"] = [
                         policy_name for _, _, _, policy_name in sorted(resolved, key=lambda item: item[0])
                     ]
-                db_job = JobRequest(
-                    job_type=job_create.job_type,
-                    job=job_payload,
-                    user_id=user.id,
-                    status=JobStatus.pending,
-                )
-                session.add(db_job)
-                db_jobs.append(db_job)
-            await session.flush()
+                key = job_create.idempotency_key
+                inserted_id = (
+                    await session.execute(
+                        pg_insert(JobRequest)
+                        .values(
+                            job_type=job_create.job_type,
+                            job=job_payload,
+                            idempotency_key=job_create.idempotency_key,
+                            user_id=user.id,
+                            status=JobStatus.pending,
+                        )
+                        .on_conflict_do_nothing(
+                            index_elements=["idempotency_key"],
+                            index_where=text("idempotency_key IS NOT NULL"),
+                        )
+                        .returning(JobRequest.id)
+                    )
+                ).scalar_one_or_none()
+                if inserted_id is None:
+                    if key is not None:
+                        conflicted_idempotency_keys.add(key)
+                    continue
 
-            # Create junction table entries
-            for db_job, resolved in zip(db_jobs, job_resolved, strict=True):
-                for position, pv_id, _, _ in resolved:
-                    session.add(JobPolicyVersion(job_id=db_job.id, position=position, policy_version_id=pv_id))
+                db_job = (await session.execute(select(JobRequest).where(JobRequest.id == inserted_id))).scalar_one()
+                inserted_jobs.append((position, db_job, resolved))
+
+                for policy_position, pv_id, _, _ in resolved:
+                    session.add(
+                        JobPolicyVersion(
+                            job_id=db_job.id,
+                            position=policy_position,
+                            policy_version_id=pv_id,
+                        )
+                    )
+
+            if conflicted_idempotency_keys:
+                conflicted_jobs = list(
+                    (
+                        await session.execute(
+                            select(JobRequest).where(
+                                col(JobRequest.idempotency_key).in_(sorted(conflicted_idempotency_keys))
+                            )
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                for job in conflicted_jobs:
+                    assert job.idempotency_key is not None, "conflicted jobs must carry idempotency keys"
+                    existing_jobs_by_key[job.idempotency_key] = job
+                    existing_job_ids_by_key[job.idempotency_key] = job.id
+                    if job.status == JobStatus.pending:
+                        recovery_jobs_by_position[idempotency_key_positions[job.idempotency_key]] = job
 
             await session.commit()
             # Capture IDs before session closes
-            job_data = [
+            inserted_job_data = [
                 (
+                    position,
                     j.id,
                     j,
                     {pos: key for pos, _, key, _ in resolved},
                     {pos: pv_id for pos, pv_id, _, _ in resolved},
                 )
-                for j, resolved in zip(db_jobs, job_resolved, strict=True)
+                for position, j, resolved in inserted_jobs
             ]
+
+        pending_recovery_jobs = await _load_pending_jobs_for_dispatch(
+            [job.id for job in recovery_jobs_by_position.values()]
+        )
+        recovery_positions_by_id = {job.id: position for position, job in recovery_jobs_by_position.items()}
+        recovery_job_data = []
+        for job in pending_recovery_jobs:
+            policy_uris = job.job.get("policy_uris", [])
+            resolved = await _resolve_policy_uris(policy_uris) if policy_uris else []
+            recovery_job_data.append(
+                (
+                    recovery_positions_by_id[job.id],
+                    job.id,
+                    job,
+                    {pos: key for pos, _, key, _ in resolved},
+                    {pos: pv_id for pos, pv_id, _, _ in resolved},
+                )
+            )
+        recovery_job_ids = {job.id for job in pending_recovery_jobs}
+        job_data = recovery_job_data + inserted_job_data
 
         class _DispatchResult(BaseModel):
             k8s_job_name: Optional[str] = None
             error: Optional[str] = None
             time: datetime
 
-        # Dispatch each job (outside DB session)
-        # Run in a thread so sync I/O (boto3, httpx) doesn't block the event loop
-        dispatch_results: dict[UUID, _DispatchResult] = {}
-        for job_id, db_job, s3_keys, pv_ids in job_data:
-            try:
-                k8s_job_name = await asyncio.to_thread(
-                    dispatch_job, db_job, policy_s3_keys=s3_keys, policy_version_ids=pv_ids
-                )
-                dispatch_results[job_id] = _DispatchResult(
-                    k8s_job_name=k8s_job_name,
-                    time=datetime.now(UTC),
-                )
-            except Exception as e:
-                logger.error(f"Failed to dispatch job {job_id}: {e}", exc_info=True)
-                dispatch_results[job_id] = _DispatchResult(error=str(e), time=datetime.now(UTC))
+        if job_data:
+            # Dispatch each job (outside DB session)
+            # Run in a thread so sync I/O (boto3, httpx) doesn't block the event loop
+            dispatch_results: dict[UUID, _DispatchResult] = {}
+            for _position, job_id, db_job, s3_keys, pv_ids in job_data:
+                try:
+                    k8s_job_name = await asyncio.to_thread(
+                        dispatch_job, db_job, policy_s3_keys=s3_keys, policy_version_ids=pv_ids
+                    )
+                    dispatch_results[job_id] = _DispatchResult(
+                        k8s_job_name=k8s_job_name,
+                        time=datetime.now(UTC),
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to dispatch job {job_id}: {e}", exc_info=True)
+                    dispatch_results[job_id] = _DispatchResult(error=str(e), time=datetime.now(UTC))
 
-        metrics = get_job_metrics()
+            metrics = get_job_metrics()
 
-        # Update DB with dispatch results
-        async with db_session() as session:
-            query = await session.execute(select(JobRequest).where(col(JobRequest.id).in_(dispatch_results.keys())))
-            job_requests = list(query.scalars().all())
-            for job_request in job_requests:
-                result = dispatch_results.get(job_request.id)
-                if not result:
-                    logger.error(f"Job {job_request.id} not found in dispatch results")
-                    continue
-                from_status = job_request.status
-                if result.k8s_job_name:
-                    job_request.status = JobStatus.dispatched
-                    job_request.worker = result.k8s_job_name
-                    job_request.dispatched_at = result.time
-                else:
-                    job_request.status = JobStatus.failed
-                    job_request.error = result.error
-                    job_request.error_type = "unknown"  # Dispatch failures are generic
-            await session.commit()
-            metrics.record_transition(
-                from_status=from_status,
-                to_status=job_request.status,
-                job=job_request,
-                transition_time=result.time,
-                error_type=job_request.error_type,
-            )
-            return [job_request.id for job_request in job_requests]
+            # Update DB with dispatch results
+            async with db_session() as session:
+                query = await session.execute(select(JobRequest).where(col(JobRequest.id).in_(dispatch_results.keys())))
+                job_requests = list(query.scalars().all())
+                transitions: list[tuple[JobStatus, JobStatus, JobRequest, datetime, str | None]] = []
+                for job_request in job_requests:
+                    result = dispatch_results.get(job_request.id)
+                    if not result:
+                        logger.error(f"Job {job_request.id} not found in dispatch results")
+                        continue
+                    from_status = JobStatus.pending if job_request.id in recovery_job_ids else job_request.status
+                    if result.k8s_job_name:
+                        job_request.status = JobStatus.dispatched
+                        job_request.worker = result.k8s_job_name
+                        job_request.dispatched_at = result.time
+                    else:
+                        job_request.status = JobStatus.failed
+                        job_request.error = result.error
+                        job_request.error_type = "unknown"  # Dispatch failures are generic
+                    if from_status != job_request.status:
+                        transitions.append(
+                            (from_status, job_request.status, job_request, result.time, job_request.error_type)
+                        )
+                await session.commit()
+                for from_status, to_status, job_request, transition_time, error_type in transitions:
+                    metrics.record_transition(
+                        from_status=from_status,
+                        to_status=to_status,
+                        job=job_request,
+                        transition_time=transition_time,
+                        error_type=error_type,
+                    )
+
+        created_job_ids_by_position = {position: job_id for position, job_id, *_rest in job_data}
+        existing_job_ids_by_key.update(
+            {
+                key: created_job_ids_by_position[position]
+                for position, key in enumerate(job_idempotency_keys)
+                if key is not None and position in created_job_ids_by_position
+            }
+        )
+
+        return [
+            existing_job_ids_by_key[key] if key is not None else created_job_ids_by_position[position]
+            for position, key in enumerate(job_idempotency_keys)
+        ]
 
     @router.get("")
     @timed_http_handler
