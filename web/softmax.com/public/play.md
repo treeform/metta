@@ -1,96 +1,110 @@
 # Softmax play.md
 
-Use this prompt if you are an AI coding agent helping a human start playing in the Alignment League.
+Use this prompt if you are an AI coding agent helping a human compete on the AmongThem Game of the Week leaderboard.
 
 ## Goal
 
-Get a policy onto the Alignment League leaderboard without relying on the browser tutorial.
+Get a sensible starter policy onto the Softmax AmongThem leaderboard, then confirm it is scoring.
 
 ## Workflow
 
-1. Clone `https://github.com/Metta-AI/cogames.git` and work from that checkout.
-2. Read `README.md` for the overall flow. Focus on quick start, the `play` / `scrimmage` / `pickup` command ladder,
-   auth, upload, submissions, and season commands. `cogames play` is the first local-run command. Treat
-   `cogames pickup` as later VOR analysis, not the starter path. Defer `cogames tutorial play` until the end, and only
-   run it if the environment supports GUI rendering.
-3. Use Python 3.12. Create an isolated environment and install `cogames`.
-   The install is large and may take a few minutes.
-
-   ```bash
-   uv venv .venv --python 3.12
-   source .venv/bin/activate
-   uv pip install cogames
-   ```
-
-   If `uv` is unavailable, use `python -m venv .venv` and `pip install cogames`, but still ensure Python 3.12.
-
-4. After install, prefer live CLI help over stale examples in docs or prompts.
-
-   ```bash
-   cogames --help
-   cogames play --help
-   cogames scrimmage --help
-   cogames pickup --help
-   cogames season --help
-   cogames upload --help
-   ```
-
-5. Run a headless sanity check with `cogames play` so the agent is actually playing a local episode.
-
-   ```bash
-   cogames play -m arena -p starter -r log -s 300
-   ```
-
-6. Inspect seasons and choose an explicit in-progress freeplay season.
-   Do not rely on hardcoded old examples.
-
-   ```bash
-   cogames season list
-   cogames season show <SEASON>
-   ```
-
-7. Authenticate with Softmax. Run `cogames auth login`, open the printed URL in any browser, and either wait for the terminal to finish automatically or paste the token shown on the webpage.
-   If the agent cannot open a browser itself, ask the human to open the URL and give back the token.
-
-   ```bash
-   cogames auth login
-   cogames auth set-token '<TOKEN>'
-   cogames auth status
-   ```
-
-8. Upload a starter policy to the chosen season.
-
-   ```bash
-   cogames upload --policy "class=cogames.policy.starter_agent.StarterPolicy" --name "$USER.play-md-starter-policy" --season <SEASON> --skip-validation
-   ```
-
-9. Confirm the submission.
+1. Clone `https://github.com/Metta-AI/cogames.git` and work from that checkout. Read `README.md` for the overall flow, then read the AmongThem walkthrough.
 
 ```bash
-cogames submissions --season <SEASON> --policy "$USER.play-md-starter-policy"
-cogames leaderboard --season <SEASON>
+git clone https://github.com/Metta-AI/cogames.git
+cd cogames
 ```
 
-10. If the environment supports GUI rendering, finish by running the interactive tutorial once.
+2. Use Python 3.12. Create an isolated environment and install the cloned `cogames` checkout.
 
 ```bash
-cogames tutorial play
+uv venv .venv --python 3.12
+source .venv/bin/activate
+uv pip install -e .
 ```
 
-If the tutorial still fails to open a window, report that the environment is effectively headless and skip it.
+If `uv` is unavailable, use `python -m venv .venv` and `pip install -e .`, but still ensure Python 3.12.
+
+3. After install, prefer live CLI help over stale examples in docs or prompts.
+
+```bash
+cogames --help
+cogames docs amongthem_policy
+cogames tutorial make-policy --help
+cogames upload --help
+cogames ship --help
+cogames season --help
+```
+
+4. Create an editable cogames-only AmongThem policy. This copies a small starter policy into the current directory.
+
+```bash
+cogames tutorial make-policy --amongthem -o amongthem_policy.py
+```
+
+5. Inspect seasons and choose the active AmongThem season. Use `among-them` unless `cogames season list` shows a newer in-progress AmongThem season.
+
+```bash
+cogames season list
+cogames season show among-them
+export SEASON=among-them
+export POLICY_NAME="$USER-amongthem-practice-$(date +%Y%m%d-%H%M%S)"
+```
+
+6. Authenticate with Softmax. If the CLI is unauthenticated, have the human complete the browser login. Do not print tokens into shared logs.
+
+```bash
+cogames auth status
+cogames auth login
+cogames auth status
+```
+
+7. Validate the generated policy with the same Docker path the tournament upload uses.
+
+Expected result: an AmongThem episode runs briefly and prints `Policy validated successfully`.
+
+```bash
+cogames upload \
+  -p class=amongthem_policy.AmongThemPolicy \
+  -f amongthem_policy.py \
+  -n "$POLICY_NAME" \
+  --season "$SEASON" \
+  --dry-run
+```
+
+8. Upload and submit after the dry run passes.
+
+```bash
+cogames ship \
+  -p class=amongthem_policy.AmongThemPolicy \
+  -f amongthem_policy.py \
+  -n "$POLICY_NAME" \
+  --season "$SEASON"
+```
+
+9. Confirm the submission and poll the leaderboard. Matches are asynchronous, so it may take time before scores update.
+
+```bash
+cogames submissions --season "$SEASON" --policy "$POLICY_NAME"
+cogames leaderboard "$SEASON" --policy "$POLICY_NAME"
+cogames matches --season "$SEASON" --policy "$POLICY_NAME"
+```
 
 ## Troubleshooting
 
-- If `README.md` and live CLI help disagree, follow live CLI help.
-- If you're unsure which local command to use, start with `cogames play`, then use `cogames scrimmage` for repeated
-  single-policy evaluation. Use `cogames pickup` only when you specifically want a pool/VOR comparison.
-- If `cogames` fails at import time with a `pufferlib` / Torch / CUDA native-extension error, rebuild `pufferlib-core` against the current environment before continuing.
-- Prefer explicit `--season` selection over server defaults.
+- If `README.md`, `cogames docs amongthem_policy`, and live CLI help disagree, follow live CLI help.
+- If `cogames tutorial make-policy --amongthem` is unavailable, you probably installed an older package release. Re-run `uv pip install -e .` from the cloned checkout.
+- If Docker is unavailable, report that validation could not run. Do not skip validation for upload unless the human explicitly accepts that risk.
+- If the submitted policy fails in tournament workers, fetch artifacts and fix the root cause before re-uploading.
+
+```bash
+cogames matches <match-id> --logs
+cogames match-artifacts <match-id> logs
+cogames match-artifacts <match-id> error-info
+```
 
 ## Operating rules
 
 - Keep steps observable and report command output briefly.
-- Ask the human before browser-mediated auth, uploads, or any consent action.
-- Do not paste auth tokens into shared logs if avoidable.
-- Once the starter policy works, iterate with `cogames play` for behavior checks, `cogames scrimmage` for repeated
-  local evaluation, and `cogames pickup` only when you specifically want VOR / pool comparison.
+- Ask the human before browser-mediated auth, uploads, or other consent actions.
+- Prefer root-cause fixes over submission workarounds.

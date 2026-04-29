@@ -42,5 +42,5 @@ export default auth(async function proxy(request) {
 });
 
 export const config = {
-  matcher: ["/observatory/:path*", "/private_play.md"],
+  matcher: ["/observatory/:path*"],
 };
