@@ -102,6 +102,37 @@ uv run python cogames-agents/scripts/run_scripted_baselines_report.py \
 uv run python cogames-agents/scripts/run_scripted_baselines_report.py --no-enforce-gates
 ```
 
+### `launch_amongthem_cyborg_llm_observer.py`
+
+Launches a local BitWorld AmongThem server, opens the global observer, and connects five agents to one batched
+`amongthem_cyborg` policy with LLM-backed meeting talk. The launcher rebuilds the local BitWorld AmongThem server and NotTooDumb shared
+library first so the observer route and Nim-backed policy evidence API match the current checkout.
+
+```bash
+uv run python cogames-agents/scripts/launch_amongthem_cyborg_llm_observer.py
+
+# Bind to this machine's Tailscale IPv4 and print a shareable observer URL
+uv run python cogames-agents/scripts/launch_amongthem_cyborg_llm_observer.py --tailscale
+
+# Bedrock/Anthropic explicitly
+CLAUDE_CODE_USE_BEDROCK=1 uv run python cogames-agents/scripts/launch_amongthem_cyborg_llm_observer.py \
+  --provider anthropic --tailscale --model global.anthropic.claude-sonnet-4-5-20250929-v1:0
+
+# OpenAI explicitly
+OPENAI_API_KEY=... uv run python cogames-agents/scripts/launch_amongthem_cyborg_llm_observer.py \
+  --provider openai --tailscale
+
+# Fast baseline/debug run with only the local NotTooDumb core
+uv run python cogames-agents/scripts/launch_amongthem_cyborg_llm_observer.py --tailscale --no-llm-talk
+
+# Quick task-completion smoke
+uv run python cogames-agents/scripts/launch_amongthem_cyborg_llm_observer.py \
+  --tailscale --imposters 0 --tasks-per-player 1 --task-complete-ticks 36 --no-llm-talk
+```
+
+Open the observer manually if the browser does not launch: `http://localhost:2000/client/global.html?reconnect=1` or the
+Tailscale URL printed by `--tailscale`.
+
 ## Available Agents
 
 Registered scripted agents (from `cogames-agents` package):

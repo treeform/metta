@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import gymnasium as gym
 import numpy as np
-from cogames_agents.policy.bitworld_among_them import BitWorldAmongThemScoutPolicy
+from cogames_agents.policy import bitworld_among_them as among_them
+from cogames_agents.policy.bitworld_among_them import BitWorldAmongThemCyborgPolicy, BitWorldAmongThemScoutPolicy
 
 from mettagrid.bitworld import (
     BITWORLD_ACTION_COUNT,
@@ -15,6 +16,72 @@ from mettagrid.bitworld import (
 )
 from mettagrid.policy.loader import resolve_policy_class_path
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
+
+
+class _FakeChoice:
+    def __init__(self, text: str) -> None:
+        self.message = type("FakeMessage", (), {"content": text})()
+
+
+class _FakeCompletionResponse:
+    def __init__(self, text: str) -> None:
+        self.choices = [_FakeChoice(text)]
+
+
+class _FakeChatCompletions:
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.calls: list[dict[str, object]] = []
+
+    def create(self, **kwargs) -> _FakeCompletionResponse:
+        self.calls.append(kwargs)
+        return _FakeCompletionResponse(self.text)
+
+
+class _FakeOpenAIClient:
+    def __init__(self, text: str) -> None:
+        self.chat = type("FakeChat", (), {})()
+        self.chat.completions = _FakeChatCompletions(text)
+
+
+class _FakeTextBlock:
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+
+class _FakeAnthropicMessages:
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.calls: list[dict[str, object]] = []
+
+    def create(self, **kwargs) -> object:
+        self.calls.append(kwargs)
+        return type("FakeResponse", (), {"content": [_FakeTextBlock(self.text)]})()
+
+
+class _FakeAnthropicClient:
+    def __init__(self, text: str) -> None:
+        self.messages = _FakeAnthropicMessages(text)
+
+
+class _FakeNimCore:
+    def __init__(self, *, chat: str, role: int) -> None:
+        self.chat = chat
+        self.role_value = role
+
+    def step_batch_for_agents(self, agent_ids, raw_observations, raw_actions, frame_advances=None) -> None:
+        del agent_ids, raw_observations, frame_advances
+        raw_actions[:] = bitworld_action_index(encode_buttons(("a",)))
+
+    def take_chat(self, agent_id: int) -> str:
+        del agent_id
+        chat = self.chat
+        self.chat = ""
+        return chat
+
+    def role(self, agent_id: int) -> int:
+        del agent_id
+        return self.role_value
 
 
 def test_bitworld_among_them_scout_chases_task_radar() -> None:
@@ -62,6 +129,225 @@ def test_bitworld_among_them_scout_short_name_resolves() -> None:
     )
 
 
+def test_bitworld_among_them_cyborg_chases_state_task_arrow() -> None:
+    policy = BitWorldAmongThemCyborgPolicy(_bitworld_policy_env_info())
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_PLAYING
+    task_base = among_them.STATE_TASK_FEATURE_OFFSET
+    observations[0, task_base] = among_them.KIND_TASK
+    observations[0, task_base + 3] = among_them.TASK_INCOMPLETE | among_them.TASK_ARROW_VISIBLE
+    observations[0, task_base + 5] = SCREEN_WIDTH - 1
+    observations[0, task_base + 6] = SCREEN_HEIGHT // 2
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch_for_agents([3], observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("right", "a")))
+
+
+def test_bitworld_among_them_cyborg_holds_active_state_task() -> None:
+    policy = BitWorldAmongThemCyborgPolicy(_bitworld_policy_env_info())
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_PLAYING
+    observations[0, among_them.HEADER_TASK_PROGRESS] = 12
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch_for_agents([0], observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+
+
+def test_bitworld_among_them_cyborg_imposter_kills_lone_target() -> None:
+    policy = BitWorldAmongThemCyborgPolicy(_bitworld_policy_env_info())
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_PLAYING
+    observations[0, among_them.HEADER_SELF_ROLE] = among_them.ROLE_IMPOSTER
+    observations[0, among_them.HEADER_KILL_COOLDOWN] = among_them.KILL_READY_BYTE
+    _write_player(observations[0], 0, SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2, among_them.PLAYER_SELF)
+    _write_player(observations[0], 1, SCREEN_WIDTH // 2 + 4, SCREEN_HEIGHT // 2, 0)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch_for_agents([0], observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+
+
+def test_bitworld_among_them_cyborg_votes_skip_and_talks() -> None:
+    policy = BitWorldAmongThemCyborgPolicy(_bitworld_policy_env_info(), vote_listen_ticks=0)
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_VOTING
+    observations[0, among_them.HEADER_VOTE_CURSOR] = 6
+    for player_index in range(5):
+        _write_player(observations[0], player_index, 10 + player_index * 8, 4, 0)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch_for_agents([2], observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+    assert policy.bitworld_chat_messages([2]) == ["skip unless sus"]
+
+
+def test_bitworld_among_them_cyborg_uses_openai_talk_directive() -> None:
+    fake_client = _FakeOpenAIClient('{"talk":"I found body near medbay; skip if no counter."}')
+    policy = BitWorldAmongThemCyborgPolicy(
+        _bitworld_policy_env_info(),
+        vote_listen_ticks=0,
+        llm_talk=True,
+        llm_provider="openai",
+        llm_client=fake_client,
+        llm_model="fake-model",
+    )
+    policy._state(4).queued_chat = "body near medbay"
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_VOTING
+    observations[0, among_them.HEADER_VOTE_CURSOR] = 1
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch_for_agents([4], observations, actions)
+
+    assert policy.bitworld_chat_messages([4]) == ["I found body near medbay; skip if no counter."]
+    call = fake_client.chat.completions.calls[0]
+    assert call["model"] == "fake-model"
+    assert call["response_format"] == {"type": "json_object"}
+    assert "role: crewmate" in call["messages"][1]["content"]
+
+
+def test_bitworld_among_them_cyborg_keeps_no_evidence_talk_local() -> None:
+    fake_client = _FakeOpenAIClient('{"talk":"I saw nothing, skip."}')
+    policy = BitWorldAmongThemCyborgPolicy(
+        _bitworld_policy_env_info(),
+        vote_listen_ticks=0,
+        llm_talk=True,
+        llm_provider="openai",
+        llm_client=fake_client,
+    )
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_VOTING
+    observations[0, among_them.HEADER_VOTE_CURSOR] = 1
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch_for_agents([4], observations, actions)
+
+    assert policy.bitworld_chat_messages([4]) == ["skip unless sus"]
+    assert fake_client.chat.completions.calls == []
+
+
+def test_bitworld_among_them_cyborg_routes_accusation_through_openai_talk() -> None:
+    fake_client = _FakeOpenAIClient('{"talk":"orange sus near the body; I reported it."}')
+    policy = BitWorldAmongThemCyborgPolicy(
+        _bitworld_policy_env_info(),
+        vote_listen_ticks=0,
+        llm_talk=True,
+        llm_provider="openai",
+        llm_client=fake_client,
+    )
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_PLAYING
+    _write_player(observations[0], 0, SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2, among_them.PLAYER_SELF, color=0)
+    _write_player(observations[0], 1, SCREEN_WIDTH // 2 + 5, SCREEN_HEIGHT // 2, 0, color=1)
+    _write_body(observations[0], 0, SCREEN_WIDTH // 2 + 4, SCREEN_HEIGHT // 2, color=2)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch_for_agents([0], observations, actions)
+
+    voting = _state_observations(1)
+    voting[0, 0] = among_them.PHASE_VOTING
+    voting[0, among_them.HEADER_VOTE_CURSOR] = 2
+    _write_player(voting[0], 0, 20, 4, among_them.PLAYER_SELF, color=0)
+    _write_player(voting[0], 1, 36, 4, 0, color=1)
+    policy.step_batch_for_agents([0], voting, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+    assert policy.bitworld_chat_messages([0]) == ["orange sus near the body; I reported it."]
+    prompt = fake_client.chat.completions.calls[0]["messages"][1]["content"]
+    assert "known_event: body reported; orange sus" in prompt
+    assert "accusation_target: player_1" in prompt
+    assert "accusation_color: orange" in prompt
+
+
+def test_bitworld_among_them_cyborg_routes_nim_chat_evidence_through_llm() -> None:
+    fake_client = _FakeOpenAIClient('{"talk":"orange sus from body report."}')
+    policy = BitWorldAmongThemCyborgPolicy(
+        _bitworld_policy_env_info(),
+        llm_talk=True,
+        llm_provider="openai",
+        llm_client=fake_client,
+        use_nim_core=False,
+    )
+    policy._nim_core = _FakeNimCore(chat="body in electrical sus orange", role=1)
+    observations = np.zeros((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch_for_agents([0], observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+    assert policy.bitworld_chat_messages([0]) == ["orange sus from body report."]
+    prompt = fake_client.chat.completions.calls[0]["messages"][1]["content"]
+    assert "known_event: body in electrical sus orange" in prompt
+    assert "accusation_color: orange" in prompt
+
+
+def test_bitworld_among_them_cyborg_uses_anthropic_talk_directive() -> None:
+    fake_client = _FakeAnthropicClient('{"talk":"I was on wires; skip unless new evidence."}')
+    policy = BitWorldAmongThemCyborgPolicy(
+        _bitworld_policy_env_info(),
+        vote_listen_ticks=0,
+        llm_talk=True,
+        llm_provider="anthropic",
+        llm_client=fake_client,
+        llm_model="fake-anthropic",
+    )
+    policy._state(1).queued_chat = "I was on wires"
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_VOTING
+    observations[0, among_them.HEADER_VOTE_CURSOR] = 1
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch_for_agents([1], observations, actions)
+
+    assert policy.bitworld_chat_messages([1]) == ["I was on wires; skip unless new evidence."]
+    call = fake_client.messages.calls[0]
+    assert call["model"] == "fake-anthropic"
+    assert call["system"] == among_them.AMONGTHEM_LLM_SYSTEM_PROMPT
+    assert "role: crewmate" in call["messages"][0]["content"]
+
+
+def test_bitworld_among_them_cyborg_auto_provider_uses_anthropic_client() -> None:
+    fake_client = _FakeAnthropicClient('{"talk":"orange sus from body report."}')
+    policy = BitWorldAmongThemCyborgPolicy(
+        _bitworld_policy_env_info(),
+        vote_listen_ticks=0,
+        llm_talk=True,
+        llm_client=fake_client,
+        llm_model="fake-anthropic",
+    )
+    policy._state(1).queued_chat = "body report sus orange"
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_VOTING
+    observations[0, among_them.HEADER_VOTE_CURSOR] = 1
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch_for_agents([1], observations, actions)
+
+    assert policy.bitworld_chat_messages([1]) == ["orange sus from body report."]
+    assert fake_client.messages.calls[0]["model"] == "fake-anthropic"
+
+
+def test_bitworld_among_them_llm_talk_is_clipped_to_chat_limit() -> None:
+    directive = among_them.AmongThemMeetingDirective.model_validate(
+        {"talk": "I was doing tasks in electrical, didn't see anything suspicious. Anyone find a body?"}
+    )
+
+    assert directive.talk == "I was doing tasks in electrical, didn't see anything suspicious. Anyone"
+
+
+def test_bitworld_among_them_cyborg_short_name_resolves() -> None:
+    assert (
+        resolve_policy_class_path("bitworld_among_them_cyborg")
+        == "cogames_agents.policy.bitworld_among_them.BitWorldAmongThemCyborgPolicy"
+    )
+
+
 def _bitworld_policy_env_info() -> PolicyEnvInterface:
     return PolicyEnvInterface.from_spaces(
         observation_space=gym.spaces.Box(low=0, high=15, shape=(4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8),
@@ -69,3 +355,32 @@ def _bitworld_policy_env_info() -> PolicyEnvInterface:
         num_agents=1,
         action_names=bitworld_action_names(),
     )
+
+
+def _state_observations(batch_size: int) -> np.ndarray:
+    return np.zeros((batch_size, among_them.STATE_FEATURES), dtype=np.uint8)
+
+
+def _write_player(
+    frame: np.ndarray,
+    player_index: int,
+    x: int,
+    y: int,
+    extra_flags: int,
+    *,
+    color: int = 0,
+) -> None:
+    base = among_them.STATE_PLAYER_FEATURE_OFFSET + player_index * among_them.STATE_PLAYER_FEATURES
+    frame[base] = among_them.KIND_PLAYER
+    frame[base + 1] = x
+    frame[base + 2] = y
+    frame[base + 3] = color
+    frame[base + 4] = among_them.PLAYER_ALIVE | extra_flags
+
+
+def _write_body(frame: np.ndarray, body_index: int, x: int, y: int, *, color: int) -> None:
+    base = among_them.STATE_BODY_FEATURE_OFFSET + body_index * among_them.STATE_BODY_FEATURES
+    frame[base] = among_them.KIND_BODY
+    frame[base + 1] = x
+    frame[base + 2] = y
+    frame[base + 3] = color
