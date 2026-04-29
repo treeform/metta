@@ -5,7 +5,7 @@ from uuid import UUID
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 from fastapi import APIRouter
 from sqlalchemy.orm import selectinload
-from sqlmodel import select
+from sqlmodel import col, select
 
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
@@ -19,8 +19,23 @@ from metta.app_backend.v2.commissioners import (
     RoundSnapshot,
     get_commissioner,
 )
-from metta.app_backend.v2.models import Division, DivisionId, DivisionPublic, League, LeaguePolicyMembership, Mod, Round
-from metta.app_backend.v2.routes._shared import TEAM_AUTH, load_scalar_or_404, make_public_id_getter
+from metta.app_backend.v2.models import (
+    Division,
+    DivisionId,
+    DivisionPublic,
+    League,
+    LeagueId,
+    LeaguePolicyMembership,
+    Mod,
+    Round,
+)
+from metta.app_backend.v2.routes._shared import (
+    SUBMITTER_AUTH,
+    TEAM_AUTH,
+    can_access_private_v2_leagues,
+    load_scalar_or_404,
+    make_public_id_getter,
+)
 
 router = APIRouter(tags=["v2"])
 
@@ -87,11 +102,18 @@ async def _division_publics(session, divisions: list[Division]) -> list[Division
 
 @router.get("/divisions", response_model=list[DivisionPublic])
 @timed_http_handler
-async def list_divisions(league_id: UUID | None = None, _user: AuthContext = TEAM_AUTH) -> list[DivisionPublic]:
+async def list_divisions(
+    league_id: LeagueId | None = None,
+    user: AuthContext = SUBMITTER_AUTH,
+) -> list[DivisionPublic]:
     async with db_session(read_only=True) as session:
         stmt = select(Division).options(*_DIVISION_EAGER).order_by(Division.created_at.desc())
         if league_id is not None:
             stmt = stmt.join(League, League.id == Division.league_id).where(League.league_id == league_id)
+        else:
+            stmt = stmt.join(League, League.id == Division.league_id)
+        if not can_access_private_v2_leagues(user):
+            stmt = stmt.where(col(League.public).is_(True))
         divisions = (await session.execute(stmt)).scalars().all()
         return await _division_publics(session, list(divisions))
 
@@ -117,8 +139,10 @@ async def create_division(request: V2CreateDivisionRequest, _user: AuthContext =
 
 @router.get("/divisions/{division_id}", response_model=DivisionPublic)
 @timed_http_handler
-async def get_division(division_id: DivisionId, _user: AuthContext = TEAM_AUTH) -> DivisionPublic:
+async def get_division(division_id: DivisionId, user: AuthContext = SUBMITTER_AUTH) -> DivisionPublic:
     async with db_session(read_only=True) as session:
         stmt = select(Division).options(*_DIVISION_EAGER).where(Division.division_id == division_id)
+        if not can_access_private_v2_leagues(user):
+            stmt = stmt.join(League, League.id == Division.league_id).where(col(League.public).is_(True))
         division = await load_scalar_or_404(session, stmt, "Division", division_id)
         return (await _division_publics(session, [division]))[0]

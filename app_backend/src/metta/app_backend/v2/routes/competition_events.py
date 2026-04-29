@@ -4,12 +4,13 @@ from uuid import UUID
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 from fastapi import APIRouter
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import selectinload
-from sqlmodel import select
+from sqlmodel import col, select
 
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
-from metta.app_backend.models.players import PlayerId
+from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.v2.models import (
@@ -24,7 +25,11 @@ from metta.app_backend.v2.models import (
     Round,
     RoundId,
 )
-from metta.app_backend.v2.routes._shared import TEAM_AUTH
+from metta.app_backend.v2.routes._shared import (
+    SUBMITTER_AUTH,
+    authenticated_player_id,
+    can_access_private_v2_leagues,
+)
 
 router = APIRouter(tags=["v2"])
 
@@ -56,8 +61,10 @@ async def list_events(
     user_id: str | None = None,
     policy_version_id: UUID | None = None,
     limit: int = 50,
-    _user: AuthContext = TEAM_AUTH,
+    user: AuthContext = SUBMITTER_AUTH,
 ) -> list[CompetitionEvent]:
+    can_see_private = can_access_private_v2_leagues(user)
+    authenticated_player = authenticated_player_id(user)
     async with db_session(read_only=True) as session:
         stmt = (
             select(CompetitionEvent)
@@ -67,6 +74,8 @@ async def list_events(
         )
         if league_id is not None:
             stmt = stmt.join(League, League.id == CompetitionEvent.league_id).where(League.league_id == league_id)
+        elif not can_see_private:
+            stmt = stmt.outerjoin(League, League.id == CompetitionEvent.league_id)
         if division_id is not None:
             stmt = stmt.join(Division, Division.id == CompetitionEvent.division_id).where(
                 Division.division_id == division_id
@@ -79,9 +88,27 @@ async def list_events(
             stmt = stmt.where(CompetitionEvent.audience == audience)
         if player_id is not None:
             stmt = stmt.where(CompetitionEvent.player_id == player_id)
+        if authenticated_player is not None:
+            stmt = stmt.where(CompetitionEvent.player_id == authenticated_player)
         if user_id is not None:
             stmt = stmt.where(CompetitionEvent.user_id == user_id)
         if policy_version_id is not None:
             stmt = stmt.where(CompetitionEvent.policy_version_id == policy_version_id)
+        if not can_see_private:
+            visible_player_ids = (
+                [authenticated_player]
+                if authenticated_player is not None
+                else select(Player.player_id).where(Player.owner_user_id == user.id)
+            )
+            stmt = stmt.where(
+                or_(
+                    CompetitionEvent.audience == CompetitionEventAudience.public,
+                    and_(
+                        CompetitionEvent.audience == CompetitionEventAudience.player,
+                        col(CompetitionEvent.player_id).in_(visible_player_ids),
+                    ),
+                )
+            )
+            stmt = stmt.where(or_(col(CompetitionEvent.league_id).is_(None), col(League.public).is_(True)))
         events = (await session.execute(stmt)).scalars().all()
     return list(events)

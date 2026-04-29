@@ -477,6 +477,10 @@ def test_v2_core_entities_use_prefixed_ids(
         env_config["id"] == seeded_v2_dependencies["env_config_id"] for env_config in env_configs_response.json()
     )
 
+    divisions_response = test_client.get(f"/v2/divisions?league_id={graph['league_id']}", headers=softmax_headers)
+    assert divisions_response.status_code == 200
+    assert [division["id"] for division in divisions_response.json()] == [graph["division_id"]]
+
     policy_versions_response = test_client.get("/v2/policy-versions", headers=softmax_headers)
     assert policy_versions_response.status_code == 200
     assert any(
@@ -1111,6 +1115,55 @@ def test_v2_league_division_ladder_returns_member_counts(
     assert by_name["Alpha"]["member_count"] == 1
     assert by_name["Beta"]["member_count"] == 1
     assert rows[0]["level"] < rows[1]["level"]
+
+
+def test_v2_player_auth_reads_public_progress_and_scopes_memberships(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(
+        test_client,
+        softmax_headers,
+        seeded_v2_dependencies["env_config_id"],
+        league_public=True,
+    )
+    other_policy = asyncio.run(_create_policy_version("debug_user_id"))
+
+    own_membership = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": graph["division_id"],
+            "policy_version_id": seeded_v2_dependencies["policy_version_id"],
+        },
+    )
+    assert own_membership.status_code == 200, own_membership.text
+    other_membership = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": graph["division_id"],
+            "policy_version_id": other_policy["policy_version_id"],
+        },
+    )
+    assert other_membership.status_code == 200, other_membership.text
+
+    player_headers = _login_player_headers(test_client, softmax_headers, seeded_v2_dependencies["player_id"])
+    divisions_response = test_client.get(f"/v2/divisions?league_id={graph['league_id']}", headers=player_headers)
+    assert divisions_response.status_code == 200, divisions_response.text
+    assert [division["id"] for division in divisions_response.json()] == [graph["division_id"]]
+
+    memberships_response = test_client.get(
+        f"/v2/league-policy-memberships?league_id={graph['league_id']}",
+        headers=player_headers,
+    )
+    assert memberships_response.status_code == 200, memberships_response.text
+    membership_ids = {membership["id"] for membership in memberships_response.json()}
+    assert own_membership.json()["id"] in membership_ids
+    assert other_membership.json()["id"] not in membership_ids
 
 
 def test_v2_league_division_ladder_counts_distinct_players_regression(

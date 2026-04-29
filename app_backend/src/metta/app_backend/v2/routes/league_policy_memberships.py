@@ -5,7 +5,7 @@ from uuid import UUID
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 from fastapi import APIRouter, HTTPException
 from sqlalchemy.orm import selectinload
-from sqlmodel import select
+from sqlmodel import col, select
 
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
@@ -30,7 +30,14 @@ from metta.app_backend.v2.models import (
     LeaguePolicyMembershipPublic,
     Mod,
 )
-from metta.app_backend.v2.routes._shared import TEAM_AUTH, load_scalar_or_404, make_public_id_getter
+from metta.app_backend.v2.routes._shared import (
+    SUBMITTER_AUTH,
+    TEAM_AUTH,
+    authenticated_player_id,
+    can_access_private_v2_leagues,
+    load_scalar_or_404,
+    make_public_id_getter,
+)
 
 router = APIRouter(tags=["v2"])
 
@@ -65,24 +72,30 @@ async def list_league_policy_memberships(
     player_id: PlayerId | None = None,
     active_only: bool = False,
     champions_only: bool = False,
-    _user: AuthContext = TEAM_AUTH,
+    user: AuthContext = SUBMITTER_AUTH,
 ) -> list[LeaguePolicyMembership]:
     async with db_session(read_only=True) as session:
         stmt = (
             select(LeaguePolicyMembership)
+            .join(League, League.id == LeaguePolicyMembership.league_id)
             .options(*_MEMBERSHIP_EAGER)
             .order_by(LeaguePolicyMembership.start_time.desc(), LeaguePolicyMembership.created_at.desc())
         )
         if league_id is not None:
-            stmt = stmt.join(League, League.id == LeaguePolicyMembership.league_id).where(League.league_id == league_id)
+            stmt = stmt.where(League.league_id == league_id)
+        if not can_access_private_v2_leagues(user):
+            stmt = stmt.where(col(League.public).is_(True))
         if division_id is not None:
             stmt = stmt.join(Division, Division.id == LeaguePolicyMembership.division_id).where(
                 Division.division_id == division_id
             )
         if policy_version_id is not None:
             stmt = stmt.where(LeaguePolicyMembership.policy_version_id == policy_version_id)
+        authenticated_player = authenticated_player_id(user)
         if player_id is not None:
             stmt = stmt.where(LeaguePolicyMembership.player_id == player_id)
+        if authenticated_player is not None:
+            stmt = stmt.where(LeaguePolicyMembership.player_id == authenticated_player)
         if active_only:
             stmt = stmt.where(LeaguePolicyMembership.is_active.is_(True))
         if champions_only:

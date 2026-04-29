@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
-from sqlmodel import select
+from sqlmodel import col, select
 
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
@@ -37,7 +37,13 @@ from metta.app_backend.v2.models import (
     RoundResultPublic,
     RoundStatus,
 )
-from metta.app_backend.v2.routes._shared import TEAM_AUTH, load_scalar_or_404, make_public_id_getter
+from metta.app_backend.v2.routes._shared import (
+    SUBMITTER_AUTH,
+    TEAM_AUTH,
+    can_access_private_v2_leagues,
+    load_scalar_or_404,
+    make_public_id_getter,
+)
 from metta.common.compat_version import get_compat_version
 
 router = APIRouter(tags=["v2"])
@@ -76,22 +82,27 @@ async def list_rounds(
     status: RoundStatus | None = None,
     limit: int = Query(default=25, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    _user: AuthContext = TEAM_AUTH,
+    user: AuthContext = SUBMITTER_AUTH,
 ) -> RoundListPublic:
+    can_see_private = can_access_private_v2_leagues(user)
     async with db_session(read_only=True) as session:
         stmt = select(Round).options(*_ROUND_EAGER)
         count_stmt = select(func.count()).select_from(Round)
-        if league_id is not None or division_id is not None:
+        if league_id is not None or division_id is not None or not can_see_private:
             stmt = stmt.join(Division, Division.id == Round.division_id)
             count_stmt = count_stmt.join(Division, Division.id == Round.division_id)
             if division_id is not None:
                 stmt = stmt.where(Division.division_id == division_id)
                 count_stmt = count_stmt.where(Division.division_id == division_id)
-            if league_id is not None:
-                stmt = stmt.join(League, League.id == Division.league_id).where(League.league_id == league_id)
-                count_stmt = count_stmt.join(League, League.id == Division.league_id).where(
-                    League.league_id == league_id
-                )
+            if league_id is not None or not can_see_private:
+                stmt = stmt.join(League, League.id == Division.league_id)
+                count_stmt = count_stmt.join(League, League.id == Division.league_id)
+                if league_id is not None:
+                    stmt = stmt.where(League.league_id == league_id)
+                    count_stmt = count_stmt.where(League.league_id == league_id)
+                if not can_see_private:
+                    stmt = stmt.where(col(League.public).is_(True))
+                    count_stmt = count_stmt.where(col(League.public).is_(True))
         if status is not None:
             stmt = stmt.where(Round.status == status)
             count_stmt = count_stmt.where(Round.status == status)
@@ -186,9 +197,15 @@ async def create_round(
 
 @router.get("/rounds/{round_id}", response_model=RoundDetailPublic)
 @timed_http_handler
-async def get_round(round_id: RoundId, _user: AuthContext = TEAM_AUTH) -> RoundDetailPublic:
+async def get_round(round_id: RoundId, user: AuthContext = SUBMITTER_AUTH) -> RoundDetailPublic:
     async with db_session(read_only=True) as session:
         round_stmt = select(Round).options(*_ROUND_EAGER).where(Round.round_id == round_id)
+        if not can_access_private_v2_leagues(user):
+            round_stmt = (
+                round_stmt.join(Division, Division.id == Round.division_id)
+                .join(League, League.id == Division.league_id)
+                .where(col(League.public).is_(True))
+            )
         round_row: Round = await load_scalar_or_404(session, round_stmt, "Round", round_id)
         pools = (
             (
@@ -229,21 +246,37 @@ async def list_pools(
     round_id: RoundId | None = None,
     limit: int = Query(default=200, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
-    _user: AuthContext = TEAM_AUTH,
+    user: AuthContext = SUBMITTER_AUTH,
 ) -> list[PolicyPool]:
+    can_see_private = can_access_private_v2_leagues(user)
     async with db_session(read_only=True) as session:
         stmt = select(PolicyPool).options(*_POOL_EAGER).order_by(PolicyPool.created_at.desc())
         if round_id is not None:
             stmt = stmt.join(Round, Round.id == PolicyPool.round_id).where(Round.round_id == round_id)
+        elif not can_see_private:
+            stmt = stmt.join(Round, Round.id == PolicyPool.round_id)
+        if not can_see_private:
+            stmt = (
+                stmt.join(Division, Division.id == Round.division_id)
+                .join(League, League.id == Division.league_id)
+                .where(col(League.public).is_(True))
+            )
         pools = (await session.execute(stmt.offset(offset).limit(limit))).scalars().all()
     return list(pools)
 
 
 @router.get("/pools/{pool_id}", response_model=PoolDetailPublic)
 @timed_http_handler
-async def get_pool(pool_id: PoolId, _user: AuthContext = TEAM_AUTH) -> PoolDetailPublic:
+async def get_pool(pool_id: PoolId, user: AuthContext = SUBMITTER_AUTH) -> PoolDetailPublic:
     async with db_session(read_only=True) as session:
         pool_stmt = select(PolicyPool).options(*_POOL_EAGER).where(PolicyPool.pool_id == pool_id)
+        if not can_access_private_v2_leagues(user):
+            pool_stmt = (
+                pool_stmt.join(Round, Round.id == PolicyPool.round_id)
+                .join(Division, Division.id == Round.division_id)
+                .join(League, League.id == Division.league_id)
+                .where(col(League.public).is_(True))
+            )
         pool: PolicyPool = await load_scalar_or_404(session, pool_stmt, "PolicyPool", pool_id)
         entries = (
             (
@@ -270,10 +303,13 @@ async def get_pool(pool_id: PoolId, _user: AuthContext = TEAM_AUTH) -> PoolDetai
 async def get_division_leaderboard(
     division_id: DivisionId,
     include_recent_rounds: int = 0,
-    _user: AuthContext = TEAM_AUTH,
+    user: AuthContext = SUBMITTER_AUTH,
 ) -> list[LeaderboardEntryPublic]:
-    division = await _get_division(division_id)
     async with db_session(read_only=True) as session:
+        stmt = select(Division).where(Division.division_id == division_id)
+        if not can_access_private_v2_leagues(user):
+            stmt = stmt.join(League, League.id == Division.league_id).where(col(League.public).is_(True))
+        division = await load_scalar_or_404(session, stmt, "Division", division_id)
         snapshots = await load_division_leaderboard_snapshot(
             session,
             division_id=division.id,
