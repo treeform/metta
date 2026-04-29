@@ -1006,6 +1006,16 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
         label: "Tournament",
         icon: <TrophyIcon />,
       },
+      ...(isSoftmaxTeamMember
+        ? [
+            {
+              href: observatoryV2Route(),
+              isActive: isV2Active,
+              label: "Tournament Beta",
+              icon: <TrophyIcon />,
+            },
+          ]
+        : []),
       {
         href: myPoliciesRoute(),
         isActive: isMyPoliciesActive,
@@ -1109,11 +1119,6 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
             href: trainBoardRoute(),
             isActive: pathname.startsWith("/observatory/train-board"),
             label: "Train Board",
-          },
-          {
-            href: observatoryV2Route(),
-            isActive: isV2Active,
-            label: "V2",
           },
           {
             href: universeRoute(),

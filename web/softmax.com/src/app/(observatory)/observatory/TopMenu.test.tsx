@@ -218,6 +218,7 @@ describe("TopMenu", () => {
     expect(screen.queryByText("Universe")).toBeNull();
     expect(screen.queryByText("V2")).toBeNull();
     expect(screen.queryByText("Bardo")).toBeNull();
+    expect(screen.queryByText("Tournament Beta")).toBeNull();
     expect(screen.queryAllByText("Freeplay").length).toBeGreaterThan(0);
     expect(screen.queryAllByText("Tournament").length).toBeGreaterThan(0);
   });
@@ -259,17 +260,19 @@ describe("TopMenu", () => {
     expect(screen.getByText("Get help on Discord")).toBeTruthy();
   });
 
-  it("shows the V2 menu entry for softmax team members and marks it active", () => {
+  it("shows the Tournament Beta menu entry for team members and marks it active", () => {
     renderTopMenu({ pathname: "/observatory/v2" });
 
     fireEvent.click(
       screen.getByRole("button", { name: "Open navigation menu" }),
     );
 
-    const v2Links = screen.getAllByText("V2");
+    const v2Links = screen.getAllByText("Tournament Beta");
     expect(v2Links.length).toBeGreaterThan(0);
     expect(
-      screen.getAllByRole("link", { name: "V2" })[0].getAttribute("href"),
+      screen
+        .getAllByRole("link", { name: "Tournament Beta" })[0]
+        .getAttribute("href"),
     ).toBe("/observatory/v2");
   });
 
@@ -342,6 +345,7 @@ describe("TopMenu", () => {
     expect(within(overlay).getByText("Home")).toBeTruthy();
     expect(within(overlay).getByText("Freeplay")).toBeTruthy();
     expect(within(overlay).getByText("Tournament")).toBeTruthy();
+    expect(within(overlay).getByText("Tournament Beta")).toBeTruthy();
     expect(within(overlay).getByText("SQL Query")).toBeTruthy();
     expect(within(overlay).getByText("All Policies")).toBeTruthy();
     expect(within(overlay).getByText("Account")).toBeTruthy();
