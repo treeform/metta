@@ -66,7 +66,18 @@ class V2CreateLeagueRequest(_WriteRequestModel):
     commissioner_key: str = Field(default="auto", min_length=1)
     commissioner_config: dict[str, Any] | None = None
     rules: dict[str, Any] | None = None
+    public: bool = False
+    hidden: bool = False
     notes: str | None = None
+
+
+class V2LeagueVisibilitySettings(BaseModel):
+    public: bool
+    hidden: bool
+
+
+class V2UpdateLeagueVisibilityRequest(V2LeagueVisibilitySettings, _WriteRequestModel):
+    pass
 
 
 class V2CreateDivisionRequest(_WriteRequestModel):

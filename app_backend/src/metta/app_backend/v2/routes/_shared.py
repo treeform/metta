@@ -8,10 +8,12 @@ from typing import Any, TypeVar
 from fastapi import Depends, HTTPException
 from sqlmodel import select
 
-from metta.app_backend.auth import require_auth
+from metta.app_backend.auth import AuthContext, require_auth
 from metta.app_backend.database import db_session
+from metta.app_backend.models.players import PlayerId
 
 TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
+SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
 
 T = TypeVar("T")
 
@@ -71,3 +73,10 @@ def make_pk_getter(model: type[T], label: str) -> Callable[[Any], Awaitable[T]]:
         return obj
 
     return getter
+
+
+def authenticated_player_id(user: AuthContext) -> PlayerId | None:
+    if not user.is_player:
+        return None
+    assert user.subject_id is not None, "player principals must carry subject_id"
+    return PlayerId.validate(user.subject_id)

@@ -1667,6 +1667,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v2/leagues/{league_id}/visibility": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get League Visibility */
+    get: operations["get_league_visibility_v2_leagues__league_id__visibility_get"];
+    put?: never;
+    /** Update League Visibility */
+    post: operations["update_league_visibility_v2_leagues__league_id__visibility_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v2/leagues/{league_id}/division-ladder": {
     parameters: {
       query?: never;
@@ -3073,6 +3091,16 @@ export interface components {
       rules?: {
         [key: string]: unknown;
       } | null;
+      /**
+       * Public
+       * @default false
+       */
+      public: boolean;
+      /**
+       * Hidden
+       * @default false
+       */
+      hidden: boolean;
       /** Notes */
       notes?: string | null;
       /** Id */
@@ -5041,6 +5069,16 @@ export interface components {
       rules?: {
         [key: string]: unknown;
       } | null;
+      /**
+       * Public
+       * @default false
+       */
+      public: boolean;
+      /**
+       * Hidden
+       * @default false
+       */
+      hidden: boolean;
       /** Notes */
       notes?: string | null;
     };
@@ -5223,6 +5261,13 @@ export interface components {
        */
       created_at: string;
     };
+    /** V2LeagueVisibilitySettings */
+    V2LeagueVisibilitySettings: {
+      /** Public */
+      public: boolean;
+      /** Hidden */
+      hidden: boolean;
+    };
     /** V2PolicyVersionRow */
     V2PolicyVersionRow: {
       /**
@@ -5310,6 +5355,13 @@ export interface components {
     V2UpdateLeaguePolicyMembershipRequest: {
       /** Is Champion */
       is_champion: boolean;
+    };
+    /** V2UpdateLeagueVisibilityRequest */
+    V2UpdateLeagueVisibilityRequest: {
+      /** Public */
+      public: boolean;
+      /** Hidden */
+      hidden: boolean;
     };
     /** ValidationError */
     ValidationError: {
@@ -8556,6 +8608,72 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["LeaguePublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_league_visibility_v2_leagues__league_id__visibility_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        league_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["V2LeagueVisibilitySettings"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_league_visibility_v2_leagues__league_id__visibility_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        league_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["V2UpdateLeagueVisibilityRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["V2LeagueVisibilitySettings"];
         };
       };
       /** @description Validation Error */

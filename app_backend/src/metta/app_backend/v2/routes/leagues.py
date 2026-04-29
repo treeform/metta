@@ -3,18 +3,23 @@ from __future__ import annotations
 from uuid import UUID
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
-from metta.app_backend.auth import AuthContext, require_auth
+from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
 from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.queries.player_queries import get_or_create_default_player
 from metta.app_backend.route_logger import timed_http_handler
-from metta.app_backend.v2.api_types import V2CreateLeagueRequest, V2CreateLeagueSubmissionRequest
+from metta.app_backend.v2.api_types import (
+    V2CreateLeagueRequest,
+    V2CreateLeagueSubmissionRequest,
+    V2LeagueVisibilitySettings,
+    V2UpdateLeagueVisibilityRequest,
+)
 from metta.app_backend.v2.commissioners import is_registered_commissioner
 from metta.app_backend.v2.league_policy_memberships import policy_version_has_active_league_policy_membership
 from metta.app_backend.v2.models import (
@@ -31,7 +36,9 @@ from metta.app_backend.v2.models import (
     Mod,
 )
 from metta.app_backend.v2.routes._shared import (
+    SUBMITTER_AUTH,
     TEAM_AUTH,
+    authenticated_player_id,
     ensure_slug_free,
     load_scalar_or_404,
     make_public_id_getter,
@@ -50,8 +57,6 @@ _SUBMISSION_EAGER = (
     selectinload(LeagueSubmission.policy_version).selectinload(PolicyVersion.player),
     selectinload(LeagueSubmission.league_policy_membership),
 )
-
-PLAYER_OR_USER_AUTH = Depends(require_auth(allow_player=True))
 
 router = APIRouter(tags=["v2"])
 
@@ -79,10 +84,11 @@ async def _submission_player_id(
         return (await get_or_create_default_player(session, policy_owner)).player_id
 
     if user.is_player:
-        authenticated_player_id = PlayerId.validate(user.subject_id)
-        if requested_player_id is not None and requested_player_id != authenticated_player_id:
+        player_id = authenticated_player_id(user)
+        assert player_id is not None
+        if requested_player_id is not None and requested_player_id != player_id:
             raise HTTPException(status_code=403, detail="player_id does not match authenticated player")
-        return authenticated_player_id
+        return player_id
 
     if requested_player_id is not None:
         player_stmt = (
@@ -100,7 +106,12 @@ async def _submission_player_id(
 @timed_http_handler
 async def list_leagues(game_id: GameId | None = None, _user: AuthContext = TEAM_AUTH) -> list[League]:
     async with db_session(read_only=True) as session:
-        stmt = select(League).options(*_LEAGUE_EAGER).order_by(League.created_at.desc())
+        stmt = (
+            select(League)
+            .options(*_LEAGUE_EAGER)
+            .where(col(League.hidden).is_(False))
+            .order_by(League.created_at.desc())
+        )
         if game_id is not None:
             stmt = stmt.join(Game, Game.id == League.game_id).where(Game.game_id == game_id)
         leagues = (await session.execute(stmt)).scalars().all()
@@ -128,6 +139,8 @@ async def create_league(request: V2CreateLeagueRequest, user: AuthContext = TEAM
             commissioner_key=request.commissioner_key,
             commissioner_config=request.commissioner_config,
             rules=request.rules,
+            public=request.public,
+            hidden=request.hidden,
             notes=request.notes,
         )
         session.add(league)
@@ -142,6 +155,29 @@ async def get_league(league_id: LeagueId, _user: AuthContext = TEAM_AUTH) -> Lea
     async with db_session(read_only=True) as session:
         stmt = select(League).options(*_LEAGUE_EAGER).where(League.league_id == league_id)
         return await load_scalar_or_404(session, stmt, "League", league_id)
+
+
+@router.get("/leagues/{league_id}/visibility", response_model=V2LeagueVisibilitySettings)
+@timed_http_handler
+async def get_league_visibility(league_id: LeagueId, _user: AuthContext = TEAM_AUTH) -> V2LeagueVisibilitySettings:
+    league = await _get_league(league_id)
+    return V2LeagueVisibilitySettings(public=league.public, hidden=league.hidden)
+
+
+@router.post("/leagues/{league_id}/visibility", response_model=V2LeagueVisibilitySettings)
+@timed_http_handler
+async def update_league_visibility(
+    league_id: LeagueId,
+    request: V2UpdateLeagueVisibilityRequest,
+    _user: AuthContext = TEAM_AUTH,
+) -> V2LeagueVisibilitySettings:
+    async with db_session() as session:
+        stmt = select(League).where(League.league_id == league_id)
+        league = await load_scalar_or_404(session, stmt, "League", league_id)
+        league.public = request.public
+        league.hidden = request.hidden
+        await session.commit()
+        return V2LeagueVisibilitySettings(public=league.public, hidden=league.hidden)
 
 
 @router.get("/leagues/{league_id}/division-ladder", response_model=list[DivisionLadderEntryPublic])
@@ -213,7 +249,7 @@ async def list_league_submissions(
 @timed_http_handler
 async def create_league_submission(
     request: V2CreateLeagueSubmissionRequest,
-    user: AuthContext = PLAYER_OR_USER_AUTH,
+    user: AuthContext = SUBMITTER_AUTH,
 ) -> LeagueSubmission:
     league = await _get_league(request.league_id)
 

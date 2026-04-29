@@ -259,6 +259,8 @@ async def test_v2_seed_reconciles_existing_league_metadata(stats_repo: str) -> N
         league = (await session.execute(select(League).where(League.slug == "one-score"))).scalar_one()
         league.commissioner_key = "multi_stage"
         league.description = "stale description"
+        league.public = True
+        league.hidden = True
         mod = (await session.execute(select(Mod).where(Mod.slug == "one-score"))).scalar_one()
         mod.description = "stale mod description"
         await session.commit()
@@ -270,6 +272,8 @@ async def test_v2_seed_reconciles_existing_league_metadata(stats_repo: str) -> N
         mod = (await session.execute(select(Mod).where(Mod.slug == "one-score"))).scalar_one()
         assert league.commissioner_key == "auto"
         assert league.description == "8-agent OneScore league with multi-stage elimination rounds."
+        assert league.public is True
+        assert league.hidden is True
         assert mod.description == "8-agent CogsGuard arena on a fixed map. The format used by the main tournament."
 
 
@@ -458,6 +462,69 @@ def test_v2_routes_are_internal_only_and_core_entities_use_prefixed_ids(
         and policy_version["player_id"] == seeded_v2_dependencies["player_id"]
         for policy_version in policy_versions_response.json()
     )
+
+
+def test_v2_league_visibility_flags_control_list_and_detail_access(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    public_league = test_client.post(
+        "/v2/leagues",
+        headers=softmax_headers,
+        json={
+            "game_id": graph["game_id"],
+            "mod_id": graph["mod_id"],
+            "name": "Public API League",
+            "commissioner_key": "manual",
+            "public": True,
+        },
+    )
+    assert public_league.status_code == 200, public_league.text
+    assert public_league.json()["public"] is True
+    assert public_league.json()["hidden"] is False
+
+    hidden_league = test_client.post(
+        "/v2/leagues",
+        headers=softmax_headers,
+        json={
+            "game_id": graph["game_id"],
+            "mod_id": graph["mod_id"],
+            "name": "Hidden API League",
+            "commissioner_key": "manual",
+            "public": True,
+            "hidden": True,
+        },
+    )
+    assert hidden_league.status_code == 200, hidden_league.text
+    assert hidden_league.json()["public"] is True
+    assert hidden_league.json()["hidden"] is True
+
+    listed_leagues = test_client.get("/v2/leagues", headers=softmax_headers)
+    assert listed_leagues.status_code == 200, listed_leagues.text
+    listed_ids = {league["id"] for league in listed_leagues.json()}
+    assert public_league.json()["id"] in listed_ids
+    assert hidden_league.json()["id"] not in listed_ids
+
+    hidden_detail = test_client.get(f"/v2/leagues/{hidden_league.json()['id']}", headers=softmax_headers)
+    assert hidden_detail.status_code == 200, hidden_detail.text
+    assert hidden_detail.json()["id"] == hidden_league.json()["id"]
+
+    visibility = test_client.post(
+        f"/v2/leagues/{hidden_league.json()['id']}/visibility",
+        headers=softmax_headers,
+        json={"public": False, "hidden": False},
+    )
+    assert visibility.status_code == 200, visibility.text
+    assert visibility.json() == {"public": False, "hidden": False}
+
+    updated_visibility = test_client.get(
+        f"/v2/leagues/{hidden_league.json()['id']}/visibility",
+        headers=softmax_headers,
+    )
+    assert updated_visibility.status_code == 200, updated_visibility.text
+    assert updated_visibility.json() == {"public": False, "hidden": False}
 
 
 def test_v2_league_policy_membership_and_episode_request_flow(

@@ -296,6 +296,8 @@ class _LeagueBase(SQLModel):
     commissioner_key: str
     commissioner_config: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
     rules: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
+    public: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+    hidden: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
     notes: str | None = None
 
 

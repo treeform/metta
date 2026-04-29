@@ -56,6 +56,8 @@ class LeagueSeedSpec(SeedBase):
     divisions: tuple[DivisionSeedSpec, ...]
     commissioner_config: dict[str, Any] | None = None
     rules: dict[str, Any] | None = None
+    public: bool = False
+    hidden: bool = False
 
 
 class GameSeedSpec(SeedBase):
@@ -146,6 +148,7 @@ SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
                 description="Internal Among Them practice league with auto-scheduled champion rounds.",
                 mod_slug="among-them",
                 commissioner_key="auto",
+                public=True,
                 commissioner_config={
                     "default_env_config_name": BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME,
                     "default_execution_backend": "mock",
@@ -377,6 +380,8 @@ async def _ensure_leagues(
                     commissioner_key=league_spec.commissioner_key,
                     commissioner_config=commissioner_config,
                     rules=league_spec.rules,
+                    public=league_spec.public,
+                    hidden=league_spec.hidden,
                 )
                 session.add(league)
                 await session.flush()
