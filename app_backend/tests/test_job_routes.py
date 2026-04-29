@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
+from pydantic import ValidationError
 
 from metta.app_backend.clients.stats_client import StatsClient
 from metta.app_backend.episode_runner_images import build_episode_runner_compat_image
@@ -60,6 +61,19 @@ class TestEpisodeJobRoutes:
         dispatched_jobs = stats_client.list_jobs(statuses=[JobStatus.dispatched])
         assert len(dispatched_jobs) == 1
         assert dispatched_jobs[0].id == job_ids[1]
+
+    @pytest.mark.parametrize("idempotency_key", ["abcd", "x" * 201])
+    def test_create_job_request_validates_idempotency_key_length(self, idempotency_key: str):
+        with pytest.raises(ValidationError):
+            JobRequestCreate(
+                job_type=JobType.episode,
+                idempotency_key=idempotency_key,
+                job={
+                    "assignments": [0],
+                    "env": {"game": {"num_agents": 1}},
+                    "seed": 42,
+                },
+            )
 
     def test_create_jobs_accepts_known_episode_runner_image(self, stats_client: StatsClient):
         with patch(

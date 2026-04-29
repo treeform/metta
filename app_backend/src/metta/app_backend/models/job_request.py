@@ -3,7 +3,7 @@ from enum import Enum
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import TIMESTAMP, Column, ForeignKey, Index, Uuid, text
+from sqlalchemy import TIMESTAMP, Column, ForeignKey, Index, String, Uuid, text
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -37,6 +37,7 @@ class JobStatus(str, Enum):
 class _JobRequestBase(SQLModel):
     job_type: JobType
     job: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
+    idempotency_key: str | None = Field(default=None, min_length=5, max_length=200, sa_column=Column(String(200)))
 
 
 class JobRequestCreate(_JobRequestBase):
@@ -69,6 +70,12 @@ class JobRequest(_JobRequestBase, JobRequestUpdate, table=True):
             "idx_job_requests_episode_id",
             text("(result->>'episode_id')"),
             postgresql_where=text("result->>'episode_id' IS NOT NULL"),
+        ),
+        Index(
+            "idx_job_requests_idempotency_key",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
         ),
     )
     model_config = {"ignored_types": (hybrid_property,)}  # type: ignore[misc]

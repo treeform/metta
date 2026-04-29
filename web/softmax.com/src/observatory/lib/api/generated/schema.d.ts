@@ -2814,6 +2814,8 @@ export interface components {
       job: {
         [key: string]: unknown;
       };
+      /** Idempotency Key */
+      idempotency_key?: string | null;
       /**
        * Id
        * Format: uuid
@@ -2836,6 +2838,8 @@ export interface components {
       job: {
         [key: string]: unknown;
       };
+      /** Idempotency Key */
+      idempotency_key?: string | null;
     };
     /** JobRequestResponse */
     JobRequestResponse: {
