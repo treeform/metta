@@ -292,21 +292,27 @@
           # surface is verified to cover every `from mettagrid.*` import in
           # app_backend (config.mettagrid_config, runner.types,
           # runner.episode_runner, util.uri_resolvers.{base,schemes}, util.file).
+          #
+          # To bump: pick a version on PyPI, fetch the three cp312 wheels
+          # (manylinux_2_34_x86_64, manylinux_2_34_aarch64, macosx_11_0_arm64),
+          # and update name/url/hash for each. Hashes are SRI: convert the
+          # PyPI sha256 hex with `nix hash to-sri --type sha256 <hex>`. Or
+          # ask your favorite LLM to do all of the above.
           mettagridWheel = {
             x86_64-linux = {
-              name = "mettagrid-0.26.7-cp312-cp312-manylinux_2_34_x86_64.whl";
-              url = "https://files.pythonhosted.org/packages/b9/c2/76cbfa8d54f13c3c14ce8a30789f8ef07ece159e5397f50f19c8c621cf52/mettagrid-0.26.7-cp312-cp312-manylinux_2_34_x86_64.whl";
-              hash = "sha256-9Q8UfeP1o2GAewzAuT1xG0UIxCkTH1ktDOxKyjwq1Z0=";
+              name = "mettagrid-0.26.13-cp312-cp312-manylinux_2_34_x86_64.whl";
+              url = "https://files.pythonhosted.org/packages/62/d4/e701d60c2f8098103c06bf737d7ff5f2049a340d165c9c157d2ccd609443/mettagrid-0.26.13-cp312-cp312-manylinux_2_34_x86_64.whl";
+              hash = "sha256-vRPCQ6bS6wCHVO/Xq+dqVKuBAygzRfh/3hBSaT1P6Ww=";
             };
             aarch64-linux = {
-              name = "mettagrid-0.26.7-cp312-cp312-manylinux_2_34_aarch64.whl";
-              url = "https://files.pythonhosted.org/packages/57/24/6a3a0f6693c08b144c6e1afeb889a7e87eb3a607865cd3f4acc88231dcab/mettagrid-0.26.7-cp312-cp312-manylinux_2_34_aarch64.whl";
-              hash = "sha256-qK8+0EXsLHm/tAC3MLfs9Kmxm06Mo344Ta0EWqdJcsA=";
+              name = "mettagrid-0.26.13-cp312-cp312-manylinux_2_34_aarch64.whl";
+              url = "https://files.pythonhosted.org/packages/10/82/b9b28601cb2e2c89a0d091200750b0fe4a90b04bcc2a8fae146fe3227742/mettagrid-0.26.13-cp312-cp312-manylinux_2_34_aarch64.whl";
+              hash = "sha256-ummAe/Q7O0UZBR6bMk+W78xBRJu3To3WgW33N58zZA8=";
             };
             aarch64-darwin = {
-              name = "mettagrid-0.26.7-cp312-cp312-macosx_11_0_arm64.whl";
-              url = "https://files.pythonhosted.org/packages/8e/7e/120f4998fef15b7b1489f3256b393d2a8035080fe3e9573adcf602967973/mettagrid-0.26.7-cp312-cp312-macosx_11_0_arm64.whl";
-              hash = "sha256-WhI2j7SX8YW9N2+achJ9IlwQfs/lgOCa+uSN2G9BgQE=";
+              name = "mettagrid-0.26.13-cp312-cp312-macosx_11_0_arm64.whl";
+              url = "https://files.pythonhosted.org/packages/26/f0/7b65485256eed425d5c10353539ec0d455f7f7754cb46882c04e830eea8d/mettagrid-0.26.13-cp312-cp312-macosx_11_0_arm64.whl";
+              hash = "sha256-QEFyoKsyc/6rX/e/2x0Mbo6tF0x1pbr6MAFgMBBgyqA=";
             };
           }.${system};
 
@@ -356,7 +362,7 @@
         in
         {
           app-backend-pyenv = pythonSet.mkVirtualEnv "app-backend-env" {
-            metta-app-backend = [];
+            metta-app-backend = [ "test" ];
           };
         }
       );

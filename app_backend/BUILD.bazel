@@ -1,1 +1,5 @@
-# Marker BUILD file
+filegroup(
+    name = "alembic",
+    srcs = glob(["alembic/**"]),
+    visibility = ["//visibility:public"],
+)

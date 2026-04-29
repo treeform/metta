@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -10,6 +11,18 @@ import pytest
 from fastapi.openapi.utils import get_openapi
 
 from metta.app_backend.server import create_app
+
+
+def _python_subprocess_env() -> dict[str, str]:
+    """Forward the active interpreter's sys.path to a child via PYTHONPATH.
+
+    Necessary under Bazel: `sys.executable` is bare Python, and the runfiles
+    tree's import roots aren't on PYTHONPATH for the child process.
+    """
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(p for p in sys.path if p)
+    return env
+
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 _EXPORT_OPENAPI_SCRIPT = _REPO_ROOT / "app_backend" / "scripts" / "export_openapi.py"
@@ -66,6 +79,7 @@ def _generate_public_openapi(output_dir: Path) -> Path:
         [sys.executable, str(_EXPORT_OPENAPI_SCRIPT), "--output", str(output_dir)],
         capture_output=True,
         text=True,
+        env=_python_subprocess_env(),
     )
     assert result.returncode == 0, f"export_openapi.py failed:\n{result.stderr}\n{result.stdout}"
     spec_path = output_dir / "openapi.json"
@@ -141,6 +155,7 @@ def test_cogames_generated_models_up_to_date():
     Invokes packages/cogames/scripts/generate_models.py with --output to a temp dir,
     so there is a single source of truth for codegen flags.
     """
+    pytest.importorskip("datamodel_code_generator")
     with tempfile.TemporaryDirectory() as tmpdir:
         openapi_path = _generate_public_openapi(Path(tmpdir))
         fresh_output = Path(tmpdir) / "generated_models.py"
@@ -155,6 +170,7 @@ def test_cogames_generated_models_up_to_date():
             ],
             capture_output=True,
             text=True,
+            env=_python_subprocess_env(),
         )
         assert result.returncode == 0, f"generate_models.py failed:\n{result.stderr}"
 

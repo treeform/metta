@@ -10,7 +10,7 @@ from metta.app_backend.queries.job_queries import get_job, update_job
 
 @pytest.fixture
 def engine(stats_repo):
-    return create_engine(stats_repo)
+    return create_engine(stats_repo.replace("postgresql://", "postgresql+psycopg://", 1))
 
 
 def _create_job(engine, *, status: JobStatus = JobStatus.pending) -> UUID:

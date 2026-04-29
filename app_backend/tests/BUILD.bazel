@@ -1,0 +1,62 @@
+load("//tools:pytest.bzl", "pytest_test")
+
+# Every test file under app_backend/tests/ exposed as its own pytest_test.
+# conftest.py and the package __init__.py files travel with each target so
+# pytest's auto-discovery resolves fixtures the same way as `metta pytest`.
+#
+# tests/conftest.py spins up a Postgres testcontainer, which needs a
+# reachable Docker daemon. Tagged `requires-network` + `no-sandbox` so the
+# test binary inherits the host's DOCKER_HOST and can talk to it; on hosts
+# without Docker these targets will fail at fixture setup, which is
+# expected.
+_TEST_FILES = glob(
+    ["**/test_*.py"],
+    allow_empty = False,
+)
+
+_SHARED_SRCS = ["conftest.py"] + glob(["**/__init__.py"])
+
+[
+    pytest_test(
+        name = test_file.removesuffix(".py").replace("/", "_"),
+        srcs = [test_file] + _SHARED_SRCS,
+        data = ["//app_backend:alembic"],
+        # database.py defaults _ALEMBIC_DIR to a path computed from the
+        # editable src layout, which lands in site-packages under the
+        # uv2nix pyenv. Point it at the runfiles copy.
+        env = {"APP_BACKEND_ALEMBIC_DIR": "app_backend/alembic"},
+        # Pin pytest's rootdir/confcutdir to this package so it stops
+        # walking above the runfiles tree and picking up the workspace
+        # root conftest.py (which imports metta.rl, not in @app_backend_pyenv).
+        # --confcutdir restricts conftest discovery only -- pytest still
+        # walks up to find an inifile, lands on the workspace pyproject.toml
+        # (the runfiles tree has no pyproject.toml at any level), and
+        # inherits addopts + pythonpath from there.
+        # - addopts="" drops -n 4 (xdist) -- pytest-xdist isn't in the
+        #   test dep group.
+        # - pythonpath="" drops the workspace's "packages/mettagrid/python/src"
+        #   entry. Otherwise the workspace mettagrid source shadows the
+        #   pyenv's wheel-installed mettagrid; on a host where
+        #   mettagrid_c.so was built locally this works, but on CI the
+        #   workspace tree has no compiled extension and import fails.
+        args = [
+            "--rootdir=app_backend/tests",
+            "--confcutdir=app_backend/tests",
+            "--import-mode=importlib",
+            # importnb's pytest plugin collects every test_*.py as both a
+            # Module and a NotebookModule, doubling every test count.
+            "-p",
+            "no:importnb",
+            "-o",
+            "addopts=",
+            "-o",
+            "pythonpath=",
+        ],
+        tags = [
+            "no-sandbox",
+            "requires-network",
+        ],
+        deps = ["//app_backend/src/metta/app_backend"],
+    )
+    for test_file in _TEST_FILES
+]

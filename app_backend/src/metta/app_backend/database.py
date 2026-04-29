@@ -1,3 +1,4 @@
+import os
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
@@ -14,7 +15,15 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from metta.app_backend.config import settings
 
-_ALEMBIC_DIR = str(Path(__file__).parent.parent.parent.parent / "alembic")
+# Default assumes editable install: src/metta/app_backend/database.py up to
+# app_backend/, then /alembic. Bazel ships database.py from the uv2nix-built
+# pyenv (a wheel in site-packages), where that relative path lands in
+# pyenv/lib/python3.12/alembic and 404s. Tests under Bazel set
+# APP_BACKEND_ALEMBIC_DIR to the runfiles location.
+_ALEMBIC_DIR = os.environ.get(
+    "APP_BACKEND_ALEMBIC_DIR",
+    str(Path(__file__).parent.parent.parent.parent / "alembic"),
+)
 
 P = ParamSpec("P")
 T = TypeVar("T")

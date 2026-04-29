@@ -17,7 +17,7 @@ from mettagrid.runner.types import PureSingleEpisodeResult
 
 @pytest.fixture
 def engine(stats_repo: str):
-    return create_engine(stats_repo)
+    return create_engine(stats_repo.replace("postgresql://", "postgresql+psycopg://", 1))
 
 
 def _create_job_with_policy_versions(

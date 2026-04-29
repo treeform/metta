@@ -80,6 +80,16 @@ build --action_env=LD_LIBRARY_PATH
 test --test_env=LD_LIBRARY_PATH
 test --test_env=PATH
 
+# Forward Docker daemon coords + testcontainers tunables so app_backend's
+# Postgres testcontainer fixture can reach the host's Docker (or podman
+# socket via DOCKER_HOST). On rootless podman the Ryuk reaper doesn't
+# work; set TESTCONTAINERS_RYUK_DISABLED=true in the launching shell.
+test --test_env=DOCKER_HOST
+test --test_env=TESTCONTAINERS_RYUK_DISABLED
+test --test_env=TESTCONTAINERS_HOST_OVERRIDE
+test --test_env=TESTCONTAINERS_CONNECTION_MODE
+test --test_env=TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE
+
 # nix-ld env forwarding: any subprocess Bazel spawns that touches /lib64/ld
 # goes through nix-ld, which panics on NixOS without these. Needed for
 # repository rules (shell out to `nix build`), build actions, and test

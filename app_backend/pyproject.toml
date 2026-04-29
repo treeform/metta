@@ -48,6 +48,7 @@ dev = [
   "pytest-xdist>=3.8.0",
   "ruff>=0.11.13",
 ]
+test = ["docker>=7.1.0", "freezegun>=1.5.5", "testcontainers>=4.10.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
