@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import NoReturn
 from uuid import UUID
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
@@ -39,6 +40,7 @@ from metta.app_backend.v2.routes._shared import (
     SUBMITTER_AUTH,
     TEAM_AUTH,
     authenticated_player_id,
+    can_access_private_v2_leagues,
     ensure_slug_free,
     load_scalar_or_404,
     make_public_id_getter,
@@ -68,6 +70,15 @@ _get_league = make_public_id_getter(League, League.league_id, "League")
 async def _load_submission(session, submission_id: UUID) -> LeagueSubmission:
     stmt = select(LeagueSubmission).options(*_SUBMISSION_EAGER).where(LeagueSubmission.id == submission_id)
     return await load_scalar_or_404(session, stmt, "Submission", submission_id)
+
+
+def _raise_league_not_found(league_id: LeagueId) -> NoReturn:
+    raise HTTPException(status_code=404, detail=f"League {league_id} not found")
+
+
+def _assert_league_visible(league: League, user: AuthContext) -> None:
+    if not league.public and not can_access_private_v2_leagues(user):
+        _raise_league_not_found(league.league_id)
 
 
 async def _submission_player_id(
@@ -104,7 +115,7 @@ async def _submission_player_id(
 
 @router.get("/leagues", response_model=list[LeaguePublic])
 @timed_http_handler
-async def list_leagues(game_id: GameId | None = None, _user: AuthContext = TEAM_AUTH) -> list[League]:
+async def list_leagues(game_id: GameId | None = None, user: AuthContext = SUBMITTER_AUTH) -> list[League]:
     async with db_session(read_only=True) as session:
         stmt = (
             select(League)
@@ -114,6 +125,8 @@ async def list_leagues(game_id: GameId | None = None, _user: AuthContext = TEAM_
         )
         if game_id is not None:
             stmt = stmt.join(Game, Game.id == League.game_id).where(Game.game_id == game_id)
+        if not can_access_private_v2_leagues(user):
+            stmt = stmt.where(col(League.public).is_(True))
         leagues = (await session.execute(stmt)).scalars().all()
     return list(leagues)
 
@@ -151,10 +164,12 @@ async def create_league(request: V2CreateLeagueRequest, user: AuthContext = TEAM
 
 @router.get("/leagues/{league_id}", response_model=LeaguePublic)
 @timed_http_handler
-async def get_league(league_id: LeagueId, _user: AuthContext = TEAM_AUTH) -> League:
+async def get_league(league_id: LeagueId, user: AuthContext = SUBMITTER_AUTH) -> League:
     async with db_session(read_only=True) as session:
         stmt = select(League).options(*_LEAGUE_EAGER).where(League.league_id == league_id)
-        return await load_scalar_or_404(session, stmt, "League", league_id)
+        league = await load_scalar_or_404(session, stmt, "League", league_id)
+    _assert_league_visible(league, user)
+    return league
 
 
 @router.get("/leagues/{league_id}/visibility", response_model=V2LeagueVisibilitySettings)
@@ -184,12 +199,13 @@ async def update_league_visibility(
 @timed_http_handler
 async def get_league_division_ladder(
     league_id: LeagueId,
-    _user: AuthContext = TEAM_AUTH,
+    user: AuthContext = SUBMITTER_AUTH,
 ) -> list[DivisionLadderEntryPublic]:
     async with db_session(read_only=True) as session:
-        league = (await session.execute(select(League.id).where(League.league_id == league_id))).scalar_one_or_none()
+        league = (await session.execute(select(League).where(League.league_id == league_id))).scalar_one_or_none()
         if league is None:
-            raise HTTPException(status_code=404, detail=f"League {league_id} not found")
+            _raise_league_not_found(league_id)
+        _assert_league_visible(league, user)
 
         # Count distinct players so a user with multiple active policy
         # versions in the same division isn't counted multiple times.
@@ -198,7 +214,7 @@ async def get_league_division_ladder(
                 LeaguePolicyMembership.division_id.label("division_id"),
                 func.count(func.distinct(LeaguePolicyMembership.player_id)).label("member_count"),
             )
-            .where(LeaguePolicyMembership.league_id == league)
+            .where(LeaguePolicyMembership.league_id == league.id)
             .where(LeaguePolicyMembership.is_active.is_(True))
             .where(col(LeaguePolicyMembership.player_id).is_not(None))
             .group_by(LeaguePolicyMembership.division_id)
@@ -208,7 +224,7 @@ async def get_league_division_ladder(
             await session.execute(
                 select(Division, func.coalesce(count_subq.c.member_count, 0))
                 .outerjoin(count_subq, count_subq.c.division_id == Division.id)
-                .where(Division.league_id == league)
+                .where(Division.league_id == league.id)
                 .order_by(Division.level.asc())
             )
         ).all()
@@ -229,16 +245,26 @@ async def list_league_submissions(
     league_id: LeagueId | None = None,
     player_id: PlayerId | None = None,
     policy_version_id: UUID | None = None,
-    _user: AuthContext = TEAM_AUTH,
+    user: AuthContext = SUBMITTER_AUTH,
 ) -> list[LeagueSubmission]:
     async with db_session(read_only=True) as session:
-        stmt = select(LeagueSubmission).options(*_SUBMISSION_EAGER).order_by(LeagueSubmission.created_at.desc())
+        stmt = (
+            select(LeagueSubmission)
+            .join(League, League.id == LeagueSubmission.league_id)
+            .options(*_SUBMISSION_EAGER)
+            .order_by(LeagueSubmission.created_at.desc())
+        )
         if league_id is not None:
-            stmt = stmt.join(League, League.id == LeagueSubmission.league_id).where(League.league_id == league_id)
-        if player_id is not None:
-            stmt = stmt.join(PolicyVersion, PolicyVersion.id == LeagueSubmission.policy_version_id).where(
-                PolicyVersion.player_id == player_id
-            )
+            stmt = stmt.where(League.league_id == league_id)
+        if not can_access_private_v2_leagues(user):
+            stmt = stmt.where(col(League.public).is_(True))
+        authenticated_player = authenticated_player_id(user)
+        if player_id is not None or authenticated_player is not None:
+            stmt = stmt.join(PolicyVersion, PolicyVersion.id == LeagueSubmission.policy_version_id)
+            if player_id is not None:
+                stmt = stmt.where(PolicyVersion.player_id == player_id)
+            if authenticated_player is not None:
+                stmt = stmt.where(PolicyVersion.player_id == authenticated_player)
         if policy_version_id is not None:
             stmt = stmt.where(LeagueSubmission.policy_version_id == policy_version_id)
         submissions = (await session.execute(stmt)).scalars().all()
@@ -273,6 +299,7 @@ async def create_league_submission(
             policy_owner_user_id=policy_version.policy.user_id,
             requested_player_id=request.player_id,
         )
+        _assert_league_visible(league, user)
         if policy_version.player_id is None:
             policy_version.player_id = expected_player_id
             session.add(policy_version)

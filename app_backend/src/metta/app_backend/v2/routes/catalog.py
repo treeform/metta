@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy.orm import selectinload
-from sqlmodel import select
+from sqlmodel import col, select
 
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
@@ -16,6 +16,7 @@ from metta.app_backend.v2.models import (
     Game,
     GameId,
     GamePublic,
+    League,
     Mod,
     ModEnvConfig,
     ModEnvConfigPublic,
@@ -23,7 +24,9 @@ from metta.app_backend.v2.models import (
     ModPublic,
 )
 from metta.app_backend.v2.routes._shared import (
+    SUBMITTER_AUTH,
     TEAM_AUTH,
+    can_access_private_v2_leagues,
     ensure_slug_free,
     load_scalar_or_404,
     make_public_id_getter,
@@ -42,9 +45,12 @@ _get_game = make_public_id_getter(Game, Game.game_id, "Game")
 
 @router.get("/games", response_model=list[GamePublic])
 @timed_http_handler
-async def list_games(_user: AuthContext = TEAM_AUTH) -> list[Game]:
+async def list_games(user: AuthContext = SUBMITTER_AUTH) -> list[Game]:
     async with db_session(read_only=True) as session:
-        games = (await session.execute(select(Game).order_by(Game.created_at.desc()))).scalars().all()
+        stmt = select(Game).order_by(Game.created_at.desc())
+        if not can_access_private_v2_leagues(user):
+            stmt = stmt.join(League, League.game_id == Game.id).where(col(League.public).is_(True)).distinct()
+        games = (await session.execute(stmt)).scalars().all()
     return list(games)
 
 
@@ -69,17 +75,23 @@ async def create_game(request: V2CreateGameRequest, user: AuthContext = TEAM_AUT
 
 @router.get("/games/{game_id}", response_model=GamePublic)
 @timed_http_handler
-async def get_game(game_id: GameId, _user: AuthContext = TEAM_AUTH) -> Game:
-    return await _get_game(game_id)
+async def get_game(game_id: GameId, user: AuthContext = SUBMITTER_AUTH) -> Game:
+    async with db_session(read_only=True) as session:
+        stmt = select(Game).where(Game.game_id == game_id)
+        if not can_access_private_v2_leagues(user):
+            stmt = stmt.join(League, League.game_id == Game.id).where(col(League.public).is_(True)).distinct()
+        return await load_scalar_or_404(session, stmt, "Game", game_id)
 
 
 @router.get("/mods", response_model=list[ModPublic])
 @timed_http_handler
-async def list_mods(game_id: GameId | None = None, _user: AuthContext = TEAM_AUTH) -> list[Mod]:
+async def list_mods(game_id: GameId | None = None, user: AuthContext = SUBMITTER_AUTH) -> list[Mod]:
     async with db_session(read_only=True) as session:
         stmt = select(Mod).options(selectinload(Mod.game)).order_by(Mod.created_at.desc())
         if game_id is not None:
             stmt = stmt.join(Game, Game.id == Mod.game_id).where(Game.game_id == game_id)
+        if not can_access_private_v2_leagues(user):
+            stmt = stmt.join(League, League.mod_id == Mod.id).where(col(League.public).is_(True)).distinct()
         mods = (await session.execute(stmt)).scalars().all()
     return list(mods)
 
@@ -107,9 +119,11 @@ async def create_mod(request: V2CreateModRequest, user: AuthContext = TEAM_AUTH)
 
 @router.get("/mods/{mod_id}", response_model=ModPublic)
 @timed_http_handler
-async def get_mod(mod_id: ModId, _user: AuthContext = TEAM_AUTH) -> Mod:
+async def get_mod(mod_id: ModId, user: AuthContext = SUBMITTER_AUTH) -> Mod:
     async with db_session(read_only=True) as session:
         stmt = select(Mod).options(selectinload(Mod.game)).where(Mod.mod_id == mod_id)
+        if not can_access_private_v2_leagues(user):
+            stmt = stmt.join(League, League.mod_id == Mod.id).where(col(League.public).is_(True)).distinct()
         return await load_scalar_or_404(session, stmt, "Mod", mod_id)
 
 
@@ -124,14 +138,20 @@ _MOD_ENV_CONFIG_EAGER = (
 async def list_mod_env_configs(
     mod_id: ModId | None = None,
     env_config_id: UUID | None = None,
-    _user: AuthContext = TEAM_AUTH,
+    user: AuthContext = SUBMITTER_AUTH,
 ) -> list[ModEnvConfig]:
     async with db_session(read_only=True) as session:
         stmt = select(ModEnvConfig).options(*_MOD_ENV_CONFIG_EAGER).order_by(ModEnvConfig.created_at.desc())
+        joined_mod = False
         if mod_id is not None:
             stmt = stmt.join(Mod, Mod.id == ModEnvConfig.mod_id).where(Mod.mod_id == mod_id)
+            joined_mod = True
         if env_config_id is not None:
             stmt = stmt.where(ModEnvConfig.env_config_id == env_config_id)
+        if not can_access_private_v2_leagues(user):
+            if not joined_mod:
+                stmt = stmt.join(Mod, Mod.id == ModEnvConfig.mod_id)
+            stmt = stmt.join(League, League.mod_id == Mod.id).where(col(League.public).is_(True)).distinct()
         rows = (await session.execute(stmt)).scalars().all()
     return list(rows)
 

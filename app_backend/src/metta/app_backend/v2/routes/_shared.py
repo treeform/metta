@@ -8,7 +8,7 @@ from typing import Any, TypeVar
 from fastapi import Depends, HTTPException
 from sqlmodel import select
 
-from metta.app_backend.auth import AuthContext, require_auth
+from metta.app_backend.auth import AuthContext, can_access_team_routes, require_auth
 from metta.app_backend.database import db_session
 from metta.app_backend.models.players import PlayerId
 
@@ -80,3 +80,7 @@ def authenticated_player_id(user: AuthContext) -> PlayerId | None:
         return None
     assert user.subject_id is not None, "player principals must carry subject_id"
     return PlayerId.validate(user.subject_id)
+
+
+def can_access_private_v2_leagues(user: AuthContext) -> bool:
+    return can_access_team_routes(user)
