@@ -160,7 +160,6 @@ def _rebuild_binary(args: argparse.Namespace, bitworld_root: Path) -> None:
 
 def _policy_uri(args: argparse.Namespace) -> str:
     query: dict[str, str] = {
-        "frame_stack": "1",
         "llm_talk": "true" if args.llm_talk else "false",
         "llm_provider": args.provider,
         "use_nim_core": "false" if args.no_nim_core else "true",

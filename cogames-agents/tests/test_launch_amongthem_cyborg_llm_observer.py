@@ -4,6 +4,7 @@ import argparse
 import importlib.util
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -59,6 +60,22 @@ def test_crewmate_count_caps_imposters_to_leave_one_crewmate() -> None:
     args = argparse.Namespace(players=5, imposters=7)
 
     assert launcher._crewmate_count(args) == 1
+
+
+def test_policy_uri_keeps_env_shape_out_of_policy_kwargs() -> None:
+    launcher = _load_launcher_module()
+    args = argparse.Namespace(llm_talk=False, provider="auto", no_nim_core=False, model=None)
+
+    parsed_uri = urlparse(launcher._policy_uri(args))
+    query = parse_qs(parsed_uri.query)
+
+    assert parsed_uri.geturl().startswith("metta://policy/amongthem_cyborg?")
+    assert "frame_stack" not in query
+    assert query == {
+        "llm_talk": ["false"],
+        "llm_provider": ["auto"],
+        "use_nim_core": ["true"],
+    }
 
 
 def test_apply_tailscale_address_uses_first_tailscale_ip(monkeypatch) -> None:
