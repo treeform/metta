@@ -13,7 +13,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 import pufferlib.spaces as spaces
-from mettagrid.bitworld import BITWORLD_ACTION_COUNT, BITWORLD_ACTION_NAMES
+from mettagrid.bitworld import BITWORLD_ACTION_COUNT, BITWORLD_ACTION_NAMES, BITWORLD_AMONG_THEM_PLAYER_COUNT
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from pufferlib.pufferlib import PufferEnv
 
@@ -26,7 +26,6 @@ BITWORLD_PACKAGE_URI = "package://bitworld"
 DEFAULT_BITWORLD_CONFIG_PATH = "among_them/config.json"
 BITWORLD_ENV_NAME = "among_them"
 BITWORLD_FACTORY_PATH = "metta.rl.external_envs.bitworld.make_bitworld_puffer_env"
-BITWORLD_AMONG_THEM_AGENT_COUNT = 5
 BITWORLD_OBSERVATION_MODES = ("pixels", "state")
 
 
@@ -34,7 +33,7 @@ class BitWorldGameConfig(BaseModel):
     model_config = ConfigDict(extra="allow", populate_by_name=True)
 
     game_id: str = Field(default=BITWORLD_ENV_NAME, alias="gameId")
-    min_players: int = Field(default=BITWORLD_AMONG_THEM_AGENT_COUNT, alias="minPlayers", ge=1)
+    min_players: int = Field(default=BITWORLD_AMONG_THEM_PLAYER_COUNT, alias="minPlayers", ge=1)
 
 
 def resolve_bitworld_repo_path(repo_path: str | Path | None = DEFAULT_BITWORLD_REPO_PATH) -> Path:
@@ -308,7 +307,7 @@ def make_bitworld_puffer_env(
 
 
 __all__ = [
-    "BITWORLD_AMONG_THEM_AGENT_COUNT",
+    "BITWORLD_AMONG_THEM_PLAYER_COUNT",
     "BITWORLD_ENV_NAME",
     "BITWORLD_FACTORY_PATH",
     "BITWORLD_OBSERVATION_MODES",

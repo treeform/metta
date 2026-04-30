@@ -180,8 +180,18 @@ AMONG_THEM_CONFIG = ConfigSpec(
         ConfigFieldSpec(name="maxTicks", type="integer"),
         ConfigFieldSpec(name="tasksPerPlayer", type="integer"),
         ConfigFieldSpec(name="imposterCount", type="integer"),
+        ConfigFieldSpec(name="imposterCooldownTicks", type="integer"),
+        ConfigFieldSpec(name="voteTimerTicks", type="integer"),
     ],
-    deterministic_fields=["seed", "minPlayers", "maxTicks", "tasksPerPlayer", "imposterCount"],
+    deterministic_fields=[
+        "seed",
+        "minPlayers",
+        "maxTicks",
+        "tasksPerPlayer",
+        "imposterCount",
+        "imposterCooldownTicks",
+        "voteTimerTicks",
+    ],
 )
 
 AMONG_THEM_PACKAGE = CogamePackageSpec(
@@ -279,10 +289,12 @@ AMONG_THEM_EPISODE = EpisodeGraphSpec(
     cogame_package=AMONG_THEM_PACKAGE_REF,
     config={
         "seed": 123,
-        "minPlayers": 5,
+        "minPlayers": 8,
         "maxTicks": 7200,
-        "tasksPerPlayer": 4,
-        "imposterCount": 1,
+        "tasksPerPlayer": 8,
+        "imposterCount": 2,
+        "imposterCooldownTicks": 1200,
+        "voteTimerTicks": 600,
     },
     nodes=[
         AntNodeSpec(

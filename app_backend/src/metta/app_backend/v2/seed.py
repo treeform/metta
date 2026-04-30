@@ -72,6 +72,16 @@ BITWORLD_AMONG_THEM_GAME_NAME = "among_them"
 BITWORLD_AMONG_THEM_GAME_ENGINE = "bitworld"
 BITWORLD_AMONG_THEM_PLAYER_COUNT = 8
 BITWORLD_AMONG_THEM_IMPOSTER_COUNT = 2
+BITWORLD_AMONG_THEM_TASKS_PER_PLAYER = 8
+BITWORLD_AMONG_THEM_IMPOSTER_COOLDOWN_TICKS = 1200
+BITWORLD_AMONG_THEM_VOTE_TIMER_TICKS = 600
+BITWORLD_AMONG_THEM_BITWORLD_CONFIG = {
+    "imposterCount": BITWORLD_AMONG_THEM_IMPOSTER_COUNT,
+    "tasksPerPlayer": BITWORLD_AMONG_THEM_TASKS_PER_PLAYER,
+    "taskCompleteTicks": None,
+    "imposterCooldownTicks": BITWORLD_AMONG_THEM_IMPOSTER_COOLDOWN_TICKS,
+    "voteTimerTicks": BITWORLD_AMONG_THEM_VOTE_TIMER_TICKS,
+}
 BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME = (
     f"bitworld_{BITWORLD_AMONG_THEM_GAME_NAME}_{BITWORLD_AMONG_THEM_PLAYER_COUNT}p_"
     f"{BITWORLD_AMONG_THEM_IMPOSTER_COUNT}imposters"
@@ -79,7 +89,10 @@ BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME = (
 BITWORLD_AMONG_THEM_PRACTICE_ENV_CONFIG = make_bitworld_carrier_config(
     game_name=BITWORLD_AMONG_THEM_GAME_NAME,
     num_players=BITWORLD_AMONG_THEM_PLAYER_COUNT,
-    bitworld=BitWorldServerConfig(imposter_count=BITWORLD_AMONG_THEM_IMPOSTER_COUNT),
+    bitworld=BitWorldServerConfig(
+        imposterCount=BITWORLD_AMONG_THEM_IMPOSTER_COUNT,
+        tasksPerPlayer=BITWORLD_AMONG_THEM_TASKS_PER_PLAYER,
+    ),
 )
 
 SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
@@ -183,8 +196,10 @@ def _env_config_payload(spec_name: str) -> tuple[dict[str, Any], str, int]:
         return spec.factory(0, spec.num_agents).model_dump(mode="json"), "mettagrid", spec.num_agents
 
     if spec_name == BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME:
+        payload = BITWORLD_AMONG_THEM_PRACTICE_ENV_CONFIG.model_dump(mode="json")
+        payload["game"]["bitworld"] = BITWORLD_AMONG_THEM_BITWORLD_CONFIG
         return (
-            BITWORLD_AMONG_THEM_PRACTICE_ENV_CONFIG.model_dump(mode="json"),
+            payload,
             BITWORLD_AMONG_THEM_GAME_ENGINE,
             BITWORLD_AMONG_THEM_PLAYER_COUNT,
         )

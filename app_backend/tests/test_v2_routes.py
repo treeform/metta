@@ -338,7 +338,13 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
     assert env_config.game_engine == "bitworld"
     assert env_config.num_agents == 8
     assert env_config.config["game"]["num_agents"] == 8
-    assert env_config.config["game"]["bitworld"] == {"imposterCount": 2}
+    assert env_config.config["game"]["bitworld"] == {
+        "imposterCount": 2,
+        "tasksPerPlayer": 8,
+        "imposterCooldownTicks": 1200,
+        "voteTimerTicks": 600,
+        "taskCompleteTicks": None,
+    }
 
 
 def test_v2_external_users_only_see_public_league_uploads(

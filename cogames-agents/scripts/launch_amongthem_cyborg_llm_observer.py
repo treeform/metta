@@ -12,13 +12,20 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from mettagrid import MettaGridConfig
+from mettagrid.bitworld import (
+    BITWORLD_AMONG_THEM_IMPOSTER_COOLDOWN_TICKS,
+    BITWORLD_AMONG_THEM_IMPOSTER_COUNT,
+    BITWORLD_AMONG_THEM_PLAYER_COUNT,
+    BITWORLD_AMONG_THEM_TASKS_PER_PLAYER,
+    BITWORLD_AMONG_THEM_VOTE_TIMER_TICKS,
+)
 from mettagrid.runner import bitworld_runner
 from mettagrid.runner.types import PureSingleEpisodeJob
 
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run five local AmongThem cyborg policies and open the BitWorld global observer."
+        description="Run local AmongThem cyborg policies and open the BitWorld global observer."
     )
     parser.add_argument("--port", type=int, default=2000, help="Local BitWorld server port.")
     parser.add_argument("--host", default="0.0.0.0", help="Server bind host.")
@@ -28,10 +35,35 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Bind to the first `tailscale ip -4` address and use it in the observer URL.",
     )
-    parser.add_argument("--players", type=int, default=5, help="Number of cyborg players to connect.")
-    parser.add_argument("--imposters", type=int, default=1, help="Number of imposters.")
     parser.add_argument(
-        "--tasks-per-player", type=int, default=None, help="Optional AmongThem tasksPerPlayer override."
+        "--players",
+        type=int,
+        default=BITWORLD_AMONG_THEM_PLAYER_COUNT,
+        help="Number of cyborg players to connect.",
+    )
+    parser.add_argument(
+        "--imposters",
+        type=int,
+        default=BITWORLD_AMONG_THEM_IMPOSTER_COUNT,
+        help="Number of imposters.",
+    )
+    parser.add_argument(
+        "--tasks-per-player",
+        type=int,
+        default=BITWORLD_AMONG_THEM_TASKS_PER_PLAYER,
+        help="AmongThem tasksPerPlayer value.",
+    )
+    parser.add_argument(
+        "--imposter-cooldown-ticks",
+        type=int,
+        default=BITWORLD_AMONG_THEM_IMPOSTER_COOLDOWN_TICKS,
+        help="AmongThem imposterCooldownTicks value.",
+    )
+    parser.add_argument(
+        "--vote-timer-ticks",
+        type=int,
+        default=BITWORLD_AMONG_THEM_VOTE_TIMER_TICKS,
+        help="AmongThem voteTimerTicks value.",
     )
     parser.add_argument(
         "--task-complete-ticks",
@@ -138,6 +170,10 @@ def _policy_uri(args: argparse.Namespace) -> str:
     return f"metta://policy/amongthem_cyborg?{urlencode(query)}"
 
 
+def _crewmate_count(args: argparse.Namespace) -> int:
+    return args.players - min(args.imposters, max(0, args.players - 1))
+
+
 def _install_fixed_port_server(args: argparse.Namespace) -> None:
     def start_server_on_requested_port(
         binary_path: Path,
@@ -191,6 +227,8 @@ def main() -> None:
                         "imposterCount": args.imposters,
                         "tasksPerPlayer": args.tasks_per_player,
                         "taskCompleteTicks": args.task_complete_ticks,
+                        "imposterCooldownTicks": args.imposter_cooldown_ticks,
+                        "voteTimerTicks": args.vote_timer_ticks,
                     },
                 }
             },
@@ -202,6 +240,18 @@ def main() -> None:
     )
 
     print(f"Policy: {policy_uri}", flush=True)
+    task_complete_ticks = args.task_complete_ticks if args.task_complete_ticks is not None else "BitWorld default"
+    print(
+        "Game: "
+        f"players={args.players} "
+        f"imposters={args.imposters} "
+        f"tasks_per_player={args.tasks_per_player} "
+        f"total_crewmate_tasks={_crewmate_count(args) * args.tasks_per_player} "
+        f"imposter_cooldown_ticks={args.imposter_cooldown_ticks} "
+        f"vote_timer_ticks={args.vote_timer_ticks} "
+        f"task_complete_ticks={task_complete_ticks}",
+        flush=True,
+    )
     if args.replay:
         print(f"Replay: {args.replay.expanduser().resolve()}", flush=True)
     result = bitworld_runner.run_bitworld_episode(job)

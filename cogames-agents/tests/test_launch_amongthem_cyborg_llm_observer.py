@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,39 @@ def test_apply_tailscale_address_rejects_empty_ip_output(monkeypatch) -> None:
 
     with pytest.raises(RuntimeError, match="No Tailscale IPv4 address found"):
         launcher._apply_tailscale_address(args)
+
+
+def test_parse_args_defaults_to_canonical_game_settings(monkeypatch) -> None:
+    launcher = _load_launcher_module()
+    monkeypatch.setattr(sys, "argv", ["launch_amongthem_cyborg_llm_observer.py"])
+
+    args = launcher._parse_args()
+
+    assert args.players == 8
+    assert args.imposters == 2
+    assert args.tasks_per_player == 8
+    assert args.imposter_cooldown_ticks == 1200
+    assert args.vote_timer_ticks == 600
+
+
+def test_parse_args_allows_short_task_smoke_override(monkeypatch) -> None:
+    launcher = _load_launcher_module()
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["launch_amongthem_cyborg_llm_observer.py", "--tasks-per-player", "1"],
+    )
+
+    args = launcher._parse_args()
+
+    assert args.tasks_per_player == 1
+
+
+def test_crewmate_count_caps_imposters_to_leave_one_crewmate() -> None:
+    launcher = _load_launcher_module()
+    args = argparse.Namespace(players=5, imposters=7)
+
+    assert launcher._crewmate_count(args) == 1
 
 
 def test_apply_tailscale_address_uses_first_tailscale_ip(monkeypatch) -> None:

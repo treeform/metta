@@ -104,9 +104,11 @@ uv run python cogames-agents/scripts/run_scripted_baselines_report.py --no-enfor
 
 ### `launch_amongthem_cyborg_llm_observer.py`
 
-Launches a local BitWorld AmongThem server, opens the global observer, and connects five agents to one batched
+Launches a local BitWorld AmongThem server, opens the global observer, and connects eight agents to one batched
 `amongthem_cyborg` policy with LLM-backed meeting talk. The launcher rebuilds the local BitWorld AmongThem server and NotTooDumb shared
-library first so the observer route and Nim-backed policy evidence API match the current checkout.
+library first so the observer route and Nim-backed policy evidence API match the current checkout. Normal observer runs
+use the canonical settings: eight players, two imposters, eight tasks per crewmate, 1200-tick imposter cooldown, and a
+600-tick vote timer; the smoke command below intentionally lowers the task load.
 
 ```bash
 uv run python cogames-agents/scripts/launch_amongthem_cyborg_llm_observer.py

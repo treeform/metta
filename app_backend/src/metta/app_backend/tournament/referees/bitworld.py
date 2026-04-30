@@ -22,6 +22,9 @@ from mettagrid.config.mettagrid_config import (
 from mettagrid.map_builder.random_map import RandomMapBuilder
 
 MAX_FAILED_ATTEMPTS = 3
+AMONG_THEM_PLAYER_COUNT = 8
+AMONG_THEM_IMPOSTER_COUNT = 2
+AMONG_THEM_TASKS_PER_PLAYER = 8
 
 
 def make_bitworld_carrier_config(
@@ -58,13 +61,13 @@ class BitWorldSelfPlayReferee(RefereeBase):
 
     game_name: str = "among_them"
     game_engine: str = "bitworld"
-    _num_agents: int = 5
-    _env_name: str = "bitworld_among_them_5p"
-    description: str = "Among Them (5 players, 5 policies)"
+    _num_agents: int = AMONG_THEM_PLAYER_COUNT
+    _env_name: str = f"bitworld_among_them_{AMONG_THEM_PLAYER_COUNT}p"
+    description: str = f"Among Them ({AMONG_THEM_PLAYER_COUNT} players, {AMONG_THEM_PLAYER_COUNT} policies)"
     matches_per_matchup: int = 2
     max_ticks: int = 10000
 
-    def __init__(self, *, num_agents: int = 5) -> None:
+    def __init__(self, *, num_agents: int = AMONG_THEM_PLAYER_COUNT) -> None:
         assert num_agents > 0, "BitWorldSelfPlayReferee requires at least one agent"
         self._num_agents = num_agents
         self._env_name = f"bitworld_{self.game_name}_{num_agents}p"
@@ -84,6 +87,10 @@ class BitWorldSelfPlayReferee(RefereeBase):
             num_players=self._num_agents,
             max_ticks=self.max_ticks,
             seed=seed,
+            bitworld=BitWorldServerConfig(
+                imposterCount=AMONG_THEM_IMPOSTER_COUNT,
+                tasksPerPlayer=AMONG_THEM_TASKS_PER_PLAYER,
+            ),
         )
 
     def get_matches_to_schedule(
