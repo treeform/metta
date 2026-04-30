@@ -10,7 +10,9 @@ from cogames_agents.policy.bitworld_among_them import (
     TASK_ICON_TARGET_X_OFFSET,
     TASK_ICON_TARGET_Y_OFFSET,
     TASK_ICON_TEMPLATE,
+    BitWorldAmongThemChampionPolicy,
     BitWorldAmongThemCyborgPolicy,
+    BitWorldAmongThemNativeAcePolicy,
     BitWorldAmongThemNotTooDumbPolicy,
     BitWorldAmongThemScoutPolicy,
     BitWorldAmongThemSignalRunnerPolicy,
@@ -487,6 +489,19 @@ def test_bitworld_among_them_nottoodumb_accepts_empty_agent_batch(monkeypatch: M
     policy.step_batch(observations, actions)
 
     assert _FakeNotTooDumbCore.calls == 0
+
+
+def test_bitworld_among_them_variant_short_names_resolve() -> None:
+    policy_classes = [
+        BitWorldAmongThemChampionPolicy,
+        BitWorldAmongThemNativeAcePolicy,
+    ]
+
+    for policy_class in policy_classes:
+        assert (
+            resolve_policy_class_path(policy_class.short_names[0])
+            == f"cogames_agents.policy.bitworld_among_them.{policy_class.__name__}"
+        )
 
 
 def _bitworld_policy_env_info() -> PolicyEnvInterface:

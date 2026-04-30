@@ -138,6 +138,10 @@ KILL_ICON_X = 1
 KILL_ICON_Y = SCREEN_HEIGHT - 13
 NOTTOODUMB_WARMUP_TICKS = 240
 NOTTOODUMB_START_ACTION_TICKS = 30
+NATIVE_ACE_SCOUT_SEED = 29
+NATIVE_ACE_TASK_HOLD_TICKS = 132
+NATIVE_ACE_ICON_RELEASE_GRACE_TICKS = 18
+CHAMPION_ACTION_PERIOD = 4
 DEFAULT_OPENAI_MODEL = "gpt-4.1"
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5"
 DEFAULT_BEDROCK_MODEL = "global.anthropic.claude-sonnet-4-5-20250929-v1:0"
@@ -1466,10 +1470,10 @@ class BitWorldAmongThemNotTooDumbPolicy(MultiAgentPolicy):
         if not agent_ids:
             return
         self._ensure_agent_count(max(agent_ids) + 1)
+        observations = self._core._normalize_observations(raw_observations)
         self._core.step_batch_for_agents(agent_ids, raw_observations, raw_actions, frame_advances)
+        self._postprocess_native_actions(observations, raw_actions, agent_ids)
         for row, agent_id in enumerate(agent_ids):
-            if raw_actions[row] == NOOP_ACTION and self._ticks[agent_id] < NOTTOODUMB_WARMUP_TICKS:
-                raw_actions[row] = self._warmup_action(agent_id)
             self._ticks[agent_id] += 1
             self._last_actions[agent_id] = raw_actions[row]
 
@@ -1490,8 +1494,106 @@ class BitWorldAmongThemNotTooDumbPolicy(MultiAgentPolicy):
             ((tick - NOTTOODUMB_START_ACTION_TICKS) // SCOUT_PATTERN_TICKS + agent_id) % 4
         ]
 
+    def _postprocess_native_actions(
+        self, observations: np.ndarray, actions: np.ndarray, agent_ids: Sequence[int]
+    ) -> None:
+        del observations
+        for row, agent_id in enumerate(agent_ids):
+            if actions[row] == NOOP_ACTION and self._ticks[agent_id] < NOTTOODUMB_WARMUP_TICKS:
+                actions[row] = self._warmup_action(agent_id)
+
+
+class BitWorldAmongThemNativeAcePolicy(BitWorldAmongThemNotTooDumbPolicy):
+    """Native NotTooDumb play with deterministic visible-task completion."""
+
+    short_names = ["bitworld_among_them_native_ace"]
+
+    def __init__(self, policy_env_info: PolicyEnvInterface, device: str = "cpu"):
+        super().__init__(policy_env_info, device=device)
+        self._seed = NATIVE_ACE_SCOUT_SEED
+        self._task_hold_remaining = np.zeros(self._last_actions.shape[0], dtype=np.int64)
+        self._task_hold_started_at = np.zeros(self._last_actions.shape[0], dtype=np.int64)
+
+    def _postprocess_native_actions(
+        self, observations: np.ndarray, actions: np.ndarray, agent_ids: Sequence[int]
+    ) -> None:
+        self._resize_native_ace_state(max(agent_ids) + 1)
+        for row, agent_id in enumerate(agent_ids):
+            frame = observations[row, -1]
+            tick = int(self._ticks[agent_id])
+            if int(np.count_nonzero(frame == 0)) * 100 >= INTERSTITIAL_BLACK_PERCENT * frame.size:
+                self._task_hold_remaining[agent_id] = 0
+                if actions[row] == NOOP_ACTION and tick < NOTTOODUMB_START_ACTION_TICKS:
+                    actions[row] = A_ACTION
+                continue
+
+            task_target = _visible_task_target(frame)
+            if self._task_hold_remaining[agent_id] > 0:
+                if (
+                    task_target is None
+                    and tick - int(self._task_hold_started_at[agent_id]) >= NATIVE_ACE_ICON_RELEASE_GRACE_TICKS
+                ):
+                    self._task_hold_remaining[agent_id] = 0
+                else:
+                    self._task_hold_remaining[agent_id] -= 1
+                    actions[row] = A_ACTION
+                    continue
+
+            if task_target is not None:
+                action = _visible_task_action(*task_target)
+                if action == A_ACTION:
+                    self._task_hold_started_at[agent_id] = tick
+                    self._task_hold_remaining[agent_id] = NATIVE_ACE_TASK_HOLD_TICKS - 1
+                    actions[row] = A_ACTION
+                    continue
+                actions[row] = action
+                continue
+
+            if actions[row] == NOOP_ACTION and tick < NOTTOODUMB_WARMUP_TICKS:
+                actions[row] = self._warmup_action(agent_id)
+                continue
+            if actions[row] == NOOP_ACTION:
+                actions[row] = self._scout_action(frame, tick, agent_id)
+            elif _scout_should_press_action(frame, tick):
+                actions[row] = _with_action_button(int(actions[row]))
+
+    def _resize_native_ace_state(self, size: int) -> None:
+        if self._task_hold_remaining.shape[0] == size:
+            return
+        self._task_hold_remaining = _resize_int_state(self._task_hold_remaining, size)
+        self._task_hold_started_at = _resize_int_state(self._task_hold_started_at, size)
+
+    def _scout_action(self, frame: np.ndarray, tick: int, agent_id: int) -> int:
+        action = _scout_radar_action(frame)
+        if action == NOOP_ACTION:
+            action = _scout_patrol_action(self._seed, tick, agent_id)
+        if _scout_should_press_action(frame, tick):
+            return _with_action_button(action)
+        return action
+
+
+class BitWorldAmongThemChampionPolicy(BitWorldAmongThemNativeAcePolicy):
+    """Native task play with frequent action pulses for tournament scoring."""
+
+    short_names = ["bitworld_among_them_champion"]
+
+    def _postprocess_native_actions(
+        self, observations: np.ndarray, actions: np.ndarray, agent_ids: Sequence[int]
+    ) -> None:
+        super()._postprocess_native_actions(observations, actions, agent_ids)
+        for row, agent_id in enumerate(agent_ids):
+            frame = observations[row, -1]
+            tick = int(self._ticks[agent_id])
+            if (
+                int(np.count_nonzero(frame == 0)) * 100 < INTERSTITIAL_BLACK_PERCENT * frame.size
+                and tick % CHAMPION_ACTION_PERIOD == 0
+            ):
+                actions[row] = _with_action_button(int(actions[row]))
+
 
 __all__ = [
+    "BitWorldAmongThemChampionPolicy",
+    "BitWorldAmongThemNativeAcePolicy",
     "BitWorldAmongThemNotTooDumbPolicy",
     "BitWorldAmongThemScoutPolicy",
     "BitWorldAmongThemSignalRunnerPolicy",
