@@ -158,4 +158,8 @@ def die(msg: str, code: int = 1):
 def enforce_nix_environment() -> None:
     """If METTA_USE_NIX=1, verify we are inside the Nix flake dev shell."""
     if os.environ.get("METTA_USE_NIX") == "1" and not os.environ.get("IN_NIX_SHELL"):
-        die("METTA_USE_NIX is set but you are not inside the Nix flake environment.\nRun 'nix develop' first.")
+        die(
+            "METTA_USE_NIX is set but you are not inside the Nix flake environment.\n"
+            "Run 'nix develop' first. If you don't have nix, install it from "
+            "https://docs.determinate.systems/determinate-nix/#getting-started"
+        )
