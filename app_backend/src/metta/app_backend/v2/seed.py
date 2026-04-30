@@ -175,7 +175,12 @@ def _env_config_payload(spec_name: str) -> tuple[dict[str, Any], str, int]:
             label="bitworld_among_them",
             seed=0,
             num_players=BITWORLD_AMONG_THEM_PLAYER_COUNT,
-            imposter_count=BITWORLD_AMONG_THEM_IMPOSTER_COUNT,
+            server_config={
+                "imposterCount": BITWORLD_AMONG_THEM_IMPOSTER_COUNT,
+                "tasksPerPlayer": 8,
+                "imposterCooldownTicks": 1200,
+                "voteTimerTicks": 600,
+            },
         )
         return env.model_dump(mode="json"), BITWORLD_AMONG_THEM_GAME_ENGINE, BITWORLD_AMONG_THEM_PLAYER_COUNT
 
