@@ -67,6 +67,7 @@ from metta.app_backend.tournament.commissioners.factory import build_commissione
 from metta.app_backend.tournament.commissioners.teams.base import TeamCommissionerBase
 from metta.app_backend.tournament.progress import StageStats, TeamTournamentProgress
 from metta.app_backend.tournament.referees.base import PolicyRankRow, get_freeplay_leaderboard_ranks_for_policy_ids
+from metta.app_backend.tournament.referees.role_win_rate import AmongThemRoleWinRateScorer
 from metta.app_backend.tournament.referees.teams.score_stage import (
     ScoreStageReferee,
     get_team_policy_placement_leaderboard_for_policy_ids,
@@ -1774,6 +1775,7 @@ def create_tournament_router() -> APIRouter:
             )
 
         freeplay_pool_ids: list[UUID] = []
+        role_win_rate_pool_ids: set[UUID] = set()
         allowed_policy_version_ids_by_pool_id: dict[UUID, set[UUID]] = {}
         team_rank_rows_by_season_id: dict[UUID, dict[UUID, PolicyRankRow]] = {}
         season_display_names: dict[UUID, str] = {}
@@ -1808,7 +1810,10 @@ def create_tournament_router() -> APIRouter:
                     top_k=referee.top_k,
                 )
             else:
+                referee = commissioner.get_referees(season_version).get(commissioner.leaderboard_pool)
                 freeplay_pool_ids.append(leaderboard_pool.id)
+                if isinstance(getattr(referee, "scorer", None), AmongThemRoleWinRateScorer):
+                    role_win_rate_pool_ids.add(leaderboard_pool.id)
                 freeplay_pool_id_by_season_id[season_id] = leaderboard_pool.id
                 allowed_policy_version_ids_by_pool_id[leaderboard_pool.id] = allowed_policy_version_ids
 
@@ -1820,6 +1825,7 @@ def create_tournament_router() -> APIRouter:
                 for policy_version_ids in allowed_policy_version_ids_by_pool_id.values()
                 for policy_version_id in policy_version_ids
             },
+            role_win_rate_pool_ids=role_win_rate_pool_ids,
         )
 
         results: list[TopPerformingPoliciesBySeasonEntry] = []
@@ -2060,6 +2066,7 @@ def create_tournament_router() -> APIRouter:
             pools_by_season_id.setdefault(pool.season_id, {})[pool.name] = pool
 
         freeplay_pool_ids: list[UUID] = []
+        role_win_rate_pool_ids: set[UUID] = set()
         allowed_policy_version_ids_by_pool_id: dict[UUID, set[UUID]] = {}
         team_rank_rows_by_season_id: dict[UUID, dict[UUID, PolicyRankRow]] = {}
         season_display_names: dict[UUID, str] = {}
@@ -2094,7 +2101,10 @@ def create_tournament_router() -> APIRouter:
                     top_k=referee.top_k,
                 )
             else:
+                referee = commissioner.get_referees(season_version).get(commissioner.leaderboard_pool)
                 freeplay_pool_ids.append(leaderboard_pool.id)
+                if isinstance(getattr(referee, "scorer", None), AmongThemRoleWinRateScorer):
+                    role_win_rate_pool_ids.add(leaderboard_pool.id)
                 freeplay_pool_id_by_season_id[season_id] = leaderboard_pool.id
                 allowed_policy_version_ids_by_pool_id[leaderboard_pool.id] = allowed_policy_version_ids
 
@@ -2106,6 +2116,7 @@ def create_tournament_router() -> APIRouter:
                 for policy_version_ids in allowed_policy_version_ids_by_pool_id.values()
                 for policy_version_id in policy_version_ids
             },
+            role_win_rate_pool_ids=role_win_rate_pool_ids,
         )
 
         best_by_policy_id: dict[UUID, HomeRankedPolicySummary] = {}
@@ -2321,6 +2332,7 @@ def create_tournament_router() -> APIRouter:
                     Pool.name,
                     col(Season.name).label("season_name"),  # type: ignore[arg-type]
                     col(Season.id).label("season_id"),  # type: ignore[arg-type]
+                    col(Season.version).label("season_version"),  # type: ignore[arg-type]
                 )
                 .select_from(PoolPlayer)
                 .join(PoolPlayer.pool)
@@ -2333,20 +2345,21 @@ def create_tournament_router() -> APIRouter:
         ).all()
 
         # Group by season, collecting all pool names the policy participates in.
-        season_pools: dict[str, tuple[UUID, set[str]]] = {}  # season_name -> (season_id, {pool_names})
-        for pool_name, season_name, season_id in memberships:
+        season_pools: dict[str, tuple[UUID, int, set[str]]] = {}
+        for pool_name, season_name, season_id, season_version in memberships:
             if season_name not in tournament_registry.SEASONS:
                 continue
             entry = season_pools.get(season_name)
             if entry is None:
-                season_pools[season_name] = (season_id, {pool_name or "default"})
+                season_pools[season_name] = (season_id, season_version, {pool_name or "default"})
             else:
-                entry[1].add(pool_name or "default")
+                entry[2].add(pool_name or "default")
 
         # Resolve leaderboard pools for each season.
         leaderboard_pool_ids: list[UUID] = []
+        role_win_rate_pool_ids: set[UUID] = set()
         pool_info: dict[UUID, tuple[str, str]] = {}  # leaderboard_pool_id -> (season_name, pool_name)
-        for season_name, (season_id, _member_pool_names) in season_pools.items():
+        for season_name, (season_id, season_version, _member_pool_names) in season_pools.items():
             commissioner = await build_commissioner(season_name, season_id=season_id)
             if not _include_commissioner_in_user_summaries(commissioner):
                 continue
@@ -2358,6 +2371,9 @@ def create_tournament_router() -> APIRouter:
             if lb_pool is None:
                 continue
             leaderboard_pool_ids.append(lb_pool.id)
+            referee = commissioner.get_referees(season_version).get(commissioner.leaderboard_pool)
+            if isinstance(getattr(referee, "scorer", None), AmongThemRoleWinRateScorer):
+                role_win_rate_pool_ids.add(lb_pool.id)
             # Use the leaderboard pool name for display.
             pool_info[lb_pool.id] = (season_name, commissioner.leaderboard_pool)
 
@@ -2365,6 +2381,7 @@ def create_tournament_router() -> APIRouter:
             session,
             leaderboard_pool_ids=leaderboard_pool_ids,
             target_policy_version_ids={policy_version_id},
+            role_win_rate_pool_ids=role_win_rate_pool_ids,
         )
 
         rankings: list[PolicyRanking] = []

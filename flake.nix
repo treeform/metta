@@ -290,7 +290,7 @@
           # that uv2nix can't invoke inside a Nix sandbox. Substitute the PyPI
           # wheel at the pinned version that cogames already consumes; symbol
           # surface is verified to cover every `from mettagrid.*` import in
-          # app_backend (config.{mettagrid_config,env_config,bitworld_config,
+          # app_backend (bitworld, config.{mettagrid_config,env_config,bitworld_config,
           # any_env_config}, runner.types, runner.episode_runner,
           # util.uri_resolvers.{base,schemes}, util.file).
           #
@@ -319,6 +319,7 @@
           # in the published wheel.  Copied into the installed site-packages
           # after the wheel is installed.  Remove once the wheel includes them.
           mettagridSourceOverlays = [
+            "bitworld.py"
             "config/env_config.py"
             "config/bitworld_config.py"
             "config/any_env_config.py"

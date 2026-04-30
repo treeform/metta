@@ -16,6 +16,10 @@ from metta.app_backend.models.job_request import JobRequest
 from metta.app_backend.models.tournament import Match, MatchPlayer, MatchStatus, PoolPlayer
 from metta.app_backend.tournament.referees.envs import GameEnvGenerator
 from metta.app_backend.tournament.referees.leaderboard_rows import group_match_rows
+from metta.app_backend.tournament.referees.role_win_rate import (
+    AmongThemRoleWinRateScorer,
+    build_scored_matches_from_rows,
+)
 from mettagrid.config.env_config import EnvConfig
 
 # -- Match counts --
@@ -198,6 +202,18 @@ class RefereeBase(ABC):
             for row in await self.get_leaderboard_with_stats(pool_id)
         ]
 
+    def compute_leaderboard_score_stats(
+        self,
+        all_policy_ids: set[UUID],
+        scored_matches: list[ScoredMatchData],
+    ) -> tuple[dict[UUID, float], dict[UUID, float | None], dict[UUID, dict[int, float | None]]]:
+        scores = self.scorer.compute_scores(list(all_policy_ids), scored_matches)
+        return (
+            scores,
+            compute_weighted_score_stddev(scores, scored_matches),
+            compute_weighted_score_percentiles(scores, scored_matches),
+        )
+
     async def get_leaderboard_with_stats(self, pool_id: UUID) -> list[LeaderboardStatsRow]:
         """Returns rows with mean score, match count, and score stddev.
 
@@ -279,9 +295,10 @@ class RefereeBase(ABC):
         if not scored_matches:
             return []
 
-        scores = self.scorer.compute_scores(list(all_policy_ids), scored_matches)
-        score_stddevs = compute_weighted_score_stddev(scores, scored_matches)
-        score_percentiles = compute_weighted_score_percentiles(scores, scored_matches)
+        scores, score_stddevs, score_percentiles = self.compute_leaderboard_score_stats(
+            all_policy_ids,
+            scored_matches,
+        )
         results = [
             LeaderboardStatsRow(
                 policy_version_id=policy_version_id,
@@ -302,6 +319,7 @@ async def get_freeplay_leaderboard_ranks_for_policy_ids(
     *,
     leaderboard_pool_ids: list[UUID],
     target_policy_version_ids: set[UUID],
+    role_win_rate_pool_ids: set[UUID] | None = None,
 ) -> dict[UUID, dict[UUID, PolicyRankRow]]:
     """Optimized variant of RefereeBase.get_leaderboard_with_stats.
 
@@ -313,17 +331,82 @@ async def get_freeplay_leaderboard_ranks_for_policy_ids(
     if not leaderboard_pool_ids or not target_policy_version_ids:
         return {}
 
+    role_win_rate_pool_ids = (role_win_rate_pool_ids or set()).intersection(leaderboard_pool_ids)
+    standard_pool_ids = [pool_id for pool_id in leaderboard_pool_ids if pool_id not in role_win_rate_pool_ids]
+    results: dict[UUID, dict[UUID, PolicyRankRow]] = {}
+
+    if role_win_rate_pool_ids:
+        role_eligible_matches = (
+            select(col(Match.id).label("match_id"))
+            .select_from(Match)
+            .join(Match.job)
+            .join(Match.players)
+            .where(col(Match.pool_id).in_(role_win_rate_pool_ids))
+            .where(Match.status == MatchStatus.completed)
+            .where(JobRequest.episode_id.is_not(None))  # pyright: ignore[reportAttributeAccessIssue]
+            .group_by(col(Match.id))
+            .having(func.count().filter(col(MatchPlayer.score).is_(None)) == 0)
+        ).subquery()
+
+        role_rows = (
+            await session.execute(
+                select(
+                    col(Match.pool_id).label("pool_id"),
+                    col(Match.id).label("match_id"),
+                    Match.assignments,
+                    MatchPlayer.policy_index,
+                    MatchPlayer.score,
+                    PoolPlayer.policy_version_id,
+                    EpisodePolicy.num_agents,
+                )
+                .select_from(Match)
+                .join(role_eligible_matches, role_eligible_matches.c.match_id == col(Match.id))
+                .join(Match.job)
+                .join(Match.players)
+                .join(MatchPlayer.pool_player)
+                .join(
+                    EpisodePolicy,
+                    (EpisodePolicy.episode_id == cast(JobRequest.episode_id, Uuid))
+                    & (EpisodePolicy.policy_version_id == PoolPlayer.policy_version_id),
+                )
+                .where(col(Match.pool_id).in_(role_win_rate_pool_ids))
+                .where(Match.status == MatchStatus.completed)
+                .where(JobRequest.episode_id.is_not(None))  # pyright: ignore[reportAttributeAccessIssue]
+                .where(col(MatchPlayer.score).is_not(None))
+                .where(col(EpisodePolicy.num_agents).is_not(None))
+            )
+        ).all()
+
+        matches_by_pool, match_counts_by_pool = build_scored_matches_from_rows(role_rows)
+        role_scorer = AmongThemRoleWinRateScorer()
+        for pool_id, matches in matches_by_pool.items():
+            policy_ids = sorted({policy_version_id for match in matches for policy_version_id in match.policy_scores})
+            scores = role_scorer.compute_scores(policy_ids, matches)
+            ranked_scores = sorted(scores.items(), key=lambda row: row[1], reverse=True)
+            for rank, (policy_version_id, score) in enumerate(ranked_scores, start=1):
+                if policy_version_id not in target_policy_version_ids:
+                    continue
+                results.setdefault(pool_id, {})[policy_version_id] = PolicyRankRow(
+                    rank=rank,
+                    score=score,
+                    match_count=match_counts_by_pool.get(pool_id, {}).get(policy_version_id, 0),
+                )
+
+    if not standard_pool_ids:
+        return results
+
     # Keep this query semantically aligned with RefereeBase.get_leaderboard_with_stats.
     # In particular:
     # - only completed matches with a non-null episode_id count
     # - a match is ignored entirely if any participant score is null
     # - weighted scoring uses EpisodePolicy.num_agents shares within each match
+    # - role-win-rate pools are handled above with their custom scorer
     eligible_matches = (
         select(col(Match.id).label("match_id"))
         .select_from(Match)
         .join(Match.job)
         .join(Match.players)
-        .where(col(Match.pool_id).in_(leaderboard_pool_ids))
+        .where(col(Match.pool_id).in_(standard_pool_ids))
         .where(Match.status == MatchStatus.completed)
         .where(JobRequest.episode_id.is_not(None))  # pyright: ignore[reportAttributeAccessIssue]
         .group_by(col(Match.id))
@@ -349,7 +432,7 @@ async def get_freeplay_leaderboard_ranks_for_policy_ids(
             (EpisodePolicy.episode_id == cast(JobRequest.episode_id, Uuid))
             & (EpisodePolicy.policy_version_id == PoolPlayer.policy_version_id),
         )
-        .where(col(Match.pool_id).in_(leaderboard_pool_ids))
+        .where(col(Match.pool_id).in_(standard_pool_ids))
         .where(Match.status == MatchStatus.completed)
         .where(JobRequest.episode_id.is_not(None))  # pyright: ignore[reportAttributeAccessIssue]
         .where(col(MatchPlayer.score).is_not(None))
@@ -393,11 +476,10 @@ async def get_freeplay_leaderboard_ranks_for_policy_ids(
                 ranked_scores.c.match_count,
             )
             .where(col(ranked_scores.c.policy_version_id).in_(sorted(target_policy_version_ids)))
-            .where(col(ranked_scores.c.pool_id).in_(leaderboard_pool_ids))
+            .where(col(ranked_scores.c.pool_id).in_(standard_pool_ids))
         )
     ).all()
 
-    results: dict[UUID, dict[UUID, PolicyRankRow]] = {}
     for pool_id, policy_version_id, rank, score, match_count in rows:
         if rank is None or score is None or match_count is None:
             continue

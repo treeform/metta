@@ -15,9 +15,17 @@ from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import Match, MatchPlayer, MatchStatus, Pool, PoolPlayer, Season
 from metta.app_backend.tournament.commissioners.base import CommissionerBase, MembershipChangeRequest
 from metta.app_backend.tournament.commissioners.teams.config import GameEnvGenerator, PolicyEvalStage
-from metta.app_backend.tournament.referees.base import MatchCounts, MatchRequest, RefereeBase, ScoredMatchData
+from metta.app_backend.tournament.referees.base import (
+    MatchCounts,
+    MatchRequest,
+    RefereeBase,
+    ScoredMatchData,
+    get_freeplay_leaderboard_ranks_for_policy_ids,
+)
+from metta.app_backend.tournament.referees.bitworld import BitWorldSelfPlayReferee
 from metta.app_backend.tournament.referees.four_score import FourScoreFreeplayReferee
 from metta.app_backend.tournament.referees.leaderboard_rows import group_match_rows
+from metta.app_backend.tournament.referees.role_win_rate import AmongThemRoleWinRateScorer
 from metta.app_backend.tournament.referees.teams.policy_stage import MockPolicyStageReferee
 from mettagrid import MettaGridConfig
 from mettagrid.config.env_config import EnvConfig
@@ -83,6 +91,59 @@ class _RecordingScorer:
             return {}
         first_match = self.scored_matches[0]
         return {policy_id: first_match.policy_scores[policy_id] for policy_id in policy_version_ids}
+
+
+def _among_them_match(policy_scores: dict[UUID, float]) -> ScoredMatchData:
+    policy_version_ids = list(policy_scores)
+    return ScoredMatchData(
+        match_id=uuid4(),
+        policy_scores=policy_scores,
+        assignments=list(range(len(policy_version_ids))),
+        policy_version_ids=policy_version_ids,
+        policy_agent_counts={policy_version_id: 1 for policy_version_id in policy_version_ids},
+    )
+
+
+def test_among_them_role_win_rate_scorer_sums_crew_and_imposter_win_percentages() -> None:
+    policies = [uuid4() for _ in range(5)]
+
+    matches = [
+        _among_them_match(
+            {
+                policies[0]: 101.0,
+                policies[1]: 100.0,
+                policies[2]: 100.0,
+                policies[3]: 100.0,
+                policies[4]: 10.0,
+            }
+        ),
+        _among_them_match(
+            {
+                policies[0]: 110.0,
+                policies[1]: 3.0,
+                policies[2]: 2.0,
+                policies[3]: 1.0,
+                policies[4]: 0.0,
+            }
+        ),
+        _among_them_match(
+            {
+                policies[0]: 3.0,
+                policies[1]: 110.0,
+                policies[2]: 2.0,
+                policies[3]: 1.0,
+                policies[4]: 0.0,
+            }
+        ),
+    ]
+
+    scores = AmongThemRoleWinRateScorer().compute_scores(policies, matches)
+
+    # Laplace prior: (wins+1)/(games+2)
+    # Policy 0: crew (1+1)/(2+2)=0.5, imposter (1+1)/(1+2)=2/3 => 50 + 66.667.
+    assert scores[policies[0]] == pytest.approx(100 * (2 / 4 + 2 / 3))
+    # Policy 4: crew (0+1)/(2+2)=0.25, imposter (0+1)/(1+2)=1/3 => 25 + 33.333.
+    assert scores[policies[4]] == pytest.approx(100 * (1 / 4 + 1 / 3))
 
 
 def test_group_match_rows_collects_joined_agent_counts() -> None:
@@ -438,6 +499,108 @@ async def test_leaderboard_weighting_uses_episode_policy_num_agents(stats_repo: 
     # Weighted stddev for A around mean=3.0:
     # sqrt((2/3*(4.5-3)^2 + 1/3*(0-3)^2) / (2/3+1/3)) => sqrt(4.5) ≈ 2.1213
     assert stddev_by_pv[pv_a.id] == pytest.approx(2.1213203435596424)
+
+
+@pytest.mark.asyncio
+async def test_bitworld_among_them_leaderboard_uses_role_win_rate_score(stats_repo: str) -> None:
+    referee = BitWorldSelfPlayReferee()
+    pool_id: UUID
+    policy_ids: list[UUID]
+
+    async with db_session() as session:
+        season = Season(name=f"among-them-score-{uuid4()}", canonical=True)
+        session.add(season)
+        await session.flush()
+
+        pool = Pool(season_id=season.id, name="freeplay")
+        session.add(pool)
+        await session.flush()
+
+        policies = [Policy(name=f"policy-{i}-{uuid4()}", user_id="test-user") for i in range(5)]
+        session.add_all(policies)
+        await session.flush()
+
+        policy_versions = [PolicyVersion(policy_id=policy.id, version=1) for policy in policies]
+        session.add_all(policy_versions)
+        await session.flush()
+        policy_ids = [policy_version.id for policy_version in policy_versions]
+
+        pool_players = [
+            PoolPlayer(pool_id=pool.id, policy_version_id=policy_version.id) for policy_version in policy_versions
+        ]
+        session.add_all(pool_players)
+        await session.flush()
+
+        async def add_scored_match(scores: list[float]) -> None:
+            episode_id = uuid4()
+            session.add(
+                Episode(
+                    id=episode_id,
+                    data_uri=f"s3://test/{episode_id}.json",
+                    replay_url=None,
+                    thumbnail_url=None,
+                    attributes={},
+                    eval_task_id=None,
+                )
+            )
+            job = JobRequest(
+                job_type=JobType.episode,
+                job={},
+                user_id="test-user",
+                status=JobStatus.completed,
+                result={"episode_id": str(episode_id)},
+            )
+            session.add(job)
+            await session.flush()
+            match = Match(
+                pool_id=pool.id,
+                job_id=job.id,
+                assignments=list(range(5)),
+                status=MatchStatus.completed,
+            )
+            session.add(match)
+            await session.flush()
+            for policy_index, (pool_player, score) in enumerate(zip(pool_players, scores, strict=True)):
+                session.add(
+                    MatchPlayer(
+                        match_id=match.id,
+                        pool_player_id=pool_player.id,
+                        policy_index=policy_index,
+                        score=score,
+                    )
+                )
+                session.add(
+                    EpisodePolicy(
+                        episode_id=episode_id,
+                        policy_version_id=pool_player.policy_version_id,
+                        num_agents=1,
+                    )
+                )
+
+        await add_scored_match([101.0, 100.0, 100.0, 100.0, 10.0])
+        await add_scored_match([110.0, 3.0, 2.0, 1.0, 0.0])
+        await add_scored_match([3.0, 110.0, 2.0, 1.0, 0.0])
+        pool_id = pool.id
+        await session.commit()
+
+    async with db_session() as session:
+        leaderboard = await referee.get_leaderboard(pool_id)
+        leaderboard_with_stats = await referee.get_leaderboard_with_stats(pool_id)
+        optimized = await get_freeplay_leaderboard_ranks_for_policy_ids(
+            session,
+            leaderboard_pool_ids=[pool_id],
+            target_policy_version_ids={policy_ids[0], policy_ids[4]},
+            role_win_rate_pool_ids={pool_id},
+        )
+
+    scores_by_policy = {policy_version_id: score for policy_version_id, score, _ in leaderboard}
+    stddevs_by_policy = {row.policy_version_id: row.score_stddev for row in leaderboard_with_stats}
+    assert scores_by_policy[policy_ids[0]] == pytest.approx(100 * (2 / 4 + 2 / 3))
+    assert scores_by_policy[policy_ids[4]] == pytest.approx(100 * (1 / 4 + 1 / 3))
+    assert stddevs_by_policy[policy_ids[0]] is None
+    assert optimized[pool_id][policy_ids[0]].score == pytest.approx(100 * (2 / 4 + 2 / 3))
+    assert optimized[pool_id][policy_ids[4]].score == pytest.approx(100 * (1 / 4 + 1 / 3))
+    assert optimized[pool_id][policy_ids[0]].match_count == 3
 
 
 @pytest.mark.asyncio
