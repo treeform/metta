@@ -231,7 +231,7 @@ Verify Observatory:
 
 ```bash
 LOCAL_DEBUG_TOKEN='<local-debug-token>'
-curl -i -H "Authorization: Bearer ${LOCAL_DEBUG_TOKEN}" http://127.0.0.1:60816/whoami
+curl -i -H "X-Auth-Token: ${LOCAL_DEBUG_TOKEN}" http://127.0.0.1:60816/whoami
 ```
 
 Expected response:
@@ -437,9 +437,9 @@ NODE
 
 Auth works by user typing in `cogames auth login`, which opens a browser window to the `softmax.com` service at `/cli-login`, which helps mint a machine token to use in the `softmax.com` database, and that the CLI stores.
 
-Then the `cogames` CLI makes requests to the observatory API directly at `https://api.observatory.softmax-research.net` by setting the `Authorization` bearer header. The observatory service then calls `/api/validate` in the `softmax.com` service which validates the token.
+Then the `cogames` CLI makes requests to the observatory API directly at `https://api.observatory.softmax-research.net` by setting the `X-Auth-Token` header. The observatory service then calls `/api/validate` in the `softmax.com` service which validates the token.
 
-The `cogames` CLI can also hit the `softmax.com` proxy to the observatory API service, which will work because the proxy forwards the `Authorization` header, but this is uncommon.
+The `cogames` CLI can also hit the `softmax.com` proxy to the observatory API service, which will work because the proxy forwards all headers, including `X-Auth-Token`, but this is uncommon.
 
 ### Verifying and testing auth in `cogames` CLI
 

@@ -35,7 +35,7 @@ class SweepClient:
         self.base_url = base_url.rstrip("/")
         self.headers = {}
         if auth_token:
-            self.headers["Authorization"] = f"Bearer {auth_token}"
+            self.headers["X-Auth-Token"] = auth_token
 
     def create_sweep(self, sweep_name: str, project: str, entity: str, wandb_sweep_id: str) -> SweepCreateResponse:
         """Initialize a sweep (idempotent)."""

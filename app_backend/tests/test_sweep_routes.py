@@ -126,7 +126,7 @@ def test_create_sweep_with_machine_token(mock_test_client: TestClient):
                 "entity": "test_entity",
                 "wandb_sweep_id": "wandb_123",
             },
-            headers={"Authorization": "Bearer machine_token_123"},
+            headers={"X-Auth-Token": "machine_token_123"},
         )
 
         assert response.status_code == 200
