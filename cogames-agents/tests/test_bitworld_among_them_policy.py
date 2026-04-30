@@ -4,6 +4,10 @@ import gymnasium as gym
 import numpy as np
 from cogames_agents.policy import bitworld_among_them as among_them
 from cogames_agents.policy.bitworld_among_them import (
+    SCOUT_TASK_HOLD_TICKS,
+    TASK_ICON_TARGET_X_OFFSET,
+    TASK_ICON_TARGET_Y_OFFSET,
+    TASK_ICON_TEMPLATE,
     BitWorldAmongThemCyborgPolicy,
     BitWorldAmongThemScoutPolicy,
     BitWorldAmongThemSignalRunnerPolicy,
@@ -86,6 +90,66 @@ class _FakeNimCore:
     def role(self, agent_id: int) -> int:
         del agent_id
         return self.role_value
+
+
+def test_bitworld_among_them_scout_moves_to_visible_task_icon() -> None:
+    policy = BitWorldAmongThemScoutPolicy(_bitworld_policy_env_info())
+    observations = np.zeros((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    observations[0, -1, SCREEN_HEIGHT // 2, -1] = 8
+    policy.step_batch(observations, actions)
+
+    observations[...] = 0
+    _stamp_task_icon(
+        observations[0, -1],
+        SCREEN_WIDTH // 2 + 20 - TASK_ICON_TARGET_X_OFFSET,
+        SCREEN_HEIGHT // 2 - TASK_ICON_TARGET_Y_OFFSET,
+    )
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("right", "a")))
+
+
+def test_bitworld_among_them_scout_holds_action_on_task() -> None:
+    policy = BitWorldAmongThemScoutPolicy(_bitworld_policy_env_info())
+    observations = np.zeros((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    observations[0, -1, SCREEN_HEIGHT // 2, -1] = 8
+    policy.step_batch(observations, actions)
+
+    observations[...] = 0
+    _stamp_task_icon(
+        observations[0, -1],
+        SCREEN_WIDTH // 2 - TASK_ICON_TARGET_X_OFFSET,
+        SCREEN_HEIGHT // 2 - TASK_ICON_TARGET_Y_OFFSET,
+    )
+
+    policy.step_batch(observations, actions)
+    assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+
+    observations[...] = 0
+    observations[0, -1, SCREEN_HEIGHT // 2, -1] = 8
+    for _ in range(SCOUT_TASK_HOLD_TICKS - 1):
+        policy.step_batch(observations, actions)
+        assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+
+
+def test_bitworld_among_them_scout_ignores_unprimed_task_icon() -> None:
+    policy = BitWorldAmongThemScoutPolicy(_bitworld_policy_env_info())
+    observations = np.zeros((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8)
+    _stamp_task_icon(
+        observations[0, -1],
+        SCREEN_WIDTH // 2 - TASK_ICON_TARGET_X_OFFSET,
+        SCREEN_HEIGHT // 2 - TASK_ICON_TARGET_Y_OFFSET,
+    )
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("right", "a")))
 
 
 def test_bitworld_among_them_scout_chases_task_radar() -> None:
@@ -427,3 +491,11 @@ def _write_body(frame: np.ndarray, body_index: int, x: int, y: int, *, color: in
     frame[base + 1] = x
     frame[base + 2] = y
     frame[base + 3] = color
+
+
+def _stamp_task_icon(frame: np.ndarray, x: int, y: int) -> None:
+    for row in range(TASK_ICON_TEMPLATE.shape[0]):
+        for col in range(TASK_ICON_TEMPLATE.shape[1]):
+            value = int(TASK_ICON_TEMPLATE[row, col])
+            if value >= 0:
+                frame[y + row, x + col] = value

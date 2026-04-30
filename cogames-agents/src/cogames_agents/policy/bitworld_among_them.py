@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
 from pydantic import BaseModel, Field, field_validator
 
 from mettagrid.bitworld import (
@@ -30,11 +31,34 @@ from mettagrid.simulator import Action, AgentObservation
 TASK_RADAR_COLOR = 8
 CENTER_X = SCREEN_WIDTH // 2
 CENTER_Y = SCREEN_HEIGHT // 2
+TASK_ICON_TEMPLATE = np.asarray(
+    [
+        [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+        [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+        [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+        [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+        [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+        [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+        [-1, -1, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12],
+        [12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12],
+        [12, 12, 12, 5, 5, 13, 13, 13, 1, 1, 1, 1],
+        [5, 13, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 13, 13, 13],
+        [1, 1, 1, 1, 1, 13, 13, 13, 13, 13, 13, 13],
+    ],
+    dtype=np.int16,
+)
+TASK_ICON_MIN_MATCHES = int(np.count_nonzero(TASK_ICON_TEMPLATE >= 0))
+TASK_ICON_TARGET_X_OFFSET = 6
+TASK_ICON_TARGET_Y_OFFSET = 22
+TASK_READY_DEADBAND = 8
+TASK_SIGNAL_MEMORY_TICKS = 48
 RADAR_MARGIN = 2
 STEER_DEADBAND = 5
 ACTION_PERIOD = 24
 ACTION_WINDOW = 3
 SCOUT_PATTERN_TICKS = 36
+SCOUT_TASK_HOLD_TICKS = 88
 SIGNAL_RUNNER_RADAR_MARGIN = 4
 SIGNAL_RUNNER_STEER_DEADBAND = 6
 SIGNAL_RUNNER_ACTION_PERIOD = 18
@@ -180,6 +204,72 @@ ACTION_WITH_BUTTON = {
 
 def _with_action_button(action: int) -> int:
     return ACTION_WITH_BUTTON.get(action, action)
+
+
+def _visible_task_target(frame: np.ndarray) -> tuple[int, int] | None:
+    windows = sliding_window_view(frame.astype(np.int16, copy=False), TASK_ICON_TEMPLATE.shape)
+    scores = np.zeros(windows.shape[:2], dtype=np.int16)
+    for color in (1, 5, 12, 13):
+        scores += np.count_nonzero(windows[..., TASK_ICON_TEMPLATE == color] == color, axis=-1)
+    best_score = int(scores.max())
+    if best_score < TASK_ICON_MIN_MATCHES:
+        return None
+
+    ys, xs = np.nonzero(scores == best_score)
+    targets_x = xs + TASK_ICON_TARGET_X_OFFSET
+    targets_y = ys + TASK_ICON_TARGET_Y_OFFSET
+    distances = np.abs(targets_x - CENTER_X) + np.abs(targets_y - CENTER_Y)
+    best = int(np.argmin(distances))
+    return int(targets_x[best]), int(targets_y[best])
+
+
+def _visible_task_action(target_x: int, target_y: int) -> int:
+    dx = target_x - CENTER_X
+    dy = target_y - CENTER_Y
+    if abs(dx) <= TASK_READY_DEADBAND and abs(dy) <= TASK_READY_DEADBAND:
+        return A_ACTION
+    if abs(dx) >= abs(dy):
+        return LEFT_ACTION if dx < 0 else RIGHT_ACTION
+    return UP_ACTION if dy < 0 else DOWN_ACTION
+
+
+def _scout_radar_action(frame: np.ndarray) -> int:
+    task_pixels = frame == TASK_RADAR_COLOR
+    periphery = np.zeros_like(task_pixels)
+    periphery[:RADAR_MARGIN, :] = True
+    periphery[-RADAR_MARGIN:, :] = True
+    periphery[:, :RADAR_MARGIN] = True
+    periphery[:, -RADAR_MARGIN:] = True
+    ys, xs = np.nonzero(task_pixels & periphery)
+    if xs.size == 0:
+        return NOOP_ACTION
+
+    target_x = int(np.mean(xs))
+    target_y = int(np.mean(ys))
+    dx = target_x - CENTER_X
+    dy = target_y - CENTER_Y
+    if abs(dx) >= abs(dy):
+        if dx < -STEER_DEADBAND:
+            return LEFT_ACTION
+        if dx > STEER_DEADBAND:
+            return RIGHT_ACTION
+    if dy < -STEER_DEADBAND:
+        return UP_ACTION
+    if dy > STEER_DEADBAND:
+        return DOWN_ACTION
+    return A_ACTION
+
+
+def _scout_patrol_action(seed: int, tick: int, row: int) -> int:
+    phase = ((tick + seed + row * 7) // SCOUT_PATTERN_TICKS) % 4
+    return (RIGHT_ACTION, DOWN_ACTION, LEFT_ACTION, UP_ACTION)[phase]
+
+
+def _scout_should_press_action(frame: np.ndarray, tick: int) -> bool:
+    if tick % ACTION_PERIOD < ACTION_WINDOW:
+        return True
+    center = frame[CENTER_Y - 8 : CENTER_Y + 9, CENTER_X - 8 : CENTER_X + 9]
+    return int(np.count_nonzero(center == TASK_RADAR_COLOR)) >= 4
 
 
 @dataclass
@@ -673,6 +763,8 @@ class BitWorldAmongThemScoutPolicy(MultiAgentPolicy):
             )
         self._seed = int(seed)
         self._ticks = np.zeros(0, dtype=np.int64)
+        self._task_hold_ticks = np.zeros(0, dtype=np.int64)
+        self._task_signal_ticks = np.zeros(0, dtype=np.int64)
 
     def agent_policy(self, agent_id: int) -> AgentPolicy:
         del agent_id
@@ -689,10 +781,16 @@ class BitWorldAmongThemScoutPolicy(MultiAgentPolicy):
     def _resize_state(self, batch_size: int) -> None:
         if self._ticks.shape[0] == batch_size:
             return
-        resized = np.zeros(batch_size, dtype=np.int64)
+        resized_ticks = np.zeros(batch_size, dtype=np.int64)
+        resized_holds = np.zeros(batch_size, dtype=np.int64)
+        resized_signals = np.zeros(batch_size, dtype=np.int64)
         preserved = min(batch_size, self._ticks.shape[0])
-        resized[:preserved] = self._ticks[:preserved]
-        self._ticks = resized
+        resized_ticks[:preserved] = self._ticks[:preserved]
+        resized_holds[:preserved] = self._task_hold_ticks[:preserved]
+        resized_signals[:preserved] = self._task_signal_ticks[:preserved]
+        self._ticks = resized_ticks
+        self._task_hold_ticks = resized_holds
+        self._task_signal_ticks = resized_signals
 
     def _latest_frames(self, observations: np.ndarray) -> np.ndarray:
         if observations.ndim == 4:
@@ -711,7 +809,25 @@ class BitWorldAmongThemScoutPolicy(MultiAgentPolicy):
         return pixels.reshape(flat.shape[0], SCREEN_HEIGHT, SCREEN_WIDTH)
 
     def _choose_action(self, frame: np.ndarray, tick: int, row: int) -> int:
-        action = self._radar_action(frame)
+        if self._task_hold_ticks[row] > 0:
+            self._task_hold_ticks[row] -= 1
+            return A_ACTION
+
+        radar_action = self._radar_action(frame)
+        if radar_action == NOOP_ACTION and self._task_signal_ticks[row] > 0:
+            self._task_signal_ticks[row] -= 1
+        elif radar_action != NOOP_ACTION:
+            self._task_signal_ticks[row] = TASK_SIGNAL_MEMORY_TICKS
+
+        task_target = _visible_task_target(frame) if self._task_signal_ticks[row] > 0 else None
+        if task_target is not None:
+            action = _visible_task_action(*task_target)
+            if action == A_ACTION:
+                self._task_hold_ticks[row] = SCOUT_TASK_HOLD_TICKS - 1
+                return A_ACTION
+            return _with_action_button(action)
+
+        action = radar_action
         if action == NOOP_ACTION:
             action = self._patrol_action(tick, row)
         if self._should_press_action(frame, tick):
@@ -719,40 +835,13 @@ class BitWorldAmongThemScoutPolicy(MultiAgentPolicy):
         return action
 
     def _radar_action(self, frame: np.ndarray) -> int:
-        task_pixels = frame == TASK_RADAR_COLOR
-        periphery = np.zeros_like(task_pixels)
-        periphery[:RADAR_MARGIN, :] = True
-        periphery[-RADAR_MARGIN:, :] = True
-        periphery[:, :RADAR_MARGIN] = True
-        periphery[:, -RADAR_MARGIN:] = True
-        ys, xs = np.nonzero(task_pixels & periphery)
-        if xs.size == 0:
-            return NOOP_ACTION
-
-        target_x = int(np.mean(xs))
-        target_y = int(np.mean(ys))
-        dx = target_x - CENTER_X
-        dy = target_y - CENTER_Y
-        if abs(dx) >= abs(dy):
-            if dx < -STEER_DEADBAND:
-                return LEFT_ACTION
-            if dx > STEER_DEADBAND:
-                return RIGHT_ACTION
-        if dy < -STEER_DEADBAND:
-            return UP_ACTION
-        if dy > STEER_DEADBAND:
-            return DOWN_ACTION
-        return A_ACTION
+        return _scout_radar_action(frame)
 
     def _patrol_action(self, tick: int, row: int) -> int:
-        phase = ((tick + self._seed + row * 7) // SCOUT_PATTERN_TICKS) % 4
-        return (RIGHT_ACTION, DOWN_ACTION, LEFT_ACTION, UP_ACTION)[phase]
+        return _scout_patrol_action(self._seed, tick, row)
 
     def _should_press_action(self, frame: np.ndarray, tick: int) -> bool:
-        if tick % ACTION_PERIOD < ACTION_WINDOW:
-            return True
-        center = frame[CENTER_Y - 8 : CENTER_Y + 9, CENTER_X - 8 : CENTER_X + 9]
-        return int(np.count_nonzero(center == TASK_RADAR_COLOR)) >= 4
+        return _scout_should_press_action(frame, tick)
 
 
 class BitWorldAmongThemSignalRunnerPolicy(BitWorldAmongThemScoutPolicy):
