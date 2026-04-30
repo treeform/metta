@@ -83,8 +83,8 @@ class _FakeNimCore:
         self.chat = chat
         self.role_value = role
 
-    def step_batch_for_agents(self, agent_ids, raw_observations, raw_actions, frame_advances=None) -> None:
-        del agent_ids, raw_observations, frame_advances
+    def step_batch(self, raw_observations, raw_actions) -> None:
+        del raw_observations
         raw_actions[:] = bitworld_action_index(encode_buttons(("a",)))
 
     def take_chat(self, agent_id: int) -> str:
@@ -214,7 +214,7 @@ def test_bitworld_among_them_cyborg_chases_state_task_arrow() -> None:
     observations[0, task_base + 6] = SCREEN_HEIGHT // 2
     actions = np.full(1, -1, dtype=np.int32)
 
-    policy.step_batch_for_agents([3], observations, actions)
+    actions[0] = _step_policy_agent(policy, 3, observations)
 
     assert actions[0] == bitworld_action_index(encode_buttons(("right", "a")))
 
@@ -226,7 +226,7 @@ def test_bitworld_among_them_cyborg_holds_active_state_task() -> None:
     observations[0, among_them.HEADER_TASK_PROGRESS] = 12
     actions = np.full(1, -1, dtype=np.int32)
 
-    policy.step_batch_for_agents([0], observations, actions)
+    policy.step_batch(observations, actions)
 
     assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
 
@@ -241,7 +241,7 @@ def test_bitworld_among_them_cyborg_imposter_kills_lone_target() -> None:
     _write_player(observations[0], 1, SCREEN_WIDTH // 2 + 4, SCREEN_HEIGHT // 2, 0)
     actions = np.full(1, -1, dtype=np.int32)
 
-    policy.step_batch_for_agents([0], observations, actions)
+    policy.step_batch(observations, actions)
 
     assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
 
@@ -255,7 +255,7 @@ def test_bitworld_among_them_cyborg_votes_skip_and_talks() -> None:
         _write_player(observations[0], player_index, 10 + player_index * 8, 4, 0)
     actions = np.full(1, -1, dtype=np.int32)
 
-    policy.step_batch_for_agents([2], observations, actions)
+    actions[0] = _step_policy_agent(policy, 2, observations)
 
     assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
     assert policy.bitworld_chat_messages([2]) == ["skip unless sus"]
@@ -277,7 +277,7 @@ def test_bitworld_among_them_cyborg_uses_openai_talk_directive() -> None:
     observations[0, among_them.HEADER_VOTE_CURSOR] = 1
     actions = np.full(1, -1, dtype=np.int32)
 
-    policy.step_batch_for_agents([4], observations, actions)
+    actions[0] = _step_policy_agent(policy, 4, observations)
 
     assert policy.bitworld_chat_messages([4]) == ["I found body near medbay; skip if no counter."]
     call = fake_client.chat.completions.calls[0]
@@ -300,7 +300,7 @@ def test_bitworld_among_them_cyborg_keeps_no_evidence_talk_local() -> None:
     observations[0, among_them.HEADER_VOTE_CURSOR] = 1
     actions = np.full(1, -1, dtype=np.int32)
 
-    policy.step_batch_for_agents([4], observations, actions)
+    actions[0] = _step_policy_agent(policy, 4, observations)
 
     assert policy.bitworld_chat_messages([4]) == ["skip unless sus"]
     assert fake_client.chat.completions.calls == []
@@ -322,14 +322,14 @@ def test_bitworld_among_them_cyborg_routes_accusation_through_openai_talk() -> N
     _write_body(observations[0], 0, SCREEN_WIDTH // 2 + 4, SCREEN_HEIGHT // 2, color=2)
     actions = np.full(1, -1, dtype=np.int32)
 
-    policy.step_batch_for_agents([0], observations, actions)
+    policy.step_batch(observations, actions)
 
     voting = _state_observations(1)
     voting[0, 0] = among_them.PHASE_VOTING
     voting[0, among_them.HEADER_VOTE_CURSOR] = 2
     _write_player(voting[0], 0, 20, 4, among_them.PLAYER_SELF, color=0)
     _write_player(voting[0], 1, 36, 4, 0, color=1)
-    policy.step_batch_for_agents([0], voting, actions)
+    policy.step_batch(voting, actions)
 
     assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
     assert policy.bitworld_chat_messages([0]) == ["orange sus near the body; I reported it."]
@@ -352,7 +352,7 @@ def test_bitworld_among_them_cyborg_routes_nim_chat_evidence_through_llm() -> No
     observations = np.zeros((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8)
     actions = np.full(1, -1, dtype=np.int32)
 
-    policy.step_batch_for_agents([0], observations, actions)
+    policy.step_batch(observations, actions)
 
     assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
     assert policy.bitworld_chat_messages([0]) == ["orange sus from body report."]
@@ -377,7 +377,7 @@ def test_bitworld_among_them_cyborg_uses_anthropic_talk_directive() -> None:
     observations[0, among_them.HEADER_VOTE_CURSOR] = 1
     actions = np.full(1, -1, dtype=np.int32)
 
-    policy.step_batch_for_agents([1], observations, actions)
+    actions[0] = _step_policy_agent(policy, 1, observations)
 
     assert policy.bitworld_chat_messages([1]) == ["I was on wires; skip unless new evidence."]
     call = fake_client.messages.calls[0]
@@ -401,7 +401,7 @@ def test_bitworld_among_them_cyborg_auto_provider_uses_anthropic_client() -> Non
     observations[0, among_them.HEADER_VOTE_CURSOR] = 1
     actions = np.full(1, -1, dtype=np.int32)
 
-    policy.step_batch_for_agents([1], observations, actions)
+    actions[0] = _step_policy_agent(policy, 1, observations)
 
     assert policy.bitworld_chat_messages([1]) == ["orange sus from body report."]
     assert fake_client.messages.calls[0]["model"] == "fake-anthropic"
@@ -476,8 +476,8 @@ def test_bitworld_among_them_nottoodumb_accepts_empty_agent_batch(monkeypatch: M
         def __init__(self, policy_env_info: PolicyEnvInterface, library_path: Path) -> None:
             del policy_env_info, library_path
 
-        def step_batch_for_agents(self, agent_ids, raw_observations, raw_actions, frame_advances=None) -> None:
-            del agent_ids, raw_observations, raw_actions, frame_advances
+        def step_batch(self, raw_observations, raw_actions) -> None:
+            del raw_observations, raw_actions
             type(self).calls += 1
 
     monkeypatch.setattr(among_them, "_nottoodumb_library_path", lambda: Path("fake-nottoodumb"))
@@ -504,17 +504,43 @@ def test_bitworld_among_them_variant_short_names_resolve() -> None:
         )
 
 
+def test_bitworld_among_them_cyborg_emits_meeting_chat() -> None:
+    policy = BitWorldAmongThemCyborgPolicy(_bitworld_policy_env_info(), use_nim_core=False, llm_talk=False)
+    observations = np.zeros((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    actions[0] = _step_policy_agent(policy, 3, observations)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("right",)))
+    assert policy.bitworld_chat_messages([3]) == ["skip unless sus"]
+    assert (
+        resolve_policy_class_path("bitworld_among_them_cyborg")
+        == "cogames_agents.policy.bitworld_among_them.BitWorldAmongThemCyborgPolicy"
+    )
+
+
 def _bitworld_policy_env_info() -> PolicyEnvInterface:
     return PolicyEnvInterface.from_spaces(
         observation_space=gym.spaces.Box(low=0, high=15, shape=(4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8),
         action_space=gym.spaces.Discrete(BITWORLD_ACTION_COUNT),
-        num_agents=1,
+        num_agents=5,
         action_names=bitworld_action_names(),
     )
 
 
 def _state_observations(batch_size: int) -> np.ndarray:
     return np.zeros((batch_size, among_them.STATE_FEATURES), dtype=np.uint8)
+
+
+def _step_policy_agent(policy, agent_id: int, observations: np.ndarray) -> int:
+    slot_observations = np.zeros(
+        (policy.policy_env_info.num_agents, *observations.shape[1:]),
+        dtype=observations.dtype,
+    )
+    slot_observations[agent_id] = observations[0]
+    slot_actions = np.full(policy.policy_env_info.num_agents, -1, dtype=np.int32)
+    policy.step_batch(slot_observations, slot_actions)
+    return int(slot_actions[agent_id])
 
 
 def _write_player(

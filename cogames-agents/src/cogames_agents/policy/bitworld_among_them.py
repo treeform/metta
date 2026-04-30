@@ -614,20 +614,10 @@ class _NotTooDumbCore:
         self._num_agents = max(1, int(policy_env_info.num_agents))
         self._handle = int(self._lib.nottoodumb_new_policy(self._num_agents))
 
-    def step_batch_for_agents(
-        self,
-        agent_ids: Sequence[int],
-        raw_observations: np.ndarray,
-        raw_actions: np.ndarray,
-        frame_advances: np.ndarray | None = None,
-    ) -> None:
+    def step_batch(self, raw_observations: np.ndarray, raw_actions: np.ndarray) -> None:
         observations = self._normalize_observations(raw_observations)
-        agent_id_array = np.asarray(list(agent_ids), dtype=np.int32)
-        frame_advance_array = (
-            np.ones(agent_id_array.shape[0], dtype=np.int32)
-            if frame_advances is None
-            else np.ascontiguousarray(frame_advances, dtype=np.int32)
-        )
+        agent_id_array = np.arange(observations.shape[0], dtype=np.int32)
+        frame_advance_array = np.ones(agent_id_array.shape[0], dtype=np.int32)
         actions = np.zeros(agent_id_array.shape[0], dtype=np.int32)
         self._num_agents = max(self._num_agents, int(agent_id_array.max(initial=-1)) + 1)
         self._lib.nottoodumb_step_batch(
@@ -1007,27 +997,7 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
         return None
 
     def step_batch(self, raw_observations: np.ndarray, raw_actions: np.ndarray) -> None:
-        self.step_batch_for_agents(range(raw_observations.shape[0]), raw_observations, raw_actions)
-
-    def step_batch_for_agents_with_frame_advances(
-        self,
-        agent_ids: Sequence[int],
-        raw_observations: np.ndarray,
-        raw_actions: np.ndarray,
-        frame_advances: np.ndarray,
-    ) -> None:
-        self.step_batch_for_agents(agent_ids, raw_observations, raw_actions, frame_advances)
-
-    def step_batch_for_agents(
-        self,
-        agent_ids: Sequence[int],
-        raw_observations: np.ndarray,
-        raw_actions: np.ndarray,
-        frame_advances: np.ndarray | None = None,
-    ) -> None:
-        if raw_observations.shape[0] != len(agent_ids) or raw_actions.shape[0] != len(agent_ids):
-            raise ValueError("agent_ids, raw_observations, and raw_actions must have matching batch size")
-
+        agent_ids = range(raw_observations.shape[0])
         self._last_chats = {}
         if _is_state_observation(raw_observations):
             frames = _state_frames(raw_observations)
@@ -1039,7 +1009,7 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
 
         frames = self._latest_pixel_frames(raw_observations)
         if self._nim_core is not None:
-            self._nim_core.step_batch_for_agents(agent_ids, raw_observations, raw_actions, frame_advances)
+            self._nim_core.step_batch(raw_observations, raw_actions)
             for row, agent_id in enumerate(agent_ids):
                 state = self._state(int(agent_id))
                 self._sync_nim_core_state(state, int(agent_id))
@@ -1048,8 +1018,7 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
                 else:
                     state.vote_start_tick = -1
                     state.vote_committed = False
-                frame_advance = 1 if frame_advances is None else int(frame_advances[row])
-                self._after_step(state, int(agent_id), int(raw_actions[row]), frame_advance)
+                self._after_step(state, int(agent_id), int(raw_actions[row]), 1)
             return
 
         for row, agent_id in enumerate(agent_ids):
@@ -1448,30 +1417,12 @@ class BitWorldAmongThemNotTooDumbPolicy(MultiAgentPolicy):
         return _BitWorldAmongThemNotTooDumbAgentPolicy(self._policy_env_info, self, agent_id)
 
     def step_batch(self, raw_observations: np.ndarray, raw_actions: np.ndarray) -> None:
-        self.step_batch_for_agents(range(raw_observations.shape[0]), raw_observations, raw_actions)
-
-    def step_batch_for_agents_with_frame_advances(
-        self,
-        agent_ids: Sequence[int],
-        raw_observations: np.ndarray,
-        raw_actions: np.ndarray,
-        frame_advances: np.ndarray,
-    ) -> None:
-        self.step_batch_for_agents(agent_ids, raw_observations, raw_actions, frame_advances)
-
-    def step_batch_for_agents(
-        self,
-        agent_ids: Sequence[int],
-        raw_observations: np.ndarray,
-        raw_actions: np.ndarray,
-        frame_advances: np.ndarray | None = None,
-    ) -> None:
-        agent_ids = list(agent_ids)
-        if not agent_ids:
+        if raw_observations.shape[0] == 0:
             return
-        self._ensure_agent_count(max(agent_ids) + 1)
+        agent_ids = range(raw_observations.shape[0])
+        self._ensure_agent_count(raw_observations.shape[0])
         observations = self._core._normalize_observations(raw_observations)
-        self._core.step_batch_for_agents(agent_ids, raw_observations, raw_actions, frame_advances)
+        self._core.step_batch(raw_observations, raw_actions)
         self._postprocess_native_actions(observations, raw_actions, agent_ids)
         for row, agent_id in enumerate(agent_ids):
             self._ticks[agent_id] += 1
