@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 from metta.common.util.constants import METTA_AWS_REGION
@@ -9,9 +10,13 @@ from metta.setup.utils import info, success
 BEDROCK_ENV_VARS: dict[str, str] = {
     "CLAUDE_CODE_USE_BEDROCK": "1",
     "AWS_REGION": METTA_AWS_REGION,
-    "ANTHROPIC_MODEL": "us.anthropic.claude-opus-4-6-v1",
+    "ANTHROPIC_MODEL": "us.anthropic.claude-opus-4-7",
     "ANTHROPIC_SMALL_FAST_MODEL": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
 }
+
+BEGIN_MARKER = "# >>> metta bedrock >>> (managed — do not edit)"
+END_MARKER = "# <<< metta bedrock <<<"
+LEGACY_HEADER = "# AWS Bedrock (Claude Code)"
 
 
 def _find_shell_rc() -> Path | None:
@@ -23,14 +28,50 @@ def _find_shell_rc() -> Path | None:
     return None
 
 
-def _has_active_export(content: str, var_name: str) -> bool:
-    for line in content.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("#"):
+def _render_block() -> str:
+    lines = [BEGIN_MARKER]
+    lines.extend(f"export {k}={v}" for k, v in BEDROCK_ENV_VARS.items())
+    lines.append(END_MARKER)
+    return "\n".join(lines) + "\n"
+
+
+def _strip_managed_block(content: str) -> str:
+    pattern = re.compile(
+        rf"(?:^[ \t]*\n)?{re.escape(BEGIN_MARKER)}\n.*?{re.escape(END_MARKER)}\n?",
+        re.DOTALL | re.MULTILINE,
+    )
+    return pattern.sub("", content)
+
+
+def _strip_legacy_exports(content: str) -> str:
+    managed_names = set(BEDROCK_ENV_VARS.keys())
+    export_pattern = re.compile(r"^\s*export\s+([A-Z_][A-Z0-9_]*)=")
+    out: list[str] = []
+    for line in content.splitlines(keepends=True):
+        body = line.rstrip("\n")
+        if body.strip() == LEGACY_HEADER:
             continue
-        if f"export {var_name}=" in stripped:
-            return True
-    return False
+        if body.lstrip().startswith("#"):
+            out.append(line)
+            continue
+        match = export_pattern.match(body)
+        if match and match.group(1) in managed_names:
+            continue
+        out.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "".join(out))
+
+
+def _current_block_matches(content: str) -> bool:
+    pattern = re.compile(
+        rf"{re.escape(BEGIN_MARKER)}\n(.*?){re.escape(END_MARKER)}",
+        re.DOTALL,
+    )
+    match = pattern.search(content)
+    if not match:
+        return False
+    body_lines = [line.strip() for line in match.group(1).splitlines() if line.strip()]
+    expected = [f"export {k}={v}" for k, v in BEDROCK_ENV_VARS.items()]
+    return body_lines == expected
 
 
 @register_module
@@ -45,8 +86,7 @@ class BedrockSetup(SetupModule):
         rc_file = _find_shell_rc()
         if rc_file is None:
             return False
-        content = rc_file.read_text()
-        return all(_has_active_export(content, k) for k in BEDROCK_ENV_VARS)
+        return _current_block_matches(rc_file.read_text())
 
     def install(self, non_interactive: bool = False, force: bool = False) -> None:
         if self.check_installed() and not force:
@@ -60,18 +100,15 @@ class BedrockSetup(SetupModule):
                 info(f"  export {k}={v}")
             return
 
-        content = rc_file.read_text()
-        lines_to_add = [f"export {k}={v}" for k, v in BEDROCK_ENV_VARS.items() if not _has_active_export(content, k)]
-        if not lines_to_add:
-            success("Bedrock env vars already configured.")
-            return
+        original = rc_file.read_text()
+        content = _strip_managed_block(original)
+        content = _strip_legacy_exports(content)
+        if content and not content.endswith("\n"):
+            content += "\n"
+        content += "\n" + _render_block()
 
-        with open(rc_file, "a") as f:
-            f.write("\n# AWS Bedrock (Claude Code)\n")
-            for line in lines_to_add:
-                f.write(f"{line}\n")
-
-        success(f"Added {len(lines_to_add)} Bedrock env var(s) to {rc_file}")
+        rc_file.write_text(content)
+        success(f"Wrote managed Bedrock block to {rc_file}")
         info("Run `source " + str(rc_file) + "` or open a new shell to activate.")
 
     def check_connected_as(self) -> str | None:
