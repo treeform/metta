@@ -318,7 +318,7 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
     assert league.commissioner_config == {
         "default_mod_id": str(mod.mod_id),
         "default_env_config_id": str(env_config.id),
-        "default_execution_backend": "mock",
+        "default_execution_backend": "dispatch",
         "minimum_champions": 8,
         "schedule_interval_minutes": 30,
         "stages": [
