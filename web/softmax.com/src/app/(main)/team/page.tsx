@@ -4,7 +4,13 @@
 
 import Link from "next/link";
 import { S3_IMAGE_BASE } from "@/lib/constants";
-import { board, founders, team, type Person } from "./team-data";
+import {
+  board,
+  founders,
+  getPersonAnchorId,
+  team,
+  type Person,
+} from "./team-data";
 
 const FONT_URL =
   "https://fonts.googleapis.com/css2?family=Merriweather:ital,opsz,wght@0,18..144,300..900;1,18..144,300..900&family=Merriweather+Sans:ital,wght@0,300..800;1,300..800&display=swap";
@@ -272,12 +278,14 @@ function FeaturedPerson({
 }) {
   return (
     <div
+      id={getPersonAnchorId(person)}
       style={{
         display: "flex",
         flexWrap: "wrap",
         alignItems: "flex-start",
         gap: "1.75rem",
         margin: "0 0 2.5rem",
+        scrollMarginTop: "2rem",
       }}
     >
       <Headshot person={person} size={size} />
@@ -310,6 +318,7 @@ function FeaturedPerson({
 function TeamCard({ person }: { person: Person }) {
   return (
     <div
+      id={getPersonAnchorId(person)}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -318,6 +327,7 @@ function TeamCard({ person }: { person: Person }) {
         borderRadius: "10px",
         border: "1px solid #e8e4dc",
         background: "#fffaed",
+        scrollMarginTop: "2rem",
       }}
     >
       <Headshot person={person} size={88} />

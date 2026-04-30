@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import Link from "next/link";
 
+import { renderAuthorText } from "../AuthorText";
 import { getPost, getSortedPosts } from "../utils";
 
 const FONT_URL =
@@ -213,7 +214,9 @@ export default async function BlogPostPage({
                 margin: "0 0 2rem",
               }}
             >
-              {post.frontmatter.author}
+              {post.frontmatter.author
+                ? renderAuthorText(post.frontmatter.author)
+                : null}
               {post.frontmatter.author && (
                 <span style={{ margin: "0 0.4em", color: "#ccc" }}>·</span>
               )}

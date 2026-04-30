@@ -72,6 +72,32 @@
   border-bottom-color: #859fbe;
 }
 
+.ias-link.ias-link-author {
+  color: inherit !important;
+  background: none !important;
+  background-image: none !important;
+  border-bottom: none;
+  padding-bottom: 0.1em;
+  position: relative;
+}
+
+.ias-link.ias-link-author:hover {
+  color: #859fbe !important;
+}
+
+.ias-link.ias-link-author::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.5em;
+  background-color: currentColor;
+  -webkit-mask: url("/Assets/ul.svg") no-repeat bottom / 100% 100%;
+  mask: url("/Assets/ul.svg") no-repeat bottom / 100% 100%;
+  pointer-events: none;
+}
+
 .ias-icon-link:hover {
   color: #0e2758;
   background: rgba(14, 39, 88, 0.08);

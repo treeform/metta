@@ -62,6 +62,7 @@ const blogMdxComponents: MDXComponents = {
         font: "400 18px/32px 'Merriweather', serif",
         margin: "0 0 1.2rem",
         paddingLeft: "1.4rem",
+        listStyleType: "disc",
         maxWidth: "38rem",
       }}
     >
@@ -74,11 +75,32 @@ const blogMdxComponents: MDXComponents = {
         font: "400 18px/32px 'Merriweather', serif",
         margin: "0 0 1.2rem",
         paddingLeft: "1.4rem",
+        listStyleType: "decimal",
         maxWidth: "38rem",
       }}
     >
       {children}
     </ol>
+  ),
+  li: ({ children }) => (
+    <li
+      style={{
+        marginBottom: "0.75rem",
+      }}
+    >
+      {children}
+    </li>
+  ),
+  sup: ({ children }) => (
+    <sup
+      style={{
+        fontSize: "0.72em",
+        lineHeight: 0,
+        verticalAlign: "super",
+      }}
+    >
+      {children}
+    </sup>
   ),
   blockquote: ({ children }) => (
     <blockquote

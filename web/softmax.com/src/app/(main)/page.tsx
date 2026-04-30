@@ -15,6 +15,7 @@ import { MissionMurmurationBirds } from "@/components/MissionMurmurationBirds";
 import { TrackedLink } from "@/components/analytics/TrackedLink";
 import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
 import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
+import { getPost } from "./blog/utils";
 import Link from "next/link";
 
 const FONT_URL =
@@ -24,23 +25,10 @@ const FONT_URL =
 
 type PlayCogamesIconName = "play" | "train" | "mod";
 
-const featuredWork = [
-  {
-    title: "The Frame-Dependent Mind",
-    href: "/blog/the-frame-dependent-mind",
-    description:
-      "On Reality's Stubborn Refusal To Be One Thing — the recognition that everything we know of reality is frame-dependent.",
-    author: "Emmett Shear",
-    date: "Jan 2025",
-  },
-  {
-    title: "Research That Inspires Us",
-    href: "/blog/inspiration",
-    description:
-      "A curated selection of papers, essays, and ideas that shaped our thinking about organic alignment and open-ended learning.",
-    author: "Softmax Team",
-    date: "Mar 2025",
-  },
+const featuredWorkSlugs = [
+  "red-button-blue-button",
+  "the-frame-dependent-mind",
+  "inspiration",
 ];
 
 const topCogsguardScreenshots = [
@@ -237,7 +225,29 @@ export const metadata = {
     "An independent research lab building the science of organic alignment through multi-agent reinforcement learning.",
 };
 
-export default function Home() {
+export default async function Home() {
+  const featuredWork = await Promise.all(
+    featuredWorkSlugs.map(async (slug) => {
+      const post = await getPost(slug);
+      return {
+        title: post.frontmatter.title,
+        href: `/blog/${slug}`,
+        description:
+          post.frontmatter.subtitle && post.frontmatter.snippet
+            ? `${post.frontmatter.subtitle} — ${post.frontmatter.snippet}`
+            : (post.frontmatter.snippet ?? post.frontmatter.subtitle ?? ""),
+        author: post.frontmatter.author ?? "",
+        date: new Date(post.frontmatter.date + "T00:00:00").toLocaleDateString(
+          "en-US",
+          {
+            month: "short",
+            year: "numeric",
+          },
+        ),
+      };
+    }),
+  );
+
   return (
     <>
       {/* Google Fonts + hover styles (no JS event handlers needed) */}

@@ -1,6 +1,7 @@
 import { compile } from "@mdx-js/mdx";
 import fs from "fs/promises";
 import path from "path";
+import remarkGfm from "remark-gfm";
 import remarkSmartypants from "remark-smartypants";
 import { describe, expect, it } from "vitest";
 
@@ -28,7 +29,7 @@ describe("mdx compilation", () => {
         const source = await fs.readFile(file, "utf-8");
         try {
           await compile(source, {
-            remarkPlugins: [remarkSmartypants],
+            remarkPlugins: [remarkGfm, remarkSmartypants],
           });
         } catch (e) {
           throw new Error(`${file}: ${(e as Error).message}`);

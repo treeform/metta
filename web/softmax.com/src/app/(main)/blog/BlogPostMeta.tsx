@@ -1,3 +1,4 @@
+import { renderAuthorText } from "./AuthorText";
 import { format } from "date-fns";
 
 import { type Post } from "./utils";
@@ -12,7 +13,9 @@ export const BlogPostMeta = ({
   return (
     <div className="mb-[0.6rem] font-mono text-[0.9em] text-[#666]">
       <span className={boldAuthor ? "font-semibold" : ""}>
-        {post.frontmatter.author}
+        {post.frontmatter.author
+          ? renderAuthorText(post.frontmatter.author)
+          : null}
       </span>
       {" • "}
       <time dateTime={post.frontmatter.date}>

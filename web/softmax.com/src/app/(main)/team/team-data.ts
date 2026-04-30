@@ -6,6 +6,7 @@
 
 export type Person = {
   name: string;
+  anchorId?: string;
   role: string;
   // Pass a string for a paragraph bio, or an array of strings to render as bullets.
   bio: string | string[];
@@ -22,11 +23,27 @@ export type Collaborator = {
   href: string;
 };
 
+export const TEAM_MEMBER_ANCHOR_IDS = {
+  emmettShear: "emmett-shear",
+  davidBloomin: "david-bloomin",
+  adamGoldstein: "adam-goldstein",
+  davidLanger: "david-langer",
+  yatharthAgarwal: "yatharth-agarwal",
+  malcolmHandley: "malcolm-handley",
+  kyleHerndon: "kyle-herndon",
+  richardHiggins: "richard-higgins",
+  malcolmOcean: "malcolm-ocean",
+  subhojeetPramanik: "subhojeet-pramanik",
+  sAlexSmith: "s-alex-smith",
+  andreVonHouck: "andre-von-houck",
+} as const;
+
 // ─── Founders ─────────────────────────────────────────────────────────────────
 
 export const founders: Person[] = [
   {
     name: "Emmett Shear",
+    anchorId: TEAM_MEMBER_ANCHOR_IDS.emmettShear,
     role: "CEO & Founder",
     bio: [
       "Partner at YC, founder and CEO of Twitch, and extremely interim CEO at OpenAI",
@@ -39,6 +56,7 @@ export const founders: Person[] = [
   },
   {
     name: "David Bloomin",
+    anchorId: TEAM_MEMBER_ANCHOR_IDS.davidBloomin,
     role: "Founder",
     bio: [
       "Built large-scale infrastructure at Google, Facebook, and Asana for two decades",
@@ -58,6 +76,7 @@ export const founders: Person[] = [
 export const board: Person[] = [
   {
     name: "Adam Goldstein",
+    anchorId: TEAM_MEMBER_ANCHOR_IDS.adamGoldstein,
     role: "Board Member and Founder Emeritus",
     bio: [
       "Cofounded Hipmunk before joining Michael Levin's lab at Tufts to research cell signaling, bioelectricity, and basal cognition",
@@ -71,6 +90,7 @@ export const board: Person[] = [
   },
   {
     name: "David Langer",
+    anchorId: TEAM_MEMBER_ANCHOR_IDS.davidLanger,
     role: "Board Member",
     bio: [
       "Founder and Managing Partner at Lionheart Ventures, backing AI, mental health, and climate companies",
@@ -89,6 +109,7 @@ export const board: Person[] = [
 export const team: Person[] = [
   {
     name: "Yatharth Agarwal",
+    anchorId: TEAM_MEMBER_ANCHOR_IDS.yatharthAgarwal,
     role: "Cofounder Stanford AI Group · Screentime addiction researcher",
     bio: [
       "Created first high-school curriculum and for-credit Stanford class on AI safety; co-taught AI ethics course attended by Duke/NYU faculty; led AI regulation seminar at Stanford Law with CA Supreme Court justice",
@@ -101,6 +122,7 @@ export const team: Person[] = [
   },
   {
     name: "Malcolm Handley",
+    anchorId: TEAM_MEMBER_ANCHOR_IDS.malcolmHandley,
     role: "Ex-Asana #1 · Founder, nuclear fusion VC",
     bio: [
       "First employee at Asana, early engineer at Google",
@@ -113,6 +135,7 @@ export const team: Person[] = [
   },
   {
     name: "Kyle Herndon",
+    anchorId: TEAM_MEMBER_ANCHOR_IDS.kyleHerndon,
     role: "ML compilers · IREE, torch-mlir",
     bio: [
       "Software engineer specialising in ML compilers and high-performance systems, with contributions across [IREE](https://iree.dev), [torch-mlir](https://github.com/llvm/torch-mlir), and the ROCm ecosystem",
@@ -125,6 +148,7 @@ export const team: Person[] = [
   },
   {
     name: "Richard Higgins",
+    anchorId: TEAM_MEMBER_ANCHOR_IDS.richardHiggins,
     role: "PhD Michigan · CVPR, ICCV, NeurIPS",
     bio: [
       "PhD at Michigan, with research spanning compositional image editing with latent diffusion ([ICCV 2025](https://openaccess.thecvf.com/content/ICCV2025W/S3DSGR/html/Higgins_SELDOM_Scene_Editing_via_Latent_Diffusion_with_Object-centric_Modifications_ICCVW_2025_paper.html)), hand-object segmentation in video ([CVPR 2023](https://openaccess.thecvf.com/content/CVPR2023/papers/Higgins_MOVES_Manipulated_Objects_in_Video_Enable_Segmentation_CVPR_2023_paper.pdf), [NeurIPS 2021](https://proceedings.neurips.cc/paper/2021/hash/2e976ab88a42d723d9f2ee6027b707f5-Abstract.html)), and solar magnetic field estimation",
@@ -137,6 +161,7 @@ export const team: Person[] = [
   },
   {
     name: "Malcolm Ocean",
+    anchorId: TEAM_MEMBER_ANCHOR_IDS.malcolmOcean,
     role: "Writer · Creator of Intend.do",
     bio: [
       "Writer, software designer, and researcher focused on collective intelligence, rationality, and the mechanics of trust between agents",
@@ -150,6 +175,7 @@ export const team: Person[] = [
   },
   {
     name: "Subhojeet Pramanik",
+    anchorId: TEAM_MEMBER_ANCHOR_IDS.subhojeetPramanik,
     role: "Alberta RLAI · ex-IBM Research",
     bio: [
       "MSc at Alberta's RLAI lab; AI researcher in reinforcement learning and representation learning; introduced the Recurrent Linear Transformer ([AGaLiTe, TMLR 2024](https://arxiv.org/abs/2310.15719))",
@@ -163,6 +189,7 @@ export const team: Person[] = [
   },
   {
     name: "S. Alex Smith",
+    anchorId: TEAM_MEMBER_ANCHOR_IDS.sAlexSmith,
     role: "PhD UCLA · Led infra at Asana",
     bio: [
       "Math at Cornell, then math PhD at UCLA",
@@ -174,6 +201,7 @@ export const team: Person[] = [
   },
   {
     name: "André von Houck",
+    anchorId: TEAM_MEMBER_ANCHOR_IDS.andreVonHouck,
     role: "Creator of pixie, boxy, chroma",
     bio: [
       "Prolific contributor to the Nim programming language community, where he has authored many widely used open-source libraries — [pixie](https://github.com/treeform/pixie) (2D graphics), [boxy](https://github.com/treeform/boxy) (GPU rendering), [jsony](https://github.com/treeform/jsony), [chroma](https://github.com/treeform/chroma), and [40+ others](https://github.com/treeform/hobby)",
@@ -210,3 +238,20 @@ export const collaborators: Collaborator[] = [
   { name: "Dalton Sakthivadivel", href: "https://darsakthi.github.io/" },
   { name: "Perry Marshall", href: "https://perrymarshall.info/evolution-2-0/" },
 ];
+
+export const allPeople: Person[] = [...founders, ...board, ...team];
+
+export function getPersonAnchorId(person: Person): string {
+  if (!person.anchorId) {
+    throw new Error(`Missing anchorId for team member: ${person.name}`);
+  }
+  return person.anchorId;
+}
+
+export function getTeamMemberHref(name: string): string | null {
+  const person = allPeople.find((candidate) => candidate.name === name);
+  if (!person) {
+    return null;
+  }
+  return `/team#${getPersonAnchorId(person)}`;
+}

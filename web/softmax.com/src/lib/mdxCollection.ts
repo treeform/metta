@@ -5,6 +5,7 @@ import { MDXComponents } from "mdx/types";
 import { compileMDX } from "next-mdx-remote/rsc";
 import path from "path";
 import { ReactNode } from "react";
+import remarkGfm from "remark-gfm";
 import remarkSmartypants from "remark-smartypants";
 import z from "zod";
 
@@ -55,7 +56,7 @@ export async function getMdxDocument<T extends z.ZodSchema>({
     },
     options: {
       parseFrontmatter: true,
-      mdxOptions: { remarkPlugins: [remarkSmartypants] },
+      mdxOptions: { remarkPlugins: [remarkGfm, remarkSmartypants] },
     },
   });
   const typedFrontmatter = schema.parse(frontmatter);
