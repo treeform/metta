@@ -136,6 +136,8 @@ STATE_CLOSE_DISTANCE = 12
 INTERSTITIAL_BLACK_PERCENT = 30
 KILL_ICON_X = 1
 KILL_ICON_Y = SCREEN_HEIGHT - 13
+NOTTOODUMB_WARMUP_TICKS = 240
+NOTTOODUMB_START_ACTION_TICKS = 30
 DEFAULT_OPENAI_MODEL = "gpt-4.1"
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5"
 DEFAULT_BEDROCK_MODEL = "global.anthropic.claude-sonnet-4-5-20250929-v1:0"
@@ -270,6 +272,15 @@ def _scout_should_press_action(frame: np.ndarray, tick: int) -> bool:
         return True
     center = frame[CENTER_Y - 8 : CENTER_Y + 9, CENTER_X - 8 : CENTER_X + 9]
     return int(np.count_nonzero(center == TASK_RADAR_COLOR)) >= 4
+
+
+def _resize_int_state(values: np.ndarray, batch_size: int, fill_value: int = 0) -> np.ndarray:
+    if values.shape[0] == batch_size:
+        return values
+    resized = np.full(batch_size, fill_value, dtype=np.int64)
+    preserved = min(batch_size, values.shape[0])
+    resized[:preserved] = values[:preserved]
+    return resized
 
 
 @dataclass
@@ -1399,4 +1410,90 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
         return int(np.count_nonzero(center == TASK_RADAR_COLOR)) >= 4
 
 
-__all__ = ["BitWorldAmongThemScoutPolicy", "BitWorldAmongThemSignalRunnerPolicy", "BitWorldAmongThemCyborgPolicy"]
+class _BitWorldAmongThemNotTooDumbAgentPolicy(AgentPolicy):
+    def __init__(self, policy_env_info: PolicyEnvInterface, parent: "BitWorldAmongThemNotTooDumbPolicy", agent_id: int):
+        super().__init__(policy_env_info)
+        self._parent = parent
+        self._agent_id = agent_id
+
+    def step(self, obs: AgentObservation) -> Action:
+        del obs
+        action_index = self._parent.step_agent(self._agent_id)
+        return Action(name=self._policy_env_info.action_names[action_index])
+
+
+class BitWorldAmongThemNotTooDumbPolicy(MultiAgentPolicy):
+    """Cogames wrapper around BitWorld's native NotTooDumb Among Them bot."""
+
+    short_names = ["bitworld_among_them_nottoodumb"]
+
+    def __init__(self, policy_env_info: PolicyEnvInterface, device: str = "cpu"):
+        super().__init__(policy_env_info, device=device)
+        if tuple(policy_env_info.action_names) != BITWORLD_ACTION_NAMES:
+            raise ValueError(
+                f"BitWorld Among Them NotTooDumb requires the {BITWORLD_ACTION_COUNT}-action BitWorld action space"
+            )
+        library_path = _nottoodumb_library_path()
+        if library_path is None:
+            raise FileNotFoundError("BitWorld NotTooDumb shared library was not found")
+        self._core = _NotTooDumbCore(policy_env_info, library_path)
+        self._last_actions = np.zeros(int(policy_env_info.num_agents), dtype=np.int32)
+        self._ticks = np.zeros(int(policy_env_info.num_agents), dtype=np.int64)
+
+    def agent_policy(self, agent_id: int) -> AgentPolicy:
+        return _BitWorldAmongThemNotTooDumbAgentPolicy(self._policy_env_info, self, agent_id)
+
+    def step_batch(self, raw_observations: np.ndarray, raw_actions: np.ndarray) -> None:
+        self.step_batch_for_agents(range(raw_observations.shape[0]), raw_observations, raw_actions)
+
+    def step_batch_for_agents_with_frame_advances(
+        self,
+        agent_ids: Sequence[int],
+        raw_observations: np.ndarray,
+        raw_actions: np.ndarray,
+        frame_advances: np.ndarray,
+    ) -> None:
+        self.step_batch_for_agents(agent_ids, raw_observations, raw_actions, frame_advances)
+
+    def step_batch_for_agents(
+        self,
+        agent_ids: Sequence[int],
+        raw_observations: np.ndarray,
+        raw_actions: np.ndarray,
+        frame_advances: np.ndarray | None = None,
+    ) -> None:
+        agent_ids = list(agent_ids)
+        if not agent_ids:
+            return
+        self._ensure_agent_count(max(agent_ids) + 1)
+        self._core.step_batch_for_agents(agent_ids, raw_observations, raw_actions, frame_advances)
+        for row, agent_id in enumerate(agent_ids):
+            if raw_actions[row] == NOOP_ACTION and self._ticks[agent_id] < NOTTOODUMB_WARMUP_TICKS:
+                raw_actions[row] = self._warmup_action(agent_id)
+            self._ticks[agent_id] += 1
+            self._last_actions[agent_id] = raw_actions[row]
+
+    def step_agent(self, agent_id: int) -> int:
+        return int(self._last_actions[agent_id])
+
+    def _ensure_agent_count(self, count: int) -> None:
+        if count <= self._last_actions.shape[0]:
+            return
+        self._last_actions = _resize_int_state(self._last_actions, count).astype(np.int32, copy=False)
+        self._ticks = _resize_int_state(self._ticks, count)
+
+    def _warmup_action(self, agent_id: int) -> int:
+        tick = int(self._ticks[agent_id])
+        if tick < NOTTOODUMB_START_ACTION_TICKS:
+            return A_ACTION
+        return (RIGHT_ACTION, DOWN_ACTION, LEFT_ACTION, UP_ACTION)[
+            ((tick - NOTTOODUMB_START_ACTION_TICKS) // SCOUT_PATTERN_TICKS + agent_id) % 4
+        ]
+
+
+__all__ = [
+    "BitWorldAmongThemNotTooDumbPolicy",
+    "BitWorldAmongThemScoutPolicy",
+    "BitWorldAmongThemSignalRunnerPolicy",
+    "BitWorldAmongThemCyborgPolicy",
+]

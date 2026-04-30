@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import gymnasium as gym
 import numpy as np
 from cogames_agents.policy import bitworld_among_them as among_them
@@ -9,9 +11,11 @@ from cogames_agents.policy.bitworld_among_them import (
     TASK_ICON_TARGET_Y_OFFSET,
     TASK_ICON_TEMPLATE,
     BitWorldAmongThemCyborgPolicy,
+    BitWorldAmongThemNotTooDumbPolicy,
     BitWorldAmongThemScoutPolicy,
     BitWorldAmongThemSignalRunnerPolicy,
 )
+from pytest import MonkeyPatch
 
 from mettagrid.bitworld import (
     BITWORLD_ACTION_COUNT,
@@ -453,6 +457,36 @@ def test_bitworld_among_them_signal_runner_short_name_resolves() -> None:
         resolve_policy_class_path("amongthem_signal_runner")
         == "cogames_agents.policy.bitworld_among_them.BitWorldAmongThemSignalRunnerPolicy"
     )
+
+
+def test_bitworld_among_them_nottoodumb_short_name_resolves() -> None:
+    assert BitWorldAmongThemNotTooDumbPolicy.short_names == ["bitworld_among_them_nottoodumb"]
+    assert (
+        resolve_policy_class_path("bitworld_among_them_nottoodumb")
+        == "cogames_agents.policy.bitworld_among_them.BitWorldAmongThemNotTooDumbPolicy"
+    )
+
+
+def test_bitworld_among_them_nottoodumb_accepts_empty_agent_batch(monkeypatch: MonkeyPatch) -> None:
+    class _FakeNotTooDumbCore:
+        calls = 0
+
+        def __init__(self, policy_env_info: PolicyEnvInterface, library_path: Path) -> None:
+            del policy_env_info, library_path
+
+        def step_batch_for_agents(self, agent_ids, raw_observations, raw_actions, frame_advances=None) -> None:
+            del agent_ids, raw_observations, raw_actions, frame_advances
+            type(self).calls += 1
+
+    monkeypatch.setattr(among_them, "_nottoodumb_library_path", lambda: Path("fake-nottoodumb"))
+    monkeypatch.setattr(among_them, "_NotTooDumbCore", _FakeNotTooDumbCore)
+    policy = BitWorldAmongThemNotTooDumbPolicy(_bitworld_policy_env_info())
+    observations = np.zeros((0, 4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8)
+    actions = np.full(0, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert _FakeNotTooDumbCore.calls == 0
 
 
 def _bitworld_policy_env_info() -> PolicyEnvInterface:
