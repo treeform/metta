@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JobRequest } from "@observatory/lib/repo";
 
 const getRepo = vi.fn();
+const getObservatoryViewer = vi.fn();
 const notFound = vi.fn();
 
 vi.mock("next/navigation", () => ({
@@ -14,6 +15,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@observatory/lib/repo/server", () => ({
   getRepo,
+  getObservatoryViewer,
 }));
 
 vi.mock("@observatory/components/Card", () => ({
@@ -76,7 +78,7 @@ vi.mock("./PoliciesAndAgents", () => ({
   ),
 }));
 
-function buildRepo(isSoftmaxTeamMember: boolean, gameEngine = "mettagrid") {
+function buildRepo(gameEngine = "mettagrid") {
   const jobRequest: JobRequest = {
     id: "job_123",
     job_type: "episode",
@@ -112,9 +114,6 @@ function buildRepo(isSoftmaxTeamMember: boolean, gameEngine = "mettagrid") {
         },
       ],
     }),
-    whoami: vi.fn().mockResolvedValue({
-      is_softmax_team_member: isSoftmaxTeamMember,
-    }),
     getJobs: vi.fn().mockResolvedValue([jobRequest]),
   };
 }
@@ -129,8 +128,11 @@ describe("/observatory/episodes/[episodeId]", () => {
   });
 
   it("does not fetch or render team-only job data for external users", async () => {
-    const repo = buildRepo(false);
+    const repo = buildRepo();
     getRepo.mockResolvedValue(repo);
+    getObservatoryViewer.mockResolvedValue({
+      is_softmax_team_member: false,
+    });
 
     const { default: EpisodeDetailPage } = await import("./page");
 
@@ -149,8 +151,11 @@ describe("/observatory/episodes/[episodeId]", () => {
   });
 
   it("fetches and renders job data for softmax team members", async () => {
-    const repo = buildRepo(true);
+    const repo = buildRepo();
     getRepo.mockResolvedValue(repo);
+    getObservatoryViewer.mockResolvedValue({
+      is_softmax_team_member: true,
+    });
 
     const { default: EpisodeDetailPage } = await import("./page");
 
@@ -174,8 +179,11 @@ describe("/observatory/episodes/[episodeId]", () => {
   });
 
   it("uses the BitWorld artifact endpoint for BitWorld episode jobs", async () => {
-    const repo = buildRepo(true, "bitworld");
+    const repo = buildRepo("bitworld");
     getRepo.mockResolvedValue(repo);
+    getObservatoryViewer.mockResolvedValue({
+      is_softmax_team_member: true,
+    });
 
     const { default: EpisodeDetailPage } = await import("./page");
 

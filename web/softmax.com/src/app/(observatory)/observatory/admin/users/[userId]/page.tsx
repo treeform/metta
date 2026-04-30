@@ -16,7 +16,7 @@ import {
 } from "@observatory/components/Table";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
 import type { AdminUserSubmittedPolicy } from "@observatory/lib/repo";
-import { getRepo } from "@observatory/lib/repo/server";
+import { getObservatoryViewer, getRepo } from "@observatory/lib/repo/server";
 import { adminUsersRoute, policyRoute } from "@observatory/lib/routes";
 import { formatDate, formatRelativeTime } from "@observatory/utils/datetime";
 
@@ -53,7 +53,7 @@ export default async function AdminUserPage({
 }) {
   const { userId } = await params;
   const repo = await getRepo();
-  const userInfo = await repo.whoami();
+  const userInfo = await getObservatoryViewer();
   if (!userInfo.is_softmax_admin) {
     return (
       <AccessDenied message="This page is only available to Softmax admins." />

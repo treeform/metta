@@ -17,6 +17,8 @@ import { Repo, RequestLogEntry } from "./";
 
 const getServerRequestLog = cache((): RequestLogEntry[] => []);
 
+export type ObservatoryViewer = Awaited<ReturnType<Repo["whoami"]>>;
+
 export async function getRepo(): Promise<Repo> {
   const actAsExternal = await getActAsExternal();
   const authHeaders = await getApiHeadersFromSession({ actAsExternal });
@@ -27,6 +29,20 @@ export async function getRepo(): Promise<Repo> {
   const log = getServerRequestLog();
   return new Repo(config.apiBaseUrl, authHeaders, (entry) => log.push(entry));
 }
+
+export const getObservatoryViewer = cache(
+  async (): Promise<ObservatoryViewer> => {
+    const repo = await getRepo();
+    return repo.whoami();
+  },
+);
+
+export const getActualObservatoryViewer = cache(
+  async (): Promise<ObservatoryViewer> => {
+    const authHeaders = await getApiHeadersFromSession();
+    return new Repo(config.apiBaseUrl, authHeaders).whoami();
+  },
+);
 
 /**
  * Drain accumulated server-side request log entries.

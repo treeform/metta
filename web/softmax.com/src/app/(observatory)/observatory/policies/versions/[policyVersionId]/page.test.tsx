@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getRepo = vi.fn();
+const getObservatoryViewer = vi.fn();
 const notFound = vi.fn();
 
 vi.mock("next/navigation", () => ({
@@ -12,6 +13,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@observatory/lib/repo/server", () => ({
   getRepo,
+  getObservatoryViewer,
 }));
 
 vi.mock("@observatory/components/CopyableUri", () => ({
@@ -66,9 +68,9 @@ describe("/observatory/policies/versions/[policyVersionId]", () => {
         user_id: "user_123",
         user: null,
       }),
-      whoami: vi.fn().mockResolvedValue({
-        is_softmax_team_member: false,
-      }),
+    });
+    getObservatoryViewer.mockResolvedValue({
+      is_softmax_team_member: false,
     });
   });
 
@@ -98,9 +100,9 @@ describe("/observatory/policies/versions/[policyVersionId]", () => {
         user_id: "user_123",
         user: null,
       }),
-      whoami: vi.fn().mockResolvedValue({
-        is_softmax_team_member: true,
-      }),
+    });
+    getObservatoryViewer.mockResolvedValue({
+      is_softmax_team_member: true,
     });
     const { default: PolicyVersionPage } = await import("./page");
 

@@ -5,13 +5,13 @@ import {
 import { Card } from "@observatory/components/Card";
 import { StandardPageLayout } from "@observatory/components/layouts/StandardPageLayout";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
-import { getRepo } from "@observatory/lib/repo/server";
+import { getObservatoryViewer, getRepo } from "@observatory/lib/repo/server";
 
 import { AdminUsersTable } from "./AdminUsersTable";
 
 export default async function AdminUsersPage() {
   const repo = await getRepo();
-  const userInfo = await repo.whoami();
+  const userInfo = await getObservatoryViewer();
   if (!userInfo.is_softmax_admin) {
     return (
       <AccessDenied message="This page is only available to Softmax admins." />

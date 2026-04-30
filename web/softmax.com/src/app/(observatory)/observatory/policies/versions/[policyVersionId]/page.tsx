@@ -7,7 +7,7 @@ import { LinkButton } from "@observatory/components/LinkButton";
 import { Spinner } from "@observatory/components/Spinner";
 import { UserDisplay } from "@observatory/components/UserDisplay";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
-import { getRepo } from "@observatory/lib/repo/server";
+import { getObservatoryViewer, getRepo } from "@observatory/lib/repo/server";
 import { policyRoute, profileRoute } from "@observatory/lib/routes";
 import { formatDate } from "@observatory/utils/datetime";
 import { formatPolicyVersion } from "@observatory/utils/format";
@@ -26,7 +26,7 @@ export default async function PolicyVersionPage(
   const repo = await getRepo();
   const [pvInfo, userInfo] = await Promise.all([
     repo.getPolicyVersion(policyVersionId).catch(() => null),
-    repo.whoami(),
+    getObservatoryViewer(),
   ]);
   if (!pvInfo) {
     notFound();

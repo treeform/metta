@@ -13,7 +13,7 @@ import { SearchParamInput } from "@observatory/components/SearchParamInput";
 import { AccessDenied } from "@observatory/components/SoftmaxGuard";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
 import { ALL_JOB_STATUSES } from "@observatory/lib/repo";
-import { getRepo } from "@observatory/lib/repo/server";
+import { getObservatoryViewer, getRepo } from "@observatory/lib/repo/server";
 
 import { JobFilters } from "./JobFilters";
 import { JobsTable } from "./JobsTable";
@@ -33,7 +33,7 @@ export default async function EpisodeJobsPage({
   searchParams: rawSearchParams,
 }: PageProps<"/observatory/episode-jobs">) {
   const repo = await getRepo();
-  const userInfo = await repo.whoami();
+  const userInfo = await getObservatoryViewer();
   if (!userInfo.is_softmax_team_member) {
     return <AccessDenied />;
   }

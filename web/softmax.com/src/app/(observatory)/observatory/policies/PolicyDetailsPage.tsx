@@ -12,7 +12,7 @@ import type { MyPolicySummary, SeasonMatchSummary } from "@observatory/lib/api";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
 import { deriveInsight } from "@observatory/lib/insights";
 import type { PolicyVersionRow, Repo } from "@observatory/lib/repo";
-import { getRepo } from "@observatory/lib/repo/server";
+import { getObservatoryViewer, getRepo } from "@observatory/lib/repo/server";
 import {
   policyOverviewRoute,
   policyRoute,
@@ -213,7 +213,7 @@ export default async function PolicyDetailsPage({
   const parsedIdentifier = parsePolicyIdentifier(identifier);
   const repo = await getRepo();
   const [userInfo, policyVersions, seasons] = await Promise.all([
-    repo.whoami(),
+    getObservatoryViewer(),
     loadPolicyVersions(repo, identifier),
     repo.getSeasons(),
   ]);

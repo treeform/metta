@@ -9,7 +9,7 @@ import {
   TR,
 } from "@observatory/components/Table";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
-import { getRepo } from "@observatory/lib/repo/server";
+import { getObservatoryViewer, getRepo } from "@observatory/lib/repo/server";
 import { ASSAY_STATUS_COLORS } from "@observatory/lib/assay";
 import { policyVersionRoute } from "@observatory/lib/routes";
 
@@ -22,15 +22,11 @@ export default async function AssayRunPage(props: {
 
   const repo = await getRepo();
 
-  const run = await repo.getAssayRun(runId);
-
-  let isOwner = false;
-  try {
-    const whoami = await repo.whoami();
-    isOwner = whoami.owner_user_id === run.user_id;
-  } catch {
-    // Ownership check failed, default to not showing cancel button
-  }
+  const [run, viewer] = await Promise.all([
+    repo.getAssayRun(runId),
+    getObservatoryViewer(),
+  ]);
+  const isOwner = viewer.owner_user_id === run.user_id;
 
   const status = run.status;
   const isPending = status === "pending";

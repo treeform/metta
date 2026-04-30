@@ -17,8 +17,7 @@ import { ResetErrorProvider } from "@observatory/components/ResetErrorContext";
 import { ThemeProvider } from "@observatory/components/ThemeProvider";
 import { config } from "@observatory/config";
 import { RequestDebugPanel } from "@observatory/lib/debug/RequestDebugPanel";
-import { Repo } from "@observatory/lib/repo";
-import { getApiHeadersFromSession } from "@/observatory/auth/server";
+import { getActualObservatoryViewer } from "@observatory/lib/repo/server";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
 
 const bodyClassName = "bg-background overflow-y-scroll";
@@ -51,9 +50,7 @@ export default async function RootLayout({ children }: PropsWithChildren) {
   if (!user?.email) {
     throw new Error(`User not found: ${userId}`);
   }
-  const whoamiHeaders = await getApiHeadersFromSession();
-  const whoamiRepo = new Repo(config.apiBaseUrl, whoamiHeaders);
-  const observatoryUser = await whoamiRepo.whoami();
+  const observatoryUser = await getActualObservatoryViewer();
 
   return (
     <html lang="en" suppressHydrationWarning>

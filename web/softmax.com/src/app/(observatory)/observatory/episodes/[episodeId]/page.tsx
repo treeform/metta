@@ -7,7 +7,7 @@ import { ReplayViewer } from "@observatory/components/ReplayViewer";
 import { SmallHeader } from "@observatory/components/SmallHeader";
 import { TagList } from "@observatory/components/TagList";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
-import { getRepo } from "@observatory/lib/repo/server";
+import { getObservatoryViewer, getRepo } from "@observatory/lib/repo/server";
 import { episodeJobsRoute } from "@observatory/lib/routes";
 import { formatDate, formatRelativeTime } from "@observatory/utils/datetime";
 
@@ -25,7 +25,7 @@ export default async function EpisodeDetailPage(
       limit: 1,
       offset: 0,
     }),
-    repo.whoami(),
+    getObservatoryViewer(),
   ]);
   const episode = response.episodes[0];
   if (!episode) {

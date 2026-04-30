@@ -11,7 +11,7 @@ import {
   TR,
 } from "@observatory/components/Table";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
-import { getRepo } from "@observatory/lib/repo/server";
+import { getObservatoryViewer, getRepo } from "@observatory/lib/repo/server";
 import { ASSAY_STATUS_COLORS } from "@observatory/lib/assay";
 import { assayRunRoute } from "@observatory/lib/routes";
 import { formatDate } from "@observatory/utils/datetime";
@@ -25,15 +25,8 @@ export const PolicyVersionAssayCard: FC<{
   const repo = await getRepo();
 
   let runs;
-  let isOwner = false;
   try {
     runs = await repo.getAssayRuns(policyVersionId);
-    try {
-      const whoami = await repo.whoami();
-      isOwner = whoami.owner_user_id === policyUserId;
-    } catch {
-      // Ownership check failed, default to not showing button
-    }
   } catch {
     return (
       <Card title="Assay Runs">
@@ -44,6 +37,8 @@ export const PolicyVersionAssayCard: FC<{
     );
   }
 
+  const viewer = await getObservatoryViewer();
+  const isOwner = viewer.owner_user_id === policyUserId;
   const hasPendingRun = runs.some((r) => r.status === "pending");
 
   return (
