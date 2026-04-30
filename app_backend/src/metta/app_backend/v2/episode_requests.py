@@ -268,19 +268,27 @@ async def create_user_episode_requests(
         if mod is None:
             raise HTTPException(status_code=404, detail=f"Mod {request.mod_id} not found")
 
-        env_config = (
-            await session.execute(
-                select(MettagridEnvConfig)
-                .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
-                .where(ModEnvConfig.mod_id == mod.id)
-                .where(MettagridEnvConfig.compat_version == compat_version)
-            )
-        ).scalar_one_or_none()
-        if env_config is None:
+        env_config_stmt = (
+            select(MettagridEnvConfig)
+            .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
+            .where(ModEnvConfig.mod_id == mod.id)
+            .where(MettagridEnvConfig.compat_version == compat_version)
+        )
+        env_configs = (await session.execute(env_config_stmt)).scalars().all()
+        if not env_configs:
             raise HTTPException(
                 status_code=404,
                 detail=f"Mod {request.mod_id} has no env_config for compat_version {compat_version}",
             )
+        if len(env_configs) > 1:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"Mod {request.mod_id} has multiple env_configs for compat_version {compat_version}; "
+                    "schedule a round or use a mod with one env_config"
+                ),
+            )
+        env_config = env_configs[0]
 
         num_agents = env_config.effective_num_agents()
         assignments = validate_assignments(

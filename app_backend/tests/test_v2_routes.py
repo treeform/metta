@@ -961,6 +961,42 @@ def test_v2_player_auth_submits_and_scopes_episode_requests(
     assert other_detail.status_code == 404, other_detail.text
 
 
+def test_v2_episode_request_rejects_ambiguous_env_config(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+
+    async def add_second_env_config() -> None:
+        async with db_session() as session:
+            mod = (await session.execute(select(Mod).where(Mod.mod_id == graph["mod_id"]))).scalar_one()
+            env_config = MettagridEnvConfig(
+                config_hash=f"hash-{uuid4().hex}",
+                config={"game": {"num_agents": 4, "map_builder": {"seed": 99}}},
+                name=f"v2-env-{uuid4().hex[:8]}",
+                compat_version=get_compat_version(),
+                num_agents=4,
+            )
+            session.add(env_config)
+            await session.flush()
+            session.add(ModEnvConfig(mod_id=mod.id, env_config_id=env_config.id))
+            await session.commit()
+
+    asyncio.run(add_second_env_config())
+
+    response = test_client.post(
+        "/v2/episode-requests",
+        headers=softmax_headers,
+        json={
+            "mod_id": graph["mod_id"],
+            "policy_version_ids": [seeded_v2_dependencies["policy_version_id"]],
+        },
+    )
+    assert response.status_code == 409, response.text
+    assert "multiple env_configs" in response.json()["detail"]
+
+
 def test_v2_write_routes_reject_client_workflow_fields(
     test_client: TestClient,
     softmax_headers: dict[str, str],
