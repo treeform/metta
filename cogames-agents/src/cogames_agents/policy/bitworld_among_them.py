@@ -35,6 +35,11 @@ STEER_DEADBAND = 5
 ACTION_PERIOD = 24
 ACTION_WINDOW = 3
 SCOUT_PATTERN_TICKS = 36
+SIGNAL_RUNNER_RADAR_MARGIN = 4
+SIGNAL_RUNNER_STEER_DEADBAND = 6
+SIGNAL_RUNNER_ACTION_PERIOD = 18
+SIGNAL_RUNNER_ACTION_WINDOW = 4
+SIGNAL_RUNNER_SWEEP_TICKS = 28
 
 STATE_HEADER_FEATURES = 22
 STATE_GRID_SIZE = 32
@@ -152,6 +157,29 @@ LEFT_A_ACTION = _action_index("left", "a")
 RIGHT_A_ACTION = _action_index("right", "a")
 UP_A_ACTION = _action_index("up", "a")
 DOWN_A_ACTION = _action_index("down", "a")
+UP_LEFT_ACTION = _action_index("up", "left")
+UP_RIGHT_ACTION = _action_index("up", "right")
+DOWN_LEFT_ACTION = _action_index("down", "left")
+DOWN_RIGHT_ACTION = _action_index("down", "right")
+UP_LEFT_A_ACTION = _action_index("up", "left", "a")
+UP_RIGHT_A_ACTION = _action_index("up", "right", "a")
+DOWN_LEFT_A_ACTION = _action_index("down", "left", "a")
+DOWN_RIGHT_A_ACTION = _action_index("down", "right", "a")
+ACTION_WITH_BUTTON = {
+    NOOP_ACTION: A_ACTION,
+    LEFT_ACTION: LEFT_A_ACTION,
+    RIGHT_ACTION: RIGHT_A_ACTION,
+    UP_ACTION: UP_A_ACTION,
+    DOWN_ACTION: DOWN_A_ACTION,
+    UP_LEFT_ACTION: UP_LEFT_A_ACTION,
+    UP_RIGHT_ACTION: UP_RIGHT_A_ACTION,
+    DOWN_LEFT_ACTION: DOWN_LEFT_A_ACTION,
+    DOWN_RIGHT_ACTION: DOWN_RIGHT_A_ACTION,
+}
+
+
+def _with_action_button(action: int) -> int:
+    return ACTION_WITH_BUTTON.get(action, action)
 
 
 @dataclass
@@ -687,7 +715,7 @@ class BitWorldAmongThemScoutPolicy(MultiAgentPolicy):
         if action == NOOP_ACTION:
             action = self._patrol_action(tick, row)
         if self._should_press_action(frame, tick):
-            return self._with_action_button(action)
+            return _with_action_button(action)
         return action
 
     def _radar_action(self, frame: np.ndarray) -> int:
@@ -726,18 +754,62 @@ class BitWorldAmongThemScoutPolicy(MultiAgentPolicy):
         center = frame[CENTER_Y - 8 : CENTER_Y + 9, CENTER_X - 8 : CENTER_X + 9]
         return int(np.count_nonzero(center == TASK_RADAR_COLOR)) >= 4
 
-    def _with_action_button(self, action: int) -> int:
-        if action == NOOP_ACTION:
-            return A_ACTION
-        if action == LEFT_ACTION:
-            return LEFT_A_ACTION
-        if action == RIGHT_ACTION:
-            return RIGHT_A_ACTION
-        if action == UP_ACTION:
-            return UP_A_ACTION
-        if action == DOWN_ACTION:
-            return DOWN_A_ACTION
-        return action
+
+class BitWorldAmongThemSignalRunnerPolicy(BitWorldAmongThemScoutPolicy):
+    """Task-radar follower with diagonal steering and an eight-way sweep fallback."""
+
+    short_names = ["amongthem_signal_runner"]
+
+    def __init__(self, policy_env_info: PolicyEnvInterface, device: str = "cpu", *, seed: int | str = 11):
+        super().__init__(policy_env_info, device=device, seed=int(seed))
+
+    def _radar_action(self, frame: np.ndarray) -> int:
+        task_pixels = frame == TASK_RADAR_COLOR
+        periphery = np.zeros_like(task_pixels)
+        periphery[:SIGNAL_RUNNER_RADAR_MARGIN, :] = True
+        periphery[-SIGNAL_RUNNER_RADAR_MARGIN:, :] = True
+        periphery[:, :SIGNAL_RUNNER_RADAR_MARGIN] = True
+        periphery[:, -SIGNAL_RUNNER_RADAR_MARGIN:] = True
+        ys, xs = np.nonzero(task_pixels & periphery)
+        if xs.size == 0:
+            return NOOP_ACTION
+
+        dx = int(np.mean(xs)) - CENTER_X
+        dy = int(np.mean(ys)) - CENTER_Y
+        horizontal = abs(dx) > SIGNAL_RUNNER_STEER_DEADBAND
+        vertical = abs(dy) > SIGNAL_RUNNER_STEER_DEADBAND
+        if horizontal and vertical:
+            if dx < 0 and dy < 0:
+                return UP_LEFT_ACTION
+            if dx > 0 and dy < 0:
+                return UP_RIGHT_ACTION
+            if dx < 0 and dy > 0:
+                return DOWN_LEFT_ACTION
+            return DOWN_RIGHT_ACTION
+        if horizontal:
+            return LEFT_ACTION if dx < 0 else RIGHT_ACTION
+        if vertical:
+            return UP_ACTION if dy < 0 else DOWN_ACTION
+        return A_ACTION
+
+    def _patrol_action(self, tick: int, row: int) -> int:
+        phase = ((tick + self._seed + row * 5) // SIGNAL_RUNNER_SWEEP_TICKS) % 8
+        return (
+            RIGHT_ACTION,
+            DOWN_RIGHT_ACTION,
+            DOWN_ACTION,
+            DOWN_LEFT_ACTION,
+            LEFT_ACTION,
+            UP_LEFT_ACTION,
+            UP_ACTION,
+            UP_RIGHT_ACTION,
+        )[phase]
+
+    def _should_press_action(self, frame: np.ndarray, tick: int) -> bool:
+        if tick % SIGNAL_RUNNER_ACTION_PERIOD < SIGNAL_RUNNER_ACTION_WINDOW:
+            return True
+        center = frame[CENTER_Y - 10 : CENTER_Y + 11, CENTER_X - 10 : CENTER_X + 11]
+        return int(np.count_nonzero(center == TASK_RADAR_COLOR)) >= 3
 
 
 class _BitWorldAmongThemCyborgAgentPolicy(AgentPolicy):
@@ -1238,4 +1310,4 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
         return int(np.count_nonzero(center == TASK_RADAR_COLOR)) >= 4
 
 
-__all__ = ["BitWorldAmongThemScoutPolicy", "BitWorldAmongThemCyborgPolicy"]
+__all__ = ["BitWorldAmongThemScoutPolicy", "BitWorldAmongThemSignalRunnerPolicy", "BitWorldAmongThemCyborgPolicy"]

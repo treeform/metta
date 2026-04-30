@@ -3,7 +3,11 @@ from __future__ import annotations
 import gymnasium as gym
 import numpy as np
 from cogames_agents.policy import bitworld_among_them as among_them
-from cogames_agents.policy.bitworld_among_them import BitWorldAmongThemCyborgPolicy, BitWorldAmongThemScoutPolicy
+from cogames_agents.policy.bitworld_among_them import (
+    BitWorldAmongThemCyborgPolicy,
+    BitWorldAmongThemScoutPolicy,
+    BitWorldAmongThemSignalRunnerPolicy,
+)
 
 from mettagrid.bitworld import (
     BITWORLD_ACTION_COUNT,
@@ -345,6 +349,45 @@ def test_bitworld_among_them_cyborg_short_name_resolves() -> None:
     assert (
         resolve_policy_class_path("bitworld_among_them_cyborg")
         == "cogames_agents.policy.bitworld_among_them.BitWorldAmongThemCyborgPolicy"
+    )
+
+
+def test_bitworld_among_them_signal_runner_uses_diagonal_radar() -> None:
+    policy = BitWorldAmongThemSignalRunnerPolicy(_bitworld_policy_env_info())
+    observations = np.zeros((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8)
+    observations[0, -1, 0, 0] = 8
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("up", "left", "a")))
+
+
+def test_bitworld_among_them_signal_runner_sweeps_without_radar() -> None:
+    policy = BitWorldAmongThemSignalRunnerPolicy(_bitworld_policy_env_info(), seed=56)
+    observations = np.zeros((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("down", "a")))
+
+
+def test_bitworld_among_them_signal_runner_accepts_packed_frames() -> None:
+    policy = BitWorldAmongThemSignalRunnerPolicy(_bitworld_policy_env_info())
+    observations = np.zeros((1, *PACKED_FRAME_SHAPE), dtype=np.uint8)
+    observations[0, 0] = 8
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("up", "left", "a")))
+
+
+def test_bitworld_among_them_signal_runner_short_name_resolves() -> None:
+    assert (
+        resolve_policy_class_path("amongthem_signal_runner")
+        == "cogames_agents.policy.bitworld_among_them.BitWorldAmongThemSignalRunnerPolicy"
     )
 
 
