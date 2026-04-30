@@ -99,6 +99,7 @@ describe("observatory proxy auth gate", () => {
 
     expect(config.matcher).not.toContain("/private_play.md");
     expect(config.matcher).not.toContain("/play_amongthem.md");
+    expect(config.matcher).not.toContain("/play_gameoftheweek.md");
     expect(config.matcher).not.toContain("/play.md");
     expect(config.matcher).not.toContain("/play_cogsvsclips.md");
   });

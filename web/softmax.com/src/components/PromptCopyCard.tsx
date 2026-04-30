@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-const AGENT_PROMPT = "Let's follow softmax.com/play_cogsvsclips.md";
-const AGENT_PROMPT_LABEL = "Let's follow softmax.com/play_cogsvsclips.md";
+const AGENT_PROMPT = "Let's follow softmax.com/play.md";
+const AGENT_PROMPT_LABEL = "Let's follow softmax.com/play.md";
 const MONO_FONT = "ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace";
 const PROMPT_TILT = "-0.18deg";
 
