@@ -5,7 +5,7 @@ import { GET } from "./route";
 describe("/play_gameoftheweek.md", () => {
   it("redirects to the current Game of the Week prompt", () => {
     const response = GET(
-      new Request("https://softmax.com/play_gameoftheweek.md"),
+      new Request("https://internal.softmax.test/play_gameoftheweek.md"),
     );
 
     expect(response.status).toBe(307);
