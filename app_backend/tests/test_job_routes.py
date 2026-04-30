@@ -280,6 +280,23 @@ class TestEpisodeJobRoutes:
 
         assert len(job_ids) == 1
 
+    def test_create_jobs_returns_ids_in_submission_order(self, stats_client: StatsClient):
+        jobs = [
+            JobRequestCreate(
+                job_type=JobType.episode,
+                job={
+                    "assignments": [0],
+                    "env": {"game": {"num_agents": 1}},
+                    "seed": seed,
+                },
+            )
+            for seed in range(10, 15)
+        ]
+
+        job_ids = stats_client.create_jobs(jobs)
+
+        assert [stats_client.get_job(job_id).job["seed"] for job_id in job_ids] == [10, 11, 12, 13, 14]
+
     def test_create_jobs_rejects_unknown_episode_runner_image(self, stats_client: StatsClient):
         with patch(
             "metta.app_backend.routes.job_routes.list_available_episode_runner_compat_versions",
