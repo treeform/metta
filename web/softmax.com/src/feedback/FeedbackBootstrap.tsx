@@ -227,6 +227,7 @@ export function FeedbackBootstrap() {
       onClose={closeFeedback}
       pageRoute={pageRoute}
       sessionId={activeSessionId}
+      viewerId={viewer.user!.id}
     />
   );
 }

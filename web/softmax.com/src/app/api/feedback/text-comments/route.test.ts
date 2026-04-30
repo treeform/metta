@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const loadFeedbackApiTeamMemberMock = vi.fn();
-const loadFeedbackSessionMock = vi.fn();
 const createFeedbackTextCommentMock = vi.fn();
 
 vi.mock("@/feedback/apiAuth", () => ({
@@ -14,24 +13,18 @@ vi.mock("@/feedback/apiAuth", () => ({
 
 vi.mock("@/feedback/service", () => ({
   createFeedbackTextComment: createFeedbackTextCommentMock,
-  loadFeedbackSession: loadFeedbackSessionMock,
 }));
 
 describe("/api/feedback/text-comments", () => {
   beforeEach(() => {
     loadFeedbackApiTeamMemberMock.mockReset();
-    loadFeedbackSessionMock.mockReset();
     createFeedbackTextCommentMock.mockReset();
   });
 
-  it("creates a text selection comment for the session creator", async () => {
+  it("creates a text selection comment for any team member", async () => {
     loadFeedbackApiTeamMemberMock.mockResolvedValue({
       response: null,
       viewer: { id: "u_123", isSoftmaxTeamMember: true },
-    });
-    loadFeedbackSessionMock.mockResolvedValue({
-      id: "fb_123",
-      canManage: true,
     });
     createFeedbackTextCommentMock.mockResolvedValue({
       id: "tc_123",
@@ -72,7 +65,6 @@ describe("/api/feedback/text-comments", () => {
       },
     });
     expect(createFeedbackTextCommentMock).toHaveBeenCalledWith({
-      viewerId: "u_123",
       authorId: "u_123",
       sessionId: "fb_123",
       pageRoute: "/",

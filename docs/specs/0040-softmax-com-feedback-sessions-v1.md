@@ -6,9 +6,9 @@
 
 An internal feedback system for `softmax.com` that lets Softmax team members create named feedback sessions, open any
 page with `?feedback=<sessionId>`, and leave pinned element comments, highlighted text-selection comments, or inline
-text edits directly on the site. The first version is explicitly session-based, creator-writable, team-readable, and
-organized so almost all feature code lives under a dedicated `feedback/` surface that can be removed later without
-touching unrelated product code.
+text edits directly on the site. The first version is explicitly session-based, team-shared, and organized so almost all
+feature code lives under a dedicated `feedback/` surface that can be removed later without touching unrelated product
+code.
 
 ## Problem
 
@@ -38,18 +38,20 @@ Build a first-party feedback system inside `web/softmax.com` with three core con
 **Session model**
 
 - A feedback session has a name, creator, optional parent session (`forkedFromId`), and last active route.
-- The session creator has read/write access to that session.
-- Other Softmax team members have read-only access to that session.
+- Any Softmax team member can rename, archive, or unarchive that session.
+- Only the session creator can delete that session.
+- Other Softmax team members can open that session and add their own marks to it.
+- Any mark can only be edited or deleted by the team member who created that mark.
 - Any Softmax team member who can see a session can fork it into their own writable copy.
 
 **Dashboard**
 
 - `/feedback` requires auth and Softmax-team membership.
-- The page lists sessions with name, creator, relative created/updated times, and actions.
+- The page lists sessions with name, people, relative created/updated times, and actions.
 - Actions are:
   - `Open`
   - `Fork`
-  - `Rename` for the creator only
+  - `Rename` for any Softmax team member
 - `New session` creates a session and sends the user into feedback mode on a page URL.
 
 **Widget activation**
@@ -75,11 +77,11 @@ Build a first-party feedback system inside `web/softmax.com` with three core con
   prose comment attached to the quote.
 - `Edit` mode: click an element, temporarily edit its text or form value in place, and save a structured
   `{ beforeText, afterText }` record.
-- Element comments, text-selection comments, and text edits are separate mechanisms in the UI and separate tables in
-  the database.
+- Element comments, text-selection comments, and text edits are separate mechanisms in the UI and separate tables in the
+  database.
 - The widget also includes:
   - session name
-  - `Rename` for the creator
+  - `Rename`
   - `Fork`
   - mode toggles for element comments, text comments, and text edits
   - inline comment popovers and highlights on the page instead of a widget-side entry list
@@ -90,8 +92,8 @@ Build a first-party feedback system inside `web/softmax.com` with three core con
 - [ ] `?feedback=<sessionId>` activates feedback mode on any `softmax.com` page, including `observatory`.
 - [ ] Unauthenticated viewers hitting a shared feedback URL are redirected through sign-in and back to the same page.
 - [ ] Signed-in non-team viewers see an explicit disabled-widget state instead of silent failure.
-- [ ] Session creators can add element comments, text-selection comments, and text edits; other team members can read
-      and fork but not modify.
+- [ ] Softmax team members can add element comments, text-selection comments, and text edits to any visible session.
+- [ ] Team members can only edit or delete marks they authored themselves.
 - [ ] Element comments, text-selection comments, and text edits persist in the existing `softmax-com` Postgres database
       through Prisma.
 - [ ] Page matching works for pages whose meaningful state lives in query params, while ignoring the `feedback` query
@@ -290,7 +292,7 @@ Implementation notes:
   near the highlight rather than in a widget-side list.
 - Selected element comments and text-selection comments support body-only edits and deletion directly from their inline
   popovers.
-- Selected text edits support deletion from their inline popovers.
+- Selected text edits support reopening for further editing and deletion by the mark author from their inline popovers.
 - On successful text edit save, keep an in-memory `{ selector -> afterText }` map and best-effort reapply edits after
   re-renders via `MutationObserver`. The database remains the source of truth.
 - Native form controls (`input`, `textarea`, `select`) use value-based editing rather than `contentEditable`.
@@ -298,18 +300,26 @@ Implementation notes:
 ### Permissions
 
 - Creator:
-  - can rename session
+  - can rename, archive, or unarchive session
   - can create element comments
-  - can edit and delete element comments
-  - can create text-selection comments
-  - can edit and delete text-selection comments
   - can create text edits
-  - can delete text edits
+  - can create text-selection comments
+  - can edit and delete their own element comments
+  - can edit and delete their own text-selection comments
+  - can edit and delete their own text edits
+  - can delete the session
   - can fork
 - Other Softmax team members:
-  - can view element comments, text-selection comments, and text edits
+  - can rename, archive, or unarchive session
+  - can create element comments
+  - can create text-selection comments
+  - can create text edits
+  - can edit and delete their own element comments
+  - can edit and delete their own text-selection comments
+  - can edit and delete their own text edits
+  - can view other team members' element comments, text-selection comments, and text edits
   - can fork
-  - cannot rename or modify the original session
+  - cannot delete the original session
 
 ### File organization
 
@@ -351,8 +361,10 @@ Testing should include both targeted automated coverage and autonomous browser v
 
 - unit tests for `pageRoute` normalization
 - API tests for permission rules:
-  - creator can rename and write
-  - non-creator team member is read-only
+  - any team member can rename and archive the session
+  - only the creator can delete the session
+  - any team member can create marks in any visible session
+  - only the mark author can edit or delete that mark
   - visible team member can fork
   - non-team caller is denied on feedback APIs
 - unit tests for text-selection quote matching and cheap re-anchoring
@@ -383,5 +395,5 @@ behavior, which are not fully covered by route or unit tests alone.
 1. Should `Open` on a session without `lastActiveRoute` always go to `/`, or should the dashboard let the user choose a
    target page first?
 2. Do we want archived sessions hidden by default on `/feedback`, or shown with a filter?
-3. When we eventually add highlighted text comments, should that be a separate `FeedbackTextComment` table, or should
-   we revisit a more generalized anchor model at that point?
+3. When we eventually add highlighted text comments, should that be a separate `FeedbackTextComment` table, or should we
+   revisit a more generalized anchor model at that point?

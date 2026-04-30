@@ -24,7 +24,7 @@ describe("/api/feedback/text-edits/[id]", () => {
     deleteFeedbackTextEditMock.mockReset();
   });
 
-  it("updates a text edit for the session creator", async () => {
+  it("updates a text edit for its author", async () => {
     loadFeedbackApiTeamMemberMock.mockResolvedValue({
       response: null,
       viewer: { id: "u_123", isSoftmaxTeamMember: true },
@@ -83,7 +83,7 @@ describe("/api/feedback/text-edits/[id]", () => {
     });
   });
 
-  it("deletes a text edit for the session creator", async () => {
+  it("deletes a text edit for its author", async () => {
     loadFeedbackApiTeamMemberMock.mockResolvedValue({
       response: null,
       viewer: { id: "u_123", isSoftmaxTeamMember: true },

@@ -18,13 +18,18 @@ import {
 
 import { Table, TBody, TD, TH, THead, TR } from "@/components/Table";
 import { buildFeedbackHref } from "./pageRoute";
-import type { FeedbackSessionSummary } from "./types";
+import type {
+  FeedbackSessionPersonSummary,
+  FeedbackSessionSummary,
+} from "./types";
 
 const FONT_URL =
   "https://fonts.googleapis.com/css2?family=Merriweather:ital,opsz,wght@0,18..144,300..900;1,18..144,300..900&family=Merriweather+Sans:ital,wght@0,300..800;1,300..800&display=swap";
 
 const sessionActionButtonClassName =
   "inline-flex h-6 w-6 translate-y-[1px] items-center justify-center rounded-full align-middle text-[#6b7ea6] transition hover:bg-[#f2ebd7] hover:text-[#0e2758]";
+const disabledSessionActionClassName =
+  "inline-flex h-6 w-6 translate-y-[1px] cursor-not-allowed items-center justify-center rounded-full align-middle text-[#b8c3d9]";
 
 const renameActionClassName =
   "cursor-pointer text-xs font-semibold text-[#0e2758] underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50";
@@ -218,30 +223,73 @@ function formatPageTooltip(route: string, entryCount: number): string {
   return `${entryCount} ${entryCount === 1 ? "mark" : "marks"} on softmax.com${route}`;
 }
 
-function formatCreatorLabel(session: FeedbackSessionSummary): string {
-  const name = session.createdBy.name?.trim();
+function formatPersonLabel(person: FeedbackSessionPersonSummary): string {
+  const name = person.actor.name?.trim();
   if (name) {
-    return name.split(/\s+/)[0]!;
+    return `${name.split(/\s+/)[0]!} ${person.markCount}`;
   }
 
-  const email = session.createdBy.email?.trim();
+  const email = person.actor.email?.trim();
   if (email) {
-    return email.split("@")[0]!;
+    return `${email.split("@")[0]!} ${person.markCount}`;
   }
 
-  return "Unknown";
+  return `Unknown ${person.markCount}`;
 }
 
-function formatCreatorTooltip(session: FeedbackSessionSummary): string {
-  return (
-    session.createdBy.name?.trim() ??
+function formatPersonTooltip(
+  person: FeedbackSessionPersonSummary,
+  { isCreator = false }: { isCreator?: boolean } = {},
+): string {
+  const identity =
+    person.actor.email?.trim() ?? person.actor.name?.trim() ?? "Unknown";
+  return `${person.markCount} ${person.markCount === 1 ? "mark" : "marks"} from ${identity}${isCreator ? " (creator)" : ""}`;
+}
+
+function buildPeopleForSession(
+  session: FeedbackSessionSummary,
+): FeedbackSessionPersonSummary[] {
+  const creatorPerson = session.people.find(
+    (person) => person.actor.id === session.createdBy.id,
+  ) ?? {
+    actor: session.createdBy,
+    markCount: 0,
+  };
+
+  return [
+    creatorPerson,
+    ...session.people.filter(
+      (person) => person.actor.id !== session.createdBy.id,
+    ),
+  ].sort((a, b) => {
+    if (b.markCount !== a.markCount) {
+      return b.markCount - a.markCount;
+    }
+
+    if (a.actor.id === session.createdBy.id) {
+      return -1;
+    }
+
+    if (b.actor.id === session.createdBy.id) {
+      return 1;
+    }
+
+    const aLabel = a.actor.name?.trim() || a.actor.email?.trim() || a.actor.id;
+    const bLabel = b.actor.name?.trim() || b.actor.email?.trim() || b.actor.id;
+    return aLabel.localeCompare(bLabel);
+  });
+}
+
+function formatDeleteTooltip(session: FeedbackSessionSummary): string {
+  const creatorIdentity =
     session.createdBy.email?.trim() ??
-    "Unknown"
-  );
+    session.createdBy.name?.trim() ??
+    "Unknown";
+  return `Only the creator ${creatorIdentity} can delete their feedback session`;
 }
 
-function formatOpenTooltip(session: FeedbackSessionSummary): string {
-  return session.canManage ? "View and edit your feedback" : "View feedback";
+function formatOpenTooltip(_session: FeedbackSessionSummary): string {
+  return "View and edit feedback";
 }
 
 type TooltipPillProps = {
@@ -520,7 +568,7 @@ export function FeedbackDashboard({ initialSessions }: Props) {
                       {session.name}
                     </Link>
                   </TooltipWrap>
-                  {session.canManage ? (
+                  {session.canManage && (
                     <TooltipWrap tooltip="Rename">
                       <button
                         type="button"
@@ -532,7 +580,7 @@ export function FeedbackDashboard({ initialSessions }: Props) {
                         <PencilIcon />
                       </button>
                     </TooltipWrap>
-                  ) : null}
+                  )}
                   <TooltipWrap tooltip="Fork">
                     <button
                       type="button"
@@ -544,7 +592,7 @@ export function FeedbackDashboard({ initialSessions }: Props) {
                       <ForkIcon />
                     </button>
                   </TooltipWrap>
-                  {session.canManage ? (
+                  {session.canManage && (
                     <TooltipWrap tooltip={archived ? "Unarchive" : "Archive"}>
                       <button
                         type="button"
@@ -558,8 +606,8 @@ export function FeedbackDashboard({ initialSessions }: Props) {
                         {archived ? <UnarchiveIcon /> : <ArchiveIcon />}
                       </button>
                     </TooltipWrap>
-                  ) : null}
-                  {session.canManage ? (
+                  )}
+                  {session.canDelete ? (
                     <TooltipWrap tooltip="Delete">
                       <button
                         type="button"
@@ -571,7 +619,16 @@ export function FeedbackDashboard({ initialSessions }: Props) {
                         <TrashIcon />
                       </button>
                     </TooltipWrap>
-                  ) : null}
+                  ) : (
+                    <TooltipWrap tooltip={formatDeleteTooltip(session)}>
+                      <span
+                        aria-label="Delete unavailable"
+                        className={disabledSessionActionClassName}
+                      >
+                        <TrashIcon />
+                      </span>
+                    </TooltipWrap>
+                  )}
                 </div>
               )}
               {session.forkedFromName ? (
@@ -582,11 +639,20 @@ export function FeedbackDashboard({ initialSessions }: Props) {
             </div>
           </TD>
           <TD className="align-top">
-            <TooltipPill
-              label={formatCreatorLabel(session)}
-              tooltip={formatCreatorTooltip(session)}
-              tone="blue"
-            />
+            <div className="flex flex-wrap gap-2">
+              {buildPeopleForSession(session).map((person) => (
+                <TooltipPill
+                  key={person.actor.id}
+                  label={formatPersonLabel(person)}
+                  tooltip={
+                    person.actor.id === session.createdBy.id
+                      ? formatPersonTooltip(person, { isCreator: true })
+                      : formatPersonTooltip(person)
+                  }
+                  tone="blue"
+                />
+              ))}
+            </div>
           </TD>
           <TD className="align-top">
             {session.pages.length === 0 ? (
@@ -730,11 +796,11 @@ export function FeedbackDashboard({ initialSessions }: Props) {
               No sessions.
             </div>
           ) : (
-            <Table fixed>
+            <Table fixed className="min-w-[760px]">
               <THead>
-                <TH className="w-[38%]">Name</TH>
-                <TH className="w-[14%]">Creator</TH>
-                <TH className="w-[26%]">Pages marked</TH>
+                <TH className="w-[34%]">Name</TH>
+                <TH className="w-[20%]">People</TH>
+                <TH className="w-[24%]">Pages marked</TH>
                 <TH className="w-[12%]">Updated</TH>
                 <TH className="w-[10%]">Created</TH>
               </THead>
@@ -756,11 +822,11 @@ export function FeedbackDashboard({ initialSessions }: Props) {
               No archived sessions.
             </div>
           ) : (
-            <Table fixed>
+            <Table fixed className="min-w-[760px]">
               <THead>
-                <TH className="w-[38%]">Name</TH>
-                <TH className="w-[14%]">Creator</TH>
-                <TH className="w-[26%]">Pages marked</TH>
+                <TH className="w-[34%]">Name</TH>
+                <TH className="w-[20%]">People</TH>
+                <TH className="w-[24%]">Pages marked</TH>
                 <TH className="w-[12%]">Updated</TH>
                 <TH className="w-[10%]">Created</TH>
               </THead>

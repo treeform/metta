@@ -2,12 +2,19 @@ import "server-only";
 
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { canManageFeedbackSession } from "./permissions";
+import {
+  canDeleteFeedbackMark,
+  canDeleteFeedbackSession,
+  canManageFeedbackSession,
+  canMutateFeedbackMark,
+} from "./permissions";
 import type {
   FeedbackActor,
   FeedbackCommentRecord,
   FeedbackPageData,
   FeedbackSessionDetail,
+  FeedbackSessionExportData,
+  FeedbackSessionPersonSummary,
   FeedbackSessionSummary,
   FeedbackTextCommentRecord,
   FeedbackTextEditRecord,
@@ -38,18 +45,39 @@ const feedbackSessionInclude = {
     select: {
       pageRoute: true,
       createdAt: true,
+      author: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+        },
+      },
     },
   },
   textEdits: {
     select: {
       pageRoute: true,
       createdAt: true,
+      author: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+        },
+      },
     },
   },
   textComments: {
     select: {
       pageRoute: true,
       createdAt: true,
+      author: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+        },
+      },
     },
   },
 } satisfies Prisma.FeedbackSessionInclude;
@@ -143,6 +171,7 @@ function buildFeedbackSessionSummary(
     id: session.id,
     name: session.name,
     createdBy: buildFeedbackActor(session.createdBy),
+    people: summarizeFeedbackSessionPeople(session),
     createdAt: session.createdAt.toISOString(),
     updatedAt: session.updatedAt.toISOString(),
     archivedAt: session.archivedAt?.toISOString() ?? null,
@@ -155,12 +184,21 @@ function buildFeedbackSessionSummary(
     textEditCount,
     entryCount: commentCount + textCommentCount + textEditCount,
     canManage: canManageFeedbackSession(session, viewerId),
+    canDelete: canDeleteFeedbackSession(session, viewerId),
   };
 }
 
 type FeedbackSessionPageEntry = {
   pageRoute: string;
   createdAt: Date;
+};
+
+type FeedbackSessionPersonEntry = {
+  author: {
+    id: string;
+    name: string | null;
+    email: string | null;
+  };
 };
 
 export function summarizeFeedbackSessionPages(session: {
@@ -212,6 +250,41 @@ export function summarizeFeedbackSessionPages(session: {
 
       return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
     });
+}
+
+export function summarizeFeedbackSessionPeople(session: {
+  comments: FeedbackSessionPersonEntry[];
+  textComments: FeedbackSessionPersonEntry[];
+  textEdits: FeedbackSessionPersonEntry[];
+}): FeedbackSessionPersonSummary[] {
+  const peopleById = new Map<string, FeedbackSessionPersonSummary>();
+
+  for (const entry of [
+    ...session.comments,
+    ...session.textComments,
+    ...session.textEdits,
+  ]) {
+    const current = peopleById.get(entry.author.id);
+    if (current) {
+      current.markCount += 1;
+      continue;
+    }
+
+    peopleById.set(entry.author.id, {
+      actor: buildFeedbackActor(entry.author),
+      markCount: 1,
+    });
+  }
+
+  return Array.from(peopleById.values()).sort((a, b) => {
+    if (b.markCount !== a.markCount) {
+      return b.markCount - a.markCount;
+    }
+
+    const aLabel = a.actor.name?.trim() || a.actor.email?.trim() || a.actor.id;
+    const bLabel = b.actor.name?.trim() || b.actor.email?.trim() || b.actor.id;
+    return aLabel.localeCompare(bLabel);
+  });
 }
 
 function buildFeedbackComment(
@@ -353,10 +426,6 @@ export async function updateFeedbackSession(params: {
     return null;
   }
 
-  if (!canManageFeedbackSession(currentSession, params.viewerId)) {
-    return null;
-  }
-
   const session = await prisma.feedbackSession.update({
     where: { id: params.id },
     data: {
@@ -383,7 +452,7 @@ export async function deleteFeedbackSession(params: {
     return { kind: "not_found" };
   }
 
-  if (!canManageFeedbackSession(currentSession, params.viewerId)) {
+  if (!canDeleteFeedbackSession(currentSession, params.viewerId)) {
     return { kind: "forbidden" };
   }
 
@@ -543,6 +612,47 @@ export async function loadFeedbackPageData(params: {
   };
 }
 
+export async function loadFeedbackSessionExportData(params: {
+  sessionId: string;
+  viewerId: string;
+}): Promise<FeedbackSessionExportData | null> {
+  const session = await loadFeedbackSessionRecord(params.sessionId);
+  if (!session || session.archivedAt) {
+    return null;
+  }
+
+  const [comments, textComments, textEdits] = await Promise.all([
+    prisma.feedbackComment.findMany({
+      where: {
+        sessionId: params.sessionId,
+      },
+      include: feedbackCommentInclude,
+      orderBy: [{ pageRoute: "asc" }, { createdAt: "asc" }],
+    }),
+    prisma.feedbackTextComment.findMany({
+      where: {
+        sessionId: params.sessionId,
+      },
+      include: feedbackTextCommentInclude,
+      orderBy: [{ pageRoute: "asc" }, { createdAt: "asc" }],
+    }),
+    prisma.feedbackTextEdit.findMany({
+      where: {
+        sessionId: params.sessionId,
+      },
+      include: feedbackTextEditInclude,
+      orderBy: [{ pageRoute: "asc" }, { createdAt: "asc" }],
+    }),
+  ]);
+
+  return {
+    session: buildFeedbackSessionSummary(session, params.viewerId),
+    comments: comments.map(buildFeedbackComment),
+    textComments: textComments.map(buildFeedbackTextComment),
+    textEdits: textEdits.map(buildFeedbackTextEdit),
+  };
+}
+
 export async function createFeedbackComment(params: {
   authorId: string;
   body: string;
@@ -555,16 +665,11 @@ export async function createFeedbackComment(params: {
   selector: string;
   sessionId: string;
   targetText?: string;
-  viewerId: string;
   viewportHeight: number;
   viewportWidth: number;
 }): Promise<FeedbackCommentRecord | null> {
   const session = await loadFeedbackSessionRecord(params.sessionId);
   if (!session || session.archivedAt) {
-    return null;
-  }
-
-  if (!canManageFeedbackSession(session, params.viewerId)) {
     return null;
   }
 
@@ -608,16 +713,11 @@ export async function createFeedbackTextEdit(params: {
   selector: string;
   sessionId: string;
   targetText?: string;
-  viewerId: string;
   viewportHeight: number;
   viewportWidth: number;
 }): Promise<FeedbackTextEditRecord | null> {
   const session = await loadFeedbackSessionRecord(params.sessionId);
   if (!session || session.archivedAt) {
-    return null;
-  }
-
-  if (!canManageFeedbackSession(session, params.viewerId)) {
     return null;
   }
 
@@ -665,16 +765,11 @@ export async function createFeedbackTextComment(params: {
   selectedText: string;
   sessionId: string;
   startOffset: number;
-  viewerId: string;
   viewportHeight: number;
   viewportWidth: number;
 }): Promise<FeedbackTextCommentRecord | null> {
   const session = await loadFeedbackSessionRecord(params.sessionId);
   if (!session || session.archivedAt) {
-    return null;
-  }
-
-  if (!canManageFeedbackSession(session, params.viewerId)) {
     return null;
   }
 
@@ -726,10 +821,10 @@ export async function updateFeedbackTextEdit(params: {
 }): Promise<FeedbackMutationResult<FeedbackTextEditRecord>> {
   const currentTextEdit = await prisma.feedbackTextEdit.findUnique({
     where: { id: params.id },
-    include: {
+    select: {
+      authorId: true,
       session: {
         select: {
-          createdById: true,
           id: true,
         },
       },
@@ -740,7 +835,7 @@ export async function updateFeedbackTextEdit(params: {
     return { kind: "not_found" };
   }
 
-  if (!canManageFeedbackSession(currentTextEdit.session, params.viewerId)) {
+  if (!canMutateFeedbackMark(currentTextEdit, params.viewerId)) {
     return { kind: "forbidden" };
   }
 
@@ -777,10 +872,11 @@ export async function updateFeedbackComment(params: {
 }): Promise<FeedbackMutationResult<FeedbackCommentRecord>> {
   const currentComment = await prisma.feedbackComment.findUnique({
     where: { id: params.id },
-    include: {
+    select: {
+      authorId: true,
+      pageRoute: true,
       session: {
         select: {
-          createdById: true,
           id: true,
         },
       },
@@ -791,7 +887,7 @@ export async function updateFeedbackComment(params: {
     return { kind: "not_found" };
   }
 
-  if (!canManageFeedbackSession(currentComment.session, params.viewerId)) {
+  if (!canMutateFeedbackMark(currentComment, params.viewerId)) {
     return { kind: "forbidden" };
   }
 
@@ -815,7 +911,8 @@ export async function deleteFeedbackComment(params: {
 }): Promise<FeedbackDeleteResult> {
   const currentComment = await prisma.feedbackComment.findUnique({
     where: { id: params.id },
-    include: {
+    select: {
+      authorId: true,
       session: {
         select: {
           createdById: true,
@@ -828,7 +925,7 @@ export async function deleteFeedbackComment(params: {
     return { kind: "not_found" };
   }
 
-  if (!canManageFeedbackSession(currentComment.session, params.viewerId)) {
+  if (!canDeleteFeedbackMark(currentComment, params.viewerId)) {
     return { kind: "forbidden" };
   }
 
@@ -846,10 +943,11 @@ export async function updateFeedbackTextComment(params: {
 }): Promise<FeedbackMutationResult<FeedbackTextCommentRecord>> {
   const currentTextComment = await prisma.feedbackTextComment.findUnique({
     where: { id: params.id },
-    include: {
+    select: {
+      authorId: true,
+      pageRoute: true,
       session: {
         select: {
-          createdById: true,
           id: true,
         },
       },
@@ -860,7 +958,7 @@ export async function updateFeedbackTextComment(params: {
     return { kind: "not_found" };
   }
 
-  if (!canManageFeedbackSession(currentTextComment.session, params.viewerId)) {
+  if (!canMutateFeedbackMark(currentTextComment, params.viewerId)) {
     return { kind: "forbidden" };
   }
 
@@ -884,7 +982,8 @@ export async function deleteFeedbackTextComment(params: {
 }): Promise<FeedbackDeleteResult> {
   const currentTextComment = await prisma.feedbackTextComment.findUnique({
     where: { id: params.id },
-    include: {
+    select: {
+      authorId: true,
       session: {
         select: {
           createdById: true,
@@ -897,7 +996,7 @@ export async function deleteFeedbackTextComment(params: {
     return { kind: "not_found" };
   }
 
-  if (!canManageFeedbackSession(currentTextComment.session, params.viewerId)) {
+  if (!canDeleteFeedbackMark(currentTextComment, params.viewerId)) {
     return { kind: "forbidden" };
   }
 
@@ -914,7 +1013,8 @@ export async function deleteFeedbackTextEdit(params: {
 }): Promise<FeedbackDeleteResult> {
   const currentTextEdit = await prisma.feedbackTextEdit.findUnique({
     where: { id: params.id },
-    include: {
+    select: {
+      authorId: true,
       session: {
         select: {
           createdById: true,
@@ -927,7 +1027,7 @@ export async function deleteFeedbackTextEdit(params: {
     return { kind: "not_found" };
   }
 
-  if (!canManageFeedbackSession(currentTextEdit.session, params.viewerId)) {
+  if (!canDeleteFeedbackMark(currentTextEdit, params.viewerId)) {
     return { kind: "forbidden" };
   }
 

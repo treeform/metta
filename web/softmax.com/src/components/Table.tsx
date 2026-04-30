@@ -2,14 +2,16 @@ import { FC, PropsWithChildren } from "react";
 
 export const Table = ({
   children,
+  className,
   fixed,
 }: {
   children: React.ReactNode;
+  className?: string;
   fixed?: boolean;
 }) => {
   return (
     <table
-      className={`w-full text-sm text-[#333] ${fixed ? "table-fixed" : ""}`}
+      className={`w-full text-sm text-[#333] ${fixed ? "table-fixed" : ""} ${className ?? ""}`}
     >
       {children}
     </table>

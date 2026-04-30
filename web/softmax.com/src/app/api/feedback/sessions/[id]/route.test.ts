@@ -27,6 +27,48 @@ describe("/api/feedback/sessions/[id]", () => {
     deleteFeedbackSessionMock.mockReset();
   });
 
+  it("updates a session for any team member", async () => {
+    loadFeedbackApiTeamMemberMock.mockResolvedValue({
+      response: null,
+      viewer: { id: "u_456", isSoftmaxTeamMember: true },
+    });
+    loadFeedbackSessionMock.mockResolvedValue({
+      id: "fb_123",
+      canManage: true,
+    });
+    updateFeedbackSessionMock.mockResolvedValue({
+      id: "fb_123",
+      name: "Homepage review",
+      archivedAt: null,
+    });
+
+    const { PATCH } = await import("./route");
+    const response = await PATCH(
+      new NextRequest("https://softmax.com/api/feedback/sessions/fb_123", {
+        method: "PATCH",
+        body: JSON.stringify({ name: "Homepage review" }),
+        headers: { "Content-Type": "application/json" },
+      }),
+      { params: Promise.resolve({ id: "fb_123" }) },
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      session: {
+        id: "fb_123",
+        name: "Homepage review",
+        archivedAt: null,
+      },
+    });
+    expect(updateFeedbackSessionMock).toHaveBeenCalledWith({
+      id: "fb_123",
+      viewerId: "u_456",
+      archived: undefined,
+      lastActiveRoute: undefined,
+      name: "Homepage review",
+    });
+  });
+
   it("deletes a session for the session creator", async () => {
     loadFeedbackApiTeamMemberMock.mockResolvedValue({
       response: null,

@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { summarizeFeedbackSessionPages } from "./service";
+import {
+  summarizeFeedbackSessionPages,
+  summarizeFeedbackSessionPeople,
+} from "./service";
 
 describe("summarizeFeedbackSessionPages", () => {
   it("groups routes and sorts by activity count then recency", () => {
@@ -54,6 +57,73 @@ describe("summarizeFeedbackSessionPages", () => {
         pageRoute: "/",
         entryCount: 1,
         updatedAt: "2026-04-21T13:00:00.000Z",
+      },
+    ]);
+  });
+});
+
+describe("summarizeFeedbackSessionPeople", () => {
+  it("groups marks by author and sorts by mark count", () => {
+    const people = summarizeFeedbackSessionPeople({
+      comments: [
+        {
+          author: {
+            id: "u_1",
+            name: "Yatharth Bhatia",
+            email: "yatharth@softmax.com",
+          },
+        },
+        {
+          author: {
+            id: "u_2",
+            name: "Ada Lovelace",
+            email: "ada@softmax.com",
+          },
+        },
+      ],
+      textComments: [
+        {
+          author: {
+            id: "u_2",
+            name: "Ada Lovelace",
+            email: "ada@softmax.com",
+          },
+        },
+      ],
+      textEdits: [
+        {
+          author: {
+            id: "u_2",
+            name: "Ada Lovelace",
+            email: "ada@softmax.com",
+          },
+        },
+        {
+          author: {
+            id: "u_1",
+            name: "Yatharth Bhatia",
+            email: "yatharth@softmax.com",
+          },
+        },
+      ],
+    });
+
+    expect(people).toEqual([
+      {
+        actor: {
+          id: "u_2",
+          name: "Ada Lovelace",
+          email: "ada@softmax.com",
+        },
+        markCount: 3,
+      },
+      {
+        actor: {
+          id: "u_1",
+          name: "Yatharth Bhatia",
+          email: "yatharth@softmax.com",
+        },
+        markCount: 2,
       },
     ]);
   });

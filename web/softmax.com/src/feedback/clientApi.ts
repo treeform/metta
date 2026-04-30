@@ -3,6 +3,7 @@
 import type {
   FeedbackCommentRecord,
   FeedbackPageData,
+  FeedbackSessionExportData,
   FeedbackSessionSummary,
   FeedbackTextCommentRecord,
   FeedbackTextEditRecord,
@@ -50,6 +51,22 @@ export async function fetchFeedbackPage(
   }
 
   return { data: payload.data.page, error: null };
+}
+
+export async function fetchFeedbackSessionExport(
+  sessionId: string,
+): Promise<FeedbackApiResult<FeedbackSessionExportData>> {
+  const response = await fetch(`/api/feedback/sessions/${sessionId}/export`, {
+    cache: "no-store",
+  });
+  const payload = await readFeedbackJson<{
+    sessionExport: FeedbackSessionExportData;
+  }>(response);
+  if (payload.error || !payload.data) {
+    return payload;
+  }
+
+  return { data: payload.data.sessionExport, error: null };
 }
 
 export async function patchFeedbackSession(

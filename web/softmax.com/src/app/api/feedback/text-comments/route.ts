@@ -5,10 +5,7 @@ import {
   loadFeedbackApiTeamMember,
 } from "@/feedback/apiAuth";
 import { feedbackTextCommentCreateSchema } from "@/feedback/schemas";
-import {
-  createFeedbackTextComment,
-  loadFeedbackSession,
-} from "@/feedback/service";
+import { createFeedbackTextComment } from "@/feedback/service";
 
 export async function POST(request: Request) {
   const result = await loadFeedbackApiTeamMember();
@@ -26,28 +23,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const session = await loadFeedbackSession(
-    parsed.data.sessionId,
-    result.viewer!.id,
-  );
-  if (!session) {
-    return NextResponse.json(
-      { error: "Feedback session not found" },
-      { status: 404, headers: FEEDBACK_NO_STORE_HEADERS },
-    );
-  }
-
-  if (!session.canManage) {
-    return NextResponse.json(
-      {
-        error: "Only the session creator can add text selection comments.",
-      },
-      { status: 403, headers: FEEDBACK_NO_STORE_HEADERS },
-    );
-  }
-
   const textComment = await createFeedbackTextComment({
-    viewerId: result.viewer!.id,
     authorId: result.viewer!.id,
     sessionId: parsed.data.sessionId,
     pageRoute: parsed.data.pageRoute,

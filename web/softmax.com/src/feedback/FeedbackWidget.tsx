@@ -11,6 +11,7 @@ import {
   deleteFeedbackTextComment,
   deleteFeedbackTextEdit,
   fetchFeedbackPage,
+  fetchFeedbackSessionExport,
   forkFeedbackSession,
   patchFeedbackSession,
   updateFeedbackComment,
@@ -34,6 +35,7 @@ import {
 import type {
   FeedbackCommentRecord,
   FeedbackPageData,
+  FeedbackSessionExportData,
   FeedbackTextCommentRecord,
   FeedbackTextEditRecord,
 } from "./types";
@@ -120,6 +122,11 @@ type OriginalElementState =
   | { kind: "select"; value: string }
   | { kind: "text"; text: string };
 
+type ToastState = {
+  kind: "error" | "success";
+  message: string;
+};
+
 const panelButtonClassName =
   "shrink-0 flex h-8 w-8 items-center justify-center rounded-full border border-[#0e2758]/15 bg-[#fffdf4] text-[#0e2758] transition hover:-translate-y-px hover:border-[#0e2758] hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-50";
 const titleActionButtonClassName =
@@ -172,6 +179,40 @@ function TooltipIconButton({
   );
 }
 
+function TooltipMenuButton({
+  children,
+  disabled,
+  onClick,
+  showTooltip,
+  tooltip,
+}: {
+  children: ReactNode;
+  disabled?: boolean;
+  onClick: () => void;
+  showTooltip: boolean;
+  tooltip: string;
+}) {
+  return (
+    <div className="relative block">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        className="block min-h-[3.5rem] w-full px-3 py-2.5 text-left text-sm leading-5 whitespace-normal text-[#0e2758] transition hover:bg-[#fff6d5] focus:bg-[#fff6d5] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {children}
+      </button>
+      <span
+        className={`pointer-events-none absolute top-1/2 left-[calc(100%+12px)] z-30 w-56 -translate-y-1/2 rounded-lg bg-[#0e2758] px-2.5 py-2 text-xs leading-5 font-medium text-white shadow-lg transition duration-150 ${
+          showTooltip ? "opacity-100" : "opacity-0"
+        }`}
+      >
+        {tooltip}
+      </span>
+    </div>
+  );
+}
+
 function RenameIcon() {
   return (
     <svg
@@ -199,6 +240,23 @@ function ForkIcon() {
       <path d="M15 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
       <path d="M7 8v2a2 2 0 0 0 2 2h6a2 2 0 0 0 2 -2v-2" />
       <path d="M12 12v4" />
+    </svg>
+  );
+}
+
+function ShareIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+    >
+      <circle cx="6" cy="12" r="2.35" />
+      <circle cx="17.5" cy="6.5" r="2.35" />
+      <circle cx="17.5" cy="17.5" r="2.35" />
+      <path d="M8.2 10.95 15.3 7.55" />
+      <path d="M8.2 13.05 15.3 16.45" />
     </svg>
   );
 }
@@ -593,14 +651,118 @@ function renderInlineTextDiff(
   element.replaceChildren(fragment);
 }
 
+function formatClipboardAuthorName(actor: { name: string | null }): string {
+  return actor.name ?? "Unknown";
+}
+
+function formatFeedbackSessionForClipboard(
+  sessionExport: FeedbackSessionExportData,
+): string {
+  const marks = [
+    ...sessionExport.comments.map((comment) => ({
+      createdAt: comment.createdAt,
+      kindOrder: 0,
+      mark: {
+        type: "elementComment",
+        pageRoute: comment.pageRoute,
+        target: {
+          selector: comment.selector,
+          targetText: comment.targetText,
+        },
+        comment: comment.body,
+        authorName: formatClipboardAuthorName(comment.author),
+      },
+    })),
+    ...sessionExport.textComments.map((textComment) => ({
+      createdAt: textComment.createdAt,
+      kindOrder: 1,
+      mark: {
+        type: "textComment",
+        pageRoute: textComment.pageRoute,
+        target: {
+          anchorSelector: textComment.anchorSelector,
+          selectedText: textComment.selectedText,
+          quotePrefix: textComment.quotePrefix,
+          quoteSuffix: textComment.quoteSuffix,
+          startOffset: textComment.startOffset,
+          endOffset: textComment.endOffset,
+        },
+        comment: textComment.body,
+        authorName: formatClipboardAuthorName(textComment.author),
+      },
+    })),
+    ...sessionExport.textEdits.map((textEdit) => ({
+      createdAt: textEdit.createdAt,
+      kindOrder: 2,
+      mark: {
+        type: "textEdit",
+        pageRoute: textEdit.pageRoute,
+        target: {
+          selector: textEdit.selector,
+          targetText: textEdit.targetText,
+        },
+        change: {
+          beforeText: textEdit.beforeText,
+          afterText: textEdit.afterText,
+        },
+        authorName: formatClipboardAuthorName(textEdit.author),
+      },
+    })),
+  ].sort((entryA, entryB) => {
+    const pageRouteDiff = entryA.mark.pageRoute.localeCompare(
+      entryB.mark.pageRoute,
+    );
+    if (pageRouteDiff !== 0) {
+      return pageRouteDiff;
+    }
+
+    const createdAtDiff =
+      new Date(entryA.createdAt).getTime() -
+      new Date(entryB.createdAt).getTime();
+    if (createdAtDiff !== 0) {
+      return createdAtDiff;
+    }
+
+    return entryA.kindOrder - entryB.kindOrder;
+  });
+
+  return JSON.stringify(
+    {
+      contextForAgent:
+        "These are feedback annotations on the softmax.com website.",
+      marks: marks.map((entry) => entry.mark),
+    },
+    null,
+    2,
+  );
+}
+
+async function writeClipboardText(text: string): Promise<boolean> {
+  if (
+    typeof window === "undefined" ||
+    !window.isSecureContext ||
+    typeof navigator === "undefined" ||
+    !navigator.clipboard
+  ) {
+    return false;
+  }
+
+  return navigator.clipboard.writeText(text).then(
+    () => true,
+    () => false,
+  );
+}
+
 export function FeedbackWidget({
   onClose,
   pageRoute,
   sessionId,
+  viewerId,
 }: {
   onClose: () => void;
   pageRoute: string;
   sessionId: string;
+  viewerId: string;
 }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -631,6 +793,10 @@ export function FeedbackWidget({
   const [isMutatingEntry, setIsMutatingEntry] = useState(false);
   const [guidanceMessage, setGuidanceMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [showShareMenuTooltips, setShowShareMenuTooltips] = useState(false);
+  const [shareAction, setShareAction] = useState<"link" | "marks" | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const activeInlineEditRef = useRef<{
     cancel: (revert: boolean) => void;
     element: HTMLElement;
@@ -638,6 +804,7 @@ export function FeedbackWidget({
   const commentDetailRef = useRef<HTMLDivElement | null>(null);
   const textCommentDetailRef = useRef<HTMLDivElement | null>(null);
   const textEditDetailRef = useRef<HTMLDivElement | null>(null);
+  const shareMenuRef = useRef<HTMLDivElement | null>(null);
   const widgetRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -740,6 +907,42 @@ export function FeedbackWidget({
       document.removeEventListener("pointerdown", onPointerDown, true);
     };
   }, [selectedCommentId, selectedTextCommentId, selectedTextEditId]);
+
+  useEffect(() => {
+    if (!shareMenuOpen) {
+      return;
+    }
+
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) {
+        return;
+      }
+
+      if (shareMenuRef.current?.contains(target)) {
+        return;
+      }
+
+      setShareMenuOpen(false);
+      setShowShareMenuTooltips(false);
+    }
+
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+    };
+  }, [shareMenuOpen]);
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => setToast(null), 1800);
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [toast]);
 
   useEffect(() => {
     if (!page) {
@@ -988,7 +1191,7 @@ export function FeedbackWidget({
   }, [page, pendingCommentTarget, pendingTextCommentTarget]);
 
   useEffect(() => {
-    if (!page?.session.canManage || mode === "idle") {
+    if (!page || mode === "idle") {
       setHoverTargetPreview(null);
       setModePointer(null);
       return;
@@ -1086,7 +1289,7 @@ export function FeedbackWidget({
       setModePointer(null);
       setHoverTargetPreview(null);
     };
-  }, [mode, page?.session.canManage, pageRoute]);
+  }, [mode, page, pageRoute]);
 
   useEffect(() => {
     if (mode === "idle") {
@@ -1109,7 +1312,7 @@ export function FeedbackWidget({
   }, [mode]);
 
   useEffect(() => {
-    if (!page?.session.canManage || mode !== "comment") {
+    if (!page || mode !== "comment") {
       return;
     }
 
@@ -1139,10 +1342,10 @@ export function FeedbackWidget({
     return () => {
       document.removeEventListener("click", onClick, true);
     };
-  }, [mode, page?.session.canManage, pageRoute]);
+  }, [mode, page, pageRoute]);
 
   useEffect(() => {
-    if (!page?.session.canManage || mode !== "text-comment") {
+    if (!page || mode !== "text-comment") {
       return;
     }
 
@@ -1184,10 +1387,10 @@ export function FeedbackWidget({
     return () => {
       document.removeEventListener("mouseup", onMouseUp, true);
     };
-  }, [mode, page?.session.canManage, pageRoute]);
+  }, [mode, page, pageRoute]);
 
   useEffect(() => {
-    if (!page?.session.canManage || mode !== "text-edit") {
+    if (!page || mode !== "text-edit") {
       return;
     }
 
@@ -1212,7 +1415,7 @@ export function FeedbackWidget({
     return () => {
       document.removeEventListener("click", onClick, true);
     };
-  }, [mode, page?.session.canManage, pageRoute]);
+  }, [mode, page, pageRoute]);
 
   useEffect(() => {
     return () => {
@@ -1355,6 +1558,24 @@ export function FeedbackWidget({
   const selectedTextEditPin = textEditPins.find(
     (textEditPin) => textEditPin.textEdit.id === selectedTextEditId,
   );
+  const canManageSession = page?.session.canManage ?? false;
+  const canAnnotateSession = page !== null;
+  const canMutateSelectedComment = selectedComment?.author.id === viewerId;
+  const canMutateSelectedTextComment =
+    selectedTextComment?.author.id === viewerId;
+  const canMutateSelectedTextEdit = selectedTextEdit?.author.id === viewerId;
+  const canDeleteSelectedComment =
+    selectedComment != null &&
+    (selectedComment.author.id === viewerId ||
+      page?.session.canDelete === true);
+  const canDeleteSelectedTextComment =
+    selectedTextComment != null &&
+    (selectedTextComment.author.id === viewerId ||
+      page?.session.canDelete === true);
+  const canDeleteSelectedTextEdit =
+    selectedTextEdit != null &&
+    (selectedTextEdit.author.id === viewerId ||
+      page?.session.canDelete === true);
   const selectedTextEditDiff = useMemo(
     () =>
       selectedTextEdit
@@ -1376,7 +1597,7 @@ export function FeedbackWidget({
   const viewportHeight =
     typeof window === "undefined" ? 720 : window.innerHeight;
   const showTextCommentPointer =
-    mode === "text-comment" && modePointer && page?.session.canManage;
+    mode === "text-comment" && modePointer && canAnnotateSession;
   const isEditingSelectedComment =
     editingEntry?.kind === "comment" && editingEntry.id === selectedComment?.id;
   const isEditingSelectedTextComment =
@@ -1394,6 +1615,10 @@ export function FeedbackWidget({
   function clearEntryMutationState() {
     setEditingEntry(null);
     setDeleteEntry(null);
+  }
+
+  function flashToast(kind: ToastState["kind"], message: string) {
+    setToast({ kind, message });
   }
 
   async function refreshPageData(nextSelection?: {
@@ -1788,14 +2013,15 @@ export function FeedbackWidget({
   }
 
   async function renameSession() {
-    if (!page?.session.canManage) {
+    if (!canManageSession || !page) {
       return;
     }
 
+    const currentSessionName = page.session.name;
     const name = window
-      .prompt("Rename feedback session", page.session.name)
+      .prompt("Rename feedback session", currentSessionName)
       ?.trim();
-    if (!name || name === page.session.name) {
+    if (!name || name === currentSessionName) {
       return;
     }
 
@@ -1812,6 +2038,8 @@ export function FeedbackWidget({
 
   async function forkSession() {
     setIsForkingSession(true);
+    setShareMenuOpen(false);
+    setShowShareMenuTooltips(false);
     const fork = await forkFeedbackSession(sessionId);
     setIsForkingSession(false);
 
@@ -1823,6 +2051,49 @@ export function FeedbackWidget({
     window.location.assign(
       buildFeedbackHref(window.location.href, fork.data.id),
     );
+  }
+
+  async function copyShareLink() {
+    setShareAction("link");
+    setShareMenuOpen(false);
+    setShowShareMenuTooltips(false);
+    const didCopy = await writeClipboardText(window.location.href);
+    setShareAction(null);
+
+    if (!didCopy) {
+      flashToast("error", "Unable to copy to clipboard.");
+      return;
+    }
+
+    flashToast("success", "Copied to clipboard!");
+  }
+
+  async function copyAllMarks() {
+    setShareAction("marks");
+    setShareMenuOpen(false);
+    setShowShareMenuTooltips(false);
+
+    const sessionExport = await fetchFeedbackSessionExport(sessionId);
+    if (sessionExport.error || !sessionExport.data) {
+      setShareAction(null);
+      flashToast(
+        "error",
+        sessionExport.error ?? "Unable to copy marks to clipboard.",
+      );
+      return;
+    }
+
+    const didCopy = await writeClipboardText(
+      formatFeedbackSessionForClipboard(sessionExport.data),
+    );
+    setShareAction(null);
+
+    if (!didCopy) {
+      flashToast("error", "Unable to copy to clipboard.");
+      return;
+    }
+
+    flashToast("success", "Copied to clipboard!");
   }
 
   return (
@@ -2007,43 +2278,50 @@ export function FeedbackWidget({
                 {formatRelativeTime(selectedComment.createdAt)}
               </p>
             </div>
-            {page?.session.canManage && !isEditingSelectedComment ? (
+            {(canMutateSelectedComment || canDeleteSelectedComment) &&
+            !isEditingSelectedComment ? (
               <div className="flex items-center gap-1">
                 {!isDeletingSelectedComment ? (
-                  <TooltipIconButton
-                    ariaLabel="Edit comment"
-                    className={popoverCloseButtonClassName}
-                    onClick={() => {
-                      setDeleteEntry(null);
-                      setEditingEntry({
-                        kind: "comment",
-                        id: selectedComment.id,
-                        body: selectedComment.body,
-                      });
-                    }}
-                    tooltip="Edit comment"
-                  >
-                    <IconFrame>
-                      <RenameIcon />
-                    </IconFrame>
-                  </TooltipIconButton>
+                  <>
+                    {canMutateSelectedComment ? (
+                      <TooltipIconButton
+                        ariaLabel="Edit comment"
+                        className={popoverCloseButtonClassName}
+                        onClick={() => {
+                          setDeleteEntry(null);
+                          setEditingEntry({
+                            kind: "comment",
+                            id: selectedComment.id,
+                            body: selectedComment.body,
+                          });
+                        }}
+                        tooltip="Edit comment"
+                      >
+                        <IconFrame>
+                          <RenameIcon />
+                        </IconFrame>
+                      </TooltipIconButton>
+                    ) : null}
+                    {canDeleteSelectedComment ? (
+                      <TooltipIconButton
+                        ariaLabel="Delete comment"
+                        className={popoverCloseButtonClassName}
+                        onClick={() => {
+                          setEditingEntry(null);
+                          setDeleteEntry({
+                            kind: "comment",
+                            id: selectedComment.id,
+                          });
+                        }}
+                        tooltip="Delete comment"
+                      >
+                        <IconFrame>
+                          <TrashIcon />
+                        </IconFrame>
+                      </TooltipIconButton>
+                    ) : null}
+                  </>
                 ) : null}
-                <TooltipIconButton
-                  ariaLabel="Delete comment"
-                  className={popoverCloseButtonClassName}
-                  onClick={() => {
-                    setEditingEntry(null);
-                    setDeleteEntry({
-                      kind: "comment",
-                      id: selectedComment.id,
-                    });
-                  }}
-                  tooltip="Delete comment"
-                >
-                  <IconFrame>
-                    <TrashIcon />
-                  </IconFrame>
-                </TooltipIconButton>
               </div>
             ) : null}
           </div>
@@ -2065,7 +2343,7 @@ export function FeedbackWidget({
               {selectedComment.body}
             </p>
           )}
-          {page?.session.canManage ? (
+          {canMutateSelectedComment || canDeleteSelectedComment ? (
             <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
               {isEditingSelectedComment ? (
                 <>
@@ -2139,43 +2417,50 @@ export function FeedbackWidget({
                 {formatRelativeTime(selectedTextComment.createdAt)}
               </p>
             </div>
-            {page?.session.canManage && !isEditingSelectedTextComment ? (
+            {(canMutateSelectedTextComment || canDeleteSelectedTextComment) &&
+            !isEditingSelectedTextComment ? (
               <div className="flex items-center gap-1">
                 {!isDeletingSelectedTextComment ? (
-                  <TooltipIconButton
-                    ariaLabel="Edit text comment"
-                    className={popoverCloseButtonClassName}
-                    onClick={() => {
-                      setDeleteEntry(null);
-                      setEditingEntry({
-                        kind: "text-comment",
-                        id: selectedTextComment.id,
-                        body: selectedTextComment.body,
-                      });
-                    }}
-                    tooltip="Edit text comment"
-                  >
-                    <IconFrame>
-                      <RenameIcon />
-                    </IconFrame>
-                  </TooltipIconButton>
+                  <>
+                    {canMutateSelectedTextComment ? (
+                      <TooltipIconButton
+                        ariaLabel="Edit text comment"
+                        className={popoverCloseButtonClassName}
+                        onClick={() => {
+                          setDeleteEntry(null);
+                          setEditingEntry({
+                            kind: "text-comment",
+                            id: selectedTextComment.id,
+                            body: selectedTextComment.body,
+                          });
+                        }}
+                        tooltip="Edit text comment"
+                      >
+                        <IconFrame>
+                          <RenameIcon />
+                        </IconFrame>
+                      </TooltipIconButton>
+                    ) : null}
+                    {canDeleteSelectedTextComment ? (
+                      <TooltipIconButton
+                        ariaLabel="Delete text comment"
+                        className={popoverCloseButtonClassName}
+                        onClick={() => {
+                          setEditingEntry(null);
+                          setDeleteEntry({
+                            kind: "text-comment",
+                            id: selectedTextComment.id,
+                          });
+                        }}
+                        tooltip="Delete text comment"
+                      >
+                        <IconFrame>
+                          <TrashIcon />
+                        </IconFrame>
+                      </TooltipIconButton>
+                    ) : null}
+                  </>
                 ) : null}
-                <TooltipIconButton
-                  ariaLabel="Delete text comment"
-                  className={popoverCloseButtonClassName}
-                  onClick={() => {
-                    setEditingEntry(null);
-                    setDeleteEntry({
-                      kind: "text-comment",
-                      id: selectedTextComment.id,
-                    });
-                  }}
-                  tooltip="Delete text comment"
-                >
-                  <IconFrame>
-                    <TrashIcon />
-                  </IconFrame>
-                </TooltipIconButton>
               </div>
             ) : null}
           </div>
@@ -2205,7 +2490,7 @@ export function FeedbackWidget({
               {selectedTextComment.body}
             </p>
           )}
-          {page?.session.canManage ? (
+          {canMutateSelectedTextComment || canDeleteSelectedTextComment ? (
             <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
               {isEditingSelectedTextComment ? (
                 <>
@@ -2279,9 +2564,10 @@ export function FeedbackWidget({
                 {formatRelativeTime(selectedTextEdit.createdAt)}
               </p>
             </div>
-            {page?.session.canManage ? (
+            {canMutateSelectedTextEdit || canDeleteSelectedTextEdit ? (
               <div className="flex items-center gap-1">
-                {selectedTextEditPin.foundElement ? (
+                {canMutateSelectedTextEdit &&
+                selectedTextEditPin.foundElement ? (
                   <TooltipIconButton
                     ariaLabel="Edit change"
                     className={popoverCloseButtonClassName}
@@ -2293,22 +2579,24 @@ export function FeedbackWidget({
                     </IconFrame>
                   </TooltipIconButton>
                 ) : null}
-                <TooltipIconButton
-                  ariaLabel="Delete change"
-                  className={popoverCloseButtonClassName}
-                  onClick={() => {
-                    setEditingEntry(null);
-                    setDeleteEntry({
-                      kind: "text-edit",
-                      id: selectedTextEdit.id,
-                    });
-                  }}
-                  tooltip="Delete change"
-                >
-                  <IconFrame>
-                    <TrashIcon />
-                  </IconFrame>
-                </TooltipIconButton>
+                {canDeleteSelectedTextEdit ? (
+                  <TooltipIconButton
+                    ariaLabel="Delete change"
+                    className={popoverCloseButtonClassName}
+                    onClick={() => {
+                      setEditingEntry(null);
+                      setDeleteEntry({
+                        kind: "text-edit",
+                        id: selectedTextEdit.id,
+                      });
+                    }}
+                    tooltip="Delete change"
+                  >
+                    <IconFrame>
+                      <TrashIcon />
+                    </IconFrame>
+                  </TooltipIconButton>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -2345,7 +2633,7 @@ export function FeedbackWidget({
               </p>
             </div>
           </div>
-          {page?.session.canManage ? (
+          {canDeleteSelectedTextEdit ? (
             <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
               {isDeletingSelectedTextEdit ? (
                 <>
@@ -2487,6 +2775,17 @@ export function FeedbackWidget({
       ) : null}
 
       <div className="fixed bottom-4 left-4 z-[85] inline-flex max-w-[min(520px,calc(100vw-32px))] min-w-[224px] flex-col gap-2">
+        {toast ? (
+          <p
+            className={`pointer-events-none absolute bottom-[calc(100%+8px)] left-0 rounded-xl px-3 py-2 text-xs shadow-[0_12px_24px_rgba(14,39,88,0.14)] ${
+              toast.kind === "success"
+                ? "bg-[rgba(144,214,178,0.92)] text-[#186543]"
+                : "bg-[#fff3ec] text-[#b25c3b]"
+            }`}
+          >
+            {toast.message}
+          </p>
+        ) : null}
         <div
           ref={widgetRef}
           data-feedback-widget-root="true"
@@ -2506,7 +2805,7 @@ export function FeedbackWidget({
                     {page?.session.name ?? sessionId}
                   </span>
                 </span>
-                {page?.session.canManage ? (
+                {canManageSession ? (
                   <TooltipIconButton
                     ariaLabel="Rename"
                     className={titleActionButtonClassName}
@@ -2529,13 +2828,60 @@ export function FeedbackWidget({
                     <ForkIcon />
                   </IconFrame>
                 </TooltipIconButton>
+                <div ref={shareMenuRef} className="group relative inline-flex">
+                  <button
+                    type="button"
+                    aria-label="Share"
+                    disabled={shareAction !== null}
+                    className={titleActionButtonClassName}
+                    onClick={() =>
+                      setShareMenuOpen((current) => {
+                        const next = !current;
+                        if (!next) {
+                          setShowShareMenuTooltips(false);
+                        }
+                        return next;
+                      })
+                    }
+                  >
+                    <IconFrame>
+                      <ShareIcon />
+                    </IconFrame>
+                  </button>
+                  {!shareMenuOpen ? (
+                    <span className="pointer-events-none absolute bottom-[calc(100%+8px)] left-1/2 z-10 min-w-max -translate-x-1/2 rounded-lg bg-[#0e2758] px-2 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition duration-150 group-hover:opacity-100">
+                      Share
+                    </span>
+                  ) : null}
+                  {shareMenuOpen ? (
+                    <div
+                      className="absolute bottom-[calc(100%+10px)] left-1/2 z-20 flex w-[220px] -translate-x-1/2 flex-col gap-1 rounded-2xl border border-[#0e2758]/12 bg-white p-1.5 shadow-[0_22px_50px_rgba(14,39,88,0.16)]"
+                      onPointerEnter={() => setShowShareMenuTooltips(true)}
+                      onPointerLeave={() => setShowShareMenuTooltips(false)}
+                    >
+                      <TooltipMenuButton
+                        onClick={() => void copyShareLink()}
+                        disabled={shareAction !== null}
+                        showTooltip={showShareMenuTooltips}
+                        tooltip="This is useful to send to another human for feedback on this page."
+                      >
+                        Copy link to this feedback session
+                      </TooltipMenuButton>
+                      <TooltipMenuButton
+                        onClick={() => void copyAllMarks()}
+                        disabled={shareAction !== null || page === null}
+                        showTooltip={showShareMenuTooltips}
+                        tooltip="This is useful to paste into your coding agent."
+                      >
+                        Copy all marks to clipboard
+                      </TooltipMenuButton>
+                    </div>
+                  ) : null}
+                </div>
               </div>
-              {!page?.session.canManage ? (
-                <p className="text-xs text-[#6b7ea6]">Read-only</p>
-              ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-2 self-start">
-              {page?.session.canManage ? (
+              {canAnnotateSession ? (
                 <>
                   <TooltipIconButton
                     ariaLabel={
@@ -2603,7 +2949,7 @@ export function FeedbackWidget({
               ) : null}
               <TooltipIconButton
                 ariaLabel="Close feedback session"
-                className={panelButtonClassName}
+                className={`${titleActionButtonClassName} ml-1`}
                 onClick={onClose}
                 tooltip="Close feedback session"
               >

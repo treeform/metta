@@ -53,13 +53,6 @@ export async function PATCH(
     );
   }
 
-  if (!session.canManage) {
-    return NextResponse.json(
-      { error: "Only the session creator can update this feedback session." },
-      { status: 403, headers: FEEDBACK_NO_STORE_HEADERS },
-    );
-  }
-
   const parsed = feedbackSessionUpdateSchema.safeParse(await request.json());
   if (!parsed.success) {
     return NextResponse.json(

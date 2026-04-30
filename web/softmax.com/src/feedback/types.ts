@@ -8,6 +8,7 @@ export type FeedbackSessionSummary = {
   id: string;
   name: string;
   createdBy: FeedbackActor;
+  people: FeedbackSessionPersonSummary[];
   createdAt: string;
   updatedAt: string;
   archivedAt: string | null;
@@ -20,9 +21,15 @@ export type FeedbackSessionSummary = {
   textEditCount: number;
   entryCount: number;
   canManage: boolean;
+  canDelete: boolean;
 };
 
 export type FeedbackSessionDetail = FeedbackSessionSummary;
+
+export type FeedbackSessionPersonSummary = {
+  actor: FeedbackActor;
+  markCount: number;
+};
 
 export type FeedbackSessionPageSummary = {
   pageRoute: string;
@@ -92,6 +99,13 @@ export type FeedbackTextCommentRecord = {
 };
 
 export type FeedbackPageData = {
+  session: FeedbackSessionDetail;
+  comments: FeedbackCommentRecord[];
+  textComments: FeedbackTextCommentRecord[];
+  textEdits: FeedbackTextEditRecord[];
+};
+
+export type FeedbackSessionExportData = {
   session: FeedbackSessionDetail;
   comments: FeedbackCommentRecord[];
   textComments: FeedbackTextCommentRecord[];

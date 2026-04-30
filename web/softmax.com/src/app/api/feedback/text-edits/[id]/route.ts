@@ -53,7 +53,7 @@ export async function PATCH(
 
   if (textEdit.kind === "forbidden") {
     return NextResponse.json(
-      { error: "Only the session creator can update text edits." },
+      { error: "You can only update your own text edits." },
       { status: 403, headers: FEEDBACK_NO_STORE_HEADERS },
     );
   }
@@ -88,7 +88,10 @@ export async function DELETE(
 
   if (deleteResult.kind === "forbidden") {
     return NextResponse.json(
-      { error: "Only the session creator can delete text edits." },
+      {
+        error:
+          "You can only delete your own text edits unless you created this session.",
+      },
       { status: 403, headers: FEEDBACK_NO_STORE_HEADERS },
     );
   }
