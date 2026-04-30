@@ -128,7 +128,7 @@ class TournamentAPI:
         self.token = token
         self.client = httpx.Client(
             base_url=TOURNAMENT_API,
-            headers={"X-Auth-Token": token},
+            headers={"Authorization": f"Bearer {token}"},
             timeout=30.0,
         )
 

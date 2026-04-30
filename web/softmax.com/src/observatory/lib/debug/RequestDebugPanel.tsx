@@ -80,7 +80,7 @@ const EndpointCell: FC<{ entry: RequestLogEntry }> = ({ entry }) => {
       parts.push(`-X ${entry.method}`);
     }
     // if (token) {
-    //   parts.push(`-H "X-Auth-Token: ${token}"`);
+    //   parts.push(`-H "Authorization: Bearer ${token}"`);
     // }
     parts.push(`"${apiBaseUrl}${entry.endpoint}"`);
     navigator.clipboard.writeText(parts.join(" "));

@@ -8,8 +8,6 @@ the backend and softmax.com login service. This is used for requests from softma
 
 2) `Authorization` header with Bearer token (Observatory credentials resolve locally; legacy machineTokens
    fall back to remote validation via softmax.com /api/validate)
-
-3) `X-Auth-Token` header (old machine-token path, remove once callers migrate to Authorization header)
 """
 
 from collections.abc import Iterable
@@ -152,13 +150,10 @@ def get_authenticated_principal_from_header(request: Request) -> Optional[AuthCo
 
 
 def _token_from_request(request: Request) -> str | None:
-    # TODO(old machine-token path): remove X-Auth-Token support once all callers use Authorization header
-    token = request.headers.get("X-Auth-Token")
-    if not token:
-        authorization_header = request.headers.get("Authorization", "")
-        if authorization_header.lower().startswith("bearer "):
-            token = authorization_header.split(" ", 1)[1]
-    return token
+    authorization_header = request.headers.get("Authorization", "")
+    if authorization_header.lower().startswith("bearer "):
+        return authorization_header.split(" ", 1)[1]
+    return None
 
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})

@@ -42,7 +42,7 @@ export async function fetchTraceArtifact(
 
   const backendHeaders: Record<string, string> = {};
   if (token) {
-    backendHeaders["X-Auth-Token"] = token;
+    backendHeaders.Authorization = `Bearer ${token}`;
   }
 
   try {

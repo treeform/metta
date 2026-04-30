@@ -43,13 +43,13 @@ Note: URLs are `/process/{action}/{name}`, NOT `/process/{name}/{action}`.
 
 ## Authentication
 
-For local dev, the server accepts a debug token via the `X-Auth-Token` header.
+For local dev, the server accepts a debug token via the `Authorization` bearer header.
 
 **The debug token value** is the `LOCAL_MACHINE_TOKEN` constant in `metta/setup/tools/observatory/cli.py` (an email
 address). Set it as `LOCAL_DEV_TOKEN` below:
 
 ```bash
-curl -H "X-Auth-Token: $LOCAL_DEV_TOKEN" http://127.0.0.1:8000/whoami
+curl -H "Authorization: Bearer $LOCAL_DEV_TOKEN" http://127.0.0.1:8000/whoami
 # Returns: {"user_email":"$LOCAL_DEV_TOKEN"}
 ```
 
@@ -167,7 +167,7 @@ docker exec app_backend-postgres-1 psql -U postgres -d metta -c "SELECT ..."
    ```
 
 2. **Auth confusion:** Don't look in `~/.metta/config.yaml` for local tokens. The local dev token is hardcoded:
-   `$LOCAL_DEV_TOKEN` via `X-Auth-Token` header.
+   `$LOCAL_DEV_TOKEN` via `Authorization: Bearer ...` header.
 
 3. **Wrong `metta` binary:** If `which metta` points to a different worktree, commands may be missing or behave
    differently. Always verify `which metta` or use the repo-local binary.

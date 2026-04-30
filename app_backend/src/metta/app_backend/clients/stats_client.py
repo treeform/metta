@@ -150,14 +150,12 @@ class StatsClient(BaseAppBackendClient):
             params["statuses"] = [s.value for s in statuses]
         if job_type is not None:
             params["job_type"] = job_type.value
-        headers = remove_none_values({"X-Auth-Token": self._machine_token})
-        response = self._http_client.get("/jobs", headers=headers, params=params)
+        response = self._http_client.get("/jobs", headers=self._auth_headers(), params=params)
         response.raise_for_status()
         return [JobRequest.model_validate(item) for item in response.json()]
 
     def get_job(self, job_id: uuid.UUID) -> JobRequest:
-        headers = remove_none_values({"X-Auth-Token": self._machine_token})
-        response = self._http_client.get(f"/jobs/{job_id}", headers=headers)
+        response = self._http_client.get(f"/jobs/{job_id}", headers=self._auth_headers())
         response.raise_for_status()
         return JobRequest.model_validate(response.json())
 
@@ -166,8 +164,9 @@ class StatsClient(BaseAppBackendClient):
         job_id: uuid.UUID,
         update: JobRequestUpdate,
     ) -> JobRequest:
-        headers = remove_none_values({"X-Auth-Token": self._machine_token})
-        response = self._http_client.post(f"/jobs/{job_id}", headers=headers, json=update.model_dump(mode="json"))
+        response = self._http_client.post(
+            f"/jobs/{job_id}", headers=self._auth_headers(), json=update.model_dump(mode="json")
+        )
         response.raise_for_status()
         return JobRequest.model_validate(response.json())
 

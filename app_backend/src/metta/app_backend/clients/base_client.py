@@ -3,7 +3,6 @@ from typing import Any, Type, TypeVar
 import httpx
 from pydantic import BaseModel, TypeAdapter
 
-from metta.common.util.collections import remove_none_values
 from metta.common.util.constants import PROD_STATS_SERVER_URI
 from softmax.token_storage import TokenKind, load_token
 
@@ -40,9 +39,13 @@ class BaseAppBackendClient:
     def close(self):
         self._http_client.close()
 
+    def _auth_headers(self) -> dict[str, str]:
+        if self._machine_token is None:
+            return {}
+        return {"Authorization": f"Bearer {self._machine_token}"}
+
     def _make_request(self, response_type: Type[T], method: str, url: str, **kwargs) -> T:
-        headers = remove_none_values({"X-Auth-Token": self._machine_token})
-        response = self._http_client.request(method, url, headers=headers, **kwargs)
+        response = self._http_client.request(method, url, headers=self._auth_headers(), **kwargs)
         response.raise_for_status()
         return TypeAdapter(response_type).validate_python(response.json())
 
