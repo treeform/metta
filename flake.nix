@@ -290,14 +290,13 @@
           # that uv2nix can't invoke inside a Nix sandbox. Substitute the PyPI
           # wheel at the pinned version that cogames already consumes; symbol
           # surface is verified to cover every `from mettagrid.*` import in
-          # app_backend (config.mettagrid_config, runner.types,
-          # runner.episode_runner, util.uri_resolvers.{base,schemes}, util.file).
+          # app_backend (config.{mettagrid_config,env_config,bitworld_config,
+          # any_env_config}, runner.types, runner.episode_runner,
+          # util.uri_resolvers.{base,schemes}, util.file).
           #
-          # To bump: pick a version on PyPI, fetch the three cp312 wheels
-          # (manylinux_2_34_x86_64, manylinux_2_34_aarch64, macosx_11_0_arm64),
-          # and update name/url/hash for each. Hashes are SRI: convert the
-          # PyPI sha256 hex with `nix hash to-sri --type sha256 <hex>`. Or
-          # ask your favorite LLM to do all of the above.
+          # Pure-Python modules added after the wheel was published are overlaid
+          # from the workspace source tree via mettagridSourceOverlays below.
+          # Remove the overlay once a new wheel ships with those files.
           mettagridWheel = {
             x86_64-linux = {
               name = "mettagrid-0.26.13-cp312-cp312-manylinux_2_34_x86_64.whl";
@@ -315,6 +314,21 @@
               hash = "sha256-QEFyoKsyc/6rX/e/2x0Mbo6tF0x1pbr6MAFgMBBgyqA=";
             };
           }.${system};
+
+          # Pure-Python config modules that exist in the workspace but not yet
+          # in the published wheel.  Copied into the installed site-packages
+          # after the wheel is installed.  Remove once the wheel includes them.
+          mettagridSourceOverlays = [
+            "config/env_config.py"
+            "config/bitworld_config.py"
+            "config/any_env_config.py"
+            "config/mettagrid_config.py"
+            "runner/types.py"
+            "runner/episode_runner.py"
+            "runner/episode_subprocess.py"
+            "runner/rollout.py"
+            "__init__.py"
+          ];
 
           mettagridWheelOverride = final: prev: {
             mettagrid = prev.mettagrid.overrideAttrs (_old: {
@@ -334,6 +348,14 @@
                 # Strip the nix-store hash prefix so the filename matches PEP 427.
                 cp $src dist/${mettagridWheel.name}
                 runHook postBuild
+              '';
+              # Overlay pure-Python modules from the workspace that the wheel
+              # doesn't ship yet.
+              postInstall = ''
+                site=$(find $out -type d -name mettagrid -path "*/site-packages/*" | head -1)
+                ${lib.concatMapStringsSep "\n" (rel: ''
+                  cp ${./packages/mettagrid/python/src/mettagrid/${rel}} $site/${rel}
+                '') mettagridSourceOverlays}
               '';
             });
           };

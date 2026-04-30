@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from metta.app_backend.config import settings
 from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.tournament import MettagridEnvConfig
-from metta.app_backend.v2.episode_requests import ValidatedEnvConfig, validate_assignments
+from metta.app_backend.v2.episode_requests import validate_assignments
 from metta.app_backend.v2.models import (
     POSTGRES_INT32_MAX,
     POSTGRES_INT32_MIN,
@@ -609,12 +609,12 @@ class Commissioner(ABC):
         env_config: MettagridEnvConfig,
     ) -> list[EpisodeRequestPlan]:
         config = PoolConfig.model_validate(pool.config)
-        validated_env = ValidatedEnvConfig.model_validate(env_config.config)
+        num_agents = env_config.effective_num_agents()
 
         num_episodes = _pool_episode_count(
             config=config,
             num_entries=len(entries),
-            num_agents=validated_env.game.num_agents,
+            num_agents=num_agents,
         )
 
         plans: list[EpisodeRequestPlan] = []
@@ -623,16 +623,16 @@ class Commissioner(ABC):
                 assignments = validate_assignments(
                     policy_version_ids=[e.policy_version_id for e in entries],
                     assignments=config.assignments,
-                    num_agents=validated_env.game.num_agents,
+                    num_agents=num_agents,
                 )
             else:
                 assignments = _build_assignments(
                     num_entries=len(entries),
-                    num_agents=validated_env.game.num_agents,
+                    num_agents=num_agents,
                     offset=_assignment_offset(
                         job_index=job_index,
                         num_entries=len(entries),
-                        num_agents=validated_env.game.num_agents,
+                        num_agents=num_agents,
                     ),
                 )
             plans.append(

@@ -11,7 +11,7 @@ from metta.app_backend.tournament.referees.base import (
 from metta.app_backend.tournament.referees.envs import GameEnvGenerator, get_game
 from metta.app_backend.tournament.referees.freeplay import _latest_version_player_ids, _per_player_counts
 from metta.app_backend.tournament.referees.selfplay import SelfPlayRefereeBase
-from mettagrid.config.mettagrid_config import MettaGridConfig
+from mettagrid.config.env_config import EnvConfig
 
 MAX_FAILED_ATTEMPTS = 3
 
@@ -49,7 +49,7 @@ class FourScoreFreeplayReferee(RefereeBase):
     def env_name(self) -> str:
         return self.game.env_name
 
-    def make_env(self, seed: int) -> MettaGridConfig:
+    def make_env(self, seed: int) -> EnvConfig:
         return self.game.generate(seed)
 
     def get_matches_to_schedule(

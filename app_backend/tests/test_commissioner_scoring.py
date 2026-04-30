@@ -19,7 +19,8 @@ from metta.app_backend.tournament.referees.base import MatchCounts, MatchRequest
 from metta.app_backend.tournament.referees.four_score import FourScoreFreeplayReferee
 from metta.app_backend.tournament.referees.leaderboard_rows import group_match_rows
 from metta.app_backend.tournament.referees.teams.policy_stage import MockPolicyStageReferee
-from mettagrid.config.mettagrid_config import MettaGridConfig
+from mettagrid import MettaGridConfig
+from mettagrid.config.env_config import EnvConfig
 
 
 class _TestCommissioner(CommissionerBase):
@@ -36,7 +37,7 @@ class _TestCommissioner(CommissionerBase):
 
 
 class _TestReferee(RefereeBase):
-    def make_env(self, seed: int) -> MettaGridConfig:
+    def make_env(self, seed: int) -> EnvConfig:
         raise NotImplementedError
 
     def get_matches_to_schedule(
@@ -522,6 +523,7 @@ async def test_four_score_sync_match_scores_mix_real_team_rewards_by_assignment(
     episode_id = uuid4()
 
     env = referee.make_env(seed=42)
+    assert isinstance(env, MettaGridConfig)
     game_map = env.game.map_builder.create().build_for_num_agents(env.game.num_agents)
     team_slots: dict[int, list[int]] = {team_id: [] for team_id in range(4)}
     agent_idx = 0

@@ -11,9 +11,10 @@ from cogsguard.missions.machina_1 import (
 )
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from mettagrid.config.env_config import EnvConfig
 from mettagrid.config.mettagrid_config import MettaGridConfig, TalkConfig
 
-GameFactory = Callable[[int, int], MettaGridConfig]
+GameFactory = Callable[[int, int], EnvConfig]
 
 COGSGUARD_GAME_DESCRIPTION = """\
 Cogs v Clips is a team-based territory control game. Cog agents capture and hold \
@@ -65,10 +66,38 @@ def make_no_clips_no_vibes_env(seed: int, num_agents: int) -> MettaGridConfig:
     return env
 
 
+def _mg_tournament(factory: Callable[[int, int], MettaGridConfig]) -> GameFactory:
+    """Wrap a MettaGrid factory with tournament-level defaults (talk, etc.)."""
+
+    def wrapped(seed: int, num_agents: int) -> EnvConfig:
+        env = factory(seed, num_agents)
+        env.game.talk = TalkConfig(enabled=True, max_length=140, cooldown_steps=50)
+        return env
+
+    return wrapped
+
+
+def _make_bitworld_among_them(seed: int, num_players: int, *, imposter_count: int = 1) -> EnvConfig:
+    from mettagrid.config.bitworld_config import BitWorldEnvConfig  # noqa: PLC0415
+
+    return BitWorldEnvConfig(
+        game_name="among_them",
+        label="bitworld_among_them",
+        seed=seed,
+        num_players=num_players,
+        imposter_count=imposter_count,
+    )
+
+
+def _make_bitworld_among_them_2imposters(seed: int, num_players: int) -> EnvConfig:
+    return _make_bitworld_among_them(seed, num_players, imposter_count=2)
+
+
 @dataclass(frozen=True)
 class _GameSpec:
     num_agents: int
     factory: GameFactory
+    game_engine: str = "mettagrid"
     base_description: str = ""
     variant_note: str = ""
 
@@ -82,25 +111,46 @@ class _GameSpec:
 
 
 _GAME_SPECS: dict[str, _GameSpec] = {
-    "cogsguard_4agents": _GameSpec(4, make_cogsguard_env, COGSGUARD_GAME_DESCRIPTION),
-    "cogsguard_8agents": _GameSpec(8, make_cogsguard_env, COGSGUARD_GAME_DESCRIPTION),
-    "cogsguard_10agents": _GameSpec(10, make_cogsguard_env, COGSGUARD_GAME_DESCRIPTION),
-    "cogsguard_machina_1_5agents": _GameSpec(5, make_cvc_env, COGSGUARD_GAME_DESCRIPTION),
-    "cogsguard_machina_1_8agents": _GameSpec(8, make_cvc_env, COGSGUARD_GAME_DESCRIPTION),
+    "cogsguard_4agents": _GameSpec(4, _mg_tournament(make_cogsguard_env), base_description=COGSGUARD_GAME_DESCRIPTION),
+    "cogsguard_8agents": _GameSpec(8, _mg_tournament(make_cogsguard_env), base_description=COGSGUARD_GAME_DESCRIPTION),
+    "cogsguard_10agents": _GameSpec(
+        10, _mg_tournament(make_cogsguard_env), base_description=COGSGUARD_GAME_DESCRIPTION
+    ),
+    "cogsguard_machina_1_5agents": _GameSpec(
+        5, _mg_tournament(make_cvc_env), base_description=COGSGUARD_GAME_DESCRIPTION
+    ),
+    "cogsguard_machina_1_8agents": _GameSpec(
+        8, _mg_tournament(make_cvc_env), base_description=COGSGUARD_GAME_DESCRIPTION
+    ),
     "cogsguard_machina_1_no_clips_8agents": _GameSpec(
-        8, make_no_clips_env, COGSGUARD_GAME_DESCRIPTION, "Clips are disabled. No automated territorial pressure."
+        8,
+        _mg_tournament(make_no_clips_env),
+        base_description=COGSGUARD_GAME_DESCRIPTION,
+        variant_note="Clips are disabled. No automated territorial pressure.",
     ),
     "cogsguard_machina_1_no_clips_no_vibes_8agents": _GameSpec(
         8,
-        make_no_clips_no_vibes_env,
-        COGSGUARD_GAME_DESCRIPTION,
-        "Clips are disabled and agents cannot change vibes.",
+        _mg_tournament(make_no_clips_no_vibes_env),
+        base_description=COGSGUARD_GAME_DESCRIPTION,
+        variant_note="Clips are disabled and agents cannot change vibes.",
     ),
     "four_score_32agents": _GameSpec(
         32,
-        make_four_score_env,
-        COGSGUARD_GAME_DESCRIPTION,
-        "4-team corner bases (8 agents per team) competing for junction control.",
+        _mg_tournament(make_four_score_env),
+        base_description=COGSGUARD_GAME_DESCRIPTION,
+        variant_note="4-team corner bases (8 agents per team) competing for junction control.",
+    ),
+    "bitworld_among_them_5p": _GameSpec(
+        5,
+        _make_bitworld_among_them,
+        game_engine="bitworld",
+        base_description="BitWorld social deduction game where players identify impostors.",
+    ),
+    "bitworld_among_them_8p_2imposters": _GameSpec(
+        8,
+        _make_bitworld_among_them_2imposters,
+        game_engine="bitworld",
+        base_description="BitWorld social deduction game (8 players, 2 impostors).",
     ),
 }
 
@@ -126,13 +176,15 @@ class GameEnvGenerator(BaseModel):
         return self
 
     @property
+    def game_engine(self) -> str:
+        return _get_game_spec(self.env_name).game_engine
+
+    @property
     def game_description(self) -> str:
         return _get_game_spec(self.env_name).game_description
 
-    def generate(self, seed: int) -> MettaGridConfig:
-        env = _get_game_spec(self.env_name).factory(seed, self.num_agents)
-        env.game.talk = TalkConfig(enabled=True, max_length=140, cooldown_steps=50)
-        return env
+    def generate(self, seed: int) -> EnvConfig:
+        return _get_game_spec(self.env_name).factory(seed, self.num_agents)
 
 
 GAME_REGISTRY: dict[str, GameEnvGenerator] = {

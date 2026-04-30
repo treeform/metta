@@ -17,6 +17,7 @@ from metta.app_backend.tournament.referees.freeplay import (
 )
 from metta.app_backend.tournament.referees.pairing import PairingReferee
 from metta.app_backend.tournament.referees.selfplay import SelfPlayReferee
+from mettagrid import MettaGridConfig
 
 
 def _make_player(pool_id=None) -> PoolPlayer:
@@ -392,6 +393,7 @@ def test_four_score_serializable():
 def test_four_score_env_config():
     referee = FourScoreFreeplayReferee()
     env = referee.make_env(seed=42)
+    assert isinstance(env, MettaGridConfig)
     assert env.game.num_agents == 32
 
 
@@ -399,4 +401,5 @@ def test_four_score_self_play_env():
     referee = FourScoreSelfPlayReferee()
     assert referee.num_agents == 32
     env = referee.make_env(seed=42)
+    assert isinstance(env, MettaGridConfig)
     assert env.game.num_agents == 32

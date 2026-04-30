@@ -11,8 +11,7 @@ from sqlmodel import col, select
 
 from metta.app_backend.database import db_session
 from metta.app_backend.models.tournament import MettagridEnvConfig
-from metta.app_backend.tournament.referees.bitworld import make_bitworld_carrier_config
-from metta.app_backend.tournament.referees.envs import _GAME_SPECS as METTAGRID_GAME_SPECS
+from metta.app_backend.tournament.referees.envs import _GAME_SPECS as GAME_SPECS
 from metta.app_backend.v2.models import (
     Division,
     Game,
@@ -21,7 +20,6 @@ from metta.app_backend.v2.models import (
     ModEnvConfig,
 )
 from metta.common.compat_version import get_compat_version
-from mettagrid.bitworld import BitWorldServerConfig
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 
@@ -68,32 +66,7 @@ class GameSeedSpec(SeedBase):
     leagues: tuple[LeagueSeedSpec, ...]
 
 
-BITWORLD_AMONG_THEM_GAME_NAME = "among_them"
-BITWORLD_AMONG_THEM_GAME_ENGINE = "bitworld"
-BITWORLD_AMONG_THEM_PLAYER_COUNT = 8
-BITWORLD_AMONG_THEM_IMPOSTER_COUNT = 2
-BITWORLD_AMONG_THEM_TASKS_PER_PLAYER = 8
-BITWORLD_AMONG_THEM_IMPOSTER_COOLDOWN_TICKS = 1200
-BITWORLD_AMONG_THEM_VOTE_TIMER_TICKS = 600
-BITWORLD_AMONG_THEM_BITWORLD_CONFIG = {
-    "imposterCount": BITWORLD_AMONG_THEM_IMPOSTER_COUNT,
-    "tasksPerPlayer": BITWORLD_AMONG_THEM_TASKS_PER_PLAYER,
-    "taskCompleteTicks": None,
-    "imposterCooldownTicks": BITWORLD_AMONG_THEM_IMPOSTER_COOLDOWN_TICKS,
-    "voteTimerTicks": BITWORLD_AMONG_THEM_VOTE_TIMER_TICKS,
-}
-BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME = (
-    f"bitworld_{BITWORLD_AMONG_THEM_GAME_NAME}_{BITWORLD_AMONG_THEM_PLAYER_COUNT}p_"
-    f"{BITWORLD_AMONG_THEM_IMPOSTER_COUNT}imposters"
-)
-BITWORLD_AMONG_THEM_PRACTICE_ENV_CONFIG = make_bitworld_carrier_config(
-    game_name=BITWORLD_AMONG_THEM_GAME_NAME,
-    num_players=BITWORLD_AMONG_THEM_PLAYER_COUNT,
-    bitworld=BitWorldServerConfig(
-        imposterCount=BITWORLD_AMONG_THEM_IMPOSTER_COUNT,
-        tasksPerPlayer=BITWORLD_AMONG_THEM_TASKS_PER_PLAYER,
-    ),
-)
+BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME = "bitworld_among_them_8p_2imposters"
 
 SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
     GameSeedSpec(
@@ -191,20 +164,11 @@ def _needed_env_config_names() -> set[str]:
 
 
 def _env_config_payload(spec_name: str) -> tuple[dict[str, Any], str, int]:
-    if spec_name in METTAGRID_GAME_SPECS:
-        spec = METTAGRID_GAME_SPECS[spec_name]
-        return spec.factory(0, spec.num_agents).model_dump(mode="json"), "mettagrid", spec.num_agents
-
-    if spec_name == BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME:
-        payload = BITWORLD_AMONG_THEM_PRACTICE_ENV_CONFIG.model_dump(mode="json")
-        payload["game"]["bitworld"] = BITWORLD_AMONG_THEM_BITWORLD_CONFIG
-        return (
-            payload,
-            BITWORLD_AMONG_THEM_GAME_ENGINE,
-            BITWORLD_AMONG_THEM_PLAYER_COUNT,
-        )
-
-    raise KeyError(f"Unknown v2 seed env config {spec_name!r}")
+    spec = GAME_SPECS.get(spec_name)
+    if spec is None:
+        raise KeyError(f"Unknown v2 seed env config {spec_name!r}")
+    env = spec.factory(0, spec.num_agents)
+    return env.model_dump(mode="json"), spec.game_engine, spec.num_agents
 
 
 async def _ensure_env_configs() -> dict[str, UUID]:

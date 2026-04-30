@@ -357,7 +357,7 @@ class CommissionerBase(ABC):
         env_config = MettagridEnvConfig(
             config_hash=config_hash,
             config=config_data,
-            game_engine=referee.game_engine,
+            game_engine=config_obj.game_engine,
             name=referee.env_name,
             compat_version=compat_version,
             git_commit=settings.GIT_COMMIT,

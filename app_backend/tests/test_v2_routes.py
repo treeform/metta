@@ -337,14 +337,8 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
     assert env_config.name == "bitworld_among_them_8p_2imposters"
     assert env_config.game_engine == "bitworld"
     assert env_config.num_agents == 8
-    assert env_config.config["game"]["num_agents"] == 8
-    assert env_config.config["game"]["bitworld"] == {
-        "imposterCount": 2,
-        "tasksPerPlayer": 8,
-        "imposterCooldownTicks": 1200,
-        "voteTimerTicks": 600,
-        "taskCompleteTicks": None,
-    }
+    assert env_config.config["num_players"] == 8
+    assert env_config.config["imposter_count"] == 2
 
 
 def test_v2_external_users_only_see_public_league_uploads(
@@ -484,11 +478,17 @@ def test_v2_external_users_only_see_public_league_uploads(
         assert response.status_code == 200, response.text
 
 
-@pytest.mark.parametrize("game_engine", ["mettagrid", "bitworld"])
-def test_v2_episode_job_spec_applies_max_steps_to_env_game(game_engine: str) -> None:
+@pytest.mark.parametrize(
+    "game_engine,config,expected_key",
+    [
+        ("mettagrid", {"game": {"num_agents": 5, "max_steps": 10000}}, ("game", "max_steps")),
+        ("bitworld", {"game_engine": "bitworld", "num_players": 5, "max_ticks": 10000}, ("max_ticks",)),
+    ],
+)
+def test_v2_episode_job_spec_applies_max_steps_to_env(game_engine: str, config: dict, expected_key: tuple) -> None:
     env_config = MettagridEnvConfig(
         config_hash=f"{game_engine}-max-steps",
-        config={"game": {"num_agents": 5}},
+        config=config,
         game_engine=game_engine,
         name=f"{game_engine}_test_env",
         compat_version=get_compat_version(),
@@ -505,7 +505,11 @@ def test_v2_episode_job_spec_applies_max_steps_to_env_game(game_engine: str) -> 
     )
 
     assert job_spec["game_engine"] == game_engine
-    assert job_spec["env"]["game"]["max_steps"] == 30
+    # Navigate to the expected key location and check value
+    env = job_spec["env"]
+    for key in expected_key[:-1]:
+        env = env[key]
+    assert env[expected_key[-1]] == 30
     assert "max_steps" not in job_spec
 
 

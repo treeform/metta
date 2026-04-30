@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, INTEGER, JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
 from metta.app_backend.models.policies import PolicyVersion
+from mettagrid.config.any_env_config import resolve_env_config_type
 
 if TYPE_CHECKING:
     from metta.app_backend.models.job_request import JobRequest
@@ -62,12 +63,16 @@ class MettagridEnvConfig(SQLModel, table=True):
         sa_type=TIMESTAMP(timezone=True),
     )
 
+    def effective_num_agents(self) -> int:
+        """Return num_agents, falling back to config dict for old rows with NULL column."""
+        if self.num_agents is not None:
+            return self.num_agents
+        return resolve_env_config_type(self.config).get_num_agents(self.config)
+
     def generate_with_map_seed(self, map_seed: int) -> dict[str, Any]:
         seeded_config = copy.deepcopy(self.config)
-        map_builder = seeded_config["game"]["map_builder"]
-        if "seed" not in map_builder:
-            raise KeyError("env_config.game.map_builder.seed is required")
-        map_builder["seed"] = map_seed
+        env_type = resolve_env_config_type(seeded_config)
+        env_type.set_map_seed(seeded_config, map_seed)
         return seeded_config
 
 

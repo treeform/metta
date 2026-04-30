@@ -53,6 +53,7 @@ from metta.app_backend.tournament.referees.teams.policy_stage import (
 )
 from metta.app_backend.tournament.referees.teams.score_stage import ScoreStageReferee
 from metta.app_backend.tournament.referees.teams.team_stage import TeamConfig, TeamStageReferee
+from mettagrid import MettaGridConfig
 
 GameModel = Callable[[list[UUID], list[int]], dict[UUID, float]]
 PAIR_ASSIGNMENTS = make_assignments(8, 2)
@@ -244,6 +245,7 @@ def test_make_assignments_variants(policies_per_team, expected):
 def test_cogsguard_game_make_env():
     game = GameEnvGenerator(num_agents=8)
     env = game.generate(seed=42)
+    assert isinstance(env, MettaGridConfig)
     assert env.game.num_agents == 8
 
 
@@ -256,6 +258,7 @@ def test_cogsguard_game_make_env():
 )
 def test_no_clips_tournament_envs_disable_clips(env_name: str, change_vibe_enabled: bool) -> None:
     env = GameEnvGenerator(env_name=env_name, num_agents=8).generate(seed=42)
+    assert isinstance(env, MettaGridConfig)
 
     assert not clips_ship_map_names_in_map_config(env.game.map_builder)
     assert not any(name.startswith("clips:ship") for name in env.game.objects)
@@ -362,6 +365,7 @@ def test_eval_referee_produces_serializable_jobs():
 def test_eval_referee_env_agent_count():
     referee = _make_policy_referee()
     env = referee.make_env(seed=42)
+    assert isinstance(env, MettaGridConfig)
     assert env.game.num_agents == 8
 
 

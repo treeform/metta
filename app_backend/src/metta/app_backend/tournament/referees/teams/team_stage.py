@@ -13,7 +13,7 @@ from metta.app_backend.tournament.referees.base import (
 )
 from metta.app_backend.tournament.referees.envs import GameEnvGenerator
 from metta.app_backend.tournament.referees.teams.constants import MAX_FAILED_ATTEMPTS
-from mettagrid.config.mettagrid_config import MettaGridConfig
+from mettagrid.config.env_config import EnvConfig
 
 
 class TeamConfig(BaseModel):
@@ -66,7 +66,7 @@ class TeamStageReferee(RefereeBase):
         self.max_failed_attempts = max_failed_attempts
         self.fixed_map_seed = fixed_map_seed
 
-    def make_env(self, seed: int) -> MettaGridConfig:
+    def make_env(self, seed: int) -> EnvConfig:
         return self.game.generate(seed)
 
     def get_matches_to_schedule(

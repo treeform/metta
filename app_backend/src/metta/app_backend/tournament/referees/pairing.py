@@ -9,7 +9,7 @@ from metta.app_backend.tournament.referees.base import (
     RefereeBase,
 )
 from metta.app_backend.tournament.referees.envs import GameEnvGenerator, get_game
-from mettagrid.config.mettagrid_config import MettaGridConfig
+from mettagrid.config.env_config import EnvConfig
 
 MAX_FAILED_ATTEMPTS = 1
 DEFAULT_PAIRING_GAME = get_game("cogsguard_4agents")
@@ -37,7 +37,7 @@ class PairingRefereeBase(RefereeBase):
     def env_name(self) -> str:
         return self.game.env_name
 
-    def make_env(self, seed: int) -> MettaGridConfig:
+    def make_env(self, seed: int) -> EnvConfig:
         return self.game.generate(seed)
 
     def get_matches_to_schedule(

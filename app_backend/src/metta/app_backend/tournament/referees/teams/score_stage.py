@@ -22,7 +22,7 @@ from metta.app_backend.tournament.teams.scoring import (
     compute_team_average_scores,
     rank_teams_by_score,
 )
-from mettagrid.config.mettagrid_config import MettaGridConfig
+from mettagrid.config.env_config import EnvConfig
 
 
 class ScoreStageReferee(RefereeBase):
@@ -33,7 +33,7 @@ class ScoreStageReferee(RefereeBase):
         self.top_k = top_k
         self.description = f"Policy scores derived from top {top_k} team placements"
 
-    def make_env(self, seed: int) -> MettaGridConfig:  # pragma: no cover
+    def make_env(self, seed: int) -> EnvConfig:  # pragma: no cover
         raise RuntimeError("ScoreStageReferee does not schedule matches")
 
     def get_matches_to_schedule(

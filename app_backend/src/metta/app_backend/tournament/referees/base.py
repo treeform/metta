@@ -16,7 +16,7 @@ from metta.app_backend.models.job_request import JobRequest
 from metta.app_backend.models.tournament import Match, MatchPlayer, MatchStatus, PoolPlayer
 from metta.app_backend.tournament.referees.envs import GameEnvGenerator
 from metta.app_backend.tournament.referees.leaderboard_rows import group_match_rows
-from mettagrid.config.mettagrid_config import MettaGridConfig
+from mettagrid.config.env_config import EnvConfig
 
 # -- Match counts --
 
@@ -179,7 +179,7 @@ class RefereeBase(ABC):
     scorer: Scorer = WeightedScorer()
 
     @abstractmethod
-    def make_env(self, seed: int) -> MettaGridConfig:
+    def make_env(self, seed: int) -> EnvConfig:
         pass
 
     @abstractmethod

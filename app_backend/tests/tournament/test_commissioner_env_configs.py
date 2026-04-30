@@ -16,14 +16,14 @@ from metta.app_backend.models.tournament import MettagridEnvConfig, Pool, PoolPl
 from metta.app_backend.test_support.tournament import StubCommissioner, make_season
 from metta.app_backend.tournament.referees.base import MatchCounts, MatchRequest, RefereeBase
 from metta.app_backend.tournament.referees.envs import make_cogsguard_env
-from mettagrid.config.mettagrid_config import MettaGridConfig
+from mettagrid.config.env_config import EnvConfig
 
 
 class _StubReferee(RefereeBase):
     env_name = "test-env"
     num_agents: int = 4
 
-    def make_env(self, seed: int) -> MettaGridConfig:
+    def make_env(self, seed: int) -> EnvConfig:
         return make_cogsguard_env(seed=seed, num_agents=self.num_agents)
 
     def get_matches_to_schedule(
@@ -37,6 +37,24 @@ class _StubReferee(RefereeBase):
 
 class _AltNameSameConfigReferee(_StubReferee):
     env_name = "test-env-alt"
+
+
+def test_effective_num_agents_uses_column_when_set() -> None:
+    env_config = make_cogsguard_env(seed=11, num_agents=4).model_dump(mode="json")
+    env_row = MettagridEnvConfig(config_hash="abc123", config=env_config, num_agents=4)
+    assert env_row.effective_num_agents() == 4
+
+
+def test_effective_num_agents_falls_back_to_config_when_null() -> None:
+    env_config = make_cogsguard_env(seed=11, num_agents=4).model_dump(mode="json")
+    env_row = MettagridEnvConfig(config_hash="abc123", config=env_config, num_agents=None)
+    assert env_row.effective_num_agents() == 4
+
+
+def test_effective_num_agents_falls_back_for_bitworld() -> None:
+    env_config = {"game_engine": "bitworld", "num_players": 5, "max_ticks": 10000, "seed": 0}
+    env_row = MettagridEnvConfig(config_hash="abc123", config=env_config, game_engine="bitworld", num_agents=None)
+    assert env_row.effective_num_agents() == 5
 
 
 def test_env_config_generate_with_map_seed_sets_seed_without_mutating_input() -> None:

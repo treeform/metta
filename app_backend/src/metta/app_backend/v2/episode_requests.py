@@ -31,6 +31,7 @@ from metta.app_backend.v2.models import (
     ModId,
 )
 from metta.common.compat_version import get_compat_version
+from mettagrid.config.any_env_config import resolve_env_config_type
 
 
 class V2CreateEpisodeRequestRequest(BaseModel):
@@ -41,14 +42,6 @@ class V2CreateEpisodeRequestRequest(BaseModel):
     num_episodes: int = Field(default=1, gt=0)
     max_steps: int | None = Field(default=None, gt=0)
     notes: str | None = None
-
-
-class ValidatedGameConfig(BaseModel):
-    num_agents: int = Field(gt=0)
-
-
-class ValidatedEnvConfig(BaseModel):
-    game: ValidatedGameConfig
 
 
 class EpisodeRequestRuntime(BaseModel):
@@ -144,7 +137,8 @@ def build_episode_job_spec(
         "game_engine": env_config.game_engine,
     }
     if max_steps is not None:
-        job_spec["env"]["game"]["max_steps"] = max_steps
+        env_type = resolve_env_config_type(job_spec["env"])
+        env_type.set_max_steps(job_spec["env"], max_steps)
     if episode_runner_image := get_episode_runner_image_for_compat(env_config.compat_version):
         job_spec["episode_runner_image"] = episode_runner_image
     return job_spec
@@ -288,11 +282,11 @@ async def create_user_episode_requests(
                 detail=f"Mod {request.mod_id} has no env_config for compat_version {compat_version}",
             )
 
-        validated_env = ValidatedEnvConfig.model_validate(env_config.config)
+        num_agents = env_config.effective_num_agents()
         assignments = validate_assignments(
             policy_version_ids=request.policy_version_ids,
             assignments=request.assignments,
-            num_agents=validated_env.game.num_agents,
+            num_agents=num_agents,
         )
 
         policy_rows = (

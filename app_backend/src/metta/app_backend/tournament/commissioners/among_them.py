@@ -6,7 +6,8 @@ from uuid import UUID
 
 from metta.app_backend.models.tournament import MembershipAction, Pool
 from metta.app_backend.tournament.commissioners.base import CommissionerBase, MembershipChangeRequest
-from metta.app_backend.tournament.referees.bitworld import BitWorldSelfPlayReferee
+from metta.app_backend.tournament.referees.envs import get_game
+from metta.app_backend.tournament.referees.matchup import MatchupReferee
 from metta.common.compat_version import get_compat_version
 
 
@@ -16,7 +17,10 @@ class AmongThemCommissioner(CommissionerBase):
     leaderboard_pool = "freeplay"
     entry_pool = "freeplay"
     referees = {
-        "freeplay": BitWorldSelfPlayReferee(),
+        "freeplay": MatchupReferee(
+            game=get_game("bitworld_among_them_5p"),
+            description="Among Them (5 players, 5 policies)",
+        ),
     }
     summary = "Among Them (BitWorld) — social deduction self-play"
     initial_compat_version = get_compat_version()
