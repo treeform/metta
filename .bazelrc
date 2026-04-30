@@ -109,3 +109,23 @@ build:ci --python_path=/usr/bin/python3
 build:ci --experimental_repository_downloader_retries=5
 build:ci --http_timeout_scaling=2.0
 build:ci --experimental_scale_timeouts=2.0
+
+# ── BuildBuddy remote cache + BES ───────────────────────────────────────────
+# Auth is sourced from $BUILDBUDDY_API_KEY via the credential helper below
+# (works with direnv locally and with GitHub Actions secrets in CI).
+#
+# Cache keys depend on toolchain identity, so always invoke bazel from the
+# locked nix devshell (`nix develop .#bazel-app-backend --command bazel ...`)
+# — different toolchain paths produce disjoint cache namespaces. Devs and CI
+# use the same `--config=remote` for exactly this reason: any divergence in
+# resolved flags (e.g. --python_path) busts cross-machine cache reuse.
+build:remote --bes_results_url=https://app.buildbuddy.io/invocation/
+build:remote --bes_backend=grpcs://remote.buildbuddy.io
+build:remote --remote_cache=grpcs://remote.buildbuddy.io
+build:remote --remote_timeout=10m
+build:remote --remote_cache_compression
+build:remote --credential_helper=remote.buildbuddy.io=%workspace%/bazel/buildbuddy_credential_helper.sh
+# Network resilience — useful anywhere with a flaky link, not just CI.
+# These are timeout/retry knobs and do not feed action keys.
+build:remote --experimental_repository_downloader_retries=5
+build:remote --http_timeout_scaling=2.0

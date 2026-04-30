@@ -426,23 +426,23 @@ jobs:
             'app_backend/pyproject.toml') }}
           gc-max-store-size-linux: 8G
 
-      - name: Cache Bazel
+      - name: Cache Bazel repository downloads
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cache/bazel-disk
-            ~/.cache/bazel-repo
+          # Only the repository_cache (raw http_archive downloads). Action
+          # results live in BuildBuddy's remote cache — caching the disk
+          # layer here would shadow it and hide cache-key drift.
+          path: ~/.cache/bazel-repo
           # Include run_id + run_attempt so every run (and every rerun)
           # produces a fresh key and actually saves (actions/cache skips save
           # on primary-key hit). Fall back through file-hash prefix to the
           # broadest prefix so we pick up the most recent compatible state.
-          key: bazel-app-backend-${{ runner.os }}-${{ hashFiles('.bazelversion',
-            'MODULE.bazel', 'MODULE.bazel.lock', '.bazelrc', 'nix/**/*.bzl',
-            'app_backend/**/BUILD.bazel') }}-${{ github.run_id }}-${{
+          key: bazel-repo-${{ runner.os }}-${{ hashFiles('MODULE.bazel',
+            'MODULE.bazel.lock') }}-${{ github.run_id }}-${{
             github.run_attempt }}
           restore-keys: |
-            bazel-app-backend-${{ runner.os }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', '.bazelrc', 'nix/**/*.bzl', 'app_backend/**/BUILD.bazel') }}-
-            bazel-app-backend-${{ runner.os }}-
+            bazel-repo-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock') }}-
+            bazel-repo-${{ runner.os }}-
 
       - name: Pre-build app_backend pyenv (registers GC root)
         # Bazel's @app_backend_pyenv repo rule does `nix build --no-link`, which
@@ -452,7 +452,19 @@ jobs:
         run: nix build .#app-backend-pyenv --out-link "$RUNNER_TEMP/app-backend-pyenv"
 
       - name: Run Bazel tests for app_backend
-        run: nix develop .#bazel-app-backend --command bazel test //app_backend/...
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: |
+          # Use BuildBuddy remote cache + BES when the key is available
+          # (it isn't on external PRs, since GitHub Actions hides secrets
+          # from fork-triggered runs). Fall back to a plain build otherwise.
+          # Devs and CI use the exact same --config=remote so action keys
+          # match across machines.
+          ARGS=()
+          if [[ -n "${BUILDBUDDY_API_KEY:-}" ]]; then
+            ARGS+=(--config=remote)
+          fi
+          nix develop .#bazel-app-backend --command bazel test "${ARGS[@]}" //app_backend/...
 
   cogames-docsync:
     name: "CoGames Docs Sync"

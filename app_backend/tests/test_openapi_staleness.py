@@ -155,6 +155,9 @@ def test_cogames_generated_models_up_to_date():
     Invokes packages/cogames/scripts/generate_models.py with --output to a temp dir,
     so there is a single source of truth for codegen flags.
     """
+    # datamodel-code-generator is a workspace dev dep, not in app-backend-pyenv,
+    # so this test enforces freshness under `metta pytest` but skips under
+    # `bazel test`. The non-Bazel path is the source of truth for drift.
     pytest.importorskip("datamodel_code_generator")
     with tempfile.TemporaryDirectory() as tmpdir:
         openapi_path = _generate_public_openapi(Path(tmpdir))
