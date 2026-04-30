@@ -20,6 +20,7 @@ from metta.app_backend.v2.models import (
     ModEnvConfig,
 )
 from metta.common.compat_version import get_compat_version
+from mettagrid.config.bitworld_config import BitWorldEnvConfig
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 
@@ -66,6 +67,10 @@ class GameSeedSpec(SeedBase):
     leagues: tuple[LeagueSeedSpec, ...]
 
 
+BITWORLD_AMONG_THEM_GAME_NAME = "among_them"
+BITWORLD_AMONG_THEM_GAME_ENGINE = "bitworld"
+BITWORLD_AMONG_THEM_PLAYER_COUNT = 8
+BITWORLD_AMONG_THEM_IMPOSTER_COUNT = 2
 BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME = "bitworld_among_them_8p_2imposters"
 
 SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
@@ -164,6 +169,16 @@ def _needed_env_config_names() -> set[str]:
 
 
 def _env_config_payload(spec_name: str) -> tuple[dict[str, Any], str, int]:
+    if spec_name == BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME:
+        env = BitWorldEnvConfig(
+            game_name=BITWORLD_AMONG_THEM_GAME_NAME,
+            label="bitworld_among_them",
+            seed=0,
+            num_players=BITWORLD_AMONG_THEM_PLAYER_COUNT,
+            imposter_count=BITWORLD_AMONG_THEM_IMPOSTER_COUNT,
+        )
+        return env.model_dump(mode="json"), BITWORLD_AMONG_THEM_GAME_ENGINE, BITWORLD_AMONG_THEM_PLAYER_COUNT
+
     spec = GAME_SPECS.get(spec_name)
     if spec is None:
         raise KeyError(f"Unknown v2 seed env config {spec_name!r}")

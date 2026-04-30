@@ -77,22 +77,6 @@ def _mg_tournament(factory: Callable[[int, int], MettaGridConfig]) -> GameFactor
     return wrapped
 
 
-def _make_bitworld_among_them(seed: int, num_players: int, *, imposter_count: int = 1) -> EnvConfig:
-    from mettagrid.config.bitworld_config import BitWorldEnvConfig  # noqa: PLC0415
-
-    return BitWorldEnvConfig(
-        game_name="among_them",
-        label="bitworld_among_them",
-        seed=seed,
-        num_players=num_players,
-        imposter_count=imposter_count,
-    )
-
-
-def _make_bitworld_among_them_2imposters(seed: int, num_players: int) -> EnvConfig:
-    return _make_bitworld_among_them(seed, num_players, imposter_count=2)
-
-
 @dataclass(frozen=True)
 class _GameSpec:
     num_agents: int
@@ -139,18 +123,6 @@ _GAME_SPECS: dict[str, _GameSpec] = {
         _mg_tournament(make_four_score_env),
         base_description=COGSGUARD_GAME_DESCRIPTION,
         variant_note="4-team corner bases (8 agents per team) competing for junction control.",
-    ),
-    "bitworld_among_them_5p": _GameSpec(
-        5,
-        _make_bitworld_among_them,
-        game_engine="bitworld",
-        base_description="BitWorld social deduction game where players identify impostors.",
-    ),
-    "bitworld_among_them_8p_2imposters": _GameSpec(
-        8,
-        _make_bitworld_among_them_2imposters,
-        game_engine="bitworld",
-        base_description="BitWorld social deduction game (8 players, 2 impostors).",
     ),
 }
 

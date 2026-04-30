@@ -569,6 +569,26 @@ class TestTournamentRouteSmoke:
         assert direct_response.json()["public"] is True
 
     @pytest.mark.asyncio
+    async def test_unregistered_season_is_excluded_from_list_and_unavailable_directly(
+        self,
+        test_client: TestClient,
+        softmax_headers: dict,
+    ):
+        async with db_session() as session:
+            removed_season = Season(name="among-them", canonical=True, public=True, hidden=True)
+            visible_season = Season(name="beta-cvc", canonical=True, public=True)
+            session.add(removed_season)
+            session.add(visible_season)
+            await session.flush()
+
+        list_response = test_client.get("/tournament/seasons", headers=softmax_headers)
+        assert list_response.status_code == 200
+        assert {season["name"] for season in list_response.json()} == {"beta-cvc"}
+
+        direct_response = test_client.get("/tournament/seasons/among-them", headers=softmax_headers)
+        assert direct_response.status_code == 404
+
+    @pytest.mark.asyncio
     async def test_list_available_compat_versions(self, test_client: TestClient):
         with _patch_compat_versions("0.6", "0.5"):
             response = test_client.get("/tournament/compat-versions")
