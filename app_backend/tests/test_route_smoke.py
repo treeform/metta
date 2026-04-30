@@ -42,6 +42,24 @@ def _patch_compat_versions(*versions: str):
     return patch(_COMPAT_VERSIONS_TARGET, new=AsyncMock(return_value=list(versions)))
 
 
+async def _seed_policy_membership_for_user(season_name: str, user_id: str = "test-user") -> None:
+    async with db_session() as session:
+        season = Season(name=season_name, version=1, canonical=True, public=True)
+        session.add(season)
+        await session.flush()
+        pool = Pool(season_id=season.id, name="competition")
+        session.add(pool)
+        await session.flush()
+        policy = Policy(name=f"{season_name}-policy-{uuid4().hex[:8]}", user_id=user_id)
+        session.add(policy)
+        await session.flush()
+        policy_version = PolicyVersion(policy_id=policy.id, version=1)
+        session.add(policy_version)
+        await session.flush()
+        session.add(PoolPlayer(pool_id=pool.id, policy_version_id=policy_version.id))
+        await session.flush()
+
+
 @pytest_asyncio.fixture
 async def seed_season(stats_repo: str) -> dict:  # type: ignore[unused-arg]
     async with db_session() as session:
@@ -889,6 +907,38 @@ class TestTournamentRouteSmoke:
 
         assert response.status_code == 200
         assert [season["season_name"] for season in response.json()] == ["beta"]
+
+    @pytest.mark.asyncio
+    async def test_top_performing_policies_by_season_excludes_unregistered_seasons(self, test_client: TestClient):
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=False)
+        )
+        season_name = f"removed-season-{uuid4().hex[:8]}"
+        assert season_name not in SEASONS
+
+        await _seed_policy_membership_for_user(season_name)
+
+        response = test_client.get("/tournament/top-performing-policies-by-season", headers=owner_headers)
+
+        assert response.status_code == 200
+        assert response.json() == []
+
+    @pytest.mark.asyncio
+    async def test_get_my_home_summary_excludes_unregistered_seasons(self, test_client: TestClient):
+        owner_headers = get_user_headers(
+            AuthContext(id="test-user", email="test@example.com", is_softmax_team_member=False)
+        )
+        season_name = f"removed-season-{uuid4().hex[:8]}"
+        assert season_name not in SEASONS
+
+        await _seed_policy_membership_for_user(season_name)
+
+        response = test_client.get("/tournament/my-home-summary", headers=owner_headers)
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["has_submission"] is False
+        assert payload["best_policy"] is None
 
     @pytest.mark.asyncio
     async def test_get_my_home_summary_excludes_test_commissioner(self, test_client: TestClient):

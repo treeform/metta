@@ -1718,12 +1718,16 @@ def create_tournament_router() -> APIRouter:
         selected_seasons: dict[str, tuple[int, UUID, bool]] = {}
         selected_policy_version_ids_by_season: dict[str, set[UUID]] = {}
         for policy_version_id, season_name, season_version, season_id, canonical in membership_rows:
+            if season_name not in tournament_registry.SEASONS:
+                continue
             current = selected_seasons.get(season_name)
             if current is None or season_version > current[0]:
                 selected_seasons[season_name] = (season_version, season_id, canonical)
                 selected_policy_version_ids_by_season[season_name] = {policy_version_id}
             elif season_version == current[0]:
                 selected_policy_version_ids_by_season.setdefault(season_name, set()).add(policy_version_id)
+        if not selected_seasons:
+            return []
 
         selected_policy_version_ids = sorted(
             {pv_id for version_ids in selected_policy_version_ids_by_season.values() for pv_id in version_ids}
@@ -1926,6 +1930,17 @@ def create_tournament_router() -> APIRouter:
             ).scalar_one()
             or 0
         )
+        latest_uploaded_policy = (
+            LatestUploadedPolicySummary(
+                policy_id=latest_uploaded_policy_row.policy_id,
+                policy_version_id=latest_uploaded_policy_row.id,
+                policy_name=latest_uploaded_policy_row.policy.name,
+                policy_version=latest_uploaded_policy_row.version,
+                created_at=latest_uploaded_policy_row.created_at.isoformat(),
+            )
+            if latest_uploaded_policy_row is not None
+            else None
+        )
         current_season = (
             await session.execute(
                 select(Season)
@@ -2010,17 +2025,7 @@ def create_tournament_router() -> APIRouter:
                 owned_policy_count=owned_policy_count,
                 has_submission=False,
                 best_policy=None,
-                latest_uploaded_policy=(
-                    LatestUploadedPolicySummary(
-                        policy_id=latest_uploaded_policy_row.policy_id,
-                        policy_version_id=latest_uploaded_policy_row.id,
-                        policy_name=latest_uploaded_policy_row.policy.name,
-                        policy_version=latest_uploaded_policy_row.version,
-                        created_at=latest_uploaded_policy_row.created_at.isoformat(),
-                    )
-                    if latest_uploaded_policy_row is not None
-                    else None
-                ),
+                latest_uploaded_policy=latest_uploaded_policy,
                 current_season_name=current_season.name if current_season is not None else None,
                 recent_current_season_entries=recent_current_season_entries,
             )
@@ -2028,12 +2033,23 @@ def create_tournament_router() -> APIRouter:
         selected_seasons: dict[str, tuple[int, UUID, bool]] = {}
         selected_policy_version_ids_by_season: dict[str, set[UUID]] = {}
         for policy_version_id, season_name, season_version, season_id, canonical in membership_rows:
+            if season_name not in tournament_registry.SEASONS:
+                continue
             current = selected_seasons.get(season_name)
             if current is None or season_version > current[0]:
                 selected_seasons[season_name] = (season_version, season_id, canonical)
                 selected_policy_version_ids_by_season[season_name] = {policy_version_id}
             elif season_version == current[0]:
                 selected_policy_version_ids_by_season.setdefault(season_name, set()).add(policy_version_id)
+        if not selected_seasons:
+            return MyHomeSummary(
+                owned_policy_count=owned_policy_count,
+                has_submission=False,
+                best_policy=None,
+                latest_uploaded_policy=latest_uploaded_policy,
+                current_season_name=current_season.name if current_season is not None else None,
+                recent_current_season_entries=recent_current_season_entries,
+            )
 
         selected_policy_version_ids = sorted(
             {pv_id for version_ids in selected_policy_version_ids_by_season.values() for pv_id in version_ids}
@@ -2171,17 +2187,7 @@ def create_tournament_router() -> APIRouter:
             owned_policy_count=owned_policy_count,
             has_submission=True,
             best_policy=ranked_policies[0] if ranked_policies else None,
-            latest_uploaded_policy=(
-                LatestUploadedPolicySummary(
-                    policy_id=latest_uploaded_policy_row.policy_id,
-                    policy_version_id=latest_uploaded_policy_row.id,
-                    policy_name=latest_uploaded_policy_row.policy.name,
-                    policy_version=latest_uploaded_policy_row.version,
-                    created_at=latest_uploaded_policy_row.created_at.isoformat(),
-                )
-                if latest_uploaded_policy_row is not None
-                else None
-            ),
+            latest_uploaded_policy=latest_uploaded_policy,
             current_season_name=current_season.name if current_season is not None else None,
             recent_current_season_entries=recent_current_season_entries,
         )
