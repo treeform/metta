@@ -42,6 +42,7 @@ import "./v2.css";
 const SELECTED_PLAYER_STORAGE_KEY = "observatory:v2:selected-player-id";
 const PLAYER_SELECTOR_PORTAL_ID = "observatory-v2-player-selector-slot";
 const EMPTY_PLAYERS: PlayerResponse[] = [];
+const PUBLIC_DEFAULT_TAB: TabKey = "you";
 
 type TabConfig = {
   key: TabKey;
@@ -51,6 +52,7 @@ type TabConfig = {
   countKey?: keyof V2ExplorerData;
   inNav?: boolean;
   navPosition?: "top" | "bottom";
+  teamOnly?: boolean;
   component: () => ReactElement;
   subtitle: (data: V2ExplorerData | null) => string;
 };
@@ -123,22 +125,25 @@ function RelationshipMapTab() {
   return <RelationshipMap schema={data.schema} />;
 }
 
+const PUBLIC_DEFAULT_TAB_CONFIG: TabConfig = {
+  key: PUBLIC_DEFAULT_TAB,
+  label: "You",
+  icon: "you",
+  inNav: true,
+  navPosition: "top",
+  component: YouTab,
+  subtitle: () => "Your players, policies, submissions, and activity",
+};
+
 const TABS: TabConfig[] = [
-  {
-    key: "you",
-    label: "You",
-    icon: "you",
-    inNav: true,
-    navPosition: "top",
-    component: YouTab,
-    subtitle: () => "Your players, policies, submissions, and activity",
-  },
+  PUBLIC_DEFAULT_TAB_CONFIG,
   {
     key: "overview",
     label: "Overview",
     icon: "overview",
     inNav: true,
     navPosition: "bottom",
+    teamOnly: true,
     component: OverviewPage,
     subtitle: () => "How games, mods, leagues, and divisions relate.",
   },
@@ -159,6 +164,7 @@ const TABS: TabConfig[] = [
     icon: "divisions",
     countKey: "divisions",
     inNav: false,
+    teamOnly: true,
     component: DivisionsList,
     subtitle: () =>
       "Skill tiers within a league. Policies move between divisions based on performance.",
@@ -169,6 +175,7 @@ const TABS: TabConfig[] = [
     icon: "rounds",
     countKey: "rounds",
     inNav: false,
+    teamOnly: true,
     component: RoundsList,
     subtitle: () =>
       "A round is a cohort of episodes run among the policies currently in a division.",
@@ -190,27 +197,30 @@ const TABS: TabConfig[] = [
     icon: "map",
     inNav: true,
     navPosition: "bottom",
+    teamOnly: true,
     component: RelationshipMapTab,
     subtitle: () => "Generated from the live v2 schema",
   },
   {
     key: "submissions",
     label: "Submissions",
+    teamOnly: true,
     component: SubmissionsList,
     subtitle: (d) => `${d?.submissions.length ?? 0} submissions`,
   },
   {
     key: "league-policy-memberships",
     label: "Division Members",
+    teamOnly: true,
     component: DivisionMembersList,
     subtitle: (d) =>
       `${d?.leaguePolicyMemberships.length ?? 0} league policy memberships`,
   },
 ];
 
-const TABS_BY_KEY: Record<TabKey, TabConfig> = TABS.reduce(
+const TABS_BY_KEY: Partial<Record<TabKey, TabConfig>> = TABS.reduce(
   (acc, tab) => ({ ...acc, [tab.key]: tab }),
-  {} as Record<TabKey, TabConfig>,
+  {} as Partial<Record<TabKey, TabConfig>>,
 );
 
 type DetailConfig = {
@@ -296,9 +306,16 @@ export function V2Explorer() {
   const [playerSelectorPortalTarget, setPlayerSelectorPortalTarget] =
     useState<HTMLElement | null>(null);
 
+  const requestedTabConfig = TABS_BY_KEY[activeTab];
+  const requestedTabAllowed =
+    !!requestedTabConfig &&
+    (isSoftmaxTeamMember || !requestedTabConfig.teamOnly);
+  const activeTabConfig =
+    requestedTabAllowed && requestedTabConfig
+      ? requestedTabConfig
+      : PUBLIC_DEFAULT_TAB_CONFIG;
   const detail = detailView ? DETAILS_BY_TYPE[detailView.type] : null;
-  const activeTabConfig = TABS_BY_KEY[activeTab];
-  const effectiveTab = detail ? detail.tab : activeTab;
+  const effectiveTab = detail ? detail.tab : activeTabConfig.key;
   const players = myState.data?.players ?? EMPTY_PLAYERS;
   const selectedPlayer = useMemo(
     () => players.find((p) => p.id === selectedPlayerId) ?? null,
@@ -335,6 +352,12 @@ export function V2Explorer() {
       document.getElementById(PLAYER_SELECTOR_PORTAL_ID),
     );
   }, []);
+
+  useEffect(() => {
+    if (requestedTabAllowed) return;
+    setActiveTab(PUBLIC_DEFAULT_TAB);
+    resetExpandedRounds();
+  }, [requestedTabAllowed, resetExpandedRounds, setActiveTab]);
 
   function navBadge(countKey: keyof V2ExplorerData | undefined): number | null {
     if (!countKey || !data) return null;
@@ -429,53 +452,56 @@ export function V2Explorer() {
   }
 
   function renderNavGroup(position: "top" | "bottom") {
-    return TABS.filter((tab) => tab.inNav && tab.navPosition === position).map(
-      (tab) => {
-        const active = effectiveTab === tab.key;
-        const badge = navBadge(tab.countKey);
-        return (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => {
-              setActiveTab(tab.key);
-              setDetailView(null);
-              resetExpandedRounds();
-            }}
+    return TABS.filter(
+      (tab) =>
+        tab.inNav &&
+        tab.navPosition === position &&
+        (isSoftmaxTeamMember || !tab.teamOnly),
+    ).map((tab) => {
+      const active = effectiveTab === tab.key;
+      const badge = navBadge(tab.countKey);
+      return (
+        <button
+          key={tab.key}
+          type="button"
+          onClick={() => {
+            setActiveTab(tab.key);
+            setDetailView(null);
+            resetExpandedRounds();
+          }}
+          className={clsx(
+            "navitem flex w-full items-center gap-2.5 rounded-[3px] px-3 py-1.5 text-left text-[12.5px] transition-colors",
+            active
+              ? "navitem-active font-semibold text-[var(--fg)]"
+              : "text-[var(--fg-muted)]",
+          )}
+        >
+          <span
             className={clsx(
-              "navitem flex w-full items-center gap-2.5 rounded-[3px] px-3 py-1.5 text-left text-[12.5px] transition-colors",
+              "flex w-4 justify-center",
               active
-                ? "navitem-active font-semibold text-[var(--fg)]"
-                : "text-[var(--fg-muted)]",
+                ? "text-[var(--accent-strong)]"
+                : "text-[var(--fg-subtle)]",
             )}
           >
+            {tab.icon ? <NavIcon name={tab.icon} /> : null}
+          </span>
+          <span className="flex-1">{tab.label}</span>
+          {badge !== null ? (
             <span
               className={clsx(
-                "flex w-4 justify-center",
+                "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-semibold tabular-nums",
                 active
-                  ? "text-[var(--accent-strong)]"
-                  : "text-[var(--fg-subtle)]",
+                  ? "bg-[var(--accent-strong)] text-[var(--cta-foreground)]"
+                  : "border border-[var(--border)] bg-[var(--surface-alt)] text-[var(--fg-muted)]",
               )}
             >
-              {tab.icon ? <NavIcon name={tab.icon} /> : null}
+              {badge}
             </span>
-            <span className="flex-1">{tab.label}</span>
-            {badge !== null ? (
-              <span
-                className={clsx(
-                  "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-semibold tabular-nums",
-                  active
-                    ? "bg-[var(--accent-strong)] text-[var(--cta-foreground)]"
-                    : "border border-[var(--border)] bg-[var(--surface-alt)] text-[var(--fg-muted)]",
-                )}
-              >
-                {badge}
-              </span>
-            ) : null}
-          </button>
-        );
-      },
-    );
+          ) : null}
+        </button>
+      );
+    });
   }
 
   return (

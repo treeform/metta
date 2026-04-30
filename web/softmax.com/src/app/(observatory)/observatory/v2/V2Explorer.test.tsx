@@ -60,6 +60,55 @@ const FETCH_RESPONSES = new Map<string, unknown>([
   ["/api/observatory/v2/episode-requests?limit=200", []],
 ]);
 
+const DIVISION_DETAIL_RESPONSES = new Map<string, unknown>([
+  ...FETCH_RESPONSES,
+  [
+    "/api/observatory/v2/leagues",
+    [
+      {
+        id: "league-1",
+        name: "Public League",
+        slug: "public-league",
+        game: { id: "game-1", name: "AmongThem", slug: "amongthem" },
+        description: null,
+        created_at: "2026-04-09T00:00:00Z",
+      },
+    ],
+  ],
+  [
+    "/api/observatory/v2/divisions",
+    [
+      {
+        id: "division-1",
+        name: "Bronze",
+        level: 1,
+        description: null,
+        commissioner_description: null,
+        league: { id: "league-1", name: "Public League" },
+      },
+    ],
+  ],
+  [
+    "/api/observatory/v2/league-policy-memberships",
+    [
+      {
+        id: "membership-1",
+        division: { id: "division-1", name: "Bronze", level: 1 },
+        is_active: true,
+        is_champion: false,
+        player: { id: "player-1", name: "External Player" },
+        policy_version: { id: "policy-1", label: "Public Policy" },
+        start_time: "2026-04-09T00:00:00Z",
+      },
+    ],
+  ],
+  ["/api/observatory/v2/divisions/division-1/leaderboard", []],
+  [
+    "/api/observatory/v2/rounds?division_id=division-1&limit=10&offset=0",
+    { entries: [], total_count: 0, limit: 10, offset: 0 },
+  ],
+]);
+
 function stubLocalStorage() {
   const values = new Map<string, string>();
   Object.defineProperty(window, "localStorage", {
@@ -79,10 +128,10 @@ function stubLocalStorage() {
   });
 }
 
-function stubFetch() {
+function stubFetch(responses = FETCH_RESPONSES) {
   const fetchMock = vi.fn((input: string | URL | Request) => {
     const url = typeof input === "string" ? input : input.toString();
-    const body = FETCH_RESPONSES.get(url);
+    const body = responses.get(url);
     if (body === undefined) {
       throw new Error(`Unexpected fetch: ${url}`);
     }
@@ -194,5 +243,43 @@ describe("V2Explorer", () => {
     expect(
       within(aside).queryByRole("button", { name: /Refresh data/ }),
     ).toBeNull();
+  });
+
+  it("keeps external users out of admin hash tabs", async () => {
+    stubLocalStorage();
+    const fetchMock = stubFetch();
+
+    renderExplorer(false);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+
+    window.location.hash = "#tab=rounds";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+
+    await waitFor(() => expect(window.location.hash).toBe("#tab=you"));
+    expect(screen.queryByRole("button", { name: /Create round/ })).toBeNull();
+
+    window.location.hash = "#tab=relationship-map";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+
+    await waitFor(() => expect(window.location.hash).toBe("#tab=you"));
+    expect(screen.queryByText("Generated from the live v2 schema")).toBeNull();
+  });
+
+  it("hides division admin actions for external users", async () => {
+    stubLocalStorage();
+    const fetchMock = stubFetch(DIVISION_DETAIL_RESPONSES);
+
+    renderExplorer(false);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+
+    window.location.hash = "#tab=leagues&detail=division:division-1";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+
+    await waitFor(() => expect(screen.getByText("Division Members (1)")));
+    expect(screen.getByText("Public Policy")).toBeTruthy();
+    expect(screen.queryByText("Create Round")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Set Champion/ })).toBeNull();
   });
 });

@@ -1,9 +1,10 @@
 "use client";
 
 import clsx from "clsx";
-import { useMemo, useState } from "react";
+import { use, useMemo, useState } from "react";
 
 import type { RoundPublic } from "@observatory/lib/api";
+import { AppContext } from "@observatory-app/AppContext";
 
 import {
   Btn,
@@ -113,6 +114,7 @@ export function RoundsTable({
 }
 
 export function RoundsList() {
+  const { isSoftmaxTeamMember } = use(AppContext);
   const { data, refreshData, setDetailView } = useV2Explorer();
   const [filter, setFilter] = useState<RoundFilter>("all");
   const [createOpen, setCreateOpen] = useState(false);
@@ -142,16 +144,18 @@ export function RoundsList() {
             </button>
           ))}
         </div>
-        <Btn
-          tone="secondary"
-          size="sm"
-          onClick={() => setCreateOpen((v) => !v)}
-        >
-          {createOpen ? "× Cancel" : "+ Create round"}
-        </Btn>
+        {isSoftmaxTeamMember ? (
+          <Btn
+            tone="secondary"
+            size="sm"
+            onClick={() => setCreateOpen((v) => !v)}
+          >
+            {createOpen ? "× Cancel" : "+ Create round"}
+          </Btn>
+        ) : null}
       </div>
 
-      {createOpen ? (
+      {isSoftmaxTeamMember && createOpen ? (
         <div className="card p-5">
           <CreateRoundForm
             data={data}

@@ -1006,16 +1006,12 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
         label: "Tournament",
         icon: <TrophyIcon />,
       },
-      ...(isSoftmaxTeamMember
-        ? [
-            {
-              href: observatoryV2Route(),
-              isActive: isV2Active,
-              label: "Tournament Beta",
-              icon: <TrophyIcon />,
-            },
-          ]
-        : []),
+      {
+        href: observatoryV2Route(),
+        isActive: isV2Active,
+        label: "Tournament Beta",
+        icon: <TrophyIcon />,
+      },
       {
         href: myPoliciesRoute(),
         isActive: isMyPoliciesActive,

@@ -203,7 +203,7 @@ describe("TopMenu", () => {
     expect(screen.queryByTestId("mobile-nav-overlay")).toBeNull();
   });
 
-  it("does not render team-only navigation sections for external users", () => {
+  it("keeps public navigation and hides team-only sections for external users", () => {
     renderTopMenu({
       isSoftmaxTeamMember: false,
       isSoftmaxAdmin: false,
@@ -218,9 +218,9 @@ describe("TopMenu", () => {
     expect(screen.queryByText("Universe")).toBeNull();
     expect(screen.queryByText("V2")).toBeNull();
     expect(screen.queryByText("Bardo")).toBeNull();
-    expect(screen.queryByText("Tournament Beta")).toBeNull();
     expect(screen.queryAllByText("Freeplay").length).toBeGreaterThan(0);
     expect(screen.queryAllByText("Tournament").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText("Tournament Beta").length).toBeGreaterThan(0);
   });
 
   it("opens a help menu with public docs, private docs for team members, and Discord help", () => {

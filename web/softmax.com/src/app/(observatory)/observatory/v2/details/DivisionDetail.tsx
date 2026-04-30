@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 
 import {
   Table,
@@ -11,6 +11,7 @@ import {
   TR,
 } from "@observatory/components/Table";
 import type { RoundListPublic } from "@observatory/lib/api";
+import { AppContext } from "@observatory-app/AppContext";
 
 import { DetailHeader } from "../components/DetailHeader";
 import { DivisionLeaderboard } from "../components/DivisionLeaderboard";
@@ -33,6 +34,7 @@ import { useV2Explorer } from "../V2ExplorerContext";
 const DIVISION_ROUNDS_PAGE_SIZE = 10;
 
 export function DivisionDetail({ divisionId }: { divisionId: string }) {
+  const { isSoftmaxTeamMember } = use(AppContext);
   const { data, refreshData, selectedPlayer, setDetailView } = useV2Explorer();
   const [roundPage, setRoundPage] = useState(0);
   const [roundsPage, setRoundsPage] = useState<RoundListPublic | null>(null);
@@ -132,18 +134,20 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
 
         <DivisionLeaderboard divisionId={division.id} />
 
-        <CollapsibleSection label="Create Round">
-          <CreateRoundForm
-            data={data}
-            leagueId={division.league.id}
-            divisionId={division.id}
-            onDone={() => {
-              setRoundPage(0);
-              reloadRounds();
-              void refreshData();
-            }}
-          />
-        </CollapsibleSection>
+        {isSoftmaxTeamMember ? (
+          <CollapsibleSection label="Create Round">
+            <CreateRoundForm
+              data={data}
+              leagueId={division.league.id}
+              divisionId={division.id}
+              onDone={() => {
+                setRoundPage(0);
+                reloadRounds();
+                void refreshData();
+              }}
+            />
+          </CollapsibleSection>
+        ) : null}
         <RoundsTable
           rounds={divRounds}
           onOpenRound={(round) =>
@@ -199,7 +203,8 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
                 />
               ) : (
                 divPlacements.map((p, i) => {
-                  const canSetChampion = selectedPlayer?.id === p.player?.id;
+                  const canSetChampion =
+                    isSoftmaxTeamMember && selectedPlayer?.id === p.player?.id;
                   return (
                     <TR key={p.id}>
                       <TD>{i + 1}</TD>
