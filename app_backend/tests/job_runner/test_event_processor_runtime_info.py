@@ -193,13 +193,108 @@ def test_succeeded_event_records_replay_uri_after_copy() -> None:
             "metta.app_backend.job_runner.event_processor._build_result_metadata",
             return_value={"runner_image": RUNNER_IMAGE},
         ),
-        patch("metta.app_backend.job_runner.event_processor.copy_replay_to_public", return_value=replay_uri),
+        patch("metta.app_backend.job_runner.event_processor.copy_replay_to_public", return_value=replay_uri) as copy,
         patch("metta.app_backend.job_runner.event_processor.finalize_successful_episode_job") as finalize,
         patch("metta.app_backend.job_runner.event_processor.capture_pod_logs"),
         patch("metta.app_backend.job_runner.event_processor._delete_k8s_job"),
     ):
         _process_event(core_v1, batch_v1, _succeeded_event(job_id))
 
+    finalize.assert_called_once()
+    copy.assert_called_once_with(job_id, game_engine="mettagrid")
+    assert finalize.call_args.kwargs["replay_uri"] == replay_uri
+
+
+def test_succeeded_event_does_not_validate_stale_env_config_for_replay_copy() -> None:
+    job_id = uuid4()
+    replay_uri = f"s3://softmax-public/replays/{job_id}.json.z"
+    job = JobRequest(
+        id=job_id,
+        job={
+            "policy_uris": ["metta://policy/a"],
+            "assignments": [0],
+            "env": {
+                "game": {
+                    "num_agents": 1,
+                    "map_builder": {"type": "cogames.games.missing.Builder.Config"},
+                }
+            },
+        },
+        status=JobStatus.running,
+        job_type=JobType.episode,
+        user_id="test-user",
+    )
+    results = PureSingleEpisodeResult(
+        rewards=[1.0],
+        action_timeouts=[0],
+        stats={"game": {}, "agent": [{}]},
+        steps=3,
+    )
+
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+
+    with (
+        patch("metta.app_backend.job_runner.event_processor._fetch_job_if_actionable", return_value=job),
+        patch("metta.app_backend.job_runner.event_processor._read_results_with_retry", return_value=(results, None)),
+        patch(
+            "metta.app_backend.job_runner.event_processor._build_result_metadata",
+            return_value={"runner_image": RUNNER_IMAGE},
+        ),
+        patch("metta.app_backend.job_runner.event_processor.copy_replay_to_public", return_value=replay_uri) as copy,
+        patch("metta.app_backend.job_runner.event_processor.finalize_successful_episode_job") as finalize,
+        patch("metta.app_backend.job_runner.event_processor._update_job_status") as update_status,
+        patch("metta.app_backend.job_runner.event_processor.capture_pod_logs"),
+        patch("metta.app_backend.job_runner.event_processor._delete_k8s_job"),
+    ):
+        _process_event(core_v1, batch_v1, _succeeded_event(job_id))
+
+    copy.assert_called_once_with(job_id, game_engine="mettagrid")
+    finalize.assert_called_once()
+    assert finalize.call_args.kwargs["replay_uri"] == replay_uri
+    update_status.assert_not_called()
+
+
+def test_succeeded_event_prefers_env_game_engine_for_replay_copy() -> None:
+    job_id = uuid4()
+    replay_uri = f"https://softmax-public.s3.us-east-1.amazonaws.com/bitworld/among_them/replays/{job_id}.rep"
+    job = JobRequest(
+        id=job_id,
+        job={
+            "policy_uris": ["metta://policy/a"],
+            "assignments": [0],
+            "game_engine": "mettagrid",
+            "env": {"game_engine": "bitworld"},
+        },
+        status=JobStatus.running,
+        job_type=JobType.episode,
+        user_id="test-user",
+    )
+    results = PureSingleEpisodeResult(
+        rewards=[1.0],
+        action_timeouts=[0],
+        stats={"game": {}, "agent": [{}]},
+        steps=3,
+    )
+
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+
+    with (
+        patch("metta.app_backend.job_runner.event_processor._fetch_job_if_actionable", return_value=job),
+        patch("metta.app_backend.job_runner.event_processor._read_results_with_retry", return_value=(results, None)),
+        patch(
+            "metta.app_backend.job_runner.event_processor._build_result_metadata",
+            return_value={"runner_image": RUNNER_IMAGE},
+        ),
+        patch("metta.app_backend.job_runner.event_processor.copy_replay_to_public", return_value=replay_uri) as copy,
+        patch("metta.app_backend.job_runner.event_processor.finalize_successful_episode_job") as finalize,
+        patch("metta.app_backend.job_runner.event_processor.capture_pod_logs"),
+        patch("metta.app_backend.job_runner.event_processor._delete_k8s_job"),
+    ):
+        _process_event(core_v1, batch_v1, _succeeded_event(job_id))
+
+    copy.assert_called_once_with(job_id, game_engine="bitworld")
     finalize.assert_called_once()
     assert finalize.call_args.kwargs["replay_uri"] == replay_uri
 

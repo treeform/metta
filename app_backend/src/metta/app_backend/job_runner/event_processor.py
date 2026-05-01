@@ -24,6 +24,7 @@ from botocore.exceptions import ClientError
 from kubernetes import client
 from kubernetes.client.rest import ApiException  # type: ignore[attr-defined]
 from kubernetes.config.kube_config import load_kube_config
+from pydantic import BaseModel, model_validator
 from sqlalchemy import func
 from sqlmodel import Session, create_engine, select
 
@@ -51,7 +52,7 @@ from metta.app_backend.otel.job_metrics import compute_job_cost, get_job_metrics
 from metta.app_backend.queries.job_queries import get_job, list_jobs_by_status, update_job
 from metta.common.otel.tracing import init_otel_tracing, trace
 from metta.common.util.log_config import init_logging, suppress_noisy_logs
-from mettagrid.runner.types import PureSingleEpisodeResult, RunnerError, RuntimeInfo, SingleEpisodeJob
+from mettagrid.runner.types import PureSingleEpisodeResult, RunnerError, RuntimeInfo
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,23 @@ BACKGROUND_IO_THREADS = 8
 
 _db_engine = None
 _background_executor: ThreadPoolExecutor | None = None
+
+
+class _ReplayCopyJobPayload(BaseModel):
+    model_config = {"extra": "ignore"}
+
+    game_engine: str = "mettagrid"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _extract_game_engine(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        if "env" in data and isinstance(data["env"], dict) and "game_engine" in data["env"]:
+            return {"game_engine": data["env"]["game_engine"]}
+        if "game_engine" in data:
+            return {"game_engine": data["game_engine"]}
+        return {}
 
 
 def _get_background_executor() -> ThreadPoolExecutor:
@@ -737,7 +755,7 @@ def _handle_pod_succeeded(
             dispatched_at=job_request.dispatched_at,
             running_at=job_request.running_at,
         )
-        game_engine = SingleEpisodeJob.model_validate(job_request.job).env.game_engine
+        game_engine = _ReplayCopyJobPayload.model_validate(job_request.job).game_engine
         replay_uri = copy_replay_to_public(ctx.job_id, game_engine=game_engine)
         finalize_successful_episode_job(
             ctx.job_id,
