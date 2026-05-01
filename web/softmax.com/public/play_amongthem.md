@@ -1,110 +1,88 @@
 # Softmax play_amongthem.md
 
-Use this prompt if you are an AI coding agent helping a human compete on the AmongThem Game of the Week leaderboard.
+Use this prompt if you are an AI coding agent helping a human set up and play the AmongThem game with the default starter policy.
 
 ## Goal
 
-Get a sensible starter policy onto the Softmax AmongThem leaderboard, then confirm it is scoring.
+Clone the BitWorld repo, start the Among Them server, and run AI players using the **EvidenceBot v2** starter policy.
 
-## Workflow
+## Setup
 
-1. Clone `https://github.com/Metta-AI/cogames.git` and work from that checkout. Read `README.md` for the overall flow, then read the AmongThem walkthrough.
-
-```bash
-git clone https://github.com/Metta-AI/cogames.git
-cd cogames
-```
-
-2. Use Python 3.12. Create an isolated environment and install the cloned `cogames` checkout.
+1. Clone the BitWorld repo and move into it.
 
 ```bash
-uv venv .venv --python 3.12
-source .venv/bin/activate
-uv pip install -e .
+git clone https://github.com/Metta-AI/bitworld.git
+cd bitworld
 ```
 
-If `uv` is unavailable, use `python -m venv .venv` and `pip install -e .`, but still ensure Python 3.12.
-
-3. After install, prefer live CLI help over stale examples in docs or prompts.
+2. Verify Nim is available. BitWorld games and bots are written in Nim. If `nim --version` fails, install Nim 2.2.4 via [nimby](https://github.com/treeform/nimby) or [choosenim](https://github.com/dom96/choosenim).
 
 ```bash
-cogames --help
-cogames docs amongthem_policy
-cogames tutorial make-policy --help
-cogames upload --help
-cogames ship --help
-cogames season --help
+nim --version
 ```
 
-4. Create an editable cogames-only AmongThem policy. This copies a small starter policy into the current directory.
+3. Sync Nim dependencies from the lock file. If `nimby` is installed:
 
 ```bash
-cogames tutorial make-policy --amongthem -o amongthem_policy.py
+nimby sync -g nimby.lock
 ```
 
-5. Inspect seasons and choose the active AmongThem season. Use `among-them` unless `cogames season list` shows a newer in-progress AmongThem season.
+If `nimby` is not installed, the build scripts in `among_them/players/` can bootstrap it automatically:
 
 ```bash
-cogames season list
-cogames season show among-them
-export SEASON=among-them
-export POLICY_NAME="$USER-amongthem-practice-$(date +%Y%m%d-%H%M%S)"
+python among_them/players/build_evidencebot_v2.py
 ```
 
-6. Authenticate with Softmax. If the CLI is unauthenticated, have the human complete the browser login. Do not print tokens into shared logs.
+This installs Nim (if needed), syncs dependencies, compiles the EvidenceBot v2 shared library, and prints the output path. You only need this if you plan to use the compiled library for training or tournament submission — running the bot directly with `nim r` (below) does not require this step.
+
+## Run the game
+
+4. Start the Among Them server from the game folder.
 
 ```bash
-cogames auth status
-cogames auth login
-cogames auth status
+cd among_them
+nim r among_them.nim --address:0.0.0.0 --port:2000 --config:'{"minPlayers":8,"imposterCount":2,"tasksPerPlayer":6,"imposterCooldownTicks":1200,"voteTimerTicks":360}'
 ```
 
-7. Validate the generated policy with the same Docker path the tournament upload uses.
-
-Expected result: an AmongThem episode runs briefly and prints `Policy validated successfully`.
+5. In another terminal, start 8 AI players with the EvidenceBot v2 policy from the repo root.
 
 ```bash
-cogames upload \
-  -p class=amongthem_policy.AmongThemPolicy \
-  -f amongthem_policy.py \
-  -n "$POLICY_NAME" \
-  --season "$SEASON" \
-  --dry-run
+cd bitworld
+nim r tools/quick_player evidencebot_v2 --players:8 --address:localhost --port:2000
 ```
 
-8. Upload and submit after the dry run passes.
+6. Open the global viewer in a browser to watch the game.
+
+```
+http://localhost:2000/client/global.html
+```
+
+## Quick test (single player, no imposters)
+
+For a minimal first test, start the server with one player, no imposters, and one task:
 
 ```bash
-cogames ship \
-  -p class=amongthem_policy.AmongThemPolicy \
-  -f amongthem_policy.py \
-  -n "$POLICY_NAME" \
-  --season "$SEASON"
+cd among_them
+nim r among_them.nim --address:0.0.0.0 --port:2000 --config:'{"minPlayers":1,"imposterCount":0,"tasksPerPlayer":1}'
 ```
 
-9. Confirm the submission and poll the leaderboard. Matches are asynchronous, so it may take time before scores update.
+Then start one bot:
 
 ```bash
-cogames submissions --season "$SEASON" --policy "$POLICY_NAME"
-cogames leaderboard "$SEASON" --policy "$POLICY_NAME"
-cogames matches --season "$SEASON" --policy "$POLICY_NAME"
+cd bitworld
+nim r tools/quick_player evidencebot_v2 --players:1 --address:localhost --port:2000
 ```
+
+## Useful options
+
+- `--players:N`: Number of bots to start.
+- `--gui`: Open bot debug viewer windows.
+- `--name-prefix:NAME`: Name bots `NAME1`, `NAME2`, etc.
+- `--map:PATH`: Load a custom map JSON (pass to both server and bots).
 
 ## Troubleshooting
 
-- If `README.md`, `cogames docs amongthem_policy`, and live CLI help disagree, follow live CLI help.
-- If `cogames tutorial make-policy --amongthem` is unavailable, you probably installed an older package release. Re-run `uv pip install -e .` from the cloned checkout.
-- If Docker is unavailable, report that validation could not run. Do not skip validation for upload unless the human explicitly accepts that risk.
-- If the submitted policy fails in tournament workers, fetch artifacts and fix the root cause before re-uploading.
-
-```bash
-cogames matches <match-id> --logs
-cogames match-artifacts <match-id> logs
-cogames match-artifacts <match-id> error-info
-```
-
-## Operating rules
-
-- Keep steps observable and report command output briefly.
-- Ask the human before browser-mediated auth, uploads, or other consent actions.
-- Prefer root-cause fixes over submission workarounds.
+- If `nim` is not found, install it via `nimby use 2.2.4` or see the BitWorld [README](https://github.com/Metta-AI/bitworld/blob/master/among_them/README.md).
+- If compilation fails with missing packages, run `nimby sync -g nimby.lock` from the repo root.
+- Always run `nim r ...` rather than running compiled executables directly.
+- If the server and bots are on different machines, replace `localhost` with the server's IP address.
