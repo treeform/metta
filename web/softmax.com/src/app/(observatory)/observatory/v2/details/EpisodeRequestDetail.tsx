@@ -219,7 +219,9 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
               request.mod_name === "Among Them" ? "bitworld" : "mettascope"
             }
             downloadUrl={
-              jobId ? `/api/observatory/jobs/${jobId}/artifacts/replay` : null
+              isSoftmaxTeamMember && jobId
+                ? `/api/observatory/jobs/${jobId}/artifacts/replay`
+                : null
             }
           />
         ) : episodeLoading ? (

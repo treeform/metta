@@ -37,10 +37,12 @@ export default async function EpisodeDetailPage(
     isSoftmaxTeamMember && episode.job_id
       ? await repo.getJobs({ job_id: episode.job_id, limit: 1 })
       : [];
-  const replayViewer =
-    jobs[0]?.job.game_engine === "bitworld" ? "bitworld" : "mettascope";
+  const isBitWorldEpisode =
+    jobs[0]?.job.game_engine === "bitworld" ||
+    episode.tags.game?.startsWith("bitworld_");
+  const replayViewer = isBitWorldEpisode ? "bitworld" : "mettascope";
   const replayDownloadUrl =
-    replayViewer === "bitworld" && episode.job_id
+    replayViewer === "bitworld" && isSoftmaxTeamMember && episode.job_id
       ? `/api/observatory/jobs/${episode.job_id}/artifacts/replay`
       : null;
 

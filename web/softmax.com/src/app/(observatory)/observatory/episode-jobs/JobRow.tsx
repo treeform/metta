@@ -1,7 +1,10 @@
 "use client";
 import { FC, useCallback, useEffect, useRef, useState } from "react";
 
-import { normalizeReplayUrl } from "@observatory/components/ReplayViewer";
+import {
+  bitWorldReplayViewerUrl,
+  normalizeReplayUrl,
+} from "@observatory/components/ReplayViewer";
 import { StyledLink } from "@observatory/components/StyledLink";
 import { TD, TR } from "@observatory/components/Table";
 import {
@@ -261,6 +264,12 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
     | Record<string, string>
     | undefined;
   const episodeId = job.result?.episode_id as string | undefined;
+  const isBitWorldJob =
+    (job.job?.game_engine as string | undefined) === "bitworld";
+  const replayHref = isBitWorldJob
+    ? bitWorldReplayViewerUrl(job.episode?.replay_url)
+    : normalizeReplayUrl(job.episode?.replay_url);
+  const replayLabel = isBitWorldJob ? "BW" : "MS";
   const requestedRunnerImage = job.job?.episode_runner_image as
     | string
     | undefined;
@@ -610,22 +619,21 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
             {episodeId && (
               <StyledLink href={episodeRoute(episodeId)}>Episode</StyledLink>
             )}
-            {job.episode?.replay_url &&
-              normalizeReplayUrl(job.episode.replay_url) && (
-                <>
-                  {episodeId && (
-                    <span className="text-foreground-muted mx-1">&middot;</span>
-                  )}
-                  <a
-                    href={normalizeReplayUrl(job.episode.replay_url)!}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-ink-navy hover:underline"
-                  >
-                    MS
-                  </a>
-                </>
-              )}
+            {replayHref && (
+              <>
+                {episodeId && (
+                  <span className="text-foreground-muted mx-1">&middot;</span>
+                )}
+                <a
+                  href={replayHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-ink-navy hover:underline"
+                >
+                  {replayLabel}
+                </a>
+              </>
+            )}
           </div>
         </TD>
       </TR>

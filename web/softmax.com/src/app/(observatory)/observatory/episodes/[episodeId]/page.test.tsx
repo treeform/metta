@@ -78,7 +78,10 @@ vi.mock("./PoliciesAndAgents", () => ({
   ),
 }));
 
-function buildRepo(gameEngine = "mettagrid") {
+function buildRepo(
+  gameEngine = "mettagrid",
+  episodeTags: Record<string, string> = { job_id: "job_123" },
+) {
   const jobRequest: JobRequest = {
     id: "job_123",
     job_type: "episode",
@@ -108,7 +111,7 @@ function buildRepo(gameEngine = "mettagrid") {
           attributes: { stats: { game: { score: 1 } } },
           eval_task_id: null,
           created_at: "2026-04-10T12:00:00Z",
-          tags: { job_id: "job_123" },
+          tags: episodeTags,
           avg_rewards: {},
           job_id: "job_123",
         },
@@ -148,6 +151,58 @@ describe("/observatory/episodes/[episodeId]", () => {
     expect(screen.queryByTestId("jobs-table")).toBeNull();
     expect(screen.queryByTestId("policies-and-agents")).toBeNull();
     expect(screen.queryByText(/Job: job_123/i)).toBeNull();
+    expect(screen.getByTestId("replay-viewer").textContent).toBe("mettascope");
+    expect(screen.getByTestId("replay-download").textContent).toBe("");
+  });
+
+  it("uses public replay URLs for external BitWorld episodes", async () => {
+    const repo = buildRepo("mettagrid", {
+      job_id: "job_123",
+      game: "bitworld_among_them_8p",
+    });
+    getRepo.mockResolvedValue(repo);
+    getObservatoryViewer.mockResolvedValue({
+      is_softmax_team_member: false,
+    });
+
+    const { default: EpisodeDetailPage } = await import("./page");
+
+    render(
+      await EpisodeDetailPage({
+        params: Promise.resolve({
+          episodeId: "264adc64-5265-435b-b54f-ea4777769e70",
+        }),
+      } as PageProps<"/observatory/episodes/[episodeId]">),
+    );
+
+    expect(repo.getJobs).not.toHaveBeenCalled();
+    expect(screen.getByTestId("replay-viewer").textContent).toBe("bitworld");
+    expect(screen.getByTestId("replay-download").textContent).toBe("");
+  });
+
+  it("keeps external CogsGuard episodes on MettaScope", async () => {
+    const repo = buildRepo("mettagrid", {
+      job_id: "job_123",
+      game: "cogsguard",
+    });
+    getRepo.mockResolvedValue(repo);
+    getObservatoryViewer.mockResolvedValue({
+      is_softmax_team_member: false,
+    });
+
+    const { default: EpisodeDetailPage } = await import("./page");
+
+    render(
+      await EpisodeDetailPage({
+        params: Promise.resolve({
+          episodeId: "264adc64-5265-435b-b54f-ea4777769e70",
+        }),
+      } as PageProps<"/observatory/episodes/[episodeId]">),
+    );
+
+    expect(repo.getJobs).not.toHaveBeenCalled();
+    expect(screen.getByTestId("replay-viewer").textContent).toBe("mettascope");
+    expect(screen.getByTestId("replay-download").textContent).toBe("");
   });
 
   it("fetches and renders job data for softmax team members", async () => {

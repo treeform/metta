@@ -3,7 +3,22 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { ReplayViewer, bitWorldReplayViewerUrl } from "./ReplayViewer";
+import {
+  ReplayViewer,
+  bitWorldReplayViewerUrl,
+  normalizeReplayUrl,
+} from "./ReplayViewer";
+
+describe("normalizeReplayUrl", () => {
+  it("keeps existing CogsGuard replays on MettaScope", () => {
+    const replayUrl =
+      "https://softmax-public.s3.us-east-1.amazonaws.com/cogsguard/replays/job.json";
+
+    expect(normalizeReplayUrl(replayUrl)).toBe(
+      `https://metta-ai.github.io/metta/mettascope/mettascope.html?replay=${replayUrl}`,
+    );
+  });
+});
 
 describe("bitWorldReplayViewerUrl", () => {
   it("builds the hosted Among Them viewer URL for public BitWorld replays", () => {
