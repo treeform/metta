@@ -6,6 +6,12 @@ import { METTASCOPE_REPLAY_URL_PREFIX } from "../constants";
 import { A } from "./A";
 import { SmallHeader } from "./SmallHeader";
 
+const BITWORLD_AMONG_THEM_VIEWER_URL =
+  "https://softmax-public.s3.us-east-1.amazonaws.com/bitworld/among_them/1/replay_viewer.html";
+const SOFTMAX_PUBLIC_S3_GLOBAL_URL = "https://softmax-public.s3.amazonaws.com/";
+const SOFTMAX_PUBLIC_S3_REGIONAL_URL =
+  "https://softmax-public.s3.us-east-1.amazonaws.com/";
+
 export function normalizeReplayUrl(
   replayUrl: string | null | undefined,
 ): string | null {
@@ -14,6 +20,20 @@ export function normalizeReplayUrl(
     return replayUrl;
   }
   return `${METTASCOPE_REPLAY_URL_PREFIX}${replayUrl}`;
+}
+
+export function bitWorldReplayViewerUrl(
+  replayUrl: string | null | undefined,
+): string | null {
+  if (!replayUrl) return null;
+  if (replayUrl.startsWith(BITWORLD_AMONG_THEM_VIEWER_URL)) {
+    return replayUrl;
+  }
+  const regionalReplayUrl = replayUrl.replace(
+    SOFTMAX_PUBLIC_S3_GLOBAL_URL,
+    SOFTMAX_PUBLIC_S3_REGIONAL_URL,
+  );
+  return `${BITWORLD_AMONG_THEM_VIEWER_URL}?replay=${encodeURIComponent(regionalReplayUrl)}`;
 }
 
 type ReplayViewerKind = "mettascope" | "bitworld";
@@ -38,16 +58,19 @@ export const ReplayViewer: FC<ReplayViewerProps> = ({
   const [copied, setCopied] = useState(false);
 
   const normalized = normalizeReplayUrl(replayUrl);
+  const bitWorldViewerUrl =
+    viewer === "bitworld" ? bitWorldReplayViewerUrl(replayUrl) : null;
   const downloadHref = downloadUrl ?? replayUrl ?? null;
 
-  if (!normalized && !downloadHref) {
+  if (!normalized && !bitWorldViewerUrl && !downloadHref) {
     return (
       <div className="text-foreground-muted text-sm">No replay available.</div>
     );
   }
 
   const handleCopyUrl = () => {
-    const copyUrl = viewer === "bitworld" ? downloadHref : normalized;
+    const copyUrl =
+      viewer === "bitworld" ? (bitWorldViewerUrl ?? downloadHref) : normalized;
     if (copyUrl) {
       navigator.clipboard.writeText(copyUrl);
       setCopied(true);
@@ -59,8 +82,30 @@ export const ReplayViewer: FC<ReplayViewerProps> = ({
     return (
       <div className="space-y-2">
         {label ? <SmallHeader>{label}</SmallHeader> : null}
+        {bitWorldViewerUrl ? (
+          <div
+            className="border-border w-full overflow-hidden rounded border bg-black"
+            style={{ height: `min(${height}px, 80vh)`, minHeight: "240px" }}
+          >
+            <iframe
+              src={bitWorldViewerUrl}
+              title={label ?? "Episode replay"}
+              className="h-full w-full"
+              allowFullScreen
+            />
+          </div>
+        ) : null}
         {showExternalLink && downloadHref ? (
           <div className="flex items-center gap-3 text-sm">
+            {bitWorldViewerUrl ? (
+              <A
+                href={bitWorldViewerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open Viewer
+              </A>
+            ) : null}
             <A href={downloadHref} target="_blank" rel="noopener noreferrer">
               Download Replay
             </A>

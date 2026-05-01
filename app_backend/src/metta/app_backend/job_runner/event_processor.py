@@ -51,7 +51,7 @@ from metta.app_backend.otel.job_metrics import compute_job_cost, get_job_metrics
 from metta.app_backend.queries.job_queries import get_job, list_jobs_by_status, update_job
 from metta.common.otel.tracing import init_otel_tracing, trace
 from metta.common.util.log_config import init_logging, suppress_noisy_logs
-from mettagrid.runner.types import PureSingleEpisodeResult, RunnerError, RuntimeInfo
+from mettagrid.runner.types import PureSingleEpisodeResult, RunnerError, RuntimeInfo, SingleEpisodeJob
 
 logger = logging.getLogger(__name__)
 
@@ -737,7 +737,8 @@ def _handle_pod_succeeded(
             dispatched_at=job_request.dispatched_at,
             running_at=job_request.running_at,
         )
-        replay_uri = copy_replay_to_public(ctx.job_id)
+        game_engine = SingleEpisodeJob.model_validate(job_request.job).env.game_engine
+        replay_uri = copy_replay_to_public(ctx.job_id, game_engine=game_engine)
         finalize_successful_episode_job(
             ctx.job_id,
             results,

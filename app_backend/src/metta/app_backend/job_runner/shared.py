@@ -17,6 +17,9 @@ from metta.common.util.constants import SOFTMAX_S3_BUCKET
 
 logger = logging.getLogger(__name__)
 
+SOFTMAX_PUBLIC_S3_REGIONAL_BASE_URL = f"https://{SOFTMAX_S3_BUCKET}.s3.us-east-1.amazonaws.com"
+BITWORLD_AMONG_THEM_REPLAY_PREFIX = "bitworld/among_them/replays"
+
 _s3_client: BaseClient | None = None
 _s3_client_lock = threading.Lock()
 
@@ -30,7 +33,16 @@ def get_s3_client() -> BaseClient:
     return _s3_client
 
 
-def copy_replay_to_public(job_id: UUID) -> str | None:
+def _public_replay_destination(job_id: UUID, game_engine: str) -> tuple[str, str]:
+    if game_engine == "bitworld":
+        dest_key = f"{BITWORLD_AMONG_THEM_REPLAY_PREFIX}/{job_id}.rep"
+        return dest_key, f"{SOFTMAX_PUBLIC_S3_REGIONAL_BASE_URL}/{dest_key}"
+
+    dest_key = f"replays/{job_id}.json.z"
+    return dest_key, f"s3://{SOFTMAX_S3_BUCKET}/{dest_key}"
+
+
+def copy_replay_to_public(job_id: UUID, *, game_engine: str = "mettagrid") -> str | None:
     cfg = get_dispatch_config()
     if not cfg.EVAL_S3_BUCKET:
         return None
@@ -53,8 +65,7 @@ def copy_replay_to_public(job_id: UUID) -> str | None:
         logger.warning(f"Replay not found in EVAL bucket for job {job_id}, skipping copy")
         return None
 
-    dest_key = f"replays/{job_id}.json.z"
-    dest_uri = f"s3://{SOFTMAX_S3_BUCKET}/{dest_key}"
+    dest_key, dest_uri = _public_replay_destination(job_id, game_engine)
 
     try:
         s3.copy_object(
