@@ -7,7 +7,7 @@
     "type": "object",
     "additionalProperties": false,
     "required": [
-      "player_tokens",
+      "tokens",
       "seed",
       "min_players",
       "max_ticks",
@@ -17,14 +17,13 @@
       "vote_timer_ticks"
     ],
     "properties": {
-      "player_tokens": {
+      "tokens": {
         "description": "One connection token per player slot, indexed by slot.",
         "type": "array",
         "items": {
           "type": "string"
         },
-        "minItems": 5,
-        "maxItems": 5
+        "minItems": 1
       },
       "seed": {
         "type": "integer"
@@ -52,6 +51,21 @@
       "vote_timer_ticks": {
         "type": "integer",
         "minimum": 1
+      }
+    }
+  },
+  "results_schema": {
+    "type": "object",
+    "additionalProperties": true,
+    "required": ["scores"],
+    "properties": {
+      "scores": {
+        "description": "One scalar score per player slot, indexed by slot.",
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 1
       }
     }
   },

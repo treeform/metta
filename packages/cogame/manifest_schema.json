@@ -4,7 +4,16 @@
   "description": "Manifest for a cogame.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["name", "version", "description", "config_schema", "image_uri", "protocols", "clients"],
+  "required": [
+    "name",
+    "version",
+    "description",
+    "config_schema",
+    "results_schema",
+    "image_uri",
+    "protocols",
+    "clients"
+  ],
   "properties": {
     "$schema": {
       "type": "string"
@@ -22,7 +31,11 @@
       "minLength": 1
     },
     "config_schema": {
-      "description": "JSON Schema for the game config. Must require player_tokens.",
+      "description": "JSON Schema for the game config. Must require tokens.",
+      "type": "object"
+    },
+    "results_schema": {
+      "description": "JSON Schema for the game results. Must require scores.",
       "type": "object"
     },
     "image_uri": {
@@ -37,28 +50,13 @@
     }
   },
   "$defs": {
-    "GameResults": {
-      "description": "Minimum required game result fields. Games may add game-specific fields.",
-      "type": "object",
-      "additionalProperties": true,
-      "required": ["scores"],
-      "properties": {
-        "scores": {
-          "description": "One scalar score per player slot, indexed by slot.",
-          "type": "array",
-          "items": {
-            "type": "number"
-          }
-        }
-      }
-    },
     "GameProtocolDocs": {
       "type": "object",
       "additionalProperties": false,
       "required": ["player", "global"],
       "properties": {
         "player": {
-          "description": "Documentation about the engine-player protocol served over /player/{slot}.",
+          "description": "Documentation about the engine-player protocol served over /player?slot=0&token=...",
           "type": "string",
           "minLength": 1
         },
