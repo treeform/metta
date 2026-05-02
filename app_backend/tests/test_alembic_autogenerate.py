@@ -17,6 +17,7 @@ from metta.app_backend.models import (  # noqa: F401
     user_settings,
 )
 from metta.app_backend.v2 import models as v2_models  # noqa: F401
+from metta.app_backend.v2 import social as v2_social  # noqa: F401
 
 
 def test_autogenerate_is_empty(db_context):

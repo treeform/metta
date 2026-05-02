@@ -11,6 +11,10 @@ import type {
 
 import { apiGet } from "../shared";
 import { useAsync } from "../hooks/useAsync";
+import {
+  useSocialInteractions,
+  type SocialInteractions,
+} from "../hooks/useSocialInteractions";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 const WINDOW_RADIUS = 3;
@@ -296,6 +300,193 @@ function LeaderboardTable({
   );
 }
 
+function postIdFor(playerId: string, divisionId: string | undefined): string {
+  return `moment:${playerId}:${divisionId ?? "none"}`;
+}
+
+function SocialActionBar({ social }: { social: SocialInteractions }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+      <SocialButton
+        icon={IconComment}
+        count={social.commentCount}
+        active={false}
+        onClick={() => {}}
+      />
+      <SocialButton icon={IconRepost} active={false} onClick={() => {}} />
+      <SocialButton
+        icon={IconHeart}
+        count={social.likeCount}
+        active={social.liked}
+        activeColor="var(--err, #e5484d)"
+        onClick={social.toggleLike}
+      />
+      <SocialButton
+        icon={IconBookmark}
+        active={social.bookmarked}
+        activeColor="var(--accent-strong, #3b82f6)"
+        onClick={social.toggleBookmark}
+      />
+    </div>
+  );
+}
+
+function SocialButton({
+  icon: Icon,
+  count,
+  active,
+  activeColor,
+  onClick,
+}: {
+  icon: () => React.JSX.Element;
+  count?: number;
+  active: boolean;
+  activeColor?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      className={clsx(
+        "rounded-full transition-colors",
+        active
+          ? ""
+          : "text-[var(--fg-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--ink)]",
+      )}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 4,
+        padding: 8,
+        background: "none",
+        border: "none",
+        cursor: "pointer",
+        color: active ? activeColor : undefined,
+      }}
+    >
+      <Icon />
+      {count != null && count > 0 ? (
+        <span style={{ fontSize: 12, fontVariantNumeric: "tabular-nums" }}>
+          {count}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+function CommentSection({
+  social,
+  playerId,
+}: {
+  social: SocialInteractions;
+  playerId: string;
+}) {
+  const [draft, setDraft] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  return (
+    <div
+      style={{
+        borderTop: "1px solid var(--border)",
+        marginTop: 8,
+        paddingTop: 8,
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {social.comments.map((c) => (
+        <div
+          key={c.id}
+          style={{
+            display: "flex",
+            alignItems: "baseline",
+            gap: 8,
+            padding: "4px 0",
+            fontSize: 13,
+          }}
+        >
+          <span
+            style={{
+              fontWeight: 600,
+              fontFamily: "var(--font-serif)",
+              color: "var(--ink)",
+            }}
+          >
+            {c.author_id.slice(0, 12)}
+          </span>
+          <span style={{ flex: 1, color: "var(--fg)" }}>{c.body}</span>
+          {c.author_id === playerId ? (
+            <button
+              type="button"
+              onClick={() => void social.deleteComment(c.id)}
+              style={{
+                all: "unset",
+                cursor: "pointer",
+                fontSize: 11,
+                color: "var(--fg-muted)",
+              }}
+              className="hover:text-[var(--err)]"
+            >
+              delete
+            </button>
+          ) : null}
+        </div>
+      ))}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const body = draft.trim();
+          if (!body || submitting) return;
+          setSubmitting(true);
+          social
+            .addComment(body)
+            .then(() => setDraft(""))
+            .finally(() => setSubmitting(false));
+        }}
+        style={{
+          display: "flex",
+          gap: 6,
+          marginTop: 6,
+        }}
+      >
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Add a comment…"
+          disabled={submitting}
+          style={{
+            flex: 1,
+            border: "1px solid var(--border)",
+            borderRadius: 4,
+            padding: "4px 8px",
+            fontSize: 13,
+            background: "var(--bg)",
+            color: "var(--ink)",
+            outline: "none",
+          }}
+        />
+        <button
+          type="submit"
+          disabled={submitting || !draft.trim()}
+          style={{
+            border: "none",
+            background: "none",
+            cursor: "pointer",
+            fontSize: 13,
+            fontWeight: 600,
+            color: draft.trim() ? "var(--accent-strong)" : "var(--fg-muted)",
+          }}
+        >
+          Post
+        </button>
+      </form>
+    </div>
+  );
+}
+
 export function TheMoment({
   player,
   memberships,
@@ -317,6 +508,11 @@ export function TheMoment({
   const onLeaderboard =
     leaderboard.data != null &&
     leaderboard.data.some((e) => e.player_id === player.id);
+
+  const social = useSocialInteractions(
+    onLeaderboard ? postIdFor(player.id, activeMembership?.division.id) : null,
+    player.id,
+  );
 
   return (
     <section>
@@ -532,33 +728,10 @@ export function TheMoment({
             ) : (
               <div />
             )}
-            <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
-              {[IconComment, IconRepost, IconHeart, IconBookmark].map(
-                (Icon, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={(e) => e.stopPropagation()}
-                    className={clsx(
-                      "rounded-full transition-colors",
-                      "text-[var(--fg-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--ink)]",
-                    )}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      padding: 8,
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <Icon />
-                  </button>
-                ),
-              )}
-            </div>
+            <SocialActionBar social={social} />
           </div>
+
+          <CommentSection social={social} playerId={player.id} />
         </article>
       )}
     </section>

@@ -8,6 +8,7 @@ from metta.app_backend.v2.routes.divisions import router as divisions_router
 from metta.app_backend.v2.routes.episode_requests import router as episode_requests_router
 from metta.app_backend.v2.routes.league_policy_memberships import router as league_policy_memberships_router
 from metta.app_backend.v2.routes.leagues import router as leagues_router
+from metta.app_backend.v2.routes.posts import router as posts_router
 from metta.app_backend.v2.routes.rounds import router as rounds_router
 from metta.app_backend.v2.routes.system import router as system_router
 
@@ -23,6 +24,7 @@ def create_v2_router() -> APIRouter:
         league_policy_memberships_router,
         episode_requests_router,
         rounds_router,
+        posts_router,
     ):
         router.include_router(subrouter)
     return router

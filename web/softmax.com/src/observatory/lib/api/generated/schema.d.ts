@@ -1928,6 +1928,110 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v2/posts/{post_id}/social": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Post Social */
+    get: operations["get_post_social_v2_posts__post_id__social_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/posts/{post_id}/view": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Record View */
+    post: operations["record_view_v2_posts__post_id__view_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/posts/{post_id}/like": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add Like */
+    post: operations["add_like_v2_posts__post_id__like_post"];
+    /** Remove Like */
+    delete: operations["remove_like_v2_posts__post_id__like_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/posts/{post_id}/bookmark": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add Bookmark */
+    post: operations["add_bookmark_v2_posts__post_id__bookmark_post"];
+    /** Remove Bookmark */
+    delete: operations["remove_bookmark_v2_posts__post_id__bookmark_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/posts/{post_id}/comments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add Comment */
+    post: operations["add_comment_v2_posts__post_id__comments_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/posts/{post_id}/comments/{comment_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete Comment */
+    delete: operations["delete_comment_v2_posts__post_id__comments__comment_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/whoami": {
     parameters: {
       query?: never;
@@ -2009,6 +2113,13 @@ export interface components {
     AIQueryResponse: {
       /** Query */
       query: string;
+    };
+    /** AddCommentRequest */
+    AddCommentRequest: {
+      /** Player Id */
+      player_id: string;
+      /** Body */
+      body: string;
     };
     /** AdminUserDetailResponse */
     AdminUserDetailResponse: {
@@ -4044,6 +4155,35 @@ export interface components {
      * @enum {string}
      */
     PoolStatus: "pending" | "running" | "completed" | "failed";
+    /** PostCommentPublic */
+    PostCommentPublic: {
+      /** Id */
+      id: string;
+      /** Author Id */
+      author_id: string;
+      /** Body */
+      body: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** PostSocialState */
+    PostSocialState: {
+      /** Like Count */
+      like_count: number;
+      /** View Count */
+      view_count: number;
+      /** Comment Count */
+      comment_count: number;
+      /** Liked */
+      liked: boolean;
+      /** Bookmarked */
+      bookmarked: boolean;
+      /** Comments */
+      comments: components["schemas"]["PostCommentPublic"][];
+    };
     /**
      * PresignedUploadUrlResponse
      * @description Response containing presigned URL for direct S3 upload.
@@ -9311,6 +9451,261 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["LeaderboardEntryPublic"][];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_post_social_v2_posts__post_id__social_get: {
+    parameters: {
+      query: {
+        player_id: string;
+      };
+      header?: never;
+      path: {
+        post_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PostSocialState"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  record_view_v2_posts__post_id__view_post: {
+    parameters: {
+      query: {
+        player_id: string;
+      };
+      header?: never;
+      path: {
+        post_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  add_like_v2_posts__post_id__like_post: {
+    parameters: {
+      query: {
+        player_id: string;
+      };
+      header?: never;
+      path: {
+        post_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  remove_like_v2_posts__post_id__like_delete: {
+    parameters: {
+      query: {
+        player_id: string;
+      };
+      header?: never;
+      path: {
+        post_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  add_bookmark_v2_posts__post_id__bookmark_post: {
+    parameters: {
+      query: {
+        player_id: string;
+      };
+      header?: never;
+      path: {
+        post_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  remove_bookmark_v2_posts__post_id__bookmark_delete: {
+    parameters: {
+      query: {
+        player_id: string;
+      };
+      header?: never;
+      path: {
+        post_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  add_comment_v2_posts__post_id__comments_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        post_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AddCommentRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PostCommentPublic"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_comment_v2_posts__post_id__comments__comment_id__delete: {
+    parameters: {
+      query: {
+        player_id: string;
+      };
+      header?: never;
+      path: {
+        post_id: string;
+        comment_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

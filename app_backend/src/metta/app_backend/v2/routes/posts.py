@@ -1,0 +1,222 @@
+from __future__ import annotations
+
+# pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import case, func, literal
+from sqlmodel import col, select
+
+from metta.app_backend.auth import AuthContext, require_auth
+from metta.app_backend.database import db_session
+from metta.app_backend.models.players import Player, PlayerId
+from metta.app_backend.route_logger import timed_http_handler
+from metta.app_backend.v2.social import (
+    AddCommentRequest,
+    PostComment,
+    PostCommentPublic,
+    PostReaction,
+    PostSocialState,
+    PostView,
+)
+
+router = APIRouter(tags=["v2"])
+
+USER_AUTH = Depends(require_auth())
+
+REACTION_LIKE = "like"
+REACTION_BOOKMARK = "bookmark"
+
+
+async def _resolve_player(player_id: PlayerId, user: AuthContext) -> Player:
+    async with db_session(read_only=True) as session:
+        player = (
+            await session.execute(
+                select(Player)
+                .where(Player.player_id == player_id)
+                .where(Player.owner_user_id == user.id)
+                .where(col(Player.disabled_at).is_(None))
+            )
+        ).scalar_one_or_none()
+    if player is None:
+        raise HTTPException(status_code=404, detail=f"Player {player_id} not found")
+    return player
+
+
+def _active_reaction():
+    return col(PostReaction.removed_at).is_(None)
+
+
+def _active_comment():
+    return col(PostComment.removed_at).is_(None)
+
+
+@router.get("/posts/{post_id}/social", response_model=PostSocialState)
+@timed_http_handler
+async def get_post_social(post_id: str, player_id: PlayerId, user: AuthContext = USER_AUTH) -> PostSocialState:
+    await _resolve_player(player_id, user)
+    async with db_session(read_only=True) as session:
+        active_reactions = (select(PostReaction).where(PostReaction.post_id == post_id, _active_reaction())).subquery()
+
+        counts = (
+            await session.execute(
+                select(
+                    func.count().filter(active_reactions.c.reaction_type == REACTION_LIKE).label("like_count"),
+                    func.count().filter(active_reactions.c.reaction_type == REACTION_BOOKMARK).label("bookmark_count"),
+                ).select_from(active_reactions)
+            )
+        ).one()
+
+        view_count = (
+            await session.execute(select(func.count()).select_from(PostView).where(PostView.post_id == post_id))
+        ).scalar_one()
+
+        comment_count = (
+            await session.execute(
+                select(func.count()).select_from(PostComment).where(PostComment.post_id == post_id, _active_comment())
+            )
+        ).scalar_one()
+
+        player_reactions = (
+            await session.execute(
+                select(
+                    func.max(
+                        case(
+                            (PostReaction.reaction_type == REACTION_LIKE, literal(1)),
+                            else_=literal(0),
+                        )
+                    ).label("liked"),
+                    func.max(
+                        case(
+                            (PostReaction.reaction_type == REACTION_BOOKMARK, literal(1)),
+                            else_=literal(0),
+                        )
+                    ).label("bookmarked"),
+                ).where(
+                    PostReaction.post_id == post_id,
+                    PostReaction.player_id == player_id,
+                    _active_reaction(),
+                )
+            )
+        ).one()
+
+        comments_rows = (
+            (
+                await session.execute(
+                    select(PostComment)
+                    .where(PostComment.post_id == post_id, _active_comment())
+                    .order_by(PostComment.created_at.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    return PostSocialState(
+        like_count=counts.like_count,
+        view_count=view_count,
+        comment_count=comment_count,
+        liked=bool(player_reactions.liked),
+        bookmarked=bool(player_reactions.bookmarked),
+        comments=[PostCommentPublic.model_validate(c, from_attributes=True) for c in comments_rows],
+    )
+
+
+@router.post("/posts/{post_id}/view", status_code=204)
+@timed_http_handler
+async def record_view(post_id: str, player_id: PlayerId, user: AuthContext = USER_AUTH) -> None:
+    await _resolve_player(player_id, user)
+    async with db_session() as session:
+        session.add(PostView(post_id=post_id, player_id=player_id))
+
+
+async def _set_reaction(post_id: str, player_id: PlayerId, reaction_type: str, user: AuthContext) -> None:
+    await _resolve_player(player_id, user)
+    async with db_session() as session:
+        existing = (
+            await session.execute(
+                select(PostReaction).where(
+                    PostReaction.post_id == post_id,
+                    PostReaction.player_id == player_id,
+                    PostReaction.reaction_type == reaction_type,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            session.add(PostReaction(post_id=post_id, player_id=player_id, reaction_type=reaction_type))
+        elif existing.removed_at is not None:
+            existing.removed_at = None
+
+
+async def _unset_reaction(post_id: str, player_id: PlayerId, reaction_type: str, user: AuthContext) -> None:
+    await _resolve_player(player_id, user)
+    async with db_session() as session:
+        existing = (
+            await session.execute(
+                select(PostReaction).where(
+                    PostReaction.post_id == post_id,
+                    PostReaction.player_id == player_id,
+                    PostReaction.reaction_type == reaction_type,
+                    _active_reaction(),
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            existing.removed_at = datetime.now(UTC)
+
+
+@router.post("/posts/{post_id}/like", status_code=204)
+@timed_http_handler
+async def add_like(post_id: str, player_id: PlayerId, user: AuthContext = USER_AUTH) -> None:
+    await _set_reaction(post_id, player_id, REACTION_LIKE, user)
+
+
+@router.delete("/posts/{post_id}/like", status_code=204)
+@timed_http_handler
+async def remove_like(post_id: str, player_id: PlayerId, user: AuthContext = USER_AUTH) -> None:
+    await _unset_reaction(post_id, player_id, REACTION_LIKE, user)
+
+
+@router.post("/posts/{post_id}/bookmark", status_code=204)
+@timed_http_handler
+async def add_bookmark(post_id: str, player_id: PlayerId, user: AuthContext = USER_AUTH) -> None:
+    await _set_reaction(post_id, player_id, REACTION_BOOKMARK, user)
+
+
+@router.delete("/posts/{post_id}/bookmark", status_code=204)
+@timed_http_handler
+async def remove_bookmark(post_id: str, player_id: PlayerId, user: AuthContext = USER_AUTH) -> None:
+    await _unset_reaction(post_id, player_id, REACTION_BOOKMARK, user)
+
+
+@router.post("/posts/{post_id}/comments", response_model=PostCommentPublic, status_code=201)
+@timed_http_handler
+async def add_comment(post_id: str, request: AddCommentRequest, user: AuthContext = USER_AUTH) -> PostComment:
+    await _resolve_player(request.player_id, user)
+    async with db_session() as session:
+        comment = PostComment(post_id=post_id, author_id=request.player_id, body=request.body)
+        session.add(comment)
+        await session.flush()
+        await session.refresh(comment)
+    return comment
+
+
+@router.delete("/posts/{post_id}/comments/{comment_id}", status_code=204)
+@timed_http_handler
+async def delete_comment(post_id: str, comment_id: str, player_id: PlayerId, user: AuthContext = USER_AUTH) -> None:
+    await _resolve_player(player_id, user)
+    async with db_session() as session:
+        comment = (
+            await session.execute(
+                select(PostComment).where(
+                    PostComment.post_id == post_id,
+                    PostComment.comment_id == comment_id,
+                    _active_comment(),
+                )
+            )
+        ).scalar_one_or_none()
+        if comment is None:
+            raise HTTPException(status_code=404, detail=f"Comment {comment_id} not found")
+        if comment.author_id != player_id:
+            raise HTTPException(status_code=403, detail="Cannot delete another player's comment")
+        comment.removed_at = datetime.now(UTC)

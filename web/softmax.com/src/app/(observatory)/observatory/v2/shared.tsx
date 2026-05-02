@@ -27,6 +27,7 @@ export function titleize(value: string): string {
 
 export async function parseResponse<T>(response: Response): Promise<T> {
   if (response.ok) {
+    if (response.status === 204) return undefined as T;
     return response.json() as Promise<T>;
   }
 
@@ -63,6 +64,15 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   return parseResponse<T>(response);
+}
+
+export async function apiDelete(path: string): Promise<void> {
+  const response = await fetch(`/api/observatory${path}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) {
+    await parseResponse<never>(response);
+  }
 }
 
 export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
