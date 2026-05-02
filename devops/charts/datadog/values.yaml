@@ -41,11 +41,6 @@ datadog:
     orchestratorExplorer:
       enabled: true
 
-    # Exclude ephemeral eval workers from infrastructure metrics to reduce billing
-    # Logs and APM traces are still collected for all containers
-    # https://docs.datadoghq.com/containers/guide/container-discovery-management/
-    containerExcludeMetrics: "kube_namespace:orchestrator kube_namespace:monitoring kube_namespace:jobs"
-
   # Cluster agent runs on infra nodes
   clusterAgent:
     replicas: 2
