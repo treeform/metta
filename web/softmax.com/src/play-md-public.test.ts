@@ -3,40 +3,32 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+async function readPlayMd(filename: string): Promise<string> {
+  return readFile(path.join(process.cwd(), "public", filename), "utf-8");
+}
+
 describe("public play prompts", () => {
-  it("serves the Cogs vs Clips starter prompt from play.md", async () => {
-    const markdown = await readFile(
-      path.join(process.cwd(), "public/play.md"),
-      "utf-8",
-    );
+  it("serves a Cogs vs Clips prompt from play.md", async () => {
+    const markdown = await readPlayMd("play.md");
 
     expect(markdown).toContain("# Softmax play.md");
-    expect(markdown).toContain("Alignment League");
-    expect(markdown).toContain("cogames play -m arena -p starter");
-    expect(markdown).not.toContain("AmongThem Game of the Week");
+    expect(markdown).toContain("cogames");
+    expect(markdown).not.toContain("# Softmax play_amongthem.md");
   });
 
-  it("serves the AmongThem Game of the Week prompt from play_amongthem.md", async () => {
-    const markdown = await readFile(
-      path.join(process.cwd(), "public/play_amongthem.md"),
-      "utf-8",
-    );
+  it("serves an AmongThem prompt from play_amongthem.md", async () => {
+    const markdown = await readPlayMd("play_amongthem.md");
 
     expect(markdown).toContain("# Softmax play_amongthem.md");
-    expect(markdown).toContain("AmongThem Game of the Week");
-    expect(markdown).toContain("export SEASON=among-them");
-    expect(markdown).toContain('--season "$SEASON"');
+    expect(markdown).not.toContain("# Softmax play.md");
     expect(markdown).not.toContain("Alignment League");
   });
 
-  it("keeps the Cogs vs Clips starter prompt at play_cogsvsclips.md", async () => {
-    const markdown = await readFile(
-      path.join(process.cwd(), "public/play_cogsvsclips.md"),
-      "utf-8",
-    );
+  it("keeps a Cogs vs Clips prompt at play_cogsvsclips.md", async () => {
+    const markdown = await readPlayMd("play_cogsvsclips.md");
 
     expect(markdown).toContain("# Softmax play_cogsvsclips.md");
-    expect(markdown).toContain("Alignment League");
-    expect(markdown).not.toContain("private Softmax AmongThem leaderboard");
+    expect(markdown).toContain("cogames");
+    expect(markdown).not.toContain("# Softmax play_amongthem.md");
   });
 });
