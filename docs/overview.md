@@ -333,7 +333,6 @@ and resource-sharing mechanics.
 ### CLI Commands
 
 ```bash
-cogames missions               # Show available missions
 cogames play -m <mission>      # Interactive play
 cogames run -m <mission>       # Run evaluation suite
 cogames submit <policy>        # Submit to leaderboard
@@ -1135,7 +1134,6 @@ metta pytest tests/   # Run tests
 metta lint            # Run linters
 
 # CoGames CLI
-cogames missions
 cogames play -m <mission>
 cogames run -m <mission>
 cogames submit <policy>

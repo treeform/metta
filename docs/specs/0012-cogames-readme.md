@@ -45,11 +45,7 @@ Auto-generated from typer CLI.
 | `cogames tutorial play` | Interactive tutorial to learn game mechanics |
 | `cogames play`          | Play an episode with a policy                |
 | `cogames run`           | Evaluate policies on missions                |
-| `cogames missions`      | List available missions                      |
-| `cogames variants`      | List mission variants/modifiers              |
-| `cogames evals`         | List evaluation mission sets                 |
 | `cogames policies`      | List available policy shorthands             |
-| `cogames make-mission`  | Create custom mission configuration          |
 | `cogames pickup`        | _(upcoming)_                                 |
 | `cogames scrimmage`     | _(upcoming)_                                 |
 
