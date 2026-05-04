@@ -11,7 +11,7 @@ import { formatDate } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 export function GameDetail({ gameId }: { gameId: string }) {
-  const { data, refreshData, setDetailView } = useV2Explorer();
+  const { data, setDetailView } = useV2Explorer();
   const game = data.games.find((g) => g.id === gameId);
 
   const leagues = useMemo(
@@ -48,15 +48,15 @@ export function GameDetail({ gameId }: { gameId: string }) {
       />
 
       <section>
-        <div className="mb-3">
+        <div className="mb-3 border-b border-[var(--border-strong)] pb-1.5">
           <Eyebrow>Leagues ({leagues.length})</Eyebrow>
         </div>
         {leagues.length === 0 ? (
-          <div className="card px-5 py-8 text-center text-[13px] text-[var(--text-muted)] italic">
+          <div className="py-8 text-center text-[13px] text-[var(--text-muted)] italic">
             No leagues for this game.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+          <div>
             {leagues.map((l) => (
               <LeagueCard
                 key={l.id}
@@ -64,7 +64,6 @@ export function GameDetail({ gameId }: { gameId: string }) {
                 divisions={divisionsByLeague.get(l.id) ?? []}
                 onOpenLeague={() => setDetailView({ type: "league", id: l.id })}
                 onOpenDivision={(id) => setDetailView({ type: "division", id })}
-                onSubmitted={() => void refreshData()}
               />
             ))}
           </div>
@@ -72,15 +71,15 @@ export function GameDetail({ gameId }: { gameId: string }) {
       </section>
 
       <section>
-        <div className="mb-3">
+        <div className="mb-3 border-b border-[var(--border-strong)] pb-1.5">
           <Eyebrow>Mods ({mods.length})</Eyebrow>
         </div>
         {mods.length === 0 ? (
-          <div className="card px-5 py-8 text-center text-[13px] text-[var(--text-muted)] italic">
+          <div className="py-8 text-center text-[13px] text-[var(--text-muted)] italic">
             No mods for this game.
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-5">
+          <div className="space-y-0">
             {mods.map((m) => (
               <ModCard
                 key={m.id}
@@ -100,7 +99,7 @@ function ModCard({ mod, onClick }: { mod: ModPublic; onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="card p-5 text-left transition-colors hover:border-[var(--border-strong)]"
+      className="standing-card block w-full text-left"
     >
       <Eyebrow tone="accent">Mod</Eyebrow>
       <div className="mt-1 text-[18px] leading-tight text-[var(--ink)]">
