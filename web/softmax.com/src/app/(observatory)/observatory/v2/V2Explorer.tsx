@@ -9,7 +9,13 @@ import type { PlayerResponse } from "@observatory/lib/api";
 import { AppContext } from "@observatory-app/AppContext";
 
 import { PlayerSelector } from "./components/PlayerSelector";
-import { NavIcon, type NavIconName, PageTitle } from "./components/primitives";
+import {
+  NavIcon,
+  type NavIconName,
+  PageTitle,
+  Skeleton,
+  SkeletonRows,
+} from "./components/primitives";
 import { DivisionDetail } from "./details/DivisionDetail";
 import { EpisodeRequestDetail } from "./details/EpisodeRequestDetail";
 import { GameDetail } from "./details/GameDetail";
@@ -57,11 +63,42 @@ type TabConfig = {
   subtitle: (data: V2ExplorerData | null) => string;
 };
 
-function LoadingSkeleton() {
+function RoundDetailSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div>
+        <Skeleton w={180} h={12} />
+        <Skeleton w={260} h={32} className="mt-4" />
+        <Skeleton w={320} h={13} className="mt-2" />
+      </div>
+      <div className="grid grid-cols-1 gap-12 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <SkeletonRows count={8} />
+        <SkeletonRows count={6} />
+      </div>
+    </div>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div>
+        <Skeleton w={160} h={12} />
+        <Skeleton w={240} h={32} className="mt-4" />
+        <Skeleton w={300} h={13} className="mt-2" />
+      </div>
+      <SkeletonRows count={8} />
+    </div>
+  );
+}
+
+function LoadingSkeleton({ detailType }: { detailType?: DetailView["type"] }) {
+  if (detailType === "round") return <RoundDetailSkeleton />;
+  if (detailType) return <DetailSkeleton />;
+
   const pulse = "animate-pulse rounded bg-[var(--surface-alt)]";
   return (
     <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-6 px-8 py-8 md:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
-      {/* Left: The Moment */}
       <div className="max-w-[620px] min-w-0">
         <div className={`${pulse} mb-1 h-9 w-56`} />
         <div className={`${pulse} mb-6 h-4 w-24`} />
@@ -89,7 +126,6 @@ function LoadingSkeleton() {
           </div>
         </div>
       </div>
-      {/* Right: Your Standings */}
       <div className="min-h-[calc(100dvh-2.75rem-1px-4rem)] min-w-0 border-l border-[var(--border)] pl-6">
         <div className="mb-3 border-b border-[var(--border-strong)] pb-1.5">
           <div className={`${pulse} h-3 w-28`} />
@@ -367,7 +403,7 @@ export function V2Explorer() {
 
   function renderMain() {
     if (loading) {
-      return <LoadingSkeleton />;
+      return <LoadingSkeleton detailType={detailView?.type} />;
     }
     if (!data) {
       return (

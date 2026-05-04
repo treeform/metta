@@ -1,10 +1,10 @@
 "use client";
 
 import clsx from "clsx";
-import { ReactNode } from "react";
+import { ReactNode, useMemo } from "react";
 
 import { TD, TR } from "@observatory/components/Table";
-import type { CompetitionEventPublic } from "@observatory/lib/api";
+import type { CompetitionEventPublic, GamePublic } from "@observatory/lib/api";
 
 export const TAG_COLORS: Record<string, string> = {
   pending: "bg-[var(--amber-soft)] text-[var(--warn)]",
@@ -241,4 +241,23 @@ export function IconLabel({
       {children}
     </span>
   );
+}
+
+export const GAME_COLORS = [
+  "var(--game-1)",
+  "var(--game-2)",
+  "var(--game-3)",
+  "var(--game-4)",
+  "var(--game-5)",
+];
+
+export function useGameColorMap(games: GamePublic[]): Map<string, string> {
+  return useMemo(() => {
+    const sorted = [...games].sort((a, b) => a.name.localeCompare(b.name));
+    const map = new Map<string, string>();
+    sorted.forEach((g, i) =>
+      map.set(g.id, GAME_COLORS[i % GAME_COLORS.length]),
+    );
+    return map;
+  }, [games]);
 }

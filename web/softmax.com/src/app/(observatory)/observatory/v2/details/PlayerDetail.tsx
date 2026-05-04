@@ -68,7 +68,16 @@ export function PlayerDetail({ playerId }: { playerId: string }) {
   return (
     <div className="space-y-6">
       <DetailHeader
-        breadcrumbs={[{ label: name, icon: ICONS.player }]}
+        breadcrumbs={[
+          {
+            label: "You",
+            onClick: () => {
+              setDetailView(null);
+              setActiveTab("you");
+            },
+          },
+          { label: name },
+        ]}
         title={name}
         subtitle={
           <>
@@ -92,54 +101,58 @@ export function PlayerDetail({ playerId }: { playerId: string }) {
         </SectionHeader>
         <Table>
           <TableHeader>
-            <TH>League</TH>
-            <TH>Division</TH>
             <TH>Policy</TH>
-            <TH>Champion</TH>
+            <TH>League / Division</TH>
             <TH>Placed</TH>
+            <TH>Champion</TH>
           </TableHeader>
           <TableBody>
             {activeMemberships.length === 0 ? (
-              <EmptyTableRow message="No active placements." colSpan={5} />
+              <EmptyTableRow message="No active placements." colSpan={4} />
             ) : (
               activeMemberships.map((m) => (
                 <TR key={m.id}>
                   <TD>
+                    <a
+                      href={`/observatory/policies/versions/${m.policy_version.id}`}
+                      className="font-semibold text-[var(--ink)] hover:underline"
+                      style={{ fontFamily: "var(--font-mono)" }}
+                    >
+                      {m.policy_version.label}
+                    </a>
+                  </TD>
+                  <TD>
                     <button
                       type="button"
-                      className="font-medium text-[var(--accent-strong)] hover:underline"
+                      className="text-[var(--accent-strong)] hover:underline"
                       onClick={() => {
                         setActiveTab("leagues");
                         setDetailView({ type: "league", id: m.league.id });
                       }}
                     >
-                      <IconLabel icon={ICONS.league}>{m.league.name}</IconLabel>
+                      {m.league.name}
                     </button>
-                  </TD>
-                  <TD>
+                    <span className="text-[var(--fg-muted)]"> : </span>
                     <button
                       type="button"
-                      className="font-medium text-[var(--accent-strong)] hover:underline"
+                      className="text-[var(--accent-strong)] hover:underline"
                       onClick={() => {
                         setActiveTab("leagues");
                         setDetailView({ type: "division", id: m.division.id });
                       }}
                     >
-                      <IconLabel icon={ICONS.division}>
-                        {m.division.name}
-                      </IconLabel>
+                      {m.division.name}
                     </button>
                   </TD>
-                  <TD>{m.policy_version.label}</TD>
+                  <TD className="text-[var(--fg-muted)]">
+                    {formatDate(m.start_time)}
+                  </TD>
                   <TD>
                     {m.is_champion ? (
                       <ChampionBadge />
                     ) : (
                       <span className="text-[var(--fg-muted)]">—</span>
                     )}
-                  </TD>
-                  <TD className="text-[var(--fg-muted)]">
-                    {formatDate(m.start_time)}
                   </TD>
                 </TR>
               ))
@@ -162,7 +175,15 @@ export function PlayerDetail({ playerId }: { playerId: string }) {
             ) : (
               policyVersions.map((pv) => (
                 <TR key={pv.policy_version_id}>
-                  <TD>{pv.policy_name}</TD>
+                  <TD>
+                    <a
+                      href={`/observatory/policies/versions/${pv.policy_version_id}`}
+                      className="font-semibold text-[var(--ink)] hover:underline"
+                      style={{ fontFamily: "var(--font-mono)" }}
+                    >
+                      {pv.policy_name}
+                    </a>
+                  </TD>
                   <TD>v{pv.version}</TD>
                   <TD>{formatDate(pv.created_at)}</TD>
                 </TR>
@@ -187,7 +208,15 @@ export function PlayerDetail({ playerId }: { playerId: string }) {
             ) : (
               submissions.map((s) => (
                 <TR key={s.id}>
-                  <TD>{s.policy_version.label}</TD>
+                  <TD>
+                    <a
+                      href={`/observatory/policies/versions/${s.policy_version.id}`}
+                      className="font-semibold text-[var(--ink)] hover:underline"
+                      style={{ fontFamily: "var(--font-mono)" }}
+                    >
+                      {s.policy_version.label}
+                    </a>
+                  </TD>
                   <TD>
                     <button
                       type="button"

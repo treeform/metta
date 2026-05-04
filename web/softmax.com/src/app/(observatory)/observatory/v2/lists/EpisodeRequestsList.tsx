@@ -8,7 +8,7 @@ export function EpisodeRequestsList() {
 
   if (data.episodeRequests.length === 0) {
     return (
-      <div className="card px-5 py-8 text-center text-[13px] text-[var(--text-muted)] italic">
+      <div className="py-8 text-center text-[13px] text-[var(--fg-muted)] italic">
         No XP requests yet.
       </div>
     );

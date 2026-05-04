@@ -9,12 +9,13 @@ import type {
 
 import { BreadcrumbItem } from "../components/Breadcrumbs";
 import { DetailHeader } from "../components/DetailHeader";
-import { apiGet, ICONS, StatusTag } from "../shared";
+import { SkeletonRows } from "../components/primitives";
+import { apiGet, StatusTag } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 import { PoolStandings } from "./PoolStandings";
 
 export function PoolDetail({ poolId }: { poolId: string }) {
-  const { data, setDetailView } = useV2Explorer();
+  const { data, setDetailView, setActiveTab } = useV2Explorer();
   const [poolDetail, setPoolDetail] = useState<PoolDetailPublic | null>(null);
   const [episodes, setEpisodes] = useState<V2EpisodeRequestRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,12 +33,7 @@ export function PoolDetail({ poolId }: { poolId: string }) {
     ).then(setEpisodes);
   }, [poolId]);
 
-  if (loading)
-    return (
-      <div className="py-4 text-[12px] text-[var(--fg-muted)]">
-        Loading pool...
-      </div>
-    );
+  if (loading) return <SkeletonRows count={5} />;
   if (!poolDetail) return null;
 
   const poolRow = data.pools.find((p) => p.id === poolId);
@@ -51,34 +47,38 @@ export function PoolDetail({ poolId }: { poolId: string }) {
     ? data.leagues.find((l) => l.id === division.league.id)
     : undefined;
 
-  const crumbs: BreadcrumbItem[] = [];
+  const crumbs: BreadcrumbItem[] = [
+    {
+      label: "Leagues",
+      onClick: () => {
+        setDetailView(null);
+        setActiveTab("leagues");
+      },
+    },
+  ];
   if (league) {
     crumbs.push({
       label: league.game.name,
-      icon: ICONS.game,
       onClick: () => setDetailView({ type: "game", id: league.game.id }),
     });
     crumbs.push({
       label: league.name,
-      icon: ICONS.league,
       onClick: () => setDetailView({ type: "league", id: league.id }),
     });
   }
   if (division) {
     crumbs.push({
       label: division.name,
-      icon: ICONS.division,
       onClick: () => setDetailView({ type: "division", id: division.id }),
     });
   }
   if (round) {
     crumbs.push({
       label: `Round #${round.round_number}`,
-      icon: ICONS.round,
       onClick: () => setDetailView({ type: "round", id: round.id }),
     });
   }
-  crumbs.push({ label: poolDetail.label, icon: ICONS.pool });
+  crumbs.push({ label: poolDetail.label });
 
   return (
     <div>

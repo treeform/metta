@@ -426,6 +426,43 @@ export function DataTable<T>({
   );
 }
 
+export function Skeleton({
+  className,
+  w,
+  h = 14,
+}: {
+  className?: string;
+  w?: number | string;
+  h?: number | string;
+}) {
+  return (
+    <div
+      className={clsx(
+        "animate-pulse rounded bg-[var(--surface-alt)]",
+        className,
+      )}
+      style={{
+        width: typeof w === "number" ? `${w}px` : w,
+        height: typeof h === "number" ? `${h}px` : h,
+      }}
+    />
+  );
+}
+
+export function SkeletonRows({ count = 5 }: { count?: number }) {
+  return (
+    <div className="space-y-3 py-2">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="flex items-center gap-3.5">
+          <Skeleton w={24} h={13} />
+          <Skeleton h={14} className="flex-1" />
+          <Skeleton w={48} h={14} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function SerifHeading({
   level = 2,
   size = 22,

@@ -22,11 +22,11 @@ export function DetailHeader({
       {breadcrumbs && <Breadcrumbs items={breadcrumbs} />}
       <div className="mb-6 flex items-end justify-between gap-4 border-b border-[var(--border)] pb-3">
         <div className="min-w-0">
-          <h1 className="mt-1 text-[32px] leading-none font-[var(--font-serif)] text-[var(--ink)]">
+          <h1 className="mt-4 mb-0 text-[32px] leading-[1.1] font-[var(--font-serif)] text-[var(--ink)]">
             {title}
           </h1>
           {subtitle !== undefined && (
-            <div className="mt-1.5 flex max-w-[720px] flex-wrap items-center gap-3 text-[13px] text-[var(--text-muted)] italic">
+            <div className="flex max-w-[720px] flex-wrap items-center gap-3 text-[13px] text-[var(--text-muted)] italic">
               {subtitle}
             </div>
           )}

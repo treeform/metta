@@ -47,12 +47,14 @@ export function UnifiedLeaderboard({
   maxRows,
   scrollToDivisionId,
   onPlayerClick,
+  onMineFound,
 }: {
   divisions: DivisionPublic[];
   compact?: boolean;
   maxRows?: number;
   scrollToDivisionId?: string | null;
   onPlayerClick?: (playerId: string) => void;
+  onMineFound?: (found: boolean) => void;
 }) {
   const { setDetailView } = useV2Explorer();
   const mineIds = useMineIds();
@@ -110,6 +112,19 @@ export function UnifiedLeaderboard({
     : rows;
   const entryCount = rows.filter((r) => r.type === "entry").length;
 
+  const onMineFoundRef = useRef(onMineFound);
+  onMineFoundRef.current = onMineFound;
+  useEffect(() => {
+    if (!onMineFoundRef.current) return;
+    const found = rows.some(
+      (r) =>
+        r.type === "entry" &&
+        !!r.entry.player_id &&
+        mineIds.has(r.entry.player_id),
+    );
+    onMineFoundRef.current(found);
+  }, [rows, mineIds]);
+
   useEffect(() => {
     if (!scrollToDivisionId) return;
     const el = dividerRefs.current[scrollToDivisionId];
@@ -132,7 +147,10 @@ export function UnifiedLeaderboard({
       ))}
       <div
         ref={containerRef}
-        className={clsx("overflow-y-auto", compact && "max-h-[320px]")}
+        className={clsx(
+          "overflow-x-hidden overflow-y-auto",
+          compact && "max-h-[320px]",
+        )}
       >
         {entryCount === 0 ? (
           <div className="py-8 text-center text-[13px] text-[var(--text-muted)] italic">
@@ -141,7 +159,7 @@ export function UnifiedLeaderboard({
           </div>
         ) : (
           <div>
-            <div className="flex items-baseline gap-3.5 border-b border-[var(--fg)] pb-1 text-[11px] font-medium tracking-[0.05em] text-[var(--fg-muted)] uppercase">
+            <div className="flex items-baseline gap-3.5 border-b border-[var(--border-strong)] pb-1 text-[11px] font-medium tracking-[0.05em] text-[var(--fg-muted)] uppercase">
               <span className="w-6 shrink-0 text-right">#</span>
               <span className="min-w-0 flex-1">Player</span>
               <span className="shrink-0 tabular-nums">Score</span>
@@ -163,27 +181,66 @@ export function UnifiedLeaderboard({
               }
               const e = row.entry;
               const isMine = !!e.player_id && mineIds.has(e.player_id);
+              const medalColor =
+                e.globalRank === 1
+                  ? "var(--ink-gold)"
+                  : e.globalRank === 2
+                    ? "var(--fg-subtle)"
+                    : e.globalRank === 3
+                      ? "var(--ink-terracotta)"
+                      : undefined;
               return (
                 <div
                   key={e.player_id ?? `row-${i}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={(ev) => {
+                    if ((ev.target as HTMLElement).closest("a, button")) return;
+                    if (e.player_id) handlePlayerClick(e.player_id);
+                  }}
+                  onKeyDown={(ev) => {
+                    if (ev.key === "Enter" || ev.key === " ") {
+                      ev.preventDefault();
+                      if (e.player_id) handlePlayerClick(e.player_id);
+                    }
+                  }}
                   className={clsx(
-                    "flex items-baseline gap-3.5 border-b border-[rgba(0,0,0,0.06)] py-[5px] text-[14px]",
-                    isMine && "row-mine rounded-sm px-1",
+                    "group/row flex cursor-pointer items-baseline gap-3.5 border-b border-[rgba(0,0,0,0.06)] py-[5px] text-[14px] transition-colors hover:bg-[var(--surface-alt)]",
+                    isMine && "row-mine",
                   )}
+                  style={{
+                    opacity: isMine
+                      ? 0.9
+                      : e.globalRank <= 10
+                        ? 0.9
+                        : Math.max(0.65, 0.9 - (e.globalRank - 10) * 0.025),
+                  }}
                 >
-                  <span className="w-6 shrink-0 text-right text-[13px] text-[var(--fg-muted)] tabular-nums">
+                  <span
+                    className="w-6 shrink-0 text-right text-[13px] tabular-nums"
+                    style={{
+                      color: medalColor ?? "var(--fg-muted)",
+                      fontWeight: medalColor ? 700 : undefined,
+                    }}
+                  >
                     {e.globalRank}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      e.player_id && handlePlayerClick(e.player_id)
-                    }
-                    className="min-w-0 flex-1 truncate text-left font-[var(--font-serif)] text-[var(--fg)] hover:underline"
+                  <span className="min-w-0 flex-1 truncate text-left">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        e.player_id && handlePlayerClick(e.player_id)
+                      }
+                      className="mine-name font-[var(--font-serif)] hover:underline"
+                      style={{ color: medalColor ?? "var(--fg)" }}
+                    >
+                      {e.player_name ?? e.player_id?.slice(0, 8) ?? "—"}
+                    </button>
+                  </span>
+                  <span
+                    className="shrink-0 tabular-nums"
+                    style={{ color: medalColor ?? "var(--fg)" }}
                   >
-                    {e.player_name ?? e.player_id?.slice(0, 8) ?? "—"}
-                  </button>
-                  <span className="shrink-0 text-[var(--fg)] tabular-nums">
                     {e.avg_score.toFixed(2)}
                   </span>
                 </div>

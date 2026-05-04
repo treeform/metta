@@ -61,7 +61,10 @@
   background: var(--surface-alt);
 }
 .observatory-v2 .row-mine {
-  background: var(--accent-soft);
+  font-weight: 700;
+}
+.observatory-v2 .row-mine .mine-name {
+  font-size: 1.05em;
 }
 
 .observatory-v2 .match {
@@ -281,4 +284,21 @@
 }
 .observatory-v2 .ladder-neutral {
   color: var(--fg-subtle);
+}
+
+.observatory-v2 .ink-strikethrough {
+  position: relative;
+}
+.observatory-v2 .ink-strikethrough::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 30%;
+  height: 8px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='8'%3E%3Cpath d='M0 4 Q5 1 10 4 T20 4 T30 4 T40 4 T50 4 T60 4' fill='none' stroke='%23888888' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E")
+    repeat-x;
+  background-size: 60px 8px;
+  pointer-events: none;
+  opacity: 0.65;
 }

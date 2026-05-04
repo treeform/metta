@@ -21,7 +21,7 @@ import {
 import { useV2Explorer } from "../V2ExplorerContext";
 
 export function ModDetail({ modId }: { modId: string }) {
-  const { data, setDetailView } = useV2Explorer();
+  const { data, setDetailView, setActiveTab } = useV2Explorer();
   const mod = data.mods.find((m) => m.id === modId);
   if (!mod) return null;
 
@@ -34,11 +34,17 @@ export function ModDetail({ modId }: { modId: string }) {
       <DetailHeader
         breadcrumbs={[
           {
+            label: "Leagues",
+            onClick: () => {
+              setDetailView(null);
+              setActiveTab("leagues");
+            },
+          },
+          {
             label: mod.game.name,
-            icon: ICONS.game,
             onClick: () => setDetailView({ type: "game", id: mod.game.id }),
           },
-          { label: mod.name, icon: ICONS.mod },
+          { label: mod.name },
         ]}
         title={mod.name}
         subtitle={

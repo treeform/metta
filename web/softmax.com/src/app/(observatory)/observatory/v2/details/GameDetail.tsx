@@ -6,13 +6,13 @@ import type { DivisionPublic, ModPublic } from "@observatory/lib/api";
 
 import { DetailHeader } from "../components/DetailHeader";
 import { LeagueCard } from "../components/LeagueCard";
-import { Eyebrow } from "../components/primitives";
-import { formatDate } from "../shared";
+import { useGameColorMap } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 export function GameDetail({ gameId }: { gameId: string }) {
-  const { data, setDetailView } = useV2Explorer();
+  const { data, setDetailView, setActiveTab } = useV2Explorer();
   const game = data.games.find((g) => g.id === gameId);
+  const gameColorMap = useGameColorMap(data.games);
 
   const leagues = useMemo(
     () => (game ? data.leagues.filter((l) => l.game.id === game.id) : []),
@@ -35,90 +35,78 @@ export function GameDetail({ gameId }: { gameId: string }) {
 
   if (!game) return null;
 
+  const gameColor = gameColorMap.get(game.id) ?? "var(--game-1)";
+  const modNames = mods.map((m) => m.name).join(", ");
+  const subtitleParts = [
+    `${leagues.length} league${leagues.length !== 1 ? "s" : ""}`,
+    modNames,
+  ].filter(Boolean);
+
   return (
     <div className="space-y-6">
       <DetailHeader
+        breadcrumbs={[
+          {
+            label: "Leagues",
+            onClick: () => {
+              setDetailView(null);
+              setActiveTab("leagues");
+            },
+          },
+          { label: game.name },
+        ]}
         title={game.name}
-        subtitle={
-          <>
-            {game.slug} · owner {game.owner_user_id} · created{" "}
-            {formatDate(game.created_at)}
-          </>
-        }
+        subtitle={subtitleParts.join(" · ")}
       />
 
-      <section>
-        <div className="mb-3 border-b border-[var(--border-strong)] pb-1.5">
-          <Eyebrow>Leagues ({leagues.length})</Eyebrow>
+      {mods.length > 1 && (
+        <div className="flex flex-wrap gap-3">
+          {mods.map((m) => (
+            <ModChip
+              key={m.id}
+              mod={m}
+              onClick={() => setDetailView({ type: "mod", id: m.id })}
+            />
+          ))}
         </div>
-        {leagues.length === 0 ? (
-          <div className="py-8 text-center text-[13px] text-[var(--text-muted)] italic">
-            No leagues for this game.
-          </div>
-        ) : (
-          <div>
-            {leagues.map((l) => (
-              <LeagueCard
-                key={l.id}
-                league={l}
-                divisions={divisionsByLeague.get(l.id) ?? []}
-                onOpenLeague={() => setDetailView({ type: "league", id: l.id })}
-                onOpenDivision={(id) => setDetailView({ type: "division", id })}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+      )}
 
-      <section>
-        <div className="mb-3 border-b border-[var(--border-strong)] pb-1.5">
-          <Eyebrow>Mods ({mods.length})</Eyebrow>
+      {leagues.length === 0 ? (
+        <div className="py-8 text-center text-[13px] text-[var(--fg-muted)] italic">
+          No leagues for this game.
         </div>
-        {mods.length === 0 ? (
-          <div className="py-8 text-center text-[13px] text-[var(--text-muted)] italic">
-            No mods for this game.
-          </div>
-        ) : (
-          <div className="space-y-0">
-            {mods.map((m) => (
-              <ModCard
-                key={m.id}
-                mod={m}
-                onClick={() => setDetailView({ type: "mod", id: m.id })}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+      ) : (
+        <div className="space-y-6">
+          {leagues.map((l) => (
+            <LeagueCard
+              key={l.id}
+              league={l}
+              divisions={divisionsByLeague.get(l.id) ?? []}
+              onOpenLeague={() => setDetailView({ type: "league", id: l.id })}
+              onOpenDivision={(id) => setDetailView({ type: "division", id })}
+              gameColor={gameColor}
+              barColor={gameColor}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-function ModCard({ mod, onClick }: { mod: ModPublic; onClick: () => void }) {
+function ModChip({ mod, onClick }: { mod: ModPublic; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="standing-card block w-full text-left"
+      className="text-[12px] font-semibold text-[var(--accent-strong)] hover:underline"
     >
-      <Eyebrow tone="accent">Mod</Eyebrow>
-      <div className="mt-1 text-[18px] leading-tight text-[var(--ink)]">
-        {mod.name}
-      </div>
-      <div
-        className="text-[11.5px] text-[var(--fg-muted)]"
-        style={{ fontFamily: "var(--font-mono)" }}
-      >
-        {mod.slug}
-      </div>
-      {mod.description ? (
-        <p className="mt-2 text-[13px] text-[var(--text-muted)] italic">
+      {mod.name}
+      {mod.description && (
+        <span className="ml-1.5 font-normal text-[var(--fg-muted)] italic">
           {mod.description}
-        </p>
-      ) : null}
-      <div className="mt-3 border-t border-[var(--border)] pt-3 text-[11.5px] text-[var(--fg-muted)]">
-        Created {formatDate(mod.created_at)}
-      </div>
+        </span>
+      )}
     </button>
   );
 }

@@ -15,6 +15,7 @@ import { isDevMode } from "@observatory/config";
 import type { RoundDetailPublic } from "@observatory/lib/api";
 
 import { CommissionerHint } from "./components/CommissionerHint";
+import { SkeletonRows } from "./components/primitives";
 import { apiGet, apiPost, Field, StatusTag } from "./shared";
 import type { V2ExplorerData } from "./types";
 import { useV2Explorer } from "./V2ExplorerContext";
@@ -114,9 +115,7 @@ export function RoundDetailInline({ roundId }: { roundId: string }) {
   }, [roundId]);
 
   if (loading) {
-    return (
-      <div className="py-2 text-[12px] text-[var(--fg-muted)]">Loading...</div>
-    );
+    return <SkeletonRows count={3} />;
   }
   if (!detail) return null;
 

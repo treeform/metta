@@ -17,14 +17,27 @@ import { EpisodeWithTags, JobRequest } from "@observatory/lib/repo";
 import { BreadcrumbItem } from "../components/Breadcrumbs";
 import { DetailHeader } from "../components/DetailHeader";
 import { EpisodeCard } from "../components/EpisodeCard";
-import { formatDate, formatOptional, ICONS, StatusTag } from "../shared";
+import type { V2EpisodeRequestRow } from "@observatory/lib/api";
+
+import { apiGet, formatDate, formatOptional, StatusTag } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
   const { data, setDetailView } = useV2Explorer();
   const { repo, isSoftmaxTeamMember } = use(AppContext);
 
-  const request = data.episodeRequests.find((r) => r.id === requestId);
+  const cachedRequest = data.episodeRequests.find((r) => r.id === requestId);
+  const [fetchedRequest, setFetchedRequest] =
+    useState<V2EpisodeRequestRow | null>(null);
+
+  useEffect(() => {
+    if (cachedRequest) return;
+    void apiGet<V2EpisodeRequestRow>(`/v2/episode-requests/${requestId}`).then(
+      setFetchedRequest,
+    );
+  }, [requestId, cachedRequest]);
+
+  const request = cachedRequest ?? fetchedRequest;
   const episodeId = request?.episode_id ?? null;
   const jobId = request?.job_id ?? null;
 
@@ -107,21 +120,18 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
   if (context?.game) {
     crumbs.push({
       label: context.game.name,
-      icon: ICONS.game,
       onClick: () => setDetailView({ type: "game", id: context.game!.id }),
     });
   }
   if (context?.league) {
     crumbs.push({
       label: context.league.name,
-      icon: ICONS.league,
       onClick: () => setDetailView({ type: "league", id: context.league!.id }),
     });
   }
   if (context?.division) {
     crumbs.push({
       label: context.division.name,
-      icon: ICONS.division,
       onClick: () =>
         setDetailView({ type: "division", id: context.division!.id }),
     });
@@ -129,18 +139,16 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
   if (context?.round) {
     crumbs.push({
       label: `Round #${context.round.round_number}`,
-      icon: ICONS.round,
       onClick: () => setDetailView({ type: "round", id: context.round!.id }),
     });
   }
   if (context?.pool) {
     crumbs.push({
       label: context.pool.label,
-      icon: ICONS.pool,
       onClick: () => setDetailView({ type: "pool", id: context.pool!.id }),
     });
   }
-  crumbs.push({ label: "Episode", icon: ICONS.episode });
+  crumbs.push({ label: "Episode" });
 
   return (
     <div className="space-y-6">
@@ -219,9 +227,7 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
               request.mod_name === "Among Them" ? "bitworld" : "mettascope"
             }
             downloadUrl={
-              isSoftmaxTeamMember && jobId
-                ? `/api/observatory/jobs/${jobId}/artifacts/replay`
-                : null
+              jobId ? `/api/observatory/jobs/${jobId}/artifacts/replay` : null
             }
           />
         ) : episodeLoading ? (
