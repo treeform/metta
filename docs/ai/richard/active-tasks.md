@@ -97,7 +97,7 @@ more Mettagrid-based games, not just the current CogsGuard-centric setup, can be
 season. That likely means new missions/games on the CoGames side plus season or commissioner work on the Observatory
 side.
 
-Repo signals: `packages/cogames/MAKING_A_COGAME.md`, `packages/cogames/README.md`,
+Repo signals: `packages/mettagrid/docs/making_a_cogame.md`, `packages/cogames/README.md`,
 `app_backend/src/metta/app_backend/routes/tournament_routes.py`, `docs/specs/0020-season-versions.md`
 
 ### [Pull out the make game skills](https://app.asana.com/1/1209016784099267/task/1213602184360701)
@@ -111,7 +111,7 @@ helpers instead of leaving it buried in docs and game-specific code. Another pla
 game-construction abstractions out of one specific project and making them generic, but either way the theme looks like
 codifying game-building as a reusable capability.
 
-Repo signals: `packages/cogames/MAKING_A_COGAME.md`, `docs/ai/skills.md`, `skills/`
+Repo signals: `packages/mettagrid/docs/making_a_cogame.md`, `docs/ai/skills.md`, `skills/`
 
 ## Thread-roadmap backlog and adjacent surfaces
 
