@@ -341,6 +341,125 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
     assert env_config.config["server_config"]["imposterCount"] == 2
 
 
+def test_v2_seeded_among_them_league_schedules_bitworld_dispatch_jobs(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+) -> None:
+    asyncio.run(seed_v2())
+
+    async def load_seeded_graph() -> dict[str, str]:
+        async with db_session(read_only=True) as session:
+            game = (await session.execute(select(Game).where(Game.slug == "among-them"))).scalar_one()
+            mod = (
+                await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "among-them"))
+            ).scalar_one()
+            league = (await session.execute(select(League).where(League.slug == "among-them-internal"))).scalar_one()
+            division = (
+                await session.execute(
+                    select(Division).where(Division.league_id == league.id, Division.name == "Practice")
+                )
+            ).scalar_one()
+            env_config = (
+                await session.execute(
+                    select(MettagridEnvConfig)
+                    .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
+                    .where(ModEnvConfig.mod_id == mod.id)
+                )
+            ).scalar_one()
+            return {
+                "league_id": str(league.league_id),
+                "division_id": str(division.division_id),
+                "env_config_id": str(env_config.id),
+            }
+
+    graph = asyncio.run(load_seeded_graph())
+    policy_version_ids = [
+        asyncio.run(_create_policy_version(f"among-them-user-{owner_index}"))["policy_version_id"]
+        for owner_index in range(8)
+    ]
+
+    for policy_version_id in policy_version_ids:
+        membership = test_client.post(
+            "/v2/league-policy-memberships",
+            headers=softmax_headers,
+            json={
+                "league_id": graph["league_id"],
+                "division_id": graph["division_id"],
+                "policy_version_id": policy_version_id,
+                "is_champion": True,
+            },
+        )
+        assert membership.status_code == 200, membership.text
+
+    assert asyncio.run(run_round_runner_once()) == 1
+
+    rounds = test_client.get(f"/v2/rounds?division_id={graph['division_id']}", headers=softmax_headers)
+    assert rounds.status_code == 200, rounds.text
+    round_entries = rounds.json()["entries"]
+    assert len(round_entries) == 1
+
+    detail = test_client.get(f"/v2/rounds/{round_entries[0]['id']}", headers=softmax_headers)
+    assert detail.status_code == 200, detail.text
+    round_detail = detail.json()
+    assert round_detail["status"] == "running"
+    assert len(round_detail["pools"]) == 2
+    assert round_detail["pools"][0]["config"]["min_episodes_per_entrant"] == 3
+    assert round_detail["pools"][0]["config"]["top_k"] == 8
+    assert round_detail["pools"][1]["config"]["num_episodes"] == 5
+
+    async def load_created_requests_and_jobs() -> list[tuple[EpisodeRequest, JobRequest]]:
+        async with db_session(read_only=True) as session:
+            round_row = (
+                await session.execute(select(Round).where(Round.round_id == round_entries[0]["id"]))
+            ).scalar_one()
+            pools = (
+                (
+                    await session.execute(
+                        select(PolicyPool).where(PolicyPool.round_id == round_row.id).order_by(PolicyPool.pool_index)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(pools) == 2
+            assert str(pools[0].env_config_id) == graph["env_config_id"]
+
+            ep_requests = (
+                (
+                    await session.execute(
+                        select(EpisodeRequest)
+                        .where(EpisodeRequest.pool_id == pools[0].id)
+                        .order_by(EpisodeRequest.job_index)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(ep_requests) == 3
+            assert all(ep_request.job_request_id is not None for ep_request in ep_requests)
+            job_ids = [ep_request.job_request_id for ep_request in ep_requests]
+            jobs = (await session.execute(select(JobRequest).where(JobRequest.id.in_(job_ids)))).scalars().all()
+            job_by_id = {job.id: job for job in jobs}
+            return [(ep_request, job_by_id[ep_request.job_request_id]) for ep_request in ep_requests]
+
+    for ep_request, job in asyncio.run(load_created_requests_and_jobs()):
+        assert ep_request.job_index is not None
+        expected_assignments = [(position + ep_request.job_index) % 8 for position in range(8)]
+        assert job.status == JobStatus.dispatched
+        assert job.idempotency_key == episode_request_idempotency_key(ep_request.id)
+        assert job.job["assignments"] == expected_assignments
+        assert job.job["policy_uris"] == [
+            f"metta://policy/{policy_version_id}" for policy_version_id in policy_version_ids
+        ]
+        assert job.job["seed"] == ep_request.seed
+        assert job.job["episode_tags"] == {"pool_id": str(ep_request.pool_id)}
+        assert job.job["game_engine"] == "bitworld"
+        assert job.job["env"]["game_engine"] == "bitworld"
+        assert job.job["env"]["game_name"] == "among_them"
+        assert job.job["env"]["num_players"] == 8
+        assert job.job["env"]["server_config"]["imposterCount"] == 2
+
+
 def test_v2_external_users_only_see_public_league_uploads(
     test_client: TestClient,
     softmax_headers: dict[str, str],
