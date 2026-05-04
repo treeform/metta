@@ -1,78 +1,79 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
-import {
-  Table,
-  TableBody,
-  TableHeader,
-  TD,
-  TH,
-  TR,
-} from "@observatory/components/Table";
 import type { LeaderboardEntryPublic } from "@observatory/lib/api";
 
-import { apiGet, SectionHeader } from "../shared";
+import { useDivisionLeaderboard } from "../hooks/useDivisionLeaderboard";
 import { useV2Explorer } from "../V2ExplorerContext";
 
-export function DivisionLeaderboard({ divisionId }: { divisionId: string }) {
+export function DivisionLeaderboard({
+  divisionId,
+  maxRows,
+}: {
+  divisionId: string;
+  maxRows?: number;
+}) {
   const { setDetailView } = useV2Explorer();
-  const [entries, setEntries] = useState<LeaderboardEntryPublic[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: entries, loading } = useDivisionLeaderboard(divisionId);
 
-  useEffect(() => {
-    setLoading(true);
-    void apiGet<LeaderboardEntryPublic[]>(
-      `/v2/divisions/${divisionId}/leaderboard`,
-    ).then((data) => {
-      setEntries(data);
-      setLoading(false);
-    });
-  }, [divisionId]);
-
-  if (loading)
+  if (loading) {
     return (
-      <div className="py-2 text-[11px] text-[var(--fg-muted)]">
+      <div className="py-4 text-[12px] text-[var(--fg-muted)] italic">
         Loading leaderboard...
       </div>
     );
-  if (entries.length === 0) return null;
+  }
+
+  const sorted = [...(entries ?? [])].sort((a, b) => b.avg_score - a.avg_score);
+  const display = maxRows ? sorted.slice(0, maxRows) : sorted;
+
+  if (display.length === 0) {
+    return (
+      <div className="py-8 text-center text-[13px] text-[var(--text-muted)] italic">
+        No completed rounds yet. Standings appear after the first round
+        completes.
+      </div>
+    );
+  }
 
   return (
     <div>
-      <SectionHeader>Leaderboard</SectionHeader>
-      <Table>
-        <TableHeader>
-          <TH>#</TH>
-          <TH>Player</TH>
-          <TH>Avg Score</TH>
-          <TH>Rounds</TH>
-        </TableHeader>
-        <TableBody>
-          {entries.map((e, i) => (
-            <TR key={e.player_id ?? `row-${i}`}>
-              <TD className="font-bold">{i + 1}</TD>
-              <TD className="font-medium">
-                {e.player_id && e.player_name ? (
-                  <button
-                    type="button"
-                    className="text-[var(--accent-strong)] hover:underline"
-                    onClick={() =>
-                      setDetailView({ type: "player", id: e.player_id! })
-                    }
-                  >
-                    {e.player_name}
-                  </button>
-                ) : (
-                  <span className="text-[var(--fg-muted)]">—</span>
-                )}
-              </TD>
-              <TD>{e.avg_score.toFixed(4)}</TD>
-              <TD>{e.rounds_played}</TD>
-            </TR>
-          ))}
-        </TableBody>
-      </Table>
+      <div className="flex items-baseline gap-3.5 border-b border-[var(--fg)] pb-1 text-[11px] font-medium tracking-[0.05em] text-[var(--fg-muted)] uppercase">
+        <span className="w-6 shrink-0 text-right">#</span>
+        <span className="min-w-0 flex-1">Player</span>
+        <span className="w-16 shrink-0 text-right tabular-nums">Score</span>
+        <span className="w-12 shrink-0 text-right tabular-nums">Rounds</span>
+      </div>
+      {display.map((e: LeaderboardEntryPublic, i: number) => (
+        <div
+          key={e.player_id ?? `row-${i}`}
+          className="flex items-baseline gap-3.5 border-b border-[rgba(0,0,0,0.06)] py-[5px] text-[14px]"
+        >
+          <span className="w-6 shrink-0 text-right text-[13px] text-[var(--fg-muted)] tabular-nums">
+            {i + 1}
+          </span>
+          {e.player_id && e.player_name ? (
+            <button
+              type="button"
+              onClick={() =>
+                setDetailView({ type: "player", id: e.player_id! })
+              }
+              className="min-w-0 flex-1 truncate text-left font-[var(--font-serif)] text-[var(--fg)] hover:underline"
+            >
+              {e.player_name}
+            </button>
+          ) : (
+            <span className="min-w-0 flex-1 truncate font-[var(--font-serif)] text-[var(--fg-muted)]">
+              {e.player_id?.slice(0, 8) ?? "—"}
+            </span>
+          )}
+          <span className="w-16 shrink-0 text-right text-[var(--fg)] tabular-nums">
+            {e.avg_score.toFixed(2)}
+          </span>
+          <span className="w-12 shrink-0 text-right text-[12px] text-[var(--fg-muted)] tabular-nums">
+            {e.rounds_played}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import {
   Table,
@@ -12,6 +12,7 @@ import {
 } from "@observatory/components/Table";
 
 import { DetailHeader } from "../components/DetailHeader";
+import { DivisionTabs } from "../components/DivisionTabs";
 import { UnifiedLeaderboard } from "../components/UnifiedLeaderboard";
 import { SubmitPolicyForm } from "../components/SubmitPolicyForm";
 import {
@@ -25,6 +26,9 @@ import { useV2Explorer } from "../V2ExplorerContext";
 
 export function LeagueDetail({ leagueId }: { leagueId: string }) {
   const { data, refreshData, setDetailView, setActiveTab } = useV2Explorer();
+  const [scrollToDivisionId, setScrollToDivisionId] = useState<string | null>(
+    null,
+  );
 
   const league = data.leagues.find((l) => l.id === leagueId);
 
@@ -133,7 +137,33 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
               No divisions configured.
             </div>
           ) : (
-            <UnifiedLeaderboard divisions={leagueDivisions} />
+            <>
+              {leagueDivisions.length > 1 && (
+                <DivisionTabs
+                  divisions={leagueDivisions}
+                  selectedId={scrollToDivisionId}
+                  onSelect={setScrollToDivisionId}
+                />
+              )}
+              <UnifiedLeaderboard
+                divisions={leagueDivisions}
+                scrollToDivisionId={scrollToDivisionId}
+              />
+              <div className="mt-4 flex flex-wrap gap-3 border-t border-[var(--border)] pt-3">
+                {leagueDivisions.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() =>
+                      setDetailView({ type: "division", id: d.id })
+                    }
+                    className="text-[12px] font-semibold text-[var(--accent-strong)] hover:underline"
+                  >
+                    {d.name} Division &rarr;
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </section>
 
