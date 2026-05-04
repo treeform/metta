@@ -149,6 +149,14 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
     });
   }
   crumbs.push({ label: "Episode" });
+  const jobGameEngine = jobs[0]?.job.game_engine as string | undefined;
+  const replayViewer =
+    jobGameEngine === "bitworld" ||
+    episode?.tags.game?.startsWith("bitworld_") ||
+    request.env_config_name?.startsWith("bitworld_") ||
+    request.mod_name === "Among Them"
+      ? "bitworld"
+      : "mettascope";
 
   return (
     <div className="space-y-6">
@@ -223,9 +231,7 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
         (episode ? (
           <ReplayViewer
             replayUrl={episode.replay_url}
-            viewer={
-              request.mod_name === "Among Them" ? "bitworld" : "mettascope"
-            }
+            viewer={replayViewer}
             downloadUrl={
               jobId ? `/api/observatory/jobs/${jobId}/artifacts/replay` : null
             }

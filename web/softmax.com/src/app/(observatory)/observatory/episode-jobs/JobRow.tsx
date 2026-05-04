@@ -2,6 +2,7 @@
 import { FC, useCallback, useEffect, useRef, useState } from "react";
 
 import {
+  ReplayViewer,
   bitWorldReplayViewerUrl,
   normalizeReplayUrl,
 } from "@observatory/components/ReplayViewer";
@@ -266,6 +267,7 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
   const episodeId = job.result?.episode_id as string | undefined;
   const isBitWorldJob =
     (job.job?.game_engine as string | undefined) === "bitworld";
+  const replayViewer = isBitWorldJob ? "bitworld" : "mettascope";
   const replayHref = isBitWorldJob
     ? bitWorldReplayViewerUrl(job.episode?.replay_url)
     : normalizeReplayUrl(job.episode?.replay_url);
@@ -930,6 +932,20 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                   )}
                 </LabelValueTable>
               </div>
+            </div>
+          </TD>
+        </TR>
+      )}
+      {expanded && job.episode?.replay_url && (
+        <TR>
+          <TD colSpan={8} className="!p-2">
+            <div className="bg-surface-alt border-border rounded border p-3">
+              <ReplayViewer
+                replayUrl={job.episode.replay_url}
+                label="Replay"
+                viewer={replayViewer}
+                height={560}
+              />
             </div>
           </TD>
         </TR>
