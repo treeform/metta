@@ -402,25 +402,6 @@ class SeasonSummary(BaseModel):
         season_name: str,
         pools_by_name: dict[str, Pool] | None = None,
     ) -> "SeasonSummary":
-        if season_name not in tournament_registry.SEASONS:
-            return cls(
-                id=season.id,
-                name=season_name,
-                display_name=season_name,
-                version=season.version,
-                canonical=season.canonical,
-                summary="",
-                entry_pool=None,
-                leaderboard_pool=None,
-                is_default=False,
-                status=season.implied_status,
-                compat_version=season.compat_version,
-                created_at=season.created_at.isoformat(),
-                public=season.public,
-                tournament_type=season.tournament_type,
-                pools=[],
-            )
-
         commissioner = await build_commissioner(season_name, season_id=season.id)
         desc = commissioner.description_for_version(season.version)
         db_pools = pools_by_name or {}
@@ -759,6 +740,7 @@ def create_tournament_router() -> APIRouter:
         session: AsyncSession = Depends(get_session),
     ) -> list[SeasonSummary]:
         query = select(Season).where(col(Season.canonical).is_(True)).where(col(Season.hidden).is_(False))
+        query = query.where(col(Season.name).in_(sorted(tournament_registry.SEASONS)))
         if not can_access_team_routes(user):
             query = query.where(col(Season.public).is_(True))
         seasons = (await session.execute(query)).scalars().all()

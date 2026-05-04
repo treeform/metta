@@ -593,7 +593,7 @@ class TestTournamentRouteSmoke:
         softmax_headers: dict,
     ):
         async with db_session() as session:
-            removed_season = Season(name="among-them", canonical=True, public=True, hidden=True)
+            removed_season = Season(name="removed-season", canonical=True, public=True)
             visible_season = Season(name="beta-cvc", canonical=True, public=True)
             session.add(removed_season)
             session.add(visible_season)
@@ -603,8 +603,30 @@ class TestTournamentRouteSmoke:
         assert list_response.status_code == 200
         assert {season["name"] for season in list_response.json()} == {"beta-cvc"}
 
-        direct_response = test_client.get("/tournament/seasons/among-them", headers=softmax_headers)
+        direct_response = test_client.get("/tournament/seasons/removed-season", headers=softmax_headers)
         assert direct_response.status_code == 404
+
+    @pytest.mark.asyncio
+    async def test_among_them_season_is_registered_and_available_directly(
+        self,
+        test_client: TestClient,
+        softmax_headers: dict,
+    ):
+        async with db_session() as session:
+            season = Season(name="among-them", canonical=True, public=False, compat_version="0.26")
+            session.add(season)
+            await session.flush()
+
+        direct_response = test_client.get("/tournament/seasons/among-them", headers=softmax_headers)
+        assert direct_response.status_code == 200
+        body = direct_response.json()
+        assert body["name"] == "among-them"
+        assert body["display_name"] == "Among Them"
+        assert body["entry_pool"] == "competition"
+        assert body["leaderboard_pool"] == "competition"
+        assert body["compat_version"] == "0.26"
+        assert body["public"] is False
+        assert [pool["name"] for pool in body["pools"]] == ["competition"]
 
     @pytest.mark.asyncio
     async def test_list_available_compat_versions(self, test_client: TestClient):

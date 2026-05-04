@@ -1,3 +1,4 @@
+from metta.app_backend.tournament.commissioners.among_them import AmongThemCommissioner
 from metta.app_backend.tournament.commissioners.base import CommissionerBase
 from metta.app_backend.tournament.commissioners.beta import BetaCommissioner
 from metta.app_backend.tournament.commissioners.beta_cogsguard import BetaCogsguardCommissioner
@@ -14,6 +15,7 @@ from metta.app_backend.tournament.commissioners.teams.small import (
 from metta.app_backend.tournament.settings import settings
 
 _ENABLED_SEASON_COMMISSIONERS: list[type[CommissionerBase]] = [
+    AmongThemCommissioner,
     BetaCommissioner,
     BetaCogsguardCommissioner,
     BetaCvcCommissioner,
