@@ -10,12 +10,17 @@ from cogames_agents.policy.bitworld_among_them import (
     TASK_ICON_TARGET_X_OFFSET,
     TASK_ICON_TARGET_Y_OFFSET,
     TASK_ICON_TEMPLATE,
+    BitWorldAmongThemBeaconPolicy,
     BitWorldAmongThemChampionPolicy,
+    BitWorldAmongThemCircuitSentinelPolicy,
     BitWorldAmongThemCyborgPolicy,
     BitWorldAmongThemNativeAcePolicy,
     BitWorldAmongThemNotTooDumbPolicy,
+    BitWorldAmongThemPathfinderPolicy,
     BitWorldAmongThemScoutPolicy,
     BitWorldAmongThemSignalRunnerPolicy,
+    BitWorldAmongThemSleuthPolicy,
+    BitWorldAmongThemTaskMarshalPolicy,
 )
 from pytest import MonkeyPatch
 
@@ -96,6 +101,10 @@ class _FakeNimCore:
     def role(self, agent_id: int) -> int:
         del agent_id
         return self.role_value
+
+    def debug_stats(self, agent_id: int) -> dict[str, float]:
+        del agent_id
+        return {"interstitial": 1.0}
 
 
 def test_bitworld_among_them_scout_moves_to_visible_task_icon() -> None:
@@ -461,6 +470,110 @@ def test_bitworld_among_them_signal_runner_short_name_resolves() -> None:
     )
 
 
+def test_bitworld_among_them_beacon_remembers_lost_radar() -> None:
+    policy = BitWorldAmongThemBeaconPolicy(_bitworld_policy_env_info())
+    observations = np.full((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), 3, dtype=np.uint8)
+    observations[0, -1, 0, 0] = 8
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+    assert actions[0] == bitworld_action_index(encode_buttons(("up", "left", "a")))
+
+    observations[...] = 3
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("up", "left", "a")))
+
+
+def test_bitworld_among_them_beacon_votes_skip_and_chats_on_interstitial() -> None:
+    policy = BitWorldAmongThemBeaconPolicy(_bitworld_policy_env_info())
+    observations = np.zeros((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("right",)))
+    assert policy.bitworld_chat_messages([0]) == ["doing tasks; skip unless sus"]
+
+
+def test_bitworld_among_them_beacon_uses_state_task_arrow() -> None:
+    policy = BitWorldAmongThemBeaconPolicy(_bitworld_policy_env_info())
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_PLAYING
+    task_base = among_them.STATE_TASK_FEATURE_OFFSET
+    observations[0, task_base] = among_them.KIND_TASK
+    observations[0, task_base + 3] = among_them.TASK_INCOMPLETE | among_them.TASK_ARROW_VISIBLE
+    observations[0, task_base + 5] = SCREEN_WIDTH - 1
+    observations[0, task_base + 6] = SCREEN_HEIGHT // 2
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("right", "a")))
+
+
+def test_bitworld_among_them_beacon_short_name_resolves() -> None:
+    assert (
+        resolve_policy_class_path("bitworld_among_them_beacon")
+        == "cogames_agents.policy.bitworld_among_them.BitWorldAmongThemBeaconPolicy"
+    )
+
+
+def test_bitworld_among_them_task_marshal_preserves_native_action(monkeypatch: MonkeyPatch) -> None:
+    native_action = bitworld_action_index(encode_buttons(("up", "right")))
+    _install_fake_nottoodumb_core(monkeypatch, action=native_action)
+    policy = BitWorldAmongThemTaskMarshalPolicy(_bitworld_policy_env_info())
+    observations = np.full((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), 7, dtype=np.uint8)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == native_action
+
+
+def test_bitworld_among_them_task_marshal_talks_on_native_interstitial(monkeypatch: MonkeyPatch) -> None:
+    _install_fake_nottoodumb_core(monkeypatch, interstitial=True)
+    policy = BitWorldAmongThemTaskMarshalPolicy(_bitworld_policy_env_info())
+    observations = np.full((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), 7, dtype=np.uint8)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert policy.bitworld_chat_messages([0]) == ["skip unless sus"]
+
+
+def test_bitworld_among_them_native_ace_leaves_interstitial_noop(monkeypatch: MonkeyPatch) -> None:
+    _install_fake_nottoodumb_core(monkeypatch, interstitial=True)
+    policy = BitWorldAmongThemNativeAcePolicy(_bitworld_policy_env_info())
+    policy._ticks[0] = among_them.NOTTOODUMB_START_ACTION_TICKS + 1
+    observations = np.full((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), 7, dtype=np.uint8)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == among_them.NOOP_ACTION
+
+
+def test_bitworld_among_them_native_ace_does_not_vote_on_sparse_playfield(monkeypatch: MonkeyPatch) -> None:
+    _install_fake_nottoodumb_core(monkeypatch)
+    policy = BitWorldAmongThemNativeAcePolicy(_bitworld_policy_env_info())
+    policy._ticks[0] = among_them.NOTTOODUMB_START_ACTION_TICKS + 1
+    observations = np.full((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), 7, dtype=np.uint8)
+    observations[0, -1, :, :70] = 0
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] != among_them.NOOP_ACTION
+
+
+def test_bitworld_among_them_task_marshal_short_name_resolves() -> None:
+    assert (
+        resolve_policy_class_path("amongthem_task_marshal")
+        == "cogames_agents.policy.bitworld_among_them.BitWorldAmongThemTaskMarshalPolicy"
+    )
+
+
 def test_bitworld_among_them_nottoodumb_short_name_resolves() -> None:
     assert BitWorldAmongThemNotTooDumbPolicy.short_names == ["bitworld_among_them_nottoodumb"]
     assert (
@@ -493,8 +606,12 @@ def test_bitworld_among_them_nottoodumb_accepts_empty_agent_batch(monkeypatch: M
 
 def test_bitworld_among_them_variant_short_names_resolve() -> None:
     policy_classes = [
+        BitWorldAmongThemBeaconPolicy,
         BitWorldAmongThemChampionPolicy,
+        BitWorldAmongThemCircuitSentinelPolicy,
         BitWorldAmongThemNativeAcePolicy,
+        BitWorldAmongThemPathfinderPolicy,
+        BitWorldAmongThemSleuthPolicy,
     ]
 
     for policy_class in policy_classes:
@@ -502,6 +619,108 @@ def test_bitworld_among_them_variant_short_names_resolve() -> None:
             resolve_policy_class_path(policy_class.short_names[0])
             == f"cogames_agents.policy.bitworld_among_them.{policy_class.__name__}"
         )
+
+
+def test_bitworld_among_them_sleuth_votes_for_suspect_color() -> None:
+    policy = BitWorldAmongThemSleuthPolicy(_bitworld_policy_env_info(), vote_listen_ticks=0)
+    policy._state(0).accusation_target_color = "orange"
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_VOTING
+    observations[0, among_them.HEADER_VOTE_CURSOR] = 2
+    _write_player(observations[0], 0, 20, 4, among_them.PLAYER_SELF, color=0)
+    _write_player(observations[0], 1, 36, 4, 0, color=1)
+
+    actions = np.full(1, -1, dtype=np.int32)
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+
+
+def test_bitworld_among_them_sleuth_kills_isolated_target_with_distant_witness() -> None:
+    policy = BitWorldAmongThemSleuthPolicy(_bitworld_policy_env_info())
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_PLAYING
+    observations[0, among_them.HEADER_SELF_ROLE] = among_them.ROLE_IMPOSTER
+    observations[0, among_them.HEADER_KILL_COOLDOWN] = among_them.KILL_READY_BYTE
+    _write_player(observations[0], 0, SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2, among_them.PLAYER_SELF)
+    _write_player(observations[0], 1, SCREEN_WIDTH // 2 + 4, SCREEN_HEIGHT // 2, 0)
+    _write_player(observations[0], 2, 8, 8, 0)
+
+    actions = np.full(1, -1, dtype=np.int32)
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+
+
+def test_bitworld_among_them_sleuth_avoids_kill_with_close_witness() -> None:
+    policy = BitWorldAmongThemSleuthPolicy(_bitworld_policy_env_info())
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_PLAYING
+    observations[0, among_them.HEADER_SELF_ROLE] = among_them.ROLE_IMPOSTER
+    observations[0, among_them.HEADER_KILL_COOLDOWN] = among_them.KILL_READY_BYTE
+    _write_player(observations[0], 0, SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2, among_them.PLAYER_SELF)
+    _write_player(observations[0], 1, SCREEN_WIDTH // 2 + 4, SCREEN_HEIGHT // 2, 0)
+    _write_player(observations[0], 2, SCREEN_WIDTH // 2 + 10, SCREEN_HEIGHT // 2, 0)
+
+    actions = np.full(1, -1, dtype=np.int32)
+    policy.step_batch(observations, actions)
+
+    assert actions[0] != bitworld_action_index(encode_buttons(("a",)))
+
+
+def test_bitworld_among_them_circuit_sentinel_ignores_native_core(monkeypatch: MonkeyPatch) -> None:
+    class _ForbiddenNotTooDumbCore:
+        def __init__(self, policy_env_info: PolicyEnvInterface, library_path: Path) -> None:
+            del policy_env_info, library_path
+            raise AssertionError("circuit sentinel must not load the native NotTooDumb core")
+
+    monkeypatch.setattr(among_them, "_nottoodumb_library_path", lambda: Path("fake-nottoodumb"))
+    monkeypatch.setattr(among_them, "_NotTooDumbCore", _ForbiddenNotTooDumbCore)
+
+    policy = BitWorldAmongThemCircuitSentinelPolicy(_bitworld_policy_env_info())
+
+    assert policy._nim_core is None
+
+
+def test_bitworld_among_them_circuit_sentinel_moves_to_visible_task_icon() -> None:
+    policy = BitWorldAmongThemCircuitSentinelPolicy(_bitworld_policy_env_info())
+    observations = np.zeros((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8)
+    _stamp_task_icon(
+        observations[0, -1],
+        SCREEN_WIDTH // 2 + 20 - TASK_ICON_TARGET_X_OFFSET,
+        SCREEN_HEIGHT // 2 - TASK_ICON_TARGET_Y_OFFSET,
+    )
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("right", "a")))
+
+
+def test_bitworld_among_them_circuit_sentinel_holds_centered_task_icon() -> None:
+    policy = BitWorldAmongThemCircuitSentinelPolicy(_bitworld_policy_env_info())
+    observations = np.zeros((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8)
+    _stamp_task_icon(
+        observations[0, -1],
+        SCREEN_WIDTH // 2 - TASK_ICON_TARGET_X_OFFSET,
+        SCREEN_HEIGHT // 2 - TASK_ICON_TARGET_Y_OFFSET,
+    )
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+    assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+
+    observations[...] = 0
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+
+
+def test_bitworld_among_them_circuit_sentinel_short_name_resolves() -> None:
+    assert (
+        resolve_policy_class_path("amongthem_circuit_sentinel")
+        == "cogames_agents.policy.bitworld_among_them.BitWorldAmongThemCircuitSentinelPolicy"
+    )
 
 
 def test_bitworld_among_them_cyborg_emits_meeting_chat() -> None:
@@ -517,6 +736,107 @@ def test_bitworld_among_them_cyborg_emits_meeting_chat() -> None:
         resolve_policy_class_path("bitworld_among_them_cyborg")
         == "cogames_agents.policy.bitworld_among_them.BitWorldAmongThemCyborgPolicy"
     )
+
+
+def test_bitworld_among_them_pathfinder_does_not_load_native_core(monkeypatch: MonkeyPatch) -> None:
+    def fail_native_lookup() -> Path | None:
+        raise AssertionError("pathfinder should not load the native NotTooDumb core")
+
+    monkeypatch.setattr(among_them, "_nottoodumb_library_path", fail_native_lookup)
+
+    policy = BitWorldAmongThemPathfinderPolicy(_bitworld_policy_env_info())
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_PLAYING
+    task_base = among_them.STATE_TASK_FEATURE_OFFSET
+    observations[0, task_base] = among_them.KIND_TASK
+    observations[0, task_base + 3] = among_them.TASK_INCOMPLETE | among_them.TASK_ARROW_VISIBLE
+    observations[0, task_base + 5] = SCREEN_WIDTH - 1
+    observations[0, task_base + 6] = SCREEN_HEIGHT // 2
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("right", "a")))
+
+
+def test_bitworld_among_them_pathfinder_holds_visible_task_longer() -> None:
+    policy = BitWorldAmongThemPathfinderPolicy(_bitworld_policy_env_info())
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_PLAYING
+    task_base = among_them.STATE_TASK_FEATURE_OFFSET
+    observations[0, task_base] = among_them.KIND_TASK
+    observations[0, task_base + 1] = SCREEN_WIDTH // 2 - 6
+    observations[0, task_base + 2] = SCREEN_HEIGHT // 2 - 18
+    observations[0, task_base + 3] = among_them.TASK_INCOMPLETE | among_them.TASK_ICON_VISIBLE
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+    assert policy._state(0).hold_ticks == among_them.PATHFINDER_TASK_HOLD_TICKS
+
+
+def test_bitworld_among_them_pathfinder_pixel_holds_visible_task() -> None:
+    policy = BitWorldAmongThemPathfinderPolicy(_bitworld_policy_env_info())
+    observations = np.full((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), 6, dtype=np.uint8)
+    _stamp_task_icon(
+        observations[0, -1],
+        SCREEN_WIDTH // 2 - TASK_ICON_TARGET_X_OFFSET,
+        SCREEN_HEIGHT // 2 - TASK_ICON_TARGET_Y_OFFSET,
+    )
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+    assert policy._state(0).hold_ticks == among_them.PATHFINDER_TASK_HOLD_TICKS - 1
+
+    observations[...] = 6
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+
+
+def test_bitworld_among_them_pathfinder_pixel_pulses_radar_movement() -> None:
+    policy = BitWorldAmongThemPathfinderPolicy(_bitworld_policy_env_info())
+    observations = np.full((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), 6, dtype=np.uint8)
+    observations[0, -1, SCREEN_HEIGHT // 2, -1] = among_them.TASK_RADAR_COLOR
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("right", "a")))
+
+
+def test_bitworld_among_them_pathfinder_imposter_chases_isolated_target() -> None:
+    policy = BitWorldAmongThemPathfinderPolicy(_bitworld_policy_env_info())
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_PLAYING
+    observations[0, among_them.HEADER_SELF_ROLE] = among_them.ROLE_IMPOSTER
+    observations[0, among_them.HEADER_KILL_COOLDOWN] = among_them.KILL_READY_BYTE
+    _write_player(observations[0], 0, SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2, among_them.PLAYER_SELF)
+    _write_player(observations[0], 1, SCREEN_WIDTH // 2 + 24, SCREEN_HEIGHT // 2, 0)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == bitworld_action_index(encode_buttons(("right",)))
+
+
+def test_bitworld_among_them_pathfinder_imposter_ignores_crowded_target() -> None:
+    policy = BitWorldAmongThemPathfinderPolicy(_bitworld_policy_env_info())
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_PLAYING
+    observations[0, among_them.HEADER_SELF_ROLE] = among_them.ROLE_IMPOSTER
+    observations[0, among_them.HEADER_KILL_COOLDOWN] = among_them.KILL_READY_BYTE
+    _write_player(observations[0], 0, SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2, among_them.PLAYER_SELF)
+    _write_player(observations[0], 1, SCREEN_WIDTH // 2 + 18, SCREEN_HEIGHT // 2, 0)
+    _write_player(observations[0], 2, SCREEN_WIDTH // 2 + 22, SCREEN_HEIGHT // 2 + 2, 0)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] != bitworld_action_index(encode_buttons(("right",)))
 
 
 def _bitworld_policy_env_info() -> PolicyEnvInterface:
@@ -541,6 +861,39 @@ def _step_policy_agent(policy, agent_id: int, observations: np.ndarray) -> int:
     slot_actions = np.full(policy.policy_env_info.num_agents, -1, dtype=np.int32)
     policy.step_batch(slot_observations, slot_actions)
     return int(slot_actions[agent_id])
+
+
+def _install_fake_nottoodumb_core(
+    monkeypatch: MonkeyPatch,
+    action: int = among_them.NOOP_ACTION,
+    *,
+    interstitial: bool = False,
+) -> None:
+    class _FakeNotTooDumbCore:
+        def __init__(self, policy_env_info: PolicyEnvInterface, library_path: Path) -> None:
+            del policy_env_info, library_path
+
+        def step_batch(self, raw_observations, raw_actions) -> None:
+            del raw_observations
+            raw_actions[:] = action
+
+        def _normalize_observations(self, raw_observations):
+            return raw_observations
+
+        def debug_stats(self, agent_id: int) -> dict[str, float]:
+            del agent_id
+            return {"interstitial": float(interstitial)}
+
+        def role(self, agent_id: int) -> int:
+            del agent_id
+            return 0
+
+        def take_chat(self, agent_id: int) -> str:
+            del agent_id
+            return ""
+
+    monkeypatch.setattr(among_them, "_nottoodumb_library_path", lambda: Path("fake-nottoodumb"))
+    monkeypatch.setattr(among_them, "_NotTooDumbCore", _FakeNotTooDumbCore)
 
 
 def _write_player(

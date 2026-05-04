@@ -64,6 +64,12 @@ SIGNAL_RUNNER_STEER_DEADBAND = 6
 SIGNAL_RUNNER_ACTION_PERIOD = 18
 SIGNAL_RUNNER_ACTION_WINDOW = 4
 SIGNAL_RUNNER_SWEEP_TICKS = 28
+BEACON_SIGNAL_MEMORY_TICKS = 72
+BEACON_TASK_HOLD_TICKS = 116
+BEACON_ACTION_PERIOD = 10
+BEACON_ACTION_WINDOW = 3
+BEACON_SWEEP_TICKS = 22
+BEACON_VOTE_LISTEN_TICKS = 8
 
 STATE_HEADER_FEATURES = 22
 STATE_GRID_SIZE = 32
@@ -133,7 +139,7 @@ BODY_REPORT_DISTANCE = 18
 IMPOSTER_KILL_DISTANCE = 18
 SUSPECT_NEAR_BODY_DISTANCE = 30
 STATE_CLOSE_DISTANCE = 12
-INTERSTITIAL_BLACK_PERCENT = 30
+INTERSTITIAL_BLACK_PERCENT = 98
 KILL_ICON_X = 1
 KILL_ICON_Y = SCREEN_HEIGHT - 13
 NOTTOODUMB_WARMUP_TICKS = 240
@@ -142,6 +148,22 @@ NATIVE_ACE_SCOUT_SEED = 29
 NATIVE_ACE_TASK_HOLD_TICKS = 132
 NATIVE_ACE_ICON_RELEASE_GRACE_TICKS = 18
 CHAMPION_ACTION_PERIOD = 4
+PATHFINDER_SEED = 47
+PATHFINDER_TASK_HOLD_TICKS = 132
+PATHFINDER_ACTION_PERIOD = 12
+PATHFINDER_ACTION_WINDOW = 4
+PATHFINDER_ISOLATION_DISTANCE = 38
+PATHFINDER_CROWD_DISTANCE = 58
+SLEUTH_SEED = 47
+SLEUTH_VOTE_LISTEN_TICKS = 24
+SLEUTH_WITNESS_DISTANCE = 24
+SLEUTH_HUNT_DISTANCE = 72
+CIRCUIT_SENTINEL_SEED = 23
+CIRCUIT_SENTINEL_ACTION_PERIOD = 6
+CIRCUIT_SENTINEL_ACTION_WINDOW = 2
+CIRCUIT_SENTINEL_TASK_HOLD_TICKS = 112
+CIRCUIT_SENTINEL_VOTE_LISTEN_TICKS = 8
+CIRCUIT_SENTINEL_CHAT_COOLDOWN_TICKS = 48
 DEFAULT_OPENAI_MODEL = "gpt-4.1"
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5"
 DEFAULT_BEDROCK_MODEL = "global.anthropic.claude-sonnet-4-5-20250929-v1:0"
@@ -206,6 +228,17 @@ ACTION_WITH_BUTTON = {
     DOWN_LEFT_ACTION: DOWN_LEFT_A_ACTION,
     DOWN_RIGHT_ACTION: DOWN_RIGHT_A_ACTION,
 }
+CARDINAL_PATROL_ACTIONS = (RIGHT_ACTION, DOWN_ACTION, LEFT_ACTION, UP_ACTION)
+DIAGONAL_PATROL_ACTIONS = (
+    RIGHT_ACTION,
+    DOWN_RIGHT_ACTION,
+    DOWN_ACTION,
+    DOWN_LEFT_ACTION,
+    LEFT_ACTION,
+    UP_LEFT_ACTION,
+    UP_ACTION,
+    UP_RIGHT_ACTION,
+)
 
 
 def _with_action_button(action: int) -> int:
@@ -268,7 +301,7 @@ def _scout_radar_action(frame: np.ndarray) -> int:
 
 def _scout_patrol_action(seed: int, tick: int, row: int) -> int:
     phase = ((tick + seed + row * 7) // SCOUT_PATTERN_TICKS) % 4
-    return (RIGHT_ACTION, DOWN_ACTION, LEFT_ACTION, UP_ACTION)[phase]
+    return CARDINAL_PATROL_ACTIONS[phase]
 
 
 def _scout_should_press_action(frame: np.ndarray, tick: int) -> bool:
@@ -299,6 +332,8 @@ class _CyborgAgentState:
     accusation_target_player: int = -1
     accusation_target_color: str = ""
     fake_patrol_offset: int = 0
+    task_signal_ticks: int = 0
+    pursuit_action: int = NOOP_ACTION
 
 
 class AmongThemMeetingDirective(BaseModel):
@@ -729,6 +764,8 @@ def _nottoodumb_library_path() -> Path | None:
         candidates.append(Path(repo_path) / "among_them" / "players" / library_name)
     candidates.extend(
         [
+            Path("/opt/bitworld") / "among_them" / "players" / library_name,
+            Path.home() / "bitworld" / "among_them" / "players" / library_name,
             Path.home() / "Code" / "bitworld" / "among_them" / "players" / library_name,
             Path.home() / "Code" / "work" / "bitworld" / "among_them" / "players" / library_name,
         ]
@@ -1013,7 +1050,7 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
             for row, agent_id in enumerate(agent_ids):
                 state = self._state(int(agent_id))
                 self._sync_nim_core_state(state, int(agent_id))
-                if self._looks_like_interstitial(frames[row]):
+                if self._nim_core.debug_stats(int(agent_id)).get("interstitial", 0.0) > 0.0:
                     self._meeting_talk(state, int(agent_id))
                 else:
                     state.vote_start_tick = -1
@@ -1339,7 +1376,7 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
 
     def _patrol_action(self, state: _CyborgAgentState, agent_id: int) -> int:
         phase = ((state.tick + self._seed + state.fake_patrol_offset + agent_id * 3) // SCOUT_PATTERN_TICKS) % 4
-        return (RIGHT_ACTION, DOWN_ACTION, LEFT_ACTION, UP_ACTION)[phase]
+        return CARDINAL_PATROL_ACTIONS[phase]
 
     def _with_periodic_action(self, action: int, state: _CyborgAgentState) -> int:
         if state.tick % ACTION_PERIOD >= ACTION_WINDOW:
@@ -1381,6 +1418,219 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
     def _task_signal_near_center(self, frame: np.ndarray) -> bool:
         center = frame[CENTER_Y - 8 : CENTER_Y + 9, CENTER_X - 8 : CENTER_X + 9]
         return int(np.count_nonzero(center == TASK_RADAR_COLOR)) >= 4
+
+
+class BitWorldAmongThemBeaconPolicy(BitWorldAmongThemCyborgPolicy):
+    """Bundle-clean pixel policy that follows task beacons and skips meetings."""
+
+    short_names = ["bitworld_among_them_beacon"]
+
+    def __init__(
+        self,
+        policy_env_info: PolicyEnvInterface,
+        device: str = "cpu",
+        *,
+        seed: int | str = 23,
+        vote_listen_ticks: int | str = BEACON_VOTE_LISTEN_TICKS,
+    ):
+        super().__init__(
+            policy_env_info,
+            device=device,
+            seed=int(seed),
+            vote_listen_ticks=int(vote_listen_ticks),
+            use_nim_core=False,
+            llm_talk=False,
+        )
+
+    def step_batch(self, raw_observations: np.ndarray, raw_actions: np.ndarray) -> None:
+        if _is_state_observation(raw_observations):
+            super().step_batch(raw_observations, raw_actions)
+            return
+
+        self._last_chats = {}
+        frames = self._latest_pixel_frames(raw_observations)
+        for row, frame in enumerate(frames):
+            state = self._state(row)
+            raw_actions[row] = self._choose_beacon_pixel_action(frame, state, row)
+            self._after_step(state, row, int(raw_actions[row]), 1)
+
+    def _choose_beacon_pixel_action(self, frame: np.ndarray, state: _CyborgAgentState, agent_id: int) -> int:
+        if int(np.count_nonzero(frame == 0)) * 100 >= INTERSTITIAL_BLACK_PERCENT * frame.size:
+            state.hold_ticks = 0
+            state.task_signal_ticks = 0
+            return self._beacon_vote_action(state, agent_id)
+
+        state.vote_start_tick = -1
+        state.vote_committed = False
+        if self._looks_like_kill_icon(frame):
+            state.inferred_imposter = True
+        if state.inferred_imposter:
+            if self._looks_like_kill_icon(frame) and state.tick % BEACON_ACTION_PERIOD < BEACON_ACTION_WINDOW:
+                return A_ACTION
+            return self._beacon_patrol_action(state, agent_id)
+
+        if state.hold_ticks > 0:
+            state.hold_ticks -= 1
+            return A_ACTION
+
+        radar_action = self._beacon_radar_action(frame)
+        if radar_action == NOOP_ACTION and state.task_signal_ticks > 0:
+            state.task_signal_ticks -= 1
+        elif radar_action != NOOP_ACTION:
+            state.task_signal_ticks = BEACON_SIGNAL_MEMORY_TICKS
+            state.pursuit_action = radar_action
+
+        task_target = _visible_task_target(frame) if state.task_signal_ticks > 0 else None
+        if task_target is not None:
+            action = _visible_task_action(*task_target)
+            if action == A_ACTION:
+                state.hold_ticks = BEACON_TASK_HOLD_TICKS - 1
+                return A_ACTION
+            state.pursuit_action = action
+            if self._beacon_should_press_action(frame, state.tick):
+                return _with_action_button(action)
+            return action
+
+        if radar_action != NOOP_ACTION:
+            action = radar_action
+        elif state.task_signal_ticks > 0:
+            action = state.pursuit_action
+        else:
+            action = self._beacon_patrol_action(state, agent_id)
+        if self._beacon_should_press_action(frame, state.tick):
+            return _with_action_button(action)
+        return action
+
+    def _beacon_radar_action(self, frame: np.ndarray) -> int:
+        task_pixels = frame == TASK_RADAR_COLOR
+        periphery = np.zeros_like(task_pixels)
+        periphery[:SIGNAL_RUNNER_RADAR_MARGIN, :] = True
+        periphery[-SIGNAL_RUNNER_RADAR_MARGIN:, :] = True
+        periphery[:, :SIGNAL_RUNNER_RADAR_MARGIN] = True
+        periphery[:, -SIGNAL_RUNNER_RADAR_MARGIN:] = True
+        ys, xs = np.nonzero(task_pixels & periphery)
+        if xs.size == 0:
+            return NOOP_ACTION
+
+        dx = int(np.mean(xs)) - CENTER_X
+        dy = int(np.mean(ys)) - CENTER_Y
+        horizontal = abs(dx) > SIGNAL_RUNNER_STEER_DEADBAND
+        vertical = abs(dy) > SIGNAL_RUNNER_STEER_DEADBAND
+        if horizontal and vertical:
+            if dx < 0 and dy < 0:
+                return UP_LEFT_ACTION
+            if dx > 0 and dy < 0:
+                return UP_RIGHT_ACTION
+            if dx < 0 and dy > 0:
+                return DOWN_LEFT_ACTION
+            return DOWN_RIGHT_ACTION
+        if horizontal:
+            return LEFT_ACTION if dx < 0 else RIGHT_ACTION
+        if vertical:
+            return UP_ACTION if dy < 0 else DOWN_ACTION
+        return A_ACTION
+
+    def _beacon_patrol_action(self, state: _CyborgAgentState, agent_id: int) -> int:
+        phase = ((state.tick + self._seed + state.fake_patrol_offset + agent_id * 5) // BEACON_SWEEP_TICKS) % 8
+        return DIAGONAL_PATROL_ACTIONS[phase]
+
+    def _beacon_should_press_action(self, frame: np.ndarray, tick: int) -> bool:
+        if tick % BEACON_ACTION_PERIOD < BEACON_ACTION_WINDOW:
+            return True
+        center = frame[CENTER_Y - 10 : CENTER_Y + 11, CENTER_X - 10 : CENTER_X + 11]
+        return int(np.count_nonzero(center == TASK_RADAR_COLOR)) >= 3
+
+    def _beacon_vote_action(self, state: _CyborgAgentState, agent_id: int) -> int:
+        if state.vote_start_tick < 0:
+            state.vote_start_tick = state.tick
+            state.vote_committed = False
+            state.queued_chat = "doing tasks; skip unless sus"
+        self._meeting_talk(state, agent_id)
+        if state.vote_committed:
+            return NOOP_ACTION
+
+        elapsed = state.tick - state.vote_start_tick
+        skip_walk_ticks = PIXEL_SKIP_RIGHT_PRESSES * 2
+        if elapsed < skip_walk_ticks:
+            return RIGHT_ACTION if elapsed % 2 == 0 else NOOP_ACTION
+        if elapsed < skip_walk_ticks + self._vote_listen_ticks:
+            return NOOP_ACTION
+        state.vote_committed = True
+        return A_ACTION
+
+
+class BitWorldAmongThemCircuitSentinelPolicy(BitWorldAmongThemCyborgPolicy):
+    """Portable task runner with state play and pixel visible-task fallback."""
+
+    short_names = ["amongthem_circuit_sentinel"]
+
+    def __init__(
+        self,
+        policy_env_info: PolicyEnvInterface,
+        device: str = "cpu",
+        *,
+        seed: int | str = CIRCUIT_SENTINEL_SEED,
+        vote_listen_ticks: int | str = CIRCUIT_SENTINEL_VOTE_LISTEN_TICKS,
+        chat_cooldown_ticks: int | str = CIRCUIT_SENTINEL_CHAT_COOLDOWN_TICKS,
+    ):
+        super().__init__(
+            policy_env_info,
+            device=device,
+            seed=int(seed),
+            vote_listen_ticks=int(vote_listen_ticks),
+            chat_cooldown_ticks=int(chat_cooldown_ticks),
+            use_nim_core=False,
+            llm_talk=False,
+        )
+
+    def _choose_pixel_action(self, frame: np.ndarray, state: _CyborgAgentState, agent_id: int) -> int:
+        if state.hold_ticks > 0:
+            state.hold_ticks -= 1
+            return A_ACTION
+
+        task_target = _visible_task_target(frame)
+        has_task_signal = task_target is not None or bool(np.any(frame == TASK_RADAR_COLOR))
+        has_kill_icon = self._looks_like_kill_icon(frame)
+        if self._looks_like_interstitial(frame) and not has_task_signal and not has_kill_icon:
+            state.hold_ticks = 0
+            return self._pixel_vote_action(state, agent_id)
+
+        if has_kill_icon:
+            state.inferred_imposter = True
+        if state.inferred_imposter:
+            return self._pixel_imposter_action(frame, state, agent_id)
+
+        if task_target is not None:
+            action = _visible_task_action(*task_target)
+            if action == A_ACTION:
+                state.hold_ticks = CIRCUIT_SENTINEL_TASK_HOLD_TICKS - 1
+                return A_ACTION
+            return _with_action_button(action)
+
+        action = self._radar_action(frame)
+        if action == NOOP_ACTION:
+            if self._task_signal_near_center(frame):
+                state.hold_ticks = CIRCUIT_SENTINEL_TASK_HOLD_TICKS - 1
+                return A_ACTION
+            return self._patrol_action(state, agent_id)
+        if action == A_ACTION or self._task_signal_near_center(frame):
+            state.hold_ticks = CIRCUIT_SENTINEL_TASK_HOLD_TICKS - 1
+            return A_ACTION
+        return self._with_periodic_action(action, state)
+
+    def _pixel_imposter_action(self, frame: np.ndarray, state: _CyborgAgentState, agent_id: int) -> int:
+        if self._looks_like_kill_icon(frame) and state.tick % 32 < 8:
+            return A_ACTION
+        return self._with_periodic_action(self._patrol_action(state, agent_id), state)
+
+    def _patrol_action(self, state: _CyborgAgentState, agent_id: int) -> int:
+        phase = ((state.tick + self._seed + state.fake_patrol_offset + agent_id * 5) // SIGNAL_RUNNER_SWEEP_TICKS) % 8
+        return DIAGONAL_PATROL_ACTIONS[phase]
+
+    def _with_periodic_action(self, action: int, state: _CyborgAgentState) -> int:
+        if state.tick % CIRCUIT_SENTINEL_ACTION_PERIOD < CIRCUIT_SENTINEL_ACTION_WINDOW:
+            return _with_action_button(action)
+        return action
 
 
 class _BitWorldAmongThemNotTooDumbAgentPolicy(AgentPolicy):
@@ -1441,9 +1691,11 @@ class BitWorldAmongThemNotTooDumbPolicy(MultiAgentPolicy):
         tick = int(self._ticks[agent_id])
         if tick < NOTTOODUMB_START_ACTION_TICKS:
             return A_ACTION
-        return (RIGHT_ACTION, DOWN_ACTION, LEFT_ACTION, UP_ACTION)[
-            ((tick - NOTTOODUMB_START_ACTION_TICKS) // SCOUT_PATTERN_TICKS + agent_id) % 4
-        ]
+        phase = ((tick - NOTTOODUMB_START_ACTION_TICKS) // SCOUT_PATTERN_TICKS + agent_id) % 4
+        return CARDINAL_PATROL_ACTIONS[phase]
+
+    def _is_native_interstitial(self, agent_id: int) -> bool:
+        return self._core.debug_stats(agent_id).get("interstitial", 0.0) > 0.0
 
     def _postprocess_native_actions(
         self, observations: np.ndarray, actions: np.ndarray, agent_ids: Sequence[int]
@@ -1472,10 +1724,8 @@ class BitWorldAmongThemNativeAcePolicy(BitWorldAmongThemNotTooDumbPolicy):
         for row, agent_id in enumerate(agent_ids):
             frame = observations[row, -1]
             tick = int(self._ticks[agent_id])
-            if int(np.count_nonzero(frame == 0)) * 100 >= INTERSTITIAL_BLACK_PERCENT * frame.size:
+            if self._is_native_interstitial(agent_id):
                 self._task_hold_remaining[agent_id] = 0
-                if actions[row] == NOOP_ACTION and tick < NOTTOODUMB_START_ACTION_TICKS:
-                    actions[row] = A_ACTION
                 continue
 
             task_target = _visible_task_target(frame)
@@ -1533,20 +1783,316 @@ class BitWorldAmongThemChampionPolicy(BitWorldAmongThemNativeAcePolicy):
     ) -> None:
         super()._postprocess_native_actions(observations, actions, agent_ids)
         for row, agent_id in enumerate(agent_ids):
-            frame = observations[row, -1]
             tick = int(self._ticks[agent_id])
-            if (
-                int(np.count_nonzero(frame == 0)) * 100 < INTERSTITIAL_BLACK_PERCENT * frame.size
-                and tick % CHAMPION_ACTION_PERIOD == 0
-            ):
+            if not self._is_native_interstitial(agent_id) and tick % CHAMPION_ACTION_PERIOD == 0:
                 actions[row] = _with_action_button(int(actions[row]))
 
 
+class BitWorldAmongThemPathfinderPolicy(BitWorldAmongThemCyborgPolicy):
+    """Pure-Python state policy tuned for clean tournament bundles."""
+
+    short_names = ["amongthem_pathfinder"]
+
+    def __init__(
+        self,
+        policy_env_info: PolicyEnvInterface,
+        device: str = "cpu",
+        *,
+        seed: int = PATHFINDER_SEED,
+        vote_listen_ticks: int = 0,
+        chat_cooldown_ticks: int = CHAT_COOLDOWN_TICKS,
+    ):
+        super().__init__(
+            policy_env_info,
+            device=device,
+            seed=seed,
+            vote_listen_ticks=vote_listen_ticks,
+            chat_cooldown_ticks=chat_cooldown_ticks,
+            use_nim_core=False,
+            llm_talk=False,
+        )
+
+    def _choose_pixel_action(self, frame: np.ndarray, state: _CyborgAgentState, agent_id: int) -> int:
+        if self._looks_like_interstitial(frame):
+            state.hold_ticks = 0
+            return self._pixel_vote_action(state, agent_id)
+
+        if self._looks_like_kill_icon(frame):
+            state.inferred_imposter = True
+        if state.inferred_imposter:
+            return self._pixel_imposter_action(frame, state, agent_id)
+
+        if state.hold_ticks > 0:
+            state.hold_ticks -= 1
+            return A_ACTION
+
+        task_target = _visible_task_target(frame)
+        if task_target is not None:
+            return self._pathfinder_visible_task_action(task_target, state)
+
+        action = self._radar_action(frame)
+        if action == NOOP_ACTION:
+            if self._task_signal_near_center(frame):
+                state.hold_ticks = PATHFINDER_TASK_HOLD_TICKS - 1
+                return A_ACTION
+            return self._with_pathfinder_action_pulse(self._patrol_action(state, agent_id), state)
+        if action == A_ACTION or self._task_signal_near_center(frame):
+            state.hold_ticks = PATHFINDER_TASK_HOLD_TICKS - 1
+            return A_ACTION
+        return self._with_pathfinder_action_pulse(action, state)
+
+    def _pixel_imposter_action(self, frame: np.ndarray, state: _CyborgAgentState, agent_id: int) -> int:
+        if self._looks_like_kill_icon(frame) and state.tick % PATHFINDER_ACTION_PERIOD < PATHFINDER_ACTION_WINDOW:
+            return A_ACTION
+
+        task_target = _visible_task_target(frame)
+        if task_target is not None:
+            return self._pathfinder_visible_task_action(task_target, state)
+
+        action = self._radar_action(frame)
+        if action == NOOP_ACTION:
+            action = self._patrol_action(state, agent_id)
+        return self._with_pathfinder_action_pulse(action, state)
+
+    def _pathfinder_visible_task_action(self, task_target: tuple[int, int], state: _CyborgAgentState) -> int:
+        action = _visible_task_action(*task_target)
+        if action == A_ACTION:
+            state.hold_ticks = PATHFINDER_TASK_HOLD_TICKS - 1
+            return A_ACTION
+        return self._with_pathfinder_action_pulse(action, state)
+
+    def _state_crewmate_action(
+        self,
+        frame: np.ndarray,
+        state: _CyborgAgentState,
+        agent_id: int,
+        players: np.ndarray,
+        bodies: np.ndarray,
+    ) -> int:
+        body = self._nearest_state_body(bodies)
+        if body is not None:
+            self._queue_body_evidence(state, body, players)
+            if self._distance_from_center(int(body[1]), int(body[2])) <= BODY_REPORT_DISTANCE:
+                state.hold_ticks = 0
+                return A_ACTION
+            return _screen_move_toward(int(body[1]), int(body[2]), deadband=BODY_REPORT_DISTANCE)
+
+        if state.hold_ticks > 0 or int(frame[HEADER_TASK_PROGRESS]) > 0:
+            state.hold_ticks = max(0, state.hold_ticks - 1)
+            return A_ACTION
+
+        task = self._best_state_task(frame)
+        if task is None:
+            return self._with_pathfinder_action_pulse(self._patrol_action(state, agent_id), state)
+
+        flags = int(task[3])
+        if flags & TASK_ACTIVE:
+            state.hold_ticks = PATHFINDER_TASK_HOLD_TICKS
+            return A_ACTION
+        if flags & TASK_ICON_VISIBLE:
+            target_x = int(task[1]) + 6
+            target_y = int(task[2]) + 18
+            if self._distance_from_center(target_x, target_y) <= STATE_CLOSE_DISTANCE:
+                state.hold_ticks = PATHFINDER_TASK_HOLD_TICKS
+                return A_ACTION
+            return self._with_pathfinder_action_pulse(_screen_move_toward(target_x, target_y), state)
+        if flags & TASK_ARROW_VISIBLE:
+            return self._with_pathfinder_action_pulse(_screen_move_toward(int(task[5]), int(task[6])), state)
+        return self._with_pathfinder_action_pulse(self._patrol_action(state, agent_id), state)
+
+    def _state_imposter_action(
+        self,
+        frame: np.ndarray,
+        state: _CyborgAgentState,
+        agent_id: int,
+        players: np.ndarray,
+        bodies: np.ndarray,
+    ) -> int:
+        body = self._nearest_state_body(bodies)
+        if body is not None:
+            return self._away_from(int(body[1]), int(body[2]), state, agent_id)
+
+        kill_ready = int(frame[HEADER_KILL_COOLDOWN]) == KILL_READY_BYTE
+        target = self._isolated_imposter_target(players)
+        if kill_ready and target is not None:
+            target_x = int(target[1])
+            target_y = int(target[2])
+            if self._distance_from_center(target_x, target_y) <= IMPOSTER_KILL_DISTANCE:
+                state.queued_chat = ""
+                return A_ACTION
+            return _screen_move_toward(target_x, target_y, deadband=IMPOSTER_KILL_DISTANCE)
+
+        task = self._best_state_task(frame)
+        if task is not None:
+            flags = int(task[3])
+            if flags & TASK_ICON_VISIBLE:
+                task_action = _screen_move_toward(int(task[1]) + 6, int(task[2]) + 18)
+                return self._with_pathfinder_action_pulse(task_action, state)
+            if flags & TASK_ARROW_VISIBLE:
+                return self._with_pathfinder_action_pulse(_screen_move_toward(int(task[5]), int(task[6])), state)
+        return self._with_pathfinder_action_pulse(self._patrol_action(state, agent_id), state)
+
+    def _isolated_imposter_target(self, players: np.ndarray) -> np.ndarray | None:
+        targets = self._visible_living_targets(players)
+        if not targets:
+            return None
+        targets.sort(key=lambda player: self._distance_from_center(int(player[1]), int(player[2])))
+        for target in targets:
+            if self._distance_from_center(int(target[1]), int(target[2])) > PATHFINDER_CROWD_DISTANCE:
+                continue
+            nearby = 0
+            target_x = int(target[1])
+            target_y = int(target[2])
+            for other in targets:
+                if other is target:
+                    continue
+                distance = abs(int(other[1]) - target_x) + abs(int(other[2]) - target_y)
+                if distance <= PATHFINDER_ISOLATION_DISTANCE:
+                    nearby += 1
+            if nearby == 0:
+                return target
+        return None
+
+    def _with_pathfinder_action_pulse(self, action: int, state: _CyborgAgentState) -> int:
+        if state.tick % PATHFINDER_ACTION_PERIOD >= PATHFINDER_ACTION_WINDOW:
+            return action
+        return _with_action_button(action)
+
+
+class BitWorldAmongThemSleuthPolicy(BitWorldAmongThemCyborgPolicy):
+    """Pure Python AmongThem policy with stronger suspicion and imposter isolation logic."""
+
+    short_names = ["amongthem_sleuth", "bitworld_among_them_sleuth"]
+
+    def __init__(
+        self,
+        policy_env_info: PolicyEnvInterface,
+        device: str = "cpu",
+        *,
+        seed: int = SLEUTH_SEED,
+        vote_listen_ticks: int = SLEUTH_VOTE_LISTEN_TICKS,
+        use_nim_core: bool = False,
+        llm_talk: bool | None = False,
+        **kwargs: Any,
+    ):
+        super().__init__(
+            policy_env_info,
+            device=device,
+            seed=seed,
+            vote_listen_ticks=vote_listen_ticks,
+            use_nim_core=use_nim_core,
+            llm_talk=llm_talk,
+            **kwargs,
+        )
+
+    def _vote_target_cursor(self, players: np.ndarray, state: _CyborgAgentState, skip_cursor: int) -> int:
+        cursor = super()._vote_target_cursor(players, state, skip_cursor)
+        if cursor != skip_cursor or not state.accusation_target_color:
+            return cursor
+
+        for player_index, player in enumerate(players):
+            if int(player[0]) != KIND_PLAYER:
+                continue
+            flags = int(player[4])
+            if flags & PLAYER_SELF or not flags & PLAYER_ALIVE:
+                continue
+            if _player_color_name(int(player[3])) == state.accusation_target_color:
+                return player_index + 1
+        return skip_cursor
+
+    def _state_imposter_action(
+        self,
+        frame: np.ndarray,
+        state: _CyborgAgentState,
+        agent_id: int,
+        players: np.ndarray,
+        bodies: np.ndarray,
+    ) -> int:
+        body = self._nearest_state_body(bodies)
+        if body is not None:
+            return self._away_from(int(body[1]), int(body[2]), state, agent_id)
+
+        visible_targets = self._visible_living_targets(players)
+        kill_ready = int(frame[HEADER_KILL_COOLDOWN]) == KILL_READY_BYTE
+        if kill_ready:
+            target = self._isolated_kill_target(visible_targets)
+            if target is not None:
+                target_x = int(target[1])
+                target_y = int(target[2])
+                if self._distance_from_center(target_x, target_y) <= IMPOSTER_KILL_DISTANCE:
+                    state.queued_chat = ""
+                    return A_ACTION
+                if self._distance_from_center(target_x, target_y) <= SLEUTH_HUNT_DISTANCE:
+                    return _screen_move_toward(target_x, target_y, deadband=IMPOSTER_KILL_DISTANCE)
+
+        task = self._best_state_task(frame)
+        if task is not None and state.tick % 144 < 96:
+            return self._fake_task_action(task, state)
+        return self._patrol_action(state, agent_id)
+
+    def _isolated_kill_target(self, targets: Sequence[np.ndarray]) -> np.ndarray | None:
+        candidates = []
+        for target_index, target in enumerate(targets):
+            target_x = int(target[1])
+            target_y = int(target[2])
+            witnessed = False
+            for other_index, other in enumerate(targets):
+                if other_index == target_index:
+                    continue
+                distance = abs(int(other[1]) - target_x) + abs(int(other[2]) - target_y)
+                if distance <= SLEUTH_WITNESS_DISTANCE:
+                    witnessed = True
+                    break
+            if not witnessed:
+                candidates.append((self._distance_from_center(target_x, target_y), target))
+        if not candidates:
+            return None
+        candidates.sort(key=lambda candidate: candidate[0])
+        return candidates[0][1]
+
+    def _fake_task_action(self, task: np.ndarray, state: _CyborgAgentState) -> int:
+        flags = int(task[3])
+        if flags & TASK_ICON_VISIBLE:
+            target_x = int(task[1]) + 6
+            target_y = int(task[2]) + 18
+        elif flags & TASK_ARROW_VISIBLE:
+            target_x = int(task[5])
+            target_y = int(task[6])
+        else:
+            return self._with_periodic_action(NOOP_ACTION, state)
+
+        action = _screen_move_toward(target_x, target_y)
+        if action == A_ACTION:
+            return A_ACTION if state.tick % ACTION_PERIOD < ACTION_WINDOW else NOOP_ACTION
+        return self._with_periodic_action(action, state)
+
+
+class BitWorldAmongThemTaskMarshalPolicy(BitWorldAmongThemCyborgPolicy):
+    """Native task play with deterministic local meeting handling for tournament runs."""
+
+    short_names = ["amongthem_task_marshal"]
+
+    def __init__(self, policy_env_info: PolicyEnvInterface, device: str = "cpu", *, seed: int = 31):
+        super().__init__(
+            policy_env_info,
+            device=device,
+            seed=seed,
+            use_nim_core=True,
+            llm_talk=False,
+            vote_listen_ticks=0,
+        )
+
+
 __all__ = [
+    "BitWorldAmongThemBeaconPolicy",
     "BitWorldAmongThemChampionPolicy",
+    "BitWorldAmongThemCircuitSentinelPolicy",
     "BitWorldAmongThemNativeAcePolicy",
     "BitWorldAmongThemNotTooDumbPolicy",
+    "BitWorldAmongThemPathfinderPolicy",
     "BitWorldAmongThemScoutPolicy",
+    "BitWorldAmongThemSleuthPolicy",
     "BitWorldAmongThemSignalRunnerPolicy",
+    "BitWorldAmongThemTaskMarshalPolicy",
     "BitWorldAmongThemCyborgPolicy",
 ]
