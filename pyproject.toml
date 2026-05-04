@@ -185,6 +185,7 @@ members = [
   "packages/cogamer-api",
   "packages/glp",
   "packages/metta-cli-lint",
+  "packages/coworld",
   "tools/maze-navigator",
 ]
 
