@@ -4,6 +4,7 @@ from pathlib import Path
 
 import gymnasium as gym
 import numpy as np
+import pytest
 from cogames_agents.policy import bitworld_among_them as among_them
 from cogames_agents.policy.bitworld_among_them import (
     SCOUT_TASK_HOLD_TICKS,
@@ -253,6 +254,41 @@ def test_bitworld_among_them_cyborg_imposter_kills_lone_target() -> None:
     policy.step_batch(observations, actions)
 
     assert actions[0] == bitworld_action_index(encode_buttons(("a",)))
+
+
+def test_bitworld_among_them_cyborg_declared_imposter_uses_imposter_play() -> None:
+    policy = BitWorldAmongThemCyborgPolicy(
+        _bitworld_policy_env_info(),
+        use_nim_core=False,
+        declared_role="imposter",
+    )
+    observations = _state_observations(1)
+    observations[0, 0] = among_them.PHASE_PLAYING
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == among_them.RIGHT_A_ACTION
+
+
+def test_bitworld_among_them_cyborg_declared_role_bypasses_nim_core() -> None:
+    policy = BitWorldAmongThemCyborgPolicy(
+        _bitworld_policy_env_info(),
+        use_nim_core=False,
+        declared_role="imposter",
+    )
+    policy._nim_core = _FakeNimCore(chat="", role=0)
+    observations = np.zeros((1, 4, SCREEN_HEIGHT, SCREEN_WIDTH), dtype=np.uint8)
+    actions = np.full(1, -1, dtype=np.int32)
+
+    policy.step_batch(observations, actions)
+
+    assert actions[0] == among_them.RIGHT_ACTION
+
+
+def test_bitworld_among_them_cyborg_rejects_unknown_declared_role() -> None:
+    with pytest.raises(ValueError, match="declared_role"):
+        BitWorldAmongThemCyborgPolicy(_bitworld_policy_env_info(), declared_role="detective")
 
 
 def test_bitworld_among_them_cyborg_votes_skip_and_talks() -> None:

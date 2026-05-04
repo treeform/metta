@@ -320,6 +320,17 @@ def _resize_int_state(values: np.ndarray, batch_size: int, fill_value: int = 0) 
     return resized
 
 
+def _declared_role_to_imposter(declared_role: str) -> bool | None:
+    role = declared_role.strip().lower()
+    if role == "auto":
+        return None
+    if role in {"imposter", "impostor"}:
+        return True
+    if role in {"crew", "crewmate"}:
+        return False
+    raise ValueError("declared_role must be one of: auto, imposter, impostor, crew, crewmate")
+
+
 @dataclass
 class _CyborgAgentState:
     tick: int = 0
@@ -984,6 +995,7 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
         llm_api_key_file: str | None = None,
         llm_max_tokens: int = 80,
         llm_temperature: float = 0.4,
+        declared_role: str = "auto",
     ):
         super().__init__(policy_env_info, device=device)
         if tuple(policy_env_info.action_names) != BITWORLD_ACTION_NAMES:
@@ -993,10 +1005,11 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
         self._seed = int(seed)
         self._vote_listen_ticks = int(vote_listen_ticks)
         self._chat_cooldown_ticks = int(chat_cooldown_ticks)
+        self._declared_imposter = _declared_role_to_imposter(declared_role)
         self._states: dict[int, _CyborgAgentState] = {}
         self._last_actions: dict[int, int] = {}
         self._last_chats: dict[int, str] = {}
-        library_path = _nottoodumb_library_path() if use_nim_core else None
+        library_path = _nottoodumb_library_path() if use_nim_core and self._declared_imposter is None else None
         self._nim_core = _NotTooDumbCore(policy_env_info, library_path) if library_path is not None else None
         self._llm_talk = _env_flag_enabled("AMONGTHEM_LLM_TALK") if llm_talk is None else bool(llm_talk)
         self._llm_talk_controller = None
@@ -1045,7 +1058,7 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
             return
 
         frames = self._latest_pixel_frames(raw_observations)
-        if self._nim_core is not None:
+        if self._nim_core is not None and self._declared_imposter is None:
             self._nim_core.step_batch(raw_observations, raw_actions)
             for row, agent_id in enumerate(agent_ids):
                 state = self._state(int(agent_id))
@@ -1073,8 +1086,15 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
 
     def _state(self, agent_id: int) -> _CyborgAgentState:
         if agent_id not in self._states:
-            self._states[agent_id] = _CyborgAgentState(fake_patrol_offset=(self._seed + agent_id * 11) % 4)
+            self._states[agent_id] = _CyborgAgentState(
+                inferred_imposter=self._declared_imposter is True,
+                fake_patrol_offset=(self._seed + agent_id * 11) % 4,
+            )
         return self._states[agent_id]
+
+    def _mark_imposter_if_auto(self, state: _CyborgAgentState) -> None:
+        if self._declared_imposter is None:
+            state.inferred_imposter = True
 
     def _after_step(self, state: _CyborgAgentState, agent_id: int, action: int, frame_advance: int) -> None:
         self._last_actions[agent_id] = action
@@ -1082,7 +1102,8 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
 
     def _sync_nim_core_state(self, state: _CyborgAgentState, agent_id: int) -> None:
         assert self._nim_core is not None
-        state.inferred_imposter = self._nim_core.role(agent_id) == NOTTOODUMB_ROLE_IMPOSTER
+        if self._declared_imposter is None:
+            state.inferred_imposter = self._nim_core.role(agent_id) == NOTTOODUMB_ROLE_IMPOSTER
         pending_chat = self._nim_core.take_chat(agent_id)
         if not pending_chat:
             return
@@ -1110,7 +1131,8 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
     def _choose_state_action(self, frame: np.ndarray, state: _CyborgAgentState, agent_id: int) -> int:
         phase = int(frame[0])
         if phase == PHASE_ROLE_REVEAL:
-            state.inferred_imposter = int(frame[HEADER_SELF_ROLE]) == ROLE_IMPOSTER
+            if self._declared_imposter is None:
+                state.inferred_imposter = int(frame[HEADER_SELF_ROLE]) == ROLE_IMPOSTER
             return NOOP_ACTION
         if phase == PHASE_VOTING:
             return self._state_vote_action(frame, state, agent_id)
@@ -1121,7 +1143,7 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
             return NOOP_ACTION
 
         if int(frame[HEADER_SELF_ROLE]) == ROLE_IMPOSTER or int(frame[HEADER_KILL_COOLDOWN]) > 0:
-            state.inferred_imposter = True
+            self._mark_imposter_if_auto(state)
 
         players = self._state_players(frame)
         bodies = self._state_bodies(frame)
@@ -1230,7 +1252,7 @@ class BitWorldAmongThemCyborgPolicy(MultiAgentPolicy):
             return self._pixel_vote_action(state, agent_id)
 
         if self._looks_like_kill_icon(frame):
-            state.inferred_imposter = True
+            self._mark_imposter_if_auto(state)
         if state.inferred_imposter:
             return self._pixel_imposter_action(frame, state, agent_id)
 
@@ -1432,12 +1454,14 @@ class BitWorldAmongThemBeaconPolicy(BitWorldAmongThemCyborgPolicy):
         *,
         seed: int | str = 23,
         vote_listen_ticks: int | str = BEACON_VOTE_LISTEN_TICKS,
+        declared_role: str = "auto",
     ):
         super().__init__(
             policy_env_info,
             device=device,
             seed=int(seed),
             vote_listen_ticks=int(vote_listen_ticks),
+            declared_role=declared_role,
             use_nim_core=False,
             llm_talk=False,
         )
@@ -1463,7 +1487,7 @@ class BitWorldAmongThemBeaconPolicy(BitWorldAmongThemCyborgPolicy):
         state.vote_start_tick = -1
         state.vote_committed = False
         if self._looks_like_kill_icon(frame):
-            state.inferred_imposter = True
+            self._mark_imposter_if_auto(state)
         if state.inferred_imposter:
             if self._looks_like_kill_icon(frame) and state.tick % BEACON_ACTION_PERIOD < BEACON_ACTION_WINDOW:
                 return A_ACTION
@@ -1572,6 +1596,7 @@ class BitWorldAmongThemCircuitSentinelPolicy(BitWorldAmongThemCyborgPolicy):
         seed: int | str = CIRCUIT_SENTINEL_SEED,
         vote_listen_ticks: int | str = CIRCUIT_SENTINEL_VOTE_LISTEN_TICKS,
         chat_cooldown_ticks: int | str = CIRCUIT_SENTINEL_CHAT_COOLDOWN_TICKS,
+        declared_role: str = "auto",
     ):
         super().__init__(
             policy_env_info,
@@ -1579,6 +1604,7 @@ class BitWorldAmongThemCircuitSentinelPolicy(BitWorldAmongThemCyborgPolicy):
             seed=int(seed),
             vote_listen_ticks=int(vote_listen_ticks),
             chat_cooldown_ticks=int(chat_cooldown_ticks),
+            declared_role=declared_role,
             use_nim_core=False,
             llm_talk=False,
         )
@@ -1596,7 +1622,7 @@ class BitWorldAmongThemCircuitSentinelPolicy(BitWorldAmongThemCyborgPolicy):
             return self._pixel_vote_action(state, agent_id)
 
         if has_kill_icon:
-            state.inferred_imposter = True
+            self._mark_imposter_if_auto(state)
         if state.inferred_imposter:
             return self._pixel_imposter_action(frame, state, agent_id)
 
@@ -1801,6 +1827,7 @@ class BitWorldAmongThemPathfinderPolicy(BitWorldAmongThemCyborgPolicy):
         seed: int = PATHFINDER_SEED,
         vote_listen_ticks: int = 0,
         chat_cooldown_ticks: int = CHAT_COOLDOWN_TICKS,
+        declared_role: str = "auto",
     ):
         super().__init__(
             policy_env_info,
@@ -1808,6 +1835,7 @@ class BitWorldAmongThemPathfinderPolicy(BitWorldAmongThemCyborgPolicy):
             seed=seed,
             vote_listen_ticks=vote_listen_ticks,
             chat_cooldown_ticks=chat_cooldown_ticks,
+            declared_role=declared_role,
             use_nim_core=False,
             llm_talk=False,
         )
@@ -1818,7 +1846,7 @@ class BitWorldAmongThemPathfinderPolicy(BitWorldAmongThemCyborgPolicy):
             return self._pixel_vote_action(state, agent_id)
 
         if self._looks_like_kill_icon(frame):
-            state.inferred_imposter = True
+            self._mark_imposter_if_auto(state)
         if state.inferred_imposter:
             return self._pixel_imposter_action(frame, state, agent_id)
 
@@ -2072,11 +2100,19 @@ class BitWorldAmongThemTaskMarshalPolicy(BitWorldAmongThemCyborgPolicy):
 
     short_names = ["amongthem_task_marshal"]
 
-    def __init__(self, policy_env_info: PolicyEnvInterface, device: str = "cpu", *, seed: int = 31):
+    def __init__(
+        self,
+        policy_env_info: PolicyEnvInterface,
+        device: str = "cpu",
+        *,
+        seed: int = 31,
+        declared_role: str = "auto",
+    ):
         super().__init__(
             policy_env_info,
             device=device,
             seed=seed,
+            declared_role=declared_role,
             use_nim_core=True,
             llm_talk=False,
             vote_listen_ticks=0,
