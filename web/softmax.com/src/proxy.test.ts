@@ -97,10 +97,6 @@ describe("observatory proxy auth gate", () => {
   it("leaves play markdown pages public", async () => {
     const { config } = await import("./proxy");
 
-    expect(config.matcher).not.toContain("/private_play.md");
-    expect(config.matcher).not.toContain("/play_amongthem.md");
-    expect(config.matcher).not.toContain("/play_gameoftheweek.md");
-    expect(config.matcher).not.toContain("/play.md");
-    expect(config.matcher).not.toContain("/play_cogsvsclips.md");
+    expect(config.matcher).toEqual(["/observatory/:path*"]);
   });
 });
