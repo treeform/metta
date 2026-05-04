@@ -46,6 +46,8 @@ Top-level `cg.game.` entrypoints:
 Do not duplicate the live skill inventory in this file.
 
 Repo-local metta skills live in `skills/` and are exposed through `.claude/skills/` and `.codex/skills/`.
+The generated `.cursor/skills/` catalog merges `skills/` with sibling `../cogents/skills/`. The legacy
+`../cogents/src/mind/skills/` tree is a cogents runtime fallback, not a user-facing metta skill source.
 Shared plugin-provided skill bundles for Codex are installed globally through the `codex-plugins` setup component and
 exposed under `~/plugins/*/skills/`.
 
@@ -62,4 +64,10 @@ To inspect the installed Graphite workflow plugin skills:
 
 ```bash
 find -L ~/plugins/pr-workflow/skills -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort
+```
+
+To remove stale flat global skill symlinks after plugin migration:
+
+```bash
+./scripts/prune-global-skills.sh --apply
 ```

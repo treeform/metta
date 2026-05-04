@@ -11,6 +11,7 @@ from metta.setup.cogents_sync import (
     empty_cogents_paths,
     missing_cogents_paths,
     missing_subagents,
+    runtime_skill_source_roots,
     skill_catalog_dir,
     skill_source_roots,
     subagent_refs_in_skill,
@@ -90,7 +91,7 @@ def test_drifted_skill_names_flags_different_duplicates(tmp_path: Path) -> None:
     assert set(drifted["shared-name"]) == {local_skill, shared_skill}
 
 
-def test_skill_source_roots_includes_legacy_cogent_mind_skills(tmp_path: Path) -> None:
+def test_skill_source_roots_excludes_legacy_cogent_mind_skills(tmp_path: Path) -> None:
     repo_root = tmp_path / "repo"
     cogents_root = tmp_path / "cogents"
     (repo_root / "skills").mkdir(parents=True)
@@ -101,11 +102,25 @@ def test_skill_source_roots_includes_legacy_cogent_mind_skills(tmp_path: Path) -
     assert skill_source_roots(repo_root, cogents_root) == (
         repo_root / "skills",
         cogents_root / "skills",
+    )
+
+
+def test_runtime_skill_source_roots_includes_legacy_cogent_mind_skills(tmp_path: Path) -> None:
+    repo_root = tmp_path / "repo"
+    cogents_root = tmp_path / "cogents"
+    (repo_root / "skills").mkdir(parents=True)
+    (cogents_root / "skills").mkdir(parents=True)
+    legacy_skills = cogents_root / "src" / "mind" / "skills"
+    legacy_skills.mkdir(parents=True)
+
+    assert runtime_skill_source_roots(repo_root, cogents_root) == (
+        repo_root / "skills",
+        cogents_root / "skills",
         legacy_skills,
     )
 
 
-def test_build_skill_catalog_prefers_local_then_shared_then_legacy_skills(tmp_path: Path) -> None:
+def test_build_skill_catalog_prefers_local_then_shared_skills(tmp_path: Path) -> None:
     repo_root = tmp_path / "repo"
     cogents_root = tmp_path / "cogents"
     local_skill = repo_root / "skills" / "shared-name"
@@ -128,8 +143,7 @@ def test_build_skill_catalog_prefers_local_then_shared_then_legacy_skills(tmp_pa
     assert (catalog_dir / "shared-name").resolve() == local_skill.resolve()
     assert (catalog_dir / "shared-only").is_symlink()
     assert (catalog_dir / "shared-only").resolve() == shared_unique.resolve()
-    assert (catalog_dir / "legacy-only").is_symlink()
-    assert (catalog_dir / "legacy-only").resolve() == legacy_unique.resolve()
+    assert not (catalog_dir / "legacy-only").exists()
 
 
 def test_skills_sync_follows_symlinked_skill_dirs(tmp_path: Path) -> None:

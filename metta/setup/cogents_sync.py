@@ -62,11 +62,19 @@ def _normalize_skill_roots(skill_roots: Path | Iterable[Path]) -> tuple[Path, ..
 
 
 def skill_source_roots(repo_root: Path, cogents_dir: Path) -> tuple[Path, ...]:
-    # Precedence is left-to-right: repo-local metta skills override shared cogents skills,
-    # which override legacy/runtime markdown skills under cogents/src/mind/skills.
+    # Precedence is left-to-right: repo-local metta skills override shared cogents skills.
+    # Legacy/runtime markdown skills under cogents/src/mind/skills are intentionally
+    # not part of the user-facing catalog.
     roots = [
         repo_root / "skills",
         cogents_dir / "skills",
+    ]
+    return tuple(root for root in roots if root.is_dir())
+
+
+def runtime_skill_source_roots(repo_root: Path, cogents_dir: Path) -> tuple[Path, ...]:
+    roots = [
+        *skill_source_roots(repo_root, cogents_dir),
         cogents_dir / "src" / "mind" / "skills",
     ]
     return tuple(root for root in roots if root.is_dir())

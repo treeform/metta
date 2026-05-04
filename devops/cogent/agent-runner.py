@@ -27,7 +27,7 @@ from credentials import load_credentials
 METTA_DIR = Path("/home/ubuntu/metta")
 
 sys.path.insert(0, str(METTA_DIR))
-from metta.setup.cogents_sync import merged_skill_dirs, skill_source_roots  # noqa: E402, I001
+from metta.setup.cogents_sync import merged_skill_dirs, runtime_skill_source_roots  # noqa: E402, I001
 
 COGENTS_DIR = Path("/home/ubuntu/cogents")
 WORKTREE_BASE = Path("/home/ubuntu/.agent/worktrees")
@@ -247,7 +247,7 @@ def _read_required_text(path: Path, error_label: str) -> str:
 
 
 def resolve_skill_file(skill: str, metta_wt: Path, cogents_wt: Path) -> Path:
-    skill_roots = skill_source_roots(metta_wt, cogents_wt)
+    skill_roots = runtime_skill_source_roots(metta_wt, cogents_wt)
     try:
         return merged_skill_dirs(skill_roots)[skill] / "SKILL.md"
     except ValueError as exc:
@@ -265,7 +265,7 @@ def read_content(
     """Read skill and/or prompt content. Returns (content, label).
 
     Skills resolve from metta first, then shared cogents skills, then legacy
-    runtime markdown skills. Prompts are read from the metta worktree
+    cogents runtime markdown skills. Prompts are read from the metta worktree
     (branch-specific). Both can be provided together — skill content comes
     first, prompt content is appended as additional context.
     """
