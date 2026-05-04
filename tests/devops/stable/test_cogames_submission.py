@@ -242,6 +242,84 @@ def test_wait_for_submission_status_completed_allows_failed_before_completed(
     )
 
 
+def test_wait_for_submission_status_completed_reports_match_diagnostics(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(submission.time, "sleep", lambda _seconds: None)
+
+    @contextmanager
+    def _fake_isolated_venv(*, packages: list[str], **_: object):
+        assert packages == ["cogames"]
+        yield Path("/tmp/fake-venv/bin")
+
+    run_calls: list[list[str]] = []
+    match_details = [
+        {
+            "id": "9d69bdde-7170-46da-b72d-3c60ece8ecfe",
+            "status": "failed",
+            "error": "runner failed before policy startup",
+        }
+    ]
+
+    def _fake_run_in_venv(*, bin_dir: Path, command: list[str], check: bool, capture_output: bool, text: bool = True):
+        _ = (bin_dir, check, capture_output, text)
+        run_calls.append(command)
+        if command[:2] == ["cogames", "submissions"]:
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps([{"pools": [{"completed": 0, "failed": 4, "pending": 0}]}]),
+                stderr="",
+            )
+        assert command[:2] == ["cogames", "matches"]
+        return SimpleNamespace(returncode=0, stdout=json.dumps(match_details), stderr="")
+
+    monkeypatch.setattr(submission, "isolated_venv", _fake_isolated_venv)
+    monkeypatch.setattr(submission, "run_command_in_venv", _fake_run_in_venv)
+
+    with pytest.raises(AssertionError, match="runner failed before policy startup"):
+        submission._wait_for_submission_status(
+            ref_payload={
+                "policy_name": "stable.canary.policy.good.fixed",
+                "season": submission.SUBMISSION_SEASON,
+                "server_url": submission.PROD_STATS_SERVER_URI,
+                "login_server": submission.OBSERVATORY_AUTH_SERVER_URL,
+            },
+            expected_status="completed",
+        )
+
+    assert run_calls[1][:2] == ["cogames", "matches"]
+    assert "--policy" in run_calls[1]
+    assert "stable.canary.policy.good.fixed" in run_calls[1]
+
+
+def test_submission_match_diagnostics_prefers_stderr_on_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _fake_run_cogames_cmd(bin_dir: Path, args: list[str]):
+        _ = (bin_dir, args)
+        return SimpleNamespace(returncode=17, stdout="non-empty stdout", stderr="root-cause stderr")
+
+    monkeypatch.setattr(submission, "_run_cogames_cmd", _fake_run_cogames_cmd)
+
+    diagnostic = submission._submission_match_diagnostics(
+        bin_dir=Path("/tmp/fake-venv/bin"),
+        policy_name="stable.canary.policy.good.fixed",
+        season=submission.SUBMISSION_SEASON,
+        server_url=submission.PROD_STATS_SERVER_URI,
+        login_server=submission.OBSERVATORY_AUTH_SERVER_URL,
+    )
+
+    assert "root-cause stderr" in diagnostic
+    assert "non-empty stdout" not in diagnostic
+
+
+def test_truncate_diagnostic_output_respects_limit() -> None:
+    output = "x" * (submission.SUBMISSION_DIAGNOSTIC_OUTPUT_LIMIT + 1)
+
+    truncated = submission._truncate_diagnostic_output(output)
+
+    assert len(truncated) == submission.SUBMISSION_DIAGNOSTIC_OUTPUT_LIMIT
+    assert truncated.endswith("... [truncated]")
+
+
 def test_wait_for_submission_status_failed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(submission.time, "sleep", lambda _seconds: None)
 

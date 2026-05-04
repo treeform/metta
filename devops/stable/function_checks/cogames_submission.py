@@ -25,6 +25,8 @@ BAD_SUBMISSION_REF_PATH_TEMPLATE = "devops/stable/state/{job_name}/cogames_canar
 SUBMISSION_POLICY_NAME_PREFIX = "stable.canary.policy"
 SUBMISSION_POLL_TIMEOUT_S = 1200
 SUBMISSION_POLL_INTERVAL_S = 20
+SUBMISSION_MATCH_DIAGNOSTIC_LIMIT = 10
+SUBMISSION_DIAGNOSTIC_OUTPUT_LIMIT = 6000
 
 
 def _submission_ref_path_for_job(job_name: str, template: str) -> Path:
@@ -80,6 +82,66 @@ def _submission_counts(entries: object) -> tuple[int, int, int]:
             failed += int(pool.get("failed", 0))
             pending += int(pool.get("pending", 0))
     return completed, failed, pending
+
+
+def _truncate_diagnostic_output(output: str) -> str:
+    if len(output) <= SUBMISSION_DIAGNOSTIC_OUTPUT_LIMIT:
+        return output
+    suffix = "... [truncated]"
+    return f"{output[: SUBMISSION_DIAGNOSTIC_OUTPUT_LIMIT - len(suffix)]}{suffix}"
+
+
+def _submission_match_diagnostics(
+    *,
+    bin_dir: Path,
+    policy_name: str,
+    season: str,
+    server_url: str,
+    login_server: str,
+) -> str:
+    result = _run_cogames_cmd(
+        bin_dir,
+        [
+            "matches",
+            "--season",
+            season,
+            "--policy",
+            policy_name,
+            "--limit",
+            str(SUBMISSION_MATCH_DIAGNOSTIC_LIMIT),
+            "--server",
+            server_url,
+            "--login-server",
+            login_server,
+            "--json",
+        ],
+    )
+    stdout = result.stdout.strip()
+    stderr = result.stderr.strip()
+    if result.returncode != 0:
+        output = stderr or stdout or "no output"
+        return f"Recent match lookup failed (exit={result.returncode}): {_truncate_diagnostic_output(output)}"
+    output = stdout or stderr or "no output"
+    return f"Recent matches JSON: {_truncate_diagnostic_output(output)}"
+
+
+def _submission_terminal_diagnostics(
+    *,
+    bin_dir: Path,
+    policy_name: str,
+    season: str,
+    server_url: str,
+    login_server: str,
+    entries: object,
+) -> str:
+    match_diagnostics = _submission_match_diagnostics(
+        bin_dir=bin_dir,
+        policy_name=policy_name,
+        season=season,
+        server_url=server_url,
+        login_server=login_server,
+    )
+    return f"Submissions JSON: {_truncate_diagnostic_output(json.dumps(entries, sort_keys=True))}\n{match_diagnostics}"
 
 
 def _write_submission_ref(
@@ -183,17 +245,35 @@ def _wait_for_submission_status(*, ref_payload: dict[str, str], expected_status:
                 if completed > 0:
                     return
                 if failed > 0 and pending == 0:
+                    diagnostics = _submission_terminal_diagnostics(
+                        bin_dir=bin_dir,
+                        policy_name=policy_name,
+                        season=season,
+                        server_url=server_url,
+                        login_server=login_server,
+                        entries=entries,
+                    )
                     raise AssertionError(
                         f"Submission `{policy_name}` reached terminal non-success state "
-                        f"(completed={completed}, failed={failed}, pending={pending})."
+                        f"(completed={completed}, failed={failed}, pending={pending}).\n"
+                        f"{diagnostics}"
                     )
             elif expected_status == "failed":
                 if failed > 0 and completed == 0 and pending == 0:
                     return
                 if completed > 0:
+                    diagnostics = _submission_terminal_diagnostics(
+                        bin_dir=bin_dir,
+                        policy_name=policy_name,
+                        season=season,
+                        server_url=server_url,
+                        login_server=login_server,
+                        entries=entries,
+                    )
                     raise AssertionError(
                         f"Submission `{policy_name}` unexpectedly completed "
-                        f"(completed={completed}, failed={failed}, pending={pending})."
+                        f"(completed={completed}, failed={failed}, pending={pending}).\n"
+                        f"{diagnostics}"
                     )
             else:
                 raise ValueError(f"Unsupported expected_status: {expected_status}")
