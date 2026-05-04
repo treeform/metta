@@ -12,6 +12,7 @@ from sqlmodel import col, select
 from metta.app_backend.database import db_session
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.tournament.referees.envs import _GAME_SPECS as GAME_SPECS
+from metta.app_backend.v2.leaderboards import DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW
 from metta.app_backend.v2.models import (
     Division,
     Game,
@@ -83,6 +84,12 @@ SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
         ),
         mods=(
             ModSeedSpec(
+                slug="cogs-vs-clips-daily",
+                name="Cogs vs Clips Daily",
+                description="8-agent Machina1 Cogs vs Clips arena for 30-minute daily league rounds.",
+                env_configs=("cogsguard_machina_1_8agents",),
+            ),
+            ModSeedSpec(
                 slug="one-score",
                 name="OneScore",
                 description="8-agent CogsGuard arena on a fixed map. The format used by the main tournament.",
@@ -96,6 +103,35 @@ SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
             ),
         ),
         leagues=(
+            LeagueSeedSpec(
+                slug="cogs-vs-clips-daily",
+                name="Cogs vs Clips Daily",
+                description=(
+                    "Daily Cogs vs Clips league with 30-minute rounds and standings over the rolling 48-round day."
+                ),
+                mod_slug="cogs-vs-clips-daily",
+                commissioner_key="auto",
+                public=True,
+                commissioner_config={
+                    "default_env_config_name": "cogsguard_machina_1_8agents",
+                    "default_execution_backend": "dispatch",
+                    "minimum_champions": 2,
+                    "schedule_interval_minutes": 30,
+                    "stages": [
+                        {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
+                    ],
+                },
+                rules={
+                    "division_leaderboard": {
+                        "score": "mean_round_score",
+                        "rounds": "completed_round_appearances",
+                        "window_rounds": DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW,
+                    }
+                },
+                divisions=(
+                    DivisionSeedSpec(name="Daily", level=1, description="Rolling daily Cogs vs Clips division"),
+                ),
+            ),
             LeagueSeedSpec(
                 slug="one-score",
                 name="OneScore",

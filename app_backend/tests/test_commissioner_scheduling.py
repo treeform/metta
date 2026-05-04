@@ -921,7 +921,7 @@ class TestRandomSchedulingMixin:
             "Final: 5 episodes."
         )
         assert description.leaderboard_rules == (
-            "Division rankings track each player's best score per round across the last 20 rounds."
+            "Division rankings track each player's best score per round across the last 48 rounds."
         )
 
     def test_skips_when_champions_are_below_minimum(self) -> None:

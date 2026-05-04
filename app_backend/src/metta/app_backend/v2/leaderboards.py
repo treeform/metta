@@ -17,7 +17,7 @@ from metta.app_backend.v2.models import (
     RoundStatus,
 )
 
-DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW = 20
+DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW = 48
 
 
 class DivisionLeaderboardSnapshot(BaseModel):

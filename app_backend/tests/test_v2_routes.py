@@ -27,6 +27,7 @@ from metta.app_backend.v2.episode_requests import (
     episode_request_idempotency_key,
     resolve_episode_request_runtimes,
 )
+from metta.app_backend.v2.leaderboards import DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW
 from metta.app_backend.v2.models import (
     CompetitionEvent,
     Division,
@@ -289,6 +290,55 @@ async def test_v2_seed_reconciles_existing_league_metadata(stats_repo: str) -> N
         assert league.public is True
         assert league.hidden is True
         assert mod.description == "8-agent CogsGuard arena on a fixed map. The format used by the main tournament."
+
+
+@pytest.mark.asyncio
+async def test_v2_seed_includes_public_cogs_vs_clips_daily_league(stats_repo: str) -> None:  # type: ignore[unused-arg]
+    await seed_v2()
+
+    async with db_session(read_only=True) as session:
+        game = (await session.execute(select(Game).where(Game.slug == "cogs-vs-clips"))).scalar_one()
+        mod = (
+            await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "cogs-vs-clips-daily"))
+        ).scalar_one()
+        league = (await session.execute(select(League).where(League.slug == "cogs-vs-clips-daily"))).scalar_one()
+        divisions = (await session.execute(select(Division).where(Division.league_id == league.id))).scalars().all()
+        env_config = (
+            await session.execute(
+                select(MettagridEnvConfig)
+                .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
+                .where(ModEnvConfig.mod_id == mod.id)
+            )
+        ).scalar_one()
+
+    assert game.name == "Cogs vs Clips"
+    assert mod.name == "Cogs vs Clips Daily"
+    assert league.game_id == game.id
+    assert league.mod_id == mod.id
+    assert league.public is True
+    assert league.hidden is False
+    assert league.commissioner_key == "auto"
+    assert league.commissioner_config == {
+        "default_mod_id": str(mod.mod_id),
+        "default_env_config_id": str(env_config.id),
+        "default_execution_backend": "dispatch",
+        "minimum_champions": 2,
+        "schedule_interval_minutes": 30,
+        "stages": [
+            {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
+        ],
+    }
+    assert league.rules == {
+        "division_leaderboard": {
+            "score": "mean_round_score",
+            "rounds": "completed_round_appearances",
+            "window_rounds": DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW,
+        }
+    }
+    assert {division.name for division in divisions} == {"Daily"}
+    assert env_config.name == "cogsguard_machina_1_8agents"
+    assert env_config.game_engine == "mettagrid"
+    assert env_config.num_agents == 8
 
 
 @pytest.mark.asyncio
@@ -1667,20 +1717,21 @@ def test_v2_division_leaderboard_uses_player_window_with_recent_rounds(
             ).scalar_one()
 
             now = datetime.now(UTC)
+            window = DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW
             completed_rounds = [
                 Round(
                     division_id=division_uuid,
                     round_number=round_number,
                     commissioner_key="manual",
                     status=RoundStatus.completed,
-                    started_at=now - timedelta(minutes=30 - round_number),
-                    completed_at=now - timedelta(minutes=29 - round_number),
+                    started_at=now - timedelta(minutes=window + 2 - round_number),
+                    completed_at=now - timedelta(minutes=window + 1 - round_number),
                 )
-                for round_number in range(1, 22)
+                for round_number in range(1, window + 2)
             ]
             running_round = Round(
                 division_id=division_uuid,
-                round_number=22,
+                round_number=window + 2,
                 commissioner_key="manual",
                 status=RoundStatus.running,
                 started_at=now,
@@ -1696,7 +1747,7 @@ def test_v2_division_leaderboard_uses_player_window_with_recent_rounds(
                     player_score = 1000.0
                     rival_rank = 2
                     rival_score = 0.0
-                elif round_row.round_number == 21:
+                elif round_row.round_number == window + 1:
                     player_policy_version_id = UUID(replacement["policy_version_id"])
                     player_rank = 1
                     player_score = 30.0
@@ -1737,8 +1788,10 @@ def test_v2_division_leaderboard_uses_player_window_with_recent_rounds(
     entries = response.json()
     assert [entry["player_id"] for entry in entries] == [rival["player_id"], seeded_v2_dependencies["player_id"]]
     assert entries[0]["avg_score"] == 20.0
-    assert entries[1]["avg_score"] == 11.0
-    assert entries[1]["rounds_played"] == 20
+    assert entries[1]["avg_score"] == pytest.approx(
+        ((DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW - 1) * 10.0 + 30.0) / DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW
+    )
+    assert entries[1]["rounds_played"] == DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW
     assert "policy_version_id" not in entries[1]
     assert "best_rank" not in entries[1]
     assert all(e["recent_rounds"] is None for e in entries)
@@ -1752,12 +1805,18 @@ def test_v2_division_leaderboard_uses_player_window_with_recent_rounds(
     my_recent = next(e for e in recent_entries if e["player_id"] == seeded_v2_dependencies["player_id"])[
         "recent_rounds"
     ]
-    assert [r["round_number"] for r in my_recent] == [22, 21, 20]
-    live = next(r for r in my_recent if r["round_number"] == 22)
+    assert [r["round_number"] for r in my_recent] == [
+        DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW + 2,
+        DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW + 1,
+        DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW,
+    ]
+    live = next(r for r in my_recent if r["round_number"] == DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW + 2)
     assert live["status"] == "running"
     assert live["rank"] is None
-    completed_twenty_one = next(r for r in my_recent if r["round_number"] == 21)
-    assert completed_twenty_one["rank"] == 1
+    latest_completed = next(
+        r for r in my_recent if r["round_number"] == DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW + 1
+    )
+    assert latest_completed["rank"] == 1
 
 
 def test_v2_division_leaderboard_collapses_same_player_policy_versions_per_round(
@@ -2665,16 +2724,17 @@ def test_v2_round_completion_event_compares_leaderboard_window_snapshots(
             ).scalar_one()
 
             now = datetime.now(UTC)
+            window = DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW
             completed_rounds = [
                 Round(
                     division_id=division_uuid,
                     round_number=round_number,
                     commissioner_key="manual",
                     status=RoundStatus.completed,
-                    started_at=now - timedelta(minutes=30 - round_number),
-                    completed_at=now - timedelta(minutes=29 - round_number),
+                    started_at=now - timedelta(minutes=window + 1 - round_number),
+                    completed_at=now - timedelta(minutes=window - round_number),
                 )
-                for round_number in range(1, 21)
+                for round_number in range(1, window + 1)
             ]
             session.add_all(completed_rounds)
             await session.flush()
@@ -2742,7 +2802,9 @@ def test_v2_round_completion_event_compares_leaderboard_window_snapshots(
     leaderboard = leaderboard_response.json()
     assert [entry["player_id"] for entry in leaderboard] == [rival["player_id"], seeded_v2_dependencies["player_id"]]
     assert leaderboard[0]["avg_score"] == 20.0
-    assert leaderboard[1]["avg_score"] == 9.5
+    assert leaderboard[1]["avg_score"] == pytest.approx(
+        (DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW - 1) * 10.0 / DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW
+    )
 
     events_response = test_client.get(
         f"/v2/competition-events?division_id={graph['division_id']}&event_type=round_completed",

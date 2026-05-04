@@ -14,6 +14,7 @@ from metta.app_backend.config import settings
 from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2.episode_requests import validate_assignments
+from metta.app_backend.v2.leaderboards import DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW
 from metta.app_backend.v2.models import (
     POSTGRES_INT32_MAX,
     POSTGRES_INT32_MIN,
@@ -320,7 +321,10 @@ def _plural_word(count: int, singular: str) -> str:
 
 
 def _leaderboard_rules_description() -> str:
-    return "Division rankings track each player's best score per round across the last 20 rounds."
+    return (
+        "Division rankings track each player's best score per round across the last "
+        f"{DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW} rounds."
+    )
 
 
 def _duration_text(minutes: int) -> str:
