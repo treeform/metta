@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type {
   PoolDetailPublic,
@@ -14,6 +14,7 @@ import type {
 import { DetailHeader } from "../components/DetailHeader";
 import { EpisodeCard } from "../components/EpisodeCard";
 import { Chip, StatusDot, toneForStatus } from "../components/primitives";
+import { useMineIds } from "../hooks/useMineIds";
 import { apiGet, formatDate, ICONS } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
@@ -22,7 +23,8 @@ type RankedResult = RoundResultPublic & {
 };
 
 export function RoundDetail({ roundId }: { roundId: string }) {
-  const { data, myOverview, setActiveTab, setDetailView } = useV2Explorer();
+  const { data, setActiveTab, setDetailView } = useV2Explorer();
+  const mineIds = useMineIds();
   const [detail, setDetail] = useState<RoundDetailPublic | null>(null);
   const [poolDetails, setPoolDetails] = useState<
     Record<string, PoolDetailPublic>
@@ -32,12 +34,6 @@ export function RoundDetail({ roundId }: { roundId: string }) {
   >({});
   const [loading, setLoading] = useState(true);
   const [selectedPoolId, setSelectedPoolId] = useState<string | null>(null);
-
-  const mineIds = useMemo(() => {
-    const s = new Set<string>();
-    for (const p of myOverview.data?.players ?? []) s.add(p.id);
-    return s;
-  }, [myOverview.data?.players]);
 
   useEffect(() => {
     setLoading(true);

@@ -9,6 +9,7 @@ import type {
 } from "@observatory/lib/api";
 
 import { useDivisionLeaderboard } from "../hooks/useDivisionLeaderboard";
+import { useMineIds } from "../hooks/useMineIds";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 type MergedEntry = LeaderboardEntryPublic & {
@@ -54,6 +55,7 @@ export function UnifiedLeaderboard({
   onPlayerClick?: (playerId: string) => void;
 }) {
   const { setDetailView } = useV2Explorer();
+  const mineIds = useMineIds();
   const containerRef = useRef<HTMLDivElement>(null);
   const dividerRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const dataRef = useRef<Record<string, LeaderboardEntryPublic[]>>({});
@@ -160,10 +162,14 @@ export function UnifiedLeaderboard({
                 );
               }
               const e = row.entry;
+              const isMine = !!e.player_id && mineIds.has(e.player_id);
               return (
                 <div
                   key={e.player_id ?? `row-${i}`}
-                  className="flex items-baseline gap-3.5 border-b border-[rgba(0,0,0,0.06)] py-[5px] text-[14px]"
+                  className={clsx(
+                    "flex items-baseline gap-3.5 border-b border-[rgba(0,0,0,0.06)] py-[5px] text-[14px]",
+                    isMine && "row-mine rounded-sm px-1",
+                  )}
                 >
                   <span className="w-6 shrink-0 text-right text-[13px] text-[var(--fg-muted)] tabular-nums">
                     {e.globalRank}
