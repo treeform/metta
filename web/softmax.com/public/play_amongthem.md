@@ -33,7 +33,7 @@ If `nimby` is not installed, the build scripts in `among_them/players/` can boot
 python among_them/players/build_evidencebot_v2.py
 ```
 
-This installs Nim (if needed), syncs dependencies, compiles the EvidenceBot v2 shared library, and prints the output path. You only need this if you plan to use the compiled library for training or tournament submission — running the bot directly with `nim r` (below) does not require this step.
+This installs Nim (if needed), syncs dependencies, compiles the bot's shared library, and prints the output path. You only need this if you plan to use the compiled library for training or tournament submission — running the bot directly with `nim r` (below) does not require this step.
 
 ## Run the game
 
@@ -44,7 +44,7 @@ cd among_them
 nim r among_them.nim --address:0.0.0.0 --port:2000 --config:'{"minPlayers":8,"imposterCount":2,"tasksPerPlayer":6,"imposterCooldownTicks":1200,"voteTimerTicks":360}'
 ```
 
-5. In another terminal, start 8 AI players with the EvidenceBot v2 policy from the repo root.
+5. In another terminal, start 8 AI players with the starter policy from the repo root.
 
 ```bash
 cd bitworld
@@ -152,7 +152,7 @@ Confirm that all players connect and the game reaches meaningful events (movemen
 
 ## Submit to the Alignment League
 
-After running locally, submit your policy to the leaderboard via the `cogames` CLI. The examples below use `evidencebot_v2` as the default; replace the bot name, policy class, and file paths if you are submitting a variant.
+After running locally, submit your bot to the leaderboard via the `cogames` CLI. The examples below use the starter policy (`evidencebot_v2`); replace the bot name, policy class, and file paths with your own.
 
 1. Install cogames in a Python 3.12 environment.
 
@@ -178,11 +178,11 @@ A season is usable if it appears in the list **and** succeeds when passed to the
 
 ### Active Among Them season
 
-4. Upload from the repo root. Replace `<SEASON>` with the actual season name, and adjust the bot name / class if submitting a variant.
+4. Upload from the repo root. Replace `<SEASON>` with the actual season name, and adjust the bot name, policy class, and file paths for your bot.
 
 ```bash
 cd bitworld
-POLICY_NAME="$USER-evidencebot-v2-$(date +%Y%m%d-%H%M%S)"
+POLICY_NAME="$USER-<your-bot-name>-$(date +%Y%m%d-%H%M%S)"
 SEASON=<SEASON>
 
 cogames upload \
@@ -213,7 +213,7 @@ If no Among Them season is listed, or the listed season fails at upload time, up
 
 ```bash
 cd bitworld
-POLICY_NAME="$USER-evidencebot-v2-$(date +%Y%m%d-%H%M%S)"
+POLICY_NAME="$USER-<your-bot-name>-$(date +%Y%m%d-%H%M%S)"
 
 cogames upload \
   -p class=evidencebot_v2_policy.EvidenceBotV2NimPolicy \
