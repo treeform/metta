@@ -11,6 +11,7 @@ schema for exact validation requirements.
 The manifest contains:
 
 - `name`, `version`, and `description`,
+- `owner`: the game owner's contact email,
 - `image_uri`: the game engine container image,
 - `config_schema`: JSON Schema for the config file supplied to the container,
 - `results_schema`: JSON Schema for the results file written by the container,
@@ -39,6 +40,25 @@ The game container listens on `0.0.0.0:8080` and exposes:
 - `/player?slot=0&token=...`
 - `/global`
 
+The `/global` endpoint must accept viewer connections after an episode has already started. A viewer that connects
+mid-episode must receive enough state over the global protocol to render from its join point without requiring the
+episode to restart.
+
+The `/player` endpoint must allow a player to reconnect to the same slot with the same token while the episode is still
+running. The slot's game state survives disconnects. During a disconnect, the game may advance that slot with no-op
+actions or another documented disconnected-player behavior until the player reconnects.
+
+Replay production is an open question. The current spec requires the game to write a replay artifact to
+`COGAME_SAVE_REPLAY_PATH` when that environment variable is present. An alternative valid design is that the runner
+consumes and records everything served on `/global` while the episode is rolling out, writes that stream to the replay
+file, and replays it later by sending the recorded stream to a global viewer. In that design, the game container does
+not need to produce a replay file itself.
+
+## Coworld Contract
+
+`cosmos_manifest_schema.json` is the JSON Schema for the higher-level coworld manifest. A coworld manifest may list
+game, player, grader, and reporter images, plus variants that provide targeted game configs for training and evaluation.
+
 ## Episode Config
 
 The runner receives an episode request that adheres to `episode_request_schema.json`. It has the game config,
@@ -63,7 +83,9 @@ player container images and initial params, and output destinations.
    - supplies `COGAMES_ENGINE_WS_URL=/player?slot=<slot>&token=<token>&...` to the policy container,
    - appends each player's `initial_params` to that URL as query params.
 9. The game rejects player connections whose `token` does not match the token for that slot.
-10. The game engine progresses the game after each player connects.
-11. When the game ends, it writes results to `COGAME_RESULTS_PATH`. The results file is JSON matching `results_schema`.
+10. Global viewers may connect before or during the episode through `/global`.
+11. Players may disconnect and reconnect to the same slot with the same token.
+12. The game engine progresses the game after each player connects.
+13. When the game ends, it writes results to `COGAME_RESULTS_PATH`. The results file is JSON matching `results_schema`.
     If `COGAME_SAVE_REPLAY_PATH` is present, the game also writes a replay file there.
-12. The runner uploads results, replay, and logs to the episode config output URIs.
+14. The runner uploads results, replay, and logs to the episode config output URIs.

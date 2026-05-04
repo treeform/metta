@@ -8,6 +8,7 @@
     "name",
     "version",
     "description",
+    "owner",
     "config_schema",
     "results_schema",
     "image_uri",
@@ -28,6 +29,12 @@
     },
     "description": {
       "type": "string",
+      "minLength": 1
+    },
+    "owner": {
+      "description": "Contact email for the game owner.",
+      "type": "string",
+      "format": "email",
       "minLength": 1
     },
     "config_schema": {
@@ -56,12 +63,12 @@
       "required": ["player", "global"],
       "properties": {
         "player": {
-          "description": "Documentation about the engine-player protocol served over /player?slot=0&token=...",
+          "description": "Documentation about the engine-player protocol served over /player?slot=0&token=..., including reconnect behavior.",
           "type": "string",
           "minLength": 1
         },
         "global": {
-          "description": "Documentation about the global protocol served over /global.",
+          "description": "Documentation about the global protocol served over /global, including mid-episode viewer joins.",
           "type": "string",
           "minLength": 1
         }

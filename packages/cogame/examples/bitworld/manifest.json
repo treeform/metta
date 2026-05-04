@@ -3,6 +3,7 @@
   "name": "among_them",
   "version": "0.1.0",
   "description": "A social deduction BitWorld game with crewmates, imposters, tasks, voting, and betrayal.",
+  "owner": "cogames@softmax.com",
   "config_schema": {
     "type": "object",
     "additionalProperties": false,
