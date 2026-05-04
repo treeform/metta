@@ -1,5 +1,5 @@
 {
-  "$schema": "../../manifest_schema.json",
+  "$schema": "../../cogame_manifest_schema.json",
   "name": "among_them",
   "version": "0.1.0",
   "description": "A social deduction BitWorld game with crewmates, imposters, tasks, voting, and betrayal.",

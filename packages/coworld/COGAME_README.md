@@ -1,11 +1,16 @@
-# Cogame Container API
+# Cogame Spec
 
-This package describes the requirements of a cogame repository. A cogame is a containerized game server with fixed
-websocket endpoints, file-based config/results paths, static browser clients, and game-owned protocol docs.
+`cogame` is the contract package for Cogame repositories: it defines the manifest schemas, container runtime API,
+websocket endpoints, config/results formats, browser client requirements, and episode lifecycle a game must provide to
+run on the CoGames platform.
+
+Short version:
+
+> Specs and schemas for defining, validating, and running containerized Cogames.
 
 ## Package Contract
 
-At the base of a game package there must be a `manifest.json` file that adheres to `manifest_schema.json`; see that
+At the base of a game package there must be a `cogame_manifest.json` file that adheres to `cogame_manifest_schema.json`; see that
 schema for exact validation requirements.
 
 The manifest contains:
@@ -56,8 +61,8 @@ not need to produce a replay file itself.
 
 ## Coworld Contract
 
-`cosmos_manifest_schema.json` is the JSON Schema for the higher-level coworld manifest. A coworld manifest may list
-game, player, grader, and reporter images, plus variants that provide targeted game configs for training and evaluation.
+A Coworld references exactly one Cogame through `game.manifest_uri` in `coworld_manifest.json`. That URI points to a
+`cogame_manifest.json` instance that validates against `cogame_manifest_schema.json`.
 
 ## Episode Config
 
