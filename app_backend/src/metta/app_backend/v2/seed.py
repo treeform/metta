@@ -195,6 +195,34 @@ SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
                 },
                 divisions=(DivisionSeedSpec(name="Practice", level=1, description="Internal practice division"),),
             ),
+            LeagueSeedSpec(
+                slug="among-them-daily",
+                name="Among Them Daily",
+                description=(
+                    "Daily Among Them league with 30-minute rounds and standings over the rolling 48-round day."
+                ),
+                mod_slug="among-them",
+                commissioner_key="auto",
+                public=True,
+                commissioner_config={
+                    "default_env_config_name": BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME,
+                    "default_execution_backend": "dispatch",
+                    "minimum_champions": 8,
+                    "schedule_interval_minutes": 30,
+                    "stages": [
+                        {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
+                    ],
+                },
+                rules={
+                    "division_leaderboard": {
+                        "score": "mean_round_score",
+                        "rounds": "completed_round_appearances",
+                        "window_rounds": DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW,
+                        "tiebreaker": "best_single_round_rank",
+                    }
+                },
+                divisions=(DivisionSeedSpec(name="Daily", level=1, description="Rolling daily Among Them division"),),
+            ),
         ),
     ),
 )

@@ -391,7 +391,55 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
     assert env_config.config["server_config"]["imposterCount"] == 2
 
 
-def test_v2_seeded_among_them_league_schedules_bitworld_dispatch_jobs(
+@pytest.mark.asyncio
+async def test_v2_seed_includes_public_among_them_daily_league(stats_repo: str) -> None:  # type: ignore[unused-arg]
+    await seed_v2()
+
+    async with db_session(read_only=True) as session:
+        game = (await session.execute(select(Game).where(Game.slug == "among-them"))).scalar_one()
+        mod = (await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "among-them"))).scalar_one()
+        league = (await session.execute(select(League).where(League.slug == "among-them-daily"))).scalar_one()
+        divisions = (await session.execute(select(Division).where(Division.league_id == league.id))).scalars().all()
+        env_config = (
+            await session.execute(
+                select(MettagridEnvConfig)
+                .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
+                .where(ModEnvConfig.mod_id == mod.id)
+            )
+        ).scalar_one()
+
+    assert game.name == "Among Them"
+    assert mod.name == "Among Them"
+    assert league.game_id == game.id
+    assert league.mod_id == mod.id
+    assert league.public is True
+    assert league.hidden is False
+    assert league.commissioner_key == "auto"
+    assert league.commissioner_config == {
+        "default_mod_id": str(mod.mod_id),
+        "default_env_config_id": str(env_config.id),
+        "default_execution_backend": "dispatch",
+        "minimum_champions": 8,
+        "schedule_interval_minutes": 30,
+        "stages": [
+            {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
+        ],
+    }
+    assert league.rules == {
+        "division_leaderboard": {
+            "score": "mean_round_score",
+            "rounds": "completed_round_appearances",
+            "window_rounds": DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW,
+            "tiebreaker": "best_single_round_rank",
+        }
+    }
+    assert {division.name for division in divisions} == {"Daily"}
+    assert env_config.name == "bitworld_among_them_8p_2imposters"
+    assert env_config.game_engine == "bitworld"
+    assert env_config.num_agents == 8
+
+
+def test_v2_seeded_among_them_daily_league_schedules_bitworld_dispatch_jobs(
     test_client: TestClient,
     softmax_headers: dict[str, str],
 ) -> None:
@@ -403,11 +451,9 @@ def test_v2_seeded_among_them_league_schedules_bitworld_dispatch_jobs(
             mod = (
                 await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "among-them"))
             ).scalar_one()
-            league = (await session.execute(select(League).where(League.slug == "among-them-internal"))).scalar_one()
+            league = (await session.execute(select(League).where(League.slug == "among-them-daily"))).scalar_one()
             division = (
-                await session.execute(
-                    select(Division).where(Division.league_id == league.id, Division.name == "Practice")
-                )
+                await session.execute(select(Division).where(Division.league_id == league.id, Division.name == "Daily"))
             ).scalar_one()
             env_config = (
                 await session.execute(
@@ -452,10 +498,9 @@ def test_v2_seeded_among_them_league_schedules_bitworld_dispatch_jobs(
     assert detail.status_code == 200, detail.text
     round_detail = detail.json()
     assert round_detail["status"] == "running"
-    assert len(round_detail["pools"]) == 2
-    assert round_detail["pools"][0]["config"]["min_episodes_per_entrant"] == 3
-    assert round_detail["pools"][0]["config"]["top_k"] == 8
-    assert round_detail["pools"][1]["config"]["num_episodes"] == 5
+    assert len(round_detail["pools"]) == 1
+    assert round_detail["pools"][0]["config"]["min_episodes_per_entrant"] == 1
+    assert round_detail["pools"][0]["config"]["top_k"] is None
 
     async def load_created_requests_and_jobs() -> list[tuple[EpisodeRequest, JobRequest]]:
         async with db_session(read_only=True) as session:
@@ -471,7 +516,7 @@ def test_v2_seeded_among_them_league_schedules_bitworld_dispatch_jobs(
                 .scalars()
                 .all()
             )
-            assert len(pools) == 2
+            assert len(pools) == 1
             assert str(pools[0].env_config_id) == graph["env_config_id"]
 
             ep_requests = (
@@ -485,7 +530,7 @@ def test_v2_seeded_among_them_league_schedules_bitworld_dispatch_jobs(
                 .scalars()
                 .all()
             )
-            assert len(ep_requests) == 3
+            assert len(ep_requests) == 1
             assert all(ep_request.job_request_id is not None for ep_request in ep_requests)
             job_ids = [ep_request.job_request_id for ep_request in ep_requests]
             jobs = (await session.execute(select(JobRequest).where(JobRequest.id.in_(job_ids)))).scalars().all()
@@ -669,7 +714,7 @@ def test_v2_episode_job_spec_applies_max_steps_to_env(game_engine: str, config: 
         policy_version_ids=[uuid4()],
         seed=11,
         assignments=[0, 0, 0, 0, 0],
-        episode_tags={"league": "among-them-internal"},
+        episode_tags={"league": "among-them-daily"},
         max_steps=30,
     )
 
