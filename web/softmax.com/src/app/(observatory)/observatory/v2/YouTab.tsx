@@ -263,13 +263,7 @@ function LeagueCardsPanel({
         best.set(key, m);
       }
     }
-    const sevenDaysAgo = new Date(
-      Date.now() - 7 * 24 * 60 * 60 * 1000,
-    ).toISOString();
     for (const m of best.values()) {
-      const lastRound = divisionLastCompleted.get(m.division.id);
-      const recencyDate = lastRound ?? m.created_at;
-      if (recencyDate < sevenDaysAgo) continue;
       result.push({
         league: m.league,
         variant: "ranked",
@@ -340,7 +334,7 @@ function LeagueCardsPanel({
       if (!prev || p.version > prev.version) {
         best.set(p.policy_name, {
           version: p.version,
-          label: `${p.policy_name}:v${p.version}`,
+          label: p.policy_name,
         });
       }
     }

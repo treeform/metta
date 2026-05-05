@@ -18,7 +18,7 @@ from metta.app_backend.v2.models import (
     PostEntryPublic,
     PostPublic,
 )
-from metta.app_backend.v2.post_generator import generate_posts
+from metta.app_backend.v2.post_generator import backfill_posts_and_migrate_social, generate_posts
 from metta.app_backend.v2.routes._shared import SUBMITTER_AUTH, TEAM_AUTH
 from metta.app_backend.v2.social import (
     AddCommentRequest,
@@ -90,6 +90,14 @@ async def trigger_post_generation(user: AuthContext = TEAM_AUTH) -> Response:
     async with db_session() as session:
         await generate_posts(session)
     return Response(status_code=204)
+
+
+@router.post("/posts/backfill", response_model=dict, include_in_schema=False)
+@timed_http_handler
+async def backfill_posts(user: AuthContext = TEAM_AUTH) -> dict:
+    async with db_session() as session:
+        created = await backfill_posts_and_migrate_social(session)
+    return {"posts_created": created}
 
 
 async def _resolve_player(player_id: PlayerId, user: AuthContext) -> Player:

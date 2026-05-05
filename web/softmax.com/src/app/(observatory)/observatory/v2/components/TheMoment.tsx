@@ -893,10 +893,12 @@ function LeaderboardTable({
   entries,
   currentPlayerId,
   onRoundClick,
+  onPlayerClick,
 }: {
   entries: PostEntryPublic[];
   currentPlayerId?: string;
   onRoundClick: (roundId: string) => void;
+  onPlayerClick: (playerId: string) => void;
 }) {
   return (
     <div style={{ marginTop: 24, marginBottom: 12 }}>
@@ -964,16 +966,37 @@ function LeaderboardTable({
                 gap: 6,
               }}
             >
-              <span
-                style={{
-                  fontFamily: "var(--font-serif)",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {displayName}
-              </span>
+              {entry.player_id ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPlayerClick(entry.player_id!);
+                  }}
+                  style={{
+                    all: "unset",
+                    cursor: "pointer",
+                    fontFamily: "var(--font-serif)",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                  className="hover:underline focus-visible:underline focus-visible:outline-none"
+                >
+                  {displayName}
+                </button>
+              ) : (
+                <span
+                  style={{
+                    fontFamily: "var(--font-serif)",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {displayName}
+                </span>
+              )}
             </span>
             <span
               style={{ ...lbScore, color: topThree ? "inherit" : undefined }}
@@ -1132,6 +1155,10 @@ function FeedPost({ post }: { post: PostPublic }) {
             onRoundClick={(id) => {
               setActiveTab("rounds");
               setDetailView({ type: "round", id });
+            }}
+            onPlayerClick={(playerId) => {
+              setActiveTab("leagues");
+              setDetailView({ type: "player", id: playerId });
             }}
           />
         </div>

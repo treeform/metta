@@ -139,9 +139,13 @@ export function InPlacementsCard({
       <LeagueEyebrowLink league={league} />
       <div className="flex items-baseline justify-between gap-3">
         {!hideName && (
-          <div className="text-[20px] leading-tight font-semibold text-[var(--ink)]">
+          <a
+            href={`/observatory/policies/versions/${submission.policy_version.id}`}
+            onClick={stop}
+            className="text-[20px] leading-tight font-semibold text-[var(--ink)] hover:underline"
+          >
             {championName}
-          </div>
+          </a>
         )}
         <div className="flex items-center gap-2 text-[13px] text-[var(--fg-muted)] italic">
           <span className="pulse-dot inline-block h-[7px] w-[7px] rounded-full bg-[var(--err)]" />
@@ -198,9 +202,13 @@ export function RankedCard({
     <CardShell onClick={() => goDivision(membership.division.id)}>
       <div className="flex items-baseline justify-between gap-3">
         {!hideName && (
-          <span className="text-[20px] leading-tight font-semibold text-[var(--ink)]">
+          <a
+            href={`/observatory/policies/versions/${membership.policy_version.id}`}
+            onClick={stop}
+            className="text-[20px] leading-tight font-semibold text-[var(--ink)] hover:underline"
+          >
             {championName}
-          </span>
+          </a>
         )}
         {rank != null && myEntry ? (
           <span

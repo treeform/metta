@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
@@ -16,6 +17,7 @@ from metta.app_backend.v2.models import (
     Post,
     PostEntryPublic,
 )
+from metta.app_backend.v2.social import PostComment, PostReaction, PostView
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 
@@ -141,3 +143,95 @@ async def generate_posts(session: AsyncSession) -> list[Post]:
 
     await session.flush()
     return posts
+
+
+async def backfill_posts_and_migrate_social(session: AsyncSession) -> int:
+    """Generate a post for every active division that has no posts yet,
+    then migrate social data from legacy 'division:{division_id}' keys
+    to the actual post_id values."""
+    active_division_ids = set(
+        (
+            await session.execute(
+                select(LeaguePolicyMembership.division_id).where(col(LeaguePolicyMembership.is_active).is_(True))
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    existing_division_ids = set((await session.execute(select(Post.division_id))).scalars().all())
+
+    missing_ids = active_division_ids - existing_division_ids
+    divisions = (
+        (
+            (
+                await session.execute(
+                    select(Division).where(Division.id.in_(missing_ids)).options(selectinload(Division.league))  # type: ignore[arg-type]
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if missing_ids
+        else []
+    )
+
+    created = 0
+    for division in divisions:
+        snapshots = await load_division_leaderboard_snapshot(session, division_id=division.id, include_recent_rounds=1)
+        if not snapshots:
+            continue
+
+        all_pv_ids: set[UUID] = set()
+        for s in snapshots:
+            all_pv_ids.update(s.policy_version_ids)
+        labels = await _resolve_policy_labels(session, all_pv_ids)
+
+        entries: list[dict] = []
+        for snapshot in snapshots:
+            pv_ids = list(snapshot.policy_version_ids)
+            label = labels.get(pv_ids[0]) if pv_ids else None
+            recent_round_id = str(snapshot.recent_rounds[0].id) if snapshot.recent_rounds else None
+            entries.append(
+                PostEntryPublic(
+                    rank=snapshot.rank,
+                    player_id=snapshot.player_id,
+                    player_name=snapshot.player_name,
+                    policy_label=label,
+                    score=round(snapshot.avg_score, 2),
+                    rank_change=None,
+                    recent_round_id=recent_round_id,
+                ).model_dump(mode="json")
+            )
+
+        post = Post(division_id=division.id, entries=entries)
+        session.add(post)
+        created += 1
+
+    await session.flush()
+
+    # Migrate social data: for each division that now has a post,
+    # update social records from 'division:{division_id}' to the post's post_id
+    all_posts = (
+        await session.execute(
+            select(Post, Division.division_id)
+            .join(Division, Division.id == Post.division_id)
+            .options(selectinload(Post.division))
+            .order_by(Post.created_at)
+        )
+    ).all()
+
+    # Build oldest-post-per-division map (legacy social should attach to oldest)
+    oldest_by_div: dict[str, str] = {}
+    for post, div_id in all_posts:
+        legacy_key = f"division:{div_id}"
+        if legacy_key not in oldest_by_div:
+            oldest_by_div[legacy_key] = post.post_id
+
+    for legacy_key, new_post_id in oldest_by_div.items():
+        for model in (PostReaction, PostComment, PostView):
+            await session.execute(
+                update(model).where(model.post_id == legacy_key).values(post_id=new_post_id)  # type: ignore[arg-type]
+            )
+
+    return created
