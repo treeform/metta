@@ -7,7 +7,7 @@ name = "glp"
 version = "0.1.0"
 description = "Reusable RL loss functions and protocol-based loss framework."
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.11"
 license = "MIT"
 dependencies = ["torch", "pydantic>=2.11.5", "tensordict", "einops"]
 

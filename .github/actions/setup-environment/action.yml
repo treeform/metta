@@ -165,7 +165,7 @@ runs:
         echo "GIT_LFS_SKIP_SMUDGE=1" >> $GITHUB_ENV
 
         if [ "${{ inputs.uv-sync }}" = "true" ]; then
-          uv sync ${{ inputs.uv-sync-args }}
+          uv sync --frozen ${{ inputs.uv-sync-args }}
         fi
 
     # Install pnpm dependencies
