@@ -218,8 +218,8 @@ describe("TopMenu", () => {
     expect(screen.queryByText("Universe")).toBeNull();
     expect(screen.queryByText("V2")).toBeNull();
     expect(screen.queryByText("Bardo")).toBeNull();
-    expect(screen.queryAllByText("Freeplay").length).toBeGreaterThan(0);
-    expect(screen.queryAllByText("Tournament").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Freeplay")).toBeNull();
+    expect(screen.queryByText("Tournament")).toBeNull();
     expect(screen.queryAllByText("Tournament Beta").length).toBeGreaterThan(0);
   });
 
@@ -342,9 +342,6 @@ describe("TopMenu", () => {
     expect(
       within(overlay).getByRole("button", { name: "Close navigation menu" }),
     ).toBeTruthy();
-    expect(within(overlay).getByText("Home")).toBeTruthy();
-    expect(within(overlay).getByText("Freeplay")).toBeTruthy();
-    expect(within(overlay).getByText("Tournament")).toBeTruthy();
     expect(within(overlay).getByText("Tournament Beta")).toBeTruthy();
     expect(within(overlay).getByText("SQL Query")).toBeTruthy();
     expect(within(overlay).getByText("All Policies")).toBeTruthy();

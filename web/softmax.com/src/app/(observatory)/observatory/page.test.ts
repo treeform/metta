@@ -17,6 +17,6 @@ describe("/observatory", () => {
 
     await ObservatoryHomePage();
 
-    expect(redirect).toHaveBeenCalledWith("/observatory/home");
+    expect(redirect).toHaveBeenCalledWith("/observatory/v2");
   });
 });

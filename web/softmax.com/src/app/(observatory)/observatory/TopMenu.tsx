@@ -46,7 +46,6 @@ import {
   credentialsRoute,
   diagnoseRoute,
   episodeJobsRoute,
-  homeRoute,
   leaderboardRoute,
   myDashboardRoute,
   myPoliciesRoute,
@@ -56,7 +55,6 @@ import {
   profileRoute,
   smartPlugsRoute,
   sqlQueryRoute,
-  tournamentRoute,
   trainBoardRoute,
   universeRoute,
 } from "@observatory/lib/routes";
@@ -126,33 +124,6 @@ const TrophyIcon: FC = () => (
       strokeLinejoin="round"
       d="M10 10v2.5m-2.5 3.25h5"
     />
-  </svg>
-);
-
-const SoccerBallIcon: FC = () => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 20 20"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.5"
-    className="h-4 w-4"
-    aria-hidden="true"
-  >
-    <circle cx="10" cy="10" r="6.5" />
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      d="m10 6.1 2.1 1.5-.8 2.45H8.7l-.8-2.45L10 6.1Z"
-    />
-    <path strokeLinecap="round" strokeLinejoin="round" d="m7.9 7.6-2.3.7" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="m12.1 7.6 2.3.7" />
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      d="m8.7 10.05-1.65 2.1m4.25-2.1 1.65 2.1"
-    />
-    <path strokeLinecap="round" strokeLinejoin="round" d="M10 12.95v2.05" />
   </svg>
 );
 
@@ -979,33 +950,12 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
       pathname.startsWith("/observatory/policies/");
     const isV2Active = pathname.startsWith("/observatory/v2");
     const isUniverseActive = pathname.startsWith("/observatory/universe");
-    const isHomeActive = pathname.startsWith("/observatory/home");
     const isLeaderboardActive = pathname.startsWith("/observatory/leaderboard");
     const isMyPoliciesActive = isPolicyFlowActive;
     const isPoliciesActive =
       pathname === "/" || pathname === "/observatory/all-policies";
-    const isFreeplayActive = pathname.startsWith("/observatory/freeplay");
-    const isTournamentActive = pathname.startsWith("/observatory/tournament");
 
     const primaryLinks: MenuLinkItem[] = [
-      {
-        href: homeRoute(),
-        isActive: isHomeActive,
-        label: "Home",
-        icon: <HomeIcon />,
-      },
-      {
-        href: tournamentRoute({ mode: "freeplay" }),
-        isActive: isFreeplayActive,
-        label: "Freeplay",
-        icon: <SoccerBallIcon />,
-      },
-      {
-        href: tournamentRoute({ mode: "tournament" }),
-        isActive: isTournamentActive,
-        label: "Tournament",
-        icon: <TrophyIcon />,
-      },
       {
         href: observatoryV2Route(),
         isActive: isV2Active,
