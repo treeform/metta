@@ -66,13 +66,11 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   return parseResponse<T>(response);
 }
 
-export async function apiDelete(path: string): Promise<void> {
+export async function apiDelete<T>(path: string): Promise<T> {
   const response = await fetch(`/api/observatory${path}`, {
     method: "DELETE",
   });
-  if (!response.ok) {
-    await parseResponse<never>(response);
-  }
+  return parseResponse<T>(response);
 }
 
 export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
@@ -172,7 +170,13 @@ export const ICONS: Record<string, string> = {
 
 export function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
-  return new Date(value).toLocaleString();
+  return new Date(value).toLocaleString(undefined, {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 type RoundCompletedPayload = Extract<

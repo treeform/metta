@@ -25,7 +25,12 @@ export function DivisionMembersList() {
           <>
             <TD>
               <div className="font-medium">
-                {membership.policy_version.label}
+                <a
+                  href={`/observatory/policies/versions/${membership.policy_version.id}`}
+                  className="text-[var(--accent-strong)] hover:underline"
+                >
+                  {membership.policy_version.label}
+                </a>
               </div>
               <div className="text-xs text-[var(--text-muted)]">
                 {membership.policy_version.id}
@@ -52,7 +57,12 @@ export function DivisionMembersList() {
           <>
             <TD>
               <div className="font-medium">
-                {submission.policy_version.label}
+                <a
+                  href={`/observatory/policies/versions/${submission.policy_version.id}`}
+                  className="text-[var(--accent-strong)] hover:underline"
+                >
+                  {submission.policy_version.label}
+                </a>
               </div>
               <div className="text-xs text-[var(--text-muted)]">
                 {submission.id}

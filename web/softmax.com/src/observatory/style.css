@@ -26,19 +26,14 @@
   --cta-foreground: #fffdf4;
   --ink-navy: #1a3875;
   --ink-sage: #6e8050;
-  --ink-terracotta: #9e5e3e;
-  --ink-gold: #c4983e;
+  --ink-terracotta: #b36e4e;
+  --ink-gold: #d4a853;
+  --ink-silver: #8a8a8a;
 
   /* v2 semantic aliases — ready for Tournament Architecture v2 (PR #11304) */
   --streak: var(--ink-sage);
   --breaking: var(--ink-terracotta);
   --exclusive: #8f5b3f;
-
-  --game-1: #8f5b3f;
-  --game-2: #5a7042;
-  --game-3: #1a3875;
-  --game-4: #7a6340;
-  --game-5: #6b5b7b;
 }
 
 .dark {
@@ -59,15 +54,10 @@
   --cta-foreground: #0e2758;
   --ink-navy: #859ebe;
   --ink-sage: #a3b88c;
-  --ink-terracotta: #c08870;
-  --ink-gold: #b89a6a;
+  --ink-terracotta: #b36e4e;
+  --ink-gold: #d4a853;
+  --ink-silver: #a0a0a0;
   --exclusive: #c4896a;
-
-  --game-1: #a07862;
-  --game-2: #7a9465;
-  --game-3: #6882a8;
-  --game-4: #9a8a6d;
-  --game-5: #8f80a0;
 }
 
 @theme inline {
@@ -91,6 +81,7 @@
   --color-ink-navy: var(--ink-navy);
   --color-ink-sage: var(--ink-sage);
   --color-ink-terracotta: var(--ink-terracotta);
+  --color-ink-silver: var(--ink-silver);
   --color-ink-gold: var(--ink-gold);
   --color-streak: var(--streak);
   --color-breaking: var(--breaking);

@@ -155,7 +155,14 @@ export function RoundDetailInline({ roundId }: { roundId: string }) {
                       <span className="text-[var(--fg-muted)]">—</span>
                     )}
                   </TD>
-                  <TD>{result.policy_version.label}</TD>
+                  <TD>
+                    <a
+                      href={`/observatory/policies/versions/${result.policy_version.id}`}
+                      className="font-medium text-[var(--accent-strong)] hover:underline"
+                    >
+                      {result.policy_version.label}
+                    </a>
+                  </TD>
                   <TD>{result.score.toFixed(4)}</TD>
                 </TR>
               ))}

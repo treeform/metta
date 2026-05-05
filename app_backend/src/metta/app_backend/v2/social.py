@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel
 from pydantic import Field as PydanticField
-from sqlalchemy import TIMESTAMP, Column, Index, String, Text, UniqueConstraint, Uuid, text
+from sqlalchemy import TIMESTAMP, Column, ForeignKey, Index, String, Text, UniqueConstraint, Uuid, text
 from sqlmodel import Field, SQLModel
 
 from metta.app_backend.models.ids import PrefixedId, PrefixedIdType, generated_prefixed_id_field
@@ -73,6 +73,7 @@ class PostComment(SQLModel, table=True):
     __table_args__ = (
         Index("idx_post_comments_post_id_created_at", "post_id", "created_at"),
         Index("idx_post_comments_author_id", "author_id"),
+        Index("idx_post_comments_parent_id", "parent_id"),
     )
 
     id: UUID = Field(
@@ -87,6 +88,10 @@ class PostComment(SQLModel, table=True):
         sa_column=Column(PrefixedIdType(PlayerId), nullable=False),
     )
     body: str = Field(sa_column=Column(Text, nullable=False))
+    parent_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("post_comments.id"), nullable=True),
+    )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
@@ -103,9 +108,12 @@ class PostComment(SQLModel, table=True):
 class PostCommentPublic(BaseModel):
     model_config = {"from_attributes": True, "populate_by_name": True}
     id: CommentId = PydanticField(validation_alias="comment_id")
+    parent_id: UUID | None = None
     author_id: PlayerId
+    author_name: str
     body: str
     created_at: datetime
+    deleted_at: datetime | None = PydanticField(default=None, validation_alias="removed_at")
 
 
 class PostSocialState(BaseModel):
@@ -121,3 +129,4 @@ class AddCommentRequest(BaseModel):
     model_config = {"extra": "forbid"}
     player_id: PlayerId
     body: str = PydanticField(min_length=1, max_length=2000)
+    parent_id: str | None = None

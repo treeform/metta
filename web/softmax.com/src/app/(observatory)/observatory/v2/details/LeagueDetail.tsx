@@ -1,78 +1,51 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import {
+  Table,
+  TableBody,
+  TableHeader,
+  TD,
+  TH,
+  TR,
+} from "@observatory/components/Table";
 
 import { DetailHeader } from "../components/DetailHeader";
-import { DivisionTabs } from "../components/DivisionTabs";
-import { UnifiedLeaderboard } from "../components/UnifiedLeaderboard";
+import { Eyebrow } from "../components/primitives";
 import { SubmitPolicyForm } from "../components/SubmitPolicyForm";
-import { formatDate, useGameColorMap } from "../shared";
+import {
+  EmptyTableRow,
+  formatDate,
+  ICONS,
+  IconLabel,
+  SectionHeader,
+  StatusTag,
+} from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 export function LeagueDetail({ leagueId }: { leagueId: string }) {
-  const { data, refreshData, setDetailView, setActiveTab } = useV2Explorer();
-  const gameColorMap = useGameColorMap(data.games);
-  const [scrollToDivisionId, setScrollToDivisionId] = useState<string | null>(
-    null,
-  );
+  const { data, refreshData, setDetailView } = useV2Explorer();
 
   const league = data.leagues.find((l) => l.id === leagueId);
+  if (!league)
+    return <div className="text-[var(--fg-muted)]">League not found</div>;
 
-  const leagueDivisions = useMemo(
-    () =>
-      league
-        ? data.divisions
-            .filter((d) => d.league.id === league.id)
-            .sort((a, b) => a.level - b.level)
-        : [],
-    [data.divisions, league],
+  const leagueDivisions = data.divisions
+    .filter((d) => d.league.id === league.id)
+    .sort((a, b) => a.level - b.level);
+  const leagueSubmissions = data.submissions.filter(
+    (s) => s.league.id === league.id,
   );
-
-  const allLeagueMemberships = useMemo(
-    () =>
-      league
-        ? data.leaguePolicyMemberships.filter((p) => p.league.id === league.id)
-        : [],
-    [data.leaguePolicyMemberships, league],
+  const allLeagueMemberships = data.leaguePolicyMemberships.filter(
+    (p) => p.league.id === league.id,
   );
-
-  const activeMemberships = useMemo(
-    () => allLeagueMemberships.filter((p) => p.is_active),
-    [allLeagueMemberships],
+  const leaguePlacements = data.leaguePolicyMemberships.filter(
+    (p) => p.league.id === league.id && p.is_active,
   );
-
-  if (!league) {
-    return (
-      <div className="py-16 text-center">
-        <div className="text-[15px] text-[var(--fg-muted)]">
-          League not found
-        </div>
-        <button
-          type="button"
-          onClick={() => setActiveTab("leagues")}
-          className="mt-3 text-[13px] font-semibold text-[var(--accent-strong)] hover:underline"
-        >
-          Back to Leagues
-        </button>
-      </div>
-    );
-  }
-
-  const subtitle =
-    league.description ||
-    `${leagueDivisions.length} division${leagueDivisions.length !== 1 ? "s" : ""} · ${activeMemberships.length} active player${activeMemberships.length !== 1 ? "s" : ""} · ${league.mod.name}`;
 
   return (
     <div className="space-y-6">
       <DetailHeader
         breadcrumbs={[
-          {
-            label: "Leagues",
-            onClick: () => {
-              setDetailView(null);
-              setActiveTab("leagues");
-            },
-          },
           {
             label: league.game.name,
             onClick: () => setDetailView({ type: "game", id: league.game.id }),
@@ -80,38 +53,57 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
           { label: league.name },
         ]}
         title={league.name}
-        subtitle={subtitle}
+        subtitle={league.mod.name}
       />
 
-      {/* League info (left) + Submit CTA (right) */}
-      <section className="grid grid-cols-1 gap-5 pb-5 xl:grid-cols-[1fr_300px]">
-        <div className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[13px]">
-          <span className="text-[var(--fg-muted)]">Game</span>
-          <button
-            type="button"
-            onClick={() => setDetailView({ type: "game", id: league.game.id })}
-            className="text-left font-semibold text-[var(--accent-strong)] hover:underline"
-          >
-            {league.game.name}
-          </button>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <section className="card p-5">
+          <div className="mb-4">
+            <Eyebrow>League</Eyebrow>
+            <h2 className="mt-1 text-[20px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
+              Details
+            </h2>
+            {league.description ? (
+              <p className="mt-2 max-w-[720px] text-[13px] text-[var(--text-muted)] italic">
+                {league.description}
+              </p>
+            ) : null}
+          </div>
+          <div className="grid gap-x-8 gap-y-4 border-t border-[var(--border)] pt-4 sm:grid-cols-2">
+            <div>
+              <div className="eyebrow text-[var(--fg-muted)]">Game</div>
+              <button
+                type="button"
+                onClick={() =>
+                  setDetailView({ type: "game", id: league.game.id })
+                }
+                className="mt-1 text-left text-[14px] font-semibold text-[var(--accent-strong)] hover:underline"
+              >
+                {league.game.name}
+              </button>
+            </div>
+            <div>
+              <div className="eyebrow text-[var(--fg-muted)]">Mod</div>
+              <button
+                type="button"
+                onClick={() =>
+                  setDetailView({ type: "mod", id: league.mod.id })
+                }
+                className="mt-1 text-left text-[14px] font-semibold text-[var(--accent-strong)] hover:underline"
+              >
+                {league.mod.name}
+              </button>
+            </div>
+            <div>
+              <div className="eyebrow text-[var(--fg-muted)]">Created</div>
+              <div className="mt-1 text-[13px] text-[var(--fg-muted)]">
+                {formatDate(league.created_at)}
+              </div>
+            </div>
+          </div>
+        </section>
 
-          <span className="text-[var(--fg-muted)]">Mod</span>
-          <button
-            type="button"
-            onClick={() => setDetailView({ type: "mod", id: league.mod.id })}
-            className="text-left font-semibold text-[var(--accent-strong)] hover:underline"
-          >
-            {league.mod.name}
-          </button>
-
-          <span className="text-[var(--fg-muted)]">Created</span>
-          <span>{formatDate(league.created_at)}</span>
-
-          <span className="text-[var(--fg-muted)]">Active policies</span>
-          <span>{activeMemberships.length}</span>
-        </div>
-
-        <div className="xl:pl-5">
+        <section className="card p-5">
           <SubmitPolicyForm
             leagueId={league.id}
             onDone={() => void refreshData()}
@@ -119,142 +111,125 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
             variant="inline"
             instanceId={`league-detail-submit-${league.id}`}
           />
-        </div>
-      </section>
+        </section>
+      </div>
 
-      {/* Divisions */}
-      {leagueDivisions.length > 0 && (
-        <section
-          className="border-l-2 pl-5"
-          style={{
-            borderColor:
-              gameColorMap.get(league.game.id) ?? "var(--accent-strong)",
-          }}
-        >
-          <h2 className="mb-4 text-[18px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
-            Divisions
-          </h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <section className="card p-5">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <Eyebrow tone="accent">Standings</Eyebrow>
+            <h2 className="mt-1 text-[22px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
+              Division ladders
+            </h2>
+            <p className="mt-1 max-w-[680px] text-[13px] text-[var(--text-muted)] italic">
+              Current division leaders and recent ladder movement for this
+              league.
+            </p>
+          </div>
+          <span className="text-[11.5px] text-[var(--fg-muted)]">
+            {leaguePlacements.length} active{" "}
+            {leaguePlacements.length === 1 ? "entry" : "entries"}
+          </span>
+        </div>
+        {leagueDivisions.length === 0 ? (
+          <div className="rounded-[4px] border border-dashed border-[var(--border)] px-4 py-8 text-center text-[13px] text-[var(--text-muted)] italic">
+            No divisions configured.
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-4">
             {leagueDivisions.map((d) => (
               <button
                 key={d.id}
                 type="button"
                 onClick={() => setDetailView({ type: "division", id: d.id })}
-                className="group flex items-center justify-between gap-3 border-b-2 border-[var(--border)] px-1 py-3 text-left transition-colors hover:border-[var(--accent-strong)]"
+                className="group flex items-baseline gap-2 border-b-2 border-[var(--border)] px-1 py-2 text-left transition-colors hover:border-[var(--accent-strong)]"
               >
-                <div className="min-w-0">
-                  <span className="block text-[16px] font-[var(--font-serif)] font-semibold text-[var(--ink)] group-hover:text-[var(--accent-strong)]">
-                    {d.name}
-                  </span>
-                  <span className="mt-0.5 block text-[12px] text-[var(--fg-muted)]">
-                    Level {d.level}
-                    {d.description ? ` · ${d.description}` : ""}
-                  </span>
-                </div>
-                <span className="shrink-0 text-[14px] text-[var(--fg-muted)] transition-colors group-hover:text-[var(--accent-strong)]">
+                <span className="text-[14px] font-[var(--font-serif)] font-semibold text-[var(--ink)] group-hover:text-[var(--accent-strong)]">
+                  {d.name}
+                </span>
+                <span className="text-[11px] text-[var(--fg-muted)]">
+                  Level {d.level}
+                  {d.description ? ` · ${d.description}` : ""}
+                </span>
+                <span className="ml-6 shrink-0 text-[12px] text-[var(--fg-muted)] transition-colors group-hover:text-[var(--accent-strong)]">
                   &rarr;
                 </span>
               </button>
             ))}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
-      {/* Two-column: Standings + Active Policies */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
-        {/* Standings */}
-        <section>
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <h2 className="text-[18px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
-              Standings
-            </h2>
-            {activeMemberships.length > 0 && (
-              <span className="text-[11.5px] text-[var(--fg-muted)]">
-                {activeMemberships.length} player
-                {activeMemberships.length !== 1 ? "s" : ""} enrolled
-              </span>
-            )}
-          </div>
-          {leagueDivisions.length === 0 ? (
-            <div className="py-8 text-center text-[13px] text-[var(--fg-muted)] italic">
-              No divisions configured.
-            </div>
-          ) : (
-            <div className="ink-scroll-y max-h-[calc(100dvh-20rem)] overflow-x-hidden">
-              {leagueDivisions.length > 1 && (
-                <DivisionTabs
-                  divisions={leagueDivisions}
-                  selectedId={scrollToDivisionId}
-                  onSelect={setScrollToDivisionId}
-                />
-              )}
-              <UnifiedLeaderboard
-                divisions={leagueDivisions}
-                scrollToDivisionId={scrollToDivisionId}
-              />
-            </div>
-          )}
-        </section>
-
-        {/* Active Policies */}
-        <section className="border-l border-[var(--border)]">
-          <div className="mb-3 flex items-center gap-3 pl-5">
-            <h2 className="text-[18px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
-              Active Policies
-            </h2>
-            <span className="text-[11.5px] text-[var(--fg-muted)]">
-              {activeMemberships.length} total
-            </span>
-          </div>
-          {activeMemberships.length === 0 ? (
-            <p className="pl-5 text-[13px] text-[var(--fg-muted)] italic">
-              No policies submitted yet.
-            </p>
-          ) : (
-            <div className="ink-scroll-y max-h-[600px] overflow-x-hidden">
-              {activeMemberships.map((m) => (
-                <a
-                  key={m.id}
-                  href={`/observatory/policies/versions/${m.policy_version.id}`}
-                  className="group flex w-full items-center justify-between gap-3 border-b border-[rgba(0,0,0,0.06)] py-2 pl-5 text-left text-[13px] no-underline transition-colors hover:bg-[var(--surface-alt)]"
-                >
-                  <div className="min-w-0">
-                    <span className="block truncate text-[15px] font-[var(--font-serif)] text-[var(--ink)]">
-                      {m.policy_version.label}
-                    </span>
-                    <span className="mt-0.5 block text-[11px] text-[var(--fg-muted)]">
-                      {m.division.name}
-                      {m.player && (
-                        <>
-                          {" · "}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              setDetailView({
-                                type: "player",
-                                id: m.player!.id,
-                              });
-                            }}
-                            className="text-[var(--accent-strong)] no-underline hover:underline"
-                          >
-                            {m.player.name}
-                          </button>
-                        </>
+      <section>
+        <SectionHeader>Submissions ({leagueSubmissions.length})</SectionHeader>
+        <Table>
+          <TableHeader>
+            <TH>Policy</TH>
+            <TH>Player</TH>
+            <TH>Status</TH>
+            <TH>Division</TH>
+            <TH>Date</TH>
+          </TableHeader>
+          <TableBody>
+            {leagueSubmissions.length === 0 ? (
+              <EmptyTableRow message="No submissions yet" colSpan={5} />
+            ) : (
+              leagueSubmissions.map((sub) => {
+                const entry = sub.league_policy_membership_id
+                  ? allLeagueMemberships.find(
+                      (p) => p.id === sub.league_policy_membership_id,
+                    )
+                  : undefined;
+                return (
+                  <TR key={sub.id}>
+                    <TD className="font-medium">
+                      <a
+                        href={`/observatory/policies/versions/${sub.policy_version.id}`}
+                        className="text-[var(--accent-strong)] hover:underline"
+                      >
+                        {sub.policy_version.label}
+                      </a>
+                    </TD>
+                    <TD>
+                      {sub.player ? (
+                        <button
+                          type="button"
+                          className="font-medium text-[var(--accent-strong)] hover:underline"
+                          onClick={() =>
+                            setDetailView({
+                              type: "player",
+                              id: sub.player!.id,
+                            })
+                          }
+                        >
+                          {sub.player.name}
+                        </button>
+                      ) : (
+                        <span className="text-[var(--fg-muted)]">—</span>
                       )}
-                    </span>
-                  </div>
-                  {m.is_champion && (
-                    <span className="shrink-0 pr-3 text-[10px] font-bold tracking-[0.08em] text-[var(--ink-gold)] uppercase">
-                      Champion
-                    </span>
-                  )}
-                </a>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+                    </TD>
+                    <TD>
+                      <StatusTag status={sub.status} />
+                    </TD>
+                    <TD>
+                      {entry ? (
+                        <IconLabel icon={ICONS.division}>
+                          {entry.division.name}
+                        </IconLabel>
+                      ) : (
+                        <span className="text-[var(--fg-muted)]">—</span>
+                      )}
+                    </TD>
+                    <TD className="text-[var(--fg-muted)]">
+                      {formatDate(entry?.start_time ?? sub.created_at)}
+                    </TD>
+                  </TR>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+      </section>
     </div>
   );
 }

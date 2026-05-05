@@ -9,13 +9,7 @@ import type { PlayerResponse } from "@observatory/lib/api";
 import { AppContext } from "@observatory-app/AppContext";
 
 import { PlayerSelector } from "./components/PlayerSelector";
-import {
-  NavIcon,
-  type NavIconName,
-  PageTitle,
-  Skeleton,
-  SkeletonRows,
-} from "./components/primitives";
+import { NavIcon, type NavIconName, PageTitle } from "./components/primitives";
 import { DivisionDetail } from "./details/DivisionDetail";
 import { EpisodeRequestDetail } from "./details/EpisodeRequestDetail";
 import { GameDetail } from "./details/GameDetail";
@@ -63,93 +57,80 @@ type TabConfig = {
   subtitle: (data: V2ExplorerData | null) => string;
 };
 
-function RoundDetailSkeleton() {
-  return (
-    <div className="space-y-6">
-      <div>
-        <Skeleton w={180} h={12} />
-        <Skeleton w={260} h={32} className="mt-4" />
-        <Skeleton w={320} h={13} className="mt-2" />
-      </div>
-      <div className="grid grid-cols-1 gap-12 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <SkeletonRows count={8} />
-        <SkeletonRows count={6} />
-      </div>
-    </div>
-  );
-}
-
-function DetailSkeleton() {
-  return (
-    <div className="space-y-6">
-      <div>
-        <Skeleton w={160} h={12} />
-        <Skeleton w={240} h={32} className="mt-4" />
-        <Skeleton w={300} h={13} className="mt-2" />
-      </div>
-      <SkeletonRows count={8} />
-    </div>
-  );
-}
-
-function LoadingSkeleton({ detailType }: { detailType?: DetailView["type"] }) {
-  if (detailType === "round") return <RoundDetailSkeleton />;
-  if (detailType) return <DetailSkeleton />;
-
+function LoadingSkeleton() {
   const pulse = "animate-pulse rounded bg-[var(--surface-alt)]";
   return (
-    <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-6 px-8 py-8 md:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="max-w-[620px] min-w-0">
+    <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 px-4 pt-0 pb-8 md:grid-cols-[minmax(0,1fr)_340px] md:px-8 xl:grid-cols-[minmax(0,1fr)_380px]">
+      {/* Left: The Moment feed */}
+      <div className="max-w-[580px] min-w-0">
         <div className={`${pulse} mb-1 h-9 w-56`} />
         <div className={`${pulse} mb-6 h-4 w-24`} />
-        <div className="rounded-2xl border border-[var(--border)] p-4">
-          <div className="mb-4 flex items-center gap-3">
-            <div className={`${pulse} h-10 w-10 !rounded-full`} />
-            <div className={`${pulse} h-4 w-28`} />
-            <div className="ml-auto">
-              <div className={`${pulse} h-3 w-14`} />
-            </div>
-          </div>
-          <div style={{ padding: "16px 28px" }}>
-            <div className={`${pulse} mb-3 h-3 w-full`} />
-            <div className={`${pulse} mb-3 h-4 w-full`} />
-            <div className={`${pulse} h-4 w-full`} />
-          </div>
-          <div className="mt-4 flex items-center justify-between border-t border-[var(--border)] pt-3">
-            <div className={`${pulse} h-3 w-32`} />
-            <div className="flex gap-2">
-              <div className={`${pulse} h-5 w-5 !rounded-full`} />
-              <div className={`${pulse} h-5 w-5 !rounded-full`} />
-              <div className={`${pulse} h-5 w-5 !rounded-full`} />
-              <div className={`${pulse} h-5 w-5 !rounded-full`} />
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="min-h-[calc(100dvh-2.75rem-1px-4rem)] min-w-0 border-l border-[var(--border)] pl-6">
-        <div className="mb-3 border-b border-[var(--border-strong)] pb-1.5">
-          <div className={`${pulse} h-3 w-28`} />
-        </div>
-        <div className="flex flex-col gap-14">
-          <div className="p-3">
-            <div className={`${pulse} mb-2 h-3 w-36`} />
-            <div className="mb-2 flex items-center gap-2">
-              <div className={`${pulse} h-5 w-16`} />
-              <div className={`${pulse} h-5 w-14 !rounded-sm`} />
-              <div className="ml-auto">
-                <div className={`${pulse} h-4 w-12`} />
+        <div className="flex flex-col gap-6">
+          {Array.from({ length: 2 }).map((_, cardIdx) => (
+            <div
+              key={cardIdx}
+              className="rounded-2xl border border-[var(--border)]"
+              style={{ padding: "24px 40px 16px 24px" }}
+            >
+              <div className="flex items-start gap-3">
+                <div className={`${pulse} h-10 w-10 shrink-0 !rounded-full`} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <div className={`${pulse} h-4 w-32`} />
+                    <div className={`${pulse} h-3 w-16`} />
+                    <div className={`${pulse} h-3 w-12`} />
+                  </div>
+                  <div className={`${pulse} mt-1 h-4 w-64`} />
+                  <div className={`${pulse} mt-1 h-4 w-40`} />
+                  <div className="mt-6 flex gap-3 border-b border-[var(--surface-alt)] pb-2">
+                    <div className={`${pulse} h-3 w-6`} />
+                    <div className={`${pulse} h-3 w-16`} />
+                    <div className={`${pulse} ml-auto h-3 w-12`} />
+                  </div>
+                  {Array.from({ length: cardIdx === 0 ? 6 : 4 }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-3 py-2">
+                      <div className={`${pulse} h-4 w-6`} />
+                      <div
+                        className={`${pulse} h-4`}
+                        style={{ width: `${160 - i * 12}px` }}
+                      />
+                      <div className={`${pulse} ml-auto h-4 w-12`} />
+                    </div>
+                  ))}
+                  <div className="mt-4 flex justify-between pt-3">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <div
+                        key={i}
+                        className={`${pulse} h-5 w-5 !rounded-full`}
+                      />
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
-            <div className={`${pulse} h-3 w-full`} />
-          </div>
-          <div className="p-3">
-            <div className={`${pulse} mb-2 h-3 w-40`} />
-            <div className="mb-2 flex items-center gap-2">
-              <div className={`${pulse} h-5 w-20`} />
-              <div className={`${pulse} h-5 w-14 !rounded-sm`} />
+          ))}
+        </div>
+      </div>
+      {/* Right: Your Standings */}
+      <div className="min-h-[calc(100dvh-2.75rem-1px-4rem)] min-w-0 pl-6">
+        <div className="mb-6">
+          <div className={`${pulse} h-4 w-28`} />
+        </div>
+        <div className="flex flex-col gap-6">
+          {Array.from({ length: 2 }).map((_, i) => (
+            <div
+              key={i}
+              className="border-l-2 border-[var(--surface-alt)] p-3 pl-4"
+            >
+              <div className={`${pulse} mb-2 h-3 w-40`} />
+              <div className="flex items-baseline justify-between">
+                <div className={`${pulse} h-5 w-24`} />
+                <div className={`${pulse} h-6 w-14`} />
+              </div>
+              <div className={`${pulse} mt-2 h-3 w-32`} />
+              <div className={`${pulse} mt-2 h-5 w-16 !rounded-sm`} />
             </div>
-            <div className={`${pulse} h-3 w-3/4`} />
-          </div>
+          ))}
         </div>
       </div>
     </div>
@@ -403,7 +384,7 @@ export function V2Explorer() {
 
   function renderMain() {
     if (loading) {
-      return <LoadingSkeleton detailType={detailView?.type} />;
+      return <LoadingSkeleton />;
     }
     if (!data) {
       return (
@@ -479,6 +460,7 @@ export function V2Explorer() {
 
   function renderPageHeader(): ReactNode {
     if (detail) return null;
+    if (effectiveTab === "you") return null;
     return (
       <PageTitle
         title={activeTabConfig.titleLabel ?? activeTabConfig.label}
@@ -548,7 +530,7 @@ export function V2Explorer() {
             playerSelectorPortalTarget,
           )
         : null}
-      <aside className="flex w-[208px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
+      <aside className="hidden w-[208px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] md:flex">
         <div className="flex flex-1 flex-col gap-[2px] overflow-y-auto px-2 py-2">
           {renderNavGroup("top")}
         </div>

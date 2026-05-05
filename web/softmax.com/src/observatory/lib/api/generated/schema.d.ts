@@ -2120,6 +2120,8 @@ export interface components {
       player_id: string;
       /** Body */
       body: string;
+      /** Parent Id */
+      parent_id?: string | null;
     };
     /** AdminUserDetailResponse */
     AdminUserDetailResponse: {
@@ -4159,8 +4161,12 @@ export interface components {
     PostCommentPublic: {
       /** Id */
       id: string;
+      /** Parent Id */
+      parent_id?: string | null;
       /** Author Id */
       author_id: string;
+      /** Author Name */
+      author_name: string;
       /** Body */
       body: string;
       /**
@@ -4168,6 +4174,8 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /** Deleted At */
+      deleted_at?: string | null;
     };
     /** PostSocialState */
     PostSocialState: {

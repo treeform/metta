@@ -100,16 +100,28 @@ async def get_post_social(post_id: str, player_id: PlayerId, user: AuthContext =
             )
         ).one()
 
-        comments_rows = (
-            (
-                await session.execute(
-                    select(PostComment)
-                    .where(PostComment.post_id == post_id, _active_comment())
-                    .order_by(PostComment.created_at.asc())
-                )
+        rows = (
+            await session.execute(
+                select(PostComment, Player.name)
+                .outerjoin(Player, PostComment.author_id == Player.player_id)
+                .where(PostComment.post_id == post_id)
+                .order_by(PostComment.created_at.asc())
             )
-            .scalars()
-            .all()
+        ).all()
+
+    comments = []
+    for comment, author_name in rows:
+        body = "[deleted]" if comment.removed_at is not None else comment.body
+        comments.append(
+            PostCommentPublic(
+                id=comment.comment_id,
+                parent_id=comment.parent_id,
+                author_id=comment.author_id,
+                author_name=author_name or "Unknown",
+                body=body,
+                created_at=comment.created_at,
+                deleted_at=comment.removed_at,
+            )
         )
 
     return PostSocialState(
@@ -118,7 +130,7 @@ async def get_post_social(post_id: str, player_id: PlayerId, user: AuthContext =
         comment_count=comment_count,
         liked=bool(player_reactions.liked),
         bookmarked=bool(player_reactions.bookmarked),
-        comments=[PostCommentPublic.model_validate(c, from_attributes=True) for c in comments_rows],
+        comments=comments,
     )
 
 
@@ -191,14 +203,40 @@ async def remove_bookmark(post_id: str, player_id: PlayerId, user: AuthContext =
 
 @router.post("/posts/{post_id}/comments", response_model=PostCommentPublic, status_code=201)
 @timed_http_handler
-async def add_comment(post_id: str, request: AddCommentRequest, user: AuthContext = USER_AUTH) -> PostComment:
-    await _resolve_player(request.player_id, user)
+async def add_comment(post_id: str, request: AddCommentRequest, user: AuthContext = USER_AUTH) -> PostCommentPublic:
+    player = await _resolve_player(request.player_id, user)
     async with db_session() as session:
-        comment = PostComment(post_id=post_id, author_id=request.player_id, body=request.body)
+        parent_uuid = None
+        if request.parent_id:
+            parent_row = (
+                await session.execute(
+                    select(PostComment).where(
+                        PostComment.comment_id == request.parent_id,
+                        PostComment.post_id == post_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if parent_row is None:
+                raise HTTPException(status_code=404, detail=f"Parent comment {request.parent_id} not found")
+            parent_uuid = parent_row.id
+        comment = PostComment(
+            post_id=post_id,
+            author_id=request.player_id,
+            body=request.body,
+            parent_id=parent_uuid,
+        )
         session.add(comment)
         await session.flush()
         await session.refresh(comment)
-    return comment
+    return PostCommentPublic(
+        id=comment.comment_id,
+        parent_id=comment.parent_id,
+        author_id=comment.author_id,
+        author_name=player.name,
+        body=comment.body,
+        created_at=comment.created_at,
+        deleted_at=comment.removed_at,
+    )
 
 
 @router.delete("/posts/{post_id}/comments/{comment_id}", status_code=204)

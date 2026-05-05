@@ -256,12 +256,11 @@
 
 .observatory-v2 .standing-card {
   background: transparent;
-  border-left: 2px solid transparent;
   cursor: pointer;
+  transition: background 0.15s ease;
 }
 .observatory-v2 .standing-card:hover {
-  background: color-mix(in srgb, var(--surface-alt) 46%, var(--bg));
-  border-left-color: color-mix(in srgb, var(--border-strong) 65%, transparent);
+  background: color-mix(in srgb, var(--accent-bar) 18%, var(--bg));
 }
 
 .observatory-v2 .navitem:hover {

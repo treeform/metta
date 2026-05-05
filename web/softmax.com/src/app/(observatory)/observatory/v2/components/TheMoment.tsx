@@ -1,60 +1,55 @@
 "use client";
 
 import clsx from "clsx";
-import { useMemo, useState } from "react";
+import { toPng } from "html-to-image";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
+  DivisionPublic,
   LeaderboardEntryPublic,
-  LeaguePolicyMembershipPublic,
-  PlayerResponse,
 } from "@observatory/lib/api";
+import { formatRelativeTime as _formatRelativeTime } from "@observatory/utils/datetime";
 
-import { apiGet } from "../shared";
-import { useAsync } from "../hooks/useAsync";
+function formatRelativeTime(value: string | null): string {
+  return _formatRelativeTime(value).replace(/ ago$/, "");
+}
+
+import { useDivisionLeaderboard } from "../hooks/useDivisionLeaderboard";
 import {
+  postIdForDivision,
   useSocialInteractions,
-  type SocialInteractions,
 } from "../hooks/useSocialInteractions";
 import { useV2Explorer } from "../V2ExplorerContext";
 
-const WINDOW_RADIUS = 3;
-
-function divisionColor(name: string): string {
-  const lower = name.toLowerCase();
-  if (lower.includes("bronze")) return "var(--bronze, #8B5E3C)";
-  if (lower.includes("silver")) return "var(--silver, #6B7280)";
-  if (lower.includes("gold")) return "var(--gold, #A67C00)";
-  return "var(--fg-muted)";
-}
-
-function useActiveDivisionLeaderboard(divisionId: string | null) {
-  return useAsync<LeaderboardEntryPublic[]>(async () => {
-    if (!divisionId) return [];
-    return apiGet<LeaderboardEntryPublic[]>(
-      `/v2/divisions/${divisionId}/leaderboard?include_recent_rounds=1`,
-    );
-  }, [divisionId]);
-}
-
-function Avatar({ name }: { name: string }) {
+function Avatar({
+  name,
+  size = 40,
+  variant = "reporter",
+}: {
+  name: string;
+  size?: number;
+  variant?: "reporter" | "user";
+}) {
   const initials = name
     .split(/[\s_-]+/)
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() ?? "")
     .join("");
+  const isReporter = variant === "reporter";
   return (
     <div
       style={{
-        width: 40,
-        height: 40,
+        width: size,
+        height: size,
         borderRadius: "50%",
-        background: "var(--ink)",
-        color: "#fff",
+        background: isReporter ? "var(--ink)" : "transparent",
+        color: isReporter ? "#fff" : "var(--fg-muted)",
+        border: isReporter ? "none" : "1.5px solid var(--border)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        fontSize: 14,
-        fontWeight: 700,
+        fontSize: size < 32 ? 10 : 16,
+        fontWeight: isReporter ? 700 : 600,
         flexShrink: 0,
       }}
     >
@@ -63,284 +58,346 @@ function Avatar({ name }: { name: string }) {
   );
 }
 
-function IconComment() {
+function IconComment({ active }: { active?: boolean }) {
   return (
     <svg
-      width="18"
-      height="18"
+      width="22"
+      height="22"
       viewBox="0 0 24 24"
-      fill="none"
+      fill={active ? "currentColor" : "none"}
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="2"
     >
       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
     </svg>
   );
 }
 
-function IconRepost() {
+function IconShare() {
   return (
     <svg
-      width="18"
-      height="18"
+      width="22"
+      height="22"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="2"
     >
-      <path d="M17 1l4 4-4 4" />
-      <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-      <path d="M7 23l-4-4 4-4" />
-      <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+      <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+      <polyline points="16 6 12 2 8 6" />
+      <line x1="12" y1="2" x2="12" y2="15" />
     </svg>
   );
 }
 
-function IconHeart() {
+function IconX() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  );
+}
+
+function IconFacebook() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+    </svg>
+  );
+}
+
+function IconDownload() {
   return (
     <svg
-      width="18"
-      height="18"
+      width="16"
+      height="16"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="2"
+    >
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" y1="15" x2="12" y2="3" />
+    </svg>
+  );
+}
+
+function IconCopy() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
+      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
+function SharePopover({
+  cardRef,
+  onClose,
+}: {
+  cardRef: React.RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [status, setStatus] = useState<
+    "idle" | "copying" | "copied" | "downloading"
+  >("idle");
+
+  useEffect(() => {
+    const onDocClick = (event: globalThis.MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) onClose();
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [onClose]);
+
+  const captureCard = useCallback(async () => {
+    if (!cardRef.current) return null;
+    onClose();
+    await new Promise((r) =>
+      requestAnimationFrame(() => requestAnimationFrame(r)),
+    );
+    return toPng(cardRef.current, {
+      pixelRatio: 2,
+      skipFonts: true,
+      filter: (node) =>
+        !(node instanceof HTMLElement && node.dataset.shareExclude === "true"),
+    });
+  }, [cardRef, onClose]);
+
+  const copyImage = async () => {
+    setStatus("copying");
+    try {
+      const dataUrl = await captureCard();
+      if (!dataUrl) {
+        setStatus("idle");
+        return;
+      }
+      const res = await fetch(dataUrl);
+      const blob = await res.blob();
+      await navigator.clipboard.write([
+        new ClipboardItem({ "image/png": blob }),
+      ]);
+      setStatus("copied");
+      setTimeout(() => setStatus("idle"), 2000);
+    } catch {
+      setStatus("idle");
+    }
+  };
+
+  const downloadImage = async () => {
+    setStatus("downloading");
+    const dataUrl = await captureCard();
+    if (!dataUrl) {
+      setStatus("idle");
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = "softmax-post.png";
+    a.click();
+    setStatus("idle");
+  };
+
+  const postUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/observatory/v2`
+      : "";
+
+  const shareOptions = [
+    {
+      label: status === "copied" ? "Copied!" : "Copy image",
+      icon: <IconCopy />,
+      onClick: () => void copyImage(),
+      disabled: status === "copying",
+    },
+    {
+      label: "Download image",
+      icon: <IconDownload />,
+      onClick: () => void downloadImage(),
+      disabled: status === "downloading",
+    },
+    {
+      label: "Share on X",
+      icon: <IconX />,
+      onClick: () => {
+        window.open(
+          `https://x.com/intent/tweet?url=${encodeURIComponent(postUrl)}&text=${encodeURIComponent("Check out the latest standings on Softmax Observatory")}`,
+          "_blank",
+          "noopener",
+        );
+        onClose();
+      },
+      disabled: false,
+    },
+    {
+      label: "Share on Facebook",
+      icon: <IconFacebook />,
+      onClick: () => {
+        window.open(
+          `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(postUrl)}`,
+          "_blank",
+          "noopener",
+        );
+        onClose();
+      },
+      disabled: false,
+    },
+  ];
+
+  return (
+    <div
+      ref={rootRef}
+      onClick={(e) => e.stopPropagation()}
+      style={{
+        position: "absolute",
+        bottom: "calc(100% + 6px)",
+        right: 0,
+        zIndex: 30,
+        minWidth: 180,
+        padding: 4,
+        borderRadius: 8,
+        border: "1px solid var(--border)",
+        background: "var(--surface)",
+        boxShadow: "0 4px 16px rgba(0,0,0,0.10)",
+      }}
+    >
+      {shareOptions.map((opt) => (
+        <button
+          key={opt.label}
+          type="button"
+          disabled={opt.disabled}
+          onClick={opt.onClick}
+          style={{
+            all: "unset",
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            width: "100%",
+            padding: "8px 12px",
+            fontSize: 13,
+            color: "var(--fg)",
+            cursor: opt.disabled ? "wait" : "pointer",
+            borderRadius: 6,
+            boxSizing: "border-box",
+            opacity: opt.disabled ? 0.6 : 1,
+          }}
+          className="hover:bg-[var(--accent-soft)]"
+        >
+          <span style={{ flexShrink: 0, color: "var(--fg-muted)" }}>
+            {opt.icon}
+          </span>
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ShareButton({
+  cardRef,
+}: {
+  cardRef: React.RefObject<HTMLElement | null>;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ position: "relative" }}>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        className={clsx(
+          "inline-flex items-center gap-1 rounded-full transition-colors",
+          "text-[var(--ink)] opacity-90 hover:bg-[var(--accent-soft)] hover:opacity-100",
+        )}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 4,
+          padding: 8,
+          background: "none",
+          border: "none",
+          cursor: "pointer",
+          fontSize: 13,
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >
+        <IconShare />
+        <span style={{ minWidth: 16, visibility: "hidden" }}>0</span>
+      </button>
+      {open && (
+        <SharePopover cardRef={cardRef} onClose={() => setOpen(false)} />
+      )}
+    </div>
+  );
+}
+
+function IconHeart({ active }: { active?: boolean }) {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill={active ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth="2"
     >
       <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z" />
     </svg>
   );
 }
 
-function IconBookmark() {
+function IconBookmark({ active }: { active?: boolean }) {
   return (
     <svg
-      width="18"
-      height="18"
+      width="22"
+      height="22"
       viewBox="0 0 24 24"
-      fill="none"
+      fill={active ? "currentColor" : "none"}
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="2"
     >
       <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
     </svg>
   );
 }
 
-const lbHeader: React.CSSProperties = {
-  display: "flex",
-  alignItems: "baseline",
-  padding: "0 0 4px",
-  gap: 14,
-  fontSize: 11,
-  fontWeight: 500,
-  textTransform: "uppercase" as const,
-  letterSpacing: "0.05em",
-  color: "var(--fg-muted)",
-  borderBottom: "1px solid var(--fg)",
-  marginBottom: 2,
-};
-
-const lbRow: React.CSSProperties = {
-  display: "flex",
-  alignItems: "baseline",
-  padding: "5px 0",
-  gap: 14,
-  fontSize: 14,
-};
-
-const lbRank: React.CSSProperties = {
-  width: 24,
-  textAlign: "right",
-  fontSize: 13,
-  color: "var(--fg-muted)",
-  flexShrink: 0,
-  fontVariantNumeric: "tabular-nums",
-};
-
-const lbName: React.CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
-  color: "var(--fg)",
-};
-
-const lbScore: React.CSSProperties = {
-  flexShrink: 0,
-  fontVariantNumeric: "tabular-nums",
-  color: "var(--fg)",
-};
-
-function LeaderboardTable({
-  entries,
-  playerId,
-  onRoundClick,
-}: {
-  entries: LeaderboardEntryPublic[];
-  playerId: string;
-  onRoundClick: (roundId: string) => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
-
-  const playerIndex = entries.findIndex((e) => e.player_id === playerId);
-  const windowStart = Math.max(0, playerIndex - WINDOW_RADIUS);
-  const windowEnd = Math.min(entries.length, playerIndex + WINDOW_RADIUS + 1);
-  const preview = entries.slice(windowStart, windowEnd);
-
-  const visible = expanded ? entries : preview;
-  const canExpand = entries.length > preview.length;
-
+function IconViews() {
   return (
-    <div style={{ marginTop: 12, padding: "16px 28px" }}>
-      <div style={lbHeader}>
-        <span style={{ ...lbRank, fontSize: 11 }}>#</span>
-        <span style={{ ...lbName, fontSize: 11 }}>Player</span>
-        <span style={{ ...lbScore, fontSize: 11 }}>Score</span>
-      </div>
-      {visible.map((entry, i) => {
-        const rank = expanded ? i + 1 : windowStart + i + 1;
-        const isMine = entry.player_id === playerId;
-        const playerName =
-          entry.player_name ?? entry.player_id?.slice(0, 8) ?? "—";
-        return (
-          <div
-            key={entry.player_id ?? `row-${rank}`}
-            style={{
-              ...lbRow,
-              fontWeight: isMine ? 700 : undefined,
-              borderBottom:
-                i < visible.length - 1
-                  ? "1px solid rgba(0, 0, 0, 0.06)"
-                  : undefined,
-            }}
-          >
-            <span style={lbRank}>{rank}</span>
-            <span style={lbName}>
-              <span style={{ fontFamily: "var(--font-serif)" }}>
-                {playerName}
-              </span>
-            </span>
-            <span style={lbScore}>
-              {entry.recent_rounds?.[0]?.id ? (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRoundClick(entry.recent_rounds![0].id);
-                  }}
-                  style={{
-                    all: "unset",
-                    cursor: "pointer",
-                  }}
-                >
-                  {entry.avg_score.toFixed(2)}
-                </button>
-              ) : (
-                entry.avg_score.toFixed(2)
-              )}
-            </span>
-          </div>
-        );
-      })}
-      {canExpand && (
-        <div style={{ textAlign: "center", marginTop: 4 }}>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setExpanded((v) => !v);
-            }}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-              background: "none",
-              border: "none",
-              cursor: "pointer",
-              fontSize: 13,
-              color: "var(--fg-muted)",
-              padding: "4px 0",
-              outline: "none",
-            }}
-          >
-            {expanded ? (
-              <>
-                Show less{" "}
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                >
-                  <path d="M18 15l-6-6-6 6" />
-                </svg>
-              </>
-            ) : (
-              <>
-                Show all {entries.length}{" "}
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                >
-                  <path d="M6 9l6 6 6-6" />
-                </svg>
-              </>
-            )}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function postIdFor(playerId: string, divisionId: string | undefined): string {
-  return `moment:${playerId}:${divisionId ?? "none"}`;
-}
-
-function SocialActionBar({ social }: { social: SocialInteractions }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
-      <SocialButton
-        icon={IconComment}
-        count={social.commentCount}
-        active={false}
-        onClick={() => {}}
-      />
-      <SocialButton icon={IconRepost} active={false} onClick={() => {}} />
-      <SocialButton
-        icon={IconHeart}
-        count={social.likeCount}
-        active={social.liked}
-        activeColor="var(--err, #e5484d)"
-        onClick={social.toggleLike}
-      />
-      <SocialButton
-        icon={IconBookmark}
-        active={social.bookmarked}
-        activeColor="var(--accent-strong, #3b82f6)"
-        onClick={social.toggleBookmark}
-      />
-    </div>
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
   );
 }
 
 function SocialButton({
-  icon: Icon,
+  icon,
   count,
   active,
   activeColor,
   onClick,
 }: {
-  icon: () => React.JSX.Element;
+  icon: React.ReactNode;
   count?: number;
-  active: boolean;
+  active?: boolean;
   activeColor?: string;
   onClick: () => void;
 }) {
@@ -352,188 +409,882 @@ function SocialButton({
         onClick();
       }}
       className={clsx(
-        "rounded-full transition-colors",
+        "inline-flex items-center gap-1 rounded-full transition-colors",
         active
-          ? ""
-          : "text-[var(--fg-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--ink)]",
+          ? "hover:opacity-80"
+          : "text-[var(--ink)] opacity-90 hover:bg-[var(--accent-soft)] hover:opacity-100",
       )}
       style={{
-        display: "flex",
+        display: "inline-flex",
         alignItems: "center",
         gap: 4,
         padding: 8,
         background: "none",
         border: "none",
         cursor: "pointer",
+        fontSize: 13,
         color: active ? activeColor : undefined,
+        fontVariantNumeric: "tabular-nums",
       }}
     >
-      <Icon />
-      {count != null && count > 0 ? (
-        <span style={{ fontSize: 12, fontVariantNumeric: "tabular-nums" }}>
-          {count}
-        </span>
-      ) : null}
+      {icon}
+      <span
+        style={{
+          minWidth: 16,
+          visibility: count != null && count > 0 ? "visible" : "hidden",
+        }}
+      >
+        {count ?? 0}
+      </span>
     </button>
   );
 }
 
-function CommentSection({
-  social,
-  playerId,
+function CommentInput({
+  placeholder,
+  playerName,
+  onSubmit,
 }: {
-  social: SocialInteractions;
-  playerId: string;
+  placeholder: string;
+  playerName: string;
+  onSubmit: (body: string) => void;
 }) {
   const [draft, setDraft] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
   return (
     <div
       style={{
-        borderTop: "1px solid var(--border)",
+        display: "flex",
+        gap: 10,
         marginTop: 8,
-        paddingTop: 8,
+        alignItems: "flex-start",
       }}
-      onClick={(e) => e.stopPropagation()}
     >
-      {social.comments.map((c) => (
-        <div
-          key={c.id}
-          style={{
-            display: "flex",
-            alignItems: "baseline",
-            gap: 8,
-            padding: "4px 0",
-            fontSize: 13,
-          }}
-        >
-          <span
-            style={{
-              fontWeight: 600,
-              fontFamily: "var(--font-serif)",
-              color: "var(--ink)",
-            }}
-          >
-            {c.author_id.slice(0, 12)}
-          </span>
-          <span style={{ flex: 1, color: "var(--fg)" }}>{c.body}</span>
-          {c.author_id === playerId ? (
-            <button
-              type="button"
-              onClick={() => void social.deleteComment(c.id)}
-              style={{
-                all: "unset",
-                cursor: "pointer",
-                fontSize: 11,
-                color: "var(--fg-muted)",
-              }}
-              className="hover:text-[var(--err)]"
-            >
-              delete
-            </button>
-          ) : null}
-        </div>
-      ))}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const body = draft.trim();
-          if (!body || submitting) return;
-          setSubmitting(true);
-          social
-            .addComment(body)
-            .then(() => setDraft(""))
-            .finally(() => setSubmitting(false));
+      <Avatar name={playerName} size={32} variant="user" />
+      <input
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && draft.trim()) {
+            e.preventDefault();
+            onSubmit(draft.trim());
+            setDraft("");
+          }
+        }}
+        placeholder={placeholder}
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          flex: 1,
+          padding: "6px 10px",
+          fontSize: 13,
+          border: "1px solid var(--border)",
+          borderRadius: 6,
+          background: "var(--bg)",
+          color: "var(--fg)",
+          outline: "none",
+        }}
+        className="focus-visible:border-[var(--accent-strong)] focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]"
+      />
+      <button
+        type="button"
+        disabled={!draft.trim()}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (draft.trim()) {
+            onSubmit(draft.trim());
+            setDraft("");
+          }
         }}
         style={{
-          display: "flex",
-          gap: 6,
-          marginTop: 6,
+          padding: "6px 14px",
+          fontSize: 13,
+          fontWeight: 600,
+          borderRadius: 6,
+          border: "none",
+          background: "var(--ink)",
+          color: "#fff",
+          cursor: draft.trim() ? "pointer" : "not-allowed",
+          opacity: draft.trim() ? 1 : 0.5,
         }}
       >
-        <input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Add a comment…"
-          disabled={submitting}
-          style={{
-            flex: 1,
-            border: "1px solid var(--border)",
-            borderRadius: 4,
-            padding: "4px 8px",
-            fontSize: 13,
-            background: "var(--bg)",
-            color: "var(--ink)",
-            outline: "none",
-          }}
-        />
-        <button
-          type="submit"
-          disabled={submitting || !draft.trim()}
-          style={{
-            border: "none",
-            background: "none",
-            cursor: "pointer",
-            fontSize: 13,
-            fontWeight: 600,
-            color: draft.trim() ? "var(--accent-strong)" : "var(--fg-muted)",
-          }}
-        >
-          Post
-        </button>
-      </form>
+        Post
+      </button>
     </div>
   );
 }
 
-export function TheMoment({
-  player,
-  memberships,
+function ReplyItem({
+  reply,
+  isOwn,
+  onReply,
+  onDelete,
 }: {
-  player: PlayerResponse;
-  memberships: LeaguePolicyMembershipPublic[];
+  reply: {
+    id: string;
+    author_id: string;
+    author_name: string;
+    body: string;
+    created_at: string;
+  };
+  isOwn: boolean;
+  onReply: () => void;
+  onDelete: (commentId: string) => void;
 }) {
-  const { setDetailView, setActiveTab } = useV2Explorer();
-
-  const activeMembership = useMemo(
-    () => memberships.find((m) => m.is_active && m.player?.id === player.id),
-    [memberships, player.id],
+  const isDeleted = reply.author_id === "";
+  return (
+    <div style={{ padding: "4px 0" }}>
+      {isDeleted ? (
+        <div
+          style={{
+            fontSize: 13,
+            fontStyle: "italic",
+            color: "var(--fg-subtle)",
+            paddingLeft: 32,
+          }}
+        >
+          [deleted]
+        </div>
+      ) : (
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            fontSize: 13,
+            alignItems: "flex-start",
+          }}
+        >
+          <Avatar name={reply.author_name} size={24} variant="user" />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
+              <span
+                style={{
+                  fontWeight: 600,
+                  color: "var(--fg)",
+                  flexShrink: 0,
+                }}
+              >
+                {reply.author_name}
+              </span>
+              <span
+                style={{
+                  fontSize: 11,
+                  color: "var(--fg-subtle)",
+                  flexShrink: 0,
+                }}
+              >
+                {formatRelativeTime(reply.created_at)}
+              </span>
+            </div>
+            <div style={{ color: "var(--fg)" }}>{reply.body}</div>
+            <div style={{ display: "flex", gap: 10, marginTop: 2 }}>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onReply();
+                }}
+                style={{
+                  all: "unset",
+                  cursor: "pointer",
+                  fontSize: 11,
+                  color: "var(--fg-subtle)",
+                }}
+                className="hover:text-[var(--fg-muted)] focus-visible:underline focus-visible:outline-none"
+              >
+                Reply
+              </button>
+              {isOwn && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDelete(reply.id);
+                  }}
+                  style={{
+                    all: "unset",
+                    cursor: "pointer",
+                    fontSize: 11,
+                    color: "var(--fg-subtle)",
+                  }}
+                  className="hover:text-[var(--err,#dc2626)] focus-visible:underline focus-visible:outline-none"
+                >
+                  Delete
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
+}
 
-  const leaderboard = useActiveDivisionLeaderboard(
-    activeMembership?.division.id ?? null,
+function CommentThread({
+  comment,
+  replies,
+  currentPlayerId,
+  currentPlayerName,
+  onReply,
+  onDelete,
+}: {
+  comment: {
+    id: string;
+    author_id: string;
+    author_name: string;
+    body: string;
+    created_at: string;
+  };
+  replies: {
+    id: string;
+    author_id: string;
+    author_name: string;
+    body: string;
+    created_at: string;
+  }[];
+  currentPlayerId: string;
+  currentPlayerName: string;
+  onReply: (body: string, parentId: string) => void;
+  onDelete: (commentId: string) => void;
+}) {
+  const [replyOpen, setReplyOpen] = useState(false);
+  const isOwn = comment.author_id === currentPlayerId;
+  const isDeleted = comment.author_id === "";
+  return (
+    <div style={{ padding: "6px 0" }}>
+      {isDeleted ? (
+        <div
+          style={{
+            fontSize: 13,
+            fontStyle: "italic",
+            color: "var(--fg-subtle)",
+            paddingLeft: 32,
+          }}
+        >
+          [deleted]
+        </div>
+      ) : (
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            fontSize: 13,
+            alignItems: "flex-start",
+          }}
+        >
+          <Avatar name={comment.author_name} size={24} variant="user" />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
+              <span
+                style={{ fontWeight: 600, color: "var(--fg)", flexShrink: 0 }}
+              >
+                {comment.author_name}
+              </span>
+              <span
+                style={{
+                  fontSize: 11,
+                  color: "var(--fg-subtle)",
+                  flexShrink: 0,
+                }}
+              >
+                {formatRelativeTime(comment.created_at)}
+              </span>
+            </div>
+            <span style={{ color: "var(--fg)" }}>{comment.body}</span>
+            <div style={{ display: "flex", gap: 10, marginTop: 2 }}>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setReplyOpen((v) => !v);
+                }}
+                style={{
+                  all: "unset",
+                  cursor: "pointer",
+                  fontSize: 11,
+                  color: "var(--fg-subtle)",
+                }}
+                className="hover:text-[var(--fg-muted)] focus-visible:underline focus-visible:outline-none"
+              >
+                Reply
+              </button>
+              {isOwn && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDelete(comment.id);
+                  }}
+                  style={{
+                    all: "unset",
+                    cursor: "pointer",
+                    fontSize: 11,
+                    color: "var(--fg-subtle)",
+                  }}
+                  className="hover:text-[var(--err,#dc2626)] focus-visible:underline focus-visible:outline-none"
+                >
+                  Delete
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {replies.length > 0 && (
+        <div
+          style={{
+            marginLeft: 20,
+            borderLeft: "1px solid var(--border)",
+            paddingLeft: 12,
+            marginTop: 4,
+          }}
+        >
+          {replies.map((r) => {
+            const isOwnReply = r.author_id === currentPlayerId;
+            return (
+              <ReplyItem
+                key={r.id}
+                reply={r}
+                isOwn={isOwnReply}
+                onReply={() => setReplyOpen(true)}
+                onDelete={onDelete}
+              />
+            );
+          })}
+        </div>
+      )}
+      {replyOpen && (
+        <div style={{ marginLeft: 20, marginTop: 4 }}>
+          <CommentInput
+            placeholder="Reply…"
+            playerName={currentPlayerName}
+            onSubmit={(body) => {
+              onReply(body, comment.id);
+              setReplyOpen(false);
+            }}
+          />
+        </div>
+      )}
+    </div>
   );
+}
 
-  const onLeaderboard =
-    leaderboard.data != null &&
-    leaderboard.data.some((e) => e.player_id === player.id);
+function CommentSection({
+  comments,
+  currentPlayerId,
+  currentPlayerName,
+  onSubmit,
+  onDelete,
+}: {
+  comments: {
+    id: string;
+    parent_id: string | null;
+    author_id: string;
+    author_name: string;
+    body: string;
+    created_at: string;
+  }[];
+  currentPlayerId: string;
+  currentPlayerName: string;
+  onSubmit: (body: string, parentId?: string) => void;
+  onDelete: (commentId: string) => void;
+}) {
+  const topLevel = comments.filter((c) => c.parent_id === null);
+  const repliesByParent = new Map<string, typeof comments>();
+  for (const c of comments) {
+    if (c.parent_id) {
+      const arr = repliesByParent.get(c.parent_id) ?? [];
+      arr.push(c);
+      repliesByParent.set(c.parent_id, arr);
+    }
+  }
+
+  return (
+    <div
+      style={{
+        marginTop: 8,
+        paddingTop: 8,
+        borderTop: "1px solid var(--border)",
+      }}
+    >
+      {topLevel.map((c) => (
+        <CommentThread
+          key={c.id}
+          comment={c}
+          replies={repliesByParent.get(c.id) ?? []}
+          currentPlayerId={currentPlayerId}
+          currentPlayerName={currentPlayerName}
+          onReply={onSubmit}
+          onDelete={onDelete}
+        />
+      ))}
+      <CommentInput
+        placeholder="Add a comment…"
+        playerName={currentPlayerName}
+        onSubmit={(body) => onSubmit(body)}
+      />
+    </div>
+  );
+}
+
+const lbHeader: React.CSSProperties = {
+  display: "flex",
+  alignItems: "baseline",
+  padding: "0 0 4px",
+  gap: 14,
+  fontSize: 12,
+  fontWeight: 500,
+  textTransform: "uppercase" as const,
+  letterSpacing: "0.05em",
+  color: "color-mix(in srgb, var(--ink) 80%, transparent)",
+  borderBottom: "1px solid color-mix(in srgb, var(--ink) 95%, transparent)",
+  marginBottom: 2,
+};
+
+const lbRow: React.CSSProperties = {
+  display: "flex",
+  alignItems: "baseline",
+  padding: "6px 0",
+  gap: 14,
+  fontSize: 16,
+  fontWeight: 500,
+  fontFamily: "var(--font-serif)",
+};
+
+const lbRank: React.CSSProperties = {
+  width: 26,
+  textAlign: "right",
+  fontSize: 15,
+  color: "color-mix(in srgb, var(--ink-terracotta) 70%, var(--fg))",
+  flexShrink: 0,
+  fontVariantNumeric: "tabular-nums",
+};
+
+const lbName: React.CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  color: "color-mix(in srgb, var(--ink-terracotta) 30%, var(--fg))",
+};
+
+const lbScore: React.CSSProperties = {
+  flexShrink: 0,
+  fontVariantNumeric: "tabular-nums",
+  fontWeight: 700,
+  color: "color-mix(in srgb, var(--ink-terracotta) 30%, var(--fg))",
+};
+
+function RankChange({ change }: { change: number | null | undefined }) {
+  if (change == null || change === 0) return null;
+  const up = change > 0;
+  return (
+    <span
+      style={{
+        position: "absolute",
+        right: "100%",
+        marginRight: 4,
+        fontSize: 11,
+        fontWeight: 600,
+        whiteSpace: "nowrap",
+        color: up ? "var(--ok, #4a7c59)" : "var(--err, #dc2626)",
+      }}
+    >
+      {up ? "▲" : "▼"}
+      {Math.abs(change)}
+    </span>
+  );
+}
+
+function LeaderboardTable({
+  entries,
+  rankChanges,
+  currentPlayerId,
+  onRoundClick,
+}: {
+  entries: LeaderboardEntryPublic[];
+  rankChanges?: Map<string, number>;
+  currentPlayerId?: string;
+  onRoundClick: (roundId: string) => void;
+}) {
+  return (
+    <div style={{ marginTop: 24, marginBottom: 12 }}>
+      <div style={lbHeader}>
+        <span style={{ ...lbRank, fontSize: 12, color: "inherit" }}>#</span>
+        <span style={{ ...lbName, fontSize: 12, color: "inherit" }}>
+          Player
+        </span>
+        <span
+          style={{
+            ...lbScore,
+            fontSize: 12,
+            color: "inherit",
+            fontWeight: "inherit",
+          }}
+        >
+          Score
+        </span>
+      </div>
+      {entries.map((entry, i) => {
+        const rank = i + 1;
+        const isOwn =
+          currentPlayerId != null && entry.player_id === currentPlayerId;
+        const displayName = entry.player_name || "—";
+        const change = rankChanges?.get(entry.player_id ?? "");
+        const topThree = rank <= 3;
+        const podiumColor =
+          rank === 1
+            ? "var(--ink-gold)"
+            : rank === 2
+              ? "var(--ink-silver)"
+              : rank === 3
+                ? "var(--ink-terracotta)"
+                : undefined;
+        const rowColor = podiumColor;
+        return (
+          <div
+            key={entry.player_id ?? `row-${rank}`}
+            style={{
+              ...lbRow,
+              fontWeight: isOwn ? 700 : undefined,
+              color: rowColor,
+              borderBottom:
+                i < entries.length - 1
+                  ? "1px solid color-mix(in srgb, var(--ink-terracotta) 20%, transparent)"
+                  : undefined,
+            }}
+          >
+            <span
+              style={{
+                ...lbRank,
+                position: "relative",
+                color: topThree || isOwn ? "inherit" : undefined,
+                fontWeight: isOwn ? 700 : undefined,
+              }}
+            >
+              {rank}
+              <RankChange change={change} />
+            </span>
+            <span
+              style={{
+                ...lbName,
+                color: topThree ? "inherit" : undefined,
+                display: "flex",
+                alignItems: "baseline",
+                gap: 6,
+              }}
+            >
+              <span
+                style={{
+                  fontFamily: "var(--font-serif)",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {displayName}
+              </span>
+            </span>
+            <span
+              style={{ ...lbScore, color: topThree ? "inherit" : undefined }}
+            >
+              {entry.recent_rounds?.[0]?.id ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRoundClick(entry.recent_rounds![0].id);
+                  }}
+                  style={{
+                    all: "unset",
+                    cursor: "pointer",
+                  }}
+                  className="focus-visible:underline focus-visible:outline-none"
+                >
+                  {entry.avg_score.toFixed(2)}
+                </button>
+              ) : (
+                entry.avg_score.toFixed(2)
+              )}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function FeedPost({
+  division,
+  sortTimestamp,
+}: {
+  division: DivisionPublic;
+  sortTimestamp: string;
+}) {
+  const cardRef = useRef<HTMLElement | null>(null);
+  const { selectedPlayer, setDetailView, setActiveTab } = useV2Explorer();
+
+  const leaderboard = useDivisionLeaderboard(division.id, {
+    includeRecentRounds: 1,
+  });
 
   const social = useSocialInteractions(
-    onLeaderboard ? postIdFor(player.id, activeMembership?.division.id) : null,
-    player.id,
+    postIdForDivision(division.id),
+    selectedPlayer?.id ?? "",
   );
+  const [commentsOpen, setCommentsOpen] = useState(false);
+
+  const entries = useMemo(
+    () => (leaderboard.data ?? []).filter((e) => e.rounds_played > 0),
+    [leaderboard.data],
+  );
+
+  const lastUpdated = sortTimestamp;
+
+  if (leaderboard.loading) {
+    return (
+      <div
+        style={{
+          padding: 20,
+          textAlign: "center",
+          color: "var(--fg-muted)",
+          fontFamily: "var(--font-serif)",
+          fontSize: 13,
+          fontStyle: "italic",
+        }}
+      >
+        Loading…
+      </div>
+    );
+  }
+
+  if (entries.length === 0) return null;
+
+  return (
+    <article
+      ref={cardRef}
+      role="button"
+      tabIndex={0}
+      onClick={() => {
+        setActiveTab("divisions");
+        setDetailView({ type: "division", id: division.id });
+      }}
+      onKeyDown={(e) => {
+        if (
+          e.currentTarget === e.target &&
+          (e.key === "Enter" || e.key === " ")
+        ) {
+          e.preventDefault();
+          setActiveTab("divisions");
+          setDetailView({ type: "division", id: division.id });
+        }
+      }}
+      style={{
+        background: "var(--surface)",
+        border: "1px solid var(--border)",
+        borderRadius: 16,
+        cursor: "pointer",
+        padding: "24px 24px 16px",
+      }}
+      className="transition-shadow hover:shadow-[0_1px_4px_rgba(0,0,0,0.08)]"
+    >
+      <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+        <Avatar name="Softmax Reporter" size={40} />
+        <div style={{ flex: 1, minWidth: 0, paddingRight: 52 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "baseline",
+              gap: 4,
+              overflow: "hidden",
+              whiteSpace: "nowrap",
+            }}
+          >
+            <span
+              style={{
+                fontSize: 15,
+                fontWeight: 700,
+                color: "var(--fg)",
+                lineHeight: 1.3,
+              }}
+            >
+              Softmax Reporter
+            </span>
+            <button
+              type="button"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                all: "unset",
+                cursor: "pointer",
+                fontSize: 15,
+                color: "var(--fg-muted)",
+              }}
+              className="hover:underline focus-visible:underline focus-visible:outline-none"
+            >
+              @softmax-reporter
+            </button>
+            <span style={{ fontSize: 15, color: "var(--fg-subtle)" }}>·</span>
+            <span style={{ fontSize: 15, color: "var(--fg-muted)" }}>
+              {formatRelativeTime(lastUpdated)}
+            </span>
+          </div>
+
+          <div
+            style={{
+              marginTop: 4,
+              fontSize: 15,
+              color: "var(--fg)",
+              lineHeight: 1.35,
+            }}
+          >
+            <div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab("leagues");
+                  setDetailView({
+                    type: "league",
+                    id: division.league.id,
+                  });
+                }}
+                style={{ all: "unset", cursor: "pointer" }}
+                className="hover:underline focus-visible:underline focus-visible:outline-none"
+              >
+                {division.league.name}
+              </button>
+              {" – "}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab("divisions");
+                  setDetailView({ type: "division", id: division.id });
+                }}
+                style={{ all: "unset", cursor: "pointer" }}
+                className="hover:underline focus-visible:underline focus-visible:outline-none"
+              >
+                {division.name} Division
+              </button>
+            </div>
+            {division.league.created_at && (
+              <div>
+                Started {formatRelativeTime(division.league.created_at)}
+              </div>
+            )}
+          </div>
+
+          <LeaderboardTable
+            entries={entries}
+            currentPlayerId={selectedPlayer?.id}
+            onRoundClick={(id) => {
+              setActiveTab("rounds");
+              setDetailView({ type: "round", id });
+            }}
+          />
+        </div>
+      </div>
+
+      <div
+        data-share-exclude="true"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginTop: 8,
+          paddingTop: 4,
+        }}
+      >
+        <SocialButton
+          icon={<IconComment active={commentsOpen} />}
+          count={social.commentCount}
+          active={commentsOpen}
+          activeColor="var(--ink)"
+          onClick={() => setCommentsOpen((o) => !o)}
+        />
+        <ShareButton cardRef={cardRef} />
+        <SocialButton
+          icon={<IconHeart active={social.liked} />}
+          count={social.likeCount}
+          active={social.liked}
+          activeColor="var(--err, #dc2626)"
+          onClick={social.toggleLike}
+        />
+        <SocialButton
+          icon={<IconBookmark active={social.bookmarked} />}
+          active={social.bookmarked}
+          activeColor="var(--ink)"
+          onClick={social.toggleBookmark}
+        />
+        <SocialButton
+          icon={<IconViews />}
+          count={social.viewCount}
+          onClick={() => {}}
+        />
+      </div>
+
+      {commentsOpen && (
+        <div data-share-exclude="true">
+          <CommentSection
+            comments={social.comments}
+            currentPlayerId={selectedPlayer?.id ?? ""}
+            currentPlayerName={selectedPlayer?.name ?? "Anonymous"}
+            onSubmit={social.addComment}
+            onDelete={social.deleteComment}
+          />
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function TheMoment() {
+  const { data: explorerData } = useV2Explorer();
+
+  const latestRoundByDiv = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of explorerData.rounds) {
+      const ts = r.completed_at ?? r.started_at ?? r.created_at;
+      const divId = r.division.id;
+      const prev = m.get(divId) ?? "";
+      if (ts > prev) m.set(divId, ts);
+    }
+    return m;
+  }, [explorerData.rounds]);
+
+  const sortedDivisions = useMemo(() => {
+    return [...explorerData.divisions].sort((a, b) => {
+      const aTime = latestRoundByDiv.get(a.id) ?? a.created_at;
+      const bTime = latestRoundByDiv.get(b.id) ?? b.created_at;
+      return new Date(bTime).getTime() - new Date(aTime).getTime();
+    });
+  }, [explorerData.divisions, latestRoundByDiv]);
 
   return (
     <section>
-      <div style={{ marginBottom: 24 }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "baseline",
+          gap: 12,
+          marginBottom: 0,
+        }}
+      >
         <h2
           style={{
             fontFamily: "var(--font-serif)",
             fontSize: 32,
-            lineHeight: 1.1,
+            lineHeight: 1,
             color: "var(--ink)",
           }}
         >
           The Moment
         </h2>
-        <p
+        <span
           style={{
             fontFamily: "var(--font-serif)",
             fontSize: 13,
             color: "var(--fg-muted)",
             fontStyle: "italic",
-            marginTop: 4,
           }}
         >
           {new Date().toLocaleDateString("en-US", {
@@ -541,23 +1292,10 @@ export function TheMoment({
             day: "numeric",
             year: "numeric",
           })}
-        </p>
+        </span>
       </div>
 
-      {leaderboard.loading ? (
-        <div
-          style={{
-            padding: 20,
-            textAlign: "center",
-            color: "var(--fg-muted)",
-            fontFamily: "var(--font-serif)",
-            fontSize: 13,
-            fontStyle: "italic",
-          }}
-        >
-          Loading…
-        </div>
-      ) : !activeMembership || !leaderboard.data || !onLeaderboard ? (
+      {sortedDivisions.length === 0 ? (
         <div
           style={{
             padding: 20,
@@ -570,169 +1308,20 @@ export function TheMoment({
             borderRadius: 6,
           }}
         >
-          {!activeMembership
-            ? "No active league memberships. Join a league to see your standings."
-            : "You're not on the leaderboard yet. Standings appear after rounds complete."}
+          No league data yet. Standings appear after rounds complete.
         </div>
       ) : (
-        <article
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            setActiveTab("divisions");
-            setDetailView({
-              type: "division",
-              id: activeMembership!.division.id,
-            });
-          }}
-          onKeyDown={(e) => {
-            if (
-              e.currentTarget === e.target &&
-              (e.key === "Enter" || e.key === " ")
-            ) {
-              e.preventDefault();
-              setActiveTab("divisions");
-              setDetailView({
-                type: "division",
-                id: activeMembership!.division.id,
-              });
-            }
-          }}
-          style={{
-            background: "var(--surface)",
-            border: "1px solid var(--border)",
-            borderRadius: 16,
-            padding: 16,
-            cursor: "pointer",
-          }}
-          className="transition-shadow hover:shadow-[0_1px_4px_rgba(0,0,0,0.08)]"
-        >
-          {/* Post head */}
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <Avatar name={player.name} />
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setDetailView({ type: "player", id: player.id });
-              }}
-              style={{
-                all: "unset",
-                cursor: "pointer",
-                fontSize: 15,
-                fontWeight: 700,
-                color: "var(--fg)",
-                lineHeight: 1.2,
-              }}
-              className="hover:underline"
-            >
-              {player.name}
-            </button>
-            <span
-              style={{
-                fontSize: 9,
-                fontWeight: 700,
-                letterSpacing: "0.1em",
-                textTransform: "uppercase",
-                color: "var(--ink)",
-              }}
-            >
-              You
-            </span>
-            <span
-              style={{
-                marginLeft: "auto",
-                fontSize: 13,
-                color: "var(--fg-muted)",
-                flexShrink: 0,
-              }}
-            >
-              just now
-            </span>
-          </div>
-
-          {/* Full-bleed leaderboard */}
-          <LeaderboardTable
-            entries={leaderboard.data}
-            playerId={player.id}
-            onRoundClick={(id) => {
-              setActiveTab("rounds");
-              setDetailView({ type: "round", id });
-            }}
-          />
-
-          {/* Footer: league context + social actions */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
-              marginTop: 12,
-              paddingTop: 8,
-              borderTop: "1px solid var(--border)",
-            }}
-          >
-            {activeMembership ? (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "baseline",
-                  gap: 5,
-                  fontSize: 13,
-                  fontFamily: "var(--font-serif)",
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActiveTab("leagues");
-                    setDetailView({
-                      type: "league",
-                      id: activeMembership.league.id,
-                    });
-                  }}
-                  style={{
-                    all: "unset",
-                    cursor: "pointer",
-                    color: "var(--fg-muted)",
-                    fontWeight: 600,
-                  }}
-                  className="hover:text-[var(--ink)] hover:underline"
-                >
-                  {activeMembership.league.name}
-                </button>
-                <span style={{ color: "var(--fg-subtle)" }}>·</span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActiveTab("divisions");
-                    setDetailView({
-                      type: "division",
-                      id: activeMembership.division.id,
-                    });
-                  }}
-                  style={{
-                    all: "unset",
-                    cursor: "pointer",
-                    color: divisionColor(activeMembership.division.name),
-                    fontWeight: 500,
-                  }}
-                  className="hover:underline"
-                >
-                  {activeMembership.division.name}
-                </button>
-              </div>
-            ) : (
-              <div />
-            )}
-            <SocialActionBar social={social} />
-          </div>
-
-          <CommentSection social={social} playerId={player.id} />
-        </article>
+        <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+          {sortedDivisions.map((division) => (
+            <FeedPost
+              key={division.id}
+              division={division}
+              sortTimestamp={
+                latestRoundByDiv.get(division.id) ?? division.created_at
+              }
+            />
+          ))}
+        </div>
       )}
     </section>
   );

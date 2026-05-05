@@ -29,7 +29,14 @@ export function SubmissionsList() {
               {sub.league.name}
             </button>
           </TD>
-          <TD>{sub.policy_version.label}</TD>
+          <TD>
+            <a
+              href={`/observatory/policies/versions/${sub.policy_version.id}`}
+              className="font-medium text-[var(--accent-strong)] hover:underline"
+            >
+              {sub.policy_version.label}
+            </a>
+          </TD>
           <TD>
             {sub.player ? (
               <button

@@ -4,11 +4,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiDelete, apiGet, apiPost } from "../shared";
 
+export function postIdForDivision(divisionId: string): string {
+  return `division:${divisionId}`;
+}
+
 export type Comment = {
   id: string;
+  parent_id: string | null;
   author_id: string;
+  author_name: string;
   body: string;
   created_at: string;
+  deleted_at: string | null;
 };
 
 type SocialState = {
@@ -23,13 +30,14 @@ type SocialState = {
 export type SocialInteractions = {
   loading: boolean;
   likeCount: number;
+  viewCount: number;
   commentCount: number;
   liked: boolean;
   bookmarked: boolean;
   comments: Comment[];
   toggleLike: () => void;
   toggleBookmark: () => void;
-  addComment: (body: string) => Promise<void>;
+  addComment: (body: string, parentId?: string) => Promise<void>;
   deleteComment: (commentId: string) => Promise<void>;
 };
 
@@ -118,11 +126,11 @@ export function useSocialInteractions(
   }, [postId, playerId]);
 
   const addComment = useCallback(
-    async (body: string) => {
+    async (body: string, parentId?: string) => {
       if (!postId || !playerId) return;
       const comment = await apiPost<Comment>(
         `/v2/posts/${encodeURIComponent(postId)}/comments`,
-        { player_id: playerId, body },
+        { player_id: playerId, body, parent_id: parentId ?? null },
       );
       setState((s) => ({
         ...s,
@@ -151,6 +159,7 @@ export function useSocialInteractions(
   return {
     loading,
     likeCount: state.like_count,
+    viewCount: state.view_count,
     commentCount: state.comment_count,
     liked: state.liked,
     bookmarked: state.bookmarked,

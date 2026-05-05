@@ -13,7 +13,6 @@ import type {
   CompetitionEventPublic,
   PolicyPoolPublic,
   RoundListPublic,
-  RoundPublic,
   V2EnvConfigRow,
   V2EpisodeRequestRow,
   V2PolicyVersionRow,

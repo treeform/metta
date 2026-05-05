@@ -41,6 +41,7 @@
     "dotenv": "^17.2.4",
     "highcharts": "^12.5.0",
     "highcharts-react-official": "^3.2.3",
+    "html-to-image": "^1.11.13",
     "jsonwebtoken": "^9.0.3",
     "next": "16.1.6",
     "next-auth": "5.0.0-beta.30",

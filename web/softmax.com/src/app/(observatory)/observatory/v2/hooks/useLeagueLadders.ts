@@ -8,6 +8,7 @@ import { useAsync } from "./useAsync";
 export type DivisionLadderEntryPublic = {
   id: string;
   name: string;
+  level: number;
   member_count: number;
 };
 

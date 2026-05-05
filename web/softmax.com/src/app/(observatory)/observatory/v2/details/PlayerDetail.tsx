@@ -68,16 +68,7 @@ export function PlayerDetail({ playerId }: { playerId: string }) {
   return (
     <div className="space-y-6">
       <DetailHeader
-        breadcrumbs={[
-          {
-            label: "You",
-            onClick: () => {
-              setDetailView(null);
-              setActiveTab("you");
-            },
-          },
-          { label: name },
-        ]}
+        breadcrumbs={[{ label: name }]}
         title={name}
         subtitle={
           <>
@@ -101,51 +92,51 @@ export function PlayerDetail({ playerId }: { playerId: string }) {
         </SectionHeader>
         <Table>
           <TableHeader>
+            <TH>League</TH>
+            <TH>Division</TH>
             <TH>Policy</TH>
-            <TH>League / Division</TH>
-            <TH>Placed</TH>
             <TH>Champion</TH>
+            <TH>Placed</TH>
           </TableHeader>
           <TableBody>
             {activeMemberships.length === 0 ? (
-              <EmptyTableRow message="No active placements." colSpan={4} />
+              <EmptyTableRow message="No active placements." colSpan={5} />
             ) : (
               activeMemberships.map((m) => (
                 <TR key={m.id}>
                   <TD>
-                    <a
-                      href={`/observatory/policies/versions/${m.policy_version.id}`}
-                      className="font-semibold text-[var(--ink)] hover:underline"
-                      style={{ fontFamily: "var(--font-mono)" }}
-                    >
-                      {m.policy_version.label}
-                    </a>
-                  </TD>
-                  <TD>
                     <button
                       type="button"
-                      className="text-[var(--accent-strong)] hover:underline"
+                      className="font-medium text-[var(--accent-strong)] hover:underline"
                       onClick={() => {
                         setActiveTab("leagues");
                         setDetailView({ type: "league", id: m.league.id });
                       }}
                     >
-                      {m.league.name}
+                      <IconLabel icon={ICONS.league}>{m.league.name}</IconLabel>
                     </button>
-                    <span className="text-[var(--fg-muted)]"> : </span>
+                  </TD>
+                  <TD>
                     <button
                       type="button"
-                      className="text-[var(--accent-strong)] hover:underline"
+                      className="font-medium text-[var(--accent-strong)] hover:underline"
                       onClick={() => {
                         setActiveTab("leagues");
                         setDetailView({ type: "division", id: m.division.id });
                       }}
                     >
-                      {m.division.name}
+                      <IconLabel icon={ICONS.division}>
+                        {m.division.name}
+                      </IconLabel>
                     </button>
                   </TD>
-                  <TD className="text-[var(--fg-muted)]">
-                    {formatDate(m.start_time)}
+                  <TD>
+                    <a
+                      href={`/observatory/policies/versions/${m.policy_version.id}`}
+                      className="font-medium text-[var(--accent-strong)] hover:underline"
+                    >
+                      {m.policy_version.label}
+                    </a>
                   </TD>
                   <TD>
                     {m.is_champion ? (
@@ -153,6 +144,9 @@ export function PlayerDetail({ playerId }: { playerId: string }) {
                     ) : (
                       <span className="text-[var(--fg-muted)]">—</span>
                     )}
+                  </TD>
+                  <TD className="text-[var(--fg-muted)]">
+                    {formatDate(m.start_time)}
                   </TD>
                 </TR>
               ))
@@ -178,8 +172,7 @@ export function PlayerDetail({ playerId }: { playerId: string }) {
                   <TD>
                     <a
                       href={`/observatory/policies/versions/${pv.policy_version_id}`}
-                      className="font-semibold text-[var(--ink)] hover:underline"
-                      style={{ fontFamily: "var(--font-mono)" }}
+                      className="font-medium text-[var(--accent-strong)] hover:underline"
                     >
                       {pv.policy_name}
                     </a>
@@ -211,8 +204,7 @@ export function PlayerDetail({ playerId }: { playerId: string }) {
                   <TD>
                     <a
                       href={`/observatory/policies/versions/${s.policy_version.id}`}
-                      className="font-semibold text-[var(--ink)] hover:underline"
-                      style={{ fontFamily: "var(--font-mono)" }}
+                      className="font-medium text-[var(--accent-strong)] hover:underline"
                     >
                       {s.policy_version.label}
                     </a>
