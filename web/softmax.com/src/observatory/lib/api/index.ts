@@ -278,6 +278,8 @@ export type PoolDetailPublic = Schemas["PoolDetailPublic"];
 export type RoundResultPublic = Schemas["RoundResultPublic"];
 export type RoundDetailPublic = Schemas["RoundDetailPublic"];
 export type LeaderboardEntryPublic = Schemas["LeaderboardEntryPublic"];
+export type PostPublic = Schemas["PostPublic"];
+export type PostEntryPublic = Schemas["PostEntryPublic"];
 export type LeaderboardRecentRoundPublic =
   Schemas["LeaderboardRecentRoundPublic"];
 export type DivisionLadderEntryPublic = Schemas["DivisionLadderEntryPublic"];

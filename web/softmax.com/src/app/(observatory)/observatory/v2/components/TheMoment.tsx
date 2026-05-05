@@ -2,23 +2,17 @@
 
 import clsx from "clsx";
 import { toPng } from "html-to-image";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import type {
-  DivisionPublic,
-  LeaderboardEntryPublic,
-} from "@observatory/lib/api";
+import type { PostEntryPublic, PostPublic } from "@observatory/lib/api";
 import { formatRelativeTime as _formatRelativeTime } from "@observatory/utils/datetime";
 
 function formatRelativeTime(value: string | null): string {
   return _formatRelativeTime(value).replace(/ ago$/, "");
 }
 
-import { useDivisionLeaderboard } from "../hooks/useDivisionLeaderboard";
-import {
-  postIdForDivision,
-  useSocialInteractions,
-} from "../hooks/useSocialInteractions";
+import { usePosts } from "../hooks/usePosts";
+import { useSocialInteractions } from "../hooks/useSocialInteractions";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 function Avatar({
@@ -897,12 +891,10 @@ function RankChange({ change }: { change: number | null | undefined }) {
 
 function LeaderboardTable({
   entries,
-  rankChanges,
   currentPlayerId,
   onRoundClick,
 }: {
-  entries: LeaderboardEntryPublic[];
-  rankChanges?: Map<string, number>;
+  entries: PostEntryPublic[];
   currentPlayerId?: string;
   onRoundClick: (roundId: string) => void;
 }) {
@@ -924,12 +916,11 @@ function LeaderboardTable({
           Score
         </span>
       </div>
-      {entries.map((entry, i) => {
-        const rank = i + 1;
+      {entries.map((entry) => {
+        const rank = entry.rank;
         const isOwn =
           currentPlayerId != null && entry.player_id === currentPlayerId;
-        const displayName = entry.player_name || "—";
-        const change = rankChanges?.get(entry.player_id ?? "");
+        const displayName = entry.player_name || entry.policy_label || "—";
         const topThree = rank <= 3;
         const podiumColor =
           rank === 1
@@ -948,7 +939,7 @@ function LeaderboardTable({
               fontWeight: isOwn ? 700 : undefined,
               color: rowColor,
               borderBottom:
-                i < entries.length - 1
+                rank < entries.length
                   ? "1px solid color-mix(in srgb, var(--ink-terracotta) 20%, transparent)"
                   : undefined,
             }}
@@ -962,7 +953,7 @@ function LeaderboardTable({
               }}
             >
               {rank}
-              <RankChange change={change} />
+              <RankChange change={entry.rank_change} />
             </span>
             <span
               style={{
@@ -987,12 +978,12 @@ function LeaderboardTable({
             <span
               style={{ ...lbScore, color: topThree ? "inherit" : undefined }}
             >
-              {entry.recent_rounds?.[0]?.id ? (
+              {entry.recent_round_id ? (
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onRoundClick(entry.recent_rounds![0].id);
+                    onRoundClick(entry.recent_round_id!);
                   }}
                   style={{
                     all: "unset",
@@ -1000,10 +991,10 @@ function LeaderboardTable({
                   }}
                   className="focus-visible:underline focus-visible:outline-none"
                 >
-                  {entry.avg_score.toFixed(2)}
+                  {entry.score.toFixed(2)}
                 </button>
               ) : (
-                entry.avg_score.toFixed(2)
+                entry.score.toFixed(2)
               )}
             </span>
           </div>
@@ -1013,52 +1004,18 @@ function LeaderboardTable({
   );
 }
 
-function FeedPost({
-  division,
-  sortTimestamp,
-}: {
-  division: DivisionPublic;
-  sortTimestamp: string;
-}) {
+function FeedPost({ post }: { post: PostPublic }) {
   const cardRef = useRef<HTMLElement | null>(null);
   const { selectedPlayer, setDetailView, setActiveTab } = useV2Explorer();
 
-  const leaderboard = useDivisionLeaderboard(division.id, {
-    includeRecentRounds: 1,
-  });
-
   const social = useSocialInteractions(
-    postIdForDivision(division.id),
+    post.id,
     selectedPlayer?.id ?? "",
     selectedPlayer?.name ?? "Anonymous",
   );
   const [commentsOpen, setCommentsOpen] = useState(false);
 
-  const entries = useMemo(
-    () => (leaderboard.data ?? []).filter((e) => e.rounds_played > 0),
-    [leaderboard.data],
-  );
-
-  const lastUpdated = sortTimestamp;
-
-  if (leaderboard.loading) {
-    return (
-      <div
-        style={{
-          padding: 20,
-          textAlign: "center",
-          color: "var(--fg-muted)",
-          fontFamily: "var(--font-serif)",
-          fontSize: 13,
-          fontStyle: "italic",
-        }}
-      >
-        Loading…
-      </div>
-    );
-  }
-
-  if (entries.length === 0) return null;
+  if (post.entries.length === 0) return null;
 
   return (
     <article
@@ -1067,7 +1024,7 @@ function FeedPost({
       tabIndex={0}
       onClick={() => {
         setActiveTab("divisions");
-        setDetailView({ type: "division", id: division.id });
+        setDetailView({ type: "division", id: post.division_id });
       }}
       onKeyDown={(e) => {
         if (
@@ -1076,7 +1033,7 @@ function FeedPost({
         ) {
           e.preventDefault();
           setActiveTab("divisions");
-          setDetailView({ type: "division", id: division.id });
+          setDetailView({ type: "division", id: post.division_id });
         }
       }}
       style={{
@@ -1125,7 +1082,7 @@ function FeedPost({
             </button>
             <span style={{ fontSize: 15, color: "var(--fg-subtle)" }}>·</span>
             <span style={{ fontSize: 15, color: "var(--fg-muted)" }}>
-              {formatRelativeTime(lastUpdated)}
+              {formatRelativeTime(post.created_at)}
             </span>
           </div>
 
@@ -1143,15 +1100,12 @@ function FeedPost({
                 onClick={(e) => {
                   e.stopPropagation();
                   setActiveTab("leagues");
-                  setDetailView({
-                    type: "league",
-                    id: division.league.id,
-                  });
+                  setDetailView({ type: "league", id: post.league_id });
                 }}
                 style={{ all: "unset", cursor: "pointer" }}
                 className="hover:underline focus-visible:underline focus-visible:outline-none"
               >
-                {division.league.name}
+                {post.league_name}
               </button>
               {" – "}
               <button
@@ -1159,23 +1113,21 @@ function FeedPost({
                 onClick={(e) => {
                   e.stopPropagation();
                   setActiveTab("divisions");
-                  setDetailView({ type: "division", id: division.id });
+                  setDetailView({ type: "division", id: post.division_id });
                 }}
                 style={{ all: "unset", cursor: "pointer" }}
                 className="hover:underline focus-visible:underline focus-visible:outline-none"
               >
-                {division.name} Division
+                {post.division_name} Division
               </button>
             </div>
-            {division.league.created_at && (
-              <div>
-                Started {formatRelativeTime(division.league.created_at)}
-              </div>
+            {post.league_created_at && (
+              <div>Started {formatRelativeTime(post.league_created_at)}</div>
             )}
           </div>
 
           <LeaderboardTable
-            entries={entries}
+            entries={post.entries}
             currentPlayerId={selectedPlayer?.id}
             onRoundClick={(id) => {
               setActiveTab("rounds");
@@ -1239,26 +1191,7 @@ function FeedPost({
 }
 
 export function TheMoment() {
-  const { data: explorerData } = useV2Explorer();
-
-  const latestRoundByDiv = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const r of explorerData.rounds) {
-      const ts = r.completed_at ?? r.started_at ?? r.created_at;
-      const divId = r.division.id;
-      const prev = m.get(divId) ?? "";
-      if (ts > prev) m.set(divId, ts);
-    }
-    return m;
-  }, [explorerData.rounds]);
-
-  const sortedDivisions = useMemo(() => {
-    return [...explorerData.divisions].sort((a, b) => {
-      const aTime = latestRoundByDiv.get(a.id) ?? a.created_at;
-      const bTime = latestRoundByDiv.get(b.id) ?? b.created_at;
-      return new Date(bTime).getTime() - new Date(aTime).getTime();
-    });
-  }, [explorerData.divisions, latestRoundByDiv]);
+  const { data: posts, loading } = usePosts();
 
   return (
     <section>
@@ -1296,7 +1229,20 @@ export function TheMoment() {
         </span>
       </div>
 
-      {sortedDivisions.length === 0 ? (
+      {loading ? (
+        <div
+          style={{
+            padding: 20,
+            textAlign: "center",
+            color: "var(--fg-muted)",
+            fontFamily: "var(--font-serif)",
+            fontSize: 13,
+            fontStyle: "italic",
+          }}
+        >
+          Loading…
+        </div>
+      ) : !posts || posts.length === 0 ? (
         <div
           style={{
             padding: 20,
@@ -1309,18 +1255,12 @@ export function TheMoment() {
             borderRadius: 6,
           }}
         >
-          No league data yet. Standings appear after rounds complete.
+          No posts yet. The daily report generates at 12:00 PM Pacific.
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-          {sortedDivisions.map((division) => (
-            <FeedPost
-              key={division.id}
-              division={division}
-              sortTimestamp={
-                latestRoundByDiv.get(division.id) ?? division.created_at
-              }
-            />
+          {posts.map((post) => (
+            <FeedPost key={post.id} post={post} />
           ))}
         </div>
       )}

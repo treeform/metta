@@ -58,19 +58,30 @@ async def list_posts(
             .scalars()
             .all()
         )
-        return [
-            PostPublic(
-                id=post.post_id,
-                division_id=post.division.division_id,
-                division_name=post.division.name,
-                league_id=post.division.league.league_id,
-                league_name=post.division.league.name,
-                league_created_at=post.division.league.created_at,
-                created_at=post.created_at,
-                entries=[PostEntryPublic.model_validate(e) for e in post.entries],
-            )
-            for post in rows
-        ]
+
+    if not rows and offset == 0:
+        async with db_session() as session:
+            generated = await generate_posts(session)
+            if generated:
+                await session.flush()
+                for post in generated:
+                    await session.refresh(post, attribute_names=["division"])
+                    await session.refresh(post.division, attribute_names=["league"])
+                rows = generated
+
+    return [
+        PostPublic(
+            id=post.post_id,
+            division_id=post.division.division_id,
+            division_name=post.division.name,
+            league_id=post.division.league.league_id,
+            league_name=post.division.league.name,
+            league_created_at=post.division.league.created_at,
+            created_at=post.created_at,
+            entries=[PostEntryPublic.model_validate(e) for e in post.entries],
+        )
+        for post in rows
+    ]
 
 
 @router.post("/posts/generate", status_code=204)

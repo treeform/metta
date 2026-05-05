@@ -4,10 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiDelete, apiGet, apiPost } from "../shared";
 
-export function postIdForDivision(divisionId: string): string {
-  return `division:${divisionId}`;
-}
-
 export type Comment = {
   id: string;
   parent_id: string | null;

@@ -65,7 +65,7 @@ Array<{
 
 ## Post Generation APIs
 
-Each post is a frozen snapshot of a division's leaderboard at a point in time. Generated once daily at 12:34 PM Pacific.
+Each post is a frozen snapshot of a division's leaderboard at a point in time. Generated once daily at 12:00 PM Pacific.
 
 ### POST /v2/posts/generate
 
