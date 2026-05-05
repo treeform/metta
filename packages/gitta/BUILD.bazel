@@ -1,0 +1,16 @@
+load("@rules_python//python:defs.bzl", "py_library")
+
+# Local source for gitta. BUILD targets live above the python source tree
+# to keep wheels clean — see common/BUILD.bazel for the rationale.
+py_library(
+    name = "gitta",
+    srcs = glob(["src/gitta/**/*.py"]),
+    imports = ["src"],  # so `import gitta` resolves
+    visibility = ["//visibility:public"],
+    deps = [
+        # Mirrors packages/gitta/pyproject.toml [project.dependencies].
+        "@pyenv//:httpx",
+        "@pyenv//:anthropic",
+        "@pyenv//:boto3",
+    ],
+)

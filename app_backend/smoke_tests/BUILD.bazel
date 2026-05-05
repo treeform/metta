@@ -1,6 +1,6 @@
 load("@rules_python//python:defs.bzl", "py_test")
 
-# Proves app_backend's Bazel targets + the uv2nix-built @app_backend_pyenv
+# Proves app_backend's Bazel targets + the uv2nix-built @pyenv
 # hang together end-to-end: import chains from fastapi through mettagrid to
 # metta.app_backend.models all resolve, and a simple round-trip through
 # credential_tokens produces the expected values.

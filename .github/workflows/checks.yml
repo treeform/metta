@@ -46,8 +46,8 @@ on:
         description: "Force Nim tests"
         type: boolean
         default: false
-      force_bazel_app_backend:
-        description: "Force Bazel app_backend tests"
+      force_bazel_tests:
+        description: "Force Bazel tests"
         type: boolean
         default: false
       force_episode_runner_compat:
@@ -77,7 +77,6 @@ jobs:
     outputs:
       skip: ${{ steps.graphite_ci.outputs.skip || 'false' }}
       app_backend_changed: ${{ steps.filter.outputs.app_backend_files || 'false' }}
-      app_backend_bazel_changed: ${{ steps.filter.outputs.app_backend_bazel_inputs || 'false' }}
       cogames_docs_changed: ${{ steps.filter.outputs.cogames_docs || 'false' }}
       compat_sources_changed: ${{ steps.filter.outputs.compat_sources || 'false' }}
       compat_version_changed: ${{ steps.filter.outputs.compat_version || 'false' }}
@@ -131,18 +130,6 @@ jobs:
               - '.bazelversion'
             app_backend_files:
               - 'app_backend/**'
-            app_backend_bazel_inputs:
-              - 'app_backend/**'
-              - 'flake.nix'
-              - 'flake.lock'
-              - 'nix/**'
-              - 'bazel/**'
-              - 'MODULE.bazel'
-              - 'MODULE.bazel.lock'
-              - '.bazelrc'
-              - '.bazelversion'
-              - 'uv.lock'
-              - '.github/workflows/checks.yml'
             cogames_docs:
               - 'packages/cogames/**/*.py'
               - 'packages/cogames/**/*.ipynb'
@@ -391,13 +378,13 @@ jobs:
       - name: Run Nim tests
         run: metta ci nim-tests
 
-  bazel-app-backend:
-    name: "Tests - app_backend (Bazel)"
+  bazel-tests:
+    name: "Tests - Bazel"
     needs: setup-checks
     if: |
-      needs.setup-checks.outputs.skip == 'false' &&
-      needs.setup-checks.outputs.run_test == 'true' &&
-      needs.setup-checks.outputs.app_backend_bazel_changed == 'true'
+      (needs.setup-checks.outputs.skip == 'false' &&
+       needs.setup-checks.outputs.run_test == 'true') ||
+      inputs.force_bazel_tests
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 30
     steps:
@@ -411,19 +398,32 @@ jobs:
           token: ${{ steps.ci-token.outputs.token }}
 
       - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@main
+        # Upstream Nix with just cache.nixos.org as substituter. The
+        # DeterminateSystems variant installs Nix Determinate Edition,
+        # which ships with install.determinate.systems/binary-cache
+        # pre-configured — wasted round-trips on every `nix build` since
+        # our overlays (uv2nix-built wheels, pinned PyPI mettagrid wheel)
+        # aren't cached there anyway.
+        uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-unstable
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            accept-flake-config = true
 
       - name: Cache Nix store
         uses: nix-community/cache-nix-action@v7
         with:
-          # Nix closure is a pure function of flake.lock + uv.lock +
-          # app_backend/pyproject.toml, so key on just those. Cache saves once
-          # per lockfile bump and hits directly on every subsequent run — no
-          # prefix-match fallback (cache-nix-action v7 has a bug where prefix
-          # restore tries to download using the prefix string as the key, and
-          # fails). GitHub evicts LRU on overflow; no manual purge needed.
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'uv.lock',
-            'app_backend/pyproject.toml') }}
+          # Nix closure is a pure function of flake.lock + uv.lock + every
+          # workspace member's pyproject.toml (uv2nix builds each member from
+          # source as part of the venv), so key on the union of those. Cache
+          # saves once per lockfile / pyproject bump and hits directly on
+          # every subsequent run — no prefix-match fallback (cache-nix-action
+          # v7 has a bug where prefix restore tries to download using the
+          # prefix string as the key, and fails). GitHub evicts LRU on
+          # overflow; no manual purge needed.
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.lock',
+            'uv.lock', '**/pyproject.toml') }}
           gc-max-store-size-linux: 8G
 
       - name: Cache Bazel repository downloads
@@ -444,14 +444,14 @@ jobs:
             bazel-repo-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock') }}-
             bazel-repo-${{ runner.os }}-
 
-      - name: Pre-build app_backend pyenv (registers GC root)
-        # Bazel's @app_backend_pyenv repo rule does `nix build --no-link`, which
-        # skips the GC root. Without a root, cache-nix-action's pre-save GC
-        # evicts the uv2nix closure and the next run rebuilds it. Materialize
-        # an out-link here so the closure survives into the saved cache.
-        run: nix build .#app-backend-pyenv --out-link "$RUNNER_TEMP/app-backend-pyenv"
+      - name: Pre-build pyenv (registers GC root)
+        # Bazel's @pyenv repo rule does `nix build --no-link`, which skips the
+        # GC root. Without a root, cache-nix-action's pre-save GC evicts the
+        # uv2nix closure and the next run rebuilds it. Materialize an out-link
+        # here so the closure survives into the saved cache.
+        run: nix build .#pyenv --out-link "$RUNNER_TEMP/pyenv"
 
-      - name: Run Bazel tests for app_backend
+      - name: Run Bazel tests
         env:
           BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
         run: |
@@ -464,7 +464,19 @@ jobs:
           if [[ -n "${BUILDBUDDY_API_KEY:-}" ]]; then
             ARGS+=(--config=remote)
           fi
-          nix develop .#bazel-app-backend --command bazel test "${ARGS[@]}" //app_backend/...
+          # Explicit target list: `//...` would hit the broken
+          # //packages/mettagrid:mettagrid_c (mettagrid has its own bazel root
+          # with internal-relative `//cpp:...` paths). When new packages get
+          # bazel coverage, add them here.
+          TARGETS=(
+            //app_backend/...
+            //packages/cogames/...
+            //packages/gitta/...
+            //packages/softmax-cli/...
+            //packages/pufferlib-core/...
+            //common/...
+          )
+          nix develop .#bazel --command bazel test "${ARGS[@]}" "${TARGETS[@]}"
 
   cogames-docsync:
     name: "CoGames Docs Sync"
@@ -524,7 +536,7 @@ jobs:
         type-check,
         cogames-docsync,
         episode-runner-compat,
-        bazel-app-backend,
+        bazel-tests,
       ]
     if: always()
     runs-on: blacksmith-2vcpu-ubuntu-2404

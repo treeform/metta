@@ -1,4 +1,4 @@
-"""Bazel smoke test: exercise app_backend's full dep graph via @app_backend_pyenv.
+"""Bazel smoke test: exercise app_backend's full dep graph via @pyenv.
 
 Lives in a separate dir from app_backend/tests/ so it doesn't pick up that
 tests/conftest.py, which requires Docker + testcontainers and is too heavy

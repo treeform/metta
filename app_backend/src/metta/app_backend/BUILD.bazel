@@ -1,7 +1,7 @@
 load("@rules_python//python:defs.bzl", "py_binary", "py_library")
 
 # The app_backend Python source tree, consumable by Bazel.
-# Deps come from @app_backend_pyenv//:pyenv (the full uv2nix-built closure).
+# Deps come from @pyenv//:pyenv (the full uv2nix-built closure).
 py_library(
     name = "app_backend",
     srcs = glob(
@@ -19,7 +19,7 @@ py_library(
     ),
     imports = ["../.."],  # so `import metta.app_backend` resolves to src/metta/app_backend/
     visibility = ["//visibility:public"],
-    deps = ["@app_backend_pyenv//:pyenv"],
+    deps = ["@pyenv//:pyenv"],
 )
 
 py_binary(

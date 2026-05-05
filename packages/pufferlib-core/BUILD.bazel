@@ -1,0 +1,25 @@
+load("@rules_python//python:defs.bzl", "py_library")
+
+# Local source for pufferlib-core. BUILD targets live above the python
+# source tree to keep wheels clean — see common/BUILD.bazel for the
+# rationale.
+py_library(
+    name = "pufferlib",
+    srcs = glob(["src/pufferlib/**/*.py"]),
+    # Compiled C extensions ship in the wheel and are picked up via
+    # @pyenv//:pufferlib_core. The local source tree only has .py here.
+    imports = ["src"],  # so `import pufferlib` resolves
+    visibility = ["//visibility:public"],
+    deps = [
+        # Mirrors packages/pufferlib-core/pyproject.toml [project.dependencies].
+        "@pyenv//:numpy",
+        "@pyenv//:gymnasium",
+        "@pyenv//:psutil",
+        "@pyenv//:torch",
+        "@pyenv//:nvidia_ml_py",
+        "@pyenv//:rich",
+        "@pyenv//:rich_argparse",
+        "@pyenv//:setuptools",
+        "@pyenv//:pyro_ppl",
+    ],
+)

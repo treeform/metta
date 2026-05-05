@@ -27,7 +27,7 @@ _SHARED_SRCS = ["conftest.py"] + glob(["**/__init__.py"])
         env = {"APP_BACKEND_ALEMBIC_DIR": "app_backend/alembic"},
         # Pin pytest's rootdir/confcutdir to this package so it stops
         # walking above the runfiles tree and picking up the workspace
-        # root conftest.py (which imports metta.rl, not in @app_backend_pyenv).
+        # root conftest.py (which imports metta.rl, not in @pyenv).
         # --confcutdir restricts conftest discovery only -- pytest still
         # walks up to find an inifile, lands on the workspace pyproject.toml
         # (the runfiles tree has no pyproject.toml at any level), and

@@ -1,0 +1,31 @@
+load("@rules_python//python:defs.bzl", "py_library")
+
+# Local source for the metta-common package. Tests and downstream consumers
+# (app_backend, cogames, etc.) get the source via this target rather than
+# the venv's wheel-installed copy, so changes here are picked up without
+# rebuilding the pyenv derivation.
+#
+# BUILD targets live above the python source tree: `setuptools` with
+# `include-package-data = true` (the default for pyproject.toml builds)
+# bundles every file inside the package dir into the wheel, including any
+# BUILD.bazel files. Those bundled BUILD files turn the venv's
+# `<site-packages>/<pkg>/` into a sub-bazel-package and break globbing
+# from @pyenv. Putting BUILD.bazel above `src/` keeps the wheels clean.
+py_library(
+    name = "common",
+    srcs = glob(["src/metta/common/**/*.py"]),
+    imports = ["src"],  # so `import metta.common` resolves
+    visibility = ["//visibility:public"],
+    deps = [
+        # External deps mirror common/pyproject.toml [project.dependencies].
+        "@pyenv//:rich",
+        "@pyenv//:tenacity",
+        "@pyenv//:wandb",
+        "@pyenv//:opentelemetry_api",
+        "@pyenv//:opentelemetry_sdk",
+        "@pyenv//:colorama",
+        "@pyenv//:pydantic_settings",
+        "@pyenv//:requests",
+        "@pyenv//:psycopg",
+    ],
+)

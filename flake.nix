@@ -36,9 +36,9 @@
       };
 
       bazelRelease = {
-        x86_64-linux   = { suffix = "linux-x86_64"; hash = "sha256-xEqT8lOYxo+QT6HRm2HTId5sDS8J3KN117wNyblChAM="; };
-        aarch64-linux  = { suffix = "linux-arm64";  hash = "sha256-yrI8WdPTnF5TgvEs0Ra0dEWv3/mBNRbBiuPuiDazA38="; };
-        aarch64-darwin = { suffix = "darwin-arm64"; hash = "sha256-LDzOVIpLapeipSZ3Ehh7eEtScUxKKwYT5zhrFWadeDw="; };
+        x86_64-linux   = { suffix = "linux-x86_64"; hash = "sha256-pmdFTz9PiHjfgZkTa4LBmfatqEd7M3+uOx74VPAeTi8="; };
+        aarch64-linux  = { suffix = "linux-arm64";  hash = "sha256-upM7/JQ+TETwdDpYI6ojEqNLOWKFMq3V3QN+CNjsJ6Q="; };
+        aarch64-darwin = { suffix = "darwin-arm64"; hash = "sha256-CEoXhPqPDcrnf7Toj6oVBI2BSaNslHzhmFCL/7Bg4bs="; };
       };
     in
     {
@@ -74,9 +74,9 @@
           # autoPatchelfHook corrupts the zip, so we only patch the interpreter.
           # The wrapper also sets --server_javabase so Bazel uses a nix JDK
           # instead of its embedded one (which has a hardcoded dynamic linker).
-          bazel = pkgs.runCommand "bazel-9.0.0" {
+          bazel = pkgs.runCommand "bazel-9.1.0" {
             src = pkgs.fetchurl {
-              url = "https://github.com/bazelbuild/bazel/releases/download/9.0.0/bazel-9.0.0-${bazelInfo.suffix}";
+              url = "https://github.com/bazelbuild/bazel/releases/download/9.1.0/bazel-9.1.0-${bazelInfo.suffix}";
               hash = bazelInfo.hash;
             };
             nativeBuildInputs = pkgs.lib.optionals isLinux [ pkgs.patchelf ];
@@ -247,13 +247,13 @@
             '';
           };
 
-          # Minimal devshell for running the app_backend Bazel targets.
+          # Minimal devshell for running Bazel targets across the workspace.
           # No uv sync, no nim, no node — just the pinned bazel, a matching
           # Python, and the env forwarding Bazel needs. Used by CI and for
           # local repro:
-          #   nix develop .#bazel-app-backend --command bazel test //app_backend/...
-          bazel-app-backend = pkgs.mkShell {
-            name = "metta-bazel-app-backend";
+          #   nix develop .#bazel --command bazel test //app_backend/...
+          bazel = pkgs.mkShell {
+            name = "metta-bazel";
             buildInputs = [ bazel mettaPython ];
             shellHook = ''
               export LD_LIBRARY_PATH="${pkgs.stdenv.cc.cc.lib}/lib:''${LD_LIBRARY_PATH:-}"
@@ -267,9 +267,9 @@
         });
 
       # ────────────────────────────────────────────────────────────────────────
-      # Experimental: a Python env for app_backend built entirely via uv2nix.
-      # Produced via: nix build .#app-backend-pyenv
-      # Part of the Bazel + uv2nix experiment; not used by the devshell.
+      # A workspace-wide Python env built entirely via uv2nix.
+      # Produced via: nix build .#pyenv
+      # Consumed by Bazel as @pyenv (see nix/pyenv.bzl); not used by the devshell.
       # ────────────────────────────────────────────────────────────────────────
       packages = forAllSystems (system:
         let
@@ -280,7 +280,128 @@
           inherit (pkgs) lib;
           python = pkgs.python312;
 
-          workspace = uv2nix.lib.workspace.loadWorkspace { workspaceRoot = ./.; };
+          # Narrow the source we hand to uv2nix and to the mettagrid overlay
+          # to the files that actually feed the wheel build. Why this matters:
+          # `${./.}` and `${./packages/...}` evaluate to paths under the
+          # flake's source store path, which is content-addressed against the
+          # *entire* workspace (every file in the git tree). Editing any
+          # file — even a README — changes that hash → every `${./...}`
+          # resolves to a new path → uv2nix wheel derivations and the
+          # mettagrid overlay get new hashes → @pyenv produces a new output
+          # path → every action depending on @pyenv hashes a new input →
+          # 100% cache miss in BuildBuddy. Empirically: a docs-only commit
+          # (b6db537bb9) busted 188/188 BuildBuddy entries; even editing
+          # app_backend/README.md (commit 19914882ab) busted them again.
+          #
+          # The member list comes from pyproject.toml so adding `[tool.uv
+          # .workspace] members = [...]` automatically extends the fileset
+          # — no parallel hand-maintained list to drift. Per-member, only
+          # files that actually feed the wheel build are included; README,
+          # BUILD.bazel, tests/, top-level docs, mettagrid's nested bazel
+          # root, etc. all sit outside the hash.
+          rootPyproject = builtins.fromTOML (builtins.readFile ./pyproject.toml);
+          workspaceMembers = rootPyproject.tool.uv.workspace.members;
+
+          # Per-member files at the member root that feed the wheel build.
+          # README.md is included because setuptools reads it at wheel-build
+          # time (via `[project] readme = "README.md"` in pyproject.toml) and
+          # embeds the content into the wheel's METADATA `Description`. The
+          # cogames CLI reads it back at runtime via importlib.metadata —
+          # excluding README.md from the closure produces wheels with empty
+          # Description and breaks `cogames docs readme`.
+          memberRootFiles = [
+            "pyproject.toml"
+            "README.md"
+            "setup.py"          # pufferlib-core et al
+            "setup.cfg"
+            "MANIFEST.in"
+            "build_config.py"   # pufferlib-core's setup hook
+            "LICENSE"
+            "LICENSE.txt"
+          ];
+          # Per-member directories whose entire (filtered) tree is the source.
+          memberRootDirs = [
+            "src"     # most members
+            "python"  # mettagrid stows source here
+          ];
+
+          # Always-excluded basenames anywhere in the tree. Without this,
+          # __pycache__/*.pyc that get created during the build (or that
+          # exist in dev workspaces) sneak into the source closure and
+          # vary across runs — empirically the cause of metta-pyenv
+          # producing different store paths between two CI runs at
+          # different commits, even when no build-relevant file changed.
+          excludeBasenames = [ "__pycache__" ".pytest_cache" ".ruff_cache" ];
+          excludeSuffixes = [ ".pyc" ".pyo" ];
+
+          # Symlink targets at member roots that `src/` references via
+          # relative-path symlinks (cogames stows shared docs at the
+          # package root). Setuptools follows the symlink at wheel-build
+          # time and silently drops the file when the target is missing
+          # from the source closure. List explicitly.
+          extraIncluded = [
+            "packages/cogames/MISSION.md"
+            "packages/cogames/TECHNICAL_MANUAL.md"
+          ];
+          # The complete set of paths (relative to the workspace root)
+          # whose contents should reach uv2nix.
+          wantedPaths =
+            [ "pyproject.toml" "uv.lock" ]
+            ++ lib.concatMap (m:
+              map (f: "${m}/${f}") memberRootFiles
+              ++ map (d: "${m}/${d}") memberRootDirs
+            ) workspaceMembers
+            ++ extraIncluded;
+
+          # Build the source via runCommand with explicit per-path copies.
+          # Each `${./path}` reference evaluates to a content-addressed
+          # store path containing only that path's contents — independent
+          # of the broader flake source hash. This is the key to making
+          # buildRelevantSrc stable across unrelated workspace edits;
+          # a `builtins.path { path = ./.; filter = ... }` approach
+          # empirically did not give stable results on CI even when the
+          # filter excluded the changed file. (Suspected interaction with
+          # how nix on the CI runner caches `builtins.path` against the
+          # flake-source-store-path identity, but un-diagnosed.)
+          memberCopyScript = m:
+            let memberPath = ./. + "/${m}"; in
+            ''
+              mkdir -p $out/${m}
+            '' + lib.concatMapStringsSep "\n" (f:
+              let p = memberPath + "/${f}"; in
+              lib.optionalString (builtins.pathExists p) ''
+                cp -r ${p} $out/${m}/${f}
+              ''
+            ) memberRootFiles
+            + lib.concatMapStringsSep "\n" (d:
+              let p = memberPath + "/${d}"; in
+              lib.optionalString (builtins.pathExists p) ''
+                cp -rT ${p} $out/${m}/${d}
+                find $out/${m}/${d} -depth \
+                  \( -name __pycache__ -o -name .pytest_cache -o -name .ruff_cache \) \
+                  -exec rm -rf {} + 2>/dev/null || true
+                find $out/${m}/${d} -name '*.pyc' -o -name '*.pyo' -delete 2>/dev/null || true
+                # Ensure rwx so the source closure is always usable.
+                chmod -R u+rwX $out/${m}/${d}
+              ''
+            ) memberRootDirs;
+
+          buildRelevantSrc = pkgs.runCommandLocal "metta-build-src" { } (''
+            set -eu
+            mkdir -p $out
+            cp ${./pyproject.toml} $out/pyproject.toml
+            cp ${./uv.lock} $out/uv.lock
+          '' + lib.concatMapStringsSep "\n" memberCopyScript workspaceMembers
+            + lib.concatMapStringsSep "\n" (rel:
+                let p = ./. + "/${rel}"; in
+                lib.optionalString (builtins.pathExists p) ''
+                  install -D ${p} $out/${rel}
+                ''
+              ) extraIncluded);
+
+          workspace = uv2nix.lib.workspace.loadWorkspace {
+            workspaceRoot = buildRelevantSrc;
+          };
 
           overlay = workspace.mkPyprojectOverlay {
             sourcePreference = "wheel";
@@ -315,22 +436,6 @@
             };
           }.${system};
 
-          # Pure-Python config modules that exist in the workspace but not yet
-          # in the published wheel.  Copied into the installed site-packages
-          # after the wheel is installed.  Remove once the wheel includes them.
-          mettagridSourceOverlays = [
-            "bitworld.py"
-            "config/env_config.py"
-            "config/bitworld_config.py"
-            "config/any_env_config.py"
-            "config/mettagrid_config.py"
-            "runner/types.py"
-            "runner/episode_runner.py"
-            "runner/episode_subprocess.py"
-            "runner/rollout.py"
-            "__init__.py"
-          ];
-
           mettagridWheelOverride = final: prev: {
             mettagrid = prev.mettagrid.overrideAttrs (_old: {
               src = pkgs.fetchurl {
@@ -350,13 +455,24 @@
                 cp $src dist/${mettagridWheel.name}
                 runHook postBuild
               '';
-              # Overlay pure-Python modules from the workspace that the wheel
-              # doesn't ship yet.
+              # Overlay the workspace's pure-Python source tree on top of the
+              # wheel install so any module added/edited locally is visible to
+              # downstream consumers without having to publish a new wheel
+              # first. Compiled C extensions (mettagrid_c.so) live only in
+              # the wheel — there's no .so in the source tree, so they're
+              # preserved by the copy.
+              #
+              # Switching from a hand-curated overlay file list to a full
+              # source-tree copy was a maintenance call: the curated list
+              # silently dropped new modules (engine_registry, executor,
+              # bitworld_runner, policy_server/, base_config, …) every time
+              # mettagrid grew, breaking downstream imports until someone
+              # noticed and added them to the list. Whole-tree copy makes
+              # the overlay self-maintaining; the cost is copying a few MB
+              # of .py files into the venv, which is negligible.
               postInstall = ''
                 site=$(find $out -type d -name mettagrid -path "*/site-packages/*" | head -1)
-                ${lib.concatMapStringsSep "\n" (rel: ''
-                  cp ${./packages/mettagrid/python/src/mettagrid/${rel}} $site/${rel}
-                '') mettagridSourceOverlays}
+                cp -rT ${buildRelevantSrc}/packages/mettagrid/python/src/mettagrid $site
               '';
             });
           };
@@ -374,6 +490,39 @@
             });
           };
 
+          # NVIDIA's CUDA Python wheels cross-reference libs that live in
+          # other CUDA wheels (e.g. libcusolver → libcublas) and in HPC
+          # networking stacks (libmpi, libucx, libmlx5, libfabric).
+          # At install time autoPatchelf can't see across separate
+          # per-wheel store paths and fails on the cross-references; at
+          # runtime they all live in the same site-packages and resolve
+          # fine via Python's loader. The HPC libs aren't on most dev/CI
+          # machines and aren't needed for our (CPU-only / non-distributed)
+          # test workloads. Tell autoPatchelf to install the wheels even
+          # when these deps can't be satisfied at build time.
+          mkIgnoreMissing = name: _final: prev: {
+            ${name} = prev.${name}.overrideAttrs (old: {
+              autoPatchelfIgnoreMissingDeps = true;
+            });
+          };
+          cudaIgnoreOverrides = lib.composeManyExtensions (map mkIgnoreMissing [
+            "nvidia-cufile-cu12"
+            "nvidia-cusolver-cu12"
+            "nvidia-cusparse-cu12"
+            "nvidia-cublas-cu12"
+            "nvidia-cudnn-cu12"
+            "nvidia-cufft-cu12"
+            "nvidia-curand-cu12"
+            "nvidia-cuda-runtime-cu12"
+            "nvidia-cuda-cupti-cu12"
+            "nvidia-cuda-nvrtc-cu12"
+            "nvidia-nvjitlink-cu12"
+            "nvidia-nccl-cu12"
+            "nvidia-nvtx-cu12"
+            "nvidia-nvshmem-cu12"
+            "torch"
+          ]);
+
           pythonSet =
             (pkgs.callPackage pyproject-nix.build.packages { inherit python; })
               .overrideScope (lib.composeManyExtensions [
@@ -381,11 +530,28 @@
                 overlay
                 mettagridWheelOverride
                 cogsguardBuildDepsOverride
+                cudaIgnoreOverrides
               ]);
         in
         {
-          app-backend-pyenv = pythonSet.mkVirtualEnv "app-backend-env" {
+          pyenv = pythonSet.mkVirtualEnv "metta-pyenv" {
+            # metta-app-backend's `test` extra brings in app_backend itself
+            # plus cogames, gitta, metta-common, mettagrid (workspace members
+            # via [tool.uv.sources]) and the external test deps (pytest,
+            # pytest-asyncio, etc.).
             metta-app-backend = [ "test" ];
+            # cogames `[test]` extra implies `[neural]`, which pulls in torch,
+            # einops, pufferlib-core, mettagrid[train] — needed for the
+            # cogames BUILD targets and pufferlib-core targets.
+            cogames = [ "test" ];
+            # Standalone publishable workspace members. They're already
+            # included transitively, but listing explicitly makes the
+            # dependency from the venv to each package surface in flake.lock
+            # so uv2nix knows to build them from source.
+            gitta = [ ];
+            metta-common = [ ];
+            pufferlib-core = [ ];
+            softmax-cli = [ ];
           };
         }
       );

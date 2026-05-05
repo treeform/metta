@@ -66,6 +66,15 @@ build --repository_cache=~/.cache/bazel-repo
 build --jobs=auto
 build --local_test_jobs=auto
 
+# Skip building per-target runfile symlink trees during analysis. Manifests
+# are still written, and `bazel run` / `bazel test` materialize the symlinks
+# for the *specific* target on demand. The win is on cache-heavy runs (CI):
+# without this, bazel creates a runfiles symlink farm for every test target
+# during the build phase even when every test is going to come back from the
+# remote cache untouched. With ~thousands of files in @pyenv shared across
+# every test target, that's a lot of inodes for nothing.
+build --nobuild_runfile_links
+
 # Allow empty globs in generated BUILD files (rules_nixpkgs_python generates
 # symlink-based packages where some platform-specific dirs may not exist)
 build --noincompatible_disallow_empty_glob
@@ -115,8 +124,8 @@ build:ci --experimental_scale_timeouts=2.0
 # (works with direnv locally and with GitHub Actions secrets in CI).
 #
 # Cache keys depend on toolchain identity, so always invoke bazel from the
-# locked nix devshell (`nix develop .#bazel-app-backend --command bazel ...`)
-# — different toolchain paths produce disjoint cache namespaces. Devs and CI
+# locked nix devshell (`nix develop .#bazel --command bazel ...`) —
+# different toolchain paths produce disjoint cache namespaces. Devs and CI
 # use the same `--config=remote` for exactly this reason: any divergence in
 # resolved flags (e.g. --python_path) busts cross-machine cache reuse.
 build:remote --bes_results_url=https://app.buildbuddy.io/invocation/
@@ -125,6 +134,12 @@ build:remote --remote_cache=grpcs://remote.buildbuddy.io
 build:remote --remote_timeout=10m
 build:remote --remote_cache_compression
 build:remote --credential_helper=remote.buildbuddy.io=%workspace%/bazel/buildbuddy_credential_helper.sh
+# Don't download outputs for non-top-level actions from the remote cache.
+# For `bazel test`, top-level targets are the test targets themselves —
+# their test.log/test.xml come back, but we don't pull every intermediate
+# artifact (compiled .pyc, runfile manifests for transitive deps, etc.)
+# back over the wire just to discard it.
+build:remote --remote_download_outputs=toplevel
 # Network resilience — useful anywhere with a flaky link, not just CI.
 # These are timeout/retry knobs and do not feed action keys.
 build:remote --experimental_repository_downloader_retries=5

@@ -1,0 +1,34 @@
+load("//tools:pytest.bzl", "pytest_test")
+
+# Every test file under packages/gitta/tests/ exposed as its own pytest_test.
+# conftest.py travels with each target so pytest fixtures resolve the same
+# way as `metta pytest`.
+_TEST_FILES = glob(
+    ["test_*.py"],
+    allow_empty = False,
+)
+
+_SHARED_SRCS = ["conftest.py"] + glob(["__init__.py"], allow_empty = True)
+
+[
+    pytest_test(
+        name = test_file.removesuffix(".py"),
+        srcs = [test_file] + _SHARED_SRCS,
+        args = [
+            "--rootdir=packages/gitta/tests",
+            "--confcutdir=packages/gitta/tests",
+            "--import-mode=importlib",
+            "-p",
+            "no:importnb",
+            "-o",
+            "addopts=",
+            "-o",
+            "pythonpath=",
+        ],
+        deps = [
+            "//packages/gitta:gitta",
+            "@pyenv//:pytest",
+        ],
+    )
+    for test_file in _TEST_FILES
+]

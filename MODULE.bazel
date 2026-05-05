@@ -65,12 +65,12 @@ use_repo(non_module_deps, "nixpkgs_config_cc_info")
 use_repo(non_module_deps, "nixpkgs_config_cc_toolchains")
 register_toolchains("@nixpkgs_config_cc_toolchains//:all")
 
-# ── app_backend Python env via uv2nix (experiment) ───────────────────────────
-# Exposes the flake's `.#app-backend-pyenv` venv as @app_backend_pyenv.
-# Depend on @app_backend_pyenv//:pyenv to pick up app_backend's full transitive
-# Python closure (fastapi, psycopg, mettagrid, cogames, metta-common, …).
-app_backend_pyenv = use_extension("//nix:app_backend_pyenv.bzl", "app_backend_pyenv")
-use_repo(app_backend_pyenv, "app_backend_pyenv")
+# ── Workspace-wide Python env via uv2nix ─────────────────────────────────────
+# Exposes the flake's `.#pyenv` venv as @pyenv. Depend on @pyenv//:pyenv for
+# the whole workspace closure, or per-package aliases (@pyenv//:fastapi etc.)
+# that mirror leaf pyproject.toml `dependencies = [...]` declarations.
+pyenv = use_extension("//nix:pyenv.bzl", "pyenv")
+use_repo(pyenv, "pyenv")
 
 # ── Compile commands (IDE support) ───────────────────────────────────────────
 bazel_dep(name = "hedron_compile_commands", version = "")
