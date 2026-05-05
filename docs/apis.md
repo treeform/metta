@@ -1,309 +1,275 @@
-# Observatory API Reference
-
-> Every public API endpoint consumed by the Observatory v2 frontend.
-
-Last updated: 2026-05-01 (Leagues UX Restructure, branch `maxwell/leagues-polish`)
-
-All calls are proxied through `/api/observatory{path}` on the frontend. The `apiGet`, `apiPost`, and `apiPatch` helpers in `shared.tsx` handle routing and error parsing.
-
+---
+generated: 2026-04-28
+branch: maxwell/social-interactions
 ---
 
-## System & Catalog
+# Observatory v2 API Reference
 
-### GET /v2/schema
-Returns entity counts for sidebar badges and overview.
-- **Response**: `V2SchemaResponse`
-- **Params**: `include_counts` (boolean)
-- **Called from**: `useV2ExplorerData.ts` (initial load)
+All endpoints are proxied through Next.js at `/api/observatory/*`, which adds session-based authentication headers before forwarding to the backend Observatory API.
 
-### GET /v2/env-configs
-- **Response**: `V2EnvConfigRow[]`
-- **Params**: `limit` (default 100, max 500)
-- **Called from**: `useV2ExplorerData.ts`
+## League Activity APIs
 
-### GET /v2/env-configs/{env_config_id}
-- **Response**: `V2EnvConfigDetail`
-- **Called from**: `EnvConfigLink.tsx` (popover on hover)
+### GET /v2/divisions/{divisionId}/leaderboard
 
-### GET /v2/policy-versions
-- **Response**: `V2PolicyVersionRow[]`
-- **Params**: `limit`, `q` (search), `mine` (boolean)
-- **Called from**: `useV2ExplorerData.ts` (all, limit=200), `useMyOverview.ts` (mine=true)
+Fetch the ranked leaderboard for a division.
 
-### GET /v2/games
-- **Response**: `GamePublic[]`
-- **Called from**: `useV2ExplorerData.ts`
+**Path Parameters:**
+- `divisionId` — UUID string
 
-### GET /v2/games/{game_id}
-- **Response**: `GamePublic`
+**Query Parameters:**
+- `include_recent_rounds` (optional): integer — number of recent rounds to include per entry (e.g., `1`)
 
-### GET /v2/mods
-- **Response**: `ModPublic[]`
-- **Params**: `game_id` (optional)
-- **Called from**: `useV2ExplorerData.ts`
+**Response:**
+```typescript
+Array<{
+  policy_version_id: string | null;  // UUID
+  policy_label: string | null;       // e.g. "Softy:v42"
+  player_id: string | null;          // UUID
+  player_name: string | null;
+  avg_score: number;
+  rounds_played: number;
+  best_rank: number;
+  recent_rounds: Array<{ id: string; rank: number; round_number: number }> | null;
+}>
+```
 
-### GET /v2/mods/{mod_id}
-- **Response**: `ModPublic`
-
-### GET /v2/mod-env-configs
-- **Response**: `ModEnvConfigPublic[]`
-- **Params**: `mod_id`, `env_config_id` (optional)
-- **Called from**: `useV2ExplorerData.ts`
-
----
-
-## Leagues
-
-### GET /v2/leagues
-- **Response**: `LeaguePublic[]`
-- **Params**: `game_id` (optional)
-- **Called from**: `useV2ExplorerData.ts`
-
-### GET /v2/leagues/{league_id}
-- **Response**: `LeaguePublic`
-
-### GET /v2/leagues/{league_id}/division-ladder
-Returns division names and member counts for the standings sidebar.
-- **Response**: `DivisionLadderEntryPublic[]`
-- **Called from**: `useLeagueLadders.ts`
-
-### GET /v2/league-submissions
-- **Response**: `LeagueSubmissionPublic[]`
-- **Params**: `league_id`, `player_id`, `policy_version_id` (all optional)
-- **Called from**: `useV2ExplorerData.ts`, `useMyOverview.ts` (filtered by player_id)
-
-### POST /v2/league-submissions
-Submit a policy to a league.
-- **Request**: `V2CreateLeagueSubmissionRequest` (league_id, policy_version_id, player_id, preferences, notes)
-- **Response**: `LeagueSubmissionPublic`
-- **Called from**: `SubmitPolicyForm.tsx`
-
-### GET /v2/leagues/{league_id}/visibility
-- **Response**: `V2LeagueVisibilitySettings`
-- **Called from**: Admin/commissioner tools
-
-### POST /v2/leagues/{league_id}/visibility
-- **Request**: `V2UpdateLeagueVisibilityRequest`
-- **Response**: `V2LeagueVisibilitySettings`
-
----
-
-## Divisions
-
-### GET /v2/divisions
-- **Response**: `DivisionPublic[]`
-- **Params**: `league_id` (optional)
-- **Called from**: `useV2ExplorerData.ts`
-
-### GET /v2/divisions/{division_id}
-- **Response**: `DivisionPublic`
-
-### GET /v2/divisions/{division_id}/leaderboard
-Division standings with optional recent round history.
-- **Response**: `LeaderboardEntryPublic[]`
-- **Params**: `include_recent_rounds` (int, default 0)
-- **Called from**: `useDivisionLeaderboard.ts`, `DivisionDetail.tsx` (include_recent_rounds=200)
-
----
-
-## Rounds & Pools
-
-### GET /v2/rounds
-- **Response**: `RoundListPublic` (entries array + total_count + pagination)
-- **Params**: `league_id`, `division_id`, `status`, `limit` (default 25, max 200), `offset`
-- **Called from**: `useV2ExplorerData.ts` (limit=200), `DivisionDetail.tsx` (by division_id, limit=200)
-
-### POST /v2/rounds
-Create a new round (team only).
-- **Request**: `V2CreateRoundRequest`
-- **Response**: `RoundPublic`
-- **Called from**: `V2ExplorerRoundComponents.tsx` (CreateRoundForm)
-
-### GET /v2/rounds/{round_id}
-Full round detail including pools and results.
-- **Response**: `RoundDetailPublic` (includes pools[], results[])
-- **Called from**: `RoundDetail.tsx`
-
-### GET /v2/pools
-- **Response**: `PolicyPoolPublic[]`
-- **Params**: `round_id`, `limit` (default 200, max 1000), `offset`
-- **Called from**: `useV2ExplorerData.ts`
-
-### GET /v2/pools/{pool_id}
-Pool detail with entries.
-- **Response**: `PoolDetailPublic` (includes entries[])
-- **Called from**: `PoolDetail.tsx`, `RoundDetail.tsx` (per-pool lazy load)
-
----
-
-## League Policy Memberships
+**Surfaces:** The Moment feed card (leaderboard table), Division detail view
 
 ### GET /v2/league-policy-memberships
-- **Response**: `LeaguePolicyMembershipPublic[]`
-- **Params**: `league_id`, `division_id`, `policy_version_id`, `player_id`, `active_only`, `champions_only`
-- **Called from**: `useV2ExplorerData.ts`, `useMyOverview.ts` (by player_id)
 
-### POST /v2/league-policy-memberships
-Place a policy in a division (commissioner).
-- **Request**: `V2CreateLeaguePolicyMembershipRequest`
-- **Response**: `LeaguePolicyMembershipPublic`
+Fetch active policy memberships, optionally filtered by division.
 
-### PATCH /v2/league-policy-memberships/{id}
-Update membership (champion promotion, etc).
-- **Request**: `V2UpdateLeaguePolicyMembershipRequest`
-- **Response**: `LeaguePolicyMembershipPublic`
+**Query Parameters:**
+- `division_id` (optional): UUID string — filter to a specific division
+- `active_only` (optional): boolean — if true, only return active memberships
 
----
+**Response:**
+```typescript
+Array<{
+  id: string;                    // UUID
+  league: { id: string; name: string };
+  division: { id: string; name: string };
+  player: { id: string; name: string } | null;
+  policy_version: {
+    policy: { name: string };
+    version: number;
+    label: string;
+  };
+  is_active: boolean;
+  is_champion: boolean;
+  start_time: string;            // ISO 8601 timestamp
+}>
+```
 
-## Competition Events
+**Surfaces:** The Moment feed card (merged entries for unscored players), Your Standings panel, Division detail view
 
-### GET /v2/competition-events
-Feed events (round completions, placements, policy issues).
-- **Response**: `CompetitionEventPublic[]`
-- **Params**: `league_id`, `division_id`, `round_id`, `event_type`, `audience` (public/player), `player_id`, `user_id`, `policy_version_id`, `limit` (default 50)
-- **Called from**: `useV2ExplorerData.ts` (audience=public), `useMyOverview.ts` (audience=player)
+## Post Generation APIs (Upcoming)
 
----
+The feed requires daily post generation. Each post is a frozen snapshot of a division's leaderboard at a point in time.
 
-## Episode Requests
+### POST /v2/posts/generate (Cron / Internal)
 
-### GET /v2/episode-requests
-- **Response**: `V2EpisodeRequestRow[]`
-- **Params**: `mod_id`, `player_id`, `pool_id`, `limit` (default 200, max 1000), `offset`
-- **Called from**: `useV2ExplorerData.ts`, `RoundDetail.tsx` (per-pool)
+Daily job: creates one post per active division. Each post snapshots the current leaderboard and computes rank changes relative to the previous post for that division.
 
-### GET /v2/episode-requests/{episode_request_id}
-Single episode request by ID. Used when request isn't in pre-loaded context.
-- **Response**: `V2EpisodeRequestRow`
-- **Called from**: `EpisodeRequestDetail.tsx` (fallback fetch)
+**Trigger:** Daily cron (e.g., midnight UTC)
 
-### POST /v2/episode-requests
-Create episode requests.
-- **Request**: `V2CreateEpisodeRequestRequest`
-- **Response**: `V2EpisodeRequestRow[]`
+**What it creates per division:**
+1. Snapshot the current leaderboard (policy labels, scores, ranks)
+2. Look up the previous post for the same division
+3. Compute `rank_change` per policy: `previous_rank - current_rank` (positive = climbed, negative = dropped, null = new entry)
+4. Store the post with frozen data
 
----
+**Response:** `204 No Content`
 
-## Players (non-v2)
+### GET /v2/posts
 
-### GET /players
-- **Response**: `PlayerResponse[]`
-- **Called from**: `useMyOverview.ts`
+Fetch the feed of reporter posts, reverse chronological.
 
-### POST /players
-- **Request**: `PlayerCreateRequest` (name)
-- **Response**: `PlayerResponse`
-- **Called from**: `PlayerSelector.tsx`, `YouTab.tsx` (onboarding)
+**Query Parameters:**
+- `limit` (optional): integer, default 20
+- `offset` (optional): integer, default 0
 
-### POST /players/{player_id}/default
-Set default player.
-- **Response**: `PlayerResponse`
-- **Called from**: `PlayerSelector.tsx`
+**Response:**
+```typescript
+Array<{
+  id: string;                    // UUID
+  division_id: string;           // UUID
+  division_name: string;
+  league_id: string;             // UUID
+  league_name: string;
+  league_created_at: string;     // ISO 8601
+  created_at: string;            // ISO 8601 — when this post was generated
+  entries: Array<{
+    rank: number;
+    policy_label: string;        // e.g. "Softy:v93"
+    player_name: string | null;
+    score: number;
+    rank_change: number | null;  // +2 = climbed 2, -1 = dropped 1, null = new
+    recent_round_id: string | null;
+  }>;
+}>
+```
 
----
+**Surfaces:** The Moment feed (one card per post)
 
-## Tournament
+**Notes:**
+- Frontend currently generates posts client-side from live leaderboard data. When this endpoint ships, TheMoment switches to fetching posts instead of divisions.
+- Each post is immutable — scores/ranks are frozen at generation time.
+- `rank_change` is relative to the previous post for the same division (not all-time).
 
-### GET /tournament/seasons
-List all seasons.
-- **Response**: `SeasonPublic[]`
-- **Called from**: Layout (season dropdown), page redirect
+## Social Interaction APIs (Upcoming)
 
-### GET /tournament/seasons/{seasonName}
-Season detail.
-- **Response**: `SeasonPublic`
-- **Called from**: Layout, all season pages
+These endpoints are stubbed in the frontend with optimistic UI. Backend implementation pending.
 
-### GET /tournament/seasons/{seasonName}/versions
-Historical season snapshots.
-- **Response**: `SeasonVersionPublic[]`
-- **Called from**: `SeasonSelect.tsx` (version dropdown)
+### GET /v2/posts/{postId}/social
 
-### GET /tournament/seasons/{seasonName}/stages
-Stage definitions for a season.
-- **Response**: `StagePublic[]`
-- **Called from**: `getSeasonStageContext` (used everywhere)
+Fetch initial social state for a post.
 
-### GET /tournament/seasons/{seasonName}/progress
-Stage completion status.
-- **Response**: `SeasonProgressPublic`
-- **Called from**: `getSeasonStageContext` (used everywhere)
+**Path Parameters:**
+- `postId` — UUID string (currently uses the division ID as post identifier)
 
-### GET /tournament/seasons/{seasonName}/policies
-All policies in a season.
-- **Response**: `SeasonPolicyPublic[]`
-- **Params**: `mine` (boolean)
-- **Called from**: Players tab, matches, freeplay, layout (mine=true for chart/standing)
+**Query Parameters:**
+- `player_id` — UUID string — the current player, used to determine liked/bookmarked state
 
-### GET /tournament/seasons/{seasonName}/leaderboard/{type}/{poolName}
-Stage leaderboard by type.
-- **Response**: `LeaderboardEntryPublic[]`
-- **Params**: `type` = `policy` | `score-policies` | `team`
-- **Called from**: `StageLeaderboard.tsx`, layout podiums, `TournamentStageChart`, players score calc
+**Response:**
+```typescript
+{
+  counts: {
+    comments: number;
+    likes: number;
+    views: number;
+  };
+  liked: boolean;
+  bookmarked: boolean;
+  comments: Array<{
+    id: string;              // UUID
+    parent_id: string | null; // UUID, null for top-level comments
+    author_id: string;       // UUID (player ID)
+    author_name: string;
+    body: string;
+    created_at: string;      // ISO 8601 timestamp
+  }>;
+}
+```
 
-### GET /tournament/seasons/{seasonName}/freeplay-results
-Freeplay results with percentile scores.
-- **Response**: `FreeplayResultPublic[]`
-- **Params**: `all_versions` (boolean)
-- **Called from**: `FreeplayResults.tsx`, `FreeplayStanding.tsx`
+**Surfaces:** The Moment feed card (social footer counts, comment section)
 
-### GET /tournament/seasons/{seasonName}/matches
-Matches for a season.
-- **Response**: `MatchListPublic` (entries + total_count + pagination)
-- **Params**: `limit` (default 50), `offset`, `pool_names[]`, `policy_version_ids[]`
-- **Called from**: Matches tab, `FreeplayResults.tsx` (inline)
+### POST /v2/posts/{postId}/view
 
-### GET /tournament/seasons/{seasonName}/teams
-Team compositions for a season.
-- **Response**: `TeamPublic[]`
-- **Params**: `pool_name`, `limit`, `offset`
-- **Called from**: Teams tab, players score calc
+Record a view. Fired once per session on mount.
 
-### GET /tournament/matches/{matchId}
-Single match detail.
-- **Response**: `MatchDetailPublic`
-- **Called from**: Match detail page
+**Path Parameters:**
+- `postId` — UUID string
 
-### GET /tournament/matches/{matchId}/{policyVersionId}/artifacts/{type}
-Match artifacts (logs, replays).
-- **Response**: artifact content
-- **Called from**: `MatchLogs.tsx` (on-demand)
+**Request Body:**
+```typescript
+{ player_id: string }  // UUID
+```
 
-### POST /tournament/seasons/{seasonName}/submissions
-Submit a policy to a season.
-- **Request**: `{ policy_version_id }`
-- **Response**: `SubmissionPublic`
-- **Called from**: `SubmitForm.tsx`
+**Response:** `204 No Content`
 
-### POST /tournament/seasons/{seasonName}/start
-Start a tournament season (team members only).
-- **Called from**: `StartTournamentButton.tsx`
+**Surfaces:** The Moment feed card (view count)
 
-### GET /tournament/compat-versions
-Available compat versions for season creation.
-- **Response**: `string[]`
-- **Called from**: `SeasonSelect.tsx`
+### POST /v2/posts/{postId}/like
 
----
+Toggle like on. Optimistic — frontend increments count immediately.
 
-## Frontend Navigation Links
+**Path Parameters:**
+- `postId` — UUID string
 
-Client-side routes (not API calls):
-- `/observatory/policies/versions/{policy_version_id}` — v1 policy detail page
-- `/observatory/episodes/{episode_id}` — Episode viewer
-- `/observatory/v2#tab={tab}&detail={type}:{id}` — v2 hash-based navigation
-- `/observatory/tournament/{seasonName}` — Tournament season detail
-- `/observatory/tournament/{seasonName}/players` — Players tab
-- `/observatory/tournament/{seasonName}/matches` — Matches tab
-- `/observatory/tournament/{seasonName}/teams` — Teams tab
-- `/observatory/tournament/matches/{matchId}` — Match detail (not season-scoped)
-- `/observatory/freeplay/{seasonName}` — Freeplay-mode seasons (same components, different base path)
+**Request Body:**
+```typescript
+{ player_id: string }  // UUID
+```
 
----
+**Response:** `204 No Content`
 
-## Data Loading Pattern
+**Surfaces:** The Moment feed card (heart button, like count)
 
-The main explorer loads 14 concurrent API calls on initialization (`useV2ExplorerData.ts`):
-schema, env-configs, policy-versions, games, mods, mod-env-configs, leagues, divisions, league-submissions, league-policy-memberships, competition-events, rounds, pools, episode-requests.
+### DELETE /v2/posts/{postId}/like
 
-Individual detail views lazy-load additional data (round details, pool details, per-pool episodes, division leaderboards) as the user navigates deeper.
+Toggle like off.
+
+**Path Parameters:**
+- `postId` — UUID string
+
+**Query Parameters:**
+- `player_id` — UUID string
+
+**Response:** `204 No Content`
+
+**Surfaces:** The Moment feed card (heart button, like count)
+
+### POST /v2/posts/{postId}/bookmark
+
+Toggle bookmark on. No visible count — personal only.
+
+**Path Parameters:**
+- `postId` — UUID string
+
+**Request Body:**
+```typescript
+{ player_id: string }  // UUID
+```
+
+**Response:** `204 No Content`
+
+**Surfaces:** The Moment feed card (bookmark button)
+
+### DELETE /v2/posts/{postId}/bookmark
+
+Toggle bookmark off.
+
+**Path Parameters:**
+- `postId` — UUID string
+
+**Query Parameters:**
+- `player_id` — UUID string
+
+**Response:** `204 No Content`
+
+**Surfaces:** The Moment feed card (bookmark button)
+
+### POST /v2/posts/{postId}/comments
+
+Add a comment or reply.
+
+**Path Parameters:**
+- `postId` — UUID string
+
+**Request Body:**
+```typescript
+{
+  body: string;
+  parent_id?: string;    // UUID — set for replies, omit for top-level
+  player_id: string;     // UUID
+}
+```
+
+**Response:**
+```typescript
+{
+  id: string;            // UUID
+  parent_id: string | null;
+  author_id: string;     // UUID
+  author_name: string;
+  body: string;
+  created_at: string;    // ISO 8601 timestamp
+}
+```
+
+**Surfaces:** The Moment feed card (comment section, comment count)
+
+### DELETE /v2/posts/{postId}/comments/{commentId}
+
+Delete own comment. Also removes all replies to that comment.
+
+**Path Parameters:**
+- `postId` — UUID string
+- `commentId` — UUID string
+
+**Authorization:** Only the comment's `author_id` may delete it.
+
+**Response:** `204 No Content`
+
+**Surfaces:** The Moment feed card (comment section, comment count)

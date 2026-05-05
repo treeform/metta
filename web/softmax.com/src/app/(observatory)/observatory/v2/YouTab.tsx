@@ -206,12 +206,18 @@ type LeagueCardEntry = {
   submission: LeagueSubmissionPublic | null;
 };
 
-function policyVersionIdOf(entry: LeagueCardEntry): string | null {
+function entryKey(entry: LeagueCardEntry): string {
+  return entry.membership?.id ?? entry.submission?.id ?? entry.league.id;
+}
+
+function policyVersionOf(entry: LeagueCardEntry) {
   return (
-    entry.membership?.policy_version.id ??
-    entry.submission?.policy_version.id ??
-    null
+    entry.membership?.policy_version ?? entry.submission?.policy_version ?? null
   );
+}
+
+function policyNameOf(entry: LeagueCardEntry): string | null {
+  return policyVersionOf(entry)?.policy.name ?? null;
 }
 
 function LeagueCardsPanel({
@@ -230,80 +236,128 @@ function LeagueCardsPanel({
   onSubmitted: () => void;
 }) {
   const { data: explorerData } = useV2Explorer();
-  const divisionsWithRounds = useMemo(() => {
-    const s = new Set<string>();
+  const divisionLastCompleted = useMemo(() => {
+    const m = new Map<string, string>();
     for (const r of explorerData.rounds) {
-      if (r.status === "completed") s.add(r.division.id);
+      if (r.status !== "completed" || !r.completed_at) continue;
+      const prev = m.get(r.division.id);
+      if (!prev || r.completed_at > prev) m.set(r.division.id, r.completed_at);
     }
-    return s;
+    return m;
   }, [explorerData.rounds]);
 
   const entries = useMemo<LeagueCardEntry[]>(() => {
-    const byLeague = new Map<string, LeagueCardEntry>();
+    const result: LeagueCardEntry[] = [];
+    const leaguesWithEntry = new Set<string>();
+
+    // Per league, keep only the newest version per policy name.
+    // Leaderboard scores are per-player (not per-version), so older
+    // versions would show duplicate scores and clutter the sidebar.
+    const best = new Map<string, LeaguePolicyMembershipPublic>();
+    for (const m of memberships) {
+      if (!m.is_active) continue;
+      if (m.player?.id !== player.id) continue;
+      const key = `${m.league.id}:${m.policy_version.policy.name}`;
+      const prev = best.get(key);
+      if (!prev || m.policy_version.version > prev.policy_version.version) {
+        best.set(key, m);
+      }
+    }
+    const sevenDaysAgo = new Date(
+      Date.now() - 7 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    for (const m of best.values()) {
+      const lastRound = divisionLastCompleted.get(m.division.id);
+      const recencyDate = lastRound ?? m.created_at;
+      if (recencyDate < sevenDaysAgo) continue;
+      result.push({
+        league: m.league,
+        variant: "ranked",
+        membership: m,
+        submission: null,
+      });
+      leaguesWithEntry.add(m.league.id);
+    }
+    for (const s of submissions) {
+      if (s.player?.id !== player.id) continue;
+      if (s.status !== "pending" && s.status !== "processing") continue;
+      if (leaguesWithEntry.has(s.league.id)) continue;
+      result.push({
+        league: s.league,
+        variant: "placing",
+        membership: null,
+        submission: s,
+      });
+      leaguesWithEntry.add(s.league.id);
+    }
     for (const league of leagues) {
-      byLeague.set(league.id, {
+      if (leaguesWithEntry.has(league.id)) continue;
+      result.push({
         league,
         variant: "not_entered",
         membership: null,
         submission: null,
       });
     }
-    for (const m of memberships) {
-      if (!m.is_active) continue;
-      if (m.player?.id !== player.id) continue;
-      const existing = byLeague.get(m.league.id) ?? {
-        league: m.league,
-        variant: "not_entered" as const,
-        membership: null,
-        submission: null,
-      };
-      byLeague.set(m.league.id, {
-        ...existing,
-        league: m.league,
-        variant: "ranked",
-        membership: m,
-      });
+    function lastCompletedAt(entry: LeagueCardEntry): string {
+      const divId = entry.membership?.division.id;
+      return (divId && divisionLastCompleted.get(divId)) ?? "";
     }
-    for (const s of submissions) {
-      if (s.player?.id !== player.id) continue;
-      if (s.status !== "pending" && s.status !== "processing") continue;
-      const existing = byLeague.get(s.league.id);
-      if (existing && existing.variant === "ranked") continue;
-      byLeague.set(s.league.id, {
-        league: s.league,
-        variant: "placing",
-        membership: null,
-        submission: s,
-      });
-    }
-    return Array.from(byLeague.values()).sort((a, b) => {
+
+    return result.sort((a, b) => {
       const order = { ranked: 0, placing: 1, not_entered: 2 } as const;
       const diff = order[a.variant] - order[b.variant];
       if (diff !== 0) return diff;
-      if (a.variant === "ranked" && b.variant === "ranked") {
-        const aScored = a.membership
-          ? divisionsWithRounds.has(a.membership.division.id)
-          : false;
-        const bScored = b.membership
-          ? divisionsWithRounds.has(b.membership.division.id)
-          : false;
-        if (aScored !== bScored) return aScored ? -1 : 1;
+
+      const aTime = lastCompletedAt(a);
+      const bTime = lastCompletedAt(b);
+      const aScored = aTime !== "";
+      const bScored = bTime !== "";
+      if (aScored !== bScored) return aScored ? -1 : 1;
+      if (aScored && bScored && aTime !== bTime) {
+        return bTime > aTime ? 1 : -1;
       }
+
+      const aName = policyNameOf(a) ?? "";
+      const bName = policyNameOf(b) ?? "";
+      if (aName !== bName) return aName.localeCompare(bName);
+
       return a.league.name.localeCompare(b.league.name);
     });
-  }, [player.id, leagues, memberships, submissions, divisionsWithRounds]);
+  }, [player.id, leagues, memberships, submissions, divisionLastCompleted]);
 
-  const leagueIds = useMemo(() => entries.map((e) => e.league.id), [entries]);
+  const leagueIds = useMemo(
+    () => [...new Set(entries.map((e) => e.league.id))],
+    [entries],
+  );
   const laddersState = useLeagueLadders(leagueIds);
+
+  const latestLabels = useMemo(() => {
+    const best = new Map<string, { version: number; label: string }>();
+    for (const p of policies) {
+      if (p.player_id !== player.id && p.player_id != null) continue;
+      const prev = best.get(p.policy_name);
+      if (!prev || p.version > prev.version) {
+        best.set(p.policy_name, {
+          version: p.version,
+          label: `${p.policy_name}:v${p.version}`,
+        });
+      }
+    }
+    return best;
+  }, [policies, player.id]);
 
   function renderCard(entry: LeagueCardEntry, hideName?: boolean) {
     if (entry.variant === "ranked" && entry.membership) {
+      const policyName = entry.membership.policy_version.policy.name;
+      const latest = latestLabels.get(policyName);
       return (
         <RankedCard
           league={entry.league}
           player={player}
           membership={entry.membership}
           hideName={hideName}
+          displayLabel={latest?.label}
         />
       );
     }
@@ -344,7 +398,7 @@ function LeagueCardsPanel({
         <div className="flex flex-col gap-2">
           {entries.map((entry) => (
             <div
-              key={entry.league.id}
+              key={entryKey(entry)}
               className="standing-card animate-pulse px-3 py-4"
             >
               <div className="h-3 w-2/3 rounded bg-[var(--surface-alt)]" />
@@ -356,15 +410,15 @@ function LeagueCardsPanel({
       ) : (
         <div className="flex flex-col pb-8">
           {entries.map((entry, i) => {
-            const pvId = policyVersionIdOf(entry);
-            const prevPvId = i > 0 ? policyVersionIdOf(entries[i - 1]) : null;
-            const sameGroupAsPrev = pvId != null && pvId === prevPvId;
-            const accent = pvId
-              ? accentForId(pvId)
+            const name = policyNameOf(entry);
+            const prevName = i > 0 ? policyNameOf(entries[i - 1]) : null;
+            const sameGroupAsPrev = name != null && name === prevName;
+            const accent = name
+              ? accentForId(name)
               : accentForId(entry.league.id);
             return (
               <div
-                key={entry.league.id}
+                key={entryKey(entry)}
                 style={{ paddingTop: i > 0 && !sameGroupAsPrev ? 24 : 0 }}
               >
                 <div

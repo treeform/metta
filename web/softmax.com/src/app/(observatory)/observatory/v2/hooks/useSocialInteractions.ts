@@ -18,73 +18,116 @@ export type Comment = {
   deleted_at: string | null;
 };
 
-type SocialState = {
+export type SocialCounts = {
+  comments: number;
+  likes: number;
+  views: number;
+};
+
+export type SocialState = {
+  loading: boolean;
+  counts: SocialCounts;
+  liked: boolean;
+  bookmarked: boolean;
+  comments: Comment[];
+  commentsOpen: boolean;
+  toggleLike: () => void;
+  toggleBookmark: () => void;
+  toggleComments: () => void;
+  addComment: (body: string, parentId?: string) => void;
+  deleteComment: (commentId: string) => void;
+};
+
+type BackendComment = {
+  id: string;
+  parent_id: string | null;
+  author_id: string;
+  author_name: string;
+  body: string;
+  created_at: string;
+  deleted_at: string | null;
+};
+
+type BackendSocialState = {
   like_count: number;
   view_count: number;
   comment_count: number;
   liked: boolean;
   bookmarked: boolean;
-  comments: Comment[];
-};
-
-export type SocialInteractions = {
-  loading: boolean;
-  likeCount: number;
-  viewCount: number;
-  commentCount: number;
-  liked: boolean;
-  bookmarked: boolean;
-  comments: Comment[];
-  toggleLike: () => void;
-  toggleBookmark: () => void;
-  addComment: (body: string, parentId?: string) => Promise<void>;
-  deleteComment: (commentId: string) => Promise<void>;
+  comments: BackendComment[];
 };
 
 export function useSocialInteractions(
-  postId: string | null,
-  playerId: string | null,
-): SocialInteractions {
+  postId: string,
+  playerId: string,
+  playerName: string,
+): SocialState {
   const [loading, setLoading] = useState(true);
-  const [state, setState] = useState<SocialState>({
-    like_count: 0,
-    view_count: 0,
-    comment_count: 0,
-    liked: false,
-    bookmarked: false,
-    comments: [],
+  const [liked, setLiked] = useState(false);
+  const [bookmarked, setBookmarked] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [counts, setCounts] = useState<SocialCounts>({
+    comments: 0,
+    likes: 0,
+    views: 0,
   });
 
-  const viewRecordedFor = useRef<string | null>(null);
-
   useEffect(() => {
-    if (!postId || !playerId) {
+    if (!postId || postId === "no-post" || !playerId) {
       setLoading(false);
       return;
     }
 
     let cancelled = false;
-    setLoading(true);
+    (async () => {
+      try {
+        const data = await apiGet<BackendSocialState>(
+          `/v2/posts/${encodeURIComponent(postId)}/social?player_id=${encodeURIComponent(playerId)}`,
+        );
+        if (cancelled) return;
 
-    apiGet<SocialState>(
-      `/v2/posts/${encodeURIComponent(postId)}/social?player_id=${encodeURIComponent(playerId)}`,
-    )
-      .then((data) => {
-        if (!cancelled) setState(data);
-      })
-      .catch(() => {})
-      .finally(() => {
+        setCounts({
+          likes: data.like_count,
+          views: data.view_count,
+          comments: data.comment_count,
+        });
+        setLiked(data.liked);
+        setBookmarked(data.bookmarked);
+        setComments(
+          data.comments.map((c) => ({
+            id: c.id,
+            parent_id: c.parent_id,
+            author_id: c.author_id,
+            author_name: c.author_name,
+            body: c.body,
+            created_at: c.created_at,
+            deleted_at: c.deleted_at ?? null,
+          })),
+        );
+      } catch {
+        // Backend not available yet — keep stubs
+      } finally {
         if (!cancelled) setLoading(false);
-      });
+      }
+    })();
 
     return () => {
       cancelled = true;
     };
   }, [postId, playerId]);
 
+  const viewRecordedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!postId || !playerId || viewRecordedFor.current === postId) return;
-    viewRecordedFor.current = postId;
+    const key = `${postId}:${playerId}`;
+    if (
+      !postId ||
+      postId === "no-post" ||
+      !playerId ||
+      viewRecordedFor.current === key
+    )
+      return;
+    viewRecordedFor.current = key;
     apiPost(
       `/v2/posts/${encodeURIComponent(postId)}/view?player_id=${encodeURIComponent(playerId)}`,
       {},
@@ -92,80 +135,105 @@ export function useSocialInteractions(
   }, [postId, playerId]);
 
   const toggleLike = useCallback(() => {
-    if (!postId || !playerId) return;
-    setState((s) => {
-      const wasLiked = s.liked;
+    setLiked((prevLiked) => {
+      const newLiked = !prevLiked;
+      setCounts((c) => ({ ...c, likes: c.likes + (newLiked ? 1 : -1) }));
+
       const path = `/v2/posts/${encodeURIComponent(postId)}/like?player_id=${encodeURIComponent(playerId)}`;
-      const request = wasLiked ? apiDelete(path) : apiPost(path, {});
-      request.catch(() => {
-        setState((prev) => ({
-          ...prev,
-          liked: wasLiked,
-          like_count: prev.like_count + (wasLiked ? 1 : -1),
-        }));
+      const req = newLiked ? apiPost(path, {}) : apiDelete(path);
+      req.catch(() => {
+        setLiked(prevLiked);
+        setCounts((c) => ({ ...c, likes: c.likes + (prevLiked ? 1 : -1) }));
       });
-      return {
-        ...s,
-        liked: !wasLiked,
-        like_count: s.like_count + (wasLiked ? -1 : 1),
-      };
+
+      return newLiked;
     });
   }, [postId, playerId]);
 
   const toggleBookmark = useCallback(() => {
-    if (!postId || !playerId) return;
-    setState((s) => {
-      const wasBookmarked = s.bookmarked;
+    setBookmarked((prev) => {
+      const next = !prev;
       const path = `/v2/posts/${encodeURIComponent(postId)}/bookmark?player_id=${encodeURIComponent(playerId)}`;
-      const request = wasBookmarked ? apiDelete(path) : apiPost(path, {});
-      request.catch(() => {
-        setState((prev) => ({ ...prev, bookmarked: wasBookmarked }));
-      });
-      return { ...s, bookmarked: !wasBookmarked };
+      const req = prev ? apiDelete(path) : apiPost(path, {});
+      req.catch(() => setBookmarked(prev));
+      return next;
     });
   }, [postId, playerId]);
 
+  const toggleComments = useCallback(() => {
+    setCommentsOpen((v) => !v);
+  }, []);
+
   const addComment = useCallback(
-    async (body: string, parentId?: string) => {
-      if (!postId || !playerId) return;
-      const comment = await apiPost<Comment>(
+    (body: string, parentId?: string) => {
+      const optimistic: Comment = {
+        id: crypto.randomUUID(),
+        parent_id: parentId ?? null,
+        author_id: playerId,
+        author_name: playerName,
+        body,
+        created_at: new Date().toISOString(),
+        deleted_at: null,
+      };
+      setComments((prev) => [...prev, optimistic]);
+      setCounts((c) => ({ ...c, comments: c.comments + 1 }));
+
+      apiPost<{ id: string; created_at: string }>(
         `/v2/posts/${encodeURIComponent(postId)}/comments`,
         { player_id: playerId, body, parent_id: parentId ?? null },
-      );
-      setState((s) => ({
-        ...s,
-        comments: [...s.comments, comment],
-        comment_count: s.comment_count + 1,
-      }));
+      )
+        .then((resp) => {
+          setComments((prev) =>
+            prev.map((c) =>
+              c.id === optimistic.id
+                ? { ...c, id: resp.id, created_at: resp.created_at }
+                : c,
+            ),
+          );
+        })
+        .catch(() => {
+          setComments((prev) => prev.filter((c) => c.id !== optimistic.id));
+          setCounts((c) => ({ ...c, comments: Math.max(0, c.comments - 1) }));
+        });
     },
-    [postId, playerId],
+    [postId, playerId, playerName],
   );
 
   const deleteComment = useCallback(
-    async (commentId: string) => {
-      if (!postId || !playerId) return;
-      await apiDelete(
-        `/v2/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}?player_id=${encodeURIComponent(playerId)}`,
+    (commentId: string) => {
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === commentId
+            ? {
+                ...c,
+                body: "[deleted]",
+                author_name: "[deleted]",
+                author_id: "",
+              }
+            : c,
+        ),
       );
-      setState((s) => ({
-        ...s,
-        comments: s.comments.filter((c) => c.id !== commentId),
-        comment_count: Math.max(0, s.comment_count - 1),
-      }));
+      setCounts((c) => ({ ...c, comments: Math.max(0, c.comments - 1) }));
+
+      apiDelete(
+        `/v2/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}?player_id=${encodeURIComponent(playerId)}`,
+      ).catch(() => {
+        // Rollback would need the original comment — for now, leave as deleted on error
+      });
     },
     [postId, playerId],
   );
 
   return {
     loading,
-    likeCount: state.like_count,
-    viewCount: state.view_count,
-    commentCount: state.comment_count,
-    liked: state.liked,
-    bookmarked: state.bookmarked,
-    comments: state.comments,
+    counts,
+    liked,
+    bookmarked,
+    comments,
+    commentsOpen,
     toggleLike,
     toggleBookmark,
+    toggleComments,
     addComment,
     deleteComment,
   };

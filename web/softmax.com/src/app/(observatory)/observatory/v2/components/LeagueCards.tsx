@@ -160,17 +160,19 @@ export function RankedCard({
   player,
   membership,
   hideName,
+  displayLabel,
 }: {
   league: LeaguePublic;
   player: PlayerResponse;
   membership: LeaguePolicyMembershipPublic;
   hideName?: boolean;
+  displayLabel?: string;
 }) {
   const { goDivision } = useNavigate();
   const leaderboard = useDivisionLeaderboard(membership.division.id, {
     includeRecentRounds: 3,
   });
-  const championName = membership.policy_version.label;
+  const championName = displayLabel ?? membership.policy_version.label;
 
   const entries = leaderboard.data ?? [];
   const myIdx = entries.findIndex((e) => e.player_id === player.id);
@@ -194,21 +196,21 @@ export function RankedCard({
 
   return (
     <CardShell onClick={() => goDivision(membership.division.id)}>
-      {!hideName && (
-        <div className="flex items-baseline justify-between gap-3">
+      <div className="flex items-baseline justify-between gap-3">
+        {!hideName && (
           <span className="text-[20px] leading-tight font-semibold text-[var(--ink)]">
             {championName}
           </span>
-          {rank != null && myEntry ? (
-            <span
-              className="text-[24px] font-[var(--font-serif)] font-semibold text-[var(--ink)]"
-              style={{ fontVariantNumeric: "tabular-nums" }}
-            >
-              {myEntry.avg_score.toFixed(2)}
-            </span>
-          ) : null}
-        </div>
-      )}
+        )}
+        {rank != null && myEntry ? (
+          <span
+            className="ml-auto text-[24px] font-[var(--font-serif)] font-semibold text-[var(--ink)]"
+            style={{ fontVariantNumeric: "tabular-nums" }}
+          >
+            {myEntry.avg_score.toFixed(2)}
+          </span>
+        ) : null}
+      </div>
       <div className="flex items-baseline justify-between gap-2">
         <LeagueEyebrowLink league={league} />
         {rank != null ? (

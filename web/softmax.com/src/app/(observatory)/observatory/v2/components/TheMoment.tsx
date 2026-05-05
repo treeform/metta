@@ -1030,6 +1030,7 @@ function FeedPost({
   const social = useSocialInteractions(
     postIdForDivision(division.id),
     selectedPlayer?.id ?? "",
+    selectedPlayer?.name ?? "Anonymous",
   );
   const [commentsOpen, setCommentsOpen] = useState(false);
 
@@ -1196,7 +1197,7 @@ function FeedPost({
       >
         <SocialButton
           icon={<IconComment active={commentsOpen} />}
-          count={social.commentCount}
+          count={social.counts.comments}
           active={commentsOpen}
           activeColor="var(--ink)"
           onClick={() => setCommentsOpen((o) => !o)}
@@ -1204,7 +1205,7 @@ function FeedPost({
         <ShareButton cardRef={cardRef} />
         <SocialButton
           icon={<IconHeart active={social.liked} />}
-          count={social.likeCount}
+          count={social.counts.likes}
           active={social.liked}
           activeColor="var(--err, #dc2626)"
           onClick={social.toggleLike}
@@ -1217,7 +1218,7 @@ function FeedPost({
         />
         <SocialButton
           icon={<IconViews />}
-          count={social.viewCount}
+          count={social.counts.views}
           onClick={() => {}}
         />
       </div>
