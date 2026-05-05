@@ -1,4 +1,6 @@
 import asyncio
+import hashlib
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -389,6 +391,51 @@ async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> N
     assert env_config.num_agents == 8
     assert env_config.config["num_players"] == 8
     assert env_config.config["server_config"]["imposterCount"] == 2
+
+
+@pytest.mark.asyncio
+async def test_v2_seed_reconciles_existing_env_config_payload(stats_repo: str) -> None:  # type: ignore[unused-arg]
+    compat_version = get_compat_version()
+    async with db_session() as session:
+        stale_env_config = MettagridEnvConfig(
+            config_hash="stale-hash",
+            config={
+                "game_engine": "bitworld",
+                "game_name": "among_them",
+                "label": "stale_among_them",
+                "seed": 0,
+                "max_ticks": 10000,
+                "num_players": 5,
+                "connect_timeout_s": 10.0,
+                "server_config": {"imposterCount": 1},
+            },
+            game_engine="bitworld",
+            name="bitworld_among_them_8p_2imposters",
+            compat_version=compat_version,
+            num_agents=5,
+        )
+        session.add(stale_env_config)
+        await session.commit()
+        stale_env_config_id = stale_env_config.id
+
+    await seed_v2()
+
+    async with db_session(read_only=True) as session:
+        env_config = (
+            await session.execute(
+                select(MettagridEnvConfig).where(
+                    MettagridEnvConfig.name == "bitworld_among_them_8p_2imposters",
+                    MettagridEnvConfig.compat_version == compat_version,
+                )
+            )
+        ).scalar_one()
+
+    assert env_config.id == stale_env_config_id
+    assert env_config.game_engine == "bitworld"
+    assert env_config.num_agents == 8
+    assert env_config.config["num_players"] == 8
+    assert env_config.config["server_config"]["imposterCount"] == 2
+    assert env_config.config_hash == hashlib.sha256(json.dumps(env_config.config, sort_keys=True).encode()).hexdigest()
 
 
 @pytest.mark.asyncio

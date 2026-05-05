@@ -268,6 +268,8 @@ async def _ensure_env_configs() -> dict[str, UUID]:
 
     async with db_session() as session:
         for spec_name in needed_specs:
+            config_data, game_engine, num_agents = _env_config_payload(spec_name)
+            config_hash = hashlib.sha256(json.dumps(config_data, sort_keys=True).encode()).hexdigest()
             existing = (
                 await session.execute(
                     select(MettagridEnvConfig).where(
@@ -278,11 +280,16 @@ async def _ensure_env_configs() -> dict[str, UUID]:
             ).scalar_one_or_none()
 
             if existing:
+                if existing.config != config_data:
+                    existing.config = config_data
+                if existing.config_hash != config_hash:
+                    existing.config_hash = config_hash
+                if existing.game_engine != game_engine:
+                    existing.game_engine = game_engine
+                if existing.num_agents != num_agents:
+                    existing.num_agents = num_agents
                 result[spec_name] = existing.id
                 continue
-
-            config_data, game_engine, num_agents = _env_config_payload(spec_name)
-            config_hash = hashlib.sha256(json.dumps(config_data, sort_keys=True).encode()).hexdigest()
 
             row = MettagridEnvConfig(
                 config_hash=config_hash,
