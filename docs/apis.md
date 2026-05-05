@@ -63,46 +63,50 @@ Array<{
 
 **Surfaces:** The Moment feed card (merged entries for unscored players), Your Standings panel, Division detail view
 
-## Post Generation APIs (Upcoming)
+## Post Generation APIs
 
-The feed requires daily post generation. Each post is a frozen snapshot of a division's leaderboard at a point in time.
+Each post is a frozen snapshot of a division's leaderboard at a point in time. Generated once daily at 12:34 PM Pacific.
 
-### POST /v2/posts/generate (Cron / Internal)
+### POST /v2/posts/generate
 
-Daily job: creates one post per active division. Each post snapshots the current leaderboard and computes rank changes relative to the previous post for that division.
+**Auth:** `TEAM_AUTH` (internal / cron)
 
-**Trigger:** Daily cron (e.g., midnight UTC)
+Idempotent daily job: creates one post per active division that hasn't been posted today (Pacific time). Each post snapshots the current leaderboard and computes rank changes relative to the previous post for that division.
 
 **What it creates per division:**
-1. Snapshot the current leaderboard (policy labels, scores, ranks)
-2. Look up the previous post for the same division
-3. Compute `rank_change` per policy: `previous_rank - current_rank` (positive = climbed, negative = dropped, null = new entry)
-4. Store the post with frozen data
+1. Snapshot the current leaderboard via `load_division_leaderboard_snapshot()`
+2. Resolve policy version labels (`PolicyName:vN`)
+3. Look up the previous post for the same division
+4. Compute `rank_change` per entry: `previous_rank - current_rank` (positive = climbed, negative = dropped, null = new entry)
+5. Store the post with frozen JSONB entries
 
 **Response:** `204 No Content`
 
 ### GET /v2/posts
 
-Fetch the feed of reporter posts, reverse chronological.
+**Auth:** `SUBMITTER_AUTH`
+
+Fetch the feed of posts, reverse chronological.
 
 **Query Parameters:**
-- `limit` (optional): integer, default 20
+- `limit` (optional): integer, default 20, max 100
 - `offset` (optional): integer, default 0
 
 **Response:**
 ```typescript
 Array<{
-  id: string;                    // UUID
-  division_id: string;           // UUID
+  id: string;                    // PostId (post_UUID)
+  division_id: string;           // DivisionId
   division_name: string;
-  league_id: string;             // UUID
+  league_id: string;             // LeagueId
   league_name: string;
   league_created_at: string;     // ISO 8601
   created_at: string;            // ISO 8601 — when this post was generated
   entries: Array<{
     rank: number;
-    policy_label: string;        // e.g. "Softy:v93"
+    player_id: string | null;
     player_name: string | null;
+    policy_label: string | null; // e.g. "Softy:v93"
     score: number;
     rank_change: number | null;  // +2 = climbed 2, -1 = dropped 1, null = new
     recent_round_id: string | null;
@@ -113,9 +117,9 @@ Array<{
 **Surfaces:** The Moment feed (one card per post)
 
 **Notes:**
-- Frontend currently generates posts client-side from live leaderboard data. When this endpoint ships, TheMoment switches to fetching posts instead of divisions.
 - Each post is immutable — scores/ranks are frozen at generation time.
 - `rank_change` is relative to the previous post for the same division (not all-time).
+- Social interactions attach to `post.id` (PostId) rather than ephemeral division-based IDs.
 
 ## Social Interaction APIs (Upcoming)
 

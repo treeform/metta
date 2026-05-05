@@ -3,14 +3,23 @@ from __future__ import annotations
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import case, func, literal
+from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from metta.app_backend.auth import AuthContext, require_auth
 from metta.app_backend.database import db_session
 from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.route_logger import timed_http_handler
+from metta.app_backend.v2.models import (
+    Division,
+    Post,
+    PostEntryPublic,
+    PostPublic,
+)
+from metta.app_backend.v2.post_generator import generate_posts
+from metta.app_backend.v2.routes._shared import SUBMITTER_AUTH, TEAM_AUTH
 from metta.app_backend.v2.social import (
     AddCommentRequest,
     PostComment,
@@ -26,6 +35,50 @@ USER_AUTH = Depends(require_auth())
 
 REACTION_LIKE = "like"
 REACTION_BOOKMARK = "bookmark"
+
+
+@router.get("/posts", response_model=list[PostPublic])
+@timed_http_handler
+async def list_posts(
+    limit: int = 20,
+    offset: int = 0,
+    user: AuthContext = SUBMITTER_AUTH,
+) -> list[PostPublic]:
+    async with db_session(read_only=True) as session:
+        rows = (
+            (
+                await session.execute(
+                    select(Post)
+                    .options(selectinload(Post.division).selectinload(Division.league))
+                    .order_by(col(Post.created_at).desc())
+                    .offset(offset)
+                    .limit(min(limit, 100))
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [
+            PostPublic(
+                id=post.post_id,
+                division_id=post.division.division_id,
+                division_name=post.division.name,
+                league_id=post.division.league.league_id,
+                league_name=post.division.league.name,
+                league_created_at=post.division.league.created_at,
+                created_at=post.created_at,
+                entries=[PostEntryPublic.model_validate(e) for e in post.entries],
+            )
+            for post in rows
+        ]
+
+
+@router.post("/posts/generate", status_code=204)
+@timed_http_handler
+async def trigger_post_generation(user: AuthContext = TEAM_AUTH) -> Response:
+    async with db_session() as session:
+        await generate_posts(session)
+    return Response(status_code=204)
 
 
 async def _resolve_player(player_id: PlayerId, user: AuthContext) -> Player:

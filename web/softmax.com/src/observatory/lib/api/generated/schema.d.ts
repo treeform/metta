@@ -1928,6 +1928,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v2/posts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Posts */
+    get: operations["list_posts_v2_posts_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/posts/generate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Trigger Post Generation */
+    post: operations["trigger_post_generation_v2_posts_generate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v2/posts/{post_id}/social": {
     parameters: {
       query?: never;
@@ -4176,6 +4210,48 @@ export interface components {
       created_at: string;
       /** Deleted At */
       deleted_at?: string | null;
+    };
+    /** PostEntryPublic */
+    PostEntryPublic: {
+      /** Rank */
+      rank: number;
+      /** Player Id */
+      player_id?: string | null;
+      /** Player Name */
+      player_name?: string | null;
+      /** Policy Label */
+      policy_label?: string | null;
+      /** Score */
+      score: number;
+      /** Rank Change */
+      rank_change?: number | null;
+      /** Recent Round Id */
+      recent_round_id?: string | null;
+    };
+    /** PostPublic */
+    PostPublic: {
+      /** Id */
+      id: string;
+      /** Division Id */
+      division_id: string;
+      /** Division Name */
+      division_name: string;
+      /** League Id */
+      league_id: string;
+      /** League Name */
+      league_name: string;
+      /**
+       * League Created At
+       * Format: date-time
+       */
+      league_created_at: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Entries */
+      entries: components["schemas"]["PostEntryPublic"][];
     };
     /** PostSocialState */
     PostSocialState: {
@@ -9468,6 +9544,56 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
         };
+      };
+    };
+  };
+  list_posts_v2_posts_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PostPublic"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  trigger_post_generation_v2_posts_generate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

@@ -26,6 +26,7 @@ SCHEMA_TABLE_NAMES = [
     "job_requests",
     "episode_jobs",
     "episodes",
+    "posts",
 ]
 
 

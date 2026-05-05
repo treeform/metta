@@ -1060,3 +1060,61 @@ class DivisionLadderEntryPublic(BaseModel):
     name: str
     level: int
     member_count: int
+
+
+# ---------------------------------------------------------------------------
+# Posts — frozen daily leaderboard snapshots for The Moment feed
+# ---------------------------------------------------------------------------
+
+
+class PostId(PrefixedId):
+    prefix = "post_"
+    domain_name = "post_id"
+    column_name = "post_id"
+
+
+class Post(SQLModel, table=True):
+    __tablename__ = "posts"  # type: ignore[assignment]
+    __table_args__ = (
+        Index("idx_posts_division_created", "division_id", "created_at"),
+        Index("idx_posts_created_at", "created_at"),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    post_id: PostId = generated_prefixed_id_field(PostId)
+    division_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("divisions.id", ondelete="CASCADE"), nullable=False))
+    entries: list[dict] = Field(default_factory=list, sa_column=Column(JSONB, nullable=False))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+    division: Division = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+
+
+class PostEntryPublic(BaseModel):
+    rank: int
+    player_id: PlayerId | None = None
+    player_name: str | None = None
+    policy_label: str | None = None
+    score: float
+    rank_change: int | None = None
+    recent_round_id: str | None = None
+
+
+class PostPublic(BaseModel):
+    model_config = {"from_attributes": True, "populate_by_name": True}
+    id: PostId = PydanticField(validation_alias="post_id")
+    division_id: DivisionId
+    division_name: str
+    league_id: LeagueId
+    league_name: str
+    league_created_at: datetime
+    created_at: datetime
+    entries: list[PostEntryPublic]
