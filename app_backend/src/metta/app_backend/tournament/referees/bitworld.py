@@ -18,13 +18,17 @@ from metta.app_backend.tournament.referees.role_win_rate import AmongThemRoleWin
 from mettagrid.bitworld import (
     BITWORLD_AMONG_THEM_IMPOSTER_COOLDOWN_TICKS,
     BITWORLD_AMONG_THEM_IMPOSTER_COUNT,
+    BITWORLD_AMONG_THEM_PLAYER_COUNT,
     BITWORLD_AMONG_THEM_TASKS_PER_PLAYER,
     BITWORLD_AMONG_THEM_VOTE_TIMER_TICKS,
 )
 from mettagrid.config.bitworld_config import BitWorldEnvConfig
 
 MAX_FAILED_ATTEMPTS = 3
-AMONG_THEM_PLAYER_COUNT = 8
+
+
+def _among_them_env_name(num_agents: int) -> str:
+    return f"bitworld_among_them_{num_agents}p_{BITWORLD_AMONG_THEM_IMPOSTER_COUNT}imposters"
 
 
 class BitWorldSelfPlayReferee(RefereeBase):
@@ -33,16 +37,18 @@ class BitWorldSelfPlayReferee(RefereeBase):
     scorer: AmongThemRoleWinRateScorer = AmongThemRoleWinRateScorer()
     game_name: str = "among_them"
     game_engine: str = "bitworld"
-    _num_agents: int = AMONG_THEM_PLAYER_COUNT
-    _env_name: str = f"bitworld_among_them_{AMONG_THEM_PLAYER_COUNT}p"
-    description: str = f"Among Them ({AMONG_THEM_PLAYER_COUNT} players, {AMONG_THEM_PLAYER_COUNT} policies)"
+    _num_agents: int = BITWORLD_AMONG_THEM_PLAYER_COUNT
+    _env_name: str = _among_them_env_name(BITWORLD_AMONG_THEM_PLAYER_COUNT)
+    description: str = (
+        f"Among Them ({BITWORLD_AMONG_THEM_PLAYER_COUNT} players, {BITWORLD_AMONG_THEM_PLAYER_COUNT} policies)"
+    )
     matches_per_matchup: int = 2
     max_ticks: int = 10000
 
-    def __init__(self, *, num_agents: int = AMONG_THEM_PLAYER_COUNT) -> None:
+    def __init__(self, *, num_agents: int = BITWORLD_AMONG_THEM_PLAYER_COUNT) -> None:
         assert num_agents > 0, "BitWorldSelfPlayReferee requires at least one agent"
         self._num_agents = num_agents
-        self._env_name = f"bitworld_{self.game_name}_{num_agents}p"
+        self._env_name = _among_them_env_name(num_agents)
         self.description = f"Among Them ({num_agents} players, {num_agents} policies)"
 
     @property
