@@ -1041,6 +1041,7 @@ class LeaderboardRecentRoundPublic(BaseModel):
     round_number: int
     status: RoundStatus
     rank: int | None
+    score: float | None = None
     started_at: datetime | None
     completed_at: datetime | None
 

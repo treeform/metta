@@ -158,6 +158,9 @@ async def load_division_leaderboard_snapshot(
     ranks_by_round_and_player = {
         (player_round.round_id, player_round.player_id): player_round.rank for player_round in player_round_results
     }
+    scores_by_round_and_player = {
+        (player_round.round_id, player_round.player_id): player_round.score for player_round in player_round_results
+    }
 
     def build_recent_rounds(player_id: PlayerId) -> list[LeaderboardRecentRoundPublic] | None:
         if not recent_rounds:
@@ -165,12 +168,14 @@ async def load_division_leaderboard_snapshot(
         out: list[LeaderboardRecentRoundPublic] = []
         for r in recent_rounds:
             rank = ranks_by_round_and_player.get((r.id, player_id))
+            score = scores_by_round_and_player.get((r.id, player_id))
             out.append(
                 LeaderboardRecentRoundPublic(
                     id=r.round_id,
                     round_number=r.round_number,
                     status=r.status,
                     rank=rank,
+                    score=score,
                     started_at=r.started_at,
                     completed_at=r.completed_at,
                 )

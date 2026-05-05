@@ -107,8 +107,8 @@ const DIVISION_DETAIL_RESPONSES = new Map<string, unknown>([
     [],
   ],
   [
-    "/api/observatory/v2/rounds?division_id=division-1&limit=10&offset=0",
-    { entries: [], total_count: 0, limit: 10, offset: 0 },
+    "/api/observatory/v2/rounds?division_id=division-1&limit=200&offset=0",
+    { entries: [], total_count: 0, limit: 200, offset: 0 },
   ],
 ]);
 

@@ -3162,6 +3162,8 @@ export interface components {
       status: components["schemas"]["RoundStatus"];
       /** Rank */
       rank: number | null;
+      /** Score */
+      score?: number | null;
       /** Started At */
       started_at: string | null;
       /** Completed At */
