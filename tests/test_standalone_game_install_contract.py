@@ -9,8 +9,9 @@ from cogames.standalone_games import STANDALONE_GAMES
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BITWORLD_SOURCE = {
     "git": "https://github.com/Metta-AI/bitworld.git",
-    "rev": "b3deff78d92579d8c83d7df8a064a2222fd87778",
+    "subdirectory": "extras",
 }
+BITWORLD_REF = "master"
 COGAMES_NON_STANDALONE_EXTRAS = {"bitworld", "neural", "test"}
 METTA_NON_STANDALONE_EXTRAS = {"bitworld", "mamba", "public-envs"}
 BITWORLD_MUMMY_SOURCE = "https://github.com/guzba/mummy.git"
@@ -19,14 +20,6 @@ BITWORLD_MUMMY_REF = "31ea34f2f6f8aa880ac65bc136373dc06568fcd9"
 
 def _load_pyproject(path: Path) -> dict[str, Any]:
     return tomllib.loads(path.read_text(encoding="utf-8"))
-
-
-def _locked_bitworld_ref() -> str:
-    lockfile = _load_pyproject(REPO_ROOT / "uv.lock")
-    for package in lockfile["package"]:
-        if package["name"] == "bitworld":
-            return package["source"]["git"].rsplit("#", 1)[1]
-    raise AssertionError("uv.lock is missing the bitworld package")
 
 
 def test_cogames_pyproject_matches_standalone_game_manifest() -> None:
@@ -100,8 +93,7 @@ def test_bitworld_extra_installs_external_env_package() -> None:
     assert metta_optional_dependencies["bitworld"] == ["cogames[bitworld]"]
 
 
-def test_episode_runner_dockerfiles_build_locked_bitworld_ref() -> None:
-    bitworld_ref = _locked_bitworld_ref()
+def test_episode_runner_dockerfiles_build_bitworld_default_branch() -> None:
     nim_dependencies = "nimble install -y pixie jsony zippy webby crunchy"
 
     for path in [
@@ -109,7 +101,7 @@ def test_episode_runner_dockerfiles_build_locked_bitworld_ref() -> None:
         REPO_ROOT / "metta" / "setup" / "tools" / "dev" / "Dockerfile.episode_runner.local",
     ]:
         dockerfile = path.read_text(encoding="utf-8")
-        assert f"ARG BITWORLD_REF={bitworld_ref}" in dockerfile
+        assert f"ARG BITWORLD_REF={BITWORLD_REF}" in dockerfile
         assert f"ARG MUMMY_REF={BITWORLD_MUMMY_REF}" in dockerfile
         assert f"git clone {BITWORLD_MUMMY_SOURCE} /tmp/mummy" in dockerfile
         assert "cd /tmp/mummy && git checkout ${MUMMY_REF} && \\\n    nimble install -y && \\" in dockerfile

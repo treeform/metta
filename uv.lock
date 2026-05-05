@@ -197,7 +197,7 @@ wheels = [
 [[package]]
 name = "amongcogs"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/cogame-amongcogs.git#4075db84f78db4a48eb49e2062c80bd5c96dc64a" }
+source = { git = "https://github.com/Metta-AI/cogame-amongcogs.git#59f0b45ab7779aa8afcc983aaab5cebcf6994528" }
 dependencies = [
     { name = "anthropic" },
     { name = "cogames" },
@@ -527,7 +527,7 @@ wheels = [
 [[package]]
 name = "bitworld"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/bitworld.git?rev=b3deff78d92579d8c83d7df8a064a2222fd87778#b3deff78d92579d8c83d7df8a064a2222fd87778" }
+source = { git = "https://github.com/Metta-AI/bitworld.git?subdirectory=extras#d96a72bc2958fa097d759398c438497f5b05dd70" }
 
 [[package]]
 name = "black"
@@ -859,9 +859,9 @@ werecog = [
 requires-dist = [
     { name = "amongcogs", marker = "extra == 'amongcogs'", git = "https://github.com/Metta-AI/cogame-amongcogs.git" },
     { name = "anthropic", extras = ["bedrock"], specifier = ">=0.64.0" },
-    { name = "bitworld", marker = "extra == 'bitworld'", git = "https://github.com/Metta-AI/bitworld.git?rev=b3deff78d92579d8c83d7df8a064a2222fd87778" },
+    { name = "bitworld", marker = "extra == 'bitworld'", git = "https://github.com/Metta-AI/bitworld.git?subdirectory=extras" },
     { name = "cogames", extras = ["neural"], marker = "extra == 'test'", editable = "packages/cogames" },
-    { name = "cogsguard", marker = "extra == 'cogsguard'", git = "https://github.com/Metta-AI/cogame-cogsguard.git?rev=e088553fdb5753404327a12ba8412412999fa558" },
+    { name = "cogsguard", marker = "extra == 'cogsguard'", git = "https://github.com/Metta-AI/cogame-cogsguard.git" },
     { name = "diplomacog", marker = "extra == 'diplomacog'", git = "https://github.com/Metta-AI/cogame-diplomacog.git" },
     { name = "einops", marker = "extra == 'neural'", specifier = ">=0.8.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
@@ -888,7 +888,7 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'test'" },
     { name = "softmax-cli", editable = "packages/softmax-cli" },
     { name = "torch", marker = "extra == 'neural'" },
-    { name = "tribalcog", marker = "extra == 'tribalcog'", git = "https://github.com/Metta-AI/cogame-tribal.git?rev=7aa556bc9e0d733f30e5e5043d229c4a5ca03ad5" },
+    { name = "tribalcog", marker = "extra == 'tribalcog'", git = "https://github.com/Metta-AI/cogame-tribal.git" },
     { name = "typer", specifier = ">=0.19.2" },
     { name = "uvicorn", specifier = ">=0.34.0" },
     { name = "werecog", marker = "extra == 'werecog'", git = "https://github.com/Metta-AI/cogame-werecog.git" },
@@ -955,12 +955,13 @@ dev = [
 
 [[package]]
 name = "cogsguard"
-version = "0.0.0.post1.dev8"
-source = { git = "https://github.com/Metta-AI/cogame-cogsguard.git?rev=e088553fdb5753404327a12ba8412412999fa558#e088553fdb5753404327a12ba8412412999fa558" }
+version = "0.0.0.post1.dev10"
+source = { git = "https://github.com/Metta-AI/cogame-cogsguard.git#3be7e391505a513d801318904b50ef15eed9644f" }
 dependencies = [
     { name = "cogames" },
     { name = "mettagrid" },
     { name = "pydantic" },
+    { name = "typing-extensions" },
 ]
 
 [[package]]
@@ -1214,7 +1215,7 @@ wheels = [
 [[package]]
 name = "diplomacog"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/cogame-diplomacog.git#d57ee55b8996fbc66122f2f74856b683555bfecc" }
+source = { git = "https://github.com/Metta-AI/cogame-diplomacog.git#213db48b11d53ce823973ef8e04e4594a27b2a08" }
 dependencies = [
     { name = "cogames" },
     { name = "mettagrid" },
@@ -1913,7 +1914,7 @@ wheels = [
 [[package]]
 name = "hungercog"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/cogame-hungercog.git#520763cfe45044a42be4df70c338d293833f6832" }
+source = { git = "https://github.com/Metta-AI/cogame-hungercog.git#7e033df29f00cd1ff098c12db7b0a1282174bf15" }
 dependencies = [
     { name = "cogames" },
     { name = "mettagrid" },
@@ -4212,7 +4213,7 @@ wheels = [
 [[package]]
 name = "overcogged"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/cogame-overcogged.git#d2b14ad18c25c831e63d28abf47bb553fe692ed5" }
+source = { git = "https://github.com/Metta-AI/cogame-overcogged.git#eefd0772db712252cfbcf3025f8f150fe9cd1683" }
 dependencies = [
     { name = "mettagrid" },
     { name = "pydantic" },
@@ -6066,7 +6067,7 @@ wheels = [
 [[package]]
 name = "tribalcog"
 version = "0.1.2"
-source = { git = "https://github.com/Metta-AI/cogame-tribal.git?rev=7aa556bc9e0d733f30e5e5043d229c4a5ca03ad5#7aa556bc9e0d733f30e5e5043d229c4a5ca03ad5" }
+source = { git = "https://github.com/Metta-AI/cogame-tribal.git#9d69cefccabac7469451c6d94696404fdbc328a6" }
 dependencies = [
     { name = "gymnasium" },
     { name = "numpy" },
@@ -6355,7 +6356,7 @@ wheels = [
 [[package]]
 name = "werecog"
 version = "0.1.0"
-source = { git = "https://github.com/Metta-AI/cogame-werecog.git#b17631e7554e2ea61546fb00ea1c171e0cf30d44" }
+source = { git = "https://github.com/Metta-AI/cogame-werecog.git#ed9e1160fb8950c2ea576314e1792a4d440908fb" }
 dependencies = [
     { name = "cogames" },
     { name = "mettagrid" },
