@@ -106,11 +106,9 @@ def test_episode_runner_dockerfiles_build_bitworld_default_branch() -> None:
         assert f"git clone {BITWORLD_MUMMY_SOURCE} /tmp/mummy" in dockerfile
         assert "cd /tmp/mummy && git checkout ${MUMMY_REF} && \\\n    nimble install -y && \\" in dockerfile
         assert nim_dependencies in dockerfile
-        assert "cp among_them/*.png among_them/*.aseprite /opt/bitworld/among_them/" in dockerfile
+        assert "cp among_them/*.png among_them/*.aseprite among_them/*.json /opt/bitworld/among_them/" in dockerfile
         assert "mkdir -p /opt/bitworld/among_them /opt/bitworld/clients/data" in dockerfile
-        assert (
-            "cp clients/data/pallete.png clients/data/letters.png clients/data/numbers.png /opt/bitworld/clients/data/"
-        ) in dockerfile
+        assert "cp clients/data/*.png /opt/bitworld/clients/data/" in dockerfile
 
         if path.name == "Dockerfile.episode_runner":
             assert "COGAMES_WHEEL=$(ls /ctx/cogames-*.whl)" in dockerfile
