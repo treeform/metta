@@ -278,7 +278,7 @@
     },
     "//nix:local_python_toolchain.bzl%local_python": {
       "general": {
-        "bzlTransitiveDigest": "AlT4PxOA4kOlFChemsMF9T2a+L2oWK88CTJkAVbpmyw=",
+        "bzlTransitiveDigest": "Rl0SBKKA/wT2zsvwrhBALngieFndDvBmcWuHLBCtGzw=",
         "usagesDigest": "5vy2rcdJmxvAmBP4KBVafpYW9VAcJPpjfu7zPlVK6As=",
         "recordedInputs": [
           "REPO_MAPPING:,rules_python rules_python+",

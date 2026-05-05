@@ -64,7 +64,16 @@ def _run_benchmark(mettagrid_dir: str, *, verbose: bool) -> None:
     os.makedirs(build_release_dir, exist_ok=True)
 
     info("Copying benchmark binaries...")
-    src_binary = os.path.join(mettagrid_dir, "bazel-bin/benchmarks/test_mettagrid_env_benchmark")
+    # The bazel-bin convenience symlink is disabled for mettagrid (see
+    # packages/mettagrid/.bazelrc), so resolve the output directory dynamically.
+    bazel_bin = subprocess.run(
+        ["bazel", "info", "--config=opt", "bazel-bin"],
+        cwd=mettagrid_dir,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    src_binary = os.path.join(bazel_bin, "benchmarks/test_mettagrid_env_benchmark")
     dst_binary = os.path.join(build_release_dir, "test_mettagrid_env_benchmark")
     shutil.copy2(src_binary, dst_binary)
     os.chmod(dst_binary, 0o755)

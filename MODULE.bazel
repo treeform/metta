@@ -20,6 +20,18 @@ bazel_dep(name = "abseil-cpp", version = "20250814.1")
 # ── Python toolchain ─────────────────────────────────────────────────────────
 bazel_dep(name = "rules_python", version = "1.7.0")
 
+# rules_python 1.7.0's `_symlink_first_library` symlinks only the first
+# existing libpython variant. For Nix-provided Python that's
+# `libpython3.12.so` (link-time name); the SONAME-versioned
+# `libpython3.12.so.1.0` is silently skipped. cc_test binaries link with the
+# SONAME and fail at runtime with `cannot open shared object file`. Patch to
+# symlink every variant so both files end up in the toolchain's runfiles.
+single_version_override(
+    module_name = "rules_python",
+    patches = ["//bazel/patches:rules_python_local_runtime_all_libs.patch"],
+    patch_strip = 1,
+)
+
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python.defaults(
     python_version = "3.12",
@@ -78,4 +90,16 @@ git_override(
     module_name = "hedron_compile_commands",
     remote = "https://github.com/hedronvision/bazel-compile-commands-extractor.git",
     commit = "abb61a688167623088f8768cc9264798df6a9d10",
+)
+
+# ── Mettagrid (workspace-internal, also published standalone to PyPI) ────────
+# packages/mettagrid is its own bzlmod module so the standalone
+# `pip install mettagrid` build (cibuildwheel + bazel_build.py) keeps working
+# without the outer monorepo. local_path_override wires the local source into
+# this workspace so @mettagrid//cpp/... etc. is part of the regular bazel
+# build and test surface.
+bazel_dep(name = "mettagrid", version = "0.1.6")
+local_path_override(
+    module_name = "mettagrid",
+    path = "packages/mettagrid",
 )

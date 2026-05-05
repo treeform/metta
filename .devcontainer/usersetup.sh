@@ -52,7 +52,9 @@ if [ -d "$METTAGRID_DIR" ]; then
     start_time=$(date +%s)
     cd "$METTAGRID_DIR"
     if bazel build //:mettagrid_c 2>&1 | tee -a "$LOG_FILE"; then
-      cp bazel-bin/cpp/mettagrid_c.so "$METTAGRID_SO"
+      # bazel-bin convenience symlink is disabled (.bazelrc), resolve dynamically.
+      BAZEL_BIN="$(bazel info bazel-bin)"
+      cp "$BAZEL_BIN/cpp/mettagrid_c.so" "$METTAGRID_SO"
       end_time=$(date +%s)
       log "mettagrid_c.so built in $((end_time - start_time)) seconds"
     else

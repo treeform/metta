@@ -464,10 +464,10 @@ jobs:
           if [[ -n "${BUILDBUDDY_API_KEY:-}" ]]; then
             ARGS+=(--config=remote)
           fi
-          # Explicit target list: `//...` would hit the broken
-          # //packages/mettagrid:mettagrid_c (mettagrid has its own bazel root
-          # with internal-relative `//cpp:...` paths). When new packages get
-          # bazel coverage, add them here.
+          # Explicit target list. mettagrid lives under @mettagrid//... via
+          # bzlmod local_path_override (see root MODULE.bazel) — it keeps its
+          # own bazel root so the standalone PyPI wheel build path still
+          # works. When new packages get bazel coverage, add them here.
           TARGETS=(
             //app_backend/...
             //packages/cogames/...
@@ -475,6 +475,8 @@ jobs:
             //packages/softmax-cli/...
             //packages/pufferlib-core/...
             //common/...
+            @mettagrid//cpp/...
+            @mettagrid//tests/...
           )
           nix develop .#bazel --command bazel test "${ARGS[@]}" "${TARGETS[@]}"
 

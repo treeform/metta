@@ -1,0 +1,72 @@
+--- a/python/private/local_runtime_repo.bzl	2026-05-05 21:50:29.391635002 +0000
++++ b/python/private/local_runtime_repo.bzl	2026-05-05 21:51:13.642236002 +0000
+@@ -52,14 +52,21 @@
+ def _symlink_first_library(rctx, logger, libraries):
+     """Symlinks the shared libraries into the lib/ directory.
+ 
++    Symlinks every existing variant (e.g. both `libpython3.12.so` and the
++    SONAME-versioned `libpython3.12.so.1.0`). The link-time loader uses the
++    plain `.so` name; the dynamic linker resolves NEEDED entries by SONAME at
++    runtime. Both files must be present in the runfiles tree or sandboxed
++    cc_test binaries fail with "cannot open shared object file".
++
+     Args:
+         rctx: A repository_ctx object
+         logger: A repo_utils.logger object
+         libraries: A list of static library paths to potentially symlink.
+     Returns:
+-        A single library path linked by the action.
++        A list of symlinked paths within this repo, e.g. ["lib/libpython3.12.so",
++        "lib/libpython3.12.so.1.0"]. Empty if none of the candidates existed.
+     """
+-    linked = None
++    linked = []
+     for target in libraries:
+         origin = rctx.path(target)
+         if not origin.exists:
+@@ -67,13 +74,13 @@
+             # of the runtime installation.
+             continue
+         if target.endswith("/Python"):
+-            linked = "lib/{}.dylib".format(origin.basename)
++            symlink_path = "lib/{}.dylib".format(origin.basename)
+         else:
+-            linked = "lib/{}".format(origin.basename)
+-        logger.debug("Symlinking {} to {}".format(origin, linked))
++            symlink_path = "lib/{}".format(origin.basename)
++        logger.debug("Symlinking {} to {}".format(origin, symlink_path))
+         rctx.watch(origin)
+-        rctx.symlink(origin, linked)
+-        break
++        rctx.symlink(origin, symlink_path)
++        linked.append(symlink_path)
+ 
+     return linked
+ 
+@@ -152,15 +159,19 @@
+     rctx.symlink(include_path, "include")
+ 
+     rctx.report_progress("Symlinking external Python shared libraries")
+-    interface_library = _symlink_first_library(rctx, logger, info["interface_libraries"])
+-    shared_library = _symlink_first_library(rctx, logger, info["dynamic_libraries"])
+-    static_library = _symlink_first_library(rctx, logger, info["static_libraries"])
++    interface_libraries = _symlink_first_library(rctx, logger, info["interface_libraries"])
++    shared_libraries = _symlink_first_library(rctx, logger, info["dynamic_libraries"])
++    static_libraries = _symlink_first_library(rctx, logger, info["static_libraries"])
++
++    interface_library = interface_libraries[0] if interface_libraries else None
+ 
+     libraries = []
+-    if shared_library:
+-        libraries.append(shared_library)
+-    elif static_library:
+-        libraries.append(static_library)
++    if shared_libraries:
++        # All variants — link-time .so plus SONAME-versioned .so.1.0 — must
++        # land in the cc_library srcs so they end up in the test runfiles.
++        libraries.extend(shared_libraries)
++    elif static_libraries:
++        libraries.append(static_libraries[0])
+     else:
+         logger.warn("No external python libraries found.")
+ 
