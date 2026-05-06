@@ -1,0 +1,131 @@
+# User Container Management
+
+> **Status:** Draft **Author:** Codex **Created:** 2026-05-06
+
+## Solution
+
+Split user container management into three concepts:
+
+- **Image**: an uploaded OCI image version stored in our artifacts ECR account.
+- **Runnable**: a typed role invocation of an image, with an optional explicit process command.
+- **Coworld release**: a published manifest plus runnable references.
+
+This lets one Docker image implement many Coworld entities. For example, a single `paintarena-runtime` image can provide
+the game, player, reporter, and commissioner by defining different runnables with different `run` commands.
+
+## Images
+
+Image uploads are untyped. Users provide only:
+
+```json
+{
+  "name": "paintarena-runtime",
+  "hash": "sha256:source-or-build-hash"
+}
+```
+
+The backend allocates an ECR repository in the artifacts account:
+
+```text
+<artifacts-account>.dkr.ecr.<region>.amazonaws.com/cogames/<user_id>/<name>:v<N>
+```
+
+The upload flow is idempotent on `(user_id, hash)`:
+
+1. `POST /v2/coworld/images/upload` checks for an existing row with the same `source_hash`.
+   - If it is `ready` or `published`, return the existing image metadata.
+   - If it is `pending`, return the existing scoped ECR push credentials and version tag.
+   - If it does not exist, allocate the next version tag and return scoped ECR push credentials.
+2. Client pushes the image when credentials were returned.
+3. `POST /v2/coworld/images/upload/complete` verifies the pushed tag in ECR, verifies the pushed image matches the
+   submitted hash, and records the immutable digest.
+
+The image table is `coworld_images`:
+
+| Column             | Meaning                                      |
+| ------------------ | -------------------------------------------- |
+| `id`               | UUID primary key                             |
+| `user_id`          | Owner                                        |
+| `name`             | User-visible image name                      |
+| `version`          | Monotonic image version for this user/name   |
+| `source_hash`      | User-provided source/build hash              |
+| `ecr_repository`   | Private artifacts ECR repository             |
+| `ecr_tag`          | Upload/version tag, e.g. `v7`                |
+| `image_digest`     | Verified private ECR digest                  |
+| `image_uri`        | Private digest-pinned image URI              |
+| `public_image_uri` | Public digest-pinned image URI, when mirrored |
+| `status`           | `pending`, `ready`, `published`, `deleted`   |
+| `created_at`       | Creation time                                |
+| `completed_at`     | Upload completion time                       |
+| `published_at`     | Public mirror completion time                |
+
+Use unique constraints on `(user_id, name, version)` and `(user_id, source_hash)`. Runtime paths use the digest-pinned
+URI, not the mutable version tag.
+
+## Runnables
+
+A Coworld must specify various runnables. V1 runnable types match `packages/coworld/coworld_manifest_schema.json`:
+
+```text
+game, player, grader, reporter, commissioner, diagnoser, optimizer
+```
+
+Runnable shape:
+
+```json
+{
+  "name": "paintarena-reporter",
+  "type": "reporter",
+  "image": "paintarena-runtime:latest",
+  "run": ["python", "-m", "paintarena.reporter", "--format=json"],
+  "env": {
+    "LOG_LEVEL": "info"
+  }
+}
+```
+
+`run` is the complete argv to execute. We should not expose Docker/Kubernetes `command` plus `args` in the public API;
+that split is confusing because it maps to `ENTRYPOINT` and `CMD` override semantics. If `run` is omitted, the image's
+default `ENTRYPOINT`/`CMD` is used.
+
+`env` is for public, reproducible config only. Secrets remain a separate mechanism.
+
+Do not expose generic `working_dir` or `ports` in v1. Games use the Cogame contract and listen on the fixed game port;
+other roles should be process-style containers unless their role contract later requires networking.
+
+## Pinning
+
+Runnables may reference only `:latest` or a specific image version at authoring time:
+
+```text
+paintarena-runtime:latest
+paintarena-runtime:v7
+```
+
+Publishing a Coworld may preserve those refs for readability and public distribution. Executing a commissioner round must
+resolve them into a round snapshot:
+
+```text
+paintarena-runtime:latest -> paintarena-runtime:v7 -> ...@sha256:<digest>
+```
+
+The round snapshot is what executes for the whole round lifecycle. Moving refs may be resolved again between rounds, but
+never during a round.
+
+## Public Coworlds
+
+When a Coworld is uploaded or published, the manifest and all referenced runnable/image artifacts become public.
+
+The canonical upload store should remain private ECR in the artifacts account. Public pulls should be served by a publish
+step, either by mirroring selected digests to ECR Public or another public registry, or by creating explicit public
+release artifacts. The mirror step writes `public_image_uri` on each published `coworld_images` row. Do not rely on
+private ECR for anonymous public pulls.
+
+## Pull Access
+
+Tournament jobs should pull only the images needed for that job. Since ECR authorization is repository-scoped enough that
+it cannot act like an S3 object presign, keep the repository boundary narrow and create job-scoped pull credentials or
+pull secrets for only the resolved image repositories.
+
+V1 can use direct cross-account pull from the artifacts ECR account. Long term, use tournament-local ECR replication or
+pull-through caching if cold pulls or cross-account dependency become a bottleneck.
