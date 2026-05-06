@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-04-22T06:04:57.464039Z"
+exclude-newer = "2026-04-29T06:06:37.40829113Z"
 exclude-newer-span = "P1W"
 
 [options.exclude-newer-package]
@@ -3443,6 +3443,7 @@ dependencies = [
     { name = "scipy" },
     { name = "scipy-stubs" },
     { name = "typer" },
+    { name = "typing-extensions" },
     { name = "websocket-client" },
     { name = "websockets" },
 ]
@@ -3485,6 +3486,7 @@ requires-dist = [
     { name = "scipy", specifier = ">=1.15.3" },
     { name = "scipy-stubs", specifier = ">=1.17.0.0" },
     { name = "typer", specifier = ">=0.15.0" },
+    { name = "typing-extensions", specifier = ">=4.15.0" },
     { name = "websocket-client", specifier = ">=1.6.0" },
     { name = "websockets", specifier = ">=13.0" },
 ]
