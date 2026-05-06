@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import logging
-from typing import Literal, Protocol, cast, runtime_checkable
+from typing import Literal, Protocol, cast
 
 import torch
 import torch.nn as nn
@@ -15,8 +14,6 @@ from glp.ppo.advantage import compute_advantage, compute_delta_lambda
 from glp.ppo.diff_horde import diff_horde_delta_lambda, diff_horde_update_phi_bar_agents_
 
 __all__ = ["PPOCriticLoss", "PPOCriticLossConfig", "PPOCriticRuntime"]
-
-logger = logging.getLogger(__name__)
 
 
 class PPOCriticLossConfig(LossConfig):
@@ -47,16 +44,9 @@ class PPOCriticLossConfig(LossConfig):
     agent_slot_ids_key: str = "agent_slot_ids"
 
 
-@runtime_checkable
 class PPOCriticRuntime(TrainingContext, Protocol):
     total_agents: int
     avg_reward: Tensor
-
-
-def _require_runtime(context: TrainingContext) -> PPOCriticRuntime:
-    if not isinstance(context, PPOCriticRuntime):
-        raise RuntimeError("PPOCriticLoss requires a runtime context with total_agents and avg_reward")
-    return context
 
 
 class PPOCriticLoss(Loss):
@@ -100,14 +90,19 @@ class PPOCriticLoss(Loss):
             return {self.cfg.values_key, self.cfg.h_values_key}
         return {self.cfg.values_key}
 
-    def on_rollout_start(self, context: TrainingContext | None = None) -> None:
-        if context is None:
-            raise RuntimeError("PPOCriticLoss.on_rollout_start requires runtime context")
-        self._ensure_reward_phi_bar_agentF(runtime=_require_runtime(context))
+    def on_rollout_start(self, context: PPOCriticRuntime) -> None:
+        expected = (int(context.total_agents), 1)
+        if self.reward_phi_bar_agentF.shape != expected or self.reward_phi_bar_agentF.device != self.device:
+            self.reward_phi_bar_agentF = (
+                context.avg_reward.to(device=self.device, dtype=torch.float32).reshape(expected).clone()
+            )
 
-    def run_rollout_postprocess(self, td: TensorDict, context: TrainingContext) -> None:
-        runtime = _require_runtime(context)
-        self._ensure_reward_phi_bar_agentF(runtime=runtime)
+    def run_rollout_postprocess(self, td: TensorDict, context: PPOCriticRuntime) -> None:
+        expected = (int(context.total_agents), 1)
+        if self.reward_phi_bar_agentF.shape != expected or self.reward_phi_bar_agentF.device != self.device:
+            self.reward_phi_bar_agentF = (
+                context.avg_reward.to(device=self.device, dtype=torch.float32).reshape(expected).clone()
+            )
 
         agent_ids = td[self.cfg.agent_slot_ids_key].squeeze(-1).to(dtype=torch.long)
         rewards = (
@@ -140,10 +135,12 @@ class PPOCriticLoss(Loss):
             updated_baseline_b = torch.zeros_like(rewards.squeeze(-1))
             td[self.cfg.reward_baseline_key] = updated_baseline_b.detach()
 
-        self._sync_avg_reward_state(runtime=runtime, agent_ids=agent_ids, baseline_b=updated_baseline_b)
+        avg_reward = context.avg_reward.to(device=self.device, dtype=torch.float32).reshape(int(context.total_agents))
+        avg_reward[agent_ids] = updated_baseline_b
+        context.avg_reward = avg_reward
 
-    def run_train(self, step: LossTrainInput, context: TrainingContext) -> LossStepResult:
-        _ = _require_runtime(context)
+    def run_train(self, step: LossTrainInput, context: PPOCriticRuntime) -> LossStepResult:
+        _ = context
         minibatch = step.minibatch_td
         if minibatch.batch_size.numel() == 0:
             return LossStepResult(loss=self._zero(), shared_td=step.shared_td)
@@ -281,37 +278,6 @@ class PPOCriticLoss(Loss):
             shared_td=step.shared_td,
             metrics={"value_loss": float(v_loss.item())},
         )
-
-    def _sync_avg_reward_state(self, *, runtime: PPOCriticRuntime, agent_ids: Tensor, baseline_b: Tensor) -> None:
-        total_agents = int(runtime.total_agents)
-        avg_reward = runtime.avg_reward
-        if isinstance(avg_reward, Tensor) and avg_reward.numel() == total_agents:
-            avg_reward = avg_reward.to(device=self.device, dtype=torch.float32)
-        else:
-            avg_reward = torch.full((total_agents,), torch.nan, device=self.device, dtype=torch.float32)
-        avg_reward[agent_ids] = baseline_b
-        runtime.avg_reward = avg_reward
-
-    def _ensure_reward_phi_bar_agentF(self, *, runtime: PPOCriticRuntime) -> None:
-        total_agents = int(runtime.total_agents)
-        expected = (total_agents, 1)
-        if self.reward_phi_bar_agentF.shape == expected and self.reward_phi_bar_agentF.device == self.device:
-            return
-
-        avg_reward = runtime.avg_reward
-        if isinstance(avg_reward, Tensor) and avg_reward.numel() == total_agents:
-            baseline = avg_reward.to(device=self.device, dtype=torch.float32).reshape(-1, 1).clone()
-        else:
-            baseline = torch.full(expected, torch.nan, device=self.device, dtype=torch.float32)
-
-        if self.reward_phi_bar_agentF.numel() not in (0, total_agents):
-            logger.warning(
-                "PPOCriticLoss reward baseline shape mismatch during restore: expected %s, got %s. "
-                "Reinitializing from current runtime state.",
-                expected,
-                tuple(self.reward_phi_bar_agentF.shape),
-            )
-        self.reward_phi_bar_agentF = baseline
 
     def _ensure_advantages_pg(self, step: LossTrainInput) -> None:
         if self.cfg.advantages_pg_key in step.shared_td:

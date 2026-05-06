@@ -1,6 +1,5 @@
 from types import SimpleNamespace
 
-import glp.ema.loss as ema_module
 import pytest
 import torch
 from glp.core.loss import LossScalars, LossTrainInput
@@ -14,14 +13,26 @@ class _Spec:
 
 
 class DummyEMAPolicy(torch.nn.Module):
-    def __init__(self, *, weight: float, prediction_key: str = "EMA_pred_output_2") -> None:
+    def __init__(
+        self,
+        *,
+        weight: float,
+        prediction_key: str = "EMA_pred_output_2",
+        batch_key: str = "batch",
+        bptt_key: str = "bptt",
+    ) -> None:
         super().__init__()
         self.linear = torch.nn.Linear(1, 1, bias=False)
         self.prediction_key = prediction_key
+        self.batch_key = batch_key
+        self.bptt_key = bptt_key
+        self.forward_metadata: list[tuple[int, int]] = []
         with torch.no_grad():
             self.linear.weight.fill_(weight)
 
     def forward(self, td: TensorDict) -> TensorDict:
+        if self.batch_key in td and self.bptt_key in td:
+            self.forward_metadata.append((int(td[self.batch_key][0].item()), int(td[self.bptt_key][0].item())))
         td[self.prediction_key] = self.linear(td["obs"].to(dtype=torch.float32))
         return td
 
@@ -94,10 +105,9 @@ def test_ema_declares_policy_dependencies() -> None:
     assert loss.required_policy_output_keys() == {"EMA_pred_output_2"}
 
 
-def test_ema_uses_configurable_prediction_and_metadata_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ema_uses_configurable_prediction_and_metadata_keys() -> None:
     prediction_key = "ema_pred"
     metric_key = "ema_loss"
-    policy = DummyEMAPolicy(weight=2.0, prediction_key=prediction_key)
     cfg = EMALossConfig(
         decay=0.5,
         loss_coef=1.0,
@@ -106,19 +116,17 @@ def test_ema_uses_configurable_prediction_and_metadata_keys(monkeypatch: pytest.
         bptt_key="seq_bptt",
         mse_metric_key=metric_key,
     )
+    policy = DummyEMAPolicy(
+        weight=2.0,
+        prediction_key=prediction_key,
+        batch_key=cfg.batch_key,
+        bptt_key=cfg.bptt_key,
+    )
     loss = EMALoss(device=torch.device("cpu"), cfg=cfg, policy=policy)
     step = _make_step(policy)
-    metadata_keys: list[tuple[str, str]] = []
-
-    original_ensure_sequence_metadata = ema_module._ensure_sequence_metadata
-
-    def record_metadata_keys(*args, **kwargs):
-        metadata_keys.append((kwargs["batch_key"], kwargs["bptt_key"]))
-        return original_ensure_sequence_metadata(*args, **kwargs)
-
-    monkeypatch.setattr(ema_module, "_ensure_sequence_metadata", record_metadata_keys)
 
     result = loss.run_train(step, _make_context())
 
     assert metric_key in result.metrics
-    assert metadata_keys == [("seq_batch", "seq_bptt"), ("seq_batch", "seq_bptt")]
+    assert isinstance(loss.target_model, DummyEMAPolicy)
+    assert loss.target_model.forward_metadata == [(1, 2)]

@@ -7,7 +7,6 @@ from typing import Any, Mapping, Protocol, cast
 import torch
 import torch.nn as nn
 from pydantic import Field
-from tensordict import TensorDict
 from torch import Tensor
 from torch.nn import functional as F
 
@@ -27,40 +26,6 @@ class EMALossConfig(LossConfig):
 
 class _SupportsAgentExperienceSpec(Protocol):
     def get_agent_experience_spec(self) -> Any: ...
-
-
-def _infer_tensordict_device(td: TensorDict) -> torch.device:
-    device = td.device
-    if device is not None:
-        return device
-
-    for key in td.keys():
-        value = td[key]
-        if isinstance(value, Tensor):
-            return value.device
-
-    raise ValueError("TensorDict has no device and contains no tensors to infer device from")
-
-
-def _ensure_sequence_metadata(
-    td: TensorDict,
-    *,
-    batch_size: int,
-    time_steps: int,
-    batch_key: str,
-    bptt_key: str,
-) -> None:
-    needs_batch = batch_key not in td.keys()
-    needs_bptt = bptt_key not in td.keys()
-    if not (needs_batch or needs_bptt):
-        return
-
-    device = _infer_tensordict_device(td)
-    total = batch_size * time_steps
-    if needs_batch:
-        td.set(batch_key, torch.full((total,), batch_size, dtype=torch.long, device=device))
-    if needs_bptt:
-        td.set(bptt_key, torch.full((total,), time_steps, dtype=torch.long, device=device))
 
 
 class EMALoss(Loss):
@@ -87,28 +52,24 @@ class EMALoss(Loss):
 
         batch_size, time_steps = step.train_td.batch_size
         train_td = step.train_td.reshape(batch_size * time_steps)
-        _ensure_sequence_metadata(
-            train_td,
-            batch_size=batch_size,
-            time_steps=time_steps,
-            batch_key=self.cfg.batch_key,
-            bptt_key=self.cfg.bptt_key,
-        )
-
         pred_flat: Tensor = train_td[self.cfg.prediction_key].to(dtype=torch.float32)
-        policy_spec = self._policy_with_experience_spec().get_agent_experience_spec()
+
+        total = batch_size * time_steps
+        sequence_metadata = {
+            self.cfg.batch_key: torch.full((total,), batch_size, dtype=torch.long, device=pred_flat.device),
+            self.cfg.bptt_key: torch.full((total,), time_steps, dtype=torch.long, device=pred_flat.device),
+        }
+        for key, value in sequence_metadata.items():
+            train_td.set(key, value)
+
+        policy_spec = cast(_SupportsAgentExperienceSpec, self.policy).get_agent_experience_spec()
         target_td = train_td.select(*policy_spec.keys(include_nested=True)).clone()
-        _ensure_sequence_metadata(
-            target_td,
-            batch_size=batch_size,
-            time_steps=time_steps,
-            batch_key=self.cfg.batch_key,
-            bptt_key=self.cfg.bptt_key,
-        )
+        for key, value in sequence_metadata.items():
+            target_td.set(key, value)
 
         with torch.no_grad():
-            assert self.target_model is not None
-            target_td = self.target_model(target_td)
+            target_model = cast(nn.Module, self.target_model)
+            target_td = target_model(target_td)
             target_pred_flat: Tensor = target_td[self.cfg.prediction_key].to(dtype=torch.float32)
 
         loss = F.mse_loss(pred_flat, target_pred_flat) * self.cfg.loss_coef
@@ -120,12 +81,12 @@ class EMALoss(Loss):
 
     def update_target_model(self) -> None:
         self._ensure_target_model()
-        source_policy = self._require_policy()
-        assert self.target_model is not None
+        source_policy = cast(nn.Module, self.policy)
+        target_model = cast(nn.Module, self.target_model)
 
         with torch.no_grad():
             for target_param, online_param in zip(
-                self.target_model.parameters(),
+                target_model.parameters(),
                 source_policy.parameters(),
                 strict=True,
             ):
@@ -135,7 +96,7 @@ class EMALoss(Loss):
         if self.target_model is not None:
             return
 
-        source_policy = self._require_policy()
+        source_policy = cast(nn.Module, self.policy)
         self.target_model = copy.deepcopy(source_policy).to(self.device)
         self.target_model.train(source_policy.training)
         for param in self.target_model.parameters():
@@ -155,8 +116,8 @@ class EMALoss(Loss):
 
         if "target_model" in state_dict:
             self._ensure_target_model()
-            assert self.target_model is not None
-            target_missing, target_unexpected = self.target_model.load_state_dict(
+            target_model = cast(nn.Module, self.target_model)
+            target_missing, target_unexpected = target_model.load_state_dict(
                 state_dict["target_model"],
                 strict=False,
             )
@@ -172,11 +133,3 @@ class EMALoss(Loss):
             raise RuntimeError(f"Error loading loss state dict: {missing_msg}{separator}{unexpected_msg}")
 
         return missing_keys, unexpected_keys
-
-    def _require_policy(self) -> nn.Module:
-        if self.policy is None:
-            raise RuntimeError("EMALoss requires an attached policy")
-        return self.policy
-
-    def _policy_with_experience_spec(self) -> _SupportsAgentExperienceSpec:
-        return cast(_SupportsAgentExperienceSpec, self._require_policy())

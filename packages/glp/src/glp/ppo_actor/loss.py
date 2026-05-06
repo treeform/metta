@@ -106,16 +106,18 @@ class PPOActorLoss(Loss):
         new_logprob = step.train_td[self.cfg.log_prob_key].reshape(old_logprob.shape)
         entropy: Tensor = step.train_td[self.cfg.entropy_key]
 
-        importance_sampling_ratio = None
         if (
             self.cfg.importance_sampling_ratio_key is not None
-            and self.cfg.importance_sampling_ratio_key in step.shared_td.keys()
+            and self.cfg.importance_sampling_ratio_key in step.shared_td
         ):
             importance_sampling_ratio = step.shared_td[self.cfg.importance_sampling_ratio_key]
+        else:
+            logratio = torch.clamp(new_logprob - old_logprob, -10, 10)
+            importance_sampling_ratio = logratio.exp()
 
-        if self.cfg.advantages_pg_key in step.shared_td.keys():
+        if self.cfg.advantages_pg_key in step.shared_td:
             advantages = step.shared_td[self.cfg.advantages_pg_key]
-        elif self.cfg.advantages_key in step.shared_td.keys():
+        elif self.cfg.advantages_key in step.shared_td:
             advantages = step.shared_td[self.cfg.advantages_key]
         else:
             raise RuntimeError(
@@ -126,12 +128,15 @@ class PPOActorLoss(Loss):
         advantages = normalize_advantage_distributed(advantages.detach(), self.cfg.norm_adv)
         advantages = step.shared_td[self.cfg.priority_weights_key] * advantages
 
-        pg_loss, importance_sampling_ratio, approx_kl, clipfrac = self._ppo_policy_loss(
-            advantages=advantages,
-            old_logprob=old_logprob,
-            new_logprob=new_logprob,
-            ratio=importance_sampling_ratio,
+        pg_loss1 = -advantages * importance_sampling_ratio
+        pg_loss2 = -advantages * torch.clamp(
+            importance_sampling_ratio,
+            1 - float(self.cfg.clip_coef),
+            1 + float(self.cfg.clip_coef),
         )
+        pg_loss = torch.max(pg_loss1, pg_loss2).mean()
+        approx_kl = ((importance_sampling_ratio - 1) - (new_logprob - old_logprob)).mean()
+        clipfrac = ((importance_sampling_ratio - 1.0).abs() > float(self.cfg.clip_coef)).float().mean()
         entropy_loss = entropy.mean()
         total_loss = float(self.cfg.loss_coef) * pg_loss - float(self.cfg.ent_coef) * entropy_loss
 
@@ -163,31 +168,6 @@ class PPOActorLoss(Loss):
             },
             stop_update_epoch=stop_update_epoch,
         )
-
-    def _ppo_policy_loss(
-        self,
-        *,
-        advantages: Tensor,
-        old_logprob: Tensor,
-        new_logprob: Tensor,
-        ratio: Tensor | None = None,
-    ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-        if ratio is None:
-            logratio = torch.clamp(new_logprob - old_logprob, -10, 10)
-            ratio = logratio.exp()
-
-        pg_loss1 = -advantages * ratio
-        pg_loss2 = -advantages * torch.clamp(
-            ratio,
-            1 - float(self.cfg.clip_coef),
-            1 + float(self.cfg.clip_coef),
-        )
-        pg_loss = torch.max(pg_loss1, pg_loss2).mean()
-
-        logratio_metric = new_logprob - old_logprob
-        approx_kl = ((ratio - 1) - logratio_metric).mean()
-        clipfrac = ((ratio - 1.0).abs() > float(self.cfg.clip_coef)).float().mean()
-        return pg_loss, ratio, approx_kl, clipfrac
 
     def _zero(self) -> Tensor:
         return torch.tensor(0.0, device=self.device, dtype=torch.float32)
