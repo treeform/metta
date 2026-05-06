@@ -169,8 +169,9 @@ processes:
         host: ${SERVER_HOST}
         port: ${SERVER_PORT}
         path: /whoami
-      initial_delay_seconds: 2
+      initial_delay_seconds: 5
       period_seconds: 2
+      failure_threshold: 15
 
   # ===========================================================================
   # JOB WATCHER
