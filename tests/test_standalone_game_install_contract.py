@@ -94,7 +94,7 @@ def test_bitworld_extra_installs_external_env_package() -> None:
 
 
 def test_episode_runner_dockerfiles_build_bitworld_default_branch() -> None:
-    nim_dependencies = "nimble install -y pixie jsony zippy webby crunchy"
+    bitworld_dependency_install = "nimble install -y --depsOnly"
 
     for path in [
         REPO_ROOT / "packages" / "cogames" / "Dockerfile.episode_runner",
@@ -105,7 +105,7 @@ def test_episode_runner_dockerfiles_build_bitworld_default_branch() -> None:
         assert f"ARG MUMMY_REF={BITWORLD_MUMMY_REF}" in dockerfile
         assert f"git clone {BITWORLD_MUMMY_SOURCE} /tmp/mummy" in dockerfile
         assert "cd /tmp/mummy && git checkout ${MUMMY_REF} && \\\n    nimble install -y && \\" in dockerfile
-        assert nim_dependencies in dockerfile
+        assert bitworld_dependency_install in dockerfile
         assert "cp among_them/*.png among_them/*.aseprite among_them/*.json /opt/bitworld/among_them/" in dockerfile
         assert "mkdir -p /opt/bitworld/among_them /opt/bitworld/clients/data" in dockerfile
         assert "cp clients/data/*.png /opt/bitworld/clients/data/" in dockerfile
