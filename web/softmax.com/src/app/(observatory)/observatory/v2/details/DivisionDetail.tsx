@@ -32,6 +32,7 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
   const [roundsLoading, setRoundsLoading] = useState(true);
   const [roundsRefreshKey, setRoundsRefreshKey] = useState(0);
   const [hideFailed, setHideFailed] = useState(false);
+  const [showOnlyMine, setShowOnlyMine] = useState(false);
 
   const division = data.divisions.find((d) => d.id === divisionId);
   const league = division
@@ -93,11 +94,11 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
   );
   const allRounds = roundsPage?.entries ?? [];
   const filteredRounds = useMemo(() => {
-    if (myRoundIds.size > 0) {
+    if (showOnlyMine && myRoundIds.size > 0) {
       return allRounds.filter((r) => myRoundIds.has(r.id));
     }
     return allRounds;
-  }, [allRounds, myRoundIds]);
+  }, [allRounds, myRoundIds, showOnlyMine]);
   const displayedRoundCount = filteredRounds.length;
   const totalRounds = roundsPage?.total_count ?? 0;
   const commissionerDescription = division.commissioner_description;
@@ -295,12 +296,21 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
                 Rounds
               </h2>
               <span className="text-[11.5px] text-[var(--fg-muted)]">
-                {myRoundIds.size > 0
+                {showOnlyMine && myRoundIds.size > 0
                   ? `${displayedRoundCount} of ${totalRounds}`
                   : `${totalRounds} total`}
               </span>
             </div>
             <div className="flex items-center gap-3">
+              {myRoundIds.size > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowOnlyMine((v) => !v)}
+                  className="text-[11px] font-[var(--font-serif)] text-[var(--fg-muted)] italic transition-colors hover:text-[var(--fg)]"
+                >
+                  {showOnlyMine ? "view all" : "only you"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setHideFailed((h) => !h)}
