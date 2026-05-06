@@ -263,7 +263,13 @@ function LeagueCardsPanel({
         best.set(key, m);
       }
     }
+    const sevenDaysAgo = new Date(
+      Date.now() - 7 * 24 * 60 * 60 * 1000,
+    ).toISOString();
     for (const m of best.values()) {
+      const lastRound = divisionLastCompleted.get(m.division.id);
+      const recencyDate = lastRound ?? m.created_at;
+      if (recencyDate < sevenDaysAgo) continue;
       result.push({
         league: m.league,
         variant: "ranked",
@@ -305,16 +311,7 @@ function LeagueCardsPanel({
 
       const aTime = lastCompletedAt(a);
       const bTime = lastCompletedAt(b);
-      const aScored = aTime !== "";
-      const bScored = bTime !== "";
-      if (aScored !== bScored) return aScored ? -1 : 1;
-      if (aScored && bScored && aTime !== bTime) {
-        return bTime > aTime ? 1 : -1;
-      }
-
-      const aName = policyNameOf(a) ?? "";
-      const bName = policyNameOf(b) ?? "";
-      if (aName !== bName) return aName.localeCompare(bName);
+      if (aTime !== bTime) return bTime > aTime ? 1 : -1;
 
       return a.league.name.localeCompare(b.league.name);
     });
