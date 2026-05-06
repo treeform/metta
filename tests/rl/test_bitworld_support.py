@@ -280,8 +280,8 @@ from gymnasium import spaces
 SCREEN_WIDTH = 2
 SCREEN_HEIGHT = 2
 FRAME_PIXELS = SCREEN_WIDTH * SCREEN_HEIGHT
-STATE_FEATURES = 3
-OBSERVATION_MODES = {"pixels", "state"}
+SPRITE_PLAYER_FEATURES = 3
+OBSERVATION_MODES = {"pixels", "sprite_player"}
 ACTION_MASKS = np.asarray(
     [
         0,
@@ -365,7 +365,7 @@ def get_env_spec(name: str) -> EnvironmentSpec:
         server_players=5,
         frame_stack=1,
         action_repeat=1,
-        observation_mode="state",
+        observation_mode="sprite_player",
     )
 
 
@@ -411,7 +411,7 @@ class BitWorldVecEnv:
         self.frame_stack = frame_stack
         self.observation_mode = observation_mode
         self.base_seed = base_seed
-        obs_features = FRAME_PIXELS if observation_mode == "pixels" else STATE_FEATURES
+        obs_features = FRAME_PIXELS if observation_mode == "pixels" else SPRITE_PLAYER_FEATURES
         self.single_observation_space = spaces.Box(
             low=0,
             high=15 if observation_mode == "pixels" else 255,
@@ -528,7 +528,7 @@ def test_bitworld_among_them_factory_uses_native_puffer_interface(tmp_path: Path
         ]
 
 
-def test_bitworld_among_them_factory_supports_state_observations(tmp_path: Path) -> None:
+def test_bitworld_among_them_factory_supports_sprite_player_observations(tmp_path: Path) -> None:
     repo_path = _write_fake_bitworld_repo(tmp_path)
 
     with closing(
@@ -543,7 +543,7 @@ def test_bitworld_among_them_factory_supports_state_observations(tmp_path: Path)
         assert observations.shape == (5, 3)
         assert observations.dtype == np.uint8
         assert env.single_observation_space.shape == (3,)
-        assert env.policy_env_info.observation_kind == "box"
+        assert env.policy_env_info.observation_kind == "sprite_player"
         assert env.policy_env_info.observation_shape == (3,)
         assert env.policy_env_info.observation_dtype == "uint8"
         assert env.policy_env_info.observation_low == 0
@@ -612,7 +612,7 @@ def test_inspect_external_env_supports_bitworld_among_them(tmp_path: Path) -> No
     assert env_info.policy_env_info.observation_shape == (2, 2, 2)
 
 
-def test_inspect_external_env_supports_bitworld_state_observations(tmp_path: Path) -> None:
+def test_inspect_external_env_supports_bitworld_sprite_player_observations(tmp_path: Path) -> None:
     repo_path = _write_fake_bitworld_repo(tmp_path)
 
     env_info = inspect_external_env(
@@ -629,7 +629,7 @@ def test_inspect_external_env_supports_bitworld_state_observations(tmp_path: Pat
     assert tuple(env_info.single_observation_space.shape) == (3,)
     assert isinstance(env_info.single_action_space, gym_spaces.Discrete)
     assert int(env_info.single_action_space.n) == 27
-    assert env_info.policy_env_info.observation_kind == "box"
+    assert env_info.policy_env_info.observation_kind == "sprite_player"
     assert env_info.policy_env_info.observation_shape == (3,)
     assert env_info.policy_env_info.observation_high == 255
 
@@ -703,7 +703,7 @@ def test_bitworld_recipe_uses_metta_training_defaults_with_alternate_game_config
 
     assert tool.training_env.external is not None
     assert tool.training_env.external.kwargs["config_path"] == config_path
-    assert tool.training_env.external.kwargs["observation_mode"] == "state"
+    assert tool.training_env.external.kwargs["observation_mode"] == "sprite_player"
     architecture = tool.policy_assets["learner0"].architecture
     assert isinstance(architecture, BitWorldPufferConfig)
     assert architecture.hidden_size == 256
@@ -758,7 +758,7 @@ def test_bitworld_pufferlib_train_accepts_alternate_game_config(tmp_path: Path) 
     assert architecture.hidden_size == 256
 
 
-def test_bitworld_puffer_policy_supports_state_and_pixels(tmp_path: Path) -> None:
+def test_bitworld_puffer_policy_supports_sprite_player_and_pixels(tmp_path: Path) -> None:
     repo_path = _write_fake_bitworld_repo(tmp_path)
     config = BitWorldPufferConfig(hidden_size=32)
     pixel_env_info = PolicyEnvInterface.from_spaces(
@@ -800,3 +800,12 @@ def test_bitworld_puffer_policy_supports_state_and_pixels(tmp_path: Path) -> Non
         assert td["values"].shape == (batch_size,)
         assert td["h_values"].shape == (batch_size,)
         assert td["actions"].shape == (batch_size,)
+
+    box_env_info = PolicyEnvInterface.from_spaces(
+        observation_space=gym_spaces.Box(low=0, high=15, shape=PACKED_FRAME_SHAPE, dtype=np.uint8),
+        action_space=gym_spaces.Discrete(27),
+        num_agents=1,
+        action_names=bitworld_action_names(),
+    )
+    with pytest.raises(ValueError, match="pixels and sprite_player"):
+        config.make_policy(box_env_info)

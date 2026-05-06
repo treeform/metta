@@ -48,12 +48,12 @@ class BitWorldPufferPolicy(Policy):
             with torch.no_grad():
                 sample = torch.zeros(1, frame_stack, height, width)
                 encoded_size = int(self.encoder(sample).shape[1])
-        elif policy_env_info.observation_kind == "box":
+        elif policy_env_info.observation_kind == "sprite_player":
             self.encoder = nn.Flatten()
             encoded_size = math.prod(self.obs_shape)
         else:
             raise ValueError(
-                "BitWorldPufferPolicy supports only pixels and box observations, "
+                "BitWorldPufferPolicy supports only pixels and sprite_player observations, "
                 f"got {policy_env_info.observation_kind!r}"
             )
 

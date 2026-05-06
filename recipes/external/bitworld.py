@@ -28,7 +28,7 @@ DEFAULT_TOTAL_TIMESTEPS = 50_000
 DEFAULT_EPISODE_STEPS = 512
 DEFAULT_FRAME_STACK = 1
 DEFAULT_ACTION_REPEAT = 1
-DEFAULT_OBSERVATION_MODE = "state"
+DEFAULT_OBSERVATION_MODE = "sprite_player"
 DEFAULT_BPTT_HORIZON = 64
 DEFAULT_MINIBATCH_SIZE = 512
 DEFAULT_LEARNING_RATE = 0.001
@@ -54,6 +54,11 @@ def train(
 ):
     game_config = load_bitworld_game_config(bitworld_repo_path, config_path)
 
+    if isinstance(policy_architecture, str):
+        policy_architecture = get_architecture(policy_architecture)
+    if policy_architecture is None:
+        policy_architecture = BitWorldPufferConfig(hidden_size=DEFAULT_HIDDEN_SIZE)
+
     env_kwargs = {
         "repo_path": bitworld_repo_path,
         "config_path": config_path,
@@ -69,11 +74,6 @@ def train(
         kwargs=env_kwargs,
         action_names=BITWORLD_ACTION_NAMES,
     )
-    if isinstance(policy_architecture, str):
-        policy_architecture = get_architecture(policy_architecture)
-    if policy_architecture is None:
-        policy_architecture = BitWorldPufferConfig(hidden_size=DEFAULT_HIDDEN_SIZE)
-
     total_agents = num_envs * game_config.min_players
     batch_size = total_agents * DEFAULT_BPTT_HORIZON
     trainer_cfg = TrainerConfig(

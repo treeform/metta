@@ -61,6 +61,7 @@ def test_episode_runner_docker_installs_cogames_neural_from_wheel() -> None:
 
     assert '"${COGAMES_WHEEL}[neural]"' in dockerfile
     assert '"cogames[neural]==${COGAMES_VERSION}"' in dockerfile
+    assert "neural,bitworld" not in dockerfile
     assert "--find-links /ctx" in dockerfile
 
 

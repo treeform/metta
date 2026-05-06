@@ -75,7 +75,8 @@ import numpy as np
 
 SCREEN_WIDTH = 2
 SCREEN_HEIGHT = 2
-STATE_FEATURES = 3
+SPRITE_PLAYER_FEATURES = 3
+OBSERVATION_MODES = {"pixels", "sprite_player"}
 ACTION_MASKS = np.arange(27, dtype=np.uint8)
 DEFAULT_ACTION_REPEAT = 1
 AMONG_THEM_MAX_PLAYERS = 16

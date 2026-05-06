@@ -26,7 +26,6 @@ BITWORLD_PACKAGE_URI = "package://bitworld"
 DEFAULT_BITWORLD_CONFIG_PATH = "among_them/config.json"
 BITWORLD_ENV_NAME = "among_them"
 BITWORLD_FACTORY_PATH = "metta.rl.external_envs.bitworld.make_bitworld_puffer_env"
-BITWORLD_OBSERVATION_MODES = ("pixels", "state")
 
 
 class BitWorldGameConfig(BaseModel):
@@ -61,8 +60,13 @@ def resolve_bitworld_config_path(
 
 @lru_cache(maxsize=None)
 def _load_bitworld_module(repo_path: str) -> ModuleType:
-    module_path = resolve_bitworld_repo_path(repo_path) / "pufferlib" / "bitworld_pufferlib.py"
-    module_name = f"metta_bitworld_pufferlib_{hashlib.sha1(str(module_path).encode()).hexdigest()[:12]}"
+    root = resolve_bitworld_repo_path(repo_path)
+    module_path = root / "pufferlib" / "bitworld_pufferlib.py"
+    repo_parent = str(root.parent)
+    if repo_parent not in sys.path:
+        sys.path.insert(0, repo_parent)
+    module_hash = hashlib.sha1(str(module_path).encode()).hexdigest()[:12]
+    module_name = f"bitworld.pufferlib.metta_bitworld_pufferlib_{module_hash}"
     spec = importlib.util.spec_from_file_location(module_name, module_path)
     if spec is None or spec.loader is None:
         raise ImportError(f"Could not load BitWorld PufferLib module from {module_path}")
@@ -106,7 +110,7 @@ class BitWorldPufferEnv(PufferEnv):
         max_episode_steps: int = 512,
         frame_stack: int = 1,
         action_repeat: int = 1,
-        observation_mode: Literal["pixels", "state"] = "state",
+        observation_mode: Literal["pixels", "sprite_player"] = "sprite_player",
         buf: dict[str, Any] | None = None,
         seed: int = 0,
     ) -> None:
@@ -118,13 +122,13 @@ class BitWorldPufferEnv(PufferEnv):
             raise ValueError(f"frame_stack must be >= 1, got {frame_stack}")
         if action_repeat < 1:
             raise ValueError(f"action_repeat must be >= 1, got {action_repeat}")
-        if observation_mode not in BITWORLD_OBSERVATION_MODES:
-            raise ValueError(f"observation_mode must be one of {BITWORLD_OBSERVATION_MODES}, got {observation_mode!r}")
 
         self._repo_path = resolve_bitworld_repo_path(repo_path)
-        self._config_path = resolve_bitworld_config_path(self._repo_path, config_path)
-        game_config = load_bitworld_game_config(self._repo_path, self._config_path)
+        game_config = load_bitworld_game_config(self._repo_path, config_path)
         self._bitworld = _load_bitworld_module(str(self._repo_path))
+        observation_modes = tuple(str(mode) for mode in self._bitworld.OBSERVATION_MODES)
+        if observation_mode not in observation_modes:
+            raise ValueError(f"observation_mode must be one of {observation_modes}, got {observation_mode!r}")
         self._spec = self._bitworld.with_server_players(game_config.game_id, game_config.min_players)
         self._num_envs = int(num_envs)
         self._agents_per_env = int(self._spec.server_players)
@@ -142,32 +146,25 @@ class BitWorldPufferEnv(PufferEnv):
             self._observation_shape = (self._frame_stack, self._screen_height, self._screen_width)
             self._observation_high = 15
         else:
-            self._observation_shape = (self._frame_stack * int(self._bitworld.STATE_FEATURES),)
+            self._observation_shape = (self._frame_stack * int(self._bitworld.SPRITE_PLAYER_FEATURES),)
             self._observation_high = 255
         self._vecenv = None
         self.num_agents = self._num_envs * self._agents_per_env
-        if self._observation_mode == "pixels":
-            self._policy_env_info = PolicyEnvInterface(
-                action_names=list(BITWORLD_ACTION_NAMES),
-                num_agents=self.num_agents,
-                observation_shape=self._observation_shape,
-                egocentric_shape=(self._screen_height, self._screen_width),
-                observation_kind="pixels",
-                observation_dtype="uint8",
-                observation_low=0,
-                observation_high=self._observation_high,
-            )
-        else:
-            self._policy_env_info = PolicyEnvInterface(
-                action_names=list(BITWORLD_ACTION_NAMES),
-                num_agents=self.num_agents,
-                observation_shape=self._observation_shape,
-                egocentric_shape=(1, self._observation_shape[0]),
-                observation_kind="box",
-                observation_dtype="uint8",
-                observation_low=0,
-                observation_high=self._observation_high,
-            )
+        egocentric_shape = (
+            (self._screen_height, self._screen_width)
+            if self._observation_mode == "pixels"
+            else (1, self._observation_shape[0])
+        )
+        self._policy_env_info = PolicyEnvInterface(
+            action_names=list(BITWORLD_ACTION_NAMES),
+            num_agents=self.num_agents,
+            observation_shape=self._observation_shape,
+            egocentric_shape=egocentric_shape,
+            observation_kind=self._observation_mode,
+            observation_dtype="uint8",
+            observation_low=0,
+            observation_high=self._observation_high,
+        )
 
         self.single_observation_space = _BOX(
             low=0,
@@ -226,10 +223,13 @@ class BitWorldPufferEnv(PufferEnv):
 
         if native_shape != self._observation_shape:
             raise ValueError(
-                f"BitWorld state observation shape mismatch: expected {self._observation_shape}, got {native_shape}"
+                f"BitWorld {self._observation_mode} observation shape mismatch: "
+                f"expected {self._observation_shape}, got {native_shape}"
             )
         if native_high != self._observation_high:
-            raise ValueError(f"BitWorld state observation high mismatch: expected 255, got {native_high}")
+            raise ValueError(
+                f"BitWorld {self._observation_mode} observation high mismatch: expected 255, got {native_high}"
+            )
 
     def _ensure_vecenv(self) -> None:
         if self._vecenv is None:
@@ -289,7 +289,7 @@ def make_bitworld_puffer_env(
     max_episode_steps: int = 512,
     frame_stack: int = 1,
     action_repeat: int = 1,
-    observation_mode: Literal["pixels", "state"] = "state",
+    observation_mode: Literal["pixels", "sprite_player"] = "sprite_player",
     buf: dict[str, Any] | None = None,
     seed: int = 0,
 ) -> BitWorldPufferEnv:
@@ -310,7 +310,6 @@ __all__ = [
     "BITWORLD_AMONG_THEM_PLAYER_COUNT",
     "BITWORLD_ENV_NAME",
     "BITWORLD_FACTORY_PATH",
-    "BITWORLD_OBSERVATION_MODES",
     "BITWORLD_PACKAGE_URI",
     "BitWorldGameConfig",
     "BitWorldPufferEnv",
