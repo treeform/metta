@@ -288,7 +288,7 @@ const DETAILS: DetailConfig[] = [
     type: "episode-request",
     tab: "episode-requests",
     component: (id) => <EpisodeRequestDetail requestId={id} />,
-    title: () => "Episode",
+    title: () => "XP Request",
   },
   {
     type: "player",
