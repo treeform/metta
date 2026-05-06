@@ -1,6 +1,5 @@
 """Statistics processing helpers and policy-evaluator logging."""
 
-import logging
 from collections import defaultdict
 from typing import Any
 
@@ -12,121 +11,74 @@ from mettagrid.profiling.stopwatch import Stopwatch
 from mettagrid.util.dict_utils import unroll_nested_dict
 from pufferlib.stats import environment_stats_from_rollout_stats
 
-logger = logging.getLogger(__name__)
 _PER_AGENT_INFO_ROWS_KEY = "_per_agent_infos"
 
 
-def _ordered_per_agent_info_rows(per_agent_infos: Any) -> list[dict[str, Any]]:
-    if isinstance(per_agent_infos, list):
-        return [row for row in per_agent_infos if isinstance(row, dict)]
-    if isinstance(per_agent_infos, dict):
-
-        def _sort_key(key: Any) -> tuple[int, int | str]:
-            if isinstance(key, int):
-                return (0, key)
-            key_str = str(key)
-            if key_str.isdigit():
-                return (0, int(key_str))
-            return (1, key_str)
-
-        ordered_keys = sorted(per_agent_infos, key=_sort_key)
-        return [row for key in ordered_keys if isinstance((row := per_agent_infos[key]), dict)]
-    return []
-
-
-def _with_aggregated_agent_step_info(info_row: dict[str, Any]) -> dict[str, Any]:
-    prepared = dict(info_row)
-    prepared.pop("per_agent", None)
-
-    per_agent_infos = prepared.pop(_PER_AGENT_INFO_ROWS_KEY, None)
-    if per_agent_infos is None or "agent" in prepared:
-        return prepared
-
-    aggregated_agent_stats: dict[str, list[float | int | bool]] = defaultdict(list)
-    for agent_row in _ordered_per_agent_info_rows(per_agent_infos):
-        for key, value in unroll_nested_dict(agent_row):
-            scalar = _coerce_numeric_rollout_value(value)
-            if scalar is None:
-                continue
-            aggregated_agent_stats[key].append(scalar)
-
-    if aggregated_agent_stats:
-        prepared["agent"] = {key: float(np.mean(values)) for key, values in aggregated_agent_stats.items()}
-    return prepared
-
-
-def _coerce_numeric_rollout_value(value: Any) -> float | int | bool | None:
-    """Convert supported rollout info values to numeric scalars.
-
-    The stats reporter only logs scalar metrics. Skip string payloads and
-    higher-rank arrays from external env info rather than letting them crash
-    the mean-reduction path later.
-    """
-
-    if torch.is_tensor(value):
-        if value.numel() != 1:
-            return None
-        value = value.detach().cpu().item()
-    elif isinstance(value, np.ndarray):
-        if value.size != 1 or value.dtype.kind not in "biufc":
-            return None
-        value = value.item()
-    elif isinstance(value, np.generic):
-        if value.dtype.kind not in "biufc":
-            return None
-        value = value.item()
-
-    if isinstance(value, (int, float, bool)):
-        return value
-    return None
-
-
-def _safe_numeric_mean(values: Any) -> float | np.ndarray | None:
-    """Compute a mean for numeric rollout stats, skipping unsupported types."""
-
-    try:
-        array = np.asarray(values)
-    except (TypeError, ValueError):
-        return None
-
-    if array.dtype.kind not in "biufc":
-        return None
-    return np.mean(array)
-
-
 def accumulate_rollout_stats(
-    raw_infos: list,
-    stats: dict[str, Any],
+    raw_infos: list[dict[str, Any]],
+    stats: dict[str, list[float | int | bool]],
 ) -> None:
     """Accumulate rollout statistics from info dictionaries."""
-    infos = defaultdict(list)
+    infos: dict[str, list[float | int | bool]] = defaultdict(list)
 
     # Batch process info dictionaries
-    for i in raw_infos:
-        if not isinstance(i, dict):
-            continue
-        prepared_info = _with_aggregated_agent_step_info(i)
+    for info_row in raw_infos:
+        prepared_info = dict(info_row)
+        prepared_info.pop("per_agent", None)
+
+        per_agent_infos = prepared_info.pop(_PER_AGENT_INFO_ROWS_KEY, None)
+        if per_agent_infos is not None and "agent" not in prepared_info:
+            if isinstance(per_agent_infos, dict):
+                ordered_keys = sorted(
+                    per_agent_infos,
+                    key=lambda key: ((0, int(key)) if isinstance(key, int) or str(key).isdigit() else (1, str(key))),
+                )
+                agent_rows = [per_agent_infos[key] for key in ordered_keys]
+            else:
+                agent_rows = per_agent_infos
+
+            aggregated_agent_stats: dict[str, list[float | int | bool]] = defaultdict(list)
+            for agent_row in agent_rows:
+                for key, value in unroll_nested_dict(agent_row):
+                    if torch.is_tensor(value):
+                        if value.numel() != 1:
+                            continue
+                        value = value.detach().cpu().item()
+                    elif isinstance(value, np.ndarray):
+                        if value.size != 1 or value.dtype.kind not in "biufc":
+                            continue
+                        value = value.item()
+                    elif isinstance(value, np.generic):
+                        if value.dtype.kind not in "biufc":
+                            continue
+                        value = value.item()
+
+                    if isinstance(value, (int, float, bool)):
+                        aggregated_agent_stats[key].append(value)
+
+            if aggregated_agent_stats:
+                prepared_info["agent"] = {key: float(np.mean(values)) for key, values in aggregated_agent_stats.items()}
+
         for k, v in unroll_nested_dict(prepared_info):
-            scalar = _coerce_numeric_rollout_value(v)
-            if scalar is None:
-                continue
-            infos[k].append(scalar)
+            if torch.is_tensor(v):
+                if v.numel() != 1:
+                    continue
+                v = v.detach().cpu().item()
+            elif isinstance(v, np.ndarray):
+                if v.size != 1 or v.dtype.kind not in "biufc":
+                    continue
+                v = v.item()
+            elif isinstance(v, np.generic):
+                if v.dtype.kind not in "biufc":
+                    continue
+                v = v.item()
+
+            if isinstance(v, (int, float, bool)):
+                infos[k].append(v)
 
     # Batch process stats
     for k, v in infos.items():
-        if isinstance(v, np.ndarray):
-            v = v.tolist()
-
-        if isinstance(v, list):
-            stats.setdefault(k, []).extend(v)
-        else:
-            if k not in stats:
-                stats[k] = v
-            else:
-                try:
-                    stats[k] += v
-                except TypeError:
-                    stats[k] = [stats[k], v]  # fallback: bundle as list
+        stats.setdefault(k, []).extend(v)
 
 
 def filter_movement_metrics(stats: dict[str, Any]) -> dict[str, Any]:
@@ -166,19 +118,16 @@ def filter_movement_metrics(stats: dict[str, Any]) -> dict[str, Any]:
 
 
 def process_training_stats(
-    raw_stats: dict[str, Any],
+    raw_stats: dict[str, list[float | int | bool]],
     losses_stats: dict[str, Any],
     experience: Experience,
 ) -> dict[str, Any]:
     """Process training statistics into a clean format."""
-    # Convert supported numeric lists to means.
+    # `accumulate_rollout_stats` is the normalization boundary: by the time
+    # stats reach this point every value is a non-empty numeric sequence.
     mean_stats = {}
     for key, values in raw_stats.items():
-        mean_value = _safe_numeric_mean(values)
-        if mean_value is None:
-            logger.debug("Skipping non-numeric rollout stat %s", key)
-            continue
-        mean_stats[key] = mean_value
+        mean_stats[key] = np.mean(values)
 
     # Get loss and experience statistics
     experience_stats = experience.stats()

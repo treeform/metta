@@ -8,7 +8,7 @@ from metta.rl.stats import accumulate_rollout_stats, process_training_stats
 
 
 def test_accumulate_rollout_stats_skips_non_numeric_info_values() -> None:
-    stats: dict[str, object] = {}
+    stats: dict[str, list[float | int | bool]] = {}
 
     accumulate_rollout_stats(
         [
@@ -28,14 +28,28 @@ def test_accumulate_rollout_stats_skips_non_numeric_info_values() -> None:
     assert stats["agent/score"] == [2]
 
 
-def test_process_training_stats_ignores_non_numeric_rollout_stats() -> None:
+def test_process_training_stats_uses_accumulated_numeric_rollout_stats() -> None:
+    stats: dict[str, list[float | int | bool]] = {}
+    accumulate_rollout_stats(
+        [
+            {
+                "card": "HA",
+                "episode_return": 1.0,
+                "agent": {"score": 1.0},
+                "game": {"task_progress": 0.0},
+            },
+            {
+                "card": "SK",
+                "episode_return": 5.0,
+                "agent": {"score": 3.0},
+                "game": {"task_progress": 4.0},
+            },
+        ],
+        stats,
+    )
+
     processed = process_training_stats(
-        raw_stats={
-            "card": ["HA", "SK"],
-            "episode_return": [1.0, 5.0],
-            "agent/score": [1.0, 3.0],
-            "game/task_progress": [0.0, 4.0],
-        },
+        raw_stats=stats,
         losses_stats={},
         experience=SimpleNamespace(stats=lambda: {"rewards": 0.5}),
     )
@@ -49,7 +63,7 @@ def test_process_training_stats_ignores_non_numeric_rollout_stats() -> None:
 
 
 def test_accumulate_rollout_stats_averages_embedded_per_agent_step_info() -> None:
-    stats: dict[str, object] = {}
+    stats: dict[str, list[float | int | bool]] = {}
 
     accumulate_rollout_stats(
         [
