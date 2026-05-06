@@ -6,7 +6,7 @@ from typing import Any, Dict, Tuple
 from metta.common.util.numpy_helpers import clean_numpy_types
 from metta.sweep.parameter_config import CategoricalParameterConfig, ParameterConfig
 from metta.sweep.protein import Protein
-from metta.sweep.protein_config import ProteinConfig
+from metta.sweep.protein_config import ProteinConfig, ProteinObservation
 
 logger = logging.getLogger(__name__)
 
@@ -25,38 +25,43 @@ class ProteinOptimizer:
         if config.method != "bayes":
             raise ValueError(f"Unsupported optimization method: {config.method}. Only 'bayes' is supported.")
 
-    def suggest(self, observations: list[dict[str, Any]], n_suggestions: int = 1) -> list[dict[str, Any]]:
+    def suggest(self, observations: list[ProteinObservation], n_suggestions: int = 1) -> list[dict[str, Any]]:
         """Generate hyperparameter suggestions."""
         if self._protein_numeric_dict is None:
             self._protein_numeric_dict = self._build_numeric_protein_dict_and_maps()
 
         protein_dict = self._protein_numeric_dict
-        protein_settings = self.config.settings.model_dump()
+        protein_settings = self.config.settings
 
         bayes_settings = {
-            "max_suggestion_cost": protein_settings.get("max_suggestion_cost", 3600),
-            "resample_frequency": protein_settings.get("resample_frequency", 0),
-            "num_random_samples": protein_settings.get("num_random_samples", 50),
-            "global_search_scale": protein_settings.get("global_search_scale", 1.0),
-            "random_suggestions": protein_settings.get("random_suggestions", 1024),
-            "suggestions_per_pareto": protein_settings.get("suggestions_per_pareto", 256),
-            "seed_with_search_center": protein_settings.get("seed_with_search_center", True),
-            "expansion_rate": protein_settings.get("expansion_rate", 0.25),
-            "acquisition_fn": protein_settings.get("acquisition_fn", "naive"),
-            "ucb_beta": protein_settings.get("ucb_beta", 2.0),
-            "randomize_acquisition": protein_settings.get("randomize_acquisition", False),
+            "max_suggestion_cost": protein_settings.max_suggestion_cost,
+            "resample_frequency": protein_settings.resample_frequency,
+            "num_random_samples": protein_settings.num_random_samples,
+            "global_search_scale": protein_settings.global_search_scale,
+            "random_suggestions": protein_settings.random_suggestions,
+            "suggestions_per_pareto": protein_settings.suggestions_per_pareto,
+            "seed_with_search_center": protein_settings.seed_with_search_center,
+            "expansion_rate": protein_settings.expansion_rate,
+            "acquisition_fn": protein_settings.acquisition_fn,
+            "ucb_beta": protein_settings.ucb_beta,
+            "randomize_acquisition": protein_settings.randomize_acquisition,
         }
 
         protein = Protein(protein_dict, **bayes_settings)
 
-        for obs in observations:
-            sugg = obs.get("suggestion", {})
-            encoded = self._encode_categoricals(sugg)
+        for observation in observations:
+            encoded: dict[str, Any] = {}
+            for key, value in observation.suggestion.items():
+                if key in self._categorical_maps:
+                    value_to_index, _ = self._categorical_maps[key]
+                    encoded[key] = int(value_to_index[value])
+                else:
+                    encoded[key] = value
             protein.observe(
                 hypers=encoded,
-                score=obs.get("score", 0.0),
-                cost=obs.get("cost", 0.0),
-                is_failure=bool(obs.get("is_failure", False)),
+                score=observation.score,
+                cost=observation.cost,
+                is_failure=observation.is_failure,
             )
 
         logger.info("Loaded %d observations into Protein optimizer", len(observations))
@@ -69,24 +74,24 @@ class ProteinOptimizer:
         suggestions: list[dict[str, Any]] = []
 
         if n_suggestions == 1:
-            suggestion, info = result
-            decoded = self._decode_categoricals(suggestion)
+            result_items = [result]
+        else:
+            result_items = result
+
+        for item in result_items:
+            if not isinstance(item, tuple) or len(item) != 2:
+                logger.error(f"Unexpected result format from Protein.suggest: {item}", exc_info=True)
+                raise ValueError(f"Expected (suggestion, info) tuple, got: {item}")
+            suggestion, info = item
+            decoded: dict[str, Any] = {}
+            for key, value in suggestion.items():
+                if key in self._categorical_maps:
+                    _, index_to_value = self._categorical_maps[key]
+                    decoded[key] = index_to_value[int(round(float(value)))]
+                else:
+                    decoded[key] = value
             suggestions.append(clean_numpy_types(decoded))
             logger.debug(f"Generated suggestion with info: {info}")
-        else:
-            result_len = len(result) if hasattr(result, "__len__") else "N/A"
-            logger.debug(f"Protein.suggest returned result type: {type(result)}, length: {result_len}")
-            if result:
-                logger.debug(f"First element type: {type(result[0])}, value: {result[0]}")
-
-            for item in result:
-                if not isinstance(item, tuple) or len(item) != 2:
-                    logger.error(f"Unexpected result format from Protein.suggest: {item}", exc_info=True)
-                    raise ValueError(f"Expected (suggestion, info) tuple, got: {item}")
-                suggestion, info = item
-                decoded = self._decode_categoricals(suggestion)
-                suggestions.append(clean_numpy_types(decoded))
-                logger.debug(f"Generated suggestion with info: {info}")
 
         return suggestions
 
@@ -107,8 +112,7 @@ class ProteinOptimizer:
                 value_to_index = {v: i for i, v in enumerate(choices)}
                 index_to_value = {i: v for i, v in enumerate(choices)}
                 self._categorical_maps[key] = (value_to_index, index_to_value)
-                n = max(1, len(choices))
-                max_idx = max(0, n - 1)
+                max_idx = len(choices) - 1
                 mean_idx = (max_idx) / 2.0
                 numeric_params[key] = ParameterConfig(
                     min=0,
@@ -128,31 +132,3 @@ class ProteinOptimizer:
             settings=self.config.settings,
         )
         return numeric_config.to_protein_dict()
-
-    def _encode_categoricals(self, suggestion: dict) -> dict:
-        """Map categorical values to indices using learned maps (flat keys)."""
-        encoded: dict[str, Any] = {}
-        for k, v in suggestion.items():
-            if k in self._categorical_maps:
-                value_to_index, _ = self._categorical_maps[k]
-                if v not in value_to_index:
-                    logger.warning(f"Unknown categorical value '{v}' for parameter '{k}', defaulting to first choice.")
-                encoded[k] = int(value_to_index.get(v, 0))
-            else:
-                encoded[k] = v
-        return encoded
-
-    def _decode_categoricals(self, suggestion: dict) -> dict:
-        """Map numeric indices back to categorical values (flat keys)."""
-        decoded: dict[str, Any] = {}
-        for k, v in suggestion.items():
-            if k in self._categorical_maps:
-                _, index_to_value = self._categorical_maps[k]
-                try:
-                    idx = int(round(float(v)))
-                except Exception:
-                    idx = 0
-                decoded[k] = index_to_value.get(idx, index_to_value.get(0))
-            else:
-                decoded[k] = v
-        return decoded

@@ -15,6 +15,7 @@ from pydantic import Field
 
 from metta.adaptive.models import JobDefinition, JobStatus, RunInfo
 from metta.adaptive.utils import generate_run_id
+from metta.sweep.protein_config import ProteinObservation
 from metta.sweep.schedulers.common import (
     TERMINAL_STATUSES,
     build_eval_job,
@@ -169,43 +170,34 @@ class AsyncCappedOptimizingScheduler:
             run.status == JobStatus.TRAINING_DONE_NO_EVAL for run in runs
         )
 
-    def _collect_observations(self, runs: list[RunInfo]) -> list[dict[str, Any]]:
-        observations: list[dict[str, Any]] = []
+    def _collect_observations(self, runs: list[RunInfo]) -> list[ProteinObservation]:
+        observations: list[ProteinObservation] = []
         for run in runs:
             if run.status != JobStatus.COMPLETED or not isinstance(run.summary, dict):
                 continue
             score = run.summary.get("sweep/score")
-            if score is None:
+            suggestion = extract_suggestion(run)
+            if score is None or suggestion is None:
                 continue
-            cost = run.summary.get("sweep/cost", 0.0)
-            observations.append(
-                {
-                    "score": float(score),
-                    "cost": float(cost),
-                    "suggestion": extract_suggestion(run) or {},
-                }
-            )
+            cost = run.summary["sweep/cost"]
+            observations.append(ProteinObservation(score=float(score), cost=float(cost), suggestion=suggestion))
         return observations
 
     def _build_constant_liar_fantasies(
-        self, runs: list[RunInfo], observations: list[dict[str, Any]]
-    ) -> list[dict[str, Any]]:
+        self, runs: list[RunInfo], observations: list[ProteinObservation]
+    ) -> list[ProteinObservation]:
         liar_score = self._liar_score(observations)
-        liar_cost = 0.0 if not observations else fmean(float(observation["cost"]) for observation in observations)
+        liar_cost = 0.0 if not observations else fmean(observation.cost for observation in observations)
         return [
-            {
-                "score": liar_score,
-                "cost": liar_cost,
-                "suggestion": suggestion,
-            }
+            ProteinObservation(score=liar_score, cost=liar_cost, suggestion=suggestion)
             for suggestion in self.state.in_flight_suggestions(runs).values()
         ]
 
-    def _liar_score(self, observations: list[dict[str, Any]]) -> float:
+    def _liar_score(self, observations: list[ProteinObservation]) -> float:
         if not observations:
             return 0.0
 
-        scores = [float(observation["score"]) for observation in observations]
+        scores = [observation.score for observation in observations]
         if self.config.liar_strategy == "best":
             return max(scores)
         if self.config.liar_strategy == "worst":

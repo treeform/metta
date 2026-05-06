@@ -36,6 +36,15 @@ class ProteinSettings(Config):
     )
 
 
+class ProteinObservation(Config):
+    """Observation passed into the Protein optimizer."""
+
+    score: float = Field(description="Metric value for the observed suggestion")
+    cost: float = Field(description="Cost of the observed suggestion")
+    suggestion: dict[str, Any] = Field(description="Flat dot-path parameter suggestion")
+    is_failure: bool = Field(default=False, description="Whether the run failed")
+
+
 class ProteinConfig(Config):
     """Configuration for Protein hyperparameter optimization."""
 

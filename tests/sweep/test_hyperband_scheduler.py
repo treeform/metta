@@ -102,6 +102,7 @@ def test_hyperband_promotes_best_completed_run_to_next_budget() -> None:
                 has_failed=False,
                 summary={
                     "sweep/score": score,
+                    "sweep/cost": 1.0,
                     "sweep/suggestion": {"trainer.optimizer.learning_rate": 1e-3},
                     "sweep/hyperband/bracket": 1,
                     "sweep/hyperband/rung": 0,
@@ -152,6 +153,7 @@ def test_hyperband_retries_failed_promotion_slot_for_same_root() -> None:
                 has_failed=False,
                 summary={
                     "sweep/score": score,
+                    "sweep/cost": 1.0,
                     "sweep/suggestion": {"trainer.optimizer.learning_rate": 1e-3},
                     "sweep/hyperband/bracket": 1,
                     "sweep/hyperband/rung": 0,

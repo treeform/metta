@@ -6,11 +6,9 @@ This test exercises the adapter path without monkeypatching:
 - Numeric parameter bounds are respected
 """
 
-from typing import Any
-
 from metta.sweep.optimizer.protein import ProteinOptimizer
 from metta.sweep.parameter_config import CategoricalParameterConfig, ParameterConfig
-from metta.sweep.protein_config import ProteinConfig, ProteinSettings
+from metta.sweep.protein_config import ProteinConfig, ProteinObservation, ProteinSettings
 
 
 def test_e2e_categorical_single_and_multi_suggestions() -> None:
@@ -44,13 +42,12 @@ def test_e2e_categorical_single_and_multi_suggestions() -> None:
 
     # 2) Provide an observation that includes a categorical value and request multiple suggestions.
     # Ensure all returned categorical values are valid strings from the choices.
-    observations: list[dict[str, Any]] = [
-        {
-            # Use flat keys to align with Protein's expectations
-            "suggestion": {"model.color": "green", "policy_assets.learner0.optimizer.learning_rate": 2e-4},
-            "score": 0.5,
-            "cost": 10.0,
-        }
+    observations: list[ProteinObservation] = [
+        ProteinObservation(
+            suggestion={"model.color": "green", "policy_assets.learner0.optimizer.learning_rate": 2e-4},
+            score=0.5,
+            cost=10.0,
+        )
     ]
 
     multi = optimizer.suggest(observations=observations, n_suggestions=2)

@@ -4,7 +4,7 @@ import pytest
 
 from metta.sweep.optimizer.protein import ProteinOptimizer
 from metta.sweep.parameter_config import CategoricalParameterConfig, ParameterConfig
-from metta.sweep.protein_config import ProteinConfig, ProteinSettings
+from metta.sweep.protein_config import ProteinConfig, ProteinObservation, ProteinSettings
 
 
 class DummyProtein:
@@ -47,13 +47,7 @@ def test_protein_adapter_encodes_observations_and_decodes_suggestions(monkeypatc
     optimizer = ProteinOptimizer(config)
 
     # Provide an observation with a categorical value and ensure it is encoded to int
-    observations = [
-        {
-            "suggestion": {"model.color": "blue"},  # should encode to index 1
-            "score": 0.5,
-            "cost": 10.0,
-        }
-    ]
+    observations = [ProteinObservation(suggestion={"model.color": "blue"}, score=0.5, cost=10.0)]
 
     # Ask for a single suggestion
     suggestions = optimizer.suggest(observations=observations, n_suggestions=1)

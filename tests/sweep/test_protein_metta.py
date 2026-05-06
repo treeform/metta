@@ -1,10 +1,11 @@
 """Tests for ProteinOptimizer class."""
 
 import pytest
+from pydantic import ValidationError
 
 from metta.sweep.optimizer.protein import ProteinOptimizer
 from metta.sweep.parameter_config import ParameterConfig
-from metta.sweep.protein_config import ProteinConfig, ProteinSettings
+from metta.sweep.protein_config import ProteinConfig, ProteinObservation, ProteinSettings
 
 
 @pytest.fixture
@@ -118,11 +119,10 @@ class TestProteinOptimizer:
 
         optimizer = ProteinOptimizer(config)
 
-        # Create observations as dictionaries (not Observation objects)
         observations = [
-            {"score": 0.5, "cost": 100, "suggestion": {"lr": 0.001}},
-            {"score": 0.7, "cost": 120, "suggestion": {"lr": 0.01}},
-            {"score": 0.6, "cost": 110, "suggestion": {"lr": 0.005}},
+            ProteinObservation(score=0.5, cost=100, suggestion={"lr": 0.001}),
+            ProteinObservation(score=0.7, cost=120, suggestion={"lr": 0.01}),
+            ProteinObservation(score=0.6, cost=110, suggestion={"lr": 0.005}),
         ]
 
         # Request suggestions with observations
@@ -221,31 +221,7 @@ class TestProteinOptimizer:
 
         assert suggestions == []
 
-    def test_observations_with_missing_fields(self):
-        """Test that optimizer handles observations with missing fields gracefully."""
-        config = ProteinConfig(
-            metric="score",
-            goal="maximize",
-            method="bayes",
-            parameters={
-                "lr": ParameterConfig(
-                    distribution="log_normal",
-                    min=1e-4,
-                    max=1e-1,
-                    scale="auto",
-                    mean=1e-2,
-                )
-            },
-        )
-
-        optimizer = ProteinOptimizer(config)
-
-        # Observations with missing cost field (should default to 0)
-        observations = [
-            {"score": 0.5, "suggestion": {"lr": 0.001}},
-            {"score": 0.7, "cost": None, "suggestion": {"lr": 0.01}},
-        ]
-
-        # Should handle gracefully
-        suggestions = optimizer.suggest(observations, n_suggestions=1)
-        assert len(suggestions) == 1
+    def test_observations_require_cost(self):
+        """Test that optimizer observations require an explicit cost."""
+        with pytest.raises(ValidationError):
+            ProteinObservation(score=0.5, suggestion={"lr": 0.001})

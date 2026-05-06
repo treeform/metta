@@ -19,6 +19,14 @@ def test_sweep_parameters_builder_logit_sanitization():
     assert cfg.max <= 1 - 1e-6
 
 
+def test_parameter_config_defaults_mean() -> None:
+    linear = ParameterConfig(min=0.0, max=1.0, distribution="uniform", scale="auto")
+    log = ParameterConfig(min=1e-5, max=1e-3, distribution="log_normal", scale="auto")
+
+    assert linear.mean == pytest.approx(0.5)
+    assert log.mean == pytest.approx(1e-4)
+
+
 def test_parameter_config_rejects_invalid_bounds() -> None:
     # Ensure basic bound validation is enforced in the model validator.
     ParameterConfig(min=0.0, max=1.0, distribution="uniform", mean=0.5, scale="auto")

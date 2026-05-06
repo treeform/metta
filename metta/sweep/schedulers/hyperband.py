@@ -12,6 +12,7 @@ from pydantic import Field
 from metta.adaptive.models import JobDefinition, JobStatus, RunInfo
 from metta.adaptive.utils import create_eval_job, create_training_job, generate_run_id
 from metta.common.util.constants import SOFTMAX_S3_POLICY_PREFIX
+from metta.sweep.protein_config import ProteinObservation
 from metta.sweep.schedulers.common import extract_suggestion
 from metta.sweep.schedulers.state import SchedulerState
 from mettagrid.base_config import Config
@@ -257,8 +258,8 @@ class HyperbandScheduler:
                     return True
         return False
 
-    def _collect_observations(self, runs: list[RunInfo]) -> list[dict[str, Any]]:
-        observations: list[dict[str, Any]] = []
+    def _collect_observations(self, runs: list[RunInfo]) -> list[ProteinObservation]:
+        observations: list[ProteinObservation] = []
         for run in runs:
             if run.status != JobStatus.COMPLETED:
                 continue
@@ -268,11 +269,11 @@ class HyperbandScheduler:
             if score is None or suggestion is None:
                 continue
             observations.append(
-                {
-                    "score": float(score),
-                    "cost": float(summary.get("sweep/cost", 0.0)),
-                    "suggestion": suggestion,
-                }
+                ProteinObservation(
+                    score=float(score),
+                    cost=float(summary["sweep/cost"]),
+                    suggestion=suggestion,
+                )
             )
         return observations
 

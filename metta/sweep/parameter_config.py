@@ -37,18 +37,11 @@ class ParameterConfig(Config):
 
     @model_validator(mode="before")
     @classmethod
-    def _sanitize_and_default(cls, values: Any) -> Any:
-        if not isinstance(values, dict):
-            return values
-
+    def normalize_bounds_and_mean(cls, values: dict[str, Any]) -> dict[str, Any]:
         v = dict(values)
-        dist = v.get("distribution")
-
-        try:
-            v_min = float(v.get("min"))
-            v_max = float(v.get("max"))
-        except (TypeError, ValueError):
-            return v
+        dist = v["distribution"]
+        v_min = float(v["min"])
+        v_max = float(v["max"])
 
         # Clamp for logit-normal to avoid 0/1 boundary issues
         if dist == "logit_normal":
@@ -59,7 +52,7 @@ class ParameterConfig(Config):
             v["max"] = v_max
 
         # Default mean if not provided
-        if v.get("mean") is None:
+        if "mean" not in v or v["mean"] is None:
             if dist in ("log_normal", "uniform_pow2"):
                 v["mean"] = (v_min * v_max) ** 0.5
             else:

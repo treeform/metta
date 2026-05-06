@@ -4,7 +4,7 @@ from typing import Any
 
 from metta.adaptive.models import JobTypes
 from metta.sweep.parameter_config import ParameterConfig
-from metta.sweep.protein_config import ProteinConfig
+from metta.sweep.protein_config import ProteinConfig, ProteinObservation
 from metta.sweep.schedulers.async_capped import (
     AsyncCappedOptimizingScheduler,
     AsyncCappedSchedulerConfig,
@@ -127,7 +127,7 @@ class TestAsyncCappedOptimizingScheduler:
 
     def test_pending_local_training_counts_before_store_hydrates(self):
         scheduler = _scheduler(max_trials=2, liar_strategy="mean")
-        observed_batches: list[list[dict[str, float | dict[str, float]]]] = []
+        observed_batches: list[list[ProteinObservation]] = []
 
         def fake_suggest(observations, n_suggestions=1):
             observed_batches.append(list(observations))
@@ -140,7 +140,7 @@ class TestAsyncCappedOptimizingScheduler:
         assert len(first_jobs) == len(second_jobs) == 1
         assert observed_batches[0] == []
         assert len(observed_batches[1]) == 1
-        assert observed_batches[1][0]["suggestion"] == first_jobs[0].metadata["sweep/suggestion"]
+        assert observed_batches[1][0].suggestion == first_jobs[0].metadata["sweep/suggestion"]
 
     def test_pending_local_training_respects_max_trials(self):
         scheduler = _scheduler(max_trials=1)
