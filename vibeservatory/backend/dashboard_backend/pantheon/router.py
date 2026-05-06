@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
 from metta.app_backend.route_logger import timed_http_handler
 from vibeservatory.backend.dashboard_backend.auth import SoftmaxUser
@@ -19,6 +19,7 @@ _DEFAULT_PANTHEON_DESCRIPTION = (
     "aggregate scores and seed future supervised or retrieval-based learning."
 )
 _LOG = logging.getLogger(__name__)
+_PANTHEON_STORY_PAYLOADS = TypeAdapter(list[dict[str, Any]])
 
 
 class PantheonHallCounts(BaseModel):
@@ -293,36 +294,16 @@ def _story_files(root: Path) -> list[Path]:
     return files
 
 
-def _story_payloads(payload: Any, *, file_path: Path) -> tuple[list[dict[str, Any]], PantheonStoryBundle | None]:
-    if isinstance(payload, list):
-        if not all(isinstance(entry, dict) for entry in payload):
-            raise ValueError(f"Pantheon story list must contain objects: {file_path}")
-        return payload, None
-    if not isinstance(payload, dict):
-        raise ValueError(f"Pantheon story payload must be an object or list: {file_path}")
-    if "stories" in payload or set(payload.keys()) <= {"title", "description"}:
-        bundle = PantheonStoryBundle.model_validate(payload)
-        if not all(isinstance(entry, dict) for entry in bundle.stories):
-            raise ValueError(f"Pantheon stories field must contain objects: {file_path}")
-        return bundle.stories, bundle
-
-    return [payload], None
-
-
-def _normalized_optional_text(value: str | None) -> str | None:
-    if value is None:
-        return None
-    stripped = value.strip()
-    return stripped or None
-
-
 def _merge_bundle_metadata(snapshot: PantheonBankSnapshot, *, bundle: PantheonStoryBundle, file_path: Path) -> None:
     for field_name, default_value in (
         ("title", _DEFAULT_PANTHEON_TITLE),
         ("description", _DEFAULT_PANTHEON_DESCRIPTION),
     ):
-        incoming_value = _normalized_optional_text(getattr(bundle, field_name))
+        incoming_value = getattr(bundle, field_name)
         if incoming_value is None:
+            continue
+        incoming_value = incoming_value.strip()
+        if not incoming_value:
             continue
         current_value = getattr(snapshot, field_name)
         if current_value == default_value:
@@ -343,7 +324,17 @@ def _load_file_backed_bank(root: Path) -> PantheonBankSnapshot:
     for file_path in _story_files(root):
         try:
             payload = json.loads(file_path.read_text(encoding="utf-8"))
-            story_payloads, bundle = _story_payloads(payload, file_path=file_path)
+            bundle = None
+            if isinstance(payload, list):
+                story_payloads = _PANTHEON_STORY_PAYLOADS.validate_python(payload)
+            elif isinstance(payload, dict):
+                if "stories" in payload or set(payload.keys()) <= {"title", "description"}:
+                    bundle = PantheonStoryBundle.model_validate(payload)
+                    story_payloads = bundle.stories
+                else:
+                    story_payloads = [payload]
+            else:
+                raise ValueError(f"Pantheon story payload must be an object or list: {file_path}")
         except Exception as error:
             _LOG.warning("Skipping invalid Pantheon file %s: %s", file_path, error)
             continue
@@ -378,7 +369,7 @@ def _summarize_stories(stories: list[PantheonStory]) -> PantheonSummary:
             hall_counts.same += 1
         else:
             hall_counts.lame += 1
-        if _normalized_optional_text(story.replay_url) is not None:
+        if story.replay_url and story.replay_url.strip():
             replay_linked_count += 1
         if story.trajectory is not None or story.beats or story.evidence:
             trajectory_story_count += 1

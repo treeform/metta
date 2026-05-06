@@ -1,7 +1,8 @@
 import { config } from "@observatory/config";
 import {
+  PROFILE_TABS,
   buildEmbeddedProfileUrl,
-  parseProfileTab,
+  type ProfileTab,
 } from "@observatory/lib/profile";
 
 import { SurfaceEmbed } from "../SurfaceEmbed";
@@ -25,16 +26,18 @@ export default async function ProfilePage(props: {
   }
 
   const searchParams = await props.searchParams;
-  const policyVersionId = searchParams.policyVersionId;
-  const tab = parseProfileTab(
-    typeof searchParams.tab === "string" ? searchParams.tab : null,
-  );
+  const rawPolicyVersionId = searchParams.policyVersionId;
+  const policyVersionId =
+    typeof rawPolicyVersionId === "string" ? rawPolicyVersionId.trim() : "";
+  const rawTab = searchParams.tab;
+  const normalizedTab =
+    typeof rawTab === "string" ? rawTab.trim().toLowerCase() : "";
+  const tab = PROFILE_TABS.includes(normalizedTab as ProfileTab)
+    ? (normalizedTab as ProfileTab)
+    : undefined;
 
   const profileUrl = buildEmbeddedProfileUrl(config.profileUrl, {
-    policyVersionId:
-      typeof policyVersionId === "string" && policyVersionId.trim()
-        ? policyVersionId
-        : null,
+    policyVersionId: policyVersionId || undefined,
     tab,
   });
 

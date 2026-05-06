@@ -35,12 +35,6 @@ function pantheonNetworkErrorMessage(browserHostname?: string | null): string {
   )
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-}
-
 async function parseJsonOrThrow(response: Response): Promise<unknown> {
   const text = await response.text()
   let maybeJson: unknown = null
@@ -91,7 +85,9 @@ async function pantheonRequest<T>(path: string): Promise<T> {
 
   let response = await send()
   if (response.status === 503) {
-    await sleep(350)
+    await new Promise((resolve) => {
+      setTimeout(resolve, 350)
+    })
     response = await send()
   }
   return (await parseJsonOrThrow(response)) as T

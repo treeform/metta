@@ -15,16 +15,6 @@ TRAINBOARD_SRC_ROOT = ensure_repo_src_on_path("trainboard/src")
 from metta.trainingboard.local.backend import server as trainboard_server  # noqa: E402
 
 
-def _query_int(value: str | None, *, default: int, minimum: int, maximum: int) -> int:
-    if value is None:
-        return default
-    try:
-        parsed = int(value)
-    except ValueError:
-        return default
-    return max(minimum, min(maximum, parsed))
-
-
 def create_trainboard_router() -> APIRouter:
     router = APIRouter(prefix=TRAINBOARD_BASE_PATH, tags=["trainboard"])
 
@@ -64,16 +54,14 @@ def create_trainboard_router() -> APIRouter:
 
     @router.get("/api/v1/task-ranking")
     async def trainboard_task_ranking(
-        limit: str | None = Query(default=None),
-        top_n: str | None = Query(default=None),
+        limit: int = Query(default=60, ge=0, le=1000),
+        top_n: int = Query(default=10, ge=0, le=100),
     ) -> dict[str, Any]:
         state_dir = Path(trainboard_server.DEFAULT_STATE_DIR).expanduser()
-        resolved_limit = _query_int(limit, default=60, minimum=0, maximum=1000)
-        resolved_top_n = _query_int(top_n, default=10, minimum=0, maximum=100)
         return trainboard_server.build_task_ranking_for_state_dir(
             state_dir,
-            limit=resolved_limit,
-            leaderboard_top_n=resolved_top_n,
+            limit=limit,
+            leaderboard_top_n=top_n,
         )
 
     @router.get("/api/v1/board")

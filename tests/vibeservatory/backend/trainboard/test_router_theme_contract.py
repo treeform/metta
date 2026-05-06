@@ -22,3 +22,11 @@ def test_trainboard_index_serves_theme_bootstrap_contract() -> None:
         "background: linear-gradient(180deg, var(--focus-summary-bg-start), var(--focus-summary-bg-end));"
         in response.text
     )
+
+
+def test_trainboard_task_ranking_rejects_invalid_query_contract() -> None:
+    client = create_test_client(create_trainboard_router())
+
+    response = client.get("/train-board/api/v1/task-ranking?limit=not-an-int")
+
+    assert response.status_code == 422

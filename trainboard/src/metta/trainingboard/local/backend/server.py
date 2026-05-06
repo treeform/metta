@@ -1397,24 +1397,6 @@ def _resolve_frontend_target(base: Path, file_name: str) -> Optional[Path]:
     return target
 
 
-def _query_int(
-    query_params: dict[str, list[str]],
-    *,
-    key: str,
-    default: int,
-    minimum: int,
-    maximum: int,
-) -> int:
-    if key not in query_params or not query_params[key]:
-        return default
-    raw = query_params[key][0]
-    try:
-        value = int(raw)
-    except ValueError:
-        return default
-    return max(minimum, min(maximum, value))
-
-
 class TrainingBoardHTTPServer(ThreadingHTTPServer):
     state_dir: Path
     base_path: str
@@ -1435,8 +1417,10 @@ class TrainingBoardHandler(BaseHTTPRequestHandler):
             return
 
         if request_path == "/api/v1/task-ranking":
-            limit = _query_int(query_params, key="limit", default=60, minimum=0, maximum=1000)
-            top_n = _query_int(query_params, key="top_n", default=10, minimum=0, maximum=100)
+            limit = int(query_params["limit"][0]) if "limit" in query_params else 60
+            top_n = int(query_params["top_n"][0]) if "top_n" in query_params else 10
+            limit = max(0, min(1000, limit))
+            top_n = max(0, min(100, top_n))
             self._write_json(
                 200,
                 build_task_ranking_for_state_dir(self.server.state_dir, limit=limit, leaderboard_top_n=top_n),

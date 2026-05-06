@@ -1,40 +1,17 @@
-export type ProfileTab =
-  | "overview"
-  | "capabilities"
-  | "coordination"
-  | "performance"
-  | "pantheon";
-
-type ProfilePathArgs = {
-  policyVersionId?: string | null;
-  tab?: ProfileTab | null;
-};
-
-const PROFILE_TABS: ProfileTab[] = [
+export const PROFILE_TABS = [
   "overview",
   "capabilities",
   "coordination",
   "performance",
   "pantheon",
-];
+] as const;
 
-function normalizeProfileTab(
-  value: string | null | undefined,
-): ProfileTab | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim().toLowerCase();
-  return PROFILE_TABS.includes(trimmed as ProfileTab)
-    ? (trimmed as ProfileTab)
-    : undefined;
-}
+export type ProfileTab = (typeof PROFILE_TABS)[number];
 
-function normalizePolicyVersionId(
-  value: string | null | undefined,
-): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed || undefined;
-}
+type ProfilePathArgs = {
+  policyVersionId?: string;
+  tab?: ProfileTab;
+};
 
 export function buildEmbeddedProfileUrl(
   baseUrl: string,
@@ -42,21 +19,13 @@ export function buildEmbeddedProfileUrl(
 ): string {
   const url = new URL(baseUrl);
 
-  const normalizedPolicyVersionId = normalizePolicyVersionId(policyVersionId);
-  if (normalizedPolicyVersionId) {
-    url.searchParams.set("policyVersionId", normalizedPolicyVersionId);
+  if (policyVersionId) {
+    url.searchParams.set("policyVersionId", policyVersionId);
   }
 
-  const normalizedTab = normalizeProfileTab(tab);
-  if (normalizedTab) {
-    url.searchParams.set("tab", normalizedTab);
+  if (tab) {
+    url.searchParams.set("tab", tab);
   }
 
   return url.toString();
-}
-
-export function parseProfileTab(
-  value: string | null | undefined,
-): ProfileTab | undefined {
-  return normalizeProfileTab(value);
 }
