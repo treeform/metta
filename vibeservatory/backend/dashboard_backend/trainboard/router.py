@@ -48,12 +48,12 @@ def create_trainboard_router() -> APIRouter:
         return {"ok": True}
 
     @router.get("/api/v1/dashboard")
-    async def trainboard_dashboard() -> dict[str, Any]:
+    def trainboard_dashboard() -> dict[str, Any]:
         state_dir = Path(trainboard_server.DEFAULT_STATE_DIR).expanduser()
         return trainboard_server.build_dashboard_for_state_dir(state_dir)
 
     @router.get("/api/v1/task-ranking")
-    async def trainboard_task_ranking(
+    def trainboard_task_ranking(
         limit: int = Query(default=60, ge=0, le=1000),
         top_n: int = Query(default=10, ge=0, le=100),
     ) -> dict[str, Any]:
@@ -65,16 +65,16 @@ def create_trainboard_router() -> APIRouter:
         )
 
     @router.get("/api/v1/board")
-    async def trainboard_board() -> dict[str, Any]:
+    def trainboard_board() -> dict[str, Any]:
         state_dir = Path(trainboard_server.DEFAULT_STATE_DIR).expanduser()
         return trainboard_server.build_board_payload_for_state_dir(state_dir)
 
     @router.get("/api/v1/pipeline-audit")
-    async def trainboard_pipeline_audit() -> dict[str, Any]:
+    def trainboard_pipeline_audit() -> dict[str, Any]:
         return trainboard_server.build_pipeline_audit()
 
     @router.post("/api/v1/recompute")
-    async def trainboard_recompute(_: dict[str, Any] | None = None) -> dict[str, Any]:
+    def trainboard_recompute(_: dict[str, Any] | None = None) -> dict[str, Any]:
         state_dir = Path(trainboard_server.DEFAULT_STATE_DIR).expanduser()
         return trainboard_server.build_board_payload_for_state_dir(state_dir)
 

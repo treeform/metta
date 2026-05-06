@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import inspect
+
 from tests.vibeservatory.backend.helpers import create_test_client
 from vibeservatory.backend.dashboard_backend.trainboard.router import create_trainboard_router
 
@@ -30,3 +32,17 @@ def test_trainboard_task_ranking_rejects_invalid_query_contract() -> None:
     response = client.get("/train-board/api/v1/task-ranking?limit=not-an-int")
 
     assert response.status_code == 422
+
+
+def test_trainboard_blocking_api_handlers_run_off_event_loop() -> None:
+    router = create_trainboard_router()
+    endpoints = {route.path: route.endpoint for route in router.routes}
+
+    for path in (
+        "/train-board/api/v1/dashboard",
+        "/train-board/api/v1/task-ranking",
+        "/train-board/api/v1/board",
+        "/train-board/api/v1/pipeline-audit",
+        "/train-board/api/v1/recompute",
+    ):
+        assert not inspect.iscoroutinefunction(endpoints[path])
