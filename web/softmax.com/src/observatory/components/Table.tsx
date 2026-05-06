@@ -12,17 +12,19 @@ export const Table: FC<PropsWithChildren<{ theme?: TableTheme }>> & {
 } = ({ children, theme = "large" }) => {
   return (
     <TableContext value={{ theme }}>
-      <table
-        className={clsx(
-          "w-full border-collapse",
-          theme === "large" && "text-sm",
-          theme === "inner" && "text-xs",
-          theme === "light" && "text-sm",
-          theme === "ink" && "text-sm",
-        )}
-      >
-        {children}
-      </table>
+      <div className="overflow-x-auto">
+        <table
+          className={clsx(
+            "w-full border-collapse",
+            theme === "large" && "text-sm",
+            theme === "inner" && "text-xs",
+            theme === "light" && "text-sm",
+            theme === "ink" && "text-sm",
+          )}
+        >
+          {children}
+        </table>
+      </div>
     </TableContext>
   );
 };
@@ -73,7 +75,7 @@ export const TH: FC<
           type="button"
           onClick={onSort}
           className={clsx(
-            "cursor-pointer select-none",
+            "cursor-pointer select-none focus-visible:underline focus-visible:outline-none",
             sorted && "ink-th-sorted",
           )}
         >
