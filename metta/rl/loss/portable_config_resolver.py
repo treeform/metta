@@ -17,79 +17,53 @@ def resolve_portable_cfg(
     loss: Loss,
     context: ComponentContext | None,
 ) -> PortableLossConfig:
-    resolver = _PORTABLE_CFG_RESOLVERS.get(type(base_cfg))
-    if resolver is None:
-        return base_cfg.model_copy(deep=True)
-    return resolver(base_cfg=base_cfg, loss=loss, context=context)
-
-
-def _resolve_ppo_actor_cfg(
-    *,
-    base_cfg: PortablePPOActorLossConfig,
-    loss: Loss,
-    context: ComponentContext | None,
-) -> PortablePPOActorLossConfig:
-    _ = context
     metta_cfg = loss.cfg
-    return base_cfg.model_copy(
-        update={
-            "clip_coef": float(metta_cfg.clip_coef),
-            "ent_coef": float(metta_cfg.ent_coef),
-            "loss_coef": float(metta_cfg.loss_coef),
-        }
-    )
 
+    if isinstance(base_cfg, PortablePPOActorLossConfig):
+        return base_cfg.model_copy(
+            update={
+                "clip_coef": float(metta_cfg.clip_coef),
+                "ent_coef": float(metta_cfg.ent_coef),
+                "loss_coef": float(metta_cfg.loss_coef),
+            }
+        )
 
-def _resolve_ppo_critic_cfg(
-    *,
-    base_cfg: PortablePPOCriticLossConfig,
-    loss: Loss,
-    context: ComponentContext | None,
-) -> PortablePPOCriticLossConfig:
-    metta_cfg = loss.cfg
-    advantage_cfg = _current_advantage_cfg(loss=loss, context=context)
-    reward_centering_cfg = getattr(advantage_cfg, "reward_centering", None)
-    return base_cfg.model_copy(
-        update={
+    if isinstance(base_cfg, PortablePPOCriticLossConfig):
+        advantage_cfg = None
+        if context is None:
+            advantage_cfg = None
+        elif context.current_slice_cfg is not None:
+            advantage_cfg = context.current_slice_cfg.advantage
+        else:
+            advantage_cfg = loss.trainer_cfg.advantage
+
+        update: dict[str, Any] = {
             "vf_clip_coef": float(metta_cfg.vf_clip_coef),
             "vf_coef": float(metta_cfg.vf_coef),
             "aux_coef": float(metta_cfg.aux_coef),
             "beta": float(metta_cfg.beta),
             "rho_clip": float(metta_cfg.rho_clip),
-            "gamma": float(getattr(advantage_cfg, "gamma", 1.0)),
-            "gae_lambda": float(getattr(advantage_cfg, "gae_lambda", 0.95)),
-            "vtrace_rho_clip": float(getattr(advantage_cfg, "vtrace_rho_clip", 1.0)),
-            "vtrace_c_clip": float(getattr(advantage_cfg, "vtrace_c_clip", 1.0)),
-            "reward_centering_enabled": bool(getattr(reward_centering_cfg, "enabled", True)),
-            "reward_centering_beta": float(getattr(reward_centering_cfg, "beta", 1e-3)),
         }
-    )
+        if advantage_cfg is not None:
+            reward_centering_cfg = advantage_cfg.reward_centering
+            update.update(
+                {
+                    "gamma": float(advantage_cfg.gamma),
+                    "gae_lambda": float(advantage_cfg.gae_lambda),
+                    "vtrace_rho_clip": float(advantage_cfg.vtrace_rho_clip),
+                    "vtrace_c_clip": float(advantage_cfg.vtrace_c_clip),
+                    "reward_centering_enabled": bool(reward_centering_cfg.enabled),
+                    "reward_centering_beta": float(reward_centering_cfg.beta),
+                }
+            )
+        return base_cfg.model_copy(update=update)
 
+    if isinstance(base_cfg, PortableEMALossConfig):
+        return base_cfg.model_copy(
+            update={
+                "decay": float(metta_cfg.decay),
+                "loss_coef": float(metta_cfg.loss_coef),
+            }
+        )
 
-def _resolve_ema_cfg(
-    *,
-    base_cfg: PortableEMALossConfig,
-    loss: Loss,
-    context: ComponentContext | None,
-) -> PortableEMALossConfig:
-    _ = context
-    metta_cfg = loss.cfg
-    return base_cfg.model_copy(
-        update={
-            "decay": float(metta_cfg.decay),
-            "loss_coef": float(metta_cfg.loss_coef),
-        }
-    )
-
-
-def _current_advantage_cfg(*, loss: Loss, context: ComponentContext | None) -> Any | None:
-    if context is not None and context.current_slice_cfg is not None:
-        return context.current_slice_cfg.advantage
-    return getattr(loss.trainer_cfg, "advantage", None)
-
-
-_PORTABLE_CFG_RESOLVERS: dict[type[PortableLossConfig], Any] = {
-    PortablePPOActorLossConfig: _resolve_ppo_actor_cfg,
-    PortablePPOCriticLossConfig: _resolve_ppo_critic_cfg,
-    PortableEMALossConfig: _resolve_ema_cfg,
-}
+    return base_cfg.model_copy(deep=True)

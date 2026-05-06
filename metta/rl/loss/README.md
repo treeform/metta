@@ -79,7 +79,8 @@ The base config is a **template**. The resolver produces a **fresh copy** with s
 portable call. This means different trajectory slices can have different gamma/λ/V-trace settings and the same portable
 critic instance handles all of them correctly.
 
-For PPO actor and EMA, the resolver just deep-copies the base config (no slice-dependent fields today).
+For PPO actor and EMA, the resolver refreshes metta-owned scalar fields while leaving the slice-independent portable
+fields unchanged.
 
 ## Adding a New Portable Loss
 
@@ -87,8 +88,8 @@ To wrap a new GLP loss:
 
 1. Define the portable loss class and config in `packages/glp/`.
 2. Create a metta config in `metta/rl/loss/` that builds the portable config and returns a `PortableLossWrapper`.
-3. If the portable config has fields that depend on the active slice, register a resolver in
-   `portable_config_resolver._PORTABLE_CFG_RESOLVERS`.
+3. If the portable config has fields that depend on metta config or active slice state, add a typed branch to
+   `resolve_portable_cfg`.
 
 Minimal example:
 
@@ -112,15 +113,13 @@ class MyLossConfig(LossConfig):
         )
 ```
 
-If the portable config needs slice-aware resolution, add a resolver:
+If the portable config needs slice-aware resolution, add a branch:
 
 ```python
 # metta/rl/loss/portable_config_resolver.py
-def _resolve_my_loss_cfg(*, base_cfg, loss, context):
-    slice_thing = _read_from_slice(loss=loss, context=context)
+if isinstance(base_cfg, MyPortableLossConfig):
+    slice_thing = context.current_slice_cfg.my_thing
     return base_cfg.model_copy(update={"thing": slice_thing})
-
-_PORTABLE_CFG_RESOLVERS[MyPortableLossConfig] = _resolve_my_loss_cfg
 ```
 
 ## Optional Wrapper Hooks
