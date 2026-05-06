@@ -46,9 +46,12 @@ resource "aws_iam_policy" "observatory_s3" {
         ]
       },
       {
-        Effect   = "Allow"
-        Action   = "sts:AssumeRole"
-        Resource = "arn:aws:iam::583928386201:role/PrimaryAccountEKSAccess"
+        Effect = "Allow"
+        Action = "sts:AssumeRole"
+        Resource = [
+          "arn:aws:iam::583928386201:role/PrimaryAccountEKSAccess",
+          "arn:aws:iam::${var.artifacts_account_id}:role/coworld-artifact-push",
+        ]
       },
       {
         Effect = "Allow"

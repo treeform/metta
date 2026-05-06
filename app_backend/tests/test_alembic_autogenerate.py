@@ -6,6 +6,7 @@ from sqlalchemy import create_engine
 from sqlmodel import SQLModel
 
 from metta.app_backend.models import (  # noqa: F401
+    container_images,
     episodes,
     eval_task,
     job_request,

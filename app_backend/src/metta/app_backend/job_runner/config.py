@@ -46,6 +46,11 @@ class JobDispatchConfig(BaseSettings):
     # KMS key ID/ARN/alias for encrypting secrets bundles in S3.
     POLICY_SECRETS_KMS_KEY_ID: str = ""
 
+    # Coworld artifacts (ECR in dedicated artifacts account)
+    ARTIFACTS_ROLE_ARN: str = ""
+    ARTIFACTS_EXTERNAL_ID: str = "coworld-artifact-access"
+    ARTIFACTS_ECR_REGION: str = "us-east-1"
+
 
 @lru_cache
 def get_dispatch_config() -> JobDispatchConfig:

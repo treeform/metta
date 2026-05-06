@@ -6,6 +6,7 @@ from sqlmodel import SQLModel
 
 from metta.app_backend.models import (  # noqa: F401
     assay,
+    container_images,
     credentials,
     episodes,
     eval_task,

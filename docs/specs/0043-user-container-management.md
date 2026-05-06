@@ -6,16 +6,16 @@
 
 Split user container management into three concepts:
 
-- **Image**: an uploaded OCI image version stored in our artifacts ECR account.
+- **Container image**: an uploaded OCI image version stored in our artifacts ECR account.
 - **Runnable**: a typed role invocation of an image, with an optional explicit process command.
 - **Coworld release**: a published manifest plus runnable references.
 
 This lets one Docker image implement many Coworld entities. For example, a single `paintarena-runtime` image can provide
 the game, player, reporter, and commissioner by defining different runnables with different `run` commands.
 
-## Images
+## Container Images
 
-Image uploads are untyped. Users provide only:
+Container image uploads are untyped. Users provide only:
 
 ```json
 {
@@ -32,19 +32,20 @@ The backend allocates an ECR repository in the artifacts account:
 
 The upload flow is idempotent on `(user_id, hash)`:
 
-1. `POST /v2/coworld/images/upload` checks for an existing row with the same `source_hash`.
-   - If it is `ready` or `published`, return the existing image metadata.
+1. `POST /v2/container_images/upload` checks for an existing row with the same `source_hash`.
+   - If it is `ready`, return the existing image metadata.
    - If it is `pending`, return the existing scoped ECR push credentials and version tag.
    - If it does not exist, allocate the next version tag and return scoped ECR push credentials.
 2. Client pushes the image when credentials were returned.
-3. `POST /v2/coworld/images/upload/complete` verifies the pushed tag in ECR, verifies the pushed image matches the
+3. `POST /v2/container_images/upload/complete` verifies the pushed tag in ECR, verifies the pushed image matches the
    submitted hash, and records the immutable digest.
 
-The image table is `coworld_images`:
+The image table is `container_images`:
 
 | Column             | Meaning                                      |
 | ------------------ | -------------------------------------------- |
 | `id`               | UUID primary key                             |
+| `container_image_id` | Public `img_`-prefixed image id           |
 | `user_id`          | Owner                                        |
 | `name`             | User-visible image name                      |
 | `version`          | Monotonic image version for this user/name   |
@@ -52,15 +53,16 @@ The image table is `coworld_images`:
 | `ecr_repository`   | Private artifacts ECR repository             |
 | `ecr_tag`          | Upload/version tag, e.g. `v7`                |
 | `image_digest`     | Verified private ECR digest                  |
-| `image_uri`        | Private digest-pinned image URI              |
 | `public_image_uri` | Public digest-pinned image URI, when mirrored |
-| `status`           | `pending`, `ready`, `published`, `deleted`   |
+| `status`           | `pending`, `ready`, `deleted`                |
 | `created_at`       | Creation time                                |
-| `completed_at`     | Upload completion time                       |
+| `ready_at`         | Upload completion time                       |
 | `published_at`     | Public mirror completion time                |
+| `deleted_at`       | Deletion time                                |
 
-Use unique constraints on `(user_id, name, version)` and `(user_id, source_hash)`. Runtime paths use the digest-pinned
-URI, not the mutable version tag.
+Use unique constraints on `(user_id, name, version)` and `(user_id, source_hash)`. Private image URIs are derived from
+the artifacts registry, `ecr_repository`, and `image_digest`; runtime paths use that digest-pinned URI, not the mutable
+version tag.
 
 ## Runnables
 
@@ -118,7 +120,7 @@ When a Coworld is uploaded or published, the manifest and all referenced runnabl
 
 The canonical upload store should remain private ECR in the artifacts account. Public pulls should be served by a publish
 step, either by mirroring selected digests to ECR Public or another public registry, or by creating explicit public
-release artifacts. The mirror step writes `public_image_uri` on each published `coworld_images` row. Do not rely on
+release artifacts. The mirror step writes `public_image_uri` on each published `container_images` row. Do not rely on
 private ECR for anonymous public pulls.
 
 ## Pull Access

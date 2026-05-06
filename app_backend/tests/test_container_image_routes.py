@@ -1,0 +1,135 @@
+from datetime import UTC, datetime
+from io import BytesIO
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from pytest import FixtureRequest
+from sqlmodel import select
+
+from metta.app_backend.database import db_session
+from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
+from metta.app_backend.routes import container_image_routes
+
+pytestmark = pytest.mark.asyncio
+
+
+def _push_info(repository: str, tag: str) -> container_image_routes.EcrPushInfo:
+    return container_image_routes.EcrPushInfo(
+        region="us-east-1",
+        registry="123456789012.dkr.ecr.us-east-1.amazonaws.com",
+        repository=repository,
+        tag=tag,
+        image_uri=f"123456789012.dkr.ecr.us-east-1.amazonaws.com/{repository}:{tag}",
+        expires_at=datetime(2026, 5, 6, 21, tzinfo=UTC),
+        credentials=container_image_routes.AwsCredentials(
+            access_key_id="access-key",
+            secret_access_key="secret-key",
+            session_token="session-token",
+        ),
+    )
+
+
+@pytest.fixture(autouse=True)
+def mock_container_image_ecr(monkeypatch: pytest.MonkeyPatch, request: FixtureRequest) -> None:
+    monkeypatch.setattr(container_image_routes, "_ensure_ecr_repository", lambda repository: None)
+    monkeypatch.setattr(container_image_routes, "_scoped_push_info", _push_info)
+    monkeypatch.setattr(
+        container_image_routes,
+        "_artifacts_registry",
+        lambda: "123456789012.dkr.ecr.us-east-1.amazonaws.com",
+    )
+    if request.node.name == "test_verified_image_digest_rejects_missing_source_hash_label":
+        return
+    monkeypatch.setattr(
+        container_image_routes,
+        "_verified_image_digest",
+        lambda repository, tag, source_hash: "sha256:uploaded-image-digest",
+    )
+
+
+async def test_container_image_upload_is_idempotent_while_pending(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    payload = {"name": "Paint Arena", "hash": "sha256:source-hash"}
+
+    created = test_client.post("/v2/container_images/upload", json=payload, headers=regular_headers)
+    repeated = test_client.post(
+        "/v2/container_images/upload", json=payload | {"name": "Other Name"}, headers=regular_headers
+    )
+
+    assert created.status_code == 200
+    assert repeated.status_code == 200
+    created_body = created.json()
+    repeated_body = repeated.json()
+    assert repeated_body["image"]["id"] == created_body["image"]["id"]
+    assert repeated_body["image"]["name"] == "Paint Arena"
+    assert repeated_body["image"]["status"] == ContainerImageStatus.PENDING
+    assert repeated_body["pre_signed_info"]["repository"] == created_body["pre_signed_info"]["repository"]
+    assert repeated_body["pre_signed_info"]["tag"] == "v1"
+
+    async with db_session() as session:
+        images = (await session.execute(select(ContainerImage))).scalars().all()
+    assert len(images) == 1
+    assert images[0].source_hash == "sha256:source-hash"
+    assert images[0].ecr_repository.startswith("cogames/regular-example.com-")
+
+
+async def test_container_image_complete_records_digest_and_ready_retry_skips_credentials(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    upload = test_client.post(
+        "/v2/container_images/upload",
+        json={"name": "paintarena-runtime", "hash": "sha256:source-hash"},
+        headers=regular_headers,
+    )
+    image_id = upload.json()["image"]["id"]
+
+    completed = test_client.post("/v2/container_images/upload/complete", json={"id": image_id}, headers=regular_headers)
+    repeated = test_client.post(
+        "/v2/container_images/upload",
+        json={"name": "paintarena-runtime", "hash": "sha256:source-hash"},
+        headers=regular_headers,
+    )
+
+    assert completed.status_code == 200
+    completed_body = completed.json()
+    assert completed_body["status"] == ContainerImageStatus.READY
+    assert completed_body["image_digest"] == "sha256:uploaded-image-digest"
+    assert (
+        completed_body["image_uri"] == "123456789012.dkr.ecr.us-east-1.amazonaws.com/"
+        "cogames/regular-example.com-3340bcead57d/paintarena-runtime@sha256:uploaded-image-digest"
+    )
+
+    assert repeated.status_code == 200
+    repeated_body = repeated.json()
+    assert repeated_body["image"]["id"] == image_id
+    assert repeated_body["image"]["status"] == ContainerImageStatus.READY
+    assert repeated_body["pre_signed_info"] is None
+
+
+async def test_verified_image_digest_rejects_missing_source_hash_label(monkeypatch: pytest.MonkeyPatch) -> None:
+    class FakeEcr:
+        def describe_images(self, **kwargs):
+            return {"imageDetails": [{"imageDigest": "sha256:image-digest"}]}
+
+        def batch_get_image(self, **kwargs):
+            return {"images": [{"imageManifest": '{"config": {"digest": "sha256:config-digest"}}'}]}
+
+        def get_download_url_for_layer(self, **kwargs):
+            return {"downloadUrl": "https://example.com/config.json"}
+
+    monkeypatch.setattr(container_image_routes, "_artifacts_client", lambda service_name: FakeEcr())
+    monkeypatch.setattr(
+        container_image_routes.urllib.request,
+        "urlopen",
+        lambda url, timeout: BytesIO(b'{"config": {}}'),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        container_image_routes._verified_image_digest("repo", "v1", "sha256:source-hash")
+
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail == "Uploaded image source hash did not match"

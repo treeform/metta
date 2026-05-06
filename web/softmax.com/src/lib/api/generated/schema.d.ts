@@ -800,6 +800,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v2/container_images/upload": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Request Image Upload */
+    post: operations["request_image_upload_v2_container_images_upload_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/container_images/upload/complete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Complete Image Upload */
+    post: operations["complete_image_upload_v2_container_images_upload_complete_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/players": {
     parameters: {
       query?: never;
@@ -1116,6 +1150,15 @@ export interface components {
      * @enum {string}
      */
     AssayStatus: "pending" | "completed" | "failed";
+    /** AwsCredentials */
+    AwsCredentials: {
+      /** Access Key Id */
+      access_key_id: string;
+      /** Secret Access Key */
+      secret_access_key: string;
+      /** Session Token */
+      session_token: string;
+    };
     /** AxisScore */
     AxisScore: {
       axis: components["schemas"]["DiagnoseAxis"];
@@ -1163,6 +1206,25 @@ export interface components {
         [key: string]: string;
       };
     };
+    /** ContainerImageResponse */
+    ContainerImageResponse: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /** Version */
+      version: number;
+      /** Source Hash */
+      source_hash: string;
+      /** Status */
+      status: string;
+      /** Image Uri */
+      image_uri?: string | null;
+      /** Image Digest */
+      image_digest?: string | null;
+      /** Public Image Uri */
+      public_image_uri?: string | null;
+    };
     /** CreateAssayRunRequest */
     CreateAssayRunRequest: {
       /**
@@ -1187,6 +1249,35 @@ export interface components {
      * @enum {string}
      */
     DiagnoseAxis: "stability" | "efficiency" | "control";
+    /** EcrPushInfo */
+    EcrPushInfo: {
+      /**
+       * Kind
+       * @default ecr
+       */
+      kind: string;
+      /** Region */
+      region: string;
+      /** Registry */
+      registry: string;
+      /** Repository */
+      repository: string;
+      /** Tag */
+      tag: string;
+      /** Image Uri */
+      image_uri: string;
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string;
+      /**
+       * Source Hash Label
+       * @default org.softmax.container_image.source_hash
+       */
+      source_hash_label: string;
+      credentials: components["schemas"]["AwsCredentials"];
+    };
     /** EpisodeQueryRequest */
     EpisodeQueryRequest: {
       /** Primary Policy Version Ids */
@@ -1426,6 +1517,23 @@ export interface components {
        * @description ISO 8601 timestamp when the policy entered the current season
        */
       entered_at: string;
+    };
+    /** ImageUploadCompleteRequest */
+    ImageUploadCompleteRequest: {
+      /** Id */
+      id: string;
+    };
+    /** ImageUploadRequest */
+    ImageUploadRequest: {
+      /** Name */
+      name: string;
+      /** Hash */
+      hash: string;
+    };
+    /** ImageUploadResponse */
+    ImageUploadResponse: {
+      image: components["schemas"]["ContainerImageResponse"];
+      pre_signed_info?: components["schemas"]["EcrPushInfo"] | null;
     };
     /** LatestUploadedPolicySummary */
     LatestUploadedPolicySummary: {
@@ -4296,6 +4404,72 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MyDashboardResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  request_image_upload_v2_container_images_upload_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ImageUploadRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ImageUploadResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  complete_image_upload_v2_container_images_upload_complete_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ImageUploadCompleteRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ContainerImageResponse"];
         };
       };
       /** @description Validation Error */

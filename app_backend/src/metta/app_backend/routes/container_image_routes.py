@@ -1,0 +1,372 @@
+import asyncio
+import hashlib
+import json
+import logging
+import re
+import urllib.request
+from datetime import UTC, datetime
+from typing import cast
+from uuid import uuid4
+
+import boto3
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, select, text
+from sqlmodel import col
+
+from metta.app_backend.auth import AuthContext, require_auth
+from metta.app_backend.database import db_session
+from metta.app_backend.job_runner.config import get_dispatch_config
+from metta.app_backend.models.container_images import ContainerImage, ContainerImageId, ContainerImageStatus
+from metta.app_backend.route_logger import timed_http_handler
+from metta.app_backend.routes.docs_routes import public_api
+
+logger = logging.getLogger(__name__)
+
+SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
+
+_ECR_REPO_PREFIX = "cogames"
+_SOURCE_HASH_LABEL = "org.softmax.container_image.source_hash"
+_STS_SESSION_DURATION_SECONDS = 3600
+_SLUG_SEPARATOR_RE = re.compile(r"[^a-z0-9._-]+")
+_SLUG_EDGE_RE = re.compile(r"^[._-]+|[._-]+$")
+
+
+class ImageUploadRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    hash: str = Field(min_length=1, max_length=256)
+
+
+class AwsCredentials(BaseModel):
+    access_key_id: str
+    secret_access_key: str
+    session_token: str
+
+
+class EcrPushInfo(BaseModel):
+    kind: str = "ecr"
+    region: str
+    registry: str
+    repository: str
+    tag: str
+    image_uri: str
+    expires_at: datetime
+    source_hash_label: str = _SOURCE_HASH_LABEL
+    credentials: AwsCredentials
+
+
+class DockerConfig(BaseModel):
+    labels: dict[str, str] = Field(default_factory=dict, validation_alias="Labels")
+
+    @field_validator("labels", mode="before")
+    @classmethod
+    def none_labels_to_empty(cls, value: object) -> object:
+        return {} if value is None else value
+
+
+class DockerImageConfig(BaseModel):
+    config: DockerConfig
+
+
+class ContainerImageResponse(BaseModel):
+    id: ContainerImageId
+    name: str
+    version: int
+    source_hash: str
+    status: str
+    image_uri: str | None = None
+    image_digest: str | None = None
+    public_image_uri: str | None = None
+
+
+class ImageUploadResponse(BaseModel):
+    image: ContainerImageResponse
+    pre_signed_info: EcrPushInfo | None = None
+
+
+class ImageUploadCompleteRequest(BaseModel):
+    id: ContainerImageId
+
+
+def _slug(value: str, fallback: str) -> str:
+    slug = _SLUG_SEPARATOR_RE.sub("-", value.lower())
+    slug = _SLUG_EDGE_RE.sub("", slug)
+    return slug or fallback
+
+
+def _ecr_repository(user_id: str, name: str) -> str:
+    user_segment = f"{_slug(user_id, 'user')}-{hashlib.sha256(user_id.encode()).hexdigest()[:12]}"
+    max_name_length = 256 - len(_ECR_REPO_PREFIX) - len(user_segment) - 2
+    name_slug = _SLUG_EDGE_RE.sub("", _slug(name, "image")[:max_name_length]) or "image"
+    return f"{_ECR_REPO_PREFIX}/{user_segment}/{name_slug}"
+
+
+def _ecr_tag(version: int) -> str:
+    return f"v{version}"
+
+
+def _tagged_image_uri(registry: str, repository: str, tag: str) -> str:
+    return f"{registry}/{repository}:{tag}"
+
+
+def _digest_image_uri(registry: str, repository: str, digest: str) -> str:
+    return f"{registry}/{repository}@{digest}"
+
+
+def _container_image_response(image: ContainerImage, registry: str | None = None) -> ContainerImageResponse:
+    image_uri = None
+    if image.image_digest is not None and registry is not None:
+        image_uri = _digest_image_uri(registry, image.ecr_repository, image.image_digest)
+    return ContainerImageResponse(
+        id=image.container_image_id,
+        name=image.name,
+        version=image.version,
+        source_hash=image.source_hash,
+        status=image.status,
+        image_uri=image_uri,
+        image_digest=image.image_digest,
+        public_image_uri=image.public_image_uri,
+    )
+
+
+def _assume_artifacts_role(policy: str | None = None) -> dict[str, str | datetime]:
+    cfg = get_dispatch_config()
+    sts = boto3.client("sts")
+    assume_role_kwargs: dict[str, str | int] = {
+        "RoleArn": cfg.ARTIFACTS_ROLE_ARN,
+        "RoleSessionName": "container-images",
+        "DurationSeconds": _STS_SESSION_DURATION_SECONDS,
+        "ExternalId": cfg.ARTIFACTS_EXTERNAL_ID,
+    }
+    if policy is not None:
+        assume_role_kwargs["Policy"] = policy
+    assumed = sts.assume_role(**assume_role_kwargs)
+    credentials = assumed["Credentials"]
+    return {
+        "aws_access_key_id": credentials["AccessKeyId"],
+        "aws_secret_access_key": credentials["SecretAccessKey"],
+        "aws_session_token": credentials["SessionToken"],
+        "expires_at": credentials["Expiration"],
+    }
+
+
+def _artifacts_client(service_name: str):
+    cfg = get_dispatch_config()
+    credentials = _assume_artifacts_role()
+    return boto3.client(
+        service_name,
+        region_name=cfg.ARTIFACTS_ECR_REGION,
+        aws_access_key_id=credentials["aws_access_key_id"],
+        aws_secret_access_key=credentials["aws_secret_access_key"],
+        aws_session_token=credentials["aws_session_token"],
+    )
+
+
+def _artifacts_registry() -> str:
+    cfg = get_dispatch_config()
+    credentials = _assume_artifacts_role()
+    sts = boto3.client(
+        "sts",
+        aws_access_key_id=credentials["aws_access_key_id"],
+        aws_secret_access_key=credentials["aws_secret_access_key"],
+        aws_session_token=credentials["aws_session_token"],
+    )
+    account_id = sts.get_caller_identity()["Account"]
+    return f"{account_id}.dkr.ecr.{cfg.ARTIFACTS_ECR_REGION}.amazonaws.com"
+
+
+def _ensure_ecr_repository(repository: str) -> None:
+    ecr = _artifacts_client("ecr")
+    try:
+        ecr.create_repository(
+            repositoryName=repository,
+            imageTagMutability="IMMUTABLE",
+            imageScanningConfiguration={"scanOnPush": False},
+        )
+        logger.info("Created Container image ECR repository %s", repository)
+    except ecr.exceptions.RepositoryAlreadyExistsException:
+        pass
+
+
+def _push_policy(repository: str) -> str:
+    cfg = get_dispatch_config()
+    registry = _artifacts_registry()
+    account_id = registry.split(".", 1)[0]
+    repository_arn = f"arn:aws:ecr:{cfg.ARTIFACTS_ECR_REGION}:{account_id}:repository/{repository}"
+    return json.dumps(
+        {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "ecr:GetAuthorizationToken", "Resource": "*"},
+                {
+                    "Effect": "Allow",
+                    "Action": [
+                        "ecr:BatchCheckLayerAvailability",
+                        "ecr:InitiateLayerUpload",
+                        "ecr:UploadLayerPart",
+                        "ecr:CompleteLayerUpload",
+                        "ecr:PutImage",
+                    ],
+                    "Resource": repository_arn,
+                },
+            ],
+        }
+    )
+
+
+def _scoped_push_info(repository: str, tag: str) -> EcrPushInfo:
+    cfg = get_dispatch_config()
+    registry = _artifacts_registry()
+    credentials = _assume_artifacts_role(policy=_push_policy(repository))
+    expires_at = cast(datetime, credentials["expires_at"])
+    if isinstance(expires_at, datetime) and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    return EcrPushInfo(
+        region=cfg.ARTIFACTS_ECR_REGION,
+        registry=registry,
+        repository=repository,
+        tag=tag,
+        image_uri=_tagged_image_uri(registry, repository, tag),
+        expires_at=expires_at,
+        credentials=AwsCredentials(
+            access_key_id=str(credentials["aws_access_key_id"]),
+            secret_access_key=str(credentials["aws_secret_access_key"]),
+            session_token=str(credentials["aws_session_token"]),
+        ),
+    )
+
+
+def _verified_image_digest(repository: str, tag: str, source_hash: str) -> str:
+    ecr = _artifacts_client("ecr")
+    described = ecr.describe_images(repositoryName=repository, imageIds=[{"imageTag": tag}])
+    image_details = described["imageDetails"]
+    if len(image_details) != 1:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded image tag was not found")
+
+    image_digest = image_details[0]["imageDigest"]
+    batch = ecr.batch_get_image(repositoryName=repository, imageIds=[{"imageDigest": image_digest}])
+    images = batch["images"]
+    if len(images) != 1:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded image manifest was not found")
+
+    manifest = json.loads(images[0]["imageManifest"])
+    config_digest = manifest["config"]["digest"]
+    config_url = ecr.get_download_url_for_layer(repositoryName=repository, layerDigest=config_digest)["downloadUrl"]
+    with urllib.request.urlopen(config_url, timeout=30) as response:
+        image_config = DockerImageConfig.model_validate_json(response.read())
+
+    labels = image_config.config.labels
+    if _SOURCE_HASH_LABEL not in labels or labels[_SOURCE_HASH_LABEL] != source_hash:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded image source hash did not match")
+    return image_digest
+
+
+@public_api
+def create_container_image_router() -> APIRouter:
+    router = APIRouter(prefix="/v2/container_images", tags=["container_images"])
+
+    @router.post("/upload")
+    @timed_http_handler
+    async def request_image_upload(
+        request: ImageUploadRequest,
+        user: AuthContext = SUBMITTER_AUTH,
+    ) -> ImageUploadResponse:
+        async with db_session() as session:
+            source_hash_lock_key = f"container-image-source-hash:{user.id}:{request.hash}"
+            await session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
+                {"lock_key": source_hash_lock_key},
+            )
+            existing = (
+                await session.execute(
+                    select(ContainerImage).where(
+                        col(ContainerImage.user_id) == user.id,
+                        col(ContainerImage.source_hash) == request.hash,
+                    )
+                )
+            ).scalar_one_or_none()
+
+            if existing is not None:
+                pre_signed_info = None
+                registry = None
+                if existing.status == ContainerImageStatus.PENDING:
+                    pre_signed_info = await asyncio.to_thread(
+                        _scoped_push_info,
+                        existing.ecr_repository,
+                        existing.ecr_tag,
+                    )
+                elif existing.image_digest is not None:
+                    registry = await asyncio.to_thread(_artifacts_registry)
+                return ImageUploadResponse(
+                    image=_container_image_response(existing, registry),
+                    pre_signed_info=pre_signed_info,
+                )
+
+            lock_key = f"container-image-version:{user.id}:{request.name}"
+            await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"), {"lock_key": lock_key})
+            max_version = (
+                await session.execute(
+                    select(func.max(ContainerImage.version)).where(
+                        col(ContainerImage.user_id) == user.id,
+                        col(ContainerImage.name) == request.name,
+                    )
+                )
+            ).scalar_one_or_none()
+            version = (max_version or 0) + 1
+            repository = _ecr_repository(user.id, request.name)
+            tag = _ecr_tag(version)
+
+            await asyncio.to_thread(_ensure_ecr_repository, repository)
+            pre_signed_info = await asyncio.to_thread(_scoped_push_info, repository, tag)
+            image = ContainerImage(
+                id=uuid4(),
+                user_id=user.id,
+                name=request.name,
+                version=version,
+                source_hash=request.hash,
+                ecr_repository=repository,
+                ecr_tag=tag,
+                status=ContainerImageStatus.PENDING,
+            )
+            session.add(image)
+            await session.flush()
+            return ImageUploadResponse(image=_container_image_response(image), pre_signed_info=pre_signed_info)
+
+    @router.post("/upload/complete")
+    @timed_http_handler
+    async def complete_image_upload(
+        request: ImageUploadCompleteRequest,
+        user: AuthContext = SUBMITTER_AUTH,
+    ) -> ContainerImageResponse:
+        async with db_session() as session:
+            image = (
+                await session.execute(
+                    select(ContainerImage).where(
+                        col(ContainerImage.container_image_id) == request.id,
+                        col(ContainerImage.user_id) == user.id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if image is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Container image not found")
+
+            if image.status == ContainerImageStatus.READY:
+                registry = await asyncio.to_thread(_artifacts_registry) if image.image_digest is not None else None
+                return _container_image_response(image, registry)
+
+            image_digest = await asyncio.to_thread(
+                _verified_image_digest,
+                image.ecr_repository,
+                image.ecr_tag,
+                image.source_hash,
+            )
+            registry = await asyncio.to_thread(_artifacts_registry)
+            image.image_digest = image_digest
+            image.status = ContainerImageStatus.READY
+            image.ready_at = datetime.now(UTC)
+            session.add(image)
+            await session.flush()
+            await session.refresh(image)
+            return _container_image_response(image, registry)
+
+    return router

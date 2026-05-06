@@ -37,6 +37,8 @@ MANAGED_SSO_PROFILES=(
   "contractor-sandbox 015142856185 ContractorAccess"
   "softmax-org 111005867451 AdministratorAccess"
   "polis-admin 901289084804 AdministratorAccess"
+  "artifacts 471879937681 PowerUserAccess"
+  "artifacts 471879937681 AdministratorAccess"
 )
 
 aws_config_path() {
