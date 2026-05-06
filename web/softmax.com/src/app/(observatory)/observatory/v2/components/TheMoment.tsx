@@ -3,6 +3,8 @@
 import clsx from "clsx";
 import { toPng } from "html-to-image";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Markdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 import type { PostEntryPublic, PostPublic } from "@observatory/lib/api";
 import { formatRelativeTime as _formatRelativeTime } from "@observatory/utils/datetime";
@@ -434,6 +436,52 @@ function SocialButton({
   );
 }
 
+const commentMarkdownComponents: Components = {
+  p: ({ children }) => (
+    <p className="mb-1 leading-snug last:mb-0">{children}</p>
+  ),
+  ul: ({ children }) => <ul className="my-1 ml-5 list-disc">{children}</ul>,
+  ol: ({ children }) => <ol className="my-1 ml-5 list-decimal">{children}</ol>,
+  li: ({ children }) => <li className="my-0.5 pl-0.5">{children}</li>,
+  a: ({ children, href }) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      className="underline hover:text-[var(--ink)] focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] focus-visible:outline-none"
+    >
+      {children}
+    </a>
+  ),
+  code: ({ children, className }) => (
+    <code
+      className={className}
+      style={{
+        borderRadius: 4,
+        background: "color-mix(in srgb, var(--ink) 8%, transparent)",
+        padding: "1px 4px",
+        fontSize: "0.92em",
+      }}
+    >
+      {children}
+    </code>
+  ),
+};
+
+function CommentBody({ body }: { body: string }) {
+  return (
+    <div style={{ color: "var(--fg)", overflowWrap: "anywhere" }}>
+      <Markdown
+        remarkPlugins={[remarkGfm]}
+        components={commentMarkdownComponents}
+      >
+        {body}
+      </Markdown>
+    </div>
+  );
+}
+
 function CommentInput({
   placeholder,
   playerName,
@@ -444,6 +492,13 @@ function CommentInput({
   onSubmit: (body: string) => void;
 }) {
   const [draft, setDraft] = useState("");
+  const submitDraft = () => {
+    const body = draft.trim();
+    if (!body) return;
+    onSubmit(body);
+    setDraft("");
+  };
+
   return (
     <div
       style={{
@@ -454,27 +509,31 @@ function CommentInput({
       }}
     >
       <Avatar name={playerName} size={32} variant="user" />
-      <input
+      <textarea
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && draft.trim()) {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && draft.trim()) {
             e.preventDefault();
-            onSubmit(draft.trim());
-            setDraft("");
+            submitDraft();
           }
         }}
         placeholder={placeholder}
         onClick={(e) => e.stopPropagation()}
+        rows={3}
+        maxLength={2000}
         style={{
           flex: 1,
-          padding: "6px 10px",
+          minHeight: 72,
+          padding: "8px 10px",
           fontSize: 13,
+          lineHeight: 1.4,
           border: "1px solid var(--border)",
           borderRadius: 6,
           background: "var(--bg)",
           color: "var(--fg)",
           outline: "none",
+          resize: "vertical",
         }}
         className="focus-visible:border-[var(--accent-strong)] focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]"
       />
@@ -483,10 +542,7 @@ function CommentInput({
         disabled={!draft.trim()}
         onClick={(e) => {
           e.stopPropagation();
-          if (draft.trim()) {
-            onSubmit(draft.trim());
-            setDraft("");
-          }
+          submitDraft();
         }}
         style={{
           padding: "6px 14px",
@@ -568,7 +624,7 @@ function ReplyItem({
                 {formatRelativeTime(reply.created_at)}
               </span>
             </div>
-            <div style={{ color: "var(--fg)" }}>{reply.body}</div>
+            <CommentBody body={reply.body} />
             <div style={{ display: "flex", gap: 10, marginTop: 2 }}>
               <button
                 type="button"
@@ -682,7 +738,7 @@ function CommentThread({
                 {formatRelativeTime(comment.created_at)}
               </span>
             </div>
-            <span style={{ color: "var(--fg)" }}>{comment.body}</span>
+            <CommentBody body={comment.body} />
             <div style={{ display: "flex", gap: 10, marginTop: 2 }}>
               <button
                 type="button"
@@ -798,6 +854,7 @@ function CommentSection({
         paddingTop: 8,
         borderTop: "1px solid var(--border)",
       }}
+      onClick={(e) => e.stopPropagation()}
     >
       {topLevel.map((c) => (
         <CommentThread
