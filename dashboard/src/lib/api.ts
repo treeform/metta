@@ -42,10 +42,6 @@ export function readClientAuthToken(): string | null {
   return readVibeservatoryClientAuthToken()
 }
 
-function requestHeaders(extraHeaders?: Record<string, string>, body?: RequestBody): Record<string, string> {
-  return buildVibeservatoryRequestHeaders({ extraHeaders, body })
-}
-
 function isNetworkLikeError(error: unknown): boolean {
   if (error instanceof TypeError) return true
   const message = error instanceof Error ? error.message : String(error)
@@ -64,41 +60,22 @@ export function profileNetworkErrorMessage(browserHostname?: string | null): str
   )
 }
 
-async function sleep(ms: number): Promise<void> {
-  return await new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-}
-
 async function parseJsonOrThrow(response: Response): Promise<unknown> {
   const text = await response.text()
-  let maybeJson: unknown = null
-  let parseError: unknown = null
-  if (text) {
-    try {
-      maybeJson = JSON.parse(text) as unknown
-    } catch (error) {
-      parseError = error
-    }
-  }
-
-  if (response.ok) {
-    if (parseError) {
-      throw parseError
-    }
-    return maybeJson
-  }
-
-  const jsonObject =
-    maybeJson && typeof maybeJson === 'object' && !Array.isArray(maybeJson)
-      ? (maybeJson as Record<string, unknown>)
-      : null
   if (response.status === 401) {
     throw new Error('401: Failed to authenticate. Refresh Observatory login and reopen Profile.')
   }
   if (response.status === 503) {
     throw new Error('503: Service temporarily unavailable - please try again.')
   }
+  const maybeJson = text ? (JSON.parse(text) as unknown) : null
+
+  if (response.ok) return maybeJson
+
+  const jsonObject =
+    maybeJson && typeof maybeJson === 'object' && !Array.isArray(maybeJson)
+      ? (maybeJson as Record<string, unknown>)
+      : null
   throw new Error(`${response.status}: ${String(jsonObject?.detail ?? jsonObject?.message ?? response.statusText)}`)
 }
 
@@ -108,7 +85,7 @@ async function profileRequest<T>(path: string, options: RequestOptions = {}): Pr
     try {
       return await fetch(`${PROFILE_API_BASE_URL}${path}`, {
         method,
-        headers: requestHeaders(options.headers, options.body),
+        headers: buildVibeservatoryRequestHeaders({ extraHeaders: options.headers, body: options.body }),
         body: options.body,
         cache: 'no-store',
       })
@@ -120,7 +97,9 @@ async function profileRequest<T>(path: string, options: RequestOptions = {}): Pr
 
   let response = await send()
   if (response.status === 503 && method === 'GET') {
-    await sleep(350)
+    await new Promise((resolve) => {
+      setTimeout(resolve, 350)
+    })
     response = await send()
   }
   return (await parseJsonOrThrow(response)) as T

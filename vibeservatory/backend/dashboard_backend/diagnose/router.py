@@ -62,20 +62,6 @@ def _assert_safe_artifact_path(value: str) -> str:
     return PurePosixPath(*normalized_parts).as_posix()
 
 
-def _content_type_for_artifact(artifact: str) -> str:
-    if artifact.endswith(".json"):
-        return "application/json; charset=utf-8"
-    if artifact.endswith(".html"):
-        return "text/html; charset=utf-8"
-    if artifact.endswith(".md"):
-        return "text/markdown; charset=utf-8"
-    if artifact.endswith(".txt"):
-        return "text/plain; charset=utf-8"
-    if artifact.endswith(".zip"):
-        return "application/zip"
-    return "application/octet-stream"
-
-
 def _resolve_repo_root() -> Path | None:
     current = Path.cwd()
     while True:
@@ -324,7 +310,18 @@ def create_diagnose_router() -> APIRouter:
             raise HTTPException(status_code=404, detail="Artifact not found")
 
         headers = {"Content-Disposition": f'attachment; filename="{artifact}"'} if artifact.endswith(".zip") else None
-        return FileResponse(path=artifact_file, media_type=_content_type_for_artifact(artifact), headers=headers)
+        media_type = "application/octet-stream"
+        if artifact.endswith(".json"):
+            media_type = "application/json; charset=utf-8"
+        elif artifact.endswith(".html"):
+            media_type = "text/html; charset=utf-8"
+        elif artifact.endswith(".md"):
+            media_type = "text/markdown; charset=utf-8"
+        elif artifact.endswith(".txt"):
+            media_type = "text/plain; charset=utf-8"
+        elif artifact.endswith(".zip"):
+            media_type = "application/zip"
+        return FileResponse(path=artifact_file, media_type=media_type, headers=headers)
 
     @router.post("/runs/upload")
     @timed_http_handler

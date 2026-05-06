@@ -11,14 +11,13 @@ from __future__ import annotations
 
 import argparse
 import csv
+import importlib
 import io
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from cogames_agents.eval_result_metrics import extract_cogsguard_eval_metrics, parse_eval_result_text
 
 # Metrics to extract and display.
 # Each entry: (display_name, derived_key)
@@ -34,12 +33,14 @@ METRICS = [
 
 def extract_metrics(data: dict) -> dict[str, float | None]:
     """Extract key metrics from a single cogames scrimmage JSON result."""
-    derived = extract_cogsguard_eval_metrics(data)
+    derived = importlib.import_module("cogames_agents.eval_result_metrics").extract_cogsguard_eval_metrics(data)
     return {display_name: derived.get(key) for display_name, key in METRICS}
 
 
 def load_results(results_dir: Path) -> dict[str, dict[str, float | None]]:
     """Load all agent JSON results from a directory."""
+    parse_eval_result_text = importlib.import_module("cogames_agents.eval_result_metrics").parse_eval_result_text
+
     agents: dict[str, dict[str, float | None]] = {}
     for path in sorted(results_dir.glob("*.json")):
         agent_name = path.stem

@@ -10,6 +10,7 @@ import {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.useRealTimers()
   window.sessionStorage.clear()
   document.cookie = 'observatory_auth_token=; path=/; max-age=0'
   window.history.replaceState({}, '', '/')
@@ -37,5 +38,29 @@ describe('diagnose api', () => {
     expect(diagnoseArtifactUrl('run id', 'report.html')).toContain(
       '/api/vibeservatory/diagnose/v1/runs/run%20id/artifacts/report.html'
     )
+  })
+
+  it('preserves json parse failures on successful responses', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('<html>ok but not json</html>'))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(fetchDiagnoseRuns()).rejects.toBeInstanceOf(SyntaxError)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('surfaces the friendly 503 error even when the backend returns html', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('<html>temporarily unavailable</html>', { status: 503 }))
+      .mockResolvedValueOnce(new Response('<html>temporarily unavailable</html>', { status: 503 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const pending = fetchDiagnoseRuns()
+    void pending.catch(() => undefined)
+    await vi.advanceTimersByTimeAsync(351)
+
+    await expect(pending).rejects.toThrow('503: Service temporarily unavailable - please try again.')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })

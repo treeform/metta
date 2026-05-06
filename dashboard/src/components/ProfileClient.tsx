@@ -3,24 +3,12 @@
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   PROFILE_API_BASE_URL,
-  type ProfileActionSummary,
   type ProfileAnalysisResponse,
-  type ProfileConfidenceSummary,
   type ProfileEpisode,
-  type ProfileFailures,
-  type ProfileInstrumentationSummary,
-  type ProfileMatchupSlice,
-  type ProfileMatchupSummary,
-  type ProfileOrchestrationSummary,
-  type ProfilePatternSummary,
   type ProfileResponse,
   type ProfileRoleMetricDef,
   type ProfileRolePercentilesResponse,
-  type ProfileStatsInventorySummary,
-  type ProfileTrendExplorerSummary,
   type ProfileTrendPoint,
-  type ProfileTrendSummary,
-  type ProfileUnsupportedSummary,
   type DiagnoseDoctorNote,
   type DiagnoseManifest,
   type DiagnoseRunSummary,
@@ -1143,83 +1131,6 @@ function matchesTagQuery(episode: ProfileEpisode, query: string): boolean {
   )
 }
 
-function asMatchupSlices(value: unknown): ProfileMatchupSlice[] {
-  if (!Array.isArray(value)) return []
-  return value
-    .filter((entry) => entry && typeof entry === 'object' && !Array.isArray(entry))
-    .map((entry) => entry as ProfileMatchupSlice)
-}
-
-function asTrendPoints(value: unknown): ProfileTrendPoint[] {
-  if (!Array.isArray(value)) return []
-  return value
-    .filter((entry) => entry && typeof entry === 'object' && !Array.isArray(entry))
-    .map((entry) => entry as ProfileTrendPoint)
-}
-
-function asTrendExplorer(value: unknown): ProfileTrendExplorerSummary | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as ProfileTrendExplorerSummary
-}
-
-function asConfidence(value: unknown): ProfileConfidenceSummary | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as ProfileConfidenceSummary
-}
-
-function asPattern(value: unknown): ProfilePatternSummary | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as ProfilePatternSummary
-}
-
-function asFailures(value: unknown): ProfileFailures {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
-  return value as ProfileFailures
-}
-
-function asMatchup(value: unknown): ProfileMatchupSummary | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as ProfileMatchupSummary
-}
-
-function asUnsupported(value: unknown): ProfileUnsupportedSummary | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as ProfileUnsupportedSummary
-}
-
-function asInstrumentation(value: unknown): ProfileInstrumentationSummary | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as ProfileInstrumentationSummary
-}
-
-function asStatsInventory(value: unknown): ProfileStatsInventorySummary | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as ProfileStatsInventorySummary
-}
-
-function asActions(value: unknown): ProfileActionSummary | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as ProfileActionSummary
-}
-
-function asOrchestration(value: unknown): ProfileOrchestrationSummary | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as ProfileOrchestrationSummary
-}
-
-function asEmbeddedRolePercentiles(value: unknown): ProfileRolePercentilesResponse | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as ProfileRolePercentilesResponse
-}
-
-function asEmbeddedDiagnoseRuns(value: unknown): DiagnoseRunSummary[] | null {
-  if (!Array.isArray(value)) return null
-  return value.filter(
-    (entry): entry is DiagnoseRunSummary =>
-      !!entry && typeof entry === 'object' && typeof (entry as { run_id?: unknown }).run_id === 'string'
-  )
-}
-
 function buildProfileFeedbackUrl(
   payload: {
     policyVersionId: string
@@ -1569,20 +1480,20 @@ export function ProfileClient() {
   const pantheonStories = useMemo(() => pantheonResponse?.stories ?? [], [pantheonResponse])
   const pantheonSummary = pantheonResponse?.summary ?? null
 
-  const episodes = useMemo(() => (Array.isArray(data?.episodes) ? data.episodes : []), [data])
+  const episodes = useMemo(() => data?.episodes ?? [], [data?.episodes])
   const completedEpisodes = useMemo(() => episodes.filter((episode) => episode.status === 'completed'), [episodes])
   const failedEpisodes = useMemo(() => episodes.filter((episode) => episode.status === 'failed'), [episodes])
 
   const diagnostics = useMemo(() => asStringArray(data?.derived?.kpis?.diagnostics), [data])
-  const failures = useMemo(() => asFailures(data?.derived?.failures), [data])
-  const matchup = useMemo(() => asMatchup(data?.derived?.matchup), [data])
+  const failures: ProfileResponse['derived']['failures'] = data?.derived?.failures ?? {}
+  const matchup = data?.derived?.matchup ?? null
   const matchupCurrentAvgReward = toFiniteNumber(matchup?.current_avg_reward)
   const matchupBaselineAvgReward = toFiniteNumber(matchup?.baseline_avg_reward)
   const matchupGlobalDelta = toFiniteNumber(matchup?.global_reward_delta)
   const matchupOpponentSpread = toFiniteNumber(matchup?.opponent_spread)
   const matchupCompositionSpread = toFiniteNumber(matchup?.composition_spread)
-  const matchupOpponentSlices = useMemo(() => asMatchupSlices(matchup?.opponent_slices), [matchup])
-  const matchupCompositionSlices = useMemo(() => asMatchupSlices(matchup?.composition_slices), [matchup])
+  const matchupOpponentSlices = useMemo(() => matchup?.opponent_slices ?? [], [matchup])
+  const matchupCompositionSlices = useMemo(() => matchup?.composition_slices ?? [], [matchup])
   const matchupCurrentAvgRewardSeverity = kpiSeverity(matchupCurrentAvgReward, 30, 10)
   const matchupBaselineAvgRewardSeverity = kpiSeverity(matchupBaselineAvgReward, 30, 10)
   const matchupGlobalDeltaSeverity = kpiSeverity(matchupGlobalDelta, 5, 0)
@@ -1590,19 +1501,15 @@ export function ProfileClient() {
   const matchupCompositionSpreadSeverity = kpiSeverity(matchupCompositionSpread, 12, 24, false)
   const matchupEvidenceSeverity =
     matchup?.evidence_sufficient === true ? 'good' : matchup?.evidence_sufficient === false ? 'bad' : 'warn'
-  const trend = useMemo<ProfileTrendSummary | null>(() => {
-    if (!data?.derived?.trend || typeof data.derived.trend !== 'object' || Array.isArray(data.derived.trend))
-      return null
-    return data.derived.trend
-  }, [data])
-  const trendExplorer = useMemo(() => asTrendExplorer(data?.derived?.trend_explorer), [data])
-  const confidence = useMemo(() => asConfidence(data?.derived?.confidence), [data])
-  const patterns = useMemo(() => asPattern(data?.derived?.patterns), [data])
-  const unsupported = useMemo(() => asUnsupported(data?.derived?.unsupported), [data])
-  const instrumentation = useMemo(() => asInstrumentation(data?.derived?.instrumentation), [data])
-  const statsInventory = useMemo(() => asStatsInventory(data?.derived?.stats_inventory), [data])
-  const actionSummary = useMemo(() => asActions(data?.derived?.actions), [data])
-  const orchestration = useMemo(() => asOrchestration(data?.derived?.orchestration), [data])
+  const trend = data?.derived?.trend ?? null
+  const trendExplorer = data?.derived?.trend_explorer ?? null
+  const confidence = data?.derived?.confidence ?? null
+  const patterns = data?.derived?.patterns ?? null
+  const unsupported = data?.derived?.unsupported ?? null
+  const instrumentation = data?.derived?.instrumentation ?? null
+  const statsInventory = data?.derived?.stats_inventory ?? null
+  const actionSummary = data?.derived?.actions ?? null
+  const orchestration = data?.derived?.orchestration ?? null
   const unsupportedIssues = useMemo(() => unsupported?.issues ?? [], [unsupported])
   const unsupportedIssueCount = unsupportedIssues.length
   const unsupportedErrorCount = useMemo(
@@ -1860,7 +1767,7 @@ export function ProfileClient() {
     [replaySpotlightEpisode]
   )
 
-  const trendPoints = useMemo(() => asTrendPoints(trend?.points), [trend])
+  const trendPoints = useMemo(() => trend?.points ?? [], [trend])
   const overviewTrendAvailableMetrics = useMemo(
     () =>
       (Object.keys(OVERVIEW_TREND_METRIC_LABELS) as OverviewTrendMetric[]).filter((metric) =>
@@ -1911,10 +1818,7 @@ export function ProfileClient() {
     [trendPoints]
   )
 
-  const trendSeries = useMemo(() => {
-    if (!trendExplorer?.series || !Array.isArray(trendExplorer.series)) return []
-    return trendExplorer.series
-  }, [trendExplorer])
+  const trendSeries = useMemo(() => trendExplorer?.series ?? [], [trendExplorer])
 
   const selectedTrendSeries = useMemo(() => {
     if (trendSeries.length === 0) return null
@@ -1968,7 +1872,7 @@ export function ProfileClient() {
         void preloadRolePercentiles(
           trimmedPolicyVersionId,
           cachedResponse.generated_at,
-          asEmbeddedRolePercentiles(cachedResponse.role_percentiles)
+          cachedResponse.role_percentiles ?? null
         )
         setData(cachedResponse)
         setSelectedEpisodeId(null)
@@ -2011,7 +1915,7 @@ export function ProfileClient() {
         })
 
         const resolvedPolicyVersionId = String(response.policy?.id ?? trimmedPolicyVersionId)
-        const embeddedRolePercentiles = asEmbeddedRolePercentiles(response.role_percentiles)
+        const embeddedRolePercentiles = response.role_percentiles ?? null
         if (embeddedRolePercentiles) {
           updateLoadStage(loadSequence, 'parses', {
             status: 'done',
@@ -2023,7 +1927,7 @@ export function ProfileClient() {
           void rolePercentilesPrefetch
         }
 
-        const embeddedDiagnoseRuns = asEmbeddedDiagnoseRuns(response.diagnose_runs)
+        const embeddedDiagnoseRuns = response.diagnose_runs ?? null
         updateLoadStage(
           loadSequence,
           'diagnose',
@@ -2155,7 +2059,7 @@ export function ProfileClient() {
     if (!shouldShowRoleLoadState) return
     const policyVersionKey = String(loadedPolicyVersionId)
     const cacheKey = rolePercentilesCacheKey(policyVersionKey, data?.generated_at) ?? policyVersionKey
-    const embeddedRolePercentiles = asEmbeddedRolePercentiles(data?.role_percentiles)
+    const embeddedRolePercentiles = data?.role_percentiles ?? null
     if (embeddedRolePercentiles) {
       cacheRolePercentiles(cacheKey, embeddedRolePercentiles)
       setRolePercentiles(embeddedRolePercentiles)
@@ -2209,7 +2113,7 @@ export function ProfileClient() {
       return
     }
 
-    const embeddedDiagnoseRuns = asEmbeddedDiagnoseRuns(data.diagnose_runs)
+    const embeddedDiagnoseRuns = data.diagnose_runs ?? null
     if (embeddedDiagnoseRuns) {
       const sortedRuns = sortDiagnoseRuns(embeddedDiagnoseRuns)
       diagnoseRunsCacheRef.current = sortedRuns
@@ -2332,7 +2236,7 @@ export function ProfileClient() {
           void preloadRolePercentiles(
             initialPolicyVersionId,
             cachedResponse.generated_at,
-            asEmbeddedRolePercentiles(cachedResponse.role_percentiles)
+            cachedResponse.role_percentiles ?? null
           )
           setData(cachedResponse)
           setError(null)
@@ -2352,8 +2256,8 @@ export function ProfileClient() {
         if (cancelled) return
 
         const resolvedPolicyVersionId = String(response.policy?.id ?? '').trim()
-        const embeddedRolePercentiles = asEmbeddedRolePercentiles(response.role_percentiles)
-        const embeddedDiagnoseRuns = asEmbeddedDiagnoseRuns(response.diagnose_runs)
+        const embeddedRolePercentiles = response.role_percentiles ?? null
+        const embeddedDiagnoseRuns = response.diagnose_runs ?? null
 
         cacheProfileResponse(response)
         setData(response)
@@ -2436,14 +2340,7 @@ export function ProfileClient() {
     if (!rows || rows.length === 0) return null
     const percentiles: number[] = []
     for (const row of rows) {
-      if (!row || typeof row !== 'object') continue
-      const details = (row as Record<string, unknown>).details
-      if (!details || typeof details !== 'object' || Array.isArray(details)) continue
-      const metrics = (details as Record<string, unknown>).metrics
-      if (!metrics || typeof metrics !== 'object' || Array.isArray(metrics)) continue
-      const rewardMetric = (metrics as Record<string, unknown>).reward
-      if (!rewardMetric || typeof rewardMetric !== 'object' || Array.isArray(rewardMetric)) continue
-      const percentile = toFiniteNumber((rewardMetric as Record<string, unknown>).percentile)
+      const percentile = toFiniteNumber(row.details?.metrics?.reward?.percentile)
       if (percentile !== null) percentiles.push(percentile)
     }
     if (percentiles.length === 0) return null

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
 
 from metta.chatprop.local.archive_support import write_json_text
 
@@ -12,6 +14,28 @@ DEFAULT_FLOWCHART_MIN_NODE_COUNT = 1
 DEFAULT_FLOWCHART_MIN_EDGE_COUNT = 1
 DEFAULT_FLOWCHART_MAX_NODES = 120
 DEFAULT_FLOWCHART_MAX_EDGES = 350
+
+
+class FlowchartNode(BaseModel):
+    id: str
+    label: str
+    kind: Literal["explicit", "implicit"] = "implicit"
+    count: int = 0
+    argument_samples: list[str] = Field(default_factory=list)
+
+
+class FlowchartEdge(BaseModel):
+    source: str
+    target: str
+    phase: str = "flow"
+    count: int = 0
+
+
+class FlowchartGraph(BaseModel):
+    nodes: list[FlowchartNode] = Field(default_factory=list)
+    edges: list[FlowchartEdge] = Field(default_factory=list)
+    graph_scope: str | None = None
+    revision_prevention_scope: str | None = None
 
 
 def _escape_mermaid(value: str) -> str:
@@ -49,63 +73,6 @@ def render_mermaid_graph(
     return "\n".join(lines) + "\n"
 
 
-def _compact_label(node: dict[str, Any]) -> str:
-    label = node.get("label") if isinstance(node.get("label"), str) else str(node.get("id", "unknown"))
-    count = int(node.get("count", 0))
-    args = node.get("argument_samples")
-    if isinstance(args, list) and args:
-        first = args[0]
-        if isinstance(first, str) and first:
-            return f"{label}<br/>arg={_escape_mermaid(first)}<br/>count={count}"
-    return f"{label}<br/>count={count}"
-
-
-def _select_nodes(graph: dict[str, Any], *, min_node_count: int, max_nodes: int) -> list[dict[str, Any]]:
-    nodes_raw = graph.get("nodes")
-    if not isinstance(nodes_raw, list):
-        return []
-    nodes = [node for node in nodes_raw if isinstance(node, dict)]
-    nodes.sort(key=lambda node: (-int(node.get("count", 0)), str(node.get("id", ""))))
-    filtered = [node for node in nodes if int(node.get("count", 0)) >= min_node_count]
-    return filtered[:max_nodes]
-
-
-def _select_edges(
-    graph: dict[str, Any],
-    *,
-    allowed_node_ids: set[str],
-    min_edge_count: int,
-    max_edges: int,
-) -> list[dict[str, Any]]:
-    edges_raw = graph.get("edges")
-    if not isinstance(edges_raw, list):
-        return []
-    edges = [edge for edge in edges_raw if isinstance(edge, dict)]
-    edges.sort(key=lambda edge: (-int(edge.get("count", 0)), str(edge.get("phase", ""))))
-    selected: list[dict[str, Any]] = []
-    for edge in edges:
-        count = int(edge.get("count", 0))
-        source = edge.get("source")
-        target = edge.get("target")
-        if count < min_edge_count:
-            continue
-        if not isinstance(source, str) or not isinstance(target, str):
-            continue
-        if source not in allowed_node_ids or target not in allowed_node_ids:
-            continue
-        selected.append(edge)
-        if len(selected) >= max_edges:
-            break
-    return selected
-
-
-def _node_class(node: dict[str, Any]) -> str:
-    kind = node.get("kind")
-    if kind == "explicit":
-        return "explicit"
-    return "implicit"
-
-
 def render_mermaid_flowchart(
     graph: dict[str, Any],
     *,
@@ -114,52 +81,49 @@ def render_mermaid_flowchart(
     max_nodes: int = DEFAULT_FLOWCHART_MAX_NODES,
     max_edges: int = DEFAULT_FLOWCHART_MAX_EDGES,
 ) -> dict[str, Any]:
-    selected_nodes = _select_nodes(graph, min_node_count=min_node_count, max_nodes=max_nodes)
-    node_ids = [node.get("id") for node in selected_nodes if isinstance(node.get("id"), str)]
-    id_set = set(node_ids)
-    selected_edges = _select_edges(
-        graph,
-        allowed_node_ids=id_set,
-        min_edge_count=min_edge_count,
-        max_edges=max_edges,
-    )
-    used_node_ids = {
-        value for edge in selected_edges for value in (edge.get("source"), edge.get("target")) if isinstance(value, str)
-    }
+    parsed = FlowchartGraph.model_validate(graph)
+    selected_nodes = [
+        node for node in sorted(parsed.nodes, key=lambda item: (-item.count, item.id)) if node.count >= min_node_count
+    ][:max_nodes]
+    id_set = {node.id for node in selected_nodes}
+    selected_edges: list[FlowchartEdge] = []
+    for edge in sorted(parsed.edges, key=lambda item: (-item.count, item.phase)):
+        if edge.count < min_edge_count:
+            continue
+        if edge.source not in id_set or edge.target not in id_set:
+            continue
+        selected_edges.append(edge)
+        if len(selected_edges) >= max_edges:
+            break
+
+    used_node_ids = {value for edge in selected_edges for value in (edge.source, edge.target)}
     if used_node_ids:
-        selected_nodes = [node for node in selected_nodes if node.get("id") in used_node_ids]
-        node_ids = [node.get("id") for node in selected_nodes if isinstance(node.get("id"), str)]
+        selected_nodes = [node for node in selected_nodes if node.id in used_node_ids]
 
     mermaid_nodes: list[dict[str, str]] = []
     for node in selected_nodes:
-        node_id = node.get("id")
-        if not isinstance(node_id, str):
-            continue
+        label = f"{node.label}<br/>count={node.count}"
+        if node.argument_samples:
+            label = f"{node.label}<br/>arg={_escape_mermaid(node.argument_samples[0])}<br/>count={node.count}"
         mermaid_nodes.append(
             {
-                "id": node_id,
-                "label": _compact_label(node),
-                "class_name": _node_class(node),
+                "id": node.id,
+                "label": label,
+                "class_name": node.kind,
             }
         )
 
     mermaid_edges: list[dict[str, str]] = []
     for edge in selected_edges:
-        source = edge.get("source")
-        target = edge.get("target")
-        if not isinstance(source, str) or not isinstance(target, str):
-            continue
-        phase = edge.get("phase") if isinstance(edge.get("phase"), str) else "flow"
-        count = int(edge.get("count", 0))
-        mermaid_edges.append({"source": source, "target": target, "label": f"{count} {phase}"})
+        mermaid_edges.append({"source": edge.source, "target": edge.target, "label": f"{edge.count} {edge.phase}"})
 
     selected_graph = {
-        "nodes": selected_nodes,
-        "edges": selected_edges,
+        "nodes": [node.model_dump() for node in selected_nodes],
+        "edges": [edge.model_dump() for edge in selected_edges],
         "node_count": len(selected_nodes),
         "edge_count": len(selected_edges),
-        "graph_scope": graph.get("graph_scope"),
-        "revision_prevention_scope": graph.get("revision_prevention_scope"),
+        "graph_scope": parsed.graph_scope,
+        "revision_prevention_scope": parsed.revision_prevention_scope,
     }
     return {
         "mermaid": render_mermaid_graph(

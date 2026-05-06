@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from cogames_rl_researcher.actor_critic import ActorCriticReport
-from cogames_rl_researcher.coverage import CoveragePackSummary, CoverageVariant, CoverageVariantResult
+from cogames_rl_researcher.coverage import CoveragePackSummary, CoverageVariant
 from cogames_rl_researcher.json_io import read_model, write_json
 
 ProposalType = Literal["retry", "explore", "promote"]
@@ -32,95 +32,6 @@ class CoverageTuningPlan(BaseModel):
     summary: str
 
 
-def _focus_category(report: ActorCriticReport | None) -> str:
-    if report is None:
-        return "coverage"
-    if not report.critic.bottlenecks:
-        return "coverage"
-    return report.critic.bottlenecks[0].category
-
-
-def _ranked_results(summary: CoveragePackSummary) -> list[CoverageVariantResult]:
-    return sorted(
-        summary.results,
-        key=lambda item: (
-            item.status != "success",
-            item.submit_successes == 0,
-            item.leaderboard_rank is None,
-            item.leaderboard_rank if item.leaderboard_rank is not None else 10_000,
-            -item.attempt_to_submit_ratio,
-        ),
-    )
-
-
-def _retry_proposal(
-    *,
-    result: CoverageVariantResult,
-    base_policy: str,
-    focus_category: str,
-    priority: int,
-) -> CoverageTuningProposal:
-    return CoverageTuningProposal(
-        priority=priority,
-        proposal_type="retry",
-        focus_category=focus_category,
-        source_variant_id=result.variant_id,
-        reason=(
-            f"submit_successes={result.submit_successes}, "
-            f"attempt_to_submit_ratio={result.attempt_to_submit_ratio:.2f}; retry to improve valid submit coverage"
-        ),
-        variant=CoverageVariant(
-            variant_id=f"{result.variant_id}-retry",
-            policy_name=f"{result.policy_name}-retry",
-            policy=base_policy,
-        ),
-    )
-
-
-def _explore_proposal(
-    *,
-    result: CoverageVariantResult,
-    base_policy: str,
-    focus_category: str,
-    priority: int,
-    seed: int,
-) -> CoverageTuningProposal:
-    return CoverageTuningProposal(
-        priority=priority,
-        proposal_type="explore",
-        focus_category=focus_category,
-        source_variant_id=result.variant_id,
-        reason="Top successful variant selected for controlled seed exploration.",
-        variant=CoverageVariant(
-            variant_id=f"{result.variant_id}-seed{seed}",
-            policy_name=f"{result.policy_name}-seed{seed}",
-            policy=base_policy,
-            seed=seed,
-        ),
-    )
-
-
-def _promote_proposal(
-    *,
-    result: CoverageVariantResult,
-    base_policy: str,
-    focus_category: str,
-    priority: int,
-) -> CoverageTuningProposal:
-    return CoverageTuningProposal(
-        priority=priority,
-        proposal_type="promote",
-        focus_category=focus_category,
-        source_variant_id=result.variant_id,
-        reason="Top successful variant promoted as stability reference in next pack.",
-        variant=CoverageVariant(
-            variant_id=f"{result.variant_id}-promote",
-            policy_name=f"{result.policy_name}-promote",
-            policy=base_policy,
-        ),
-    )
-
-
 def build_coverage_tuning_plan(
     *,
     coverage_pack_summary: CoveragePackSummary,
@@ -129,8 +40,21 @@ def build_coverage_tuning_plan(
     source_actor_critic_report_path: str | None = None,
     max_proposals: int = 5,
 ) -> CoverageTuningPlan:
-    focus_category = _focus_category(actor_critic_report)
-    ranked = _ranked_results(coverage_pack_summary)
+    focus_category = (
+        actor_critic_report.critic.bottlenecks[0].category
+        if actor_critic_report is not None and actor_critic_report.critic.bottlenecks
+        else "coverage"
+    )
+    ranked = sorted(
+        coverage_pack_summary.results,
+        key=lambda item: (
+            item.status != "success",
+            item.submit_successes == 0,
+            item.leaderboard_rank is None,
+            item.leaderboard_rank if item.leaderboard_rank is not None else 10_000,
+            -item.attempt_to_submit_ratio,
+        ),
+    )
 
     proposals: list[CoverageTuningProposal] = []
     seen_variant_ids: set[str] = set()
@@ -142,11 +66,20 @@ def build_coverage_tuning_plan(
     ]
 
     for result in failed_or_partial:
-        proposal = _retry_proposal(
-            result=result,
-            base_policy=coverage_pack_summary.base_policy,
-            focus_category=focus_category,
+        proposal = CoverageTuningProposal(
             priority=len(proposals) + 1,
+            proposal_type="retry",
+            focus_category=focus_category,
+            source_variant_id=result.variant_id,
+            reason=(
+                f"submit_successes={result.submit_successes}, "
+                f"attempt_to_submit_ratio={result.attempt_to_submit_ratio:.2f}; retry to improve valid submit coverage"
+            ),
+            variant=CoverageVariant(
+                variant_id=f"{result.variant_id}-retry",
+                policy_name=f"{result.policy_name}-retry",
+                policy=coverage_pack_summary.base_policy,
+            ),
         )
         if proposal.variant.variant_id in seen_variant_ids:
             continue
@@ -158,11 +91,17 @@ def build_coverage_tuning_plan(
     successful = [result for result in ranked if result.submit_successes > 0 and result.status == "success"]
 
     if len(proposals) < max_proposals and successful:
-        promoted = _promote_proposal(
-            result=successful[0],
-            base_policy=coverage_pack_summary.base_policy,
-            focus_category=focus_category,
+        promoted = CoverageTuningProposal(
             priority=len(proposals) + 1,
+            proposal_type="promote",
+            focus_category=focus_category,
+            source_variant_id=successful[0].variant_id,
+            reason="Top successful variant promoted as stability reference in next pack.",
+            variant=CoverageVariant(
+                variant_id=f"{successful[0].variant_id}-promote",
+                policy_name=f"{successful[0].policy_name}-promote",
+                policy=coverage_pack_summary.base_policy,
+            ),
         )
         if promoted.variant.variant_id not in seen_variant_ids:
             proposals.append(promoted)
@@ -171,12 +110,18 @@ def build_coverage_tuning_plan(
     for seed in (7, 19, 37):
         if len(proposals) >= max_proposals or not successful:
             break
-        proposal = _explore_proposal(
-            result=successful[0],
-            base_policy=coverage_pack_summary.base_policy,
-            focus_category=focus_category,
+        proposal = CoverageTuningProposal(
             priority=len(proposals) + 1,
-            seed=seed,
+            proposal_type="explore",
+            focus_category=focus_category,
+            source_variant_id=successful[0].variant_id,
+            reason="Top successful variant selected for controlled seed exploration.",
+            variant=CoverageVariant(
+                variant_id=f"{successful[0].variant_id}-seed{seed}",
+                policy_name=f"{successful[0].policy_name}-seed{seed}",
+                policy=coverage_pack_summary.base_policy,
+                seed=seed,
+            ),
         )
         if proposal.variant.variant_id in seen_variant_ids:
             continue

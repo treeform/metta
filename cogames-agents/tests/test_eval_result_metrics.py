@@ -136,8 +136,8 @@ def test_extract_cogsguard_eval_metrics_modern_schema() -> None:
     }
 
 
-def test_extract_cogsguard_eval_metrics_legacy_fallback() -> None:
-    legacy_result = {
+def test_extract_cogsguard_eval_metrics_uses_current_cogs_junction_keys() -> None:
+    result = {
         "missions": [
             {
                 "mission_summary": {
@@ -161,10 +161,10 @@ def test_extract_cogsguard_eval_metrics_legacy_fallback() -> None:
         ]
     }
 
-    metrics = extract_cogsguard_eval_metrics(legacy_result)
+    metrics = extract_cogsguard_eval_metrics(result)
 
-    assert metrics["aligned.junction.held"] == 12.0
-    assert metrics["aligned.junction.gained"] == 3.0
+    assert metrics["aligned.junction.held"] == 0.0
+    assert metrics["aligned.junction.gained"] == 0.0
     assert metrics["reward"] == 7.0
 
 

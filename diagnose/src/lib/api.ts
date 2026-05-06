@@ -203,36 +203,25 @@ export type DiagnoseUploadResponse = {
 type DiagnoseRequestMethod = 'GET' | 'POST'
 type DiagnoseRequestBody = string | FormData | undefined
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-}
-
 async function parseJsonOrThrow(response: Response): Promise<unknown> {
   const text = await response.text()
-  let maybeJson: unknown = null
-  if (text) {
-    try {
-      maybeJson = JSON.parse(text)
-    } catch {
-      maybeJson = null
-    }
+  if (response.status === 401) {
+    throw new Error('401: Failed to authenticate. Refresh Observatory login and reopen Diagnose.')
   }
+  if (response.status === 503) {
+    throw new Error('503: Service temporarily unavailable - please try again.')
+  }
+  const maybeJson = text ? (JSON.parse(text) as unknown) : null
+
   if (!response.ok) {
     const jsonObject =
       maybeJson && typeof maybeJson === 'object' && !Array.isArray(maybeJson)
         ? (maybeJson as Record<string, unknown>)
         : null
-    if (response.status === 401) {
-      throw new Error('401: Failed to authenticate. Refresh Observatory login and reopen Diagnose.')
-    }
-    if (response.status === 503) {
-      throw new Error('503: Service temporarily unavailable - please try again.')
-    }
     const detail = jsonObject?.detail ?? jsonObject?.message ?? response.statusText
     throw new Error(`${response.status}: ${String(detail)}`)
   }
+
   return maybeJson
 }
 
@@ -265,7 +254,9 @@ async function diagnoseRequest<T>(
 
   let response = await send()
   if (response.status === 503 && method === 'GET') {
-    await sleep(350)
+    await new Promise((resolve) => {
+      setTimeout(resolve, 350)
+    })
     response = await send()
   }
 
