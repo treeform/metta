@@ -45,11 +45,8 @@ function findBestRankedSeason(
 function findBestVersion(
   policyName: string,
   freeplayResults: FreeplayResultEntry[] | undefined,
-  allMatches: SeasonMatchSummary[],
+  policyMatches: SeasonMatchSummary[],
 ): { version: number; score: number } | null {
-  // Use VoR from the freeplay leaderboard — the only reliable measure
-  // of competitive strength. Raw match scores vary by opponent/pool/map
-  // and are not comparable across versions.
   if (freeplayResults && freeplayResults.length > 0) {
     let best: { version: number; score: number } | null = null;
     for (const r of freeplayResults) {
@@ -65,12 +62,10 @@ function findBestVersion(
       }
     }
     if (best) return best;
-    // This policy has no freeplay entries — fall through to raw scores
   }
 
-  // No freeplay data at all — fall back to raw match score averages.
   const versionScores = new Map<number, number[]>();
-  for (const m of allMatches) {
+  for (const m of policyMatches) {
     if (m.status !== "completed") continue;
     for (const p of m.players) {
       if (
@@ -94,16 +89,9 @@ function findBestVersion(
   return best;
 }
 
-function isPlaying(
-  policyName: string,
-  allMatches: SeasonMatchSummary[],
-): boolean {
+function isPlaying(policyMatches: SeasonMatchSummary[]): boolean {
   const hourAgo = Date.now() - 60 * 60 * 1000;
-  return allMatches.some(
-    (m) =>
-      new Date(m.created_at).getTime() >= hourAgo &&
-      m.players.some((p) => p.policy.name === policyName),
-  );
+  return policyMatches.some((m) => new Date(m.created_at).getTime() >= hourAgo);
 }
 
 type SortKey =
@@ -221,6 +209,19 @@ export function LineagesTable({
   const [sortDesc, setSortDesc] = useState(true);
   const [tableExpanded, setTableExpanded] = useState(false);
 
+  const matchesByPolicy = useMemo(() => {
+    const map = new Map<string, SeasonMatchSummary[]>();
+    for (const m of allMatches) {
+      for (const p of m.players) {
+        if (!p.policy.name) continue;
+        const arr = map.get(p.policy.name) ?? [];
+        arr.push(m);
+        map.set(p.policy.name, arr);
+      }
+    }
+    return map;
+  }, [allMatches]);
+
   if (policies.length === 0) return null;
 
   const scoresByVersionId = new Map<string, number[]>();
@@ -244,7 +245,7 @@ export function LineagesTable({
     const freeplayBest = findBestVersion(
       p.policy_name,
       freeplayResults,
-      allMatches,
+      matchesByPolicy.get(p.policy_name) ?? [],
     );
     const heroOverride =
       heroBestVersion && heroBestVersion.policyName === p.policy_name
@@ -282,9 +283,9 @@ export function LineagesTable({
         .map((v) => v.score);
     }
     if (versionAvgScores.length === 0) {
-      // Fallback to raw match scores when no freeplay data
+      const policyMatches = matchesByPolicy.get(p.policy_name) ?? [];
       const versionScoreMap = new Map<number, number[]>();
-      for (const m of allMatches) {
+      for (const m of policyMatches) {
         if (m.status !== "completed") continue;
         for (const pl of m.players) {
           if (
@@ -325,7 +326,7 @@ export function LineagesTable({
           ? isBestCurrent
           : true,
     );
-    const playing = isPlaying(p.policy_name, allMatches);
+    const playing = isPlaying(matchesByPolicy.get(p.policy_name) ?? []);
     // Only show seasons that are currently live (in_progress)
     const liveSeasons = p.seasons.filter(
       (s) =>

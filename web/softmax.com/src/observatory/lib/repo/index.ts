@@ -50,6 +50,8 @@ import type {
   TableSchema,
   TeamSummary,
   TopPerformingPoliciesBySeasonEntry,
+  VoRTimeSeriesResponse,
+  LineageStatsResponse,
 } from "@observatory/lib/api";
 import { isOutageSimulated } from "@observatory/lib/debug/simulate-outage";
 import { homeRoute } from "@observatory/lib/routes";
@@ -124,6 +126,8 @@ export type {
   TeamSummary,
   TopPerformingPoliciesBySeasonEntry,
   UserRow,
+  VoRTimeSeriesResponse,
+  LineageStatsResponse,
 } from "@observatory/lib/api";
 
 export type AdminUserSubmittedPolicy = AdminUserPolicyRow;
@@ -1012,6 +1016,31 @@ export class Repo {
 
   async getMyHomeSummary(): Promise<MyHomeSummary> {
     return this.apiCall<MyHomeSummary>("/tournament/my-home-summary");
+  }
+
+  async getMyVoRTimeSeries(
+    seasonName?: string | null,
+    params?: { limit?: number },
+  ): Promise<VoRTimeSeriesResponse> {
+    const searchParams = new URLSearchParams();
+    if (seasonName) searchParams.append("season_name", seasonName);
+    if (params?.limit !== undefined)
+      searchParams.append("limit", params.limit.toString());
+    const query = searchParams.toString();
+    return this.apiCall<VoRTimeSeriesResponse>(
+      `/tournament/my-vor-time-series${query ? `?${query}` : ""}`,
+    );
+  }
+
+  async getMyLineageStats(
+    seasonName?: string | null,
+  ): Promise<LineageStatsResponse> {
+    const searchParams = new URLSearchParams();
+    if (seasonName) searchParams.append("season_name", seasonName);
+    const query = searchParams.toString();
+    return this.apiCall<LineageStatsResponse>(
+      `/tournament/my-lineage-stats${query ? `?${query}` : ""}`,
+    );
   }
 
   async getSeasonProgress(seasonName: string): Promise<ProgressResponse> {

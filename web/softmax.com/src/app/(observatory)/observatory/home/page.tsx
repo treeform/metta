@@ -15,6 +15,7 @@ import type {
   MyHomeSummary,
   SeasonMatchSummary,
   SeasonSummary,
+  VoRTimeSeriesResponse,
 } from "@observatory/lib/repo";
 import { getRepo } from "@observatory/lib/repo/server";
 import {
@@ -322,12 +323,10 @@ async function fetchSharedData(
     homeSummary.current_season_name ??
     null;
 
-  // Fetch user match history (needed for userSeasonNames below)
-  const allUserVersions = await repo.getPolicyVersions({
-    mine: true,
-    limit: 2000,
-  });
-  const userVersionIds = allUserVersions.entries.map((v) => v.id);
+  // Use latest version IDs from dashboard (already fetched) instead of
+  // querying all 2000 historical versions. Only latest versions per lineage
+  // are needed for match lookups — the VoR chart and freeplay data cover history.
+  const userVersionIds = dashboard.policies.map((p) => p.latest_version_id);
   const userSeasonNames = new Set<string>();
   for (const p of dashboard.policies) {
     for (const s of p.seasons) {
@@ -342,7 +341,7 @@ async function fetchSharedData(
   if (displaySeasonRef && !freeplaySeasons.includes(displaySeasonRef)) {
     freeplaySeasons.push(displaySeasonRef);
   }
-  const [freeplayArrays, recentMatches] = await Promise.all([
+  const [freeplayArrays, recentMatches, vorTimeSeriesRaw] = await Promise.all([
     Promise.all(
       freeplaySeasons.map((sn) =>
         repo
@@ -351,9 +350,24 @@ async function fetchSharedData(
       ),
     ),
     displaySeasonRef
-      ? repo.getSeasonMatches(displaySeasonRef, { limit: 50000 })
+      ? repo.getSeasonMatches(displaySeasonRef, { limit: 200 })
       : ([] as SeasonMatchSummary[]),
+    displaySeasonRef
+      ? repo
+          .getMyVoRTimeSeries(displaySeasonRef)
+          .catch(() => null as VoRTimeSeriesResponse | null)
+      : (null as VoRTimeSeriesResponse | null),
   ]);
+
+  // If the dedicated VoR endpoint failed, fetch full match history so the
+  // chart fallback (buildLineageDataFromMatches) has complete data.
+  let vorTimeSeries = vorTimeSeriesRaw;
+  let vorFallbackMatches: SeasonMatchSummary[] = [];
+  if (!vorTimeSeries && displaySeasonRef) {
+    vorFallbackMatches = await repo.getSeasonMatches(displaySeasonRef, {
+      limit: 50000,
+    });
+  }
   // Merge freeplay results, keeping the best score per policy version ID
   const bestByVersionId = new Map<string, FreeplayResultEntry>();
   for (const arr of freeplayArrays) {
@@ -390,7 +404,7 @@ async function fetchSharedData(
     [...userSeasonNames].map((seasonName) =>
       userVersionIds.length > 0
         ? repo.getSeasonMatches(seasonName, {
-            limit: 50000,
+            limit: 2000,
             policy_version_ids: userVersionIds,
           })
         : ([] as SeasonMatchSummary[]),
@@ -398,7 +412,7 @@ async function fetchSharedData(
   );
   const seenMatchIds = new Set(recentMatches.map((m) => m.id));
   const enrichedMatches = [...recentMatches];
-  for (const m of userMatchArrays.flat()) {
+  for (const m of [...userMatchArrays.flat(), ...vorFallbackMatches]) {
     if (!seenMatchIds.has(m.id)) {
       enrichedMatches.push(m);
       seenMatchIds.add(m.id);
@@ -413,6 +427,7 @@ async function fetchSharedData(
     leaderboard,
     enrichedMatches,
     userVersionIds,
+    vorTimeSeries,
   };
 }
 
@@ -609,7 +624,7 @@ async function EnrichedDashboard({
     freeplayResults,
     leaderboard,
     enrichedMatches,
-    userVersionIds,
+    vorTimeSeries,
   } = await sharedDataPromise;
 
   // Phase 3: top player match history (unique to dashboard)
@@ -662,6 +677,7 @@ async function EnrichedDashboard({
       liveSeasonNames={liveSeasonNames}
       latestPolicyName={heroPolicyName}
       heroBestVersion={heroBestVersion}
+      vorTimeSeries={vorTimeSeries ?? undefined}
     />
   );
 }

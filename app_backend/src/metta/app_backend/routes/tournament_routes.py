@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
 
@@ -310,6 +310,31 @@ class MyHomeSummary(BaseModel):
         default_factory=list,
         description="Most recent policy entries in the current season, limited for home-page display",
     )
+
+
+class VoRTimeSeriesPoint(BaseModel):
+    timestamp: str = Field(description="ISO 8601 timestamp of the match")
+    policy_name: str = Field(description="Policy lineage name")
+    policy_version: int = Field(description="Version number")
+    score: float = Field(description="Match score (VoR)")
+
+
+class VoRTimeSeriesResponse(BaseModel):
+    points: list[VoRTimeSeriesPoint] = Field(description="Time-series points for all relevant policies")
+    downsampled: bool = Field(default=False, description="Whether the data has been downsampled")
+
+
+class LineageStat(BaseModel):
+    policy_name: str = Field(description="Policy lineage name")
+    best_version: int = Field(description="Version with the highest VoR/score")
+    best_score: float = Field(description="Best VoR/score across all versions")
+    latest_version: int = Field(description="Most recently uploaded version number")
+    total_matches: int = Field(description="Total completed matches across all versions")
+    is_active: bool = Field(description="Whether any version had a match in the last hour")
+
+
+class LineageStatsResponse(BaseModel):
+    lineages: list[LineageStat] = Field(description="Per-lineage aggregated statistics")
 
 
 class PoolInfo(BaseModel):
@@ -2173,6 +2198,253 @@ def create_tournament_router() -> APIRouter:
             current_season_name=current_season.name if current_season is not None else None,
             recent_current_season_entries=recent_current_season_entries,
         )
+
+    @router.get("/my-vor-time-series")
+    @timed_http_handler
+    async def get_my_vor_time_series(
+        season_name: str | None = Query(default=None, description="Season to fetch time-series for"),
+        limit: int = Query(default=2000, ge=1, le=10000, description="Max points per lineage"),
+        user: AuthContext = OWNER_AUTH,
+        session: AsyncSession = Depends(get_session),
+    ) -> VoRTimeSeriesResponse:
+        """Return lightweight time-series data for the VoR growth chart."""
+        policy_ids = (await session.execute(select(Policy.id).where(Policy.user_id == user.id))).scalars().all()
+        if not policy_ids:
+            return VoRTimeSeriesResponse(points=[], downsampled=False)
+
+        version_rows = (
+            await session.execute(
+                select(PolicyVersion.id, PolicyVersion.version, Policy.name)
+                .join(PolicyVersion.policy)
+                .where(col(PolicyVersion.policy_id).in_(policy_ids))
+            )
+        ).all()
+        version_ids = [row[0] for row in version_rows]
+        version_info = {row[0]: (row[2], row[1]) for row in version_rows}  # id -> (name, version)
+
+        if not version_ids:
+            return VoRTimeSeriesResponse(points=[], downsampled=False)
+
+        pool_player_rows = (
+            await session.execute(
+                select(PoolPlayer.id, PoolPlayer.policy_version_id)
+                .join(PoolPlayer.pool)
+                .join(Pool.season)
+                .where(col(PoolPlayer.policy_version_id).in_(version_ids))
+                .where(col(Season.name) == season_name if season_name else col(Season.canonical).is_(True))
+                .where(col(Season.hidden).is_(False))
+            )
+        ).all()
+        pp_to_version = {row[0]: row[1] for row in pool_player_rows}
+        pp_ids = list(pp_to_version.keys())
+
+        if not pp_ids:
+            return VoRTimeSeriesResponse(points=[], downsampled=False)
+
+        # Build reverse lookup: pp_id -> (policy_name, version)
+        pp_info: dict[UUID, tuple[str, int]] = {}
+        for pp_id, version_id in pp_to_version.items():
+            info = version_info.get(version_id)
+            if info is None:
+                continue
+            name, version = info
+            if name is None:
+                continue
+            pp_info[pp_id] = (name, version)
+
+        # Single aggregated query: bucket by (policy_name, hour) using date_trunc.
+        # For 1600 policies over 60 days = ~96K hourly buckets worst-case, but most
+        # lineages are sparse so real output is much smaller.
+        # We use the index on (pool_player_id, score) WHERE score IS NOT NULL.
+        time_bucket = func.date_trunc("hour", Match.created_at).label("time_bucket")
+        rows = (
+            await session.execute(
+                select(  # pyright: ignore[reportCallIssue]
+                    time_bucket,
+                    MatchPlayer.pool_player_id,
+                    func.avg(MatchPlayer.score).label("avg_score"),
+                    func.max(MatchPlayer.score).label("max_score"),
+                    func.count().label("n"),
+                )
+                .join(Match, MatchPlayer.match_id == Match.id)
+                .where(col(MatchPlayer.pool_player_id).in_(pp_ids))
+                .where(Match.status == MatchStatus.completed)
+                .where(col(MatchPlayer.score).is_not(None))
+                .group_by(time_bucket, MatchPlayer.pool_player_id)
+                .order_by(time_bucket)
+            )
+        ).all()
+
+        # Aggregate buckets by lineage: combine all pp_ids for same policy into one point per hour
+        lineage_buckets: dict[str, dict[datetime, tuple[float, int, int]]] = {}
+        for bucket_time, pp_id, avg_score, _max_score, n in rows:
+            info = pp_info.get(pp_id)
+            if info is None:
+                continue
+            name, version = info
+            buckets = lineage_buckets.setdefault(name, {})
+            if bucket_time in buckets:
+                existing_score, existing_n, existing_version = buckets[bucket_time]
+                total_n = existing_n + n
+                combined_score = (existing_score * existing_n + avg_score * n) / total_n
+                buckets[bucket_time] = (combined_score, total_n, max(existing_version, version))
+            else:
+                buckets[bucket_time] = (avg_score, n, version)
+
+        points: list[VoRTimeSeriesPoint] = []
+        downsampled = False
+        for name, buckets in lineage_buckets.items():
+            bucket_count = len(buckets)
+            if bucket_count > limit:
+                downsampled = True
+                sorted_times = sorted(buckets.keys(), reverse=True)[:limit]
+                sorted_times.reverse()
+            else:
+                sorted_times = sorted(buckets.keys())
+            for t in sorted_times:
+                score, _n, version = buckets[t]
+                points.append(
+                    VoRTimeSeriesPoint(
+                        timestamp=t.isoformat(),
+                        policy_name=name,
+                        policy_version=version,
+                        score=score,
+                    )
+                )
+
+        return VoRTimeSeriesResponse(points=points, downsampled=downsampled)
+
+    @router.get("/my-lineage-stats")
+    @timed_http_handler
+    async def get_my_lineage_stats(
+        season_name: str | None = Query(default=None, description="Season to scope stats to"),
+        user: AuthContext = OWNER_AUTH,
+        session: AsyncSession = Depends(get_session),
+    ) -> LineageStatsResponse:
+        """Return per-policy-lineage aggregated stats for the dashboard."""
+        policy_rows = (await session.execute(select(Policy.id, Policy.name).where(Policy.user_id == user.id))).all()
+        if not policy_rows:
+            return LineageStatsResponse(lineages=[])
+
+        policy_ids = [row[0] for row in policy_rows]
+        policy_names = {row[0]: row[1] for row in policy_rows}
+
+        version_rows = (
+            await session.execute(
+                select(PolicyVersion.id, PolicyVersion.policy_id, PolicyVersion.version).where(
+                    col(PolicyVersion.policy_id).in_(policy_ids)
+                )
+            )
+        ).all()
+        version_by_id: dict[UUID, tuple[UUID, int]] = {}  # version_id -> (policy_id, version_num)
+        latest_by_policy: dict[UUID, int] = {}  # policy_id -> max version
+        for vid, pid, vnum in version_rows:
+            version_by_id[vid] = (pid, vnum)
+            if pid not in latest_by_policy or vnum > latest_by_policy[pid]:
+                latest_by_policy[pid] = vnum
+
+        all_version_ids = [row[0] for row in version_rows]
+        if not all_version_ids:
+            return LineageStatsResponse(lineages=[])
+
+        season_filter = col(Season.name) == season_name if season_name else col(Season.canonical).is_(True)
+        pp_rows = (
+            await session.execute(
+                select(PoolPlayer.id, PoolPlayer.policy_version_id)
+                .join(PoolPlayer.pool)
+                .join(Pool.season)
+                .where(col(PoolPlayer.policy_version_id).in_(all_version_ids))
+                .where(season_filter)
+                .where(col(Season.hidden).is_(False))
+            )
+        ).all()
+        pp_to_version = {row[0]: row[1] for row in pp_rows}
+        pp_ids = list(pp_to_version.keys())
+
+        if not pp_ids:
+            lineages = [
+                LineageStat(
+                    policy_name=policy_names[pid] or "",
+                    best_version=latest_by_policy.get(pid, 1),
+                    best_score=0.0,
+                    latest_version=latest_by_policy.get(pid, 1),
+                    total_matches=0,
+                    is_active=False,
+                )
+                for pid in policy_ids
+                if policy_names.get(pid)
+            ]
+            return LineageStatsResponse(lineages=lineages)
+
+        one_hour_ago = datetime.now(UTC) - timedelta(hours=1)
+        stats_rows = (
+            await session.execute(
+                select(  # pyright: ignore[reportCallIssue]
+                    MatchPlayer.pool_player_id,
+                    func.count().filter(Match.status == MatchStatus.completed).label("completed"),
+                    func.avg(MatchPlayer.score)
+                    .filter(
+                        Match.status == MatchStatus.completed,
+                        col(MatchPlayer.score).is_not(None),
+                    )
+                    .label("avg_score"),
+                    func.max(MatchPlayer.score)
+                    .filter(
+                        Match.status == MatchStatus.completed,
+                        col(MatchPlayer.score).is_not(None),
+                    )
+                    .label("max_score"),
+                    func.max(Match.created_at).label("last_match_at"),
+                )
+                .join(Match, MatchPlayer.match_id == Match.id)
+                .where(col(MatchPlayer.pool_player_id).in_(pp_ids))
+                .group_by(MatchPlayer.pool_player_id)
+            )
+        ).all()
+
+        # Aggregate per policy lineage
+        lineage_data: dict[UUID, dict] = {}  # policy_id -> stats
+        for pp_id, completed, _avg_score, max_score, last_match_at in stats_rows:
+            version_id = pp_to_version.get(pp_id)
+            if version_id is None:
+                continue
+            policy_id, version_num = version_by_id.get(version_id, (None, None))
+            if policy_id is None:
+                continue
+            data = lineage_data.setdefault(
+                policy_id,
+                {
+                    "best_version": version_num,
+                    "best_score": float(max_score or 0),
+                    "total_matches": 0,
+                    "is_active": False,
+                },
+            )
+            data["total_matches"] += int(completed or 0)
+            if max_score is not None and float(max_score) > data["best_score"]:
+                data["best_score"] = float(max_score)
+                data["best_version"] = version_num
+            if last_match_at is not None and last_match_at >= one_hour_ago:
+                data["is_active"] = True
+
+        lineages = []
+        for pid in policy_ids:
+            name = policy_names.get(pid)
+            if not name:
+                continue
+            data = lineage_data.get(pid, {})
+            lineages.append(
+                LineageStat(
+                    policy_name=name,
+                    best_version=data.get("best_version", latest_by_policy.get(pid, 1)),
+                    best_score=data.get("best_score", 0.0),
+                    latest_version=latest_by_policy.get(pid, 1),
+                    total_matches=data.get("total_matches", 0),
+                    is_active=data.get("is_active", False),
+                )
+            )
+
+        return LineageStatsResponse(lineages=lineages)
 
     @router.get("/seasons/{season_name}/progress")
     @timed_http_handler

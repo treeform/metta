@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import type {
   LeaderboardEntry,
   SeasonMatchSummary,
+  VoRTimeSeriesResponse,
 } from "@observatory/lib/api";
 import { formatVoR } from "@observatory/utils/formatVoR";
 
@@ -33,17 +34,36 @@ type LineageData = {
   points: { x: number; y: number; version?: number }[];
 };
 
-/** Build time-indexed data per lineage. x = timestamp (ms). */
-function buildLineageData(
+function buildLineageDataFromTimeSeries(
+  ts: VoRTimeSeriesResponse,
+): Map<string, LineageData> {
+  const raw = new Map<string, { x: number; y: number; version?: number }[]>();
+  for (const pt of ts.points) {
+    const arr = raw.get(pt.policy_name) ?? [];
+    arr.push({
+      x: new Date(pt.timestamp).getTime(),
+      y: pt.score,
+      version: pt.policy_version,
+    });
+    raw.set(pt.policy_name, arr);
+  }
+  const result = new Map<string, LineageData>();
+  for (const [name, points] of raw) {
+    points.sort((a, b) => a.x - b.x);
+    result.set(name, { name, points });
+  }
+  return result;
+}
+
+function buildLineageDataFromMatches(
   matches: SeasonMatchSummary[],
 ): Map<string, LineageData> {
-  const completed = matches.filter((m) => m.status === "completed");
-
   const raw = new Map<
     string,
     { time: number; score: number; version: number | null }[]
   >();
-  for (const m of completed) {
+  for (const m of matches) {
+    if (m.status !== "completed") continue;
     const time = new Date(m.created_at).getTime();
     for (const player of m.players) {
       if (player.score == null || !player.policy.name) continue;
@@ -101,17 +121,25 @@ const TIME_RANGES: { key: TimeRange; label: string; ms: number }[] = [
 ];
 
 export function VoRGrowthChart({
-  allMatches,
+  allMatches = [],
+  vorTimeSeries,
   userPolicyNames,
   communityStats,
   leaderboard = [],
 }: {
-  allMatches: SeasonMatchSummary[];
+  allMatches?: SeasonMatchSummary[];
+  vorTimeSeries?: VoRTimeSeriesResponse | null;
   userPolicyNames: Set<string>;
   communityStats?: { median: number; top10Pct: number } | null;
   leaderboard?: LeaderboardEntry[];
 }) {
-  const allLineages = useMemo(() => buildLineageData(allMatches), [allMatches]);
+  const allLineages = useMemo(
+    () =>
+      vorTimeSeries && vorTimeSeries.points.length > 0
+        ? buildLineageDataFromTimeSeries(vorTimeSeries)
+        : buildLineageDataFromMatches(allMatches),
+    [vorTimeSeries, allMatches],
+  );
 
   const userDataSpan = useMemo(() => {
     let earliest = Infinity;
@@ -156,7 +184,7 @@ export function VoRGrowthChart({
     return result;
   }, [allLineages, userPolicyNames, userDataSpan]);
 
-  const [timeRange, setTimeRange] = useState<TimeRange>("all");
+  const [timeRange, setTimeRange] = useState<TimeRange>("24h");
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
 
   const options = useMemo(() => {

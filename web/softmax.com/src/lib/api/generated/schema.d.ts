@@ -553,6 +553,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/tournament/my-vor-time-series": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get My Vor Time Series
+     * @description Return lightweight time-series data for the VoR growth chart.
+     */
+    get: operations["get_my_vor_time_series_tournament_my_vor_time_series_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/tournament/my-lineage-stats": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get My Lineage Stats
+     * @description Return per-policy-lineage aggregated stats for the dashboard.
+     */
+    get: operations["get_my_lineage_stats_tournament_my_lineage_stats_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/tournament/seasons/{season_name}/progress": {
     parameters: {
       query?: never;
@@ -1448,6 +1488,47 @@ export interface components {
        * @description Number of matches played
        */
       matches: number;
+    };
+    /** LineageStat */
+    LineageStat: {
+      /**
+       * Policy Name
+       * @description Policy lineage name
+       */
+      policy_name: string;
+      /**
+       * Best Version
+       * @description Version with the highest VoR/score
+       */
+      best_version: number;
+      /**
+       * Best Score
+       * @description Best VoR/score across all versions
+       */
+      best_score: number;
+      /**
+       * Latest Version
+       * @description Most recently uploaded version number
+       */
+      latest_version: number;
+      /**
+       * Total Matches
+       * @description Total completed matches across all versions
+       */
+      total_matches: number;
+      /**
+       * Is Active
+       * @description Whether any version had a match in the last hour
+       */
+      is_active: boolean;
+    };
+    /** LineageStatsResponse */
+    LineageStatsResponse: {
+      /**
+       * Lineages
+       * @description Per-lineage aggregated statistics
+       */
+      lineages: components["schemas"]["LineageStat"][];
     };
     /** MatchPlayerInfo */
     MatchPlayerInfo: {
@@ -2782,6 +2863,43 @@ export interface components {
       /** Context */
       ctx?: Record<string, never>;
     };
+    /** VoRTimeSeriesPoint */
+    VoRTimeSeriesPoint: {
+      /**
+       * Timestamp
+       * @description ISO 8601 timestamp of the match
+       */
+      timestamp: string;
+      /**
+       * Policy Name
+       * @description Policy lineage name
+       */
+      policy_name: string;
+      /**
+       * Policy Version
+       * @description Version number
+       */
+      policy_version: number;
+      /**
+       * Score
+       * @description Match score (VoR)
+       */
+      score: number;
+    };
+    /** VoRTimeSeriesResponse */
+    VoRTimeSeriesResponse: {
+      /**
+       * Points
+       * @description Time-series points for all relevant policies
+       */
+      points: components["schemas"]["VoRTimeSeriesPoint"][];
+      /**
+       * Downsampled
+       * @description Whether the data has been downsampled
+       * @default false
+       */
+      downsampled: boolean;
+    };
   };
   responses: never;
   parameters: never;
@@ -3772,6 +3890,72 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MyHomeSummary"];
+        };
+      };
+    };
+  };
+  get_my_vor_time_series_tournament_my_vor_time_series_get: {
+    parameters: {
+      query?: {
+        /** @description Season to fetch time-series for */
+        season_name?: string | null;
+        /** @description Max points per lineage */
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VoRTimeSeriesResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_my_lineage_stats_tournament_my_lineage_stats_get: {
+    parameters: {
+      query?: {
+        /** @description Season to scope stats to */
+        season_name?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LineageStatsResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

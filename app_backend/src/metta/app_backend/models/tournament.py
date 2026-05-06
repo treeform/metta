@@ -234,6 +234,7 @@ class Match(SQLModel, table=True):
         Index("idx_matches_status", "status"),
         Index("idx_matches_pool_status", "pool_id", "status"),
         Index("idx_matches_pool_created", "pool_id", text("created_at DESC")),
+        Index("idx_matches_pool_status_created", "pool_id", "status", text("created_at DESC")),
         Index("idx_matches_completed_at", "completed_at", postgresql_where=text("completed_at IS NOT NULL")),
     )
 
@@ -271,6 +272,15 @@ class Match(SQLModel, table=True):
 
 class MatchPlayer(SQLModel, table=True):
     __tablename__ = "match_players"  # type: ignore[assignment]
+    __table_args__ = (
+        Index("idx_match_players_pool_player_match", "pool_player_id", "match_id"),
+        Index(
+            "idx_match_players_pp_score_not_null",
+            "pool_player_id",
+            "score",
+            postgresql_where=text("score IS NOT NULL"),
+        ),
+    )
 
     id: UUID = Field(
         default_factory=uuid4, primary_key=True, sa_column_kwargs={"server_default": text("uuid_generate_v4()")}

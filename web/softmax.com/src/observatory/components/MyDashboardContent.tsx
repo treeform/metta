@@ -10,6 +10,7 @@ import type {
   MyDashboardResponse,
   RecentMatchSummary,
   SeasonMatchSummary,
+  VoRTimeSeriesResponse,
 } from "@observatory/lib/api";
 import { getRepo } from "@observatory/lib/repo/server";
 
@@ -59,6 +60,7 @@ export async function MyDashboardContent({
   liveSeasonNames,
   latestPolicyName,
   heroBestVersion,
+  vorTimeSeries,
 }: {
   dashboard?: MyDashboardResponse;
   leaderboard?: LeaderboardEntry[];
@@ -68,6 +70,7 @@ export async function MyDashboardContent({
   latestPolicyName?: string;
   /** Backend-authoritative best version for the hero policy (from home summary). */
   heroBestVersion?: { policyName: string; version: number } | null;
+  vorTimeSeries?: VoRTimeSeriesResponse | null;
 } = {}) {
   const dashboard = dashboardProp ?? (await (await getRepo()).getMyDashboard());
   const communityStats = computeCommunityStats(leaderboard);
@@ -114,6 +117,7 @@ export async function MyDashboardContent({
       <ActionableInsight insight={insight} />
       <VoRGrowthChart
         allMatches={enrichedMatches}
+        vorTimeSeries={vorTimeSeries}
         userPolicyNames={userPolicyNames}
         communityStats={communityStats}
         leaderboard={leaderboard}

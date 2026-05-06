@@ -136,11 +136,14 @@ export function deriveInsight(params: {
   }
 
   // --- Priority 2: Opponent weakness ---
+  // Only consider recent matches for opponent analysis — historical matchups
+  // against old policy versions aren't actionable.
+  const recentUserMatches = userMatches.slice(-200);
   const opponentStats = new Map<
     string,
     { wins: number; losses: number; totalScore: number; count: number }
   >();
-  for (const m of userMatches) {
+  for (const m of recentUserMatches) {
     const userPlayer = m.players.find((p) => p.policy.id === latestVersionId);
     if (!userPlayer || userPlayer.score == null) continue;
     for (const opp of m.players) {

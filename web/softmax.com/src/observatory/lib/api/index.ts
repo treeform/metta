@@ -305,6 +305,10 @@ export type MyPolicySummary = Schemas["MyPolicySummary"];
 export type RecentMatchSummary = Schemas["RecentMatchSummary"];
 export type MyQuickStats = Schemas["MyQuickStats"];
 export type MyDashboardResponse = Schemas["MyDashboardResponse"];
+export type VoRTimeSeriesPoint = Schemas["VoRTimeSeriesPoint"];
+export type VoRTimeSeriesResponse = Schemas["VoRTimeSeriesResponse"];
+export type LineageStat = Schemas["LineageStat"];
+export type LineageStatsResponse = Schemas["LineageStatsResponse"];
 
 // ── Bedrock Usage ──
 export type BedrockUsageRow = Schemas["BedrockUsageRow"];
