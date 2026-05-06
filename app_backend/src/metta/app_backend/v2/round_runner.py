@@ -6,6 +6,7 @@ import logging
 from metta.app_backend.health_server import start_health_server, update_heartbeat
 from metta.app_backend.otel.metrics import init_meter_provider
 from metta.app_backend.v2.pipeline import run_round_runner_forever
+from metta.app_backend.v2.post_generation_loop import run_post_generation_forever
 from metta.app_backend.v2.seed import seed
 from metta.common.otel.tracing import init_otel_tracing
 from metta.common.util.log_config import init_logging, suppress_noisy_logs
@@ -23,7 +24,7 @@ async def _heartbeat_loop() -> None:
 
 async def _run() -> None:
     await seed()
-    await asyncio.gather(_heartbeat_loop(), run_round_runner_forever())
+    await asyncio.gather(_heartbeat_loop(), run_round_runner_forever(), run_post_generation_forever())
 
 
 def main() -> None:
