@@ -1,5 +1,11 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
+
+import type {
+  LeaguePolicyMembershipPublic,
+  LeagueSubmissionPublic,
+} from "@observatory/lib/api";
 import {
   Table,
   TableBody,
@@ -13,6 +19,7 @@ import { DetailHeader } from "../components/DetailHeader";
 import { Eyebrow } from "../components/primitives";
 import { SubmitPolicyForm } from "../components/SubmitPolicyForm";
 import {
+  apiGet,
   EmptyTableRow,
   formatDate,
   ICONS,
@@ -22,8 +29,46 @@ import {
 } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
+function useLeagueData(leagueId: string) {
+  const [submissions, setSubmissions] = useState<LeagueSubmissionPublic[]>([]);
+  const [memberships, setMemberships] = useState<
+    LeaguePolicyMembershipPublic[]
+  >([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+
+    Promise.all([
+      apiGet<LeagueSubmissionPublic[]>(
+        `/v2/league-submissions?league_id=${leagueId}&limit=200`,
+      ),
+      apiGet<LeaguePolicyMembershipPublic[]>(
+        `/v2/league-policy-memberships?league_id=${leagueId}&limit=200`,
+      ),
+    ]).then(([sub, mem]) => {
+      if (cancelled) return;
+      setSubmissions(sub);
+      setMemberships(mem);
+      setLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [leagueId]);
+
+  return { submissions, memberships, loading };
+}
+
 export function LeagueDetail({ leagueId }: { leagueId: string }) {
   const { data, refreshData, setDetailView } = useV2Explorer();
+  const {
+    submissions: leagueSubmissions,
+    memberships: allLeagueMemberships,
+    loading,
+  } = useLeagueData(leagueId);
 
   const league = data.leagues.find((l) => l.id === leagueId);
   if (!league)
@@ -32,14 +77,9 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
   const leagueDivisions = data.divisions
     .filter((d) => d.league.id === league.id)
     .sort((a, b) => a.level - b.level);
-  const leagueSubmissions = data.submissions.filter(
-    (s) => s.league.id === league.id,
-  );
-  const allLeagueMemberships = data.leaguePolicyMemberships.filter(
-    (p) => p.league.id === league.id,
-  );
-  const leaguePlacements = data.leaguePolicyMemberships.filter(
-    (p) => p.league.id === league.id && p.is_active,
+  const leaguePlacements = useMemo(
+    () => allLeagueMemberships.filter((p) => p.is_active),
+    [allLeagueMemberships],
   );
 
   return (

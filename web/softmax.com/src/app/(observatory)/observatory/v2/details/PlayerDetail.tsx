@@ -1,7 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import type {
+  LeaguePolicyMembershipPublic,
+  LeagueSubmissionPublic,
+  V2PolicyVersionRow,
+} from "@observatory/lib/api";
 import {
   Table,
   TableBody,
@@ -10,9 +15,11 @@ import {
   TH,
   TR,
 } from "@observatory/components/Table";
+import { formatRelativeTime } from "@observatory/utils/datetime";
 
 import { DetailHeader } from "../components/DetailHeader";
 import {
+  apiGet,
   EmptyTableRow,
   formatDate,
   ICONS,
@@ -43,47 +50,122 @@ export function resolvePlayerName(
   return null;
 }
 
+function usePlayerData(playerId: string) {
+  const [policyVersions, setPolicyVersions] = useState<V2PolicyVersionRow[]>(
+    [],
+  );
+  const [submissions, setSubmissions] = useState<LeagueSubmissionPublic[]>([]);
+  const [memberships, setMemberships] = useState<
+    LeaguePolicyMembershipPublic[]
+  >([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+
+    Promise.all([
+      apiGet<V2PolicyVersionRow[]>(
+        `/v2/policy-versions?player_id=${playerId}&limit=200`,
+      ),
+      apiGet<LeagueSubmissionPublic[]>(
+        `/v2/league-submissions?player_id=${playerId}&limit=200`,
+      ),
+      apiGet<LeaguePolicyMembershipPublic[]>(
+        `/v2/league-policy-memberships?player_id=${playerId}&limit=200`,
+      ),
+    ]).then(([pv, sub, mem]) => {
+      if (cancelled) return;
+      setPolicyVersions(pv);
+      setSubmissions(sub);
+      setMemberships(mem);
+      setLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [playerId]);
+
+  return { policyVersions, submissions, memberships, loading };
+}
+
 export function PlayerDetail({ playerId }: { playerId: string }) {
   const { data, setActiveTab, setDetailView } = useV2Explorer();
+  const { policyVersions, submissions, memberships, loading } =
+    usePlayerData(playerId);
 
-  const policyVersions = useMemo(
-    () => data.policyVersions.filter((pv) => pv.player_id === playerId),
-    [data.policyVersions, playerId],
-  );
-  const submissions = useMemo(
-    () => data.submissions.filter((s) => s.player?.id === playerId),
-    [data.submissions, playerId],
-  );
-  const memberships = useMemo(
-    () => data.leaguePolicyMemberships.filter((m) => m.player?.id === playerId),
-    [data.leaguePolicyMemberships, playerId],
-  );
-  const activeMemberships = useMemo(
-    () => memberships.filter((m) => m.is_active),
-    [memberships],
-  );
+  const activeMemberships = useMemo(() => {
+    const active = memberships.filter((m) => m.is_active);
+    const best = new Map<string, (typeof active)[number]>();
+    for (const m of active) {
+      const key = `${m.league.id}:${m.policy_version.policy.name}`;
+      const existing = best.get(key);
+      if (
+        !existing ||
+        m.policy_version.version > existing.policy_version.version
+      ) {
+        best.set(key, m);
+      }
+    }
+    return Array.from(best.values());
+  }, [memberships]);
 
   const name = resolvePlayerName(data, playerId) ?? playerId;
+
+  const subtitle = useMemo(() => {
+    const championCount = activeMemberships.filter((m) => m.is_champion).length;
+    const uniqueLeagues = new Set(activeMemberships.map((m) => m.league.id))
+      .size;
+    const policyCount = policyVersions.length;
+
+    const mostRecent = activeMemberships.reduce<string | null>((latest, m) => {
+      if (!m.start_time) return latest;
+      if (!latest) return m.start_time;
+      return new Date(m.start_time) > new Date(latest) ? m.start_time : latest;
+    }, null);
+
+    const parts: string[] = [];
+    if (championCount > 0) {
+      parts.push(`Champion in ${championCount}`);
+    }
+    parts.push(
+      `Active in ${uniqueLeagues} league${uniqueLeagues === 1 ? "" : "s"}`,
+    );
+    parts.push(`${policyCount} polic${policyCount === 1 ? "y" : "ies"}`);
+
+    if (mostRecent) {
+      const diffMs = Date.now() - new Date(mostRecent).getTime();
+      const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+      if (diffMs < sevenDaysMs) {
+        parts.push(`Last active ${formatRelativeTime(mostRecent)}`);
+      }
+    }
+
+    return parts.join(" · ");
+  }, [activeMemberships, policyVersions]);
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <DetailHeader
+          breadcrumbs={[{ label: name }]}
+          title={name}
+          subtitle=""
+        />
+        <div className="py-8 text-center text-[13px] text-[var(--fg-muted)] italic">
+          Loading player data...
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <DetailHeader
         breadcrumbs={[{ label: name }]}
         title={name}
-        subtitle={
-          <>
-            <span className="font-mono text-[11px]">{playerId}</span>
-            <span>
-              {policyVersions.length} polic
-              {policyVersions.length === 1 ? "y" : "ies"}
-            </span>
-            <span>
-              {submissions.length}{" "}
-              {submissions.length === 1 ? "submission" : "submissions"}
-            </span>
-            <span>{activeMemberships.length} active placements</span>
-          </>
-        }
+        subtitle={subtitle}
       />
 
       <section>
@@ -142,7 +224,7 @@ export function PlayerDetail({ playerId }: { playerId: string }) {
                     {m.is_champion ? (
                       <ChampionBadge />
                     ) : (
-                      <span className="text-[var(--fg-muted)]">—</span>
+                      <span className="text-[var(--fg-muted)]">{"—"}</span>
                     )}
                   </TD>
                   <TD className="text-[var(--fg-muted)]">
