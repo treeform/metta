@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import functools
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Iterable
 
 _POLICY_ROOT = Path(__file__).resolve().parent
 _SCRIPTED_SCAN_DIRS = (
@@ -24,31 +24,15 @@ def _iter_policy_files() -> Iterable[Path]:
             yield path
 
 
-def _extract_literal_strings(node: ast.AST) -> Optional[list[str]]:
-    if isinstance(node, (ast.List, ast.Tuple)):
-        values: list[str] = []
-        for elt in node.elts:
-            if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
-                values.append(elt.value)
-            else:
-                return None
-        return values
-    return None
-
-
 def _extract_short_names_from_class(class_def: ast.ClassDef) -> list[str]:
     for stmt in class_def.body:
         if isinstance(stmt, ast.Assign):
             for target in stmt.targets:
                 if isinstance(target, ast.Name) and target.id == "short_names":
-                    value = _extract_literal_strings(stmt.value)
-                    return value or []
+                    return list(ast.literal_eval(stmt.value))
         if isinstance(stmt, ast.AnnAssign):
-            if isinstance(stmt.target, ast.Name) and stmt.target.id == "short_names":
-                if stmt.value is None:
-                    return []
-                value = _extract_literal_strings(stmt.value)
-                return value or []
+            if isinstance(stmt.target, ast.Name) and stmt.target.id == "short_names" and stmt.value is not None:
+                return list(ast.literal_eval(stmt.value))
     return []
 
 
@@ -56,14 +40,7 @@ def _extract_short_names_from_class(class_def: ast.ClassDef) -> list[str]:
 def list_scripted_agent_names() -> tuple[str, ...]:
     names: set[str] = set()
     for path in _iter_policy_files():
-        try:
-            source = path.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        try:
-            tree = ast.parse(source, filename=str(path))
-        except SyntaxError:
-            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in tree.body:
             if isinstance(node, ast.ClassDef):
                 names.update(_extract_short_names_from_class(node))

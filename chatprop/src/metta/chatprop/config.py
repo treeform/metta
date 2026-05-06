@@ -1,28 +1,12 @@
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Annotated
 
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
-@dataclass(frozen=True)
-class SourceConfig:
-    path: Path
-
-
-@dataclass(frozen=True)
-class DaemonConfig:
-    poll_interval_seconds: int
-    inactivity_threshold_seconds: int
-
-
-@dataclass(frozen=True)
-class ChatpropConfig:
-    claude_code: SourceConfig
-    codex: SourceConfig
-    daemon: DaemonConfig
-    state_dir: Path
+ExpandedPath = Annotated[Path, BeforeValidator(lambda value: Path(value).expanduser())]
 
 
 def default_state_dir() -> Path:
@@ -33,56 +17,50 @@ def default_config_path() -> Path:
     return default_state_dir() / "config.toml"
 
 
-def _read_toml(path: Path) -> dict[str, Any]:
-    if not path.is_file():
-        return {}
-    try:
-        with path.open("rb") as handle:
-            parsed = tomllib.load(handle)
-    except (OSError, tomllib.TOMLDecodeError):
-        return {}
-    if isinstance(parsed, dict):
-        return parsed
-    return {}
+class _FrozenModel(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
 
 
-def _read_dict(parent: dict[str, Any], key: str) -> dict[str, Any]:
-    value = parent.get(key)
-    if isinstance(value, dict):
-        return value
-    return {}
+class SourceConfig(_FrozenModel):
+    path: ExpandedPath
 
 
-def _read_str(parent: dict[str, Any], key: str, default: str) -> str:
-    value = parent.get(key)
-    if isinstance(value, str) and value.strip():
-        return value
-    return default
+class DaemonConfig(_FrozenModel):
+    poll_interval_seconds: int = Field(default=30, ge=1)
+    inactivity_threshold_seconds: int = Field(default=60, ge=0)
 
 
-def _read_int(parent: dict[str, Any], key: str, default: int, minimum: int) -> int:
-    value = parent.get(key)
-    if isinstance(value, int):
-        return max(minimum, value)
-    return default
+class ChatpropConfig(_FrozenModel):
+    claude_code: SourceConfig = Field(default_factory=lambda: SourceConfig(path="~/.claude/projects"))
+    codex: SourceConfig = Field(default_factory=lambda: SourceConfig(path="~/.codex/sessions"))
+    daemon: DaemonConfig = Field(default_factory=DaemonConfig)
+    state_dir: ExpandedPath = Field(default_factory=default_state_dir)
+
+
+class _SourcesConfig(_FrozenModel):
+    claude_code: SourceConfig = Field(
+        default_factory=lambda: SourceConfig(path="~/.claude/projects"), alias="claude-code"
+    )
+    codex: SourceConfig = Field(default_factory=lambda: SourceConfig(path="~/.codex/sessions"))
+
+
+class _StateConfig(_FrozenModel):
+    dir: ExpandedPath = Field(default_factory=default_state_dir)
+
+
+class _ConfigFile(_FrozenModel):
+    sources: _SourcesConfig = Field(default_factory=_SourcesConfig)
+    daemon: DaemonConfig = Field(default_factory=DaemonConfig)
+    state: _StateConfig = Field(default_factory=_StateConfig)
 
 
 def load_config(path: Path | None = None) -> ChatpropConfig:
     resolved_path = (path or default_config_path()).expanduser()
-    raw = _read_toml(resolved_path)
-
-    sources_raw = _read_dict(raw, "sources")
-    claude_raw = _read_dict(sources_raw, "claude-code")
-    codex_raw = _read_dict(sources_raw, "codex")
-    daemon_raw = _read_dict(raw, "daemon")
-    state_raw = _read_dict(raw, "state")
-
+    raw = tomllib.load(resolved_path.open("rb")) if resolved_path.is_file() else {}
+    parsed = _ConfigFile.model_validate(raw)
     return ChatpropConfig(
-        claude_code=SourceConfig(path=Path(_read_str(claude_raw, "path", "~/.claude/projects")).expanduser()),
-        codex=SourceConfig(path=Path(_read_str(codex_raw, "path", "~/.codex/sessions")).expanduser()),
-        daemon=DaemonConfig(
-            poll_interval_seconds=_read_int(daemon_raw, "poll_interval_seconds", default=30, minimum=1),
-            inactivity_threshold_seconds=_read_int(daemon_raw, "inactivity_threshold_seconds", default=60, minimum=0),
-        ),
-        state_dir=Path(_read_str(state_raw, "dir", str(default_state_dir()))).expanduser(),
+        claude_code=parsed.sources.claude_code,
+        codex=parsed.sources.codex,
+        daemon=parsed.daemon,
+        state_dir=parsed.state.dir,
     )

@@ -109,25 +109,26 @@ describe('DiagnoseRunPage', () => {
     expect(screen.getByText('Diagnose Run')).toBeTruthy()
   })
 
-  it('ignores probes with unrecognized axis values', async () => {
+  it('renders probes from the typed axis contract', async () => {
     vi.mocked(fetchDiagnoseManifest).mockResolvedValue(buildManifest())
     vi.mocked(fetchDiagnoseDoctorNote).mockResolvedValue({
       ...buildDoctorNote(),
       stage1_probe_catalog: [
         {
-          probe_id: 'unexpected-axis',
-          axis: 'unknown_axis',
-          question: 'Should be ignored',
-          validation_metric: 'noop',
-          pass_fail_threshold: '>0',
+          probe_id: 'stability-probe',
+          axis: 'stability',
+          mission: 'stability.eval',
+          question: 'Is the policy stable?',
+          validation_metric: 'reward_variance',
+          pass_fail_threshold: '<=1.0',
         },
       ],
     })
 
     render(await DiagnoseRunPage({ params: Promise.resolve({ runId: 'run-1' }) }))
 
-    expect(screen.getAllByText('Stage 1 Axes').length).toBeGreaterThan(0)
-    expect(screen.queryByText('unexpected-axis')).toBeNull()
+    expect(screen.getByText('stability-probe')).toBeTruthy()
+    expect(screen.getByText('Is the policy stable?')).toBeTruthy()
   })
 
   it('calls notFound when the doctor note is unavailable', async () => {

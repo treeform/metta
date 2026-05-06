@@ -47,24 +47,6 @@ function humanizeStatus(value: string | undefined): string {
   return value.replace(/_/g, ' ')
 }
 
-function asArray<T>(value: T[] | null | undefined): T[] {
-  return Array.isArray(value) ? value : []
-}
-
-function byAxis<T extends { axis: DiagnoseAxis }>(items: T[]): Record<DiagnoseAxis, T[]> {
-  const grouped: Record<DiagnoseAxis, T[]> = {
-    stability: [],
-    efficiency: [],
-    control: [],
-    social_coordination: [],
-  }
-  for (const item of items) {
-    if (!(item.axis in grouped)) continue
-    grouped[item.axis].push(item)
-  }
-  return grouped
-}
-
 function statusTone(value: string | undefined): string {
   if (!value) return 'is-neutral'
   return value === 'complete' ? 'is-good' : 'is-warn'
@@ -81,21 +63,29 @@ export default async function DiagnoseRunPage({ params }: { params: Promise<{ ru
     notFound()
   }
 
-  const axes = asArray(doctorNote.axes)
-  const symptoms = asArray(doctorNote.symptoms)
-  const prescriptions = asArray(doctorNote.prescriptions)
-  const probes = asArray(doctorNote.stage1_probe_catalog)
-  const probeEvals = asArray(doctorNote.stage1_probe_evaluations)
-  const notes = asArray(doctorNote.notes)
+  const axes = doctorNote.axes
+  const symptoms = doctorNote.symptoms
+  const prescriptions = doctorNote.prescriptions
+  const probes = doctorNote.stage1_probe_catalog
+  const probeEvals = doctorNote.stage1_probe_evaluations
+  const notes = doctorNote.notes
 
   const axisScores = Object.fromEntries(axes.map((axis) => [axis.axis, axis])) as Partial<
     Record<DiagnoseAxis, DiagnoseAxisScore>
   >
-  const probesByAxis = byAxis(probes)
+  const probesByAxis: Record<DiagnoseAxis, DiagnoseProbeDefinition[]> = {
+    stability: [],
+    efficiency: [],
+    control: [],
+    social_coordination: [],
+  }
+  for (const probe of probes) {
+    probesByAxis[probe.axis].push(probe)
+  }
   const evalByProbeId = new Map<string, DiagnoseProbeEvaluation>(
     probeEvals.map((evaluation) => [evaluation.probe_id, evaluation])
   )
-  const artifactFiles = asArray(manifest?.artifact_files)
+  const artifactFiles = manifest?.artifact_files ?? []
   const artifactList = [
     'manifest.json',
     'doctor_note.json',

@@ -6,20 +6,9 @@ import {
 
 export type ProfileRewrite = VibeservatoryRewrite
 
-function defaultBardoProxyUrl(nodeEnv: string | undefined): string | null {
-  void nodeEnv
-  return 'http://127.0.0.1:5175/bardo'
-}
-
-function defaultPantheonProxyUrl(nodeEnv: string | undefined): string | null {
-  void nodeEnv
-  return 'http://127.0.0.1:5176/pantheon'
-}
-
-function defaultDiagnoseProxyUrl(nodeEnv: string | undefined): string | null {
-  void nodeEnv
-  return 'http://127.0.0.1:5177/diagnose'
-}
+const DEFAULT_BARDO_PROXY_URL = 'http://127.0.0.1:5175/bardo'
+const DEFAULT_PANTHEON_PROXY_URL = 'http://127.0.0.1:5176/pantheon'
+const DEFAULT_DIAGNOSE_PROXY_URL = 'http://127.0.0.1:5177/diagnose'
 
 function appendProxyRewrites(rewrites: ProfileRewrite[], pathPrefix: string, resolvedProxyUrl: string | null): void {
   if (!resolvedProxyUrl) return
@@ -60,16 +49,16 @@ export function profileRewrites({
   ]
 
   rewrites.push(...vibeservatoryProxyRewrites({ apiUrl: profileApiUrl, nodeEnv }))
-  appendProxyRewrites(rewrites, 'bardo', trimVibeservatoryApiUrl(bardoProxyUrl) ?? defaultBardoProxyUrl(nodeEnv))
+  appendProxyRewrites(rewrites, 'bardo', trimVibeservatoryApiUrl(bardoProxyUrl) ?? DEFAULT_BARDO_PROXY_URL)
   appendProxyRewrites(
     rewrites,
     'pantheon',
-    trimVibeservatoryApiUrl(pantheonProxyUrl) ?? defaultPantheonProxyUrl(nodeEnv)
+    trimVibeservatoryApiUrl(pantheonProxyUrl) ?? DEFAULT_PANTHEON_PROXY_URL
   )
   appendProxyRewrites(
     rewrites,
     'diagnose',
-    trimVibeservatoryApiUrl(diagnoseProxyUrl) ?? defaultDiagnoseProxyUrl(nodeEnv)
+    trimVibeservatoryApiUrl(diagnoseProxyUrl) ?? DEFAULT_DIAGNOSE_PROXY_URL
   )
 
   return rewrites

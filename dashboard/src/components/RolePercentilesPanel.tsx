@@ -27,14 +27,6 @@ const ROLE_LABELS: Record<string, string> = {
   scout: 'Scout',
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function asFiniteNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
-}
-
 function percentileClass(percentile: number): string {
   if (percentile >= 90) return 'percentile-top'
   if (percentile >= 70) return 'percentile-high'
@@ -60,24 +52,19 @@ function parseRows(
   definitions: Record<string, ProfileRoleMetricDef[]>
 ): ParsedRole[] {
   const parsedRows = rows.map((row) => {
-    const details = isObject(row.details) ? row.details : {}
-    const metricMap = isObject(details.metrics) ? details.metrics : {}
+    const metricMap = row.details?.metrics ?? {}
     const defsForRole = definitions[row.role] ?? []
     const metrics: MetricDetail[] = defsForRole
       .map((definition) => {
         const metricDetails = metricMap[definition.key]
-        if (!isObject(metricDetails)) return null
-        const higherIsBetter =
-          typeof metricDetails.higher_is_better === 'boolean'
-            ? metricDetails.higher_is_better
-            : definition.higher_is_better
+        if (!metricDetails) return null
 
         return {
           key: definition.key,
-          avg: asFiniteNumber(metricDetails.avg),
-          percentile: asFiniteNumber(metricDetails.percentile),
-          higherIsBetter,
-          samples: asFiniteNumber(metricDetails.samples),
+          avg: metricDetails.avg ?? null,
+          percentile: metricDetails.percentile ?? null,
+          higherIsBetter: metricDetails.higher_is_better ?? definition.higher_is_better,
+          samples: metricDetails.samples ?? null,
         }
       })
       .filter((metric): metric is MetricDetail => metric !== null)
