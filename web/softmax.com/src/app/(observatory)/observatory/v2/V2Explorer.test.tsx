@@ -110,6 +110,20 @@ const DIVISION_DETAIL_RESPONSES = new Map<string, unknown>([
     "/api/observatory/v2/rounds?division_id=division-1&limit=200&offset=0",
     { entries: [], total_count: 0, limit: 200, offset: 0 },
   ],
+  [
+    "/api/observatory/v2/league-policy-memberships?division_id=division-1&limit=200",
+    [
+      {
+        id: "membership-1",
+        division: { id: "division-1", name: "Bronze", level: 1 },
+        is_active: true,
+        is_champion: false,
+        player: { id: "player-1", name: "External Player" },
+        policy_version: { id: "policy-1", label: "Public Policy" },
+        start_time: "2026-04-09T00:00:00Z",
+      },
+    ],
+  ],
 ]);
 
 function stubLocalStorage() {

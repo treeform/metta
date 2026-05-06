@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import type {
   LeaderboardEntryPublic,
   LeaderboardRecentRoundPublic,
+  LeaguePolicyMembershipPublic,
   RoundListPublic,
   RoundPublic,
 } from "@observatory/lib/api";
@@ -25,6 +26,72 @@ import { useV2Explorer } from "../V2ExplorerContext";
 
 const ROUNDS_FETCH_LIMIT = 200;
 
+const COMMISSIONER_ICONS: Record<string, React.ReactNode> = {
+  round_schedule: (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="12" r="10" />
+      <polyline points="12 6 12 12 16 14" />
+    </svg>
+  ),
+  leaderboard_rules: (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 20V10" />
+      <path d="M18 20V4" />
+      <path d="M6 20v-4" />
+    </svg>
+  ),
+  round_structure: (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3" y="3" width="7" height="7" />
+      <rect x="14" y="3" width="7" height="7" />
+      <rect x="3" y="14" width="7" height="7" />
+      <rect x="14" y="14" width="7" height="7" />
+    </svg>
+  ),
+  next_round: (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="12" r="10" />
+      <polygon points="10 8 16 12 10 16 10 8" />
+    </svg>
+  ),
+};
+
 export function DivisionDetail({ divisionId }: { divisionId: string }) {
   const { data, refreshData, setDetailView, setActiveTab } = useV2Explorer();
   const mineIds = useMineIds();
@@ -33,6 +100,9 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
   const [roundsRefreshKey, setRoundsRefreshKey] = useState(0);
   const [hideFailed, setHideFailed] = useState(false);
   const [showOnlyMine, setShowOnlyMine] = useState(false);
+  const [divMemberships, setDivMemberships] = useState<
+    LeaguePolicyMembershipPublic[]
+  >([]);
 
   const division = data.divisions.find((d) => d.id === divisionId);
   const league = division
@@ -59,9 +129,8 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
     if (!division) return;
     let cancelled = false;
     setRoundsLoading(true);
-    const statusParam = hideFailed ? "&status=completed" : "";
     void apiGet<RoundListPublic>(
-      `/v2/rounds?division_id=${division.id}&limit=${ROUNDS_FETCH_LIMIT}&offset=0${statusParam}`,
+      `/v2/rounds?division_id=${division.id}&limit=${ROUNDS_FETCH_LIMIT}&offset=0`,
     ).then((page) => {
       if (cancelled) return;
       setRoundsPage(page);
@@ -70,7 +139,20 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [division, roundsRefreshKey, hideFailed]);
+  }, [division, roundsRefreshKey]);
+
+  useEffect(() => {
+    if (!division) return;
+    let cancelled = false;
+    void apiGet<LeaguePolicyMembershipPublic[]>(
+      `/v2/league-policy-memberships?division_id=${division.id}&limit=200`,
+    ).then((mem) => {
+      if (!cancelled) setDivMemberships(mem);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [division]);
 
   if (!division) {
     return (
@@ -89,16 +171,41 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
     );
   }
 
-  const divPlacements = data.leaguePolicyMemberships.filter(
-    (p) => p.division.id === division.id && p.is_active,
+  const divPlacements = useMemo(
+    () => divMemberships.filter((p) => p.is_active),
+    [divMemberships],
   );
   const allRounds = roundsPage?.entries ?? [];
+
+  const { runningRound, lastCompleted, nextRoundText } = useMemo(() => {
+    const running = allRounds.find((r) => r.status === "running") ?? null;
+    const completedAts = allRounds
+      .map((r) => r.completed_at)
+      .filter((d): d is string => d != null);
+    const mostRecent =
+      completedAts.length > 0
+        ? completedAts.sort((a, b) => b.localeCompare(a))[0]
+        : null;
+    const next =
+      (division.commissioner_description?.next_round as string | undefined) ??
+      null;
+    return {
+      runningRound: running,
+      lastCompleted: mostRecent,
+      nextRoundText: next,
+    };
+  }, [allRounds, division.commissioner_description]);
+
   const filteredRounds = useMemo(() => {
-    if (showOnlyMine && myRoundIds.size > 0) {
-      return allRounds.filter((r) => myRoundIds.has(r.id));
+    let rounds = allRounds;
+    if (hideFailed) {
+      rounds = rounds.filter((r) => r.status !== "failed");
     }
-    return allRounds;
-  }, [allRounds, myRoundIds, showOnlyMine]);
+    if (showOnlyMine && myRoundIds.size > 0) {
+      rounds = rounds.filter((r) => myRoundIds.has(r.id));
+    }
+    return rounds;
+  }, [allRounds, hideFailed, myRoundIds, showOnlyMine]);
   const displayedRoundCount = filteredRounds.length;
   const totalRounds = roundsPage?.total_count ?? 0;
   const commissionerDescription = division.commissioner_description;
@@ -158,6 +265,18 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
         subtitle={subtitle}
       />
 
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[var(--fg-muted)]">
+        <span>
+          {divPlacements.length} active player
+          {divPlacements.length !== 1 ? "s" : ""}
+        </span>
+        {runningRound && (
+          <span>Round #{runningRound.round_number} running</span>
+        )}
+        {lastCompleted && <span>Last completed {timeAgo(lastCompleted)}</span>}
+        {nextRoundText && <span>Next: {nextRoundText}</span>}
+      </div>
+
       {myEntry && (
         <DivisionMyPerformance
           entry={myEntry}
@@ -173,71 +292,6 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
       {!myEntry &&
         commissionerDescription &&
         (() => {
-          const iconMap: Record<string, React.ReactNode> = {
-            round_schedule: (
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-            ),
-            leaderboard_rules: (
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M12 20V10" />
-                <path d="M18 20V4" />
-                <path d="M6 20v-4" />
-              </svg>
-            ),
-            round_structure: (
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="3" y="3" width="7" height="7" />
-                <rect x="14" y="3" width="7" height="7" />
-                <rect x="3" y="14" width="7" height="7" />
-                <rect x="14" y="14" width="7" height="7" />
-              </svg>
-            ),
-            next_round: (
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <polygon points="10 8 16 12 10 16 10 8" />
-              </svg>
-            ),
-          };
           return (
             <div>
               {[
@@ -258,7 +312,7 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
                   <Tooltip key={key} render={() => label} placement="left">
                     <div className="flex cursor-default items-center gap-3 py-0.5 opacity-70 transition-opacity hover:opacity-100">
                       <span className="shrink-0 text-[var(--fg-muted)]">
-                        {iconMap[key] ?? null}
+                        {COMMISSIONER_ICONS[key] ?? null}
                       </span>
                       <span className="text-[13px] font-[var(--font-serif)] text-[var(--fg-muted)]">
                         {value ?? (
@@ -415,72 +469,6 @@ function DivisionMyPerformance({
   );
   const hasData = rollingAvg.length > 1;
 
-  const iconMap: Record<string, React.ReactNode> = {
-    round_schedule: (
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <circle cx="12" cy="12" r="10" />
-        <polyline points="12 6 12 12 16 14" />
-      </svg>
-    ),
-    leaderboard_rules: (
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M12 20V10" />
-        <path d="M18 20V4" />
-        <path d="M6 20v-4" />
-      </svg>
-    ),
-    round_structure: (
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <rect x="3" y="3" width="7" height="7" />
-        <rect x="14" y="3" width="7" height="7" />
-        <rect x="3" y="14" width="7" height="7" />
-        <rect x="14" y="14" width="7" height="7" />
-      </svg>
-    ),
-    next_round: (
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <circle cx="12" cy="12" r="10" />
-        <polygon points="10 8 16 12 10 16 10 8" />
-      </svg>
-    ),
-  };
-
   return (
     <section className="border-l-2 border-[var(--accent-strong)] pl-5">
       <h2 className="text-[18px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
@@ -535,7 +523,7 @@ function DivisionMyPerformance({
                 <Tooltip key={key} render={() => label} placement="left">
                   <div className="flex cursor-default items-start gap-2 py-0.5 opacity-70 transition-opacity hover:opacity-100">
                     <span className="mt-[2px] shrink-0 text-[var(--fg-muted)]">
-                      {iconMap[key] ?? null}
+                      {COMMISSIONER_ICONS[key] ?? null}
                     </span>
                     <span className="text-[12px] leading-[1.4] font-[var(--font-serif)] text-[var(--fg-muted)]">
                       {value ?? (
@@ -646,4 +634,15 @@ function RollingAverageSparkline({
       )}
     </div>
   );
+}
+
+function timeAgo(iso: string): string {
+  const ms = Date.now() - new Date(iso).getTime();
+  if (isNaN(ms) || ms < 0) return "just now";
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
 }
