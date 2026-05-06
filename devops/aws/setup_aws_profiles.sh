@@ -38,7 +38,7 @@ MANAGED_SSO_PROFILES=(
   "softmax-org 111005867451 AdministratorAccess"
   "polis-admin 901289084804 AdministratorAccess"
   "artifacts 471879937681 PowerUserAccess"
-  "artifacts 471879937681 AdministratorAccess"
+  "artifacts-admin 471879937681 AdministratorAccess"
 )
 
 aws_config_path() {

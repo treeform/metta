@@ -78,3 +78,14 @@ resource "spacelift_aws_integration" "sandbox" {
   autoattach_enabled = true
   labels             = ["autoattach:sandbox-aws"]
 }
+
+# Artifacts account integration
+# IAM role bootstrapped via devops/tf/artifacts-bootstrap/
+# Stacks in devops/tf/artifacts* should use label "autoattach:artifacts-aws"
+resource "spacelift_aws_integration" "artifacts" {
+  name               = "artifacts-aws"
+  role_arn           = "arn:aws:iam::471879937681:role/Spacelift"
+  duration_seconds   = 3600
+  autoattach_enabled = true
+  labels             = ["autoattach:artifacts-aws"]
+}
