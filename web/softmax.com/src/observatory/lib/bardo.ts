@@ -1,5 +1,5 @@
 type BardoPathArgs = {
-  nameFilter?: string | null;
+  nameFilter?: string;
 };
 
 export function buildEmbeddedBardoUrl(
@@ -9,10 +9,7 @@ export function buildEmbeddedBardoUrl(
   const url = new URL(baseUrl);
 
   if (nameFilter) {
-    const trimmed = nameFilter.trim();
-    if (trimmed) {
-      url.searchParams.set("q", trimmed);
-    }
+    url.searchParams.set("q", nameFilter);
   }
 
   return url.toString();

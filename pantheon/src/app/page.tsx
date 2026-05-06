@@ -57,11 +57,6 @@ function formatGeneratedLabel(value: string | undefined): string {
   })
 }
 
-function formatHallShare(count: number, total: number): string {
-  if (total <= 0) return '0%'
-  return `${Math.round((count / total) * 100)}% of library`
-}
-
 function StoryCard({ story }: { story: PantheonStory }) {
   const trajectory = trajectoryFields(story)
 
@@ -298,33 +293,37 @@ export default function PantheonPage() {
             </section>
           ) : (
             <section className="pantheon-hall-stack">
-              {PANTHEON_HALLS.map((hall) => (
-                <article key={hall} className={`pantheon-hall-card pantheon-hall-${hall}`}>
-                  <header className="pantheon-hall-head">
-                    <div>
-                      <p className="pantheon-hall-kicker">{PANTHEON_HALL_DESCRIPTIONS[hall]}</p>
-                      <h2>{PANTHEON_HALL_LABELS[hall]}</h2>
-                    </div>
-                    <div className="pantheon-hall-metrics">
-                      <strong>{storiesByHall[hall].length}</strong>
-                      <span>{formatHallShare(storiesByHall[hall].length, stories.length)}</span>
-                    </div>
-                  </header>
+              {PANTHEON_HALLS.map((hall) => {
+                const hallStories = storiesByHall[hall]
+                const hallShare = `${Math.round((hallStories.length / stories.length) * 100)}% of library`
+                return (
+                  <article key={hall} className={`pantheon-hall-card pantheon-hall-${hall}`}>
+                    <header className="pantheon-hall-head">
+                      <div>
+                        <p className="pantheon-hall-kicker">{PANTHEON_HALL_DESCRIPTIONS[hall]}</p>
+                        <h2>{PANTHEON_HALL_LABELS[hall]}</h2>
+                      </div>
+                      <div className="pantheon-hall-metrics">
+                        <strong>{hallStories.length}</strong>
+                        <span>{hallShare}</span>
+                      </div>
+                    </header>
 
-                  {storiesByHall[hall].length > 0 ? (
-                    <div className="pantheon-story-grid">
-                      {storiesByHall[hall].map((story) => (
-                        <StoryCard key={story.story_id} story={story} />
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="pantheon-empty-hall">
-                      <strong>No stories in {PANTHEON_HALL_LABELS[hall]}.</strong>
-                      <p>As motif coverage grows, this hall will auto-populate.</p>
-                    </div>
-                  )}
-                </article>
-              ))}
+                    {hallStories.length > 0 ? (
+                      <div className="pantheon-story-grid">
+                        {hallStories.map((story) => (
+                          <StoryCard key={story.story_id} story={story} />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="pantheon-empty-hall">
+                        <strong>No stories in {PANTHEON_HALL_LABELS[hall]}.</strong>
+                        <p>As motif coverage grows, this hall will auto-populate.</p>
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
             </section>
           )}
         </div>

@@ -1,3 +1,5 @@
+import type { ProfileTab } from "./profile";
+
 type SeasonTabMode = "freeplay" | "tournament";
 
 function competitionBasePath(mode?: SeasonTabMode): string {
@@ -54,17 +56,15 @@ export function policyVersionRoute(policyVersionId: string) {
 }
 
 export function profileRoute(params?: {
-  policyVersionId?: string | null;
-  tab?: string | null;
+  policyVersionId?: string;
+  tab?: ProfileTab;
 }) {
   const searchParams = new URLSearchParams();
   if (params?.policyVersionId) {
-    const trimmed = params.policyVersionId.trim();
-    if (trimmed) searchParams.set("policyVersionId", trimmed);
+    searchParams.set("policyVersionId", params.policyVersionId);
   }
   if (params?.tab) {
-    const trimmed = params.tab.trim();
-    if (trimmed) searchParams.set("tab", trimmed);
+    searchParams.set("tab", params.tab);
   }
   const query = searchParams.toString();
   return query ? `/observatory/profile?${query}` : "/observatory/profile";
@@ -74,11 +74,10 @@ export function assayRunRoute(runId: string) {
   return `/observatory/assay/${runId}`;
 }
 
-export function diagnoseRoute(runId?: string | null) {
-  if (!runId) return "/observatory/diagnose";
-  const trimmed = runId.trim();
-  if (!trimmed) return "/observatory/diagnose";
-  return `/observatory/diagnose/${encodeURIComponent(trimmed)}`;
+export function diagnoseRoute(runId?: string) {
+  return runId
+    ? `/observatory/diagnose/${encodeURIComponent(runId)}`
+    : "/observatory/diagnose";
 }
 
 export function pantheonRoute() {

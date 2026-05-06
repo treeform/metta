@@ -18,41 +18,23 @@ _TEXT_SUFFIXES = (".py", ".md", ".toml", ".yaml", ".yml")
 
 
 @lru_cache(maxsize=128)
-def _read_text(relative_path: str) -> str | None:
+def _has_python_function(relative_path: str, function_name: str) -> bool:
     path = _REPO_ROOT / relative_path
     if not path.is_file():
-        return None
-    try:
-        return path.read_text(encoding="utf-8")
-    except OSError:
-        return None
-
-
-@lru_cache(maxsize=128)
-def _read_ast(relative_path: str) -> ast.AST | None:
-    content = _read_text(relative_path)
-    if content is None:
-        return None
-    try:
-        return ast.parse(content)
-    except SyntaxError:
-        return None
-
-
-def _has_python_function(relative_path: str, function_name: str) -> bool:
-    tree = _read_ast(relative_path)
-    if tree is None:
         return False
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     return any(
         isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == function_name
         for node in ast.walk(tree)
     )
 
 
+@lru_cache(maxsize=128)
 def _contains_all(relative_path: str, *tokens: str) -> bool:
-    content = _read_text(relative_path)
-    if content is None:
+    path = _REPO_ROOT / relative_path
+    if not path.is_file():
         return False
+    content = path.read_text(encoding="utf-8")
     return all(token in content for token in tokens)
 
 
@@ -86,10 +68,7 @@ def _keyword_hits(
         return tuple()
     matches: list[str] = []
     for relative_path in _iter_relative_files(roots, suffixes):
-        content = _read_text(relative_path)
-        if content is None:
-            continue
-        lowered = content.lower()
+        lowered = (_REPO_ROOT / relative_path).read_text(encoding="utf-8").lower()
         if all(token in lowered for token in normalized_tokens):
             matches.append(relative_path)
     return tuple(matches)

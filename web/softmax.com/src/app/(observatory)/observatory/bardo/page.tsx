@@ -25,10 +25,11 @@ export default async function BardoPage({
   }
 
   const params = await searchParams;
-  const nameFilter = params.q;
+  const rawNameFilter = params.q;
+  const nameFilter =
+    typeof rawNameFilter === "string" ? rawNameFilter.trim() : "";
   const bardoUrl = buildEmbeddedBardoUrl(config.bardoUrl, {
-    nameFilter:
-      typeof nameFilter === "string" && nameFilter.trim() ? nameFilter : null,
+    nameFilter: nameFilter || undefined,
   });
 
   return (

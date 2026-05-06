@@ -399,40 +399,39 @@ def _training_dashboard_cache_key_for_env(state_dir: Path) -> tuple[str, str, st
     return ("local", str(local_path), "", _training_dashboard_local_source_marker(local_path))
 
 
-def _training_dashboard_unavailable_payload(note: str) -> dict:
-    return {
-        "available": False,
-        "generated_at": None,
-        "jobs": [],
-        "notes": [note],
-    }
-
-
-def _training_dashboard_available_payload(payload: dict) -> dict:
-    merged = dict(payload)
-    merged.setdefault("generated_at", None)
-    merged.setdefault("jobs", [])
-    merged["available"] = True
-    return merged
-
-
 def _load_training_dashboard_snapshot_from_s3(*, bucket: str, key: str) -> dict:
     s3_client = _feed_s3_client_for_load()
     listing = s3_client.list_objects_v2(Bucket=bucket, Prefix=key, MaxKeys=1)
     contents = listing.get("Contents", [])
     if not contents or contents[0].get("Key") != key:
-        return _training_dashboard_unavailable_payload(f"Snapshot missing at s3://{bucket}/{key}")
+        return {
+            "available": False,
+            "generated_at": None,
+            "jobs": [],
+            "notes": [f"Snapshot missing at s3://{bucket}/{key}"],
+        }
 
     response = s3_client.get_object(Bucket=bucket, Key=key)
     raw = json.loads(response["Body"].read())
-    return _training_dashboard_available_payload(raw)
+    raw.setdefault("generated_at", None)
+    raw.setdefault("jobs", [])
+    raw["available"] = True
+    return raw
 
 
 def _load_training_dashboard_snapshot_from_local(*, local_path: Path) -> dict:
     if not local_path.is_file():
-        return _training_dashboard_unavailable_payload(f"Snapshot missing at {local_path}")
+        return {
+            "available": False,
+            "generated_at": None,
+            "jobs": [],
+            "notes": [f"Snapshot missing at {local_path}"],
+        }
     raw = json.loads(local_path.read_text(encoding="utf-8"))
-    return _training_dashboard_available_payload(raw)
+    raw.setdefault("generated_at", None)
+    raw.setdefault("jobs", [])
+    raw["available"] = True
+    return raw
 
 
 def build_training_dashboard_snapshot(state_dir: Path) -> dict:

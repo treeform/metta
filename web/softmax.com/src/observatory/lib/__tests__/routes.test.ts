@@ -16,7 +16,7 @@ describe("profileRoute", () => {
   it("includes query params for policy version and tab", () => {
     expect(
       profileRoute({
-        policyVersionId: " e357a20e-ac07-44d9-a9b6-d07b6fc1f533 ",
+        policyVersionId: "e357a20e-ac07-44d9-a9b6-d07b6fc1f533",
         tab: "coordination",
       }),
     ).toBe(
@@ -24,13 +24,8 @@ describe("profileRoute", () => {
     );
   });
 
-  it("drops empty query params", () => {
-    expect(
-      profileRoute({
-        policyVersionId: " ",
-        tab: "",
-      }),
-    ).toBe("/observatory/profile");
+  it("leaves query params out when the caller has none", () => {
+    expect(profileRoute({})).toBe("/observatory/profile");
   });
 });
 
