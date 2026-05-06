@@ -219,8 +219,11 @@ describe("TopMenu", () => {
     expect(screen.queryByText("V2")).toBeNull();
     expect(screen.queryByText("Bardo")).toBeNull();
     expect(screen.queryByText("Freeplay")).toBeNull();
-    expect(screen.queryByText("Tournament")).toBeNull();
-    expect(screen.queryAllByText("Tournament Beta").length).toBeGreaterThan(0);
+    expect(
+      screen
+        .getAllByRole("link", { name: "Tournament" })
+        .every((link) => link.getAttribute("href") === "/observatory/v2"),
+    ).toBe(true);
   });
 
   it("opens a help menu with public docs, private docs for team members, and Discord help", () => {
@@ -260,18 +263,18 @@ describe("TopMenu", () => {
     expect(screen.getByText("Get help on Discord")).toBeTruthy();
   });
 
-  it("shows the Tournament Beta menu entry for team members and marks it active", () => {
+  it("shows the Tournament menu entry for team members and marks it active", () => {
     renderTopMenu({ pathname: "/observatory/v2" });
 
     fireEvent.click(
       screen.getByRole("button", { name: "Open navigation menu" }),
     );
 
-    const v2Links = screen.getAllByText("Tournament Beta");
+    const v2Links = screen.getAllByText("Tournament");
     expect(v2Links.length).toBeGreaterThan(0);
     expect(
       screen
-        .getAllByRole("link", { name: "Tournament Beta" })[0]
+        .getAllByRole("link", { name: "Tournament" })[0]
         .getAttribute("href"),
     ).toBe("/observatory/v2");
   });
@@ -342,7 +345,7 @@ describe("TopMenu", () => {
     expect(
       within(overlay).getByRole("button", { name: "Close navigation menu" }),
     ).toBeTruthy();
-    expect(within(overlay).getByText("Tournament Beta")).toBeTruthy();
+    expect(within(overlay).getByText("Tournament")).toBeTruthy();
     expect(within(overlay).getByText("SQL Query")).toBeTruthy();
     expect(within(overlay).getByText("All Policies")).toBeTruthy();
     expect(within(overlay).getByText("Account")).toBeTruthy();

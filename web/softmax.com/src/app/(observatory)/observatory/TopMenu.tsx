@@ -959,7 +959,7 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
       {
         href: observatoryV2Route(),
         isActive: isV2Active,
-        label: "Tournament Beta",
+        label: "Tournament",
         icon: <TrophyIcon />,
       },
       {
