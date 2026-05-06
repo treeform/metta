@@ -20,6 +20,7 @@ from metta.trainingboard.local.backend.server import (
     parse_args,
     task_ranking_llm_cache_path_for_state_dir,
 )
+from metta.trainingboard.models import FeedPostKind
 
 
 def _reset_feed_cache_state() -> None:
@@ -328,6 +329,22 @@ def test_build_summary_feed_reads_s3_files_when_bucket_is_configured(
     ]
     assert [post["header"] for post in payload["posts"]] == ["New post", "Old post"]
     assert payload["posts"][0]["link_url"] == "https://example.com/report"
+
+
+def test_feed_post_payload_normalizes_manual_run_kind() -> None:
+    post = server_module._normalize_feed_post_payload(
+        {
+            "kind": "run",
+            "timestamp": "2026-03-20T05:28:02.140957Z",
+            "header": "PR9641 canonical-surface junction metric restored",
+            "body": "Metric restored.",
+            "link_url": "https://wandb.ai/metta-research/metta/runs/example",
+        },
+        fallback_post_id="2026-03-20T052802Z-653ac431",
+    )
+
+    assert post.kind == FeedPostKind.TRAINING_RUN
+    assert post.post_id == "2026-03-20T052802Z-653ac431"
 
 
 def test_build_summary_feed_merges_manual_posts_and_training_runs(

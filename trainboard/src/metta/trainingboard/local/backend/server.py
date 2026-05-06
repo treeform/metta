@@ -107,6 +107,9 @@ _RUN_TOKEN_LABELS = {
     "no_routed": ("without routed actions", True),
     "routed": ("with routed actions", True),
 }
+_FEED_POST_KIND_ALIASES = {
+    "run": FeedPostKind.TRAINING_RUN.value,
+}
 
 
 def _normalize_base_path(raw: str) -> str:
@@ -510,6 +513,9 @@ def _normalize_feed_post_payload(raw: dict[str, Any], *, fallback_post_id: str) 
         payload["thread_id"] = payload.pop("thread")
     if "link_text" in payload and "link_label" not in payload:
         payload["link_label"] = payload.pop("link_text")
+    if "kind" in payload:
+        raw_kind = str(payload["kind"]).strip().lower().replace("-", "_")
+        payload["kind"] = _FEED_POST_KIND_ALIASES.get(raw_kind, raw_kind)
     return FeedPost.model_validate(payload)
 
 

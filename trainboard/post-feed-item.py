@@ -4,20 +4,34 @@
 import argparse
 import json
 import os
+import sys
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 
 import boto3
+
+TRAINBOARD_SRC_ROOT = Path(__file__).resolve().parent / "src"
+if str(TRAINBOARD_SRC_ROOT) not in sys.path:
+    sys.path.append(str(TRAINBOARD_SRC_ROOT))
+
+from metta.trainingboard.models import FeedPostKind  # noqa: E402
 
 DEFAULT_BUCKET = "observatory-private"
 TRAINBOARD_S3_PREFIX_ENV = "TRAINBOARD_S3_PREFIX"
 DEFAULT_TRAINBOARD_S3_PREFIX = "trainboard/"
 FEED_DIR_NAME = "feed"
+FEED_POST_KIND_CHOICES = tuple(kind.value for kind in FeedPostKind)
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Post a trainboard feed item to S3")
-    parser.add_argument("--kind", required=True, help="Feed item kind (free-form string)")
+    parser.add_argument(
+        "--kind",
+        required=True,
+        choices=FEED_POST_KIND_CHOICES,
+        help="Canonical feed item kind",
+    )
     parser.add_argument("--post-id", default="", help="Optional stable feed post id")
     parser.add_argument("--header", required=True, help="Feed item header text")
     parser.add_argument("--body", required=True, help="Feed item body text")
@@ -36,7 +50,7 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help=f"Trainboard prefix override (default from {TRAINBOARD_S3_PREFIX_ENV} or {DEFAULT_TRAINBOARD_S3_PREFIX})",
     )
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def _normalize_prefix(raw_prefix: str) -> str:

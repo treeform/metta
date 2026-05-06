@@ -7,6 +7,8 @@ const DEFAULT_FLOWCHART_OPTIONS = {
   maxEdges: 350,
 }
 const BASE_PATH = readBasePath()
+const AUTH_COOKIE_NAME = 'observatory_auth_token'
+const AUTH_SESSION_STORAGE_KEY = 'vibeservatory-auth-token'
 
 const state = {
   catalog: null,
@@ -35,6 +37,57 @@ function withBasePath(path) {
   return path === '/' ? BASE_PATH : `${BASE_PATH}${path}`
 }
 
+function decodeUrlFragmentToken(rawFragment) {
+  if (/%(?![0-9A-Fa-f]{2})/.test(rawFragment)) return ''
+  const decoded = rawFragment.replace(/(?:%[0-9A-Fa-f]{2})+/g, (encodedBytes) => {
+    const bytes = encodedBytes
+      .split('%')
+      .slice(1)
+      .map((hexByte) => Number.parseInt(hexByte, 16))
+    return new TextDecoder().decode(Uint8Array.from(bytes))
+  })
+  return decoded.includes('\ufffd') ? '' : decoded
+}
+
+function readAuthTokenFromUrlFragment() {
+  const rawFragment = window.location.hash.startsWith('#')
+    ? window.location.hash.slice(1)
+    : window.location.hash
+  if (!rawFragment) return ''
+
+  const decodedFragment = decodeUrlFragmentToken(rawFragment)
+  const token = decodedFragment ? decodedFragment.trim() : ''
+  if (!token) return ''
+  window.sessionStorage.setItem(AUTH_SESSION_STORAGE_KEY, token)
+  window.history.replaceState(
+    {},
+    '',
+    `${window.location.pathname}${window.location.search}`,
+  )
+  return token
+}
+
+function readAuthTokenFromCookie() {
+  const prefix = `${AUTH_COOKIE_NAME}=`
+  const cookie = document.cookie
+    .split('; ')
+    .find((part) => part.startsWith(prefix))
+  return cookie ? cookie.slice(prefix.length).trim() : ''
+}
+
+function readAuthToken() {
+  return (
+    readAuthTokenFromUrlFragment() ||
+    (window.sessionStorage.getItem(AUTH_SESSION_STORAGE_KEY) || '').trim() ||
+    readAuthTokenFromCookie()
+  )
+}
+
+function authHeaders() {
+  const token = readAuthToken()
+  return token ? { 'X-Auth-Token': token } : {}
+}
+
 function parseBranchList(rawValue) {
   const values = (rawValue || '')
     .split(',')
@@ -44,7 +97,9 @@ function parseBranchList(rawValue) {
 }
 
 async function fetchJson(url) {
-  const response = await fetch(withBasePath(url))
+  const response = await fetch(withBasePath(url), {
+    headers: authHeaders(),
+  })
   if (!response.ok) {
     const message = await response.text()
     throw new Error(`Request failed: ${response.status} ${message.slice(0, 200)}`)
@@ -55,7 +110,7 @@ async function fetchJson(url) {
 async function fetchJsonWithPayload(url, payload) {
   const response = await fetch(withBasePath(url), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
   if (!response.ok) {
