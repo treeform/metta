@@ -15,6 +15,17 @@ from cogamer.cvc.proglet import Program
 from mettagrid.simulator import Action
 
 _ELEMENTS = ("carbon", "oxygen", "germanium", "silicon")
+_OBJECTIVES = ("resource_coverage", "economy_bootstrap", "aligner_pressure")
+_DIAGNOSES = (
+    "wrong_role",
+    "resource_oscillation",
+    "stagnation_loop",
+    "extractor_missing",
+    "plan_outdated",
+    "threshold_tweak",
+    "no_change_needed",
+    "other",
+)
 
 # ---------------------------------------------------------------------------
 # Query programs — read from GameState (which delegates to engine)
@@ -126,9 +137,8 @@ def _unstick(gs: Any, role: str = "miner") -> tuple[Action, str]:
 
 
 def _desired_role(gs: Any) -> str:
-    # Engine's _desired_role already adjusts for teammate roles via pressure.py.
-    # No additional override here to avoid double-counting.
-    return gs.desired_role()
+    directive = gs.engine._current_directive
+    return directive.role or gs.desired_role(directive.objective)
 
 
 def _should_retreat(gs: Any) -> bool:
@@ -168,19 +178,25 @@ def _step(gs: Any) -> tuple[Action, str]:
 
 def _summarize(gs: Any) -> dict:
     """Experience snapshot for LLM analysis."""
+    mg_state = gs.mg_state
+    team_summary = mg_state.team_summary if mg_state else None
     hp = gs.hp
     pos = gs.position
     hub = gs.nearest_hub()
-    team = team_id(gs.mg_state) if gs.mg_state else ""
+    inventory = _inventory(gs)
+    team_resources = _team_resources(gs)
+    objective = gs.engine._current_directive.objective
+    team = team_id(mg_state) if mg_state else ""
     friendly_j = len(gs.known_junctions(lambda e: e.owner == team)) if team else 0
     enemy_j = len(gs.known_junctions(lambda e: e.owner not in {None, "neutral", team})) if team else 0
     neutral_j = len(gs.known_junctions(lambda e: e.owner in {None, "neutral"}))
+    team_hearts = int(team_summary.shared_inventory.get("heart", 0)) if team_summary else 0
 
     # Team role counts for LLM context
     roles_str = ""
-    if gs.mg_state and gs.mg_state.team_summary:
+    if team_summary:
         role_counts: dict[str, int] = {}
-        for m in gs.mg_state.team_summary.members:
+        for m in team_summary.members:
             role_counts[m.role] = role_counts.get(m.role, 0) + 1
         roles_str = ", ".join(f"{k}={v}" for k, v in sorted(role_counts.items()))
 
@@ -190,14 +206,19 @@ def _summarize(gs: Any) -> dict:
         "hp": hp,
         "position": pos,
         "role": gs.role,
+        "objective": objective or "",
         "resource_bias": gs.resource_bias,
-        "team_resources": _team_resources(gs),
-        "inventory": _inventory(gs),
+        "team_resources": team_resources,
+        "inventory": inventory,
+        "hearts": int(inventory.get("heart", 0)) + team_hearts,
         "junctions": {"friendly": friendly_j, "enemy": enemy_j, "neutral": neutral_j},
         "safe_distance": 0 if hub is None else manhattan(pos, hub.position),
         "stalled": _is_stalled(gs),
         "oscillating": _is_oscillating(gs),
         "has_gear": gs.has_role_gear(gs.role),
+        "aligner": gs.has_role_gear("aligner"),
+        "scrambler": gs.has_role_gear("scrambler"),
+        "miner": gs.has_role_gear("miner"),
         "emergency_mining": gs.needs_emergency_mining(),
         "roles": roles_str,
     }
@@ -215,11 +236,14 @@ def _build_analysis_prompt(context: dict) -> str:
         f"CvC game step {context['step']}/10000. 88x88 map, 8 agents per team.",
         "Score = junctions held over time. MAXIMIZE friendly junctions held.",
         "",
-        f"Agent {context['agent_id']}: HP={context['hp']}, Hearts={context['hearts']}, "
-        f"Role={context.get('role', 'unknown')}",
+        (
+            f"Agent {context['agent_id']}: HP={context['hp']}, "
+            f"Hearts={context['hearts']}, Role={context.get('role', 'unknown')}"
+        ),
+        f"Objective: {context['objective'] or 'none'}",
         f"Position: {context.get('position', 'unknown')}",
         f"Gear: aligner={context['aligner']} scrambler={context['scrambler']} miner={context['miner']}",
-        f"Hub resources: {context['resources']}",
+        f"Hub resources: {context['team_resources']}",
         f"Team roles: {context.get('roles', 'unknown')}",
         f"Junctions: friendly={j['friendly']} enemy={j['enemy']} neutral={j['neutral']}",
         f"Stalled: {context.get('stalled', False)}, Oscillating: {context.get('oscillating', False)}",
@@ -229,37 +253,69 @@ def _build_analysis_prompt(context: dict) -> str:
     lines.append(
         "\nAnalyze the game state and provide strategic guidance."
         "\nRespond with ONLY a JSON object:"
-        '\n{"resource_bias": "carbon"|"oxygen"|"germanium"|"silicon",'
+        '\n{"diagnosis": null|"wrong_role"|"resource_oscillation"|"stagnation_loop"|'
+        '"extractor_missing"|"plan_outdated"|"threshold_tweak"|"no_change_needed"|"other",'
+        ' "reasoning": "one sentence root cause",'
+        ' "strategy": "one sentence change",'
+        ' "confidence": 0.0,'
+        ' "resource_bias": "carbon"|"oxygen"|"germanium"|"silicon",'
         ' "role": null|"miner"|"aligner"|"scrambler",'
-        ' "objective": null|"expand"|"defend"|"economy_bootstrap",'
+        ' "objective": null|"resource_coverage"|"economy_bootstrap"|"aligner_pressure",'
         ' "analysis": "1-2 sentence strategic assessment"}'
         "\nRules:"
         "\n- resource_bias: element with lowest supply"
         "\n- role: suggest role change ONLY if agent is stuck/stagnating or"
         "\n  team composition is badly unbalanced. null = keep current role."
-        "\n- objective: 'expand' if friendly < enemy (need more junctions),"
-        "\n  'defend' if we have junctions but enemy is catching up,"
-        "\n  'economy_bootstrap' if resources are critically low,"
+        "\n- objective: 'resource_coverage' if missing elements block gear or hearts,"
+        "\n  'economy_bootstrap' if hearts/resources are critically low,"
+        "\n  'aligner_pressure' if economy is online and junction count must improve,"
         "\n  null = normal operation."
+        "\n- If stalled or oscillating, set diagnosis/reasoning/strategy/confidence."
+        "\n- Do not rubber-stamp a stalled state. Change at least one of role,"
+        "\n  resource_bias, objective, or the core strategic recommendation."
+        "\n- Do not answer that the current plan only needs more time when the"
+        "\n  runtime already marked it stalled or oscillating."
+        "\n- For resource_coverage and economy_bootstrap stalls, avoid post-hoc"
+        "\n  overfitting to stochastic map timing; make the smallest useful pivot."
     )
     return "\n".join(lines)
+
+
+def _json_payload(text: str) -> str:
+    stripped = text.strip()
+    if stripped.startswith("{"):
+        return stripped
+    start = stripped.find("{")
+    end = stripped.rfind("}")
+    if start >= 0 and end > start:
+        return stripped[start : end + 1]
+    return stripped
 
 
 def _parse_analysis(text: str) -> dict:
     """Parse the LLM response text into a directive dict."""
     result: dict[str, Any] = {"analysis": text[:100]}
     try:
-        directive = json.loads(text)
-        if isinstance(directive, dict):
-            if directive.get("resource_bias") in _ELEMENTS:
-                result["resource_bias"] = directive["resource_bias"]
-            if directive.get("role") in {"miner", "aligner", "scrambler"}:
-                result["role"] = directive["role"]
-            if directive.get("objective") in {"expand", "defend", "economy_bootstrap"}:
-                result["objective"] = directive["objective"]
-            result["analysis"] = directive.get("analysis", text[:100])
+        directive = json.loads(_json_payload(text))
     except (json.JSONDecodeError, ValueError):
-        pass
+        return result
+    if not isinstance(directive, dict):
+        return result
+    if directive.get("diagnosis") in _DIAGNOSES:
+        result["diagnosis"] = directive["diagnosis"]
+    for key in ("reasoning", "strategy"):
+        if isinstance(directive.get(key), str):
+            result[key] = directive[key]
+    if isinstance(directive.get("confidence"), int | float):
+        result["confidence"] = float(directive["confidence"])
+    if directive.get("resource_bias") in _ELEMENTS:
+        result["resource_bias"] = directive["resource_bias"]
+    if directive.get("role") in {"miner", "aligner", "scrambler"}:
+        result["role"] = directive["role"]
+    if directive.get("objective") in _OBJECTIVES:
+        result["objective"] = directive["objective"]
+    if isinstance(directive.get("analysis"), str):
+        result["analysis"] = directive["analysis"]
     return result
 
 

@@ -23,7 +23,7 @@ def _make_context(**overrides) -> dict:
         "aligner": True,
         "scrambler": False,
         "miner": True,
-        "resources": {"carbon": 10, "oxygen": 5, "germanium": 0, "silicon": 3},
+        "team_resources": {"carbon": 10, "oxygen": 5, "germanium": 0, "silicon": 3},
         "roles": "miner=4, aligner=2, scrambler=2",
         "position": (22, 44),
         "junctions": {"friendly": 3, "enemy": 5, "neutral": 2},
@@ -31,6 +31,7 @@ def _make_context(**overrides) -> dict:
         "oscillating": False,
         "safe_distance": 12,
         "role": "miner",
+        "objective": "",
     }
     base.update(overrides)
     return base
@@ -74,7 +75,7 @@ class TestBuildAnalysisPrompt:
 
     def test_includes_resources(self):
         res = {"carbon": 100, "oxygen": 50, "germanium": 0, "silicon": 25}
-        prompt = _build_analysis_prompt(_make_context(resources=res))
+        prompt = _build_analysis_prompt(_make_context(team_resources=res))
         # The resources dict should be represented in the prompt
         assert "carbon" in prompt or "100" in prompt
 
@@ -116,7 +117,7 @@ class TestBuildAnalysisPrompt:
 
     def test_includes_valid_objective_options(self):
         prompt = _build_analysis_prompt(_make_context())
-        for obj in ("expand", "defend", "economy_bootstrap"):
+        for obj in ("resource_coverage", "economy_bootstrap", "aligner_pressure"):
             assert obj in prompt
 
     def test_returns_string(self):
@@ -149,14 +150,14 @@ class TestParseAnalysis:
             {
                 "resource_bias": "carbon",
                 "role": "aligner",
-                "objective": "expand",
+                "objective": "aligner_pressure",
                 "analysis": "We need more junctions.",
             }
         )
         result = _parse_analysis(text)
         assert result["resource_bias"] == "carbon"
         assert result["role"] == "aligner"
-        assert result["objective"] == "expand"
+        assert result["objective"] == "aligner_pressure"
         assert result["analysis"] == "We need more junctions."
 
     @pytest.mark.parametrize("element", ["carbon", "oxygen", "germanium", "silicon"])
@@ -187,7 +188,7 @@ class TestParseAnalysis:
         result = _parse_analysis(text)
         assert "role" not in result
 
-    @pytest.mark.parametrize("objective", ["expand", "defend", "economy_bootstrap"])
+    @pytest.mark.parametrize("objective", ["resource_coverage", "economy_bootstrap", "aligner_pressure"])
     def test_valid_objective_values(self, objective):
         text = json.dumps({"objective": objective, "analysis": "ok"})
         result = _parse_analysis(text)
@@ -212,6 +213,34 @@ class TestParseAnalysis:
         assert "role" not in result
         assert "objective" not in result
 
+    def test_diagnosis_preamble_json_is_parsed(self):
+        text = "\n".join(
+            [
+                "Diagnosis: wrong_role",
+                json.dumps(
+                    {
+                        "diagnosis": "wrong_role",
+                        "reasoning": "Too many miners are idle near safe junctions.",
+                        "strategy": "Switch this agent to aligner pressure.",
+                        "confidence": 0.7,
+                        "resource_bias": "oxygen",
+                        "role": "aligner",
+                        "objective": "aligner_pressure",
+                        "analysis": "Pivot to junction pressure.",
+                    }
+                ),
+            ]
+        )
+        result = _parse_analysis(text)
+        assert result["diagnosis"] == "wrong_role"
+        assert result["reasoning"] == "Too many miners are idle near safe junctions."
+        assert result["strategy"] == "Switch this agent to aligner pressure."
+        assert result["confidence"] == 0.7
+        assert result["resource_bias"] == "oxygen"
+        assert result["role"] == "aligner"
+        assert result["objective"] == "aligner_pressure"
+        assert result["analysis"] == "Pivot to junction pressure."
+
     def test_invalid_json_truncates_long_text(self):
         text = "x" * 200
         result = _parse_analysis(text)
@@ -228,14 +257,14 @@ class TestParseAnalysis:
             {
                 "resource_bias": "carbon",
                 "role": "invalid_role",
-                "objective": "expand",
+                "objective": "resource_coverage",
                 "analysis": "partial test",
             }
         )
         result = _parse_analysis(text)
         assert result["resource_bias"] == "carbon"
         assert "role" not in result
-        assert result["objective"] == "expand"
+        assert result["objective"] == "resource_coverage"
         assert result["analysis"] == "partial test"
 
     def test_json_missing_analysis_field(self):
@@ -259,7 +288,7 @@ class TestParseAnalysis:
             {
                 "resource_bias": "silicon",
                 "role": "miner",
-                "objective": "defend",
+                "objective": "aligner_pressure",
                 "analysis": "all good",
                 "extra_field": 42,
                 "another": "value",
@@ -268,7 +297,7 @@ class TestParseAnalysis:
         result = _parse_analysis(text)
         assert result["resource_bias"] == "silicon"
         assert result["role"] == "miner"
-        assert result["objective"] == "defend"
+        assert result["objective"] == "aligner_pressure"
         assert result["analysis"] == "all good"
         assert "extra_field" not in result
         assert "another" not in result

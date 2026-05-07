@@ -38,17 +38,20 @@ class CogletAgentPolicy(CvcEngine):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Set by CogletPolicyImpl when LLM provides guidance
+        # Set by CogletPolicyImpl when LLM provides guidance.
         self._llm_resource_bias: str | None = None
+        self._llm_role: str | None = None
+        self._llm_objective: str | None = None
 
     def _macro_directive(self, state: MettagridState) -> MacroDirective:
-        # LLM override takes priority
-        if self._llm_resource_bias and self._llm_resource_bias in _ELEMENTS:
-            return MacroDirective(resource_bias=self._llm_resource_bias)
-        # Fallback: mine least-available resource
-        resources = _shared_resources(state)
-        least = _least_resource(resources)
-        return MacroDirective(resource_bias=least)
+        resource_bias = self._llm_resource_bias
+        if resource_bias not in _ELEMENTS:
+            resource_bias = _least_resource(_shared_resources(state))
+        return MacroDirective(
+            role=self._llm_role,
+            resource_bias=resource_bias,
+            objective=self._llm_objective,
+        )
 
     def _pressure_budgets(self, state: MettagridState, *, objective: str | None = None) -> tuple[int, int]:
         step = state.step or self._step_index

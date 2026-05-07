@@ -152,12 +152,10 @@ class CvCPolicyImpl(StatefulPolicyImpl[CvCAgentState]):
                 state.resource_bias_from_llm = parsed["resource_bias"]
                 gs.resource_bias = parsed["resource_bias"]
 
-            # Apply role override from LLM
             if "role" in parsed:
-                gs.role = parsed["role"]
-
-            # Apply objective to engine directive
-            if "objective" in parsed and hasattr(gs.engine, "_llm_objective"):
+                gs.engine._llm_role = parsed["role"]
+                gs.role = gs.engine._llm_role
+            if "objective" in parsed:
                 gs.engine._llm_objective = parsed["objective"]
 
             state.llm_latencies.append(latency_ms)
@@ -167,6 +165,10 @@ class CvCPolicyImpl(StatefulPolicyImpl[CvCAgentState]):
                     "agent": self._agent_id,
                     "latency_ms": round(latency_ms),
                     "analysis": parsed.get("analysis", ""),
+                    "diagnosis": parsed.get("diagnosis"),
+                    "reasoning": parsed.get("reasoning"),
+                    "strategy": parsed.get("strategy"),
+                    "confidence": parsed.get("confidence"),
                     "resource_bias": state.resource_bias_from_llm,
                     "role_override": parsed.get("role"),
                     "objective": parsed.get("objective"),
