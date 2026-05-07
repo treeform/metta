@@ -19,12 +19,25 @@
 
   --text-muted: var(--fg-muted);
   --foreground: var(--fg);
+
+  /* Game color palette — used for league card bars, filter dots, and hover tints */
+  --game-1: #2563eb;
+  --game-2: #9333ea;
+  --game-3: #059669;
+  --game-4: #d97706;
+  --game-5: #dc2626;
 }
 
 .dark .observatory-v2 {
   --ink-deep: #6b82b8;
   --amber-soft: rgba(179, 110, 78, 0.22);
   --streak-soft: rgba(163, 184, 140, 0.22);
+
+  --game-1: #60a5fa;
+  --game-2: #c084fc;
+  --game-3: #34d399;
+  --game-4: #fbbf24;
+  --game-5: #f87171;
 }
 
 .observatory-v2 .prose-serif {
