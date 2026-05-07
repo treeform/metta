@@ -1,6 +1,11 @@
 name: "Build Episode Runner Image"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-episode-runner-image.yml"
+      - "packages/cogames/Dockerfile.episode_runner"
   workflow_run:
     workflows: ["Build and publish cogames"]
     types: [completed]
@@ -16,11 +21,16 @@ env:
 
 jobs:
   resolve-version:
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
     outputs:
       cogames_version: ${{ steps.version.outputs.cogames_version }}
     steps:
+      - name: Require successful cogames publish
+        if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success' }}
+        run: |
+          echo "::error::Build and publish cogames concluded '${{ github.event.workflow_run.conclusion }}'; not building an episode-runner image."
+          exit 1
+
       - name: Resolve cogames version
         id: version
         env:

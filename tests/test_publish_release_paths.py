@@ -65,6 +65,18 @@ def test_episode_runner_docker_installs_cogames_neural_from_wheel() -> None:
     assert "--find-links /ctx" in dockerfile
 
 
+def test_episode_runner_image_rebuilds_on_runtime_image_inputs() -> None:
+    repo_root = get_repo_root()
+    workflow = (repo_root / ".github/workflows/build-episode-runner-image.yml").read_text()
+
+    assert "  push:\n" in workflow
+    assert "    branches: [main]\n" in workflow
+    assert '      - ".github/workflows/build-episode-runner-image.yml"\n' in workflow
+    assert '      - "packages/cogames/Dockerfile.episode_runner"\n' in workflow
+    assert "Require successful cogames publish" in workflow
+    assert "not building an episode-runner image" in workflow
+
+
 def test_pufferlib_runtime_version_uses_distribution_metadata() -> None:
     repo_root = get_repo_root()
     pyproject = tomllib.loads((repo_root / "packages/pufferlib-core/pyproject.toml").read_text())
