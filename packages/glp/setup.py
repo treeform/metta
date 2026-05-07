@@ -18,6 +18,7 @@ BUILD_CONFIG_SPEC = importlib.util.spec_from_file_location("glp_build_config", B
 assert BUILD_CONFIG_SPEC is not None and BUILD_CONFIG_SPEC.loader is not None
 build_config_module = importlib.util.module_from_spec(BUILD_CONFIG_SPEC)
 BUILD_CONFIG_SPEC.loader.exec_module(build_config_module)
+read_force_cuda_flag = build_config_module.read_force_cuda_flag
 resolve_extension_build_config = build_config_module.resolve_extension_build_config
 
 DEBUG = os.getenv("DEBUG", "0") == "1"
@@ -35,9 +36,7 @@ else:
 torch_sources = ["src/glp/extensions/glp.cpp"]
 torch_lib_path = os.path.join(os.path.dirname(torch.__file__), "lib")
 
-force_cuda = os.getenv("GLP_BUILD_CUDA", "0") == "1"
-disable_cuda = os.getenv("GLP_DISABLE_CUDA", "0") == "1"
-build_config = resolve_extension_build_config(force_cuda=force_cuda, disable_cuda=disable_cuda)
+build_config = resolve_extension_build_config(force_cuda=read_force_cuda_flag())
 
 if build_config.build_with_cuda:
     extension_class = CUDAExtension
@@ -45,12 +44,7 @@ if build_config.build_with_cuda:
     print(f"Building glp with CUDA support (CUDA_HOME={build_config.cuda_home})")
 else:
     extension_class = CppExtension
-    message = (
-        "Building glp with CPU-only support (GLP_DISABLE_CUDA=1)"
-        if disable_cuda
-        else "Building glp with CPU-only support"
-    )
-    print(message)
+    print("Building glp with CPU-only support")
     if build_config.warning is not None:
         print(f"WARNING: {build_config.warning}")
 

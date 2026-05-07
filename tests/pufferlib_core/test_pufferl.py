@@ -9,6 +9,8 @@ import tempfile
 import textwrap
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BUILD_CONFIG_PATH = REPO_ROOT / "packages" / "pufferlib-core" / "build_config.py"
 PUFFERLIB_SRC = REPO_ROOT / "packages" / "pufferlib-core" / "src"
@@ -129,29 +131,42 @@ def test_compute_puff_advantage_falls_back_to_cpu() -> None:
     ]
 
 
-def test_resolve_extension_build_config_requires_nvcc_for_cuda_home_build() -> None:
+def test_resolve_extension_build_config_auto_uses_cuda_home_with_nvcc() -> None:
+    module = _load_build_config_module()
+
+    config = module.resolve_extension_build_config(
+        force_cuda=None,
+        cuda_home="/usr/local/cuda-12.8",
+        cuda_available=True,
+        has_nvcc=True,
+    )
+
+    assert config.build_with_cuda is True
+    assert config.cuda_home == "/usr/local/cuda-12.8"
+    assert config.warning is None
+
+
+def test_resolve_extension_build_config_force_cuda_zero_disables_cuda() -> None:
     module = _load_build_config_module()
 
     config = module.resolve_extension_build_config(
         force_cuda=False,
-        disable_cuda=False,
         cuda_home="/usr/local/cuda-12.8",
         cuda_available=True,
-        has_nvcc=False,
+        has_nvcc=True,
     )
 
     assert config.build_with_cuda is False
     assert config.cuda_home == "/usr/local/cuda-12.8"
     assert config.warning is not None
-    assert "nvcc" in config.warning
+    assert "FORCE_CUDA=0" in config.warning
 
 
-def test_resolve_extension_build_config_uses_cuda_home_with_nvcc() -> None:
+def test_resolve_extension_build_config_force_cuda_uses_cuda_home_with_nvcc() -> None:
     module = _load_build_config_module()
 
     config = module.resolve_extension_build_config(
-        force_cuda=False,
-        disable_cuda=False,
+        force_cuda=True,
         cuda_home="/usr/local/cuda-12.8",
         cuda_available=True,
         has_nvcc=True,
@@ -166,8 +181,7 @@ def test_resolve_extension_build_config_warns_when_gpu_visible_but_toolkit_missi
     module = _load_build_config_module()
 
     config = module.resolve_extension_build_config(
-        force_cuda=False,
-        disable_cuda=False,
+        force_cuda=None,
         cuda_home=None,
         cuda_available=True,
     )
@@ -178,22 +192,19 @@ def test_resolve_extension_build_config_warns_when_gpu_visible_but_toolkit_missi
     assert "CUDA_HOME" in config.warning
 
 
-def test_resolve_extension_build_config_raises_when_cuda_is_forced_without_toolkit() -> None:
+def test_resolve_extension_build_config_raises_when_force_cuda_lacks_toolkit() -> None:
     module = _load_build_config_module()
 
-    try:
+    with pytest.raises(RuntimeError) as err:
         module.resolve_extension_build_config(
             force_cuda=True,
-            disable_cuda=False,
             cuda_home="/usr/local/cuda-12.8",
             cuda_available=True,
             has_nvcc=False,
         )
-    except RuntimeError as err:
-        assert "PUFFERLIB_BUILD_CUDA=1" in str(err)
-        assert "nvcc" in str(err)
-    else:
-        raise AssertionError("Expected forcing CUDA without a toolkit to fail")
+
+    assert "FORCE_CUDA=1" in str(err.value)
+    assert "nvcc" in str(err.value)
 
 
 def test_discover_torch_cuda_arch_list_parses_visible_gpu_caps(monkeypatch) -> None:

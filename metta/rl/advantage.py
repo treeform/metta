@@ -145,8 +145,8 @@ def compute_advantage(
     if backend == "cuda" and not _has_pufferlib_advantage_cuda_kernel():
         raise RuntimeError(
             "system.device resolved to CUDA, but pufferlib-core was built without its CUDA advantage kernel. "
-            "Reinstall pufferlib-core after setting CUDA_HOME/CUDA_PATH (or adding nvcc to PATH), or run with "
-            "system.device=cpu."
+            "Reinstall pufferlib-core with FORCE_CUDA=1 after setting CUDA_HOME/CUDA_PATH "
+            "(or adding nvcc to PATH), or run with system.device=cpu."
         )
 
     tensors = [values, rewards, dones, importance_sampling_ratio, advantages]

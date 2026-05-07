@@ -75,7 +75,7 @@ jobs:
             PATH=/usr/local/cuda/bin:$PATH
             LD_LIBRARY_PATH=/usr/local/cuda/lib64:$LD_LIBRARY_PATH
             TORCH_CUDA_ARCH_LIST='8.0;8.6;8.9;9.0+PTX'
-            PUFFERLIB_BUILD_CUDA=1
+            FORCE_CUDA=1
           CIBW_REPAIR_WHEEL_COMMAND_LINUX: >-
             auditwheel repair {wheel} --wheel-dir {dest_dir}
             --exclude libtorch.so

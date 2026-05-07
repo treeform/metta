@@ -244,8 +244,8 @@ def compute_advantage(
     if backend == "cuda" and not _has_glp_advantage_cuda_kernel():
         raise RuntimeError(
             "system.device resolved to CUDA, but glp was built without its CUDA advantage kernel. "
-            "Reinstall glp after setting CUDA_HOME/CUDA_PATH (or adding nvcc to PATH), or run with "
-            "system.device=cpu."
+            "Reinstall glp with FORCE_CUDA=1 after setting CUDA_HOME/CUDA_PATH (or adding nvcc to PATH), "
+            "or run with system.device=cpu."
         )
     if backend == "cpu" and not _has_glp_advantage_cpu_kernel():
         raise RuntimeError("system.device resolved to CPU, but glp was built without its CPU advantage kernel.")

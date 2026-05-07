@@ -166,5 +166,6 @@ The package includes C++/CUDA extensions for performance-critical primitives:
 - **Advantage computation** — fused advantage kernel registered as a custom
   `torch.ops.glp` operator.
 
-These are built automatically by `setup.py` when a CUDA toolchain is available, with
-pure-PyTorch fallbacks for CPU and MPS.
+These are built by `setup.py` when a CUDA toolchain is available. Set
+`FORCE_CUDA=1` to require CUDA kernels, or `FORCE_CUDA=0` to force a CPU-only
+build. Pure-PyTorch fallbacks are available for CPU and MPS.
