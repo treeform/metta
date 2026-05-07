@@ -5,13 +5,27 @@ import { FormEvent, useMemo, useState } from "react";
 
 import { Button } from "@observatory/components/Button";
 import { PolicyVersionPickerModal } from "@observatory/components/PolicyVersionPickerModal";
+import {
+  Table,
+  TableBody,
+  TableHeader,
+  TD,
+  TH,
+  TR,
+} from "@observatory/components/Table";
 import type { PolicyVersionRow } from "@observatory/lib/api";
 
-import { EpisodeCard } from "../components/EpisodeCard";
-import { apiPost, Field, SectionHeader } from "../shared";
+import {
+  apiPost,
+  Field,
+  formatDate,
+  SectionHeader,
+  StatusTag,
+} from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
-type StatusFilter = "all" | "running" | "completed" | "failed";
+type StatusFilter = "all" | "pending" | "running" | "completed" | "failed";
+type OwnerFilter = "all" | "mine";
 
 function humanize(raw: string): string {
   return raw.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -255,10 +269,28 @@ function RequestExperienceForm({ onSubmitted }: { onSubmitted: () => void }) {
   );
 }
 
+const STATUS_TABS: { key: StatusFilter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "pending", label: "Pending" },
+  { key: "running", label: "Running" },
+  { key: "completed", label: "Completed" },
+  { key: "failed", label: "Failed" },
+];
+
 export function EpisodeRequestsList() {
-  const { data, refreshData } = useV2Explorer();
+  const { data, refreshData, setDetailView, selectedPlayer } = useV2Explorer();
   const [selectedEnv, setSelectedEnv] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>("all");
+  const [search, setSearch] = useState("");
+
+  const modToGame = useMemo(() => {
+    const lookup = new Map<string, string>();
+    for (const mod of data.mods) {
+      lookup.set(mod.id, mod.game.name);
+    }
+    return lookup;
+  }, [data.mods]);
 
   const envSummaries = useMemo(() => {
     const grouped = new Map<string, typeof data.episodeRequests>();
@@ -278,7 +310,7 @@ export function EpisodeRequestsList() {
 
       summaries.push({
         key,
-        modName: first.mod_name,
+        modName: modToGame.get(first.mod_id) ?? first.mod_name,
         modId: first.mod_id,
         count: eps.length,
         running: eps.filter((e) => e.status === "running").length,
@@ -292,25 +324,48 @@ export function EpisodeRequestsList() {
     }
 
     return summaries.sort((a, b) => b.count - a.count);
-  }, [data.episodeRequests]);
+  }, [data.episodeRequests, modToGame]);
 
   const filteredEpisodes = useMemo(() => {
     let eps = data.episodeRequests;
+
     if (selectedEnv) {
       eps = eps.filter((ep) => ep.mod_id === selectedEnv);
     }
+
     if (statusFilter !== "all") {
       eps = eps.filter((ep) => ep.status === statusFilter);
     }
-    return eps;
-  }, [data.episodeRequests, selectedEnv, statusFilter]);
 
-  const STATUS_PILLS: { key: StatusFilter; label: string }[] = [
-    { key: "all", label: "All" },
-    { key: "running", label: "Running" },
-    { key: "completed", label: "Completed" },
-    { key: "failed", label: "Failed" },
-  ];
+    if (ownerFilter === "mine" && selectedPlayer) {
+      eps = eps.filter(
+        (ep) =>
+          ep.requester_user_id === selectedPlayer.user_id ||
+          ep.participants.some((p) => p.player_id === selectedPlayer.id),
+      );
+    }
+
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      eps = eps.filter((ep) => {
+        const playerNames = ep.participants
+          .map((p) => p.player_name ?? p.policy_name)
+          .join(" ")
+          .toLowerCase();
+        const seedStr = ep.seed != null ? String(ep.seed) : "";
+        return playerNames.includes(q) || seedStr.includes(q);
+      });
+    }
+
+    return eps;
+  }, [
+    data.episodeRequests,
+    selectedEnv,
+    statusFilter,
+    ownerFilter,
+    selectedPlayer,
+    search,
+  ]);
 
   const selectedSummary = selectedEnv
     ? envSummaries.find((s) => s.key === selectedEnv)
@@ -322,7 +377,7 @@ export function EpisodeRequestsList() {
 
       {envSummaries.length > 1 && (
         <div className="space-y-2">
-          <SectionHeader>Environments Tested</SectionHeader>
+          <SectionHeader>Games Tested</SectionHeader>
           <div
             className="grid gap-2"
             style={{
@@ -397,46 +452,81 @@ export function EpisodeRequestsList() {
         </div>
       )}
 
-      <div className="flex items-center gap-2">
-        {STATUS_PILLS.map((pill) => (
+      {/* Status filter tabs */}
+      <div className="flex items-center gap-1 border-b border-[var(--border)]">
+        {STATUS_TABS.map((tab) => (
           <button
-            key={pill.key}
+            key={tab.key}
             type="button"
-            onClick={() => setStatusFilter(pill.key)}
+            onClick={() => setStatusFilter(tab.key)}
             className={clsx(
-              "rounded-full px-3 py-1 text-[11px] font-medium transition-colors",
-              statusFilter === pill.key
-                ? "bg-[var(--ink)] text-[var(--bg)]"
-                : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:text-[var(--fg)]",
+              "px-3 py-2 text-[12px] font-medium transition-colors",
+              statusFilter === tab.key
+                ? "border-b-2 border-[var(--ink)] text-[var(--ink)]"
+                : "text-[var(--fg-muted)] hover:text-[var(--fg)]",
             )}
           >
-            {pill.label}
+            {tab.label}
           </button>
         ))}
-        {(selectedEnv || statusFilter !== "all") && (
+      </div>
+
+      {/* Owner filter + Search */}
+      <div className="flex items-center gap-3">
+        <select
+          value={ownerFilter}
+          onChange={(e) => setOwnerFilter(e.target.value as OwnerFilter)}
+          className="rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[12px] focus:border-[var(--accent-strong)] focus:outline-none"
+        >
+          <option value="all">All experiences</option>
+          <option value="mine">My experiences</option>
+        </select>
+
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search player, policy, or seed..."
+          className="flex-1 rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[12px] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent-strong)] focus:outline-none"
+        />
+
+        {(selectedEnv ||
+          statusFilter !== "all" ||
+          ownerFilter !== "all" ||
+          search) && (
           <button
             type="button"
             onClick={() => {
               setSelectedEnv(null);
               setStatusFilter("all");
+              setOwnerFilter("all");
+              setSearch("");
             }}
-            className="ml-auto text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+            className="text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
           >
             Clear filters
           </button>
         )}
       </div>
 
+      {/* Count display */}
       {selectedSummary && (
         <div className="text-[12px] text-[var(--fg-muted)]">
-          Showing {filteredEpisodes.length} episode
-          {filteredEpisodes.length === 1 ? "" : "s"} in{" "}
+          Showing {filteredEpisodes.length} of {data.episodeRequests.length}{" "}
+          episode{filteredEpisodes.length === 1 ? "" : "s"} in{" "}
           <span className="font-semibold text-[var(--ink)]">
             {humanize(selectedSummary.modName)}
           </span>
         </div>
       )}
+      {!selectedSummary &&
+        filteredEpisodes.length !== data.episodeRequests.length && (
+          <div className="text-[12px] text-[var(--fg-muted)]">
+            Showing {filteredEpisodes.length} of {data.episodeRequests.length}
+          </div>
+        )}
 
+      {/* Table view */}
       {filteredEpisodes.length === 0 ? (
         <div className="rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-5 py-8 text-center text-[13px] text-[var(--text-muted)] italic">
           {data.episodeRequests.length === 0
@@ -444,11 +534,96 @@ export function EpisodeRequestsList() {
             : "No episodes match the current filters."}
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredEpisodes.map((ep) => (
-            <EpisodeCard key={ep.id} ep={ep} showCreated />
-          ))}
-        </div>
+        <Table theme="ink">
+          <TableHeader>
+            <TH>Status</TH>
+            <TH>Game</TH>
+            <TH>Seed</TH>
+            <TH>Players</TH>
+            <TH>Created</TH>
+          </TableHeader>
+          <TableBody>
+            {filteredEpisodes.map((ep) => {
+              const gameName = modToGame.get(ep.mod_id) ?? ep.mod_name;
+              const uniquePlayers = ep.participants.reduce(
+                (acc, p) => {
+                  if (
+                    p.player_name &&
+                    p.player_id &&
+                    !acc.seen.has(p.player_id)
+                  ) {
+                    acc.seen.add(p.player_id);
+                    acc.items.push(p);
+                  }
+                  return acc;
+                },
+                {
+                  seen: new Set<string>(),
+                  items: [] as typeof ep.participants,
+                },
+              ).items;
+              return (
+                <TR
+                  key={ep.id}
+                  onClick={() =>
+                    setDetailView({ type: "episode-request", id: ep.id })
+                  }
+                  className="cursor-pointer hover:bg-[var(--surface-alt)]"
+                >
+                  <TD>
+                    <StatusTag status={ep.status} />
+                  </TD>
+                  <TD>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedEnv(ep.mod_id);
+                      }}
+                      className="text-[12px] text-[var(--accent-strong)] hover:underline"
+                    >
+                      {gameName}
+                    </button>
+                  </TD>
+                  <TD>
+                    <span className="text-[12px] tabular-nums">
+                      {ep.seed ?? "—"}
+                    </span>
+                  </TD>
+                  <TD>
+                    <span className="flex flex-wrap gap-x-1 text-[12px]">
+                      {uniquePlayers.length > 0
+                        ? uniquePlayers.map((p, i) => (
+                            <span key={p.player_id}>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDetailView({
+                                    type: "player",
+                                    id: p.player_id!,
+                                  });
+                                }}
+                                className="text-[var(--accent-strong)] hover:underline"
+                              >
+                                {p.player_name}
+                              </button>
+                              {i < uniquePlayers.length - 1 && ", "}
+                            </span>
+                          ))
+                        : `${ep.participants.length} policies`}
+                    </span>
+                  </TD>
+                  <TD>
+                    <span className="text-[12px] text-[var(--fg-muted)]">
+                      {formatDate(ep.created_at)}
+                    </span>
+                  </TD>
+                </TR>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
     </div>
   );
