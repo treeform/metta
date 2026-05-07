@@ -27,6 +27,7 @@ _SHARED_SRCS = ["conftest.py"] + glob(["__init__.py"], allow_empty = True)
         ],
         deps = [
             "//packages/gitta:gitta",
+            "@pyenv//:metta_common",  # conftest imports metta.common.util.log_config
             "@pyenv//:pytest",
         ],
     )

@@ -1,4 +1,6 @@
-# Nix expressions used by rules_nixpkgs
+# Nix expressions used by rules_nixpkgs, plus the helper script that
+# pyenv.bzl invokes to introspect the uv2nix-built venv.
 exports_files([
     "nixpkgs.nix",
+    "pyenv_introspect.py",
 ])

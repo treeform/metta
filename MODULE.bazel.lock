@@ -305,7 +305,7 @@
     },
     "//nix:pyenv.bzl%pyenv": {
       "general": {
-        "bzlTransitiveDigest": "gY+7KVxvz/ctEQqpIw0hkSafF6h3mUSq6Gc4lj+ldM0=",
+        "bzlTransitiveDigest": "/bYVEnEZSCzu67hifEAZVkl59GaXRSOmMY5WMVfxAck=",
         "usagesDigest": "Ts6Srz+WYvFSL6Fsvhrtasr/WKMZD22XlqHH8tS7hME=",
         "recordedInputs": [],
         "generatedRepoSpecs": {

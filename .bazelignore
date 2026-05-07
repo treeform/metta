@@ -1,12 +1,11 @@
 # Directories excluded from Bazel's //... expansion.
 # Only packages/, common/, and nix/ contain Bazel targets.
 .sandbox-root
-packages/mettagrid/.bazel_output
-packages/mettagrid/bazel-bin
-packages/mettagrid/bazel-out
-packages/mettagrid/bazel-testlogs
-packages/mettagrid/bazel-mettagrid
-packages/mettagrid/lint
+# packages/mettagrid/ is its own bzlmod module via local_path_override (see
+# root MODULE.bazel) — reach its targets through @mettagrid//... only, so
+# `bazel test //...` doesn't double-walk the same source tree under outer
+# label resolution.
+packages/mettagrid
 .venv
 .direnv
 .git
