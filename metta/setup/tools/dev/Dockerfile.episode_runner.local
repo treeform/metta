@@ -76,8 +76,6 @@ RUN --mount=type=cache,target=/root/.cache/bazel \
     COGAMES_WHEEL=$(ls /tmp/wheels/cogames-*.whl) && \
     uv pip install --python /opt/executor/bin/python \
         --override /tmp/overrides.txt "${COGAMES_WHEEL}[neural]" && \
-    uv pip install --python /opt/executor/bin/python --no-deps \
-        "cogsguard @ git+https://github.com/Metta-AI/cogame-cogsguard.git" && \
     mv /tmp/wheels /opt/wheels && \
     rm -rf /tmp/mettagrid /tmp/cogames /tmp/overrides.txt
 
