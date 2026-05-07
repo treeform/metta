@@ -16,8 +16,8 @@ import httpx
 import websockets
 from websockets.exceptions import InvalidHandshake, InvalidStatus
 
-PACKAGE_ROOT = Path(__file__).resolve().parents[2]
-REPO_ROOT = PACKAGE_ROOT.parents[1]
+PACKAGE_ROOT = Path(__file__).resolve().parent
+REPO_ROOT = Path(__file__).resolve().parents[5]
 CONTAINER_WORKDIR = "/coworld"
 REPLAY_SAVE_ENV_VAR = "COGAME_SAVE_REPLAY_PATH"
 REPLAY_LOAD_ENV_VAR = "COGAME_LOAD_REPLAY_PATH"

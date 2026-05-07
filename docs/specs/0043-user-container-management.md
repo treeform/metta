@@ -66,7 +66,7 @@ version tag.
 
 ## Runnables
 
-A Coworld must specify various runnables. V1 runnable types match `packages/coworld/coworld_manifest_schema.json`:
+A Coworld must specify various runnables. V1 runnable types match `packages/cogames/src/cogames/coworld/coworld_manifest_schema.json`:
 
 ```text
 game, player, grader, reporter, commissioner, diagnoser, optimizer

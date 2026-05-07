@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import cast
 from urllib.parse import unquote, urlparse
 
-from coworld.episode_runner import (
+from cogames.coworld.episode_runner import (
     EpisodeArtifacts,
     EpisodeRunSpec,
     PlayerLaunchSpec,
@@ -15,7 +15,7 @@ from coworld.episode_runner import (
     assert_docker_image_reachable,
     run_cogame_episode,
 )
-from coworld.schema_validation import (
+from cogames.coworld.schema_validation import (
     JsonObject,
     JsonSchema,
     load_json_object,

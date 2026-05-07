@@ -48,7 +48,7 @@ RUN pip install --no-cache-dir \
 
 WORKDIR /app
 COPY --from=mettascope-builder /mettascope/dist /app/mettascope
-COPY packages/coworld/examples/cogs_vs_clips/game/clients /app/clients
-COPY packages/coworld/examples/cogs_vs_clips/game/server.py /app/server.py
+COPY packages/cogames/src/cogames/coworld/examples/cogs_vs_clips/game/clients /app/clients
+COPY packages/cogames/src/cogames/coworld/examples/cogs_vs_clips/game/server.py /app/server.py
 
 CMD ["python", "/app/server.py"]

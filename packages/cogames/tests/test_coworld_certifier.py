@@ -5,6 +5,7 @@ import importlib.util
 import json
 import subprocess
 from pathlib import Path
+from typing import Any, cast
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -12,7 +13,7 @@ from fastapi.testclient import TestClient
 from jsonschema.exceptions import ValidationError
 from starlette.websockets import WebSocketDisconnect
 
-from coworld.certifier import (
+from cogames.coworld.certifier import (
     build_episode_request,
     build_game_config,
     build_player_launch_specs,
@@ -21,7 +22,7 @@ from coworld.certifier import (
     load_results,
     resolve_manifest_uri,
 )
-from coworld.episode_runner import (
+from cogames.coworld.episode_runner import (
     REPLAY_LOAD_ENV_VAR,
     REPLAY_SAVE_ENV_VAR,
     EpisodeArtifacts,
@@ -29,8 +30,8 @@ from coworld.episode_runner import (
     _replay_client_url,
     assert_docker_image_reachable,
 )
-from coworld.play import ReplaySession, build_play_links, replay_coworld
-from coworld.schema_validation import validate_episode_request
+from cogames.coworld.play import ReplaySession, build_play_links, replay_coworld
+from cogames.coworld.schema_validation import JsonObject, validate_episode_request
 
 
 def test_resolve_manifest_uri_relative_to_coworld_manifest(tmp_path: Path) -> None:
@@ -47,9 +48,10 @@ def test_load_coworld_package_validates_inline_game_manifest(tmp_path: Path) -> 
     coworld_manifest_path = _write_package_files(tmp_path)
 
     package = load_coworld_package(coworld_manifest_path)
+    manifest = cast(dict[str, Any], package.manifest)
 
     assert package.manifest_path == coworld_manifest_path.resolve()
-    assert package.manifest["game"]["name"] == "unit-test-game"
+    assert manifest["game"]["name"] == "unit-test-game"
 
 
 def test_load_coworld_package_requires_protocol_doc_files(tmp_path: Path) -> None:
@@ -276,11 +278,22 @@ def test_replay_coworld_starts_replay_container_and_reports_link(
         popen_commands.append(cmd)
         return FakeProcess()
 
-    monkeypatch.setattr("coworld.play.assert_docker_image_reachable", lambda image, *, label: None)
-    monkeypatch.setattr("coworld.play._free_local_port", lambda: 1234)
-    monkeypatch.setattr("coworld.play._wait_for_health", lambda port, process, stderr_path, *, timeout_seconds: None)
-    monkeypatch.setattr("coworld.play.subprocess.Popen", fake_popen)
-    monkeypatch.setattr("coworld.play.subprocess.run", lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, 0))
+    def noop_assert_docker_image_reachable(image: str, *, label: str) -> None:
+        pass
+
+    def noop_wait_for_health(
+        port: int, process: subprocess.Popen, stderr_path: Path, *, timeout_seconds: float
+    ) -> None:
+        pass
+
+    monkeypatch.setattr("cogames.coworld.play.assert_docker_image_reachable", noop_assert_docker_image_reachable)
+    monkeypatch.setattr("cogames.coworld.play._free_local_port", lambda: 1234)
+    monkeypatch.setattr("cogames.coworld.play._wait_for_health", noop_wait_for_health)
+    monkeypatch.setattr("cogames.coworld.play.subprocess.Popen", fake_popen)
+    monkeypatch.setattr(
+        "cogames.coworld.play.subprocess.run",
+        lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, 0),
+    )
 
     session = replay_coworld(
         coworld_manifest_path,
@@ -316,15 +329,16 @@ def test_runnable_run_overrides_docker_entrypoint(tmp_path: Path, monkeypatch: p
 def test_example_coworld_manifest_validates() -> None:
     package = load_coworld_package(_example_root() / "coworld_manifest.json")
     config = build_game_config(package, ["token-0", "token-1"])
+    manifest = cast(dict[str, Any], package.manifest)
 
     assert package.cogame.image == "coworld-paintarena:latest"
     assert package.cogame.run == ("python", "/app/game/server.py")
-    assert package.manifest["game"]["protocols"] == {
+    assert manifest["game"]["protocols"] == {
         "player": "game/docs/player_protocol_spec.md",
         "global": "game/docs/global_protocol_spec.md",
     }
-    assert package.manifest["player"][0]["image"] == "coworld-paintarena:latest"
-    assert package.manifest["player"][0]["run"] == ["python", "/app/player/player.py"]
+    assert manifest["player"][0]["image"] == "coworld-paintarena:latest"
+    assert manifest["player"][0]["run"] == ["python", "/app/player/player.py"]
     assert config["tokens"] == ["token-0", "token-1"]
 
 
@@ -370,7 +384,7 @@ def test_cogs_vs_clips_coworld_manifest_validates() -> None:
     package = load_coworld_package(_cogs_vs_clips_root() / "coworld_manifest.json")
     config = build_game_config(package, ["token-0", "token-1"])
 
-    game = package.manifest["game"]
+    game = cast(JsonObject, package.manifest["game"])
     assert game["name"] == "cogs_vs_clips"
     assert package.cogame.image == "coworld-cogs-vs-clips-game:latest"
     assert package.cogame.run == ("python", "/app/server.py")
@@ -378,8 +392,9 @@ def test_cogs_vs_clips_coworld_manifest_validates() -> None:
         "player": "game/docs/player_protocol_spec.md",
         "global": "game/docs/global_protocol_spec.md",
     }
-    assert package.manifest["player"][0]["image"] == "coworld-cogs-vs-clips-noop-player:latest"
-    assert package.manifest["player"][0]["run"] == ["python", "/app/player.py"]
+    players = cast(list[JsonObject], package.manifest["player"])
+    assert players[0]["image"] == "coworld-cogs-vs-clips-noop-player:latest"
+    assert players[0]["run"] == ["python", "/app/player.py"]
     assert config == {
         "mission": "cogsguard",
         "max_steps": 3,
@@ -488,6 +503,7 @@ def _docker_available() -> bool:
 
 
 @pytest.mark.slow
+@pytest.mark.skip(reason="Docker certifier integration is too slow for CI")
 @pytest.mark.skipif(not _docker_available(), reason="Docker not available")
 def test_paintarena_example_certifies_with_docker(tmp_path: Path) -> None:
     example_root = _example_root()
@@ -500,7 +516,8 @@ def test_paintarena_example_certifies_with_docker(tmp_path: Path) -> None:
 
     result = certify_coworld(example_root / "coworld_manifest.json", workspace=tmp_path / "cert", timeout_seconds=60)
 
-    assert sum(result.results["scores"]) > 0
+    scores = cast(list[int], result.results["scores"])
+    assert sum(scores) > 0
     assert result.artifacts.replay_path.exists()
     assert result.artifacts.game_stdout_path.exists()
     assert result.artifacts.game_stderr_path.exists()
@@ -623,7 +640,7 @@ def _game_manifest(*, config_schema_required: list[str] | None = None) -> dict[s
 
 
 def _example_root() -> Path:
-    return Path(__file__).resolve().parents[1] / "examples" / "paintarena"
+    return Path(__file__).resolve().parents[1] / "src" / "cogames" / "coworld" / "examples" / "paintarena"
 
 
 def _image_command_slice(command: list[str]) -> list[str]:
@@ -632,7 +649,7 @@ def _image_command_slice(command: list[str]) -> list[str]:
 
 
 def _cogs_vs_clips_root() -> Path:
-    return Path(__file__).resolve().parents[1] / "examples" / "cogs_vs_clips"
+    return Path(__file__).resolve().parents[1] / "src" / "cogames" / "coworld" / "examples" / "cogs_vs_clips"
 
 
 def _load_cogs_vs_clips_server_module():

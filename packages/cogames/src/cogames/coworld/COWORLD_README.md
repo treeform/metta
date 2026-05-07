@@ -11,7 +11,7 @@ A viable coworld package provides a `coworld_manifest.json` at its root that adh
 [coworld_manifest_schema.json](coworld_manifest_schema.json) and passes certification:
 
 ```bash
-uv run coworld certify path/to/coworld_manifest.json
+uv run cogames coworld certify path/to/coworld_manifest.json
 ```
 
 The schema provides a full description for what it requires. A summary of the required elements:
@@ -126,7 +126,7 @@ purposes.
 To start a local game for browser play:
 
 ```bash
-uv run coworld play path/to/coworld_manifest.json
+uv run cogames coworld play path/to/coworld_manifest.json
 ```
 
 The command uses the certification fixture for game config and player slots, then prints player and global client links.

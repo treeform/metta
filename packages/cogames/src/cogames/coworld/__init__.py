@@ -1,6 +1,6 @@
 """Coworld certification tooling."""
 
-from coworld.certifier import (
+from cogames.coworld.certifier import (
     CertificationResult,
     CoworldPackage,
     build_episode_request,
@@ -14,14 +14,14 @@ from coworld.certifier import (
     validate_image_references,
     validate_referenced_files,
 )
-from coworld.episode_runner import (
+from cogames.coworld.episode_runner import (
     EpisodeArtifacts,
     EpisodeRunSpec,
     PlayerLaunchSpec,
     assert_docker_image_reachable,
     run_cogame_episode,
 )
-from coworld.play import (
+from cogames.coworld.play import (
     PlayLinks,
     PlayResult,
     PlaySession,

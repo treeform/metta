@@ -12,7 +12,7 @@ from referencing.jsonschema import DRAFT202012
 JsonObject: TypeAlias = dict[str, object]
 JsonSchema: TypeAlias = dict[str, object]
 
-PACKAGE_ROOT = Path(__file__).resolve().parents[2]
+PACKAGE_ROOT = Path(__file__).resolve().parent
 COWORLD_SCHEMA_PATH = PACKAGE_ROOT / "coworld_manifest_schema.json"
 EPISODE_SCHEMA_PATH = PACKAGE_ROOT / "episode_request_schema.json"
 SCHEMA_PATHS = (COWORLD_SCHEMA_PATH, EPISODE_SCHEMA_PATH)

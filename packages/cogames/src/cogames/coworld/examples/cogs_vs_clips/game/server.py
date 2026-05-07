@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from mettagrid.config.mettagrid_config import MettaGridConfig
+from mettagrid.map_builder.map_builder import HasSeed
 from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.simulator import Simulator
 from mettagrid.util.grid_object_formatter import format_grid_object
@@ -340,7 +341,10 @@ def make_env(mission_name: str, *, num_agents: int, max_steps: int, seed: int) -
     else:
         raise ValueError(f"Unknown mission: {mission_name}")
     env = mission.make_env()
-    env.game.map_builder.seed = seed
+    map_builder = env.game.map_builder
+    if not isinstance(map_builder, HasSeed):
+        raise TypeError(f"{mission_name} map builder must support seeding")
+    map_builder.seed = seed
     return env
 
 

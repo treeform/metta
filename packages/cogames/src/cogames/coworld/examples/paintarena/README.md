@@ -12,7 +12,7 @@ From this directory:
 docker build -t coworld-paintarena:latest .
 ```
 
-From the Coworld package root (`packages/coworld`):
+From the Coworld package root (`packages/cogames/src/cogames/coworld`):
 
 ```bash
 docker build -t coworld-paintarena:latest examples/paintarena
@@ -20,10 +20,10 @@ docker build -t coworld-paintarena:latest examples/paintarena
 
 ## Play Locally
 
-From the Coworld package root (`packages/coworld`):
+From the Coworld package root (`packages/cogames/src/cogames/coworld`):
 
 ```bash
-uv run coworld play examples/paintarena/coworld_manifest.json
+uv run cogames coworld play examples/paintarena/coworld_manifest.json
 ```
 
 The command prints:
@@ -37,10 +37,10 @@ Open both player links before playing. The episode starts after both player webs
 
 ## Certify
 
-From the Coworld package root (`packages/coworld`):
+From the Coworld package root (`packages/cogames/src/cogames/coworld`):
 
 ```bash
-uv run coworld certify examples/paintarena/coworld_manifest.json
+uv run cogames coworld certify examples/paintarena/coworld_manifest.json
 ```
 
 Certification runs the game and bundled sweep-painter policy containers end to end, then validates the results and replay
@@ -49,10 +49,10 @@ artifacts.
 ## View A Replay
 
 After `play` or `certify` writes a replay artifact, start a replay viewer from the Coworld package root
-(`packages/coworld`):
+(`packages/cogames/src/cogames/coworld`):
 
 ```bash
-uv run coworld replay examples/paintarena/coworld_manifest.json path/to/replay.json
+uv run cogames coworld replay examples/paintarena/coworld_manifest.json path/to/replay.json
 ```
 
 The command prints a replay client link and waits for the replay container to exit.

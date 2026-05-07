@@ -5,8 +5,8 @@ from typing import Annotated
 
 import typer
 
-from coworld.certifier import certify_coworld
-from coworld.play import PlaySession, ReplaySession, play_coworld, replay_coworld
+from cogames.coworld.certifier import certify_coworld
+from cogames.coworld.play import PlaySession, ReplaySession, play_coworld, replay_coworld
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
 

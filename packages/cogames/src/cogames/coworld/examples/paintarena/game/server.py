@@ -163,10 +163,10 @@ async def _play_game() -> None:
     REPLAY_PATH.write_text(json.dumps({"config": CONFIG, "frames": state.frames, "results": results}))
 
     state.done = True
+    server.should_exit = True
     for slot, websocket in state.players.items():
         await websocket.send_json({**_player_observation(slot), "type": "final", "done": True})
     await asyncio.sleep(0.5)
-    server.should_exit = True
 
 
 def _step() -> None:

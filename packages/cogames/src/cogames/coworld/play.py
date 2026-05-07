@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Callable, Mapping, cast
 from urllib.parse import urlencode
 
-from coworld.certifier import (
+from cogames.coworld.certifier import (
     CoworldPackage,
     build_episode_request,
     build_game_config,
@@ -16,7 +16,7 @@ from coworld.certifier import (
     load_coworld_package,
     load_results,
 )
-from coworld.episode_runner import (
+from cogames.coworld.episode_runner import (
     CONTAINER_WORKDIR,
     REPLAY_LOAD_ENV_VAR,
     REPLAY_SAVE_ENV_VAR,
@@ -29,7 +29,7 @@ from coworld.episode_runner import (
     _wait_for_health,
     assert_docker_image_reachable,
 )
-from coworld.schema_validation import JsonObject
+from cogames.coworld.schema_validation import JsonObject
 
 
 @dataclass(frozen=True)
