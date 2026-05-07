@@ -56,6 +56,7 @@ from metta.setup.tools.dev.local_k8s import (
     local_k8s_app,
 )
 from metta.setup.tools.dev.postgres import get_db_uri, postgres_cmd
+from metta.setup.tools.dev.run_coworld_episode import run_coworld_episode_cmd
 from metta.setup.tools.dev.run_episode import run_episode_cmd
 from metta.setup.tools.dev.utils import LOCAL_METTA_POLICY_EVAL_IMG_NAME
 from metta.setup.utils import error, info
@@ -543,6 +544,7 @@ def generate_api_types():
 
 
 app.command(name="run-episode")(handle_errors(run_episode_cmd))
+app.command(name="run-coworld-episode")(handle_errors(run_coworld_episode_cmd))
 
 
 tournament_app = typer.Typer(help="Tournament management", rich_markup_mode="rich", no_args_is_help=True)

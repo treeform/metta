@@ -3,11 +3,11 @@ import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 from sqlmodel import col, select
 
-from cogames.coworld.schema_validation import coworld_manifest_validation_errors
+from cogames.coworld.types import CoworldManifest
 from metta.app_backend.auth import AuthContext, require_auth
 from metta.app_backend.database import db_session
 from metta.app_backend.route_logger import timed_http_handler
@@ -18,28 +18,12 @@ SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
 MAX_COWORLD_MANIFEST_SIZE_BYTES = 1024 * 1024
 
 
-class CoworldGameMetadata(BaseModel):
-    model_config = ConfigDict(extra="allow")
-
-    name: str = Field(min_length=1)
-    version: str = Field(min_length=1)
-
-
-class CoworldManifestMetadata(BaseModel):
-    model_config = ConfigDict(extra="allow")
-
-    game: CoworldGameMetadata
-
-
 class CoworldManifestUploadRequest(BaseModel):
     manifest: dict[str, Any] = Field(min_length=1)
 
     @model_validator(mode="after")
     def validate_manifest(self) -> "CoworldManifestUploadRequest":
-        CoworldManifestMetadata.model_validate(self.manifest)
-        errors = coworld_manifest_validation_errors(self.manifest)
-        if errors:
-            raise ValueError(errors[0])
+        CoworldManifest.model_validate(self.manifest)
         return self
 
 
@@ -53,7 +37,7 @@ class CoworldUploadResponse(BaseModel):
 
 
 def _manifest_game_metadata(manifest: dict[str, Any]) -> tuple[str, str]:
-    metadata = CoworldManifestMetadata.model_validate(manifest)
+    metadata = CoworldManifest.model_validate(manifest)
     return metadata.game.name, metadata.game.version
 
 
