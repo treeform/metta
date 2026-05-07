@@ -148,6 +148,10 @@ Docker image with three tags:
 - `episode-runner:compat-v{compat}` -- mutable, retagged on each patch (e.g., `compat-v0.4`)
 - `episode-runner:latest` -- mutable, always points to the newest build
 
+When only the image definition changes on `main`, the workflow rebuilds with the latest published cogames version but
+only pushes `episode-runner:main-{sha}` and `episode-runner:latest`. It does not retag `cogames-{version}` or
+`compat-v{compat}` because those tags represent package releases.
+
 Tournament seasons record their `compat_version` and dispatch jobs using the `compat-v{compat}` image tag. This allows
 concurrent seasons on different compat versions. Seasons with no compat version fall back to `EPISODE_RUNNER_IMAGE` env
 var (typically `latest`).

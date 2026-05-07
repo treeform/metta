@@ -59,6 +59,8 @@ jobs:
     needs: resolve-version
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 30
+    outputs:
+      primary_tag: ${{ steps.tags.outputs.primary_tag }}
     permissions:
       actions: read
       contents: read
@@ -97,10 +99,18 @@ jobs:
         run: |
           REPO="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
           VERSION="${{ needs.resolve-version.outputs.cogames_version }}"
-          COMPAT=$(echo "$VERSION" | cut -d. -f1-2)
-          TAGS="${REPO}:cogames-${VERSION},${REPO}:compat-v${COMPAT},${REPO}:latest"
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            SHORT_SHA="${GITHUB_SHA::12}"
+            PRIMARY_TAG="${REPO}:main-${SHORT_SHA}"
+            TAGS="${PRIMARY_TAG},${REPO}:latest"
+          else
+            COMPAT=$(echo "$VERSION" | cut -d. -f1-2)
+            PRIMARY_TAG="${REPO}:cogames-${VERSION}"
+            TAGS="${PRIMARY_TAG},${REPO}:compat-v${COMPAT},${REPO}:latest"
+          fi
 
           echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+          echo "primary_tag=${PRIMARY_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Wait for cogames on PyPI
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -151,5 +161,5 @@ jobs:
           webhook-url: ${{ secrets.DISCORD_WEBHOOK_URL }}
           package-name: episode-runner
           version: ${{ needs.resolve-version.outputs.cogames_version }}
-          success-message: "✅ **episode-runner** image built and pushed: `ghcr.io/metta-ai/episode-runner:cogames-${{ needs.resolve-version.outputs.cogames_version }}`"
+          success-message: "✅ **episode-runner** image built and pushed: `${{ needs['build-and-push'].outputs.primary_tag }}`"
           needs-context: ${{ toJSON(needs) }}

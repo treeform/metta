@@ -76,6 +76,19 @@ def test_episode_runner_image_rebuilds_on_runtime_image_inputs() -> None:
     assert "Require successful cogames publish" in workflow
     assert "not building an episode-runner image" in workflow
 
+    compute_tags = workflow.split("- name: Compute tags", 1)[1].split("- name: Wait for cogames on PyPI", 1)[0]
+    push_tags = compute_tags.split('if [[ "${{ github.event_name }}" == "push" ]]; then', 1)[1].split(
+        "          else",
+        1,
+    )[0]
+    release_tags = compute_tags.split("          else", 1)[1].split("          fi", 1)[0]
+    assert 'PRIMARY_TAG="${REPO}:main-${SHORT_SHA}"' in push_tags
+    assert 'TAGS="${PRIMARY_TAG},${REPO}:latest"' in push_tags
+    assert "compat-v" not in push_tags
+    assert 'PRIMARY_TAG="${REPO}:cogames-${VERSION}"' in release_tags
+    assert 'TAGS="${PRIMARY_TAG},${REPO}:compat-v${COMPAT},${REPO}:latest"' in release_tags
+    assert "needs['build-and-push'].outputs.primary_tag" in workflow
+
 
 def test_pufferlib_runtime_version_uses_distribution_metadata() -> None:
     repo_root = get_repo_root()
