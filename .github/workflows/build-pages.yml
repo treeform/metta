@@ -36,7 +36,7 @@ jobs:
         uses: actions/cache@v5.0.5
         with:
           path: ~/.nimby
-          key: nimby-deps-${{ hashFiles('metta/packages/mettagrid/nim/mettascope/nimby.lock') }}-${{ runner.os }}
+          key: nimby-deps-${{ hashFiles('packages/mettagrid/nim/mettascope/nimby.lock') }}-${{ runner.os }}
 
       - name: Clean cached nimby repos
         run: |
@@ -52,12 +52,19 @@ jobs:
       - name: Setup Emscripten
         uses: mymindstorm/setup-emsdk@v14
         with:
-          version: 4.0.19
+          version: 4.0.15
           actions-cache-folder: "emsdk-cache"
 
       - name: Build mettascope
         working-directory: packages/mettagrid/nim/mettascope
-        run: nimble wasm
+        run: |
+          nimby sync -g nimby.lock
+          nim c -d:emscripten -d:release src/mettascope.nim
+          test -f dist/mettascope.html
+          test -f dist/mettascope.js
+          test -f dist/mettascope.wasm
+          test -f dist/mettascope.data
+          ls -lh dist/
 
       - name: Setup Pages
         # Only needed when deploying.
