@@ -1306,6 +1306,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v2/coworlds/upload": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Upload Coworld Manifest */
+    post: operations["upload_coworld_manifest_v2_coworlds_upload_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/players": {
     parameters: {
       query?: never;
@@ -2534,6 +2551,31 @@ export interface components {
       image_digest?: string | null;
       /** Public Image Uri */
       public_image_uri?: string | null;
+    };
+    /** CoworldManifestUploadRequest */
+    CoworldManifestUploadRequest: {
+      /** Manifest */
+      manifest: {
+        [key: string]: unknown;
+      };
+    };
+    /** CoworldUploadResponse */
+    CoworldUploadResponse: {
+      /**
+       * Upload Id
+       * Format: uuid
+       */
+      upload_id: string;
+      /** Name */
+      name: string;
+      /** Version */
+      version: string;
+      /** Manifest */
+      manifest: {
+        [key: string]: unknown;
+      };
+      /** Size Bytes */
+      size_bytes: number;
     };
     /** CreateAssayRunRequest */
     CreateAssayRunRequest: {
@@ -8230,6 +8272,39 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ContainerImageResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  upload_coworld_manifest_v2_coworlds_upload_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CoworldManifestUploadRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CoworldUploadResponse"];
         };
       };
       /** @description Validation Error */
