@@ -18,13 +18,13 @@ Run a single episode with visual feedback:
 
 ```bash
 # Default GUI mode with a scripted policy
-uv run cogames play -m cogsguard_arena.basic -p role
+uv run cogames play -m arena -p role
 
 # Terminal mode
-uv run cogames play -m cogsguard_arena.basic -p role -r unicode
+uv run cogames play -m arena -p role -r unicode
 
 # Log-only (no GUI)
-uv run cogames play -m cogsguard_arena.basic -p role -r log -s 500
+uv run cogames play -m arena -p role -r log -s 500
 ```
 
 Available scripted policies: `role`, `role_nim`, `teacher`, `baseline`, `cogsguard_v2`, `wombo`, `cogsguard_control`,
@@ -40,13 +40,13 @@ Run multiple episodes and collect metrics:
 
 ```bash
 # 10 episodes, default settings
-uv run cogames scrimmage -m cogsguard_arena.basic -p role
+uv run cogames scrimmage -m arena -p role
 
 # More episodes, longer steps, JSON output
-uv run cogames scrimmage -m cogsguard_arena.basic -p role -e 50 -s 2000 --format json
+uv run cogames scrimmage -m arena -p role -e 50 -s 2000 --format json
 
 # Evaluate a trained checkpoint
-uv run cogames scrimmage -m cogsguard_arena.basic -p ./train_dir/my_run:v5
+uv run cogames scrimmage -m arena -p ./train_dir/my_run:v5
 ```
 
 ### Run (Multi-Policy Evaluation)
@@ -55,15 +55,15 @@ Evaluate multiple policies together (each controls a proportion of agents):
 
 ```bash
 # Two policies competing
-uv run cogames run -m cogsguard_arena.basic -p role -p random
+uv run cogames run -m arena -p role -p random
 
 # Custom proportions (3:5 split)
-uv run cogames run -m cogsguard_arena.basic \
+uv run cogames run -m arena \
   -p ./train_dir/my_run:v5,proportion=3 \
   -p class=random,proportion=5
 
-# Evaluate on the current integrated eval mission
-uv run cogames run -m energy_starved -p ./train_dir/my_run:v5
+# Evaluate on the main Machina1 mission
+uv run cogames run -m machina_1 -p ./train_dir/my_run:v5
 ```
 
 ### Evaluate via Recipe Runner (Advanced)
@@ -102,13 +102,13 @@ approach produced the best results in prior experiments.
 
 ```bash
 # BC training with smart-gear teacher
-uv run cogames tutorial train -m cogsguard_arena.basic \
+uv run cogames tutorial train -m arena \
   --steps 5000000000 \
   --batch-size 2097152 \
   -p lstm
 
 # Smaller local test
-uv run cogames tutorial train -m cogsguard_arena.basic \
+uv run cogames tutorial train -m arena \
   --steps 1000000 \
   --batch-size 4096 \
   --device cpu
@@ -461,7 +461,7 @@ python tools/run.py recipes.experiment.cogsguard.train \
 ### Recipe: Quick Local Validation
 
 ```bash
-uv run cogames tutorial train -m cogsguard_arena.basic --steps 100000 --batch-size 4096 --device cpu
+uv run cogames tutorial train -m arena --steps 100000 --batch-size 4096 --device cpu
 ```
 
 ### Tuning Parameters
@@ -478,8 +478,8 @@ uv run cogames tutorial train -m cogsguard_arena.basic --steps 100000 --batch-si
 
 ```bash
 # 1. Develop locally
-uv run cogames play -m cogsguard_arena.basic -p role -r log
-uv run cogames scrimmage -m cogsguard_arena.basic -p role -e 20
+uv run cogames play -m arena -p role -r log
+uv run cogames scrimmage -m arena -p role -e 20
 
 # 2. Train on mettabox
 ssh metta@metta0
@@ -493,8 +493,8 @@ python tools/run.py recipes.experiment.cogsguard.train \
 # Check wandb.ai/metta-research/metta for heart.gained and reward curves
 
 # 4. Evaluate the checkpoint
-uv run cogames scrimmage -m cogsguard_arena.basic -p ./train_dir/my-run -e 50
-uv run cogames run -m energy_starved -p ./train_dir/my-run
+uv run cogames scrimmage -m arena -p ./train_dir/my-run -e 50
+uv run cogames run -m machina_1 -p ./train_dir/my-run
 
 # 5. Build a portable submission bundle, upload it, then submit it
 # For Metta-trained checkpoints in this repo, see agent/COGAMES_SUBMISSION.md

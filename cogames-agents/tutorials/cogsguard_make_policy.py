@@ -15,8 +15,8 @@
 # %% [markdown]
 # # CoGsGuard Tutorial: make-policy
 #
-# This notebook walks through the scripted policy generator: `--scripted`, with the
-# CoGsGuard arena (`cogsguard_arena.basic`) as the target mission.
+# This notebook walks through the scripted policy generator: `--scripted`, with
+# the CoGsGuard `arena` mission as the target mission.
 #
 
 # %% [markdown]
@@ -47,9 +47,8 @@
 # Use these commands to confirm the tutorial entrypoints and available missions:
 #
 # ```bash
-# cogames tutorial
-# cogames missions
-# cogames missions cogsguard_arena
+# cogames tutorial make-policy --help
+# cogames play --help
 # ```
 #
 
@@ -68,7 +67,7 @@
 # Expected output (example):
 # ```
 # Scripted policy template copied to: /path/to/your/project/my_scripted_policy.py
-# Play with: cogames play -m cogsguard_arena.basic -p class=my_scripted_policy.StarterPolicy
+# Play with: cogames play -m arena -p class=my_scripted_policy.StarterPolicy
 # ```
 #
 # Note: Replace `/path/to/your/project/` with your local repo path.
@@ -83,7 +82,7 @@
 # Run the scripted policy (no training required):
 #
 # ```bash
-# cogames play -m cogsguard_arena.basic -p class=my_scripted_policy.StarterPolicy
+# cogames play -m arena -p class=my_scripted_policy.StarterPolicy
 # ```
 #
 # This opens the GUI by default.
@@ -105,7 +104,7 @@
 # %% [markdown]
 # Expected terminal output (example):
 # ```
-# Playing cogsguard_arena.basic
+# Playing arena
 # Max Steps: 1000, Render: gui
 # Initializing Mettascope...
 # Episode Complete!

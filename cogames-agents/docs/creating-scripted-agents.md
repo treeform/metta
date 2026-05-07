@@ -390,10 +390,10 @@ uv run cogames play --mission evals.diagnostic_radial -p my_agent --cogs 1 --ste
 
 ```bash
 # Play with role-based agent
-uv run cogames play --mission recipes.experiment.cogsguard.play -p role
+uv run cogames play --mission machina_1 -p role
 
 # With custom role distribution
-uv run cogames play --mission recipes.experiment.cogsguard.play \
+uv run cogames play --mission machina_1 \
     -p "role?miner=3&scout=2&aligner=2&scrambler=3"
 ```
 

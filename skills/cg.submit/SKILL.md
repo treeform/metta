@@ -21,7 +21,7 @@ Submit a scripted or trained policy to a CoGames tournament after proving it loa
 ## Verify
 
 ```bash
-uv run cogames play --mission cogsguard_machina_1.basic \
+uv run cogames play --mission machina_1 \
   --policy "metta://policy/<short_name>" --render=none --steps=1000
 ```
 

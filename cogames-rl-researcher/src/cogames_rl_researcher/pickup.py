@@ -17,7 +17,7 @@ PickupStatus = Literal["success", "failed", "stall_timeout", "wall_timeout"]
 class PickupConfig(BaseModel):
     policy: str
     pool: list[str] = Field(min_length=1)
-    mission: str = "cogsguard_machina_1.basic"
+    mission: str = "machina_1"
     cogs: int = Field(default=4, ge=1)
     episodes: int = Field(default=1, ge=1)
     steps: int = Field(default=1000, ge=1)
@@ -137,7 +137,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run AI researcher pickup workflow (diagnose/scrimmage shadow)")
     parser.add_argument("--policy", required=True, help="Candidate policy spec")
     parser.add_argument("--pool", action="append", required=True, help="Pool policy spec (repeatable)")
-    parser.add_argument("--mission", default="cogsguard_machina_1.basic")
+    parser.add_argument("--mission", default="machina_1")
     parser.add_argument("--cogs", type=int, default=4)
     parser.add_argument("--episodes", type=int, default=1)
     parser.add_argument("--steps", type=int, default=1000)

@@ -10,7 +10,7 @@ def test_mine_cogames_failures_extracts_agent_failures(tmp_path: Path) -> None:
     logs_dir.mkdir(parents=True, exist_ok=True)
 
     (logs_dir / "claude-run.log").write_text(
-        "claude run: cogames scrimmage --mission cogsguard_arena.basic\nERROR authentication failed: token expired\n",
+        "claude run: cogames scrimmage --mission arena\nERROR authentication failed: token expired\n",
         encoding="utf-8",
     )
     (logs_dir / "codex-run.log").write_text(

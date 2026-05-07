@@ -71,7 +71,7 @@ Run pickup as a runnable diagnose/scrimmage shadow workflow:
   --policy class=greedy \
   --pool class=random \
   --pool class=greedy \
-  --mission cogsguard_machina_1.basic
+  --mission machina_1
 ```
 
 Artifacts are written under `./artifacts/ai_researcher/<timestamp>_pickup/` and include:

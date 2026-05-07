@@ -141,7 +141,7 @@ def _startup_config(tmp_path: Path, fake_cogames: Path, **overrides: object) -> 
         "policy": "metta://policy/role_py",
         "policy_name": "test-policy",
         "season": "beta-cogsguard",
-        "mission": "cogsguard_arena.basic",
+        "mission": "arena",
         "episodes": 1,
         "steps": 50,
         "output_root": tmp_path / "artifacts",

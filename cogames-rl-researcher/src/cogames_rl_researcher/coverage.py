@@ -162,7 +162,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output", required=True, help="Output JSON path for coverage pack summary")
     parser.add_argument("--policy", required=True, help="Base policy URI/path")
     parser.add_argument("--season", default=DEFAULT_SEASON)
-    parser.add_argument("--mission", default="cogsguard_arena.basic")
+    parser.add_argument("--mission", default="arena")
     parser.add_argument("--episodes", type=int, default=10)
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=42)

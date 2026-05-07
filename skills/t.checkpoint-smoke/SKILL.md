@@ -20,7 +20,7 @@ description: Use when locating and smoke-testing the newest checkpoint for a run
 - Use the smallest meaningful smoke for the target surface:
 
 ```bash
-uv run cogames play --mission cogsguard_machina_1.basic --policy "<policy-uri>" --render=none --steps=100 --autostart
+uv run cogames play --mission machina_1 --policy "<policy-uri>" --render=none --steps=100 --autostart
 ```
 
 - For training/eval requests, follow with the narrow recipe eval the user asked for. Report the exact checkpoint URI,

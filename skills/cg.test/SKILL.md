@@ -14,13 +14,13 @@ Run each sequentially. All use `--autostart` and 100 steps.
 ### Step 1: Headless
 
 ```bash
-uv run cogames play --mission cogsguard_machina_1.basic --policy "metta://policy/nlanky" --render=none --steps=100 --autostart
+uv run cogames play --mission machina_1 --policy "metta://policy/nlanky" --render=none --steps=100 --autostart
 ```
 
 ### Step 2: MettaScope
 
 ```bash
-uv run cogames play --mission cogsguard_machina_1.basic --policy "metta://policy/nlanky" --render=gui --steps=100 --autostart
+uv run cogames play --mission machina_1 --policy "metta://policy/nlanky" --render=gui --steps=100 --autostart
 ```
 
 ## Customization

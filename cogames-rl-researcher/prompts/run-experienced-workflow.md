@@ -34,7 +34,7 @@ Run these steps from repo root:
 3. Create trainable policy template:
    - `uv run cogames tutorial make-policy --trainable -o \"$POLICY_FILE\"`
 4. Train it:
-   - `uv run cogames tutorial train -m cogsguard_machina_1.basic -p \"class=${POLICY_MODULE}.MyTrainablePolicy\" --steps 3000 --checkpoints \"$CHECKPOINT_DIR\"`
+   - `uv run cogames tutorial train -m machina_1 -p \"class=${POLICY_MODULE}.MyTrainablePolicy\" --steps 3000 --checkpoints \"$CHECKPOINT_DIR\"`
 5. Find latest checkpoint:
    - `CKPT_FILE=$(find \"$CHECKPOINT_DIR\" -name 'model_*.pt' | sort | tail -n 1)`
    - Fail loudly if missing.

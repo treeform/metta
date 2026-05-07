@@ -83,7 +83,7 @@ If your policy needs extra runtime files or setup, include them in the bundle (m
 
 1. **Validation** (unless `--skip-validation`): Creates an isolated temp environment with the published `cogames`
    package, loads the policy, and runs it for 1 episode / 10 steps on the season's validation mission
-   (`cogsguard_arena.basic` for `beta-cogsguard`)
+   (`arena` for `beta-cogsguard`)
 2. **Packaging**: Creates a zip containing `policy_spec.json` and any included files
 3. **Presigned URL**: Requests an S3 upload URL from the backend (`POST /stats/policies/submit/presigned-url`)
 4. **S3 Upload**: Uploads the zip to `s3://softmax-public/cogames/submissions/{user_id}/{upload_id}.zip`
@@ -265,9 +265,9 @@ The upload validation step runs your policy against a mission specific to the se
 
 | Season           | Validation Mission          |
 | ---------------- | --------------------------- |
-| `beta-cogsguard` | `cogsguard_arena.basic`     |
+| `beta-cogsguard` | `arena`                     |
 | `beta`           | `training_facility.harvest` |
-| (default)        | `cogsguard_arena.basic`     |
+| (default)        | `arena`                     |
 
 Validation runs 1 episode for up to 10 steps. The policy must load and execute without errors.
 
@@ -324,10 +324,10 @@ The tournament system tracks:
 cogames auth login
 
 # 2. Train a policy (on mettabox or locally)
-cogames tutorial train -m cogsguard_arena.basic --steps 5000000000 --batch-size 2097152 -p lstm
+cogames tutorial train -m arena --steps 5000000000 --batch-size 2097152 -p lstm
 
 # 3. Evaluate locally before uploading
-cogames scrimmage -m cogsguard_arena.basic -p ./train_dir/my-run -e 50
+cogames scrimmage -m arena -p ./train_dir/my-run -e 50
 
 # 4. Build a submission bundle
 # Include any extra runtime files or setup your policy needs. `agent/COGAMES_SUBMISSION.md` has a full repo example.
@@ -385,7 +385,7 @@ from PyPI. Your policy must be compatible with the installed versions of these p
 Error: Policy validation failed
 ```
 
-- Ensure your policy loads without errors: `cogames play -m cogsguard_arena.basic -p <your-policy> -s 10`
+- Ensure your policy loads without errors: `cogames play -m arena -p <your-policy> -s 10`
 - Check that all dependencies are available in a clean environment
 - Rebuild `submission.zip` with every runtime file and setup step your policy needs
 - Include any extra runtime files or setup your policy needs (more details in `agent/COGAMES_SUBMISSION.md`)

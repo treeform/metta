@@ -10,7 +10,7 @@ Run a game with the nlanky policy and gui rendering. Starts automatically.
 ## Command
 
 ```bash
-uv run cogames play --mission cogsguard_machina_1.basic --policy "metta://policy/nlanky" --render=gui --autostart
+uv run cogames play --mission machina_1 --policy "metta://policy/nlanky" --render=gui --autostart
 ```
 
 ## Customization

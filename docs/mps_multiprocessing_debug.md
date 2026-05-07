@@ -55,11 +55,11 @@ If this crashes or hangs, try:
 Commands (same params, 50k steps):
 
 ```bash
-/usr/bin/time -p cogames tutorial train -m cogsguard_arena.basic \
+/usr/bin/time -p cogames tutorial train -m arena \
   --device mps --num-workers 2 --parallel-envs 8 --vector-batch-size 8 \
   --batch-size 256 --minibatch-size 256 --steps 50000
 
-/usr/bin/time -p cogames tutorial train -m cogsguard_arena.basic \
+/usr/bin/time -p cogames tutorial train -m arena \
   --device cpu --num-workers 2 --parallel-envs 8 --vector-batch-size 8 \
   --batch-size 256 --minibatch-size 256 --steps 50000
 ```

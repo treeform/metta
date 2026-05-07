@@ -41,7 +41,7 @@ def test_set_defect_status_updates_existing_record(tmp_path: Path) -> None:
     defect = submit_crash_defect(
         store_dir=store_dir,
         reporter="codex",
-        command="cogames scrimmage --mission cogsguard_arena.basic",
+        command="cogames scrimmage --mission arena",
         observed_error="failed: timeout in rollout",
     )
 

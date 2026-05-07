@@ -55,7 +55,7 @@ class StartupConfig(BaseModel):
     policy: str
     policy_name: str
     season: str = DEFAULT_SEASON
-    mission: str = "cogsguard_arena.basic"
+    mission: str = "arena"
     episodes: int = Field(default=10, ge=1)
     steps: int = Field(default=1000, ge=1)
     seed: int = Field(default=42, ge=0)
@@ -1796,7 +1796,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--policy", required=True, help="Policy URI/path for scrimmage/upload")
     parser.add_argument("--policy-name", required=True, help="Uploaded policy name")
     parser.add_argument("--season", default=DEFAULT_SEASON)
-    parser.add_argument("--mission", default="cogsguard_arena.basic")
+    parser.add_argument("--mission", default="arena")
     parser.add_argument("--episodes", type=int, default=10)
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=42)

@@ -84,7 +84,7 @@ WORKFLOW_DIR="./artifacts/ai_researcher/${{TS}}_{profile}_workflow"
 mkdir -p "$WORKFLOW_DIR"
 
 uv run cogames tutorial make-policy --trainable -o "$POLICY_FILE" | tee "$WORKFLOW_DIR/01_make_policy.log"
-uv run cogames tutorial train -m cogsguard_machina_1.basic \\
+uv run cogames tutorial train -m machina_1 \\
   -p "class=${{POLICY_MODULE}}.MyTrainablePolicy" \\
   --steps {2000 if profile == "neophyte" else 3000} \\
   --checkpoints "$CHECKPOINT_DIR" | tee "$WORKFLOW_DIR/02_train.log"

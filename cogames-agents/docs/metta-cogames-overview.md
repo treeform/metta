@@ -52,14 +52,10 @@ The CLI is accessed via the `cogames` command. All commands support `-h`/`--help
 
 ### Mission Discovery
 
-| Command                            | Description                                                 |
-| ---------------------------------- | ----------------------------------------------------------- |
-| `cogames missions`                 | List all available sites                                    |
-| `cogames missions SITE`            | List missions at a site                                     |
-| `cogames missions -m SITE.MISSION` | Describe a specific mission                                 |
-| `cogames evals`                    | List evaluation missions (diagnostic, integrated, spanning) |
-| `cogames variants`                 | List all mission variants                                   |
-| `cogames describe MISSION`         | Detailed mission config output                              |
+| Command               | Description                        |
+| --------------------- | ---------------------------------- |
+| `cogames play --help` | Show play flags and mission syntax |
+| `cogames run --help`  | Show evaluation flags and examples |
 
 ### Playing
 
@@ -196,7 +192,7 @@ when capturing (Aligner) or disrupting (Scrambler) junctions.
 ### Training Configuration
 
 ```bash
-cogames tutorial train -m cogsguard_arena.basic \
+cogames tutorial train -m arena \
   -p class=cogames.policy.trainable_policy_template.MyTrainablePolicy \
   --steps 100000 --parallel-envs 32 \
   --device auto --checkpoints ./my_training
