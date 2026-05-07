@@ -267,9 +267,8 @@ function LeagueCardsPanel({
       Date.now() - 7 * 24 * 60 * 60 * 1000,
     ).toISOString();
     for (const m of best.values()) {
-      const lastRound = divisionLastCompleted.get(m.division.id);
-      const recencyDate = lastRound ?? m.created_at;
-      if (recencyDate < sevenDaysAgo) continue;
+      const memberSince = m.start_time ?? "";
+      if (memberSince < sevenDaysAgo) continue;
       result.push({
         league: m.league,
         variant: "ranked",
@@ -371,6 +370,20 @@ function LeagueCardsPanel({
     );
   }
 
+  const activeEntries = useMemo(
+    () =>
+      entries.filter((e) => e.variant === "ranked" || e.variant === "placing"),
+    [entries],
+  );
+  const availableEntries = useMemo(
+    () => entries.filter((e) => e.variant === "not_entered"),
+    [entries],
+  );
+  const [showAllAvailable, setShowAllAvailable] = useState(false);
+  const visibleAvailable = showAllAvailable
+    ? availableEntries
+    : availableEntries.slice(0, 3);
+
   return (
     <section>
       <div style={{ marginTop: 22, marginBottom: 24 }}>
@@ -381,13 +394,13 @@ function LeagueCardsPanel({
           Your Standings
         </h3>
       </div>
-      {entries.length === 0 ? (
+      {activeEntries.length === 0 ? (
         <div className="rounded-[4px] border border-dashed border-[var(--border)] px-4 py-6 text-center text-[12px] text-[var(--text-muted)] italic">
-          No leagues yet.
+          No active standings yet.
         </div>
       ) : laddersState.loading ? (
         <div className="flex flex-col gap-2">
-          {entries.map((entry) => (
+          {activeEntries.map((entry) => (
             <div
               key={entryKey(entry)}
               className="standing-card animate-pulse px-3 py-4"
@@ -400,9 +413,9 @@ function LeagueCardsPanel({
         </div>
       ) : (
         <div className="flex flex-col pb-8">
-          {entries.map((entry, i) => {
+          {activeEntries.map((entry, i) => {
             const name = policyNameOf(entry);
-            const prevName = i > 0 ? policyNameOf(entries[i - 1]) : null;
+            const prevName = i > 0 ? policyNameOf(activeEntries[i - 1]) : null;
             const sameGroupAsPrev = name != null && name === prevName;
             const accent = name
               ? accentForId(name)
@@ -429,6 +442,101 @@ function LeagueCardsPanel({
           })}
         </div>
       )}
+
+      {availableEntries.length > 0 && (
+        <>
+          <h3 className="mt-8 mb-3 text-[13px] font-[var(--font-serif)] text-[var(--fg-muted)] italic">
+            Available leagues
+          </h3>
+          <div>
+            {visibleAvailable.map((entry) => (
+              <AvailableLeagueRow
+                key={entryKey(entry)}
+                entry={entry}
+                onSubmitted={onSubmitted}
+                player={player}
+                policies={policies}
+              />
+            ))}
+          </div>
+          {availableEntries.length > 3 && !showAllAvailable && (
+            <button
+              type="button"
+              onClick={() => setShowAllAvailable(true)}
+              className="mt-2 text-[12px] text-[var(--accent-strong)] hover:underline"
+            >
+              Show {availableEntries.length - 3} more
+            </button>
+          )}
+        </>
+      )}
     </section>
+  );
+}
+
+function AvailableLeagueRow({
+  entry,
+  onSubmitted,
+  player,
+  policies,
+}: {
+  entry: LeagueCardEntry;
+  onSubmitted: () => void;
+  player: PlayerResponse;
+  policies: V2PolicyVersionRow[];
+}) {
+  const [submitting, setSubmitting] = useState(false);
+  const latestPolicy = useMemo(() => {
+    const own = policies.filter(
+      (p) => p.player_id === player.id || p.player_id == null,
+    );
+    if (own.length === 0) return null;
+    return own.reduce((a, b) =>
+      new Date(b.created_at).getTime() > new Date(a.created_at).getTime()
+        ? b
+        : a,
+    );
+  }, [policies, player.id]);
+
+  const handleEnter = async () => {
+    if (!latestPolicy) return;
+    setSubmitting(true);
+    try {
+      await apiPost("/v2/league-submissions", {
+        league_id: entry.league.id,
+        policy_version_id: latestPolicy.policy_version_id,
+        player_id: player.id,
+      });
+      onSubmitted();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] py-2">
+      <div className="min-w-0">
+        <span className="text-[14px] font-[var(--font-serif)] text-[var(--ink)]">
+          {entry.league.name}
+        </span>
+        <span className="ml-2 text-[11px] text-[var(--fg-muted)]">
+          {entry.league.game.name}
+        </span>
+      </div>
+      {latestPolicy ? (
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => void handleEnter()}
+          className="shrink-0 rounded border border-[var(--accent-strong)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-strong)] transition-colors hover:bg-[var(--accent-strong)] hover:text-white disabled:opacity-50"
+        >
+          {submitting ? "…" : "Enter"}
+        </button>
+      ) : (
+        <span className="text-[11px] text-[var(--fg-muted)] italic">
+          No champion policy
+        </span>
+      )}
+    </div>
   );
 }
