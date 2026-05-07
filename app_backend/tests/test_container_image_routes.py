@@ -1,8 +1,6 @@
 from datetime import UTC, datetime
-from io import BytesIO
 
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pytest import FixtureRequest
 from sqlmodel import select
@@ -39,12 +37,12 @@ def mock_container_image_ecr(monkeypatch: pytest.MonkeyPatch, request: FixtureRe
         "_artifacts_registry",
         lambda: "123456789012.dkr.ecr.us-east-1.amazonaws.com",
     )
-    if request.node.name == "test_verified_image_digest_rejects_missing_source_hash_label":
+    if request.node.name == "test_uploaded_image_digest_returns_ecr_digest":
         return
     monkeypatch.setattr(
         container_image_routes,
-        "_verified_image_digest",
-        lambda repository, tag, source_hash: "sha256:uploaded-image-digest",
+        "_uploaded_image_digest",
+        lambda repository, tag: "sha256:uploaded-image-digest",
     )
 
 
@@ -52,7 +50,7 @@ async def test_container_image_upload_is_idempotent_while_pending(
     test_client: TestClient,
     regular_headers: dict[str, str],
 ) -> None:
-    payload = {"name": "Paint Arena", "hash": "sha256:source-hash"}
+    payload = {"name": "Paint Arena", "client_hash": "sha256:client-hash"}
 
     created = test_client.post("/v2/container_images/upload", json=payload, headers=regular_headers)
     repeated = test_client.post(
@@ -72,8 +70,21 @@ async def test_container_image_upload_is_idempotent_while_pending(
     async with db_session() as session:
         images = (await session.execute(select(ContainerImage))).scalars().all()
     assert len(images) == 1
-    assert images[0].source_hash == "sha256:source-hash"
+    assert images[0].client_hash == "sha256:client-hash"
     assert images[0].ecr_repository.startswith("cogames/regular-example.com-")
+
+
+async def test_container_image_upload_without_client_hash_always_allocates_version(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    created = test_client.post("/v2/container_images/upload", json={"name": "Paint Arena"}, headers=regular_headers)
+    repeated = test_client.post("/v2/container_images/upload", json={"name": "Paint Arena"}, headers=regular_headers)
+
+    assert created.status_code == 200
+    assert repeated.status_code == 200
+    assert created.json()["image"]["version"] == 1
+    assert repeated.json()["image"]["version"] == 2
 
 
 async def test_container_image_complete_records_digest_and_ready_retry_skips_credentials(
@@ -82,7 +93,7 @@ async def test_container_image_complete_records_digest_and_ready_retry_skips_cre
 ) -> None:
     upload = test_client.post(
         "/v2/container_images/upload",
-        json={"name": "paintarena-runtime", "hash": "sha256:source-hash"},
+        json={"name": "paintarena-runtime", "client_hash": "sha256:client-hash"},
         headers=regular_headers,
     )
     image_id = upload.json()["image"]["id"]
@@ -90,7 +101,7 @@ async def test_container_image_complete_records_digest_and_ready_retry_skips_cre
     completed = test_client.post("/v2/container_images/upload/complete", json={"id": image_id}, headers=regular_headers)
     repeated = test_client.post(
         "/v2/container_images/upload",
-        json={"name": "paintarena-runtime", "hash": "sha256:source-hash"},
+        json={"name": "paintarena-runtime", "client_hash": "sha256:client-hash"},
         headers=regular_headers,
     )
 
@@ -110,7 +121,7 @@ async def test_container_image_complete_records_digest_and_ready_retry_skips_cre
     assert repeated_body["pre_signed_info"] is None
 
 
-async def test_verified_image_digest_rejects_missing_source_hash_label(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_uploaded_image_digest_returns_ecr_digest(monkeypatch: pytest.MonkeyPatch) -> None:
     class FakeEcr:
         def batch_get_image(self, **kwargs):
             return {
@@ -122,18 +133,6 @@ async def test_verified_image_digest_rejects_missing_source_hash_label(monkeypat
                 ]
             }
 
-        def get_authorization_token(self):
-            return {"authorizationData": [{"authorizationToken": "basic-token"}]}
-
     monkeypatch.setattr(container_image_routes, "_artifacts_client", lambda service_name: FakeEcr())
-    monkeypatch.setattr(
-        container_image_routes.urllib.request,
-        "urlopen",
-        lambda request, timeout, context: BytesIO(b'{"config": {}}'),
-    )
 
-    with pytest.raises(HTTPException) as exc_info:
-        container_image_routes._verified_image_digest("repo", "v1", "sha256:source-hash")
-
-    assert exc_info.value.status_code == 400
-    assert exc_info.value.detail == "Uploaded image source hash did not match"
+    assert container_image_routes._uploaded_image_digest("repo", "v1") == "sha256:image-digest"

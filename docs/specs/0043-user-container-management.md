@@ -20,7 +20,7 @@ Container image uploads are untyped. Users provide only:
 ```json
 {
   "name": "paintarena-runtime",
-  "hash": "sha256:source-or-build-hash"
+  "client_hash": "sha256:client-computed-content-hash"
 }
 ```
 
@@ -30,15 +30,14 @@ The backend allocates an ECR repository in the artifacts account:
 <artifacts-account>.dkr.ecr.<region>.amazonaws.com/cogames/<user_id>/<name>:v<N>
 ```
 
-The upload flow is idempotent on `(user_id, hash)`:
+The upload flow can use an optional `(user_id, client_hash)` preflight dedupe key:
 
-1. `POST /v2/container_images/upload` checks for an existing row with the same `source_hash`.
+1. `POST /v2/container_images/upload` checks for an existing row with the same `client_hash` when one is provided.
    - If it is `ready`, return the existing image metadata.
    - If it is `pending`, return the existing scoped ECR push credentials and version tag.
    - If it does not exist, allocate the next version tag and return scoped ECR push credentials.
 2. Client pushes the image when credentials were returned.
-3. `POST /v2/container_images/upload/complete` verifies the pushed tag in ECR, verifies the pushed image matches the
-   submitted hash, and records the immutable digest.
+3. `POST /v2/container_images/upload/complete` reads the pushed tag from ECR and records ECR's immutable digest.
 
 The image table is `container_images`:
 
@@ -49,7 +48,7 @@ The image table is `container_images`:
 | `user_id`          | Owner                                        |
 | `name`             | User-visible image name                      |
 | `version`          | Monotonic image version for this user/name   |
-| `source_hash`      | User-provided source/build hash              |
+| `client_hash`      | Optional client-provided preflight dedupe key |
 | `ecr_repository`   | Private artifacts ECR repository             |
 | `ecr_tag`          | Upload/version tag, e.g. `v7`                |
 | `image_digest`     | Verified private ECR digest                  |
@@ -60,7 +59,7 @@ The image table is `container_images`:
 | `published_at`     | Public mirror completion time                |
 | `deleted_at`       | Deletion time                                |
 
-Use unique constraints on `(user_id, name, version)` and `(user_id, source_hash)`. Private image URIs are derived from
+Use unique constraints on `(user_id, name, version)` and `(user_id, client_hash)`. Private image URIs are derived from
 the artifacts registry, `ecr_repository`, and `image_digest`; runtime paths use that digest-pinned URI, not the mutable
 version tag.
 

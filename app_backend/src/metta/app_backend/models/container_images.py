@@ -25,7 +25,7 @@ class ContainerImage(SQLModel, table=True):
     __tablename__ = "container_images"  # type: ignore[assignment]
     __table_args__ = (
         UniqueConstraint("user_id", "name", "version", name="uq_container_image_version"),
-        UniqueConstraint("user_id", "source_hash", name="uq_container_image_source_hash"),
+        UniqueConstraint("user_id", "client_hash", name="uq_container_image_client_hash"),
         Index("idx_container_images_lookup", "user_id", "name"),
     )
 
@@ -39,7 +39,7 @@ class ContainerImage(SQLModel, table=True):
     user_id: str
     name: str
     version: int
-    source_hash: str
+    client_hash: str | None = None
     ecr_repository: str
     ecr_tag: str
     image_digest: str | None = None

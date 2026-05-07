@@ -2524,8 +2524,8 @@ export interface components {
       name: string;
       /** Version */
       version: number;
-      /** Source Hash */
-      source_hash: string;
+      /** Client Hash */
+      client_hash: string | null;
       /** Status */
       status: string;
       /** Image Uri */
@@ -2702,11 +2702,6 @@ export interface components {
        * Format: date-time
        */
       expires_at: string;
-      /**
-       * Source Hash Label
-       * @default org.softmax.container_image.source_hash
-       */
-      source_hash_label: string;
       credentials: components["schemas"]["AwsCredentials"];
     };
     /** EnvConfigPublic */
@@ -3041,8 +3036,8 @@ export interface components {
     ImageUploadRequest: {
       /** Name */
       name: string;
-      /** Hash */
-      hash: string;
+      /** Client Hash */
+      client_hash?: string | null;
     };
     /** ImageUploadResponse */
     ImageUploadResponse: {

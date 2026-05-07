@@ -3,15 +3,13 @@ import hashlib
 import json
 import logging
 import re
-import ssl
-import urllib.request
 from datetime import UTC, datetime
 from typing import cast
 from uuid import uuid4
 
 import boto3
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlmodel import col
 
@@ -27,7 +25,6 @@ logger = logging.getLogger(__name__)
 SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
 
 _ECR_REPO_PREFIX = "cogames"
-_SOURCE_HASH_LABEL = "org.softmax.container_image.source_hash"
 _STS_SESSION_DURATION_SECONDS = 3600
 _SLUG_SEPARATOR_RE = re.compile(r"[^a-z0-9._-]+")
 _SLUG_EDGE_RE = re.compile(r"^[._-]+|[._-]+$")
@@ -35,7 +32,7 @@ _SLUG_EDGE_RE = re.compile(r"^[._-]+|[._-]+$")
 
 class ImageUploadRequest(BaseModel):
     name: str = Field(min_length=1, max_length=128)
-    hash: str = Field(min_length=1, max_length=256)
+    client_hash: str | None = Field(default=None, min_length=1, max_length=256)
 
 
 class AwsCredentials(BaseModel):
@@ -53,28 +50,14 @@ class EcrPushInfo(BaseModel):
     image_uri: str
     endpoint_url: str | None = None
     expires_at: datetime
-    source_hash_label: str = _SOURCE_HASH_LABEL
     credentials: AwsCredentials
-
-
-class DockerConfig(BaseModel):
-    labels: dict[str, str] = Field(default_factory=dict, validation_alias="Labels")
-
-    @field_validator("labels", mode="before")
-    @classmethod
-    def none_labels_to_empty(cls, value: object) -> object:
-        return {} if value is None else value
-
-
-class DockerImageConfig(BaseModel):
-    config: DockerConfig
 
 
 class ContainerImageResponse(BaseModel):
     id: ContainerImageId
     name: str
     version: int
-    source_hash: str
+    client_hash: str | None
     status: str
     image_uri: str | None = None
     image_digest: str | None = None
@@ -123,7 +106,7 @@ def _container_image_response(image: ContainerImage, registry: str | None = None
         id=image.container_image_id,
         name=image.name,
         version=image.version,
-        source_hash=image.source_hash,
+        client_hash=image.client_hash,
         status=image.status,
         image_uri=image_uri,
         image_digest=image.image_digest,
@@ -243,8 +226,7 @@ def _scoped_push_info(repository: str, tag: str) -> EcrPushInfo:
     )
 
 
-def _verified_image_digest(repository: str, tag: str, source_hash: str) -> str:
-    cfg = get_dispatch_config()
+def _uploaded_image_digest(repository: str, tag: str) -> str:
     ecr = _artifacts_client("ecr")
     batch = ecr.batch_get_image(repositoryName=repository, imageIds=[{"imageTag": tag}])
     images = batch["images"]
@@ -252,20 +234,6 @@ def _verified_image_digest(repository: str, tag: str, source_hash: str) -> str:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded image manifest was not found")
 
     image_digest = images[0]["imageId"]["imageDigest"]
-    manifest = json.loads(images[0]["imageManifest"])
-    config_digest = manifest["config"]["digest"]
-
-    registry = _artifacts_registry()
-    auth = ecr.get_authorization_token()["authorizationData"][0]["authorizationToken"]
-    config_url = f"https://{registry}/v2/{repository}/blobs/{config_digest}"
-    request = urllib.request.Request(config_url, headers={"Authorization": f"Basic {auth}"})
-    context = ssl._create_unverified_context() if cfg.ARTIFACTS_AWS_ENDPOINT_URL is not None else None
-    with urllib.request.urlopen(request, timeout=30, context=context) as response:
-        image_config = DockerImageConfig.model_validate_json(response.read())
-
-    labels = image_config.config.labels
-    if _SOURCE_HASH_LABEL not in labels or labels[_SOURCE_HASH_LABEL] != source_hash:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded image source hash did not match")
     return image_digest
 
 
@@ -280,35 +248,36 @@ def create_container_image_router() -> APIRouter:
         user: AuthContext = SUBMITTER_AUTH,
     ) -> ImageUploadResponse:
         async with db_session() as session:
-            source_hash_lock_key = f"container-image-source-hash:{user.id}:{request.hash}"
-            await session.execute(
-                text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
-                {"lock_key": source_hash_lock_key},
-            )
-            existing = (
+            if request.client_hash is not None:
+                client_hash_lock_key = f"container-image-client-hash:{user.id}:{request.client_hash}"
                 await session.execute(
-                    select(ContainerImage).where(
-                        col(ContainerImage.user_id) == user.id,
-                        col(ContainerImage.source_hash) == request.hash,
-                    )
+                    text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
+                    {"lock_key": client_hash_lock_key},
                 )
-            ).scalar_one_or_none()
+                existing = (
+                    await session.execute(
+                        select(ContainerImage).where(
+                            col(ContainerImage.user_id) == user.id,
+                            col(ContainerImage.client_hash) == request.client_hash,
+                        )
+                    )
+                ).scalar_one_or_none()
 
-            if existing is not None:
-                pre_signed_info = None
-                registry = None
-                if existing.status == ContainerImageStatus.PENDING:
-                    pre_signed_info = await asyncio.to_thread(
-                        _scoped_push_info,
-                        existing.ecr_repository,
-                        existing.ecr_tag,
+                if existing is not None:
+                    pre_signed_info = None
+                    registry = None
+                    if existing.status == ContainerImageStatus.PENDING:
+                        pre_signed_info = await asyncio.to_thread(
+                            _scoped_push_info,
+                            existing.ecr_repository,
+                            existing.ecr_tag,
+                        )
+                    elif existing.image_digest is not None:
+                        registry = await asyncio.to_thread(_artifacts_registry)
+                    return ImageUploadResponse(
+                        image=_container_image_response(existing, registry),
+                        pre_signed_info=pre_signed_info,
                     )
-                elif existing.image_digest is not None:
-                    registry = await asyncio.to_thread(_artifacts_registry)
-                return ImageUploadResponse(
-                    image=_container_image_response(existing, registry),
-                    pre_signed_info=pre_signed_info,
-                )
 
             lock_key = f"container-image-version:{user.id}:{request.name}"
             await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"), {"lock_key": lock_key})
@@ -331,7 +300,7 @@ def create_container_image_router() -> APIRouter:
                 user_id=user.id,
                 name=request.name,
                 version=version,
-                source_hash=request.hash,
+                client_hash=request.client_hash,
                 ecr_repository=repository,
                 ecr_tag=tag,
                 status=ContainerImageStatus.PENDING,
@@ -362,12 +331,7 @@ def create_container_image_router() -> APIRouter:
                 registry = await asyncio.to_thread(_artifacts_registry) if image.image_digest is not None else None
                 return _container_image_response(image, registry)
 
-            image_digest = await asyncio.to_thread(
-                _verified_image_digest,
-                image.ecr_repository,
-                image.ecr_tag,
-                image.source_hash,
-            )
+            image_digest = await asyncio.to_thread(_uploaded_image_digest, image.ecr_repository, image.ecr_tag)
             registry = await asyncio.to_thread(_artifacts_registry)
             image.image_digest = image_digest
             image.status = ContainerImageStatus.READY
