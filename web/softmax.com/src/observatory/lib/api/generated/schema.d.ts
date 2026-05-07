@@ -201,6 +201,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/stats/policies/docker-img/complete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Complete Docker Image Policy */
+    post: operations["complete_docker_image_policy_stats_policies_docker_img_complete_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/stats/episodes/bulk_upload/presigned-url": {
     parameters: {
       query?: never;
@@ -2514,6 +2531,19 @@ export interface components {
        */
       upload_id: string;
     };
+    /** CompleteDockerImagePolicyRequest */
+    CompleteDockerImagePolicyRequest: {
+      /** Name */
+      name: string;
+      /** Container Image Id */
+      container_image_id: string;
+      /** Run */
+      run?: string[] | null;
+      /** Env */
+      env?: {
+        [key: string]: string;
+      } | null;
+    };
     /**
      * CompletePolicySubmitRequest
      * @description Request to complete a policy submission after uploading to S3.
@@ -4192,6 +4222,8 @@ export interface components {
       };
       /** S3 Path */
       s3_path?: string | null;
+      /** Container Image Id */
+      container_image_id?: string | null;
     };
     /** PolicyVersionPublic */
     PolicyVersionPublic: {
@@ -4265,6 +4297,8 @@ export interface components {
       internal_id?: number | null;
       /** S3 Path */
       s3_path?: string | null;
+      /** Container Image Id */
+      container_image_id?: string | null;
     };
     /** PolicyVersionScore */
     PolicyVersionScore: {
@@ -6262,6 +6296,39 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["CompletePolicySubmitRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PolicyVersionResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  complete_docker_image_policy_stats_policies_docker_img_complete_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CompleteDockerImagePolicyRequest"];
       };
     };
     responses: {

@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from metta.app_backend.database import get_db, with_db
+from metta.app_backend.models.container_images import ContainerImageId
 from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion, PolicyVersionTag
 from metta.app_backend.models.tournament import Pool, PoolPlayer, Season
@@ -143,6 +144,7 @@ async def create_policy_version(
     attributes: dict | None,
     id: UUID | None = None,
     player_id: PlayerId | None = None,
+    container_image_id: ContainerImageId | None = None,
 ) -> UUID:
     session = get_db()
     latest = await _get_latest_policy_version_internal(session, policy_id)
@@ -153,6 +155,7 @@ async def create_policy_version(
         policy_id=policy_id,
         version=next_version,
         s3_path=s3_path,
+        container_image_id=container_image_id,
         git_hash=git_hash,
         policy_spec=policy_spec or {},
         attributes=attributes or {},

@@ -8,6 +8,7 @@ import httpx
 from pydantic import BaseModel
 
 from metta.app_backend.clients.base_client import BaseAppBackendClient, NotAuthenticatedError
+from metta.app_backend.models.container_images import ContainerImageId
 from metta.app_backend.models.job_request import JobRequest, JobRequestCreate, JobRequestUpdate, JobStatus, JobType
 from metta.app_backend.routes.sql_routes import SQLQueryResponse
 from metta.app_backend.routes.stats_routes import (
@@ -52,9 +53,14 @@ class StatsClient(BaseAppBackendClient):
         git_hash: str | None = None,
         attributes: dict[str, Any] | None = None,
         s3_path: str | None = None,
+        container_image_id: ContainerImageId | None = None,
     ) -> UUIDResponse:
         data = PolicyVersionCreate(
-            git_hash=git_hash, policy_spec=policy_spec, attributes=attributes or {}, s3_path=s3_path
+            git_hash=git_hash,
+            policy_spec=policy_spec,
+            attributes=attributes or {},
+            s3_path=s3_path,
+            container_image_id=container_image_id,
         )
         return self._make_request(
             UUIDResponse, "POST", f"/stats/policies/{policy_id}/versions", json=data.model_dump(mode="json")

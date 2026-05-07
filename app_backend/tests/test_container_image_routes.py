@@ -1,13 +1,17 @@
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from pytest import FixtureRequest
-from sqlmodel import select
+from sqlalchemy import CheckConstraint
+from sqlmodel import col, select
 
 from metta.app_backend.database import db_session
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
-from metta.app_backend.routes import container_image_routes
+from metta.app_backend.models.players import Player
+from metta.app_backend.models.policies import PolicyVersion
+from metta.app_backend.routes import container_image_routes, stats_routes
 
 pytestmark = pytest.mark.asyncio
 
@@ -119,6 +123,71 @@ async def test_container_image_complete_records_digest_and_ready_retry_skips_cre
     assert repeated_body["image"]["id"] == image_id
     assert repeated_body["image"]["status"] == ContainerImageStatus.READY
     assert repeated_body["pre_signed_info"] is None
+
+
+async def test_complete_docker_image_policy_creates_policy_version(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        stats_routes,
+        "get_dispatch_config",
+        lambda: SimpleNamespace(ARTIFACTS_ECR_REGISTRY="123456789012.dkr.ecr.us-east-1.amazonaws.com"),
+    )
+    async with db_session() as session:
+        image = ContainerImage(
+            user_id="regular@example.com",
+            name="paintbot",
+            version=1,
+            client_hash="sha256:client-hash",
+            ecr_repository="cogames/regular-example.com-3340bcead57d/paintbot",
+            ecr_tag="v1",
+            image_digest="sha256:uploaded-image-digest",
+            status=ContainerImageStatus.READY,
+        )
+        session.add(image)
+        await session.commit()
+        await session.refresh(image)
+        image_id = str(image.container_image_id)
+
+    response = test_client.post(
+        "/stats/policies/docker-img/complete",
+        json={"name": "paintbot", "container_image_id": image_id},
+        headers=regular_headers,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["name"] == "paintbot"
+    async with db_session() as session:
+        policy_version = (
+            await session.execute(select(PolicyVersion).where(PolicyVersion.id == body["id"]))
+        ).scalar_one()
+        default_player = (
+            await session.execute(
+                select(Player)
+                .where(Player.owner_user_id == "regular@example.com")
+                .where(col(Player.is_default).is_(True))
+            )
+        ).scalar_one()
+    assert policy_version.s3_path is None
+    assert policy_version.container_image_id == image_id
+    assert policy_version.player_id == default_player.player_id
+    assert default_player.is_default
+    assert policy_version.attributes == {"kind": "docker-img"}
+
+
+async def test_policy_version_model_rejects_s3_and_container_image_sources() -> None:
+    constraints = {
+        constraint.name: str(constraint.sqltext)
+        for constraint in PolicyVersion.__table__.constraints  # type: ignore[attr-defined]
+        if isinstance(constraint, CheckConstraint)
+    }
+
+    assert constraints["ck_policy_versions_one_artifact_source"] == (
+        "NOT (s3_path IS NOT NULL AND container_image_id IS NOT NULL)"
+    )
 
 
 async def test_uploaded_image_digest_returns_ecr_digest(monkeypatch: pytest.MonkeyPatch) -> None:

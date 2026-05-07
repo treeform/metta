@@ -11,6 +11,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from pydantic import AfterValidator, BaseModel, Field, field_validator
+from sqlmodel import col, select
 
 from metta.app_backend.auth import (
     AuthContext,
@@ -21,6 +22,7 @@ from metta.app_backend.auth import (
 )
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.config import get_dispatch_config
+from metta.app_backend.models.container_images import ContainerImage, ContainerImageId, ContainerImageStatus
 from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.notifications.discord import announce_first_policy_submission
@@ -31,6 +33,7 @@ from metta.app_backend.queries.episode_metrics import (
     filter_agent_metrics,
 )
 from metta.app_backend.queries.episode_queries import EpisodeWithTags
+from metta.app_backend.queries.player_queries import get_or_create_default_player
 from metta.app_backend.queries.policy_queries import PolicyNameTakenError
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import exclude_from_public_docs, public_api
@@ -125,6 +128,7 @@ class PolicyVersionRow(Ownable):
     attributes: dict[str, Any] = Field(default_factory=dict)
     internal_id: int | None = None
     s3_path: str | None = None
+    container_image_id: ContainerImageId | None = None
 
     @classmethod
     def from_model(cls, pv: PolicyVersion, include_internal: bool = False) -> "PolicyVersionRow":
@@ -140,6 +144,7 @@ class PolicyVersionRow(Ownable):
             attributes=pv.attributes or {},
             internal_id=pv.internal_id if include_internal else None,
             s3_path=pv.s3_path if include_internal else None,
+            container_image_id=pv.container_image_id if include_internal else None,
         )
 
 
@@ -167,6 +172,7 @@ class PolicyVersionCreate(BaseModel):
     git_hash: str | None = None
     attributes: dict[str, Any] = Field(default_factory=dict)
     s3_path: str | None = None
+    container_image_id: ContainerImageId | None = None
 
 
 class EpisodeCreate(BaseModel):
@@ -269,6 +275,13 @@ class CompletePolicySubmitRequest(BaseModel):
         )
 
 
+class CompleteDockerImagePolicyRequest(BaseModel):
+    name: PolicyName
+    container_image_id: ContainerImageId
+    run: list[str] | None = Field(default=None, min_length=1)
+    env: dict[str, str] | None = None
+
+
 class EpisodeQueryRequest(BaseModel):
     primary_policy_version_ids: Optional[list[uuid.UUID]] = None
     episode_ids: Optional[list[uuid.UUID]] = None
@@ -323,6 +336,33 @@ def create_stats_router() -> APIRouter:
                 raise HTTPException(status_code=500, detail="Failed to retrieve created policy version")
             return PolicyVersionResponse(id=policy_version_id, name=pv.policy.name, version=pv.version)
 
+    async def _create_docker_image_policy_version(
+        name: str,
+        user_id: str,
+        container_image_id: ContainerImageId,
+        player_id: PlayerId | None,
+        run: list[str] | None,
+        env: dict[str, str] | None,
+    ) -> PolicyVersionResponse:
+        async with db_session():
+            try:
+                policy_id = await policy_queries.upsert_policy(name=name, user_id=user_id, attributes={})
+            except PolicyNameTakenError as e:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from None
+            policy_version_id = await policy_queries.create_policy_version(
+                policy_id=policy_id,
+                s3_path=None,
+                git_hash=None,
+                policy_spec={},
+                attributes={"kind": "docker-img"} | ({"run": run} if run else {}) | ({"env": env} if env else {}),
+                player_id=player_id,
+                container_image_id=container_image_id,
+            )
+            pv = await policy_queries.get_policy_version_with_name(policy_version_id)
+            if pv is None:
+                raise HTTPException(status_code=500, detail="Failed to retrieve created policy version")
+            return PolicyVersionResponse(id=policy_version_id, name=pv.policy.name, version=pv.version)
+
     @router.post("/policies")
     @timed_http_handler
     async def upsert_policy(
@@ -365,6 +405,7 @@ def create_stats_router() -> APIRouter:
             git_hash=policy_version.git_hash,
             policy_spec=policy_version.policy_spec,
             attributes=policy_version.attributes,
+            container_image_id=policy_version.container_image_id,
         )
         return UUIDResponse(id=policy_version_id)
 
@@ -516,6 +557,44 @@ def create_stats_router() -> APIRouter:
                 logger.warning("Failed to submit %s to season %r", result.id, request.season, exc_info=True)
                 result.submit_error = f"Failed to submit to season '{request.season}'"
 
+        return result
+
+    @router.post("/policies/docker-img/complete")
+    @timed_http_handler
+    async def complete_docker_image_policy(
+        request: CompleteDockerImagePolicyRequest,
+        user: AuthContext = SUBMITTER_AUTH,
+    ) -> PolicyVersionResponse:
+        async with db_session(read_only=True) as session:
+            image = (
+                await session.execute(
+                    select(ContainerImage).where(
+                        col(ContainerImage.container_image_id) == request.container_image_id,
+                        col(ContainerImage.user_id) == user.id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if image is None:
+                raise HTTPException(status_code=404, detail=f"Container image {request.container_image_id} not found")
+            if image.status != ContainerImageStatus.READY or image.image_digest is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Container image {request.container_image_id} is not ready",
+                )
+
+        if user.is_player:
+            player_id = PlayerId.validate(user.subject_id)
+        else:
+            async with db_session() as session:
+                player_id = (await get_or_create_default_player(session, user)).player_id
+        result = await _create_docker_image_policy_version(
+            name=request.name,
+            user_id=user.id,
+            container_image_id=request.container_image_id,
+            player_id=player_id,
+            run=request.run,
+            env=request.env,
+        )
         return result
 
     @router.post("/episodes/bulk_upload/presigned-url")

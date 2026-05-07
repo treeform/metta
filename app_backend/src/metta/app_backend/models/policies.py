@@ -2,15 +2,17 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Optional
 from uuid import UUID, uuid4
 
-from sqlalchemy import TIMESTAMP, Column, ForeignKey, Index, UniqueConstraint, Uuid, text
+from sqlalchemy import TIMESTAMP, CheckConstraint, Column, ForeignKey, Index, UniqueConstraint, Uuid, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
+from metta.app_backend.models.container_images import ContainerImageId
 from metta.app_backend.models.ids import PrefixedIdType
 from metta.app_backend.models.players import PlayerId
 
 if TYPE_CHECKING:
     from metta.app_backend.models.assay import AssayRun
+    from metta.app_backend.models.container_images import ContainerImage
     from metta.app_backend.models.players import Player
     from metta.app_backend.models.tournament import PoolPlayer
 
@@ -35,7 +37,13 @@ class Policy(SQLModel, table=True):
 
 class PolicyVersion(SQLModel, table=True):
     __tablename__ = "policy_versions"  # type: ignore[assignment]
-    __table_args__ = (UniqueConstraint("policy_id", "version", name="policy_versions_policy_id_version_key"),)
+    __table_args__ = (
+        UniqueConstraint("policy_id", "version", name="policy_versions_policy_id_version_key"),
+        CheckConstraint(
+            "NOT (s3_path IS NOT NULL AND container_image_id IS NOT NULL)",
+            name="ck_policy_versions_one_artifact_source",
+        ),
+    )
 
     id: UUID = Field(
         default_factory=uuid4, primary_key=True, sa_column_kwargs={"server_default": text("uuid_generate_v4()")}
@@ -53,6 +61,14 @@ class PolicyVersion(SQLModel, table=True):
     )
     version: int
     s3_path: str | None = None
+    container_image_id: ContainerImageId | None = Field(
+        default=None,
+        sa_column=Column(
+            PrefixedIdType(ContainerImageId),
+            ForeignKey("container_images.container_image_id"),
+            nullable=True,
+        ),
+    )
     git_hash: str | None = None
     policy_spec: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))  # deprecated
     attributes: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
@@ -64,6 +80,7 @@ class PolicyVersion(SQLModel, table=True):
     )
 
     policy: Policy = Relationship(back_populates="versions")
+    container_image: Optional["ContainerImage"] = Relationship()
     player: Optional["Player"] = Relationship(
         sa_relationship_kwargs={
             "primaryjoin": "foreign(PolicyVersion.player_id) == Player.player_id",
