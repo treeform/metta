@@ -121,6 +121,8 @@ jobs:
               - '**/pytest.ini'
               - 'uv.lock'
               - 'pnpm-lock.yaml'
+              - 'Dockerfile*'
+              - '**/Dockerfile*'
               - 'README.md'
               - '**/BUILD'
               - '**/BUILD.bazel'
