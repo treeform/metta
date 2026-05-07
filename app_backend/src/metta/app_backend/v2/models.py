@@ -71,6 +71,12 @@ class ModId(PrefixedId):
     column_name = "mod_id"
 
 
+class CoworldId(PrefixedId):
+    prefix = "cow_"
+    domain_name = "coworld_id"
+    column_name = "coworld_id"
+
+
 class LeagueId(PrefixedId):
     prefix = "league_"
     domain_name = "league_id"
@@ -286,6 +292,45 @@ class ModEnvConfigPublic(BaseModel):
     id: UUID
     mod: ModPublic
     env_config: EnvConfigPublic
+    created_at: datetime
+
+
+class Coworld(SQLModel, table=True):
+    __tablename__ = "coworlds"  # type: ignore[assignment]
+    __table_args__ = (
+        UniqueConstraint("user_id", "name", "version", name="coworlds_user_id_name_version_key"),
+        UniqueConstraint("user_id", "manifest_hash", name="coworlds_user_id_manifest_hash_key"),
+        Index("idx_coworlds_lookup", "user_id", "name"),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    coworld_id: CoworldId = generated_prefixed_id_field(CoworldId)
+    user_id: str
+    name: str
+    version: str
+    manifest: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
+    manifest_hash: str
+    size_bytes: int
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+
+
+class CoworldPublic(BaseModel):
+    model_config = {"from_attributes": True, "populate_by_name": True}
+    id: CoworldId = PydanticField(validation_alias="coworld_id")
+    name: str
+    version: str
+    manifest: dict[str, Any]
+    manifest_hash: str
+    size_bytes: int
     created_at: datetime
 
 

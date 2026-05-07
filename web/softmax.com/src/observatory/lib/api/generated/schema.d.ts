@@ -2591,11 +2591,8 @@ export interface components {
     };
     /** CoworldUploadResponse */
     CoworldUploadResponse: {
-      /**
-       * Upload Id
-       * Format: uuid
-       */
-      upload_id: string;
+      /** Id */
+      id: string;
       /** Name */
       name: string;
       /** Version */
@@ -2604,6 +2601,8 @@ export interface components {
       manifest: {
         [key: string]: unknown;
       };
+      /** Manifest Hash */
+      manifest_hash: string;
       /** Size Bytes */
       size_bytes: number;
     };
