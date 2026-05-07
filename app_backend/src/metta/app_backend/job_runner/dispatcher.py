@@ -112,7 +112,128 @@ def dispatch_job(
 ) -> str:
     if job.job_type == JobType.episode:
         return create_episode_job(job, policy_s3_keys or {}, policy_version_ids or {})
+    if job.job_type == JobType.coworld_episode:
+        return create_coworld_episode_job(job)
     raise ValueError(f"Unknown job type: {job.job_type}")
+
+
+def _env_var(name: str, value: str) -> client.V1EnvVar:
+    return client.V1EnvVar(name=name, value=value)
+
+
+def _put_job_spec(s3_client: Any, bucket: str, job_id: UUID, job_spec: dict[str, Any]) -> None:
+    s3_client.put_object(
+        Bucket=bucket,
+        Key=JobArtifact.SPEC.key(job_id),
+        Body=json.dumps(job_spec).encode("utf-8"),
+        ContentType="application/json",
+    )
+
+
+def _presigned_artifact_env_vars(
+    job_id: UUID,
+    bucket: str,
+    expiration: int,
+    s3_client: Any,
+) -> list[client.V1EnvVar]:
+    return [
+        _env_var(
+            artifact.env_var,
+            presign_operation(artifact.direction, bucket, artifact.key(job_id), expiration, s3_client),
+        )
+        for artifact in JobArtifact.presigned()
+        if artifact.env_var is not None
+    ]
+
+
+def _policy_log_env_var(
+    job_id: UUID,
+    agent_count: int,
+    bucket: str,
+    expiration: int,
+    s3_client: Any,
+) -> client.V1EnvVar | None:
+    if agent_count == 0:
+        return None
+    urls = {
+        str(agent_idx): presign_operation("put", bucket, job_policy_log_key(job_id, agent_idx), expiration, s3_client)
+        for agent_idx in range(agent_count)
+    }
+    return _env_var("POLICY_LOG_URLS", json.dumps(urls))
+
+
+def create_coworld_episode_job(job: JobRequest) -> str:
+    cfg = get_dispatch_config()
+    batch_v1 = get_k8s_client()
+    job_name = f"job-{job.id.hex[:8]}"
+
+    if not cfg.EVAL_S3_BUCKET:
+        raise ValueError("EVAL_S3_BUCKET must be set")
+
+    job_spec = dict(job.job)
+    player_count = len(job_spec["players"])
+    job_spec.pop("coworld_id", None)
+
+    exp = JOB_TIMEOUT_SECONDS + 3600
+    presign_s3_client = _build_presign_s3_client(exp, cfg.S3_PRESIGNED_ENDPOINT)
+    s3_client = boto3.client("s3")
+    _put_job_spec(s3_client, cfg.EVAL_S3_BUCKET, job.id, job_spec)
+    env_vars = _presigned_artifact_env_vars(job.id, cfg.EVAL_S3_BUCKET, exp, presign_s3_client)
+    policy_log_env = _policy_log_env_var(job.id, player_count, cfg.EVAL_S3_BUCKET, exp, presign_s3_client)
+    if policy_log_env is not None:
+        env_vars.append(policy_log_env)
+
+    labels = {LABEL_APP: LABEL_APP_VALUE, LABEL_JOB_ID: str(job.id)}
+    work_volume = client.V1Volume(name="coworld-workdir", empty_dir=client.V1EmptyDirVolumeSource())
+    docker_volume = client.V1Volume(name="docker-graph-storage", empty_dir=client.V1EmptyDirVolumeSource())
+
+    runner_image = cfg.EPISODE_RUNNER_IMAGE
+    if not runner_image:
+        raise ValueError("EPISODE_RUNNER_IMAGE must be set")
+
+    runner = client.V1Container(
+        name="coworld-runner",
+        image=runner_image,
+        image_pull_policy="IfNotPresent" if cfg.LOCAL_DEV else "Always",
+        command=["python", "-m", "cogames.coworld.executor"],
+        env=[
+            *env_vars,
+            _env_var("COWORLD_WORKDIR", "/coworld"),
+        ],
+        security_context=client.V1SecurityContext(privileged=True),
+        volume_mounts=[
+            client.V1VolumeMount(name="coworld-workdir", mount_path="/coworld"),
+            client.V1VolumeMount(name="docker-graph-storage", mount_path="/var/lib/docker"),
+        ],
+    )
+
+    k8s_job = client.V1Job(
+        metadata=client.V1ObjectMeta(name=job_name, namespace=cfg.JOB_NAMESPACE, labels=labels),
+        spec=client.V1JobSpec(
+            backoff_limit=0,
+            active_deadline_seconds=JOB_TIMEOUT_SECONDS,
+            ttl_seconds_after_finished=3600,
+            template=client.V1PodTemplateSpec(
+                metadata=client.V1ObjectMeta(labels=labels, annotations={"karpenter.sh/do-not-disrupt": "true"}),
+                spec=client.V1PodSpec(
+                    restart_policy="Never",
+                    service_account_name="episode-runner" if not cfg.LOCAL_DEV else None,
+                    volumes=[work_volume, docker_volume],
+                    containers=[runner],
+                ),
+            ),
+        ),
+    )
+
+    try:
+        batch_v1.create_namespaced_job(namespace=cfg.JOB_NAMESPACE, body=k8s_job)
+    except ApiException as e:
+        if e.status != 409:
+            raise
+        logger.info("K8s Job %s already exists for job %s", job_name, job.id)
+        return job_name
+    logger.info("Created coworld k8s Job %s for job %s", job_name, job.id)
+    return job_name
 
 
 def create_episode_job(
@@ -144,27 +265,8 @@ def create_episode_job(
         presign_operation("get", cfg.POLICY_S3_BUCKET, k, exp, presign_s3_client) for k in resolved_s3_keys
     ]
     s3_client = boto3.client("s3")
-    spec_key = JobArtifact.SPEC.key(job.id)
-    s3_client.put_object(
-        Bucket=cfg.EVAL_S3_BUCKET,
-        Key=spec_key,
-        Body=json.dumps(job_spec).encode("utf-8"),
-        ContentType="application/json",
-    )
-    env_vars: list[client.V1EnvVar] = [
-        client.V1EnvVar(
-            name=artifact.env_var,
-            value=presign_operation(
-                artifact.direction,
-                cfg.EVAL_S3_BUCKET,
-                artifact.key(job.id),
-                exp,
-                presign_s3_client,
-            ),
-        )
-        for artifact in JobArtifact.presigned()
-        if artifact.env_var is not None
-    ]
+    _put_job_spec(s3_client, cfg.EVAL_S3_BUCKET, job.id, job_spec)
+    env_vars = _presigned_artifact_env_vars(job.id, cfg.EVAL_S3_BUCKET, exp, presign_s3_client)
 
     # Fetch per-policy secrets and assemble a short-lived S3 bundle if any exist
     if policy_version_ids and cfg.POLICY_SECRETS_BUCKET and cfg.POLICY_SECRETS_KMS_KEY_ID:
@@ -186,18 +288,9 @@ def create_episode_job(
 
     # Generate presigned URLs for per-agent policy logs
     assignments: list[int] = job_spec.get("assignments", [])
-    policy_log_urls: dict[str, str] = {}
-    for agent_idx in range(len(assignments)):
-        key = job_policy_log_key(job.id, agent_idx)
-        url = presign_operation("put", cfg.EVAL_S3_BUCKET, key, exp, presign_s3_client)
-        policy_log_urls[str(agent_idx)] = url
-    if policy_log_urls:
-        env_vars.append(
-            client.V1EnvVar(
-                name="POLICY_LOG_URLS",
-                value=json.dumps(policy_log_urls),
-            )
-        )
+    policy_log_env = _policy_log_env_var(job.id, len(assignments), cfg.EVAL_S3_BUCKET, exp, presign_s3_client)
+    if policy_log_env is not None:
+        env_vars.append(policy_log_env)
 
     if cfg.LOCAL_DEV and cfg.LOCAL_DEV_AWS_PROFILE:
         env_vars.append(client.V1EnvVar(name="AWS_PROFILE", value=cfg.LOCAL_DEV_AWS_PROFILE))

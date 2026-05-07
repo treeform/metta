@@ -24,6 +24,7 @@ from sqlmodel import Field, Relationship, SQLModel
 
 class JobType(str, Enum):
     episode = "episode"
+    coworld_episode = "coworld_episode"
 
 
 class JobStatus(str, Enum):

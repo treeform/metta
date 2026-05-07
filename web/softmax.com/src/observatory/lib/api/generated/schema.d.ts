@@ -3291,7 +3291,7 @@ export interface components {
      * JobType
      * @enum {string}
      */
-    JobType: "episode";
+    JobType: "episode" | "coworld_episode";
     /** LatestUploadedPolicySummary */
     LatestUploadedPolicySummary: {
       /**

@@ -37,6 +37,7 @@ from metta.app_backend.job_runner.config import (
     LABEL_JOB_ID,
     get_dispatch_config,
 )
+from metta.app_backend.job_runner.coworld_recording import finalize_successful_coworld_episode_job
 from metta.app_backend.job_runner.episode_recording import finalize_successful_episode_job
 from metta.app_backend.job_runner.job_artifacts import JobArtifact, job_policy_secrets_key
 from metta.app_backend.job_runner.shared import (
@@ -271,6 +272,34 @@ def _read_results_with_retry(job_id: UUID, bucket: str, key: str) -> tuple[PureS
     last_error: str | None = None
     for i, delay in enumerate(delays):
         results, err = _read_results_from_s3(job_id, bucket, key)
+        if results is not None:
+            return results, None
+        last_error = err
+        if i < len(delays) - 1:
+            time.sleep(delay)
+    return None, last_error
+
+
+def _read_json_results_from_s3(job_id: UUID, bucket: str, key: str) -> tuple[dict[str, Any] | None, str | None]:
+    s3 = get_s3_client()
+    try:
+        response = s3.get_object(Bucket=bucket, Key=key)
+        return json.loads(response["Body"].read().decode("utf-8")), None
+    except s3.exceptions.NoSuchKey:
+        msg = f"NoSuchKey s3://{bucket}/{key}"
+        logger.warning(f"No results found in S3 for job {job_id}: {msg}")
+        return None, msg
+    except Exception as e:
+        msg = f"{type(e).__name__}: {e}"
+        logger.error(f"Failed to read json results from S3 for job {job_id}: {msg}")
+        return None, msg
+
+
+def _read_json_results_with_retry(job_id: UUID, bucket: str, key: str) -> tuple[dict[str, Any] | None, str | None]:
+    delays = [0.5, 1, 2]
+    last_error: str | None = None
+    for i, delay in enumerate(delays):
+        results, err = _read_json_results_from_s3(job_id, bucket, key)
         if results is not None:
             return results, None
         last_error = err
@@ -729,6 +758,57 @@ def _handle_pod_succeeded(
         return
 
     cfg = get_dispatch_config()
+    if job_request.job_type == JobType.coworld_episode:
+        results, read_error = _read_json_results_with_retry(
+            ctx.job_id, cfg.EVAL_S3_BUCKET, JobArtifact.RESULTS.key(ctx.job_id)
+        )
+        if not results:
+            detail = f" (last error: {read_error})" if read_error else ""
+            error_type = "result_missing" if not read_error or "NoSuchKey" in read_error else "result_error"
+            _update_job_status(
+                ctx.job_id,
+                JobStatus.failed,
+                error=f"Pod exited with code 0 but results not found in S3{detail}",
+                error_type=error_type,
+            )
+            _fire_and_forget(capture_pod_logs, core_v1, ctx.pod_name, ctx.job_id)
+            if ctx.job_name:
+                _delete_k8s_job(batch_v1, ctx.job_name)
+            _cleanup_policy_secrets_bundle(ctx.job_id)
+            return
+        result_data: dict[str, Any] | None = None
+        try:
+            result_data = _build_result_metadata(
+                event_data,
+                core_v1,
+                ctx.job_id,
+                dispatched_at=job_request.dispatched_at,
+                running_at=job_request.running_at,
+            )
+            replay_uri = copy_replay_to_public(ctx.job_id, game_engine="coworld")
+            finalize_successful_coworld_episode_job(
+                ctx.job_id,
+                results,
+                engine=_get_db_engine(),
+                result_data=result_data,
+                replay_uri=replay_uri,
+            )
+            logger.info(f"Coworld job {ctx.job_id} completed (pod {ctx.pod_name})")
+        except Exception as e:
+            logger.error(f"Failed to record coworld episode for job {ctx.job_id}: {e}", exc_info=True)
+            _update_job_status(
+                ctx.job_id,
+                JobStatus.failed,
+                error=f"Coworld episode recording failed: {e}",
+                error_type="result_error",
+                result=result_data or None,
+            )
+        _fire_and_forget(capture_pod_logs, core_v1, ctx.pod_name, ctx.job_id)
+        if ctx.job_name:
+            _delete_k8s_job(batch_v1, ctx.job_name)
+        _cleanup_policy_secrets_bundle(ctx.job_id)
+        return
+
     results, read_error = _read_results_with_retry(ctx.job_id, cfg.EVAL_S3_BUCKET, JobArtifact.RESULTS.key(ctx.job_id))
     if not results:
         detail = f" (last error: {read_error})" if read_error else ""
@@ -949,8 +1029,8 @@ def _process_batch(executor: ThreadPoolExecutor, cfg_dispatch, refresh_gauges: b
         events = _fetch_unprocessed_events(session)
         if refresh_gauges:
             metrics = get_job_metrics()
-            metrics.update_running_counts(session, {JobType.episode})
-            metrics.update_oldest_pending_age(session, {JobType.episode})
+            metrics.update_running_counts(session, {JobType.episode, JobType.coworld_episode})
+            metrics.update_oldest_pending_age(session, {JobType.episode, JobType.coworld_episode})
         if not events:
             return 0
 

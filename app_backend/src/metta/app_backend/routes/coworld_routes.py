@@ -37,8 +37,8 @@ class CoworldUploadResponse(BaseModel):
 
 
 def _manifest_game_metadata(manifest: dict[str, Any]) -> tuple[str, str]:
-    metadata = CoworldManifest.model_validate(manifest)
-    return metadata.game.name, metadata.game.version
+    coworld_manifest = CoworldManifest.model_validate(manifest)
+    return coworld_manifest.game.name, coworld_manifest.game.version
 
 
 def _manifest_bytes(manifest: dict[str, Any]) -> bytes:

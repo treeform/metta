@@ -5,12 +5,22 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from pydantic import ValidationError
+from sqlmodel import select
 
 from metta.app_backend.clients.stats_client import StatsClient
 from metta.app_backend.database import db_session
 from metta.app_backend.episode_runner_images import build_episode_runner_compat_image
-from metta.app_backend.models.job_request import JobRequest, JobRequestCreate, JobRequestUpdate, JobStatus, JobType
-from metta.app_backend.routes import job_routes
+from metta.app_backend.models.container_images import ContainerImage, ContainerImageId, ContainerImageStatus
+from metta.app_backend.models.job_request import (
+    JobPolicyVersion,
+    JobRequest,
+    JobRequestCreate,
+    JobRequestUpdate,
+    JobStatus,
+    JobType,
+)
+from metta.app_backend.routes import coworld_job_payloads, job_routes
+from metta.app_backend.v2.models import Coworld
 
 
 class TestEpisodeJobRoutes:
@@ -365,3 +375,97 @@ class TestEpisodeJobRoutes:
 
         assert exc_info.value.response.status_code == 400
         assert "has no s3_path" in exc_info.value.response.json()["detail"]
+
+    def test_create_coworld_job_hydrates_runtime_payload(
+        self, stats_client: StatsClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(
+            coworld_job_payloads,
+            "_artifacts_registry",
+            lambda: "123456789012.dkr.ecr.us-east-1.amazonaws.com",
+        )
+
+        async def create_coworld_image() -> tuple[str, ContainerImageId]:
+            async with db_session() as session:
+                coworld = Coworld(
+                    user_id="regular@example.com",
+                    name=f"paintarena-{uuid4()}",
+                    version="0.1.0",
+                    manifest={
+                        "game": {
+                            "runnable": {
+                                "type": "game",
+                                "image": "123456789012.dkr.ecr.us-east-1.amazonaws.com/cogames/game@sha256:digest",
+                                "run": ["python", "/app/game/server.py"],
+                            },
+                            "results_schema": {"type": "object"},
+                        }
+                    },
+                    manifest_hash=f"sha256:{uuid4().hex}",
+                    size_bytes=123,
+                )
+                image = ContainerImage(
+                    user_id="regular@example.com",
+                    name="paintarena-player",
+                    version=1,
+                    ecr_repository="cogames/regular-example.com-3340bcead57d/paintarena-player",
+                    ecr_tag="v1",
+                    image_digest="sha256:player-digest",
+                    status=ContainerImageStatus.READY,
+                )
+                session.add(coworld)
+                session.add(image)
+                await session.commit()
+                await session.refresh(coworld)
+                await session.refresh(image)
+                return str(coworld.coworld_id), image.container_image_id
+
+        coworld_id, image_id = asyncio.run(create_coworld_image())
+        policy_id = stats_client.create_policy(f"paintarena-policy-{uuid4()}").id
+        policy_version_id = stats_client.create_policy_version(
+            policy_id,
+            policy_spec={},
+            attributes={"kind": "docker-img", "run": ["python", "/app/player/player.py"], "env": {"ROLE": "painter"}},
+            container_image_id=image_id,
+        ).id
+
+        job_ids = stats_client.create_jobs(
+            [
+                JobRequestCreate(
+                    job_type=JobType.coworld_episode,
+                    job={
+                        "coworld_id": coworld_id,
+                        "policy_version_ids": [str(policy_version_id)],
+                        "game_config": {"width": 12, "height": 8},
+                        "player_initial_params": [{"team": 0}],
+                        "episode_tags": {"smoke": "true"},
+                    },
+                )
+            ]
+        )
+
+        stored_job = stats_client.get_job(job_ids[0])
+        assert "policy_version_ids" not in stored_job.job
+        assert stored_job.job["coworld_id"] == coworld_id
+        assert stored_job.job["game_config"] == {"width": 12, "height": 8}
+        assert stored_job.job["policy_names"][0].startswith("paintarena-policy-")
+        assert stored_job.job["players"] == [
+            {
+                "type": "player",
+                "image": (
+                    "123456789012.dkr.ecr.us-east-1.amazonaws.com/"
+                    "cogames/regular-example.com-3340bcead57d/paintarena-player@sha256:player-digest"
+                ),
+                "run": ["python", "/app/player/player.py"],
+                "env": {"ROLE": "painter"},
+                "initial_params": {"team": 0},
+            }
+        ]
+
+        async def load_job_policy_versions() -> list[JobPolicyVersion]:
+            async with db_session(read_only=True) as session:
+                rows = await session.execute(select(JobPolicyVersion).where(JobPolicyVersion.job_id == job_ids[0]))
+                return list(rows.scalars().all())
+
+        job_policy_versions = asyncio.run(load_job_policy_versions())
+        assert [(jpv.position, jpv.policy_version_id) for jpv in job_policy_versions] == [(0, policy_version_id)]

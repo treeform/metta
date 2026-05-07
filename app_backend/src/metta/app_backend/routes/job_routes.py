@@ -52,6 +52,11 @@ from metta.app_backend.otel.job_metrics import get_job_metrics
 from metta.app_backend.queries import policy_queries
 from metta.app_backend.queries.episode_stats import PolicyVersionSummary, compute_episode_stats
 from metta.app_backend.route_logger import timed_http_handler
+from metta.app_backend.routes.coworld_job_payloads import (
+    ResolvedJobPolicy,
+    hydrate_coworld_episode_job_payload,
+    load_coworld_job_policy_versions,
+)
 from metta.app_backend.user_data import Ownable, fill_user_data
 
 logger = logging.getLogger(__name__)
@@ -138,8 +143,8 @@ VALID_TRANSITIONS = {
 }
 
 
-async def _resolve_policy_uris(policy_uris: list[str]) -> list[tuple[int, UUID, str, str]]:
-    resolved: list[tuple[int, UUID, str, str]] = []
+async def _resolve_policy_uris(policy_uris: list[str]) -> list[ResolvedJobPolicy]:
+    resolved: list[ResolvedJobPolicy] = []
     for i, uri in enumerate(policy_uris):
         if not uri.startswith("metta://"):
             raise HTTPException(status_code=400, detail=f"Only metta:// policy URIs are supported, got: {uri}")
@@ -147,7 +152,14 @@ async def _resolve_policy_uris(policy_uris: list[str]) -> list[tuple[int, UUID, 
         if not pv.s3_path:
             raise HTTPException(status_code=400, detail=f"Policy version {pv.id} has no s3_path")
         s3_key = urlparse(pv.s3_path).path.lstrip("/")
-        resolved.append((i, pv.id, s3_key, _format_policy_version_name(pv.policy.name, pv.version)))
+        resolved.append(
+            ResolvedJobPolicy(
+                position=i,
+                policy_version_id=pv.id,
+                s3_key=s3_key,
+                policy_name=_format_policy_version_name(pv.policy.name, pv.version),
+            )
+        )
     return resolved
 
 
@@ -310,22 +322,29 @@ def create_job_router() -> APIRouter:
 
         await _validate_episode_runner_images([job for _, job in jobs_to_create])
 
-        # Resolve metta:// policy URIs -> (position, policy_version_id, s3_key, display_name)
-        job_resolved_by_position: dict[int, list[tuple[int, UUID, str, str]]] = {}
+        # Resolve external job references into the runtime payload and stored JobPolicyVersion rows.
+        job_payload_by_position: dict[int, dict[str, Any]] = {}
+        job_resolved_by_position: dict[int, list[ResolvedJobPolicy]] = {}
         for position, job_create in jobs_to_create:
-            policy_uris = job_create.job.get("policy_uris", [])
-            job_resolved_by_position[position] = await _resolve_policy_uris(policy_uris) if policy_uris else []
+            if job_create.job_type == JobType.coworld_episode:
+                job_payload, resolved = await hydrate_coworld_episode_job_payload(job_create.job)
+                job_payload_by_position[position] = job_payload
+                job_resolved_by_position[position] = resolved
+            else:
+                policy_uris = job_create.job.get("policy_uris", [])
+                job_payload_by_position[position] = dict(job_create.job)
+                job_resolved_by_position[position] = await _resolve_policy_uris(policy_uris) if policy_uris else []
 
         # Create all jobs in db as pending. The idempotency index arbitrates concurrent requests.
-        inserted_jobs: list[tuple[int, JobRequest, list[tuple[int, UUID, str, str]]]] = []
+        inserted_jobs: list[tuple[int, JobRequest, list[ResolvedJobPolicy]]] = []
         conflicted_idempotency_keys: set[str] = set()
         async with db_session() as session:
             for position, job_create in jobs_to_create:
                 resolved = job_resolved_by_position[position]
-                job_payload = dict(job_create.job)
+                job_payload = dict(job_payload_by_position[position])
                 if resolved:
                     job_payload["policy_names"] = [
-                        policy_name for _, _, _, policy_name in sorted(resolved, key=lambda item: item[0])
+                        policy.policy_name for policy in sorted(resolved, key=lambda item: item.position)
                     ]
                 key = job_create.idempotency_key
                 inserted_id = (
@@ -353,12 +372,12 @@ def create_job_router() -> APIRouter:
                 db_job = (await session.execute(select(JobRequest).where(JobRequest.id == inserted_id))).scalar_one()
                 inserted_jobs.append((position, db_job, resolved))
 
-                for policy_position, pv_id, _, _ in resolved:
+                for policy in resolved:
                     session.add(
                         JobPolicyVersion(
                             job_id=db_job.id,
-                            position=policy_position,
-                            policy_version_id=pv_id,
+                            position=policy.position,
+                            policy_version_id=policy.policy_version_id,
                         )
                     )
 
@@ -388,8 +407,8 @@ def create_job_router() -> APIRouter:
                     position,
                     j.id,
                     j,
-                    {pos: key for pos, _, key, _ in resolved},
-                    {pos: pv_id for pos, pv_id, _, _ in resolved},
+                    {policy.position: policy.s3_key for policy in resolved},
+                    {policy.position: policy.policy_version_id for policy in resolved},
                 )
                 for position, j, resolved in inserted_jobs
             ]
@@ -400,15 +419,18 @@ def create_job_router() -> APIRouter:
         recovery_positions_by_id = {job.id: position for position, job in recovery_jobs_by_position.items()}
         recovery_job_data = []
         for job in pending_recovery_jobs:
-            policy_uris = job.job.get("policy_uris", [])
-            resolved = await _resolve_policy_uris(policy_uris) if policy_uris else []
+            if job.job_type == JobType.coworld_episode:
+                resolved = await load_coworld_job_policy_versions(job.id)
+            else:
+                policy_uris = job.job.get("policy_uris", [])
+                resolved = await _resolve_policy_uris(policy_uris) if policy_uris else []
             recovery_job_data.append(
                 (
                     recovery_positions_by_id[job.id],
                     job.id,
                     job,
-                    {pos: key for pos, _, key, _ in resolved},
-                    {pos: pv_id for pos, pv_id, _, _ in resolved},
+                    {policy.position: policy.s3_key for policy in resolved},
+                    {policy.position: policy.policy_version_id for policy in resolved},
                 )
             )
         recovery_job_ids = {job.id for job in pending_recovery_jobs}

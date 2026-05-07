@@ -24,6 +24,30 @@ def _make_job_request() -> JobRequest:
     )
 
 
+def _make_coworld_job_request() -> JobRequest:
+    return JobRequest(
+        id=uuid4(),
+        job_type=JobType.coworld_episode,
+        job={
+            "coworld_id": "cow_11111111-1111-1111-1111-111111111111",
+            "manifest": {
+                "game": {
+                    "runnable": {
+                        "type": "game",
+                        "image": "paintarena:latest",
+                        "run": ["python", "/app/game/server.py"],
+                    },
+                    "results_schema": {"type": "object"},
+                }
+            },
+            "game_config": {"width": 12, "height": 8},
+            "players": [{"image": "paintarena:latest", "run": ["python", "/app/player/player.py"]}],
+            "episode_tags": {},
+        },
+        user_id="test-user",
+    )
+
+
 def test_create_episode_job_presigns_runner_artifacts(monkeypatch, mock_k8s_client):
     monkeypatch.setenv("POLICY_S3_BUCKET", "observatory-private")
     monkeypatch.setenv("EVAL_S3_BUCKET", "observatory-private")
@@ -80,6 +104,62 @@ def test_create_episode_job_treats_existing_k8s_job_as_dispatched(monkeypatch, m
     assert dispatcher.create_episode_job(job, policy_s3_keys={0: "cogames/submissions/policy.zip"}) == (
         f"job-{job.id.hex[:8]}"
     )
+
+
+def test_create_coworld_episode_job_builds_single_runner_pod(monkeypatch, mock_k8s_client):
+    monkeypatch.setenv("EVAL_S3_BUCKET", "observatory-private")
+    monkeypatch.setenv("EPISODE_RUNNER_IMAGE", "episode-runner:latest")
+    get_dispatch_config.cache_clear()
+
+    s3_client = MagicMock()
+    monkeypatch.setattr(dispatcher.boto3, "client", lambda *args, **kwargs: s3_client)
+    monkeypatch.setattr(
+        dispatcher,
+        "presign_operation",
+        lambda operation, bucket, key, expiration, presign_client: f"presigned://{operation}/{bucket}/{key}",
+    )
+    job = _make_coworld_job_request()
+    dispatcher.create_coworld_episode_job(job)
+
+    body = mock_k8s_client.create_namespaced_job.call_args.kwargs["body"]
+    pod_spec = body.spec.template.spec
+    assert pod_spec.init_containers is None
+    assert [container.name for container in pod_spec.containers] == ["coworld-runner"]
+    runner = pod_spec.containers[0]
+    assert runner.image == "episode-runner:latest"
+    assert runner.command == ["python", "-m", "cogames.coworld.executor"]
+    assert runner.security_context.privileged is True
+    assert [mount.mount_path for mount in runner.volume_mounts] == ["/coworld", "/var/lib/docker"]
+
+    put_body = json.loads(s3_client.put_object.call_args.kwargs["Body"].decode("utf-8"))
+    assert "coworld_id" not in put_body
+    assert put_body["game_config"] == {"width": 12, "height": 8}
+
+    runner_env = {env.name: env.value for env in runner.env}
+    assert runner_env["COWORLD_WORKDIR"] == "/coworld"
+    assert json.loads(runner_env["POLICY_LOG_URLS"]) == {
+        "0": f"presigned://put/observatory-private/jobs/{job.id}/policy_agent_0.txt"
+    }
+
+
+def test_create_coworld_episode_job_preserves_player_initial_params(monkeypatch, mock_k8s_client):
+    monkeypatch.setenv("EVAL_S3_BUCKET", "observatory-private")
+    monkeypatch.setenv("EPISODE_RUNNER_IMAGE", "episode-runner:latest")
+    get_dispatch_config.cache_clear()
+
+    s3_client = MagicMock()
+    monkeypatch.setattr(dispatcher.boto3, "client", lambda *args, **kwargs: s3_client)
+    monkeypatch.setattr(
+        dispatcher,
+        "presign_operation",
+        lambda operation, bucket, key, expiration, presign_client: f"presigned://{operation}/{bucket}/{key}",
+    )
+    job = _make_coworld_job_request()
+    job.job["players"][0]["initial_params"] = {"role": "painter", "temperature": 0.1}
+    dispatcher.create_coworld_episode_job(job)
+
+    put_body = json.loads(s3_client.put_object.call_args.kwargs["Body"].decode("utf-8"))
+    assert put_body["players"][0]["initial_params"] == {"role": "painter", "temperature": 0.1}
 
 
 def test_build_presign_s3_client_uses_web_identity_for_current_role(monkeypatch, tmp_path):
