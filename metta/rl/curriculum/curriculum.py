@@ -341,7 +341,7 @@ class Curriculum:
             self._task_ids.add(task_id)
 
         # Restore algorithm state
-        if self._algorithm is not None and "algorithm_state" in state:
+        if self._algorithm is not None:
             self._algorithm.load_state(state["algorithm_state"])
 
 

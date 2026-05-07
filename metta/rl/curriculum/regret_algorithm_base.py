@@ -167,10 +167,10 @@ class RegretAlgorithmBase:
 
     def load_state(self, state: dict[str, Any]) -> None:
         self.regret_tracker.load_state(state["regret_tracker"])
-        if self.task_tracker is not None and "task_tracker" in state:
+        if self.task_tracker is not None:
             self.task_tracker.load_state(state["task_tracker"])
-        self._score_cache = state.get("score_cache", {})
-        self._cache_valid_tasks = set(state.get("cache_valid_tasks", []))
+        self._score_cache = state["score_cache"]
+        self._cache_valid_tasks = set(state["cache_valid_tasks"])
         self._load_extra_state(state)
         self._stats_cache.invalidate()
 

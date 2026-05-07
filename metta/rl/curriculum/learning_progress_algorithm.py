@@ -60,10 +60,10 @@ class BidirectionalScoringState:
     @classmethod
     def from_state(cls, data: dict) -> "BidirectionalScoringState":
         return cls(
-            outcomes=data.get("outcomes", {}),
-            counter=data.get("counter", {}),
-            per_task_fast=data.get("per_task_fast", {}),
-            per_task_slow=data.get("per_task_slow", {}),
+            outcomes=data["outcomes"],
+            counter=data["counter"],
+            per_task_fast=data["per_task_fast"],
+            per_task_slow=data["per_task_slow"],
             score_cache={},
             cache_valid_tasks=set(),
         )
@@ -659,7 +659,7 @@ class LearningProgressAlgorithm:
         """Load learning progress algorithm state from checkpoint."""
         self.task_tracker.load_state(state["task_tracker"])
 
-        if "outcomes" in state:
+        if self.config.use_bidirectional:
             self._state = BidirectionalScoringState.from_state(state)
             self._ema_tracker = BidirectionalEmaTracker(
                 fast=self._state.per_task_fast,

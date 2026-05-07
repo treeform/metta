@@ -6,6 +6,7 @@ import pytest
 
 from metta.rl.curriculum.curriculum import CurriculumTask
 from metta.rl.curriculum.regret_learning_progress_algorithm import (
+    RegretBidirectionalState,
     RegretLearningProgressAlgorithm,
     RegretLearningProgressConfig,
 )
@@ -26,6 +27,27 @@ def _create_tasks(
         task_id = rng.randint(0, 1_000_000)
         task_ids.append(_register_task(algorithm, task_id))
     return task_ids
+
+
+def test_regret_bidirectional_state_rejects_legacy_key_names():
+    with pytest.raises(KeyError):
+        RegretBidirectionalState.from_state(
+            {
+                "regret_outcomes": {1: [0.2]},
+                "r_fast_by_task": {1: 0.1},
+                "r_slow_by_task": {1: 0.3},
+            }
+        )
+
+
+def test_regret_learning_progress_state_requires_task_tracker():
+    config = RegretLearningProgressConfig(use_bidirectional=False)
+    algorithm = RegretLearningProgressAlgorithm(num_tasks=1, config=config)
+    state = algorithm.get_state()
+    del state["task_tracker"]
+
+    with pytest.raises(KeyError):
+        algorithm.load_state(state)
 
 
 class TestRegretLearningProgressBidirectional:

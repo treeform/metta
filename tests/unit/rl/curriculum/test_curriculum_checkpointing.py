@@ -129,6 +129,23 @@ class TestCurriculumStateSerialization:
                 assert abs(task1.metrics.mean_score - task2.metrics.mean_score) < 1e-6
                 assert task1.metrics.num_scheduled == task2.metrics.num_scheduled
 
+    def test_curriculum_state_loading_requires_algorithm_state(self):
+        mg_config = MettaGridConfig(game=GameConfig(num_agents=4))
+        task_generator_config = SingleTaskGenerator.Config(mg_config=mg_config)
+
+        curriculum_config = CurriculumEnvConfig(
+            task_generator=task_generator_config,
+            num_active_tasks=10,
+            algorithm_config=LearningProgressConfig(),
+        )
+        curriculum = Curriculum(curriculum_config, seed=42)
+        state = curriculum.get_state()
+        del state["algorithm_state"]
+
+        restored = Curriculum(curriculum_config, seed=999)
+        with pytest.raises(KeyError):
+            restored.load_state(state)
+
     def test_learning_progress_algorithm_state(self):
         """Test LearningProgressAlgorithm state serialization."""
         # Create curriculum with learning progress algorithm

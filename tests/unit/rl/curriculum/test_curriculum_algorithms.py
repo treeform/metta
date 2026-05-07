@@ -4,6 +4,10 @@ import random
 
 import pytest
 
+from metta.rl.curriculum.cooperative_annealing_algorithm import (
+    CooperativeAnnealingAlgorithm,
+    CooperativeAnnealingConfig,
+)
 from metta.rl.curriculum.curriculum import CurriculumTask
 from metta.rl.curriculum.learning_progress_algorithm import LearningProgressAlgorithm, LearningProgressConfig
 from tests.unit.rl.curriculum.test_helpers import CurriculumTestHelper
@@ -482,3 +486,20 @@ class TestBidirectionalLearningProgressBehavior:
             "progress_smoothing should alter bidirectional scores"
         )
         assert smoothed_scores[task_id_1] < raw_scores[task_id_1], "smoothing should dampen the raw bidirectional score"
+
+
+def test_cooperative_annealing_state_roundtrip_and_required_keys():
+    config = CooperativeAnnealingConfig(mode="threshold", epochs_to_advance=2, temperature_step=0.5)
+    algorithm = CooperativeAnnealingAlgorithm(num_tasks=2, config=config)
+    algorithm.on_task_created(CurriculumTask(10, {"pool_rank": 2}))
+    algorithm.update_task_performance(10, 0.9)
+    algorithm.update_task_performance(10, 0.9)
+
+    restored = CooperativeAnnealingAlgorithm(num_tasks=2, config=config)
+    restored.load_state(algorithm.get_state())
+    assert restored.get_state() == algorithm.get_state()
+
+    incomplete_state = algorithm.get_state()
+    del incomplete_state["task_ranks"]
+    with pytest.raises(KeyError):
+        restored.load_state(incomplete_state)

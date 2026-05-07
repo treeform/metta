@@ -1,3 +1,5 @@
+import pytest
+
 from metta.sweep.schedulers.common import extract_suggestion
 from metta.sweep.schedulers.state import SchedulerState
 from tests.helpers.sweep import make_run as _run
@@ -103,6 +105,11 @@ def test_model_dump_roundtrip():
     assert restored.runs_pending_force_eval == {"p1"}
     assert restored.in_progress_suggestions == {"t1": {"lr": 0.3}}
     assert restored.runs_awaiting_persistence == {"t1": 1}
+
+
+def test_model_validate_requires_complete_state():
+    with pytest.raises(KeyError):
+        SchedulerState.model_validate({"runs_in_training": []})
 
 
 def test_extract_suggestion_reads_flattened_summary_keys():

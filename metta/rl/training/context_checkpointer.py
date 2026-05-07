@@ -83,16 +83,16 @@ class ContextCheckpointer(TrainerComponent):
                 if payload:
                     logger.info(
                         "Restoring trainer state from epoch=%s agent_step=%s",
-                        payload.get("epoch"),
-                        payload.get("agent_step"),
+                        payload["epoch"],
+                        payload["agent_step"],
                     )
 
         payload = self._distributed.broadcast_from_master(payload)
         if payload is None:
             return
 
-        restored_epoch = int(payload.get("epoch", 0))
-        context.agent_step = int(payload.get("agent_step", 0))
+        restored_epoch = int(payload["epoch"])
+        context.agent_step = int(payload["agent_step"])
         context.epoch = restored_epoch
         self._latest_saved_epoch = restored_epoch
 
@@ -130,12 +130,10 @@ class ContextCheckpointer(TrainerComponent):
             context.curriculum.load_state(curriculum_state)
             logger.info("Successfully restored curriculum state")
 
-        loss_states = payload.get("loss_states") or {}
+        loss_states = payload["loss_states"] if context.losses else {}
         context.state.loss_states = loss_states
         for name, loss in context.losses.items():
-            stored = loss_states.get(name)
-            if stored is None:
-                continue
+            stored = loss_states[name]
             stored, dropped_state_keys = _drop_stale_per_agent_loss_state(stored, total_agents=total_agents)
             if dropped_state_keys:
                 logger.warning(

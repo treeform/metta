@@ -105,12 +105,12 @@ class SchedulerState:
     @classmethod
     def model_validate(cls, data: dict[str, Any]) -> "SchedulerState":
         return cls(
-            runs_in_training=set(data.get("runs_in_training", [])),
-            runs_in_eval=set(data.get("runs_in_eval", [])),
-            runs_completed=set(data.get("runs_completed", [])),
-            runs_pending_force_eval=set(data.get("runs_pending_force_eval", [])),
-            in_progress_suggestions=dict(data.get("in_progress_suggestions", {})),
-            runs_awaiting_persistence=dict(data.get("runs_awaiting_persistence", {})),
+            runs_in_training=set(data["runs_in_training"]),
+            runs_in_eval=set(data["runs_in_eval"]),
+            runs_completed=set(data["runs_completed"]),
+            runs_pending_force_eval=set(data["runs_pending_force_eval"]),
+            in_progress_suggestions=dict(data["in_progress_suggestions"]),
+            runs_awaiting_persistence=dict(data["runs_awaiting_persistence"]),
         )
 
     def _mark_training(self, run_id: str) -> None:

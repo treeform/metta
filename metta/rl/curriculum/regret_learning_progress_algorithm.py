@@ -39,9 +39,9 @@ class RegretBidirectionalState:
     @classmethod
     def from_state(cls, data: dict) -> "RegretBidirectionalState":
         return cls(
-            outcomes=data.get("outcomes", data.get("regret_outcomes", {})),
-            per_task_fast=dict(data.get("per_task_fast") or data.get("r_fast_by_task") or {}),
-            per_task_slow=dict(data.get("per_task_slow") or data.get("r_slow_by_task") or {}),
+            outcomes=data["outcomes"],
+            per_task_fast=dict(data["per_task_fast"]),
+            per_task_slow=dict(data["per_task_slow"]),
         )
 
 
@@ -213,7 +213,7 @@ class RegretLearningProgressAlgorithm(RegretAlgorithmBase):
         return self._state.get_state()
 
     def _load_extra_state(self, state: dict[str, Any]) -> None:
-        if "outcomes" not in state and "regret_outcomes" not in state:
+        if not self.config.use_bidirectional:
             return
         self._state = RegretBidirectionalState.from_state(state)
         self._ema_tracker = BidirectionalEmaTracker(

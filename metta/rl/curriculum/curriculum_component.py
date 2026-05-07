@@ -50,7 +50,7 @@ class CurriculumComponent(TrainerComponent):
         payload = stats_reporter.get_latest_payload()
         if payload is None:
             return None
-        return payload.get(self._feedback_metric)
+        return payload[self._feedback_metric]
 
     @abstractmethod
     def _apply_task(self, task: CurriculumTask) -> None: ...

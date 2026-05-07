@@ -1,8 +1,31 @@
 """Tests for FictitiousCoplayConfig."""
 
-from metta.rl.curriculum.curriculum_component import PolicyPoolComponent
+from types import SimpleNamespace
+
+import pytest
+
+from metta.rl.curriculum.curriculum_component import CurriculumComponent, PolicyPoolComponent
 from metta.rl.curriculum.fictitious_coplay import FictitiousCoplayConfig
 from metta.rl.curriculum.pool_source import LeaderboardSource
+from metta.rl.curriculum.types import CurriculumTask
+
+
+class _MetricCurriculum:
+    def get_task(self) -> CurriculumTask:
+        return CurriculumTask(1, {})
+
+
+class _StatsReporter:
+    def __init__(self, payload):
+        self._payload = payload
+
+    def get_latest_payload(self):
+        return self._payload
+
+
+class _MetricComponent(CurriculumComponent):
+    def _apply_task(self, task: CurriculumTask) -> None:
+        pass
 
 
 class TestFictitiousCoplayConfig:
@@ -28,3 +51,11 @@ class TestFictitiousCoplayConfig:
         component = components[0]
         assert isinstance(component, PolicyPoolComponent)
         assert component._feedback_metric == "env_collective/cogs/aligned.junction.held"
+
+
+def test_curriculum_component_requires_configured_feedback_metric() -> None:
+    component = _MetricComponent(_MetricCurriculum(), "episode_return", "test")
+    component.register(SimpleNamespace(stats_reporter=_StatsReporter({"other_metric": 1.0})))
+
+    with pytest.raises(KeyError):
+        component._read_metric()

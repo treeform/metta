@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from metta.rl.curriculum.learning_progress_algorithm import (
+    BidirectionalScoringState,
     LearningProgressAlgorithm,
     LearningProgressConfig,
 )
@@ -10,6 +11,16 @@ from metta.rl.curriculum.learning_progress_algorithm import (
 def make_algorithm(progress_smoothing: float) -> LearningProgressAlgorithm:
     config = LearningProgressConfig(progress_smoothing=progress_smoothing)
     return LearningProgressAlgorithm(num_tasks=3, config=config)
+
+
+def test_bidirectional_scoring_state_requires_canonical_keys():
+    with pytest.raises(KeyError):
+        BidirectionalScoringState.from_state(
+            {
+                "outcomes": {1: [0.2]},
+                "per_task_fast": {1: 0.1},
+            }
+        )
 
 
 def test_scalar_and_vector_reweight_match_across_range():

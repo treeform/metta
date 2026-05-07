@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from types import SimpleNamespace
 
+import pytest
 import torch
 
 from metta.rl.training.context_checkpointer import ContextCheckpointer
@@ -129,6 +130,68 @@ def test_context_checkpointer_restore_keeps_matching_avg_reward() -> None:
     assert torch.equal(context.state.avg_reward, avg_reward)
     assert context.epoch == 7
     assert context.agent_step == 1234
+
+
+@pytest.mark.parametrize("missing_key", ["epoch", "agent_step"])
+def test_context_checkpointer_restore_requires_progress_keys(missing_key: str) -> None:
+    payload = {
+        "epoch": 7,
+        "agent_step": 1234,
+        "avg_reward": torch.arange(8, dtype=torch.float32),
+    }
+    del payload[missing_key]
+    context, _stopwatch, _curriculum = _make_context(
+        total_agents=8,
+        default_avg_reward=torch.full((8,), torch.nan, dtype=torch.float32),
+    )
+    checkpointer = ContextCheckpointer(
+        checkpoint_manager=_FakeCheckpointManager(payload),
+        distributed_helper=_FakeDistributed(),
+    )
+
+    with pytest.raises(KeyError):
+        checkpointer.restore(context)
+
+
+def test_context_checkpointer_restore_requires_loss_states_for_registered_losses() -> None:
+    payload = {
+        "epoch": 7,
+        "agent_step": 1234,
+        "avg_reward": torch.arange(8, dtype=torch.float32),
+    }
+    context, _stopwatch, _curriculum = _make_context(
+        total_agents=8,
+        default_avg_reward=torch.full((8,), torch.nan, dtype=torch.float32),
+    )
+    context.losses = {"diff_horde": _FakeLoss()}
+    checkpointer = ContextCheckpointer(
+        checkpoint_manager=_FakeCheckpointManager(payload),
+        distributed_helper=_FakeDistributed(),
+    )
+
+    with pytest.raises(KeyError):
+        checkpointer.restore(context)
+
+
+def test_context_checkpointer_restore_requires_each_registered_loss_state() -> None:
+    payload = {
+        "epoch": 7,
+        "agent_step": 1234,
+        "avg_reward": torch.arange(8, dtype=torch.float32),
+        "loss_states": {},
+    }
+    context, _stopwatch, _curriculum = _make_context(
+        total_agents=8,
+        default_avg_reward=torch.full((8,), torch.nan, dtype=torch.float32),
+    )
+    context.losses = {"diff_horde": _FakeLoss()}
+    checkpointer = ContextCheckpointer(
+        checkpoint_manager=_FakeCheckpointManager(payload),
+        distributed_helper=_FakeDistributed(),
+    )
+
+    with pytest.raises(KeyError):
+        checkpointer.restore(context)
 
 
 def test_context_checkpointer_restore_drops_geometry_dependent_loss_state(caplog) -> None:

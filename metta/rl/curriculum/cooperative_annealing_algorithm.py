@@ -160,8 +160,8 @@ class CooperativeAnnealingAlgorithm:
         }
 
     def load_state(self, state: dict[str, Any]) -> None:
-        self._performance_history = state.get("performance_history", [])
-        self._max_temperature_seen = state.get("max_temperature_seen", self.config.min_temperature)
-        self._current_threshold_temperature = state.get("current_threshold_temperature", self.config.min_temperature)
-        self._consecutive_mastery_epochs = state.get("consecutive_mastery_epochs", 0)
-        self._task_ranks = {int(k): v for k, v in state.get("task_ranks", {}).items()}
+        self._performance_history = state["performance_history"]
+        self._max_temperature_seen = state["max_temperature_seen"]
+        self._current_threshold_temperature = state["current_threshold_temperature"]
+        self._consecutive_mastery_epochs = state["consecutive_mastery_epochs"]
+        self._task_ranks = {int(k): v for k, v in state["task_ranks"].items()}
