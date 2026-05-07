@@ -9,7 +9,7 @@ from tensordict import TensorDict
 from torch import Tensor
 
 from glp.core.loss import Loss, LossConfig, LossStepResult, LossTrainInput, ReplayFieldSpec
-from glp.core.protocols import TrainingContext
+from glp.core.protocols import ReplayBuffer, TrainingContext
 from glp.ppo.advantage import compute_advantage, compute_delta_lambda
 from glp.ppo.diff_horde import diff_horde_delta_lambda, diff_horde_update_phi_bar_agents_
 
@@ -143,19 +143,62 @@ class PPOCriticLoss(Loss):
         _ = context
         minibatch = step.minibatch_td
         if minibatch.batch_size.numel() == 0:
-            return LossStepResult(loss=self._zero(), shared_td=step.shared_td)
+            return LossStepResult(
+                loss=torch.tensor(0.0, device=self.device, dtype=torch.float32),
+                shared_td=step.shared_td,
+            )
 
-        self._ensure_advantages_pg(step)
+        if self.cfg.advantages_pg_key not in step.shared_td:
+            if self.cfg.critic_update == "gtd_lambda":
+                new_values_for_adv = step.train_td[self.cfg.values_key]
+                if new_values_for_adv.dim() == 3 and new_values_for_adv.shape[-1] == 1:
+                    new_values_for_adv = new_values_for_adv.squeeze(-1)
+                new_values_for_adv = new_values_for_adv.reshape(minibatch[self.cfg.values_key].shape)
+
+                centered_rewards = minibatch[self.cfg.rewards_key] - minibatch[self.cfg.reward_baseline_key]
+                episode_boundaries = torch.logical_or(
+                    minibatch[self.cfg.dones_key] > 0.5, minibatch[self.cfg.truncateds_key] > 0.5
+                ).to(dtype=minibatch[self.cfg.dones_key].dtype)
+                step.shared_td[self.cfg.advantages_pg_key] = compute_delta_lambda(
+                    values=new_values_for_adv,
+                    rewards=centered_rewards,
+                    dones=episode_boundaries,
+                    gamma=float(self.cfg.gamma),
+                    gae_lambda=float(self.cfg.gae_lambda),
+                )
+            else:
+                values_for_adv = minibatch[self.cfg.values_key]
+                if values_for_adv.dim() > 2:
+                    values_for_adv = values_for_adv.mean(dim=-1)
+
+                if self.cfg.importance_sampling_ratio_key in step.shared_td:
+                    importance_sampling_ratio = step.shared_td[self.cfg.importance_sampling_ratio_key]
+                else:
+                    importance_sampling_ratio = torch.ones_like(values_for_adv)
+
+                with torch.no_grad():
+                    centered_rewards = minibatch[self.cfg.rewards_key] - minibatch[self.cfg.reward_baseline_key]
+                    episode_boundaries = torch.logical_or(
+                        minibatch[self.cfg.dones_key] > 0.5, minibatch[self.cfg.truncateds_key] > 0.5
+                    ).to(dtype=minibatch[self.cfg.dones_key].dtype)
+                    step.shared_td[self.cfg.advantages_pg_key] = compute_advantage(
+                        values_for_adv,
+                        centered_rewards,
+                        episode_boundaries,
+                        importance_sampling_ratio,
+                        step.shared_td[self.cfg.advantages_key].clone(),
+                        float(self.cfg.gamma),
+                        float(self.cfg.gae_lambda),
+                        self.device,
+                        float(self.cfg.vtrace_rho_clip),
+                        float(self.cfg.vtrace_c_clip),
+                    )
+                    minibatch[self.cfg.returns_key] = (
+                        values_for_adv + step.shared_td[self.cfg.advantages_pg_key]
+                    ).detach()
 
         old_values: Tensor = minibatch[self.cfg.values_key]
         if self.cfg.critic_update == "gtd_lambda":
-            if self.replay is None:
-                raise RuntimeError("PPOCriticLoss requires an attached replay buffer")
-            if step.indices is None:
-                raise RuntimeError("PPOCriticLoss requires LossTrainInput.indices to update replay values")
-            if self.cfg.h_values_key not in step.train_td:
-                raise RuntimeError(f"Policy must output '{self.cfg.h_values_key}' for critic_update='gtd_lambda'")
-
             new_values = step.train_td[self.cfg.values_key].reshape(old_values.shape)
             h_values = step.train_td[self.cfg.h_values_key]
             if h_values.dim() == 3 and h_values.shape[-1] == 1:
@@ -168,11 +211,7 @@ class PPOCriticLoss(Loss):
             truncateds_bt = minibatch[self.cfg.truncateds_key].reshape(old_values.shape)
             resets_bt = torch.logical_or(dones_bt > 0.5, truncateds_bt > 0.5).to(dtype=new_values.dtype)
 
-            rho_bt = step.shared_td.get(self.cfg.importance_sampling_ratio_key, None)
-            if rho_bt is None:
-                raise RuntimeError(
-                    f"TD(λ) off-policy correction requires shared_td['{self.cfg.importance_sampling_ratio_key}']"
-                )
+            rho_bt = step.shared_td[self.cfg.importance_sampling_ratio_key]
             rho_bt = rho_bt.reshape(old_values.shape).detach()
 
             metrics: dict[str, float] = {}
@@ -208,7 +247,10 @@ class PPOCriticLoss(Loss):
             l2_sum = torch.tensor(0.0, device=critic_loss.device, dtype=critic_loss.dtype)
             l2_count = 0
             if self.cfg.beta > 0:
-                for param in self._aux_module_parameters():
+                aux_module = getattr(self.policy, "gtd_aux", None)
+                if aux_module is None:
+                    aux_module = self.policy.components["gtd_aux"]
+                for param in aux_module.parameters():
                     l2_sum = l2_sum + (param * param).sum()
                     l2_count += int(param.numel())
             l2 = l2_sum / max(l2_count, 1)
@@ -227,50 +269,35 @@ class PPOCriticLoss(Loss):
                 },
                 batch_size=minibatch.batch_size,
             )
-            self.replay.update(step.indices[:, 0], update_td)
+            cast(ReplayBuffer, self.replay).update(cast(Tensor, step.indices)[:, 0], update_td)
 
             return LossStepResult(loss=total, shared_td=step.shared_td, metrics=metrics)
 
-        advantages_mb = cast(
-            Tensor,
-            step.shared_td.get(self.cfg.advantages_pg_key, step.shared_td[self.cfg.advantages_key]),
-        )
+        advantages_mb = step.shared_td[self.cfg.advantages_pg_key]
         returns = advantages_mb + minibatch[self.cfg.values_key]
         minibatch[self.cfg.returns_key] = returns
 
-        newvalue_reshaped: Tensor | None = None
-        newvalue: Tensor | None = None
-        if self.cfg.values_key in step.train_td:
-            newvalue = cast(Tensor, step.train_td[self.cfg.values_key])
-            newvalue_reshaped = newvalue.view(returns.shape)
-
-        if newvalue_reshaped is not None:
-            if self.cfg.clip_vloss:
-                v_loss_unclipped = (newvalue_reshaped - returns) ** 2
-                vf_clip_coef = float(self.cfg.vf_clip_coef)
-                v_clipped = old_values + torch.clamp(newvalue_reshaped - old_values, -vf_clip_coef, vf_clip_coef)
-                v_loss_clipped = (v_clipped - returns) ** 2
-                v_loss_vec = 0.5 * torch.max(v_loss_unclipped, v_loss_clipped)
-            else:
-                v_loss_vec = 0.5 * ((newvalue_reshaped - returns) ** 2)
-
-            v_loss = v_loss_vec.mean()
-            step.shared_td["ppo_val_loss_vec"] = v_loss_vec
-
-            if self.replay is None:
-                raise RuntimeError("PPOCriticLoss requires an attached replay buffer")
-            if step.indices is None:
-                raise RuntimeError("PPOCriticLoss requires LossTrainInput.indices to update replay values")
-
-            update_td = TensorDict(
-                {
-                    self.cfg.values_key: newvalue.view(minibatch[self.cfg.values_key].shape).detach(),
-                },
-                batch_size=minibatch.batch_size,
-            )
-            self.replay.update(step.indices[:, 0], update_td)
+        newvalue: Tensor = step.train_td[self.cfg.values_key]
+        newvalue_reshaped = newvalue.view(returns.shape)
+        if self.cfg.clip_vloss:
+            v_loss_unclipped = (newvalue_reshaped - returns) ** 2
+            vf_clip_coef = float(self.cfg.vf_clip_coef)
+            v_clipped = old_values + torch.clamp(newvalue_reshaped - old_values, -vf_clip_coef, vf_clip_coef)
+            v_loss_clipped = (v_clipped - returns) ** 2
+            v_loss_vec = 0.5 * torch.max(v_loss_unclipped, v_loss_clipped)
         else:
-            v_loss = 0.5 * ((old_values - returns) ** 2).mean()
+            v_loss_vec = 0.5 * ((newvalue_reshaped - returns) ** 2)
+
+        v_loss = v_loss_vec.mean()
+        step.shared_td["ppo_val_loss_vec"] = v_loss_vec
+
+        update_td = TensorDict(
+            {
+                self.cfg.values_key: newvalue.view(minibatch[self.cfg.values_key].shape).detach(),
+            },
+            batch_size=minibatch.batch_size,
+        )
+        cast(ReplayBuffer, self.replay).update(cast(Tensor, step.indices)[:, 0], update_td)
 
         v_loss = v_loss * float(self.cfg.vf_coef)
         return LossStepResult(
@@ -278,73 +305,3 @@ class PPOCriticLoss(Loss):
             shared_td=step.shared_td,
             metrics={"value_loss": float(v_loss.item())},
         )
-
-    def _ensure_advantages_pg(self, step: LossTrainInput) -> None:
-        if self.cfg.advantages_pg_key in step.shared_td:
-            return
-
-        minibatch = step.minibatch_td
-        if self.cfg.critic_update == "gtd_lambda":
-            if self.cfg.values_key not in minibatch:
-                raise RuntimeError(f"delta_lambda advantages require minibatch['{self.cfg.values_key}']")
-
-            new_values = step.train_td[self.cfg.values_key]
-            if new_values.dim() == 3 and new_values.shape[-1] == 1:
-                new_values = new_values.squeeze(-1)
-            new_values = new_values.reshape(minibatch[self.cfg.values_key].shape)
-
-            centered_rewards = minibatch[self.cfg.rewards_key] - minibatch[self.cfg.reward_baseline_key]
-            episode_boundaries = torch.logical_or(
-                minibatch[self.cfg.dones_key] > 0.5, minibatch[self.cfg.truncateds_key] > 0.5
-            ).to(dtype=minibatch[self.cfg.dones_key].dtype)
-            step.shared_td[self.cfg.advantages_pg_key] = compute_delta_lambda(
-                values=new_values,
-                rewards=centered_rewards,
-                dones=episode_boundaries,
-                gamma=float(self.cfg.gamma),
-                gae_lambda=float(self.cfg.gae_lambda),
-            )
-            return
-
-        values_for_adv = minibatch[self.cfg.values_key] if self.cfg.values_key in minibatch else None
-        if values_for_adv is not None:
-            if values_for_adv.dim() > 2:
-                values_for_adv = values_for_adv.mean(dim=-1)
-
-            importance_sampling_ratio = step.shared_td.get(self.cfg.importance_sampling_ratio_key, None)
-            if importance_sampling_ratio is None:
-                importance_sampling_ratio = torch.ones_like(values_for_adv)
-
-            with torch.no_grad():
-                centered_rewards = minibatch[self.cfg.rewards_key] - minibatch[self.cfg.reward_baseline_key]
-                episode_boundaries = torch.logical_or(
-                    minibatch[self.cfg.dones_key] > 0.5, minibatch[self.cfg.truncateds_key] > 0.5
-                ).to(dtype=minibatch[self.cfg.dones_key].dtype)
-                step.shared_td[self.cfg.advantages_pg_key] = compute_advantage(
-                    values_for_adv,
-                    centered_rewards,
-                    episode_boundaries,
-                    importance_sampling_ratio,
-                    step.shared_td[self.cfg.advantages_key].clone(),
-                    float(self.cfg.gamma),
-                    float(self.cfg.gae_lambda),
-                    self.device,
-                    float(self.cfg.vtrace_rho_clip),
-                    float(self.cfg.vtrace_c_clip),
-                )
-                minibatch[self.cfg.returns_key] = (values_for_adv + step.shared_td[self.cfg.advantages_pg_key]).detach()
-            return
-
-        step.shared_td[self.cfg.advantages_pg_key] = step.shared_td[self.cfg.advantages_key]
-
-    def _aux_module_parameters(self) -> tuple[Tensor, ...]:
-        aux_module = getattr(self.policy, "gtd_aux", None)
-        components = getattr(self.policy, "components", None)
-        if aux_module is None and components is not None:
-            aux_module = components.get("gtd_aux", None)
-        if aux_module is None:
-            return ()
-        return tuple(aux_module.parameters())
-
-    def _zero(self) -> Tensor:
-        return torch.tensor(0.0, device=self.device, dtype=torch.float32)

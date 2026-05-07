@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import cast
+
 import torch
 import torch.nn as nn
 from pydantic import Field
@@ -7,7 +9,7 @@ from tensordict import TensorDict
 from torch import Tensor
 
 from glp.core.loss import Loss, LossConfig, LossStepResult, LossTrainInput, ReplayFieldSpec
-from glp.core.protocols import TrainingContext
+from glp.core.protocols import ReplayBuffer, TrainingContext
 from glp.ppo.advantage import normalize_advantage_distributed
 
 __all__ = ["PPOActorLoss", "PPOActorLossConfig"]
@@ -82,25 +84,15 @@ class PPOActorLoss(Loss):
         _ = context
         minibatch = step.minibatch_td
         if minibatch.batch_size.numel() == 0:
-            return LossStepResult(loss=self._zero(), shared_td=step.shared_td)
+            return LossStepResult(
+                loss=torch.tensor(0.0, device=self.device, dtype=torch.float32),
+                shared_td=step.shared_td,
+            )
 
         stop_update_epoch = False
         if step.scalars.mb_idx > 0 and self.cfg.target_kl is not None and self._epoch_kl_count > 0:
             avg_kl = self._epoch_kl_sum / self._epoch_kl_count
             stop_update_epoch = avg_kl > float(self.cfg.target_kl)
-
-        if self.cfg.log_prob_key not in minibatch:
-            raise RuntimeError(
-                f"PPOActor[{self.cfg.actor_name}] expected minibatch['{self.cfg.log_prob_key}'], but it was missing."
-            )
-        if self.cfg.log_prob_key not in step.train_td:
-            raise RuntimeError(
-                f"PPOActor[{self.cfg.actor_name}] expected policy_td['{self.cfg.log_prob_key}'], but it was missing."
-            )
-        if self.cfg.entropy_key not in step.train_td:
-            raise RuntimeError(
-                f"PPOActor[{self.cfg.actor_name}] expected policy_td['{self.cfg.entropy_key}'], but it was missing."
-            )
 
         old_logprob: Tensor = minibatch[self.cfg.log_prob_key]
         new_logprob = step.train_td[self.cfg.log_prob_key].reshape(old_logprob.shape)
@@ -140,16 +132,11 @@ class PPOActorLoss(Loss):
         entropy_loss = entropy.mean()
         total_loss = float(self.cfg.loss_coef) * pg_loss - float(self.cfg.ent_coef) * entropy_loss
 
-        if self.replay is None:
-            raise RuntimeError("PPOActorLoss requires an attached replay buffer")
-        if step.indices is None:
-            raise RuntimeError("PPOActorLoss requires LossTrainInput.indices to update replay ratios")
-
         update_td = TensorDict(
             {self.cfg.replay_ratio_key: importance_sampling_ratio.detach()},
             batch_size=minibatch.batch_size,
         )
-        self.replay.update(step.indices[:, 0], update_td)
+        cast(ReplayBuffer, self.replay).update(cast(Tensor, step.indices)[:, 0], update_td)
 
         approx_kl_value = float(approx_kl.item())
         self._epoch_kl_sum += approx_kl_value
@@ -168,6 +155,3 @@ class PPOActorLoss(Loss):
             },
             stop_update_epoch=stop_update_epoch,
         )
-
-    def _zero(self) -> Tensor:
-        return torch.tensor(0.0, device=self.device, dtype=torch.float32)
