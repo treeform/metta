@@ -1,5 +1,6 @@
 # Project-scoped Codex configuration.
 # User-level overrides live in ~/.codex/config.toml.
 
-# Track skill usage in Datadog (mirrors .claude/hooks/track-skill-usage.sh).
-notify = ["bash", ".codex/hooks/track-skill-usage.sh"]
+# Codex only accepts notify hooks in the user-level config. To enable this
+# checkout's Datadog skill-usage hook, add an absolute path there, for example:
+# notify = ["bash", "/path/to/metta/.codex/hooks/track-skill-usage.sh"]

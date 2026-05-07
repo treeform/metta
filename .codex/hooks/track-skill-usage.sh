@@ -2,8 +2,8 @@
 # Codex notify hook -- tracks skill usage via Datadog when the user invokes a /skill.
 # Codex passes the notification JSON as the first CLI argument.
 #
-# Configure in .codex/config.toml:
-#   notify = ["bash", ".codex/hooks/track-skill-usage.sh"]
+# Configure in ~/.codex/config.toml with an absolute checkout path:
+#   notify = ["bash", "/path/to/metta/.codex/hooks/track-skill-usage.sh"]
 
 set -euo pipefail
 
