@@ -29,12 +29,23 @@ version: "0.5"
 
 processes:
   # ===========================================================================
-  # LOCALSTACK (S3 EMULATION)
+  # LOCALSTACK (S3 / OPTIONAL ECR EMULATION)
   # ===========================================================================
-  # Provides local S3 storage for evaluation results and policies.
-  # Used by server and watcher for storing/retrieving job artifacts.
+  # Provides local S3 storage for evaluation results and policies. When
+  # LOCALSTACK_AUTH_TOKEN is set, metta dev up starts LocalStack Pro with ECR
+  # and STS enabled so Coworld image uploads work locally.
   localstack:
-    command: bash -c "docker rm -f localstack 2>/dev/null; docker run --rm --name localstack -p 4566:4566 -e SERVICES=s3 -e LOCALSTACK_ACKNOWLEDGE_ACCOUNT_REQUIREMENT=1 localstack/localstack:4.14.0"
+    command: |
+      docker rm -f localstack 2>/dev/null
+      docker run --rm --name localstack \
+        -p 4566:4566 \
+        -p 4510-4559:4510-4559 \
+        -v /var/run/docker.sock:/var/run/docker.sock \
+        --env LOCALSTACK_AUTH_TOKEN \
+        -e SERVICES="${LOCALSTACK_SERVICES:-s3}" \
+        -e ECR_ENDPOINT_STRATEGY="${ECR_ENDPOINT_STRATEGY:-off}" \
+        -e LOCALSTACK_ACKNOWLEDGE_ACCOUNT_REQUIREMENT=1 \
+        "${LOCALSTACK_IMAGE:-localstack/localstack:4.14.0}"
     readiness_probe:
       http_get:
         host: localhost

@@ -112,20 +112,24 @@ async def test_container_image_complete_records_digest_and_ready_retry_skips_cre
 
 async def test_verified_image_digest_rejects_missing_source_hash_label(monkeypatch: pytest.MonkeyPatch) -> None:
     class FakeEcr:
-        def describe_images(self, **kwargs):
-            return {"imageDetails": [{"imageDigest": "sha256:image-digest"}]}
-
         def batch_get_image(self, **kwargs):
-            return {"images": [{"imageManifest": '{"config": {"digest": "sha256:config-digest"}}'}]}
+            return {
+                "images": [
+                    {
+                        "imageId": {"imageDigest": "sha256:image-digest"},
+                        "imageManifest": '{"config": {"digest": "sha256:config-digest"}}',
+                    }
+                ]
+            }
 
-        def get_download_url_for_layer(self, **kwargs):
-            return {"downloadUrl": "https://example.com/config.json"}
+        def get_authorization_token(self):
+            return {"authorizationData": [{"authorizationToken": "basic-token"}]}
 
     monkeypatch.setattr(container_image_routes, "_artifacts_client", lambda service_name: FakeEcr())
     monkeypatch.setattr(
         container_image_routes.urllib.request,
         "urlopen",
-        lambda url, timeout: BytesIO(b'{"config": {}}'),
+        lambda request, timeout, context: BytesIO(b'{"config": {}}'),
     )
 
     with pytest.raises(HTTPException) as exc_info:

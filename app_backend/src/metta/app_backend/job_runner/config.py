@@ -50,6 +50,8 @@ class JobDispatchConfig(BaseSettings):
     ARTIFACTS_ROLE_ARN: str = ""
     ARTIFACTS_EXTERNAL_ID: str = "coworld-artifact-access"
     ARTIFACTS_ECR_REGION: str = "us-east-1"
+    ARTIFACTS_AWS_ENDPOINT_URL: str | None = None
+    ARTIFACTS_ECR_REGISTRY: str | None = None
 
 
 @lru_cache

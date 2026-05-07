@@ -1266,6 +1266,8 @@ export interface components {
       tag: string;
       /** Image Uri */
       image_uri: string;
+      /** Endpoint Url */
+      endpoint_url?: string | null;
       /**
        * Expires At
        * Format: date-time

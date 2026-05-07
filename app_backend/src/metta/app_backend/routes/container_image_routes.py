@@ -3,6 +3,7 @@ import hashlib
 import json
 import logging
 import re
+import ssl
 import urllib.request
 from datetime import UTC, datetime
 from typing import cast
@@ -50,6 +51,7 @@ class EcrPushInfo(BaseModel):
     repository: str
     tag: str
     image_uri: str
+    endpoint_url: str | None = None
     expires_at: datetime
     source_hash_label: str = _SOURCE_HASH_LABEL
     credentials: AwsCredentials
@@ -131,7 +133,7 @@ def _container_image_response(image: ContainerImage, registry: str | None = None
 
 def _assume_artifacts_role(policy: str | None = None) -> dict[str, str | datetime]:
     cfg = get_dispatch_config()
-    sts = boto3.client("sts")
+    sts = boto3.client("sts", endpoint_url=cfg.ARTIFACTS_AWS_ENDPOINT_URL)
     assume_role_kwargs: dict[str, str | int] = {
         "RoleArn": cfg.ARTIFACTS_ROLE_ARN,
         "RoleSessionName": "container-images",
@@ -156,6 +158,7 @@ def _artifacts_client(service_name: str):
     return boto3.client(
         service_name,
         region_name=cfg.ARTIFACTS_ECR_REGION,
+        endpoint_url=cfg.ARTIFACTS_AWS_ENDPOINT_URL,
         aws_access_key_id=credentials["aws_access_key_id"],
         aws_secret_access_key=credentials["aws_secret_access_key"],
         aws_session_token=credentials["aws_session_token"],
@@ -164,9 +167,12 @@ def _artifacts_client(service_name: str):
 
 def _artifacts_registry() -> str:
     cfg = get_dispatch_config()
+    if cfg.ARTIFACTS_ECR_REGISTRY is not None:
+        return cfg.ARTIFACTS_ECR_REGISTRY
     credentials = _assume_artifacts_role()
     sts = boto3.client(
         "sts",
+        endpoint_url=cfg.ARTIFACTS_AWS_ENDPOINT_URL,
         aws_access_key_id=credentials["aws_access_key_id"],
         aws_secret_access_key=credentials["aws_secret_access_key"],
         aws_session_token=credentials["aws_session_token"],
@@ -227,6 +233,7 @@ def _scoped_push_info(repository: str, tag: str) -> EcrPushInfo:
         repository=repository,
         tag=tag,
         image_uri=_tagged_image_uri(registry, repository, tag),
+        endpoint_url=cfg.ARTIFACTS_AWS_ENDPOINT_URL,
         expires_at=expires_at,
         credentials=AwsCredentials(
             access_key_id=str(credentials["aws_access_key_id"]),
@@ -237,22 +244,23 @@ def _scoped_push_info(repository: str, tag: str) -> EcrPushInfo:
 
 
 def _verified_image_digest(repository: str, tag: str, source_hash: str) -> str:
+    cfg = get_dispatch_config()
     ecr = _artifacts_client("ecr")
-    described = ecr.describe_images(repositoryName=repository, imageIds=[{"imageTag": tag}])
-    image_details = described["imageDetails"]
-    if len(image_details) != 1:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded image tag was not found")
-
-    image_digest = image_details[0]["imageDigest"]
-    batch = ecr.batch_get_image(repositoryName=repository, imageIds=[{"imageDigest": image_digest}])
+    batch = ecr.batch_get_image(repositoryName=repository, imageIds=[{"imageTag": tag}])
     images = batch["images"]
     if len(images) != 1:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded image manifest was not found")
 
+    image_digest = images[0]["imageId"]["imageDigest"]
     manifest = json.loads(images[0]["imageManifest"])
     config_digest = manifest["config"]["digest"]
-    config_url = ecr.get_download_url_for_layer(repositoryName=repository, layerDigest=config_digest)["downloadUrl"]
-    with urllib.request.urlopen(config_url, timeout=30) as response:
+
+    registry = _artifacts_registry()
+    auth = ecr.get_authorization_token()["authorizationData"][0]["authorizationToken"]
+    config_url = f"https://{registry}/v2/{repository}/blobs/{config_digest}"
+    request = urllib.request.Request(config_url, headers={"Authorization": f"Basic {auth}"})
+    context = ssl._create_unverified_context() if cfg.ARTIFACTS_AWS_ENDPOINT_URL is not None else None
+    with urllib.request.urlopen(request, timeout=30, context=context) as response:
         image_config = DockerImageConfig.model_validate_json(response.read())
 
     labels = image_config.config.labels

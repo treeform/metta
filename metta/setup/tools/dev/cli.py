@@ -287,6 +287,10 @@ def _process_compose_env() -> dict[str, str]:
 
     env["SERVER_HOST"] = LOCALHOST
     env["SERVER_PORT"] = str(SERVER_PORT)
+    if env.get("LOCALSTACK_AUTH_TOKEN"):
+        env.setdefault("LOCALSTACK_IMAGE", "localstack/localstack-pro:latest")
+        env.setdefault("LOCALSTACK_SERVICES", "s3,ecr,sts")
+        env.setdefault("ECR_ENDPOINT_STRATEGY", "off")
 
     # Pass K8s context for kubectl commands in process-compose.yaml
     env["K8S_CONTEXT"] = _get_k8s_context()
@@ -394,6 +398,9 @@ def server(
     # Using the global AWS_ENDPOINT_URL would also route SSO credential refresh
     # through localstack, which breaks presigning.
     env["AWS_ENDPOINT_URL_S3"] = LOCALSTACK_ENDPOINT_HOST
+    env["ARTIFACTS_AWS_ENDPOINT_URL"] = LOCALSTACK_ENDPOINT_HOST
+    env["ARTIFACTS_ECR_REGISTRY"] = "localhost.localstack.cloud:4510"
+    env["ARTIFACTS_ROLE_ARN"] = "arn:aws:iam::000000000000:role/local-coworld-artifacts"
     # Presigned URLs use host.docker.internal so pods can access them
     env["S3_PRESIGNED_ENDPOINT"] = LOCALSTACK_ENDPOINT_K8S
     env["EVAL_S3_BUCKET"] = LOCAL_EVAL_BUCKET
