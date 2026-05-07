@@ -117,3 +117,4 @@ def test_episode_runner_dockerfiles_build_bitworld_default_branch() -> None:
         if path.name == "Dockerfile.episode_runner":
             assert "COGAMES_WHEEL=$(ls /ctx/cogames-*.whl)" in dockerfile
             assert "--find-links /ctx" in dockerfile
+        assert "cogsguard @ git+https://github.com/Metta-AI/cogame-cogsguard.git" in dockerfile
