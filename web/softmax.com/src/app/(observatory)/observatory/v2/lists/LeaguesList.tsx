@@ -15,6 +15,15 @@ type GameGroup = {
   color: string;
 };
 
+type League = ReturnType<typeof useV2Explorer>["data"]["leagues"][number];
+
+function compareLeaguesNewestFirst(a: League, b: League) {
+  const createdAtDiff =
+    new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  if (createdAtDiff !== 0) return createdAtDiff;
+  return a.name.localeCompare(b.name);
+}
+
 export function LeaguesList() {
   const { data, setDetailView } = useV2Explorer();
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
@@ -43,7 +52,7 @@ export function LeaguesList() {
   const grouped = useMemo<GameGroup[]>(() => {
     const leagues = data.leagues
       .filter((l) => !selectedGameId || l.game.id === selectedGameId)
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort(compareLeaguesNewestFirst);
 
     const groups: GameGroup[] = [];
     const seen = new Set<string>();
