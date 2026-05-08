@@ -499,6 +499,10 @@ describe("V2Explorer", () => {
     await waitFor(() =>
       expect(screen.getAllByText("Bronze").length).toBeGreaterThan(0),
     );
+    await waitFor(() =>
+      expect(screen.getAllByText("Submit to League").length).toBeGreaterThan(0),
+    );
+    expect(screen.getByText("Browse")).toBeTruthy();
   });
 
   it("shows the full league detail breadcrumb trail", async () => {

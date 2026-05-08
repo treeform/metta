@@ -19,6 +19,7 @@ import {
   StatusDot,
   toneForStatus,
 } from "../components/primitives";
+import { SubmitPolicyForm } from "../components/SubmitPolicyForm";
 import { useDivisionLeaderboard } from "../hooks/useDivisionLeaderboard";
 import { useMineIds } from "../hooks/useMineIds";
 import { apiGet, formatDate } from "../shared";
@@ -276,6 +277,18 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
         {lastCompleted && <span>Last completed {timeAgo(lastCompleted)}</span>}
         {nextRoundText && <span>Next: {nextRoundText}</span>}
       </div>
+
+      {league && (
+        <section className="card p-5">
+          <SubmitPolicyForm
+            leagueId={league.id}
+            onDone={() => void refreshData()}
+            title="Submit to League"
+            variant="inline"
+            instanceId={`division-detail-submit-${division.id}-${league.id}`}
+          />
+        </section>
+      )}
 
       {myEntry && (
         <DivisionMyPerformance
