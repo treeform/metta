@@ -72,7 +72,7 @@ async def seeded_v2_dependencies(stats_repo: str) -> dict[str, str]:
         policy_version = PolicyVersion(
             policy_id=policy.id,
             version=1,
-            s3_path=f"s3://policies/{uuid4().hex}.tar",
+            s3_path=f"s3://test-policy-bucket/{uuid4().hex}.tar",
             player_id=player_public_id,
         )
         session.add(policy_version)
@@ -146,7 +146,7 @@ async def _create_policy_version(owner_user_id: str) -> dict[str, str]:
         policy_version = PolicyVersion(
             policy_id=policy.id,
             version=1,
-            s3_path=f"s3://policies/{uuid4().hex}.tar",
+            s3_path=f"s3://test-policy-bucket/{uuid4().hex}.tar",
             player_id=player_public_id,
         )
         session.add(policy_version)

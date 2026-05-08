@@ -9,7 +9,6 @@ from collections import defaultdict
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, Optional
-from urllib.parse import urlparse
 from uuid import UUID
 
 import boto3
@@ -49,6 +48,7 @@ from metta.app_backend.models.job_request import (
 from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.models.tournament import Match, Pool
 from metta.app_backend.otel.job_metrics import get_job_metrics
+from metta.app_backend.policy_artifacts import policy_s3_key_from_path
 from metta.app_backend.queries import policy_queries
 from metta.app_backend.queries.episode_stats import PolicyVersionSummary, compute_episode_stats
 from metta.app_backend.route_logger import timed_http_handler
@@ -151,7 +151,7 @@ async def _resolve_policy_uris(policy_uris: list[str]) -> list[ResolvedJobPolicy
         pv = await _resolve_metta_policy_uri(uri)
         if not pv.s3_path:
             raise HTTPException(status_code=400, detail=f"Policy version {pv.id} has no s3_path")
-        s3_key = urlparse(pv.s3_path).path.lstrip("/")
+        s3_key = policy_s3_key_from_path(pv.s3_path, policy_version_id=pv.id)
         resolved.append(
             ResolvedJobPolicy(
                 position=i,

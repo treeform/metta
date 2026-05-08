@@ -13,7 +13,7 @@ from metta.app_backend.job_runner import coworld_image_publisher
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
 from metta.app_backend.models.players import Player
 from metta.app_backend.models.policies import PolicyVersion
-from metta.app_backend.routes import container_image_routes, stats_routes
+from metta.app_backend.routes import container_image_routes
 
 pytestmark = pytest.mark.asyncio
 
@@ -208,13 +208,7 @@ async def test_coworld_image_publisher_publishes_ready_image(
 async def test_complete_docker_image_policy_creates_policy_version(
     test_client: TestClient,
     regular_headers: dict[str, str],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        stats_routes,
-        "get_dispatch_config",
-        lambda: SimpleNamespace(ARTIFACTS_ECR_PUSH_REGISTRY="123456789012.dkr.ecr.us-east-1.amazonaws.com"),
-    )
     async with db_session() as session:
         image = ContainerImage(
             user_id="regular@example.com",

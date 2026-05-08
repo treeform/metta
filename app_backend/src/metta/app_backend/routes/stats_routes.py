@@ -21,11 +21,12 @@ from metta.app_backend.auth import (
     require_auth,
 )
 from metta.app_backend.database import db_session
-from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageId, ContainerImageStatus
 from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.notifications.discord import announce_first_policy_submission
+from metta.app_backend.policy_artifacts import policy_s3_bucket as configured_policy_s3_bucket
+from metta.app_backend.policy_artifacts import policy_s3_key_from_path
 from metta.app_backend.queries import episode_queries, policy_queries
 from metta.app_backend.queries.episode_metrics import (
     aggregate_policy_agent_counts,
@@ -306,7 +307,7 @@ class PolicyVersionsResponse(BaseModel):
 
 @public_api
 def create_stats_router() -> APIRouter:
-    policy_s3_bucket = get_dispatch_config().POLICY_S3_BUCKET or "observatory-private"
+    policy_s3_bucket = configured_policy_s3_bucket()
     router = APIRouter(prefix="/stats", tags=["stats"])
 
     async def _create_policy_version_from_s3_key(
@@ -396,6 +397,8 @@ def create_stats_router() -> APIRouter:
         Internal endpoint. Cogames uploads use submit/presigned-url and submit/complete.
         """
         policy_id = uuid.UUID(policy_id_str)
+        if policy_version.s3_path is not None:
+            policy_s3_key_from_path(policy_version.s3_path)
         # We could check policy ownership here, but this route is softmax-only, and doing this for other users can
         # sometimes be convenient for debugging.
         # Related: https://app.asana.com/1/1209016784099267/task/1212896601632585/comment/1213074742971731?focus=true

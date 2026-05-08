@@ -880,6 +880,31 @@ async def test_create_policy_version_requires_softmax(
 
 
 @pytest.mark.asyncio
+async def test_create_policy_version_rejects_foreign_s3_bucket(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+) -> None:
+    policy_id = await policy_queries.upsert_policy(
+        name="foreign-bucket-policy",
+        user_id="owner@example.com",
+        attributes={},
+    )
+
+    response = test_client.post(
+        f"/stats/policies/{policy_id}/versions",
+        json={
+            "policy_spec": {},
+            "attributes": {},
+            "s3_path": "s3://other-policy-bucket/cogames/submissions/policy.zip",
+        },
+        headers=softmax_headers,
+    )
+
+    assert response.status_code == 400
+    assert "must use bucket test-policy-bucket" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
 async def test_upsert_policy_requires_softmax(
     test_client: TestClient,
     regular_headers: dict[str, str],

@@ -14,6 +14,7 @@ from metta.app_backend.models.container_images import ContainerImage, ContainerI
 from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
+from metta.app_backend.policy_artifacts import policy_s3_key_from_path
 from metta.app_backend.v2.commissioners import RoundSchedulingConfig
 from metta.app_backend.v2.models import League, ModEnvConfig
 
@@ -147,3 +148,5 @@ async def assert_policy_version_has_league_artifact(
             raise HTTPException(status_code=400, detail=f"Policy version {policy_version.id} image is not ready")
     elif not policy_version.s3_path:
         raise HTTPException(status_code=400, detail=f"Policy version {policy_version.id} has no s3_path")
+    else:
+        policy_s3_key_from_path(policy_version.s3_path, policy_version_id=policy_version.id)

@@ -20,6 +20,7 @@ from metta.app_backend.models.job_request import (
     JobStatus,
     JobType,
 )
+from metta.app_backend.queries import policy_queries
 from metta.app_backend.routes import coworld_job_payloads, job_routes
 from metta.app_backend.v2.models import Coworld
 
@@ -336,7 +337,7 @@ class TestEpisodeJobRoutes:
         policy_version_id = stats_client.create_policy_version(
             policy_id,
             policy_spec={},
-            s3_path="s3://test-bucket/cogames/submissions/policy.zip",
+            s3_path="s3://test-policy-bucket/cogames/submissions/policy.zip",
         ).id
         job_ids = stats_client.create_jobs(
             [
@@ -376,6 +377,38 @@ class TestEpisodeJobRoutes:
 
         assert exc_info.value.response.status_code == 400
         assert "has no s3_path" in exc_info.value.response.json()["detail"]
+
+    def test_create_jobs_rejects_metta_policy_in_foreign_s3_bucket(self, stats_client: StatsClient):
+        policy_id = stats_client.create_policy("foreign-bucket-artifact").id
+
+        async def create_policy_version_in_foreign_bucket() -> UUID:
+            return await policy_queries.create_policy_version(
+                policy_id=policy_id,
+                s3_path="s3://other-policy-bucket/cogames/submissions/policy.zip",
+                git_hash=None,
+                policy_spec={},
+                attributes={},
+            )
+
+        policy_version_id = asyncio.run(create_policy_version_in_foreign_bucket())
+
+        with pytest.raises(httpx.HTTPStatusError) as exc_info:
+            stats_client.create_jobs(
+                [
+                    JobRequestCreate(
+                        job_type=JobType.episode,
+                        job={
+                            "policy_uris": [f"metta://policy/{policy_version_id}"],
+                            "assignments": [0],
+                            "env": {"game": {"num_agents": 1}},
+                            "seed": 42,
+                        },
+                    )
+                ]
+            )
+
+        assert exc_info.value.response.status_code == 400
+        assert "must use bucket test-policy-bucket" in exc_info.value.response.json()["detail"]
 
     def test_create_coworld_job_hydrates_runtime_payload(
         self, stats_client: StatsClient, monkeypatch: pytest.MonkeyPatch
