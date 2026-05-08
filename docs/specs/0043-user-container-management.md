@@ -115,12 +115,13 @@ never during a round.
 
 ## Public Coworlds
 
-When a Coworld is uploaded or published, the manifest and all referenced runnable/image artifacts become public.
+When a Coworld is uploaded to Observatory, the manifest becomes public once its Softmax-managed runnable image references
+have been mirrored to public image URIs.
 
-The canonical upload store should remain private ECR in the artifacts account. Public pulls should be served by a publish
-step, either by mirroring selected digests to ECR Public or another public registry, or by creating explicit public
-release artifacts. The mirror step writes `public_image_uri` on each published `container_images` row. Do not rely on
-private ECR for anonymous public pulls.
+The canonical upload store should remain private ECR in the artifacts account. Public pulls should be served by the
+backend mirror worker, either by mirroring selected digests to ECR Public or another public registry, or by creating
+explicit public release artifacts. The mirror step writes `public_image_uri` on each published `container_images` row. Do
+not rely on private ECR for anonymous public pulls.
 
 ## Pull Access
 

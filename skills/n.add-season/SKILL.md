@@ -37,12 +37,6 @@ POST /tournament/seasons/{season_id}/update-current-season-compat-version
 {"compat_version": "0.16"}
 ```
 
-If the compat version is missing, publish cogames first:
-
-```bash
-metta publish cogames
-```
-
 Compat tags come from `ghcr.io/metta-ai/episode-runner:compat-v{major}.{minor}`.
 
 ## Add New Season Type
