@@ -9,12 +9,15 @@ import { CURRENT_TOS_VERSION } from "@/lib/tos";
 import { Button } from "@observatory/components/Button";
 import { Card } from "@observatory/components/Card";
 
+import { AvatarUpload } from "./AvatarUpload";
+
 type AccountSettingsFormProps = {
   discordEnabled: boolean;
   discordUserId?: string | null;
   user: {
     name: string;
     email: string;
+    image: string | null;
     institution: string;
     tosVersion: string | null;
     consentServiceUpdates: boolean;
@@ -126,6 +129,8 @@ export function AccountSettingsForm({
           <h2 className="text-foreground font-serif text-2xl font-semibold">
             About You
           </h2>
+
+          <AvatarUpload currentImage={user.image} userName={user.name} />
 
           <label className="block space-y-2">
             <span className="text-foreground text-sm font-medium">Name</span>

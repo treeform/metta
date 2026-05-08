@@ -19,6 +19,7 @@ export default async function ObservatoryAccountPage() {
     select: {
       name: true,
       email: true,
+      image: true,
       institution: true,
       tosVersion: true,
       consentServiceUpdates: true,
@@ -50,6 +51,7 @@ export default async function ObservatoryAccountPage() {
           user={{
             name: user.name ?? session.user.name ?? "",
             email: user.email ?? session.user.email ?? "",
+            image: user.image ?? null,
             institution: user.institution ?? "",
             tosVersion: user.tosVersion,
             consentServiceUpdates: user.consentServiceUpdates ?? false,

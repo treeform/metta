@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.918.0",
+    "@aws-sdk/client-s3": "^3.1039.0",
     "@floating-ui/react": "^0.27.16",
     "@mdx-js/loader": "^3.1.1",
     "@mdx-js/mdx": "^3.1.1",
@@ -62,6 +63,7 @@
     "remark-gfm": "^4.0.1",
     "remark-smartypants": "^3.0.2",
     "server-only": "^0.0.1",
+    "sharp": "^0.34.5",
     "zod": "^4.3.6"
   },
   "devDependencies": {
@@ -76,6 +78,7 @@
     "@types/pg": "^8",
     "@types/react": "^19.2.13",
     "@types/react-dom": "^19.2.3",
+    "@types/sharp": "^0.32.0",
     "eslint": "^9.32.0",
     "jsdom": "^27.0.0",
     "openapi-typescript": "^7.13.0",
