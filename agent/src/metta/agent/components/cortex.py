@@ -192,6 +192,10 @@ class CortexTD(nn.Module):
         self._rollout_current_agent_slot_ids: Optional[torch.Tensor] = None
         self._num_agents_per_env: Optional[int] = None
 
+        # Doxascope: cache the last stack output (post-_out projection) per agent slot
+        # for collection. None = disabled, {} = enabled. Set to {} by DoxascopeEventHandler.
+        self._last_stack_output: Optional[Dict[int, torch.Tensor]] = None
+
     def initialize_to_environment(self, policy_env_info: Any, _device: torch.device) -> Optional[str]:
         num_agents_per_env = getattr(policy_env_info, "num_agents", None)
         if num_agents_per_env is None:
@@ -377,6 +381,11 @@ class CortexTD(nn.Module):
             )
             y = self._out(y)
             y = y if y.dtype is x.dtype else y.to(x.dtype)
+            if self._last_stack_output is not None:
+                y_det = y.detach()
+                slot_ids = agent_slot_ids.tolist()
+                for i in range(B):
+                    self._last_stack_output[slot_ids[i]] = y_det[i : i + 1].clone()
             td.set(self.out_key, y.reshape(B * TT, -1))
             return td
 
