@@ -94,7 +94,7 @@ export function LeaguesList() {
           No leagues for this game.
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="max-w-[640px] space-y-6">
           {grouped.map((group) =>
             group.leagues.map((l) => (
               <div key={l.id}>
