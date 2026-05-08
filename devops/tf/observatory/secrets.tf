@@ -42,6 +42,15 @@ data "aws_secretsmanager_secret_version" "discord_app" {
 }
 
 
+resource "aws_secretsmanager_secret" "db_uri" {
+  name = var.db_uri_secret_name
+}
+
+resource "aws_secretsmanager_secret_version" "db_uri" {
+  secret_id     = aws_secretsmanager_secret.db_uri.id
+  secret_string = "postgresql://${aws_db_instance.postgres.username}:${urlencode(random_password.db.result)}@${aws_db_instance.postgres.endpoint}/${aws_db_instance.postgres.db_name}"
+}
+
 resource "kubernetes_secret" "observatory_backend_env" {
   metadata {
     name      = "observatory-backend-env"

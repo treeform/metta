@@ -1,3 +1,11 @@
+data "aws_secretsmanager_secret" "softmax_db" {
+  name = "observatory/db-uri"
+}
+
+data "aws_secretsmanager_secret_version" "softmax_db" {
+  secret_id = data.aws_secretsmanager_secret.softmax_db.id
+}
+
 data "aws_secretsmanager_secret" "oauth_secret" {
   arn = var.oauth_secret_arn
 }
@@ -45,7 +53,7 @@ resource "random_password" "auth_secret" {
 
 locals {
   common_env_vars = {
-    DATABASE_URL = local.postgres_url
+    DATABASE_URL = data.aws_secretsmanager_secret_version.softmax_db.secret_string
   }
 
   frontend_env_vars = {
