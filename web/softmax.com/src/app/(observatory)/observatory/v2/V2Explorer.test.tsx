@@ -126,6 +126,60 @@ const DIVISION_DETAIL_RESPONSES = new Map<string, unknown>([
   ],
 ]);
 
+const LEAGUE_DETAIL_RESPONSES = new Map<string, unknown>([
+  ...FETCH_RESPONSES,
+  [
+    "/api/observatory/v2/leagues",
+    [
+      {
+        id: "league-1",
+        name: "Public League",
+        slug: "public-league",
+        game: {
+          id: "game-1",
+          name: "Arena Prime",
+          slug: "arena-prime",
+          description: null,
+          owner_user_id: "user-1",
+          notes: null,
+          created_at: "2026-04-09T00:00:00Z",
+        },
+        mod: {
+          id: "mod-1",
+          name: "Standard Mod",
+          slug: "standard-mod",
+          description: null,
+          owner_user_id: "user-1",
+          notes: null,
+          game: {
+            id: "game-1",
+            name: "Arena Prime",
+            slug: "arena-prime",
+            description: null,
+            owner_user_id: "user-1",
+            notes: null,
+            created_at: "2026-04-09T00:00:00Z",
+          },
+          created_at: "2026-04-09T00:00:00Z",
+        },
+        description: null,
+        commissioner_key: "round_robin",
+        commissioner_config: null,
+        rules: null,
+        public: true,
+        hidden: false,
+        notes: null,
+        created_at: "2026-04-09T00:00:00Z",
+      },
+    ],
+  ],
+  ["/api/observatory/v2/league-submissions?league_id=league-1&limit=200", []],
+  [
+    "/api/observatory/v2/league-policy-memberships?league_id=league-1&limit=200",
+    [],
+  ],
+]);
+
 const COWORLD_RESPONSE = {
   id: "cow_123",
   name: "paintarena",
@@ -444,5 +498,30 @@ describe("V2Explorer", () => {
     await waitFor(() =>
       expect(screen.getAllByText("Bronze").length).toBeGreaterThan(0),
     );
+  });
+
+  it("shows the full league detail breadcrumb trail", async () => {
+    stubLocalStorage();
+    stubFetch(LEAGUE_DETAIL_RESPONSES);
+    window.location.hash = "#tab=leagues&detail=league:league-1";
+
+    const { container } = renderExplorer(false);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Public League" }),
+      ).toBeTruthy(),
+    );
+
+    const breadcrumbs = container.querySelector("main nav");
+    if (!(breadcrumbs instanceof HTMLElement)) {
+      throw new Error("Expected league detail breadcrumbs.");
+    }
+    expect(
+      within(breadcrumbs)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Leagues", "Arena Prime"]);
+    expect(within(breadcrumbs).getByText("Public League")).toBeTruthy();
   });
 });

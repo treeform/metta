@@ -63,7 +63,7 @@ function useLeagueData(leagueId: string) {
 }
 
 export function LeagueDetail({ leagueId }: { leagueId: string }) {
-  const { data, refreshData, setDetailView } = useV2Explorer();
+  const { data, refreshData, setActiveTab, setDetailView } = useV2Explorer();
   const {
     submissions: leagueSubmissions,
     memberships: allLeagueMemberships,
@@ -87,6 +87,13 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
     <div className="space-y-6">
       <DetailHeader
         breadcrumbs={[
+          {
+            label: "Leagues",
+            onClick: () => {
+              setDetailView(null);
+              setActiveTab("leagues");
+            },
+          },
           {
             label: league.game.name,
             onClick: () => setDetailView({ type: "game", id: league.game.id }),
