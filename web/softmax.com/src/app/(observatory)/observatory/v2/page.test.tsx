@@ -23,6 +23,7 @@ describe("/observatory/v2 page", () => {
         value={{
           repo: {} as never,
           apiBaseUrl: "https://api.example.com",
+          userName: "Test User",
           isSoftmaxTeamMember: false,
           isActuallySoftmaxTeamMember: false,
           isSoftmaxAdmin: false,

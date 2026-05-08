@@ -149,6 +149,7 @@ function renderTopMenu({
       value={{
         repo: {} as never,
         apiBaseUrl: "https://api.example.com",
+        userName: "Test User",
         isSoftmaxTeamMember,
         isActuallySoftmaxTeamMember,
         isSoftmaxAdmin,

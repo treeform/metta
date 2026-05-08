@@ -322,6 +322,7 @@ function renderExplorer(isSoftmaxTeamMember = true) {
       value={{
         repo: {} as never,
         apiBaseUrl: "https://api.example.com",
+        userName: "Test User",
         isSoftmaxTeamMember,
         isActuallySoftmaxTeamMember: isSoftmaxTeamMember,
         isSoftmaxAdmin: false,

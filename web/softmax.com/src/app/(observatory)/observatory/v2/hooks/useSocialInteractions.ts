@@ -56,7 +56,7 @@ type BackendSocialState = {
 export function useSocialInteractions(
   postId: string,
   playerId: string,
-  playerName: string,
+  userName: string,
 ): SocialState {
   const [loading, setLoading] = useState(true);
   const [liked, setLiked] = useState(false);
@@ -166,7 +166,7 @@ export function useSocialInteractions(
         id: crypto.randomUUID(),
         parent_id: parentId ?? null,
         author_id: playerId,
-        author_name: playerName,
+        author_name: userName,
         body,
         created_at: new Date().toISOString(),
         deleted_at: null,
@@ -176,7 +176,12 @@ export function useSocialInteractions(
 
       apiPost<{ id: string; created_at: string }>(
         `/v2/posts/${encodeURIComponent(postId)}/comments`,
-        { player_id: playerId, body, parent_id: parentId ?? null },
+        {
+          player_id: playerId,
+          author_name: userName,
+          body,
+          parent_id: parentId ?? null,
+        },
       )
         .then((resp) => {
           setComments((prev) =>
@@ -192,7 +197,7 @@ export function useSocialInteractions(
           setCounts((c) => ({ ...c, comments: Math.max(0, c.comments - 1) }));
         });
     },
-    [postId, playerId, playerName],
+    [postId, playerId, userName],
   );
 
   const deleteComment = useCallback(

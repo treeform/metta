@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { toPng } from "html-to-image";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -12,6 +12,8 @@ import { formatRelativeTime as _formatRelativeTime } from "@observatory/utils/da
 function formatRelativeTime(value: string | null): string {
   return _formatRelativeTime(value).replace(/ ago$/, "");
 }
+
+import { AppContext } from "@observatory-app/AppContext";
 
 import { usePosts } from "../hooks/usePosts";
 import { useSocialInteractions } from "../hooks/useSocialInteractions";
@@ -1087,11 +1089,12 @@ function LeaderboardTable({
 function FeedPost({ post }: { post: PostPublic }) {
   const cardRef = useRef<HTMLElement | null>(null);
   const { selectedPlayer, setDetailView, setActiveTab } = useV2Explorer();
+  const { userName } = use(AppContext);
 
   const social = useSocialInteractions(
     post.id,
     selectedPlayer?.id ?? "",
-    selectedPlayer?.name ?? "Anonymous",
+    userName ?? "Anonymous",
   );
   const [commentsOpen, setCommentsOpen] = useState(false);
 
@@ -1264,7 +1267,7 @@ function FeedPost({ post }: { post: PostPublic }) {
           <CommentSection
             comments={social.comments}
             currentPlayerId={selectedPlayer?.id ?? ""}
-            currentPlayerName={selectedPlayer?.name ?? "Anonymous"}
+            currentPlayerName={userName ?? "Anonymous"}
             onSubmit={social.addComment}
             onDelete={social.deleteComment}
           />

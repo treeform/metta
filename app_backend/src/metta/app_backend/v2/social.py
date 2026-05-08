@@ -88,6 +88,7 @@ class PostComment(SQLModel, table=True):
         sa_column=Column(PrefixedIdType(PlayerId), nullable=False),
     )
     body: str = Field(sa_column=Column(Text, nullable=False))
+    author_name: str | None = Field(default=None, sa_column=Column(String(255), nullable=True))
     parent_id: UUID | None = Field(
         default=None,
         sa_column=Column(Uuid, ForeignKey("post_comments.id"), nullable=True),
@@ -108,7 +109,7 @@ class PostComment(SQLModel, table=True):
 class PostCommentPublic(BaseModel):
     model_config = {"from_attributes": True, "populate_by_name": True}
     id: CommentId = PydanticField(validation_alias="comment_id")
-    parent_id: UUID | None = None
+    parent_id: str | None = None
     author_id: PlayerId
     author_name: str
     body: str
@@ -128,5 +129,6 @@ class PostSocialState(BaseModel):
 class AddCommentRequest(BaseModel):
     model_config = {"extra": "forbid"}
     player_id: PlayerId
+    author_name: str = PydanticField(min_length=1, max_length=255)
     body: str = PydanticField(min_length=1, max_length=2000)
     parent_id: str | None = None

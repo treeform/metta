@@ -33,6 +33,7 @@ function writeActAsExternal(value: boolean): void {
 export const AppContext = createContext<{
   repo: Repo;
   apiBaseUrl: string;
+  userName: string | null;
   isSoftmaxTeamMember: boolean;
   isActuallySoftmaxTeamMember: boolean;
   isSoftmaxAdmin: boolean;
@@ -42,6 +43,7 @@ export const AppContext = createContext<{
 }>({
   repo: new Repo(),
   apiBaseUrl: "http://localhost:8000",
+  userName: null,
   isSoftmaxTeamMember: false,
   isActuallySoftmaxTeamMember: false,
   isSoftmaxAdmin: false,
@@ -53,12 +55,14 @@ export const AppContext = createContext<{
 export const AppProvider: FC<
   PropsWithChildren<{
     apiBaseUrl: string;
+    userName: string | null;
     isSoftmaxTeamMember: boolean;
     isSoftmaxAdmin: boolean;
   }>
 > = ({
   children,
   apiBaseUrl,
+  userName,
   isSoftmaxTeamMember: isActuallySoftmaxTeamMember,
   isSoftmaxAdmin: isActuallySoftmaxAdmin,
 }) => {
@@ -94,6 +98,7 @@ export const AppProvider: FC<
       value={{
         repo,
         apiBaseUrl,
+        userName,
         isSoftmaxTeamMember,
         isActuallySoftmaxTeamMember,
         isSoftmaxAdmin,

@@ -65,6 +65,7 @@ export default async function RootLayout({ children }: PropsWithChildren) {
           <NuqsAdapter>
             <AppProvider
               apiBaseUrl="/api/observatory"
+              userName={user?.name ?? null}
               isSoftmaxTeamMember={user?.isSoftmaxTeamMember}
               isSoftmaxAdmin={observatoryUser.is_softmax_admin}
             >
