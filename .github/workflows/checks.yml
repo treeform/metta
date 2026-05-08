@@ -383,10 +383,13 @@ jobs:
   bazel-tests:
     name: "Tests - Bazel"
     needs: setup-checks
-    if: |
-      (needs.setup-checks.outputs.skip == 'false' &&
-       needs.setup-checks.outputs.run_test == 'true') ||
-      inputs.force_bazel_tests
+    # Always run when the source isn't being skipped wholesale by Graphite.
+    # Per-member nix isolation + BuildBuddy remote cache means an
+    # unchanged-source run wraps up in ~20s of cache lookups, so a path
+    # filter is more complexity than it's worth — and it has the failure
+    # mode of skipping bazel-tests on pure flake/bazel-patch changes,
+    # which are exactly the bazel-relevant cases.
+    if: needs.setup-checks.outputs.skip == 'false' || inputs.force_bazel_tests
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 30
     steps:

@@ -363,35 +363,79 @@
           # filter excluded the changed file. (Suspected interaction with
           # how nix on the CI runner caches `builtins.path` against the
           # flake-source-store-path identity, but un-diagnosed.)
-          memberCopyScript = m:
+          # Copy member m's wheel-build files into $out/<dest_prefix>. Used
+          # by both buildRelevantSrc (dest_prefix = "${m}/") and per-member
+          # source derivations (dest_prefix = "") below.
+          memberCopyScript = dest_prefix: m:
             let memberPath = ./. + "/${m}"; in
             ''
-              mkdir -p $out/${m}
+              mkdir -p $out/${dest_prefix}
             '' + lib.concatMapStringsSep "\n" (f:
               let p = memberPath + "/${f}"; in
               lib.optionalString (builtins.pathExists p) ''
-                cp -r ${p} $out/${m}/${f}
+                cp -r ${p} $out/${dest_prefix}${f}
               ''
             ) memberRootFiles
             + lib.concatMapStringsSep "\n" (d:
               let p = memberPath + "/${d}"; in
               lib.optionalString (builtins.pathExists p) ''
-                cp -rT ${p} $out/${m}/${d}
-                find $out/${m}/${d} -depth \
+                cp -rT ${p} $out/${dest_prefix}${d}
+                find $out/${dest_prefix}${d} -depth \
                   \( -name __pycache__ -o -name .pytest_cache -o -name .ruff_cache \) \
                   -exec rm -rf {} + 2>/dev/null || true
-                find $out/${m}/${d} -name '*.pyc' -o -name '*.pyo' -delete 2>/dev/null || true
+                find $out/${dest_prefix}${d} -name '*.pyc' -o -name '*.pyo' -delete 2>/dev/null || true
                 # Ensure rwx so the source closure is always usable.
-                chmod -R u+rwX $out/${m}/${d}
+                chmod -R u+rwX $out/${dest_prefix}${d}
               ''
             ) memberRootDirs;
+
+          # Per-member source as an independent derivation. uv2nix's default
+          # wheel build sets `src = ${workspaceRoot}/<member>` — a sub-path
+          # of a single shared derivation, so editing any member changes the
+          # workspaceRoot hash and every member's wheel-input hash. By
+          # overriding each wheel's `src` to its own runCommandLocal output
+          # (overlay below), only the edited member's hash changes; sibling
+          # wheels stay byte-stable, downstream `@pyenv//:foo` stamps stay
+          # stable, and cache hit rate survives commits that touch one
+          # workspace member.
+          #
+          # Also copy any extraIncluded path that falls under this member,
+          # rooted at the member dir. cogames stows MISSION.md /
+          # TECHNICAL_MANUAL.md at the package root and `src/` symlinks back
+          # to them; setuptools needs the targets present at wheel-build
+          # time, so they have to land inside this per-member derivation.
+          perMemberSrc = m: pkgs.runCommandLocal "metta-src-${lib.replaceStrings ["/"] ["-"] m}" { }
+            (memberCopyScript "" m
+              + lib.concatMapStringsSep "\n" (rel:
+                  let p = ./. + "/${rel}";
+                      relInMember = lib.removePrefix "${m}/" rel;
+                  in lib.optionalString
+                       (lib.hasPrefix "${m}/" rel && builtins.pathExists p)
+                       ''
+                         install -D ${p} $out/${relInMember}
+                       ''
+                ) extraIncluded);
+
+          # uv2nix-known package name (i.e. the [project] name from
+          # pyproject.toml) for each workspace dir. Used to address the
+          # right derivation in the python set when overriding `src`.
+          memberPackageName = m:
+            let pp = builtins.fromTOML (builtins.readFile (./. + "/${m}/pyproject.toml"));
+            in pp.project.name;
+
+          memberSourceOverlay = _final: prev: builtins.listToAttrs (map (m:
+            let n = memberPackageName m; in {
+              name = n;
+              value = prev.${n}.overrideAttrs (_old: { src = perMemberSrc m; });
+            }
+          ) workspaceMembers);
 
           buildRelevantSrc = pkgs.runCommandLocal "metta-build-src" { } (''
             set -eu
             mkdir -p $out
             cp ${./pyproject.toml} $out/pyproject.toml
             cp ${./uv.lock} $out/uv.lock
-          '' + lib.concatMapStringsSep "\n" memberCopyScript workspaceMembers
+          '' + lib.concatMapStringsSep "\n" (m: memberCopyScript "${m}/" m) workspaceMembers
             + lib.concatMapStringsSep "\n" (rel:
                 let p = ./. + "/${rel}"; in
                 lib.optionalString (builtins.pathExists p) ''
@@ -472,7 +516,7 @@
               # of .py files into the venv, which is negligible.
               postInstall = ''
                 site=$(find $out -type d -name mettagrid -path "*/site-packages/*" | head -1)
-                cp -rT ${buildRelevantSrc}/packages/mettagrid/python/src/mettagrid $site
+                cp -rT ${perMemberSrc "packages/mettagrid"}/python/src/mettagrid $site
               '';
             });
           };
@@ -528,6 +572,7 @@
               .overrideScope (lib.composeManyExtensions [
                 pyproject-build-systems.overlays.wheel
                 overlay
+                memberSourceOverlay
                 mettagridWheelOverride
                 cogsguardBuildDepsOverride
                 cudaIgnoreOverrides
