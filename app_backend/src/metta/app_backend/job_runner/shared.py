@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from typing import cast
 from uuid import UUID
 
 import boto3
@@ -81,20 +82,42 @@ def copy_replay_to_public(job_id: UUID, *, game_engine: str = "mettagrid") -> st
         return None
 
 
+def _pod_log_container_names(core_v1: client.CoreV1Api, pod_name: str) -> list[str]:
+    cfg = get_dispatch_config()
+    pod = cast(client.V1Pod, core_v1.read_namespaced_pod(name=pod_name, namespace=cfg.JOB_NAMESPACE))
+    spec = cast(client.V1PodSpec, pod.spec)
+    init_containers = spec.init_containers or []
+    containers = spec.containers or []
+    return [container.name for container in [*init_containers, *containers]]
+
+
 def capture_pod_logs(core_v1: client.CoreV1Api, pod_name: str, job_id: UUID):
     cfg = get_dispatch_config()
     try:
-        logs = core_v1.read_namespaced_pod_log(
-            name=pod_name,
-            namespace=cfg.JOB_NAMESPACE,
-            container="worker",
-            tail_lines=10000,
-        )
+        container_names = _pod_log_container_names(core_v1, pod_name)
     except Exception as e:
-        logger.warning(f"Failed to read logs for job {job_id} pod {pod_name}: {e}")
+        logger.warning(f"Failed to read pod metadata for job {job_id} pod {pod_name}: {e}")
         return
-    if not logs:
+
+    logs_by_container: list[str] = []
+    for container_name in container_names:
+        try:
+            logs = core_v1.read_namespaced_pod_log(
+                name=pod_name,
+                namespace=cfg.JOB_NAMESPACE,
+                container=container_name,
+                tail_lines=10000,
+            )
+        except Exception as e:
+            logger.warning(f"Failed to read logs for job {job_id} pod {pod_name} container {container_name}: {e}")
+            continue
+        if logs:
+            logs_by_container.append(f"===== container: {container_name} =====\n{logs.rstrip()}")
+
+    if not logs_by_container:
         return
+
+    logs = "\n\n".join(logs_by_container) + "\n"
     try:
         get_s3_client().put_object(
             Bucket=cfg.EVAL_S3_BUCKET,
