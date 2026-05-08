@@ -8,7 +8,7 @@ from typing import cast
 from uuid import uuid4
 
 import boto3
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlmodel import col
@@ -280,6 +280,47 @@ def _uploaded_image_digest(repository: str, tag: str) -> str:
 @public_api
 def create_container_image_router() -> APIRouter:
     router = APIRouter(prefix="/v2/container_images", tags=["container_images"])
+
+    @router.get("")
+    @timed_http_handler
+    async def list_container_images(
+        limit: int = Query(default=200, ge=1, le=500),
+        offset: int = Query(default=0, ge=0),
+        user: AuthContext = SUBMITTER_AUTH,
+    ) -> list[ContainerImageResponse]:
+        async with db_session(read_only=True) as session:
+            result = await session.execute(
+                select(ContainerImage)
+                .where(col(ContainerImage.user_id) == user.id)
+                .order_by(
+                    col(ContainerImage.created_at).desc(),
+                    col(ContainerImage.name).asc(),
+                    col(ContainerImage.version).desc(),
+                )
+                .offset(offset)
+                .limit(limit)
+            )
+            rows = result.scalars().all()
+        return [_container_image_response(image) for image in rows]
+
+    @router.get("/{image_id}")
+    @timed_http_handler
+    async def get_container_image(
+        image_id: ContainerImageId,
+        user: AuthContext = SUBMITTER_AUTH,
+    ) -> ContainerImageResponse:
+        async with db_session(read_only=True) as session:
+            image = (
+                await session.execute(
+                    select(ContainerImage).where(
+                        col(ContainerImage.container_image_id) == image_id,
+                        col(ContainerImage.user_id) == user.id,
+                    )
+                )
+            ).scalar_one_or_none()
+        if image is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Container image not found")
+        return _container_image_response(image)
 
     @router.post("/upload")
     @timed_http_handler

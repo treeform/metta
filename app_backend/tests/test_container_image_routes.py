@@ -97,6 +97,52 @@ async def test_container_image_upload_without_client_hash_always_allocates_versi
     assert repeated.json()["image"]["version"] == 2
 
 
+async def test_container_image_list_returns_owned_images_newest_first(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    created_at = datetime(2026, 5, 8, tzinfo=UTC)
+    old = await _insert_container_image(
+        user_id="regular@example.com",
+        name="old-runtime",
+        version=1,
+        created_at=created_at,
+    )
+    newest = await _insert_container_image(
+        user_id="regular@example.com",
+        name="new-runtime",
+        version=1,
+        created_at=created_at.replace(minute=2),
+    )
+    await _insert_container_image(
+        user_id="other@example.com",
+        name="other-runtime",
+        version=1,
+        created_at=created_at.replace(minute=3),
+    )
+
+    response = test_client.get("/v2/container_images?limit=2&offset=0", headers=regular_headers)
+
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()] == [newest.container_image_id, old.container_image_id]
+
+
+async def test_container_image_detail_is_scoped_to_authenticated_user(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    image = await _insert_container_image(user_id="regular@example.com", name="regular-runtime", version=1)
+    other_image = await _insert_container_image(user_id="other@example.com", name="other-runtime", version=1)
+
+    response = test_client.get(f"/v2/container_images/{image.container_image_id}", headers=regular_headers)
+    other_response = test_client.get(f"/v2/container_images/{other_image.container_image_id}", headers=regular_headers)
+
+    assert response.status_code == 200
+    assert response.json()["id"] == image.container_image_id
+    assert response.json()["name"] == "regular-runtime"
+    assert other_response.status_code == 404
+
+
 async def test_container_image_complete_records_digest_and_ready_retry_skips_credentials(
     test_client: TestClient,
     regular_headers: dict[str, str],
@@ -420,6 +466,31 @@ async def test_upload_public_layer_aborts_incomplete_upload_on_failure(monkeypat
         )
 
     assert fake_public_ecr.aborted_uploads == ["upload-1"]
+
+
+async def _insert_container_image(
+    *,
+    user_id: str,
+    name: str,
+    version: int,
+    created_at: datetime | None = None,
+) -> ContainerImage:
+    image = ContainerImage(
+        user_id=user_id,
+        name=name,
+        version=version,
+        ecr_repository=f"cogames/{user_id}/{name}",
+        ecr_tag=f"v{version}",
+        image_digest="sha256:uploaded-image-digest",
+        public_image_uri=f"public.ecr.aws/softmax/{name}@sha256:public",
+        status=ContainerImageStatus.READY,
+        created_at=created_at or datetime.now(UTC),
+    )
+    async with db_session() as session:
+        session.add(image)
+        await session.commit()
+        await session.refresh(image)
+    return image
 
 
 async def test_ecr_pull_policy_grants_configured_runtime_accounts(monkeypatch: pytest.MonkeyPatch) -> None:
