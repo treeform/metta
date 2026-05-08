@@ -37,6 +37,7 @@ from metta.app_backend.v2.models import (
     RoundResultPublic,
     RoundStatus,
 )
+from metta.app_backend.v2.round_invariants import load_active_rounds_by_division, lock_round_divisions
 from metta.app_backend.v2.routes._shared import (
     SUBMITTER_AUTH,
     TEAM_AUTH,
@@ -172,6 +173,14 @@ async def create_round(
     )
 
     async with db_session() as session:
+        await lock_round_divisions(session, [division.id])
+        active_round = (await load_active_rounds_by_division(session, [division.id])).get(division.id)
+        if active_round is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Division {division.division_id} already has active round {active_round.round_id}",
+            )
+
         max_round_number = (
             await session.execute(
                 select(Round.round_number)

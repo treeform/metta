@@ -84,6 +84,7 @@ from metta.app_backend.v2.models import (
     RoundResult,
     RoundStatus,
 )
+from metta.app_backend.v2.round_invariants import load_active_rounds_by_division, lock_round_divisions
 from mettagrid.runner.types import PureSingleEpisodeResult
 
 logger = logging.getLogger(__name__)
@@ -428,20 +429,33 @@ class PipelineWriteBatch:
                 reason=change.reason,
             )
 
+        round_division_ids = [spec.division_id for spec in self.rounds]
+        await lock_round_divisions(session, round_division_ids)
+        active_rounds_by_division = await load_active_rounds_by_division(session, round_division_ids)
+
         next_numbers: dict[UUID, int] = {}
         for spec in self.rounds:
             div_id = spec.division_id
+            active_round = active_rounds_by_division.get(div_id)
+            if active_round is not None:
+                logger.info(
+                    "Skipping round creation for division %s because active round %s is %s",
+                    div_id,
+                    active_round.id,
+                    active_round.status,
+                )
+                continue
             if div_id not in next_numbers:
                 next_numbers[div_id] = await _next_round_number(session, div_id)
-            session.add(
-                Round(
-                    division_id=div_id,
-                    round_number=next_numbers[div_id],
-                    commissioner_key=self.commissioner_key,
-                    execution_backend=spec.execution_backend,
-                    round_config=spec.round_config.model_dump(mode="json"),
-                )
+            round_row = Round(
+                division_id=div_id,
+                round_number=next_numbers[div_id],
+                commissioner_key=self.commissioner_key,
+                execution_backend=spec.execution_backend,
+                round_config=spec.round_config.model_dump(mode="json"),
             )
+            session.add(round_row)
+            active_rounds_by_division[div_id] = round_row
             next_numbers[div_id] += 1
 
 

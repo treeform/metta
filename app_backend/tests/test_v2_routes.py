@@ -2052,6 +2052,111 @@ def test_v2_create_round_uses_league_defaults_when_config_omitted(
     ]
 
 
+def test_v2_create_round_rejects_duplicate_active_round(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    membership_response = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": graph["division_id"],
+            "policy_version_id": seeded_v2_dependencies["policy_version_id"],
+            "is_champion": True,
+        },
+    )
+    assert membership_response.status_code == 200, membership_response.text
+
+    def create_round(seed: int) -> tuple[int, dict]:
+        response = test_client.post(
+            "/v2/rounds",
+            headers=softmax_headers,
+            json={
+                "division_id": graph["division_id"],
+                "execution_backend": "mock",
+                "round_config": {
+                    "mod_id": graph["mod_id"],
+                    "seed": seed,
+                },
+            },
+        )
+        return response.status_code, response.json()
+
+    first_status, first_round = create_round(17)
+    assert first_status == 200
+
+    duplicate_status, duplicate_body = create_round(18)
+    assert duplicate_status == 409
+    assert duplicate_body["detail"] == f"Division {graph['division_id']} already has active round {first_round['id']}"
+
+    assert asyncio.run(run_round_runner_once()) == 1
+
+    completed_detail = test_client.get(f"/v2/rounds/{first_round['id']}", headers=softmax_headers)
+    assert completed_detail.status_code == 200, completed_detail.text
+    assert completed_detail.json()["status"] == "completed"
+
+    next_status, next_round = create_round(19)
+    assert next_status == 200
+    assert next_round["round_number"] == 2
+
+
+def test_v2_pipeline_write_batch_keeps_one_active_round_per_division(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+
+    async def apply_round_specs() -> list[Round]:
+        async with db_session() as session:
+            division = (
+                await session.execute(select(Division).where(Division.division_id == graph["division_id"]))
+            ).scalar_one()
+            batch = pipeline.PipelineWriteBatch(
+                commissioner_key="manual",
+                rounds=[
+                    pipeline.RoundSpec(
+                        division_id=division.id,
+                        execution_backend="mock",
+                        round_config=pipeline.V2RoundConfig(
+                            mod_id=graph["mod_id"],
+                            env_config_id=UUID(seeded_v2_dependencies["env_config_id"]),
+                            seed=seed,
+                        ),
+                    )
+                    for seed in (17, 18)
+                ],
+            )
+            await batch.apply(session)
+            await session.commit()
+
+        async with db_session(read_only=True) as session:
+            division = (
+                await session.execute(select(Division).where(Division.division_id == graph["division_id"]))
+            ).scalar_one()
+            return list(
+                (
+                    await session.execute(
+                        select(Round).where(Round.division_id == division.id).order_by(Round.round_number)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+
+    rounds = asyncio.run(apply_round_specs())
+    assert len(rounds) == 1
+    assert rounds[0].round_number == 1
+    assert rounds[0].status == RoundStatus.pending
+    assert rounds[0].round_config["seed"] == 17
+
+    rounds_after_stale_batch = asyncio.run(apply_round_specs())
+    assert [round_row.round_number for round_row in rounds_after_stale_batch] == [1]
+
+
 def test_v2_create_round_resolves_mock_default_to_dispatch_outside_local_dev(
     test_client: TestClient,
     softmax_headers: dict[str, str],
