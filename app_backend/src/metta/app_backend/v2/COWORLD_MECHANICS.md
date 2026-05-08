@@ -12,7 +12,11 @@ Users see the `cogames.coworld` package:
 - Coworld authors build a package with `coworld_manifest.json`, local docs, variants, and runnable Docker images.
 - Authors run `uv run cogames coworld certify ...` to smoke test the package locally.
 - Authors run `uv run cogames coworld upload-coworld ...` to publish the manifest and runnable images to Observatory.
-- Policy developers can run `uv run cogames coworld play <local-manifest-or-public-uri>` to play a Coworld locally.
+- Policy developers can run `uv run cogames coworld play <local-manifest-or-public-uri-or-coworld-id>` to play a
+  Coworld locally, and `uv run cogames coworld download <coworld-id>` to materialize the public manifest and image
+  references for local development.
+- Operators and authors can inspect uploaded Coworlds and images with `uv run cogames coworld list`,
+  `uv run cogames coworld show <coworld-id>`, and `uv run cogames coworld images [image-id]`.
 
 The public package should not know Observatory's private ECR layout, cross-account roles, job storage, or v2 league
 tables.
@@ -31,11 +35,15 @@ submitted manifest to `container_image_id` references, then posts that standalon
 The public mirror is backend-owned but not inline with upload completion. `/v2/container_images/upload/complete` records
 the private ECR digest and marks the image ready. A singleton `coworld-image-publisher` deployment scans ready container
 images with no `public_image_uri`, copies their manifest blobs into `ARTIFACTS_ECR_PUBLIC_REPOSITORY` in ECR Public, and
-records `ContainerImage.public_image_uri`. Failed copies leave the row unpublished so the worker retries later.
+records `ContainerImage.public_image_uri`. The mirrored manifest is tagged with the Softmax `container_image_id`; this
+keeps ECR Public serving the image through the registry API while the stored public URI remains digest-pinned. Failed
+copies leave the row unpublished so the worker retries later.
 
 Public Coworld downloads are resolved at read time. `GET /v2/coworlds/{id}` returns the stored manifest with known
 Softmax `container_image_id` references replaced by their recorded public digest URIs. External image references pass through.
 If a referenced Softmax image has not been mirrored yet, the endpoint returns `409` instead of exposing a private ECR URI.
+CLI commands that accept a manifest URI also accept a bare `cow_...` ID and resolve it through this endpoint using the
+configured Observatory server.
 
 ECR private repositories cannot be made public in place. ECR Public is a separate registry, so Observatory must mirror
 images into it before anonymous clients can pull them.
@@ -109,6 +117,10 @@ The job event processor treats Coworld jobs as JSON-result jobs:
 
 The v2 pipeline later converts completed Coworld job results into `EpisodeResult` objects, aggregates them into
 `RoundResult` rows, and exposes standings through the normal v2 round and leaderboard APIs.
+
+Observatory v2 does not embed the replay UI for Coworld episodes. Episode details expose a copyable
+`uv run cogames coworld replay <coworld-id> <replay-uri>` command instead, which downloads the Coworld manifest and
+replay artifact and starts the local replay client.
 
 ## Commissioners
 
