@@ -17,7 +17,14 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.execute("ALTER TYPE jobtype ADD VALUE IF NOT EXISTS 'coworld_episode'")
+    op.execute("""
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'jobtype') THEN
+                ALTER TYPE jobtype ADD VALUE IF NOT EXISTS 'coworld_episode';
+            END IF;
+        END $$;
+    """)
 
 
 def downgrade() -> None:
