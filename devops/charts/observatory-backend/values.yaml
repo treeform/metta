@@ -41,7 +41,7 @@ env:
   ARTIFACTS_ROLE_ARN: "arn:aws:iam::471879937681:role/coworld-artifact-push"
   ARTIFACTS_EXTERNAL_ID: "coworld-artifact-access"
   ARTIFACTS_ECR_REGION: "us-east-1"
-  COWORLD_WORKLOAD_TYPE: "coworld-jobs"
+  COWORLD_WORKLOAD_TYPE: "jobs"
 
 secrets:
   machineToken: "machine-token-secret"
