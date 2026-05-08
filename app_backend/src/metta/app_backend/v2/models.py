@@ -5,7 +5,19 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, computed_field
 from pydantic import Field as PydanticField
-from sqlalchemy import TIMESTAMP, Boolean, Column, Float, ForeignKey, Index, Integer, UniqueConstraint, Uuid, text
+from sqlalchemy import (
+    TIMESTAMP,
+    Boolean,
+    Column,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    Uuid,
+    text,
+)
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import ARRAY, INTEGER, JSONB
 from sqlmodel import Field, Relationship, SQLModel
@@ -352,6 +364,7 @@ class League(_LeagueBase, table=True):
         UniqueConstraint("slug", name="leagues_slug_key"),
         Index("idx_leagues_game_id", "game_id"),
         Index("idx_leagues_mod_id", "mod_id"),
+        Index("idx_leagues_coworld_name", "coworld_name"),
     )
 
     id: UUID = Field(
@@ -362,7 +375,11 @@ class League(_LeagueBase, table=True):
     )
     league_id: LeagueId = generated_prefixed_id_field(LeagueId)
     game_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("games.id", ondelete="CASCADE"), nullable=False))
-    mod_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("mods.id", ondelete="CASCADE"), nullable=False))
+    mod_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("mods.id", ondelete="CASCADE"), nullable=True),
+    )
+    coworld_name: str | None = Field(default=None, sa_column=Column(String, nullable=True))
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
@@ -370,14 +387,15 @@ class League(_LeagueBase, table=True):
     )
 
     game: Game = Relationship(sa_relationship_kwargs={"lazy": "raise"})
-    mod: Mod = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    mod: Mod | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
 
 
 class LeaguePublic(_LeagueBase):
     model_config = {"from_attributes": True, "populate_by_name": True}  # type: ignore[misc]
     id: LeagueId = PydanticField(validation_alias="league_id")
     game: GamePublic
-    mod: ModPublic
+    mod: ModPublic | None
+    coworld_name: str | None = None
     created_at: datetime
 
 
@@ -682,7 +700,10 @@ class PolicyPool(SQLModel, table=True):
     pool_index: int | None = None
     label: str
     pool_type: str
-    mod_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("mods.id", ondelete="CASCADE"), nullable=False))
+    mod_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("mods.id", ondelete="CASCADE"), nullable=True),
+    )
     env_config_id: UUID = Field(
         sa_column=Column(Uuid, ForeignKey("mettagrid_env_configs.id", ondelete="RESTRICT"), nullable=False)
     )
@@ -703,7 +724,7 @@ class PolicyPool(SQLModel, table=True):
     )
 
     round: Round | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
-    mod: Mod = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    mod: Mod | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
     env_config: MettagridEnvConfig = Relationship(sa_relationship_kwargs={"lazy": "raise"})
 
     @property
@@ -718,7 +739,7 @@ class PolicyPoolPublic(BaseModel):
     pool_index: int | None = None
     label: str
     pool_type: str
-    mod: ModPublic
+    mod: ModPublic | None
     env_config: EnvConfigPublic
     config: dict[str, Any]
     status: PoolStatus
@@ -818,7 +839,10 @@ class EpisodeRequest(SQLModel, table=True):
         default=None,
         sa_column=Column(Uuid, ForeignKey("policy_pools.id", ondelete="CASCADE"), nullable=True),
     )
-    mod_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("mods.id", ondelete="CASCADE"), nullable=False))
+    mod_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("mods.id", ondelete="CASCADE"), nullable=True),
+    )
     env_config_id: UUID = Field(
         sa_column=Column(Uuid, ForeignKey("mettagrid_env_configs.id", ondelete="RESTRICT"), nullable=False)
     )
@@ -838,7 +862,7 @@ class EpisodeRequest(SQLModel, table=True):
         sa_type=TIMESTAMP(timezone=True),
     )
 
-    mod: Mod = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    mod: Mod | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
     env_config: MettagridEnvConfig = Relationship(sa_relationship_kwargs={"lazy": "raise"})
 
 

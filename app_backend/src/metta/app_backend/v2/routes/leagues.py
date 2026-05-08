@@ -136,9 +136,11 @@ async def list_leagues(game_id: GameId | None = None, user: AuthContext = SUBMIT
 @timed_http_handler
 async def create_league(request: V2CreateLeagueRequest, user: AuthContext = TEAM_AUTH) -> League:
     game = await _get_game(request.game_id)
-    mod = await _get_mod(request.mod_id)
-    if mod.game_id != game.id:
-        raise HTTPException(status_code=400, detail="mod_id does not belong to the specified game")
+    mod = None
+    if request.mod_id is not None:
+        mod = await _get_mod(request.mod_id)
+        if mod.game_id != game.id:
+            raise HTTPException(status_code=400, detail="mod_id does not belong to the specified game")
     if not is_registered_commissioner(request.commissioner_key):
         raise HTTPException(status_code=400, detail=f"Unknown commissioner_key: {request.commissioner_key!r}")
     slug = resolve_slug(request.name, request.slug)
@@ -146,7 +148,8 @@ async def create_league(request: V2CreateLeagueRequest, user: AuthContext = TEAM
         await ensure_slug_free(session, League, "League", slug)
         league = League(
             game_id=game.id,
-            mod_id=mod.id,
+            mod_id=None if mod is None else mod.id,
+            coworld_name=None if request.coworld_name is None else request.coworld_name.strip(),
             name=request.name.strip(),
             slug=slug,
             description=request.description,

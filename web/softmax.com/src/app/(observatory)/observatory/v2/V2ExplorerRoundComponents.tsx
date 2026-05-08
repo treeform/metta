@@ -258,7 +258,9 @@ export function CreateRoundForm({
     selectedLeague ?? null,
   );
   const selectedModEnvConfigs = selectedLeague
-    ? modEnvConfigs.filter((entry) => entry.mod.id === selectedLeague.mod.id)
+    ? selectedLeague.mod
+      ? modEnvConfigs.filter((entry) => entry.mod.id === selectedLeague.mod!.id)
+      : []
     : [];
 
   useEffect(() => {
@@ -358,7 +360,9 @@ export function CreateRoundForm({
       <Field label="Mod">
         <div className="text-[12px] text-[var(--fg-muted)]">
           {selectedLeague
-            ? `${selectedLeague.mod.name} (${selectedModEnvConfigs.length} env config${selectedModEnvConfigs.length === 1 ? "" : "s"} registered)`
+            ? selectedLeague.mod
+              ? `${selectedLeague.mod.name} (${selectedModEnvConfigs.length} env config${selectedModEnvConfigs.length === 1 ? "" : "s"} registered)`
+              : `Coworld ${selectedLeague.coworld_name ?? selectedLeague.game.name}`
             : "Select a league to view its mod."}
         </div>
       </Field>

@@ -65,7 +65,7 @@ export function EpisodeCard({
   const eyebrowParts: string[] = [];
   if (index != null) eyebrowParts.push(`Episode ${index + 1}`);
   eyebrowParts.push(`seed ${ep.seed ?? "—"}`);
-  eyebrowParts.push(ep.mod_name);
+  if (ep.mod_name) eyebrowParts.push(ep.mod_name);
   if (ep.env_config_name) eyebrowParts.push(ep.env_config_name);
 
   const body = (

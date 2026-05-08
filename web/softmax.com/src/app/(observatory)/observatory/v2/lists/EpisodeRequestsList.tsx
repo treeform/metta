@@ -43,7 +43,7 @@ function percentile(sorted: number[], p: number): number {
 type EnvSummary = {
   key: string;
   modName: string;
-  modId: string;
+  modId: string | null;
   count: number;
   running: number;
   completed: number;
@@ -295,7 +295,7 @@ export function EpisodeRequestsList() {
   const envSummaries = useMemo(() => {
     const grouped = new Map<string, typeof data.episodeRequests>();
     for (const ep of data.episodeRequests) {
-      const key = ep.mod_id;
+      const key = ep.mod_id ?? ep.env_config_id;
       const list = grouped.get(key) ?? [];
       list.push(ep);
       grouped.set(key, list);
@@ -310,8 +310,12 @@ export function EpisodeRequestsList() {
 
       summaries.push({
         key,
-        modName: modToGame.get(first.mod_id) ?? first.mod_name,
-        modId: first.mod_id,
+        modName:
+          (first.mod_id ? modToGame.get(first.mod_id) : null) ??
+          first.mod_name ??
+          first.env_config_name ??
+          "Coworld",
+        modId: first.mod_id ?? null,
         count: eps.length,
         running: eps.filter((e) => e.status === "running").length,
         completed: eps.filter((e) => e.status === "completed").length,
@@ -330,7 +334,7 @@ export function EpisodeRequestsList() {
     let eps = data.episodeRequests;
 
     if (selectedEnv) {
-      eps = eps.filter((ep) => ep.mod_id === selectedEnv);
+      eps = eps.filter((ep) => (ep.mod_id ?? ep.env_config_id) === selectedEnv);
     }
 
     if (statusFilter !== "all") {
@@ -544,7 +548,11 @@ export function EpisodeRequestsList() {
           </TableHeader>
           <TableBody>
             {filteredEpisodes.map((ep) => {
-              const gameName = modToGame.get(ep.mod_id) ?? ep.mod_name;
+              const gameName =
+                (ep.mod_id ? modToGame.get(ep.mod_id) : null) ??
+                ep.mod_name ??
+                ep.env_config_name ??
+                "Coworld";
               const uniquePlayers = ep.participants.reduce(
                 (acc, p) => {
                   if (
@@ -578,7 +586,7 @@ export function EpisodeRequestsList() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setSelectedEnv(ep.mod_id);
+                        setSelectedEnv(ep.mod_id ?? ep.env_config_id);
                       }}
                       className="text-[12px] text-[var(--accent-strong)] hover:underline"
                     >

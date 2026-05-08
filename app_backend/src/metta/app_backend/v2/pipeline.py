@@ -86,6 +86,7 @@ from metta.app_backend.v2.models import (
     RoundStatus,
 )
 from metta.app_backend.v2.round_invariants import load_active_rounds_by_division, lock_round_divisions
+from metta.app_backend.v2.seed import reconcile_seed_coworld_leagues
 from mettagrid.runner.types import PureSingleEpisodeResult
 
 logger = logging.getLogger(__name__)
@@ -572,6 +573,7 @@ async def _schedule_commissioner_rounds() -> int:
 
 async def run_round_runner_once(limit: int = 10) -> int:
     submissions_processed = await run_submission_processor_once(limit=limit)
+    await reconcile_seed_coworld_leagues()
     await _schedule_commissioner_rounds()
 
     claimed_ids = await _claim_pending_round_ids(limit=limit)
@@ -667,18 +669,21 @@ async def _execute_round(round_id: UUID) -> None:
                 await session.commit()
                 return
             for i, plan in enumerate(pool_plans):
-                mod_row = (await session.execute(select(Mod).where(Mod.mod_id == plan.mod_id))).scalar_one_or_none()
-                if mod_row is None:
-                    _mark_round_failed(round_row, f"unknown mod_id: {plan.mod_id}")
-                    await session.commit()
-                    return
+                mod_internal_id = None
+                if plan.mod_id is not None:
+                    mod_row = (await session.execute(select(Mod).where(Mod.mod_id == plan.mod_id))).scalar_one_or_none()
+                    if mod_row is None:
+                        _mark_round_failed(round_row, f"unknown mod_id: {plan.mod_id}")
+                        await session.commit()
+                        return
+                    mod_internal_id = mod_row.id
 
                 pool = PolicyPool(
                     round_id=round_id,
                     pool_index=i,
                     label=plan.label,
                     pool_type=plan.pool_type,
-                    mod_id=mod_row.id,
+                    mod_id=mod_internal_id,
                     env_config_id=plan.env_config_id,
                     config=plan.config,
                     status=PoolStatus.pending,

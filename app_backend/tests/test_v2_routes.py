@@ -50,6 +50,7 @@ from metta.app_backend.v2.models import (
     RoundStatus,
 )
 from metta.app_backend.v2.pipeline import run_round_runner_once, run_submission_processor_once
+from metta.app_backend.v2.seed import reconcile_seed_coworld_leagues
 from metta.app_backend.v2.seed import seed as seed_v2
 from metta.common.compat_version import get_compat_version
 
@@ -580,20 +581,19 @@ async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> Non
         coworld_id = str(coworld.coworld_id)
         await session.commit()
 
-    await seed_v2()
+    await reconcile_seed_coworld_leagues()
 
     async with db_session(read_only=True) as session:
         game = (await session.execute(select(Game).where(Game.slug == "paintarena"))).scalar_one()
         mod = (
             await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "paintarena-variants"))
-        ).scalar_one()
+        ).scalar_one_or_none()
         league = (await session.execute(select(League).where(League.slug == "paintarena-daily"))).scalar_one()
         env_configs = (
             (
                 await session.execute(
                     select(MettagridEnvConfig)
-                    .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
-                    .where(ModEnvConfig.mod_id == mod.id)
+                    .where(MettagridEnvConfig.name.in_(["coworld_paintarena_default", "coworld_paintarena_wide_arena"]))
                     .order_by(MettagridEnvConfig.name)
                 )
             )
@@ -614,8 +614,11 @@ async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> Non
     }
     assert all(env_config.game_engine == "coworld" for env_config in env_configs)
     assert all(env_config.num_agents == 2 for env_config in env_configs)
+    assert mod is None
+    assert league.game_id == game.id
+    assert league.mod_id is None
+    assert league.coworld_name == "paintarena"
     assert league.commissioner_config == {
-        "default_mod_id": str(mod.mod_id),
         "default_env_config_ids": [
             str(env_config_by_name["coworld_paintarena_default"].id),
             str(env_config_by_name["coworld_paintarena_wide_arena"].id),
@@ -634,6 +637,40 @@ async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> Non
             "window_rounds": DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW,
         }
     }
+
+    newer_manifest = json.loads(json.dumps(manifest))
+    newer_manifest["game"]["version"] = "0.2.0"
+    newer_manifest["variants"][0]["game_config"]["width"] = 30
+    async with db_session() as session:
+        newer_coworld = Coworld(
+            user_id="debug_user_id",
+            name="paintarena",
+            version="0.2.0",
+            manifest=newer_manifest,
+            manifest_hash=f"sha256:{uuid4().hex}",
+            size_bytes=1000,
+            created_at=datetime.now(UTC) + timedelta(seconds=1),
+        )
+        session.add(newer_coworld)
+        await session.flush()
+        newer_coworld_id = str(newer_coworld.coworld_id)
+        await session.commit()
+
+    await run_round_runner_once()
+
+    async with db_session(read_only=True) as session:
+        updated_default = (
+            await session.execute(
+                select(MettagridEnvConfig).where(MettagridEnvConfig.name == "coworld_paintarena_default")
+            )
+        ).scalar_one()
+        updated_league = (await session.execute(select(League).where(League.slug == "paintarena-daily"))).scalar_one()
+
+    assert updated_default.config == {
+        "coworld_id": newer_coworld_id,
+        "game_config": {"width": 30, "height": 8, "player_names": ["A", "B"]},
+    }
+    assert updated_league.commissioner_config == league.commissioner_config
 
 
 @pytest.mark.asyncio

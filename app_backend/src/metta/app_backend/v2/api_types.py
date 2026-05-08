@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
@@ -59,7 +59,8 @@ class V2CreateModEnvConfigRequest(_WriteRequestModel):
 
 class V2CreateLeagueRequest(_WriteRequestModel):
     game_id: GameId
-    mod_id: ModId
+    mod_id: ModId | None = None
+    coworld_name: str | None = Field(default=None, min_length=1)
     name: str = Field(min_length=1)
     slug: str | None = None
     description: str | None = None
@@ -69,6 +70,12 @@ class V2CreateLeagueRequest(_WriteRequestModel):
     public: bool = False
     hidden: bool = False
     notes: str | None = None
+
+    @model_validator(mode="after")
+    def validate_league_target(self) -> "V2CreateLeagueRequest":
+        if (self.mod_id is None) == (self.coworld_name is None):
+            raise ValueError("exactly one of mod_id or coworld_name is required")
+        return self
 
 
 class V2LeagueVisibilitySettings(BaseModel):
@@ -202,8 +209,8 @@ class V2EpisodeRequestRow(BaseModel):
     id: EpisodeRequestId
     requester_user_id: str
     pool_id: PoolId | None = None
-    mod_id: ModId
-    mod_name: str
+    mod_id: ModId | None = None
+    mod_name: str | None = None
     env_config_id: UUID
     env_config_name: str | None = None
     seed: int | None = None
@@ -221,7 +228,7 @@ class V2EpisodeRequestRow(BaseModel):
     def from_models(
         cls,
         ep_request: EpisodeRequest,
-        mod: Mod,
+        mod: Mod | None,
         env_config: MettagridEnvConfig,
         pool: PolicyPool | None,
         runtime: EpisodeRequestRuntime | None,
@@ -231,8 +238,8 @@ class V2EpisodeRequestRow(BaseModel):
             id=ep_request.episode_request_id,
             requester_user_id=ep_request.requester_user_id,
             pool_id=None if pool is None else pool.pool_id,
-            mod_id=mod.mod_id,
-            mod_name=mod.name,
+            mod_id=None if mod is None else mod.mod_id,
+            mod_name=None if mod is None else mod.name,
             env_config_id=env_config.id,
             env_config_name=env_config.name,
             seed=ep_request.seed,

@@ -58,7 +58,8 @@ class LeagueSeedSpec(SeedBase):
     slug: str = Field(min_length=1)
     name: str = Field(min_length=1)
     description: str
-    mod_slug: str = Field(min_length=1)
+    mod_slug: str | None = Field(default=None, min_length=1)
+    coworld_name: str | None = Field(default=None, min_length=1)
     commissioner_key: str = Field(min_length=1)
     divisions: tuple[DivisionSeedSpec, ...]
     commissioner_config: dict[str, Any] | None = None
@@ -244,8 +245,8 @@ class CoworldSeedInfo(SeedBase):
     player_count: int
 
 
-def _seed_game_specs(coworlds: dict[str, CoworldSeedInfo]) -> tuple[GameSeedSpec, ...]:
-    return (*BASE_SEED_GAME_SPECS, *(_coworld_game_spec(coworld) for coworld in coworlds.values()))
+def _coworld_game_specs(coworlds: dict[str, CoworldSeedInfo]) -> tuple[GameSeedSpec, ...]:
+    return tuple(_coworld_game_spec(coworld) for coworld in coworlds.values())
 
 
 def _env_config_slug(value: str) -> str:
@@ -281,21 +282,13 @@ def _coworld_game_spec(coworld: CoworldSeedInfo) -> GameSeedSpec:
         slug=coworld_slug,
         name=display_name,
         description=coworld.manifest.game.description,
-        mods=(
-            ModSeedSpec(
-                slug=f"{coworld_slug}-variants",
-                name=f"{display_name} Variants",
-                description=f"Stock Coworld mod for {display_name} manifest variants.",
-                env_configs=env_config_names,
-                sync_env_configs=True,
-            ),
-        ),
+        mods=(),
         leagues=(
             LeagueSeedSpec(
                 slug=f"{coworld_slug}-daily",
                 name=f"{display_name} Daily",
                 description=f"Daily {display_name} Coworld league backed by EpisodeRequests.",
-                mod_slug=f"{coworld_slug}-variants",
+                coworld_name=coworld.name,
                 commissioner_key="auto",
                 public=True,
                 commissioner_config={
@@ -323,7 +316,17 @@ def _coworld_game_spec(coworld: CoworldSeedInfo) -> GameSeedSpec:
 
 
 def _needed_env_config_names(game_specs: tuple[GameSeedSpec, ...]) -> set[str]:
-    return {env_config for game in game_specs for mod in game.mods for env_config in mod.env_configs}
+    names = {env_config for game in game_specs for mod in game.mods for env_config in mod.env_configs}
+    for game in game_specs:
+        for league in game.leagues:
+            config = league.commissioner_config or {}
+            default_env_config_name = config.get("default_env_config_name")
+            if default_env_config_name is not None:
+                names.add(default_env_config_name)
+            default_env_config_names = config.get("default_env_config_names")
+            if default_env_config_names is not None:
+                names.update(default_env_config_names)
+    return names
 
 
 async def _load_seed_coworlds() -> dict[str, CoworldSeedInfo]:
@@ -541,10 +544,20 @@ async def _ensure_mods_and_env_configs(
     return mod_ids
 
 
+async def _delete_stale_seed_mods(game_spec: GameSeedSpec, game_id: UUID) -> None:
+    expected_slugs = {mod_spec.slug for mod_spec in game_spec.mods}
+    stale_mods = delete(Mod).where(Mod.game_id == game_id, Mod.owner_user_id == SEED_OWNER)
+    if expected_slugs:
+        stale_mods = stale_mods.where(col(Mod.slug).not_in(expected_slugs))
+    async with db_session() as session:
+        await session.execute(stale_mods)
+        await session.commit()
+
+
 def _resolve_league_commissioner_config(
     league_spec: LeagueSeedSpec,
     *,
-    mod: Mod,
+    mod: Mod | None,
     env_config_ids: dict[str, UUID],
 ) -> dict[str, Any] | None:
     if league_spec.commissioner_config is None:
@@ -553,11 +566,13 @@ def _resolve_league_commissioner_config(
     config = dict(league_spec.commissioner_config)
     default_env_config_name = config.pop("default_env_config_name", None)
     if default_env_config_name is not None:
-        config["default_mod_id"] = str(mod.mod_id)
+        if mod is not None:
+            config["default_mod_id"] = str(mod.mod_id)
         config["default_env_config_id"] = str(env_config_ids[default_env_config_name])
     default_env_config_names = config.pop("default_env_config_names", None)
     if default_env_config_names is not None:
-        config["default_mod_id"] = str(mod.mod_id)
+        if mod is not None:
+            config["default_mod_id"] = str(mod.mod_id)
         config["default_env_config_ids"] = [str(env_config_ids[name]) for name in default_env_config_names]
     return config
 
@@ -573,9 +588,9 @@ async def _ensure_leagues(
             existing = (
                 await session.execute(select(League).where(League.slug == league_spec.slug))
             ).scalar_one_or_none()
-            expected_mod_id = mod_ids[league_spec.mod_slug]
-            mod = await session.get(Mod, expected_mod_id)
-            assert mod is not None, f"Seed mod {league_spec.mod_slug!r} was not created"
+            expected_mod_id = None if league_spec.mod_slug is None else mod_ids[league_spec.mod_slug]
+            mod = None if expected_mod_id is None else await session.get(Mod, expected_mod_id)
+            assert expected_mod_id is None or mod is not None, f"Seed mod {league_spec.mod_slug!r} was not created"
             commissioner_config = _resolve_league_commissioner_config(
                 league_spec,
                 mod=mod,
@@ -587,6 +602,8 @@ async def _ensure_leagues(
                     existing.game_id = game_id
                 if existing.mod_id != expected_mod_id:
                     existing.mod_id = expected_mod_id
+                if existing.coworld_name != league_spec.coworld_name:
+                    existing.coworld_name = league_spec.coworld_name
                 if existing.name != league_spec.name:
                     existing.name = league_spec.name
                 if existing.description != league_spec.description:
@@ -602,6 +619,7 @@ async def _ensure_leagues(
                 league = League(
                     game_id=game_id,
                     mod_id=expected_mod_id,
+                    coworld_name=league_spec.coworld_name,
                     name=league_spec.name,
                     slug=league_spec.slug,
                     description=league_spec.description,
@@ -638,11 +656,27 @@ async def _ensure_leagues(
 
 async def seed() -> None:
     """Idempotently ensure all game structure seed data exists."""
+    game_specs = BASE_SEED_GAME_SPECS
+    env_config_ids = await _ensure_env_configs({}, game_specs)
+    for game_spec in game_specs:
+        game_id = await _ensure_game(game_spec)
+        mod_ids = await _ensure_mods_and_env_configs(game_spec, game_id, env_config_ids)
+        await _ensure_leagues(game_spec, game_id, mod_ids, env_config_ids)
+        await _delete_stale_seed_mods(game_spec, game_id)
+    logger.info("v2 seed sync complete")
+
+
+async def reconcile_seed_coworld_leagues() -> None:
+    """Reconcile coworld-backed seed leagues against the latest uploaded coworlds."""
     coworlds = await _load_seed_coworlds()
-    game_specs = _seed_game_specs(coworlds)
+    game_specs = _coworld_game_specs(coworlds)
+    if not game_specs:
+        return
+
     env_config_ids = await _ensure_env_configs(coworlds, game_specs)
     for game_spec in game_specs:
         game_id = await _ensure_game(game_spec)
         mod_ids = await _ensure_mods_and_env_configs(game_spec, game_id, env_config_ids)
         await _ensure_leagues(game_spec, game_id, mod_ids, env_config_ids)
-    logger.info("v2 seed sync complete")
+        await _delete_stale_seed_mods(game_spec, game_id)
+    logger.info("v2 coworld league sync complete")

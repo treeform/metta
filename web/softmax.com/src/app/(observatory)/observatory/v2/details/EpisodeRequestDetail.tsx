@@ -166,7 +166,9 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
         subtitle={
           <>
             <StatusTag status={request.status} />
-            <span>{request.mod_name}</span>
+            <span>
+              {request.mod_name ?? request.env_config_name ?? "Coworld"}
+            </span>
             <span>seed {formatOptional(request.seed)}</span>
             <span>{formatDate(request.created_at)}</span>
           </>
@@ -182,7 +184,7 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
         </div>
         <div className="flex items-baseline gap-3 border-b border-[var(--border)] py-2 text-[13px]">
           <span className="w-36 shrink-0 text-[var(--fg-muted)]">Mod</span>
-          <span>{request.mod_name}</span>
+          <span>{request.mod_name ?? "None"}</span>
         </div>
         <div className="flex items-baseline gap-3 border-b border-[var(--border)] py-2 text-[13px]">
           <span className="w-36 shrink-0 text-[var(--fg-muted)]">

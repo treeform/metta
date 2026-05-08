@@ -47,7 +47,7 @@ class PoolEntryMetadata(BaseModel):
 class PoolPlan(BaseModel):
     label: str
     pool_type: str
-    mod_id: ModId
+    mod_id: ModId | None = None
     env_config_id: UUID
     config: dict[str, Any] = Field(default_factory=dict)
 
@@ -116,7 +116,7 @@ class V2StageConfig(BaseModel):
 
 
 class V2RoundConfig(BaseModel):
-    mod_id: ModId
+    mod_id: ModId | None = None
     env_config_id: UUID
     seed: int = Field(default=0, ge=POSTGRES_INT32_MIN, le=POSTGRES_INT32_MAX)
     assignments: list[int] | None = None
@@ -126,7 +126,7 @@ class V2RoundConfig(BaseModel):
 
 
 class PoolConfig(BaseModel):
-    mod_id: ModId
+    mod_id: ModId | None = None
     env_config_id: UUID
     seed: int = Field(default=0, ge=POSTGRES_INT32_MIN, le=POSTGRES_INT32_MAX)
     num_episodes: int = Field(default=1, gt=0)
@@ -909,10 +909,9 @@ class RandomSchedulingMixin:
             "stages": [{"label": "Round", "num_episodes": 1}],
         }
 
-    Requires that all divisions share the same mod. Reads the mod_id and
-    env_config_id from the league's first division's most recent round config,
-    or from ``commissioner_config["default_mod_id"]`` /
-    ``commissioner_config["default_env_config_id"]``.
+    Reads env_config ids from ``commissioner_config``. ``default_mod_id`` is
+    still carried for mod-backed leagues, but coworld-backed leagues schedule
+    directly against env configs.
     """
 
     def describe_division(self, ctx: DivisionDescriptionContext) -> DivisionCommissionerDescriptionPublic:
@@ -939,7 +938,7 @@ class RandomSchedulingMixin:
 
     def schedule_rounds(self, ctx: ScheduleContext) -> list[RoundSpec]:
         config = RoundSchedulingConfig.model_validate(ctx.league.commissioner_config or {})
-        if config.default_mod_id is None or not config.env_config_ids():
+        if not config.env_config_ids():
             return []
 
         now = datetime.now(UTC)
@@ -1035,7 +1034,7 @@ class TopKWinnerSchedulingMixin(LinearDivisionMixin):
         default_env_config_id = config.get("default_env_config_id")
         default_execution_backend = RoundSchedulingConfig.model_validate(config).effective_execution_backend()
 
-        if not default_mod_id or not default_env_config_id:
+        if not default_env_config_id:
             return OnRoundCompletedResult()
 
         return OnRoundCompletedResult(

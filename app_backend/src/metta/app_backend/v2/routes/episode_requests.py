@@ -44,7 +44,7 @@ router = APIRouter(tags=["v2"])
 def _episode_request_select():
     return (
         select(EpisodeRequest, Mod, MettagridEnvConfig, PolicyPool)
-        .join(Mod, Mod.id == EpisodeRequest.mod_id)
+        .outerjoin(Mod, Mod.id == EpisodeRequest.mod_id)
         .join(MettagridEnvConfig, MettagridEnvConfig.id == EpisodeRequest.env_config_id)
         .outerjoin(PolicyPool, PolicyPool.id == EpisodeRequest.pool_id)
     )

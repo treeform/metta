@@ -3533,7 +3533,9 @@ export interface components {
       /** Id */
       id: string;
       game: components["schemas"]["GamePublic"];
-      mod: components["schemas"]["ModPublic"];
+      mod: components["schemas"]["ModPublic"] | null;
+      /** Coworld Name */
+      coworld_name?: string | null;
       /**
        * Created At
        * Format: date-time
@@ -4108,7 +4110,7 @@ export interface components {
       label: string;
       /** Pool Type */
       pool_type: string;
-      mod: components["schemas"]["ModPublic"];
+      mod: components["schemas"]["ModPublic"] | null;
       env_config: components["schemas"]["EnvConfigPublic"];
       /** Config */
       config: {
@@ -4433,7 +4435,7 @@ export interface components {
       label: string;
       /** Pool Type */
       pool_type: string;
-      mod: components["schemas"]["ModPublic"];
+      mod: components["schemas"]["ModPublic"] | null;
       env_config: components["schemas"]["EnvConfigPublic"];
       /** Config */
       config: {
@@ -5598,7 +5600,9 @@ export interface components {
       /** Game Id */
       game_id: string;
       /** Mod Id */
-      mod_id: string;
+      mod_id?: string | null;
+      /** Coworld Name */
+      coworld_name?: string | null;
       /** Name */
       name: string;
       /** Slug */
@@ -5777,9 +5781,9 @@ export interface components {
       /** Pool Id */
       pool_id?: string | null;
       /** Mod Id */
-      mod_id: string;
+      mod_id?: string | null;
       /** Mod Name */
-      mod_name: string;
+      mod_name?: string | null;
       /**
        * Env Config Id
        * Format: uuid

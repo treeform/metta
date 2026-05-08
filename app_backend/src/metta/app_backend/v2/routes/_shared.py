@@ -13,6 +13,7 @@ from metta.app_backend.database import db_session
 from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
+from metta.app_backend.v2.commissioners import RoundSchedulingConfig
 from metta.app_backend.v2.models import League, ModEnvConfig
 
 TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
@@ -90,17 +91,31 @@ def can_access_private_v2_leagues(user: AuthContext) -> bool:
 
 
 async def league_policy_artifact_kind(session: Any, league: League) -> Literal["container_image", "s3"]:
-    game_engines = set(
-        (
-            await session.execute(
-                select(MettagridEnvConfig.game_engine)
-                .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
-                .where(ModEnvConfig.mod_id == league.mod_id)
+    if league.mod_id is None:
+        env_config_ids = RoundSchedulingConfig.model_validate(league.commissioner_config or {}).env_config_ids()
+        game_engines = set(
+            (
+                await session.execute(
+                    select(MettagridEnvConfig.game_engine).where(MettagridEnvConfig.id.in_(env_config_ids))
+                )
             )
+            .scalars()
+            .all()
         )
-        .scalars()
-        .all()
-    )
+    else:
+        game_engines = set(
+            (
+                await session.execute(
+                    select(MettagridEnvConfig.game_engine)
+                    .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
+                    .where(ModEnvConfig.mod_id == league.mod_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    if not game_engines and league.coworld_name is not None:
+        return "container_image"
     if not game_engines:
         return "s3"
     if game_engines == {"coworld"}:
