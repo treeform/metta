@@ -14,6 +14,7 @@ import { formatDate, formatRelativeTime } from "@observatory/utils/datetime";
 
 import { CreatePlayerCredentialModal } from "./CreatePlayerCredentialModal";
 import { DeleteCredentialButton } from "./DeleteCredentialButton";
+import { PlayerAvatarUpload } from "./PlayerAvatarUpload";
 
 export const PlayersList = async () => {
   const repo = await getRepo();
@@ -42,16 +43,21 @@ export const PlayersList = async () => {
         return (
           <Card key={player.id} padding="md">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
+              <div className="flex items-start gap-4">
+                <PlayerAvatarUpload
+                  playerId={player.id}
+                  playerName={player.name}
+                  currentAvatarUrl={player.avatar_url ?? null}
+                />
+                <div className="space-y-1">
                   <h2 className="text-lg font-semibold">{player.name}</h2>
+                  <p className="text-foreground-muted text-sm">
+                    Created{" "}
+                    <span title={formatDate(player.created_at)}>
+                      {formatRelativeTime(player.created_at)}
+                    </span>
+                  </p>
                 </div>
-                <p className="text-foreground-muted text-sm">
-                  Created{" "}
-                  <span title={formatDate(player.created_at)}>
-                    {formatRelativeTime(player.created_at)}
-                  </span>
-                </p>
               </div>
               <CreatePlayerCredentialModal
                 playerId={player.id}

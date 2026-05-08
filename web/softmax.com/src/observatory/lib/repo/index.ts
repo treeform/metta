@@ -495,6 +495,42 @@ export class Repo {
     );
   }
 
+  async uploadPlayerAvatar(
+    playerId: string,
+    file: File,
+  ): Promise<{ avatar_url: string }> {
+    const endpoint = `/players/${encodePathSegment(playerId)}/avatar`;
+    this.throwIfOutage(endpoint, "POST");
+    const form = new FormData();
+    form.append("file", file);
+    const startTime = performance.now();
+    let response: Response;
+    try {
+      response = await fetch(`${this.baseUrl}${endpoint}`, {
+        method: "POST",
+        headers: this.getHeaders(),
+        body: form,
+      });
+    } catch (err: unknown) {
+      this.rethrowFetchError(endpoint, "POST", startTime, err);
+    }
+    this.logRequest(
+      endpoint,
+      "POST",
+      startTime,
+      response.status,
+      response.ok ? undefined : `${response.status}`,
+    );
+    if (!response.ok) {
+      await this.handleErrorResponse(response);
+    }
+    return response.json();
+  }
+
+  async deletePlayerAvatar(playerId: string): Promise<void> {
+    return this.apiCallDelete(`/players/${encodePathSegment(playerId)}/avatar`);
+  }
+
   // User methods
   async whoami(): Promise<{
     user_email: string;
