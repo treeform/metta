@@ -104,8 +104,6 @@ function CompositeAvatar({
   const userSrc =
     userAvatarUrl ?? DEFAULT_AVATARS[userHash % DEFAULT_AVATARS.length];
   const userBg = AVATAR_BG_COLORS[userHash % AVATAR_BG_COLORS.length];
-  const playerHash = hashName(playerName);
-  const playerBg = AVATAR_BG_COLORS[playerHash % AVATAR_BG_COLORS.length];
   const peekOffset = Math.round(userSize * 0.45);
   return (
     <div
@@ -160,7 +158,7 @@ function CompositeAvatar({
         ) : (
           <img
             src={userSrc}
-            alt=""
+            alt={userName ?? ""}
             style={{ width: "100%", height: "100%", objectFit: "cover" }}
           />
         )}
@@ -432,7 +430,7 @@ function SharePopover({
             boxSizing: "border-box",
             opacity: opt.disabled ? 0.6 : 1,
           }}
-          className="hover:bg-[var(--accent-soft)]"
+          className="hover:bg-[var(--accent-soft)] focus-visible:bg-[var(--accent-soft)] focus-visible:outline-none"
         >
           <span style={{ flexShrink: 0, color: "var(--fg-muted)" }}>
             {opt.icon}
@@ -1026,7 +1024,7 @@ const lbHeader: React.CSSProperties = {
   display: "flex",
   alignItems: "baseline",
   padding: "0 0 4px",
-  gap: 14,
+  gap: 10,
   fontSize: 12,
   fontWeight: 500,
   textTransform: "uppercase" as const,
@@ -1040,8 +1038,8 @@ const lbRow: React.CSSProperties = {
   display: "flex",
   alignItems: "baseline",
   padding: "6px 0",
-  gap: 14,
-  fontSize: 16,
+  gap: 10,
+  fontSize: 15,
   fontWeight: 500,
   fontFamily: "var(--font-serif)",
 };
@@ -1272,12 +1270,11 @@ function FeedPost({ post }: { post: PostPublic }) {
         border: "1px solid var(--border)",
         borderRadius: 16,
         cursor: "pointer",
-        padding: "24px 24px 16px",
       }}
-      className="transition-shadow hover:shadow-[0_1px_4px_rgba(0,0,0,0.08)]"
+      className="px-4 pt-4 pb-3 transition-shadow hover:shadow-[0_1px_4px_rgba(0,0,0,0.08)] md:px-6 md:pt-6 md:pb-4"
     >
       <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-        <div style={{ marginTop: -12, marginLeft: -10 }}>
+        <div className="-mt-1 -ml-1 md:-mt-3 md:-ml-2.5">
           <CompositeAvatar
             playerName="Softmax Reporter"
             playerAvatarUrl={null}
@@ -1299,7 +1296,7 @@ function FeedPost({ post }: { post: PostPublic }) {
             }}
           />
         </div>
-        <div style={{ flex: 1, minWidth: 0, paddingRight: 52 }}>
+        <div style={{ flex: 1, minWidth: 0 }} className="pr-0 md:pr-12">
           <div
             style={{
               display: "flex",
@@ -1310,8 +1307,10 @@ function FeedPost({ post }: { post: PostPublic }) {
             }}
           >
             <span style={{ display: "inline-flex", alignItems: "baseline" }}>
-              <span
+              <button
+                type="button"
                 style={{
+                  all: "unset",
                   fontSize: 15,
                   fontWeight: 700,
                   color:
@@ -1320,13 +1319,23 @@ function FeedPost({ post }: { post: PostPublic }) {
                   cursor: "pointer",
                   transition: "color 0.15s",
                 }}
+                className="focus-visible:underline focus-visible:outline-none"
                 onMouseEnter={() => setNameHover("player")}
                 onMouseLeave={() => setNameHover(null)}
+                onFocus={() => setNameHover("player")}
+                onBlur={() => setNameHover(null)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab("leagues");
+                  setDetailView({ type: "player", id: "softmax-reporter" });
+                }}
               >
                 softmax reporter
-              </span>
-              <span
+              </button>
+              <button
+                type="button"
                 style={{
+                  all: "unset",
                   fontSize: 14,
                   color:
                     circleHover === "user"
@@ -1336,11 +1345,19 @@ function FeedPost({ post }: { post: PostPublic }) {
                   cursor: "pointer",
                   transition: "color 0.15s",
                 }}
+                className="focus-visible:underline focus-visible:outline-none"
                 onMouseEnter={() => setNameHover("user")}
                 onMouseLeave={() => setNameHover(null)}
+                onFocus={() => setNameHover("user")}
+                onBlur={() => setNameHover(null)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab("leagues");
+                  setDetailView({ type: "player", id: "root" });
+                }}
               >
                 .root
-              </span>
+              </button>
             </span>
             <span style={{ fontSize: 15, color: "var(--fg-subtle)" }}>·</span>
             <span style={{ fontSize: 15, color: "var(--fg-muted)" }}>
