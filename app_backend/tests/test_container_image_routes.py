@@ -336,7 +336,7 @@ async def test_mirror_image_manifest_to_public_ecr_copies_blobs(monkeypatch: pyt
             self.uploaded_digests.extend(kwargs["layerDigests"])
 
         def put_image(self, **kwargs):
-            assert kwargs == {"repositoryName": "cogames", "imageManifest": manifest}
+            assert kwargs == {"repositoryName": "cogames", "imageManifest": manifest, "imageTag": "img_test"}
             return {"image": {"imageId": {"imageDigest": "sha256:public"}}}
 
     class FakeResponse:
@@ -369,6 +369,7 @@ async def test_mirror_image_manifest_to_public_ecr_copies_blobs(monkeypatch: pyt
         "private/repo",
         "v1",
         "cogames",
+        "img_test",
     )
 
     assert public_digest == "sha256:public"

@@ -98,6 +98,7 @@ def _mirror_image_manifest_to_public_ecr(
     source_repository: str,
     source_tag: str,
     public_repository: str,
+    public_tag: str,
 ) -> str:
     batch = source_ecr.batch_get_image(repositoryName=source_repository, imageIds=[{"imageTag": source_tag}])
     image = batch["images"][0]
@@ -107,7 +108,11 @@ def _mirror_image_manifest_to_public_ecr(
     for digest in digests:
         _upload_public_layer(source_ecr, public_ecr, source_repository, public_repository, digest)
 
-    public_image = public_ecr.put_image(repositoryName=public_repository, imageManifest=image_manifest)["image"]
+    public_image = public_ecr.put_image(
+        repositoryName=public_repository,
+        imageManifest=image_manifest,
+        imageTag=public_tag,
+    )["image"]
     return public_image["imageId"]["imageDigest"]
 
 
@@ -121,6 +126,7 @@ def publish_container_image(image: ContainerImage) -> str | None:
         image.ecr_repository,
         image.ecr_tag,
         cfg.ARTIFACTS_ECR_PUBLIC_REPOSITORY,
+        image.container_image_id,
     )
     return _digest_image_uri(
         cfg.ARTIFACTS_ECR_PUBLIC_REGISTRY,
