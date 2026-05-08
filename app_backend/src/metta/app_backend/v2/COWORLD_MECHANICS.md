@@ -1,6 +1,23 @@
 # Coworld Mechanics
 
-## Image publication
+This document covers Observatory's private Coworld mechanics. The public user-facing contract lives under
+`packages/cogames/src/cogames/coworld/`; backend operators should treat that package as the external SDK surface.
+
+For runner details, see `packages/cogames/src/cogames/coworld/runner/KUBERNETES_RUNNER_README.md`.
+
+## Public surface
+
+Users see the `cogames.coworld` package:
+
+- Coworld authors build a package with `coworld_manifest.json`, local docs, variants, and runnable Docker images.
+- Authors run `uv run cogames coworld certify ...` to smoke test the package locally.
+- Authors run `uv run cogames coworld upload-coworld ...` to publish the manifest and runnable images to Observatory.
+- Policy developers can run `uv run cogames coworld play <local-manifest-or-public-uri>` to play a Coworld locally.
+
+The public package should not know Observatory's private ECR layout, cross-account roles, job storage, or v2 league
+tables.
+
+## Coworld upload
 
 Coworld upload keeps image identity separate from registry location:
 
@@ -22,3 +39,85 @@ If a referenced Softmax image has not been mirrored yet, the endpoint returns `4
 
 ECR private repositories cannot be made public in place. ECR Public is a separate registry, so Observatory must mirror
 images into it before anonymous clients can pull them.
+
+## Policy upload
+
+Coworld policies are Docker image policies:
+
+1. The client calls `/v2/container_images/upload` and receives scoped private ECR push credentials.
+2. The client pushes the local Docker image to the returned repository and tag.
+3. The client calls `/v2/container_images/upload/complete`; Observatory records the private ECR digest and mirrors the
+   image to ECR Public when public mirroring is configured.
+4. The client calls `/stats/policies/docker-img/complete`; Observatory creates a `PolicyVersion` whose artifact source is
+   `container_image_id`.
+
+Policy attributes may include Coworld runtime metadata such as `run` and `env`. Job hydration reads those attributes and
+turns the policy version into a player runnable for the episode.
+
+## League wiring
+
+Coworlds become v2 games through seed data:
+
+- `v2/seed.py` loads uploaded Coworld rows, validates the manifest config contracts, and derives player count.
+- Each manifest variant becomes a v2 env config containing `coworld_id` and concrete `game_config`.
+- Game specs, mods, divisions, and leagues can then reference those Coworld env configs just like built-in game engines.
+
+From this point on, commissioners and pipeline code mostly operate on v2 abstractions: policy versions, pools, rounds,
+env configs, episode requests, and round results.
+
+## Match execution
+
+Coworld match execution starts when v2 pipeline code creates episode requests for a round:
+
+1. A commissioner schedules a round by selecting policy version entries and an env config.
+2. The pipeline expands the round into episode requests and assignments.
+3. For Coworld env configs, `v2/episode_requests.py` emits `JobType.coworld_episode` jobs with `coworld_id`,
+   `game_config`, and the ordered policy version IDs for the player slots.
+4. `routes/coworld_job_payloads.py` hydrates that logical job into the runtime payload:
+   - loads the stored Coworld manifest,
+   - resolves each policy version to a ready `ContainerImage`,
+   - ensures runtime ECR pull permissions for Coworld and policy repositories,
+   - rewrites private push-registry refs to the configured pull registry when needed,
+   - builds the `CoworldEpisodeJobSpec` consumed by the runner.
+5. `job_routes.py` stores `JobPolicyVersion` rows so later result processing can map player positions back to policy
+   versions.
+
+## Kubernetes runner
+
+The backend dispatches Coworld jobs to the eval cluster as ordinary Kubernetes Jobs. The parent job contains:
+
+- `coworld-init-config`, which writes the concrete game config and generated player tokens.
+- `game`, which runs `manifest.game.runnable`.
+- `worker`, the coordinator entrypoint from `cogames.coworld.runner.kubernetes_runner`.
+
+The coordinator creates one child pod per player runnable. Player pods receive only their slot token, slot index, and the
+game websocket URL. The game writes results and replay artifacts to the paths/URIs supplied by the runner.
+
+See `packages/cogames/src/cogames/coworld/runner/KUBERNETES_RUNNER_README.md` for pod shape, environment variables,
+artifact URIs, RBAC, and cleanup behavior.
+
+## Result processing
+
+The job event processor treats Coworld jobs as JSON-result jobs:
+
+- On pod success, it reads `JobArtifact.RESULTS` from S3 as JSON.
+- It copies the replay to the public replay location with `game_engine="coworld"`.
+- It calls `finalize_successful_coworld_episode_job`, which records the job result, Coworld scores, replay URI, and
+  runtime metadata.
+- On missing or invalid results, it marks the job failed with `result_missing` or `result_error`.
+- On pod failure, it captures logs and records runner-identified failed policy metadata when available.
+
+The v2 pipeline later converts completed Coworld job results into `EpisodeResult` objects, aggregates them into
+`RoundResult` rows, and exposes standings through the normal v2 round and leaderboard APIs.
+
+## Commissioners
+
+Commissioners are game-engine agnostic. They schedule and finalize rounds over v2 policy memberships:
+
+- Scheduling chooses entrants, assignments, env configs, and round shape.
+- Coworld-specific behavior enters through the env config's `game_engine="coworld"` and payload.
+- Finalization receives normalized episode results and writes round rankings/scores.
+- `on_round_completed` may create follow-up rounds or graduation changes depending on the commissioner mixins.
+
+Current v2 commissioner implementations live in `v2/commissioners.py`. They compose scheduling and round-completion
+mixins such as random scheduling, percentile graduation, win-streak graduation, and top-k playoff scheduling.
