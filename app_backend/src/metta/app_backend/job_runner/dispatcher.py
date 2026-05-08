@@ -30,6 +30,7 @@ from metta.app_backend.tournament.settings import JOB_TIMEOUT_SECONDS
 
 logger = logging.getLogger(__name__)
 
+_COWORLD_WORKDIR = "/coworld"
 _MAX_ASSUME_ROLE_DURATION_SECONDS = 12 * 60 * 60
 _PRESIGN_ROLE_SESSION_NAME = "job-artifact-presign"
 _PRESIGN_ROLE_DURATION_BUFFER_SECONDS = 900
@@ -227,14 +228,19 @@ def create_coworld_episode_job(job: JobRequest) -> str:
         raise ValueError("COWORLD_COORDINATOR_IMAGE or EPISODE_RUNNER_IMAGE must be set")
 
     game_command, game_args = _command_args(game_runnable.get("run", []))
+    game_artifact_env_vars = [
+        _env_var("COGAME_CONFIG_URI", f"file://{_COWORLD_WORKDIR}/config.json"),
+        _env_var("COGAME_RESULTS_URI", f"file://{_COWORLD_WORKDIR}/results.json"),
+        _env_var("COGAME_SAVE_REPLAY_URI", f"file://{_COWORLD_WORKDIR}/replay.json"),
+    ]
 
     init_config = client.V1Container(
         name="coworld-init-config",
         image=coordinator_image,
         image_pull_policy="IfNotPresent" if cfg.LOCAL_DEV else "Always",
         command=["python", "-m", "cogames.coworld.runner.kubernetes_runner", "init-config"],
-        env=[*env_vars, _env_var("COWORLD_WORKDIR", "/coworld")],
-        volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path="/coworld")],
+        env=[*env_vars, *game_artifact_env_vars, _env_var("COWORLD_WORKDIR", _COWORLD_WORKDIR)],
+        volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path=_COWORLD_WORKDIR)],
     )
 
     game = client.V1Container(
@@ -245,12 +251,10 @@ def create_coworld_episode_job(job: JobRequest) -> str:
         args=game_args,
         env=[
             *[_env_var(key, value) for key, value in game_runnable.get("env", {}).items()],
-            _env_var("COGAME_CONFIG_PATH", "/coworld/config.json"),
-            _env_var("COGAME_RESULTS_PATH", "/coworld/results.json"),
-            _env_var("COGAME_SAVE_REPLAY_PATH", "/coworld/replay.json"),
+            *game_artifact_env_vars,
         ],
         ports=[client.V1ContainerPort(container_port=8080, name="http")],
-        volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path="/coworld")],
+        volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path=_COWORLD_WORKDIR)],
     )
 
     worker = client.V1Container(
@@ -260,7 +264,7 @@ def create_coworld_episode_job(job: JobRequest) -> str:
         command=["python", "-m", "cogames.coworld.runner.kubernetes_runner", "run"],
         env=[
             *env_vars,
-            _env_var("COWORLD_WORKDIR", "/coworld"),
+            _env_var("COWORLD_WORKDIR", _COWORLD_WORKDIR),
             _env_var("COWORLD_SERVICE_NAME", service_name),
             _env_var("JOB_ID", str(job.id)),
             _env_var("JOB_NAMESPACE", cfg.JOB_NAMESPACE),
@@ -268,7 +272,7 @@ def create_coworld_episode_job(job: JobRequest) -> str:
             _field_env_var("POD_UID", "metadata.uid"),
             *([] if cfg.LOCAL_DEV else [_env_var("COWORLD_WORKLOAD_TYPE", cfg.COWORLD_WORKLOAD_TYPE)]),
         ],
-        volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path="/coworld")],
+        volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path=_COWORLD_WORKDIR)],
     )
 
     k8s_job = client.V1Job(

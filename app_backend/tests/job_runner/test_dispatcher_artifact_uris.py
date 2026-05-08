@@ -130,6 +130,8 @@ def test_create_coworld_episode_job_builds_game_and_worker_pod(monkeypatch, mock
     game, worker = pod_spec.containers
     assert init_config.image == "coworld-coordinator:latest"
     assert init_config.command == ["python", "-m", "cogames.coworld.runner.kubernetes_runner", "init-config"]
+    init_env = {env.name: env.value for env in init_config.env}
+    assert init_env["COGAME_CONFIG_URI"] == "file:///coworld/config.json"
     assert game.image == "paintarena:latest"
     assert game.command == ["python"]
     assert game.args == ["/app/game/server.py"]
@@ -138,6 +140,10 @@ def test_create_coworld_episode_job_builds_game_and_worker_pod(monkeypatch, mock
     assert worker.security_context is None
     assert [mount.mount_path for mount in worker.volume_mounts] == ["/coworld"]
     assert [mount.mount_path for mount in game.volume_mounts] == ["/coworld"]
+    game_env = {env.name: env.value for env in game.env}
+    assert game_env["COGAME_CONFIG_URI"] == "file:///coworld/config.json"
+    assert game_env["COGAME_RESULTS_URI"] == "file:///coworld/results.json"
+    assert game_env["COGAME_SAVE_REPLAY_URI"] == "file:///coworld/replay.json"
 
     put_body = json.loads(s3_client.put_object.call_args.kwargs["Body"].decode("utf-8"))
     assert "coworld_id" not in put_body
