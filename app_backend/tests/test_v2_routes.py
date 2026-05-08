@@ -295,7 +295,7 @@ async def _create_coworld_env_config() -> str:
             config_hash=f"coworld-{uuid4().hex}",
             config={
                 "coworld_id": f"cow_{uuid4()}",
-                "game_config": {"width": 12, "height": 8, "player_names": ["A", "B"]},
+                "game_config": {"width": 12, "height": 8, "players": [{"name": "A"}, {"name": "B"}]},
             },
             game_engine="coworld",
             name=f"coworld-env-{uuid4().hex[:8]}",
@@ -922,7 +922,7 @@ def test_v2_coworld_episode_requests_dispatch_coworld_jobs(
                 config_hash=f"coworld-{uuid4().hex}",
                 config={
                     "coworld_id": f"cow_{uuid4()}",
-                    "game_config": {"width": 12, "height": 8, "player_names": ["A", "B"]},
+                    "game_config": {"width": 12, "height": 8, "players": [{"name": "A"}, {"name": "B"}]},
                 },
                 game_engine="coworld",
                 name=f"coworld-env-{uuid4().hex}",
@@ -970,7 +970,7 @@ def test_v2_coworld_episode_requests_dispatch_coworld_jobs(
     assert created_job.job_type == JobType.coworld_episode
     assert created_job.idempotency_key == episode_request_idempotency_key(ep_request_id)
     assert created_job.job["policy_version_ids"] == [policy_version_id, policy_version_id]
-    assert created_job.job["game_config"] == {"width": 12, "height": 8, "player_names": ["A", "B"]}
+    assert created_job.job["game_config"] == {"width": 12, "height": 8, "players": [{"name": "A"}, {"name": "B"}]}
     assert created_job.job["episode_tags"] == {"source": "v2-test"}
     assert "policy_uris" not in created_job.job
 
