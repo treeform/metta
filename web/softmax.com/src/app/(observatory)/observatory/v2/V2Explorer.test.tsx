@@ -299,6 +299,56 @@ const YOU_AVAILABLE_LEAGUES_RESPONSES = new Map<string, unknown>([
   ["/api/observatory/v2/leagues/league-middle/division-ladder", []],
 ]);
 
+const GAME_DETAIL_SUBMIT_RESPONSES = new Map<string, unknown>([
+  ...FETCH_RESPONSES,
+  [
+    "/api/observatory/v2/mods",
+    [
+      {
+        id: "mod-1",
+        name: "Smoke Test",
+        slug: "smoke-test",
+        description: "Single-env smoke test mod.",
+        owner_user_id: "user-1",
+        notes: null,
+        game: { id: "game-1", name: "Arena Prime", slug: "arena-prime" },
+        created_at: "2026-04-09T00:00:00Z",
+      },
+      {
+        id: "mod-2",
+        name: "Self Play",
+        slug: "self-play",
+        description: "Eight-player self-play mod.",
+        owner_user_id: "user-1",
+        notes: null,
+        game: { id: "game-1", name: "Arena Prime", slug: "arena-prime" },
+        created_at: "2026-04-10T00:00:00Z",
+      },
+    ],
+  ],
+  [
+    "/api/observatory/v2/leagues",
+    [
+      {
+        id: "league-1",
+        name: "First League",
+        slug: "first-league",
+        game: { id: "game-1", name: "Arena Prime", slug: "arena-prime" },
+        description: null,
+        created_at: "2026-04-09T00:00:00Z",
+      },
+      {
+        id: "league-2",
+        name: "Second League",
+        slug: "second-league",
+        game: { id: "game-1", name: "Arena Prime", slug: "arena-prime" },
+        description: null,
+        created_at: "2026-04-10T00:00:00Z",
+      },
+    ],
+  ],
+]);
+
 function stubLocalStorage() {
   const values = new Map<string, string>();
   Object.defineProperty(window, "localStorage", {
@@ -503,6 +553,28 @@ describe("V2Explorer", () => {
       ),
     ).toEqual(["Zulu League", "Middle League", "Aardvark League"]);
     expect(container.querySelector(".observatory-v2")).toBeTruthy();
+  });
+
+  it("shows a league submission prompt on game detail", async () => {
+    stubLocalStorage();
+    const fetchMock = stubFetch(GAME_DETAIL_SUBMIT_RESPONSES);
+    window.location.hash = "#tab=leagues&detail=game:game-1";
+
+    renderExplorer(false);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+    expect(screen.getByRole("button", { name: "Games" })).toBeTruthy();
+    expect(screen.getByText("Mods")).toBeTruthy();
+    expect(screen.getAllByText("Submit to League").length).toBeGreaterThan(0);
+
+    const leagueSelect = screen.getByRole("combobox", { name: "League" });
+    expect(
+      within(leagueSelect).getByRole("option", { name: "First League" }),
+    ).toBeTruthy();
+    expect(
+      within(leagueSelect).getByRole("option", { name: "Second League" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Browse")).toBeTruthy();
   });
 
   it("keeps external users out of admin hash tabs", async () => {
