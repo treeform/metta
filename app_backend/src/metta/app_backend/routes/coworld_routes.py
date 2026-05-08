@@ -2,7 +2,7 @@ import hashlib
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 from sqlmodel import col, select
@@ -12,7 +12,7 @@ from metta.app_backend.auth import AuthContext, require_auth
 from metta.app_backend.database import db_session
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import public_api
-from metta.app_backend.v2.models import Coworld, CoworldId
+from metta.app_backend.v2.models import Coworld, CoworldId, CoworldPublic
 
 SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
 MAX_COWORLD_MANIFEST_SIZE_BYTES = 1024 * 1024
@@ -52,6 +52,43 @@ def _manifest_hash(body: bytes) -> str:
 @public_api
 def create_coworld_router() -> APIRouter:
     router = APIRouter(prefix="/v2/coworlds", tags=["coworlds"])
+
+    @router.get("")
+    @timed_http_handler
+    async def list_coworlds(
+        limit: int = Query(default=200, ge=1, le=500),
+        offset: int = Query(default=0, ge=0),
+        user: AuthContext = SUBMITTER_AUTH,
+    ) -> list[CoworldPublic]:
+        async with db_session(read_only=True) as session:
+            result = await session.execute(
+                select(Coworld)
+                .where(col(Coworld.user_id) == user.id)
+                .order_by(col(Coworld.created_at).desc(), col(Coworld.name).asc(), col(Coworld.version).asc())
+                .offset(offset)
+                .limit(limit)
+            )
+            rows = result.scalars().all()
+        return [CoworldPublic.model_validate(row) for row in rows]
+
+    @router.get("/{coworld_id}")
+    @timed_http_handler
+    async def get_coworld(
+        coworld_id: CoworldId,
+        user: AuthContext = SUBMITTER_AUTH,
+    ) -> CoworldPublic:
+        async with db_session(read_only=True) as session:
+            coworld = (
+                await session.execute(
+                    select(Coworld).where(
+                        col(Coworld.coworld_id) == coworld_id,
+                        col(Coworld.user_id) == user.id,
+                    )
+                )
+            ).scalar_one_or_none()
+        if coworld is None:
+            raise HTTPException(status_code=404, detail=f"Coworld {coworld_id} not found")
+        return CoworldPublic.model_validate(coworld)
 
     @router.post("/upload")
     @timed_http_handler

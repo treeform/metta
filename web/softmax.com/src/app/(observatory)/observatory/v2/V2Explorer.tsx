@@ -11,6 +11,7 @@ import { AppContext } from "@observatory-app/AppContext";
 import { PlayerSelector } from "./components/PlayerSelector";
 import { NavIcon, type NavIconName, PageTitle } from "./components/primitives";
 import { DivisionDetail } from "./details/DivisionDetail";
+import { CoworldDetail } from "./details/CoworldDetail";
 import { EpisodeRequestDetail } from "./details/EpisodeRequestDetail";
 import { GameDetail } from "./details/GameDetail";
 import { LeagueDetail } from "./details/LeagueDetail";
@@ -25,6 +26,7 @@ import { DivisionMembersList } from "./lists/DivisionMembersList";
 import { DivisionsList } from "./lists/DivisionsList";
 import { EpisodeRequestsList } from "./lists/EpisodeRequestsList";
 import { LeaguesList } from "./lists/LeaguesList";
+import { MyWorldsTab } from "./lists/MyWorldsTab";
 import { RoundsList } from "./lists/RoundsList";
 import { SubmissionsList } from "./lists/SubmissionsList";
 import { OverviewPage } from "./OverviewPage";
@@ -209,6 +211,16 @@ const TABS: TabConfig[] = [
     subtitle: () => "",
   },
   {
+    key: "my-worlds",
+    label: "My worlds",
+    titleLabel: "My worlds",
+    icon: "worlds",
+    inNav: true,
+    navPosition: "top",
+    component: MyWorldsTab,
+    subtitle: () => "Coworlds uploaded from the CLI",
+  },
+  {
     key: "relationship-map",
     label: "Relationship Map",
     icon: "map",
@@ -289,6 +301,12 @@ const DETAILS: DetailConfig[] = [
     tab: "episode-requests",
     component: (id) => <EpisodeRequestDetail requestId={id} />,
     title: () => "XP Request",
+  },
+  {
+    type: "coworld",
+    tab: "my-worlds",
+    component: (id) => <CoworldDetail coworldId={id} />,
+    title: () => "World",
   },
   {
     type: "player",

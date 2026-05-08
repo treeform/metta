@@ -126,6 +126,53 @@ const DIVISION_DETAIL_RESPONSES = new Map<string, unknown>([
   ],
 ]);
 
+const COWORLD_RESPONSE = {
+  id: "cow_123",
+  name: "paintarena",
+  version: "0.1.0",
+  manifest_hash: "sha256:digest",
+  size_bytes: 2048,
+  created_at: "2026-05-08T12:00:00Z",
+  manifest: {
+    game: {
+      name: "paintarena",
+      version: "0.1.0",
+      description: "Paintarena world",
+      owner: "regular@example.com",
+      runnable: {
+        type: "game",
+        image: "example.com/cogames/paintarena@sha256:game",
+      },
+      protocols: {
+        player: "https://example.com/player.md",
+        global: "https://example.com/global.md",
+      },
+    },
+    player: [
+      {
+        id: "painter",
+        name: "Painter",
+        description: "Paints tiles",
+        type: "player",
+        image: "example.com/cogames/painter@sha256:player",
+      },
+    ],
+    variants: [
+      {
+        id: "default",
+        name: "Default",
+        description: "Default variant",
+      },
+    ],
+  },
+};
+
+const COWORLD_RESPONSES = new Map<string, unknown>([
+  ...FETCH_RESPONSES,
+  ["/api/observatory/v2/coworlds?limit=200", [COWORLD_RESPONSE]],
+  ["/api/observatory/v2/coworlds/cow_123", COWORLD_RESPONSE],
+]);
+
 function stubLocalStorage() {
   const values = new Map<string, string>();
   Object.defineProperty(window, "localStorage", {
@@ -220,6 +267,7 @@ describe("V2Explorer", () => {
       "You",
       "Leagues",
       "XP Requests",
+      "My worlds",
       "Overview",
       "Relationship Map",
     ]);
@@ -260,6 +308,33 @@ describe("V2Explorer", () => {
     expect(
       within(aside).queryByRole("button", { name: /Refresh data/ }),
     ).toBeNull();
+  });
+
+  it("shows my worlds and opens a Coworld detail view", async () => {
+    stubLocalStorage();
+    const fetchMock = stubFetch(COWORLD_RESPONSES);
+
+    renderExplorer(false);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+    fireEvent.click(screen.getByRole("button", { name: /My worlds/ }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /paintarena:0.1.0/ }),
+      ).toBeTruthy(),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(17);
+    fireEvent.click(screen.getByRole("button", { name: /paintarena:0.1.0/ }));
+
+    await waitFor(() =>
+      expect(screen.getByText("Paintarena world")).toBeTruthy(),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(18);
+    expect(screen.getByText("sha256:digest")).toBeTruthy();
+    expect(
+      screen.getAllByText("example.com/cogames/paintarena@sha256:game"),
+    ).toHaveLength(2);
   });
 
   it("keeps external users out of admin hash tabs", async () => {

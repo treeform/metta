@@ -59,6 +59,12 @@ export function useMyOverview() {
       events.push(...(perPlayer[i * 3 + 2] as CompetitionEventPublic[]));
     }
 
-    return { players, policyVersions, submissions, memberships, events };
+    return {
+      players,
+      policyVersions,
+      submissions,
+      memberships,
+      events,
+    };
   }, []);
 }

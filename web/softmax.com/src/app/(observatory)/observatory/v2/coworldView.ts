@@ -1,0 +1,75 @@
+import type { CoworldPublic } from "@observatory/lib/api";
+
+export type CoworldRoleKey =
+  | "player"
+  | "grader"
+  | "reporter"
+  | "commissioner"
+  | "diagnoser"
+  | "optimizer";
+
+type RunnableSpec = {
+  image: string;
+  run?: string[];
+};
+
+export type CoworldRoleSpec = RunnableSpec & {
+  id: string;
+  name: string;
+  description: string;
+  type: CoworldRoleKey;
+};
+
+export type CoworldVariantSpec = {
+  id: string;
+  name: string;
+  description: string;
+};
+
+export type CoworldManifestView = {
+  game: {
+    name: string;
+    version: string;
+    description: string;
+    owner: string;
+    runnable: RunnableSpec & { type: "game" };
+    protocols: { player: string; global: string };
+  };
+  player: CoworldRoleSpec[];
+  variants: CoworldVariantSpec[];
+} & Partial<Record<Exclude<CoworldRoleKey, "player">, CoworldRoleSpec[]>>;
+
+export const COWORLD_ROLE_KEYS: CoworldRoleKey[] = [
+  "player",
+  "grader",
+  "reporter",
+  "commissioner",
+  "diagnoser",
+  "optimizer",
+];
+
+export function coworldManifest(coworld: CoworldPublic): CoworldManifestView {
+  return coworld.manifest as unknown as CoworldManifestView;
+}
+
+export function roleEntries(
+  manifest: CoworldManifestView,
+  role: CoworldRoleKey,
+): CoworldRoleSpec[] {
+  return role === "player" ? manifest.player : (manifest[role] ?? []);
+}
+
+export function totalRoles(manifest: CoworldManifestView): number {
+  return COWORLD_ROLE_KEYS.reduce(
+    (total, role) => total + roleEntries(manifest, role).length,
+    0,
+  );
+}
+
+export function formatBytes(sizeBytes: number): string {
+  if (sizeBytes < 1024) return `${sizeBytes} B`;
+  return `${(sizeBytes / 1024).toFixed(1)} KB`;
+}
+
+export const COWORLD_UPLOAD_COMMAND =
+  "uv run cogames coworld upload-coworld path/to/coworld_manifest.json";

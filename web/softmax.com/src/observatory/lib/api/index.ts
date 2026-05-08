@@ -263,6 +263,7 @@ export type V2PolicyVersionRow = Schemas["V2PolicyVersionRow"];
 export type GamePublic = Schemas["GamePublic"];
 export type ModPublic = Schemas["ModPublic"];
 export type ModEnvConfigPublic = Schemas["ModEnvConfigPublic"];
+export type CoworldPublic = Schemas["CoworldPublic"];
 export type LeaguePublic = Schemas["LeaguePublic"];
 export type DivisionPublic = Schemas["DivisionPublic"];
 export type LeagueSubmissionPublic = Schemas["LeagueSubmissionPublic"];

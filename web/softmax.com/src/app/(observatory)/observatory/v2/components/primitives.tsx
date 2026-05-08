@@ -6,6 +6,7 @@ import type { ReactNode, MouseEventHandler } from "react";
 export type NavIconName =
   | "you"
   | "overview"
+  | "worlds"
   | "games"
   | "mods"
   | "leagues"
@@ -27,6 +28,12 @@ const NAV_ICON_PATHS: Record<NavIconName, ReactNode> = {
       <rect x="9.5" y="2.5" width="4" height="4" rx="0.5" />
       <rect x="2.5" y="9.5" width="4" height="4" rx="0.5" />
       <rect x="9.5" y="9.5" width="4" height="4" rx="0.5" />
+    </>
+  ),
+  worlds: (
+    <>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M2.5 8h11M8 2.5c1.4 1.5 2.1 3.3 2.1 5.5S9.4 12 8 13.5M8 2.5C6.6 4 5.9 5.8 5.9 8s.7 4 2.1 5.5" />
     </>
   ),
   games: (

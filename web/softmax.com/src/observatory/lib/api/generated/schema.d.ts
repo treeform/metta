@@ -1323,6 +1323,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v2/coworlds": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Coworlds */
+    get: operations["list_coworlds_v2_coworlds_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/coworlds/{coworld_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Coworld */
+    get: operations["get_coworld_v2_coworlds__coworld_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v2/coworlds/upload": {
     parameters: {
       query?: never;
@@ -2588,6 +2622,28 @@ export interface components {
       manifest: {
         [key: string]: unknown;
       };
+    };
+    /** CoworldPublic */
+    CoworldPublic: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /** Version */
+      version: string;
+      /** Manifest */
+      manifest: {
+        [key: string]: unknown;
+      };
+      /** Manifest Hash */
+      manifest_hash: string;
+      /** Size Bytes */
+      size_bytes: number;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
     };
     /** CoworldUploadResponse */
     CoworldUploadResponse: {
@@ -8338,6 +8394,69 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ContainerImageResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_coworlds_v2_coworlds_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CoworldPublic"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_coworld_v2_coworlds__coworld_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        coworld_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CoworldPublic"];
         };
       };
       /** @description Validation Error */

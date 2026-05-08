@@ -1,9 +1,13 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import select
 
+from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
 from metta.app_backend.routes.coworld_routes import MAX_COWORLD_MANIFEST_SIZE_BYTES
+from metta.app_backend.test_support.client_adapter import get_user_headers
 from metta.app_backend.v2.models import Coworld
 
 pytestmark = pytest.mark.asyncio
@@ -82,12 +86,140 @@ async def test_coworld_upload_rejects_oversized_manifest(
     assert "Coworld manifest too large" in response.json()["detail"]
 
 
-def _manifest() -> dict[str, object]:
+async def test_coworld_list_returns_owned_worlds_newest_first_with_pagination(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    created_at = datetime(2026, 5, 8, tzinfo=UTC)
+    old = await _insert_coworld(
+        user_id="regular@example.com",
+        name="old-world",
+        version="0.1.0",
+        created_at=created_at,
+    )
+    newest = await _insert_coworld(
+        user_id="regular@example.com",
+        name="new-world",
+        version="0.2.0",
+        created_at=created_at + timedelta(minutes=2),
+    )
+    await _insert_coworld(
+        user_id="other@example.com",
+        name="other-world",
+        version="0.1.0",
+        created_at=created_at + timedelta(minutes=3),
+    )
+    middle = await _insert_coworld(
+        user_id="regular@example.com",
+        name="middle-world",
+        version="0.1.0",
+        created_at=created_at + timedelta(minutes=1),
+    )
+
+    response = test_client.get("/v2/coworlds?limit=2&offset=0", headers=regular_headers)
+
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()] == [newest.coworld_id, middle.coworld_id]
+
+    second_page = test_client.get("/v2/coworlds?limit=2&offset=2", headers=regular_headers)
+
+    assert second_page.status_code == 200
+    assert [row["id"] for row in second_page.json()] == [old.coworld_id]
+
+
+async def test_coworld_detail_returns_owned_world(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    coworld = await _insert_coworld(user_id="regular@example.com", name="detail-world")
+
+    response = test_client.get(f"/v2/coworlds/{coworld.coworld_id}", headers=regular_headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == coworld.coworld_id
+    assert body["name"] == "detail-world"
+    assert body["manifest"] == coworld.manifest
+
+
+async def test_coworld_detail_does_not_expose_other_users_worlds(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    coworld = await _insert_coworld(user_id="other@example.com", name="other-world")
+
+    response = test_client.get(f"/v2/coworlds/{coworld.coworld_id}", headers=regular_headers)
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == f"Coworld {coworld.coworld_id} not found"
+
+
+async def test_coworld_player_token_lists_owner_worlds(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    await _insert_coworld(user_id="regular@example.com", name="regular-world")
+    player = test_client.post("/players", json={"name": "world-owner"}, headers=regular_headers)
+    assert player.status_code == 200
+    credential = test_client.post(
+        f"/players/{player.json()['id']}/credentials",
+        json={"name": "world-owner-cli"},
+        headers=regular_headers,
+    )
+    assert credential.status_code == 200
+
+    response = test_client.get(
+        "/v2/coworlds",
+        headers={"X-Auth-Token": credential.json()["token"]},
+    )
+
+    assert response.status_code == 200
+    assert [row["name"] for row in response.json()] == ["regular-world"]
+
+
+async def test_coworld_list_is_scoped_to_authenticated_user(test_client: TestClient) -> None:
+    await _insert_coworld(user_id="regular@example.com", name="regular-world")
+    await _insert_coworld(user_id="fresh.user@example.com", name="fresh-world")
+    headers = get_user_headers(
+        AuthContext(id="fresh.user@example.com", email="fresh.user@example.com", is_softmax_team_member=False)
+    )
+
+    response = test_client.get("/v2/coworlds", headers=headers)
+
+    assert response.status_code == 200
+    assert [row["name"] for row in response.json()] == ["fresh-world"]
+
+
+async def _insert_coworld(
+    *,
+    user_id: str,
+    name: str,
+    version: str = "0.1.0",
+    created_at: datetime | None = None,
+) -> Coworld:
+    manifest = _manifest(name=name, version=version)
+    coworld = Coworld(
+        user_id=user_id,
+        name=name,
+        version=version,
+        manifest=manifest,
+        manifest_hash=f"sha256:{user_id}:{name}:{version}",
+        size_bytes=123,
+        created_at=created_at or datetime.now(UTC),
+    )
+    async with db_session() as session:
+        session.add(coworld)
+        await session.commit()
+        await session.refresh(coworld)
+    return coworld
+
+
+def _manifest(name: str = "paintarena", version: str = "0.1.0") -> dict[str, object]:
     return {
         "$schema": "../../coworld_manifest_schema.json",
         "game": {
-            "name": "paintarena",
-            "version": "0.1.0",
+            "name": name,
+            "version": version,
             "description": "Paintarena test manifest",
             "owner": "cogames@softmax.com",
             "runnable": {
