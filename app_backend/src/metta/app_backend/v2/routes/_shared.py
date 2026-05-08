@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Awaitable, Callable
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 from fastapi import Depends, HTTPException
@@ -11,6 +11,9 @@ from sqlmodel import select
 from metta.app_backend.auth import AuthContext, can_access_team_routes, require_auth
 from metta.app_backend.database import db_session
 from metta.app_backend.models.players import PlayerId
+from metta.app_backend.models.policies import PolicyVersion
+from metta.app_backend.models.tournament import MettagridEnvConfig
+from metta.app_backend.v2.models import League, ModEnvConfig
 
 TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
 SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
@@ -84,3 +87,40 @@ def authenticated_player_id(user: AuthContext) -> PlayerId | None:
 
 def can_access_private_v2_leagues(user: AuthContext) -> bool:
     return can_access_team_routes(user)
+
+
+async def league_policy_artifact_kind(session: Any, league: League) -> Literal["container_image", "s3"]:
+    game_engines = set(
+        (
+            await session.execute(
+                select(MettagridEnvConfig.game_engine)
+                .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
+                .where(ModEnvConfig.mod_id == league.mod_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not game_engines:
+        return "s3"
+    if game_engines == {"coworld"}:
+        return "container_image"
+    if "coworld" in game_engines:
+        raise HTTPException(status_code=400, detail="League mixes Coworld and non-Coworld env configs")
+    return "s3"
+
+
+async def assert_policy_version_has_league_artifact(
+    session: Any,
+    league: League,
+    policy_version: PolicyVersion,
+) -> None:
+    artifact_kind = await league_policy_artifact_kind(session, league)
+    if artifact_kind == "container_image":
+        if policy_version.container_image_id is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Policy version {policy_version.id} has no container_image_id",
+            )
+    elif not policy_version.s3_path:
+        raise HTTPException(status_code=400, detail=f"Policy version {policy_version.id} has no s3_path")

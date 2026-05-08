@@ -39,6 +39,7 @@ from metta.app_backend.v2.models import (
 from metta.app_backend.v2.routes._shared import (
     SUBMITTER_AUTH,
     TEAM_AUTH,
+    assert_policy_version_has_league_artifact,
     authenticated_player_id,
     can_access_private_v2_leagues,
     ensure_slug_free,
@@ -286,8 +287,7 @@ async def create_league_submission(
             .where(PolicyVersion.id == request.policy_version_id)
         )
         policy_version = await load_scalar_or_404(session, pv_stmt, "Policy version", request.policy_version_id)
-        if not policy_version.s3_path:
-            raise HTTPException(status_code=400, detail=f"Policy version {policy_version.id} has no s3_path")
+        await assert_policy_version_has_league_artifact(session, league, policy_version)
         if await policy_version_has_active_league_policy_membership(session, league.id, policy_version.id):
             raise HTTPException(
                 status_code=409,

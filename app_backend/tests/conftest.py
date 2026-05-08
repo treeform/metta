@@ -266,7 +266,7 @@ def route_v2_job_submission_through_test_client(
     """
     import asyncio as _asyncio  # noqa: PLC0415
 
-    from metta.app_backend.models.job_request import JobRequestCreate, JobType  # noqa: PLC0415
+    from metta.app_backend.models.job_request import JobRequestCreate  # noqa: PLC0415
     from metta.app_backend.v2.episode_requests import episode_request_idempotency_key  # noqa: PLC0415
 
     if "test_client" not in request.fixturenames:
@@ -274,16 +274,16 @@ def route_v2_job_submission_through_test_client(
 
     tc: TestClient = request.getfixturevalue("test_client")
 
-    async def _submit(request_specs: list[tuple[uuid.UUID, dict]]) -> list:
+    async def _submit(request_specs: list) -> list:
         if not request_specs:
             return []
         payload = [
             JobRequestCreate(
-                job_type=JobType.episode,
-                job=spec,
-                idempotency_key=episode_request_idempotency_key(request_id),
+                job_type=spec.job_type,
+                job=spec.job,
+                idempotency_key=episode_request_idempotency_key(spec.request_id),
             ).model_dump(mode="json")
-            for request_id, spec in request_specs
+            for spec in request_specs
         ]
 
         def _post() -> list:

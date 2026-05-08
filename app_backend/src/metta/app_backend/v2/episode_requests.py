@@ -57,6 +57,17 @@ class EpisodeRequestScore(BaseModel):
     score: float
 
 
+class CoworldEpisodeEnvConfig(BaseModel):
+    coworld_id: str
+    game_config: dict[str, Any]
+
+
+class PendingEpisodeJobSpec(BaseModel):
+    request_id: UUID
+    job_type: JobType
+    job: dict[str, Any]
+
+
 def rollup_episode_request_status(job_status: JobStatus | None) -> EpisodeRequestStatus:
     if job_status is None:
         return EpisodeRequestStatus.pending
@@ -124,6 +135,17 @@ def build_episode_job_spec(
     episode_tags: dict[str, str],
     max_steps: int | None = None,
 ) -> dict[str, Any]:
+    if env_config.game_engine == "coworld":
+        coworld_config = CoworldEpisodeEnvConfig.model_validate(env_config.config)
+        player_policy_version_ids = [policy_version_ids[assignment] for assignment in assignments]
+        job_spec: dict[str, Any] = {
+            "coworld_id": coworld_config.coworld_id,
+            "game_config": copy.deepcopy(coworld_config.game_config),
+            "policy_version_ids": player_policy_version_ids,
+            "episode_tags": episode_tags,
+        }
+        return job_spec
+
     active_policy_version_ids, compact_assignments = compact_assigned_policy_versions(
         policy_version_ids=policy_version_ids,
         assignments=assignments,
@@ -159,7 +181,7 @@ def _resolve_episode_request_status(
 
 async def _load_pending_episode_request_specs(
     request_ids: list[UUID],
-) -> list[tuple[UUID, dict[str, Any]]]:
+) -> list[PendingEpisodeJobSpec]:
     async with db_session(read_only=True) as session:
         request_rows = (
             await session.execute(
@@ -188,7 +210,7 @@ async def _load_pending_episode_request_specs(
         )
 
     request_by_id = {ep_request.id: ep_request for ep_request, _ in request_rows}
-    pending_specs: list[tuple[UUID, dict[str, Any]]] = []
+    pending_specs: list[PendingEpisodeJobSpec] = []
     for request_id in request_ids:
         ep_request = request_by_id.get(request_id)
         if ep_request is None or ep_request.job_request_id is not None:
@@ -196,11 +218,13 @@ async def _load_pending_episode_request_specs(
         policy_version_ids = policy_version_ids_by_request.get(request_id, [])
         assert policy_version_ids, f"EpisodeRequest {request_id} is missing policy versions"
         assert ep_request.seed is not None, f"EpisodeRequest {request_id} is missing seed"
+        env_config = env_config_by_request[request_id]
         pending_specs.append(
-            (
-                request_id,
-                build_episode_job_spec(
-                    env_config=env_config_by_request[request_id],
+            PendingEpisodeJobSpec(
+                request_id=request_id,
+                job_type=JobType.coworld_episode if env_config.game_engine == "coworld" else JobType.episode,
+                job=build_episode_job_spec(
+                    env_config=env_config,
                     policy_version_ids=policy_version_ids,
                     seed=ep_request.seed,
                     assignments=ep_request.assignments,
@@ -216,7 +240,7 @@ def episode_request_idempotency_key(request_id: UUID) -> str:
     return f"v2:episode-request:{request_id}"
 
 
-async def submit_episode_jobs(request_specs: list[tuple[UUID, dict[str, Any]]]) -> list[UUID]:
+async def submit_episode_jobs(request_specs: list[PendingEpisodeJobSpec]) -> list[UUID]:
     if not request_specs:
         return []
     stats_client = StatsClient(settings.STATS_SERVER_URI, machine_token=settings.MACHINE_TOKEN)
@@ -225,11 +249,11 @@ async def submit_episode_jobs(request_specs: list[tuple[UUID, dict[str, Any]]]) 
             stats_client.create_jobs,
             [
                 JobRequestCreate(
-                    job_type=JobType.episode,
-                    job=spec,
-                    idempotency_key=episode_request_idempotency_key(request_id),
+                    job_type=spec.job_type,
+                    job=spec.job,
+                    idempotency_key=episode_request_idempotency_key(spec.request_id),
                 )
-                for request_id, spec in request_specs
+                for spec in request_specs
             ],
         )
     finally:
@@ -246,13 +270,13 @@ async def dispatch_episode_requests(request_ids: list[UUID]) -> None:
     async with db_session() as session:
         ep_requests = (
             await session.execute(
-                select(EpisodeRequest).where(EpisodeRequest.id.in_([request_id for request_id, _ in request_specs]))
+                select(EpisodeRequest).where(EpisodeRequest.id.in_([spec.request_id for spec in request_specs]))
             )
         ).scalars()
         ep_request_by_id = {ep_request.id: ep_request for ep_request in ep_requests}
-        for (request_id, _), job_id in zip(request_specs, job_ids, strict=True):
-            ep_request = ep_request_by_id.get(request_id)
-            assert ep_request is not None, f"EpisodeRequest {request_id} disappeared before job assignment"
+        for spec, job_id in zip(request_specs, job_ids, strict=True):
+            ep_request = ep_request_by_id.get(spec.request_id)
+            assert ep_request is not None, f"EpisodeRequest {spec.request_id} disappeared before job assignment"
             if ep_request.job_request_id is None:
                 ep_request.job_request_id = job_id
         await session.commit()
@@ -332,7 +356,13 @@ async def create_user_episode_requests(
                     if policy.user_id != user.id:
                         raise HTTPException(status_code=403, detail=f"Policy version {policy_version.id} is not yours")
         for policy_version, _ in ordered_policies:
-            if not policy_version.s3_path:
+            if env_config.game_engine == "coworld":
+                if policy_version.container_image_id is None:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Policy version {policy_version.id} has no container_image_id",
+                    )
+            elif not policy_version.s3_path:
                 raise HTTPException(status_code=400, detail=f"Policy version {policy_version.id} has no s3_path")
         mod_internal_id = mod.id
         env_config_internal_id = env_config.id

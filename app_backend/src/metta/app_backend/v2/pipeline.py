@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+from pydantic import BaseModel
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import selectinload
@@ -307,6 +308,18 @@ def _apply_pool_finalization(entries: list[PolicyPoolEntry], finalization: PoolF
         entries_by_id[entry_id].metadata_ = metadata_update.model_dump(mode="json")
 
 
+class StoredCoworldEpisodeResults(BaseModel):
+    scores: list[float]
+
+
+class StoredCoworldEpisodeAttributes(BaseModel):
+    results: StoredCoworldEpisodeResults
+
+
+class StoredCoworldEpisodeMetadata(BaseModel):
+    coworld: StoredCoworldEpisodeAttributes
+
+
 def _build_completed_episode_result(
     *,
     ep_request: EpisodeRequest,
@@ -314,6 +327,21 @@ def _build_completed_episode_result(
     job_request: JobRequest,
     player_id_by_policy: dict[UUID, Any],
 ) -> EpisodeResult:
+    if job_request.job_type == JobType.coworld_episode:
+        attributes = StoredCoworldEpisodeMetadata.model_validate(episode.attributes)
+        scores = attributes.coworld.results.scores
+        return EpisodeResult(
+            episode_request_id=ep_request.id,
+            scores=[
+                RoundPolicyScore(
+                    policy_version_id=policy_link.policy_version_id,
+                    player_id=player_id_by_policy.get(policy_link.policy_version_id),
+                    score=float(scores[policy_link.position]),
+                )
+                for policy_link in sorted(job_request.policy_versions, key=lambda item: item.position)
+            ],
+        )
+
     job_payload = StoredEpisodeJobPayload.model_validate(job_request.job)
     _game_stats, policy_results, _steps = compute_episode_stats(
         episode,
@@ -357,13 +385,23 @@ async def _load_pool_episode_requests(session: Any, pool_id: UUID) -> list[Episo
     )
 
 
-async def _missing_policy_artifact_labels(session: Any, policy_version_ids: list[UUID]) -> list[str]:
+async def _missing_policy_artifact_labels(
+    session: Any,
+    policy_version_ids: list[UUID],
+    *,
+    game_engine: str,
+) -> list[str]:
+    artifact_filter = (
+        col(PolicyVersion.container_image_id).is_(None)
+        if game_engine == "coworld"
+        else col(PolicyVersion.s3_path).is_(None)
+    )
     rows = (
         await session.execute(
             select(PolicyVersion, Policy)
             .join(Policy, Policy.id == PolicyVersion.policy_id)
             .where(PolicyVersion.id.in_(policy_version_ids))
-            .where(col(PolicyVersion.s3_path).is_(None))
+            .where(artifact_filter)
             .order_by(Policy.name, PolicyVersion.version)
         )
     ).all()
@@ -866,9 +904,14 @@ async def _execute_pool(
         pool.started_at = datetime.now(UTC)
         await session.flush()
 
+    env_config = await session.get(MettagridEnvConfig, pool.env_config_id)
+    assert env_config is not None, f"Pool {pool.id} references unknown env_config {pool.env_config_id}"
+
     if execution_backend != RoundExecutionBackend.mock:
         missing_artifacts = await _missing_policy_artifact_labels(
-            session, [entry.policy_version_id for entry in existing_entries]
+            session,
+            [entry.policy_version_id for entry in existing_entries],
+            game_engine=env_config.game_engine,
         )
         if missing_artifacts:
             _mark_pool_failed(pool, f"Dispatch requires policy artifacts: {', '.join(missing_artifacts)}")
@@ -877,9 +920,6 @@ async def _execute_pool(
     existing_ep_requests = await _load_pool_episode_requests(session, pool.id)
 
     if not existing_ep_requests:
-        env_config = await session.get(MettagridEnvConfig, pool.env_config_id)
-        assert env_config is not None, f"Pool {pool.id} references unknown env_config {pool.env_config_id}"
-
         plans = commissioner.plan_episode_requests(
             pool=pool,
             entries=existing_entries,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import logging
@@ -14,6 +15,7 @@ from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.tournament.referees.envs import _GAME_SPECS as GAME_SPECS
 from metta.app_backend.v2.leaderboards import DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW
 from metta.app_backend.v2.models import (
+    Coworld,
     Division,
     Game,
     League,
@@ -73,8 +75,11 @@ BITWORLD_AMONG_THEM_GAME_ENGINE = "bitworld"
 BITWORLD_AMONG_THEM_PLAYER_COUNT = 8
 BITWORLD_AMONG_THEM_IMPOSTER_COUNT = 2
 BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME = "bitworld_among_them_8p_2imposters"
+PAINTARENA_ENV_NAME = "coworld_paintarena_default"
+PAINTARENA_COWORLD_NAME = "paintarena"
+PAINTARENA_COWORLD_VERSION = "0.1.0"
 
-SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
+BASE_SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
     GameSeedSpec(
         slug="cogs-vs-clips",
         name="Cogs vs Clips",
@@ -228,11 +233,80 @@ SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
 )
 
 
-def _needed_env_config_names() -> set[str]:
-    return {env_config for game in SEED_GAME_SPECS for mod in game.mods for env_config in mod.env_configs}
+PAINTARENA_GAME_SPEC = GameSeedSpec(
+    slug="paintarena",
+    name="Paint Arena",
+    description="Coworld territory painting tournament example.",
+    mods=(
+        ModSeedSpec(
+            slug="paintarena-default",
+            name="Paint Arena Default",
+            description="Two-player Coworld paint arena using the loaded Coworld manifest.",
+            env_configs=(PAINTARENA_ENV_NAME,),
+        ),
+    ),
+    leagues=(
+        LeagueSeedSpec(
+            slug="paintarena-daily",
+            name="Paint Arena Daily",
+            description="Coworld paint arena league backed by EpisodeRequests.",
+            mod_slug="paintarena-default",
+            commissioner_key="auto",
+            public=True,
+            commissioner_config={
+                "default_env_config_name": PAINTARENA_ENV_NAME,
+                "default_execution_backend": "dispatch",
+                "minimum_champions": 2,
+                "schedule_interval_minutes": 30,
+                "stages": [
+                    {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
+                ],
+            },
+            divisions=(DivisionSeedSpec(name="Daily", level=1, description="Rolling daily Paint Arena division"),),
+        ),
+    ),
+)
 
 
-def _env_config_payload(spec_name: str) -> tuple[dict[str, Any], str, int]:
+class CoworldSeedInfo(SeedBase):
+    coworld_id: str
+    manifest: dict[str, Any]
+
+
+def _seed_game_specs(coworlds: dict[str, CoworldSeedInfo]) -> tuple[GameSeedSpec, ...]:
+    if PAINTARENA_COWORLD_NAME in coworlds:
+        return (*BASE_SEED_GAME_SPECS, PAINTARENA_GAME_SPEC)
+    return BASE_SEED_GAME_SPECS
+
+
+def _needed_env_config_names(game_specs: tuple[GameSeedSpec, ...]) -> set[str]:
+    return {env_config for game in game_specs for mod in game.mods for env_config in mod.env_configs}
+
+
+async def _load_seed_coworlds() -> dict[str, CoworldSeedInfo]:
+    async with db_session() as session:
+        existing = (
+            await session.execute(
+                select(Coworld)
+                .where(
+                    Coworld.name == PAINTARENA_COWORLD_NAME,
+                    Coworld.version == PAINTARENA_COWORLD_VERSION,
+                )
+                .order_by(Coworld.created_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            return {}
+        return {
+            PAINTARENA_COWORLD_NAME: CoworldSeedInfo(
+                coworld_id=str(existing.coworld_id),
+                manifest=existing.manifest,
+            )
+        }
+
+
+def _env_config_payload(spec_name: str, coworlds: dict[str, CoworldSeedInfo]) -> tuple[dict[str, Any], str, int]:
     if spec_name == BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME:
         env = BitWorldEnvConfig(
             game_name=BITWORLD_AMONG_THEM_GAME_NAME,
@@ -247,6 +321,18 @@ def _env_config_payload(spec_name: str) -> tuple[dict[str, Any], str, int]:
             },
         )
         return env.model_dump(mode="json"), BITWORLD_AMONG_THEM_GAME_ENGINE, BITWORLD_AMONG_THEM_PLAYER_COUNT
+    if spec_name == PAINTARENA_ENV_NAME:
+        paintarena = coworlds[PAINTARENA_COWORLD_NAME]
+        manifest = paintarena.manifest
+        default_variant = next(variant for variant in manifest["variants"] if variant["id"] == "default")
+        return (
+            {
+                "coworld_id": paintarena.coworld_id,
+                "game_config": copy.deepcopy(default_variant["game_config"]),
+            },
+            "coworld",
+            len(manifest["certification"]["players"]),
+        )
 
     spec = GAME_SPECS.get(spec_name)
     if spec is None:
@@ -255,20 +341,23 @@ def _env_config_payload(spec_name: str) -> tuple[dict[str, Any], str, int]:
     return env.model_dump(mode="json"), spec.game_engine, spec.num_agents
 
 
-async def _ensure_env_configs() -> dict[str, UUID]:
+async def _ensure_env_configs(
+    coworlds: dict[str, CoworldSeedInfo],
+    game_specs: tuple[GameSeedSpec, ...],
+) -> dict[str, UUID]:
     """Ensure every mod's referenced game spec has an env config row.
 
     Uses the same lookup key (name, compat_version) and serialization
     (model_dump(mode="json") + json.dumps(sort_keys=True)) as the v1
     commissioner so configs are shared between systems.
     """
-    needed_specs = _needed_env_config_names()
+    needed_specs = _needed_env_config_names(game_specs)
     compat_version = get_compat_version()
     result: dict[str, UUID] = {}
 
     async with db_session() as session:
         for spec_name in needed_specs:
-            config_data, game_engine, num_agents = _env_config_payload(spec_name)
+            config_data, game_engine, num_agents = _env_config_payload(spec_name, coworlds)
             config_hash = hashlib.sha256(json.dumps(config_data, sort_keys=True).encode()).hexdigest()
             existing = (
                 await session.execute(
@@ -480,8 +569,10 @@ async def _ensure_leagues(
 
 async def seed() -> None:
     """Idempotently ensure all game structure seed data exists."""
-    env_config_ids = await _ensure_env_configs()
-    for game_spec in SEED_GAME_SPECS:
+    coworlds = await _load_seed_coworlds()
+    game_specs = _seed_game_specs(coworlds)
+    env_config_ids = await _ensure_env_configs(coworlds, game_specs)
+    for game_spec in game_specs:
         game_id = await _ensure_game(game_spec)
         mod_ids = await _ensure_mods_and_env_configs(game_spec, game_id, env_config_ids)
         await _ensure_leagues(game_spec, game_id, mod_ids, env_config_ids)

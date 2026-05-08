@@ -16,12 +16,14 @@ from sqlmodel import select
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner import episode_recording as episode_recording_module
+from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
 from metta.app_backend.models.episodes import Episode, EpisodeJob, EpisodePolicy, EpisodePolicyMetric
-from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest, JobStatus, JobType
+from metta.app_backend.models.job_request import JobPolicyVersion, JobRequest, JobRequestCreate, JobStatus, JobType
 from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.test_support.client_adapter import get_user_headers
+from metta.app_backend.v2 import episode_requests as episode_requests_module
 from metta.app_backend.v2 import pipeline
 from metta.app_backend.v2.episode_requests import (
     build_episode_job_spec,
@@ -249,6 +251,60 @@ async def _create_policy_version_without_s3_for_existing_player(owner_user_id: s
             "player_id": player_id,
             "policy_version_id": str(policy_version.id),
         }
+
+
+async def _create_container_image_policy_version_for_existing_player(
+    owner_user_id: str,
+    player_id: str,
+) -> dict[str, str]:
+    async with db_session() as session:
+        image = ContainerImage(
+            user_id=owner_user_id,
+            name=f"v2-coworld-policy-{uuid4().hex[:8]}",
+            version=1,
+            ecr_repository=f"cogames/{uuid4().hex}/v2-coworld-policy",
+            ecr_tag="v1",
+            image_digest="sha256:player-digest",
+            status=ContainerImageStatus.READY,
+        )
+        session.add(image)
+        await session.flush()
+
+        policy = Policy(name=f"v2-coworld-policy-{uuid4().hex[:8]}", user_id=owner_user_id)
+        session.add(policy)
+        await session.flush()
+
+        policy_version = PolicyVersion(
+            policy_id=policy.id,
+            version=1,
+            player_id=PlayerId.validate(player_id),
+            container_image_id=image.container_image_id,
+        )
+        session.add(policy_version)
+        await session.commit()
+
+        return {
+            "player_id": player_id,
+            "policy_version_id": str(policy_version.id),
+        }
+
+
+async def _create_coworld_env_config() -> str:
+    async with db_session() as session:
+        env_config = MettagridEnvConfig(
+            config_hash=f"coworld-{uuid4().hex}",
+            config={
+                "coworld_id": f"cow_{uuid4()}",
+                "game_config": {"width": 12, "height": 8, "player_names": ["A", "B"]},
+            },
+            game_engine="coworld",
+            name=f"coworld-env-{uuid4().hex[:8]}",
+            compat_version=get_compat_version(),
+            num_agents=2,
+        )
+        session.add(env_config)
+        await session.commit()
+        return str(env_config.id)
 
 
 async def _create_policy_version_without_player(owner_user_id: str) -> dict[str, str]:
@@ -823,6 +879,110 @@ def test_v2_episode_job_spec_keeps_idempotency_out_of_runner_payload() -> None:
     assert "idempotency_key" not in job_spec
 
 
+def test_v2_coworld_episode_requests_dispatch_coworld_jobs(
+    monkeypatch: pytest.MonkeyPatch,
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    created_jobs: list[JobRequestCreate] = []
+    created_job_id = uuid4()
+
+    class FakeStatsClient:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def create_jobs(self, jobs: list[JobRequestCreate]) -> list[UUID]:
+            created_jobs.extend(jobs)
+            return [created_job_id]
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(episode_requests_module, "StatsClient", FakeStatsClient)
+
+    async def setup_coworld_episode_request() -> UUID:
+        async with db_session() as session:
+            game = Game(
+                name=f"Coworld Game {uuid4().hex}",
+                slug=f"coworld-game-{uuid4().hex}",
+                owner_user_id="debug_user_id",
+            )
+            session.add(game)
+            await session.flush()
+
+            mod = Mod(
+                game_id=game.id,
+                name=f"Coworld Mod {uuid4().hex}",
+                slug=f"coworld-mod-{uuid4().hex}",
+                owner_user_id="debug_user_id",
+            )
+            session.add(mod)
+            await session.flush()
+
+            env_config = MettagridEnvConfig(
+                config_hash=f"coworld-{uuid4().hex}",
+                config={
+                    "coworld_id": f"cow_{uuid4()}",
+                    "game_config": {"width": 12, "height": 8, "player_names": ["A", "B"]},
+                },
+                game_engine="coworld",
+                name=f"coworld-env-{uuid4().hex}",
+                compat_version=get_compat_version(),
+                num_agents=2,
+            )
+            session.add(env_config)
+            await session.flush()
+            session.add(ModEnvConfig(mod_id=mod.id, env_config_id=env_config.id))
+
+            ep_request = EpisodeRequest(
+                mod_id=mod.id,
+                env_config_id=env_config.id,
+                requester_user_id="debug_user_id",
+                assignments=[0, 0],
+                seed=17,
+                episode_tags={"source": "v2-test"},
+            )
+            session.add(ep_request)
+            await session.flush()
+            session.add(
+                JobRequest(
+                    id=created_job_id,
+                    job_type=JobType.coworld_episode,
+                    job={"placeholder": True},
+                    user_id="debug_user_id",
+                )
+            )
+            session.add(
+                EpisodeRequestPolicy(
+                    episode_request_id=ep_request.id,
+                    position=0,
+                    policy_version_id=UUID(seeded_v2_dependencies["policy_version_id"]),
+                )
+            )
+            await session.commit()
+            return ep_request.id
+
+    ep_request_id = asyncio.run(setup_coworld_episode_request())
+    asyncio.run(dispatch_episode_requests([ep_request_id]))
+
+    assert len(created_jobs) == 1
+    created_job = created_jobs[0]
+    policy_version_id = UUID(seeded_v2_dependencies["policy_version_id"])
+    assert created_job.job_type == JobType.coworld_episode
+    assert created_job.idempotency_key == episode_request_idempotency_key(ep_request_id)
+    assert created_job.job["policy_version_ids"] == [policy_version_id, policy_version_id]
+    assert created_job.job["game_config"] == {"width": 12, "height": 8, "player_names": ["A", "B"]}
+    assert created_job.job["episode_tags"] == {"source": "v2-test"}
+    assert "policy_uris" not in created_job.job
+
+    async def load_job_request_id() -> UUID | None:
+        async with db_session(read_only=True) as session:
+            ep_request = await session.get(EpisodeRequest, ep_request_id)
+            assert ep_request is not None
+            return ep_request.job_request_id
+
+    assert asyncio.run(load_job_request_id()) == created_job_id
+
+
 async def _get_policy_version_player_id(policy_version_id: str) -> str | None:
     async with db_session(read_only=True) as session:
         pv = (
@@ -1344,6 +1504,47 @@ def test_v2_league_entry_rejects_policy_without_s3_path(
     )
     assert membership_response.status_code == 400, membership_response.text
     assert "has no s3_path" in membership_response.json()["detail"]
+
+
+def test_v2_coworld_league_entry_accepts_container_image_policy(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    env_config_id = asyncio.run(_create_coworld_env_config())
+    graph = _create_core_graph(
+        test_client,
+        softmax_headers,
+        env_config_id,
+        league_public=True,
+    )
+    policy_version = asyncio.run(
+        _create_container_image_policy_version_for_existing_player(
+            "debug_user_id",
+            seeded_v2_dependencies["player_id"],
+        )
+    )
+
+    submission_response = test_client.post(
+        "/v2/league-submissions",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "policy_version_id": policy_version["policy_version_id"],
+        },
+    )
+    assert submission_response.status_code == 200, submission_response.text
+
+    membership_response = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": graph["division_id"],
+            "policy_version_id": policy_version["policy_version_id"],
+        },
+    )
+    assert membership_response.status_code == 200, membership_response.text
 
 
 def test_v2_league_submission_auto_binds_unbound_policy_to_default_player(
