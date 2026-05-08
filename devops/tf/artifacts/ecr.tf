@@ -1,9 +1,8 @@
 data "aws_caller_identity" "current" {}
 
 # ECR repositories are created dynamically by the observatory backend via the
-# coworld image upload API. Pull access is intentionally not granted at registry
-# scope; runtime jobs should receive credentials scoped to their resolved image
-# repositories.
+# coworld image upload API. Pull access is granted per repository by the backend
+# so tournament jobs can pull only uploaded Coworld images they actually run.
 
 # IAM role assumed by the observatory backend (in orchestrator account) to manage
 # repos and issue scoped push credentials to users.
@@ -47,6 +46,7 @@ resource "aws_iam_policy" "artifact_push" {
           "ecr:DescribeImages",
           "ecr:DescribeRepositories",
           "ecr:GetDownloadUrlForLayer",
+          "ecr:SetRepositoryPolicy",
           "ecr:BatchCheckLayerAvailability",
           "ecr:InitiateLayerUpload",
           "ecr:UploadLayerPart",

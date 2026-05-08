@@ -53,6 +53,7 @@ class JobDispatchConfig(BaseSettings):
     ARTIFACTS_AWS_ENDPOINT_URL: str | None = None
     ARTIFACTS_ECR_PUSH_REGISTRY: str | None = None
     ARTIFACTS_ECR_PULL_REGISTRY: str | None = None
+    ARTIFACTS_ECR_PULL_ACCOUNT_IDS: str = ""
     COWORLD_COORDINATOR_IMAGE: str | None = None
     COWORLD_WORKLOAD_TYPE: str = "coworld-jobs"
 

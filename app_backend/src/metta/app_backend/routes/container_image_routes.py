@@ -175,6 +175,46 @@ def _ensure_ecr_repository(repository: str) -> None:
         logger.info("Created Container image ECR repository %s", repository)
     except ecr.exceptions.RepositoryAlreadyExistsException:
         pass
+    _ensure_ecr_pull_policy(ecr, repository)
+
+
+def ensure_ecr_pull_policy(repository: str) -> None:
+    if not _ecr_pull_account_ids():
+        return
+    _ensure_ecr_pull_policy(_artifacts_client("ecr"), repository)
+
+
+def _ecr_pull_account_ids() -> list[str]:
+    cfg = get_dispatch_config()
+    return [account_id.strip() for account_id in cfg.ARTIFACTS_ECR_PULL_ACCOUNT_IDS.split(",") if account_id.strip()]
+
+
+def _ensure_ecr_pull_policy(ecr, repository: str) -> None:
+    account_ids = _ecr_pull_account_ids()
+    if not account_ids:
+        return
+
+    ecr.set_repository_policy(
+        repositoryName=repository,
+        policyText=json.dumps(
+            {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {
+                        "Sid": "AllowCoworldRuntimePull",
+                        "Effect": "Allow",
+                        "Principal": {"AWS": [f"arn:aws:iam::{account_id}:root" for account_id in account_ids]},
+                        "Action": [
+                            "ecr:BatchCheckLayerAvailability",
+                            "ecr:BatchGetImage",
+                            "ecr:DescribeImages",
+                            "ecr:GetDownloadUrlForLayer",
+                        ],
+                    }
+                ],
+            }
+        ),
+    )
 
 
 def _push_policy(repository: str) -> str:
@@ -264,6 +304,7 @@ def create_container_image_router() -> APIRouter:
                 ).scalar_one_or_none()
 
                 if existing is not None:
+                    await asyncio.to_thread(ensure_ecr_pull_policy, existing.ecr_repository)
                     pre_signed_info = None
                     registry = None
                     if existing.status == ContainerImageStatus.PENDING:
@@ -328,10 +369,12 @@ def create_container_image_router() -> APIRouter:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Container image not found")
 
             if image.status == ContainerImageStatus.READY:
+                await asyncio.to_thread(ensure_ecr_pull_policy, image.ecr_repository)
                 registry = await asyncio.to_thread(_artifacts_registry) if image.image_digest is not None else None
                 return _container_image_response(image, registry)
 
             image_digest = await asyncio.to_thread(_uploaded_image_digest, image.ecr_repository, image.ecr_tag)
+            await asyncio.to_thread(ensure_ecr_pull_policy, image.ecr_repository)
             registry = await asyncio.to_thread(_artifacts_registry)
             image.image_digest = image_digest
             image.status = ContainerImageStatus.READY

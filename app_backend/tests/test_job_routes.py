@@ -390,6 +390,8 @@ class TestEpisodeJobRoutes:
             "get_dispatch_config",
             lambda: SimpleNamespace(ARTIFACTS_ECR_PULL_REGISTRY="localhost.localstack.cloud:4510"),
         )
+        pull_policy_repositories: list[str] = []
+        monkeypatch.setattr(coworld_job_payloads, "ensure_ecr_pull_policy", pull_policy_repositories.append)
 
         async def create_coworld_image() -> tuple[str, ContainerImageId]:
             async with db_session() as session:
@@ -495,6 +497,12 @@ class TestEpisodeJobRoutes:
             == "localhost.localstack.cloud:4510/cogames/grader@sha256:grader-digest"
         )
         assert stored_job.job["policy_names"][0].startswith("paintarena-policy-")
+        assert pull_policy_repositories == [
+            "cogames/game",
+            "cogames/player",
+            "cogames/grader",
+            "cogames/regular-example.com-3340bcead57d/paintarena-player",
+        ]
         assert stored_job.job["players"] == [
             {
                 "type": "player",

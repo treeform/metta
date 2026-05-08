@@ -12,7 +12,11 @@ from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
 from metta.app_backend.models.job_request import JobPolicyVersion
 from metta.app_backend.models.policies import Policy, PolicyVersion
-from metta.app_backend.routes.container_image_routes import _artifacts_registry, _digest_image_uri
+from metta.app_backend.routes.container_image_routes import (
+    _artifacts_registry,
+    _digest_image_uri,
+    ensure_ecr_pull_policy,
+)
 from metta.app_backend.v2.models import Coworld, CoworldId
 
 
@@ -45,6 +49,27 @@ def _pull_image_uri(image: str, push_registry: str, pull_registry: str) -> str:
     if image.startswith(f"{push_registry}/"):
         return f"{pull_registry}/{image.removeprefix(f'{push_registry}/')}"
     return image
+
+
+def _artifact_repository(image: str, push_registry: str) -> str | None:
+    if not image.startswith(f"{push_registry}/"):
+        return None
+    repository_ref = image.removeprefix(f"{push_registry}/")
+    repository_ref = repository_ref.split("@", 1)[0]
+    return repository_ref.rsplit(":", 1)[0]
+
+
+def _manifest_artifact_repositories(manifest: dict[str, Any], push_registry: str) -> list[str]:
+    repositories: list[str] = []
+    game_repository = _artifact_repository(manifest["game"]["runnable"]["image"], push_registry)
+    if game_repository is not None:
+        repositories.append(game_repository)
+    for section in ("player", "grader", "reporter", "commissioner", "diagnoser", "optimizer"):
+        for runnable in manifest.get(section, []):
+            repository = _artifact_repository(runnable["image"], push_registry)
+            if repository is not None:
+                repositories.append(repository)
+    return repositories
 
 
 def _manifest_for_runner(manifest: dict[str, Any], push_registry: str, pull_registry: str) -> dict[str, Any]:
@@ -117,6 +142,8 @@ async def hydrate_coworld_episode_job_payload(
     cfg = get_dispatch_config()
     push_registry = await asyncio.to_thread(_artifacts_registry)
     registry = cfg.ARTIFACTS_ECR_PULL_REGISTRY or push_registry
+    for repository in _manifest_artifact_repositories(coworld.manifest, push_registry):
+        await asyncio.to_thread(ensure_ecr_pull_policy, repository)
     players: list[dict[str, Any]] = []
     resolved: list[ResolvedJobPolicy] = []
     for position, policy_version_id in enumerate(request.policy_version_ids):
@@ -130,6 +157,7 @@ async def hydrate_coworld_episode_job_payload(
             raise HTTPException(status_code=400, detail=f"Policy version {policy_version_id} image is not ready")
 
         attributes = _CoworldPolicyAttributes.model_validate(policy_version.attributes or {})
+        await asyncio.to_thread(ensure_ecr_pull_policy, image.ecr_repository)
         player: dict[str, Any] = {
             "type": "player",
             "image": _digest_image_uri(registry, image.ecr_repository, image.image_digest),

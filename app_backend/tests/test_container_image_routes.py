@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -53,7 +54,10 @@ def mock_container_image_ecr(monkeypatch: pytest.MonkeyPatch, request: FixtureRe
 async def test_container_image_upload_is_idempotent_while_pending(
     test_client: TestClient,
     regular_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    pull_policy_repositories: list[str] = []
+    monkeypatch.setattr(container_image_routes, "ensure_ecr_pull_policy", pull_policy_repositories.append)
     payload = {"name": "Paint Arena", "client_hash": "sha256:client-hash"}
 
     created = test_client.post("/v2/container_images/upload", json=payload, headers=regular_headers)
@@ -70,6 +74,7 @@ async def test_container_image_upload_is_idempotent_while_pending(
     assert repeated_body["image"]["status"] == ContainerImageStatus.PENDING
     assert repeated_body["pre_signed_info"]["repository"] == created_body["pre_signed_info"]["repository"]
     assert repeated_body["pre_signed_info"]["tag"] == "v1"
+    assert pull_policy_repositories == ["cogames/regular-example.com-3340bcead57d/paint-arena"]
 
     async with db_session() as session:
         images = (await session.execute(select(ContainerImage))).scalars().all()
@@ -94,7 +99,10 @@ async def test_container_image_upload_without_client_hash_always_allocates_versi
 async def test_container_image_complete_records_digest_and_ready_retry_skips_credentials(
     test_client: TestClient,
     regular_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    pull_policy_repositories: list[str] = []
+    monkeypatch.setattr(container_image_routes, "ensure_ecr_pull_policy", pull_policy_repositories.append)
     upload = test_client.post(
         "/v2/container_images/upload",
         json={"name": "paintarena-runtime", "client_hash": "sha256:client-hash"},
@@ -123,6 +131,10 @@ async def test_container_image_complete_records_digest_and_ready_retry_skips_cre
     assert repeated_body["image"]["id"] == image_id
     assert repeated_body["image"]["status"] == ContainerImageStatus.READY
     assert repeated_body["pre_signed_info"] is None
+    assert pull_policy_repositories == [
+        "cogames/regular-example.com-3340bcead57d/paintarena-runtime",
+        "cogames/regular-example.com-3340bcead57d/paintarena-runtime",
+    ]
 
 
 async def test_complete_docker_image_policy_creates_policy_version(
@@ -205,3 +217,31 @@ async def test_uploaded_image_digest_returns_ecr_digest(monkeypatch: pytest.Monk
     monkeypatch.setattr(container_image_routes, "_artifacts_client", lambda service_name: FakeEcr())
 
     assert container_image_routes._uploaded_image_digest("repo", "v1") == "sha256:image-digest"
+
+
+async def test_ecr_pull_policy_grants_configured_runtime_accounts(monkeypatch: pytest.MonkeyPatch) -> None:
+    class FakeEcr:
+        policy_text: str | None = None
+
+        def set_repository_policy(self, **kwargs):
+            assert kwargs["repositoryName"] == "repo"
+            self.policy_text = kwargs["policyText"]
+
+    fake_ecr = FakeEcr()
+    monkeypatch.setattr(
+        container_image_routes,
+        "get_dispatch_config",
+        lambda: SimpleNamespace(ARTIFACTS_ECR_PULL_ACCOUNT_IDS="583928386201, 123456789012"),
+    )
+
+    container_image_routes._ensure_ecr_pull_policy(fake_ecr, "repo")
+
+    assert fake_ecr.policy_text is not None
+    policy = json.loads(fake_ecr.policy_text)
+    statement = policy["Statement"][0]
+    assert statement["Principal"]["AWS"] == [
+        "arn:aws:iam::583928386201:root",
+        "arn:aws:iam::123456789012:root",
+    ]
+    assert "ecr:BatchGetImage" in statement["Action"]
+    assert "ecr:GetDownloadUrlForLayer" in statement["Action"]
