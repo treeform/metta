@@ -275,6 +275,32 @@ const ORDERED_LEAGUES = [
   },
 ];
 
+const COWORLD_EPISODE_REQUEST = {
+  id: "ereq_123",
+  requester_user_id: "debug_user_id",
+  pool_id: null,
+  mod_id: null,
+  mod_name: null,
+  env_config_id: "env-coworld",
+  env_config_name: "coworld_paintarena_default",
+  coworld_id: "cow_123",
+  seed: 42,
+  assignments: [0],
+  max_steps: 100,
+  status: "completed",
+  policy_version_ids: [],
+  participants: [],
+  job_id: "job-123",
+  episode_id: "episode-123",
+  scores: [],
+  created_at: "2026-05-08T12:00:00Z",
+};
+
+const COWORLD_EPISODE_RESPONSES = new Map<string, unknown>([
+  ...FETCH_RESPONSES,
+  ["/api/observatory/v2/episode-requests?limit=200", [COWORLD_EPISODE_REQUEST]],
+]);
+
 const LEAGUES_ORDER_RESPONSES = new Map<string, unknown>([
   ...FETCH_RESPONSES,
   ["/api/observatory/v2/leagues", ORDERED_LEAGUES],
@@ -384,11 +410,11 @@ function stubFetch(responses = FETCH_RESPONSES) {
   return fetchMock;
 }
 
-function renderExplorer(isSoftmaxTeamMember = true) {
+function renderExplorer(isSoftmaxTeamMember = true, repo = {} as never) {
   return render(
     <AppContext.Provider
       value={{
-        repo: {} as never,
+        repo,
         apiBaseUrl: "https://api.example.com",
         userName: "Test User",
         isSoftmaxTeamMember,
@@ -512,6 +538,46 @@ describe("V2Explorer", () => {
     expect(
       screen.getAllByText("example.com/cogames/paintarena@sha256:game"),
     ).toHaveLength(2);
+  });
+
+  it("shows a Coworld replay command instead of the inline replay viewer", async () => {
+    stubLocalStorage();
+    const fetchMock = stubFetch(COWORLD_EPISODE_RESPONSES);
+    const repo = {
+      queryEpisodes: vi.fn().mockResolvedValue({
+        episodes: [
+          {
+            id: "episode-123",
+            replay_url: "https://replays.example.com/replay.json.z",
+            thumbnail_url: null,
+            attributes: {},
+            eval_task_id: null,
+            created_at: "2026-05-08T12:05:00Z",
+            tags: {},
+            avg_rewards: {},
+            job_id: "job-123",
+          },
+        ],
+      }),
+    };
+    window.location.hash = "#tab=leagues&detail=episode-request:ereq_123";
+
+    renderExplorer(false, repo as never);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+    await waitFor(() =>
+      expect(repo.queryEpisodes).toHaveBeenCalledWith({
+        episode_ids: ["episode-123"],
+        limit: 1,
+        offset: 0,
+      }),
+    );
+    expect(
+      screen.getByText(
+        "uv run cogames coworld replay 'cow_123' 'https://replays.example.com/replay.json.z'",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByTitle("Episode replay")).toBeNull();
   });
 
   it("orders leagues newest first on the leagues tab", async () => {

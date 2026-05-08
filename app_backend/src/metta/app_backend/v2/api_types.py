@@ -10,7 +10,7 @@ from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2.commissioners import V2StageConfig
-from metta.app_backend.v2.episode_requests import EpisodeRequestRuntime, EpisodeRequestScore
+from metta.app_backend.v2.episode_requests import CoworldEpisodeEnvConfig, EpisodeRequestRuntime, EpisodeRequestScore
 from metta.app_backend.v2.models import (
     POSTGRES_INT32_MAX,
     POSTGRES_INT32_MIN,
@@ -213,6 +213,7 @@ class V2EpisodeRequestRow(BaseModel):
     mod_name: str | None = None
     env_config_id: UUID
     env_config_name: str | None = None
+    coworld_id: str | None = None
     seed: int | None = None
     assignments: list[int]
     max_steps: int | None = None
@@ -242,6 +243,11 @@ class V2EpisodeRequestRow(BaseModel):
             mod_name=None if mod is None else mod.name,
             env_config_id=env_config.id,
             env_config_name=env_config.name,
+            coworld_id=(
+                CoworldEpisodeEnvConfig.model_validate(env_config.config).coworld_id
+                if env_config.game_engine == "coworld"
+                else None
+            ),
             seed=ep_request.seed,
             assignments=ep_request.assignments,
             max_steps=ep_request.max_steps,

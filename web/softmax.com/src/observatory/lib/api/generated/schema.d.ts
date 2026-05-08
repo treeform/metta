@@ -5861,6 +5861,8 @@ export interface components {
       env_config_id: string;
       /** Env Config Name */
       env_config_name?: string | null;
+      /** Coworld Id */
+      coworld_id?: string | null;
       /** Seed */
       seed?: number | null;
       /** Assignments */

@@ -9,6 +9,7 @@ import {
   PoliciesAndAgents,
 } from "@observatory-app/episodes/[episodeId]/PoliciesAndAgents";
 import { Card } from "@observatory/components/Card";
+import { CommandItem } from "@observatory/components/CommandItem";
 import { ReplayViewer } from "@observatory/components/ReplayViewer";
 import { SmallHeader } from "@observatory/components/SmallHeader";
 import { TagList } from "@observatory/components/TagList";
@@ -21,6 +22,8 @@ import type { V2EpisodeRequestRow } from "@observatory/lib/api";
 
 import { apiGet, formatDate, formatOptional, StatusTag } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
+
+const shellQuote = (value: string) => `'${value.replaceAll("'", "'\"'\"'")}'`;
 
 export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
   const { data, setDetailView } = useV2Explorer();
@@ -150,6 +153,8 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
   }
   crumbs.push({ label: "Episode" });
   const jobGameEngine = jobs[0]?.job.game_engine as string | undefined;
+  const coworldId = request.coworld_id ?? null;
+  const isCoworldEpisode = coworldId !== null;
   const replayViewer =
     jobGameEngine === "bitworld" ||
     episode?.tags.game?.startsWith("bitworld_") ||
@@ -231,13 +236,24 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
 
       {episodeId &&
         (episode ? (
-          <ReplayViewer
-            replayUrl={episode.replay_url}
-            viewer={replayViewer}
-            downloadUrl={
-              jobId ? `/api/observatory/jobs/${jobId}/artifacts/replay` : null
-            }
-          />
+          coworldId && episode.replay_url ? (
+            <CommandItem
+              label="View replay"
+              command={`uv run cogames coworld replay ${shellQuote(coworldId)} ${shellQuote(episode.replay_url)}`}
+            />
+          ) : isCoworldEpisode ? (
+            <div className="text-[11px] text-[var(--fg-muted)]">
+              No replay available.
+            </div>
+          ) : (
+            <ReplayViewer
+              replayUrl={episode.replay_url}
+              viewer={replayViewer}
+              downloadUrl={
+                jobId ? `/api/observatory/jobs/${jobId}/artifacts/replay` : null
+              }
+            />
+          )
         ) : episodeLoading ? (
           <div className="text-[11px] text-[var(--fg-muted)]">
             Loading episode…

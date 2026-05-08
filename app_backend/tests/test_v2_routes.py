@@ -25,6 +25,7 @@ from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.test_support.client_adapter import get_user_headers
 from metta.app_backend.v2 import episode_requests as episode_requests_module
 from metta.app_backend.v2 import pipeline
+from metta.app_backend.v2.api_types import V2EpisodeRequestRow
 from metta.app_backend.v2.commissioners import PLACEMENT_DRY_RUN_POOL_TYPE
 from metta.app_backend.v2.episode_requests import (
     build_episode_job_spec,
@@ -38,6 +39,7 @@ from metta.app_backend.v2.models import (
     Coworld,
     Division,
     EpisodeRequest,
+    EpisodeRequestId,
     EpisodeRequestPolicy,
     EpisodeRequestStatus,
     Game,
@@ -1130,6 +1132,37 @@ def test_v2_episode_job_spec_keeps_idempotency_out_of_runner_payload() -> None:
 
     assert job_spec["episode_tags"]["episode_request_id"] == str(episode_request_id)
     assert "idempotency_key" not in job_spec
+
+
+def test_v2_episode_request_row_exposes_coworld_id() -> None:
+    coworld_id = f"cow_{uuid4()}"
+    ep_request = EpisodeRequest(
+        episode_request_id=EpisodeRequestId.validate(f"ereq_{uuid4()}"),
+        env_config_id=uuid4(),
+        requester_user_id="debug_user_id",
+        assignments=[0],
+        seed=17,
+    )
+    env_config = MettagridEnvConfig(
+        id=ep_request.env_config_id,
+        config_hash=f"coworld-{uuid4().hex}",
+        config={"coworld_id": coworld_id, "game_config": {}},
+        game_engine="coworld",
+        name="coworld-env",
+        compat_version=get_compat_version(),
+        num_agents=1,
+    )
+
+    row = V2EpisodeRequestRow.from_models(
+        ep_request=ep_request,
+        mod=None,
+        env_config=env_config,
+        pool=None,
+        runtime=None,
+        participants=[],
+    )
+
+    assert row.coworld_id == coworld_id
 
 
 def test_v2_coworld_episode_requests_dispatch_coworld_jobs(
