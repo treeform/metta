@@ -24,6 +24,11 @@ episodeRunnerImage:
   name: metta-ai/episode-runner
   tag: latest
 
+coworldCoordinatorImage:
+  registry: ghcr.io
+  name: metta-ai/coworld-runner
+  tag: latest
+
 env:
   EVAL_CLUSTER_ROLE_ARN: "arn:aws:iam::583928386201:role/PrimaryAccountEKSAccess"
   EVAL_CLUSTER_NAME: "tournament"
@@ -36,6 +41,7 @@ env:
   ARTIFACTS_ROLE_ARN: "arn:aws:iam::471879937681:role/coworld-artifact-push"
   ARTIFACTS_EXTERNAL_ID: "coworld-artifact-access"
   ARTIFACTS_ECR_REGION: "us-east-1"
+  COWORLD_WORKLOAD_TYPE: "coworld-jobs"
 
 secrets:
   machineToken: "machine-token-secret"

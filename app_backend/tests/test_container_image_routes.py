@@ -133,7 +133,7 @@ async def test_complete_docker_image_policy_creates_policy_version(
     monkeypatch.setattr(
         stats_routes,
         "get_dispatch_config",
-        lambda: SimpleNamespace(ARTIFACTS_ECR_REGISTRY="123456789012.dkr.ecr.us-east-1.amazonaws.com"),
+        lambda: SimpleNamespace(ARTIFACTS_ECR_PUSH_REGISTRY="123456789012.dkr.ecr.us-east-1.amazonaws.com"),
     )
     async with db_session() as session:
         image = ContainerImage(

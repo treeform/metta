@@ -28,3 +28,18 @@ pools:
       - key: eks.amazonaws.com/instance-memory
         operator: Gt
         values: ["16384"]
+
+  - name: coworld-jobs
+    workload: coworld-jobs
+    requirements:
+      - key: karpenter.sh/capacity-type
+        operator: In
+        values: ["on-demand"]
+
+      - key: eks.amazonaws.com/instance-cpu
+        operator: In
+        values: ["8", "12", "16"]
+
+      - key: eks.amazonaws.com/instance-memory
+        operator: Gt
+        values: ["16384"]

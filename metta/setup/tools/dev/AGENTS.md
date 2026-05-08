@@ -110,11 +110,10 @@ When debugging Observatory issues:
 - Verify watcher is running and processing job results
 - Check job completed successfully: `metta dev local-k8s get-pods`
 
-## Local Episode Runner Image
+## Local Runner Images
 
-The local K8s setup builds a Docker image (`episode-runner-local:latest`) from source so local code changes are
-reflected in job pods. This uses `Dockerfile.episode_runner.local` (in this directory), which is separate from the
-production Dockerfile in `packages/cogames/`.
+Local K8s setup prepares the namespace and RBAC. Build the runner image you need explicitly so local code changes are
+reflected in job pods.
 
 **Why a separate Dockerfile?** mettagrid has C++ extensions (pybind11/Bazel). Building on macOS produces a macOS wheel
 that can't load in a Linux container. The local Dockerfile carries Bazel and a C++ toolchain so it can compile mettagrid
@@ -129,7 +128,8 @@ First build is slow (full C++ compile + dependency downloads); subsequent rebuil
 **Rebuild after code changes:**
 
 ```bash
-metta dev local-k8s build-image   # Rebuild with local source
+metta dev local-k8s build-image episode-runner # Rebuild mettagrid/cogames episode runner
+metta dev local-k8s build-image coworld-runner # Rebuild Coworld coordinator runner
 metta dev local-k8s get-pods      # Check running pods
 metta dev local-k8s logs          # Follow pod logs
 ```

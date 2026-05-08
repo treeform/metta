@@ -150,8 +150,8 @@ def _artifacts_client(service_name: str):
 
 def _artifacts_registry() -> str:
     cfg = get_dispatch_config()
-    if cfg.ARTIFACTS_ECR_REGISTRY is not None:
-        return cfg.ARTIFACTS_ECR_REGISTRY
+    if cfg.ARTIFACTS_ECR_PUSH_REGISTRY is not None:
+        return cfg.ARTIFACTS_ECR_PUSH_REGISTRY
     credentials = _assume_artifacts_role()
     sts = boto3.client(
         "sts",

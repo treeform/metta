@@ -3,7 +3,7 @@ from typing import Annotated
 
 import typer
 
-from cogames.coworld.episode_runner import EpisodeArtifacts, run_coworld_episode
+from cogames.coworld.runner.runner import EpisodeArtifacts, run_coworld_episode
 from cogames.coworld.types import CoworldEpisodeJobSpec
 from metta.setup.utils import info
 

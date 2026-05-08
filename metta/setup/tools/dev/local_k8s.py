@@ -69,12 +69,19 @@ import typer
 
 from metta.common.util.fs import get_repo_root
 from metta.setup.tools.dev.docker_check import ensure_docker_running
+from metta.setup.tools.dev.utils import LOCAL_COWORLD_RUNNER_IMG_NAME, LOCAL_METTA_POLICY_EVAL_IMG_NAME
 from metta.setup.utils import error, info, success, warning
 
 repo_root = get_repo_root()
 
 NAMESPACE = "jobs"
-IMAGE = "episode-runner-local:latest"
+IMAGE = LOCAL_METTA_POLICY_EVAL_IMG_NAME
+COWORLD_IMAGE = LOCAL_COWORLD_RUNNER_IMG_NAME
+
+
+class LocalImage(Enum):
+    EPISODE_RUNNER = "episode-runner"
+    COWORLD_RUNNER = "coworld-runner"
 
 
 def _is_running_in_container() -> bool:
@@ -386,25 +393,23 @@ def _ensure_k3d_cluster() -> None:
     success(f"k3d cluster '{K3D_CLUSTER_NAME}' created")
 
 
-def _import_image_to_k3d() -> None:
+def _import_image_to_k3d(image: str) -> None:
     """Import the local Docker image into k3d cluster."""
-    info(f"Importing {IMAGE} into k3d cluster...")
+    info(f"Importing {image} into k3d cluster...")
     subprocess.run(
-        ["k3d", "image", "import", IMAGE, "-c", K3D_CLUSTER_NAME],
+        ["k3d", "image", "import", image, "-c", K3D_CLUSTER_NAME],
         check=True,
     )
-    success("Image imported to k3d")
+    success(f"{image} imported to k3d")
 
 
-def _build_image() -> None:
-    old_id = subprocess.run(["docker", "images", "-q", IMAGE], capture_output=True, text=True).stdout.strip()
-
+def _build_image(image: str, dockerfile: Path, package_paths: list[str]) -> None:
+    old_id = subprocess.run(["docker", "images", "-q", image], capture_output=True, text=True).stdout.strip()
     docker_platform = "linux/arm64" if platform.machine() in ("arm64", "aarch64") else "linux/amd64"
-    info(f"Building {IMAGE} for {docker_platform}...")
+    info(f"Building {image} for {docker_platform}...")
 
     # Build context from working tree (includes uncommitted changes) using
     # git ls-files to respect .gitignore. Piped straight to docker build.
-    dockerfile = Path(__file__).parent / "Dockerfile.episode_runner.local"
     dockerfile_rel = str(dockerfile.relative_to(repo_root))
 
     ls_files = subprocess.run(
@@ -415,8 +420,7 @@ def _build_image() -> None:
             "--cached",
             "--others",
             "--exclude-standard",
-            "packages/mettagrid",
-            "packages/cogames",
+            *package_paths,
         ],
         capture_output=True,
         check=True,
@@ -439,7 +443,7 @@ def _build_image() -> None:
             "docker",
             "build",
             "-t",
-            IMAGE,
+            image,
             "-f",
             dockerfile_rel,
             "--platform",
@@ -451,10 +455,77 @@ def _build_image() -> None:
     )
 
     if old_id:
-        new_id = subprocess.run(["docker", "images", "-q", IMAGE], capture_output=True, text=True).stdout.strip()
+        new_id = subprocess.run(["docker", "images", "-q", image], capture_output=True, text=True).stdout.strip()
         if new_id != old_id:
             info(f"Removing old image {old_id[:12]}...")
             subprocess.run(["docker", "rmi", old_id], capture_output=True)
+
+
+def _build_local_image(image: LocalImage) -> str:
+    if image == LocalImage.EPISODE_RUNNER:
+        _build_image(
+            IMAGE,
+            Path(__file__).parent / "Dockerfile.episode_runner.local",
+            ["packages/mettagrid", "packages/cogames"],
+        )
+        return IMAGE
+
+    _build_image(
+        COWORLD_IMAGE,
+        repo_root / "packages/cogames/Dockerfile.coworld",
+        ["packages/cogames"],
+    )
+    return COWORLD_IMAGE
+
+
+def _ensure_episode_runner_rbac(runtime: K8sRuntime) -> None:
+    context = get_k8s_context(runtime)
+    env = _get_kubectl_env(runtime)
+    manifest = f"""
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: episode-runner
+  namespace: {NAMESPACE}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: episode-runner
+  namespace: {NAMESPACE}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "get", "list", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["create", "get", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: episode-runner
+  namespace: {NAMESPACE}
+subjects:
+  - kind: ServiceAccount
+    name: episode-runner
+    namespace: {NAMESPACE}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: episode-runner
+"""
+    subprocess.run(
+        ["kubectl", "--context", context, "apply", "-f", "-"],
+        input=manifest,
+        text=True,
+        check=True,
+        env=env,
+    )
+    success("episode-runner service account ready")
 
 
 local_k8s_app = typer.Typer(
@@ -464,8 +535,7 @@ local_k8s_app = typer.Typer(
 
 @local_k8s_app.command(name="setup")
 def cmd_setup():
-    """Build image and create jobs namespace."""
-    ensure_docker_running()
+    """Create local jobs namespace and RBAC."""
     runtime = detect_k8s_runtime()
     if runtime is None:
         error("No supported Kubernetes runtime found.")
@@ -476,18 +546,10 @@ def cmd_setup():
 
     # For k3d, ensure cluster exists first
     if runtime == K8sRuntime.K3D:
+        ensure_docker_running()
         _ensure_k3d_cluster()
 
     _check_runtime(runtime)
-
-    _build_image()
-
-    # For k3d, we need to import the image into the cluster
-    # OrbStack shares Docker images automatically
-    if runtime == K8sRuntime.K3D:
-        _import_image_to_k3d()
-    else:
-        success("Image built (OrbStack shares Docker images with k8s automatically)")
 
     context = get_k8s_context(runtime)
     env = _get_kubectl_env(runtime)
@@ -500,6 +562,7 @@ def cmd_setup():
         error(f"Failed to create namespace {NAMESPACE}")
         raise typer.Exit(1)
     success(f"{NAMESPACE} namespace ready")
+    _ensure_episode_runner_rbac(runtime)
 
 
 @local_k8s_app.command(name="clean")
@@ -545,18 +608,18 @@ def cmd_logs(pod_name: Annotated[str | None, typer.Argument(help="Pod name")] = 
 
 
 @local_k8s_app.command(name="build-image")
-def cmd_build_image():
-    """Rebuild the job runner Docker image."""
+def cmd_build_image(image: Annotated[LocalImage, typer.Argument(help="Local image to rebuild")]):
+    """Rebuild one local job runner Docker image."""
     ensure_docker_running()
     runtime = detect_k8s_runtime()
 
-    _build_image()
+    image_name = _build_local_image(image)
 
     # For k3d, re-import the image
     if runtime == K8sRuntime.K3D:
-        _import_image_to_k3d()
+        _import_image_to_k3d(image_name)
 
-    success("Image built")
+    success(f"{image_name} built")
 
 
 @local_k8s_app.command(name="status")

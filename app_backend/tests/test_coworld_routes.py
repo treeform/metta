@@ -116,5 +116,5 @@ def _manifest() -> dict[str, object]:
             }
         ],
         "variants": [{"id": "default", "name": "Default", "description": "Default test variant", "game_config": {}}],
-        "certification": {"variant_id": "default", "players": [{"player_id": "sweep-painter"}]},
+        "certification": {"game_config": {}, "players": [{"player_id": "sweep-painter"}]},
     }

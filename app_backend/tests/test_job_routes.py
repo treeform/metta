@@ -1,4 +1,5 @@
 import asyncio
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
@@ -384,6 +385,11 @@ class TestEpisodeJobRoutes:
             "_artifacts_registry",
             lambda: "123456789012.dkr.ecr.us-east-1.amazonaws.com",
         )
+        monkeypatch.setattr(
+            coworld_job_payloads,
+            "get_dispatch_config",
+            lambda: SimpleNamespace(ARTIFACTS_ECR_PULL_REGISTRY="localhost.localstack.cloud:4510"),
+        )
 
         async def create_coworld_image() -> tuple[str, ContainerImageId]:
             async with db_session() as session:
@@ -399,7 +405,36 @@ class TestEpisodeJobRoutes:
                                 "run": ["python", "/app/game/server.py"],
                             },
                             "results_schema": {"type": "object"},
-                        }
+                        },
+                        "player": [
+                            {
+                                "id": "sweep-painter",
+                                "name": "Sweep Painter",
+                                "type": "player",
+                                "image": (
+                                    "123456789012.dkr.ecr.us-east-1.amazonaws.com/cogames/player@sha256:player-digest"
+                                ),
+                                "description": "Paints tiles.",
+                            }
+                        ],
+                        "grader": [
+                            {
+                                "id": "score-grader",
+                                "name": "Score Grader",
+                                "type": "grader",
+                                "image": (
+                                    "123456789012.dkr.ecr.us-east-1.amazonaws.com/cogames/grader@sha256:grader-digest"
+                                ),
+                                "description": "Grades scores.",
+                            }
+                        ],
+                        "variants": [
+                            {
+                                "id": "paintarena-default",
+                                "name": "Paint Arena Default",
+                                "game_config": {"width": 12, "height": 8},
+                            }
+                        ],
                     },
                     manifest_hash=f"sha256:{uuid4().hex}",
                     size_bytes=123,
@@ -436,8 +471,7 @@ class TestEpisodeJobRoutes:
                     job={
                         "coworld_id": coworld_id,
                         "policy_version_ids": [str(policy_version_id)],
-                        "game_config": {"width": 12, "height": 8},
-                        "player_initial_params": [{"team": 0}],
+                        "game_config": {"width": 12, "height": 8, "players": [{"team": 0}]},
                         "episode_tags": {"smoke": "true"},
                     },
                 )
@@ -447,18 +481,29 @@ class TestEpisodeJobRoutes:
         stored_job = stats_client.get_job(job_ids[0])
         assert "policy_version_ids" not in stored_job.job
         assert stored_job.job["coworld_id"] == coworld_id
-        assert stored_job.job["game_config"] == {"width": 12, "height": 8}
+        assert stored_job.job["game_config"] == {"width": 12, "height": 8, "players": [{"team": 0}]}
+        assert (
+            stored_job.job["manifest"]["game"]["runnable"]["image"]
+            == "localhost.localstack.cloud:4510/cogames/game@sha256:digest"
+        )
+        assert (
+            stored_job.job["manifest"]["player"][0]["image"]
+            == "localhost.localstack.cloud:4510/cogames/player@sha256:player-digest"
+        )
+        assert (
+            stored_job.job["manifest"]["grader"][0]["image"]
+            == "localhost.localstack.cloud:4510/cogames/grader@sha256:grader-digest"
+        )
         assert stored_job.job["policy_names"][0].startswith("paintarena-policy-")
         assert stored_job.job["players"] == [
             {
                 "type": "player",
                 "image": (
-                    "123456789012.dkr.ecr.us-east-1.amazonaws.com/"
+                    "localhost.localstack.cloud:4510/"
                     "cogames/regular-example.com-3340bcead57d/paintarena-player@sha256:player-digest"
                 ),
                 "run": ["python", "/app/player/player.py"],
                 "env": {"ROLE": "painter"},
-                "initial_params": {"team": 0},
             }
         ]
 
@@ -469,3 +514,12 @@ class TestEpisodeJobRoutes:
 
         job_policy_versions = asyncio.run(load_job_policy_versions())
         assert [(jpv.position, jpv.policy_version_id) for jpv in job_policy_versions] == [(0, policy_version_id)]
+
+    def test_create_coworld_job_payload_requires_game_config(self):
+        with pytest.raises(ValidationError, match="game_config"):
+            coworld_job_payloads._CoworldEpisodeJobPayload.model_validate(
+                {
+                    "coworld_id": "cow_11111111-1111-1111-1111-111111111111",
+                    "policy_version_ids": [str(uuid4())],
+                }
+            )

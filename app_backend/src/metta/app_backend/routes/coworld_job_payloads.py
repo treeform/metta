@@ -1,12 +1,14 @@
 import asyncio
+import copy
 from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import col, select
 
 from metta.app_backend.database import db_session
+from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
 from metta.app_backend.models.job_request import JobPolicyVersion
 from metta.app_backend.models.policies import Policy, PolicyVersion
@@ -37,13 +39,26 @@ class _CoworldEpisodeJobPayload(BaseModel):
     policy_version_ids: list[UUID] = Field(min_length=1)
     game_config: dict[str, Any]
     episode_tags: dict[str, str] = Field(default_factory=dict)
-    player_initial_params: list[dict[str, Any]] | None = None
 
-    @model_validator(mode="after")
-    def validate_player_initial_params(self) -> "_CoworldEpisodeJobPayload":
-        if self.player_initial_params is not None and len(self.player_initial_params) != len(self.policy_version_ids):
-            raise ValueError("player_initial_params must have one entry per policy_version_id")
-        return self
+
+def _pull_image_uri(image: str, push_registry: str, pull_registry: str) -> str:
+    if image.startswith(f"{push_registry}/"):
+        return f"{pull_registry}/{image.removeprefix(f'{push_registry}/')}"
+    return image
+
+
+def _manifest_for_runner(manifest: dict[str, Any], push_registry: str, pull_registry: str) -> dict[str, Any]:
+    if push_registry == pull_registry:
+        return manifest
+
+    manifest = copy.deepcopy(manifest)
+    manifest["game"]["runnable"]["image"] = _pull_image_uri(
+        manifest["game"]["runnable"]["image"], push_registry, pull_registry
+    )
+    for section in ("player", "grader", "reporter", "commissioner", "diagnoser", "optimizer"):
+        for runnable in manifest.get(section, []):
+            runnable["image"] = _pull_image_uri(runnable["image"], push_registry, pull_registry)
+    return manifest
 
 
 async def load_coworld_job_policy_versions(job_id: UUID) -> list[ResolvedJobPolicy]:
@@ -99,7 +114,9 @@ async def hydrate_coworld_episode_job_payload(
     if missing:
         raise HTTPException(status_code=400, detail=f"Policy version(s) not found: {missing}")
 
-    registry = await asyncio.to_thread(_artifacts_registry)
+    cfg = get_dispatch_config()
+    push_registry = await asyncio.to_thread(_artifacts_registry)
+    registry = cfg.ARTIFACTS_ECR_PULL_REGISTRY or push_registry
     players: list[dict[str, Any]] = []
     resolved: list[ResolvedJobPolicy] = []
     for position, policy_version_id in enumerate(request.policy_version_ids):
@@ -121,8 +138,6 @@ async def hydrate_coworld_episode_job_payload(
             player["run"] = attributes.run
         if attributes.env:
             player["env"] = attributes.env
-        if request.player_initial_params is not None:
-            player["initial_params"] = request.player_initial_params[position]
         players.append(player)
         resolved.append(
             ResolvedJobPolicy(
@@ -135,8 +150,8 @@ async def hydrate_coworld_episode_job_payload(
     return (
         {
             "coworld_id": str(request.coworld_id),
-            "manifest": coworld.manifest,
-            "game_config": request.game_config,
+            "manifest": _manifest_for_runner(coworld.manifest, push_registry, registry),
+            "game_config": copy.deepcopy(request.game_config),
             "players": players,
             "episode_tags": request.episode_tags,
         },

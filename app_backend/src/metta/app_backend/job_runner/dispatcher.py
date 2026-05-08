@@ -121,6 +121,40 @@ def _env_var(name: str, value: str) -> client.V1EnvVar:
     return client.V1EnvVar(name=name, value=value)
 
 
+def _field_env_var(name: str, field_path: str) -> client.V1EnvVar:
+    return client.V1EnvVar(
+        name=name,
+        value_from=client.V1EnvVarSource(field_ref=client.V1ObjectFieldSelector(field_path=field_path)),
+    )
+
+
+def _workload_tolerations(workload_type: str) -> list[client.V1Toleration] | None:
+    cfg = get_dispatch_config()
+    if cfg.LOCAL_DEV:
+        return None
+    return [
+        client.V1Toleration(
+            key="workload-type",
+            operator="Equal",
+            value=workload_type,
+            effect="NoSchedule",
+        )
+    ]
+
+
+def _workload_node_selector(workload_type: str) -> dict[str, str] | None:
+    cfg = get_dispatch_config()
+    if cfg.LOCAL_DEV:
+        return None
+    return {"workload-type": workload_type}
+
+
+def _command_args(run: list[str]) -> tuple[list[str] | None, list[str] | None]:
+    if not run:
+        return None, None
+    return [run[0]], run[1:]
+
+
 def _put_job_spec(s3_client: Any, bucket: str, job_id: UUID, job_spec: dict[str, Any]) -> None:
     s3_client.put_object(
         Bucket=bucket,
@@ -166,6 +200,7 @@ def create_coworld_episode_job(job: JobRequest) -> str:
     cfg = get_dispatch_config()
     batch_v1 = get_k8s_client()
     job_name = f"job-{job.id.hex[:8]}"
+    service_name = f"{job_name}-game"
 
     if not cfg.EVAL_S3_BUCKET:
         raise ValueError("EVAL_S3_BUCKET must be set")
@@ -173,6 +208,7 @@ def create_coworld_episode_job(job: JobRequest) -> str:
     job_spec = dict(job.job)
     player_count = len(job_spec["players"])
     job_spec.pop("coworld_id", None)
+    game_runnable = job_spec["manifest"]["game"]["runnable"]
 
     exp = JOB_TIMEOUT_SECONDS + 3600
     presign_s3_client = _build_presign_s3_client(exp, cfg.S3_PRESIGNED_ENDPOINT)
@@ -183,28 +219,56 @@ def create_coworld_episode_job(job: JobRequest) -> str:
     if policy_log_env is not None:
         env_vars.append(policy_log_env)
 
-    labels = {LABEL_APP: LABEL_APP_VALUE, LABEL_JOB_ID: str(job.id)}
+    labels = {LABEL_APP: LABEL_APP_VALUE, LABEL_JOB_ID: str(job.id), "coworld-component": "game"}
     work_volume = client.V1Volume(name="coworld-workdir", empty_dir=client.V1EmptyDirVolumeSource())
-    docker_volume = client.V1Volume(name="docker-graph-storage", empty_dir=client.V1EmptyDirVolumeSource())
 
-    runner_image = cfg.EPISODE_RUNNER_IMAGE
-    if not runner_image:
-        raise ValueError("EPISODE_RUNNER_IMAGE must be set")
+    coordinator_image = cfg.COWORLD_COORDINATOR_IMAGE or cfg.EPISODE_RUNNER_IMAGE
+    if not coordinator_image:
+        raise ValueError("COWORLD_COORDINATOR_IMAGE or EPISODE_RUNNER_IMAGE must be set")
 
-    runner = client.V1Container(
-        name="coworld-runner",
-        image=runner_image,
+    game_command, game_args = _command_args(game_runnable.get("run", []))
+
+    init_config = client.V1Container(
+        name="coworld-init-config",
+        image=coordinator_image,
         image_pull_policy="IfNotPresent" if cfg.LOCAL_DEV else "Always",
-        command=["python", "-m", "cogames.coworld.executor"],
+        command=["python", "-m", "cogames.coworld.runner.kubernetes_runner", "init-config"],
+        env=[*env_vars, _env_var("COWORLD_WORKDIR", "/coworld")],
+        volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path="/coworld")],
+    )
+
+    game = client.V1Container(
+        name="game",
+        image=game_runnable["image"],
+        image_pull_policy="IfNotPresent" if cfg.LOCAL_DEV else "Always",
+        command=game_command,
+        args=game_args,
+        env=[
+            *[_env_var(key, value) for key, value in game_runnable.get("env", {}).items()],
+            _env_var("COGAME_CONFIG_PATH", "/coworld/config.json"),
+            _env_var("COGAME_RESULTS_PATH", "/coworld/results.json"),
+            _env_var("COGAME_SAVE_REPLAY_PATH", "/coworld/replay.json"),
+        ],
+        ports=[client.V1ContainerPort(container_port=8080, name="http")],
+        volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path="/coworld")],
+    )
+
+    worker = client.V1Container(
+        name="worker",
+        image=coordinator_image,
+        image_pull_policy="IfNotPresent" if cfg.LOCAL_DEV else "Always",
+        command=["python", "-m", "cogames.coworld.runner.kubernetes_runner", "run"],
         env=[
             *env_vars,
             _env_var("COWORLD_WORKDIR", "/coworld"),
+            _env_var("COWORLD_SERVICE_NAME", service_name),
+            _env_var("JOB_ID", str(job.id)),
+            _env_var("JOB_NAMESPACE", cfg.JOB_NAMESPACE),
+            _field_env_var("POD_NAME", "metadata.name"),
+            _field_env_var("POD_UID", "metadata.uid"),
+            *([] if cfg.LOCAL_DEV else [_env_var("COWORLD_WORKLOAD_TYPE", cfg.COWORLD_WORKLOAD_TYPE)]),
         ],
-        security_context=client.V1SecurityContext(privileged=True),
-        volume_mounts=[
-            client.V1VolumeMount(name="coworld-workdir", mount_path="/coworld"),
-            client.V1VolumeMount(name="docker-graph-storage", mount_path="/var/lib/docker"),
-        ],
+        volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path="/coworld")],
     )
 
     k8s_job = client.V1Job(
@@ -217,9 +281,12 @@ def create_coworld_episode_job(job: JobRequest) -> str:
                 metadata=client.V1ObjectMeta(labels=labels, annotations={"karpenter.sh/do-not-disrupt": "true"}),
                 spec=client.V1PodSpec(
                     restart_policy="Never",
-                    service_account_name="episode-runner" if not cfg.LOCAL_DEV else None,
-                    volumes=[work_volume, docker_volume],
-                    containers=[runner],
+                    service_account_name="episode-runner",
+                    volumes=[work_volume],
+                    init_containers=[init_config],
+                    tolerations=_workload_tolerations(cfg.COWORLD_WORKLOAD_TYPE),
+                    node_selector=_workload_node_selector(cfg.COWORLD_WORKLOAD_TYPE),
+                    containers=[game, worker],
                 ),
             ),
         ),
@@ -319,27 +386,6 @@ def create_episode_job(
             )
             volume_mounts.append(client.V1VolumeMount(name=vol_name, mount_path=container_path))
 
-    tolerations: list[client.V1Toleration] | None = (
-        [
-            client.V1Toleration(
-                key="workload-type",
-                operator="Equal",
-                value="jobs",
-                effect="NoSchedule",
-            )
-        ]
-        if not cfg.LOCAL_DEV
-        else None
-    )
-
-    node_selector = (
-        {
-            "workload-type": "jobs",
-        }
-        if not cfg.LOCAL_DEV
-        else None
-    )
-
     k8s_job = client.V1Job(
         metadata=client.V1ObjectMeta(
             name=job_name,
@@ -361,8 +407,8 @@ def create_episode_job(
                     restart_policy="Never",
                     service_account_name="episode-runner" if not cfg.LOCAL_DEV else None,
                     volumes=volumes,
-                    tolerations=tolerations,
-                    node_selector=node_selector,
+                    tolerations=_workload_tolerations("jobs"),
+                    node_selector=_workload_node_selector("jobs"),
                     containers=[
                         client.V1Container(
                             name="worker",

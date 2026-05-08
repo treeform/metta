@@ -65,6 +65,8 @@ spec:
           env:
           - name: EPISODE_RUNNER_IMAGE
             value: "{{ .Values.episodeRunnerImage.registry }}/{{ .Values.episodeRunnerImage.name }}:{{ .Values.episodeRunnerImage.tag }}"
+          - name: COWORLD_COORDINATOR_IMAGE
+            value: "{{ .Values.coworldCoordinatorImage.registry }}/{{ .Values.coworldCoordinatorImage.name }}:{{ .Values.coworldCoordinatorImage.tag }}"
           - name: HOST
             value: "0.0.0.0"
           - name: PORT

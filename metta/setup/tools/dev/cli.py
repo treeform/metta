@@ -58,7 +58,7 @@ from metta.setup.tools.dev.local_k8s import (
 from metta.setup.tools.dev.postgres import get_db_uri, postgres_cmd
 from metta.setup.tools.dev.run_coworld_episode import run_coworld_episode_cmd
 from metta.setup.tools.dev.run_episode import run_episode_cmd
-from metta.setup.tools.dev.utils import LOCAL_METTA_POLICY_EVAL_IMG_NAME
+from metta.setup.tools.dev.utils import LOCAL_COWORLD_RUNNER_IMG_NAME, LOCAL_METTA_POLICY_EVAL_IMG_NAME
 from metta.setup.utils import error, info
 
 repo_root = get_repo_root()
@@ -168,7 +168,7 @@ Run services for local development.
   In devcontainer/Linux: k3d is pre-installed. The setup command creates the cluster.
 
 [bold]Quick start:[/bold]
-  metta dev local-k8s setup  # One-time: build image and create jobs namespace
+  metta dev local-k8s setup  # One-time: create jobs namespace and RBAC
   metta dev up               # Start all services (postgres, server, watcher, tournament, v2-round-runner)
 
 [bold]Start specific services:[/bold]
@@ -204,7 +204,8 @@ Run services for local development.
   metta dev run-episode <uuid> -m local-image           # Fetch from observatory, run in Docker
 
 [bold]Rebuild job runner image:[/bold]
-  metta dev local-k8s build-image
+  metta dev local-k8s build-image episode-runner
+  metta dev local-k8s build-image coworld-runner
 """
 
 app = typer.Typer(
@@ -400,7 +401,9 @@ def server(
     # through localstack, which breaks presigning.
     env["AWS_ENDPOINT_URL_S3"] = LOCALSTACK_ENDPOINT_HOST
     env["ARTIFACTS_AWS_ENDPOINT_URL"] = LOCALSTACK_ENDPOINT_HOST
-    env["ARTIFACTS_ECR_REGISTRY"] = "localhost.localstack.cloud:4510"
+    env["ARTIFACTS_ECR_PUSH_REGISTRY"] = "localhost.localstack.cloud:4510"
+    env["ARTIFACTS_ECR_PULL_REGISTRY"] = "localhost.localstack.cloud:4510"
+    env["COWORLD_COORDINATOR_IMAGE"] = LOCAL_COWORLD_RUNNER_IMG_NAME
     env["ARTIFACTS_ROLE_ARN"] = "arn:aws:iam::000000000000:role/local-coworld-artifacts"
     # Presigned URLs use host.docker.internal so pods can access them
     env["S3_PRESIGNED_ENDPOINT"] = LOCALSTACK_ENDPOINT_K8S

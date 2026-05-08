@@ -40,7 +40,7 @@ def _make_coworld_job_request() -> JobRequest:
                     "results_schema": {"type": "object"},
                 }
             },
-            "game_config": {"width": 12, "height": 8},
+            "game_config": {"width": 12, "height": 8, "players": [{"team": 0}]},
             "players": [{"image": "paintarena:latest", "run": ["python", "/app/player/player.py"]}],
             "episode_tags": {},
         },
@@ -106,9 +106,10 @@ def test_create_episode_job_treats_existing_k8s_job_as_dispatched(monkeypatch, m
     )
 
 
-def test_create_coworld_episode_job_builds_single_runner_pod(monkeypatch, mock_k8s_client):
+def test_create_coworld_episode_job_builds_game_and_worker_pod(monkeypatch, mock_k8s_client):
     monkeypatch.setenv("EVAL_S3_BUCKET", "observatory-private")
     monkeypatch.setenv("EPISODE_RUNNER_IMAGE", "episode-runner:latest")
+    monkeypatch.setenv("COWORLD_COORDINATOR_IMAGE", "coworld-coordinator:latest")
     get_dispatch_config.cache_clear()
 
     s3_client = MagicMock()
@@ -123,26 +124,34 @@ def test_create_coworld_episode_job_builds_single_runner_pod(monkeypatch, mock_k
 
     body = mock_k8s_client.create_namespaced_job.call_args.kwargs["body"]
     pod_spec = body.spec.template.spec
-    assert pod_spec.init_containers is None
-    assert [container.name for container in pod_spec.containers] == ["coworld-runner"]
-    runner = pod_spec.containers[0]
-    assert runner.image == "episode-runner:latest"
-    assert runner.command == ["python", "-m", "cogames.coworld.executor"]
-    assert runner.security_context.privileged is True
-    assert [mount.mount_path for mount in runner.volume_mounts] == ["/coworld", "/var/lib/docker"]
+    assert [container.name for container in pod_spec.init_containers] == ["coworld-init-config"]
+    assert [container.name for container in pod_spec.containers] == ["game", "worker"]
+    init_config = pod_spec.init_containers[0]
+    game, worker = pod_spec.containers
+    assert init_config.image == "coworld-coordinator:latest"
+    assert init_config.command == ["python", "-m", "cogames.coworld.runner.kubernetes_runner", "init-config"]
+    assert game.image == "paintarena:latest"
+    assert game.command == ["python"]
+    assert game.args == ["/app/game/server.py"]
+    assert worker.image == "coworld-coordinator:latest"
+    assert worker.command == ["python", "-m", "cogames.coworld.runner.kubernetes_runner", "run"]
+    assert worker.security_context is None
+    assert [mount.mount_path for mount in worker.volume_mounts] == ["/coworld"]
+    assert [mount.mount_path for mount in game.volume_mounts] == ["/coworld"]
 
     put_body = json.loads(s3_client.put_object.call_args.kwargs["Body"].decode("utf-8"))
     assert "coworld_id" not in put_body
-    assert put_body["game_config"] == {"width": 12, "height": 8}
+    assert put_body["game_config"] == {"width": 12, "height": 8, "players": [{"team": 0}]}
 
-    runner_env = {env.name: env.value for env in runner.env}
-    assert runner_env["COWORLD_WORKDIR"] == "/coworld"
-    assert json.loads(runner_env["POLICY_LOG_URLS"]) == {
+    worker_env = {env.name: env.value for env in worker.env}
+    assert worker_env["COWORLD_WORKDIR"] == "/coworld"
+    assert worker_env["COWORLD_SERVICE_NAME"] == f"job-{job.id.hex[:8]}-game"
+    assert json.loads(worker_env["POLICY_LOG_URLS"]) == {
         "0": f"presigned://put/observatory-private/jobs/{job.id}/policy_agent_0.txt"
     }
 
 
-def test_create_coworld_episode_job_preserves_player_initial_params(monkeypatch, mock_k8s_client):
+def test_create_coworld_episode_job_preserves_game_player_metadata(monkeypatch, mock_k8s_client):
     monkeypatch.setenv("EVAL_S3_BUCKET", "observatory-private")
     monkeypatch.setenv("EPISODE_RUNNER_IMAGE", "episode-runner:latest")
     get_dispatch_config.cache_clear()
@@ -155,11 +164,12 @@ def test_create_coworld_episode_job_preserves_player_initial_params(monkeypatch,
         lambda operation, bucket, key, expiration, presign_client: f"presigned://{operation}/{bucket}/{key}",
     )
     job = _make_coworld_job_request()
-    job.job["players"][0]["initial_params"] = {"role": "painter", "temperature": 0.1}
+    job.job["game_config"]["players"][0]["role"] = "painter"
     dispatcher.create_coworld_episode_job(job)
 
     put_body = json.loads(s3_client.put_object.call_args.kwargs["Body"].decode("utf-8"))
-    assert put_body["players"][0]["initial_params"] == {"role": "painter", "temperature": 0.1}
+    assert put_body["game_config"]["players"][0] == {"team": 0, "role": "painter"}
+    assert "role" not in put_body["players"][0]
 
 
 def test_build_presign_s3_client_uses_web_identity_for_current_role(monkeypatch, tmp_path):

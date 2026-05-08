@@ -126,7 +126,7 @@ def _check_docker_prerequisites(image: str) -> None:
     result = subprocess.run(["docker", "images", image, "--format", "{{.Repository}}"], capture_output=True, text=True)
     if not result.stdout.strip():
         error(f"Image {image} not found. Build it first:")
-        error("  metta dev local-k8s build-image")
+        error("  metta dev local-k8s build-image episode-runner")
         error("  Or use --mode local to skip Docker.")
         raise typer.Exit(1)
 
