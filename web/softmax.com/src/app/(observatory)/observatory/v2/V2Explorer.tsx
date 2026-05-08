@@ -63,7 +63,7 @@ function LoadingSkeleton() {
   const pulse = "animate-pulse rounded bg-[var(--surface-alt)]";
   return (
     <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 px-4 pt-0 pb-8 md:grid-cols-[minmax(0,1fr)_340px] md:px-8 xl:grid-cols-[minmax(0,1fr)_380px]">
-      {/* Left: The Moment feed */}
+      {/* Left: The Column feed */}
       <div className="max-w-[580px] min-w-0">
         <div className={`${pulse} mb-1 h-9 w-56`} />
         <div className={`${pulse} mb-6 h-4 w-24`} />

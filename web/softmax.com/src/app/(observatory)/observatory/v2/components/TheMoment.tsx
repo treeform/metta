@@ -1298,7 +1298,7 @@ export function TheMoment() {
             color: "var(--ink)",
           }}
         >
-          The Moment
+          The Column
         </h2>
         <span
           style={{
