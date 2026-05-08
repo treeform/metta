@@ -37,6 +37,7 @@ from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.queries.episode_stats import compute_episode_stats
 from metta.app_backend.v2.commissioners import (
+    PLACEMENT_DRY_RUN_POOL_TYPE,
     Commissioner,
     DivisionChange,
     DivisionSnapshot,
@@ -46,12 +47,15 @@ from metta.app_backend.v2.commissioners import (
     OnRoundCompletedContext,
     PoolConfig,
     PoolFinalization,
+    PoolPlan,
     RoundPolicyScore,
     RoundResultSnapshot,
+    RoundSchedulingConfig,
     RoundSnapshot,
     RoundSpec,
     ScheduleContext,
     StoredEpisodeJobPayload,
+    SubmissionPlacementContext,
     V2RoundConfig,
     get_commissioner,
     is_registered_commissioner,
@@ -123,7 +127,165 @@ async def _claim_pending_submission_ids(limit: int = 10) -> list[UUID]:
         return [row[0] for row in rows.all()]
 
 
-async def _process_submission(submission_id: UUID) -> None:
+async def _load_processing_submission_ids(limit: int = 10) -> list[UUID]:
+    async with db_session(read_only=True) as session:
+        rows = await session.execute(
+            select(LeagueSubmission.id)
+            .where(LeagueSubmission.status == LeagueSubmissionStatus.processing)
+            .order_by(LeagueSubmission.created_at)
+            .limit(limit)
+        )
+        return list(rows.scalars().all())
+
+
+async def _submission_placement_env_config(
+    session: Any,
+    *,
+    submission: LeagueSubmission,
+    config: dict[str, Any],
+) -> MettagridEnvConfig | None:
+    env_config_ids = RoundSchedulingConfig.model_validate(config).env_config_ids()
+    if not env_config_ids:
+        return None
+
+    env_config = await session.get(MettagridEnvConfig, env_config_ids[0])
+    if env_config is None:
+        submission.status = LeagueSubmissionStatus.rejected
+        submission.notes = f"placement dry-run env config {env_config_ids[0]} not found"
+        return None
+    return env_config
+
+
+async def _load_submission_placement_pool(
+    session: Any,
+    *,
+    submission: LeagueSubmission,
+) -> PolicyPool | None:
+    return (
+        await session.execute(
+            select(PolicyPool)
+            .where(PolicyPool.pool_type == PLACEMENT_DRY_RUN_POOL_TYPE)
+            .where(PolicyPool.config["league_submission_id"].as_string() == str(submission.submission_id))
+            .order_by(PolicyPool.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+async def _create_submission_placement_pool(
+    session: Any,
+    *,
+    submission: LeagueSubmission,
+    plan: PoolPlan,
+) -> PolicyPool:
+    mod_internal_id = None
+    if plan.mod_id is not None:
+        mod_row = (await session.execute(select(Mod).where(Mod.mod_id == plan.mod_id))).scalar_one_or_none()
+        assert mod_row is not None, f"unknown placement dry-run mod_id: {plan.mod_id}"
+        mod_internal_id = mod_row.id
+
+    pool = PolicyPool(
+        round_id=None,
+        pool_index=None,
+        label=plan.label,
+        pool_type=plan.pool_type,
+        mod_id=mod_internal_id,
+        env_config_id=plan.env_config_id,
+        config=plan.config,
+        status=PoolStatus.pending,
+    )
+    session.add(pool)
+    await session.flush()
+    logger.info("Created placement dry-run pool %s for submission %s", pool.pool_id, submission.submission_id)
+    return pool
+
+
+async def _placement_pool_has_pending_work(session: Any, pool: PolicyPool) -> bool:
+    entries = await _load_pool_entries(session, pool.id)
+    ep_requests = await _load_pool_episode_requests(session, pool.id)
+    return not entries or not ep_requests or any(ep_request.job_request_id is None for ep_request in ep_requests)
+
+
+async def _process_submission_placement_pool(
+    session: Any,
+    *,
+    submission: LeagueSubmission,
+    league: League,
+    division: Division,
+    policy_version: PolicyVersion,
+    config: dict[str, Any],
+) -> bool | None:
+    submission_internal_id = submission.id
+    env_config = await _submission_placement_env_config(session, submission=submission, config=config)
+    if env_config is None:
+        if submission.status == LeagueSubmissionStatus.rejected:
+            return True
+        return None
+
+    if not is_registered_commissioner(league.commissioner_key):
+        submission.status = LeagueSubmissionStatus.rejected
+        submission.notes = f"unknown commissioner_key: {league.commissioner_key!r}"
+        return True
+
+    commissioner = get_commissioner(league.commissioner_key)
+    assert policy_version.player_id is not None, f"policy version {policy_version.id} must have a player_id"
+    plan = commissioner.plan_submission_placement_pool(
+        SubmissionPlacementContext(
+            league=LeagueSnapshot.from_orm(league),
+            submission_public_id=submission.submission_id,
+            policy_version_id=policy_version.id,
+            player_id=policy_version.player_id,
+            env_config_id=env_config.id,
+            game_engine=env_config.game_engine,
+            num_agents=env_config.effective_num_agents(),
+        )
+    )
+    if plan is None:
+        return None
+
+    placement_pool = await _load_submission_placement_pool(session, submission=submission)
+    created_pool = placement_pool is None
+    if placement_pool is None:
+        placement_pool = await _create_submission_placement_pool(session, submission=submission, plan=plan)
+
+    if placement_pool.status == PoolStatus.failed:
+        submission.status = LeagueSubmissionStatus.rejected
+        submission.notes = f"placement dry-run failed: {placement_pool.error}"
+        return True
+
+    if placement_pool.status != PoolStatus.completed:
+        pending_before = True if created_pool else await _placement_pool_has_pending_work(session, placement_pool)
+        status_before = placement_pool.status
+        placement_pool_id = placement_pool.id
+        await _execute_pool(
+            session=session,
+            execution_backend=RoundExecutionBackend.dispatch,
+            pool=placement_pool,
+            league_memberships=[],
+            division=division,
+            prev_pool_entries=None,
+            commissioner=commissioner,
+            round_config=None,
+        )
+        placement_pool = (
+            await session.execute(select(PolicyPool).where(PolicyPool.id == placement_pool_id))
+        ).scalar_one()
+
+    if placement_pool.status == PoolStatus.failed:
+        submission = (
+            await session.execute(select(LeagueSubmission).where(LeagueSubmission.id == submission_internal_id))
+        ).scalar_one()
+        submission.status = LeagueSubmissionStatus.rejected
+        submission.notes = f"placement dry-run failed: {placement_pool.error}"
+        return True
+
+    if placement_pool.status != PoolStatus.completed:
+        return created_pool or pending_before or status_before != placement_pool.status
+
+    return None
+
+
+async def _process_submission(submission_id: UUID) -> bool:
     async with db_session() as session:
         submission = (
             await session.execute(
@@ -131,7 +293,7 @@ async def _process_submission(submission_id: UUID) -> None:
             )
         ).scalar_one_or_none()
         if submission is None or submission.status != LeagueSubmissionStatus.processing:
-            return
+            return False
 
         league = (await session.execute(select(League).where(League.id == submission.league_id))).scalar_one()
         divisions = list(
@@ -144,7 +306,7 @@ async def _process_submission(submission_id: UUID) -> None:
         if config.get("reject_submissions"):
             submission.status = LeagueSubmissionStatus.rejected
             submission.notes = "league is configured to reject submissions"
-            return
+            return True
 
         policy_version = (
             await session.execute(select(PolicyVersion).where(PolicyVersion.id == submission.policy_version_id))
@@ -152,17 +314,17 @@ async def _process_submission(submission_id: UUID) -> None:
         if policy_version.player_id is None:
             submission.status = LeagueSubmissionStatus.rejected
             submission.notes = f"policy version {submission.policy_version_id} must have a player_id"
-            return
+            return True
         if await policy_version_has_active_league_policy_membership(session, league.id, submission.policy_version_id):
             submission.status = LeagueSubmissionStatus.rejected
             submission.notes = (
                 f"policy version {submission.policy_version_id} already has an active membership in this league"
             )
-            return
+            return True
         if not divisions:
             submission.status = LeagueSubmissionStatus.rejected
             submission.notes = "league has no divisions"
-            return
+            return True
 
         default_name = config.get("default_division_name")
         division = None
@@ -170,9 +332,35 @@ async def _process_submission(submission_id: UUID) -> None:
             division = next((d for d in divisions if d.name == default_name), None)
         if division is None:
             division = min(divisions, key=lambda d: d.level)
+        league_internal_id = league.id
+        division_internal_id = division.id
+        division_name = division.name
+        policy_version_internal_id = policy_version.id
+
+        placement_result = await _process_submission_placement_pool(
+            session,
+            submission=submission,
+            league=league,
+            division=division,
+            policy_version=policy_version,
+            config=config,
+        )
+        if placement_result is not None:
+            return placement_result
+
+        submission = (
+            await session.execute(
+                select(LeagueSubmission).where(LeagueSubmission.id == submission_id).with_for_update()
+            )
+        ).scalar_one()
+        league = await session.get(League, league_internal_id)
+        assert league is not None, f"League {league_internal_id} not found"
+        division = await session.get(Division, division_internal_id)
+        assert division is not None, f"Division {division_internal_id} not found"
+        policy_version = await session.get(PolicyVersion, policy_version_internal_id)
+        assert policy_version is not None, f"PolicyVersion {policy_version_internal_id} not found"
 
         submission_public_id = submission.submission_id
-        division_name = division.name
         await create_league_policy_membership(
             session=session,
             league=league,
@@ -183,13 +371,18 @@ async def _process_submission(submission_id: UUID) -> None:
         )
 
         logger.info("Placed submission %s into division %s", submission_public_id, division_name)
+        return True
 
 
 async def run_submission_processor_once(limit: int = 10) -> int:
     claimed_ids = await _claim_pending_submission_ids(limit=limit)
-    for submission_id in claimed_ids:
-        await _process_submission(submission_id)
-    return len(claimed_ids)
+    processing_ids = await _load_processing_submission_ids(limit=limit)
+    submission_ids = list(dict.fromkeys([*claimed_ids, *processing_ids]))
+    processed_count = 0
+    for submission_id in submission_ids:
+        if await _process_submission(submission_id):
+            processed_count += 1
+    return processed_count
 
 
 # ---------------------------------------------------------------------------
@@ -1075,6 +1268,9 @@ async def _sync_pool_completion(
 
         if job_request.status != JobStatus.completed:
             all_completed = False
+            continue
+
+        if pool.pool_type == PLACEMENT_DRY_RUN_POOL_TYPE:
             continue
 
         episode = (

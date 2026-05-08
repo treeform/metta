@@ -25,6 +25,7 @@ from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.test_support.client_adapter import get_user_headers
 from metta.app_backend.v2 import episode_requests as episode_requests_module
 from metta.app_backend.v2 import pipeline
+from metta.app_backend.v2.commissioners import PLACEMENT_DRY_RUN_POOL_TYPE
 from metta.app_backend.v2.episode_requests import (
     build_episode_job_spec,
     dispatch_episode_requests,
@@ -42,9 +43,11 @@ from metta.app_backend.v2.models import (
     Game,
     League,
     LeaguePolicyMembership,
+    LeagueSubmission,
     Mod,
     ModEnvConfig,
     PolicyPool,
+    PoolStatus,
     Round,
     RoundResult,
     RoundStatus,
@@ -307,6 +310,73 @@ async def _create_coworld_env_config() -> str:
         session.add(env_config)
         await session.commit()
         return str(env_config.id)
+
+
+async def _set_league_commissioner_config(league_id: str, config: dict) -> None:
+    async with db_session() as session:
+        league = (await session.execute(select(League).where(League.league_id == league_id))).scalar_one()
+        league.commissioner_config = config
+        await session.commit()
+
+
+def _install_fake_episode_submitter(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _submit(request_specs: list) -> list[UUID]:
+        job_ids: list[UUID] = []
+        async with db_session() as session:
+            for spec in request_specs:
+                job_payload = JobRequestCreate(
+                    job_type=spec.job_type,
+                    job=spec.job,
+                    idempotency_key=episode_request_idempotency_key(spec.request_id),
+                ).model_dump(mode="json")["job"]
+                job = JobRequest(
+                    job_type=spec.job_type,
+                    job=job_payload,
+                    idempotency_key=episode_request_idempotency_key(spec.request_id),
+                    user_id="debug_user_id",
+                    status=JobStatus.dispatched,
+                    dispatched_at=datetime.now(UTC),
+                )
+                session.add(job)
+                await session.flush()
+                for position, policy_version_id in enumerate(spec.job.get("policy_version_ids", [])):
+                    session.add(
+                        JobPolicyVersion(
+                            job_id=job.id,
+                            position=position,
+                            policy_version_id=policy_version_id,
+                        )
+                    )
+                job_ids.append(job.id)
+            await session.commit()
+        return job_ids
+
+    monkeypatch.setattr(episode_requests_module, "submit_episode_jobs", _submit)
+
+
+async def _load_submission_with_dry_run(
+    submission_id: str,
+) -> tuple[LeagueSubmission, PolicyPool, EpisodeRequest, JobRequest]:
+    async with db_session(read_only=True) as session:
+        submission = (
+            await session.execute(select(LeagueSubmission).where(LeagueSubmission.submission_id == submission_id))
+        ).scalar_one()
+        pool = (
+            await session.execute(
+                select(PolicyPool)
+                .where(PolicyPool.pool_type == PLACEMENT_DRY_RUN_POOL_TYPE)
+                .where(PolicyPool.config["league_submission_id"].as_string() == submission_id)
+                .order_by(PolicyPool.created_at.desc())
+                .limit(1)
+            )
+        ).scalar_one()
+        ep_request = (
+            await session.execute(select(EpisodeRequest).where(EpisodeRequest.pool_id == pool.id))
+        ).scalar_one()
+        assert ep_request.job_request_id is not None
+        job = await session.get(JobRequest, ep_request.job_request_id)
+        assert job is not None
+        return submission, pool, ep_request, job
 
 
 async def _create_policy_version_without_player(owner_user_id: str) -> dict[str, str]:
@@ -1724,6 +1794,210 @@ def test_v2_coworld_league_entry_accepts_container_image_policy(
         },
     )
     assert membership_response.status_code == 200, membership_response.text
+
+
+def test_v2_coworld_submission_creates_placement_dry_run_on_first_scheduled_env(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_fake_episode_submitter(monkeypatch)
+    first_env_config_id = asyncio.run(_create_coworld_env_config())
+    second_env_config_id = asyncio.run(_create_coworld_env_config())
+    graph = _create_core_graph(test_client, softmax_headers, first_env_config_id, league_public=True)
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_mod_id": graph["mod_id"],
+                "default_env_config_ids": [first_env_config_id, second_env_config_id],
+                "default_execution_backend": "dispatch",
+                "minimum_champions": 2,
+            },
+        )
+    )
+    policy_version = asyncio.run(
+        _create_container_image_policy_version_for_existing_player(
+            "debug_user_id",
+            seeded_v2_dependencies["player_id"],
+        )
+    )
+
+    submission_response = test_client.post(
+        "/v2/league-submissions",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "policy_version_id": policy_version["policy_version_id"],
+        },
+    )
+    assert submission_response.status_code == 200, submission_response.text
+    submission_id = submission_response.json()["id"]
+
+    assert asyncio.run(run_submission_processor_once()) == 1
+    submission, pool, ep_request, job = asyncio.run(_load_submission_with_dry_run(submission_id))
+    assert submission.status == "processing"
+    assert submission.league_policy_membership_id is None
+    assert pool.round_id is None
+    assert pool.pool_type == PLACEMENT_DRY_RUN_POOL_TYPE
+    assert pool.status == PoolStatus.running
+    assert pool.config["league_submission_id"] == submission_id
+    assert ep_request.pool_id == pool.id
+    assert str(ep_request.env_config_id) == first_env_config_id
+    assert ep_request.assignments == [0, 0]
+    assert ep_request.episode_tags["purpose"] == "placement_dry_run"
+    assert ep_request.episode_tags["league_submission_id"] == submission_id
+    assert job.status == JobStatus.dispatched
+    assert job.job["policy_version_ids"] == [
+        policy_version["policy_version_id"],
+        policy_version["policy_version_id"],
+    ]
+    assert asyncio.run(run_submission_processor_once()) == 0
+
+    memberships = test_client.get(
+        f"/v2/league-policy-memberships?league_id={graph['league_id']}&active_only=true",
+        headers=softmax_headers,
+    )
+    assert memberships.status_code == 200
+    assert memberships.json() == []
+
+
+def test_v2_coworld_submission_places_after_successful_dry_run(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_fake_episode_submitter(monkeypatch)
+    env_config_id = asyncio.run(_create_coworld_env_config())
+    graph = _create_core_graph(test_client, softmax_headers, env_config_id, league_public=True)
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_mod_id": graph["mod_id"],
+                "default_env_config_id": env_config_id,
+                "default_execution_backend": "dispatch",
+                "minimum_champions": 2,
+            },
+        )
+    )
+    policy_version = asyncio.run(
+        _create_container_image_policy_version_for_existing_player(
+            "debug_user_id",
+            seeded_v2_dependencies["player_id"],
+        )
+    )
+    submission_response = test_client.post(
+        "/v2/league-submissions",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "policy_version_id": policy_version["policy_version_id"],
+        },
+    )
+    assert submission_response.status_code == 200, submission_response.text
+    submission_id = submission_response.json()["id"]
+    assert asyncio.run(run_submission_processor_once()) == 1
+    _, _, _, job = asyncio.run(_load_submission_with_dry_run(submission_id))
+
+    async def complete_job() -> None:
+        async with db_session() as session:
+            job_row = await session.get(JobRequest, job.id)
+            assert job_row is not None
+            job_row.status = JobStatus.completed
+            job_row.completed_at = datetime.now(UTC)
+            await session.commit()
+
+    asyncio.run(complete_job())
+    assert asyncio.run(run_submission_processor_once()) == 1
+
+    submissions = test_client.get(
+        f"/v2/league-submissions?league_id={graph['league_id']}",
+        headers=softmax_headers,
+    )
+    assert submissions.status_code == 200, submissions.text
+    placed_submission = next(row for row in submissions.json() if row["id"] == submission_id)
+    assert placed_submission["status"] == "placed"
+    assert placed_submission["league_policy_membership_id"].startswith("lpm_")
+
+    memberships = test_client.get(
+        f"/v2/league-policy-memberships?league_id={graph['league_id']}&active_only=true",
+        headers=softmax_headers,
+    )
+    assert memberships.status_code == 200
+    rows = memberships.json()
+    assert len(rows) == 1
+    assert rows[0]["policy_version"]["id"] == policy_version["policy_version_id"]
+
+
+def test_v2_coworld_submission_rejects_after_failed_dry_run(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_fake_episode_submitter(monkeypatch)
+    env_config_id = asyncio.run(_create_coworld_env_config())
+    graph = _create_core_graph(test_client, softmax_headers, env_config_id, league_public=True)
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_mod_id": graph["mod_id"],
+                "default_env_config_id": env_config_id,
+                "default_execution_backend": "dispatch",
+                "minimum_champions": 2,
+            },
+        )
+    )
+    policy_version = asyncio.run(
+        _create_container_image_policy_version_for_existing_player(
+            "debug_user_id",
+            seeded_v2_dependencies["player_id"],
+        )
+    )
+    submission_response = test_client.post(
+        "/v2/league-submissions",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "policy_version_id": policy_version["policy_version_id"],
+        },
+    )
+    assert submission_response.status_code == 200, submission_response.text
+    submission_id = submission_response.json()["id"]
+    assert asyncio.run(run_submission_processor_once()) == 1
+    _, _, _, job = asyncio.run(_load_submission_with_dry_run(submission_id))
+
+    async def fail_job() -> None:
+        async with db_session() as session:
+            job_row = await session.get(JobRequest, job.id)
+            assert job_row is not None
+            job_row.status = JobStatus.failed
+            job_row.error = "player crashed during startup"
+            await session.commit()
+
+    asyncio.run(fail_job())
+    assert asyncio.run(run_submission_processor_once()) == 1
+
+    submissions = test_client.get(
+        f"/v2/league-submissions?league_id={graph['league_id']}",
+        headers=softmax_headers,
+    )
+    assert submissions.status_code == 200, submissions.text
+    rejected_submission = next(row for row in submissions.json() if row["id"] == submission_id)
+    assert rejected_submission["status"] == "rejected"
+    assert rejected_submission["league_policy_membership_id"] is None
+    assert "player crashed during startup" in rejected_submission["notes"]
+
+    memberships = test_client.get(
+        f"/v2/league-policy-memberships?league_id={graph['league_id']}&active_only=true",
+        headers=softmax_headers,
+    )
+    assert memberships.status_code == 200
+    assert memberships.json() == []
 
 
 def test_v2_league_submission_auto_binds_unbound_policy_to_default_player(

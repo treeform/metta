@@ -10,6 +10,7 @@ from sqlmodel import select
 
 from metta.app_backend.auth import AuthContext, can_access_team_routes, require_auth
 from metta.app_backend.database import db_session
+from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
 from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
@@ -137,5 +138,12 @@ async def assert_policy_version_has_league_artifact(
                 status_code=400,
                 detail=f"Policy version {policy_version.id} has no container_image_id",
             )
+        image = (
+            await session.execute(
+                select(ContainerImage).where(ContainerImage.container_image_id == policy_version.container_image_id)
+            )
+        ).scalar_one()
+        if image.status != ContainerImageStatus.READY or image.image_digest is None:
+            raise HTTPException(status_code=400, detail=f"Policy version {policy_version.id} image is not ready")
     elif not policy_version.s3_path:
         raise HTTPException(status_code=400, detail=f"Policy version {policy_version.id} has no s3_path")

@@ -28,7 +28,10 @@ from metta.app_backend.v2.models import (
     Round,
     RoundExecutionBackend,
     RoundResult,
+    SubmissionId,
 )
+
+PLACEMENT_DRY_RUN_POOL_TYPE = "placement_dry_run"
 
 # ---------------------------------------------------------------------------
 # Pydantic models for pool/episode orchestration (unchanged)
@@ -134,6 +137,12 @@ class PoolConfig(BaseModel):
     top_k: int | None = Field(default=None, gt=0)
     assignments: list[int] | None = None
     mock_scores: dict[UUID, float] | None = None
+
+
+class SubmissionPlacementPoolConfig(PoolConfig):
+    league_submission_id: SubmissionId
+    policy_version_id: UUID
+    player_id: PlayerId
 
 
 class RoundSchedulingConfig(BaseModel):
@@ -276,6 +285,16 @@ class ScheduleContext(BaseModel):
     divisions: list[DivisionSnapshot]
     active_memberships: list[MembershipSnapshot]
     recent_rounds: list[RoundSnapshot]
+
+
+class SubmissionPlacementContext(BaseModel):
+    league: LeagueSnapshot
+    submission_public_id: SubmissionId
+    policy_version_id: UUID
+    player_id: PlayerId
+    env_config_id: UUID
+    game_engine: str
+    num_agents: int
 
 
 class OnRoundCompletedContext(BaseModel):
@@ -541,6 +560,28 @@ class Commissioner(ABC):
     @abstractmethod
     def on_round_completed(self, ctx: OnRoundCompletedContext) -> OnRoundCompletedResult: ...
 
+    def plan_submission_placement_pool(self, ctx: SubmissionPlacementContext) -> PoolPlan | None:
+        if ctx.game_engine != "coworld":
+            return None
+
+        config = RoundSchedulingConfig.model_validate(ctx.league.commissioner_config or {})
+        return PoolPlan(
+            label="Placement dry run",
+            pool_type=PLACEMENT_DRY_RUN_POOL_TYPE,
+            mod_id=config.default_mod_id,
+            env_config_id=ctx.env_config_id,
+            config=SubmissionPlacementPoolConfig(
+                mod_id=config.default_mod_id,
+                env_config_id=ctx.env_config_id,
+                seed=config.default_seed,
+                num_episodes=1,
+                assignments=[0] * ctx.num_agents,
+                league_submission_id=ctx.submission_public_id,
+                policy_version_id=ctx.policy_version_id,
+                player_id=ctx.player_id,
+            ).model_dump(mode="json"),
+        )
+
     def plan_pools(
         self,
         *,
@@ -581,6 +622,16 @@ class Commissioner(ABC):
         division: Division,
         round_config: V2RoundConfig | None = None,
     ) -> list[PoolEntryPlan]:
+        if pool.pool_type == PLACEMENT_DRY_RUN_POOL_TYPE:
+            config = SubmissionPlacementPoolConfig.model_validate(pool.config)
+            return [
+                PoolEntryPlan(
+                    policy_version_id=config.policy_version_id,
+                    player_id=config.player_id,
+                    seed_order=0,
+                )
+            ]
+
         if prev_pool_entries is None:
             if round_config and round_config.entrant_policy_version_ids:
                 entrant_order = {pvid: i for i, pvid in enumerate(round_config.entrant_policy_version_ids)}
@@ -633,6 +684,25 @@ class Commissioner(ABC):
     ) -> list[EpisodeRequestPlan]:
         config = PoolConfig.model_validate(pool.config)
         num_agents = env_config.effective_num_agents()
+
+        if pool.pool_type == PLACEMENT_DRY_RUN_POOL_TYPE:
+            placement_config = SubmissionPlacementPoolConfig.model_validate(pool.config)
+            return [
+                EpisodeRequestPlan(
+                    job_index=0,
+                    seed=placement_config.seed,
+                    assignments=validate_assignments(
+                        policy_version_ids=[placement_config.policy_version_id],
+                        assignments=placement_config.assignments,
+                        num_agents=num_agents,
+                    ),
+                    episode_tags={
+                        "pool_id": str(pool.id),
+                        "purpose": "placement_dry_run",
+                        "league_submission_id": str(placement_config.league_submission_id),
+                    },
+                )
+            ]
 
         num_episodes = _pool_episode_count(
             config=config,
