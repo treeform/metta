@@ -4,12 +4,16 @@ import copy
 import hashlib
 import json
 import logging
+import re
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import delete
 from sqlmodel import col, select
 
+from cogames.coworld.manifest_validation import validate_coworld_manifest_game_configs
+from cogames.coworld.types import CoworldManifest
 from metta.app_backend.database import db_session
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.tournament.referees.envs import _GAME_SPECS as GAME_SPECS
@@ -41,6 +45,7 @@ class ModSeedSpec(SeedBase):
     name: str = Field(min_length=1)
     description: str
     env_configs: tuple[str, ...]
+    sync_env_configs: bool = False
 
 
 class DivisionSeedSpec(SeedBase):
@@ -75,9 +80,8 @@ BITWORLD_AMONG_THEM_GAME_ENGINE = "bitworld"
 BITWORLD_AMONG_THEM_PLAYER_COUNT = 8
 BITWORLD_AMONG_THEM_IMPOSTER_COUNT = 2
 BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME = "bitworld_among_them_8p_2imposters"
-PAINTARENA_ENV_NAME = "coworld_paintarena_default"
-PAINTARENA_COWORLD_NAME = "paintarena"
-PAINTARENA_COWORLD_VERSION = "0.1.0"
+SEEDED_COWORLD_NAMES = frozenset({"paintarena"})
+_ENV_CONFIG_SLUG_RE = re.compile(r"[^a-z0-9_]+")
 
 BASE_SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
     GameSeedSpec(
@@ -233,50 +237,89 @@ BASE_SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
 )
 
 
-PAINTARENA_GAME_SPEC = GameSeedSpec(
-    slug="paintarena",
-    name="Paint Arena",
-    description="Coworld territory painting tournament example.",
-    mods=(
-        ModSeedSpec(
-            slug="paintarena-default",
-            name="Paint Arena Default",
-            description="Two-player Coworld paint arena using the loaded Coworld manifest.",
-            env_configs=(PAINTARENA_ENV_NAME,),
-        ),
-    ),
-    leagues=(
-        LeagueSeedSpec(
-            slug="paintarena-daily",
-            name="Paint Arena Daily",
-            description="Coworld paint arena league backed by EpisodeRequests.",
-            mod_slug="paintarena-default",
-            commissioner_key="auto",
-            public=True,
-            commissioner_config={
-                "default_env_config_name": PAINTARENA_ENV_NAME,
-                "default_execution_backend": "dispatch",
-                "minimum_champions": 2,
-                "schedule_interval_minutes": 30,
-                "stages": [
-                    {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
-                ],
-            },
-            divisions=(DivisionSeedSpec(name="Daily", level=1, description="Rolling daily Paint Arena division"),),
-        ),
-    ),
-)
-
-
 class CoworldSeedInfo(SeedBase):
+    name: str
     coworld_id: str
-    manifest: dict[str, Any]
+    manifest: CoworldManifest
+    player_count: int
 
 
 def _seed_game_specs(coworlds: dict[str, CoworldSeedInfo]) -> tuple[GameSeedSpec, ...]:
-    if PAINTARENA_COWORLD_NAME in coworlds:
-        return (*BASE_SEED_GAME_SPECS, PAINTARENA_GAME_SPEC)
-    return BASE_SEED_GAME_SPECS
+    return (*BASE_SEED_GAME_SPECS, *(_coworld_game_spec(coworld) for coworld in coworlds.values()))
+
+
+def _env_config_slug(value: str) -> str:
+    slug = _ENV_CONFIG_SLUG_RE.sub("_", value.lower()).strip("_")
+    return slug or "variant"
+
+
+def _coworld_display_name(name: str) -> str:
+    return name.replace("_", " ").replace("-", " ").title()
+
+
+def _coworld_slug(name: str) -> str:
+    return _env_config_slug(name).replace("_", "-")
+
+
+def _coworld_variant_env_config_names(coworld: CoworldSeedInfo) -> dict[str, str]:
+    counts: dict[str, int] = {}
+    names: dict[str, str] = {}
+    coworld_name = _env_config_slug(coworld.name)
+    for variant in coworld.manifest.variants:
+        base_name = f"coworld_{coworld_name}_{_env_config_slug(variant.id)}"
+        count = counts.get(base_name, 0) + 1
+        counts[base_name] = count
+        names[variant.id] = base_name if count == 1 else f"{base_name}_{count}"
+    return names
+
+
+def _coworld_game_spec(coworld: CoworldSeedInfo) -> GameSeedSpec:
+    coworld_slug = _coworld_slug(coworld.name)
+    display_name = _coworld_display_name(coworld.manifest.game.name)
+    env_config_names = tuple(_coworld_variant_env_config_names(coworld).values())
+    return GameSeedSpec(
+        slug=coworld_slug,
+        name=display_name,
+        description=coworld.manifest.game.description,
+        mods=(
+            ModSeedSpec(
+                slug=f"{coworld_slug}-variants",
+                name=f"{display_name} Variants",
+                description=f"Stock Coworld mod for {display_name} manifest variants.",
+                env_configs=env_config_names,
+                sync_env_configs=True,
+            ),
+        ),
+        leagues=(
+            LeagueSeedSpec(
+                slug=f"{coworld_slug}-daily",
+                name=f"{display_name} Daily",
+                description=f"Daily {display_name} Coworld league backed by EpisodeRequests.",
+                mod_slug=f"{coworld_slug}-variants",
+                commissioner_key="auto",
+                public=True,
+                commissioner_config={
+                    "default_env_config_names": env_config_names,
+                    "default_execution_backend": "dispatch",
+                    "minimum_champions": coworld.player_count,
+                    "schedule_interval_minutes": 30,
+                    "stages": [
+                        {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
+                    ],
+                },
+                rules={
+                    "division_leaderboard": {
+                        "score": "mean_round_score",
+                        "rounds": "completed_round_appearances",
+                        "window_rounds": DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW,
+                    }
+                },
+                divisions=(
+                    DivisionSeedSpec(name="Daily", level=1, description=f"Rolling daily {display_name} division"),
+                ),
+            ),
+        ),
+    )
 
 
 def _needed_env_config_names(game_specs: tuple[GameSeedSpec, ...]) -> set[str]:
@@ -284,26 +327,49 @@ def _needed_env_config_names(game_specs: tuple[GameSeedSpec, ...]) -> set[str]:
 
 
 async def _load_seed_coworlds() -> dict[str, CoworldSeedInfo]:
+    if not SEEDED_COWORLD_NAMES:
+        return {}
+
     async with db_session() as session:
-        existing = (
-            await session.execute(
-                select(Coworld)
-                .where(
-                    Coworld.name == PAINTARENA_COWORLD_NAME,
-                    Coworld.version == PAINTARENA_COWORLD_VERSION,
-                )
-                .order_by(Coworld.created_at.desc())
-                .limit(1)
-            )
-        ).scalar_one_or_none()
-        if existing is None:
-            return {}
-        return {
-            PAINTARENA_COWORLD_NAME: CoworldSeedInfo(
-                coworld_id=str(existing.coworld_id),
-                manifest=existing.manifest,
-            )
-        }
+        result = await session.execute(
+            select(Coworld)
+            .where(col(Coworld.name).in_(SEEDED_COWORLD_NAMES))
+            .order_by(Coworld.name.asc(), Coworld.created_at.desc())
+        )
+        rows = list(result.scalars())
+
+    coworlds: dict[str, CoworldSeedInfo] = {}
+    for row in rows:
+        if row.name in coworlds:
+            continue
+        manifest = CoworldManifest.model_validate(row.manifest)
+        coworlds[row.name] = CoworldSeedInfo(
+            name=row.name,
+            coworld_id=str(row.coworld_id),
+            manifest=manifest,
+            player_count=validate_coworld_manifest_game_configs(manifest),
+        )
+    return coworlds
+
+
+def _coworld_for_env_config(spec_name: str, coworlds: dict[str, CoworldSeedInfo]) -> CoworldSeedInfo | None:
+    for coworld in coworlds.values():
+        if spec_name in _coworld_variant_env_config_names(coworld).values():
+            return coworld
+    return None
+
+
+def _coworld_env_config_payload(spec_name: str, coworld: CoworldSeedInfo) -> tuple[dict[str, Any], str, int]:
+    variant_names = _coworld_variant_env_config_names(coworld)
+    variant = next(variant for variant in coworld.manifest.variants if variant_names[variant.id] == spec_name)
+    return (
+        {
+            "coworld_id": coworld.coworld_id,
+            "game_config": copy.deepcopy(variant.game_config),
+        },
+        "coworld",
+        coworld.player_count,
+    )
 
 
 def _env_config_payload(spec_name: str, coworlds: dict[str, CoworldSeedInfo]) -> tuple[dict[str, Any], str, int]:
@@ -321,18 +387,8 @@ def _env_config_payload(spec_name: str, coworlds: dict[str, CoworldSeedInfo]) ->
             },
         )
         return env.model_dump(mode="json"), BITWORLD_AMONG_THEM_GAME_ENGINE, BITWORLD_AMONG_THEM_PLAYER_COUNT
-    if spec_name == PAINTARENA_ENV_NAME:
-        paintarena = coworlds[PAINTARENA_COWORLD_NAME]
-        manifest = paintarena.manifest
-        default_variant = next(variant for variant in manifest["variants"] if variant["id"] == "default")
-        return (
-            {
-                "coworld_id": paintarena.coworld_id,
-                "game_config": copy.deepcopy(default_variant["game_config"]),
-            },
-            "coworld",
-            len(manifest["certification"]["players"]),
-        )
+    if coworld := _coworld_for_env_config(spec_name, coworlds):
+        return _coworld_env_config_payload(spec_name, coworld)
 
     spec = GAME_SPECS.get(spec_name)
     if spec is None:
@@ -458,6 +514,15 @@ async def _ensure_mods_and_env_configs(
 
             mod_ids[slug] = mod_id
 
+            expected_env_config_ids = {env_config_ids[spec_name] for spec_name in mod_spec.env_configs}
+            if mod_spec.sync_env_configs:
+                await session.execute(
+                    delete(ModEnvConfig).where(
+                        ModEnvConfig.mod_id == mod_id,
+                        col(ModEnvConfig.env_config_id).not_in(expected_env_config_ids),
+                    )
+                )
+
             for spec_name in mod_spec.env_configs:
                 env_config_id = env_config_ids[spec_name]
                 existing_link = (
@@ -490,6 +555,10 @@ def _resolve_league_commissioner_config(
     if default_env_config_name is not None:
         config["default_mod_id"] = str(mod.mod_id)
         config["default_env_config_id"] = str(env_config_ids[default_env_config_name])
+    default_env_config_names = config.pop("default_env_config_names", None)
+    if default_env_config_names is not None:
+        config["default_mod_id"] = str(mod.mod_id)
+        config["default_env_config_ids"] = [str(env_config_ids[name]) for name in default_env_config_names]
     return config
 
 

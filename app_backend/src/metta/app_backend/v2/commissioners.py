@@ -140,6 +140,7 @@ class RoundSchedulingConfig(BaseModel):
     schedule_interval_minutes: int = Field(default=10, gt=0)
     default_mod_id: ModId | None = None
     default_env_config_id: UUID | None = None
+    default_env_config_ids: list[UUID] | None = None
     default_seed: int = 0
     default_execution_backend: str = "mock"
     minimum_champions: int = Field(default=2, gt=0)
@@ -150,6 +151,13 @@ class RoundSchedulingConfig(BaseModel):
         if backend == RoundExecutionBackend.mock and not settings.LOCAL_DEV:
             return RoundExecutionBackend.dispatch
         return backend
+
+    def env_config_ids(self) -> list[UUID]:
+        if self.default_env_config_ids is not None:
+            return self.default_env_config_ids
+        if self.default_env_config_id is not None:
+            return [self.default_env_config_id]
+        return []
 
 
 DEFAULT_STAGES = [V2StageConfig(label="Round", num_episodes=1)]
@@ -352,6 +360,17 @@ def _current_schedule_slot(now: datetime, config: RoundSchedulingConfig) -> date
     minute_index = int(now.timestamp() // 60)
     slot_index = minute_index - (minute_index % config.schedule_interval_minutes)
     return datetime.fromtimestamp(slot_index * 60, UTC)
+
+
+def _scheduled_env_config_id(
+    config: RoundSchedulingConfig,
+    *,
+    division: DivisionSnapshot,
+    schedule_slot: datetime,
+) -> UUID:
+    env_config_ids = config.env_config_ids()
+    slot_index = int(schedule_slot.timestamp() // (config.schedule_interval_minutes * 60))
+    return env_config_ids[(slot_index + division.level - 1) % len(env_config_ids)]
 
 
 def _round_structure_description(stages: list[V2StageConfig] | None) -> str:
@@ -920,7 +939,7 @@ class RandomSchedulingMixin:
 
     def schedule_rounds(self, ctx: ScheduleContext) -> list[RoundSpec]:
         config = RoundSchedulingConfig.model_validate(ctx.league.commissioner_config or {})
-        if config.default_mod_id is None or config.default_env_config_id is None:
+        if config.default_mod_id is None or not config.env_config_ids():
             return []
 
         now = datetime.now(UTC)
@@ -946,7 +965,11 @@ class RandomSchedulingMixin:
                     division_id=division.id,
                     round_config=V2RoundConfig(
                         mod_id=config.default_mod_id,
-                        env_config_id=config.default_env_config_id,
+                        env_config_id=_scheduled_env_config_id(
+                            config,
+                            division=division,
+                            schedule_slot=current_slot,
+                        ),
                         seed=config.default_seed,
                         stages=config.stages,
                     ),

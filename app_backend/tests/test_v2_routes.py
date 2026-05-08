@@ -34,6 +34,7 @@ from metta.app_backend.v2.episode_requests import (
 from metta.app_backend.v2.leaderboards import DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW
 from metta.app_backend.v2.models import (
     CompetitionEvent,
+    Coworld,
     Division,
     EpisodeRequest,
     EpisodeRequestPolicy,
@@ -492,6 +493,147 @@ async def test_v2_seed_reconciles_existing_env_config_payload(stats_repo: str) -
     assert env_config.config["num_players"] == 8
     assert env_config.config["server_config"]["imposterCount"] == 2
     assert env_config.config_hash == hashlib.sha256(json.dumps(env_config.config, sort_keys=True).encode()).hexdigest()
+
+
+@pytest.mark.asyncio
+async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> None:  # type: ignore[unused-arg]
+    manifest = {
+        "game": {
+            "name": "paintarena",
+            "version": "0.1.0",
+            "description": "Paint arena",
+            "owner": "cogames@softmax.com",
+            "runnable": {"type": "game", "image": "paintarena-game:latest"},
+            "config_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["tokens", "width", "height", "player_names"],
+                "properties": {
+                    "tokens": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": {"type": "string", "minLength": 1},
+                    },
+                    "width": {"type": "integer"},
+                    "height": {"type": "integer"},
+                    "player_names": {"type": "array", "items": {"type": "string"}},
+                },
+            },
+            "results_schema": {},
+            "protocols": {"player": "player docs", "global": "global docs"},
+        },
+        "player": [
+            {
+                "id": "sweep",
+                "name": "Sweep",
+                "type": "player",
+                "image": "paintarena-player:latest",
+                "description": "Sweep player",
+            }
+        ],
+        "variants": [
+            {
+                "id": "default",
+                "name": "Default",
+                "game_config": {"width": 12, "height": 8, "player_names": ["A", "B"]},
+                "description": "Default arena",
+            },
+            {
+                "id": "wide-arena",
+                "name": "Wide Arena",
+                "game_config": {"width": 20, "height": 8, "player_names": ["A", "B"]},
+                "description": "Wide arena",
+            },
+        ],
+        "certification": {
+            "game_config": {"width": 12, "height": 8, "player_names": ["A", "B"]},
+            "players": [{"player_id": "sweep"}, {"player_id": "sweep"}],
+        },
+    }
+    old_manifest = json.loads(json.dumps(manifest))
+    old_manifest["game"]["version"] = "0.0.1"
+    old_manifest["variants"][0]["game_config"]["width"] = 6
+    async with db_session() as session:
+        session.add(
+            Coworld(
+                user_id="debug_user_id",
+                name="paintarena",
+                version="0.0.1",
+                manifest=old_manifest,
+                manifest_hash=f"sha256:{uuid4().hex}",
+                size_bytes=1000,
+                created_at=datetime.now(UTC) - timedelta(days=1),
+            )
+        )
+        coworld = Coworld(
+            user_id="debug_user_id",
+            name="paintarena",
+            version="0.1.0",
+            manifest=manifest,
+            manifest_hash=f"sha256:{uuid4().hex}",
+            size_bytes=1000,
+        )
+        session.add(coworld)
+        await session.flush()
+        coworld_id = str(coworld.coworld_id)
+        await session.commit()
+
+    await seed_v2()
+
+    async with db_session(read_only=True) as session:
+        game = (await session.execute(select(Game).where(Game.slug == "paintarena"))).scalar_one()
+        mod = (
+            await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "paintarena-variants"))
+        ).scalar_one()
+        league = (await session.execute(select(League).where(League.slug == "paintarena-daily"))).scalar_one()
+        env_configs = (
+            (
+                await session.execute(
+                    select(MettagridEnvConfig)
+                    .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
+                    .where(ModEnvConfig.mod_id == mod.id)
+                    .order_by(MettagridEnvConfig.name)
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    env_config_by_name = {env_config.name: env_config for env_config in env_configs}
+    assert set(env_config_by_name) == {"coworld_paintarena_default", "coworld_paintarena_wide_arena"}
+    assert env_config_by_name["coworld_paintarena_default"].config == {
+        "coworld_id": coworld_id,
+        "game_config": {"width": 12, "height": 8, "player_names": ["A", "B"]},
+    }
+    assert env_config_by_name["coworld_paintarena_wide_arena"].config["game_config"] == {
+        "width": 20,
+        "height": 8,
+        "player_names": ["A", "B"],
+    }
+    assert all(env_config.game_engine == "coworld" for env_config in env_configs)
+    assert all(env_config.num_agents == 2 for env_config in env_configs)
+    assert league.commissioner_config == {
+        "default_mod_id": str(mod.mod_id),
+        "default_env_config_ids": [
+            str(env_config_by_name["coworld_paintarena_default"].id),
+            str(env_config_by_name["coworld_paintarena_wide_arena"].id),
+        ],
+        "default_execution_backend": "dispatch",
+        "minimum_champions": 2,
+        "schedule_interval_minutes": 30,
+        "stages": [
+            {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
+        ],
+    }
+    assert league.rules == {
+        "division_leaderboard": {
+            "score": "mean_round_score",
+            "rounds": "completed_round_appearances",
+            "window_rounds": DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW,
+        }
+    }
 
 
 @pytest.mark.asyncio

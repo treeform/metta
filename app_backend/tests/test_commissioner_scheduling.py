@@ -840,6 +840,40 @@ class TestRandomSchedulingMixin:
             {"label": "Final", "num_episodes": 5, "min_episodes_per_entrant": None, "top_k": None},
         ]
 
+    def test_rotates_configured_env_configs_by_schedule_slot(self) -> None:
+        class C(RandomSchedulingMixin):
+            pass
+
+        c = C()
+        league_id = uuid4()
+        env_config_ids = [uuid4(), uuid4()]
+        bronze = _make_division_snapshot("Bronze", 1, league_id=league_id)
+        memberships = [
+            _make_membership_snapshot(bronze.id, uuid4(), league_id=league_id),
+            _make_membership_snapshot(bronze.id, uuid4(), league_id=league_id),
+        ]
+        ctx = ScheduleContext(
+            league=_make_league_snapshot(
+                id=league_id,
+                commissioner_config={
+                    "default_mod_id": _FAKE_MOD_ID,
+                    "default_env_config_ids": [str(env_config_id) for env_config_id in env_config_ids],
+                    "schedule_interval_minutes": 30,
+                },
+            ),
+            divisions=[bronze],
+            active_memberships=memberships,
+            recent_rounds=[],
+        )
+
+        with freeze_time(datetime(1970, 1, 1, 0, 0, tzinfo=UTC)):
+            first_specs = c.schedule_rounds(ctx)
+        with freeze_time(datetime(1970, 1, 1, 0, 30, tzinfo=UTC)):
+            second_specs = c.schedule_rounds(ctx)
+
+        assert first_specs[0].round_config.env_config_id == env_config_ids[0]
+        assert second_specs[0].round_config.env_config_id == env_config_ids[1]
+
     def test_schedules_on_half_hour_clock_slots(self) -> None:
         class C(RandomSchedulingMixin):
             pass
