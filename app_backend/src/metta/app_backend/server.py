@@ -29,6 +29,7 @@ from metta.app_backend.otel.metrics import init_meter_provider
 from metta.app_backend.routes import (
     admin_routes,
     assay_routes,
+    avatar_routes,
     bedrock_usage_routes,
     container_image_routes,
     coworld_routes,
@@ -243,6 +244,7 @@ def create_app() -> fastapi.FastAPI:
         container_image_routes.create_container_image_router(),
         coworld_routes.create_coworld_router(),
         player_routes.create_players_router(),
+        avatar_routes.create_avatar_router(),
         assay_routes.create_assay_router(),
         bedrock_usage_routes.create_bedrock_usage_router(),
         create_v2_router(),

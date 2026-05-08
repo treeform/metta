@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
-from metta.app_backend.models.players import PlayerId
+from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.v2.leaderboards import load_division_leaderboard_snapshot
 from metta.app_backend.v2.models import (
@@ -42,6 +42,15 @@ async def _resolve_policy_labels(session: AsyncSession, version_ids: set[UUID]) 
         )
     ).all()
     return {pv.id: f"{p.name}:v{pv.version}" for pv, p in rows}
+
+
+async def _resolve_player_avatars(session: AsyncSession, player_ids: set[PlayerId]) -> dict[PlayerId, str | None]:
+    if not player_ids:
+        return {}
+    rows = (
+        await session.execute(select(Player.player_id, Player.avatar_url).where(Player.player_id.in_(player_ids)))
+    ).all()
+    return {pid: avatar for pid, avatar in rows}
 
 
 async def generate_posts(session: AsyncSession) -> list[Post]:
@@ -95,9 +104,12 @@ async def generate_posts(session: AsyncSession) -> list[Post]:
             continue
 
         all_pv_ids: set[UUID] = set()
+        all_player_ids: set[PlayerId] = set()
         for s in snapshots:
             all_pv_ids.update(s.policy_version_ids)
+            all_player_ids.add(s.player_id)
         labels = await _resolve_policy_labels(session, all_pv_ids)
+        avatars = await _resolve_player_avatars(session, all_player_ids)
 
         prev_post = (
             await session.execute(
@@ -130,6 +142,7 @@ async def generate_posts(session: AsyncSession) -> list[Post]:
                     rank=snapshot.rank,
                     player_id=snapshot.player_id,
                     player_name=snapshot.player_name,
+                    player_avatar_url=avatars.get(snapshot.player_id),
                     policy_label=label,
                     score=round(snapshot.avg_score, 2),
                     rank_change=rank_change,
@@ -183,9 +196,12 @@ async def backfill_posts_and_migrate_social(session: AsyncSession) -> int:
             continue
 
         all_pv_ids: set[UUID] = set()
+        all_player_ids: set[PlayerId] = set()
         for s in snapshots:
             all_pv_ids.update(s.policy_version_ids)
+            all_player_ids.add(s.player_id)
         labels = await _resolve_policy_labels(session, all_pv_ids)
+        avatars = await _resolve_player_avatars(session, all_player_ids)
 
         entries: list[dict] = []
         for snapshot in snapshots:
@@ -197,6 +213,7 @@ async def backfill_posts_and_migrate_social(session: AsyncSession) -> int:
                     rank=snapshot.rank,
                     player_id=snapshot.player_id,
                     player_name=snapshot.player_name,
+                    player_avatar_url=avatars.get(snapshot.player_id),
                     policy_label=label,
                     score=round(snapshot.avg_score, 2),
                     rank_change=None,

@@ -37,6 +37,7 @@ dependencies = [
   "opentelemetry-instrumentation-fastapi>=0.50b0",
   "opentelemetry-instrumentation-sqlalchemy>=0.50b0",
   "fastapi-mcp>=0.4.0",
+  "Pillow>=11.0.0",
 ]
 
 [dependency-groups]

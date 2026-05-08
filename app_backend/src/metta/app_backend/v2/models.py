@@ -47,6 +47,7 @@ class PlayerPublic(BaseModel):
     model_config = {"from_attributes": True, "populate_by_name": True}
     id: PlayerId = PydanticField(validation_alias="player_id")
     name: str
+    avatar_url: str | None = None
 
 
 class PolicyVersionPublic(BaseModel):
@@ -1172,6 +1173,7 @@ class PostEntryPublic(BaseModel):
     rank: int
     player_id: PlayerId | None = None
     player_name: str | None = None
+    player_avatar_url: str | None = None
     policy_label: str | None = None
     score: float
     rank_change: int | None = None

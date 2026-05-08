@@ -19,39 +19,183 @@ import { usePosts } from "../hooks/usePosts";
 import { useSocialInteractions } from "../hooks/useSocialInteractions";
 import { useV2Explorer } from "../V2ExplorerContext";
 
+const DEFAULT_AVATARS = [
+  "/cogames/roles/scout.png",
+  "/cogames/roles/miner.png",
+  "/cogames/roles/aligner.png",
+  "/cogames/roles/scrambler.png",
+  "/cogames/roles/cog.png",
+];
+
+const AVATAR_BG_COLORS = ["#7a9a6b", "#c9a84c", "#5b7fa6", "#9a7b6b"];
+
+function hashName(name: string): number {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = (hash * 31 + name.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash);
+}
+
 function Avatar({
   name,
   size = 40,
   variant = "reporter",
+  imageUrl,
 }: {
   name: string;
   size?: number;
   variant?: "reporter" | "user";
+  imageUrl?: string | null;
 }) {
-  const initials = name
-    .split(/[\s_-]+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
-  const isReporter = variant === "reporter";
+  const hash = hashName(name);
+  const src = imageUrl ?? DEFAULT_AVATARS[hash % DEFAULT_AVATARS.length];
+  const bg = AVATAR_BG_COLORS[hash % AVATAR_BG_COLORS.length];
   return (
     <div
       style={{
         width: size,
         height: size,
         borderRadius: "50%",
-        background: isReporter ? "var(--ink)" : "transparent",
-        color: isReporter ? "#fff" : "var(--fg-muted)",
-        border: isReporter ? "none" : "1.5px solid var(--border)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: size < 32 ? 10 : 16,
-        fontWeight: isReporter ? 700 : 600,
+        background: bg,
+        flexShrink: 0,
+        overflow: "hidden",
+        border: variant === "user" ? "1.5px solid var(--border)" : "none",
+      }}
+    >
+      <img
+        src={src}
+        alt={name}
+        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+      />
+    </div>
+  );
+}
+
+function CompositeAvatar({
+  playerName,
+  playerAvatarUrl,
+  userName,
+  userAvatarUrl,
+  userGlyph,
+  size = 40,
+  highlightPlayer,
+  highlightUser,
+  onPlayerHover,
+  onUserHover,
+  onPlayerClick,
+  onUserClick,
+}: {
+  playerName: string;
+  playerAvatarUrl?: string | null;
+  userName?: string;
+  userAvatarUrl?: string | null;
+  userGlyph?: string;
+  size?: number;
+  highlightPlayer?: boolean;
+  highlightUser?: boolean;
+  onPlayerHover?: (hovering: boolean) => void;
+  onUserHover?: (hovering: boolean) => void;
+  onPlayerClick?: () => void;
+  onUserClick?: () => void;
+}) {
+  const userSize = Math.round(size * 0.65);
+  const userHash = hashName(userName ?? "?");
+  const userSrc =
+    userAvatarUrl ?? DEFAULT_AVATARS[userHash % DEFAULT_AVATARS.length];
+  const userBg = AVATAR_BG_COLORS[userHash % AVATAR_BG_COLORS.length];
+  const playerHash = hashName(playerName);
+  const playerBg = AVATAR_BG_COLORS[playerHash % AVATAR_BG_COLORS.length];
+  const peekOffset = Math.round(userSize * 0.45);
+  return (
+    <div
+      style={{
+        position: "relative",
+        width: size + peekOffset,
+        height: size + peekOffset,
         flexShrink: 0,
       }}
     >
-      {initials}
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: userSize,
+          height: userSize,
+          borderRadius: "50%",
+          background: userBg,
+          border: highlightUser
+            ? "2.5px solid var(--ink-gold)"
+            : "2.5px solid var(--surface)",
+          overflow: "hidden",
+          transition: "border-color 0.15s",
+          zIndex: 0,
+          cursor: onUserClick ? "pointer" : undefined,
+        }}
+        onMouseEnter={() => onUserHover?.(true)}
+        onMouseLeave={() => onUserHover?.(false)}
+        onClick={(e) => {
+          if (onUserClick) {
+            e.stopPropagation();
+            onUserClick();
+          }
+        }}
+      >
+        {userGlyph ? (
+          <span
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: "100%",
+              height: "100%",
+              fontSize: userSize * 0.75,
+              fontWeight: 400,
+              color: "var(--fg)",
+            }}
+          >
+            {userGlyph}
+          </span>
+        ) : (
+          <img
+            src={userSrc}
+            alt=""
+            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          />
+        )}
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          bottom: 0,
+          right: 0,
+          width: size,
+          height: size,
+          borderRadius: "50%",
+          border: highlightPlayer
+            ? "3px solid var(--ink-gold)"
+            : "3px solid var(--surface)",
+          transition: "border-color 0.15s",
+          zIndex: 1,
+          cursor: onPlayerClick ? "pointer" : undefined,
+        }}
+        onMouseEnter={() => onPlayerHover?.(true)}
+        onMouseLeave={() => onPlayerHover?.(false)}
+        onClick={(e) => {
+          if (onPlayerClick) {
+            e.stopPropagation();
+            onPlayerClick();
+          }
+        }}
+      >
+        <Avatar
+          name={playerName}
+          size={size - 5}
+          variant="reporter"
+          imageUrl={playerAvatarUrl}
+        />
+      </div>
     </div>
   );
 }
@@ -1097,6 +1241,10 @@ function FeedPost({ post }: { post: PostPublic }) {
     userName ?? "Anonymous",
   );
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [nameHover, setNameHover] = useState<"player" | "user" | null>(null);
+  const [circleHover, setCircleHover] = useState<"player" | "user" | null>(
+    null,
+  );
 
   if (post.entries.length === 0) return null;
 
@@ -1129,40 +1277,71 @@ function FeedPost({ post }: { post: PostPublic }) {
       className="transition-shadow hover:shadow-[0_1px_4px_rgba(0,0,0,0.08)]"
     >
       <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-        <Avatar name="Softmax Reporter" size={40} />
+        <div style={{ marginTop: -12, marginLeft: -10 }}>
+          <CompositeAvatar
+            playerName="Softmax Reporter"
+            playerAvatarUrl={null}
+            userName="root"
+            userAvatarUrl={null}
+            userGlyph="#"
+            size={56}
+            highlightPlayer={nameHover === "player"}
+            highlightUser={nameHover === "user"}
+            onPlayerHover={(h) => setCircleHover(h ? "player" : null)}
+            onUserHover={(h) => setCircleHover(h ? "user" : null)}
+            onPlayerClick={() => {
+              setActiveTab("leagues");
+              setDetailView({ type: "player", id: "softmax-reporter" });
+            }}
+            onUserClick={() => {
+              setActiveTab("leagues");
+              setDetailView({ type: "player", id: "root" });
+            }}
+          />
+        </div>
         <div style={{ flex: 1, minWidth: 0, paddingRight: 52 }}>
           <div
             style={{
               display: "flex",
               alignItems: "baseline",
-              gap: 4,
+              gap: 8,
               overflow: "hidden",
               whiteSpace: "nowrap",
             }}
           >
-            <span
-              style={{
-                fontSize: 15,
-                fontWeight: 700,
-                color: "var(--fg)",
-                lineHeight: 1.3,
-              }}
-            >
-              Softmax Reporter
+            <span style={{ display: "inline-flex", alignItems: "baseline" }}>
+              <span
+                style={{
+                  fontSize: 15,
+                  fontWeight: 700,
+                  color:
+                    circleHover === "player" ? "var(--ink-gold)" : "var(--fg)",
+                  lineHeight: 1.3,
+                  cursor: "pointer",
+                  transition: "color 0.15s",
+                }}
+                onMouseEnter={() => setNameHover("player")}
+                onMouseLeave={() => setNameHover(null)}
+              >
+                softmax reporter
+              </span>
+              <span
+                style={{
+                  fontSize: 14,
+                  color:
+                    circleHover === "user"
+                      ? "var(--ink-gold)"
+                      : "var(--fg-muted)",
+                  fontWeight: 400,
+                  cursor: "pointer",
+                  transition: "color 0.15s",
+                }}
+                onMouseEnter={() => setNameHover("user")}
+                onMouseLeave={() => setNameHover(null)}
+              >
+                .root
+              </span>
             </span>
-            <button
-              type="button"
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                all: "unset",
-                cursor: "pointer",
-                fontSize: 15,
-                color: "var(--fg-muted)",
-              }}
-              className="hover:underline focus-visible:underline focus-visible:outline-none"
-            >
-              @softmax-reporter
-            </button>
             <span style={{ fontSize: 15, color: "var(--fg-subtle)" }}>·</span>
             <span style={{ fontSize: 15, color: "var(--fg-muted)" }}>
               {formatRelativeTime(post.created_at)}

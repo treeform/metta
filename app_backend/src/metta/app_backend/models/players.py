@@ -34,6 +34,7 @@ class Player(SQLModel, table=True):
         sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
         sa_type=TIMESTAMP(timezone=True),
     )
+    avatar_url: str | None = Field(default=None)
     disabled_at: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
 
     __table_args__ = (

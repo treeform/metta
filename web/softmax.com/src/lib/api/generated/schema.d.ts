@@ -1006,6 +1006,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v2/players/{player_id}/avatar": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Upload Player Avatar */
+    post: operations["upload_player_avatar_v2_players__player_id__avatar_post"];
+    /** Delete Player Avatar */
+    delete: operations["delete_player_avatar_v2_players__player_id__avatar_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/assay/runs": {
     parameters: {
       query?: never;
@@ -1218,6 +1236,11 @@ export interface components {
      * @enum {string}
      */
     AssayStatus: "pending" | "completed" | "failed";
+    /** AvatarResponse */
+    AvatarResponse: {
+      /** Avatar Url */
+      avatar_url: string | null;
+    };
     /** AwsCredentials */
     AwsCredentials: {
       /** Access Key Id */
@@ -1233,6 +1256,11 @@ export interface components {
       /** Score */
       score: number;
       derived_metrics: components["schemas"]["MissionMetrics"];
+    };
+    /** Body_upload_player_avatar_v2_players__player_id__avatar_post */
+    Body_upload_player_avatar_v2_players__player_id__avatar_post: {
+      /** File */
+      file: string;
     };
     /**
      * BulkEpisodeUploadResponse
@@ -2130,6 +2158,8 @@ export interface components {
       name: string;
       /** Is Default */
       is_default: boolean;
+      /** Avatar Url */
+      avatar_url?: string | null;
       /**
        * Created At
        * Format: date-time
@@ -4975,6 +5005,72 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PlayerCredentialDeleteResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  upload_player_avatar_v2_players__player_id__avatar_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        player_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Body_upload_player_avatar_v2_players__player_id__avatar_post"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AvatarResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_player_avatar_v2_players__player_id__avatar_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        player_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AvatarResponse"];
         };
       };
       /** @description Validation Error */

@@ -33,6 +33,7 @@ class PlayerResponse(Ownable):
     id: PlayerId
     name: str
     is_default: bool
+    avatar_url: str | None = None
     created_at: datetime
     disabled_at: datetime | None = None
 
@@ -42,6 +43,7 @@ class PlayerResponse(Ownable):
             id=player.player_id,
             name=player.name,
             is_default=player.is_default,
+            avatar_url=player.avatar_url,
             user_id=player.owner_user_id,
             created_at=player.created_at,
             disabled_at=player.disabled_at,

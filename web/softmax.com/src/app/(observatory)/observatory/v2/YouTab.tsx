@@ -204,6 +204,7 @@ type LeagueCardEntry = {
   variant: "ranked" | "placing" | "not_entered";
   membership: LeaguePolicyMembershipPublic | null;
   submission: LeagueSubmissionPublic | null;
+  stale?: boolean;
 };
 
 function entryKey(entry: LeagueCardEntry): string {
@@ -270,17 +271,19 @@ function LeagueCardsPanel({
         best.set(key, m);
       }
     }
-    const sevenDaysAgo = new Date(
-      Date.now() - 7 * 24 * 60 * 60 * 1000,
+    const fourteenDaysAgo = new Date(
+      Date.now() - 14 * 24 * 60 * 60 * 1000,
     ).toISOString();
     for (const m of best.values()) {
-      const memberSince = m.start_time ?? "";
-      if (memberSince < sevenDaysAgo) continue;
+      const lastRound = divisionLastCompleted.get(m.division.id);
+      const recencyDate = lastRound ?? m.created_at;
+      const stale = recencyDate < fourteenDaysAgo;
       result.push({
         league: m.league,
         variant: "ranked",
         membership: m,
         submission: null,
+        stale,
       });
       leaguesWithEntry.add(m.league.id);
     }
@@ -383,7 +386,13 @@ function LeagueCardsPanel({
 
   const activeEntries = useMemo(
     () =>
-      entries.filter((e) => e.variant === "ranked" || e.variant === "placing"),
+      entries.filter(
+        (e) => !e.stale && (e.variant === "ranked" || e.variant === "placing"),
+      ),
+    [entries],
+  );
+  const staleEntries = useMemo(
+    () => entries.filter((e) => e.stale && e.variant === "ranked"),
     [entries],
   );
   const availableEntries = useMemo(
@@ -405,7 +414,7 @@ function LeagueCardsPanel({
           Your Standings
         </h3>
       </div>
-      {activeEntries.length === 0 ? (
+      {activeEntries.length === 0 && staleEntries.length === 0 ? (
         <div className="rounded-[4px] border border-dashed border-[var(--border)] px-4 py-6 text-center text-[12px] text-[var(--text-muted)] italic">
           No active standings yet.
         </div>
@@ -451,6 +460,26 @@ function LeagueCardsPanel({
               </div>
             );
           })}
+          {staleEntries.length > 0 && (
+            <div style={{ paddingTop: activeEntries.length > 0 ? 32 : 0 }}>
+              <p className="mb-2 text-[11px] tracking-wide text-[var(--text-muted)] uppercase">
+                Inactive
+              </p>
+              <div className="flex flex-col gap-1">
+                {staleEntries.map((entry) => (
+                  <div
+                    key={entryKey(entry)}
+                    className="flex items-baseline gap-2 py-1 text-[13px] text-[var(--text-muted)]"
+                  >
+                    <span>{entry.league.name}</span>
+                    <span className="text-[11px] opacity-60">
+                      {entry.league.game.name}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
