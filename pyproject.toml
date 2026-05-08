@@ -60,6 +60,7 @@ dependencies = [
   "schedulefree>=1.4.0",
   "rich>=13.9.4",
   "safetensors>=0.4.5",
+  "scikit-learn>=1.6.0",
   "scipy>=1.15.3",
   "setuptools>=80.9.0",
   "simple-term-menu>=1.6.4",
@@ -83,6 +84,8 @@ dependencies = [
   "glp",
   "softmax-wt",
   "metta-cli-lint",
+  "umap-learn",
+  "doxascope",
 ]
 name = "metta"
 version = "0.1"
@@ -185,6 +188,7 @@ members = [
   "packages/cogamer-api",
   "packages/glp",
   "packages/metta-cli-lint",
+  "packages/doxascope",
   "tools/maze-navigator",
 ]
 
@@ -208,3 +212,4 @@ cogamer = { workspace = true }
 cogamer-api = { workspace = true }
 glp = { workspace = true }
 metta-cli-lint = { workspace = true }
+doxascope = { workspace = true }

@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools==80.9.0", "wheel==0.45.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "doxascope"
+version = "0.1.0"
+description = "Behavior mode discovery from doxascope memory vectors: PCA, UMAP/T-SNE, HDBSCAN clustering, Cohen's d profiling"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+  "numpy>=1.26",
+  "scikit-learn>=1.5",
+  "matplotlib>=3.8",
+  "pydantic>=2.0",
+  "pandas>=2.0",
+]
+
+[project.optional-dependencies]
+umap = ["umap-learn>=0.5"]
+full = ["umap-learn>=0.5", "hdbscan>=0.8.33"]
+
+[project.urls]
+Repository = "https://github.com/Metta-AI/metta/tree/main/packages/doxascope"
+
+[project.scripts]
+doxascope = "doxascope.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3.3", "pytest-cov>=6.1.1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["doxascope", "doxascope.*"]
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.package-data]
+doxascope = ["py.typed"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
