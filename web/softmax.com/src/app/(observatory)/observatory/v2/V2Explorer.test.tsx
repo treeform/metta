@@ -227,58 +227,76 @@ const COWORLD_RESPONSES = new Map<string, unknown>([
   ["/api/observatory/v2/coworlds/cow_123", COWORLD_RESPONSE],
 ]);
 
+const ORDERED_LEAGUES = [
+  {
+    id: "league-old",
+    name: "Aardvark League",
+    slug: "aardvark-league",
+    game: { id: "game-1", name: "Arena Prime", slug: "arena-prime" },
+    mod: { id: "mod-1", name: "Arena Mod", slug: "arena-mod" },
+    description: null,
+    commissioner_key: "arena",
+    commissioner_config: null,
+    rules: null,
+    public: true,
+    hidden: false,
+    notes: null,
+    created_at: "2026-04-09T00:00:00Z",
+  },
+  {
+    id: "league-new",
+    name: "Zulu League",
+    slug: "zulu-league",
+    game: { id: "game-1", name: "Arena Prime", slug: "arena-prime" },
+    mod: { id: "mod-1", name: "Arena Mod", slug: "arena-mod" },
+    description: null,
+    commissioner_key: "arena",
+    commissioner_config: null,
+    rules: null,
+    public: true,
+    hidden: false,
+    notes: null,
+    created_at: "2026-04-11T00:00:00Z",
+  },
+  {
+    id: "league-middle",
+    name: "Middle League",
+    slug: "middle-league",
+    game: { id: "game-1", name: "Arena Prime", slug: "arena-prime" },
+    mod: { id: "mod-1", name: "Arena Mod", slug: "arena-mod" },
+    description: null,
+    commissioner_key: "arena",
+    commissioner_config: null,
+    rules: null,
+    public: true,
+    hidden: false,
+    notes: null,
+    created_at: "2026-04-10T00:00:00Z",
+  },
+];
+
 const LEAGUES_ORDER_RESPONSES = new Map<string, unknown>([
   ...FETCH_RESPONSES,
+  ["/api/observatory/v2/leagues", ORDERED_LEAGUES],
+]);
+
+const YOU_AVAILABLE_LEAGUES_RESPONSES = new Map<string, unknown>([
+  ...FETCH_RESPONSES,
   [
-    "/api/observatory/v2/leagues",
-    [
-      {
-        id: "league-old",
-        name: "Aardvark League",
-        slug: "aardvark-league",
-        game: { id: "game-1", name: "Arena Prime", slug: "arena-prime" },
-        mod: { id: "mod-1", name: "Arena Mod", slug: "arena-mod" },
-        description: null,
-        commissioner_key: "arena",
-        commissioner_config: null,
-        rules: null,
-        public: true,
-        hidden: false,
-        notes: null,
-        created_at: "2026-04-09T00:00:00Z",
-      },
-      {
-        id: "league-new",
-        name: "Zulu League",
-        slug: "zulu-league",
-        game: { id: "game-1", name: "Arena Prime", slug: "arena-prime" },
-        mod: { id: "mod-1", name: "Arena Mod", slug: "arena-mod" },
-        description: null,
-        commissioner_key: "arena",
-        commissioner_config: null,
-        rules: null,
-        public: true,
-        hidden: false,
-        notes: null,
-        created_at: "2026-04-11T00:00:00Z",
-      },
-      {
-        id: "league-middle",
-        name: "Middle League",
-        slug: "middle-league",
-        game: { id: "game-1", name: "Arena Prime", slug: "arena-prime" },
-        mod: { id: "mod-1", name: "Arena Mod", slug: "arena-mod" },
-        description: null,
-        commissioner_key: "arena",
-        commissioner_config: null,
-        rules: null,
-        public: true,
-        hidden: false,
-        notes: null,
-        created_at: "2026-04-10T00:00:00Z",
-      },
-    ],
+    "/api/observatory/players",
+    [{ id: "player-1", name: "Test Player", is_default: true }],
   ],
+  ["/api/observatory/v2/policy-versions?limit=200&mine=true", []],
+  ["/api/observatory/v2/league-submissions?player_id=player-1", []],
+  ["/api/observatory/v2/league-policy-memberships?player_id=player-1", []],
+  [
+    "/api/observatory/v2/competition-events?audience=player&player_id=player-1&limit=50",
+    [],
+  ],
+  ["/api/observatory/v2/leagues", ORDERED_LEAGUES],
+  ["/api/observatory/v2/leagues/league-old/division-ladder", []],
+  ["/api/observatory/v2/leagues/league-new/division-ladder", []],
+  ["/api/observatory/v2/leagues/league-middle/division-ladder", []],
 ]);
 
 function stubLocalStorage() {
@@ -462,6 +480,29 @@ describe("V2Explorer", () => {
     expect(
       leagueCards.map((card) => card.querySelector("button")?.textContent),
     ).toEqual(["Zulu League", "Middle League", "Aardvark League"]);
+  });
+
+  it("orders available You tab leagues newest first", async () => {
+    stubLocalStorage();
+    stubFetch(YOU_AVAILABLE_LEAGUES_RESPONSES);
+
+    const { container } = renderExplorer(false);
+
+    await screen.findByText("Available leagues");
+    await screen.findByText("Zulu League");
+
+    const availableHeading = screen.getByText("Available leagues");
+    const availableList = availableHeading.nextElementSibling;
+    if (!(availableList instanceof HTMLElement)) {
+      throw new Error("Expected the available leagues list.");
+    }
+
+    expect(
+      Array.from(availableList.children).map(
+        (row) => row.querySelector("span")?.textContent,
+      ),
+    ).toEqual(["Zulu League", "Middle League", "Aardvark League"]);
+    expect(container.querySelector(".observatory-v2")).toBeTruthy();
   });
 
   it("keeps external users out of admin hash tabs", async () => {

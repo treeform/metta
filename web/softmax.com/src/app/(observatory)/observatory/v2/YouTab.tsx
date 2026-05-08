@@ -220,6 +220,13 @@ function policyNameOf(entry: LeagueCardEntry): string | null {
   return policyVersionOf(entry)?.policy.name ?? null;
 }
 
+function compareLeagueCreatedAtNewestFirst(a: LeaguePublic, b: LeaguePublic) {
+  const createdAtDiff =
+    new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  if (createdAtDiff !== 0) return createdAtDiff;
+  return a.name.localeCompare(b.name);
+}
+
 function LeagueCardsPanel({
   player,
   leagues,
@@ -311,6 +318,10 @@ function LeagueCardsPanel({
       const aTime = lastCompletedAt(a);
       const bTime = lastCompletedAt(b);
       if (aTime !== bTime) return bTime > aTime ? 1 : -1;
+
+      if (a.variant === "not_entered" && b.variant === "not_entered") {
+        return compareLeagueCreatedAtNewestFirst(a.league, b.league);
+      }
 
       return a.league.name.localeCompare(b.league.name);
     });
