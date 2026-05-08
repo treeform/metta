@@ -574,7 +574,7 @@ describe("V2Explorer", () => {
     );
     expect(
       screen.getByText(
-        "uv run cogames coworld replay 'cow_123' 'https://replays.example.com/replay.json.z'",
+        "uv run cogames coworld replay cow_123 https://replays.example.com/replay.json.z",
       ),
     ).toBeTruthy();
     expect(screen.queryByTitle("Episode replay")).toBeNull();

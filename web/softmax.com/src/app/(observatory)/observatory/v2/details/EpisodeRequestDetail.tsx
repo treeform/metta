@@ -23,8 +23,6 @@ import type { V2EpisodeRequestRow } from "@observatory/lib/api";
 import { apiGet, formatDate, formatOptional, StatusTag } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
-const shellQuote = (value: string) => `'${value.replaceAll("'", "'\"'\"'")}'`;
-
 export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
   const { data, setDetailView } = useV2Explorer();
   const { repo, isSoftmaxTeamMember } = use(AppContext);
@@ -239,7 +237,7 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
           coworldId && episode.replay_url ? (
             <CommandItem
               label="View replay"
-              command={`uv run cogames coworld replay ${shellQuote(coworldId)} ${shellQuote(episode.replay_url)}`}
+              command={`uv run cogames coworld replay ${coworldId} ${episode.replay_url}`}
             />
           ) : isCoworldEpisode ? (
             <div className="text-[11px] text-[var(--fg-muted)]">
