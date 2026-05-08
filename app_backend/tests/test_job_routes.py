@@ -395,6 +395,52 @@ class TestEpisodeJobRoutes:
 
         async def create_coworld_image() -> tuple[str, ContainerImageId]:
             async with db_session() as session:
+                game_image = ContainerImage(
+                    user_id="regular@example.com",
+                    name="paintarena-game",
+                    version=1,
+                    ecr_repository="cogames/game",
+                    ecr_tag="v1",
+                    image_digest="sha256:digest",
+                    status=ContainerImageStatus.READY,
+                )
+                declared_player_image = ContainerImage(
+                    user_id="regular@example.com",
+                    name="paintarena-declared-player",
+                    version=1,
+                    ecr_repository="cogames/player",
+                    ecr_tag="v1",
+                    image_digest="sha256:player-digest",
+                    status=ContainerImageStatus.READY,
+                )
+                grader_image = ContainerImage(
+                    user_id="regular@example.com",
+                    name="paintarena-grader",
+                    version=1,
+                    ecr_repository="cogames/grader",
+                    ecr_tag="v1",
+                    image_digest="sha256:grader-digest",
+                    status=ContainerImageStatus.READY,
+                )
+                image = ContainerImage(
+                    user_id="regular@example.com",
+                    name="paintarena-player",
+                    version=1,
+                    ecr_repository="cogames/regular-example.com-3340bcead57d/paintarena-player",
+                    ecr_tag="v1",
+                    image_digest="sha256:player-digest",
+                    status=ContainerImageStatus.READY,
+                )
+                session.add(game_image)
+                session.add(declared_player_image)
+                session.add(grader_image)
+                session.add(image)
+                await session.commit()
+                await session.refresh(game_image)
+                await session.refresh(declared_player_image)
+                await session.refresh(grader_image)
+                await session.refresh(image)
+
                 coworld = Coworld(
                     user_id="regular@example.com",
                     name=f"paintarena-{uuid4()}",
@@ -403,8 +449,9 @@ class TestEpisodeJobRoutes:
                         "game": {
                             "runnable": {
                                 "type": "game",
-                                "image": "123456789012.dkr.ecr.us-east-1.amazonaws.com/cogames/game@sha256:digest",
+                                "image": str(game_image.container_image_id),
                                 "run": ["python", "/app/game/server.py"],
+                                "env": {"HELPER_IMAGE": str(grader_image.container_image_id)},
                             },
                             "results_schema": {"type": "object"},
                         },
@@ -413,9 +460,7 @@ class TestEpisodeJobRoutes:
                                 "id": "sweep-painter",
                                 "name": "Sweep Painter",
                                 "type": "player",
-                                "image": (
-                                    "123456789012.dkr.ecr.us-east-1.amazonaws.com/cogames/player@sha256:player-digest"
-                                ),
+                                "image": str(declared_player_image.container_image_id),
                                 "description": "Paints tiles.",
                             }
                         ],
@@ -424,9 +469,7 @@ class TestEpisodeJobRoutes:
                                 "id": "score-grader",
                                 "name": "Score Grader",
                                 "type": "grader",
-                                "image": (
-                                    "123456789012.dkr.ecr.us-east-1.amazonaws.com/cogames/grader@sha256:grader-digest"
-                                ),
+                                "image": str(grader_image.container_image_id),
                                 "description": "Grades scores.",
                             }
                         ],
@@ -441,20 +484,9 @@ class TestEpisodeJobRoutes:
                     manifest_hash=f"sha256:{uuid4().hex}",
                     size_bytes=123,
                 )
-                image = ContainerImage(
-                    user_id="regular@example.com",
-                    name="paintarena-player",
-                    version=1,
-                    ecr_repository="cogames/regular-example.com-3340bcead57d/paintarena-player",
-                    ecr_tag="v1",
-                    image_digest="sha256:player-digest",
-                    status=ContainerImageStatus.READY,
-                )
                 session.add(coworld)
-                session.add(image)
                 await session.commit()
                 await session.refresh(coworld)
-                await session.refresh(image)
                 return str(coworld.coworld_id), image.container_image_id
 
         coworld_id, image_id = asyncio.run(create_coworld_image())
@@ -494,6 +526,10 @@ class TestEpisodeJobRoutes:
         )
         assert (
             stored_job.job["manifest"]["grader"][0]["image"]
+            == "localhost.localstack.cloud:4510/cogames/grader@sha256:grader-digest"
+        )
+        assert (
+            stored_job.job["manifest"]["game"]["runnable"]["env"]["HELPER_IMAGE"]
             == "localhost.localstack.cloud:4510/cogames/grader@sha256:grader-digest"
         )
         assert stored_job.job["policy_names"][0].startswith("paintarena-policy-")

@@ -9,6 +9,7 @@ from sqlalchemy import CheckConstraint
 from sqlmodel import col, select
 
 from metta.app_backend.database import db_session
+from metta.app_backend.job_runner import coworld_image_publisher
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
 from metta.app_backend.models.players import Player
 from metta.app_backend.models.policies import PolicyVersion
@@ -137,6 +138,73 @@ async def test_container_image_complete_records_digest_and_ready_retry_skips_cre
     ]
 
 
+async def test_container_image_complete_leaves_public_publish_pending(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    upload = test_client.post(
+        "/v2/container_images/upload",
+        json={"name": "paintarena-runtime", "client_hash": "sha256:public-client-hash"},
+        headers=regular_headers,
+    )
+    image_id = upload.json()["image"]["id"]
+
+    completed = test_client.post("/v2/container_images/upload/complete", json={"id": image_id}, headers=regular_headers)
+
+    assert completed.status_code == 200
+    completed_body = completed.json()
+    assert completed_body["public_image_uri"] is None
+    async with db_session() as session:
+        image = (await session.execute(select(ContainerImage))).scalar_one()
+    assert image.image_digest == "sha256:uploaded-image-digest"
+    assert image.public_image_uri is None
+    assert image.published_at is None
+
+
+async def test_coworld_image_publisher_publishes_ready_image(
+    test_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    published: list[tuple[str, str | None]] = []
+
+    def publish(image: ContainerImage) -> str:
+        published.append((image.ecr_repository, image.image_digest))
+        return f"public.ecr.aws/softmax/cogames@{image.image_digest}"
+
+    monkeypatch.setattr(coworld_image_publisher, "publish_container_image", publish)
+    monkeypatch.setattr(
+        coworld_image_publisher,
+        "get_dispatch_config",
+        lambda: SimpleNamespace(
+            ARTIFACTS_ECR_PUBLIC_REGISTRY="public.ecr.aws/softmax",
+            COWORLD_IMAGE_PUBLISHER_BATCH_SIZE=5,
+        ),
+    )
+    async with db_session() as session:
+        image = ContainerImage(
+            user_id="regular@example.com",
+            name="paintarena-runtime",
+            version=1,
+            client_hash="sha256:public-client-hash",
+            ecr_repository="cogames/regular-example.com-3340bcead57d/paintarena-runtime",
+            ecr_tag="v1",
+            image_digest="sha256:uploaded-image-digest",
+            status=ContainerImageStatus.READY,
+            ready_at=datetime.now(UTC),
+        )
+        session.add(image)
+
+    assert await coworld_image_publisher.publish_pending_container_images() == 1
+
+    assert published == [
+        ("cogames/regular-example.com-3340bcead57d/paintarena-runtime", "sha256:uploaded-image-digest")
+    ]
+    async with db_session() as session:
+        image = (await session.execute(select(ContainerImage))).scalar_one()
+    assert image.public_image_uri == "public.ecr.aws/softmax/cogames@sha256:uploaded-image-digest"
+    assert image.published_at is not None
+
+
 async def test_complete_docker_image_policy_creates_policy_version(
     test_client: TestClient,
     regular_headers: dict[str, str],
@@ -217,6 +285,146 @@ async def test_uploaded_image_digest_returns_ecr_digest(monkeypatch: pytest.Monk
     monkeypatch.setattr(container_image_routes, "_artifacts_client", lambda service_name: FakeEcr())
 
     assert container_image_routes._uploaded_image_digest("repo", "v1") == "sha256:image-digest"
+
+
+async def test_mirror_image_manifest_to_public_ecr_copies_blobs(monkeypatch: pytest.MonkeyPatch) -> None:
+    manifest = json.dumps(
+        {
+            "schemaVersion": 2,
+            "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+            "config": {
+                "mediaType": "application/vnd.docker.container.image.v1+json",
+                "digest": "sha256:config",
+                "size": 6,
+            },
+            "layers": [
+                {
+                    "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+                    "digest": "sha256:layer",
+                    "size": 5,
+                }
+            ],
+        }
+    )
+
+    class FakeSourceEcr:
+        def batch_get_image(self, **kwargs):
+            assert kwargs == {"repositoryName": "private/repo", "imageIds": [{"imageTag": "v1"}]}
+            return {"images": [{"imageManifest": manifest}]}
+
+        def get_download_url_for_layer(self, **kwargs):
+            return {"downloadUrl": f"https://layers.example/{kwargs['layerDigest']}"}
+
+    class FakePublicEcr:
+        uploaded_digests: list[str]
+
+        def __init__(self) -> None:
+            self.uploaded_digests = []
+
+        def batch_check_layer_availability(self, **kwargs):
+            return {"layers": []}
+
+        def initiate_layer_upload(self, **kwargs):
+            assert kwargs["repositoryName"] == "cogames"
+            return {"uploadId": f"upload-{len(self.uploaded_digests)}"}
+
+        def upload_layer_part(self, **kwargs):
+            assert kwargs["repositoryName"] == "cogames"
+            assert kwargs["layerPartBlob"] in (b"config", b"layer")
+
+        def complete_layer_upload(self, **kwargs):
+            self.uploaded_digests.extend(kwargs["layerDigests"])
+
+        def put_image(self, **kwargs):
+            assert kwargs == {"repositoryName": "cogames", "imageManifest": manifest}
+            return {"image": {"imageId": {"imageDigest": "sha256:public"}}}
+
+    class FakeResponse:
+        def __init__(self, content: bytes) -> None:
+            self._content = content
+            self._offset = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+            return None
+
+        def read(self, size: int) -> bytes:
+            chunk = self._content[self._offset : self._offset + size]
+            self._offset += len(chunk)
+            return chunk
+
+    def urlopen(url: str, timeout: int) -> FakeResponse:
+        assert timeout == 60
+        digest = url.rsplit("/", 1)[-1]
+        return FakeResponse(digest.split(":", 1)[1].encode())
+
+    public_ecr = FakePublicEcr()
+    monkeypatch.setattr(coworld_image_publisher.urllib.request, "urlopen", urlopen)
+
+    public_digest = coworld_image_publisher._mirror_image_manifest_to_public_ecr(
+        FakeSourceEcr(),
+        public_ecr,
+        "private/repo",
+        "v1",
+        "cogames",
+    )
+
+    assert public_digest == "sha256:public"
+    assert public_ecr.uploaded_digests == ["sha256:config", "sha256:layer"]
+
+
+async def test_upload_public_layer_aborts_incomplete_upload_on_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    class FakeSourceEcr:
+        def get_download_url_for_layer(self, **kwargs):
+            return {"downloadUrl": "https://layers.example/sha256:layer"}
+
+    class FakePublicEcr:
+        aborted_uploads: list[str]
+
+        def __init__(self) -> None:
+            self.aborted_uploads = []
+
+        def batch_check_layer_availability(self, **kwargs):
+            return {"layers": []}
+
+        def initiate_layer_upload(self, **kwargs):
+            return {"uploadId": "upload-1"}
+
+        def upload_layer_part(self, **kwargs):
+            raise RuntimeError("network failed")
+
+        def abort_layer_upload(self, **kwargs):
+            self.aborted_uploads.append(kwargs["uploadId"])
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+            return None
+
+        def read(self, size: int) -> bytes:
+            return b"layer"
+
+    fake_public_ecr = FakePublicEcr()
+    monkeypatch.setattr(
+        coworld_image_publisher.urllib.request,
+        "urlopen",
+        lambda url, timeout: FakeResponse(),
+    )
+
+    with pytest.raises(RuntimeError, match="network failed"):
+        coworld_image_publisher._upload_public_layer(
+            FakeSourceEcr(),
+            fake_public_ecr,
+            "private/repo",
+            "cogames",
+            "sha256:layer",
+        )
+
+    assert fake_public_ecr.aborted_uploads == ["upload-1"]
 
 
 async def test_ecr_pull_policy_grants_configured_runtime_accounts(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -19,6 +19,17 @@ cert_manager_issuer: letsencrypt
 
 replicaCount: 2
 
+coworldImagePublisher:
+  enabled: true
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "512Mi"
+      ephemeral-storage: "10Gi"
+    limits:
+      memory: "2Gi"
+      ephemeral-storage: "10Gi"
+
 episodeRunnerImage:
   registry: ghcr.io
   name: metta-ai/episode-runner
@@ -42,6 +53,9 @@ env:
   ARTIFACTS_EXTERNAL_ID: "coworld-artifact-access"
   ARTIFACTS_ECR_REGION: "us-east-1"
   ARTIFACTS_ECR_PULL_ACCOUNT_IDS: "583928386201"
+  ARTIFACTS_ECR_PUBLIC_REGISTRY: "public.ecr.aws/softmax"
+  ARTIFACTS_ECR_PUBLIC_REPOSITORY: "cogames"
+  ARTIFACTS_ECR_PUBLIC_REGION: "us-east-1"
   COWORLD_WORKLOAD_TYPE: "jobs"
 
 secrets:

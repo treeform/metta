@@ -875,8 +875,8 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get Coworld */
-    get: operations["get_coworld_v2_coworlds__coworld_id__get"];
+    /** Get Coworld Manifest */
+    get: operations["get_coworld_manifest_v2_coworlds__coworld_id__get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -4676,7 +4676,7 @@ export interface operations {
       };
     };
   };
-  get_coworld_v2_coworlds__coworld_id__get: {
+  get_coworld_manifest_v2_coworlds__coworld_id__get: {
     parameters: {
       query?: never;
       header?: never;
@@ -4693,7 +4693,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["CoworldPublic"];
+          "application/json": components["schemas"]["CoworldUploadResponse"];
         };
       };
       /** @description Validation Error */

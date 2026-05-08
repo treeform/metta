@@ -54,6 +54,11 @@ class JobDispatchConfig(BaseSettings):
     ARTIFACTS_ECR_PUSH_REGISTRY: str | None = None
     ARTIFACTS_ECR_PULL_REGISTRY: str | None = None
     ARTIFACTS_ECR_PULL_ACCOUNT_IDS: str = ""
+    ARTIFACTS_ECR_PUBLIC_REGISTRY: str | None = None
+    ARTIFACTS_ECR_PUBLIC_REPOSITORY: str = "cogames"
+    ARTIFACTS_ECR_PUBLIC_REGION: str = "us-east-1"
+    COWORLD_IMAGE_PUBLISHER_POLL_SECONDS: float = 30.0
+    COWORLD_IMAGE_PUBLISHER_BATCH_SIZE: int = 5
     COWORLD_COORDINATOR_IMAGE: str | None = None
     COWORLD_WORKLOAD_TYPE: str = "coworld-jobs"
 

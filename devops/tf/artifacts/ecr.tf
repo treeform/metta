@@ -3,6 +3,12 @@ data "aws_caller_identity" "current" {}
 # ECR repositories are created dynamically by the observatory backend via the
 # coworld image upload API. Pull access is granted per repository by the backend
 # so tournament jobs can pull only uploaded Coworld images they actually run.
+# Uploaded images are also mirrored by the backend into one public ECR repository
+# so public coworld manifests can reference anonymous pullable digest URIs.
+
+resource "aws_ecrpublic_repository" "cogames" {
+  repository_name = var.public_repository_name
+}
 
 # IAM role assumed by the observatory backend (in orchestrator account) to manage
 # repos and issue scoped push credentials to users.
@@ -55,6 +61,30 @@ resource "aws_iam_policy" "artifact_push" {
         ]
         Resource = "arn:aws:ecr:${var.region}:${data.aws_caller_identity.current.account_id}:repository/cogames/*"
       },
+      {
+        Effect = "Allow"
+        Action = [
+          "ecr-public:GetAuthorizationToken",
+          "ecr-public:DescribeRegistries",
+          "sts:GetServiceBearerToken",
+        ]
+        Resource = "*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "ecr-public:BatchGetImage",
+          "ecr-public:DescribeImages",
+          "ecr-public:DescribeRepositories",
+          "ecr-public:BatchCheckLayerAvailability",
+          "ecr-public:InitiateLayerUpload",
+          "ecr-public:UploadLayerPart",
+          "ecr-public:CompleteLayerUpload",
+          "ecr-public:AbortLayerUpload",
+          "ecr-public:PutImage",
+        ]
+        Resource = aws_ecrpublic_repository.cogames.arn
+      },
     ]
   })
 }
@@ -72,4 +102,14 @@ output "artifact_push_role_arn" {
 output "registry_uri" {
   value       = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.region}.amazonaws.com"
   description = "ECR registry URI for coworld artifacts"
+}
+
+output "public_registry_uri" {
+  value       = "public.ecr.aws/${var.public_registry_alias}"
+  description = "Public ECR registry URI for mirrored coworld artifacts"
+}
+
+output "public_repository_uri" {
+  value       = "public.ecr.aws/${var.public_registry_alias}/${aws_ecrpublic_repository.cogames.repository_name}"
+  description = "Public ECR repository URI for mirrored coworld artifacts"
 }

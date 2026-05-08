@@ -6,6 +6,7 @@ from sqlmodel import select
 
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
+from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
 from metta.app_backend.routes.coworld_routes import MAX_COWORLD_MANIFEST_SIZE_BYTES
 from metta.app_backend.test_support.client_adapter import get_user_headers
 from metta.app_backend.v2.models import Coworld
@@ -47,6 +48,113 @@ async def test_coworld_upload_is_idempotent_for_same_manifest(
     assert first.status_code == 200
     assert second.status_code == 200
     assert second.json()["id"] == first.json()["id"]
+
+
+async def test_coworld_manifest_can_be_downloaded_without_auth(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    upload = test_client.post("/v2/coworlds/upload", json={"manifest": _manifest()}, headers=regular_headers)
+    coworld_id = upload.json()["id"]
+
+    response = test_client.get(f"/v2/coworlds/{coworld_id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == coworld_id
+    assert body["manifest"] == _manifest()
+
+
+async def test_coworld_manifest_download_rewrites_softmax_images_to_public_uris(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    async with db_session() as session:
+        game_image = ContainerImage(
+            user_id="regular@example.com",
+            name="paintarena",
+            version=1,
+            ecr_repository="cogames/user/paintarena",
+            ecr_tag="v1",
+            image_digest="sha256:digest",
+            public_image_uri="public.ecr.aws/softmax/cogames/user/paintarena@sha256:public-game",
+            status=ContainerImageStatus.READY,
+        )
+        player_image = ContainerImage(
+            user_id="regular@example.com",
+            name="player",
+            version=1,
+            ecr_repository="cogames/user/player",
+            ecr_tag="v1",
+            image_digest="sha256:digest",
+            public_image_uri="public.ecr.aws/softmax/cogames/user/player@sha256:public-player",
+            status=ContainerImageStatus.READY,
+        )
+        session.add(game_image)
+        session.add(player_image)
+        await session.commit()
+        await session.refresh(game_image)
+        await session.refresh(player_image)
+
+    upload = test_client.post(
+        "/v2/coworlds/upload",
+        json={"manifest": _stored_manifest(game_image.container_image_id, player_image.container_image_id)},
+        headers=regular_headers,
+    )
+    coworld_id = upload.json()["id"]
+
+    response = test_client.get(f"/v2/coworlds/{coworld_id}")
+
+    assert response.status_code == 200
+    manifest = response.json()["manifest"]
+    assert manifest["game"]["runnable"]["image"] == "public.ecr.aws/softmax/cogames/user/paintarena@sha256:public-game"
+    assert manifest["game"]["runnable"]["env"]["HELPER_IMAGE"] == (
+        "public.ecr.aws/softmax/cogames/user/player@sha256:public-player"
+    )
+    assert manifest["player"][0]["image"] == "public.ecr.aws/softmax/cogames/user/player@sha256:public-player"
+
+
+async def test_coworld_manifest_download_reports_known_images_without_public_uri(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    async with db_session() as session:
+        game_image = ContainerImage(
+            user_id="regular@example.com",
+            name="paintarena",
+            version=1,
+            ecr_repository="cogames/user/paintarena",
+            ecr_tag="v1",
+            image_digest="sha256:digest",
+            status=ContainerImageStatus.READY,
+        )
+        player_image = ContainerImage(
+            user_id="regular@example.com",
+            name="player",
+            version=1,
+            ecr_repository="cogames/user/player",
+            ecr_tag="v1",
+            image_digest="sha256:digest",
+            public_image_uri="public.ecr.aws/softmax/cogames/user/player@sha256:public-player",
+            status=ContainerImageStatus.READY,
+        )
+        session.add(game_image)
+        session.add(player_image)
+        await session.commit()
+        await session.refresh(game_image)
+        await session.refresh(player_image)
+
+    upload = test_client.post(
+        "/v2/coworlds/upload",
+        json={"manifest": _stored_manifest(game_image.container_image_id, player_image.container_image_id)},
+        headers=regular_headers,
+    )
+    coworld_id = upload.json()["id"]
+
+    response = test_client.get(f"/v2/coworlds/{coworld_id}")
+
+    assert response.status_code == 409
+    assert "public image(s) are not ready" in response.json()["detail"]
 
 
 async def test_coworld_upload_rejects_invalid_manifest_metadata(
@@ -142,7 +250,7 @@ async def test_coworld_detail_returns_owned_world(
     assert body["manifest"] == coworld.manifest
 
 
-async def test_coworld_detail_does_not_expose_other_users_worlds(
+async def test_coworld_detail_is_public(
     test_client: TestClient,
     regular_headers: dict[str, str],
 ) -> None:
@@ -150,8 +258,8 @@ async def test_coworld_detail_does_not_expose_other_users_worlds(
 
     response = test_client.get(f"/v2/coworlds/{coworld.coworld_id}", headers=regular_headers)
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == f"Coworld {coworld.coworld_id} not found"
+    assert response.status_code == 200
+    assert response.json()["id"] == coworld.coworld_id
 
 
 async def test_coworld_player_token_lists_owner_worlds(
@@ -250,3 +358,21 @@ def _manifest(name: str = "paintarena", version: str = "0.1.0") -> dict[str, obj
         "variants": [{"id": "default", "name": "Default", "description": "Default test variant", "game_config": {}}],
         "certification": {"game_config": {}, "players": [{"player_id": "sweep-painter"}]},
     }
+
+
+def _stored_manifest(game_image_id: str, player_image_id: str) -> dict[str, object]:
+    name = "paintarena"
+    version = "0.1.0"
+    manifest = _manifest(name=name, version=version)
+    game = manifest["game"]
+    assert isinstance(game, dict)
+    runnable = game["runnable"]
+    assert isinstance(runnable, dict)
+    runnable["image"] = game_image_id
+    runnable["env"] = {"HELPER_IMAGE": player_image_id}
+    players = manifest["player"]
+    assert isinstance(players, list)
+    player = players[0]
+    assert isinstance(player, dict)
+    player["image"] = player_image_id
+    return manifest

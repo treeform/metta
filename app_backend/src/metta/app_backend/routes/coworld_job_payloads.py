@@ -9,7 +9,7 @@ from sqlmodel import col, select
 
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.config import get_dispatch_config
-from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
+from metta.app_backend.models.container_images import ContainerImage, ContainerImageId, ContainerImageStatus
 from metta.app_backend.models.job_request import JobPolicyVersion
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.routes.container_image_routes import (
@@ -45,45 +45,45 @@ class _CoworldEpisodeJobPayload(BaseModel):
     episode_tags: dict[str, str] = Field(default_factory=dict)
 
 
-def _pull_image_uri(image: str, push_registry: str, pull_registry: str) -> str:
-    if image.startswith(f"{push_registry}/"):
-        return f"{pull_registry}/{image.removeprefix(f'{push_registry}/')}"
-    return image
+def _is_container_image_id(image: str) -> bool:
+    return image.startswith(ContainerImageId.prefix)
 
 
-def _artifact_repository(image: str, push_registry: str) -> str | None:
-    if not image.startswith(f"{push_registry}/"):
-        return None
-    repository_ref = image.removeprefix(f"{push_registry}/")
-    repository_ref = repository_ref.split("@", 1)[0]
-    return repository_ref.rsplit(":", 1)[0]
+def _container_image_ids(value: Any) -> set[ContainerImageId]:
+    if isinstance(value, str):
+        return {ContainerImageId(value)} if _is_container_image_id(value) else set()
+    if isinstance(value, list):
+        return set().union(*(_container_image_ids(item) for item in value))
+    if isinstance(value, dict):
+        return set().union(*(_container_image_ids(item) for item in value.values()))
+    return set()
 
 
-def _manifest_artifact_repositories(manifest: dict[str, Any], push_registry: str) -> list[str]:
-    repositories: list[str] = []
-    game_repository = _artifact_repository(manifest["game"]["runnable"]["image"], push_registry)
-    if game_repository is not None:
-        repositories.append(game_repository)
-    for section in ("player", "grader", "reporter", "commissioner", "diagnoser", "optimizer"):
-        for runnable in manifest.get(section, []):
-            repository = _artifact_repository(runnable["image"], push_registry)
-            if repository is not None:
-                repositories.append(repository)
-    return repositories
+def _replace_container_image_ids(
+    value: Any,
+    replacements: dict[ContainerImageId, ContainerImage],
+    registry: str,
+) -> Any:
+    if isinstance(value, str) and _is_container_image_id(value):
+        container_image = replacements[ContainerImageId(value)]
+        assert container_image.image_digest is not None
+        return _digest_image_uri(registry, container_image.ecr_repository, container_image.image_digest)
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            value[index] = _replace_container_image_ids(item, replacements, registry)
+    if isinstance(value, dict):
+        for key, item in value.items():
+            value[key] = _replace_container_image_ids(item, replacements, registry)
+    return value
 
 
-def _manifest_for_runner(manifest: dict[str, Any], push_registry: str, pull_registry: str) -> dict[str, Any]:
-    if push_registry == pull_registry:
-        return manifest
-
+def _manifest_for_runner(
+    manifest: dict[str, Any],
+    registry: str,
+    container_images: dict[ContainerImageId, ContainerImage],
+) -> dict[str, Any]:
     manifest = copy.deepcopy(manifest)
-    manifest["game"]["runnable"]["image"] = _pull_image_uri(
-        manifest["game"]["runnable"]["image"], push_registry, pull_registry
-    )
-    for section in ("player", "grader", "reporter", "commissioner", "diagnoser", "optimizer"):
-        for runnable in manifest.get(section, []):
-            runnable["image"] = _pull_image_uri(runnable["image"], push_registry, pull_registry)
-    return manifest
+    return _replace_container_image_ids(manifest, container_images, registry)
 
 
 async def load_coworld_job_policy_versions(job_id: UUID) -> list[ResolvedJobPolicy]:
@@ -117,7 +117,7 @@ async def hydrate_coworld_episode_job_payload(
         if coworld is None:
             raise HTTPException(status_code=400, detail=f"Coworld {request.coworld_id} not found")
 
-        rows = (
+        policy_rows = (
             await session.execute(
                 select(PolicyVersion, Policy, ContainerImage)
                 .join(Policy, col(Policy.id) == PolicyVersion.policy_id)
@@ -129,8 +129,27 @@ async def hydrate_coworld_episode_job_payload(
                 .where(col(PolicyVersion.id).in_(request.policy_version_ids))
             )
         ).all()
+        manifest_image_ids = _container_image_ids(coworld.manifest)
+        image_rows = (
+            await session.execute(
+                select(ContainerImage).where(
+                    col(ContainerImage.user_id) == coworld.user_id,
+                    col(ContainerImage.container_image_id).in_(sorted(manifest_image_ids)),
+                    col(ContainerImage.status) == ContainerImageStatus.READY,
+                    col(ContainerImage.image_digest).is_not(None),
+                )
+            )
+        ).scalars()
 
-    policies_by_id = {policy_version.id: (policy_version, policy, image) for policy_version, policy, image in rows}
+    policies_by_id = {
+        policy_version.id: (policy_version, policy, image) for policy_version, policy, image in policy_rows
+    }
+    manifest_images = {image.container_image_id: image for image in image_rows}
+    missing_manifest_images = sorted(
+        str(image_id) for image_id in manifest_image_ids if image_id not in manifest_images
+    )
+    if missing_manifest_images:
+        raise HTTPException(status_code=400, detail=f"Coworld image(s) are not ready: {missing_manifest_images}")
     missing = [
         str(policy_version_id)
         for policy_version_id in request.policy_version_ids
@@ -142,8 +161,8 @@ async def hydrate_coworld_episode_job_payload(
     cfg = get_dispatch_config()
     push_registry = await asyncio.to_thread(_artifacts_registry)
     registry = cfg.ARTIFACTS_ECR_PULL_REGISTRY or push_registry
-    for repository in _manifest_artifact_repositories(coworld.manifest, push_registry):
-        await asyncio.to_thread(ensure_ecr_pull_policy, repository)
+    for image in manifest_images.values():
+        await asyncio.to_thread(ensure_ecr_pull_policy, image.ecr_repository)
     players: list[dict[str, Any]] = []
     resolved: list[ResolvedJobPolicy] = []
     for position, policy_version_id in enumerate(request.policy_version_ids):
@@ -178,7 +197,7 @@ async def hydrate_coworld_episode_job_payload(
     return (
         {
             "coworld_id": str(request.coworld_id),
-            "manifest": _manifest_for_runner(coworld.manifest, push_registry, registry),
+            "manifest": _manifest_for_runner(coworld.manifest, registry, manifest_images),
             "game_config": copy.deepcopy(request.game_config),
             "players": players,
             "episode_tags": request.episode_tags,

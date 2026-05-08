@@ -1,5 +1,6 @@
 import hashlib
 import json
+from copy import deepcopy
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -8,13 +9,15 @@ from sqlalchemy import text
 from sqlmodel import col, select
 
 from cogames.coworld.types import CoworldManifest
-from metta.app_backend.auth import AuthContext, require_auth
+from metta.app_backend.auth import AuthContext, no_auth, require_auth
 from metta.app_backend.database import db_session
+from metta.app_backend.models.container_images import ContainerImage, ContainerImageId
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import public_api
 from metta.app_backend.v2.models import Coworld, CoworldId, CoworldPublic
 
 SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
+PUBLIC_AUTH = Depends(no_auth())
 MAX_COWORLD_MANIFEST_SIZE_BYTES = 1024 * 1024
 
 
@@ -49,6 +52,59 @@ def _manifest_hash(body: bytes) -> str:
     return f"sha256:{hashlib.sha256(body).hexdigest()}"
 
 
+def _is_container_image_id(image: str) -> bool:
+    return image.startswith(ContainerImageId.prefix)
+
+
+def _container_image_ids(value: Any) -> set[ContainerImageId]:
+    if isinstance(value, str):
+        return {ContainerImageId(value)} if _is_container_image_id(value) else set()
+    if isinstance(value, list):
+        return set().union(*(_container_image_ids(item) for item in value))
+    if isinstance(value, dict):
+        return set().union(*(_container_image_ids(item) for item in value.values()))
+    return set()
+
+
+def _replace_container_image_ids(value: Any, replacements: dict[ContainerImageId, str | None]) -> Any:
+    if isinstance(value, str) and _is_container_image_id(value):
+        return replacements[ContainerImageId(value)]
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            value[index] = _replace_container_image_ids(item, replacements)
+    if isinstance(value, dict):
+        for key, item in value.items():
+            value[key] = _replace_container_image_ids(item, replacements)
+    return value
+
+
+async def _manifest_with_public_images(manifest: dict[str, Any], user_id: str) -> dict[str, Any]:
+    CoworldManifest.model_validate(manifest)
+    upload_manifest = deepcopy(manifest)
+    image_ids = _container_image_ids(upload_manifest)
+    if not image_ids:
+        return upload_manifest
+
+    async with db_session() as session:
+        images = (
+            await session.execute(
+                select(ContainerImage).where(
+                    col(ContainerImage.user_id) == user_id,
+                    col(ContainerImage.container_image_id).in_(sorted(image_ids)),
+                )
+            )
+        ).scalars()
+
+    public_images = {image.container_image_id: image.public_image_uri for image in images}
+    missing = sorted(
+        image_id for image_id in image_ids if image_id not in public_images or public_images[image_id] is None
+    )
+    if missing:
+        raise HTTPException(status_code=409, detail=f"Coworld public image(s) are not ready: {missing}")
+
+    return _replace_container_image_ids(upload_manifest, public_images)
+
+
 @public_api
 def create_coworld_router() -> APIRouter:
     router = APIRouter(prefix="/v2/coworlds", tags=["coworlds"])
@@ -73,22 +129,28 @@ def create_coworld_router() -> APIRouter:
 
     @router.get("/{coworld_id}")
     @timed_http_handler
-    async def get_coworld(
+    async def get_coworld_manifest(
         coworld_id: CoworldId,
-        user: AuthContext = SUBMITTER_AUTH,
-    ) -> CoworldPublic:
+        _user: None = PUBLIC_AUTH,
+    ) -> CoworldUploadResponse:
         async with db_session(read_only=True) as session:
             coworld = (
                 await session.execute(
                     select(Coworld).where(
                         col(Coworld.coworld_id) == coworld_id,
-                        col(Coworld.user_id) == user.id,
                     )
                 )
             ).scalar_one_or_none()
         if coworld is None:
             raise HTTPException(status_code=404, detail=f"Coworld {coworld_id} not found")
-        return CoworldPublic.model_validate(coworld)
+        return CoworldUploadResponse(
+            id=coworld.coworld_id,
+            name=coworld.name,
+            version=coworld.version,
+            manifest=await _manifest_with_public_images(coworld.manifest, coworld.user_id),
+            manifest_hash=coworld.manifest_hash,
+            size_bytes=coworld.size_bytes,
+        )
 
     @router.post("/upload")
     @timed_http_handler
