@@ -118,11 +118,44 @@ The job event processor treats Coworld jobs as JSON-result jobs:
 The v2 pipeline later converts completed Coworld job results into `EpisodeResult` objects, aggregates them into
 `RoundResult` rows, and exposes standings through the normal v2 round and leaderboard APIs.
 
-Observatory v2 exposes Coworld replays through the hosted replay route
-`/observatory/coworld-replays/<coworld-id>?replay_uri=<replay-uri>`. That route creates a short-lived replay session
-from the Coworld manifest and public replay URI, then opens the game container's replay viewer. Episode details also
-show the equivalent `uv run cogames coworld replay <coworld-id> <replay-uri>` command for running the same replay
-locally.
+## Hosted replay sessions
+
+Hosted Coworld replay viewing is intentionally keyed by `(coworld_id, replay_uri)`, not by job ID. The `coworld_id`
+selects the stored Coworld manifest, which supplies the game image, command, args, and environment. The `replay_uri`
+selects the replay artifact to load. That makes the hosted viewer work for both Observatory-generated episode replays
+and replay files that were produced outside the job system.
+
+The hosted replay path is:
+
+1. Episode details link to `/observatory/coworld-replays/<coworld-id>?replay_uri=<replay-uri>` when a Coworld episode
+   has a replay URL.
+2. `CoworldReplayFrame` posts `{coworld_id, replay_uri}` to `/v2/coworlds/replays/session`.
+3. `routes/coworld_routes.py` loads the Coworld row, validates the stored manifest, and calls
+   `create_coworld_replay_session`.
+4. `job_runner/dispatcher.py` creates a short-lived Kubernetes Job named `coworld-replay-<session-id>`. The job runs
+   only `manifest.game.runnable` and sets `COGAME_LOAD_REPLAY_URI=<replay-uri>`.
+5. The dispatcher creates a Service and Ingress for the game container's HTTP port and returns
+   `<scheme>://coworld-replay-<session-id>.<COWORLD_REPLAY_DOMAIN>/replay`.
+6. The frontend embeds that returned URL in an iframe and also exposes a direct link to the container viewer.
+
+Replay sessions do not create the normal Coworld episode runner shape. There is no `coworld-init-config` container, no
+coordinator worker, no player pods, no shared workdir, and no replay presigning. The replay file is expected to already
+be publicly readable, and the game container fetches it directly from `COGAME_LOAD_REPLAY_URI`. Replay files carry the
+recorded episode data; the manifest is needed only to identify and run the game viewer that understands that replay.
+
+Session lifetime and routing are controlled by dispatcher config:
+
+- `COWORLD_REPLAY_SESSION_TTL_SECONDS` caps how long the replay Job can run.
+- `COWORLD_REPLAY_DOMAIN`, `COWORLD_REPLAY_SCHEME`, `COWORLD_REPLAY_PUBLIC_PORT`, and
+  `COWORLD_REPLAY_INGRESS_CLASS_NAME` define the returned viewer URL and ingress class.
+- Replay Service and Ingress resources have owner references to the replay Job, so Kubernetes garbage collection removes
+  them after the Job is cleaned up.
+- Production currently uses the existing wildcard DNS/ingress domain. A future branded domain should be a wildcard such
+  as `*.replays.softmax.com`, not a one-off host per replay.
+
+Episode details also show the equivalent `uv run cogames coworld replay <coworld-id> <replay-uri>` command for running
+the same replay locally. The local path downloads the public Coworld manifest and materializes the replay artifact on the
+developer machine instead of creating a hosted Kubernetes replay session.
 
 ## Commissioners
 
