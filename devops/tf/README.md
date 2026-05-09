@@ -1,70 +1,32 @@
-# How to use Spacelift to manage Terraform
+# devops/tf
 
-OpenTofu (Terraform) configs are managed by [Spacelift](https://spacelift.io/).
+Each directory here is an OpenTofu (Terraform) stack. Most are managed by Spacelift; `*-bootstrap` directories are not (see below).
 
-This directory contains [stacks](https://docs.spacelift.io/concepts/stack/creating-a-stack): Terraform configurations
-for different parts of the infrastructure.
+# Spacelift
 
-Note that `spacelift` stack configures Spacelift, but not the individual stacks in it (see `spacelift/README.md` for
-details).
+## Workflow
 
-## Common workflow
+1. Update terraform files, push a PR.
+2. Check the planned changes in GitHub checks (under **spacelift.io** section).
+3. Apply the stack from the PR run (promote the planned run in Spacelift or click **Deploy** on the GitHub check).
+4. Merge the PR.
 
-Terraform works in two stages: first, `plan`, and then `apply`. Planning is relatively safe, so it can be done
-automatically, or even locally without pushing to the repo.
-
-Applying should ideally happen only from the `main` branch, but see below for the possible loopholes.
-
-General workflow:
-
-1. Update terraform files
-2. Register new stacks in Spacelift if necessary
-3. Push changes to GitHub and open a PR
-4. Check the planned changes in Spacelift or GitHub checks (under **spacelift.io** section)
-5. Apply the changes - use one of the approaches described below
+For faster iteration, use `spacectl stack local-preview` (requires **Local Preview** enabled in stack settings).
 
 ## Creating new stacks
 
-- Read **Creating a stack** in the [Spacelift docs](https://docs.spacelift.io/concepts/stack/creating-a-stack).
-- Use the latest OpenTofu instead of Terraform.
-- If the stack includes AWS resources, don't forget to "Attach cloud" during stack creation, or later in **Stack
-  Settings → Integrations**.
-- (Optional) Enable **Local Preview** under **Stack Settings → Behavior** for faster iteration.
+- Register the stack in Spacelift using the latest OpenTofu.
+- If the stack includes AWS resources, attach the cloud integration (**Stack Settings → Integrations**).
+- Enable **Local Preview** and **Allow run promotion** under **Stack Settings → Behavior**.
 
-When working on a PR that adds a new stack, you can enable **Run Promotion** (see
-[Applying without merging](#applying-without-merging) below) and iterate on it before the PR is merged.
+# Bootstrap stacks
 
-## Previewing plans without pushing to GitHub
-
-You can preview changes without pushing anything:
+Directories named `*-bootstrap` are not managed by Spacelift. They are applied manually with local state:
 
 ```bash
-spacectl stack local-preview
+cd devops/tf/<name>-bootstrap
+tofu init
+tofu apply
 ```
 
-This sends your local changes to Spacelift and shows the planned diff.
-
-**Enable local preview** option must be enabled in stack settings for this to work.
-
-It's not possible to apply the stack locally without pushing to the repo.
-
-## Applying changes
-
-### Careful approach - applying from `main` manually
-
-1. Iterate on the PR until the plan looks good.
-2. Merge the PR.
-3. Go to the stack in Spacelift and apply the latest `main` run.
-
-### Automatic approach - applying from `main` on merge
-
-1. Enable **Autodeploy** in the stack's settings (once).
-2. Merge the PR.
-
-### Applying without merging
-
-Use sparingly - this makes `main` drift from deployed state, but is handy for quick tests:
-
-1. Enable **Allow run promotion** in the stack's settings.
-2. Push changes to the PR.
-3. In Spacelift (or the GitHub check), find the planned run and click **Promote** (or **Deploy** on GitHub).
+This is a hack (state lives on whoever's machine ran it last), but it's how we bootstrap resources that Spacelift itself depends on. TODO - move to Control Tower or store state on S3, check Asana.
