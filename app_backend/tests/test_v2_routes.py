@@ -959,28 +959,6 @@ def test_v2_external_users_only_see_public_league_uploads(
     )
     assert private_submission.status_code == 200, private_submission.text
 
-    public_membership = test_client.post(
-        "/v2/league-policy-memberships",
-        headers=softmax_headers,
-        json={
-            "league_id": public_graph["league_id"],
-            "division_id": public_graph["division_id"],
-            "policy_version_id": seeded_v2_dependencies["policy_version_id"],
-        },
-    )
-    assert public_membership.status_code == 200, public_membership.text
-
-    private_membership = test_client.post(
-        "/v2/league-policy-memberships",
-        headers=softmax_headers,
-        json={
-            "league_id": private_graph["league_id"],
-            "division_id": private_graph["division_id"],
-            "policy_version_id": private_policy["policy_version_id"],
-        },
-    )
-    assert private_membership.status_code == 200, private_membership.text
-
     external_headers = get_user_headers(
         AuthContext(id="debug_user_id", email="external@example.com", is_softmax_team_member=False)
     )
@@ -1510,31 +1488,20 @@ def test_v2_league_policy_membership_and_episode_request_flow(
     assert submission_response.status_code == 200, submission_response.text
     submission = submission_response.json()
     assert submission["id"].startswith("sub_")
+    assert submission["status"] == "placed"
     assert submission["player"]["id"] == seeded_v2_dependencies["player_id"]
-
-    membership_response = test_client.post(
-        "/v2/league-policy-memberships",
-        headers=softmax_headers,
-        json={
-            "league_id": graph["league_id"],
-            "division_id": graph["division_id"],
-            "policy_version_id": seeded_v2_dependencies["policy_version_id"],
-            "notes": "initial membership",
-        },
-    )
-    assert membership_response.status_code == 200, membership_response.text
-    membership = membership_response.json()
-    assert membership["id"].startswith("lpm_")
-    assert membership["is_champion"] is True
-    assert membership["start_time"] is not None
-    assert membership["end_time"] is None
+    assert submission["league_policy_membership_id"].startswith("lpm_")
 
     memberships_response = test_client.get(
         f"/v2/league-policy-memberships?league_id={graph['league_id']}&active_only=true",
         headers=softmax_headers,
     )
     assert memberships_response.status_code == 200
-    assert memberships_response.json()[0]["id"] == membership["id"]
+    membership = memberships_response.json()[0]
+    assert membership["id"] == submission["league_policy_membership_id"]
+    assert membership["is_champion"] is True
+    assert membership["start_time"] is not None
+    assert membership["end_time"] is None
 
     episode_request_response = test_client.post(
         "/v2/episode-requests",
@@ -1864,13 +1831,19 @@ def test_v2_coworld_league_entry_accepts_container_image_policy(
     )
     assert submission_response.status_code == 200, submission_response.text
 
+    second_policy_version = asyncio.run(
+        _create_container_image_policy_version_for_existing_player(
+            "debug_user_id",
+            seeded_v2_dependencies["player_id"],
+        )
+    )
     membership_response = test_client.post(
         "/v2/league-policy-memberships",
         headers=softmax_headers,
         json={
             "league_id": graph["league_id"],
             "division_id": graph["division_id"],
-            "policy_version_id": policy_version["policy_version_id"],
+            "policy_version_id": second_policy_version["policy_version_id"],
         },
     )
     assert membership_response.status_code == 200, membership_response.text
@@ -2121,6 +2094,12 @@ def test_v2_league_submission_auto_binds_unbound_policy_to_default_player(
         },
     )
     assert second_league.status_code == 200, second_league.text
+    second_division = test_client.post(
+        "/v2/divisions",
+        headers=softmax_headers,
+        json={"league_id": second_league.json()["id"], "name": "Second Alpha", "level": 1},
+    )
+    assert second_division.status_code == 200, second_division.text
     second_submission_response = test_client.post(
         "/v2/league-submissions",
         headers=softmax_headers,
@@ -3024,6 +3003,153 @@ def test_v2_manual_league_policy_membership_allows_multiple_active_policies_per_
     assert [row["id"] for row in champion_rows] == [second_membership["id"]]
 
 
+def test_v2_league_submission_limits_user_to_two_active_players_per_league(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(
+        test_client,
+        softmax_headers,
+        seeded_v2_dependencies["env_config_id"],
+        league_public=True,
+    )
+    second_policy = asyncio.run(_create_policy_version("debug_user_id"))
+    third_policy = asyncio.run(_create_policy_version("debug_user_id"))
+    policies = [
+        {
+            "player_id": seeded_v2_dependencies["player_id"],
+            "policy_version_id": seeded_v2_dependencies["policy_version_id"],
+        },
+        second_policy,
+        third_policy,
+    ]
+
+    for policy in policies:
+        response = test_client.post(
+            "/v2/league-submissions",
+            headers=softmax_headers,
+            json={
+                "league_id": graph["league_id"],
+                "policy_version_id": policy["policy_version_id"],
+                "player_id": policy["player_id"],
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "placed"
+
+    active_response = test_client.get(
+        f"/v2/league-policy-memberships?league_id={graph['league_id']}&active_only=true",
+        headers=softmax_headers,
+    )
+    assert active_response.status_code == 200, active_response.text
+    active_rows = active_response.json()
+    assert {row["player"]["id"] for row in active_rows} == {
+        second_policy["player_id"],
+        third_policy["player_id"],
+    }
+    assert all(row["is_champion"] for row in active_rows)
+
+    first_policy_memberships = test_client.get(
+        f"/v2/league-policy-memberships?policy_version_id={seeded_v2_dependencies['policy_version_id']}",
+        headers=softmax_headers,
+    )
+    assert first_policy_memberships.status_code == 200, first_policy_memberships.text
+    first_membership = first_policy_memberships.json()[0]
+    assert first_membership["is_active"] is False
+    assert first_membership["is_champion"] is False
+    assert first_membership["end_time"] is not None
+
+    round_response = test_client.post(
+        "/v2/rounds",
+        headers=softmax_headers,
+        json={
+            "division_id": graph["division_id"],
+            "execution_backend": "mock",
+            "round_config": {
+                "mod_id": graph["mod_id"],
+                "seed": 17,
+                "assignments": [0, 1, 0, 1],
+            },
+        },
+    )
+    assert round_response.status_code == 200, round_response.text
+    asyncio.run(run_round_runner_once())
+
+    detail_response = test_client.get(f"/v2/rounds/{round_response.json()['id']}", headers=softmax_headers)
+    assert detail_response.status_code == 200, detail_response.text
+    assert {result["policy_version"]["id"] for result in detail_response.json()["results"]} == {
+        second_policy["policy_version_id"],
+        third_policy["policy_version_id"],
+    }
+
+
+def test_v2_champion_patch_enforces_two_active_players_per_user_per_league(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    second_policy = asyncio.run(_create_policy_version("debug_user_id"))
+    third_policy = asyncio.run(_create_policy_version("debug_user_id"))
+
+    for policy in [
+        {
+            "player_id": seeded_v2_dependencies["player_id"],
+            "policy_version_id": seeded_v2_dependencies["policy_version_id"],
+        },
+        second_policy,
+    ]:
+        response = test_client.post(
+            "/v2/league-policy-memberships",
+            headers=softmax_headers,
+            json={
+                "league_id": graph["league_id"],
+                "division_id": graph["division_id"],
+                "policy_version_id": policy["policy_version_id"],
+            },
+        )
+        assert response.status_code == 200, response.text
+
+    async def insert_third_bench_membership() -> str:
+        async with db_session() as session:
+            league = (await session.execute(select(League).where(League.league_id == graph["league_id"]))).scalar_one()
+            division = (
+                await session.execute(select(Division).where(Division.division_id == graph["division_id"]))
+            ).scalar_one()
+            membership = LeaguePolicyMembership(
+                league_id=league.id,
+                division_id=division.id,
+                policy_version_id=UUID(third_policy["policy_version_id"]),
+                player_id=PlayerId.validate(third_policy["player_id"]),
+                is_active=True,
+                is_champion=False,
+                start_time=datetime.now(UTC),
+            )
+            session.add(membership)
+            await session.flush()
+            return str(membership.league_policy_membership_id)
+
+    third_membership_id = asyncio.run(insert_third_bench_membership())
+    response = test_client.patch(
+        f"/v2/league-policy-memberships/{third_membership_id}",
+        headers=softmax_headers,
+        json={"is_champion": True},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["is_champion"] is True
+
+    active_response = test_client.get(
+        f"/v2/league-policy-memberships?league_id={graph['league_id']}&active_only=true",
+        headers=softmax_headers,
+    )
+    assert active_response.status_code == 200, active_response.text
+    assert {row["player"]["id"] for row in active_response.json()} == {
+        second_policy["player_id"],
+        third_policy["player_id"],
+    }
+
+
 def test_v2_league_policy_membership_records_active_periods(
     test_client: TestClient,
     softmax_headers: dict[str, str],
@@ -3329,7 +3455,7 @@ def test_v2_episode_request_runtime_scores_use_persisted_metrics_for_legacy_attr
     assert [score.model_dump() for score in runtime.scores] == [{"policy_version_id": policy_version_id, "score": 2.0}]
 
 
-def test_v2_submission_processor_places_submission_in_division(
+def test_v2_league_submission_immediately_places_membership_in_division(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
@@ -3365,9 +3491,11 @@ def test_v2_submission_processor_places_submission_in_division(
         },
     )
     assert submission.status_code == 200, submission.text
+    assert submission.json()["status"] == "placed"
+    assert submission.json()["league_policy_membership_id"].startswith("lpm_")
 
     processed = asyncio.run(run_submission_processor_once())
-    assert processed == 1
+    assert processed == 0
 
     memberships = test_client.get(
         f"/v2/league-policy-memberships?league_id={league_id}&active_only=true",
@@ -3443,17 +3571,6 @@ def test_v2_mock_round_runner_is_deterministic_and_persists_round_detail(
             json={"league_id": graph["league_id"], "policy_version_id": policy_version_id},
         )
         assert submission_response.status_code == 200, submission_response.text
-
-        membership_response = test_client.post(
-            "/v2/league-policy-memberships",
-            headers=softmax_headers,
-            json={
-                "league_id": graph["league_id"],
-                "division_id": graph["division_id"],
-                "policy_version_id": policy_version_id,
-            },
-        )
-        assert membership_response.status_code == 200, membership_response.text
 
     submit_and_place(seeded_v2_dependencies["policy_version_id"], softmax_headers)
     submit_and_place(second_policy["policy_version_id"], second_headers)
@@ -3779,17 +3896,6 @@ def test_v2_mock_round_runner_recovers_after_recording_episode_before_completion
         )
         assert submission_response.status_code == 200, submission_response.text
 
-        membership_response = test_client.post(
-            "/v2/league-policy-memberships",
-            headers=softmax_headers,
-            json={
-                "league_id": graph["league_id"],
-                "division_id": graph["division_id"],
-                "policy_version_id": policy_version_id,
-            },
-        )
-        assert membership_response.status_code == 200, membership_response.text
-
     round_response = test_client.post(
         "/v2/rounds",
         headers=softmax_headers,
@@ -3870,11 +3976,9 @@ def test_v2_multi_stage_round_only_advances_non_eliminated_entries(
         league_public=True,
     )
     extra_policies = [(seeded_v2_dependencies["policy_version_id"], softmax_headers)]
-    for _ in range(5):
-        policy = asyncio.run(_create_policy_version("debug_user_id"))
-        extra_policies.append(
-            (policy["policy_version_id"], _login_player_headers(test_client, softmax_headers, policy["player_id"]))
-        )
+    for owner_index in range(5):
+        policy = asyncio.run(_create_policy_version(f"v2-stage-user-{owner_index}"))
+        extra_policies.append((policy["policy_version_id"], softmax_headers))
 
     for policy_version_id, submission_headers in extra_policies:
         submission_response = test_client.post(
@@ -3883,17 +3987,6 @@ def test_v2_multi_stage_round_only_advances_non_eliminated_entries(
             json={"league_id": graph["league_id"], "policy_version_id": policy_version_id},
         )
         assert submission_response.status_code == 200, submission_response.text
-
-        membership_response = test_client.post(
-            "/v2/league-policy-memberships",
-            headers=softmax_headers,
-            json={
-                "league_id": graph["league_id"],
-                "division_id": graph["division_id"],
-                "policy_version_id": policy_version_id,
-            },
-        )
-        assert membership_response.status_code == 200, membership_response.text
 
     round_response = test_client.post(
         "/v2/rounds",
@@ -4009,17 +4102,6 @@ def test_v2_dispatch_round_runner_reuses_persisted_episode_requests(
         )
         assert submission_response.status_code == 200, submission_response.text
 
-        membership_response = test_client.post(
-            "/v2/league-policy-memberships",
-            headers=softmax_headers,
-            json={
-                "league_id": graph["league_id"],
-                "division_id": graph["division_id"],
-                "policy_version_id": policy_version_id,
-            },
-        )
-        assert membership_response.status_code == 200, membership_response.text
-
     submit_and_place(seeded_v2_dependencies["policy_version_id"], softmax_headers)
     submit_and_place(second_policy["policy_version_id"], second_headers)
 
@@ -4110,17 +4192,6 @@ def test_v2_dispatch_round_runner_creates_jobs_and_aggregates_completed_episodes
             json={"league_id": graph["league_id"], "policy_version_id": policy_version_id},
         )
         assert submission_response.status_code == 200, submission_response.text
-
-        membership_response = test_client.post(
-            "/v2/league-policy-memberships",
-            headers=softmax_headers,
-            json={
-                "league_id": graph["league_id"],
-                "division_id": graph["division_id"],
-                "policy_version_id": policy_version_id,
-            },
-        )
-        assert membership_response.status_code == 200, membership_response.text
 
     submit_and_place(seeded_v2_dependencies["policy_version_id"], softmax_headers)
     submit_and_place(second_policy["policy_version_id"], second_headers)

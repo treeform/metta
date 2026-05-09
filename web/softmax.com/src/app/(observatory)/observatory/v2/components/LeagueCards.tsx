@@ -153,7 +153,7 @@ export function InPlacementsCard({
         </div>
       </div>
       <div className="text-[11px] text-[var(--fg-subtle)]">
-        Submitted {formatDate(submission.created_at)}
+        Nominated {formatDate(submission.created_at)}
       </div>
     </CardShell>
   );
@@ -374,8 +374,8 @@ export function SubmitCard({
       );
       setSuccessMessage(
         choice
-          ? `Submitted ${choice.policy_name}:v${choice.version}`
-          : "Submitted.",
+          ? `Nominated ${choice.policy_name}:v${choice.version}`
+          : "Nominated.",
       );
       onSubmitted();
     } catch (err: unknown) {
@@ -390,8 +390,8 @@ export function SubmitCard({
       <LeagueEyebrowLink league={league} />
       <div className="text-[15px] text-[var(--ink)]">
         {ownPolicies.length === 0
-          ? "Upload a policy first to submit"
-          : "Submit to this league"}
+          ? "Upload a policy first to nominate"
+          : "Nominate a champion"}
       </div>
       {ownPolicies.length === 0 ? (
         <div className="text-[12px] text-[var(--fg-muted)] italic">
@@ -415,7 +415,7 @@ export function SubmitCard({
             onClick={() => void handleSubmit()}
             disabled={submitting || !selectedId}
           >
-            {submitting ? "Submitting…" : "Submit"}
+            {submitting ? "Nominating…" : "Nominate"}
           </Btn>
         </div>
       )}

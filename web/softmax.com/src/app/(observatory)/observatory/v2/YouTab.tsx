@@ -570,11 +570,11 @@ function AvailableLeagueRow({
           onClick={() => void handleEnter()}
           className="shrink-0 rounded border border-[var(--accent-strong)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-strong)] transition-colors hover:bg-[var(--accent-strong)] hover:text-white disabled:opacity-50"
         >
-          {submitting ? "…" : "Enter"}
+          {submitting ? "…" : "Nominate"}
         </button>
       ) : (
         <span className="text-[11px] text-[var(--fg-muted)] italic">
-          No champion policy
+          No policy
         </span>
       )}
     </div>

@@ -1,15 +1,17 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 # SQLModel query fields are typed as plain Python values, which causes false positives
 # on join()/where()/order_by() expressions in query-heavy modules.
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from metta.app_backend.models.players import PlayerId
+from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.v2.events import record_league_policy_membership_placed_event
 from metta.app_backend.v2.models import (
@@ -19,6 +21,8 @@ from metta.app_backend.v2.models import (
     LeagueSubmission,
     LeagueSubmissionStatus,
 )
+
+MAX_ACTIVE_PLAYERS_PER_USER_PER_LEAGUE = 2
 
 
 async def policy_version_has_active_league_policy_membership(
@@ -34,6 +38,82 @@ async def policy_version_has_active_league_policy_membership(
         .limit(1)
     )
     return result.scalar_one_or_none() is not None
+
+
+def select_league_submission_division(league: League, divisions: Sequence[Division]) -> Division | None:
+    config = league.commissioner_config or {}
+    default_name = config.get("default_division_name")
+    if default_name:
+        division = next((division for division in divisions if division.name == default_name), None)
+        if division is not None:
+            return division
+    return min(divisions, key=lambda division: division.level, default=None)
+
+
+async def _player_owner_user_id(session: AsyncSession, player_id: PlayerId) -> str:
+    return (await session.execute(select(Player.owner_user_id).where(Player.player_id == player_id))).scalar_one()
+
+
+async def _lock_league_owner_player_slots(session: AsyncSession, *, league_id: UUID, owner_user_id: str) -> None:
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
+        {"lock_key": f"v2-league-player-slots:{league_id}:{owner_user_id}"},
+    )
+
+
+async def _enforce_active_player_limit(
+    session: AsyncSession,
+    *,
+    league_id: UUID,
+    owner_user_id: str,
+    keep_player_id: PlayerId,
+) -> None:
+    active_memberships = (
+        (
+            await session.execute(
+                select(LeaguePolicyMembership)
+                .join(Player, Player.player_id == LeaguePolicyMembership.player_id)
+                .where(LeaguePolicyMembership.league_id == league_id)
+                .where(Player.owner_user_id == owner_user_id)
+                .where(LeaguePolicyMembership.is_active.is_(True))
+                .order_by(
+                    LeaguePolicyMembership.start_time.desc(),
+                    LeaguePolicyMembership.created_at.desc(),
+                )
+                .with_for_update()
+            )
+        )
+        .scalars()
+        .all()
+    )
+    keep_player_ids = {keep_player_id}
+    end_time = None
+    for membership in active_memberships:
+        assert membership.player_id is not None, f"LeaguePolicyMembership {membership.id} is missing player_id"
+        if membership.player_id in keep_player_ids:
+            continue
+        if len(keep_player_ids) < MAX_ACTIVE_PLAYERS_PER_USER_PER_LEAGUE:
+            keep_player_ids.add(membership.player_id)
+            continue
+        end_time = end_time or datetime.now(UTC)
+        membership.is_active = False
+        membership.is_champion = False
+        membership.end_time = end_time
+
+
+async def enforce_league_player_limit_for_membership(
+    session: AsyncSession,
+    membership: LeaguePolicyMembership,
+) -> None:
+    assert membership.player_id is not None, f"LeaguePolicyMembership {membership.id} is missing player_id"
+    owner_user_id = await _player_owner_user_id(session, membership.player_id)
+    await _lock_league_owner_player_slots(session, league_id=membership.league_id, owner_user_id=owner_user_id)
+    await _enforce_active_player_limit(
+        session,
+        league_id=membership.league_id,
+        owner_user_id=owner_user_id,
+        keep_player_id=membership.player_id,
+    )
 
 
 async def _demote_other_active_champions(
@@ -67,6 +147,8 @@ async def promote_league_policy_membership_to_champion(
     membership: LeaguePolicyMembership,
 ) -> None:
     assert membership.player_id is not None, f"LeaguePolicyMembership {membership.id} is missing player_id"
+    owner_user_id = await _player_owner_user_id(session, membership.player_id)
+    await _lock_league_owner_player_slots(session, league_id=membership.league_id, owner_user_id=owner_user_id)
     await _demote_other_active_champions(
         session,
         league_id=membership.league_id,
@@ -75,6 +157,13 @@ async def promote_league_policy_membership_to_champion(
     )
     await session.flush()
     membership.is_champion = True
+    await session.flush()
+    await _enforce_active_player_limit(
+        session,
+        league_id=membership.league_id,
+        owner_user_id=owner_user_id,
+        keep_player_id=membership.player_id,
+    )
 
 
 async def create_league_policy_membership(
@@ -123,6 +212,8 @@ async def create_league_policy_membership(
 
     if is_champion:
         await promote_league_policy_membership_to_champion(session, membership)
+    else:
+        await enforce_league_player_limit_for_membership(session, membership)
 
     if submission is not None:
         submission_in_session = await session.get(LeagueSubmission, submission.id)

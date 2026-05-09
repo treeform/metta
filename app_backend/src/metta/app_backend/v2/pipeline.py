@@ -71,6 +71,7 @@ from metta.app_backend.v2.league_policy_memberships import (
     create_league_policy_membership,
     move_membership_to_division,
     policy_version_has_active_league_policy_membership,
+    select_league_submission_division,
 )
 from metta.app_backend.v2.models import (
     Division,
@@ -326,12 +327,8 @@ async def _process_submission(submission_id: UUID) -> bool:
             submission.notes = "league has no divisions"
             return True
 
-        default_name = config.get("default_division_name")
-        division = None
-        if default_name:
-            division = next((d for d in divisions if d.name == default_name), None)
-        if division is None:
-            division = min(divisions, key=lambda d: d.level)
+        division = select_league_submission_division(league, divisions)
+        assert division is not None, "division list was checked above"
         league_internal_id = league.id
         division_internal_id = division.id
         division_name = division.name

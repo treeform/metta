@@ -13,6 +13,7 @@ from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
 from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import PolicyVersion
+from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.queries.player_queries import get_or_create_default_player
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.v2.api_types import (
@@ -21,8 +22,12 @@ from metta.app_backend.v2.api_types import (
     V2LeagueVisibilitySettings,
     V2UpdateLeagueVisibilityRequest,
 )
-from metta.app_backend.v2.commissioners import is_registered_commissioner
-from metta.app_backend.v2.league_policy_memberships import policy_version_has_active_league_policy_membership
+from metta.app_backend.v2.commissioners import RoundSchedulingConfig, is_registered_commissioner
+from metta.app_backend.v2.league_policy_memberships import (
+    create_league_policy_membership,
+    policy_version_has_active_league_policy_membership,
+    select_league_submission_division,
+)
 from metta.app_backend.v2.models import (
     Division,
     DivisionLadderEntryPublic,
@@ -34,6 +39,7 @@ from metta.app_backend.v2.models import (
     LeaguePublic,
     LeagueSubmission,
     LeagueSubmissionPublic,
+    LeagueSubmissionStatus,
     Mod,
 )
 from metta.app_backend.v2.routes._shared import (
@@ -93,7 +99,8 @@ async def _submission_player_id(
         if not user.is_softmax_team_member:
             raise HTTPException(status_code=403, detail="Cannot submit another user's policy version")
         policy_owner = AuthContext(id=policy_owner_user_id, email="", subject_id=policy_owner_user_id)
-        return (await get_or_create_default_player(session, policy_owner)).player_id
+        player = await get_or_create_default_player(session, policy_owner)
+        return PlayerId.validate(f"{PlayerId.prefix}{player.id}")
 
     if user.is_player:
         player_id = authenticated_player_id(user)
@@ -111,7 +118,17 @@ async def _submission_player_id(
         )
         return (await load_scalar_or_404(session, player_stmt, "Player", requested_player_id)).player_id
 
-    return (await get_or_create_default_player(session, user)).player_id
+    player = await get_or_create_default_player(session, user)
+    return PlayerId.validate(f"{PlayerId.prefix}{player.id}")
+
+
+async def _requires_submission_processor(session, league: League) -> bool:
+    env_config_ids = RoundSchedulingConfig.model_validate(league.commissioner_config or {}).env_config_ids()
+    if not env_config_ids:
+        return False
+
+    env_config = await session.get(MettagridEnvConfig, env_config_ids[0])
+    return env_config is None or env_config.game_engine == "coworld"
 
 
 @router.get("/leagues", response_model=list[LeaguePublic])
@@ -318,5 +335,30 @@ async def create_league_submission(
             notes=request.notes,
         )
         session.add(submission)
+        if (league.commissioner_config or {}).get("reject_submissions"):
+            submission.status = LeagueSubmissionStatus.rejected
+            submission.notes = "league is configured to reject submissions"
+        elif not await _requires_submission_processor(session, league):
+            divisions = (
+                (
+                    await session.execute(
+                        select(Division).where(Division.league_id == league.id).order_by(Division.level)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            division = select_league_submission_division(league, divisions)
+            if division is None:
+                raise HTTPException(status_code=400, detail="league has no divisions")
+            await session.flush()
+            await create_league_policy_membership(
+                session=session,
+                league=league,
+                division=division,
+                policy_version=policy_version,
+                submission=submission,
+                is_champion=True,
+            )
         await session.commit()
         return await _load_submission(session, submission.id)

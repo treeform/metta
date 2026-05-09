@@ -184,9 +184,11 @@ def test_reject_submissions_config(
         },
     )
     assert submission.status_code == 200, submission.text
+    assert submission.json()["status"] == "rejected"
+    assert submission.json()["notes"] == "league is configured to reject submissions"
 
     processed = asyncio.run(run_submission_processor_once())
-    assert processed == 1
+    assert processed == 0
 
     memberships = test_client.get(
         f"/v2/league-policy-memberships?league_id={graph['league_id']}&active_only=true",
