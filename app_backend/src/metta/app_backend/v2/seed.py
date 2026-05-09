@@ -5,11 +5,12 @@ import hashlib
 import json
 import logging
 import re
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlmodel import col, select
 
 from cogames.coworld.manifest_validation import validate_coworld_manifest_game_configs
@@ -23,11 +24,11 @@ from metta.app_backend.v2.models import (
     Division,
     Game,
     League,
+    LeaguePolicyMembership,
     Mod,
     ModEnvConfig,
 )
 from metta.common.compat_version import get_compat_version
-from mettagrid.config.bitworld_config import BitWorldEnvConfig
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 
@@ -76,12 +77,7 @@ class GameSeedSpec(SeedBase):
     leagues: tuple[LeagueSeedSpec, ...]
 
 
-BITWORLD_AMONG_THEM_GAME_NAME = "among_them"
-BITWORLD_AMONG_THEM_GAME_ENGINE = "bitworld"
-BITWORLD_AMONG_THEM_PLAYER_COUNT = 8
-BITWORLD_AMONG_THEM_IMPOSTER_COUNT = 2
-BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME = "bitworld_among_them_8p_2imposters"
-SEEDED_COWORLD_NAMES = frozenset({"paintarena"})
+SEEDED_COWORLD_NAMES = frozenset({"among_them", "paintarena"})
 _ENV_CONFIG_SLUG_RE = re.compile(r"[^a-z0-9_]+")
 
 BASE_SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
@@ -163,75 +159,6 @@ BASE_SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
                     DivisionSeedSpec(name="Bronze", level=1, description="Bronze division"),
                     DivisionSeedSpec(name="Silver", level=2, description="Silver division"),
                 ),
-            ),
-        ),
-    ),
-    GameSeedSpec(
-        slug="among-them",
-        name="Among Them",
-        description="Internal BitWorld social deduction tournament.",
-        mods=(
-            ModSeedSpec(
-                slug="among-them",
-                name="Among Them",
-                description="8-player, 2-imposter BitWorld Among Them self-play.",
-                env_configs=(BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME,),
-            ),
-        ),
-        leagues=(
-            LeagueSeedSpec(
-                slug="among-them-internal",
-                name="Among Them Internal",
-                description="Internal Among Them practice league with auto-scheduled champion rounds.",
-                mod_slug="among-them",
-                commissioner_key="auto",
-                public=True,
-                commissioner_config={
-                    "default_env_config_name": BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME,
-                    "default_execution_backend": "dispatch",
-                    "minimum_champions": 8,
-                    "schedule_interval_minutes": 30,
-                    "stages": [
-                        {"label": "Play-ins", "num_episodes": 1, "min_episodes_per_entrant": 3, "top_k": 8},
-                        {"label": "Final", "num_episodes": 5},
-                    ],
-                },
-                rules={
-                    "division_leaderboard": {
-                        "score": "mean_round_score",
-                        "rounds": "completed_round_appearances",
-                        "tiebreaker": "best_single_round_rank",
-                    }
-                },
-                divisions=(DivisionSeedSpec(name="Practice", level=1, description="Internal practice division"),),
-            ),
-            LeagueSeedSpec(
-                slug="among-them-daily",
-                name="Among Them Daily",
-                description=(
-                    "Daily Among Them league with 30-minute rounds and standings over the rolling 48-round day."
-                ),
-                mod_slug="among-them",
-                commissioner_key="auto",
-                public=True,
-                commissioner_config={
-                    "default_env_config_name": BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME,
-                    "default_execution_backend": "dispatch",
-                    "minimum_champions": 8,
-                    "schedule_interval_minutes": 30,
-                    "stages": [
-                        {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
-                    ],
-                },
-                rules={
-                    "division_leaderboard": {
-                        "score": "mean_round_score",
-                        "rounds": "completed_round_appearances",
-                        "window_rounds": DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW,
-                        "tiebreaker": "best_single_round_rank",
-                    }
-                },
-                divisions=(DivisionSeedSpec(name="Daily", level=1, description="Rolling daily Among Them division"),),
             ),
         ),
     ),
@@ -376,20 +303,6 @@ def _coworld_env_config_payload(spec_name: str, coworld: CoworldSeedInfo) -> tup
 
 
 def _env_config_payload(spec_name: str, coworlds: dict[str, CoworldSeedInfo]) -> tuple[dict[str, Any], str, int]:
-    if spec_name == BITWORLD_AMONG_THEM_PRACTICE_ENV_NAME:
-        env = BitWorldEnvConfig(
-            game_name=BITWORLD_AMONG_THEM_GAME_NAME,
-            label="bitworld_among_them",
-            seed=0,
-            num_players=BITWORLD_AMONG_THEM_PLAYER_COUNT,
-            server_config={
-                "imposterCount": BITWORLD_AMONG_THEM_IMPOSTER_COUNT,
-                "tasksPerPlayer": 8,
-                "imposterCooldownTicks": 1200,
-                "voteTimerTicks": 600,
-            },
-        )
-        return env.model_dump(mode="json"), BITWORLD_AMONG_THEM_GAME_ENGINE, BITWORLD_AMONG_THEM_PLAYER_COUNT
     if coworld := _coworld_for_env_config(spec_name, coworlds):
         return _coworld_env_config_payload(spec_name, coworld)
 
@@ -598,6 +511,9 @@ async def _ensure_leagues(
             )
 
             if existing:
+                league_backend_changed = (
+                    existing.mod_id != expected_mod_id or existing.coworld_name != league_spec.coworld_name
+                )
                 if existing.game_id != game_id:
                     existing.game_id = game_id
                 if existing.mod_id != expected_mod_id:
@@ -614,6 +530,15 @@ async def _ensure_leagues(
                     existing.commissioner_config = commissioner_config
                 if existing.rules != league_spec.rules:
                     existing.rules = league_spec.rules
+                if league_backend_changed:
+                    await session.execute(
+                        update(LeaguePolicyMembership)
+                        .where(
+                            LeaguePolicyMembership.league_id == existing.id,
+                            col(LeaguePolicyMembership.is_active).is_(True),
+                        )
+                        .values(is_active=False, end_time=datetime.now(UTC))
+                    )
                 league_id = existing.id
             else:
                 league = League(

@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import json
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -318,6 +319,91 @@ async def _create_coworld_env_config() -> str:
         return str(env_config.id)
 
 
+def _among_them_coworld_manifest() -> dict[str, Any]:
+    player_names = [f"Player {index}" for index in range(8)]
+    game_config = {"imposter_count": 2, "player_names": player_names}
+    return {
+        "game": {
+            "name": "Among Them",
+            "version": "0.1.0",
+            "description": "Among Them Coworld social deduction tournament.",
+            "owner": "cogames@softmax.com",
+            "runnable": {"type": "game", "image": "amongthem-game:latest"},
+            "config_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["tokens", "imposter_count", "player_names"],
+                "properties": {
+                    "tokens": {
+                        "type": "array",
+                        "minItems": 8,
+                        "maxItems": 8,
+                        "items": {"type": "string", "minLength": 1},
+                    },
+                    "imposter_count": {"type": "integer"},
+                    "player_names": {
+                        "type": "array",
+                        "minItems": 8,
+                        "maxItems": 8,
+                        "items": {"type": "string"},
+                    },
+                },
+            },
+            "results_schema": {},
+            "protocols": {"player": "player docs", "global": "global docs"},
+        },
+        "player": [
+            {
+                "id": "baseline",
+                "name": "Baseline",
+                "type": "player",
+                "image": "amongthem-player:latest",
+                "description": "Baseline player",
+            }
+        ],
+        "variants": [
+            {
+                "id": "certification-smoke",
+                "name": "Certification Smoke",
+                "game_config": game_config,
+                "description": "Certification smoke test.",
+            },
+        ],
+        "certification": {
+            "game_config": game_config,
+            "players": [{"player_id": "baseline"} for _ in range(8)],
+        },
+    }
+
+
+async def _insert_among_them_seed_coworld() -> str:
+    async with db_session() as session:
+        coworld = Coworld(
+            user_id="debug_user_id",
+            name="among_them",
+            version="0.1.0",
+            manifest=_among_them_coworld_manifest(),
+            manifest_hash=f"sha256:{uuid4().hex}",
+            size_bytes=1000,
+        )
+        session.add(coworld)
+        await session.flush()
+        coworld_id = str(coworld.coworld_id)
+        await session.commit()
+    return coworld_id
+
+
+async def _create_container_image_policy_version(owner_user_id: str) -> dict[str, str]:
+    async with db_session() as session:
+        player = Player(owner_user_id=owner_user_id, name=f"v2-coworld-player-{uuid4().hex[:8]}", is_default=True)
+        session.add(player)
+        await session.flush()
+        player_id = PlayerId.validate(f"{PlayerId.prefix}{player.id}")
+        await session.commit()
+    return await _create_container_image_policy_version_for_existing_player(owner_user_id, str(player_id))
+
+
 async def _set_league_commissioner_config(league_id: str, config: dict) -> None:
     async with db_session() as session:
         league = (await session.execute(select(League).where(League.league_id == league_id))).scalar_one()
@@ -478,98 +564,23 @@ async def test_v2_seed_includes_public_cogs_vs_clips_daily_league(stats_repo: st
 
 
 @pytest.mark.asyncio
-async def test_v2_seed_includes_internal_among_them_league(stats_repo: str) -> None:  # type: ignore[unused-arg]
+async def test_v2_seed_does_not_create_legacy_among_them_bitworld_leagues(stats_repo: str) -> None:  # type: ignore[unused-arg]
     await seed_v2()
 
     async with db_session(read_only=True) as session:
-        game = (await session.execute(select(Game).where(Game.slug == "among-them"))).scalar_one()
-        mod = (await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "among-them"))).scalar_one()
-        league = (await session.execute(select(League).where(League.slug == "among-them-internal"))).scalar_one()
-        divisions = (await session.execute(select(Division).where(Division.league_id == league.id))).scalars().all()
-        env_config = (
-            await session.execute(
-                select(MettagridEnvConfig)
-                .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
-                .where(ModEnvConfig.mod_id == mod.id)
-            )
-        ).scalar_one()
+        game = (await session.execute(select(Game).where(Game.slug == "among-them"))).scalar_one_or_none()
+        mod = (await session.execute(select(Mod).where(Mod.slug == "among-them"))).scalar_one_or_none()
+        daily_league = (
+            await session.execute(select(League).where(League.slug == "among-them-daily"))
+        ).scalar_one_or_none()
+        internal_league = (
+            await session.execute(select(League).where(League.slug == "among-them-internal"))
+        ).scalar_one_or_none()
 
-    assert game.name == "Among Them"
-    assert mod.name == "Among Them"
-    assert mod.description == "8-player, 2-imposter BitWorld Among Them self-play."
-    assert league.game_id == game.id
-    assert league.mod_id == mod.id
-    assert league.public is True
-    assert league.commissioner_key == "auto"
-    assert league.commissioner_config == {
-        "default_mod_id": str(mod.mod_id),
-        "default_env_config_id": str(env_config.id),
-        "default_execution_backend": "dispatch",
-        "minimum_champions": 8,
-        "schedule_interval_minutes": 30,
-        "stages": [
-            {"label": "Play-ins", "num_episodes": 1, "min_episodes_per_entrant": 3, "top_k": 8},
-            {"label": "Final", "num_episodes": 5},
-        ],
-    }
-    assert league.rules == {
-        "division_leaderboard": {
-            "score": "mean_round_score",
-            "rounds": "completed_round_appearances",
-            "tiebreaker": "best_single_round_rank",
-        }
-    }
-    assert {division.name for division in divisions} == {"Practice"}
-    assert env_config.name == "bitworld_among_them_8p_2imposters"
-    assert env_config.game_engine == "bitworld"
-    assert env_config.num_agents == 8
-    assert env_config.config["num_players"] == 8
-    assert env_config.config["server_config"]["imposterCount"] == 2
-
-
-@pytest.mark.asyncio
-async def test_v2_seed_reconciles_existing_env_config_payload(stats_repo: str) -> None:  # type: ignore[unused-arg]
-    compat_version = get_compat_version()
-    async with db_session() as session:
-        stale_env_config = MettagridEnvConfig(
-            config_hash="stale-hash",
-            config={
-                "game_engine": "bitworld",
-                "game_name": "among_them",
-                "label": "stale_among_them",
-                "seed": 0,
-                "max_ticks": 10000,
-                "num_players": 5,
-                "connect_timeout_s": 10.0,
-                "server_config": {"imposterCount": 1},
-            },
-            game_engine="bitworld",
-            name="bitworld_among_them_8p_2imposters",
-            compat_version=compat_version,
-            num_agents=5,
-        )
-        session.add(stale_env_config)
-        await session.commit()
-        stale_env_config_id = stale_env_config.id
-
-    await seed_v2()
-
-    async with db_session(read_only=True) as session:
-        env_config = (
-            await session.execute(
-                select(MettagridEnvConfig).where(
-                    MettagridEnvConfig.name == "bitworld_among_them_8p_2imposters",
-                    MettagridEnvConfig.compat_version == compat_version,
-                )
-            )
-        ).scalar_one()
-
-    assert env_config.id == stale_env_config_id
-    assert env_config.game_engine == "bitworld"
-    assert env_config.num_agents == 8
-    assert env_config.config["num_players"] == 8
-    assert env_config.config["server_config"]["imposterCount"] == 2
-    assert env_config.config_hash == hashlib.sha256(json.dumps(env_config.config, sort_keys=True).encode()).hexdigest()
+    assert game is None
+    assert mod is None
+    assert daily_league is None
+    assert internal_league is None
 
 
 @pytest.mark.asyncio
@@ -750,32 +761,120 @@ async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> Non
 
 
 @pytest.mark.asyncio
-async def test_v2_seed_includes_public_among_them_daily_league(stats_repo: str) -> None:  # type: ignore[unused-arg]
+async def test_v2_seed_replaces_legacy_among_them_daily_league_with_coworld(stats_repo: str) -> None:  # type: ignore[unused-arg]
     await seed_v2()
+    coworld_id = await _insert_among_them_seed_coworld()
+    legacy_policy = await _create_policy_version("legacy-among-them-user")
+
+    async with db_session() as session:
+        game = Game(
+            name="Among Them",
+            slug="among-them",
+            description="Legacy BitWorld Among Them game.",
+            owner_user_id="system",
+        )
+        session.add(game)
+        await session.flush()
+        mod = Mod(
+            game_id=game.id,
+            name="Among Them",
+            slug="among-them",
+            description="Legacy BitWorld Among Them mod.",
+            owner_user_id="system",
+        )
+        session.add(mod)
+        bitworld_config = {
+            "game_engine": "bitworld",
+            "game_name": "among_them",
+            "label": "bitworld_among_them",
+            "seed": 0,
+            "num_players": 8,
+            "server_config": {"imposterCount": 2},
+        }
+        bitworld_env_config = MettagridEnvConfig(
+            config_hash=hashlib.sha256(json.dumps(bitworld_config, sort_keys=True).encode()).hexdigest(),
+            config=bitworld_config,
+            game_engine="bitworld",
+            name="bitworld_among_them_8p_2imposters",
+            compat_version=get_compat_version(),
+            num_agents=8,
+        )
+        session.add(bitworld_env_config)
+        await session.flush()
+        session.add(ModEnvConfig(mod_id=mod.id, env_config_id=bitworld_env_config.id))
+        legacy_league = League(
+            game_id=game.id,
+            mod_id=mod.id,
+            name="Among Them Daily",
+            slug="among-them-daily",
+            description="Legacy BitWorld Among Them daily.",
+            commissioner_key="auto",
+            public=True,
+            commissioner_config={
+                "default_mod_id": str(mod.mod_id),
+                "default_env_config_id": str(bitworld_env_config.id),
+                "default_execution_backend": "dispatch",
+                "minimum_champions": 8,
+            },
+            rules={"division_leaderboard": {"score": "old_score"}},
+        )
+        session.add(legacy_league)
+        await session.flush()
+        legacy_league_id = legacy_league.id
+        legacy_division = Division(
+            league_id=legacy_league.id,
+            name="Daily",
+            level=1,
+            description="Legacy daily division",
+        )
+        session.add(legacy_division)
+        await session.flush()
+        legacy_membership = LeaguePolicyMembership(
+            league_id=legacy_league.id,
+            division_id=legacy_division.id,
+            policy_version_id=UUID(legacy_policy["policy_version_id"]),
+            player_id=PlayerId.validate(legacy_policy["player_id"]),
+            is_champion=True,
+        )
+        session.add(legacy_membership)
+        await session.flush()
+        legacy_membership_id = legacy_membership.id
+        await session.commit()
+
+    await reconcile_seed_coworld_leagues()
 
     async with db_session(read_only=True) as session:
         game = (await session.execute(select(Game).where(Game.slug == "among-them"))).scalar_one()
-        mod = (await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "among-them"))).scalar_one()
+        mod = (
+            await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "among-them"))
+        ).scalar_one_or_none()
+        internal_league = (
+            await session.execute(select(League).where(League.slug == "among-them-internal"))
+        ).scalar_one_or_none()
         league = (await session.execute(select(League).where(League.slug == "among-them-daily"))).scalar_one()
         divisions = (await session.execute(select(Division).where(Division.league_id == league.id))).scalars().all()
-        env_config = (
+        membership = await session.get(LeaguePolicyMembership, legacy_membership_id)
+        coworld_env_config = (
             await session.execute(
-                select(MettagridEnvConfig)
-                .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
-                .where(ModEnvConfig.mod_id == mod.id)
+                select(MettagridEnvConfig).where(MettagridEnvConfig.name == "coworld_among_them_certification_smoke")
             )
         ).scalar_one()
 
     assert game.name == "Among Them"
-    assert mod.name == "Among Them"
+    assert mod is None
+    assert internal_league is None
+    assert league.id == legacy_league_id
     assert league.game_id == game.id
-    assert league.mod_id == mod.id
+    assert league.mod_id is None
+    assert league.coworld_name == "among_them"
     assert league.public is True
     assert league.hidden is False
     assert league.commissioner_key == "auto"
+    assert membership is not None
+    assert membership.is_active is False
+    assert membership.end_time is not None
     assert league.commissioner_config == {
-        "default_mod_id": str(mod.mod_id),
-        "default_env_config_id": str(env_config.id),
+        "default_env_config_ids": [str(coworld_env_config.id)],
         "default_execution_backend": "dispatch",
         "minimum_champions": 8,
         "schedule_interval_minutes": 30,
@@ -788,38 +887,47 @@ async def test_v2_seed_includes_public_among_them_daily_league(stats_repo: str) 
             "score": "mean_round_score",
             "rounds": "completed_round_appearances",
             "window_rounds": DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW,
-            "tiebreaker": "best_single_round_rank",
         }
     }
     assert {division.name for division in divisions} == {"Daily"}
-    assert env_config.name == "bitworld_among_them_8p_2imposters"
-    assert env_config.game_engine == "bitworld"
-    assert env_config.num_agents == 8
+    assert coworld_env_config.config == {
+        "coworld_id": coworld_id,
+        "game_config": _among_them_coworld_manifest()["variants"][0]["game_config"],
+    }
+    assert coworld_env_config.game_engine == "coworld"
+    assert coworld_env_config.num_agents == 8
 
 
-def test_v2_seeded_among_them_daily_league_schedules_bitworld_dispatch_jobs(
+def test_v2_seeded_among_them_daily_league_schedules_coworld_dispatch_jobs(
     test_client: TestClient,
     softmax_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _install_fake_episode_submitter(monkeypatch)
+    coworld_id = asyncio.run(_insert_among_them_seed_coworld())
     asyncio.run(seed_v2())
+    asyncio.run(reconcile_seed_coworld_leagues())
 
     async def load_seeded_graph() -> dict[str, str]:
         async with db_session(read_only=True) as session:
             game = (await session.execute(select(Game).where(Game.slug == "among-them"))).scalar_one()
             mod = (
                 await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "among-them"))
-            ).scalar_one()
+            ).scalar_one_or_none()
             league = (await session.execute(select(League).where(League.slug == "among-them-daily"))).scalar_one()
+            assert league.mod_id is None
+            assert league.coworld_name == "among_them"
             division = (
                 await session.execute(select(Division).where(Division.league_id == league.id, Division.name == "Daily"))
             ).scalar_one()
             env_config = (
                 await session.execute(
-                    select(MettagridEnvConfig)
-                    .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
-                    .where(ModEnvConfig.mod_id == mod.id)
+                    select(MettagridEnvConfig).where(
+                        MettagridEnvConfig.name == "coworld_among_them_certification_smoke"
+                    )
                 )
             ).scalar_one()
+            assert mod is None
             return {
                 "league_id": str(league.league_id),
                 "division_id": str(division.division_id),
@@ -828,7 +936,7 @@ def test_v2_seeded_among_them_daily_league_schedules_bitworld_dispatch_jobs(
 
     graph = asyncio.run(load_seeded_graph())
     policy_version_ids = [
-        asyncio.run(_create_policy_version(f"among-them-user-{owner_index}"))["policy_version_id"]
+        asyncio.run(_create_container_image_policy_version(f"among-them-user-{owner_index}"))["policy_version_id"]
         for owner_index in range(8)
     ]
 
@@ -899,18 +1007,13 @@ def test_v2_seeded_among_them_daily_league_schedules_bitworld_dispatch_jobs(
         assert ep_request.job_index is not None
         expected_assignments = [(position + ep_request.job_index) % 8 for position in range(8)]
         assert job.status == JobStatus.dispatched
+        assert job.job_type == JobType.coworld_episode
         assert job.idempotency_key == episode_request_idempotency_key(ep_request.id)
-        assert job.job["assignments"] == expected_assignments
-        assert job.job["policy_uris"] == [
-            f"metta://policy/{policy_version_id}" for policy_version_id in policy_version_ids
-        ]
-        assert job.job["seed"] == ep_request.seed
+        assert job.job["coworld_id"] == coworld_id
+        assert job.job["game_config"] == _among_them_coworld_manifest()["variants"][0]["game_config"]
+        assert job.job["policy_version_ids"] == [policy_version_ids[index] for index in expected_assignments]
         assert job.job["episode_tags"] == {"pool_id": str(ep_request.pool_id)}
-        assert job.job["game_engine"] == "bitworld"
-        assert job.job["env"]["game_engine"] == "bitworld"
-        assert job.job["env"]["game_name"] == "among_them"
-        assert job.job["env"]["num_players"] == 8
-        assert job.job["env"]["server_config"]["imposterCount"] == 2
+        assert "policy_uris" not in job.job
 
 
 def test_v2_external_users_only_see_public_league_uploads(
