@@ -133,15 +133,19 @@ The hosted replay path is:
 3. `routes/coworld_routes.py` loads the Coworld row, validates the stored manifest, and calls
    `create_coworld_replay_session`.
 4. `job_runner/dispatcher.py` creates a short-lived Kubernetes Job named `coworld-replay-<session-id>`. The job runs
-   only `manifest.game.runnable` and sets `COGAME_LOAD_REPLAY_URI=<replay-uri>`.
+   `coworld-init-replay` first to download and decompress the replay into `/coworld/replay.json`, then runs
+   `manifest.game.runnable` with `COGAME_LOAD_REPLAY_URI=file:///coworld/replay.json`.
 5. The dispatcher creates a Service and Ingress for the game container's HTTP port and returns
    `<scheme>://coworld-replay-<session-id>.<COWORLD_REPLAY_DOMAIN>/replay`.
 6. The frontend embeds that returned URL in an iframe and also exposes a direct link to the container viewer.
 
 Replay sessions do not create the normal Coworld episode runner shape. There is no `coworld-init-config` container, no
-coordinator worker, no player pods, no shared workdir, and no replay presigning. The replay file is expected to already
-be publicly readable, and the game container fetches it directly from `COGAME_LOAD_REPLAY_URI`. Replay files carry the
-recorded episode data; the manifest is needed only to identify and run the game viewer that understands that replay.
+coordinator worker, no player pods, and no replay presigning. They do use a shared workdir between `coworld-init-replay`
+and the game container so game images do not need to know how Observatory stores replay artifacts. The replay file is
+expected to already be publicly readable. Observatory-generated Coworld replays are stored as compressed
+`replays/<job-id>.json.z` objects, so the init container materializes the exact JSON file the game viewer expects.
+Replay files carry the recorded episode data; the manifest is needed only to identify and run the game viewer that
+understands that replay.
 
 Session lifetime and routing are controlled by dispatcher config:
 

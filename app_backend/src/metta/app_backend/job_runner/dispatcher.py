@@ -5,6 +5,7 @@ import logging
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Literal, cast
+from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
 if TYPE_CHECKING:
@@ -32,6 +33,7 @@ from metta.app_backend.job_runner.job_artifacts import (
 from metta.app_backend.job_runner.tournament_cluster import get_tournament_client, get_tournament_k8s_apis
 from metta.app_backend.models.job_request import JobRequest, JobType
 from metta.app_backend.tournament.settings import JOB_TIMEOUT_SECONDS
+from mettagrid.util.file import http_url
 
 logger = logging.getLogger(__name__)
 
@@ -363,6 +365,12 @@ def _coworld_replay_viewer_url(session_id: UUID) -> str:
     return f"{cfg.COWORLD_REPLAY_SCHEME}://{_coworld_replay_host(session_id)}{public_port}/replay"
 
 
+def _coworld_replay_source_uri(replay_uri: str) -> str:
+    if urlparse(replay_uri).scheme == "s3":
+        return http_url(replay_uri)
+    return replay_uri
+
+
 def create_coworld_replay_session(manifest: CoworldManifest, replay_uri: str) -> str:
     cfg = get_dispatch_config()
     session_id = uuid4()
@@ -377,6 +385,24 @@ def create_coworld_replay_session(manifest: CoworldManifest, replay_uri: str) ->
     }
     game_runnable = manifest.game.runnable
     game_command, game_args = _command_args(list(game_runnable.run))
+    work_volume = client.V1Volume(name="coworld-workdir", empty_dir=client.V1EmptyDirVolumeSource())
+    replay_path = f"{_COWORLD_WORKDIR}/replay.json"
+
+    coordinator_image = cfg.COWORLD_COORDINATOR_IMAGE or cfg.EPISODE_RUNNER_IMAGE
+    if not coordinator_image:
+        raise ValueError("COWORLD_COORDINATOR_IMAGE or EPISODE_RUNNER_IMAGE must be set")
+
+    init_replay = client.V1Container(
+        name="coworld-init-replay",
+        image=coordinator_image,
+        image_pull_policy="IfNotPresent" if cfg.LOCAL_DEV else "Always",
+        command=["python", "-m", "cogames.coworld.runner.kubernetes_runner", "init-replay"],
+        env=[
+            _env_var("COGAME_LOAD_REPLAY_URI", _coworld_replay_source_uri(replay_uri)),
+            _env_var("COWORLD_WORKDIR", _COWORLD_WORKDIR),
+        ],
+        volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path=_COWORLD_WORKDIR)],
+    )
 
     replay_job = client.V1Job(
         metadata=client.V1ObjectMeta(name=name, namespace=cfg.JOB_NAMESPACE, labels=labels),
@@ -389,6 +415,8 @@ def create_coworld_replay_session(manifest: CoworldManifest, replay_uri: str) ->
                 spec=client.V1PodSpec(
                     restart_policy="Never",
                     service_account_name="episode-runner",
+                    volumes=[work_volume],
+                    init_containers=[init_replay],
                     containers=[
                         client.V1Container(
                             name="game",
@@ -398,9 +426,10 @@ def create_coworld_replay_session(manifest: CoworldManifest, replay_uri: str) ->
                             args=game_args,
                             env=[
                                 *[_env_var(key, value) for key, value in game_runnable.env.items()],
-                                _env_var("COGAME_LOAD_REPLAY_URI", replay_uri),
+                                _env_var("COGAME_LOAD_REPLAY_URI", f"file://{replay_path}"),
                             ],
                             ports=[client.V1ContainerPort(container_port=8080, name="http")],
+                            volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path=_COWORLD_WORKDIR)],
                         )
                     ],
                     tolerations=_workload_tolerations(cfg.COWORLD_WORKLOAD_TYPE),

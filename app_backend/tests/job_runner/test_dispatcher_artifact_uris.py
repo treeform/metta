@@ -213,6 +213,7 @@ def test_create_coworld_episode_job_preserves_game_player_metadata(monkeypatch, 
 def test_create_coworld_replay_session_builds_replay_pod_service_and_ingress(monkeypatch):
     monkeypatch.setenv("COWORLD_REPLAY_DOMAIN", "replays.example.com")
     monkeypatch.setenv("COWORLD_REPLAY_PUBLIC_PORT", "18080")
+    monkeypatch.setenv("COWORLD_COORDINATOR_IMAGE", "coworld-coordinator:latest")
     get_dispatch_config.cache_clear()
 
     core_v1 = MagicMock()
@@ -225,7 +226,7 @@ def test_create_coworld_replay_session_builds_replay_pod_service_and_ingress(mon
     monkeypatch.setattr(dispatcher, "uuid4", lambda: fixed_id)
 
     manifest = CoworldManifest.model_validate(_make_replay_manifest())
-    replay_uri = "https://storage.example.com/replays/game1.json.gz"
+    replay_uri = "s3://softmax-public/replays/game1.json.z"
     viewer_url = dispatcher.create_coworld_replay_session(manifest, replay_uri)
 
     session_name = f"coworld-replay-{fixed_id.hex[:12]}"
@@ -238,18 +239,32 @@ def test_create_coworld_replay_session_builds_replay_pod_service_and_ingress(mon
 
     assert replay_job.metadata.name == session_name
     assert replay_job.spec.ttl_seconds_after_finished == 3600
-    assert pod_spec.init_containers is None
+    assert [container.name for container in pod_spec.init_containers] == ["coworld-init-replay"]
+    init_replay = pod_spec.init_containers[0]
+    assert init_replay.image == "coworld-coordinator:latest"
+    assert init_replay.command == ["python", "-m", "cogames.coworld.runner.kubernetes_runner", "init-replay"]
+    assert [mount.mount_path for mount in init_replay.volume_mounts] == ["/coworld"]
+    init_env = {env.name: env.value for env in init_replay.env}
+    assert init_env["COGAME_LOAD_REPLAY_URI"] == "https://softmax-public.s3.amazonaws.com/replays/game1.json.z"
+    assert init_env["COWORLD_WORKDIR"] == "/coworld"
     game = pod_spec.containers[0]
     assert game.image == "paintarena:latest"
     assert game.command == ["python"]
     assert game.args == ["/app/game/server.py"]
+    assert [mount.mount_path for mount in game.volume_mounts] == ["/coworld"]
     game_env = {env.name: env.value for env in game.env}
-    assert game_env["COGAME_LOAD_REPLAY_URI"] == replay_uri
+    assert game_env["COGAME_LOAD_REPLAY_URI"] == "file:///coworld/replay.json"
     assert service.metadata.owner_references[0].uid == "replay-job-uid"
     assert service.spec.selector["coworld-component"] == "replay"
     assert ingress.metadata.owner_references[0].uid == "replay-job-uid"
     assert ingress.spec.rules[0].host == f"{session_name}.replays.example.com"
     assert ingress.spec.rules[0].http.paths[0].backend.service.name == session_name
+
+
+def test_coworld_replay_source_uri_preserves_http_urls():
+    replay_uri = "https://storage.example.com/replays/game1.json.gz"
+
+    assert dispatcher._coworld_replay_source_uri(replay_uri) == replay_uri
 
 
 def test_build_presign_s3_client_uses_web_identity_for_current_role(monkeypatch, tmp_path):
