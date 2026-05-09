@@ -12,6 +12,7 @@ patches:
   - path: patches/cmd-params.yaml
   - path: patches/rbac.yaml
   - path: patches/resources.yaml
+  - path: patches/redis-ha-readiness.yaml
   - path: patches/argocd-secret.yaml
   - path: patches/notifications.yaml
   - path: patches/notifications-secret.yaml
