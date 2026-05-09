@@ -1408,6 +1408,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v2/coworlds/replays/session": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create Replay Session */
+    post: operations["create_replay_session_v2_coworlds_replays_session_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/players": {
     parameters: {
       query?: never;
@@ -2708,6 +2725,18 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+    };
+    /** CoworldReplaySessionRequest */
+    CoworldReplaySessionRequest: {
+      /** Coworld Id */
+      coworld_id: string;
+      /** Replay Uri */
+      replay_uri: string;
+    };
+    /** CoworldReplaySessionResponse */
+    CoworldReplaySessionResponse: {
+      /** Viewer Url */
+      viewer_url: string;
     };
     /** CoworldUploadResponse */
     CoworldUploadResponse: {
@@ -8629,6 +8658,39 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CoworldUploadResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_replay_session_v2_coworlds_replays_session_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CoworldReplaySessionRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CoworldReplaySessionResponse"];
         };
       };
       /** @description Validation Error */

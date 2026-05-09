@@ -57,6 +57,8 @@ env:
   ARTIFACTS_ECR_PUBLIC_REPOSITORY: "cogames"
   ARTIFACTS_ECR_PUBLIC_REGION: "us-east-1"
   COWORLD_WORKLOAD_TYPE: "jobs"
+  # TODO: move Coworld replay hosts to replays.softmax.com after DNS is ready.
+  COWORLD_REPLAY_DOMAIN: "softmax-research.net"
 
 secrets:
   machineToken: "machine-token-secret"

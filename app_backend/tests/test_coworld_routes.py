@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import select
 
+from cogames.coworld.types import CoworldManifest
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
@@ -296,6 +297,37 @@ async def test_coworld_list_is_scoped_to_authenticated_user(test_client: TestCli
 
     assert response.status_code == 200
     assert [row["name"] for row in response.json()] == ["fresh-world"]
+
+
+async def test_coworld_replay_session_dispatches_for_coworld(
+    monkeypatch: pytest.MonkeyPatch,
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+    softmax_headers: dict[str, str],
+) -> None:
+    upload_resp = test_client.post("/v2/coworlds/upload", json={"manifest": _manifest()}, headers=regular_headers)
+    assert upload_resp.status_code == 200
+    coworld_id = upload_resp.json()["id"]
+
+    dispatched: list[tuple[CoworldManifest, str]] = []
+
+    def _create_session(manifest: CoworldManifest, replay_uri: str) -> str:
+        dispatched.append((manifest, replay_uri))
+        return "https://coworld-replay-abc123.replays.example.com/replay"
+
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.create_coworld_replay_session", _create_session)
+
+    response = test_client.post(
+        "/v2/coworlds/replays/session",
+        json={"coworld_id": coworld_id, "replay_uri": "https://storage.example.com/replays/game1.json.gz"},
+        headers=softmax_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"viewer_url": "https://coworld-replay-abc123.replays.example.com/replay"}
+    assert len(dispatched) == 1
+    assert dispatched[0][0].game.name == "paintarena"
+    assert dispatched[0][1] == "https://storage.example.com/replays/game1.json.gz"
 
 
 async def _insert_coworld(

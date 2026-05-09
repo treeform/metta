@@ -35,12 +35,17 @@ def get_s3_client() -> BaseClient:
 
 
 def _public_replay_destination(job_id: UUID, game_engine: str) -> tuple[str, str]:
+    cfg = get_dispatch_config()
     if game_engine == "bitworld":
         dest_key = f"{BITWORLD_AMONG_THEM_REPLAY_PREFIX}/{job_id}.rep"
-        return dest_key, f"{SOFTMAX_PUBLIC_S3_REGIONAL_BASE_URL}/{dest_key}"
+        dest_uri = f"{SOFTMAX_PUBLIC_S3_REGIONAL_BASE_URL}/{dest_key}"
+    else:
+        dest_key = f"replays/{job_id}.json.z"
+        dest_uri = f"s3://{SOFTMAX_S3_BUCKET}/{dest_key}"
 
-    dest_key = f"replays/{job_id}.json.z"
-    return dest_key, f"s3://{SOFTMAX_S3_BUCKET}/{dest_key}"
+    if cfg.LOCAL_DEV and cfg.S3_PRESIGNED_ENDPOINT:
+        return dest_key, f"{cfg.S3_PRESIGNED_ENDPOINT.rstrip('/')}/{SOFTMAX_S3_BUCKET}/{dest_key}"
+    return dest_key, dest_uri
 
 
 def copy_replay_to_public(job_id: UUID, *, game_engine: str = "mettagrid") -> str | None:

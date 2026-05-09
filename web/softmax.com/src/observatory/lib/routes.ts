@@ -174,6 +174,10 @@ export function episodeReportRoute(episodeId: string) {
   return `/observatory/episodes/${episodeId}/report`;
 }
 
+export function coworldReplayRoute(coworldId: string, replayUri: string) {
+  return `/observatory/coworld-replays/${encodeURIComponent(coworldId)}?replay_uri=${encodeURIComponent(replayUri)}`;
+}
+
 export function episodeJobsRoute(params?: { jobId?: string }) {
   if (params?.jobId) return `/observatory/episode-jobs?jobId=${params.jobId}`;
   return "/observatory/episode-jobs";

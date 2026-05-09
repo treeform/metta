@@ -1,9 +1,14 @@
+from __future__ import annotations
+
 import json
 import logging
 import os
 from pathlib import Path
-from typing import Any, Literal
-from uuid import UUID
+from typing import TYPE_CHECKING, Any, Callable, Literal, cast
+from uuid import UUID, uuid4
+
+if TYPE_CHECKING:
+    from cogames.coworld.types import CoworldManifest
 
 import boto3
 from botocore import UNSIGNED
@@ -24,7 +29,7 @@ from metta.app_backend.job_runner.job_artifacts import (
     job_policy_log_key,
     job_policy_secrets_key,
 )
-from metta.app_backend.job_runner.tournament_cluster import get_tournament_client
+from metta.app_backend.job_runner.tournament_cluster import get_tournament_client, get_tournament_k8s_apis
 from metta.app_backend.models.job_request import JobRequest, JobType
 from metta.app_backend.tournament.settings import JOB_TIMEOUT_SECONDS
 
@@ -87,6 +92,16 @@ def get_k8s_client() -> client.BatchV1Api:
         load_kube_config(context=cfg.LOCAL_DEV_K8S_CONTEXT)
         return client.BatchV1Api()
     return get_tournament_client()
+
+
+def get_coworld_replay_k8s_clients() -> tuple[client.CoreV1Api, client.BatchV1Api, client.NetworkingV1Api]:
+    cfg = get_dispatch_config()
+    if cfg.LOCAL_DEV:
+        if not cfg.LOCAL_DEV_K8S_CONTEXT:
+            raise ValueError("LOCAL_DEV=true requires LOCAL_DEV_K8S_CONTEXT to be set")
+        load_kube_config(context=cfg.LOCAL_DEV_K8S_CONTEXT)
+        return client.CoreV1Api(), client.BatchV1Api(), client.NetworkingV1Api()
+    return get_tournament_k8s_apis()
 
 
 def _fetch_policy_secrets(policy_version_ids: dict[int, UUID]) -> dict[int, dict[str, str]]:
@@ -154,6 +169,29 @@ def _command_args(run: list[str]) -> tuple[list[str] | None, list[str] | None]:
     if not run:
         return None, None
     return [run[0]], run[1:]
+
+
+def _create_or_keep_resource(create_fn: Callable[..., Any], *, namespace: str, body: Any) -> None:
+    try:
+        create_fn(namespace=namespace, body=body)
+    except ApiException as e:
+        if e.status != 409:
+            raise
+
+
+def _create_or_read_job(batch_v1: client.BatchV1Api, *, namespace: str, body: client.V1Job) -> client.V1Job:
+    try:
+        return cast(client.V1Job, batch_v1.create_namespaced_job(namespace=namespace, body=body))
+    except ApiException as e:
+        if e.status != 409:
+            raise
+        return cast(
+            client.V1Job,
+            batch_v1.read_namespaced_job(
+                name=cast(str, cast(client.V1ObjectMeta, body.metadata).name),
+                namespace=namespace,
+            ),
+        )
 
 
 def _put_job_spec(s3_client: Any, bucket: str, job_id: UUID, job_spec: dict[str, Any]) -> None:
@@ -270,6 +308,7 @@ def create_coworld_episode_job(job: JobRequest) -> str:
             _env_var("JOB_NAMESPACE", cfg.JOB_NAMESPACE),
             _field_env_var("POD_NAME", "metadata.name"),
             _field_env_var("POD_UID", "metadata.uid"),
+            *([_env_var("COWORLD_PLAYER_IMAGE_PULL_POLICY", "IfNotPresent")] if cfg.LOCAL_DEV else []),
             *([] if cfg.LOCAL_DEV else [_env_var("COWORLD_WORKLOAD_TYPE", cfg.COWORLD_WORKLOAD_TYPE)]),
         ],
         volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path=_COWORLD_WORKDIR)],
@@ -305,6 +344,128 @@ def create_coworld_episode_job(job: JobRequest) -> str:
         return job_name
     logger.info("Created coworld k8s Job %s for job %s", job_name, job.id)
     return job_name
+
+
+def _coworld_replay_name(session_id: UUID) -> str:
+    return f"coworld-replay-{session_id.hex[:12]}"
+
+
+def _coworld_replay_host(session_id: UUID) -> str:
+    cfg = get_dispatch_config()
+    if not cfg.COWORLD_REPLAY_DOMAIN:
+        raise ValueError("COWORLD_REPLAY_DOMAIN must be set to create Coworld replay sessions")
+    return f"{_coworld_replay_name(session_id)}.{cfg.COWORLD_REPLAY_DOMAIN}"
+
+
+def _coworld_replay_viewer_url(session_id: UUID) -> str:
+    cfg = get_dispatch_config()
+    public_port = f":{cfg.COWORLD_REPLAY_PUBLIC_PORT}" if cfg.COWORLD_REPLAY_PUBLIC_PORT is not None else ""
+    return f"{cfg.COWORLD_REPLAY_SCHEME}://{_coworld_replay_host(session_id)}{public_port}/replay"
+
+
+def create_coworld_replay_session(manifest: CoworldManifest, replay_uri: str) -> str:
+    cfg = get_dispatch_config()
+    session_id = uuid4()
+
+    core_v1, batch_v1, networking_v1 = get_coworld_replay_k8s_clients()
+    name = _coworld_replay_name(session_id)
+    host = _coworld_replay_host(session_id)
+    labels = {
+        LABEL_APP: LABEL_APP_VALUE,
+        "coworld-component": "replay",
+        "coworld-replay-session": name,
+    }
+    game_runnable = manifest.game.runnable
+    game_command, game_args = _command_args(list(game_runnable.run))
+
+    replay_job = client.V1Job(
+        metadata=client.V1ObjectMeta(name=name, namespace=cfg.JOB_NAMESPACE, labels=labels),
+        spec=client.V1JobSpec(
+            backoff_limit=0,
+            active_deadline_seconds=cfg.COWORLD_REPLAY_SESSION_TTL_SECONDS,
+            ttl_seconds_after_finished=3600,
+            template=client.V1PodTemplateSpec(
+                metadata=client.V1ObjectMeta(labels=labels),
+                spec=client.V1PodSpec(
+                    restart_policy="Never",
+                    service_account_name="episode-runner",
+                    containers=[
+                        client.V1Container(
+                            name="game",
+                            image=game_runnable.image,
+                            image_pull_policy="IfNotPresent" if cfg.LOCAL_DEV else "Always",
+                            command=game_command,
+                            args=game_args,
+                            env=[
+                                *[_env_var(key, value) for key, value in game_runnable.env.items()],
+                                _env_var("COGAME_LOAD_REPLAY_URI", replay_uri),
+                            ],
+                            ports=[client.V1ContainerPort(container_port=8080, name="http")],
+                        )
+                    ],
+                    tolerations=_workload_tolerations(cfg.COWORLD_WORKLOAD_TYPE),
+                    node_selector=_workload_node_selector(cfg.COWORLD_WORKLOAD_TYPE),
+                ),
+            ),
+        ),
+    )
+    created_job = _create_or_read_job(batch_v1, namespace=cfg.JOB_NAMESPACE, body=replay_job)
+    owner_references = [
+        client.V1OwnerReference(
+            api_version="batch/v1",
+            kind="Job",
+            name=name,
+            uid=cast(str, cast(client.V1ObjectMeta, created_job.metadata).uid),
+        )
+    ]
+    service = client.V1Service(
+        metadata=client.V1ObjectMeta(
+            name=name,
+            namespace=cfg.JOB_NAMESPACE,
+            labels=labels,
+            owner_references=owner_references,
+        ),
+        spec=client.V1ServiceSpec(
+            selector=labels,
+            ports=[client.V1ServicePort(name="http", port=8080, target_port=8080)],
+        ),
+    )
+    ingress = client.V1Ingress(
+        metadata=client.V1ObjectMeta(
+            name=name,
+            namespace=cfg.JOB_NAMESPACE,
+            labels=labels,
+            owner_references=owner_references,
+            annotations={"nginx.ingress.kubernetes.io/force-ssl-redirect": "true"},
+        ),
+        spec=client.V1IngressSpec(
+            ingress_class_name=cfg.COWORLD_REPLAY_INGRESS_CLASS_NAME,
+            rules=[
+                client.V1IngressRule(
+                    host=host,
+                    http=client.V1HTTPIngressRuleValue(
+                        paths=[
+                            client.V1HTTPIngressPath(
+                                path="/",
+                                path_type="Prefix",
+                                backend=client.V1IngressBackend(
+                                    service=client.V1IngressServiceBackend(
+                                        name=name,
+                                        port=client.V1ServiceBackendPort(number=8080),
+                                    )
+                                ),
+                            )
+                        ]
+                    ),
+                )
+            ],
+        ),
+    )
+
+    _create_or_keep_resource(core_v1.create_namespaced_service, namespace=cfg.JOB_NAMESPACE, body=service)
+    _create_or_keep_resource(networking_v1.create_namespaced_ingress, namespace=cfg.JOB_NAMESPACE, body=ingress)
+    logger.info("Created coworld replay session %s", name)
+    return _coworld_replay_viewer_url(session_id)
 
 
 def create_episode_job(

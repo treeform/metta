@@ -267,11 +267,18 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
   const episodeId = job.result?.episode_id as string | undefined;
   const isBitWorldJob =
     (job.job?.game_engine as string | undefined) === "bitworld";
-  const replayViewer = isBitWorldJob ? "bitworld" : "mettascope";
-  const replayHref = isBitWorldJob
-    ? bitWorldReplayViewerUrl(job.episode?.replay_url)
-    : normalizeReplayUrl(job.episode?.replay_url);
-  const replayLabel = isBitWorldJob ? "BW" : "MS";
+  const isCoworldJob = job.job_type === "coworld_episode";
+  const replayViewer = isCoworldJob
+    ? "coworld"
+    : isBitWorldJob
+      ? "bitworld"
+      : "mettascope";
+  const replayHref = isCoworldJob
+    ? null
+    : isBitWorldJob
+      ? bitWorldReplayViewerUrl(job.episode?.replay_url)
+      : normalizeReplayUrl(job.episode?.replay_url);
+  const replayLabel = isCoworldJob ? "CW" : isBitWorldJob ? "BW" : "MS";
   const requestedRunnerImage = job.job?.episode_runner_image as
     | string
     | undefined;
@@ -945,6 +952,10 @@ export const JobRow: FC<{ job: JobRequest }> = ({ job }) => {
                 label="Replay"
                 viewer={replayViewer}
                 height={560}
+                downloadUrl={`/api/observatory/jobs/${job.id}/artifacts/replay`}
+                coworldId={
+                  isCoworldJob ? (job.job?.coworld_id as string) : undefined
+                }
               />
             </div>
           </TD>

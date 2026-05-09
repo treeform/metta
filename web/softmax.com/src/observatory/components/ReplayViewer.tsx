@@ -3,6 +3,7 @@
 import { FC, useState } from "react";
 
 import { METTASCOPE_REPLAY_URL_PREFIX } from "../constants";
+import { coworldReplayRoute } from "../lib/routes";
 import { A } from "./A";
 import { SmallHeader } from "./SmallHeader";
 
@@ -36,7 +37,7 @@ export function bitWorldReplayViewerUrl(
   return `${BITWORLD_AMONG_THEM_VIEWER_URL}?replay=${encodeURIComponent(regionalReplayUrl)}`;
 }
 
-type ReplayViewerKind = "mettascope" | "bitworld";
+type ReplayViewerKind = "mettascope" | "bitworld" | "coworld";
 
 type ReplayViewerProps = {
   replayUrl: string | null | undefined;
@@ -45,6 +46,7 @@ type ReplayViewerProps = {
   showExternalLink?: boolean;
   viewer?: ReplayViewerKind;
   downloadUrl?: string | null;
+  coworldId?: string | null;
 };
 
 export const ReplayViewer: FC<ReplayViewerProps> = ({
@@ -54,6 +56,7 @@ export const ReplayViewer: FC<ReplayViewerProps> = ({
   showExternalLink = true,
   viewer = "mettascope",
   downloadUrl,
+  coworldId,
 }) => {
   const [copied, setCopied] = useState(false);
 
@@ -61,8 +64,17 @@ export const ReplayViewer: FC<ReplayViewerProps> = ({
   const bitWorldViewerUrl =
     viewer === "bitworld" ? bitWorldReplayViewerUrl(replayUrl) : null;
   const downloadHref = downloadUrl ?? replayUrl ?? null;
+  const coworldViewerPageUrl =
+    viewer === "coworld" && coworldId && replayUrl
+      ? coworldReplayRoute(coworldId, replayUrl)
+      : null;
 
-  if (!normalized && !bitWorldViewerUrl && !downloadHref) {
+  if (
+    !normalized &&
+    !bitWorldViewerUrl &&
+    !coworldViewerPageUrl &&
+    !downloadHref
+  ) {
     return (
       <div className="text-foreground-muted text-sm">No replay available.</div>
     );
@@ -70,13 +82,51 @@ export const ReplayViewer: FC<ReplayViewerProps> = ({
 
   const handleCopyUrl = () => {
     const copyUrl =
-      viewer === "bitworld" ? (bitWorldViewerUrl ?? downloadHref) : normalized;
+      viewer === "bitworld"
+        ? (bitWorldViewerUrl ?? downloadHref)
+        : viewer === "coworld"
+          ? (coworldViewerPageUrl ?? downloadHref)
+          : normalized;
     if (copyUrl) {
       navigator.clipboard.writeText(copyUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
   };
+
+  if (viewer === "coworld") {
+    return (
+      <div className="space-y-2">
+        {label ? <SmallHeader>{label}</SmallHeader> : null}
+        {coworldViewerPageUrl ? (
+          <A
+            href={coworldViewerPageUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open Viewer
+          </A>
+        ) : (
+          <div className="text-foreground-muted text-sm">
+            Replay job unavailable.
+          </div>
+        )}
+        {showExternalLink && downloadHref ? (
+          <div className="flex items-center gap-3 text-sm">
+            <A href={downloadHref} target="_blank" rel="noopener noreferrer">
+              Download Replay
+            </A>
+            <button
+              onClick={handleCopyUrl}
+              className="text-accent-strong hover:text-accent cursor-pointer hover:underline"
+            >
+              {copied ? "Copied!" : "Copy Url"}
+            </button>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   if (viewer === "bitworld") {
     return (

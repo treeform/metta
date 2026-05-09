@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 from copy import deepcopy
@@ -11,6 +12,7 @@ from sqlmodel import col, select
 from cogames.coworld.types import CoworldManifest
 from metta.app_backend.auth import AuthContext, no_auth, require_auth
 from metta.app_backend.database import db_session
+from metta.app_backend.job_runner.dispatcher import create_coworld_replay_session
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageId
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import public_api
@@ -18,6 +20,7 @@ from metta.app_backend.v2.models import Coworld, CoworldId, CoworldPublic
 
 SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
 PUBLIC_AUTH = Depends(no_auth())
+TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
 MAX_COWORLD_MANIFEST_SIZE_BYTES = 1024 * 1024
 
 
@@ -37,6 +40,15 @@ class CoworldUploadResponse(BaseModel):
     manifest: dict[str, Any]
     manifest_hash: str
     size_bytes: int
+
+
+class CoworldReplaySessionRequest(BaseModel):
+    coworld_id: CoworldId
+    replay_uri: str
+
+
+class CoworldReplaySessionResponse(BaseModel):
+    viewer_url: str
 
 
 def _manifest_game_metadata(manifest: dict[str, Any]) -> tuple[str, str]:
@@ -218,5 +230,22 @@ def create_coworld_router() -> APIRouter:
             manifest_hash=coworld.manifest_hash,
             size_bytes=coworld.size_bytes,
         )
+
+    @router.post("/replays/session")
+    @timed_http_handler
+    async def create_replay_session(
+        request: CoworldReplaySessionRequest,
+        _user: AuthContext = TEAM_AUTH,
+    ) -> CoworldReplaySessionResponse:
+        async with db_session(read_only=True) as session:
+            coworld = (
+                await session.execute(select(Coworld).where(col(Coworld.coworld_id) == request.coworld_id))
+            ).scalar_one_or_none()
+        if coworld is None:
+            raise HTTPException(status_code=404, detail=f"Coworld {request.coworld_id} not found")
+
+        manifest = CoworldManifest.model_validate(coworld.manifest)
+        viewer_url = await asyncio.to_thread(create_coworld_replay_session, manifest, request.replay_uri)
+        return CoworldReplaySessionResponse(viewer_url=viewer_url)
 
     return router

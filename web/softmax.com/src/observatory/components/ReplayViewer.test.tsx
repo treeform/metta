@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   ReplayViewer,
   bitWorldReplayViewerUrl,
   normalizeReplayUrl,
 } from "./ReplayViewer";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("normalizeReplayUrl", () => {
   it("keeps existing CogsGuard replays on MettaScope", () => {
@@ -47,5 +52,25 @@ describe("ReplayViewer", () => {
         .getByRole("link", { name: "Download Replay" })
         .getAttribute("href"),
     ).toBe(replayUrl);
+  });
+
+  it("links Coworld replays to the trusted replay page", () => {
+    const replayUrl = "s3://softmax-public/replays/job.json.z";
+
+    render(
+      <ReplayViewer
+        replayUrl={replayUrl}
+        viewer="coworld"
+        coworldId="cow_11111111-1111-1111-1111-111111111111"
+        downloadUrl="/api/observatory/jobs/11111111-1111-1111-1111-111111111111/artifacts/replay"
+      />,
+    );
+
+    expect(
+      screen.getByRole("link", { name: "Open Viewer" }).getAttribute("href"),
+    ).toBe(
+      `/observatory/coworld-replays/${encodeURIComponent("cow_11111111-1111-1111-1111-111111111111")}?replay_uri=${encodeURIComponent(replayUrl)}`,
+    );
+    expect(screen.queryByTitle("Episode replay")).toBeNull();
   });
 });

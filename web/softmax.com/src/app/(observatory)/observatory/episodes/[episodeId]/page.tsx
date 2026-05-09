@@ -8,7 +8,7 @@ import { SmallHeader } from "@observatory/components/SmallHeader";
 import { TagList } from "@observatory/components/TagList";
 import { ServerDebugDrain } from "@observatory/lib/debug/ServerDebugDrain";
 import { getObservatoryViewer, getRepo } from "@observatory/lib/repo/server";
-import { episodeJobsRoute } from "@observatory/lib/routes";
+import { coworldReplayRoute, episodeJobsRoute } from "@observatory/lib/routes";
 import { formatDate, formatRelativeTime } from "@observatory/utils/datetime";
 
 import { JobsTable } from "../../episode-jobs/JobsTable";
@@ -40,11 +40,13 @@ export default async function EpisodeDetailPage(
   const isBitWorldEpisode =
     jobs[0]?.job.game_engine === "bitworld" ||
     episode.tags.game?.startsWith("bitworld_");
+  const isCoworldEpisode =
+    jobs[0]?.job_type === "coworld_episode" || Boolean(episode.tags.coworld_id);
+  const coworldId = episode.tags.coworld_id ?? null;
   const replayViewer = isBitWorldEpisode ? "bitworld" : "mettascope";
-  const replayDownloadUrl =
-    replayViewer === "bitworld" && isSoftmaxTeamMember && episode.job_id
-      ? `/api/observatory/jobs/${episode.job_id}/artifacts/replay`
-      : null;
+  const replayDownloadUrl = episode.job_id
+    ? `/api/observatory/jobs/${episode.job_id}/artifacts/replay`
+    : null;
 
   return (
     <StandardPageLayout>
@@ -72,11 +74,34 @@ export default async function EpisodeDetailPage(
         )}
       </div>
 
-      <ReplayViewer
-        replayUrl={episode.replay_url}
-        viewer={replayViewer}
-        downloadUrl={replayDownloadUrl}
-      />
+      {isCoworldEpisode && coworldId && episode.replay_url ? (
+        <div className="space-y-2">
+          <Link
+            href={coworldReplayRoute(coworldId, episode.replay_url)}
+            className="text-ink-navy text-sm hover:underline"
+          >
+            View Coworld Replay
+          </Link>
+          {replayDownloadUrl ? (
+            <a
+              href={replayDownloadUrl}
+              className="text-ink-navy ml-3 text-sm hover:underline"
+            >
+              Download Replay
+            </a>
+          ) : null}
+        </div>
+      ) : isCoworldEpisode ? (
+        <div className="text-foreground-muted text-sm">
+          No replay available.
+        </div>
+      ) : (
+        <ReplayViewer
+          replayUrl={episode.replay_url}
+          viewer={replayViewer}
+          downloadUrl={replayDownloadUrl}
+        />
+      )}
 
       <GameStats attributes={episode.attributes} />
       {isSoftmaxTeamMember ? (

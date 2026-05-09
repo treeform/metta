@@ -10,6 +10,7 @@ from cogames.coworld.schema_validation import validate_json_schema
 from metta.app_backend.models.job_request import JobRequestUpdate, JobStatus
 from metta.app_backend.otel.job_metrics import get_job_metrics
 from metta.app_backend.queries.job_queries import get_job, get_job_policy_version_ids, record_episode_direct, update_job
+from mettagrid.util.file import http_url
 
 
 def finalize_successful_coworld_episode_job(
@@ -47,7 +48,7 @@ def finalize_successful_coworld_episode_job(
         job_id=job_id,
         episode_tags=episode_tags,
         policy_version_ids=policy_version_ids,
-        replay_uri=replay_uri,
+        replay_uri=http_url(replay_uri) if replay_uri else None,
         assignments=assignments,
         agent_metrics=agent_metrics,
         attributes={

@@ -81,10 +81,11 @@ vi.mock("./PoliciesAndAgents", () => ({
 function buildRepo(
   gameEngine = "mettagrid",
   episodeTags: Record<string, string> = { job_id: "job_123" },
+  jobType: JobRequest["job_type"] = "episode",
 ) {
   const jobRequest: JobRequest = {
     id: "job_123",
-    job_type: "episode",
+    job_type: jobType,
     status: "completed",
     user_id: "user_123",
     user: null,
@@ -152,7 +153,9 @@ describe("/observatory/episodes/[episodeId]", () => {
     expect(screen.queryByTestId("policies-and-agents")).toBeNull();
     expect(screen.queryByText(/Job: job_123/i)).toBeNull();
     expect(screen.getByTestId("replay-viewer").textContent).toBe("mettascope");
-    expect(screen.getByTestId("replay-download").textContent).toBe("");
+    expect(screen.getByTestId("replay-download").textContent).toBe(
+      "/api/observatory/jobs/job_123/artifacts/replay",
+    );
   });
 
   it("uses public replay URLs for external BitWorld episodes", async () => {
@@ -177,7 +180,9 @@ describe("/observatory/episodes/[episodeId]", () => {
 
     expect(repo.getJobs).not.toHaveBeenCalled();
     expect(screen.getByTestId("replay-viewer").textContent).toBe("bitworld");
-    expect(screen.getByTestId("replay-download").textContent).toBe("");
+    expect(screen.getByTestId("replay-download").textContent).toBe(
+      "/api/observatory/jobs/job_123/artifacts/replay",
+    );
   });
 
   it("keeps external CogsGuard episodes on MettaScope", async () => {
@@ -202,7 +207,9 @@ describe("/observatory/episodes/[episodeId]", () => {
 
     expect(repo.getJobs).not.toHaveBeenCalled();
     expect(screen.getByTestId("replay-viewer").textContent).toBe("mettascope");
-    expect(screen.getByTestId("replay-download").textContent).toBe("");
+    expect(screen.getByTestId("replay-download").textContent).toBe(
+      "/api/observatory/jobs/job_123/artifacts/replay",
+    );
   });
 
   it("fetches and renders job data for softmax team members", async () => {
@@ -230,10 +237,12 @@ describe("/observatory/episodes/[episodeId]", () => {
     expect(screen.getByTestId("policies-and-agents")).toBeTruthy();
     expect(screen.getByText(/Job: job_123/i)).toBeTruthy();
     expect(screen.getByTestId("replay-viewer").textContent).toBe("mettascope");
-    expect(screen.getByTestId("replay-download").textContent).toBe("");
+    expect(screen.getByTestId("replay-download").textContent).toBe(
+      "/api/observatory/jobs/job_123/artifacts/replay",
+    );
   });
 
-  it("uses the BitWorld artifact endpoint for BitWorld episode jobs", async () => {
+  it("uses the BitWorld viewer and provides download for BitWorld episode jobs", async () => {
     const repo = buildRepo("bitworld");
     getRepo.mockResolvedValue(repo);
     getObservatoryViewer.mockResolvedValue({
@@ -254,5 +263,35 @@ describe("/observatory/episodes/[episodeId]", () => {
     expect(screen.getByTestId("replay-download").textContent).toBe(
       "/api/observatory/jobs/job_123/artifacts/replay",
     );
+  });
+
+  it("links to coworld replay page for Coworld episode jobs", async () => {
+    const repo = buildRepo(
+      "mettagrid",
+      { job_id: "job_123", coworld_id: "cow_test" },
+      "coworld_episode",
+    );
+    getRepo.mockResolvedValue(repo);
+    getObservatoryViewer.mockResolvedValue({
+      is_softmax_team_member: true,
+    });
+
+    const { default: EpisodeDetailPage } = await import("./page");
+
+    render(
+      await EpisodeDetailPage({
+        params: Promise.resolve({
+          episodeId: "264adc64-5265-435b-b54f-ea4777769e70",
+        }),
+      } as PageProps<"/observatory/episodes/[episodeId]">),
+    );
+
+    expect(screen.queryByTestId("replay-viewer")).toBeNull();
+    const replayLink = screen.getByRole("link", {
+      name: "View Coworld Replay",
+    });
+    expect(replayLink.getAttribute("href")).toContain("cow_test");
+    expect(replayLink.getAttribute("href")).toContain("replay_uri=");
+    expect(screen.getByRole("link", { name: "Download Replay" })).toBeTruthy();
   });
 });

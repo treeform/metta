@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from kubernetes.client.rest import ApiException  # type: ignore[attr-defined]
 
+from cogames.coworld.types import CoworldManifest
 from metta.app_backend.job_runner import dispatcher
 from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.models.job_request import JobRequest, JobType
@@ -46,6 +47,37 @@ def _make_coworld_job_request() -> JobRequest:
         },
         user_id="test-user",
     )
+
+
+def _make_replay_manifest() -> dict:
+    return {
+        "game": {
+            "name": "paintarena",
+            "version": "0.1.0",
+            "description": "Paintarena",
+            "owner": "cogames@softmax.com",
+            "runnable": {
+                "type": "game",
+                "image": "paintarena:latest",
+                "run": ["python", "/app/game/server.py"],
+            },
+            "config_schema": {"type": "object", "required": ["tokens"], "properties": {"tokens": {"type": "array"}}},
+            "results_schema": {"type": "object"},
+            "protocols": {"player": "https://example.com/p.md", "global": "https://example.com/g.md"},
+        },
+        "player": [
+            {
+                "id": "sweep-painter",
+                "name": "Sweep Painter",
+                "description": "Paints tiles",
+                "type": "player",
+                "image": "paintarena:latest",
+                "run": ["python", "/app/player/player.py"],
+            }
+        ],
+        "variants": [{"id": "default", "name": "Default", "description": "Default variant", "game_config": {}}],
+        "certification": {"game_config": {}, "players": [{"player_id": "sweep-painter"}]},
+    }
 
 
 def test_create_episode_job_presigns_runner_artifacts(monkeypatch, mock_k8s_client):
@@ -176,6 +208,48 @@ def test_create_coworld_episode_job_preserves_game_player_metadata(monkeypatch, 
     put_body = json.loads(s3_client.put_object.call_args.kwargs["Body"].decode("utf-8"))
     assert put_body["game_config"]["players"][0] == {"team": 0, "role": "painter"}
     assert "role" not in put_body["players"][0]
+
+
+def test_create_coworld_replay_session_builds_replay_pod_service_and_ingress(monkeypatch):
+    monkeypatch.setenv("COWORLD_REPLAY_DOMAIN", "replays.example.com")
+    monkeypatch.setenv("COWORLD_REPLAY_PUBLIC_PORT", "18080")
+    get_dispatch_config.cache_clear()
+
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+    networking_v1 = MagicMock()
+    batch_v1.create_namespaced_job.return_value.metadata.uid = "replay-job-uid"
+    monkeypatch.setattr(dispatcher, "get_coworld_replay_k8s_clients", lambda: (core_v1, batch_v1, networking_v1))
+
+    fixed_id = uuid4()
+    monkeypatch.setattr(dispatcher, "uuid4", lambda: fixed_id)
+
+    manifest = CoworldManifest.model_validate(_make_replay_manifest())
+    replay_uri = "https://storage.example.com/replays/game1.json.gz"
+    viewer_url = dispatcher.create_coworld_replay_session(manifest, replay_uri)
+
+    session_name = f"coworld-replay-{fixed_id.hex[:12]}"
+    assert viewer_url == f"https://{session_name}.replays.example.com:18080/replay"
+
+    replay_job = batch_v1.create_namespaced_job.call_args.kwargs["body"]
+    service = core_v1.create_namespaced_service.call_args.kwargs["body"]
+    ingress = networking_v1.create_namespaced_ingress.call_args.kwargs["body"]
+    pod_spec = replay_job.spec.template.spec
+
+    assert replay_job.metadata.name == session_name
+    assert replay_job.spec.ttl_seconds_after_finished == 3600
+    assert pod_spec.init_containers is None
+    game = pod_spec.containers[0]
+    assert game.image == "paintarena:latest"
+    assert game.command == ["python"]
+    assert game.args == ["/app/game/server.py"]
+    game_env = {env.name: env.value for env in game.env}
+    assert game_env["COGAME_LOAD_REPLAY_URI"] == replay_uri
+    assert service.metadata.owner_references[0].uid == "replay-job-uid"
+    assert service.spec.selector["coworld-component"] == "replay"
+    assert ingress.metadata.owner_references[0].uid == "replay-job-uid"
+    assert ingress.spec.rules[0].host == f"{session_name}.replays.example.com"
+    assert ingress.spec.rules[0].http.paths[0].backend.service.name == session_name
 
 
 def test_build_presign_s3_client_uses_web_identity_for_current_role(monkeypatch, tmp_path):

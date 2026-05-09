@@ -118,9 +118,11 @@ The job event processor treats Coworld jobs as JSON-result jobs:
 The v2 pipeline later converts completed Coworld job results into `EpisodeResult` objects, aggregates them into
 `RoundResult` rows, and exposes standings through the normal v2 round and leaderboard APIs.
 
-Observatory v2 does not embed the replay UI for Coworld episodes. Episode details expose a copyable
-`uv run cogames coworld replay <coworld-id> <replay-uri>` command instead, which downloads the Coworld manifest and
-replay artifact and starts the local replay client.
+Observatory v2 exposes Coworld replays through the hosted replay route
+`/observatory/coworld-replays/<coworld-id>?replay_uri=<replay-uri>`. That route creates a short-lived replay session
+from the Coworld manifest and public replay URI, then opens the game container's replay viewer. Episode details also
+show the equivalent `uv run cogames coworld replay <coworld-id> <replay-uri>` command for running the same replay
+locally.
 
 ## Commissioners
 
